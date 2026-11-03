@@ -18,8 +18,11 @@ import { AddInternalOrderFromMasterList } from './edit-modal/masterList.generate
 //   supplier / destination / MOS thresholds). On an editable Draft these don't
 //   produce a domain error the user must act on EXCEPT a supplier change, whose
 //   typed rejections come back for inline display on the lookup (contract ›
-//   header fields). Anything else is promoted to the global unexpected-error
-//   modal (graphqlFetch's default).
+//   header fields), and a target change the store fixes to its supply
+//   interval + safety buffer (CannotChangeTargetMonthsOfStock — reachable only
+//   past the locked select, e.g. the preference turned off while the order was
+//   open). Anything else is promoted to the global unexpected-error modal
+//   (graphqlFetch's default).
 //
 // - sendInternalOrder — the send (status = SENT). Its user-facing refusals are
 //   TYPED members of the update error union (contract › lifecycle / emergency
@@ -46,7 +49,12 @@ const SUPPLIER_ERROR_KEYS: Record<string, LocaleKey> = {
 
 export type SaveFieldsResult =
   | { kind: 'saved'; node: InternalOrderInfoFragment }
-  | { kind: 'error'; message: string }
+  | {
+      kind: 'error';
+      /** Which header field the rejection belongs to, for where it shows. */
+      field: 'supplier' | 'target';
+      message: string;
+    }
   | { kind: 'failed' };
 
 export const saveInternalOrderFields = async (
@@ -58,10 +66,20 @@ export const saveInternalOrderFields = async (
   const response = result.data.updateRequestRequisition;
   if (response.__typename === 'RequisitionNode')
     return { kind: 'saved', node: response };
-  const key = SUPPLIER_ERROR_KEYS[response.error.__typename];
+  const error = response.error;
+  // The store fixes a general order's target to its supply interval + safety
+  // buffer (rules › target months of stock, OMS-REG-REPL-17.18).
+  if (error.__typename === 'CannotChangeTargetMonthsOfStock')
+    return {
+      kind: 'error',
+      field: 'target',
+      message: t('error.cannot-change-target-months'),
+    };
+  const key = SUPPLIER_ERROR_KEYS[error.__typename];
   return {
     kind: 'error',
-    message: key ? t(key) : response.error.description,
+    field: 'supplier',
+    message: key ? t(key) : error.description,
   };
 };
 
@@ -73,14 +91,15 @@ export type SendResult =
       kind: 'error';
       message: string;
       // The lines named by a RequisitionReasonsNotProvided refusal, so the
-      // detail can flag their Reason cells (AC-R3); empty for any other error.
+      // detail can flag their Reason cells (OMS-REG-REPL-04.81); empty for any
+      // other error.
       reasonLineIds: string[];
     }
   | { kind: 'failed' };
 
 // The typed send refusals the client maps to copy (contract parity). The
-// emergency cap (AC-EM1) names the maximum it enforced, interpolated as the
-// pluralised count; the others are fixed strings.
+// emergency cap (OMS-REG-REPL-05.21) names the maximum it enforced,
+// interpolated as the pluralised count; the others are fixed strings.
 const mapSendError = (error: {
   __typename: string;
   description: string;
@@ -93,7 +112,7 @@ const mapSendError = (error: {
       return t('error.cannot-edit-requisition');
     case 'OrderingTooManyItems':
       // Pluralised key (`_one` / `_other`) — tPlural, not t; it interpolates
-      // the count into the copy that names the cap (AC-EM1).
+      // the count into the copy that names the cap (OMS-REG-REPL-05.21).
       return tPlural(
         'error.ordering-too-many-items',
         error.maxItemsInEmergencyOrder ?? 0
@@ -107,7 +126,8 @@ export const sendInternalOrder = async (
   storeId: string,
   id: string,
   // Auto-comment stamped in the same request when the store requires
-  // authorisation and the order carries no comment (rules › lifecycle, AC-S7).
+  // authorisation and the order carries no comment (rules › lifecycle,
+  // OMS-REG-REPL-05.5/.15/.18).
   comment?: string
 ): Promise<SendResult> => {
   const result = await graphqlFetch(UpdateInternalOrder, {
@@ -137,9 +157,7 @@ export const sendInternalOrder = async (
 // The batch is all-or-nothing; a per-member "success" can survive a rollback
 // (contract wire trap), so judge only by whether any member errored.
 export type DeleteResult =
-  | { kind: 'deleted' }
-  | { kind: 'error'; message: string }
-  | { kind: 'failed' };
+  { kind: 'deleted' } | { kind: 'error'; message: string } | { kind: 'failed' };
 
 export const deleteInternalOrder = async (
   storeId: string,
@@ -171,16 +189,15 @@ export const deleteInternalOrder = async (
 
 // --- Ancillary refresh (Add / Update) ---------------------------------------
 
-// The toolbar banner's Add/Update (spec S3 § ancillary items, AC-A3–A5). The
+// The toolbar banner's Add/Update (spec S3 § ancillary items,
+// OMS-REG-REPL-13.3/.4; guards in contract § ancillary items). The
 // caller re-queries the order on success (the plan + lines re-read). A typed
 // rejection surfaces inline; CannotEditRequisition is the only one reachable
 // from an editable-gated banner, but any is mapped.
 type RefreshAction = RefreshAncillaryItemsVariables['input']['action'];
 
 export type RefreshResult =
-  | { kind: 'done' }
-  | { kind: 'error'; message: string }
-  | { kind: 'failed' };
+  { kind: 'done' } | { kind: 'error'; message: string } | { kind: 'failed' };
 
 export const refreshAncillaryItems = async (
   storeId: string,
@@ -204,7 +221,8 @@ export const refreshAncillaryItems = async (
   };
 };
 
-// --- Add from master list (spec S7, AC-LN7/LN8) -----------------------------
+// --- Add from master list (spec S7, OMS-REG-REPL-04.26/.27/.67)
+// -----------------------------
 
 // The bulk add (confirmed from the master-list picker): one line per stock item
 // on the list not already on the order. Idempotent (a re-run adds nothing).
@@ -221,11 +239,13 @@ export const addInternalOrderFromMasterList = async (
   });
   if (result.kind !== 'success') return { kind: 'failed' };
   const response = result.data.addFromMasterList;
-  if (response.__typename === 'RequisitionLineConnector') return { kind: 'done' };
+  if (response.__typename === 'RequisitionLineConnector')
+    return { kind: 'done' };
   return { kind: 'error', message: response.error.description };
 };
 
-// --- Use suggested quantities (spec S3 § page actions, AC-Q1/Q2) -------------
+// --- Use suggested quantities (spec S3 § page actions, OMS-REG-REPL-04.28/.54)
+// -------------
 
 // The fill-blanks tool: every zero-requested line takes its suggested quantity,
 // in one call, on the whole order. Available on program orders too; Draft-only
@@ -243,7 +263,8 @@ export const useSuggestedQuantities = async (
   });
   if (result.kind !== 'success') return { kind: 'failed' };
   const response = result.data.useSuggestedQuantity;
-  if (response.__typename === 'RequisitionLineConnector') return { kind: 'done' };
+  if (response.__typename === 'RequisitionLineConnector')
+    return { kind: 'done' };
   return {
     kind: 'error',
     message:

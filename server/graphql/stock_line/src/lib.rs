@@ -2,16 +2,16 @@ pub mod mutations;
 use async_graphql::*;
 use chrono::{DateTime, Utc};
 use graphql_core::{
+    ContextExt,
     generic_filters::{DateFilterInput, EqualFilterStringInput, StringFilterInput},
     pagination::PaginationInput,
-    standard_graphql_error::{validate_auth, StandardGraphqlError},
-    ContextExt,
+    standard_graphql_error::{StandardGraphqlError, validate_auth},
 };
 use graphql_general::{ItemSortInput, ItemsResponse};
 use graphql_types::types::*;
 use repository::{
-    location::LocationFilter, DateFilter, EqualFilter, PaginationOption, StockLineFilter,
-    StockLineSort, StockLineSortField, StringFilter,
+    DateFilter, EqualFilter, PaginationOption, StockLineFilter, StockLineSort, StockLineSortField,
+    StringFilter, location::LocationFilter,
 };
 use service::auth::{Resource, ResourceAccessRequest};
 
@@ -35,6 +35,7 @@ pub enum StockLineSortFieldInput {
     SellPricePerPack,
     VvmStatusThenExpiry,
     Campaign,
+    OnHold,
 }
 #[derive(InputObject)]
 pub struct StockLineSortInput {
@@ -64,6 +65,7 @@ pub struct StockLineFilterInput {
     pub is_active: Option<bool>,
     pub is_program_stock_line: Option<bool>,
     pub campaign_id: Option<EqualFilterStringInput>,
+    pub on_hold: Option<bool>,
 }
 
 impl From<StockLineFilterInput> for StockLineFilter {
@@ -86,6 +88,7 @@ impl From<StockLineFilterInput> for StockLineFilter {
             is_active: f.is_active,
             is_program_stock_line: f.is_program_stock_line,
             campaign_id: f.campaign_id.map(EqualFilter::from),
+            on_hold: f.on_hold,
         }
     }
 }

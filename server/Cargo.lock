@@ -8831,6 +8831,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rlimit"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f35ee2729c56bb610f6dba436bf78135f728b7373bdffae2ec815b2d3eb98cc3"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "ron"
 version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10360,8 +10369,8 @@ checksum = "fe470bf03e694eccaac03d81297cbc22e681f60d3af29d4b69369f014895bf06"
 
 [[package]]
 name = "temperature-sensor"
-version = "0.2.0"
-source = "git+https://github.com/openmsupply/temperature-sensor.git?tag=v0.2.0-beta.1#6a7f521a86814cedfff11385ca6e21a252ed732a"
+version = "0.3.0"
+source = "git+https://github.com/openmsupply/temperature-sensor.git?tag=v0.3.0#24f05fa5bbfc0e264100a3c89971ba5c08020e61"
 dependencies = [
  "chrono",
  "json",
@@ -11328,6 +11337,7 @@ dependencies = [
  "fs-lock",
  "log",
  "reqwest",
+ "rlimit",
  "rustls 0.23.37",
  "sanitize-filename",
  "serde",

@@ -18,7 +18,7 @@ import {
 } from '@solidjs/router';
 import { graphqlFetch } from './api/graphql';
 import { detectLocale, initialiseLocale, isRtl, locale, t } from './intl';
-import { InitialisationStatus } from './api/initialisation.generated';
+import { InitialisationStatusAtStartup } from './api/initialisation.generated';
 import { fetchServerInfo } from './api/serverInfo';
 import { fetchDisplaySettings } from './api/displaySettings';
 import { authUser, checkAuth, startActivityTracking } from './auth/authContext';
@@ -45,23 +45,33 @@ import { supplierReturnsRoutes } from './sections/supplier-returns';
 import { stockRoutes } from './sections/stock';
 import { outboundShipmentsRoutes } from './sections/outbound-shipments';
 import { inboundShipmentsRoutes } from './sections/inbound-shipments';
+import { purchaseOrdersRoutes } from './sections/purchase-orders';
 import { internalOrdersRoutes } from './sections/internal-orders';
 import { requisitionsRoutes } from './sections/requisitions';
 import { rnrFormsRoutes } from './sections/rnr-forms';
 import { itemsRoutes } from './sections/items';
+import { assetCatalogueRoutes } from './sections/asset-catalogue';
 import { patientsRoutes } from './sections/patients';
+import { encountersRoutes } from './sections/encounters';
 import { cliniciansRoutes } from './sections/clinicians';
+import { coldChainSensorsRoutes } from './sections/cold-chain-sensors';
+import { coldChainMonitoringRoutes } from './sections/cold-chain-monitoring';
+import { coldChainEquipmentRoutes } from './sections/cold-chain-equipment';
 import { prescriptionsRoutes } from './sections/prescriptions';
 import { prescriptionRequestsRoutes } from './sections/prescription-requests';
 import { masterListsRoutes } from './sections/master-lists';
 import { campaignsRoutes } from './sections/campaigns';
+import { manageReportsRoutes } from './sections/manage-reports';
 import { reportsRoutes } from './sections/reports';
 import { settingsRoutes } from './sections/settings';
 import { sitesRoutes } from './sections/sites';
 import { helpRoutes, helpDocumentsRoutes } from './sections/help';
 import { globalPreferencesRoutes } from './sections/global-preferences';
 import { customFieldsRoutes } from './sections/custom-fields';
+import { demographicsRoutes } from './sections/demographics';
+import { immunisationProgramsRoutes } from './sections/immunisation-programs';
 import { syncMessageRoutes } from './sections/sync-message';
+import { pluginManagementRoutes } from './sections/plugin-management';
 import { ShellLayout } from './nav/ShellLayout';
 import { EntryPage } from './nav/EntryPage';
 import { LoginPage } from './auth/LoginPage';
@@ -71,8 +81,9 @@ import { Alert } from './ui/elements/feedback/Alert';
 import { Button } from './ui/elements/buttons/Button';
 import { UnexpectedErrorModal } from './UnexpectedErrorModal';
 import { StaleBundleModal } from './StaleBundleModal';
+import { ManualScanInput } from './platform/ManualScanInput';
+import { CameraScanOverlay } from './platform/CameraScanOverlay';
 import { startStaleBundleWatch } from './staleBundle';
-import { startUpdateWatch } from './appUpdate';
 import { PluginGate } from './plugins/PluginGate';
 import { pluginPageRoutes } from './plugins/pluginPages';
 import styles from './ui/styles/shared.module.css';
@@ -106,10 +117,20 @@ const sectionRoutes: Record<string, () => JSX.Element> = {
   'replenishment/internal-order': internalOrdersRoutes,
   'replenishment/r-and-r-forms': rnrFormsRoutes,
   'replenishment/inbound-shipment': inboundShipmentsRoutes,
+  'replenishment/purchase-order': purchaseOrdersRoutes,
+  'catalogue/assets': assetCatalogueRoutes,
   'catalogue/items': itemsRoutes,
   'catalogue/master-lists': masterListsRoutes,
   'dispensary/patients': patientsRoutes,
+  'dispensary/encounter': encountersRoutes,
   'dispensary/clinicians': cliniciansRoutes,
+  // ONE section, TWO destinations: the same list and detail screens, differing
+  // only in whether the list is pinned to the active store (spec/cold-chain-
+  // equipment › rules § the two destinations).
+  'cold-chain/equipment': coldChainEquipmentRoutes,
+  'manage/equipment': coldChainEquipmentRoutes,
+  'cold-chain/sensors': coldChainSensorsRoutes,
+  'cold-chain/monitoring': coldChainMonitoringRoutes,
   'dispensary/dispensing': prescriptionsRoutes,
   'dispensary/prescription-request': prescriptionRequestsRoutes,
   reports: reportsRoutes,
@@ -118,9 +139,15 @@ const sectionRoutes: Record<string, () => JSX.Element> = {
   'manage/global-preferences': globalPreferencesRoutes,
   help: helpRoutes,
   'manage/campaigns': campaignsRoutes,
+  'manage/reports': manageReportsRoutes,
   'manage/help-documents': helpDocumentsRoutes,
   'manage/custom-fields': customFieldsRoutes,
+  'manage/indicators-demographics': demographicsRoutes,
+  // The central server's immunisation catalogue (spec/immunisation-programs):
+  // the program list and each program's course list, under Programs.
+  'programs/immunisations': immunisationProgramsRoutes,
   'manage/sync-message': syncMessageRoutes,
+  'manage/plugins': pluginManagementRoutes,
   // The central server's facility register (spec/names S5) — the third list
   // over the name entity, under Manage rather than a store-scoped section.
   'manage/stores': facilityRegisterRoutes,
@@ -190,7 +217,7 @@ export const App: Component = () => {
     // Site branding rides along for the same reason: the login and
     // initialisation screens are themed, so it must land before they render.
     const [status] = await Promise.all([
-      graphqlFetch(InitialisationStatus, {}),
+      graphqlFetch(InitialisationStatusAtStartup, {}),
       fetchServerInfo(),
       fetchDisplaySettings(),
     ]);
@@ -214,15 +241,9 @@ export const App: Component = () => {
     void runStartup();
     const stopTracking = startActivityTracking();
     const stopStaleBundleWatch = startStaleBundleWatch();
-    // The served-bundle watch runs for the app's whole life, pre-session
-    // included — the prompt itself only surfaces in the shell's bottom bar
-    // (spec/chrome § update prompt), but a change noticed on the login screen
-    // shows the moment the bar exists.
-    const stopUpdateWatch = startUpdateWatch();
     onCleanup(() => {
       stopTracking();
       stopStaleBundleWatch();
-      stopUpdateWatch();
     });
   });
 
@@ -369,6 +390,17 @@ export const App: Component = () => {
           </Show>
         </Match>
       </Switch>
+      {/* Manual barcode input (spec/settings § Devices — barcode scanner):
+          mounted once for the whole app because any screen that scans can
+          raise it, and it must sit ABOVE the screen that is scanning (the
+          receiving strip, a line editor) without covering what a scan just
+          filled in. Renders nothing unless
+          the manual source has opened the prompt. */}
+      <ManualScanInput />
+      {/* The camera scan's UI (platform/barcodeSources/camera.ts): the
+          preview is drawn behind the WebView, so this hides the app and is
+          all that shows over the camera while a scan runs. */}
+      <CameraScanOverlay />
       {/* On top of everything, including other modals. */}
       <UnexpectedErrorModal />
       <StaleBundleModal />

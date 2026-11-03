@@ -13,7 +13,6 @@ import { useNavigate, useParams } from '@solidjs/router';
 import { graphqlFetch } from '../../../api/graphql';
 import { gated } from '../../../api/gated';
 import { t } from '../../../intl';
-import { formatNumber } from '../../../intl/formatNumber';
 import { Page } from '../../../ui/layout/Page/Page';
 import { Header } from '../../../ui/layout/Header/Header';
 import { Breadcrumb } from '../../../ui/layout/Header/Breadcrumb';
@@ -33,7 +32,8 @@ import {
   type TabDef,
 } from '../../../ui/elements/tabs/Tabs';
 import { Button } from '../../../ui/elements/buttons/Button';
-import { createAddAction } from '../../../ui/utils/keyActions';
+import { createAction, createAddAction } from '../../../ui/utils/keyActions';
+import { ALT_R } from '../../../ui/utils/shortcuts';
 import { Spinner } from '../../../ui/elements/feedback/Spinner';
 import { Alert } from '../../../ui/elements/feedback/Alert';
 import { ConfirmDialog } from '../../../ui/elements/feedback/ConfirmDialog';
@@ -45,11 +45,26 @@ import { Checkbox } from '../../../ui/elements/inputs/Checkbox';
 import { IdentityHeader } from '../../../ui/layout/IdentityHeader/IdentityHeader';
 import { LabelledValue } from '../../../ui/elements/typography/LabelledValue';
 import { RecordLink } from '../../../ui/elements/typography/RecordLink';
-import { StockIcon, BarIcon, SaveIcon, XCircleIcon } from '../../../ui/icons';
+import {
+  StockIcon,
+  BarIcon,
+  SaveIcon,
+  XCircleIcon,
+  CheckCircleIcon,
+} from '../../../ui/icons';
 import { LocationVolumeSelect } from '../../../domain/location';
 import { NameSearch } from '../../../domain/name';
-import { CampaignOrProgramSelect } from '../../../domain/campaign';
+import { ActivitySelect, ProgramSelect } from '@/domain/campaign';
 import { ActivityLogPanel } from '../../../domain/activityLog';
+import { createConfirmOnLeave } from '@/domain/confirmOnLeave';
+import {
+  barcodeFieldFill,
+  createScanControl,
+  proposeBarcode,
+  ScanFieldButton,
+  ScanNotice,
+  scanFieldHelper,
+} from '../../../domain/barcode';
 import { stockPreferences, hasPermission } from '../../../store/storeContext';
 import { runUpdateStockLine } from '../stockApi';
 import { totalVolume } from '../stockCalc';
@@ -68,6 +83,7 @@ import { VvmHistoryPanel } from './VvmHistoryPanel';
 import { AdjustModal } from './AdjustModal';
 import { RepackModal } from './RepackModal';
 import { VvmStatusEntryModal } from './VvmStatusEntryModal';
+import { Num } from '../../../ui/elements/typography/Num';
 
 // The stock-line detail view (spec/stock S2). Inspect one line, edit its
 // attributes (buffered locally, committed on an explicit Save with a pre-save
@@ -108,12 +124,34 @@ const StockLineDetailView: Component = () => {
   const [saving, setSaving] = createSignal(false);
   const [saveError, setSaveError] = createSignal<string | undefined>();
   const [confirmSaveOpen, setConfirmSaveOpen] = createSignal(false);
-  const [discardOpen, setDiscardOpen] = createSignal(false);
   const [adjustOpen, setAdjustOpen] = createSignal(false);
   const [repackOpen, setRepackOpen] = createSignal(false);
+  // A full repack's new line, offered once the repack modal has closed (spec
+  // OMS-REG-SMV-08.21, .28).
+  const [repackedToLineId, setRepackedToLineId] = createSignal<string>();
   const [vvmEntry, setVvmEntry] = createSignal<
     { entry?: StockLineVvmLogFragment } | undefined
   >();
+
+  // Scanning into the Barcode field (spec/stock S2; barcode-scanning rules §
+  // Setting a code on a stock line): a scan fills the code, batch and expiry
+  // into the draft, which saves like any other edit. With a hardware scanner
+  // the whole screen listens (OMS-REG-BAC-01.137) and the scan never also
+  // types into the focused field; with a camera the field's button takes one
+  // (.138). Not behind one of this screen's dialogs, where the scan would
+  // land in a form the user cannot see (.134).
+  const scanner = createScanControl({
+    owner: 'stock-line',
+    mode: 'field',
+    disabled: () =>
+      saving() ||
+      confirmSaveOpen() ||
+      leaveGuard.open() ||
+      adjustOpen() ||
+      repackOpen() ||
+      vvmEntry() !== undefined,
+    onScan: scan => setEdit(barcodeFieldFill(scan)),
+  });
 
   // Fetch the line (there is no single-record query — filter stockLines by id).
   // A stocktake-LEVEL save writes back via mutate (no refetch); adjust/repack
@@ -183,7 +221,7 @@ const StockLineDetailView: Component = () => {
   // equivalent in muted small text when the dose gate is on for a vaccine item.
   const qtyValue = (main: number, doseUnits: number) => (
     <>
-      {formatNumber(main)}
+      <Num value={main} />
       <Show when={showDoses()}>
         {' '}
         <span
@@ -192,7 +230,8 @@ const StockLineDetailView: Component = () => {
             'font-size': 'var(--text-xs)',
           }}
         >
-          ({formatNumber(doseUnits * (line()?.item.doses ?? 0))}{' '}
+          (
+          <Num value={doseUnits * (line()?.item.doses ?? 0)} />{' '}
           {t('label.doses')})
         </span>
       </Show>
@@ -220,15 +259,16 @@ const StockLineDetailView: Component = () => {
     );
   });
 
-  const doSave = async () => {
+  // Saving records the barcode on the line, then proposes it for the line's
+  // item; it never changes the barcode for other items (barcode-scanning
+  // rules § Setting a barcode on a stock line).
+  const commitSave = async () => {
     const l = line();
     if (!l) return;
     setSaving(true);
     setSaveError(undefined);
-    const outcome = await runUpdateStockLine(
-      params.storeId,
-      buildPatch(edit, l)
-    );
+    const patch = buildPatch(edit, l);
+    const outcome = await runUpdateStockLine(params.storeId, patch);
     setSaving(false);
     if (!outcome) return;
     if (outcome.kind === 'error') {
@@ -240,14 +280,26 @@ const StockLineDetailView: Component = () => {
     const saved = outcome.data;
     mutate(prev => (prev ? { ...prev, ...saved } : prev));
     seedFor(saved);
+    // The line is saved whatever this does; it's learned next time if not now.
+    if (patch.barcode)
+      void proposeBarcode(params.storeId, {
+        barcode: patch.barcode,
+        itemId: l.item.id,
+        packSize: l.packSize,
+      });
   };
+
+  // Any leave with unsaved edits prompts to discard (OMS-REG-INV-02.37).
+  // Discard re-seeds: a leave to another stock line keeps this view mounted.
+  const leaveGuard = createConfirmOnLeave({
+    isDirty,
+    onDiscard: () => {
+      const l = line();
+      if (l) seedFor(l);
+    },
+  });
 
   const leave = () => navigate(`/${params.storeId}/inventory/stock`);
-
-  const onCancelOrClose = () => {
-    if (isDirty()) setDiscardOpen(true);
-    else leave();
-  };
 
   const afterQuantityChange = () => {
     void refetch();
@@ -265,10 +317,11 @@ const StockLineDetailView: Component = () => {
     (prefs().manageVvmStatusForStock || prefs().sortByVvmStatusThenExpiry);
 
   /*
-   * Alt+N — this screen's add action (spec/keyboard KB-R2, AC-KB7): the VVM tab's
-   * New status entry, which is the only add this screen offers. The control lives
-   * in VvmHistoryPanel and carries `shortcut={ALT_N}` for its badge; the SCREEN
-   * declares the action, as everywhere else.
+   * Alt+N — this screen's add action (spec/keyboard KB-R2,
+   * OMS-REG-KBD-01.14/.15): the VVM tab's New status entry, which is the only
+   * add this screen offers. The control lives in VvmHistoryPanel and carries
+   * `shortcut={ALT_N}` for its badge; the SCREEN declares the action, as
+   * everywhere else.
    *
    * Disabled — and so unlisted in the palette — unless the VVM tab is both offered
    * and showing, with the permission the control itself requires. KB-R2's
@@ -294,6 +347,28 @@ const StockLineDetailView: Component = () => {
     },
   });
 
+  /*
+   * Alt+R — Repack (spec/keyboard KB-R1, OMS-REG-SMV-08.29). A SPECIFIC action,
+   * gated on this screen because this is the only place it exists (KB-R2's
+   * contrast). Always offered once the line has loaded, like the button, and
+   * inert while any of this screen's dialogs is up so it never stacks the
+   * repack modal on another. Gated on `.state`, as the add action above.
+   */
+  createAction({
+    name: 'button.repack',
+    shortcut: ALT_R,
+    run: () => setRepackOpen(true),
+    disabled: () =>
+      (data.state !== 'ready' && data.state !== 'refreshing') ||
+      !data.latest ||
+      adjustOpen() ||
+      repackOpen() ||
+      vvmEntry() !== undefined ||
+      repackedToLineId() !== undefined ||
+      confirmSaveOpen() ||
+      leaveGuard.open(),
+  });
+
   const tabs = (): TabDef[] => [
     { value: 'details', label: t('label.details') },
     ...(showVvmTab() ? [{ value: 'vvm', label: t('label.vvm-status') }] : []),
@@ -302,7 +377,7 @@ const StockLineDetailView: Component = () => {
   ];
 
   const crumbs = (l: Line) => [
-    { label: t('stock'), onClick: onCancelOrClose },
+    { label: t('stock'), onClick: leave },
     { label: l.itemName },
   ];
 
@@ -343,6 +418,7 @@ const StockLineDetailView: Component = () => {
                     <Button
                       variant="secondary"
                       icon={<StockIcon />}
+                      shortcut={ALT_R}
                       data-testid="repack-button"
                       onClick={() => setRepackOpen(true)}
                     >
@@ -373,7 +449,7 @@ const StockLineDetailView: Component = () => {
                             ? 'dialog-button-cancel'
                             : 'dialog-button-close'
                         }
-                        onClick={onCancelOrClose}
+                        onClick={leave}
                       >
                         {isDirty() ? t('button.cancel') : t('button.close')}
                       </Button>
@@ -420,7 +496,11 @@ const StockLineDetailView: Component = () => {
                     </Show>
 
                     <Show when={saveError()}>
-                      {message => <Alert severity="error">{message()}</Alert>}
+                      {message => (
+                        <Alert severity="error" testId="stock-line-save-error">
+                          {message()}
+                        </Alert>
+                      )}
                     </Show>
 
                     {/* The sectioned edit form (spec/ui-standards detail-views):
@@ -485,7 +565,14 @@ const StockLineDetailView: Component = () => {
                             onInput={e =>
                               setEdit('barcode', e.currentTarget.value)
                             }
+                            helperText={scanFieldHelper(scanner)}
+                            endAction={
+                              scanner.needsPress() ? (
+                                <ScanFieldButton control={scanner} />
+                              ) : undefined
+                            }
                           />
+                          <ScanNotice control={scanner} />
                           <FormRow>
                             <DateField
                               label={t('label.expiry-date')}
@@ -520,6 +607,7 @@ const StockLineDetailView: Component = () => {
                               label={t('label.cost-price')}
                               data-testid="field-cost-price"
                               value={edit.costPricePerPack}
+                              emptyValue={0}
                               onChange={v =>
                                 setEdit('costPricePerPack', v ?? 0)
                               }
@@ -528,6 +616,7 @@ const StockLineDetailView: Component = () => {
                               label={t('label.sell-price')}
                               data-testid="field-sell-price"
                               value={edit.sellPricePerPack}
+                              emptyValue={0}
                               onChange={v =>
                                 setEdit('sellPricePerPack', v ?? 0)
                               }
@@ -576,7 +665,7 @@ const StockLineDetailView: Component = () => {
                               label={t('label.pack-size')}
                               data-testid="field-pack-size"
                             >
-                              {formatNumber(l().packSize)}
+                              <Num value={l().packSize} />
                             </LabelledValue>
                             <Checkbox
                               label={t('label.on-hold')}
@@ -591,6 +680,7 @@ const StockLineDetailView: Component = () => {
                               data-testid="field-volume-per-pack"
                               decimalLimit={10}
                               value={edit.volumePerPack}
+                              emptyValue={0}
                               onChange={v => setEdit('volumePerPack', v ?? 0)}
                             />
                             {/* Derived from the DRAFT volume per pack, not the
@@ -602,12 +692,13 @@ const StockLineDetailView: Component = () => {
                               label={t('label.total-volume')}
                               data-testid="field-total-volume"
                             >
-                              {formatNumber(
-                                totalVolume(
+                              <Num
+                                value={totalVolume(
                                   edit.volumePerPack,
                                   l().totalNumberOfPacks
-                                )
-                              )}
+                                )}
+                                volume
+                              />
                             </LabelledValue>
                           </FormRow>
                         </FormSection>
@@ -623,11 +714,6 @@ const StockLineDetailView: Component = () => {
                                 ? {
                                     id: edit.manufacturer.id,
                                     name: edit.manufacturer.name,
-                                    code: '',
-                                    isSupplier: false,
-                                    isDonor: false,
-                                    isOnHold: false,
-                                    isStore: false,
                                   }
                                 : undefined
                             }
@@ -657,11 +743,6 @@ const StockLineDetailView: Component = () => {
                                     ? {
                                         id: edit.donorId,
                                         name: edit.donorName ?? '',
-                                        code: '',
-                                        isSupplier: false,
-                                        isDonor: true,
-                                        isOnHold: false,
-                                        isStore: false,
                                       }
                                     : undefined
                                 }
@@ -672,18 +753,22 @@ const StockLineDetailView: Component = () => {
                                 }}
                               />
                             </Show>
-                            <CampaignOrProgramSelect
-                              label={t('label.campaign')}
-                              inputTestId="field-campaign-or-program"
+                            <ProgramSelect
+                              inputTestId="field-program"
                               storeId={params.storeId}
-                              itemId={l().itemId}
-                              campaignId={edit.campaignId ?? undefined}
+                              itemIds={[l().itemId]}
                               programId={edit.programId ?? undefined}
-                              placeholder={t('label.none')}
-                              onChange={v => {
-                                setEdit('campaignId', v?.campaign?.id ?? null);
-                                setEdit('programId', v?.program?.id ?? null);
-                              }}
+                              onChange={p =>
+                                setEdit('programId', p?.id ?? null)
+                              }
+                            />
+                            <ActivitySelect
+                              inputTestId="field-activity"
+                              campaignId={edit.campaignId ?? undefined}
+                              campaign={l().campaign}
+                              onChange={c =>
+                                setEdit('campaignId', c?.id ?? null)
+                              }
                             />
                           </FormRow>
                         </FormSection>
@@ -725,15 +810,32 @@ const StockLineDetailView: Component = () => {
                 storeId={params.storeId}
                 line={l()}
                 onClose={() => setRepackOpen(false)}
-                onRepacked={afterQuantityChange}
-                onNavigateToLine={id => {
-                  // Close the repack modal before navigating — the detail route
-                  // component is reused across :stockLineId changes, so the
-                  // open signal would otherwise persist and leave a stale modal
-                  // over the new line (spec OMS-REG-SMV-08.21).
-                  setRepackOpen(false);
-                  navigate(`/${params.storeId}/inventory/stock/${id}`);
+                onRepacked={newLineId => {
+                  afterQuantityChange();
+                  setRepackedToLineId(newLineId);
                 }}
+              />
+              {/* Full repack → offer navigation to the new line (spec
+                  OMS-REG-SMV-08.21). The repack is already saved when this
+                  opens, so it is a notice with a choice of where to go — Stay
+                  or Go to new line — not an "Are you sure?" whose Cancel would
+                  read as undoing it (#1222); its icon is a check, not the
+                  help mark, for the same reason. Go navigates, then every close
+                  path clears the signal — the detail route component is reused
+                  across :stockLineId changes, so a signal left set would reopen
+                  this over the new line. */}
+              <ConfirmDialog
+                open={repackedToLineId() !== undefined}
+                icon={<CheckCircleIcon />}
+                title={t('title.repack-complete')}
+                message={t('messages.full-repack-go-to-new-line')}
+                confirmLabel={t('button.go-to-new-line')}
+                cancelLabel={t('button.stay')}
+                onConfirm={() => {
+                  const id = repackedToLineId();
+                  if (id) navigate(`/${params.storeId}/inventory/stock/${id}`);
+                }}
+                onClose={() => setRepackedToLineId(undefined)}
               />
               <VvmStatusEntryModal
                 open={vvmEntry() !== undefined}
@@ -750,17 +852,17 @@ const StockLineDetailView: Component = () => {
                 title={t('heading.are-you-sure')}
                 message={t('messages.confirm-save-stock')}
                 confirmAction="save"
-                onConfirm={() => void doSave()}
+                onConfirm={() => void commitSave()}
                 onClose={() => setConfirmSaveOpen(false)}
               />
               {/* Discard prompt when leaving with unsaved edits. */}
               <ConfirmDialog
-                open={discardOpen()}
+                open={leaveGuard.open()}
                 title={t('heading.are-you-sure')}
                 message={t('messages.discard-changes')}
                 confirmLabel={t('button.discard')}
-                onConfirm={leave}
-                onClose={() => setDiscardOpen(false)}
+                onConfirm={leaveGuard.confirm}
+                onClose={leaveGuard.cancel}
               />
             </Page>
           </Tabs>

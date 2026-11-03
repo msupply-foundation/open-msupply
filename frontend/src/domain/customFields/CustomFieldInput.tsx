@@ -94,6 +94,7 @@ export const CustomFieldInput = (props: {
             decimalLimit={numberField().integer ? 0 : 6}
             value={asNumber()}
             disabled={props.disabled}
+            data-testid={testId()}
             onChange={n => props.onChange(n ?? null)}
           />
         )}
@@ -105,6 +106,7 @@ export const CustomFieldInput = (props: {
           size={props.size}
           value={asText() || null}
           disabled={props.disabled}
+          testId={testId()}
           onChange={d => props.onChange(d)}
         />
       </Match>
@@ -113,11 +115,7 @@ export const CustomFieldInput = (props: {
           <CustomFieldOptionMultiSelect
             def={multiField().def}
             value={multiOptionIds(value())}
-            // A locked record renders this one READ-ONLY rather than disabled:
-            // the trigger only summarises the selection, so a control that
-            // can't be opened would hide values (spec/ui-standards/
-            // custom-fields › value types).
-            readOnly={props.disabled}
+            disabled={props.disabled}
             hideLabel={props.hideLabel}
             size={props.size}
             testId={testId()}

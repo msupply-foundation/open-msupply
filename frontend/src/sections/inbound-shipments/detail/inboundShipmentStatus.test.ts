@@ -2,10 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   currentStep,
   filterByStatusPreference,
+  trackStages,
 } from '@/domain/invoice/statusGate';
 import {
   canChangeStatus,
+  hasSourceLink,
+  isDeletable,
   isEditable,
+  actionsLocked,
   reachableStatuses,
   sourceLinkOf,
   statusDatetime,
@@ -165,12 +169,57 @@ describe('isEditable', () => {
   });
 });
 
+// Issue #628 / REPL-03 .29: the detail's Delete follows the server's own
+// delete window, not the edit gate.
+describe('isDeletable', () => {
+  it('deletes at New, Shipped, Delivered and Received', () => {
+    expect(isDeletable('NEW')).toBe(true);
+    expect(isDeletable('SHIPPED')).toBe(true);
+    expect(isDeletable('DELIVERED')).toBe(true);
+    expect(isDeletable('RECEIVED')).toBe(true);
+  });
+
+  it('is refused at Picked and Verified', () => {
+    expect(isDeletable('PICKED')).toBe(false);
+    expect(isDeletable('VERIFIED')).toBe(false);
+  });
+
+  it('treats an unknown status as not deletable', () => {
+    expect(isDeletable('')).toBe(false);
+  });
+});
+
+// Issue #873 / REPL-09 .25: Received closes a PO-linked shipment's
+// line-selection actions while the shipment itself stays editable (its lines
+// still open, and items are still added).
+describe('actionsLocked', () => {
+  it('locks a PO-linked shipment from Received', () => {
+    expect(actionsLocked('NEW', true)).toBe(false);
+    expect(actionsLocked('SHIPPED', true)).toBe(false);
+    expect(actionsLocked('DELIVERED', true)).toBe(false);
+    expect(actionsLocked('RECEIVED', true)).toBe(true);
+    expect(actionsLocked('VERIFIED', true)).toBe(true);
+    expect(isEditable('RECEIVED')).toBe(true);
+  });
+
+  it('never locks a shipment without a purchase order', () => {
+    expect(actionsLocked('RECEIVED', false)).toBe(false);
+    expect(actionsLocked('VERIFIED', false)).toBe(false);
+  });
+});
+
 describe('canChangeStatus', () => {
   // The gate that keeps the Shipped edit lock from stranding a shipment: the
   // advance to Delivered has to remain reachable.
   it('still offers an advance at Shipped, where edits are locked', () => {
     expect(isEditable('SHIPPED')).toBe(false);
     expect(canChangeStatus('SHIPPED')).toBe(true);
+  });
+
+  // Likewise a PO-linked shipment with closed actions still reaches Verified.
+  it('still offers the advance to Verified on a PO-linked Received shipment', () => {
+    expect(actionsLocked('RECEIVED', true)).toBe(true);
+    expect(canChangeStatus('RECEIVED')).toBe(true);
   });
 
   it('closes only at Verified', () => {
@@ -268,26 +317,48 @@ describe('offered flow (OMS-REG-REPL-03.25 — the track offers only preference-
   });
 });
 
-describe('currentStep (OMS-REG-REPL-03.26 — an excluded current status marks the nearest included earlier stage)', () => {
+describe('the track keeps the current stage (OMS-REG-REPL-03.28)', () => {
   const allowed = ['NEW', 'RECEIVED', 'VERIFIED'];
+  const stages = (status: string, allowedList: readonly string[]) =>
+    trackStages(statusFlow('none', status), allowedList, status);
   const step = (status: string, allowedList: readonly string[]) =>
-    currentStep(
-      statusFlow('none', status),
-      offeredFlow('none', status, allowedList),
-      status
-    );
+    currentStep(stages(status, allowedList), status);
 
   it('marks the current status itself when the preference includes it', () => {
     expect(step('RECEIVED', allowed)).toBe(1);
   });
 
-  it('marks the nearest included earlier stage when the current one is excluded', () => {
-    // DELIVERED is excluded → NEW (step 0) lights up.
-    expect(step('DELIVERED', allowed)).toBe(0);
+  it('keeps an excluded current stage on the track, and marks it', () => {
+    // DELIVERED is excluded, yet the shipment IS delivered: the step stays,
+    // between NEW and RECEIVED, rather than the track lying about New.
+    expect(stages('DELIVERED', allowed)).toEqual([
+      'NEW',
+      'DELIVERED',
+      'RECEIVED',
+      'VERIFIED',
+    ]);
+    expect(step('DELIVERED', allowed)).toBe(1);
+  });
+
+  it('keeps a transfer at the sending store’s Picked marked as Picked', () => {
+    // Picked is set by the sender; hiding it says nothing about this shipment
+    const hidePicked = ['NEW', 'SHIPPED', 'DELIVERED', 'RECEIVED', 'VERIFIED'];
+    const flow = statusFlow('transfer', 'PICKED');
+    const stages = trackStages(flow, hidePicked, 'PICKED');
+    expect(stages).toEqual([...flow]);
+    expect(currentStep(stages, 'PICKED')).toBe(1);
+  });
+
+  it('excludes a stage the shipment is not resting on', () => {
+    expect(stages('RECEIVED', allowed)).toEqual(['NEW', 'RECEIVED', 'VERIFIED']);
   });
 
   it('tracks the plain flow index while the preference is unrestrictive', () => {
     expect(step('DELIVERED', [])).toBe(1);
+  });
+
+  it('marks nothing for a non-flow status (CANCELLED indexes at −1)', () => {
+    expect(step('CANCELLED', allowed)).toBe(-1);
   });
 });
 
@@ -305,5 +376,32 @@ describe('filterByStatusPreference (OMS-REG-REPL-03.25 — advance choices limit
         ['NEW', 'RECEIVED', 'VERIFIED']
       )
     ).toEqual(['RECEIVED', 'VERIFIED']);
+  });
+});
+
+// The edit gate this PR turns on (issue #562): cost price and the supplier's
+// declared shipped figures are read-only exactly when a source link exists.
+// "Manual" is NARROWER than "no source link" (rules.md § source link), which
+// is the confusion that let the shipped figures stay editable on a transfer.
+describe('hasSourceLink', () => {
+  const transfer = { id: 'outbound-1' };
+
+  it('is true for a purchase-order-linked shipment', () => {
+    expect(hasSourceLink(true, null)).toBe(true);
+  });
+
+  it('is true for a transfer', () => {
+    expect(hasSourceLink(false, transfer)).toBe(true);
+  });
+
+  it('is true when a PO-linked shipment is also a transfer', () => {
+    expect(hasSourceLink(true, transfer)).toBe(true);
+  });
+
+  // The case the bug turned on: an internal order is NOT a source link, so
+  // such a shipment keeps its costs and shipped figures editable.
+  it('is false for a shipment with no link, however it was created', () => {
+    expect(hasSourceLink(false, null)).toBe(false);
+    expect(hasSourceLink(false, undefined)).toBe(false);
   });
 });

@@ -169,8 +169,8 @@ const FILTERS: Filter<InboundListFilter>[] =
           label={t('label.status')}
           testId={props.testId}
           placeholder={t('label.any')}
-          // Multi-select → status.equalAny (spec AC-L1: matches ANY of the
-          // chosen statuses). The generated element type is the
+          // Multi-select → status.equalAny (spec OMS-REG-REPL-01.15: matches
+          // ANY of the chosen statuses). The generated element type is the
           // InvoiceNodeStatus union, so the string values narrow at the
           // boundary.
           values={props.filter().status?.equalAny ?? []}
@@ -233,6 +233,7 @@ const FILTERS: Filter<InboundListFilter>[] =
           type="dateTime"
           label={t('label.created')}
           testId={props.testId}
+          disableFuture
           value={props.filter().createdDatetime}
           onChange={value => props.setPartialFilter({ createdDatetime: value })}
         />
@@ -245,6 +246,7 @@ const FILTERS: Filter<InboundListFilter>[] =
           type="dateTime"
           label={t('label.delivered')}
           testId={props.testId}
+          disableFuture
           value={props.filter().deliveredDatetime}
           onChange={value =>
             props.setPartialFilter({ deliveredDatetime: value })

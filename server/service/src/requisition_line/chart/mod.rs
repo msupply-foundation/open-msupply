@@ -1,7 +1,7 @@
 use chrono::NaiveDate;
 use repository::{
-    requisition_row::RequisitionType, RepositoryError, RequisitionLine, RequisitionLineRow,
-    StorageConnection,
+    RepositoryError, RequisitionLine, RequisitionLineRow, StorageConnection,
+    requisition_row::RequisitionType,
 };
 use util::{date_with_months_offset, last_day_of_the_month};
 mod historic_consumption;
@@ -67,13 +67,14 @@ pub fn get_requisition_line_chart(
                 stock_evolution: None,
                 reference_date: None,
                 suggested_quantity_calculation,
-            })
+            });
         }
     };
 
     let RequisitionLineRow {
         available_stock_on_hand,
         average_monthly_consumption,
+        forecast_monthly_consumption,
         requested_quantity,
         ..
     } = requisition_line.requisition_line_row;
@@ -107,7 +108,8 @@ pub fn get_requisition_line_chart(
         available_stock_on_hand as u32,
         *expected_delivery_date,
         requested_quantity as u32,
-        average_monthly_consumption,
+        // Stock is projected to fall at the line's monthly demand, whatever its forecast method
+        forecast_monthly_consumption,
         stock_evolution_options,
     )?;
 
@@ -153,13 +155,13 @@ impl SuggestedQuantityCalculation {
         } else {
             from.requisition_row.min_months_of_stock
         };
+        // The suggestion works from the line's monthly demand, whatever its forecast method
+        let monthly_demand = from.requisition_line_row.forecast_monthly_consumption;
         SuggestedQuantityCalculation {
-            average_monthly_consumption: from.requisition_line_row.average_monthly_consumption,
+            average_monthly_consumption: monthly_demand,
             stock_on_hand: from.requisition_line_row.available_stock_on_hand as u32,
-            minimum_stock_on_hand: from.requisition_line_row.average_monthly_consumption
-                * threshold,
-            maximum_stock_on_hand: from.requisition_line_row.average_monthly_consumption
-                * from.requisition_row.max_months_of_stock,
+            minimum_stock_on_hand: monthly_demand * threshold,
+            maximum_stock_on_hand: monthly_demand * from.requisition_row.max_months_of_stock,
             suggested: from.requisition_line_row.suggested_quantity as u32,
         }
     }
@@ -170,13 +172,13 @@ mod test {
     use super::*;
     use crate::service_provider::ServiceProvider;
     use repository::{
-        mock::{
-            mock_item_a, mock_name_a, mock_new_response_requisition_for_update_test_line,
-            mock_store_a, mock_store_b, MockData, MockDataInserts,
-        },
-        test_db::{setup_all, setup_all_with_data},
         InvoiceLineRow, InvoiceLineType, InvoiceRow, InvoiceType, NameRow, RequisitionRow,
         StockLineRow, StoreRow,
+        mock::{
+            MockData, MockDataInserts, mock_item_a, mock_name_a,
+            mock_new_response_requisition_for_update_test_line, mock_store_a, mock_store_b,
+        },
+        test_db::{setup_all, setup_all_with_data},
     };
     use util::{constants::AVG_NUMBER_OF_DAYS_IN_A_MONTH, date_now, uuid::uuid};
 
@@ -542,6 +544,7 @@ mod test {
                         .unwrap(),
                 ),
                 average_monthly_consumption: 25.0 * AVG_NUMBER_OF_DAYS_IN_A_MONTH,
+                forecast_monthly_consumption: 25.0 * AVG_NUMBER_OF_DAYS_IN_A_MONTH,
                 available_stock_on_hand: 30.0,
                 requested_quantity: 100.0,
                 ..Default::default()

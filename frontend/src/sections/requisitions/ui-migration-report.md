@@ -2,7 +2,7 @@
 
 **Status: FIXES APPLIED — `pnpm check` ✅ · `pnpm test` (1315) ✅ · post-fix reactivity pass ✅ · operator visual pass OUTSTANDING.**
 
-Scope: the whole `src/sections/requisitions/` vertical, audited against the eleven dimensions of [`MIGRATING_A_VERTICAL.md`](../../ui/docs/MIGRATING_A_VERTICAL.md), the [component registry](../../../spec/ui-standards/components.md), the binding [`SIDE_PANEL.md`](../../ui/docs/SIDE_PANEL.md) contract, the stocktakes reference, and the sibling verticals — above all **internal-orders**, the freshly-migrated mirror. The audit ran five parallel passes (list, detail, panel+editor, reactivity, spec-consistency); every finding was verified in source before fixing (one agent claim was disproven and dropped — `messages.confirm-delete-requisitions` exists at `en/common.json:2469`).
+Scope: the whole `src/sections/requisitions/` vertical, audited against the eleven dimensions of [`MIGRATING_A_VERTICAL.md`](../../ui/docs/MIGRATING_A_VERTICAL.md), the [component registry](../../../../spec/ui-standards/components.md), the binding [`SIDE_PANEL.md`](../../ui/docs/SIDE_PANEL.md) contract, the stocktakes reference, and the sibling verticals — above all **internal-orders**, the freshly-migrated mirror. The audit ran five parallel passes (list, detail, panel+editor, reactivity, spec-consistency); every finding was verified in source before fixing (one agent claim was disproven and dropped — `messages.confirm-delete-requisitions` exists at `en/common.json:2469`).
 
 ## Coverage table (greened)
 
@@ -17,7 +17,7 @@ Scope: the whole `src/sections/requisitions/` vertical, audited against the elev
 | Side panel | ✅ F17 | ✅ | — | ✅ F18 | ✅ F17 (L4 flagged) | ✅ F17 | ✅ | ✅ | ✅ F17 | ✅ | ✅ |
 | Line editor | ✅ F20 | ✅ | — | ✅ F19 | ✅ F19/D3 | ✅ (L2 flagged) | ✅ | ✅ | ✅ | ✅ | ✅ S7–S9, F21 |
 | Line stats | ✅ F22 (L1 flagged) | ✅ | — | ✅ | ✅ | ✅ F23 | ✅ | ✅ | (L1 flagged) | ✅ | ✅ |
-| Documents tab | ✅ | ✅ | — | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | B1 open |
+| Documents tab | ✅ | ✅ | — | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ B1 |
 
 The SIDE_PANEL.md sign-off checklist passes on every composition item; its final item (render + visual confirm) is part of the operator visual pass below.
 
@@ -33,7 +33,7 @@ The SIDE_PANEL.md sign-off checklist passes on every composition item; its final
 
 **Side panel.** Shipment rows are now `Text` + `Popover openOnHover` label + neutral `RecordLink` (keyboard-accessible annotation, no hand-toned `<A>`); the CSS module is deleted (F17); `ColourTagPicker variant="field"` (F18).
 
-**Line editor + stats.** Never-editable figures (our SOH, suggested, approved, remaining, issued, customer MOS, available, target population) render as plain right-aligned text rows, not disabled inputs; state-locked editable figures keep honest disabled chrome (F19). Save & next stays available on a read-only requisition, where — with nothing to write — it advances without saving (**decision 3**). On an editable requisition the editor now follows the internal-order shape: Save is enabled whenever a line is loaded (no `dirty` gate), and Save/Save & next always persist the current line — so a freshly picked item saves as a zero-quantity placeholder without a prior edit (AC-LE2), matching the sibling vertical. Captions use `HStack justify="between"` (F20); the extended Incoming figure is `label.incoming` (F21); the `ⓘ` glyph is the shared `InfoIcon` (F22); the `0.75rem` literal is `var(--text-xs)` (F23).
+**Line editor + stats.** Never-editable figures (our SOH, suggested, approved, remaining, issued, customer MOS, available, target population) render as plain right-aligned text rows, not disabled inputs; state-locked editable figures keep honest disabled chrome (F19). Save & next stays available on a read-only requisition, where — with nothing to write — it advances without saving (**decision 3**). On an editable requisition the editor now follows the internal-order shape: Save is enabled whenever a line is loaded (no `dirty` gate), and Save/Save & next always persist the current line — so a freshly picked item saves as a zero-quantity placeholder without a prior edit (OMS-REG-DIST-06.26), matching the sibling vertical. Captions use `HStack justify="between"` (F20); the extended Incoming figure is `label.incoming` (F21); the `ⓘ` glyph is the shared `InfoIcon` (F22); the `0.75rem` literal is `var(--text-xs)` (F23).
 
 **Conventions.** All out-of-vertical imports use the `@/` alias (F24); the empty `detail/lines/` directory is gone (F25).
 
@@ -47,7 +47,7 @@ The SIDE_PANEL.md sign-off checklist passes on every composition item; its final
 
 | # | What | Disposition |
 | --- | --- | --- |
-| L1 | Line-editor stats charts hand-rolled: the Customer-tab breakdown near-duplicates the built `TargetQuantityBreakdown` (verified class-for-class CSS copy; response-side differences are variant-shaped), and the My-store proportional stacked-bar pair + legend has no registry role. Includes the title-only bar-value a11y gap and the library CSS's own `0.75rem` literal. | `ADDING_A_COMPONENT.md` task: response variant of `TargetQuantityBreakdown`; stacked-proportion-bar chart + `ChartLegend` value slot + registry row. Hand-roll stays as the recorded interim. |
+| L1 | Line-editor stats charts hand-rolled: the Customer-tab breakdown near-duplicates the built `TargetQuantityBreakdown` (verified class-for-class CSS copy; response-side differences are variant-shaped), and the My-store proportional stacked-bar pair + legend has no registry role. Includes the library CSS's own `0.75rem` literal. Bar values are no longer title-only (#279), except a finalised requisition's other-stores segment, which has no legend row. | `ADDING_A_COMPONENT.md` task: response variant of `TargetQuantityBreakdown`; stacked-proportion-bar chart + `ChartLegend` value slot + registry row. Hand-roll stays as the recorded interim. Until then every breakdown fix lands twice: #279 hand-applied its month-cell, bar-label and screen-reader fixes to both copies, and the copies already differ (no cell-width text rule or marker labels here, whole-unit rounding). |
 | L2 | `NumberField` has no `align` prop — the editor's right-aligned figure box keeps the `.figure.figure input` specificity hack for its remaining editable rows. | `ADDING_A_COMPONENT.md` task (`align="end"`); the CSS is the documented interim. |
 | L3 | Column-header description tooltips are native `title` (2 list + ~8 detail headers) — mouse-only; `InfoTooltip` is untested inside a sortable header. | `ADDING_A_COMPONENT.md` task (a `headerInfo` slot on the column model); `title`s stay meanwhile (house precedent). |
 | L4 | Side-panel grand-total `<strong>` has recurred on a third panel — `SIDE_PANEL.md` says promote on recurrence. | Promote a standard total-row treatment into the panel library; the mirror-identical `<strong>` stays meanwhile. |
@@ -55,10 +55,11 @@ The SIDE_PANEL.md sign-off checklist passes on every composition item; its final
 
 ## Out-of-scope behaviour gap
 
-**B1** — `RequisitionDocumentsTab.tsx` hard-codes `canDelete: false` where `rules.md` grants Remove for an own-record document (`document.recordId === node.id`), confirming first. Behaviour, not composition — needs its own spec-conformance fix.
+**B1** — `RequisitionDocumentsTab.tsx` hard-coded `canDelete: false` where `rules.md` grants Remove for an own-record document (`document.recordId === node.id`), confirming first. Behaviour, not composition — **fixed** under #744: the own-versus-transferred check is `isOwnDocument` (`requisitionDocuments.ts`, unit-tested against OMS-REG-DIST-06.40/.41), the panel's own confirmation guards the remove, and the delete goes through the file's own `recordId` path.
 
 ## Deferred / open
 
+- **Reason-cell error has no visible words** — the Reason cell a missing-reason rejection rings shows its error as a `StatusMarker` whose label only assistive technology announces, so a sighted user sees an icon and the ring with no words; the header banner states the rejection without naming lines. [`spec/ui-standards/tables.md` § Cell errors](../../../../spec/ui-standards/tables.md#cell-errors) requires the words on screen — the fix is a short message beneath the reason, as the stocktake Snapshot and Counted cells do (PR #1712 review).
 - The **server-paginated line table** interim (client-side filter/sort over the nested connection) stays, blocked on open-msupply PR #12526 — identical in the mirror, documented in-code and in the spec README.
 - Reactivity BENIGN notes recorded by the audit (mount-time `context.latest` race, `<For>` over replaced node arrays, object-replacing single-draft signal) match the reference verticals' documented shape — for the KDD owner's reconciliation, not this vertical's defects.
 

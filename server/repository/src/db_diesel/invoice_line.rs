@@ -1,18 +1,18 @@
 use super::{
-    invoice_line_row::invoice_line, invoice_line_stats, invoice_row::invoice, item_row::item,
-    location_row::location, reason_option_row::reason_option,
-    requisition_line::requisition_line_row::requisition_line, stock_line_row::stock_line, DBType,
-    DatetimeFilter, InvoiceLineRow, InvoiceLineStatsRow, InvoiceLineType, InvoiceRow, LocationRow,
-    ReasonOptionRow, StorageConnection,
+    DBType, DatetimeFilter, InvoiceLineRow, InvoiceLineStatsRow, InvoiceLineType, InvoiceRow,
+    LocationRow, ReasonOptionRow, StorageConnection, invoice_line_row::invoice_line,
+    invoice_line_stats, invoice_row::invoice, item_row::item, location_row::location,
+    reason_option_row::reason_option, requisition_line::requisition_line_row::requisition_line,
+    stock_line_row::stock_line,
 };
 
 use crate::{
+    EqualFilter, InvoiceStatus, InvoiceType, ItemRow, Pagination, Sort, StockLineRow, StringFilter,
     diesel_macros::{
         apply_date_time_filter, apply_equal_filter, apply_sort, apply_sort_asc_nulls_last,
         apply_sort_no_case, apply_string_filter, apply_string_or_filter,
     },
     repository_error::RepositoryError,
-    EqualFilter, InvoiceStatus, InvoiceType, ItemRow, Pagination, Sort, StockLineRow, StringFilter,
 };
 
 use diesel::{dsl::IntoBoxed, prelude::*};
@@ -91,6 +91,7 @@ pub struct InvoiceLineFilter {
     pub invoice_type: Option<EqualFilter<InvoiceType>>,
     pub invoice_status: Option<EqualFilter<InvoiceStatus>>,
     pub stock_line_id: Option<EqualFilter<String>>,
+    pub purchase_order_line_id: Option<EqualFilter<String>>,
     pub picked_datetime: Option<DatetimeFilter>,
     pub delivered_datetime: Option<DatetimeFilter>,
     pub verified_datetime: Option<DatetimeFilter>,
@@ -163,6 +164,11 @@ impl InvoiceLineFilter {
 
     pub fn stock_line_id(mut self, filter: EqualFilter<String>) -> Self {
         self.stock_line_id = Some(filter);
+        self
+    }
+
+    pub fn purchase_order_line_id(mut self, filter: EqualFilter<String>) -> Self {
+        self.purchase_order_line_id = Some(filter);
         self
     }
 
@@ -359,6 +365,7 @@ fn create_filtered_query(filter: Option<InvoiceLineFilter>) -> BoxedInvoiceLineQ
             invoice_type,
             invoice_status,
             stock_line_id,
+            purchase_order_line_id,
             picked_datetime,
             delivered_datetime,
             verified_datetime,
@@ -390,6 +397,11 @@ fn create_filtered_query(filter: Option<InvoiceLineFilter>) -> BoxedInvoiceLineQ
         apply_equal_filter!(query, invoice_type, invoice::type_);
         apply_equal_filter!(query, invoice_status, invoice::status);
         apply_equal_filter!(query, stock_line_id, stock_line::id);
+        apply_equal_filter!(
+            query,
+            purchase_order_line_id,
+            invoice_line::purchase_order_line_id
+        );
         apply_equal_filter!(query, reason_option, reason_option::reason);
         apply_date_time_filter!(query, picked_datetime, invoice::picked_datetime);
         apply_date_time_filter!(query, delivered_datetime, invoice::delivered_datetime);
@@ -506,13 +518,13 @@ impl InvoiceLineType {
 mod test {
     use super::*;
     use crate::{
+        InvoiceLineRow, InvoiceRow, InvoiceType, RequisitionLineRow,
         mock::{
-            mock_item_a, mock_item_b, mock_item_c, mock_name_a, mock_store_a, MockData,
-            MockDataInserts,
+            MockData, MockDataInserts, mock_item_a, mock_item_b, mock_item_c, mock_name_a,
+            mock_store_a,
         },
         requisition_row::{RequisitionRow, RequisitionType},
         test_db::setup_all_with_data,
-        InvoiceLineRow, InvoiceRow, InvoiceType, RequisitionLineRow,
     };
 
     /// Sorting by requested quantity reads the linked requisition's line for

@@ -32,10 +32,28 @@
   flex-direction: column;
   min-block-size: 0;
   min-inline-size: 0;
-  border: 1px solid var(--color-border-value);
-  border-radius: var(--radius-md);
+  margin-inline: calc(-1 * var(--table-bleed-inline));
+  margin-block: calc(-1 * var(--table-bleed-block-start))
+    calc(-1 * var(--table-bleed-block-end));
+  border: var(--table-frame-width) solid var(--color-border-value);
+  border-radius: var(--table-frame-radius);
   background: var(--bg-white);
   overflow: clip;
+
+  /* The frame as knobs a HOST may turn on a table it holds as its main line
+     table — declared HERE with the standard values, so a host changes them
+     only by setting them on this element (a descendant selector of its own),
+     and a table nested inside a host's own layout (a panel, an accordion, a
+     grid wrapper) keeps the frame. The full-screen Dialog runs its body table
+     to the sheet edges and to its two hairlines this way: bleed = its inline
+     inset and its block gap on the side(s) the table ends the body, frame and
+     radius 0 — on the table that IS the body, or one marked `dialogTable`
+     (Dialog.module.css › data-fullscreen, #246). */
+  --table-bleed-inline: 0px;
+  --table-bleed-block-start: 0px;
+  --table-bleed-block-end: 0px;
+  --table-frame-width: 1px;
+  --table-frame-radius: var(--radius-md);
 
   /* Width of each leading fixed column (expander / select). The ONE source of
      truth for that box — the .selectCell/.expanderCell rules size to it, and
@@ -66,6 +84,21 @@
   flex: 1;
   flex-direction: column;
   min-block-size: 0;
+  /* Anchors the floating refetch spinner below. */
+  position: relative;
+}
+
+/* The refetch indicator when there is no toolbar row to hold it (see
+   DataTable's refetchSpinner): the table area's top inline-end corner, over
+   the sticky header band. */
+.floatingLoading {
+  position: absolute;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  inset-block-start: var(--space-1);
+  inset-inline-end: var(--space-2);
+  color: var(--text-secondary);
 }
 
 /* The scroll box is borderless — the frame on .root encloses it, the
@@ -75,6 +108,11 @@
   flex: 1;
   min-block-size: 0;
   overflow: auto;
+
+  /* The pinned blocks' measured widths, set inline in table view (DataTable's
+     frozenWidths); 0 when nothing is pinned or in card view. */
+  --frozen-left: 0;
+  --frozen-right: 0;
 }
 
 /* fitContent (card view only): the table stops owning a scroll box and lays
@@ -90,6 +128,22 @@
 .root[data-fit-content] .tableScroll {
   flex: 0 0 auto;
   overflow: visible;
+}
+
+/* Compact (<600px, breakpoints.compact): outside a dialog, a card list lays
+   out at its content height like fitContent, so the PAGE's main column (which
+   scrolls as a whole there — Page.module.css) moves the cards together with
+   the header above them. A dialog's table keeps its own scroll box. */
+@media (max-width: 599px) {
+  .root:not(dialog *):has(> .tableArea > .tableScroll[data-view='card']) {
+    overflow: visible;
+  }
+
+  .root:not(dialog *) .tableArea:has(> .tableScroll[data-view='card']),
+  .root:not(dialog *) .tableScroll[data-view='card'] {
+    flex: 1 0 auto;
+    overflow: visible;
+  }
 }
 
 /* Empty (or initial-loading) table: become a flex column so the empty state /
@@ -271,6 +325,21 @@
   transition: background-color var(--motion-base);
 }
 
+/* Grouped rows (meta.groupRows; ui-standards § tables › grouped rows): a cell
+   the next row continues joins it — no divider between them, so the run reads
+   as one block and a row tint runs straight through. The divider is removed,
+   not made transparent: the borders are collapsed, so a transparent one would
+   show the table's own background as a seam across a tinted run. */
+.td[data-group-continues] {
+  border-block-end-style: none;
+}
+
+/* A column rule (meta.dividerEnd): down the column's inline-end edge, header
+   to footer — for a column that heads the ones after it. */
+:is(.th, .td, .tf)[data-divider-end] {
+  border-inline-end: 1px solid var(--color-divider);
+}
+
 /* The one body cell that must NOT clip absolutely: a frozen block's outer edge
    carries the freeze shadow as a strip drawn entirely OUTSIDE its box
    ([data-frozen-edge]::after, left/right: 100%), and .td's ellipsis clipping
@@ -311,6 +380,39 @@
   font-size: 92.857%;
 }
 
+/* A marked cell (meta.cellTone → data-cell-tone): a ring in the error tone
+   around the one field of a line the error is about. Drawn as an OUTLINE so it
+   takes no room — a cell that flips state mid-edit changes no width and moves
+   no neighbour — and so it composes with what the cell already paints:
+   backgrounds (row tints, selection, the hover wash) and the frozen block's
+   seam, which is a box-shadow. In table view it sits inside the cell's own
+   edge (a negative offset), clear of the collapsed borders; it is square
+   because a collapsed-border cell takes no border-radius. In card view it sits
+   just outside the value, rounded like a field. The column's renderer states
+   the error in words beside it (ColumnMeta.cellTone). */
+.td[data-cell-tone='error'] {
+  outline: 2px solid var(--error-main);
+  outline-offset: -2px;
+}
+
+/* In card view the ring goes round the value's wrapper, which is a block for
+   every value a column can ring, ringed or not: one box, so a value holding a
+   block of its own (a message stacked beneath a number) keeps one ring, and
+   ringing it changes nothing but the outline. It hugs its content, so the
+   ring sits round the value rather than spanning the field like an empty
+   input; card fields set their values at the start, which is where it sits. */
+.cardToneValue {
+  display: block;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+}
+
+.card [data-cell-tone='error'] {
+  outline: 2px solid var(--error-main);
+  outline-offset: 0.125rem;
+  border-radius: var(--radius-sm);
+}
+
 /* Footer cells (a column's `footer` — e.g. a summed total). A single band
    pinned to the block-end of the scroll area so a summed total stays visible
    while the rows scroll, styled like the header band (toolbar grey, medium
@@ -340,8 +442,9 @@
 }
 
 /* Semantic row tones — data-tone stamped by TableRow when the page's rowTone
-   predicate matches. 'info' = the action-blue text the current app gives rows
-   awaiting an action (e.g. outbound's placeholder lines). Colour on the cells
+   predicate matches. 'info' = action-blue text for a row awaiting an action.
+   Placeholder / uncounted lines don't use it: they take the 'unfinished'
+   tint + accent below (CARD_TABLE_MODEL.md § rowAccent). Colour on the cells
    so plain text follows; richer cell content (chips, swatches) keeps its own
    colours. */
 tr[data-tone='info'] > .td {
@@ -363,8 +466,8 @@ tr[data-tone='error'] > .td {
 }
 
 /* Disabled rows: cursor follows TRUE interactivity — not-allowed only
-   where a click does nothing; clickable read-only rows (spec AC-L3:
-   they still open) keep the pointer. The grey fill + muted text live
+   where a click does nothing; clickable read-only rows (they
+   still open) keep the pointer. The grey fill + muted text live
    with the other row-state rules further down. */
 tr[data-row-state='disabled']:not(.rowClickable) {
   cursor: not-allowed;
@@ -589,6 +692,15 @@ tr[data-row-state='disabled']:not(.rowClickable) {
   transition: background-color var(--motion-base);
 }
 
+/* The LAST body row draws no bottom hairline: whatever follows it supplies
+   the seam — the frame's own edge, the footer band's top hairline
+   (ContentFooter) or a <tfoot>'s (.tf) — and a row hairline pressed against
+   any of them made a doubled seam (the frame note above: single seams). A
+   scroll box taller than its rows simply runs on white below the last row. */
+tbody > tr:last-child > :is(.td, .selectCell) {
+  border-block-end: 0;
+}
+
 /* Placement of the BareCheckbox in a selection cell: centred by margin.
    The control's root is block-level (BareCheckbox.module.css) so the cell
    never gets an inline formatting context — an inline-level box there
@@ -604,6 +716,62 @@ tr[data-row-state='disabled']:not(.rowClickable) {
      parity); a compact 40px row leaves a negligible 1px block overhang. */
   --checkbox-hit-inset-inline: 0.75rem;
   --checkbox-hit-inset-block: 0.75rem;
+}
+
+/* Row grouping (DataTable rowGroup). The expander column is a second leading
+   box beside the selection column and takes every .selectCell rule (width,
+   pinning, fills, tints); this only drops the padding its button doesn't
+   need. */
+.expanderCell {
+  padding-inline: 0;
+}
+
+/* The expand/collapse chevron, on a group row and (as the double chevron) in
+   the column header. Collapsed points to the inline-end, expanded points
+   down; the turn mirrors in RTL so collapsed points at the row's text. */
+.groupExpander {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  padding: 0;
+  color: var(--text-secondary);
+  font-size: 1.25rem;
+  cursor: pointer;
+  transform: rotate(-90deg);
+  transition: transform var(--motion-base);
+}
+
+[dir='rtl'] .groupExpander {
+  transform: rotate(90deg);
+}
+
+.groupExpander[data-expanded] {
+  transform: none;
+}
+
+.groupExpander:hover {
+  color: var(--text-body);
+}
+
+/* A group row's grouped value with its line count beside it. */
+.groupLabel {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: baseline;
+}
+
+.groupCount {
+  color: var(--text-secondary);
+}
+
+/* A group row reads as the heading of the rows it gathers. */
+tr[data-group-row] > .td {
+  font-weight: var(--weight-medium);
 }
 
 /* Pinned columns (sticky offsets set inline via data-pinned + style — see DataTable.pinnedStyle).
@@ -759,7 +927,7 @@ tr[data-tint='error'] > .selectCell {
   background: color-mix(in srgb, var(--error-main) 8%, var(--surface-raised));
 }
 
-/* Keyboard row focus (spec/keyboard KB-N1/AC-KB37): "the focused row is
+/* Keyboard row focus (spec/keyboard KB-N1/OMS-REG-KBD-02.27/.28): "the focused row is
    indicated by a background DISTINCT FROM ROW STRIPING… the indication is a
    focus state, not a meaning".
 
@@ -964,8 +1132,12 @@ tr[data-selected][data-tint='error'] > .selectCell {
 
 /* Hover deepens whichever selection tint is showing (spec: blue 8 → 12%,
    verified 8 → 12%, warning 10 → 15%). Disabled has no deepen — flat. */
-:where(tbody) tr[data-selected]:not([data-row-state]):is(:hover, [data-row-focused]) > .td,
-:where(tbody) tr[data-selected]:not([data-row-state]):is(:hover, [data-row-focused]) > .selectCell {
+:where(tbody)
+  tr[data-selected]:not([data-row-state]):is(:hover, [data-row-focused])
+  > .td,
+:where(tbody)
+  tr[data-selected]:not([data-row-state]):is(:hover, [data-row-focused])
+  > .selectCell {
   background: color-mix(
     in srgb,
     var(--secondary-main) 12%,
@@ -973,8 +1145,12 @@ tr[data-selected][data-tint='error'] > .selectCell {
   );
 }
 
-:where(tbody) tr[data-selected][data-row-state='verified']:is(:hover, [data-row-focused]) > .td,
-:where(tbody) tr[data-selected][data-row-state='verified']:is(:hover, [data-row-focused]) > .selectCell {
+:where(tbody)
+  tr[data-selected][data-row-state='verified']:is(:hover, [data-row-focused])
+  > .td,
+:where(tbody)
+  tr[data-selected][data-row-state='verified']:is(:hover, [data-row-focused])
+  > .selectCell {
   background: color-mix(
     in srgb,
     var(--status-verified) 12%,
@@ -982,8 +1158,12 @@ tr[data-selected][data-tint='error'] > .selectCell {
   );
 }
 
-:where(tbody) tr[data-selected][data-row-state='warning']:is(:hover, [data-row-focused]) > .td,
-:where(tbody) tr[data-selected][data-row-state='warning']:is(:hover, [data-row-focused]) > .selectCell {
+:where(tbody)
+  tr[data-selected][data-row-state='warning']:is(:hover, [data-row-focused])
+  > .td,
+:where(tbody)
+  tr[data-selected][data-row-state='warning']:is(:hover, [data-row-focused])
+  > .selectCell {
   background: color-mix(
     in srgb,
     var(--color-warning) 15%,
@@ -994,8 +1174,12 @@ tr[data-selected][data-tint='error'] > .selectCell {
 /* Selected + status-tinted rows keep their own deepened tint on hover too —
    without these the blue hover rule above (same specificity, earlier… but
    matching :not([data-row-state])) would flash blue over the status tint. */
-:where(tbody) tr[data-selected][data-tint='success']:is(:hover, [data-row-focused]) > .td,
-:where(tbody) tr[data-selected][data-tint='success']:is(:hover, [data-row-focused]) > .selectCell {
+:where(tbody)
+  tr[data-selected][data-tint='success']:is(:hover, [data-row-focused])
+  > .td,
+:where(tbody)
+  tr[data-selected][data-tint='success']:is(:hover, [data-row-focused])
+  > .selectCell {
   background: color-mix(
     in srgb,
     var(--success-main) 12%,
@@ -1003,8 +1187,12 @@ tr[data-selected][data-tint='error'] > .selectCell {
   );
 }
 
-:where(tbody) tr[data-selected][data-tint='warning']:is(:hover, [data-row-focused]) > .td,
-:where(tbody) tr[data-selected][data-tint='warning']:is(:hover, [data-row-focused]) > .selectCell {
+:where(tbody)
+  tr[data-selected][data-tint='warning']:is(:hover, [data-row-focused])
+  > .td,
+:where(tbody)
+  tr[data-selected][data-tint='warning']:is(:hover, [data-row-focused])
+  > .selectCell {
   background: color-mix(
     in srgb,
     var(--warning-main) 15%,
@@ -1012,8 +1200,12 @@ tr[data-selected][data-tint='error'] > .selectCell {
   );
 }
 
-:where(tbody) tr[data-selected][data-tint='unfinished']:is(:hover, [data-row-focused]) > .td,
-:where(tbody) tr[data-selected][data-tint='unfinished']:is(:hover, [data-row-focused]) > .selectCell {
+:where(tbody)
+  tr[data-selected][data-tint='unfinished']:is(:hover, [data-row-focused])
+  > .td,
+:where(tbody)
+  tr[data-selected][data-tint='unfinished']:is(:hover, [data-row-focused])
+  > .selectCell {
   background: color-mix(
     in srgb,
     var(--marking-unfinished) 21%,
@@ -1021,8 +1213,12 @@ tr[data-selected][data-tint='error'] > .selectCell {
   );
 }
 
-:where(tbody) tr[data-selected][data-tint='error']:is(:hover, [data-row-focused]) > .td,
-:where(tbody) tr[data-selected][data-tint='error']:is(:hover, [data-row-focused]) > .selectCell {
+:where(tbody)
+  tr[data-selected][data-tint='error']:is(:hover, [data-row-focused])
+  > .td,
+:where(tbody)
+  tr[data-selected][data-tint='error']:is(:hover, [data-row-focused])
+  > .selectCell {
   background: color-mix(in srgb, var(--error-main) 12%, var(--surface-raised));
 }
 
@@ -1032,8 +1228,12 @@ tr[data-selected][data-tint='error'] > .selectCell {
    onRowClick) keep flat tints — hover means nothing there. Deeper than the
    selected mixes above so the pointer's row stands out of a selection too;
    AFTER them so the hover wins on a selected clickable row. */
-:where(tbody) tr.rowClickable[data-tint='success']:is(:hover, [data-row-focused]) > .td,
-:where(tbody) tr.rowClickable[data-tint='success']:is(:hover, [data-row-focused]) > .selectCell {
+:where(tbody)
+  tr.rowClickable[data-tint='success']:is(:hover, [data-row-focused])
+  > .td,
+:where(tbody)
+  tr.rowClickable[data-tint='success']:is(:hover, [data-row-focused])
+  > .selectCell {
   background: color-mix(
     in srgb,
     var(--success-main) 14%,
@@ -1041,8 +1241,12 @@ tr[data-selected][data-tint='error'] > .selectCell {
   );
 }
 
-:where(tbody) tr.rowClickable[data-tint='warning']:is(:hover, [data-row-focused]) > .td,
-:where(tbody) tr.rowClickable[data-tint='warning']:is(:hover, [data-row-focused]) > .selectCell {
+:where(tbody)
+  tr.rowClickable[data-tint='warning']:is(:hover, [data-row-focused])
+  > .td,
+:where(tbody)
+  tr.rowClickable[data-tint='warning']:is(:hover, [data-row-focused])
+  > .selectCell {
   background: color-mix(
     in srgb,
     var(--warning-main) 17%,
@@ -1050,8 +1254,12 @@ tr[data-selected][data-tint='error'] > .selectCell {
   );
 }
 
-:where(tbody) tr.rowClickable[data-tint='unfinished']:is(:hover, [data-row-focused]) > .td,
-:where(tbody) tr.rowClickable[data-tint='unfinished']:is(:hover, [data-row-focused]) > .selectCell {
+:where(tbody)
+  tr.rowClickable[data-tint='unfinished']:is(:hover, [data-row-focused])
+  > .td,
+:where(tbody)
+  tr.rowClickable[data-tint='unfinished']:is(:hover, [data-row-focused])
+  > .selectCell {
   background: color-mix(
     in srgb,
     var(--marking-unfinished) 16%,
@@ -1059,8 +1267,12 @@ tr[data-selected][data-tint='error'] > .selectCell {
   );
 }
 
-:where(tbody) tr.rowClickable[data-tint='error']:is(:hover, [data-row-focused]) > .td,
-:where(tbody) tr.rowClickable[data-tint='error']:is(:hover, [data-row-focused]) > .selectCell {
+:where(tbody)
+  tr.rowClickable[data-tint='error']:is(:hover, [data-row-focused])
+  > .td,
+:where(tbody)
+  tr.rowClickable[data-tint='error']:is(:hover, [data-row-focused])
+  > .selectCell {
   background: color-mix(in srgb, var(--error-main) 14%, var(--surface-raised));
 }
 
@@ -1076,7 +1288,9 @@ tr[data-selected][data-tint='error'] > .selectCell {
    focus (rowNavigation defaults to `onRowClick !== undefined`, the same
    condition that stamps the class), and it lands the rule at the specificity
    its neighbours here carry, which is what keeps the file's ascending order. */
-:where(tbody) tr.rowClickable[data-row-state='disabled'][data-row-focused] > .td,
+:where(tbody)
+  tr.rowClickable[data-row-state='disabled'][data-row-focused]
+  > .td,
 :where(tbody)
   tr.rowClickable[data-row-state='disabled'][data-row-focused]
   > .selectCell {
@@ -1210,6 +1424,12 @@ tr[data-accent='error'] > :first-child::before {
    intrinsically (no breakpoints). It sits outside the scroll region, so
    it never moves when the table scrolls (either axis). */
 .toolbar {
+  /* A size container (CLAUDE.md #7 — container queries for content): how much
+     of the toolbar a control may spend is a question about THIS bar's width,
+     not the viewport's — FilterBar sheds its Add filter label against it.
+     Safe: the bar is a full-width row whose inline size comes from its
+     parent, never its contents. */
+  container: table-toolbar / inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1255,6 +1475,66 @@ tr[data-accent='error'] > :first-child::before {
    follow it. */
 .toolbarCount + .toolbarControls {
   margin-inline-start: 0;
+}
+
+/* Compact (<600px, breakpoints.compact): ONE control row. The filter bar
+   and the control cluster dissolve (display: contents) so their parts become
+   this row's own items, re-ordered: Add filter (icon-only there), then the
+   same order as the wide bar — the row count, the sort control (which grows
+   into the free width and truncates first), the icon controls.
+   Active chips and Clear all follow on the rows below — the ::after is a
+   full-width line break, drawn only while a chip exists so an unfiltered list
+   spends no extra row. */
+@media (max-width: 599px) {
+  .toolbar {
+    gap: var(--space-2) var(--space-1);
+    padding-inline: var(--space-3);
+  }
+
+  .toolbarFilters,
+  .toolbarFilters > [data-filter-bar],
+  .toolbarControls {
+    display: contents;
+  }
+
+  .toolbar > *,
+  .toolbarControls > * {
+    order: 3;
+  }
+
+  .toolbar [data-filter-trigger] {
+    order: 0;
+  }
+
+  /* A small basis, so the row's wrap decision counts the pill at its floor;
+     it then grows into whatever the row leaves and truncates its label. */
+  .toolbarControls > .sortTrigger {
+    order: 2;
+    flex: 1 1 4rem;
+    min-inline-size: 0;
+    margin-inline-end: 0;
+  }
+
+  .sortTriggerLabel {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .toolbarCount {
+    order: 1;
+  }
+
+  .toolbar:has([data-filter-chip])::after {
+    content: '';
+    flex-basis: 100%;
+    order: 4;
+  }
+
+  .toolbar [data-filter-chip],
+  .toolbar [data-filter-clear] {
+    order: 5;
+  }
 }
 
 /* Inline loading spinner sitting just left of the toolbar's icon controls (a
@@ -1394,7 +1674,7 @@ tr[data-accent='error'] > :first-child::before {
   color: var(--text-secondary);
 }
 
-/* Card view's half of the keyboard row focus (KB-N1/AC-KB37). The two views no
+/* Card view's half of the keyboard row focus (KB-N1/OMS-REG-KBD-02.27/.28). The two views no
    longer paint the highlight alike: table view took the pointer's own hover
    wash (#397 — see the keyboard-row-focus note further up), and a card list has
    no hover stop to take, so the cue here stays a ring. It is drawn on the CARD,
@@ -1538,6 +1818,16 @@ tr[data-accent='error'] > :first-child::before {
 
 .cardBadge [data-flag-chip] {
   display: inline-flex;
+}
+
+/* A message a cell stacks beneath its value ([data-cell-message] — a line
+   error under a count) is dropped from a card's BADGE slot: the badge sits
+   beside the card title and never shrinks, so a sentence there would take
+   the title's room. A page that puts such a column in the badge carries the
+   message in a card-only body field instead (CARD_TABLE_MODEL.md § cellTone).
+   Table view and body fields keep it. */
+.cardBadge [data-cell-message] {
+  display: none;
 }
 
 /* Inline row-status badges (StatusBadge cluster beside a name/batch value —
@@ -1791,6 +2081,20 @@ tr[data-accent='error'] > :first-child::before {
     }
   }
 }
+/* Compact (<600px, breakpoints.compact): a card field with no value is a
+   caption over nothing — on a 533px-tall scanner screen four of them cost a
+   card. Drop them there; the field is back the moment it holds a value, and
+   the record itself shows every field. (data-layout is LabelledValue's own
+   attribute; its value is its last child. A code-like column's value is
+   wrapped in CardView's data-mono span, so an empty one counts too.) */
+@media (max-width: 599px) {
+  .cardFields > [data-layout]:has(> :last-child:empty),
+  .cardFields
+    > [data-layout]:has(> :last-child > [data-mono]:only-child:empty) {
+    display: none;
+  }
+}
+
 /* --- Card body groups ------------------------------------------------------- */
 
 /* A body group's block (non-disclosure): its optional caption then its field
@@ -1951,4 +2255,100 @@ tr[data-accent='error'] > :first-child::before {
    with it (a same-specificity tie is decided by bundle order — fragile). */
 .root > .tableFooter {
   padding-block: var(--space-2);
+}
+
+/* ── In-place-editor tables: cell content at the TOP ───────────────────────
+   The one exception to the vertical centring of body cells (see `.td[data-wrap]`
+   for why centring is the default). A table of IN-PLACE EDITORS opts in with
+   `cellAlign="start"` (DataTable): such a cell grows a validation message
+   BENEATH its control, and centred growth lifts that cell's control above its
+   neighbours' — the row of inputs stops lining up exactly when one of them is
+   wrong, the state where alignment matters most. Top-aligned they hold their
+   place and the message hangs below.
+
+   This does not reopen the `vertical-align: top` reverted for wrapping columns:
+   that broke because a SINGLE-LINE cell in a wrapping column sat above its
+   centred neighbours. Here every cell in the table holds a control of the same
+   height, so the clean row is unchanged and only the error state moves.
+
+   Last in the file, and qualified past the row tint / state rules above, which
+   also target `.td`: this sheet is ordered by ascending specificity. */
+.root[data-cell-align='start'] .table tbody tr > .td,
+.root[data-cell-align='start'] .table tbody tr > .selectCell {
+  vertical-align: top;
+}
+
+/* Top-aligned, a control SHORTER than the row's inputs would ride the top of
+   its cell — a checkbox, the row-selection box included — while the inputs
+   beside it centre on their own line. So a checkbox takes half the height
+   difference as block margin and lands on the same centre line. The line is
+   the small input height, which is what start-aligned editor tables use, with
+   the touch height under a coarse pointer, as the inputs themselves switch.
+   Table view only: a card header centres its own row. */
+.root[data-cell-align='start'] {
+  --cell-control-height: var(--input-height-sm);
+}
+
+@media (pointer: coarse) {
+  .root[data-cell-align='start'] {
+    --cell-control-height: var(--input-height-sm-touch);
+  }
+}
+
+.root[data-cell-align='start']
+  .tableScroll[data-view='table']
+  .table
+  tbody
+  tr
+  > :is(.td, .selectCell)
+  [data-checkbox] {
+  margin-block: calc((var(--cell-control-height) - var(--checkbox-size)) / 2);
+}
+
+/* The same line for content the table can't size itself — a row number, an
+   icon button — in a column that opts in (meta.controlLine, which wraps the
+   cell's content in this box). One control tall and centring what it holds, it
+   puts that content on the inputs' line however the row grows beneath them.
+   Inline, so the cell's own text-align still places it across the cell. */
+.root[data-cell-align='start'] .tableScroll[data-view='table'] .controlLine {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--cell-control-height);
+  vertical-align: top;
+}
+
+/* Anything scrolled or focused into view inside an UNPINNED cell — the cell
+   itself or a focusable control in it — stops clear of the pinned columns
+   instead of under them. Scroll margin on those targets rather than scroll
+   padding on the box: padding would also treat the pinned cells' own controls
+   as hidden, and a Tab onto a row's select box would scroll the table back.
+   The controls are named rather than matched with `*`, which would test every
+   element on the page on each style recalculation. Last in the file for its
+   specificity. */
+.tableScroll :is(.td, .th):not([data-pinned]),
+.tableScroll
+  :is(.td, .th):not([data-pinned])
+  :is(input, button, select, textarea, a[href], [tabindex]) {
+  scroll-margin-left: var(--frozen-left);
+  scroll-margin-right: var(--frozen-right);
+}
+
+/* A field's message line under a control in a TABLE cell ([data-field-message]:
+   error / warning / helper). Cells don't wrap (white-space above), so a long
+   message ran on one line, widened its column to the cell cap and was then
+   cut off. Now every message line wraps within its field, and none widens
+   its column by its own length (`contain: inline-size`) — a helper such as
+   "3 short" never does. An error or warning instead makes its cell at least
+   16rem wide, so a sentence-long server message takes a few lines rather
+   than a column of single words beside a narrow number field. Table view
+   only: a card field has its own width and wraps already. */
+.tableScroll[data-view='table'] .td [data-field-message] {
+  white-space: normal;
+  contain: inline-size;
+}
+
+.tableScroll[data-view='table']
+  .td
+  :is([data-field-message='error'], [data-field-message='warning']) {
+  min-inline-size: 16rem;
 }

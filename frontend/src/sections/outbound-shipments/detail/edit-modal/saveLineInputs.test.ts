@@ -16,6 +16,8 @@ const line = (
   receivedNumberOfPacks: null,
   reasonOption: null,
   vvmStatus: null,
+  campaign: null,
+  program: null,
   ...over,
 });
 
@@ -33,18 +35,36 @@ describe('toSaveLineInputs', () => {
         receivedNumberOfPacks: 3,
         reasonOptionId: 'r1',
         vvmStatusId: null,
+        campaignId: null,
+        programId: null,
         transferComment: null,
       },
     ]);
   });
 
-  it('echoes the batch\'s stored VVM status — an omitted id STRIPS it (contract wire trap)', () => {
+  it("echoes the batch's stored VVM status — an omitted id STRIPS it (contract wire trap)", () => {
     const [input] = toSaveLineInputs([
       line({
-        vvmStatus: { id: 'v1', description: 'Stage 1', unusable: false, priority: 1 },
+        vvmStatus: {
+          id: 'v1',
+          description: 'Stage 1',
+          unusable: false,
+          priority: 1,
+        },
       }),
     ]);
     expect(input?.vvmStatusId).toBe('v1');
+  });
+
+  it("echoes the batch's campaign and programme — omitted ids STRIP them (contract wire trap)", () => {
+    const [input] = toSaveLineInputs([
+      line({
+        campaign: { id: 'c1', name: 'Measles' },
+        program: { id: 'p1', name: 'EPI' },
+      }),
+    ]);
+    expect(input?.campaignId).toBe('c1');
+    expect(input?.programId).toBe('p1');
   });
 
   it('a status-less line sends null, not a fabricated id', () => {

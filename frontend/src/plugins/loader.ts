@@ -8,6 +8,7 @@ import {
   type PluginDiagnostic,
 } from './diagnostics';
 import { FrontendPluginMetadata } from './frontendPluginMetadata.generated';
+import { importPluginBundle } from './importPluginBundle';
 import { loadedPlugins, registerPlugin, type LoadedPlugin } from './registry';
 import { validateLoadedModule } from './validate';
 
@@ -17,7 +18,7 @@ import { validateLoadedModule } from './validate';
  * Discovery → import → validate → register translations → register
  * contributions, per plugin, with EVERY step of every plugin inside its own
  * try/catch. That is the whole design: a plugin cannot fail the app, and it
- * cannot fail a sibling (AC-PLUG-L3). `Promise.allSettled` over the per-plugin
+ * cannot fail a sibling (OMS-REG-PLG-01.4). `Promise.allSettled` over the per-plugin
  * pipeline means a rejected import is a data point, not a control-flow event.
  *
  * `loadPlugins` takes every effect it performs as a dependency so the pipeline
@@ -190,14 +191,17 @@ export const fetchPluginMetadata = async (): Promise<
 
 /*
  * The app's real dependencies.
+ *
+ * Exported only so a test can pin `importBundle`: a bare `import()` in its
+ * place passes every pipeline test and the dev server alike, and breaks only
+ * in a production build — where a broken plugin then reads as a stale app
+ * (./importPluginBundle.ts).
  */
-const appDeps: LoadPluginsDeps = {
+export const appDeps: LoadPluginsDeps = {
   fetchMetadata: fetchPluginMetadata,
-  // @vite-ignore: the URL is discovered at runtime, so Vite must not try to
-  // resolve or pre-bundle it. Shared specifiers inside the bundle
-  // (`solid-js`, `@openmsupply/plugin-sdk`) resolve through the host's import
-  // map to the host's own live instances (kdd/plugin-loading).
-  importBundle: url => import(/* @vite-ignore */ url),
+  // Not a bare `import()`: one compiled here would report a broken plugin as a
+  // stale app (./importPluginBundle.ts).
+  importBundle: importPluginBundle,
   registerTranslations: registerPluginTranslations,
   register: registerPlugin,
   recordDiagnostic: recordPluginDiagnostic,

@@ -1,10 +1,10 @@
 use async_graphql::*;
 use chrono::NaiveDate;
 use graphql_core::{
-    simple_generic_errors::{OtherPartyNotASupplier, OtherPartyNotVisible},
-    standard_graphql_error::validate_auth,
-    standard_graphql_error::StandardGraphqlError,
     ContextExt,
+    simple_generic_errors::{OtherPartyNotASupplier, OtherPartyNotVisible},
+    standard_graphql_error::StandardGraphqlError,
+    standard_graphql_error::validate_auth,
 };
 use graphql_types::types::RequisitionNode;
 use repository::Requisition;
@@ -24,7 +24,11 @@ pub struct InsertInput {
     pub colour: Option<String>,
     pub their_reference: Option<String>,
     pub comment: Option<String>,
-    pub max_months_of_stock: f64,
+    /// Defaults to the store's supply interval + safety buffer, or 1 month on a store whose
+    /// facility record carries no supply interval. Ignored, the store's supply interval +
+    /// safety buffer taken instead, where the store's `canChangeTargetMonthsOfStock`
+    /// preference is off and it has a supply interval
+    pub max_months_of_stock: Option<f64>,
     pub min_months_of_stock: f64,
     /// Defaults to 2 weeks from now
     pub expected_delivery_date: Option<NaiveDate>,
@@ -118,12 +122,12 @@ pub fn map_error(error: ServiceError) -> Result<InsertErrorInterface> {
         ServiceError::OtherPartyNotASupplier => {
             return Ok(InsertErrorInterface::OtherPartyNotASupplier(
                 OtherPartyNotASupplier,
-            ))
+            ));
         }
         ServiceError::OtherPartyNotVisible => {
             return Ok(InsertErrorInterface::OtherPartyNotVisible(
                 OtherPartyNotVisible,
-            ))
+            ));
         }
         // Standard Graphql Errors
         ServiceError::RequisitionAlreadyExists => BadUserInput(formatted_error),
@@ -145,17 +149,17 @@ mod test {
         assert_graphql_query, assert_standard_graphql_error, test_helpers::setup_graphql_test,
     };
     use repository::{
-        mock::{mock_request_draft_requisition, MockDataInserts},
         Requisition, StorageConnectionManager,
+        mock::{MockDataInserts, mock_request_draft_requisition},
     };
     use serde_json::json;
     use service::{
         requisition::{
+            RequisitionServiceTrait,
             request_requisition::{
                 InsertRequestRequisition as ServiceInput,
                 InsertRequestRequisitionError as ServiceError,
             },
-            RequisitionServiceTrait,
         },
         service_provider::{ServiceContext, ServiceProvider},
     };
@@ -321,7 +325,7 @@ mod test {
                     colour: Some("colour input".to_string()),
                     their_reference: Some("reference input".to_string()),
                     comment: Some("comment input".to_string()),
-                    max_months_of_stock: 1.0,
+                    max_months_of_stock: Some(1.0),
                     min_months_of_stock: 2.0,
                     expected_delivery_date: Some(NaiveDate::from_ymd_opt(2022, 1, 3).unwrap())
                 }

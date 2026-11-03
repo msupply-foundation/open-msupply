@@ -1,5 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { getDisplayAge, localisedTimeAgo } from './formatDateTime';
+import {
+  customDate,
+  exportDate,
+  getDisplayAge,
+  loadDateFnsLocale,
+  localeDateFormat,
+  localisedDate,
+  localisedDateTime,
+  localisedTime,
+  localisedTimeAgo,
+} from './formatDateTime';
 import { setDictionaries, setLocale } from './intl';
 import commonEn from './locales/en/common.json';
 
@@ -22,6 +32,9 @@ describe('getDisplayAge (spec/patients — age display)', () => {
   it('shows whole years once at least one year old', () => {
     expect(getDisplayAge(new Date(2024, 9, 1))).toBe('1 year'); // exactly 1y
     expect(getDisplayAge(new Date(1994, 5, 30))).toBe('31 years');
+    // A birthday counts on the day, whatever the leap days between (#1755).
+    expect(getDisplayAge('2023-10-01')).toBe('2 years');
+    expect(getDisplayAge('2023-10-02')).toBe('1 year');
   });
 
   it('shows months and days when under one year old', () => {
@@ -112,5 +125,107 @@ describe('localisedTimeAgo — the sync line’s timing half', () => {
     expect(localisedTimeAgo(new Date(now.getTime() + 5 * MINUTE), now)).toBe(
       'just now'
     );
+  });
+});
+
+describe('digit systems match the numbers beside them', () => {
+  // date-fns emits Latin digits in every language, while the numbers on the
+  // same row go through Intl with the locale's own numbering system — so an
+  // Arabic row read `٤٠%` battery beside a `06/09/2026` date, two scripts in
+  // one line (cold-chain sensors exploratory run, CCS-20260911-F8).
+  const AT = new Date(2026, 8, 6, 21, 20);
+
+  afterAll(() => setLocale('en'));
+
+  it('renders an Arabic date and time in Arabic-Indic digits', async () => {
+    await loadDateFnsLocale('ar');
+    setLocale('ar');
+    expect(localisedDate(AT)).toMatch(/[٠-٩]/);
+    expect(localisedDate(AT)).not.toMatch(/[0-9]/);
+    expect(localisedTime(AT)).not.toMatch(/[0-9]/);
+    expect(localisedDateTime(AT)).not.toMatch(/[0-9]/);
+  });
+
+  it('leaves a Latin-digit locale exactly as date-fns wrote it', async () => {
+    setLocale('en');
+    expect(localisedDate(AT)).toBe('06/09/2026');
+    // Load French before asserting French: an absent date-fns locale falls
+    // back to en-GB, which would pass this without ever formatting in fr.
+    await loadDateFnsLocale('fr');
+    setLocale('fr');
+    expect(localisedDate(AT)).toMatch(/^[0-9]{2}\/[0-9]{2}\/[0-9]{4}$/);
+  });
+
+  // The date fields' default pattern (#774) is this module's `P`, in the
+  // fields' token vocabulary, so what a user types keeps the order and
+  // separators of the cell beside it in every language — day-first with slashes for the
+  // Latin-script languages and Arabic, dotted for Russian, year-first for the
+  // Persian-script pair. French and Russian pin the widening of date-fns's
+  // bare `y` year to the `yyyy` token the fields know.
+  it('hands the fields the language’s numeric short-date pattern', async () => {
+    setLocale('en');
+    expect(localeDateFormat()).toBe('dd/MM/yyyy');
+    await loadDateFnsLocale('fr');
+    setLocale('fr');
+    expect(localeDateFormat()).toBe('dd/MM/yyyy');
+    await loadDateFnsLocale('ru');
+    setLocale('ru');
+    expect(localeDateFormat()).toBe('dd.MM.yyyy');
+    await loadDateFnsLocale('ps');
+    setLocale('ps');
+    expect(localeDateFormat()).toBe('yyyy/MM/dd');
+    await loadDateFnsLocale('ar');
+    setLocale('ar');
+    expect(localeDateFormat()).toBe('dd/MM/yyyy');
+  });
+
+  // The languages without a date-fns locale of their own borrow one (the
+  // DATE_FNS_LOADERS substitutions), and the fields' pattern follows the same
+  // borrowing: Djibouti French reads as French, Tetum and Lao as English (GB).
+  it('follows the locale substitutions for the languages without a pack', async () => {
+    await loadDateFnsLocale('fr-DJ');
+    setLocale('fr-DJ');
+    expect(localeDateFormat()).toBe('dd/MM/yyyy');
+    setLocale('tet');
+    expect(localeDateFormat()).toBe('dd/MM/yyyy');
+    setLocale('lo');
+    expect(localeDateFormat()).toBe('dd/MM/yyyy');
+  });
+
+  it('leaves an explicit pattern in Latin digits — it is not for reading', async () => {
+    await loadDateFnsLocale('ar');
+    setLocale('ar');
+    expect(customDate(AT, 'yyyy-MM-dd')).toBe('2026-09-06');
+  });
+
+  it('keeps a date bound for a FILE in Latin digits', async () => {
+    // The CSV exports: the figures beside the date in the same row are raw
+    // values that never went through Intl, and a spreadsheet meeting
+    // Arabic-Indic digits in a date column reads the column as text.
+    await loadDateFnsLocale('ar');
+    setLocale('ar');
+    expect(localisedDate(AT)).not.toMatch(/[0-9]/);
+    expect(exportDate(AT)).toBe('06/09/2026');
+  });
+
+  it('reads one digit system across every rung of “how long ago”', async () => {
+    // The rungs come from two different tag tables: INTL_TAGS names a
+    // LANGUAGE, and ICU resolves a bare `ar` to Latin digits, while
+    // numberLocale pins Arabic to `ar-u-nu-arab`. Unmapped, an Arabic
+    // indicator reads `قبل 3 ساعات` for three hours and `١٤ أغسطس` once it
+    // ages past a day — one indicator, two digit systems, an hour apart.
+    await loadDateFnsLocale('ar');
+    setLocale('ar');
+    const now = new Date(2026, 8, 6, 21, 20);
+    const ago = (ms: number) =>
+      localisedTimeAgo(new Date(now.getTime() - ms), now);
+
+    const MIN = 60_000;
+    expect(ago(3 * 60 * MIN)).not.toMatch(/[0-9]/); // hours
+    expect(ago(45 * MIN)).not.toMatch(/[0-9]/); // minutes
+    expect(ago(40 * 24 * 60 * MIN)).not.toMatch(/[0-9]/); // "14 Aug"
+    // And a Latin locale is still untouched on every rung.
+    setLocale('en');
+    expect(ago(3 * 60 * MIN)).toBe('3 hr ago');
   });
 });

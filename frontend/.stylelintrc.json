@@ -26,7 +26,8 @@
               "--kb-accordion-content-height": "0px",
               "--ripple-color": "transparent",
               "--chip-colour": "transparent",
-              "--table-leading-col": "2.75rem"
+              "--table-leading-col": "2.75rem",
+              "--content-footer-gap": "0.75rem"
             }
           }
         ]
@@ -35,6 +36,12 @@
     "selector-pseudo-class-no-unknown": [
       true,
       { "ignorePseudoClasses": ["global"] }
+    ],
+    "selector-pseudo-class-disallowed-list": [
+      ["dir"],
+      {
+        "message": "Use [dir='rtl'] on the root, not :dir(): the production build lowers :dir() to a :lang() list that omits Dari (prs) — see #1833"
+      }
     ],
     "color-function-notation": null,
     "color-function-alias-notation": null,

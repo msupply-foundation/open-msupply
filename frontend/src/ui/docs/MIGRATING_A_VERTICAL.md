@@ -1,10 +1,10 @@
 # Migrating a vertical to the UI library
 
-Companion to [`ADDING_A_COMPONENT.md`](./ADDING_A_COMPONENT.md). That doc is for adding a _new_ component; this one is for bringing an _existing_ vertical (or one screen / tab / modal of it) onto the library — the right components, used correctly, laid out to the standards. The [`migrate-ui` skill](../../../.claude/skills/migrate-ui/SKILL.md) automates the audit-then-fix; this doc is the shared checklist behind it, and the reference for doing it by hand.
+Companion to [`ADDING_A_COMPONENT.md`](./ADDING_A_COMPONENT.md). That doc is for adding a _new_ component; this one is for bringing an _existing_ vertical (or one screen / tab / modal of it) onto the library — the right components, used correctly, laid out to the standards. The [`migrate-ui` skill](../../../../.claude/skills/migrate-ui/SKILL.md) automates the audit-then-fix; this doc is the shared checklist behind it, and the reference for doing it by hand.
 
 ## What "correct UI" means
 
-Correct = every UI role is filled by its **registered library component**, composed the way the **reference vertical** (`src/sections/stocktakes/`) and the **showcase** demonstrate — no bespoke look-alikes, no literal colours/sizes, no hand-rolled layout. The bar is conformance requirement **C3** in [`spec/IMPLEMENTING.md`](../../../spec/IMPLEMENTING.md#the-requirements).
+Correct = every UI role is filled by its **registered library component**, composed the way the **reference vertical** (`src/sections/stocktakes/`) and the **showcase** demonstrate — no bespoke look-alikes, no literal colours/sizes, no hand-rolled layout. The bar is conformance requirement **C3** in [`spec/IMPLEMENTING.md`](../../../../spec/IMPLEMENTING.md#the-requirements).
 
 ## More than one reference
 
@@ -12,7 +12,7 @@ Correct = every UI role is filled by its **registered library component**, compo
 - **The showcase** (`#/showcase`) shows it _working_ — the live, correct composition. Diff the vertical's markup against the matching showcase page. When a screen and its showcase page disagree, the screen is wrong. Pay special attention to the **Header and its toolbar** (`#/showcase/header`) and the **Page / Layout walkthroughs** (`#/showcase/page-layout`) — headers are the most-commonly hand-rolled region.
 - **The reference vertical** (`src/sections/stocktakes/`) is those same patterns assembled in real code — copy its shape rather than re-deriving one.
 - **The sibling verticals** are the reference for every role stocktakes doesn't have. It is silent on a free-text search, a date range, custom fields, a stats band — and that silence is where bespoke compositions survive an audit. For each role in scope, grep `src/sections/` and `src/domain/` for the same role: where two or more verticals agree, that is the house pattern, and a third differing is a finding even when the rules are quiet. Their comments often record _why_ (e.g. `src/sections/names/list/listFilters.tsx` explains that the ⛔ search-field role is substituted by a `FilterBar` text filter).
-- **The reference app** (`../open-msupply`) for a vertical captured by reverse-spec — authoritative for _which_ filters/columns/actions exist, how they group, and which option values are offered; never for composition (it is React + MUI).
+- **The reference app** (the React front end, `client/` in this repo) for a vertical captured by reverse-spec — authoritative for _which_ filters/columns/actions exist, how they group, and which option values are offered; never for composition (it is React + MUI).
 
 ## The reach-for order
 
@@ -46,11 +46,11 @@ Each row is a check; the migration is thorough only when every screen has been j
 
 ## Spec consistency — the durability check
 
-The spec is the source of truth `spec-build` regenerates from, so a migration is only durable if the migrated UI is **what regeneration would produce**. For each screen, run the test: _if this vertical were rebuilt from its spec today, would it come out looking like this?_ Reconcile the implementation with `spec/<vertical>/ui-surface.md` (its content, states, and Layout/region order, and the **roles** it names — each resolved to a component via the [registry](../../../spec/ui-standards/components.md)).
+The spec is the source of truth `spec-build` regenerates from, so a migration is only durable if the migrated UI is **what regeneration would produce**. For each screen, run the test: _if this vertical were rebuilt from its spec today, would it come out looking like this?_ Reconcile the implementation with `spec/<vertical>/ui-surface.md` (its content, states, and Layout/region order, and the **roles** it names — each resolved to a component via the [registry](../../../../spec/ui-standards/components.md)).
 
 When they disagree, which side is authoritative depends on _what_ disagrees:
 
-- **Pure-UI decisions** (which role/component, layout, composition, styling) — **the current UI standards + registry win.** Update the spec to match: fix the `ui-surface.md` role/content/Layout prose (roles, never component names or CSS — see [`spec/AUTHORING.md`](../../../spec/AUTHORING.md)), or the registry row.
+- **Pure-UI decisions** (which role/component, layout, composition, styling) — **the current UI standards + registry win.** Update the spec to match: fix the `ui-surface.md` role/content/Layout prose (roles, never component names or CSS — see [`spec/AUTHORING.md`](../../../../spec/AUTHORING.md)), or the registry row.
 - **Behaviour, content, or gating** (spec-owned) — **the spec wins.** A UI that does something the spec forbids is a bug to fix in the _implementation_, not a spec edit. Migration changes UI composition only; it never rewrites behaviour to match a drifted screen.
 
 Either way the end state is the same: implementation and spec back in agreement, so the next `spec-build` reproduces the correct UI instead of re-introducing the drift.

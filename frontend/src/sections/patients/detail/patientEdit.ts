@@ -1,5 +1,4 @@
-import { getDisplayAge, t } from '../../../intl';
-import { isoDateToDate } from '../../../ui/elements/inputs/dateTimeConvert';
+import { t } from '../../../intl';
 import type { FieldError } from '../../../ui/layout/Form/formValidation';
 import type { Gender } from '../../../domain/patient';
 import type { InsertPatientVariables } from '../list/insertPatient.generated';
@@ -58,10 +57,11 @@ export const seedDraft = (node: PatientNode): PatientDraft => ({
   dateOfDeath: node.dateOfDeath,
 });
 
-// The plain-path built-in form's required-field rules (AC-C3): code + first
-// name + last name, each a plain required error (deferred to Save). One list so
-// the create wizard and the edit tab validate identically; feed to
-// createFormValidation and read back per field / as the summary.
+// The plain-path built-in form's required-field rules
+// (OMS-REG-DIS-01.5/.6/.30): code + first name + last name, each a plain
+// required error (deferred to Save). One list so the create wizard and the edit
+// tab validate identically; feed to createFormValidation and read back per
+// field / as the summary.
 //
 // `codeTaken` is the answer to "does another patient hold this code?"
 // (spec/patients § generating a code, DIS-02 `.57`) — the caller owns the check
@@ -93,7 +93,8 @@ export const patientFieldErrors = (
 ];
 
 // The plain-path built-in form requires code + first name + last name before it
-// will submit (AC-C3); the server itself requires only id + code.
+// will submit (OMS-REG-DIS-01.5/.6/.30); the server itself requires only id +
+// code.
 export const isDraftValid = (draft: PatientDraft): boolean =>
   draft.code.trim() !== '' &&
   draft.firstName.trim() !== '' &&
@@ -110,9 +111,10 @@ const orNull = (value: string): string | null => (value.trim() ? value : null);
 
 // The FULL plain-path field set for a create OR an edit. updatePatient is a
 // destructive full replace — EVERY field is sent so an omitted one clears and
-// `name` recomputes from the parts (AC-E2). The same shape serves insert
-// (InsertPatientInput === UpdatePatientInput minus none). date of death rides
-// the deceased flag: only sent when deceased (the form hides it otherwise).
+// `name` recomputes from the parts (OMS-REG-DIS-02.41). The same shape serves
+// insert (InsertPatientInput === UpdatePatientInput minus none). date of death
+// rides the deceased flag: only sent when deceased (the form hides it
+// otherwise).
 const toFullInput = (id: string, draft: PatientDraft) => ({
   id,
   code: draft.code,
@@ -138,57 +140,3 @@ export const toUpdateInput = (
   id: string,
   draft: PatientDraft
 ): UpdatePatientVariables['input'] => toFullInput(id, draft);
-
-// Age in COMPLETED CALENDAR YEARS derived from date of birth (AC-M3). Undefined
-// when there is no (or a future) dob.
-//
-// Compares CALENDAR FIELDS, not instants: subtract the years, then take one
-// back if this year's birthday hasn't come round yet. Elapsed-time arithmetic
-// gets this wrong twice over — floor(days / 365) overcounts once leap days
-// accumulate (a 1 January dob three years back reads a year high late in
-// December), and even a real `differenceInYears` measures instants, so a zone
-// that has CHANGED offset since the birth year (Asia/Kathmandu moved +05:30 →
-// +05:45 in 1986) comes up 15 minutes short of the birthday and reads a year
-// low. Integer comparison on local y/m/d has neither failure mode.
-export const ageFromDob = (dob: string | null): number | undefined => {
-  if (!dob) return undefined;
-  const birth = isoDateToDate(dob);
-  if (!birth) return undefined;
-  const now = new Date();
-  const years = now.getFullYear() - birth.getFullYear();
-  const beforeBirthday =
-    now.getMonth() < birth.getMonth() ||
-    (now.getMonth() === birth.getMonth() && now.getDate() < birth.getDate());
-  const age = beforeBirthday ? years - 1 : years;
-  return age < 0 ? undefined : age;
-};
-
-/**
- * The form's age readout for a date of birth under a year old — months and days
- * ("5 months, 18 days", days alone under a month), the same string the summary
- * header shows (spec/patients rules › age). Whole years cannot express an
- * infant's age: `ageFromDob` completes no year and reads a bare `0`.
- *
- * Undefined at a year and over, and for a missing or future date of birth —
- * those are the years entry box's business.
- */
-export const ageMonthsAndDays = (dob: string | null): string | undefined => {
-  const years = ageFromDob(dob);
-  if (!dob || years === undefined || years >= 1) return undefined;
-  return getDisplayAge(dob) || undefined;
-};
-
-/**
- * The inverse: an age entered IN PLACE of a date of birth back-fills the START
- * OF THAT YEAR (spec/patients rules › age) — i.e. the birth year is exact and
- * the day within it is not, which is what makes the resulting date "estimated".
- * The estimated-ness is a property of the value, not a stored flag: the plain
- * path has nowhere to put one (the wire input carries no such field) and the
- * spec keeps it out of the saved record.
- *
- * Round-trips through ageFromDob exactly, in every timezone: the birthday is
- * 1 January, so by any later day of the current local year that many calendar
- * years are complete.
- */
-export const dobFromAge = (age: number): string =>
-  `${new Date().getFullYear() - age}-01-01`;

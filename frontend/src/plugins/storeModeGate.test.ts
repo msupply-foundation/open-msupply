@@ -64,7 +64,10 @@ vi.mock('../auth/authContext', async () => {
     equals: sameFetchedValue,
   });
   edges.auth.setUser = value => setUser(() => value);
-  return { authUser: user };
+  return {
+    authUser: user,
+    currentUserId: () => undefined,
+  };
 });
 vi.mock('../api/graphql', () => ({ graphqlFetch: edges.graphqlFetch }));
 
@@ -99,6 +102,7 @@ const loggedIn: UserInfoFragment = {
   phoneNumber: null,
   inactivityTimeoutSeconds: 600,
   tokenRefreshIntervalSeconds: 60,
+  language: 'ENGLISH',
   defaultStore: { id: 'clinic' },
   stores: { nodes: [store('clinic', 'DISPENSARY'), store('depot', 'STORE')] },
 };

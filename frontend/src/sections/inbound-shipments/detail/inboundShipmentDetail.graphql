@@ -71,6 +71,11 @@ fragment InboundInfo on InvoiceNode {
     number
     reference
     orderTotalAfterDiscount
+    supplierDiscountPercentage
+    donor {
+      id
+      name
+    }
     currency {
       id
       code
@@ -88,6 +93,11 @@ fragment InboundInfo on InvoiceNode {
   shippingMethod {
     id
     method
+  }
+  # The shipment's default campaign — new lines start with it.
+  campaign {
+    id
+    name
   }
   pricing {
     totalBeforeTax
@@ -128,6 +138,9 @@ fragment InboundLine on InvoiceLineNode {
   # rules § requested quantity and supplier comment). Per ITEM, so every batch
   # of one item carries the same value.
   transferComment
+  # The barcode the line's box carried, in its standard form (barcode-scanning
+  # rules § Receiving by scanning: it keeps two lines of one item apart).
+  barcode
   # The linked internal order's line for this line's item — the source of the
   # Requested column and the line editor's internal-order band. Null when the
   # shipment has no internal-order link, or the order has no line for the item.
@@ -162,7 +175,13 @@ fragment InboundLine on InvoiceLineNode {
     unitName
     isVaccine
     doses
+    # What "Add batch" seeds a new batch from, for an item opened from its row
+    # (spec rules › new-batch defaults).
     defaultPackSize
+    itemStoreProperties(storeId: $storeId) {
+      defaultSellPricePerPack
+    }
+    volumePerPack
   }
   donor(storeId: $storeId) {
     id
@@ -193,11 +212,13 @@ fragment InboundLine on InvoiceLineNode {
     lineNumber
     requestedPackSize
     requestedNumberOfUnits
-    adjustedNumberOfUnits
     shippedNumberOfUnits
     inTransitNumberOfUnits
     receivedNumberOfUnits
+    pricePerPackBeforeDiscount
     pricePerPackAfterDiscount
+    # The pack price the shipment's cost was seeded from
+    pricePerPackAfterSupplierDiscount
   }
 }
 
@@ -261,9 +282,10 @@ query fullInboundShipment(
   }
 }
 
-# Deep-link by human number (spec AC-L5). `type` is required here and is the
-# permission scope selector (contract → permissions) — the caller probes its
-# held scopes since the number alone does not reveal the shipment's scope.
+# Deep-link by human number (spec OMS-REG-REPL-01.18). `type` is required here
+# and is the permission scope selector (contract → permissions) — the caller
+# probes its held scopes since the number alone does not reveal the shipment's
+# scope.
 query inboundShipmentByNumber(
   $storeId: String!
   $invoiceNumber: Int!
@@ -496,8 +518,8 @@ fragment BatchResult on BatchInboundShipmentResponse {
   }
 }
 
-# Bulk-add empty stock lines from a master list (spec AC-ML1; internal
-# shipments only — server-enforced).
+# Bulk-add empty stock lines from a master list (spec OMS-REG-ISH-01.10;
+# internal shipments only — server-enforced).
 mutation addToInboundShipmentFromMasterList(
   $storeId: String!
   $input: AddToShipmentFromMasterListInput!

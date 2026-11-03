@@ -1,7 +1,18 @@
 import type { JSX } from 'solid-js';
-import type { ColumnDefBase, ColumnMeta } from '@tanstack/solid-table';
+import type {
+  AggregationFn,
+  ColumnDefBase,
+  ColumnMeta,
+} from '@tanstack/solid-table';
 import { localisedDate, localisedTime } from '../../../intl/formatDateTime';
 import { formatNumber } from '../../../intl/formatNumber';
+import {
+  displayNumber,
+  displayVolume,
+  type DisplayedNumber,
+} from '../../../intl/numberDisplay';
+import { Num } from '../typography/Num';
+import { formatCurrency } from '../../../intl/currency';
 import { Comment } from '../feedback/Comment';
 import { StatusBadge } from '../feedback/StatusBadge';
 import { CheckIcon, MessageSquareIcon } from '../../icons';
@@ -60,7 +71,7 @@ const sizing = (
 // reads as data. A real zero is a VALUE and still renders "0"; reserve a
 // literal "N/A" for a field genuinely not applicable to the row (≠ missing),
 // rendered by the page's own cell. (The items list's months-of-stock dash is
-// spec-owned — AC-S2, absence ≠ zero — and deliberately kept.)
+// spec-owned — OMS-REG-CAT-04.34, absence ≠ zero — and deliberately kept.)
 
 // These return a narrow column FRAGMENT — only the fields they set (meta/cell
 // + the grouping aggregationFn), typed off ColumnDefBase (the non-identity
@@ -95,27 +106,46 @@ export const getTextCell = <T,>(meta?: Meta): CellFragment<T> => ({
   meta: { ...meta },
 });
 
-// Numbers: right-aligned, displayed locale-formatted to at most 2 dp
-// (ui-standards § tables; the old app's number-cell default) — derived values
-// carry float dust and raw renders skip digit grouping. Display-only: the
-// underlying value is untouched. Non-number values (a pre-formatted string)
-// pass through; absent renders blank.
-export const getNumberCell = <T,>(meta?: Meta): CellFragment<T> => ({
+// A rounded figure: right-aligned, `display` choosing the places, the exact
+// figure hovered when the rounding dropped digits (ui-standards § tables ›
+// display rounding). Display-only: the underlying value is untouched. A
+// non-number (a pre-formatted string) passes through; absent renders blank.
+const roundedCell = <T,>(
+  display: (value: number) => DisplayedNumber,
+  meta?: Meta
+): CellFragment<T> => ({
   meta: { align: 'right', ...meta },
   cell: info => {
     const value = info.getValue<number | string | null | undefined>();
-    return typeof value === 'number'
-      ? formatNumber(value, { maximumFractionDigits: 2 })
-      : (value ?? '');
+    return typeof value === 'number' ? (
+      <Num value={display(value)} />
+    ) : (
+      (value ?? '')
+    );
   },
 });
 
+// Numbers at the installation's configured decimal places (the global
+// decimalPlacesForNumbers preference) — derived values carry float dust and
+// raw renders skip digit grouping.
+export const getNumberCell = <T,>(meta?: Meta): CellFragment<T> =>
+  roundedCell<T>(value => displayNumber(value), meta);
+
+// Volumes (m³) at a volume's own fixed places — a volume per pack runs orders
+// of magnitude below a count (intl/numberDisplay VOLUME_DECIMALS).
+export const getVolumeCell = <T,>(meta?: Meta): CellFragment<T> =>
+  roundedCell<T>(displayVolume, meta);
+
 // Percentage — a Number variant: right-aligned, value + '%' (blank when null).
+// Its own precision — the 2 dp every percentage input accepts (ui-standards ›
+// conventions) — exempt from the configured places and their mark.
 export const getPercentageCell = <T,>(meta?: Meta): CellFragment<T> => ({
   meta: { align: 'right', ...meta },
   cell: info => {
     const value = info.getValue<number | null | undefined>();
-    return value == null ? '' : `${formatNumber(value)}%`;
+    return value == null
+      ? ''
+      : `${formatNumber(value, { maximumFractionDigits: 2 })}%`;
   },
 });
 
@@ -295,30 +325,48 @@ export const getCommentCell = <T,>(meta?: Meta): CellFragment<T> => ({
   cell: info => <Comment comment={info.getValue<string | null>()} />,
 });
 
-// Money: symbol + always two decimals (spec/ui-standards/conventions.md),
-// right-aligned, locale-formatted. Grouped parent → SUM of the leaves,
-// formatted the same way. The currency code is fixed at USD — the current
-// app's default store home currency — until store currency preferences are
-// plumbed through; narrowSymbol keeps the symbol a bare "$" in the
-// Latin-script locales (the current app's pattern) — ar has no CLDR narrow
-// form and falls back to "US$".
-export const formatCurrencyCell = (value: number | null | undefined): string =>
-  value == null
-    ? ''
-    : formatNumber(value, {
-        style: 'currency',
-        currency: 'USD',
-        currencyDisplay: 'narrowSymbol',
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      });
+// Money in the store's home currency at its minor units, right-aligned,
+// locale-formatted (spec/ui-standards/conventions.md). Grouped parent → SUM
+// of the leaves, formatted the same way.
+export const formatCurrencyCell = (
+  value: number | null | undefined,
+  code?: string | null
+): string => (value == null ? '' : formatCurrency(value, code));
 
-export const getCurrencyCell = <T,>(meta?: Meta): CellFragment<T> => ({
+// Row grouping (DataTable rowGroup): the value every row in a group shares, or
+// nothing when they differ — for a column that restates the grouped value (an
+// item's name beside its code). A plain TanStack AggregationFn; typed <any>
+// like TanStack's own built-ins, whose row type is invariant.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const sharedValue: AggregationFn<any> = (columnId, leafRows) => {
+  const first = leafRows[0]?.getValue(columnId);
+  return leafRows.every(row => row.getValue(columnId) === first)
+    ? first
+    : undefined;
+};
+
+// A summed footer's figure over the rows on screen.
+export const sumBy = <T,>(rows: T[], value: (row: T) => number): number =>
+  rows.reduce((total, row) => total + value(row), 0);
+
+// `currency` is read per render, so a table whose document carries its own
+// currency (a purchase order) formats every cell and aggregate in it.
+export const getCurrencyCell = <T,>(
+  meta?: Meta,
+  currency?: () => string | null | undefined
+): CellFragment<T> => ({
   meta: { align: 'right', ...meta },
   aggregationFn: 'sum',
-  cell: info => formatCurrencyCell(info.getValue<number | null | undefined>()),
+  cell: info =>
+    formatCurrencyCell(
+      info.getValue<number | null | undefined>(),
+      currency?.()
+    ),
   aggregatedCell: info =>
-    formatCurrencyCell(info.getValue<number | null | undefined>()),
+    formatCurrencyCell(
+      info.getValue<number | null | undefined>(),
+      currency?.()
+    ),
 });
 
 // =================================================================================
@@ -354,6 +402,8 @@ const kindFragment = <T,>(kind: CellKind, meta?: Meta): CellFragment<T> => {
       return getTextCell<T>({ mono: true, ...meta });
     case 'number':
       return getNumberCell<T>(meta);
+    case 'volume':
+      return getVolumeCell<T>(meta);
     case 'percentage':
       return getPercentageCell<T>(meta);
     case 'currency':

@@ -1,15 +1,10 @@
-import {
-  createEffect,
-  createResource,
-  createSignal,
-  For,
-  Show,
-} from 'solid-js';
+import { createEffect, createResource, createSignal, Show } from 'solid-js';
 import { useNavigate, useParams } from '@solidjs/router';
 import { graphqlFetch } from '../../../api/graphql';
 import { PRINT_LABEL_TEST_URL } from '../../../config';
 import { getLabelPrinterUseUsb, setLabelPrinterUseUsb } from '../../../appData';
-import { hasPermission } from '../../../store/storeContext';
+import { isAndroid } from '../../../platform';
+import { showPrintViaUsbRow } from '../sectionVisibility';
 import { FieldRow } from '../../../ui/elements/inputs/FieldRow';
 import { FormSection } from '../../../ui/layout/Form/FormSection';
 import { Stack } from '../../../ui/layout/Stack/Stack';
@@ -26,19 +21,10 @@ import {
   defaultLabelPrinterForm,
   type LabelPrinterForm,
 } from './labelPrinterForm';
-import {
-  availableScanners,
-  mockScannerEnabled,
-  scannerConnected,
-  scanningEnabled,
-  setMockScannerEnabled,
-} from './scanner';
-import {
-  LabelPrinterSettings,
-  UpdateLabelPrinterSettings,
-} from './labelPrinter.generated';
+import { ScannerSources } from './ScannerSources';
+import { LabelPrinterSettings } from '../../../domain/labelPrinter';
+import { UpdateLabelPrinterSettings } from './labelPrinter.generated';
 import { HStack } from '../../../ui/layout/Stack/HStack';
-import styles from '../Settings.module.css';
 
 /*
  * Devices (spec/settings/ui-surface.md § Devices).
@@ -47,8 +33,10 @@ import styles from '../Settings.module.css';
  *    (OMS-REG-SET-05.20). Test and Save both require all four network/label
  *    fields, even in USB mode (OMS-REG-SET-05.21); the USB preference is
  *    device-local and never saved to the server (OMS-REG-SET-05.22).
- *  - Barcode scanner: Server Admin only (OMS-REG-SET-05.23) — a diagnostic
- *    surface over local-device state; it never decides which screen accepts a
+ *  - Barcode scanner: also for ANY signed-in user (OMS-REG-SET-05.56) — its
+ *    state is local to this device and never reaches the server, so a
+ *    permission would protect nothing, and the person holding the scanner is
+ *    the one who needs to set it up. It never decides which screen accepts a
  *    scan (owned by spec/android).
  */
 export const DevicesSection = () => {
@@ -173,13 +161,16 @@ export const DevicesSection = () => {
           not `heading.*`. */}
       <FormSection title={t('settings.label-printing')} headingLevel="h3">
         {/* The switch's own label serves — no FieldRow wrapper, which would
-            duplicate the visible label (registry › labelled field row). */}
-        <ToggleSwitch
-          label={t('settings.print-via-usb')}
-          checked={useUsb()}
-          onChange={toggleUsb}
-          testId="print-via-usb"
-        />
+            duplicate the visible label (registry › labelled field row).
+            Absent on Android (OMS-REG-SET-05.41 — why, in sectionVisibility). */}
+        <Show when={showPrintViaUsbRow(isAndroid())}>
+          <ToggleSwitch
+            label={t('settings.print-via-usb')}
+            checked={useUsb()}
+            onChange={toggleUsb}
+            testId="print-via-usb"
+          />
+        </Show>
         {/* Explicit caps: this section's FieldRows sit in the settings page's
             58rem ContentContainer, so the control column is ~51rem wide — far
             more than a hostname or a port number has to say. These are the
@@ -261,60 +252,26 @@ export const DevicesSection = () => {
         </HStack>
       </FormSection>
 
-      {/* Barcode scanner — Server Admin only, strictly stricter than the
-          label printer beside it (OMS-REG-SET-05.23). All state is local-device; nothing
-          here reaches the server (contract § Devices — barcode scanner). */}
-      <Show when={hasPermission('SERVER_ADMIN')}>
-        <FormSection title={t('settings.barcode-scanner')} headingLevel="h3">
-          <FieldRow label={t('label.barcode-scanner-status')}>
-            <span data-testid="scanner-status">
-              {scanningEnabled()
-                ? t('label.barcode-scanner-enabled')
-                : t('label.barcode-scanner-disabled')}
-            </span>
-          </FieldRow>
-          <FieldRow label={t('label.barcode-scanner-connection-status')}>
-            <span data-testid="scanner-connection">
-              {scannerConnected()
-                ? t('label.barcode-scanner-connected')
-                : t('label.barcode-scanner-not-connected')}
-            </span>
-          </FieldRow>
-          <FieldRow label={t('label.barcode-scanner-available')}>
-            <Show
-              when={availableScanners().length > 0}
-              fallback={<span>{t('messages.no-scanners-available')}</span>}
-            >
-              <ul class={styles.scanResultList} data-testid="scanner-list">
-                <For each={availableScanners()}>{name => <li>{name}</li>}</For>
-              </ul>
-            </Show>
-          </FieldRow>
-          <HStack gap="sm">
-            <ToggleSwitch
-              label={t('settings.enable-mock-barcode-scanner')}
-              checked={mockScannerEnabled()}
-              onChange={setMockScannerEnabled}
-              testId="mock-scanner-toggle"
-            />
-            {/* Literal, non-localised pair — an i18n gap in the reference app
-              captured as-is by the spec (ui-surface § Devices); the
-              correctly-localised pair two rows above is deliberate contrast. */}
-            <span>{mockScannerEnabled() ? 'Enabled' : 'Disabled'}</span>
-          </HStack>
-          <HStack justify="end" gap="md">
-            <Button
-              variant="secondary"
-              onClick={() =>
-                navigate(`/${params.storeId}/settings/test-scanner`)
-              }
-              data-testid="test-scanner"
-            >
-              {t('label.barcode-scanner-test')}
-            </Button>
-          </HStack>
-        </FormSection>
-      </Show>
+      {/* Barcode scanner — for any signed-in user, like the label printer
+          beside it (OMS-REG-SET-05.56). All state is local-device; nothing
+          here reaches the server (contract § Devices — barcode scanner).
+
+          One row per input the app can drive, each with its own control,
+          rather than a stack of label/value rows restating "no scanner". The
+          camera's decoder choice is a developer comparison, shown here only
+          in development builds (OMS-REG-SET-05.70). */}
+      <FormSection title={t('settings.barcode-scanner')} headingLevel="h3">
+        <ScannerSources showCameraEngine={import.meta.env.DEV} />
+        <HStack justify="end" gap="md">
+          <Button
+            variant="secondary"
+            onClick={() => navigate(`/${params.storeId}/settings/test-scanner`)}
+            data-testid="test-scanner"
+          >
+            {t('label.barcode-scanner-test')}
+          </Button>
+        </HStack>
+      </FormSection>
     </Stack>
   );
 };

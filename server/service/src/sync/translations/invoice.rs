@@ -1,15 +1,15 @@
 use super::{
-    utils::{merge_legacy_custom_fields, LegacyCustomFieldsBuilder},
     FkField, IntegrationOperation, PullTranslateResult, PushTranslateResult, SyncTranslation,
+    utils::{LegacyCustomFieldsBuilder, custom_field_string, merge_legacy_custom_fields},
 };
-use crate::sync::central_mapping_custom_fields::keys;
+use crate::sync::CentralServerConfig;
+use crate::sync::central_mapping_custom_fields::{keys, legacy_owned_keys_for_scopes};
 use crate::sync::translations::{
     clinician::ClinicianTranslation, currency::CurrencyTranslation,
     diagnosis::DiagnosisTranslation, name::NameTranslation,
     name_insurance_join::NameInsuranceJoinTranslation, purchase_order::PurchaseOrderTranslation,
     shipping_method::ShippingMethodTranslation, store::StoreTranslation, to_legacy_time,
 };
-use crate::sync::CentralServerConfig;
 use anyhow::Context;
 use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use repository::{
@@ -21,6 +21,7 @@ use repository::{
     UserAccountRowRepository,
 };
 use serde::{Deserialize, Serialize};
+use std::sync::LazyLock;
 use util::constants::INVENTORY_ADJUSTMENT_NAME_CODE;
 use util::sync_serde::{
     date_option_to_isostring, date_to_isostring, empty_str_as_option, empty_str_as_option_string,
@@ -133,6 +134,9 @@ pub struct TransactRowOmsFields {
     pub charges_local_currency: f64,
     #[serde(default)]
     pub charges_foreign_currency: f64,
+    #[serde(default)]
+    #[serde(deserialize_with = "empty_str_as_option_string")]
+    pub campaign_id: Option<String>,
 }
 
 #[allow(non_snake_case)]
@@ -334,17 +338,26 @@ pub struct LegacyTransactRow {
 /// `central_mapping_custom_fields` asserts it (the migration SQL backfill is the
 /// one copy a test can't reach; a future category-bearing type needs a NEW
 /// migration anyway, since shipped ones are frozen).
-pub(crate) const LEGACY_INVOICE_OWNED_KEYS: &[&str] = &[
-    keys::INBOUND_SHIPMENT_CATEGORY,
-    keys::OUTBOUND_SHIPMENT_CATEGORY,
-    keys::PRESCRIPTION_CATEGORY,
-    keys::SUPPLIER_RETURN_CATEGORY,
-    keys::CUSTOMER_RETURN_CATEGORY,
-    // `transact.category2_ID` is only ever written for prescriptions in OG
-    // (dispensary mode, from the "pi2" category pool), so it maps to a single
-    // prescription-scoped key rather than one per type.
-    keys::PRESCRIPTION_CATEGORY_2,
-];
+/// Derived from the mapping registry rather than retyped, so there is one list of
+/// OG-owned keys (`central_mapping_custom_fields`) instead of a copy here to drift
+/// out of step with it. Each invoice type's category definition is seeded onto that
+/// type's own scope, so the union of the five is the invoice importer's owned set —
+/// including `prescription_category_2`, which is seeded onto `prescription`
+/// alongside `prescription_category` (`transact.category2_ID` is only ever written
+/// for prescriptions in OG — dispensary mode, from the "pi2" category pool — so it
+/// maps to a single prescription-scoped key rather than one per type).
+///
+/// Computed once: the registry is filtered on each call and the import reads this
+/// per invoice row.
+pub(crate) static LEGACY_INVOICE_OWNED_KEYS: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+    legacy_owned_keys_for_scopes(&[
+        "inbound_shipment",
+        "outbound_shipment",
+        "prescription",
+        "supplier_return",
+        "customer_return",
+    ])
+});
 
 /// The `custom_fields` key holding the transaction category for an invoice of
 /// this type — `None` for types without a mapped category custom field (repack,
@@ -376,15 +389,6 @@ fn build_legacy_invoice_custom_fields(
         builder = builder.option(keys::PRESCRIPTION_CATEGORY_2, category2_id);
     }
     builder.build()
-}
-
-fn custom_field_string(custom_fields: &Option<serde_json::Value>, key: &str) -> Option<String> {
-    custom_fields
-        .as_ref()?
-        .as_object()?
-        .get(key)?
-        .as_str()
-        .map(str::to_string)
 }
 
 /// Inverse of [`build_legacy_invoice_custom_fields`]: read the invoice type's
@@ -507,7 +511,7 @@ impl SyncTranslation for InvoiceTranslation {
                 return Ok(PullTranslateResult::Ignored(format!(
                     "Unsupported invoice type {:?}",
                     data._type
-                )))
+                )));
             }
         };
         let invoice_status = match invoice_status(&invoice_type, &data, is_transfer) {
@@ -516,7 +520,7 @@ impl SyncTranslation for InvoiceTranslation {
                 return Ok(PullTranslateResult::Ignored(format!(
                     "Unsupported invoice status {:?} (type: {:?}",
                     data.status, data._type
-                )))
+                )));
             }
         };
 
@@ -590,7 +594,7 @@ impl SyncTranslation for InvoiceTranslation {
                     data.category_ID.as_deref(),
                     data.category2_ID.as_deref(),
                 ),
-                LEGACY_INVOICE_OWNED_KEYS,
+                &LEGACY_INVOICE_OWNED_KEYS,
             )
         } else {
             existing_custom_fields
@@ -655,6 +659,7 @@ impl SyncTranslation for InvoiceTranslation {
             charges_foreign_currency: oms_fields.charges_foreign_currency,
             legacy_goods_received_id: data.goods_received_ID,
             custom_fields,
+            campaign_id: fk_check(oms_fields.campaign_id, "campaign_id", FkField::Campaign)?,
             // Prescription requests are OMS-native and v7-only, so OG has no
             // column for this and no site that holds one uses this translator
             // (a v7 site syncs invoices as rows). Nothing is read off the wire —
@@ -676,32 +681,31 @@ impl SyncTranslation for InvoiceTranslation {
         // Inactive user aren't always synced from mSupply
         // To avoid referential issues we'll create a blank placeholder user
         // If the user is synced later the record will be updated to the correct data
-        if let Some(user_id) = &result.user_id {
-            if UserAccountRowRepository::new(connection)
+        if let Some(user_id) = &result.user_id
+            && UserAccountRowRepository::new(connection)
                 .find_one_by_id(user_id)?
                 .is_none()
-            {
-                UserAccountRowRepository::new(connection).insert_one(&UserAccountRow {
-                    id: user_id.clone(),
-                    ..Default::default()
-                })?;
-            }
+        {
+            UserAccountRowRepository::new(connection).insert_one(&UserAccountRow {
+                id: user_id.clone(),
+                ..Default::default()
+            })?;
         }
 
         let mut operations = Vec::new();
 
         // On central, a prescription can arrive for a patient with no
-        // name_store_join for the prescription's store (this configuration is
-        // possible in OG, see issue #12365). Without one the patient doesn't sync
-        // to the site holding the prescription and integration there fails on FK
-        // constraints, so synthesize the join here. If OG later authors a join for
-        // this name & store, the synthesized one is removed in its favour (see
-        // dedup in the name_store_join translator)
+        // name_store_join for its store (possible in OG). Without one the patient
+        // doesn't sync to the site holding the prescription and integration there
+        // fails on FK constraints, so synthesize a join with `visible = false`: it
+        // routes the patient to the site without making them visible in the store.
+        // An OG join for this name & store later replaces it (see the
+        // name_store_join translator's dedup)
         if CentralServerConfig::is_central_server()
             && result.r#type == InvoiceType::Prescription
             && name.r#type == NameRowType::Patient
         {
-            let is_visible = !NameStoreJoinRepository::new(connection)
+            let has_join = !NameStoreJoinRepository::new(connection)
                 .query_by_filter(
                     NameStoreJoinFilter::new()
                         .name_id(EqualFilter::equal_to(name.id.clone()))
@@ -709,13 +713,14 @@ impl SyncTranslation for InvoiceTranslation {
                 )?
                 .is_empty();
 
-            if !is_visible {
+            if !has_join {
                 operations.push(IntegrationOperation::upsert(NameStoreJoinRow {
                     id: uuid(),
                     name_id: name.id.clone(),
                     store_id: result.store_id.clone(),
                     name_is_customer: true,
                     name_is_supplier: false,
+                    visible: false,
                 }));
             }
         }
@@ -803,6 +808,7 @@ impl SyncTranslation for InvoiceTranslation {
                     custom_fields,
                     // OMS-native and v7-only — never pushed to OG
                     prescription_request_id: _,
+                    campaign_id,
                 },
             name_row,
             clinician_row,
@@ -814,7 +820,7 @@ impl SyncTranslation for InvoiceTranslation {
             None => {
                 return Ok(PushTranslateResult::Ignored(format!(
                     "Unsupported invoice type {type:?}"
-                )))
+                )));
             }
         };
 
@@ -823,7 +829,7 @@ impl SyncTranslation for InvoiceTranslation {
             None => {
                 return Ok(PushTranslateResult::Ignored(format!(
                     "Unsupported invoice status: {status:?}"
-                )))
+                )));
             }
         };
 
@@ -890,6 +896,7 @@ impl SyncTranslation for InvoiceTranslation {
             oms_fields: Some(TransactRowOmsFields {
                 charges_local_currency,
                 charges_foreign_currency,
+                campaign_id,
             }),
         };
 
@@ -1278,16 +1285,16 @@ mod tests {
     use super::*;
     use chrono::NaiveDate;
     use repository::{
-        insurance_provider_row::InsuranceProviderRowRepository,
-        mock::{mock_store_a, MockData, MockDataInserts},
-        name_insurance_join_row::{InsurancePolicyType, NameInsuranceJoinRow},
-        shipping_method_row::ShippingMethodRowRepository,
-        system_log_row::{SystemLogRowRepository, SystemLogType},
-        test_db::{setup_all, setup_all_with_data},
         ChangelogCondition, ChangelogRepository, CurrencyRow, CurrencyRowRepository,
         CursorAndLimit, DiagnosisRow, DiagnosisRowRepository, FilterBuilder, InsuranceProviderRow,
         KeyType, KeyValueStoreRow, NameInsuranceJoinRowRepository, RowOrDelete, ShippingMethodRow,
         SyncAction, SyncRecordData,
+        insurance_provider_row::InsuranceProviderRowRepository,
+        mock::{MockData, MockDataInserts, mock_store_a},
+        name_insurance_join_row::{InsurancePolicyType, NameInsuranceJoinRow},
+        shipping_method_row::ShippingMethodRowRepository,
+        system_log_row::{SystemLogRowRepository, SystemLogType},
+        test_db::{setup_all, setup_all_with_data},
     };
     use serde_json::json;
 
@@ -1774,9 +1781,8 @@ mod tests {
         }
     }
 
-    /// On central, a prescription for a patient with no name_store_join in the
-    /// prescription's store synthesizes one so the patient syncs to the site
-    /// holding the prescription (issue #12365)
+    /// On central, a prescription for a patient with no name_store_join in its
+    /// store synthesizes one that isn't visible
     #[actix_rt::test]
     async fn test_prescription_synthesizes_name_store_join_on_central() {
         use crate::sync::test_util_set_is_central_server;
@@ -1858,8 +1864,14 @@ mod tests {
             "{}",
             synthesized_join
         );
+        assert!(
+            synthesized_join.contains("visible: false"),
+            "{}",
+            synthesized_join
+        );
 
-        // Once the patient is visible in the store, no join is synthesized
+        // Once the patient has a join in the store, even one that isn't visible, no join
+        // is synthesized
         NameStoreJoinRepository::new(&connection)
             .upsert_one_without_changelog(&NameStoreJoinRow {
                 id: "og_name_store_join".to_string(),
@@ -1867,6 +1879,7 @@ mod tests {
                 store_id: "store_b".to_string(),
                 name_is_customer: true,
                 name_is_supplier: false,
+                visible: false,
             })
             .unwrap();
 

@@ -1,5 +1,5 @@
 import { createMemo, createRoot, createSignal, type Accessor } from 'solid-js';
-import { graphqlFetch } from '../api/graphql';
+import { graphqlFetch, reportPermissionDenied } from '../api/graphql';
 import {
   StoreContext,
   type StoreContextResult,
@@ -119,7 +119,7 @@ const stockPreferences = () => {
 // is unresolved so a gated column/control never flashes in before the
 // preference is known. Reactive — a post-sync refetch re-gates in place.
 // `donorTracking`/`vvm`/`vaccinesInDoses` overlap the stocktake gates; the
-// inbound-only ones (procurement, authorisation, foreign currency, backdating,
+// inbound-only ones (authorisation, foreign currency, backdating,
 // pack-to-one, manual internal-order linking) ride the same guard-3 query.
 // `invoiceStatusOptions` empty means UNRESTRICTED (every status offered until
 // the real value resolves — the permissive default, as in outbound/
@@ -132,9 +132,10 @@ const inboundShipmentPreferences = () => {
     manageVaccinesInDoses: prefs?.manageVaccinesInDoses ?? false,
     manageVvmStatusForStock: prefs?.manageVvmStatusForStock ?? false,
     allowTrackingOfStockByDonor: prefs?.allowTrackingOfStockByDonor ?? false,
-    useProcurementFunctionality: prefs?.useProcurementFunctionality ?? false,
     externalInboundShipmentLinesMustBeAuthorised:
       prefs?.externalInboundShipmentLinesMustBeAuthorised ?? false,
+    promptForBatchAndExpiryOnInboundShipments:
+      prefs?.promptForBatchAndExpiryOnInboundShipments ?? false,
     backdatingEnabled: prefs?.backdating?.shipmentsEnabled ?? false,
     backdatingMaxDays: prefs?.backdating?.maxDays ?? 0,
     packToOne: store?.packToOne ?? false,
@@ -182,7 +183,8 @@ const outboundShipmentPreferences = () => {
 // the safe OFF/empty while the context is unresolved so a gated surface never
 // flashes in before its preference is known (the same rule as the other
 // *Preferences accessors). Reactive — a post-sync refetch re-gates in place.
-// The WHOLE-surface dispensary gate (AC-G1) is `isDispensary` below.
+// The WHOLE-surface dispensary gate (OMS-REG-DIS-01.49) is `isDispensary`
+// below.
 const patientPreferences = () => {
   const prefs = storeContext()?.preferences;
   const store = storeContext()?.storePreferences;
@@ -199,7 +201,7 @@ const patientPreferences = () => {
 // Same safe defaults while unresolved as the other *Preferences accessors —
 // OFF for gated columns/fields, but `invoiceStatusOptions` empty means
 // UNRESTRICTED (every status offered until the real value resolves — the
-// permissive default, per AC-PR2). Reactive — a
+// permissive default, per OMS-REG-DIS-02.49). Reactive — a
 // post-sync refetch re-gates in place.
 const prescriptionPreferences = () => {
   const prefs = storeContext()?.preferences;
@@ -271,9 +273,9 @@ const currentStoreMode = (): StoreMode | undefined => {
 };
 
 // The entered store's dispensary gate (spec/patients § configuration gates ›
-// AC-G1). Dispensary mode gates the WHOLE patient surface — the Dispensary nav
-// group (ShellLayout) and its routes (the patients section's route guard). The
-// store's mode rides the me/login response's store list
+// OMS-REG-DIS-01.49). Dispensary mode gates the WHOLE patient surface — the
+// Dispensary nav group (ShellLayout) and its routes (the patients section's
+// route guard). The store's mode rides the me/login response's store list
 // (UserStoreNode.storeMode), so it is known before any store is entered; the
 // entered store is the one `currentStoreId` names. Every gated surface renders
 // under StoreGuardLayout, which withholds its children until the context has
@@ -285,10 +287,11 @@ const isDispensary = (): boolean => currentStoreMode() === 'DISPENSARY';
 // Whether the entered store has the vaccine (cold-chain) module enabled
 // (StorePreferenceNode.vaccineModule). Gates the cold-chain DESTINATIONS — the
 // menu's Cold chain section and the palette's cold-chain entries (spec/keyboard
-// AC-KB4) — which is the legitimate kind of module gate: it gates the place
-// there is to go to, not a generic action (KB-R2). Same safe-default-OFF rule
-// as the other gates, so a gated destination never flashes in before the
-// preference is known. Reactive — a post-sync refetch re-gates in place.
+// OMS-REG-KBD-01.5–.7) — which is the legitimate kind of module gate: it gates
+// the place there is to go to, not a generic action (KB-R2). Same
+// safe-default-OFF rule as the other gates, so a gated destination never
+// flashes in before the preference is known. Reactive — a post-sync refetch
+// re-gates in place.
 const hasVaccineModule = (): boolean =>
   storeContext()?.storePreferences?.vaccineModule ?? false;
 
@@ -301,14 +304,6 @@ const hasVaccineModule = (): boolean =>
 const hasProgramModule = (): boolean =>
   storeContext()?.storePreferences?.omProgramModule ?? false;
 
-// Whether the entered store has the procurement function enabled
-// (PreferencesNode.useProcurementFunctionality). Gates the Purchase Orders
-// DESTINATION (spec/navigation › registry); inboundShipmentPreferences reads
-// the same field for the from-PO creation option. Safe default OFF while
-// unresolved.
-const hasProcurement = (): boolean =>
-  storeContext()?.preferences?.useProcurementFunctionality ?? false;
-
 // The NAME of the store the user has currently entered — the prefix source for
 // a generated patient code (spec/patients § generating a code). Read off the
 // me/login response's store list, the same place `isDispensary` reads
@@ -317,6 +312,36 @@ const hasProcurement = (): boolean =>
 const currentStoreName = (): string => {
   const storeId = currentStoreId();
   return authUser()?.stores.nodes.find(s => s.id === storeId)?.name ?? '';
+};
+
+// The CODE of the store the user has entered, the store part of an
+// identifier a plugin generates (SlotContext.storeCode). Read off the same
+// store list as currentStoreName; undefined while the store is unresolved, so
+// a caller never builds an identifier from a guess.
+//
+// Memoised, and created on first read, for currentStoreMode's reasons: every
+// slot region reads it through slotContext, and must depend on the code
+// rather than on the whole `me` payload, or a store renamed centrally would
+// rebuild the regions and remount their contributions.
+let storeCodeMemo: Accessor<string | undefined> | undefined;
+const currentStoreCode = (): string | undefined => {
+  storeCodeMemo ??= createRoot(() => {
+    const memo = createMemo(() => {
+      const storeId = currentStoreId();
+      return authUser()?.stores.nodes.find(s => s.id === storeId)?.code;
+    });
+    return memo;
+  });
+  return storeCodeMemo();
+};
+
+// Whether the approval state is part of the purchase-order ladder
+// (spec/purchase-orders rules § the status lifecycle).
+const purchaseOrderPreferences = () => {
+  const prefs = storeContext()?.preferences;
+  return {
+    authorisePurchaseOrder: prefs?.authorisePurchaseOrder ?? false,
+  };
 };
 
 // A server UserPermission name as it arrives in the store-context query
@@ -341,11 +366,34 @@ const hasPermission = (permission: UserPermission): boolean => {
   );
 };
 
+// The wire's PascalCase spelling of the same permission — the form an actual
+// Forbidden carries as `HasPermission(EditCentralData)`, and the form the
+// permission-denied modal humanises. The SCREAMING_CASE name above is the
+// store context's; the two must stay in step, which is why they sit together.
+const EDIT_CENTRAL_DATA = 'EditCentralData';
+
+/**
+ * The central-administration write guard: the standing-capability mirror the
+ * central screens share (ui-standards › validation § permission gating).
+ * Returns true when the user may write central data; otherwise raises the
+ * global permission-denied modal — the same one a server Forbidden routes to
+ * — and returns false, so the caller sends nothing.
+ *
+ * Used by Manage › Demographics and Programs › Immunizations, which had a
+ * verbatim copy each (PR #749 review, F11). The server stays the real guard.
+ */
+const guardCentralDataEdit = (): boolean => {
+  if (hasPermission('EDIT_CENTRAL_DATA')) return true;
+  reportPermissionDenied([EDIT_CENTRAL_DATA]);
+  return false;
+};
+
 export {
   storeContext,
   refetch as refetchStoreContext,
   currentStoreId,
   currentStoreName,
+  currentStoreCode,
   currentStoreMode,
   stocktakePreferences,
   stockPreferences,
@@ -357,7 +405,8 @@ export {
   storeCustomColour,
   hasVaccineModule,
   hasProgramModule,
-  hasProcurement,
+  purchaseOrderPreferences,
   hasPermission,
+  guardCentralDataEdit,
 };
 export type { UserPermission, StoreMode };
