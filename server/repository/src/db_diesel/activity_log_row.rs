@@ -138,6 +138,20 @@ pub enum ActivityLogType {
     BundledItemCreated,
     BundledItemUpdated,
     BundledItemDeleted,
+    // Tenders (procurement). The record is always the tender, even for an action on one of its parts.
+    TenderCreated,
+    TenderDeleted,
+    TenderConfirmed,
+    TenderReturnedToPlanning,
+    TenderAdvertised,
+    TenderResponsesReceived,
+    TenderEvaluation,
+    TenderNegotiationAndAward,
+    TenderFinalised,
+    TenderQuoteChanged,
+    TenderDocumentVersionUploaded,
+    TenderDocumentVersionRemoved,
+    TenderDetailsChanged,
 }
 
 #[derive(

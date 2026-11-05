@@ -1,0 +1,82 @@
+use super::tender_row::tender;
+use crate::{
+    RepositoryError, StorageConnection, db_diesel::item_row::item,
+    diesel_macros::define_linked_tables,
+};
+use diesel::prelude::*;
+
+define_linked_tables! {
+    view: tender_line = "tender_line_view",
+    core: tender_line_with_links = "tender_line",
+    struct: TenderLineRow,
+    repo: TenderLineRowRepository,
+    shared: {
+        tender_id -> Text,
+        line_number -> BigInt,
+        item_name -> Nullable<Text>,
+        unit_name -> Nullable<Text>,
+        product_specifications -> Nullable<Text>,
+    },
+    links: {
+        item_link_id -> item_id,
+    },
+    optional_links: {}
+}
+
+joinable!(tender_line -> tender (tender_id));
+joinable!(tender_line -> item (item_id));
+allow_tables_to_appear_in_same_query!(tender_line, tender);
+allow_tables_to_appear_in_same_query!(tender_line, item);
+
+#[derive(Clone, Queryable, Debug, PartialEq, Default)]
+#[diesel(table_name = tender_line)]
+pub struct TenderLineRow {
+    pub id: String,
+    pub tender_id: String,
+    /// Unique within the tender; suppliers' quote templates refer to lines by number.
+    pub line_number: i64,
+    /// The item's name, unit and product specifications are copied onto the line when the
+    /// tender is confirmed, and are blank until then.
+    pub item_name: Option<String>,
+    pub unit_name: Option<String>,
+    pub product_specifications: Option<String>,
+    // Resolved from item_link - must be last to match view column order
+    pub item_id: String,
+}
+
+pub struct TenderLineRowRepository<'a> {
+    connection: &'a StorageConnection,
+}
+
+impl<'a> TenderLineRowRepository<'a> {
+    pub fn new(connection: &'a StorageConnection) -> Self {
+        TenderLineRowRepository { connection }
+    }
+
+    pub fn upsert_one(&self, row: &TenderLineRow) -> Result<(), RepositoryError> {
+        self._upsert(row)
+    }
+
+    pub fn find_one_by_id(&self, id: &str) -> Result<Option<TenderLineRow>, RepositoryError> {
+        let result = tender_line::table
+            .filter(tender_line::id.eq(id))
+            .first(self.connection.lock().connection())
+            .optional()?;
+        Ok(result)
+    }
+
+    pub fn find_max_line_number(&self, tender_id: &str) -> Result<Option<i64>, RepositoryError> {
+        let result = tender_line::table
+            .filter(tender_line::tender_id.eq(tender_id))
+            .select(diesel::dsl::max(tender_line::line_number))
+            .first(self.connection.lock().connection())?;
+        Ok(result)
+    }
+
+    pub fn delete(&self, id: &str) -> Result<(), RepositoryError> {
+        diesel::delete(tender_line_with_links::table)
+            .filter(tender_line_with_links::id.eq(id))
+            .execute(self.connection.lock().connection())?;
+        Ok(())
+    }
+}

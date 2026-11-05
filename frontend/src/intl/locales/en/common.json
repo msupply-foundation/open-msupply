@@ -3523,6 +3523,7 @@
   "preference.backdating": "Backdating",
   "preference.blindStocktake": "Enable blind stock take",
   "preference.canChangeTargetMonthsOfStock": "Allow changing target months of stock on internal orders",
+  "preference.canConfirmOwnTender": "Allow users to confirm tenders they created",
   "preference.canCreateInternalOrderFromARequisition": "Can create internal order from a requisition",
   "preference.customTranslations": "Custom translations",
   "preference.daysInMonth": "Days in a month",

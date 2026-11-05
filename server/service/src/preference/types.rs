@@ -64,6 +64,7 @@ pub enum PrefKey {
     ShowIndicativePriceInRequisitions,
     DoNotPrintPlaceholderLineLabels,
     PromptForBatchAndExpiryOnInboundShipments,
+    CanConfirmOwnTender,
 }
 
 #[derive(Clone, Debug, PartialEq)]

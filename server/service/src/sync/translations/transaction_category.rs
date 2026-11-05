@@ -10,10 +10,10 @@ use super::{PullTranslateResult, SyncTranslation, utils::soft_deleted_custom_fie
 /// mapping custom_field its categories belong to. The key *is* the id (see
 /// `central_mapping_custom_fields`), so these must match the category keys seeded
 /// there. "pi2" is the second prescription dimension (the OG Patient Type
-/// dropdown, stored in `transact.category2_ID`).
+/// dropdown, stored in `transact.category2_ID`). "te" holds the tender categories.
 ///
 /// OG types with no OMS UI surface are not mapped: "sr" (repack), "bu" (build),
-/// "in" (inventory adjustment), "te" (tender).
+/// "in" (inventory adjustment).
 fn transaction_category_custom_field_id(category_type: &str) -> Option<&'static str> {
     match category_type {
         "si" => Some(keys::INBOUND_SHIPMENT_CATEGORY),
@@ -22,6 +22,7 @@ fn transaction_category_custom_field_id(category_type: &str) -> Option<&'static 
         "sc" => Some(keys::SUPPLIER_RETURN_CATEGORY),
         "cc" => Some(keys::CUSTOMER_RETURN_CATEGORY),
         "pi2" => Some(keys::PRESCRIPTION_CATEGORY_2),
+        "te" => Some(keys::TENDER_CATEGORY),
         _ => None,
     }
 }
@@ -164,6 +165,7 @@ mod tests {
             ("sc", "supplier_return_category"),
             ("cc", "customer_return_category"),
             ("pi2", "prescription_category_2"),
+            ("te", "tender_category"),
         ] {
             let record = sync_record(category_type);
             assert!(translator.should_translate_from_sync_record(&record));
@@ -189,7 +191,7 @@ mod tests {
         }
 
         // Unsupported OG types (no OMS UI surface) are ignored.
-        for category_type in ["sr", "bu", "in", "te", ""] {
+        for category_type in ["sr", "bu", "in", ""] {
             let result = translator
                 .try_translate_from_upsert_sync_record(
                     &connection,

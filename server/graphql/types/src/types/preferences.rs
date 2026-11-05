@@ -265,6 +265,10 @@ impl PreferencesNode {
                 .prompt_for_batch_and_expiry_on_inbound_shipments,
         )
     }
+
+    pub async fn can_confirm_own_tender(&self) -> Result<bool> {
+        self.load_preference(&self.preferences.can_confirm_own_tender)
+    }
 }
 
 impl PreferencesNode {
@@ -416,6 +420,7 @@ pub enum PreferenceKey {
     ShowIndicativePriceInRequisitions,
     DoNotPrintPlaceholderLineLabels,
     PromptForBatchAndExpiryOnInboundShipments,
+    CanConfirmOwnTender,
 }
 
 #[derive(Enum, Copy, Clone, Debug, Eq, PartialEq)]

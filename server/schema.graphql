@@ -153,6 +153,19 @@ enum ActivityLogNodeType {
 	BUNDLED_ITEM_UPDATED
 	BUNDLED_ITEM_DELETED
 	INVOICE_RECEIVED_QTY_UPDATED
+	TENDER_CREATED
+	TENDER_DELETED
+	TENDER_CONFIRMED
+	TENDER_RETURNED_TO_PLANNING
+	TENDER_ADVERTISED
+	TENDER_RESPONSES_RECEIVED
+	TENDER_EVALUATION
+	TENDER_NEGOTIATION_AND_AWARD
+	TENDER_FINALISED
+	TENDER_QUOTE_CHANGED
+	TENDER_DOCUMENT_VERSION_UPLOADED
+	TENDER_DOCUMENT_VERSION_REMOVED
+	TENDER_DETAILS_CHANGED
 }
 
 union ActivityLogResponse = ActivityLogConnector
@@ -6954,6 +6967,7 @@ enum PreferenceKey {
 	showIndicativePriceInRequisitions
 	doNotPrintPlaceholderLineLabels
 	promptForBatchAndExpiryOnInboundShipments
+	canConfirmOwnTender
 }
 
 type PreferenceMutations {
@@ -7030,6 +7044,7 @@ type PreferencesNode {
 	invoiceStatusOptions: [InvoiceNodeStatus!]!
 	doNotPrintPlaceholderLineLabels: Boolean!
 	promptForBatchAndExpiryOnInboundShipments: Boolean!
+	canConfirmOwnTender: Boolean!
 }
 
 input PrescriptionLineInput {
@@ -8683,6 +8698,7 @@ enum ReportContext {
 	CUSTOMER_RETURN
 	STOCK_MOVEMENT
 	PRESCRIPTION_REQUEST
+	TENDER
 }
 
 input ReportFilterInput {
@@ -11901,6 +11917,7 @@ input UpsertPreferencesInput {
 	showIndicativePriceInRequisitions: [BoolStorePrefInput!]
 	doNotPrintPlaceholderLineLabels: [BoolStorePrefInput!]
 	promptForBatchAndExpiryOnInboundShipments: [BoolStorePrefInput!]
+	canConfirmOwnTender: [BoolStorePrefInput!]
 }
 
 input UpsertPrescriptionRequestLineInput {
@@ -12086,6 +12103,11 @@ enum UserPermission {
 	VIEW_AND_EDIT_VVM_STATUS
 	MUTATE_CLINICIAN
 	CANCEL_FINALISED_INVOICES
+	TENDER_QUERY
+	TENDER_MUTATE
+	TENDER_CONFIRM
+	TENDER_QUOTE_MUTATE
+	TENDER_CONTRACT_QUERY
 }
 
 union UserResponse = UserNode

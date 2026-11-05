@@ -206,6 +206,19 @@ export enum ActivityLogNodeType {
   StockOffHold = 'STOCK_OFF_HOLD',
   StockOnHold = 'STOCK_ON_HOLD',
   StockSellPriceChange = 'STOCK_SELL_PRICE_CHANGE',
+  TenderAdvertised = 'TENDER_ADVERTISED',
+  TenderConfirmed = 'TENDER_CONFIRMED',
+  TenderCreated = 'TENDER_CREATED',
+  TenderDeleted = 'TENDER_DELETED',
+  TenderDetailsChanged = 'TENDER_DETAILS_CHANGED',
+  TenderDocumentVersionRemoved = 'TENDER_DOCUMENT_VERSION_REMOVED',
+  TenderDocumentVersionUploaded = 'TENDER_DOCUMENT_VERSION_UPLOADED',
+  TenderEvaluation = 'TENDER_EVALUATION',
+  TenderFinalised = 'TENDER_FINALISED',
+  TenderNegotiationAndAward = 'TENDER_NEGOTIATION_AND_AWARD',
+  TenderQuoteChanged = 'TENDER_QUOTE_CHANGED',
+  TenderResponsesReceived = 'TENDER_RESPONSES_RECEIVED',
+  TenderReturnedToPlanning = 'TENDER_RETURNED_TO_PLANNING',
   UserLoggedIn = 'USER_LOGGED_IN',
   VaccinationCreated = 'VACCINATION_CREATED',
   VaccinationDeleted = 'VACCINATION_DELETED',
@@ -8480,6 +8493,7 @@ export enum PreferenceKey {
   Backdating = 'backdating',
   BlindStocktake = 'blindStocktake',
   CanChangeTargetMonthsOfStock = 'canChangeTargetMonthsOfStock',
+  CanConfirmOwnTender = 'canConfirmOwnTender',
   CanCreateInternalOrderFromARequisition = 'canCreateInternalOrderFromARequisition',
   CustomTranslations = 'customTranslations',
   CustomTranslationsV2 = 'customTranslationsV2',
@@ -8560,6 +8574,7 @@ export type PreferencesNode = {
   backdating: BackdatingNode;
   blindStocktake: Scalars['Boolean']['output'];
   canChangeTargetMonthsOfStock: Scalars['Boolean']['output'];
+  canConfirmOwnTender: Scalars['Boolean']['output'];
   canCreateInternalOrderFromARequisition: Scalars['Boolean']['output'];
   customTranslations: Scalars['JSONObject']['output'];
   customTranslationsV2: Scalars['JSON']['output'];
@@ -10647,6 +10662,7 @@ export enum ReportContext {
   Stocktake = 'STOCKTAKE',
   StockMovement = 'STOCK_MOVEMENT',
   SupplierReturn = 'SUPPLIER_RETURN',
+  Tender = 'TENDER',
 }
 
 export type ReportFilterInput = {
@@ -13990,6 +14006,7 @@ export type UpsertPreferencesInput = {
   backdating?: InputMaybe<BackdatingInput>;
   blindStocktake?: InputMaybe<Array<BoolStorePrefInput>>;
   canChangeTargetMonthsOfStock?: InputMaybe<Array<BoolStorePrefInput>>;
+  canConfirmOwnTender?: InputMaybe<Array<BoolStorePrefInput>>;
   canCreateInternalOrderFromARequisition?: InputMaybe<
     Array<BoolStorePrefInput>
   >;
@@ -14243,6 +14260,11 @@ export enum UserPermission {
   SupplierReturnQuery = 'SUPPLIER_RETURN_QUERY',
   TemperatureBreachQuery = 'TEMPERATURE_BREACH_QUERY',
   TemperatureLogQuery = 'TEMPERATURE_LOG_QUERY',
+  TenderConfirm = 'TENDER_CONFIRM',
+  TenderContractQuery = 'TENDER_CONTRACT_QUERY',
+  TenderMutate = 'TENDER_MUTATE',
+  TenderQuery = 'TENDER_QUERY',
+  TenderQuoteMutate = 'TENDER_QUOTE_MUTATE',
   ViewAndEditVvmStatus = 'VIEW_AND_EDIT_VVM_STATUS',
 }
 

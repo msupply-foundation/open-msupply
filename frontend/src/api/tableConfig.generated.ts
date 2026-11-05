@@ -149,6 +149,10 @@ export type SaveGlobalTableConfigsVariables = {
     storeId: string;
     value: boolean;
   }> | null;
+    canConfirmOwnTender?: Array<{
+    storeId: string;
+    value: boolean;
+  }> | null;
   };
 };
 

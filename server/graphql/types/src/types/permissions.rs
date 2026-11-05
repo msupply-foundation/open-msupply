@@ -74,6 +74,11 @@ pub enum UserPermission {
     ViewAndEditVvmStatus,
     MutateClinician,
     CancelFinalisedInvoices,
+    TenderQuery,
+    TenderMutate,
+    TenderConfirm,
+    TenderQuoteMutate,
+    TenderContractQuery,
 }
 
 impl UserPermission {
@@ -150,6 +155,11 @@ impl UserPermission {
             PermissionType::EditCentralData => UserPermission::EditCentralData,
             PermissionType::ViewAndEditVvmStatus => UserPermission::ViewAndEditVvmStatus,
             PermissionType::MutateClinician => UserPermission::MutateClinician,
+            PermissionType::TenderQuery => UserPermission::TenderQuery,
+            PermissionType::TenderMutate => UserPermission::TenderMutate,
+            PermissionType::TenderConfirm => UserPermission::TenderConfirm,
+            PermissionType::TenderQuoteMutate => UserPermission::TenderQuoteMutate,
+            PermissionType::TenderContractQuery => UserPermission::TenderContractQuery,
             PermissionType::Unknown(_) => return None,
         })
     }

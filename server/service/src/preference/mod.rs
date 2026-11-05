@@ -77,6 +77,7 @@ pub trait PreferenceServiceTrait: Sync + Send {
             invoice_status_options,
             do_not_print_placeholder_line_labels,
             prompt_for_batch_and_expiry_on_inbound_shipments,
+            can_confirm_own_tender,
         } = self.get_preference_provider();
 
         let input = AppendIfTypeInputs {
@@ -171,6 +172,7 @@ pub trait PreferenceServiceTrait: Sync + Send {
             &mut prefs,
             &input,
         )?;
+        append_if_type(can_confirm_own_tender, &mut prefs, &input)?;
 
         Ok(prefs)
     }

@@ -128,6 +128,20 @@ pub enum ActivityLogNodeType {
     BundledItemUpdated,
     BundledItemDeleted,
     InvoiceReceivedQtyUpdated,
+    // Tenders
+    TenderCreated,
+    TenderDeleted,
+    TenderConfirmed,
+    TenderReturnedToPlanning,
+    TenderAdvertised,
+    TenderResponsesReceived,
+    TenderEvaluation,
+    TenderNegotiationAndAward,
+    TenderFinalised,
+    TenderQuoteChanged,
+    TenderDocumentVersionUploaded,
+    TenderDocumentVersionRemoved,
+    TenderDetailsChanged,
 }
 
 #[Object]
