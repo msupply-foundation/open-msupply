@@ -46,6 +46,8 @@ import { stockRoutes } from './sections/stock';
 import { outboundShipmentsRoutes } from './sections/outbound-shipments';
 import { inboundShipmentsRoutes } from './sections/inbound-shipments';
 import { purchaseOrdersRoutes } from './sections/purchase-orders';
+import { procurementRoutes } from './sections/procurement';
+import { procurementOverviewRoutes } from './sections/procurement-overview';
 import { internalOrdersRoutes } from './sections/internal-orders';
 import { requisitionsRoutes } from './sections/requisitions';
 import { rnrFormsRoutes } from './sections/rnr-forms';
@@ -118,6 +120,14 @@ const sectionRoutes: Record<string, () => JSX.Element> = {
   'replenishment/r-and-r-forms': rnrFormsRoutes,
   'replenishment/inbound-shipment': inboundShipmentsRoutes,
   'replenishment/purchase-order': purchaseOrdersRoutes,
+  // Procurement is one destination built by two verticals: the tenders list
+  // (procurement/overview) at `/` and a tender's page (procurement) at `/:id`.
+  'replenishment/procurement': () => (
+    <>
+      {procurementOverviewRoutes()}
+      {procurementRoutes()}
+    </>
+  ),
   'catalogue/assets': assetCatalogueRoutes,
   'catalogue/items': itemsRoutes,
   'catalogue/master-lists': masterListsRoutes,

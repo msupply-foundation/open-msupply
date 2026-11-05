@@ -96,6 +96,12 @@ export const navConfig: NavItem[] = [
     path: 'replenishment',
     children: [
       {
+        labelKey: 'procurements',
+        path: 'replenishment/procurement',
+        gate: 'central',
+        permission: 'TENDER_QUERY',
+      },
+      {
         labelKey: 'purchase-order',
         path: 'replenishment/purchase-order',
         permission: 'PURCHASE_ORDER_QUERY',
