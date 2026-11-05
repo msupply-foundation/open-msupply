@@ -1,0 +1,90 @@
+import { localisedDate, t, tPlural } from '@/intl';
+import type { TenderFrameFragment } from '../tender.generated';
+
+// The details row's values (spec/procurement ui-surface S1 § header): the same
+// details as the tenders list's default columns, formatted the same way.
+
+type Tender = TenderFrameFragment;
+
+/** RFQ, RFT, or Direct contracting for a direct-contracting tender. */
+export const methodText = (
+  tender: Pick<Tender, 'sourcingType' | 'method'>
+): string => {
+  if (tender.sourcingType === 'DIRECT_CONTRACTING')
+    return t('label.direct-contracting');
+  return tender.method ?? '';
+};
+
+export const sourcingTypeText = (
+  tender: Pick<Tender, 'sourcingType'>
+): string =>
+  tender.sourcingType === 'DIRECT_CONTRACTING'
+    ? t('label.direct')
+    : t('label.competitive');
+
+export type PeriodPart = { unit: 'years' | 'months' | 'days'; count: number };
+
+/** The parts of the contract period it has, largest unit first. */
+export const contractPeriodParts = (
+  tender: Pick<
+    Tender,
+    'contractPeriodYears' | 'contractPeriodMonths' | 'contractPeriodDays'
+  >
+): PeriodPart[] => {
+  const parts: PeriodPart[] = [];
+  if (tender.contractPeriodYears)
+    parts.push({ unit: 'years', count: tender.contractPeriodYears });
+  if (tender.contractPeriodMonths)
+    parts.push({ unit: 'months', count: tender.contractPeriodMonths });
+  if (tender.contractPeriodDays)
+    parts.push({ unit: 'days', count: tender.contractPeriodDays });
+  return parts;
+};
+
+const PERIOD_KEY = {
+  years: 'label.contract-years',
+  months: 'label.contract-months',
+  days: 'label.contract-days',
+} as const;
+
+/** The contract period as "2 years 6 months", the parts it has. */
+export const contractPeriodText = (
+  tender: Pick<
+    Tender,
+    'contractPeriodYears' | 'contractPeriodMonths' | 'contractPeriodDays'
+  >
+): string =>
+  contractPeriodParts(tender)
+    .map(part => tPlural(PERIOD_KEY[part.unit], part.count))
+    .join(' ');
+
+/**
+ * "One-off purchase", the contract period ("2 years"), or "Until" and the end
+ * date. Empty while the tender has no term.
+ */
+export const termText = (
+  tender: Pick<
+    Tender,
+    | 'term'
+    | 'contractPeriodYears'
+    | 'contractPeriodMonths'
+    | 'contractPeriodDays'
+    | 'contractEndDate'
+  >
+): string => {
+  switch (tender.term) {
+    case 'ONE_OFF':
+      return t('label.one-off-purchase');
+    case 'CONTRACT_PERIOD':
+      return contractPeriodText(tender);
+    case 'CONTRACT_END_DATE':
+      return tender.contractEndDate
+        ? t('label.until-date', { date: localisedDate(tender.contractEndDate) })
+        : '';
+    default:
+      return '';
+  }
+};
+
+export const dateText = (value: string | null | undefined): string =>
+  value ? localisedDate(value) : '';

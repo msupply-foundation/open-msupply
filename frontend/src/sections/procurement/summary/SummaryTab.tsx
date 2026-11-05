@@ -1,0 +1,92 @@
+import { createSignal, Show, type Component } from 'solid-js';
+import { localisedDateTime, t } from '@/intl';
+import { hasPermission } from '@/store/storeContext';
+import { Button } from '@/ui/elements/buttons/Button';
+import { LabelledValue } from '@/ui/elements/typography/LabelledValue';
+import { DetailSection } from '@/ui/layout/Detail/DetailSection';
+import { DetailRow } from '@/ui/layout/Detail/DetailRow';
+import { Stack } from '@/ui/layout/Stack/Stack';
+import { useTenderPage } from '../frame/TenderPageContext';
+import { FinaliseWindow } from './FinaliseWindow';
+import { canFinalise, finaliseReasonLabel } from './finalise';
+
+// The Summary tab (spec/procurement ui-surface S2): how the tender stands, and
+// closing it by finalising.
+// ⚠️ VERIFY (spec S2): what else the Summary tab shows is not decided; this
+// holds the Finalise section only.
+export const SummaryTab: Component = () => {
+  const page = useTenderPage();
+  const [finalising, setFinalising] = createSignal(false);
+
+  return (
+    <Show when={page.tender()}>
+      {tender => (
+        <>
+          <DetailSection title={t('heading.finalise')}>
+            <Show
+              when={tender().status !== 'FINALISED'}
+              fallback={
+                <DetailRow
+                  full
+                  label=""
+                  align="start"
+                  control={
+                    <Stack gap="md">
+                      <LabelledValue label={t('label.reason')}>
+                        {tender().finaliseReason
+                          ? finaliseReasonLabel(tender().finaliseReason!)
+                          : ''}
+                      </LabelledValue>
+                      <Show when={tender().finaliseComment}>
+                        {comment => (
+                          <LabelledValue label={t('label.explanation')}>
+                            {comment()}
+                          </LabelledValue>
+                        )}
+                      </Show>
+                      <LabelledValue label={t('label.date-finalised')}>
+                        {tender().finalisedDatetime
+                          ? localisedDateTime(tender().finalisedDatetime!)
+                          : ''}
+                      </LabelledValue>
+                    </Stack>
+                  }
+                />
+              }
+            >
+              <Show
+                when={canFinalise(
+                  tender().status,
+                  hasPermission('TENDER_MUTATE')
+                )}
+              >
+                <DetailRow
+                  full
+                  label=""
+                  align="start"
+                  control={
+                    <Button
+                      variant="secondary"
+                      data-testid="finalise-tender-button"
+                      onClick={() => setFinalising(true)}
+                    >
+                      {t('button.finalise')}
+                    </Button>
+                  }
+                />
+              </Show>
+            </Show>
+          </DetailSection>
+          <Show when={finalising()}>
+            <FinaliseWindow
+              storeId={page.storeId}
+              tender={tender()}
+              onClose={() => setFinalising(false)}
+              onFinalised={page.refetch}
+            />
+          </Show>
+        </>
+      )}
+    </Show>
+  );
+};

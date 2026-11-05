@@ -1,0 +1,29 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(14rem, calc(50% - var(--space-4)))), 1fr)
+  );
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.full {
+  grid-column: 1 / -1;
+}
+
+.periodParts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.helper {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.requiredLine {
+  margin: 0 0 var(--space-4);
+  color: var(--text-secondary);
+}

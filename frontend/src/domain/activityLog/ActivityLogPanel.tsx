@@ -1,4 +1,12 @@
-import { For, createResource, type Component, type JSX } from 'solid-js';
+import {
+  For,
+  Show,
+  createMemo,
+  createResource,
+  createSignal,
+  type Component,
+  type JSX,
+} from 'solid-js';
 import { graphqlFetch } from '../../api/graphql';
 import { gated } from '../../api/gated';
 import { createTableConfig } from '../../api/createTableConfig';
@@ -10,6 +18,13 @@ import {
   getCellDefinition,
   getTextCell,
 } from '../../ui/elements/table/tableHelpers';
+import {
+  FilterBar,
+  FilterCheckbox,
+  FilterMultiSelect,
+  constructFilters,
+} from '../../ui/elements/selectors/FilterBar';
+import { AlertTriangleIcon } from '../../ui/icons';
 import { remToPx } from '../../ui/utils/rem';
 import {
   ActivityLog as ActivityLogDoc,
@@ -17,6 +32,7 @@ import {
   type ActivityLogVariables,
 } from './activityLog.generated';
 import { describeChange } from './changeDetails';
+import { eventsInLog, filterLogRows, type LogFilter } from './logFilters';
 
 // The shared "Log" tab surface: the activity-log entries recorded against ONE
 // record, scoped by recordId. A read-only, non-paginated table — Date · Time ·
@@ -111,6 +127,11 @@ const changeDetails = (from: string | null, to: string | null): JSX.Element => {
   return <span />;
 };
 
+// The two optional filters (`filterable`): the events in this log, and high
+// risk only. Both chips are present from the start, as a filter bar's default
+// filters are.
+const EMPTY_FILTER: LogFilter = { events: null, highRisk: null };
+
 export const ActivityLogPanel: Component<{
   storeId: string;
   recordId: string;
@@ -122,7 +143,14 @@ export const ActivityLogPanel: Component<{
    * gets the server's datetime-ascending default).
    */
   order?: 'newest-first' | 'oldest-first';
+  /**
+   * Offer an Event multi-select (from the events in this log) and a High risk
+   * only checkbox in the table's filter bar. Default false. They filter the
+   * page the panel holds, which is the record's whole log.
+   */
+  filterable?: boolean;
 }> = props => {
+  const [filter, setFilter] = createSignal<LogFilter>(EMPTY_FILTER);
   // Column config (order/sizing/pinning/visibility/density), resolved default →
   // global → user (kdd/table-state). It is also what puts the Columns and
   // Settings controls in the table's toolbar at all — DataTable renders both
@@ -165,7 +193,7 @@ export const ActivityLogPanel: Component<{
   // non-suspending, or it suspends the already-open detail screen's boundary
   // and remounts it (kdd/solid-reactivity-pitfalls › No remounts on
   // interaction). The table's own `loading` covers the wait.
-  const rows = (): Log[] => {
+  const orderedRows = createMemo((): Log[] => {
     const nodes = gated(logData)?.nodes ?? [];
     const direction = props.order === 'oldest-first' ? 1 : -1;
     return [...nodes].sort((a, b) =>
@@ -173,7 +201,45 @@ export const ActivityLogPanel: Component<{
         ? 0
         : direction * (a.datetime < b.datetime ? -1 : 1)
     );
-  };
+  });
+  const rows = (): Log[] =>
+    props.filterable ? filterLogRows(orderedRows(), filter()) : orderedRows();
+
+  // The Event chip offers the events that occur in this log, by name.
+  const eventOptions = () =>
+    eventsInLog(orderedRows())
+      .map(type => ({ value: type, label: eventLabel(type) }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  const filters = constructFilters<LogFilter>({
+    events: {
+      label: () => t('label.event'),
+      render: props => (
+        <FilterMultiSelect
+          label={t('label.event')}
+          placeholder={t('label.any')}
+          testId={props.testId}
+          options={eventOptions()}
+          values={props.filter().events ?? []}
+          onChange={values =>
+            props.setPartialFilter({ events: values.length ? values : null })
+          }
+        />
+      ),
+    },
+    highRisk: {
+      label: () => t('label.high-risk-only'),
+      render: props => (
+        <FilterCheckbox
+          label={t('label.high-risk-only')}
+          testId={props.testId}
+          checked={props.filter().highRisk === true}
+          onChange={checked =>
+            props.setPartialFilter({ highRisk: checked ? true : null })
+          }
+        />
+      ),
+    },
+  });
 
   // Date / time / user take their cell-type presets (rendering AND width —
   // ui/docs/CELL_TYPES.md); the accessors hand over the RAW instant and the
@@ -202,7 +268,33 @@ export const ActivityLogPanel: Component<{
       c: { accessor: log => eventLabel(log.type), id: 'event' },
       header: () => t('label.event'),
       ...getTextCell(),
-      size: remToPx(12),
+      // A high-risk event carries its mark as an icon and the words, never
+      // colour alone.
+      cell: info => (
+        <span
+          style={{
+            display: 'inline-flex',
+            'align-items': 'center',
+            gap: '0.25rem',
+          }}
+        >
+          {eventLabel(info.row.original.type)}
+          <Show when={info.row.original.isHighRisk}>
+            <strong
+              style={{
+                display: 'inline-flex',
+                'align-items': 'center',
+                gap: '0.125rem',
+              }}
+              data-testid="log-high-risk"
+            >
+              <AlertTriangleIcon aria-hidden="true" />
+              {t('label.high-risk')}
+            </strong>
+          </Show>
+        </span>
+      ),
+      size: remToPx(props.filterable ? 16 : 12),
     },
     {
       c: { id: 'details' },
@@ -218,6 +310,11 @@ export const ActivityLogPanel: Component<{
       columns={columns()}
       rows={rows()}
       rowKey={log => log.id}
+      filters={
+        props.filterable ? (
+          <FilterBar filters={filters} filter={filter()} onChange={setFilter} />
+        ) : undefined
+      }
       loading={logData.loading}
       emptyMessage={t('messages.no-log-entries')}
       config={tableConfig.config()}

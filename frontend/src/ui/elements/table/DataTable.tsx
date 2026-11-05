@@ -283,6 +283,8 @@ export type DataTableProps<T, K extends string, G extends string = never> = {
   loading?: boolean;
   /** Message shown (as the empty-state body) when there are no rows. */
   emptyMessage?: string;
+  /** Heading over the empty-state message (the shared default when absent). */
+  emptyTitle?: string;
   /**
    * Optional call-to-action rendered BELOW the empty message (inside the
    * "nothing here" empty state), e.g. a "New stocktake" / "Add item" button.
@@ -2006,6 +2008,7 @@ export function DataTable<T, K extends string, G extends string = never>(
                 fallback={
                   <EmptyState
                     data-testid="nothing-here"
+                    title={props.emptyTitle}
                     message={props.emptyMessage ?? t('table.no-results')}
                   >
                     {props.empty}

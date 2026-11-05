@@ -65,6 +65,11 @@ export interface DocumentUploadPanelProps {
    */
   listHeading?: string;
   /**
+   * The line shown when there are no documents, already translated. Defaults
+   * to "No documents uploaded".
+   */
+  emptyText?: string;
+  /**
    * Each row is a document with versions rather than a single upload: the
    * list gains Uploaded by and Version columns (reading the rows' version
    * fields; the date is the row's own upload), and a row with
@@ -174,6 +179,7 @@ export const DocumentUploadPanel = (
     'accept',
     'maxSize',
     'listHeading',
+    'emptyText',
     'versioned',
   ]);
 
@@ -339,7 +345,9 @@ export const DocumentUploadPanel = (
         <Show
           when={local.documents.length > 0}
           fallback={
-            <p class={styles.empty}>{t('messages.no-documents-uploaded')}</p>
+            <p class={styles.empty}>
+              {local.emptyText ?? t('messages.no-documents-uploaded')}
+            </p>
           }
         >
           {/* The header row belongs to the POPULATED list, not the empty one:
