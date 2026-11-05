@@ -428,8 +428,22 @@ pub fn map_api_permissions(permissions: Vec<bool>) -> Vec<Permissions> {
     output
 }
 
+/// The tender permissions every user is given in every store while their 4D mapping is
+/// provisional (spec/procurement/data.md, "While the permissions are provisional"). `LogQuery`
+/// isn't among them: it opens every log in the app, not only a tender's.
+pub const PROVISIONAL_TENDER_PERMISSIONS: [PermissionType; 5] = [
+    PermissionType::TenderQuery,
+    PermissionType::TenderMutate,
+    PermissionType::TenderConfirm,
+    PermissionType::TenderQuoteMutate,
+    PermissionType::TenderContractQuery,
+];
+
 pub fn permissions_to_domain(permissions: Vec<Permissions>) -> HashSet<PermissionType> {
-    let mut output = HashSet::new();
+    // TO-DO: replace this stand-in with the agreed 4D mapping of the tender permissions before
+    // tenders are in a release. A release that gives every user the tender permissions is a
+    // blocker (spec/procurement/data.md, "While the permissions are provisional").
+    let mut output = HashSet::from(PROVISIONAL_TENDER_PERMISSIONS);
     for per in permissions {
         match per {
             // admin
@@ -646,6 +660,29 @@ pub fn permissions_to_domain(permissions: Vec<Permissions>) -> HashSet<Permissio
 #[cfg(test)]
 mod test {
     use super::*;
+
+    /// spec/procurement/data.md § while the permissions are provisional: every user gets the
+    /// five tender permissions whatever 4D sends, and never the log permission with them.
+    #[test]
+    fn provisional_tender_permissions_are_always_given_without_log_query() {
+        let granted = permissions_to_domain(Vec::new());
+        for permission in PROVISIONAL_TENDER_PERMISSIONS {
+            assert!(
+                granted.contains(&permission),
+                "{permission:?} must be given"
+            );
+        }
+        assert_eq!(granted.len(), PROVISIONAL_TENDER_PERMISSIONS.len());
+        assert!(!granted.contains(&PermissionType::LogQuery));
+
+        let granted = permissions_to_domain(map_api_permissions(vec![true; 10]));
+        for permission in PROVISIONAL_TENDER_PERMISSIONS {
+            assert!(
+                granted.contains(&permission),
+                "{permission:?} must be given"
+            );
+        }
+    }
 
     /// spec/prescription-requests § permissions.
     ///

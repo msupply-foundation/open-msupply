@@ -141,6 +141,7 @@ impl SyncTranslation for UserStorePermissionTranslation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::apis::permissions::PROVISIONAL_TENDER_PERMISSIONS;
     use repository::{
         SyncAction, SyncBufferRow,
         mock::{MockData, MockDataInserts, mock_store_a, mock_user_account_a},
@@ -201,12 +202,23 @@ mod tests {
             context_id: None,
         };
 
+        // Every user is given the provisional tender permissions whatever 4D sends, so they are
+        // kept as well.
+        let provisional = PROVISIONAL_TENDER_PERMISSIONS.map(|permission| UserPermissionRow {
+            id: UserPermissionRow::deterministic_id(&user_id, Some(&store_id), &permission),
+            user_id: user_id.clone(),
+            store_id: Some(store_id.clone()),
+            permission,
+            context_id: None,
+        });
+
         let (_, connection, _, _) = setup_all_with_data(
             "test_user_store_permission_translation_can_login",
             MockDataInserts::none().user_accounts().stores(),
             MockData {
                 user_store_joins: vec![join.clone()],
-                user_permissions: vec![keep.clone(), remove.clone()],
+                user_permissions: [vec![keep.clone(), remove.clone()], provisional.to_vec()]
+                    .concat(),
                 ..Default::default()
             },
         )
