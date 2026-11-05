@@ -4322,6 +4322,7 @@ dependencies = [
  "graphql_stocktake",
  "graphql_stocktake_line",
  "graphql_sync_message",
+ "graphql_tender",
  "graphql_types",
  "graphql_vaccine_course",
  "graphql_vvm",
@@ -5037,6 +5038,26 @@ dependencies = [
 
 [[package]]
 name = "graphql_sync_message"
+version = "0.1.0"
+dependencies = [
+ "actix-rt",
+ "actix-web",
+ "assert-json-diff",
+ "async-graphql",
+ "async-graphql-actix-web",
+ "async-trait",
+ "chrono",
+ "graphql_core",
+ "graphql_types",
+ "repository",
+ "serde",
+ "serde_json",
+ "service",
+ "util",
+]
+
+[[package]]
+name = "graphql_tender"
 version = "0.1.0"
 dependencies = [
  "actix-rt",

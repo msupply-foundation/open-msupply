@@ -1,0 +1,653 @@
+use async_graphql::{dataloader::DataLoader, *};
+use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, Utc};
+use graphql_core::{
+    ContextExt,
+    loader::{
+        AllowedCustomFieldKeysByScopeLoader, ItemLoader, TenderEverConfirmedLoader, UserLoader,
+    },
+    standard_graphql_error::{StandardGraphqlError, validate_auth},
+};
+use graphql_types::types::{ItemNode, SyncFileReferenceNode, UserNode, filter_custom_fields};
+use repository::{
+    SyncFileReferenceRow, TenderDocumentRow, TenderRow, sync_file_reference::SyncFileReference,
+};
+use service::{
+    ListResult,
+    auth::{Resource, ResourceAccessRequest},
+    tender::{
+        TENDER_CUSTOM_FIELD_SCOPE, TenderEstimatedCosts, TenderLineEstimatedCost,
+        finalise_reasons_for_status, tender_attention, tender_confirm_gaps, today_in_time_zone,
+    },
+    tender_document::{TenderDocumentOwnerKind, TenderDocumentWithVersions, purpose_owner_kind},
+};
+
+#[derive(Enum, Copy, Clone, PartialEq, Eq, Debug)]
+#[graphql(remote = "repository::TenderStatus")]
+pub enum TenderNodeStatus {
+    Planning,
+    Confirmed,
+    Advertised,
+    ResponsesReceived,
+    Evaluation,
+    NegotiationAndAward,
+    Finalised,
+}
+
+#[derive(Enum, Copy, Clone, PartialEq, Eq, Debug)]
+#[graphql(remote = "repository::TenderSourcingType")]
+pub enum TenderSourcingType {
+    Competitive,
+    DirectContracting,
+}
+
+#[derive(Enum, Copy, Clone, PartialEq, Eq, Debug)]
+#[graphql(remote = "repository::TenderAdvertisingRoute")]
+pub enum TenderAdvertisingRoute {
+    Hsh,
+    Other,
+}
+
+#[derive(Enum, Copy, Clone, PartialEq, Eq, Debug)]
+#[graphql(remote = "repository::TenderMethod")]
+pub enum TenderMethod {
+    Rfq,
+    Rft,
+}
+
+#[derive(Enum, Copy, Clone, PartialEq, Eq, Debug)]
+#[graphql(remote = "repository::TenderTerm")]
+pub enum TenderTerm {
+    OneOff,
+    ContractPeriod,
+    ContractEndDate,
+}
+
+#[derive(Enum, Copy, Clone, PartialEq, Eq, Debug)]
+#[graphql(remote = "repository::TenderWorkflow")]
+pub enum TenderWorkflow {
+    Standard,
+    Governance,
+}
+
+/// The Incoterms 2020 codes
+#[derive(Enum, Copy, Clone, PartialEq, Eq, Debug)]
+#[graphql(remote = "repository::Incoterm")]
+pub enum Incoterm {
+    Exw,
+    Fca,
+    Cpt,
+    Cip,
+    Dap,
+    Dpu,
+    Ddp,
+    Fas,
+    Fob,
+    Cfr,
+    Cif,
+}
+
+#[derive(Enum, Copy, Clone, PartialEq, Eq, Debug)]
+#[graphql(remote = "repository::TenderFinaliseReason")]
+pub enum TenderFinaliseReason {
+    DidNotProgress,
+    Withdrawn,
+    NoQuotesReceived,
+    NoAcceptableQuotesReceived,
+    NoFurtherOrdersToBeMade,
+    SupplyTermEnded,
+    /// Explained in the finalise comment
+    Other,
+}
+
+/// What a document is for. INTERNAL, FOR_SUPPLIERS and APPROVAL belong to the tender itself,
+/// FROM_SUPPLIER to an invited supplier, ITEM_SPECIFIC to a quote, and NEGOTIATION,
+/// SIGNED_AGREEMENT and CONTRACT_REVIEW to a contract record
+#[derive(Enum, Copy, Clone, PartialEq, Eq, Debug)]
+#[graphql(remote = "repository::TenderDocumentPurpose")]
+pub enum TenderDocumentPurpose {
+    Internal,
+    ForSuppliers,
+    Approval,
+    FromSupplier,
+    ItemSpecific,
+    Negotiation,
+    SignedAgreement,
+    ContractReview,
+}
+
+#[derive(Enum, Copy, Clone, PartialEq, Eq, Debug)]
+#[graphql(remote = "service::tender::TenderAttention")]
+pub enum TenderAttention {
+    /// From 6 months before the supply term ends up to and including the day it ends
+    ApproachingExpiry,
+    /// From the day after the supply term ends
+    DueForFinalising,
+}
+
+/// Something the plan is missing before the tender can be confirmed, in the order the plan's
+/// fields are shown
+#[derive(Enum, Copy, Clone, PartialEq, Eq, Debug)]
+#[graphql(remote = "service::tender::TenderConfirmGap")]
+pub enum TenderConfirmGap {
+    Description,
+    Method,
+    Incoterm,
+    AdvertisementDate,
+    ResponseDeadline,
+    Term,
+    ContractPeriodLength,
+    ContractEndDate,
+    ResponseDeadlineBeforeAdvertisement,
+}
+
+/// A plan detail, named by an error when a change to it is rejected
+#[derive(Enum, Copy, Clone, PartialEq, Eq, Debug)]
+#[graphql(remote = "service::tender::TenderDetailField")]
+pub enum TenderDetailField {
+    SourcingType,
+    Reference,
+    Description,
+    Method,
+    Incoterm,
+    Workflow,
+    CustomFields,
+    PlannedAdvertisementDatetime,
+    ResponseDeadlineDatetime,
+    Term,
+    ContractPeriod,
+    ContractEndDate,
+    Notes,
+}
+
+#[derive(Enum, Copy, Clone, PartialEq, Eq, Debug)]
+#[graphql(remote = "service::tender::TenderEstimatedCostBasis")]
+pub enum TenderEstimatedCostBasis {
+    LastPurchase,
+    AveragePrice,
+}
+
+/// Every tender is for supplies; equipment comes in a later release
+#[derive(Enum, Copy, Clone, PartialEq, Eq, Debug)]
+pub enum TenderType {
+    Supplies,
+}
+
+#[derive(PartialEq, Debug)]
+pub struct TenderNode {
+    pub tender: TenderRow,
+    /// The time zone `attention` counts today in.
+    pub time_zone: FixedOffset,
+}
+
+#[derive(SimpleObject)]
+pub struct TenderConnector {
+    pub total_count: u32,
+    pub nodes: Vec<TenderNode>,
+}
+
+fn utc(datetime: NaiveDateTime) -> DateTime<Utc> {
+    DateTime::<Utc>::from_naive_utc_and_offset(datetime, Utc)
+}
+
+async fn load_user(ctx: &Context<'_>, user_id: Option<&String>) -> Result<Option<UserNode>> {
+    let Some(user_id) = user_id else {
+        return Ok(None);
+    };
+    let loader = ctx.get_loader::<DataLoader<UserLoader>>();
+    Ok(loader
+        .load_one(user_id.clone())
+        .await?
+        .map(UserNode::from_domain))
+}
+
+#[Object]
+impl TenderNode {
+    pub async fn id(&self) -> &str {
+        &self.row().id
+    }
+
+    pub async fn store_id(&self) -> &str {
+        &self.row().store_id
+    }
+
+    /// Unique within the store, given when the tender is created
+    pub async fn number(&self) -> i64 {
+        self.row().tender_number
+    }
+
+    pub async fn status(&self) -> TenderNodeStatus {
+        self.row().status.into()
+    }
+
+    pub async fn r#type(&self) -> TenderType {
+        TenderType::Supplies
+    }
+
+    pub async fn sourcing_type(&self) -> TenderSourcingType {
+        self.row().sourcing_type.into()
+    }
+
+    pub async fn advertising_route(&self) -> TenderAdvertisingRoute {
+        self.row().advertising_route.into()
+    }
+
+    pub async fn description(&self) -> &Option<String> {
+        &self.row().description
+    }
+
+    /// Empty for direct contracting, and for a competitive tender until a method is chosen
+    pub async fn method(&self) -> Option<TenderMethod> {
+        self.row().method.map(TenderMethod::from)
+    }
+
+    pub async fn term(&self) -> Option<TenderTerm> {
+        self.row().term.map(TenderTerm::from)
+    }
+
+    pub async fn contract_period_years(&self) -> Option<i32> {
+        self.row().contract_period_years
+    }
+
+    pub async fn contract_period_months(&self) -> Option<i32> {
+        self.row().contract_period_months
+    }
+
+    pub async fn contract_period_days(&self) -> Option<i32> {
+        self.row().contract_period_days
+    }
+
+    pub async fn contract_end_date(&self) -> Option<NaiveDate> {
+        self.row().contract_end_date
+    }
+
+    pub async fn incoterm(&self) -> Option<Incoterm> {
+        self.row().incoterm.map(Incoterm::from)
+    }
+
+    pub async fn notes(&self) -> &Option<String> {
+        &self.row().notes
+    }
+
+    /// Our reference
+    pub async fn reference(&self) -> &Option<String> {
+        &self.row().reference
+    }
+
+    pub async fn response_deadline_datetime(&self) -> Option<DateTime<Utc>> {
+        self.row().response_deadline_datetime.map(utc)
+    }
+
+    /// When the tender is meant to reach suppliers
+    pub async fn planned_advertisement_datetime(&self) -> Option<DateTime<Utc>> {
+        self.row().planned_advertisement_datetime.map(utc)
+    }
+
+    pub async fn workflow(&self) -> TenderWorkflow {
+        self.row().workflow.into()
+    }
+
+    /// Filtered to the keys visible on the tender scope, the category among them
+    pub async fn custom_fields(&self, ctx: &Context<'_>) -> Result<Option<serde_json::Value>> {
+        let Some(raw) = self.row().custom_fields.clone() else {
+            return Ok(None);
+        };
+        let loader = ctx.get_loader::<DataLoader<AllowedCustomFieldKeysByScopeLoader>>();
+        let allowed_keys = loader
+            .load_one(TENDER_CUSTOM_FIELD_SCOPE.to_string())
+            .await?
+            .unwrap_or_default();
+        Ok(Some(filter_custom_fields(raw, &allowed_keys)))
+    }
+
+    pub async fn created_datetime(&self) -> DateTime<Utc> {
+        utc(self.row().created_datetime)
+    }
+
+    pub async fn created_by(&self, ctx: &Context<'_>) -> Result<Option<UserNode>> {
+        load_user(ctx, Some(&self.row().created_by)).await
+    }
+
+    /// Cleared when the tender is returned to Planning
+    pub async fn confirmed_datetime(&self) -> Option<DateTime<Utc>> {
+        self.row().confirmed_datetime.map(utc)
+    }
+
+    pub async fn confirmed_by(&self, ctx: &Context<'_>) -> Result<Option<UserNode>> {
+        load_user(ctx, self.row().confirmed_by.as_ref()).await
+    }
+
+    pub async fn finalise_reason(&self) -> Option<TenderFinaliseReason> {
+        self.row().finalise_reason.map(TenderFinaliseReason::from)
+    }
+
+    /// The explanation given with the finalise reason
+    pub async fn finalise_comment(&self) -> &Option<String> {
+        &self.row().finalise_comment
+    }
+
+    /// When the tender reached Advertised
+    pub async fn advertised_datetime(&self) -> Option<DateTime<Utc>> {
+        self.row().advertised_datetime.map(utc)
+    }
+
+    pub async fn responses_received_datetime(&self) -> Option<DateTime<Utc>> {
+        self.row().responses_received_datetime.map(utc)
+    }
+
+    pub async fn evaluation_datetime(&self) -> Option<DateTime<Utc>> {
+        self.row().evaluation_datetime.map(utc)
+    }
+
+    pub async fn negotiation_and_award_datetime(&self) -> Option<DateTime<Utc>> {
+        self.row().negotiation_and_award_datetime.map(utc)
+    }
+
+    pub async fn finalised_datetime(&self) -> Option<DateTime<Utc>> {
+        self.row().finalised_datetime.map(utc)
+    }
+
+    /// Whether the tender needs attention today, in the time zone the query asked for
+    pub async fn attention(&self) -> Option<TenderAttention> {
+        tender_attention(
+            self.row(),
+            today_in_time_zone(&self.time_zone),
+            &self.time_zone,
+        )
+        .map(TenderAttention::from)
+    }
+
+    /// What the plan is missing before the tender can be confirmed
+    pub async fn confirm_gaps(&self) -> Vec<TenderConfirmGap> {
+        tender_confirm_gaps(self.row())
+            .into_iter()
+            .map(TenderConfirmGap::from)
+            .collect()
+    }
+
+    /// Whether the tender has ever been confirmed, even if returned to Planning since. Such a
+    /// tender can't be deleted
+    pub async fn ever_confirmed(&self, ctx: &Context<'_>) -> Result<bool> {
+        let loader = ctx.get_loader::<DataLoader<TenderEverConfirmedLoader>>();
+        Ok(loader
+            .load_one(self.row().id.clone())
+            .await?
+            .unwrap_or(false))
+    }
+
+    /// The reasons the tender can be finalised with at its status; none once finalised
+    pub async fn finalise_reasons(&self) -> Vec<TenderFinaliseReason> {
+        finalise_reasons_for_status(self.row().status)
+            .into_iter()
+            .map(TenderFinaliseReason::from)
+            .collect()
+    }
+
+    /// Each status the tender has reached, in lifecycle order, with when it was reached
+    pub async fn status_history(&self) -> Vec<TenderStatusHistoryNode> {
+        let row = self.row();
+        let reached = [
+            (
+                repository::TenderStatus::Planning,
+                Some(row.created_datetime),
+            ),
+            (repository::TenderStatus::Confirmed, row.confirmed_datetime),
+            (
+                repository::TenderStatus::Advertised,
+                row.advertised_datetime,
+            ),
+            (
+                repository::TenderStatus::ResponsesReceived,
+                row.responses_received_datetime,
+            ),
+            (
+                repository::TenderStatus::Evaluation,
+                row.evaluation_datetime,
+            ),
+            (
+                repository::TenderStatus::NegotiationAndAward,
+                row.negotiation_and_award_datetime,
+            ),
+            (repository::TenderStatus::Finalised, row.finalised_datetime),
+        ];
+        reached
+            .into_iter()
+            .filter_map(|(status, datetime)| {
+                Some(TenderStatusHistoryNode {
+                    status: status.into(),
+                    datetime: utc(datetime?),
+                    user_id: (status == repository::TenderStatus::Confirmed)
+                        .then(|| row.confirmed_by.clone())
+                        .flatten(),
+                })
+            })
+            .collect()
+    }
+
+    /// The documents of the tender and its parts with at least one version that hasn't been
+    /// removed, in the order they were first uploaded. Contract records' documents are left out
+    /// for a user who can't see commercially sensitive contracts
+    pub async fn documents(
+        &self,
+        ctx: &Context<'_>,
+        purpose: Option<TenderDocumentPurpose>,
+    ) -> Result<Vec<TenderDocumentNode>> {
+        let service_provider = ctx.service_provider();
+        let service_context = service_provider.basic_context()?;
+        let documents = service_provider
+            .tender_document_service
+            .get_tender_documents(
+                &service_context,
+                &self.row().store_id,
+                &self.row().id,
+                purpose.map(repository::TenderDocumentPurpose::from),
+            )
+            .map_err(|error| StandardGraphqlError::InternalError(format!("{error:?}")).extend())?;
+
+        let is_contract = |document: &TenderDocumentWithVersions| {
+            purpose_owner_kind(document.document.purpose) == TenderDocumentOwnerKind::Contract
+        };
+        let may_see_contracts = documents.iter().any(is_contract)
+            && validate_auth(
+                ctx,
+                &ResourceAccessRequest {
+                    resource: Resource::QueryTenderContract,
+                    store_id: Some(self.row().store_id.clone()),
+                    require_central_standalone: false,
+                },
+            )
+            .is_ok();
+
+        Ok(documents
+            .into_iter()
+            .filter(|document| may_see_contracts || !is_contract(document))
+            .map(TenderDocumentNode::from_domain)
+            .collect())
+    }
+}
+
+impl TenderNode {
+    pub fn from_domain(tender: TenderRow, time_zone: FixedOffset) -> TenderNode {
+        TenderNode { tender, time_zone }
+    }
+
+    pub fn row(&self) -> &TenderRow {
+        &self.tender
+    }
+}
+
+impl TenderConnector {
+    pub fn from_domain(tenders: ListResult<TenderRow>, time_zone: FixedOffset) -> TenderConnector {
+        TenderConnector {
+            total_count: tenders.count,
+            nodes: tenders
+                .rows
+                .into_iter()
+                .map(|tender| TenderNode::from_domain(tender, time_zone))
+                .collect(),
+        }
+    }
+}
+
+pub struct TenderStatusHistoryNode {
+    pub status: TenderNodeStatus,
+    pub datetime: DateTime<Utc>,
+    /// Who confirmed the tender, for Confirmed only.
+    pub user_id: Option<String>,
+}
+
+#[Object]
+impl TenderStatusHistoryNode {
+    pub async fn status(&self) -> TenderNodeStatus {
+        self.status
+    }
+
+    pub async fn datetime(&self) -> DateTime<Utc> {
+        self.datetime
+    }
+
+    /// The user who confirmed the tender, for Confirmed only
+    pub async fn user(&self, ctx: &Context<'_>) -> Result<Option<UserNode>> {
+        load_user(ctx, self.user_id.as_ref()).await
+    }
+}
+
+pub struct TenderDocumentNode {
+    pub document: TenderDocumentRow,
+    pub versions: Vec<SyncFileReferenceRow>,
+}
+
+#[Object]
+impl TenderDocumentNode {
+    pub async fn id(&self) -> &str {
+        &self.document.id
+    }
+
+    pub async fn tender_id(&self) -> &str {
+        &self.document.tender_id
+    }
+
+    pub async fn purpose(&self) -> TenderDocumentPurpose {
+        self.document.purpose.into()
+    }
+
+    /// The invited supplier the document belongs to, if it belongs to one
+    pub async fn tender_supplier_id(&self) -> &Option<String> {
+        &self.document.tender_supplier_id
+    }
+
+    /// The quote the document belongs to, if it belongs to one
+    pub async fn tender_quote_id(&self) -> &Option<String> {
+        &self.document.tender_quote_id
+    }
+
+    /// The contract record the document belongs to, if it belongs to one
+    pub async fn tender_contract_id(&self) -> &Option<String> {
+        &self.document.tender_contract_id
+    }
+
+    /// The versions that haven't been removed, oldest first: a version's number is its place
+    /// in this list, counting from 1. Each is downloaded from
+    /// `/sync_files/tender_document/{document id}/{version id}`
+    pub async fn versions(&self) -> Vec<SyncFileReferenceNode> {
+        self.versions
+            .iter()
+            .cloned()
+            .map(|sync_file_reference_row| {
+                SyncFileReferenceNode::from_domain(SyncFileReference {
+                    sync_file_reference_row,
+                })
+            })
+            .collect()
+    }
+}
+
+impl TenderDocumentNode {
+    pub fn from_domain(document: TenderDocumentWithVersions) -> TenderDocumentNode {
+        TenderDocumentNode {
+            document: document.document,
+            versions: document.versions,
+        }
+    }
+}
+
+pub struct TenderEstimatedCostsNode {
+    pub costs: TenderEstimatedCosts,
+}
+
+#[Object]
+impl TenderEstimatedCostsNode {
+    /// One per tender line, in line order
+    pub async fn lines(&self) -> Vec<TenderLineEstimatedCostNode> {
+        self.costs
+            .lines
+            .iter()
+            .cloned()
+            .map(|line| TenderLineEstimatedCostNode { line })
+            .collect()
+    }
+
+    /// The number of lines with no price on the basis
+    pub async fn lines_without_price(&self) -> u32 {
+        self.costs.lines_without_price
+    }
+
+    /// The period the average price covers
+    pub async fn months(&self) -> u32 {
+        self.costs.months
+    }
+}
+
+pub struct TenderLineEstimatedCostNode {
+    pub line: TenderLineEstimatedCost,
+}
+
+#[derive(SimpleObject)]
+pub struct TenderLinePurchaseNode {
+    pub received_datetime: DateTime<Utc>,
+    pub pack_size: f64,
+    pub cost_price_per_pack: f64,
+}
+
+#[Object]
+impl TenderLineEstimatedCostNode {
+    pub async fn tender_line_id(&self) -> &str {
+        &self.line.tender_line.id
+    }
+
+    pub async fn line_number(&self) -> i64 {
+        self.line.tender_line.line_number
+    }
+
+    pub async fn item(&self, ctx: &Context<'_>) -> Result<ItemNode> {
+        let item_id = &self.line.tender_line.item_id;
+        let loader = ctx.get_loader::<DataLoader<ItemLoader>>();
+        loader
+            .load_one(item_id.clone())
+            .await?
+            .map(ItemNode::from_domain)
+            .ok_or_else(|| {
+                StandardGraphqlError::InternalError(format!(
+                    "Cannot find item ({item_id}) on tender line ({})",
+                    self.line.tender_line.id
+                ))
+                .extend()
+            })
+    }
+
+    /// Empty when the item has no price on the basis
+    pub async fn price_per_unit(&self) -> Option<f64> {
+        self.line.price_per_unit
+    }
+
+    /// The purchase the price came from, for the last purchase basis
+    pub async fn last_purchase(&self) -> Option<TenderLinePurchaseNode> {
+        self.line
+            .last_purchase
+            .as_ref()
+            .map(|purchase| TenderLinePurchaseNode {
+                received_datetime: utc(purchase.received_datetime),
+                pack_size: purchase.pack_size,
+                cost_price_per_pack: purchase.cost_price_per_pack,
+            })
+    }
+}

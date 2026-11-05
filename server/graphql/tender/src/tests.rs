@@ -1,0 +1,707 @@
+use chrono::{Duration, Timelike, Utc};
+use graphql_core::test_helpers::{
+    TestGraphqlSettings, run_test_gql_query, setup_graphql_test_with_data,
+};
+use repository::{
+    ActivityLogRow, ActivityLogRowRepository, ActivityLogType, Incoterm, StorageConnection,
+    SyncFileReferenceRow, SyncFileReferenceRowRepository, TenderDocumentPurpose, TenderDocumentRow,
+    TenderDocumentRowRepository, TenderRow, TenderRowRepository, TenderSourcingType, TenderStatus,
+    TenderTerm, TenderWorkflow, UserAccountRow,
+    mock::{MockData, MockDataInserts, mock_store_a, mock_user_account_a},
+};
+use serde_json::{Value, json};
+use service::{sync::test_util_set_is_central_server, tender_document::TENDER_DOCUMENT_TABLE_NAME};
+
+use crate::{TenderMutations, TenderQueries};
+
+/// With access control off, GraphQL tests act as this user.
+const TEST_USER: &str = "dummy_user";
+
+async fn setup(
+    db_name: &str,
+) -> (
+    StorageConnection,
+    TestGraphqlSettings<TenderQueries, TenderMutations>,
+) {
+    let (_, connection, _, settings) = setup_graphql_test_with_data(
+        TenderQueries,
+        TenderMutations,
+        db_name,
+        MockDataInserts::all(),
+        MockData {
+            user_accounts: vec![UserAccountRow {
+                id: TEST_USER.to_string(),
+                username: TEST_USER.to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    )
+    .await;
+    test_util_set_is_central_server(true);
+    (connection, settings)
+}
+
+fn tender_row(id: &str, number: i64, status: TenderStatus) -> TenderRow {
+    let now = Utc::now().naive_utc().with_nanosecond(0).unwrap();
+    let confirmed = status != TenderStatus::Planning;
+    TenderRow {
+        id: id.to_string(),
+        store_id: mock_store_a().id,
+        tender_number: number,
+        status,
+        sourcing_type: TenderSourcingType::Competitive,
+        created_datetime: now,
+        created_by: mock_user_account_a().id,
+        confirmed_datetime: confirmed.then_some(now),
+        confirmed_by: confirmed.then(|| mock_user_account_a().id),
+        finalised_datetime: (status == TenderStatus::Finalised).then_some(now),
+        ..Default::default()
+    }
+}
+
+fn log_confirmed(connection: &StorageConnection, tender_id: &str) {
+    ActivityLogRowRepository::new(connection)
+        .insert_one(&ActivityLogRow {
+            id: format!("{tender_id}_confirmed"),
+            r#type: ActivityLogType::TenderConfirmed,
+            user_id: Some(mock_user_account_a().id),
+            store_id: Some(mock_store_a().id),
+            record_id: Some(tender_id.to_string()),
+            datetime: Utc::now().naive_utc(),
+            changed_to: None,
+            changed_from: None,
+        })
+        .unwrap();
+}
+
+async fn run(
+    settings: &TestGraphqlSettings<TenderQueries, TenderMutations>,
+    query: &str,
+    variables: Value,
+) -> Value {
+    let response = run_test_gql_query(settings, query, &Some(variables), None).await;
+    if let Some(errors) = response.get("errors") {
+        panic!("Request failed: {errors:#}");
+    }
+    response["data"].clone()
+}
+
+const TENDER_FIELDS: &str = r#"
+    id number status type sourcingType method incoterm workflow term description
+    everConfirmed confirmGaps finaliseReasons attention
+    statusHistory { status user { userId } }
+    createdBy { userId }
+"#;
+
+#[actix_rt::test]
+async fn insert_update_and_read_a_tender() {
+    let (connection, settings) = setup("graphql_tender_insert_update_read").await;
+
+    let insert = format!(
+        r#"mutation insert($storeId: String!, $input: InsertTenderInput!) {{
+            insertTender(storeId: $storeId, input: $input) {{
+                __typename
+                ... on TenderNode {{ {TENDER_FIELDS} }}
+                ... on InsertTenderError {{ error {{ __typename description }} }}
+            }}
+        }}"#
+    );
+    let data = run(
+        &settings,
+        &insert,
+        json!({
+            "storeId": mock_store_a().id,
+            "input": { "id": "new_tender", "description": "Bandages", "sourcingType": "COMPETITIVE", "method": "RFT" }
+        }),
+    )
+    .await;
+    let tender = &data["insertTender"];
+    assert_eq!(tender["__typename"], "TenderNode");
+    assert_eq!(tender["status"], "PLANNING");
+    assert_eq!(tender["type"], "SUPPLIES");
+    assert_eq!(tender["method"], "RFT");
+    assert_eq!(tender["workflow"], "STANDARD");
+    assert_eq!(tender["everConfirmed"], false);
+    assert_eq!(tender["createdBy"]["userId"], TEST_USER);
+    assert_eq!(
+        tender["confirmGaps"],
+        json!([
+            "INCOTERM",
+            "ADVERTISEMENT_DATE",
+            "RESPONSE_DEADLINE",
+            "TERM"
+        ])
+    );
+    assert_eq!(
+        tender["finaliseReasons"],
+        json!(["DID_NOT_PROGRESS", "OTHER"])
+    );
+    assert_eq!(
+        tender["statusHistory"],
+        json!([{ "status": "PLANNING", "user": null }])
+    );
+
+    // A competitive tender needs a method.
+    let data = run(
+        &settings,
+        &insert,
+        json!({
+            "storeId": mock_store_a().id,
+            "input": { "id": "no_method", "sourcingType": "COMPETITIVE" }
+        }),
+    )
+    .await;
+    assert_eq!(
+        data["insertTender"]["error"]["__typename"],
+        "TenderMethodRequired"
+    );
+
+    let update = format!(
+        r#"mutation update($storeId: String!, $input: UpdateTenderInput!) {{
+            updateTender(storeId: $storeId, input: $input) {{
+                __typename
+                ... on TenderNode {{ {TENDER_FIELDS} plannedAdvertisementDatetime contractPeriodYears }}
+                ... on UpdateTenderError {{
+                    error {{
+                        __typename
+                        description
+                        ... on TenderFieldReadOnly {{ field }}
+                    }}
+                }}
+            }}
+        }}"#
+    );
+    let data = run(
+        &settings,
+        &update,
+        json!({
+            "storeId": mock_store_a().id,
+            "input": {
+                "id": "new_tender",
+                "incoterm": { "value": "CIF" },
+                "plannedAdvertisementDatetime": { "value": "2027-01-10T09:00:00+00:00" },
+                "term": { "value": "CONTRACT_PERIOD" },
+                "contractPeriodYears": { "value": 2 },
+            }
+        }),
+    )
+    .await;
+    let tender = &data["updateTender"];
+    assert_eq!(tender["incoterm"], "CIF");
+    assert_eq!(tender["term"], "CONTRACT_PERIOD");
+    assert_eq!(tender["contractPeriodYears"], 2);
+    assert_eq!(
+        tender["plannedAdvertisementDatetime"],
+        "2027-01-10T09:00:00+00:00"
+    );
+    assert_eq!(tender["confirmGaps"], json!(["RESPONSE_DEADLINE"]));
+
+    // Clearing a value.
+    let data = run(
+        &settings,
+        &update,
+        json!({
+            "storeId": mock_store_a().id,
+            "input": { "id": "new_tender", "incoterm": {} }
+        }),
+    )
+    .await;
+    assert_eq!(data["updateTender"]["incoterm"], Value::Null);
+
+    // Once confirmed, a locked detail is rejected naming the field.
+    let mut confirmed = TenderRowRepository::new(&connection)
+        .find_one_by_id("new_tender")
+        .unwrap()
+        .unwrap();
+    confirmed.status = TenderStatus::Confirmed;
+    confirmed.confirmed_datetime = Some(Utc::now().naive_utc());
+    confirmed.confirmed_by = Some(mock_user_account_a().id);
+    TenderRowRepository::new(&connection)
+        .upsert_one(&confirmed)
+        .unwrap();
+    let data = run(
+        &settings,
+        &update,
+        json!({
+            "storeId": mock_store_a().id,
+            "input": { "id": "new_tender", "description": { "value": "Gauze" } }
+        }),
+    )
+    .await;
+    assert_eq!(
+        data["updateTender"]["error"]["__typename"],
+        "TenderFieldReadOnly"
+    );
+    assert_eq!(data["updateTender"]["error"]["field"], "DESCRIPTION");
+
+    // The status history holds each status reached, with who confirmed it.
+    let query = format!(
+        r#"query tender($storeId: String!, $id: String!) {{
+            tender(storeId: $storeId, id: $id) {{
+                __typename
+                ... on TenderNode {{ {TENDER_FIELDS} }}
+                ... on NodeError {{ error {{ __typename }} }}
+            }}
+        }}"#
+    );
+    let data = run(
+        &settings,
+        &query,
+        json!({ "storeId": mock_store_a().id, "id": "new_tender" }),
+    )
+    .await;
+    assert_eq!(
+        data["tender"]["statusHistory"],
+        json!([
+            { "status": "PLANNING", "user": null },
+            { "status": "CONFIRMED", "user": { "userId": mock_user_account_a().id } },
+        ])
+    );
+
+    let data = run(
+        &settings,
+        &query,
+        json!({ "storeId": mock_store_a().id, "id": "does_not_exist" }),
+    )
+    .await;
+    assert_eq!(data["tender"]["error"]["__typename"], "RecordNotFound");
+}
+
+/// An Incoterm, method, workflow or term outside its list never reaches the service: GraphQL
+/// rejects the value as not one of the enum's.
+#[actix_rt::test]
+async fn values_outside_their_lists_are_rejected() {
+    let (connection, settings) = setup("graphql_tender_values_outside_lists").await;
+    TenderRowRepository::new(&connection)
+        .upsert_one(&tender_row("planning", 1, TenderStatus::Planning))
+        .unwrap();
+
+    let update = r#"mutation update($storeId: String!, $input: UpdateTenderInput!) {
+        updateTender(storeId: $storeId, input: $input) { __typename }
+    }"#;
+
+    // covers: OMS-REG-PRCM-PLN-01.15
+    for (field, value) in [
+        ("incoterm", json!({ "value": "XYZ" })),
+        ("method", json!({ "value": "RFP" })),
+        ("workflow", json!("FAST_TRACK")),
+        ("term", json!({ "value": "FOREVER" })),
+    ] {
+        let response = run_test_gql_query(
+            &settings,
+            update,
+            &Some(json!({
+                "storeId": mock_store_a().id,
+                "input": { "id": "planning", field: value }
+            })),
+            None,
+        )
+        .await;
+        let errors = response["errors"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{field} outside its list was accepted: {response}"));
+        let bad_value = value.get("value").unwrap_or(&value).as_str().unwrap();
+        assert!(
+            errors[0]["message"].as_str().unwrap().contains(bad_value),
+            "{field}: {response}"
+        );
+        assert!(
+            response["data"].is_null(),
+            "{field} outside its list ran the mutation: {response}"
+        );
+    }
+
+    let tender = TenderRowRepository::new(&connection)
+        .find_one_by_id("planning")
+        .unwrap()
+        .unwrap();
+    assert_eq!(tender.incoterm, None::<Incoterm>);
+    assert_eq!(tender.method, None);
+    assert_eq!(tender.workflow, TenderWorkflow::Standard);
+    assert_eq!(tender.term, None);
+}
+
+#[actix_rt::test]
+async fn delete_and_duplicate_answer_for_each_tender() {
+    let (connection, settings) = setup("graphql_tender_delete_duplicate").await;
+    let repo = TenderRowRepository::new(&connection);
+    repo.upsert_one(&tender_row("planning", 1, TenderStatus::Planning))
+        .unwrap();
+    repo.upsert_one(&tender_row("confirmed", 2, TenderStatus::Confirmed))
+        .unwrap();
+    // Returned to Planning after confirming: never deletable.
+    repo.upsert_one(&tender_row("returned", 3, TenderStatus::Planning))
+        .unwrap();
+    log_confirmed(&connection, "confirmed");
+    log_confirmed(&connection, "returned");
+
+    let list = r#"query tenders($storeId: String!) {
+        tenders(storeId: $storeId) {
+            ... on TenderConnector { totalCount nodes { id everConfirmed } }
+        }
+    }"#;
+    let data = run(&settings, list, json!({ "storeId": mock_store_a().id })).await;
+    let ever_confirmed: Vec<(String, bool)> = data["tenders"]["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|node| {
+            (
+                node["id"].as_str().unwrap().to_string(),
+                node["everConfirmed"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        ever_confirmed,
+        vec![
+            ("returned".to_string(), true),
+            ("confirmed".to_string(), true),
+            ("planning".to_string(), false),
+        ]
+    );
+
+    let duplicate = r#"mutation duplicate($storeId: String!, $ids: [String!]!) {
+        duplicateTenders(storeId: $storeId, ids: $ids) {
+            id
+            response {
+                __typename
+                ... on TenderNode { status description }
+                ... on DuplicateTenderError { error { __typename } }
+            }
+        }
+    }"#;
+    let data = run(
+        &settings,
+        duplicate,
+        json!({ "storeId": mock_store_a().id, "ids": ["confirmed", "missing"] }),
+    )
+    .await;
+    assert_eq!(data["duplicateTenders"][0]["id"], "confirmed");
+    assert_eq!(
+        data["duplicateTenders"][0]["response"]["status"],
+        "PLANNING"
+    );
+    assert_eq!(data["duplicateTenders"][1]["id"], "missing");
+    assert_eq!(
+        data["duplicateTenders"][1]["response"]["error"]["__typename"],
+        "RecordNotFound"
+    );
+
+    let delete = r#"mutation delete($storeId: String!, $ids: [String!]!) {
+        deleteTenders(storeId: $storeId, ids: $ids) {
+            id
+            response {
+                __typename
+                ... on DeleteResponse { id }
+                ... on DeleteTenderError { error { __typename description } }
+            }
+        }
+    }"#;
+    let data = run(
+        &settings,
+        delete,
+        json!({
+            "storeId": mock_store_a().id,
+            "ids": ["planning", "confirmed", "returned", "missing"]
+        }),
+    )
+    .await;
+    let outcomes: Vec<(String, String)> = data["deleteTenders"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|result| {
+            let response = &result["response"];
+            let outcome = match response["__typename"].as_str().unwrap() {
+                "DeleteResponse" => "deleted".to_string(),
+                _ => response["error"]["__typename"]
+                    .as_str()
+                    .unwrap()
+                    .to_string(),
+            };
+            (result["id"].as_str().unwrap().to_string(), outcome)
+        })
+        .collect();
+    assert_eq!(
+        outcomes,
+        vec![
+            ("planning".to_string(), "deleted".to_string()),
+            ("confirmed".to_string(), "TenderNotInPlanning".to_string()),
+            ("returned".to_string(), "TenderHasBeenConfirmed".to_string()),
+            ("missing".to_string(), "RecordNotFound".to_string()),
+        ]
+    );
+    assert_eq!(repo.find_one_by_id("planning").unwrap(), None);
+}
+
+#[actix_rt::test]
+async fn finalise_takes_a_reason_that_fits_the_status() {
+    let (connection, settings) = setup("graphql_tender_finalise").await;
+    TenderRowRepository::new(&connection)
+        .upsert_one(&tender_row("advertised", 1, TenderStatus::Advertised))
+        .unwrap();
+
+    let finalise = r#"mutation finalise($storeId: String!, $input: FinaliseTenderInput!) {
+        finaliseTender(storeId: $storeId, input: $input) {
+            __typename
+            ... on TenderNode { status finaliseReason finaliseComment finaliseReasons finalisedDatetime }
+            ... on FinaliseTenderError { error { __typename } }
+        }
+    }"#;
+    let attempt = |input: Value| {
+        run(
+            &settings,
+            finalise,
+            json!({ "storeId": mock_store_a().id, "input": input }),
+        )
+    };
+
+    let data = attempt(json!({ "id": "advertised", "reason": "DID_NOT_PROGRESS" })).await;
+    assert_eq!(
+        data["finaliseTender"]["error"]["__typename"],
+        "FinaliseReasonNotAllowedAtStatus"
+    );
+    let data = attempt(json!({ "id": "advertised", "reason": "OTHER" })).await;
+    assert_eq!(
+        data["finaliseTender"]["error"]["__typename"],
+        "FinaliseCommentRequiredForOther"
+    );
+
+    let data =
+        attempt(json!({ "id": "advertised", "reason": "OTHER", "comment": "Budget cut" })).await;
+    let tender = &data["finaliseTender"];
+    assert_eq!(tender["status"], "FINALISED");
+    assert_eq!(tender["finaliseReason"], "OTHER");
+    assert_eq!(tender["finaliseComment"], "Budget cut");
+    assert_eq!(tender["finaliseReasons"], json!([]));
+    assert!(tender["finalisedDatetime"].is_string());
+
+    let data = attempt(json!({ "id": "advertised", "reason": "OTHER", "comment": "Again" })).await;
+    assert_eq!(
+        data["finaliseTender"]["error"]["__typename"],
+        "TenderAlreadyFinalised"
+    );
+}
+
+#[actix_rt::test]
+async fn documents_list_versions_oldest_first_and_a_version_can_be_removed() {
+    let (connection, settings) = setup("graphql_tender_documents").await;
+    TenderRowRepository::new(&connection)
+        .upsert_one(&tender_row("planning", 1, TenderStatus::Planning))
+        .unwrap();
+    let documents = TenderDocumentRowRepository::new(&connection);
+    for (id, purpose) in [
+        ("internal_doc", TenderDocumentPurpose::Internal),
+        ("supplier_doc", TenderDocumentPurpose::ForSuppliers),
+    ] {
+        documents
+            .upsert_one(&TenderDocumentRow {
+                id: id.to_string(),
+                tender_id: "planning".to_string(),
+                purpose,
+                ..Default::default()
+            })
+            .unwrap();
+    }
+    let files = SyncFileReferenceRowRepository::new(&connection);
+    let now = Utc::now().naive_utc();
+    for (id, record_id, minutes_ago) in [
+        ("plan_v2", "internal_doc", 1),
+        ("plan_v1", "internal_doc", 5),
+        ("rfx_v1", "supplier_doc", 3),
+    ] {
+        files
+            .upsert_one(&SyncFileReferenceRow {
+                id: id.to_string(),
+                table_name: TENDER_DOCUMENT_TABLE_NAME.to_string(),
+                record_id: record_id.to_string(),
+                file_name: format!("{record_id}.pdf"),
+                created_datetime: now - Duration::minutes(minutes_ago),
+                user_id: Some(mock_user_account_a().id),
+                ..Default::default()
+            })
+            .unwrap();
+    }
+
+    let query = r#"query tender($storeId: String!, $id: String!, $purpose: TenderDocumentPurpose) {
+        tender(storeId: $storeId, id: $id) {
+            ... on TenderNode {
+                documents(purpose: $purpose) {
+                    id purpose tenderSupplierId
+                    versions { id fileName recordId user { userId } }
+                }
+            }
+        }
+    }"#;
+    let version_ids = |data: &Value| -> Vec<Vec<String>> {
+        data["tender"]["documents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|document| {
+                document["versions"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|version| version["id"].as_str().unwrap().to_string())
+                    .collect()
+            })
+            .collect()
+    };
+
+    let data = run(
+        &settings,
+        query,
+        json!({ "storeId": mock_store_a().id, "id": "planning" }),
+    )
+    .await;
+    assert_eq!(
+        version_ids(&data),
+        vec![vec!["plan_v1", "plan_v2"], vec!["rfx_v1"]]
+    );
+    assert_eq!(
+        data["tender"]["documents"][0]["versions"][0]["user"]["userId"],
+        mock_user_account_a().id
+    );
+
+    let data = run(
+        &settings,
+        query,
+        json!({ "storeId": mock_store_a().id, "id": "planning", "purpose": "FOR_SUPPLIERS" }),
+    )
+    .await;
+    assert_eq!(version_ids(&data), vec![vec!["rfx_v1"]]);
+
+    let remove = r#"mutation remove($storeId: String!, $input: RemoveTenderDocumentVersionInput!) {
+        removeTenderDocumentVersion(storeId: $storeId, input: $input) {
+            __typename
+            ... on DeleteResponse { id }
+            ... on RemoveTenderDocumentVersionError { error { __typename } }
+        }
+    }"#;
+    let data = run(
+        &settings,
+        remove,
+        json!({ "storeId": mock_store_a().id, "input": { "id": "plan_v1" } }),
+    )
+    .await;
+    assert_eq!(data["removeTenderDocumentVersion"]["id"], "plan_v1");
+
+    let data = run(
+        &settings,
+        query,
+        json!({ "storeId": mock_store_a().id, "id": "planning", "purpose": "INTERNAL" }),
+    )
+    .await;
+    assert_eq!(version_ids(&data), vec![vec!["plan_v2"]]);
+
+    // Documents for suppliers lock once the tender is confirmed.
+    TenderRowRepository::new(&connection)
+        .upsert_one(&tender_row("planning", 1, TenderStatus::Confirmed))
+        .unwrap();
+    let data = run(
+        &settings,
+        remove,
+        json!({ "storeId": mock_store_a().id, "input": { "id": "rfx_v1" } }),
+    )
+    .await;
+    assert_eq!(
+        data["removeTenderDocumentVersion"]["error"]["__typename"],
+        "DocumentsForSuppliersLocked"
+    );
+}
+
+#[actix_rt::test]
+async fn list_filters_by_attention_in_the_time_zone_given() {
+    let (connection, settings) = setup("graphql_tender_attention").await;
+    let repo = TenderRowRepository::new(&connection);
+    // A one-off purchase confirmed 4 months ago: its 3 month term has ended.
+    let four_months_ago = Utc::now().naive_utc() - Duration::days(122);
+    repo.upsert_one(&TenderRow {
+        term: Some(TenderTerm::OneOff),
+        confirmed_datetime: Some(four_months_ago),
+        ..tender_row("ended", 1, TenderStatus::Advertised)
+    })
+    .unwrap();
+    repo.upsert_one(&TenderRow {
+        term: Some(TenderTerm::OneOff),
+        ..tender_row("current", 2, TenderStatus::Advertised)
+    })
+    .unwrap();
+
+    let list = r#"query tenders($storeId: String!, $filter: TenderFilterInput, $timezoneOffset: Int) {
+        tenders(storeId: $storeId, filter: $filter, timezoneOffset: $timezoneOffset) {
+            ... on TenderConnector { totalCount nodes { id attention } }
+        }
+    }"#;
+    let data = run(
+        &settings,
+        list,
+        json!({
+            "storeId": mock_store_a().id,
+            "filter": { "attention": "DUE_FOR_FINALISING" },
+            "timezoneOffset": 12,
+        }),
+    )
+    .await;
+    assert_eq!(
+        data["tenders"],
+        json!({ "totalCount": 1, "nodes": [{ "id": "ended", "attention": "DUE_FOR_FINALISING" }] })
+    );
+
+    let data = run(
+        &settings,
+        list,
+        json!({
+            "storeId": mock_store_a().id,
+            "filter": { "status": { "equalAny": ["ADVERTISED"] }, "descriptionOrReference": { "like": "zz" } },
+        }),
+    )
+    .await;
+    assert_eq!(data["tenders"]["totalCount"], 0);
+}
+
+#[actix_rt::test]
+async fn estimated_costs_answer_for_the_store_tender_only() {
+    let (connection, settings) = setup("graphql_tender_estimated_costs").await;
+    TenderRowRepository::new(&connection)
+        .upsert_one(&tender_row("planning", 1, TenderStatus::Planning))
+        .unwrap();
+
+    let query = r#"query costs($storeId: String!, $input: TenderEstimatedCostsInput!) {
+        tenderEstimatedCosts(storeId: $storeId, input: $input) {
+            __typename
+            ... on TenderEstimatedCostsNode { linesWithoutPrice months lines { lineNumber } }
+            ... on NodeError { error { __typename } }
+        }
+    }"#;
+    let data = run(
+        &settings,
+        query,
+        json!({
+            "storeId": mock_store_a().id,
+            "input": { "tenderId": "planning", "basis": "AVERAGE_PRICE", "months": 6 }
+        }),
+    )
+    .await;
+    assert_eq!(
+        data["tenderEstimatedCosts"],
+        json!({ "__typename": "TenderEstimatedCostsNode", "linesWithoutPrice": 0, "months": 6, "lines": [] })
+    );
+
+    let data = run(
+        &settings,
+        query,
+        json!({
+            "storeId": "store_b",
+            "input": { "tenderId": "planning", "basis": "LAST_PURCHASE" }
+        }),
+    )
+    .await;
+    assert_eq!(
+        data["tenderEstimatedCosts"]["error"]["__typename"],
+        "RecordNotFound"
+    );
+}

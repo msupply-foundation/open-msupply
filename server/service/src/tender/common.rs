@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use repository::{
     ActivityLogType, EqualFilter, RepositoryError, StorageConnection, TenderRow,
     TenderRowRepository,
@@ -58,10 +60,29 @@ pub fn tender_ever_confirmed(
     Ok(count > 0)
 }
 
-/// Whether a tender log event is high risk. It depends only on the event: changing a supplier's
-/// quote is high risk, and no other event is.
+/// Which of the tenders have ever been confirmed, as [`tender_ever_confirmed`] decides it for
+/// one tender, in a single query.
+pub fn tenders_ever_confirmed(
+    connection: &StorageConnection,
+    tender_ids: Vec<String>,
+) -> Result<HashSet<String>, RepositoryError> {
+    Ok(ActivityLogRepository::new(connection)
+        .query_by_filter(
+            ActivityLogFilter::new()
+                .record_id(EqualFilter::equal_any(tender_ids))
+                .r#type(ActivityLogType::TenderConfirmed.equal_to()),
+        )?
+        .into_iter()
+        .filter_map(|log| log.activity_log_row.record_id)
+        .collect())
+}
+
+/// The high-risk tender log events. Whether an event is high risk depends only on the event:
+/// changing a supplier's quote is high risk, and no other event is.
+pub const HIGH_RISK_TENDER_LOG_TYPES: &[ActivityLogType] = &[ActivityLogType::TenderQuoteChanged];
+
 pub fn is_high_risk_tender_log(log_type: &ActivityLogType) -> bool {
-    matches!(log_type, ActivityLogType::TenderQuoteChanged)
+    HIGH_RISK_TENDER_LOG_TYPES.contains(log_type)
 }
 
 /// A log value for an optional enum column, in its stored form.

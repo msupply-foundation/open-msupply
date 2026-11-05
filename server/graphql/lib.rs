@@ -71,6 +71,7 @@ use graphql_stock_relocation::{StockRelocationMutations, StockRelocationQueries}
 use graphql_stocktake::{StocktakeMutations, StocktakeQueries};
 use graphql_stocktake_line::{StocktakeLineMutations, StocktakeLineQueries};
 use graphql_sync_message::{SyncMessageMutations, SyncMessageQueries};
+use graphql_tender::{TenderMutations, TenderQueries};
 use graphql_vaccine_course::{VaccineCourseMutations, VaccineCourseQueries};
 use graphql_vvm::{VVMMutations, VVMQueries};
 
@@ -240,6 +241,7 @@ pub struct Queries(
     pub CampaignQueries,
     pub PurchaseOrderQueries,
     pub PurchaseOrderLineQueries,
+    pub TenderQueries,
     pub HelpDocumentQueries,
 );
 
@@ -279,6 +281,7 @@ impl Queries {
             CampaignQueries,
             PurchaseOrderQueries,
             PurchaseOrderLineQueries,
+            TenderQueries,
             HelpDocumentQueries,
         )
     }
@@ -313,6 +316,7 @@ pub struct Mutations(
     pub ClinicianMutations,
     pub PurchaseOrderMutations,
     pub PurchaseOrderLineMutations,
+    pub TenderMutations,
     pub SyncMessageMutations,
 );
 
@@ -346,6 +350,7 @@ impl Mutations {
             ClinicianMutations,
             PurchaseOrderMutations,
             PurchaseOrderLineMutations,
+            TenderMutations,
             SyncMessageMutations,
         )
     }
