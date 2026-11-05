@@ -49,3 +49,26 @@ pub(crate) fn validate_server_admin(
         },
     )
 }
+
+/// Validates that a request comes from a signed-in user with access to the resource in the
+/// store, as the GraphQL layer checks it.
+pub(crate) fn validate_store_resource(
+    request: &HttpRequest,
+    service_provider: &ServiceProvider,
+    auth_data: &AuthData,
+    resource: Resource,
+    store_id: &str,
+) -> Result<ValidatedUser, AuthError> {
+    let service_context = service_provider.basic_context()?;
+    service_provider.validation_service.validate(
+        &service_context,
+        auth_data,
+        &request_auth_token(request, auth_data),
+        &None,
+        &ResourceAccessRequest {
+            resource,
+            store_id: Some(store_id.to_string()),
+            require_central_standalone: false,
+        },
+    )
+}

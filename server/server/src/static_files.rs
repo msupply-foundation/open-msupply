@@ -15,12 +15,14 @@ use repository::SyncFileDirection;
 use repository::sync_file_reference_row::SyncFileReferenceRowRepository;
 use repository::sync_file_reference_row::SyncFileStatus;
 use repository::{
-    EqualFilter, PurchaseOrderFilter, PurchaseOrderRepository, PurchaseOrderStatus, RepositoryError,
+    EqualFilter, PurchaseOrderFilter, PurchaseOrderRepository, PurchaseOrderStatus,
+    RepositoryError, TenderDocumentPurpose, TenderDocumentRowRepository, TenderRowRepository,
 };
 use serde::Deserialize;
 
 use repository::sync_file_reference_row::SyncFileReferenceRow;
 
+use service::auth::{AuthDeniedKind, AuthError, Resource};
 use service::auth_data::AuthData;
 use service::service_provider::ServiceProvider;
 use service::settings::Settings;
@@ -29,12 +31,18 @@ use service::static_files::{InvalidFilePath, StaticFileCategory, StaticFileServi
 use service::sync::CentralServerConfig;
 use service::sync::file_sync_driver::{file_sync_central_url, get_sync_settings};
 use service::sync::file_synchroniser::{self, FileSynchroniser};
+use service::tender_document::{
+    RecordTenderDocumentUploadInput, StoredTenderDocumentFile, TENDER_DOCUMENT_TABLE_NAME,
+    TenderDocumentOwner, TenderDocumentOwnerKind, UploadTenderDocumentError,
+    UploadTenderDocumentInput, purpose_owner_kind,
+};
 use service::usize_to_i32;
+use std::str::FromStr;
 use std::sync::Arc;
 use thiserror::Error;
-use util::format_error;
+use util::{format_error, sanitize_filename};
 
-use crate::authentication::validate_cookie_auth;
+use crate::authentication::{validate_cookie_auth, validate_store_resource};
 use crate::middleware::limit_content_length;
 
 #[derive(Debug, MultipartForm)]
@@ -64,6 +72,15 @@ pub fn config_static_files(cfg: &mut web::ServiceConfig) {
             .service(download_sync_file)
             .service(delete_sync_file)
             .service(upload_sync_file)
+            .wrap(limit_content_length()),
+    );
+    cfg.service(
+        web::scope("/tender_documents")
+            .app_data(
+                actix_multipart::form::MultipartFormConfig::default()
+                    .total_limit(100 * 1024 * 1024),
+            )
+            .service(upload_tender_documents)
             .wrap(limit_content_length()),
     );
 }
@@ -128,6 +145,97 @@ fn check_purchase_order_document_editable(
     Ok(())
 }
 
+/// Tender documents are uploaded and removed through `/tender_documents` and the
+/// `removeTenderDocumentVersion` mutation, which check the tender's rules and permissions, so
+/// the generic routes refuse them.
+fn refuse_tender_documents(table_name: &str) -> Result<(), actix_web::Error> {
+    if table_name == TENDER_DOCUMENT_TABLE_NAME {
+        return Err(InternalError::new(
+            "Tender documents are uploaded and removed on the tender",
+            StatusCode::FORBIDDEN,
+        )
+        .into());
+    }
+    Ok(())
+}
+
+fn auth_error_response(error: AuthError) -> actix_web::Error {
+    match error {
+        AuthError::Denied(AuthDeniedKind::NotAuthenticated(_)) => {
+            InternalError::new("You need to be logged in", StatusCode::UNAUTHORIZED).into()
+        }
+        AuthError::Denied(kind) => {
+            log::info!("Tender document request denied: {kind:?}");
+            InternalError::new(
+                "You don't have permission for this tender's documents",
+                StatusCode::FORBIDDEN,
+            )
+            .into()
+        }
+        AuthError::InternalError(error) => {
+            log::error!("Error checking tender document permissions: {error}");
+            InternalError::new(
+                "Error checking permissions, please see server logs",
+                StatusCode::INTERNAL_SERVER_ERROR,
+            )
+            .into()
+        }
+    }
+}
+
+/// The resources a tender document of the purpose needs, besides `resource`: a contract
+/// record's documents also need "see commercially sensitive contracts".
+fn tender_document_resources(resource: Resource, purpose: TenderDocumentPurpose) -> Vec<Resource> {
+    let mut resources = vec![resource];
+    if purpose_owner_kind(purpose) == TenderDocumentOwnerKind::Contract {
+        resources.push(Resource::QueryTenderContract);
+    }
+    resources
+}
+
+/// A tender document's versions can be downloaded only by a user who can view tenders in the
+/// tender's store, and, for a contract record's document, see commercially sensitive
+/// contracts. A finalised tender's documents can still be downloaded.
+fn authorise_tender_document_download(
+    request: &HttpRequest,
+    service_provider: &ServiceProvider,
+    auth_data: &AuthData,
+    document_id: &str,
+) -> Result<(), actix_web::Error> {
+    let internal = |error: RepositoryError| {
+        log::error!("Error finding tender document: {error}");
+        actix_web::Error::from(InternalError::new(
+            "Error finding the document, please see server logs",
+            StatusCode::INTERNAL_SERVER_ERROR,
+        ))
+    };
+    let not_found = || -> actix_web::Error {
+        InternalError::new("File not found", StatusCode::NOT_FOUND).into()
+    };
+
+    let connection = service_provider.connection().map_err(internal)?;
+    let document = TenderDocumentRowRepository::new(&connection)
+        .find_one_by_id(document_id)
+        .map_err(internal)?
+        .ok_or_else(not_found)?;
+    let tender = TenderRowRepository::new(&connection)
+        .find_one_by_id(&document.tender_id)
+        .map_err(internal)?
+        .ok_or_else(not_found)?;
+
+    for resource in tender_document_resources(Resource::QueryTender, document.purpose) {
+        validate_store_resource(
+            request,
+            service_provider,
+            auth_data,
+            resource,
+            &tender.store_id,
+        )
+        .map_err(auth_error_response)?;
+    }
+    Ok(())
+}
+
 #[derive(Debug, Deserialize)]
 pub struct FileRequestQuery {
     id: String,
@@ -184,6 +292,7 @@ async fn delete_sync_file(
 
     let (table_name, record_id, file_id) = path.into_inner();
 
+    refuse_tender_documents(&table_name)?;
     check_purchase_order_document_editable(&service_provider, &table_name, &record_id)?;
 
     let static_file_category = StaticFileCategory::SyncFile(table_name, record_id);
@@ -237,6 +346,7 @@ async fn upload_sync_file(
 
     let path_inner = path.into_inner();
 
+    refuse_tender_documents(&path_inner.0)?;
     check_purchase_order_document_editable(&service_provider, &path_inner.0, &path_inner.1)?;
 
     check_file_sizes(&file)?;
@@ -264,6 +374,157 @@ async fn upload_sync_file(
     }
 
     Ok(HttpResponse::Ok().json(static_file_ids))
+}
+
+/// Uploads files to the tender's documents for the purpose: each file is a new document, or a
+/// new version of the tender's document for the purpose with the same name. Returns the
+/// recorded versions' ids.
+#[post("/{store_id}/{tender_id}/{purpose}")]
+async fn upload_tender_documents(
+    MultipartForm(UploadForm { file }): MultipartForm<UploadForm>,
+    settings: Data<Settings>,
+    service_provider: Data<ServiceProvider>,
+    path: web::Path<(String, String, String)>,
+    request: HttpRequest,
+    auth_data: Data<AuthData>,
+) -> Result<HttpResponse, Error> {
+    let (store_id, tender_id, purpose) = path.into_inner();
+    let purpose = TenderDocumentPurpose::from_str(&purpose).map_err(|_| {
+        InternalError::new(
+            format!("'{purpose}' isn't a tender document purpose"),
+            StatusCode::BAD_REQUEST,
+        )
+    })?;
+
+    let mut user_id = None;
+    for resource in tender_document_resources(Resource::MutateTender, purpose) {
+        let user =
+            validate_store_resource(&request, &service_provider, &auth_data, resource, &store_id)
+                .map_err(auth_error_response)?;
+        user_id = Some(user.user_id);
+    }
+    let user_id = user_id.unwrap_or_default();
+
+    check_file_sizes(&file)?;
+
+    let mut version_ids: Vec<String> = vec![];
+    for f in file {
+        let upload = UploadTenderDocumentInput {
+            tender_id: tender_id.clone(),
+            owner: TenderDocumentOwner::Tender,
+            purpose,
+            file_name: sanitize_filename(f.file_name.clone().unwrap_or_default()),
+        };
+        version_ids.push(upload_tender_document(
+            &service_provider,
+            &settings,
+            &store_id,
+            &user_id,
+            upload,
+            f,
+        )?);
+    }
+
+    Ok(HttpResponse::Ok().json(version_ids))
+}
+
+/// Finds the document the file belongs to, stores the file under it, then records it as the
+/// document's newest version. A file that can't be recorded is deleted again.
+fn upload_tender_document(
+    service_provider: &ServiceProvider,
+    settings: &Settings,
+    store_id: &str,
+    user_id: &str,
+    upload: UploadTenderDocumentInput,
+    file: TempFile,
+) -> Result<String, actix_web::Error> {
+    let internal = |error: anyhow::Error| {
+        log::error!("Error uploading tender document: {error:#}");
+        actix_web::Error::from(InternalError::new(
+            "Error uploading file, please check server logs",
+            StatusCode::INTERNAL_SERVER_ERROR,
+        ))
+    };
+
+    let service_context = service_provider
+        .context(store_id.to_string(), user_id.to_string())
+        .map_err(|error| internal(error.into()))?;
+    let service = &service_provider.tender_document_service;
+    let target = service
+        .prepare_tender_document_upload(&service_context, store_id, &upload)
+        .map_err(upload_error_response)?;
+
+    let total_bytes = usize_to_i32(file.size);
+    let mime_type = file.content_type.as_ref().map(|mime| mime.to_string());
+    let stored = StaticFileService::new(&settings.server.base_dir)
+        .and_then(|file_service| {
+            file_service.move_temp_file(
+                &file,
+                &StaticFileCategory::SyncFile(
+                    TENDER_DOCUMENT_TABLE_NAME.to_string(),
+                    target.document_id.clone(),
+                ),
+                None,
+            )
+        })
+        .map_err(internal)?;
+
+    let recorded = service.record_tender_document_upload(
+        &service_context,
+        store_id,
+        RecordTenderDocumentUploadInput {
+            upload,
+            document_id: target.document_id,
+            file: StoredTenderDocumentFile {
+                id: stored.id.clone(),
+                total_bytes,
+                mime_type,
+            },
+        },
+    );
+    match recorded {
+        Ok(version) => Ok(version.id),
+        Err(error) => {
+            if let Err(remove_error) = std::fs::remove_file(&stored.path) {
+                log::error!("Error removing unrecorded tender document file: {remove_error}");
+            }
+            Err(upload_error_response(error))
+        }
+    }
+}
+
+fn upload_error_response(error: UploadTenderDocumentError) -> actix_web::Error {
+    use UploadTenderDocumentError as E;
+    let (message, status) = match error {
+        E::TenderDoesNotExist | E::NotThisStoreTender => {
+            ("The tender doesn't exist", StatusCode::NOT_FOUND)
+        }
+        E::OwnerDoesNotExist => (
+            "The document's owner isn't part of the tender",
+            StatusCode::NOT_FOUND,
+        ),
+        E::TenderIsFinalised => (
+            "The tender is finalised and can no longer be changed",
+            StatusCode::BAD_REQUEST,
+        ),
+        E::DocumentsForSuppliersLocked => (
+            "Documents for suppliers are locked once the tender is confirmed",
+            StatusCode::BAD_REQUEST,
+        ),
+        E::PurposeNotAllowedForOwner => (
+            "The purpose doesn't fit the document's owner",
+            StatusCode::BAD_REQUEST,
+        ),
+        E::FileNameRequired => ("The file has no name", StatusCode::BAD_REQUEST),
+        E::DocumentDoesNotMatchUpload | E::FileAlreadyRecorded | E::DatabaseError(_) => {
+            log::error!("Error recording tender document: {error:?}");
+            (
+                "Error uploading file, please check server logs",
+                StatusCode::INTERNAL_SERVER_ERROR,
+            )
+        }
+    };
+    InternalError::new(message, status).into()
 }
 
 #[derive(Error, Debug)]
@@ -331,7 +592,17 @@ async fn download_sync_file(
         )
     })?;
 
-    let error = match download_sync_file_inner(service_provider, &settings, path.into_inner()).await
+    let (table_name, record_id, file_id) = path.into_inner();
+    if table_name == TENDER_DOCUMENT_TABLE_NAME {
+        authorise_tender_document_download(&req, &service_provider, &auth_data, &record_id)?;
+    }
+
+    let error = match download_sync_file_inner(
+        service_provider,
+        &settings,
+        (table_name, record_id, file_id),
+    )
+    .await
     {
         Ok((named_file, file_name)) => {
             let response = named_file
@@ -573,5 +844,443 @@ mod test {
         assert_ne!(first.id, second.id, "each upload is its own reference");
         assert_eq!(uploader(&first), Some("user1".to_string()));
         assert_eq!(uploader(&second), Some("user2".to_string()));
+    }
+
+    mod tender_documents {
+        use super::*;
+        use actix_web::{App, cookie::Cookie, test};
+        use repository::{
+            PermissionType, StorageConnection, SyncFileReferenceRowRepository, TenderContractRow,
+            TenderContractRowRepository, TenderDocumentRow, TenderDocumentRowRepository, TenderRow,
+            TenderRowRepository, TenderStatus, TenderSupplierRow, TenderSupplierRowRepository,
+            UserAccountRow, UserPermissionRow,
+            mock::{MockData, MockDataInserts, mock_name_a, mock_store_a, mock_store_b},
+            test_db::setup_all_with_data,
+        };
+        use service::session_store::SessionStore;
+        use std::sync::RwLock;
+
+        const COOKIE_SUFFIX: &str = "test";
+        const TENDER: &str = "tender";
+        const INTERNAL_DOC: &str = "internal_doc";
+        const SUPPLIER_DOC: &str = "supplier_doc";
+        const CONTRACT_DOC: &str = "contract_doc";
+
+        struct Harness {
+            connection: StorageConnection,
+            service_provider: Data<ServiceProvider>,
+            settings: Settings,
+            auth_data: Data<AuthData>,
+            _base_dir: tempfile::TempDir,
+        }
+
+        impl Harness {
+            fn session(&self, user_id: &str) -> Cookie<'static> {
+                let token = self
+                    .auth_data
+                    .session_store
+                    .write()
+                    .unwrap()
+                    .create(user_id);
+                Cookie::new(format!("session_{COOKIE_SUFFIX}"), token)
+            }
+
+            fn set_status(&self, status: TenderStatus) {
+                let repo = TenderRowRepository::new(&self.connection);
+                let mut tender = repo.find_one_by_id(TENDER).unwrap().unwrap();
+                tender.status = status;
+                repo.upsert_one(&tender).unwrap();
+            }
+
+            /// Stores a version's file the way the upload route does.
+            fn store_version(&self, document_id: &str, name: &str, bytes: &[u8]) -> String {
+                StaticFileService::new(&self.settings.server.base_dir)
+                    .unwrap()
+                    .store_file(
+                        name,
+                        StaticFileCategory::SyncFile(
+                            TENDER_DOCUMENT_TABLE_NAME.to_string(),
+                            document_id.to_string(),
+                        ),
+                        bytes,
+                    )
+                    .unwrap()
+                    .id
+            }
+        }
+
+        fn grants(
+            user_id: &str,
+            store_id: &str,
+            permissions: &[PermissionType],
+        ) -> Vec<UserPermissionRow> {
+            permissions
+                .iter()
+                .map(|permission| UserPermissionRow {
+                    id: format!("{user_id}_{store_id}_{permission:?}"),
+                    user_id: user_id.to_string(),
+                    store_id: Some(store_id.to_string()),
+                    permission: permission.clone(),
+                    context_id: None,
+                })
+                .collect()
+        }
+
+        /// A planning tender in store A with an internal document, a document for suppliers and
+        /// a contract record's document, and users with different tender permissions.
+        async fn harness(db_name: &str) -> Harness {
+            use PermissionType::*;
+            let store_a = mock_store_a().id;
+            let users = ["viewer", "editor", "contracts", "no_tenders", "elsewhere"];
+            let permissions = [
+                grants("viewer", &store_a, &[StoreAccess, TenderQuery]),
+                grants(
+                    "editor",
+                    &store_a,
+                    &[StoreAccess, TenderQuery, TenderMutate],
+                ),
+                grants(
+                    "contracts",
+                    &store_a,
+                    &[StoreAccess, TenderQuery, TenderContractQuery],
+                ),
+                grants("no_tenders", &store_a, &[StoreAccess]),
+                grants(
+                    "elsewhere",
+                    &mock_store_b().id,
+                    &[StoreAccess, TenderQuery, TenderMutate, TenderContractQuery],
+                ),
+            ]
+            .concat();
+            let (_, connection, connection_manager, _) = setup_all_with_data(
+                db_name,
+                MockDataInserts::all(),
+                MockData {
+                    user_accounts: users
+                        .iter()
+                        .map(|id| UserAccountRow {
+                            id: id.to_string(),
+                            username: id.to_string(),
+                            ..Default::default()
+                        })
+                        .collect(),
+                    user_permissions: permissions,
+                    ..Default::default()
+                },
+            )
+            .await;
+
+            TenderRowRepository::new(&connection)
+                .upsert_one(&TenderRow {
+                    id: TENDER.to_string(),
+                    store_id: store_a,
+                    tender_number: 1,
+                    created_by: "editor".to_string(),
+                    ..Default::default()
+                })
+                .unwrap();
+            TenderSupplierRowRepository::new(&connection)
+                .upsert_one(&TenderSupplierRow {
+                    id: "supplier".to_string(),
+                    tender_id: TENDER.to_string(),
+                    supplier_name_id: mock_name_a().id,
+                    ..Default::default()
+                })
+                .unwrap();
+            TenderContractRowRepository::new(&connection)
+                .upsert_one(&TenderContractRow {
+                    id: "contract".to_string(),
+                    tender_supplier_id: "supplier".to_string(),
+                })
+                .unwrap();
+            let documents = TenderDocumentRowRepository::new(&connection);
+            for document in [
+                TenderDocumentRow {
+                    id: INTERNAL_DOC.to_string(),
+                    purpose: TenderDocumentPurpose::Internal,
+                    ..Default::default()
+                },
+                TenderDocumentRow {
+                    id: SUPPLIER_DOC.to_string(),
+                    purpose: TenderDocumentPurpose::ForSuppliers,
+                    ..Default::default()
+                },
+                TenderDocumentRow {
+                    id: CONTRACT_DOC.to_string(),
+                    tender_contract_id: Some("contract".to_string()),
+                    purpose: TenderDocumentPurpose::Negotiation,
+                    ..Default::default()
+                },
+            ] {
+                documents
+                    .upsert_one(&TenderDocumentRow {
+                        tender_id: TENDER.to_string(),
+                        ..document
+                    })
+                    .unwrap();
+            }
+
+            let base_dir = tempfile::tempdir().unwrap();
+            let mut settings = test_settings();
+            settings.server.base_dir = base_dir.path().to_str().unwrap().to_string();
+            Harness {
+                connection,
+                service_provider: Data::new(ServiceProvider::new(connection_manager)),
+                settings,
+                auth_data: Data::new(AuthData {
+                    session_store: Arc::new(RwLock::new(SessionStore::new())),
+                    cookie_suffix: COOKIE_SUFFIX.to_string(),
+                    no_ssl: true,
+                    debug_no_access_control: false,
+                }),
+                _base_dir: base_dir,
+            }
+        }
+
+        macro_rules! app {
+            ($harness:expr) => {
+                test::init_service(
+                    App::new()
+                        .app_data($harness.auth_data.clone())
+                        .app_data(Data::new($harness.settings.clone()))
+                        .app_data($harness.service_provider.clone())
+                        .configure(config_static_files),
+                )
+                .await
+            };
+        }
+
+        fn multipart(files: &[(&str, &[u8])]) -> (String, Vec<u8>) {
+            let boundary = "tender-document-boundary";
+            let mut body = Vec::new();
+            for (name, bytes) in files {
+                body.extend_from_slice(
+                    format!(
+                        "--{boundary}\r\nContent-Disposition: form-data; name=\"files\"; \
+                         filename=\"{name}\"\r\nContent-Type: application/pdf\r\n\r\n"
+                    )
+                    .as_bytes(),
+                );
+                body.extend_from_slice(bytes);
+                body.extend_from_slice(b"\r\n");
+            }
+            body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+            (format!("multipart/form-data; boundary={boundary}"), body)
+        }
+
+        fn upload_request(
+            uri: &str,
+            session: Option<Cookie<'static>>,
+            files: &[(&str, &[u8])],
+        ) -> test::TestRequest {
+            let (content_type, body) = multipart(files);
+            let request = test::TestRequest::post()
+                .uri(uri)
+                .insert_header(("content-type", content_type))
+                .set_payload(body);
+            match session {
+                Some(session) => request.cookie(session),
+                None => request,
+            }
+        }
+
+        #[actix_rt::test]
+        async fn downloading_a_tender_document_needs_the_tender_permissions() {
+            let harness = harness("tender_document_download_permissions").await;
+            let first = harness.store_version(INTERNAL_DOC, "plan.pdf", b"first");
+            let second = harness.store_version(INTERNAL_DOC, "plan.pdf", b"second");
+            let for_suppliers = harness.store_version(SUPPLIER_DOC, "rfx.pdf", b"rfx");
+            let contract = harness.store_version(CONTRACT_DOC, "terms.pdf", b"terms");
+            let app = app!(harness);
+
+            let download = async |user: Option<&str>, document_id: &str, file_id: &str| {
+                let mut request = test::TestRequest::get().uri(&format!(
+                    "/sync_files/tender_document/{document_id}/{file_id}"
+                ));
+                if let Some(user) = user {
+                    request = request.cookie(harness.session(user));
+                }
+                let response = test::call_service(&app, request.to_request()).await;
+                let status = response.status();
+                let body = test::read_body(response).await;
+                (status, body)
+            };
+
+            // covers: OMS-REG-PRCM-07.5
+            let (status, body) = download(Some("viewer"), INTERNAL_DOC, &first).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(body.as_ref(), b"first");
+            let (_, body) = download(Some("viewer"), INTERNAL_DOC, &second).await;
+            assert_eq!(body.as_ref(), b"second");
+
+            // covers: OMS-REG-PRCM-07.16
+            let (status, _) = download(Some("no_tenders"), INTERNAL_DOC, &first).await;
+            assert_eq!(status, StatusCode::FORBIDDEN);
+            // Viewing tenders in another store isn't enough.
+            let (status, _) = download(Some("elsewhere"), INTERNAL_DOC, &first).await;
+            assert_eq!(status, StatusCode::FORBIDDEN);
+            let (status, _) = download(None, INTERNAL_DOC, &first).await;
+            assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+
+            // covers: OMS-REG-PRCM-07.17
+            let (status, _) = download(Some("viewer"), CONTRACT_DOC, &contract).await;
+            assert_eq!(status, StatusCode::FORBIDDEN);
+            let (status, body) = download(Some("contracts"), CONTRACT_DOC, &contract).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(body.as_ref(), b"terms");
+
+            // covers: OMS-REG-PRCM-PLN-03.7
+            // covers: OMS-REG-PRCM-08.9
+            for status in [
+                TenderStatus::Planning,
+                TenderStatus::Confirmed,
+                TenderStatus::Advertised,
+                TenderStatus::ResponsesReceived,
+                TenderStatus::Evaluation,
+                TenderStatus::NegotiationAndAward,
+                TenderStatus::Finalised,
+            ] {
+                harness.set_status(status);
+                for (document_id, file_id) in
+                    [(INTERNAL_DOC, &first), (SUPPLIER_DOC, &for_suppliers)]
+                {
+                    let (response_status, _) = download(Some("viewer"), document_id, file_id).await;
+                    assert_eq!(
+                        response_status,
+                        StatusCode::OK,
+                        "{document_id} at {status:?}"
+                    );
+                }
+            }
+        }
+
+        #[actix_rt::test]
+        async fn generic_routes_refuse_tender_documents() {
+            let harness = harness("tender_document_generic_routes").await;
+            let file_id = harness.store_version(INTERNAL_DOC, "plan.pdf", b"plan");
+            let app = app!(harness);
+
+            let response = test::call_service(
+                &app,
+                upload_request(
+                    &format!("/sync_files/tender_document/{INTERNAL_DOC}"),
+                    Some(harness.session("editor")),
+                    &[("plan.pdf", b"replacement")],
+                )
+                .to_request(),
+            )
+            .await;
+            assert_eq!(response.status(), StatusCode::FORBIDDEN);
+
+            let response = test::call_service(
+                &app,
+                test::TestRequest::delete()
+                    .uri(&format!(
+                        "/sync_files/tender_document/{INTERNAL_DOC}/{file_id}"
+                    ))
+                    .cookie(harness.session("editor"))
+                    .to_request(),
+            )
+            .await;
+            assert_eq!(response.status(), StatusCode::FORBIDDEN);
+
+            // The file is still there.
+            let response = test::call_service(
+                &app,
+                test::TestRequest::get()
+                    .uri(&format!(
+                        "/sync_files/tender_document/{INTERNAL_DOC}/{file_id}"
+                    ))
+                    .cookie(harness.session("editor"))
+                    .to_request(),
+            )
+            .await;
+            assert_eq!(response.status(), StatusCode::OK);
+            assert_eq!(test::read_body(response).await.as_ref(), b"plan");
+        }
+
+        #[actix_rt::test]
+        async fn upload_route_records_each_file_as_a_document_version() {
+            let harness = harness("tender_document_upload_route").await;
+            let app = app!(harness);
+            let uri = |purpose: &str| {
+                format!("/tender_documents/{}/{TENDER}/{purpose}", mock_store_a().id)
+            };
+
+            let upload = async |user: &str, purpose: &str, name: &str, bytes: &[u8]| {
+                let response = test::call_service(
+                    &app,
+                    upload_request(&uri(purpose), Some(harness.session(user)), &[(name, bytes)])
+                        .to_request(),
+                )
+                .await;
+                let status = response.status();
+                let body = test::read_body(response).await;
+                (status, body)
+            };
+
+            let (status, body) = upload("editor", "INTERNAL", "budget.pdf", b"first").await;
+            assert_eq!(status, StatusCode::OK, "{body:?}");
+            let first: Vec<String> = serde_json::from_slice(&body).unwrap();
+            let (_, body) = upload("editor", "INTERNAL", "budget.pdf", b"second").await;
+            let second: Vec<String> = serde_json::from_slice(&body).unwrap();
+
+            // The same name again is a new version of the same document.
+            let files = SyncFileReferenceRowRepository::new(&harness.connection);
+            let first_version = files.find_one_by_id(&first[0]).unwrap().unwrap();
+            let second_version = files.find_one_by_id(&second[0]).unwrap().unwrap();
+            assert_eq!(first_version.table_name, TENDER_DOCUMENT_TABLE_NAME);
+            assert_eq!(first_version.record_id, second_version.record_id);
+            assert_eq!(first_version.file_name, "budget.pdf");
+            assert_eq!(first_version.user_id, Some("editor".to_string()));
+            let document = TenderDocumentRowRepository::new(&harness.connection)
+                .find_one_by_id(&first_version.record_id)
+                .unwrap()
+                .unwrap();
+            assert_eq!(document.purpose, TenderDocumentPurpose::Internal);
+            assert_eq!(document.tender_id, TENDER);
+
+            // The stored file downloads through the generic route.
+            let response = test::call_service(
+                &app,
+                test::TestRequest::get()
+                    .uri(&format!(
+                        "/sync_files/tender_document/{}/{}",
+                        first_version.record_id, first[0]
+                    ))
+                    .cookie(harness.session("viewer"))
+                    .to_request(),
+            )
+            .await;
+            assert_eq!(test::read_body(response).await.as_ref(), b"first");
+
+            // covers: OMS-REG-PRCM-07.15
+            let (status, _) = upload("viewer", "INTERNAL", "budget.pdf", b"third").await;
+            assert_eq!(status, StatusCode::FORBIDDEN);
+            let (status, _) = upload("elsewhere", "INTERNAL", "budget.pdf", b"third").await;
+            assert_eq!(status, StatusCode::FORBIDDEN);
+
+            // A contract record's purpose also needs the contracts permission.
+            let (status, _) = upload("editor", "NEGOTIATION", "terms.pdf", b"terms").await;
+            assert_eq!(status, StatusCode::FORBIDDEN);
+
+            let (status, _) = upload("editor", "NOT_A_PURPOSE", "x.pdf", b"x").await;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+
+            // Documents for suppliers lock at confirmation; internal ones stay open.
+            harness.set_status(TenderStatus::Confirmed);
+            let (status, body) = upload("editor", "FOR_SUPPLIERS", "rfx.pdf", b"rfx").await;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+            assert_eq!(
+                std::str::from_utf8(&body).unwrap(),
+                "Documents for suppliers are locked once the tender is confirmed"
+            );
+            let (status, _) = upload("editor", "INTERNAL", "notes.pdf", b"notes").await;
+            assert_eq!(status, StatusCode::OK);
+
+            harness.set_status(TenderStatus::Finalised);
+            let (status, _) = upload("editor", "INTERNAL", "late.pdf", b"late").await;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+        }
     }
 }
