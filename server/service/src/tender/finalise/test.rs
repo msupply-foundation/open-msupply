@@ -113,7 +113,7 @@ async fn finalise_tender_from_each_status() {
             assert_eq!(logs.len(), 1);
             let to: Value = serde_json::from_str(logs[0].changed_to.as_deref().unwrap()).unwrap();
             assert_eq!(to["status"], json!("FINALISED"));
-            assert_eq!(to["finalise_reason"], json!(reason.as_ref()));
+            assert_eq!(to["finalise-reason"], json!(reason.as_ref()));
         }
     }
 }

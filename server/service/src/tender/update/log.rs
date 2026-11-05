@@ -5,8 +5,10 @@ use serde::Serialize;
 use crate::tender::common::enum_text;
 
 /// The plan details as a "tender details changed" log entry holds them. The entry keeps only
-/// the details that changed, each with its old and new value.
+/// the details that changed, each with its old and new value. Each key is the kebab-case name of
+/// the detail's `label.*` translation key, so the log shows the detail's label.
 #[derive(Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub(super) struct TenderDetailsLog {
     sourcing_type: String,
     reference: Option<String>,
@@ -15,7 +17,9 @@ pub(super) struct TenderDetailsLog {
     incoterm: Option<String>,
     workflow: String,
     custom_fields: Option<serde_json::Value>,
+    #[serde(rename = "advertisement-date")]
     planned_advertisement_datetime: Option<NaiveDateTime>,
+    #[serde(rename = "response-deadline")]
     response_deadline_datetime: Option<NaiveDateTime>,
     term: Option<String>,
     contract_period_years: Option<i32>,

@@ -171,7 +171,7 @@ async fn update_tender_details_while_planning() {
     assert_eq!(to["workflow"], json!("GOVERNANCE"));
     assert_eq!(to["term"], json!("CONTRACT_PERIOD"));
     assert_eq!(
-        to["custom_fields"],
+        to["custom-fields"],
         json!({ CATEGORY_KEY: CATEGORY_MEDICINES })
     );
     assert!(to.get("description").is_none());

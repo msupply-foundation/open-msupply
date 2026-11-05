@@ -52,6 +52,17 @@ Server tests are from `.scratch/procurement-build/server-coverage.md`.
 - The pending slice: nothing past Planning is reachable in the running app, so the delete-disabled rule's "past Planning" and "returned to Planning" branches are tested over every status in logic only.
 - C2 real-backend legs have no CI tooling here: all of the above are covered at the logic level only.
 
+## Pending in this slice
+
+Nothing moves a tender past Planning except Finalise (Confirm is `procurement/sourcing`'s), so in the running app:
+
+- OVW-01.8, .9 and every OVW-05 behaviour: no tender can be confirmed, so none is approaching expiry or due for finalising. The rules are server-tested by seeding confirmed tenders.
+- OVW-04.2, .3: deleting a confirmed tender, or one returned to Planning, can't be reached; the disabled Delete rule is tested over every status in logic.
+- OVW-03.22: a copy of a confirmed tender showing current item details needs Confirm and the Items tab.
+- OVW-01.19: filtering by advertised date needs Mark as sent; server-tested by seeding.
+- The dashboard's Procurement widget and `OMS-REG-DB-03` (overview README › Changes to other specs) are not built: `dashboard` wasn't in this build's scope.
+- Navigation: the entry is Replenishment › Procurements at `/replenishment/procurement`, gated on the central server and `TENDER_QUERY`, as `spec/navigation/behaviours.md` lists it. The core README says the menu entry is named Tender; the two specs disagree, and the build follows the navigation registry.
+
 ## Operations used from the API
 
 `tenders` (with `timezoneOffset`), `insertTender`, `deleteTenders`, `duplicateTenders`; `TenderNode.everConfirmed` is read for the delete rule.
@@ -74,4 +85,3 @@ Server tests are from `.scratch/procurement-build/server-coverage.md`.
 ## Follow-ups
 
 - e2e suite for the list and window, once the e2e datafile runs as a central server (server-coverage notes the e2e site is a remote site).
-- Navigation entry and `App.tsx` mount are the main agent's.

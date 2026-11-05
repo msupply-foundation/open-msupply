@@ -121,6 +121,7 @@ pub fn finalise_reasons_for_status(status: TenderStatus) -> Vec<TenderFinaliseRe
 
 /// What finalising changes, as its log entry holds it.
 #[derive(Serialize)]
+#[serde(rename_all = "kebab-case")]
 struct FinaliseLog {
     status: String,
     finalise_reason: Option<String>,
