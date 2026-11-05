@@ -1,11 +1,16 @@
-use std::time::{Duration, SystemTime};
+use std::{
+    collections::HashSet,
+    time::{Duration, SystemTime},
+};
 
 use bcrypt::BcryptError;
 use chrono::Utc;
 use log::info;
 use repository::{
-    ActivityLogType, LanguageType, PermissionType, RepositoryError, SyncVersion, UserAccountRow,
-    UserAccountRowRepository, UserPermissionRow, UserStoreJoinRow,
+    ActivityLogType, EqualFilter, LanguageType, PermissionType, RepositoryError, StorageConnection,
+    SyncVersion, UserAccountRow, UserAccountRowRepository, UserPermissionFilter,
+    UserPermissionRepository, UserPermissionRow, UserPermissionRowRepository, UserStoreJoinRow,
+    UserStoreJoinRowRepository,
 };
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
@@ -17,7 +22,7 @@ use crate::{
         login_v4::{
             LoginApiV4, LoginInputV4, LoginStatusV4, LoginUserInfoV4, LoginUserTypeV4, LoginV4Error,
         },
-        permissions::{map_api_permissions, permissions_to_domain},
+        permissions::{PROVISIONAL_TENDER_PERMISSIONS, map_api_permissions, permissions_to_domain},
     },
     auth_data::AuthData,
     service_provider::{ServiceContext, ServiceProvider},
@@ -238,6 +243,8 @@ impl LoginService {
             Err(err) => return Err(err.into()),
         };
 
+        Self::grant_provisional_tender_permissions(&service_ctx.connection, &user_account.id)?;
+
         // Maintenance mode lets only server admins in. The caller re-checks this after creating
         // the session, which closes the window where the mode is turned on between this check
         // and the session existing (see `maintenance_mode::set_maintenance_mode`).
@@ -258,6 +265,50 @@ impl LoginService {
         Ok(LoginSuccess {
             user_id: user_account.id,
         })
+    }
+
+    /// Gives the user the provisional tender permissions in every store they can log in to, at
+    /// every login (spec/procurement/data.md, "While the permissions are provisional").
+    /// Converting 4D's permissions gives them too, but only an online V5V6 login on a remote
+    /// site does that: a V7 login, a login on the central server and an offline login all use
+    /// the permissions already stored, which may have been written before the stand-in.
+    ///
+    /// TO-DO: remove with `PROVISIONAL_TENDER_PERMISSIONS` when the agreed 4D mapping replaces it.
+    fn grant_provisional_tender_permissions(
+        connection: &StorageConnection,
+        user_id: &str,
+    ) -> Result<(), RepositoryError> {
+        let held: HashSet<(Option<String>, PermissionType)> =
+            UserPermissionRepository::new(connection)
+                .query_by_filter(
+                    UserPermissionFilter::new()
+                        .user_id(EqualFilter::equal_to(user_id.to_string()))
+                        .has_context(false),
+                )?
+                .into_iter()
+                .map(|row| (row.store_id, row.permission))
+                .collect();
+
+        let permission_repo = UserPermissionRowRepository::new(connection);
+        for join in UserStoreJoinRowRepository::new(connection).find_many_by_user_id(user_id)? {
+            for permission in PROVISIONAL_TENDER_PERMISSIONS {
+                if held.contains(&(Some(join.store_id.clone()), permission.clone())) {
+                    continue;
+                }
+                permission_repo.upsert_one(&UserPermissionRow {
+                    id: UserPermissionRow::deterministic_id(
+                        user_id,
+                        Some(&join.store_id),
+                        &permission,
+                    ),
+                    user_id: user_id.to_string(),
+                    store_id: Some(join.store_id.clone()),
+                    permission,
+                    context_id: None,
+                })?;
+            }
+        }
+        Ok(())
     }
 
     /// V5V6 login: fetch user data + permissions from legacy mSupply's
@@ -609,8 +660,9 @@ mod test {
 
     use httpmock::{Method::POST, MockServer};
     use repository::{
-        EqualFilter, KeyType, KeyValueStoreRepository, SyncVersion, UserAccountRowRepository,
-        UserFilter, UserPermissionFilter, UserPermissionRepository, UserRepository,
+        EqualFilter, KeyType, KeyValueStoreRepository, PermissionType, SyncVersion,
+        UserAccountRowRepository, UserFilter, UserPermissionFilter, UserPermissionRepository,
+        UserPermissionRow, UserPermissionRowRepository, UserRepository, UserStoreJoinRowRepository,
         mock::{
             MockDataInserts, mock_store_a, mock_user_account_a, mock_user_empty_hashed_password,
             mock_user_store_join_a_store_a,
@@ -620,7 +672,7 @@ mod test {
     use util::assert_matches;
 
     use crate::{
-        apis::login_v4::LoginResponseV4,
+        apis::{login_v4::LoginResponseV4, permissions::PROVISIONAL_TENDER_PERMISSIONS},
         auth_data::AuthData,
         login::{LoginError, LoginFailure, LoginInput},
         login_mock_data::LOGIN_V4_RESPONSE_1,
@@ -854,6 +906,69 @@ mod test {
             .delete("user_a_server_admin")
             .unwrap();
         assert!(login().await.is_ok());
+    }
+
+    /// spec/procurement/data.md § while the permissions are provisional: an offline login gives
+    /// the user the five tender permissions in every store they can log in to, without
+    /// duplicating one they already hold.
+    #[actix_rt::test]
+    async fn offline_login_gives_the_provisional_tender_permissions() {
+        let mut fixture =
+            SessionFixture::new_v7("offline_login_gives_the_provisional_tender_permissions").await;
+        // Nothing listens on port 1, so central is unreachable and the login is verified locally
+        fixture.central_server_url = "http://127.0.0.1:1".to_string();
+
+        let connection = &fixture.context.connection;
+        let tender_permissions = || {
+            UserPermissionRepository::new(connection)
+                .query_by_filter(
+                    UserPermissionFilter::new()
+                        .user_id(EqualFilter::equal_to(fixture.user_id.clone()))
+                        .permission(EqualFilter::equal_any(
+                            PROVISIONAL_TENDER_PERMISSIONS.to_vec(),
+                        )),
+                )
+                .unwrap()
+        };
+        let stores: Vec<String> = UserStoreJoinRowRepository::new(connection)
+            .find_many_by_user_id(&fixture.user_id)
+            .unwrap()
+            .into_iter()
+            .map(|join| join.store_id)
+            .collect();
+        assert!(!stores.is_empty());
+        assert!(tender_permissions().is_empty());
+
+        // A permission already held under another id isn't given a second time
+        UserPermissionRowRepository::new(connection)
+            .upsert_one(&UserPermissionRow {
+                id: "held_before_login".to_string(),
+                user_id: fixture.user_id.clone(),
+                store_id: Some(stores[0].clone()),
+                permission: PermissionType::TenderQuery,
+                context_id: None,
+            })
+            .unwrap();
+
+        fixture.login().await;
+        fixture.login().await;
+
+        let granted = tender_permissions();
+        assert_eq!(
+            granted.len(),
+            stores.len() * PROVISIONAL_TENDER_PERMISSIONS.len()
+        );
+        for store_id in &stores {
+            for permission in PROVISIONAL_TENDER_PERMISSIONS {
+                assert!(
+                    granted
+                        .iter()
+                        .any(|row| row.store_id.as_ref() == Some(store_id)
+                            && row.permission == permission),
+                    "{permission:?} must be given in {store_id}"
+                );
+            }
+        }
     }
 
     /// Security audit DS-4: a session issued against the old credentials must not
