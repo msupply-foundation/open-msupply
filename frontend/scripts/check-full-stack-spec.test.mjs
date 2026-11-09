@@ -173,9 +173,10 @@ describe('check', () => {
     });
     expect(result.problems).toEqual([
       'procurement: procurement.store_id is not nullable in the spec but nullable in the code (C9)',
-      'procurement: procurement.comment is in the spec but not the code (C9)',
       'procurement: procurement.status is in the code but not the spec (C9)',
     ]);
+    // The spec merged ahead of the code: the next build adds the column.
+    expect(result.columnsToBuild).toEqual(['procurement: procurement.comment']);
   });
 
   it('compares only the added columns of an extended table', () => {
@@ -247,8 +248,9 @@ describe('check', () => {
       }`,
     });
     expect(result.verticals).toEqual(['procurement/plan']);
-    expect(result.problems).toEqual([
-      'procurement/plan: procurement.comment is in the spec but not the code (C9)',
+    expect(result.problems).toEqual([]);
+    expect(result.columnsToBuild).toEqual([
+      'procurement/plan: procurement.comment',
     ]);
   });
 

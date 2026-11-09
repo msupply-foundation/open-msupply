@@ -10,7 +10,11 @@
  *        nullable or not as stated. For a table the vertical only extends
  *        (`(existing)` on its heading), data.md lists just the columns the
  *        vertical adds, and only those are compared. A table the code doesn't
- *        have yet is listed as not built, without failing.
+ *        have yet is listed as not built, and a column the spec has that the
+ *        code doesn't yet as still to build, both without failing: the spec is
+ *        merged ahead of the code, and the next build adds them. A column the
+ *        code has that the spec doesn't, or one whose nullability differs,
+ *        fails.
  *
  * A full-stack vertical has no contract.md: the builder designs the API from
  * the rules, and the exported schema records it. One that still has a
@@ -171,10 +175,18 @@ export const check = ({ specDir, repositoryDir }) => {
   const verticals = fullStack.map(({ name }) => name);
   const problems = [];
   const notBuilt = [];
+  const columnsToBuild = [];
   const noData = [];
   let tablesChecked = 0;
   if (verticals.length === 0)
-    return { verticals, problems, notBuilt, noData, tablesChecked };
+    return {
+      verticals,
+      problems,
+      notBuilt,
+      columnsToBuild,
+      noData,
+      tablesChecked,
+    };
 
   const code = new Map();
   for (const file of rustFiles(repositoryDir))
@@ -204,9 +216,7 @@ export const check = ({ specDir, repositoryDir }) => {
       tablesChecked++;
       for (const [column, nullable] of columns) {
         if (!built.has(column))
-          problems.push(
-            `${vertical}: ${table}.${column} is in the spec but not the code (C9)`
-          );
+          columnsToBuild.push(`${vertical}: ${table}.${column}`);
         else if (built.get(column) !== nullable)
           problems.push(
             `${vertical}: ${table}.${column} is ${nullable ? 'nullable' : 'not nullable'} in the spec but ${built.get(column) ? 'nullable' : 'not nullable'} in the code (C9)`
@@ -220,7 +230,14 @@ export const check = ({ specDir, repositoryDir }) => {
           );
     }
   }
-  return { verticals, problems, notBuilt, noData, tablesChecked };
+  return {
+    verticals,
+    problems,
+    notBuilt,
+    columnsToBuild,
+    noData,
+    tablesChecked,
+  };
 };
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
@@ -229,7 +246,14 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     console.log('full-stack spec skipped — no spec/ in this tree');
     process.exit(0);
   }
-  const { verticals, problems, notBuilt, noData, tablesChecked } = check({
+  const {
+    verticals,
+    problems,
+    notBuilt,
+    columnsToBuild,
+    noData,
+    tablesChecked,
+  } = check({
     specDir: '../spec',
     repositoryDir: '../server/repository/src',
   });
@@ -246,6 +270,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
       : `full-stack spec OK — ${verticals.length} vertical(s), ${tablesChecked} table(s) match the code` +
           (notBuilt.length > 0
             ? `; not built yet: ${notBuilt.join(', ')}`
+            : '') +
+          (columnsToBuild.length > 0
+            ? `; columns still to build: ${columnsToBuild.join(', ')}`
             : '') +
           (noData.length > 0 ? `; no data.md yet: ${noData.join(', ')}` : '')
   );
