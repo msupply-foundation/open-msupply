@@ -6,6 +6,7 @@ import {
   check,
   codeTables,
   dataTables,
+  featureBranchOf,
   isFullStack,
 } from './check-full-stack-spec.mjs';
 
@@ -173,10 +174,57 @@ describe('check', () => {
     });
     expect(result.problems).toEqual([
       'procurement: procurement.store_id is not nullable in the spec but nullable in the code (C9)',
+      'procurement: procurement.comment is in the spec but not the code (C9)',
       'procurement: procurement.status is in the code but not the spec (C9)',
     ]);
-    // The spec merged ahead of the code: the next build adds the column.
+    expect(result.columnsToBuild).toEqual([]);
+    expect(result.tablesChecked).toBe(0);
+  });
+
+  it('lists a missing column as still to build on a feature branch, without counting the table as matching', () => {
+    const onFeature = `# Procurement\n\n${FULL}\n\nWork happens on the \`feature/tenders\` branch.\n`;
+    const result = fakeRepo({
+      'spec/procurement/README.md': onFeature,
+      'spec/procurement/data.md': PROCUREMENT_TABLE,
+      'server/repository/src/db_diesel/procurement_row.rs': `table! {
+          procurement (id) {
+              id -> Text,
+              store_id -> Nullable<Text>,
+              status -> Text,
+          }
+      }`,
+    });
     expect(result.columnsToBuild).toEqual(['procurement: procurement.comment']);
+    // Drift the other way still fails, feature branch or not.
+    expect(result.problems).toEqual([
+      'procurement: procurement.store_id is not nullable in the spec but nullable in the code (C9)',
+      'procurement: procurement.status is in the code but not the spec (C9)',
+    ]);
+    expect(result.tablesChecked).toBe(0);
+  });
+
+  it('allows the spec ahead of the code only on a feature branch', () => {
+    const readme = branch =>
+      `# Procurement\n\n${FULL}\n\nWork happens on the \`${branch}\` branch.\n`;
+    const files = branch => ({
+      'spec/procurement/README.md': readme(branch),
+      'spec/procurement/plan/README.md': `# Plan\n\n${FULL}\n`,
+    });
+    const root = branch => {
+      const dir = mkdtempSync(join(tmpdir(), 'feature-branch-'));
+      for (const [path, body] of Object.entries(files(branch))) {
+        mkdirSync(dirname(join(dir, path)), { recursive: true });
+        writeFileSync(join(dir, path), body);
+      }
+      return join(dir, 'spec');
+    };
+    // A nested vertical takes its nearest ancestor's declaration.
+    expect(featureBranchOf(root('feature/tenders'), 'procurement/plan')).toBe(
+      'feature/tenders'
+    );
+    expect(featureBranchOf(root('develop'), 'procurement/plan')).toBeNull();
+    expect(featureBranchOf(root('v3.4.1-RC'), 'procurement')).toBeNull();
+    expect(featureBranchOf(root('main'), 'procurement')).toBeNull();
   });
 
   it('compares only the added columns of an extended table', () => {
@@ -248,9 +296,8 @@ describe('check', () => {
       }`,
     });
     expect(result.verticals).toEqual(['procurement/plan']);
-    expect(result.problems).toEqual([]);
-    expect(result.columnsToBuild).toEqual([
-      'procurement/plan: procurement.comment',
+    expect(result.problems).toEqual([
+      'procurement/plan: procurement.comment is in the spec but not the code (C9)',
     ]);
   });
 
