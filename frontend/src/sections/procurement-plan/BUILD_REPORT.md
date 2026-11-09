@@ -1,5 +1,7 @@
 # Build report: procurement/plan (front end leg)
 
+**Built from spec at:** `fb90a81658ecb4469549470ae2ea4b2c2159768f`
+
 Target stack: SolidJS + Vite with the shared component library in `src/ui/` (roles resolved through `spec/ui-standards/components.md`); full-stack vertical, server leg built separately (`.scratch/procurement-build/server-coverage.md`).
 
 ## Anchor coverage

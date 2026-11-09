@@ -1,5 +1,7 @@
 # Build report: procurement (core)
 
+**Built from spec at:** `fb90a81658ecb4469549470ae2ea4b2c2159768f`
+
 Target stack: SolidJS + Vite with the shared component library in `src/ui/` (roles resolved through `spec/ui-standards/components.md`), and the Rust server in `server/` (repository, service and GraphQL layers, migration folder `v3_05_00`). This report also carries the server leg for the core, overview and plan together, in [Server leg](#server-leg), since they share one data model and one set of services.
 
 ## Anchor coverage

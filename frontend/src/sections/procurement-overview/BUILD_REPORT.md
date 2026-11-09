@@ -1,5 +1,7 @@
 # Procurement overview — build report
 
+**Built from spec at:** `fb90a81658ecb4469549470ae2ea4b2c2159768f`
+
 **Target stack:** SolidJS + Vite, shared component library in [`src/ui/`](../../ui/), roles resolved through [`spec/ui-standards/components.md`](../../../../spec/ui-standards/components.md). Built from [`spec/procurement/overview`](../../../../spec/procurement/overview/README.md) (`rules.md`, `ui-surface.md`, `cases/`) and the core's README and rules, pattern-matched to `src/sections/purchase-orders/` (list, create modal, bulk delete, export). Front-end leg only; the server leg is already built.
 
 **Shape.**
