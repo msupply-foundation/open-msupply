@@ -112,7 +112,9 @@ impl<'a> TenderLineRepository<'a> {
             // OR filters must come before AND filters
             if item_code_or_name.is_some() {
                 apply_string_filter!(query, item_code_or_name.clone(), item::code);
-                apply_string_or_filter!(query, item_code_or_name, item::name);
+                apply_string_or_filter!(query, item_code_or_name.clone(), item::name);
+                // The name the list shows once the tender is confirmed.
+                apply_string_or_filter!(query, item_code_or_name, tender_line::item_name);
             }
 
             apply_equal_filter!(query, id, tender_line::id);

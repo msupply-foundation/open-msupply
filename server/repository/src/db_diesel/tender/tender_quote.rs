@@ -6,6 +6,7 @@ use super::{
 use crate::{
     DBType, EqualFilter, Pagination, RepositoryError, Sort, StorageConnection,
     db_diesel::name_row::name,
+    diesel_extensions::OrderByExtensions,
     diesel_macros::{apply_equal_filter, apply_sort, apply_sort_no_case},
 };
 use diesel::{dsl::IntoBoxed, prelude::*};
@@ -104,7 +105,7 @@ impl<'a> TenderQuoteRepository<'a> {
         match sort.key {
             TenderQuoteSortField::LineNumber => {
                 apply_sort!(query, sort, tender_line::line_number);
-                query = query.then_order_by(name::name_.asc());
+                query = query.then_order_by(name::name_.asc_no_case());
             }
             TenderQuoteSortField::SupplierName => {
                 apply_sort_no_case!(query, sort, name::name_);

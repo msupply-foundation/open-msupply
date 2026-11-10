@@ -3,13 +3,14 @@
 use chrono::{NaiveDate, NaiveDateTime};
 
 use crate::{
-    EqualFilter, Pagination, StringFilter, TenderDeliveryMethod, TenderExchangeRateFilter,
-    TenderExchangeRateRepository, TenderExchangeRateRow, TenderExchangeRateRowRepository,
-    TenderLineFilter, TenderLineRepository, TenderLineRow, TenderLineRowRepository, TenderLineSort,
-    TenderLineSortField, TenderQuoteEvaluationOutcome, TenderQuoteFilter, TenderQuoteRepository,
-    TenderQuoteRow, TenderQuoteRowRepository, TenderQuoteSort, TenderQuoteSortField, TenderRow,
-    TenderRowRepository, TenderSupplierAddedBy, TenderSupplierFilter, TenderSupplierRepository,
-    TenderSupplierRow, TenderSupplierRowRepository, TenderSupplierSort, TenderSupplierSortField,
+    EqualFilter, NameRow, NameRowRepository, Pagination, StringFilter, TenderDeliveryMethod,
+    TenderExchangeRateFilter, TenderExchangeRateRepository, TenderExchangeRateRow,
+    TenderExchangeRateRowRepository, TenderLineFilter, TenderLineRepository, TenderLineRow,
+    TenderLineRowRepository, TenderLineSort, TenderLineSortField, TenderQuoteEvaluationOutcome,
+    TenderQuoteFilter, TenderQuoteRepository, TenderQuoteRow, TenderQuoteRowRepository,
+    TenderQuoteSort, TenderQuoteSortField, TenderRow, TenderRowRepository, TenderSupplierAddedBy,
+    TenderSupplierFilter, TenderSupplierRepository, TenderSupplierRow, TenderSupplierRowRepository,
+    TenderSupplierSort, TenderSupplierSortField,
     mock::{
         MockDataInserts, currency_a, currency_b, mock_item_a, mock_item_b, mock_name_a,
         mock_name_b, mock_store_a, mock_user_account_a,
@@ -275,6 +276,23 @@ async fn tender_line_filters_and_sorts() {
         1
     );
 
+    // Once confirmed the list shows the name kept on the line, so a search finds that name
+    // as well as the item's current one.
+    TenderLineRowRepository::new(&connection)
+        .upsert_one(&TenderLineRow {
+            item_name: Some("Name at confirmation".to_string()),
+            ..line("line_1", "tender", 1, &mock_item_a().id)
+        })
+        .unwrap();
+    assert_eq!(
+        line_ids(in_tender().item_code_or_name(StringFilter::like("at confirm"))),
+        vec!["line_1"]
+    );
+    assert_eq!(
+        line_ids(in_tender().item_code_or_name(StringFilter::like("item a"))),
+        vec!["line_1"]
+    );
+
     let sorted = repository
         .query(
             Pagination::all(),
@@ -406,6 +424,25 @@ async fn tender_quote_filters_and_sorts() {
         ids(by_supplier, |row| &row.id),
         vec!["quote_a_1", "quote_a_2", "quote_b_1"]
     );
+}
+
+#[actix_rt::test]
+async fn tender_quote_supplier_ties_ignore_case() {
+    let connection = seeded("tender_quote_supplier_ties_ignore_case").await;
+    // Upper case sorts before lower case in a case-sensitive order, so "Name_B" would come
+    // before "name_a" there.
+    NameRowRepository::new(&connection)
+        .upsert_one(&NameRow {
+            name: "Name_B".to_string(),
+            ..mock_name_b()
+        })
+        .unwrap();
+    let quotes = TenderQuoteRepository::new(&connection)
+        .query_by_filter(
+            TenderQuoteFilter::new().tender_line_id(EqualFilter::equal_to("line_1".to_string())),
+        )
+        .unwrap();
+    assert_eq!(ids(quotes, |row| &row.id), vec!["quote_a_1", "quote_b_1"]);
 }
 
 #[actix_rt::test]
