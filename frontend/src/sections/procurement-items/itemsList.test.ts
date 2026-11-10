@@ -387,10 +387,10 @@ describe('OMS-REG-PRCM-ITM-01.12 a tender with an incomplete line can not be con
     ];
     expect(itemsGaps(lines)).toEqual([{ kind: 'incomplete', count: 2 }]);
     expect(gapLines(itemsGaps(lines))).toEqual([
-      '2 items are missing a quantity or pack size',
+      '2 items are missing a total quantity',
     ]);
     expect(gapLines([{ kind: 'incomplete', count: 1 }])).toEqual([
-      '1 item is missing a quantity or pack size',
+      '1 item is missing a total quantity',
     ]);
   });
 });
