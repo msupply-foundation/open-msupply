@@ -283,27 +283,6 @@ export const moveInput = (
   lineNumber,
 });
 
-/**
- * The order a move gives, as the server applies it (rules § line numbers):
- * the moved lines, in their order, from `lineNumber` on, and every line
- * renumbered from 1. The ids in their new order.
- */
-export const orderAfterMove = (
-  lines: readonly TenderLine[],
-  ids: readonly string[],
-  lineNumber: number
-): string[] => {
-  const moving = new Set(ids);
-  const ordered = inLineOrder(lines);
-  const moved = ordered.filter(line => moving.has(line.id));
-  const rest = ordered.filter(line => !moving.has(line.id));
-  return [
-    ...rest.slice(0, lineNumber - 1),
-    ...moved,
-    ...rest.slice(lineNumber - 1),
-  ].map(line => line.id);
-};
-
 export type DropPosition = 'above' | 'below';
 
 /**
