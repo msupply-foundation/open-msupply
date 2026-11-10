@@ -27,6 +27,9 @@ import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { remToPx } from '@/ui/utils/rem';
 import { moveFocus } from '@/ui/elements/inputs/moveFocus';
+import { ContentContainer } from '@/ui/layout/ContentContainer/ContentContainer';
+import { ContentFooter } from '@/ui/layout/ContentFooter/ContentFooter';
+import { ContentFooterActions } from '@/ui/layout/ContentFooter/ContentFooterActions';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { DeleteLinesWindow } from './DeleteLinesWindow';
 import { MoveLinesWindow } from './MoveLinesWindow';
@@ -258,8 +261,9 @@ export const ItemsTab: Component = () => {
       cell: info => {
         const line = info.row.original;
         return (
-          <span
-            class={styles.lineCell}
+          <HStack
+            gap="sm"
+            align="center"
             onDragOver={event => {
               if (dragging()) event.preventDefault();
             }}
@@ -289,7 +293,7 @@ export const ItemsTab: Component = () => {
               </span>
             </Show>
             {line.lineNumber}
-          </span>
+          </HStack>
         );
       },
       size: remToPx(6),
@@ -442,16 +446,29 @@ export const ItemsTab: Component = () => {
 
   return (
     <Stack gap="md">
-      <Show when={showsGapsNotice(listed(), status(), gaps())}>
-        <Alert severity="error" testId="tender-items-gaps">
-          <Text>{t('tender.items.gaps-heading')}</Text>
-          <For each={gapLines(gaps())}>{line => <Text>{line}</Text>}</For>
-        </Alert>
-      </Show>
-      <Show when={showsLockedNotice(status())}>
-        <Alert severity="info" testId="tender-items-locked-notice">
-          {t('tender.items.locked-notice')}
-        </Alert>
+      {/* The tender page's body is full-bleed for the table, so the notices
+          take the body's edge padding themselves. */}
+      <Show
+        when={
+          showsGapsNotice(listed(), status(), gaps()) ||
+          showsLockedNotice(status())
+        }
+      >
+        <ContentContainer size="wide" padded align="start">
+          <Stack gap="sm">
+            <Show when={showsGapsNotice(listed(), status(), gaps())}>
+              <Alert severity="error" testId="tender-items-gaps">
+                <Text>{t('tender.items.gaps-heading')}</Text>
+                <For each={gapLines(gaps())}>{line => <Text>{line}</Text>}</For>
+              </Alert>
+            </Show>
+            <Show when={showsLockedNotice(status())}>
+              <Alert severity="info" testId="tender-items-locked-notice">
+                {t('tender.items.locked-notice')}
+              </Alert>
+            </Show>
+          </Stack>
+        </ContentContainer>
       </Show>
 
       <DataTable
@@ -459,41 +476,46 @@ export const ItemsTab: Component = () => {
         rows={shown()}
         rowKey={line => line.id}
         filters={
-          <HStack gap="sm" wrap>
+          <HStack justify="between" wrap class={styles.toolbar}>
             <FilterBar
               filters={itemsFilterFields()}
               filter={filter()}
               onChange={setFilter}
             />
-            <ListExportAction
-              storeId={page.storeId}
-              buildCsv={() => Promise.resolve(itemsToCsv(lines()))}
-              listName={t('filename.tender-items')}
-              testId="tender-items-export"
-              variant="secondary"
-              disabled={exportDisabled(lines())}
-            />
-            <Show when={showsAddItem(status(), canMutate())}>
-              <SplitButton
-                icon={<PlusCircleIcon />}
-                value="add"
-                options={[
-                  { value: 'add', label: t('button.add-item') },
-                  { value: 'import', label: t('tender.items.import-from-csv') },
-                  {
-                    value: 'template',
-                    label: t('tender.items.download-import-template'),
-                  },
-                ]}
-                menuLabel={t('button.add-item')}
-                testId="tender-items-add"
-                onAction={value => {
-                  if (value === 'import') openImport();
-                  else if (value === 'template') downloadTemplate();
-                  else openLine();
-                }}
+            <HStack gap="sm" class={styles.toolbarActions}>
+              <ListExportAction
+                storeId={page.storeId}
+                buildCsv={() => Promise.resolve(itemsToCsv(lines()))}
+                listName={t('filename.tender-items')}
+                testId="tender-items-export"
+                variant="secondary"
+                disabled={exportDisabled(lines())}
               />
-            </Show>
+              <Show when={showsAddItem(status(), canMutate())}>
+                <SplitButton
+                  icon={<PlusCircleIcon />}
+                  value="add"
+                  options={[
+                    { value: 'add', label: t('button.add-item') },
+                    {
+                      value: 'import',
+                      label: t('tender.items.import-from-csv'),
+                    },
+                    {
+                      value: 'template',
+                      label: t('tender.items.download-import-template'),
+                    },
+                  ]}
+                  menuLabel={t('button.add-item')}
+                  testId="tender-items-add"
+                  onAction={value => {
+                    if (value === 'import') openImport();
+                    else if (value === 'template') downloadTemplate();
+                    else openLine();
+                  }}
+                />
+              </Show>
+            </HStack>
           </HStack>
         }
         loading={data.loading}
@@ -533,19 +555,25 @@ export const ItemsTab: Component = () => {
       />
 
       <Show when={moveRefusal()}>
-        {reason => <Alert severity="error">{reason()}</Alert>}
+        {reason => (
+          <ContentContainer size="wide" padded align="start">
+            <Alert severity="error">{reason()}</Alert>
+          </ContentContainer>
+        )}
       </Show>
 
       <Show when={showsNextSource(status()) && selectedIds().length === 0}>
-        <HStack justify="end">
-          <Button
-            variant="primary"
-            data-testid="tender-items-next-source"
-            onClick={nextSource}
-          >
-            {t('tender.items.next-source')}
-          </Button>
-        </HStack>
+        <ContentFooter>
+          <ContentFooterActions>
+            <Button
+              variant="primary"
+              data-testid="tender-items-next-source"
+              onClick={nextSource}
+            >
+              {t('tender.items.next-source')}
+            </Button>
+          </ContentFooterActions>
+        </ContentFooter>
       </Show>
 
       <Show when={moveWindow()}>

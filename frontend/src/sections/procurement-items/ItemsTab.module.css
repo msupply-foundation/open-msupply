@@ -1,17 +1,19 @@
-/* The Line cell: the drag grip beside the number, the whole cell a drop
-   target for a dragged row. */
-.lineCell {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  block-size: 100%;
-}
-
+/* The Line cell's drag grip: a grab cursor while it can be dragged. */
 .grip {
-  display: inline-flex;
   cursor: grab;
 }
 
 .grip:active {
   cursor: grabbing;
+}
+
+/* The toolbar's own row fills the table's filter slot, and Export and Add
+   item hold its inline end, on the filters' line or on their own once the row
+   wraps. */
+.toolbar {
+  flex: 1;
+}
+
+.toolbarActions {
+  margin-inline-start: auto;
 }
