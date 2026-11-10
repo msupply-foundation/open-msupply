@@ -8,7 +8,7 @@ pub struct TenderLineQuantityInput {
     /// A number, so a fractional number of packs reaches the check and is rejected.
     pub number_of_packs: Option<f64>,
     /// Worked out from the pack size and number of packs when both are given; a total given
-    /// with them must agree.
+    /// with them must agree, and the worked-out one is saved.
     pub total_quantity: Option<f64>,
 }
 
@@ -88,17 +88,17 @@ impl TenderLineQuantityInput {
             (None, Some(_), _) => Err(Error::NumberOfPacksWithoutPackSize),
             (Some(_), None, Some(_)) => Err(Error::TotalQuantityWithoutNumberOfPacks),
             (Some(pack_size), Some(packs), total) => {
-                let worked_out = pack_size * packs as f64;
-                let total_quantity = match total {
-                    // A given total that agrees with the packs is kept as it was entered.
-                    Some(total) if same_quantity(total, worked_out) => total,
-                    Some(_) => return Err(Error::TotalQuantityDoesNotMatchPacks),
-                    None => round_total(worked_out).ok_or(Error::NumberOfPacksTooLarge)?,
-                };
+                let worked_out =
+                    round_total(pack_size * packs as f64).ok_or(Error::NumberOfPacksTooLarge)?;
+                // A given total only has to agree with the packs: the worked-out one is saved,
+                // so the three can't disagree.
+                if total.is_some_and(|total| !same_quantity(total, worked_out)) {
+                    return Err(Error::TotalQuantityDoesNotMatchPacks);
+                }
                 Ok(TenderLineQuantity {
                     pack_size: Some(pack_size),
                     number_of_packs: Some(packs),
-                    total_quantity: Some(total_quantity),
+                    total_quantity: Some(worked_out),
                 })
             }
             (pack_size, None, total_quantity) => Ok(TenderLineQuantity {
@@ -155,14 +155,24 @@ mod test {
         );
         // The saved total is the product without binary noise: 7 × 0.1 is 0.7, not
         // 0.7000000000000001, whether the total is worked out or given.
-        for total in [None, Some(0.7)] {
+        let saved_total =
+            |pack_size, packs, total| input(Some(pack_size), Some(packs), total).validate();
+        for total in [None, Some(0.7), Some(0.7000000000000001)] {
             assert_eq!(
-                input(Some(0.1), Some(7.0), total)
-                    .validate()
-                    .map(|quantity| quantity.total_quantity),
+                saved_total(0.1, 7.0, total).map(|quantity| quantity.total_quantity),
                 Ok(Some(0.7))
             );
         }
+        // A given total that agrees within tolerance is replaced by the worked-out one.
+        assert_eq!(
+            saved_total(10.0, 3.0, Some(30.00002)).map(|quantity| quantity.total_quantity),
+            Ok(Some(30.0))
+        );
+        assert_eq!(
+            saved_total(1.0, 1_000_000.0, Some(1_000_000.9))
+                .map(|quantity| quantity.total_quantity),
+            Ok(Some(1_000_000.0))
+        );
         // covers: OMS-REG-PRCM-ITM-03.2
         assert_eq!(
             input(None, None, Some(250.0)).validate(),
@@ -232,10 +242,12 @@ mod test {
             input(Some(1.0), Some(i32::MAX as f64 + 1.0), None).validate(),
             Err(Error::NumberOfPacksTooLarge)
         );
-        // A total that overflows isn't a quantity.
-        assert_eq!(
-            input(Some(1e308), Some(10.0), None).validate(),
-            Err(Error::NumberOfPacksTooLarge)
-        );
+        // A total that overflows isn't a quantity, whatever total is given with it.
+        for total in [None, Some(5.0), Some(f64::MAX)] {
+            assert_eq!(
+                input(Some(1e308), Some(10.0), total).validate(),
+                Err(Error::NumberOfPacksTooLarge)
+            );
+        }
     }
 }
