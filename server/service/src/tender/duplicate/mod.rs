@@ -141,8 +141,10 @@ fn generate_copy(
     })
 }
 
-/// The lines in the same order and with the same numbers. A copy is in Planning, so the item
-/// details kept at the original's confirmation are left blank.
+/// The lines in the same order and with the same numbers, each with the details a planner
+/// enters: its item, quantity, supply conditions, internal comment and estimated price. A copy
+/// is in Planning, so the item details kept at the original's confirmation are left blank, and
+/// the evaluation's note and ranking stay with the original.
 fn copy_lines(
     connection: &StorageConnection,
     original_id: &str,
@@ -158,6 +160,12 @@ fn copy_lines(
             tender_id: copy_id.to_string(),
             line_number: line.line_number,
             item_id: line.item_id,
+            pack_size: line.pack_size,
+            number_of_packs: line.number_of_packs,
+            total_quantity: line.total_quantity,
+            supply_conditions: line.supply_conditions,
+            internal_comment: line.internal_comment,
+            estimated_price_per_unit: line.estimated_price_per_unit,
             ..Default::default()
         })?;
     }
