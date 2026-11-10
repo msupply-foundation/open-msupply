@@ -29,7 +29,8 @@ pub enum TenderLineQuantityError {
     NumberOfPacksNotPositive,
     /// The number of packs must be a whole number.
     NumberOfPacksNotWhole,
-    /// The number of packs is more than a line can hold.
+    /// The number of packs, or the total they make with the pack size, is more than a line
+    /// can hold.
     NumberOfPacksTooLarge,
     /// The total quantity must be greater than zero.
     TotalQuantityNotPositive,
@@ -41,15 +42,22 @@ pub enum TenderLineQuantityError {
     TotalQuantityDoesNotMatchPacks,
 }
 
-/// Two quantities that differ by less than a millionth of their size count as equal, so a
-/// total sent as 1.1 for 11 packs of 0.1 matches.
 /// Greater than zero, and a number: NaN isn't.
 fn positive(value: f64) -> bool {
     value > 0.0
 }
 
+/// Two quantities that differ by less than a millionth of their size count as equal, so a
+/// total sent as 1.1 for 11 packs of 0.1 matches.
 fn same_quantity(a: f64, b: f64) -> bool {
     (a - b).abs() <= 1e-6 * a.abs().max(b.abs()).max(1.0)
+}
+
+/// Rounds a worked-out total to a billionth, so the binary noise of a fractional pack size
+/// (7 × 0.1 is 0.7000000000000001) isn't saved. `None` when the total isn't a finite number.
+fn round_total(total: f64) -> Option<f64> {
+    let rounded = (total * 1e9).round() / 1e9;
+    rounded.is_finite().then_some(rounded)
 }
 
 impl TenderLineQuantityInput {
@@ -81,13 +89,16 @@ impl TenderLineQuantityInput {
             (Some(_), None, Some(_)) => Err(Error::TotalQuantityWithoutNumberOfPacks),
             (Some(pack_size), Some(packs), total) => {
                 let worked_out = pack_size * packs as f64;
-                if total.is_some_and(|total| !same_quantity(total, worked_out)) {
-                    return Err(Error::TotalQuantityDoesNotMatchPacks);
-                }
+                let total_quantity = match total {
+                    // A given total that agrees with the packs is kept as it was entered.
+                    Some(total) if same_quantity(total, worked_out) => total,
+                    Some(_) => return Err(Error::TotalQuantityDoesNotMatchPacks),
+                    None => round_total(worked_out).ok_or(Error::NumberOfPacksTooLarge)?,
+                };
                 Ok(TenderLineQuantity {
                     pack_size: Some(pack_size),
                     number_of_packs: Some(packs),
-                    total_quantity: Some(worked_out),
+                    total_quantity: Some(total_quantity),
                 })
             }
             (pack_size, None, total_quantity) => Ok(TenderLineQuantity {
@@ -142,6 +153,16 @@ mod test {
                 .map(|quantity| quantity.number_of_packs),
             Ok(Some(11))
         );
+        // The saved total is the product without binary noise: 7 × 0.1 is 0.7, not
+        // 0.7000000000000001, whether the total is worked out or given.
+        for total in [None, Some(0.7)] {
+            assert_eq!(
+                input(Some(0.1), Some(7.0), total)
+                    .validate()
+                    .map(|quantity| quantity.total_quantity),
+                Ok(Some(0.7))
+            );
+        }
         // covers: OMS-REG-PRCM-ITM-03.2
         assert_eq!(
             input(None, None, Some(250.0)).validate(),
@@ -209,6 +230,11 @@ mod test {
         );
         assert_eq!(
             input(Some(1.0), Some(i32::MAX as f64 + 1.0), None).validate(),
+            Err(Error::NumberOfPacksTooLarge)
+        );
+        // A total that overflows isn't a quantity.
+        assert_eq!(
+            input(Some(1e308), Some(10.0), None).validate(),
             Err(Error::NumberOfPacksTooLarge)
         );
     }
