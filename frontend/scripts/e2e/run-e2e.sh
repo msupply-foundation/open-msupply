@@ -261,7 +261,9 @@ server_source_key() {
   done < <(git -C "$OMS_DIR" ls-files -z --cached --others --exclude-standard server)
   {
     # rustc -V: an unpinned toolchain updated by rustup changes no file here.
-    echo "host=$(uname -sm) profile=debug rustc=$(cd "$SERVER_DIR" && rustc -V 2>/dev/null)"
+    # cache=v2: entries built before pipeline worktrees built through
+    # cargo-locked.py may hold another worktree's crates, so none of them match.
+    echo "host=$(uname -sm) profile=debug rustc=$(cd "$SERVER_DIR" && rustc -V 2>/dev/null) cache=v2"
     (cd "$OMS_DIR" && printf '%s\0' ${files[@]+"${files[@]}"} | xargs -0 shasum -a 256)
   } | shasum -a 256 | cut -c1-16
 }
