@@ -1,5 +1,6 @@
 //! The Estimated Costs report's figures (spec/procurement/plan/rules.md, "Estimated Costs
-//! report"): each tender line's price per unit from what the store has paid before.
+//! report"): each tender line's price per unit, from what the store has paid before or the
+//! line's estimated price, and the cost it predicts for the line's quantity.
 
 use std::collections::HashMap;
 
@@ -27,6 +28,8 @@ pub enum TenderEstimatedCostBasis {
     LastPurchase,
     /// The item's average price on the stock received from suppliers in the period.
     AveragePrice,
+    /// The estimated price per unit entered on the line.
+    EstimatedPrice,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -52,16 +55,25 @@ pub struct TenderLineEstimatedCost {
     pub price_per_unit: Option<f64>,
     /// The purchase the price came from, for the last purchase basis.
     pub last_purchase: Option<TenderLinePurchase>,
+    /// The price per unit × the line's pack size. None for a line with no pack size.
+    pub predicted_price_per_pack: Option<f64>,
+    /// The predicted price per pack × the line's number of packs or, for a line with a total
+    /// quantity and no pack size, the price per unit × the total. None when the line has no
+    /// price, or no quantity to price.
+    pub predicted_cost: Option<f64>,
 }
 
-/// One entry per tender line, in line order. The lines hold no quantities, so the predicted
-/// price per pack, cost and total are left to the report once the Items stage adds them.
+/// One entry per tender line, in line order.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TenderEstimatedCosts {
     pub lines: Vec<TenderLineEstimatedCost>,
     pub lines_without_price: u32,
     /// The period the average price covers.
     pub months: u32,
+    /// The sum of the lines' predicted costs.
+    pub total_cost: f64,
+    /// Whether any line holds an estimated price, so the estimated price basis can be offered.
+    pub has_estimated_prices: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -122,11 +134,18 @@ pub fn tender_estimated_costs(
                 TenderEstimatedCostBasis::AveragePrice => {
                     (average_price_per_unit(item_purchases, since), None)
                 }
+                TenderEstimatedCostBasis::EstimatedPrice => {
+                    (tender_line.estimated_price_per_unit, None)
+                }
             };
+            let (predicted_price_per_pack, predicted_cost) =
+                predicted_cost(&tender_line, price_per_unit);
             TenderLineEstimatedCost {
                 tender_line,
                 price_per_unit,
                 last_purchase,
+                predicted_price_per_pack,
+                predicted_cost,
             }
         })
         .collect();
@@ -135,11 +154,38 @@ pub fn tender_estimated_costs(
         .iter()
         .filter(|line| line.price_per_unit.is_none())
         .count() as u32;
+    let total_cost = lines.iter().filter_map(|line| line.predicted_cost).sum();
+    let has_estimated_prices = lines
+        .iter()
+        .any(|line| line.tender_line.estimated_price_per_unit.is_some());
     Ok(TenderEstimatedCosts {
         lines,
         lines_without_price,
         months,
+        total_cost,
+        has_estimated_prices,
     })
+}
+
+/// The line's predicted price per pack and predicted cost at the price per unit.
+fn predicted_cost(line: &TenderLineRow, price_per_unit: Option<f64>) -> (Option<f64>, Option<f64>) {
+    let Some(price_per_unit) = price_per_unit else {
+        return (None, None);
+    };
+    match line.pack_size {
+        Some(pack_size) => {
+            let price_per_pack = price_per_unit * pack_size;
+            (
+                Some(price_per_pack),
+                line.number_of_packs
+                    .map(|number_of_packs| price_per_pack * number_of_packs as f64),
+            )
+        }
+        None => (
+            None,
+            line.total_quantity.map(|total| price_per_unit * total),
+        ),
+    }
 }
 
 /// A received purchase of an item: one stock line of an inbound shipment.
