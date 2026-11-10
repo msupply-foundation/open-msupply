@@ -1,8 +1,553 @@
-import type { Component } from 'solid-js';
-import { StepUnavailable } from '../procurement/frame/StepUnavailable';
+import {
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  For,
+  on,
+  Show,
+  type Component,
+} from 'solid-js';
+import { useSearchParams } from '@solidjs/router';
+import { t } from '@/intl';
+import { graphqlFetch } from '@/api/graphql';
+import { gated } from '@/api/gated';
+import { hasPermission } from '@/store/storeContext';
+import { ListExportAction } from '@/domain/reportFiles/ListExportAction';
+import { Button } from '@/ui/elements/buttons/Button';
+import { SplitButton } from '@/ui/elements/buttons/SplitButton';
+import { Alert } from '@/ui/elements/feedback/Alert';
+import { StatusBadge } from '@/ui/elements/feedback/StatusBadge';
+import { FilterBar } from '@/ui/elements/selectors/FilterBar';
+import { DataTable, type Column } from '@/ui/elements/table/DataTable';
+import { getNumberCell, getTextCell } from '@/ui/elements/table/tableHelpers';
+import { Text } from '@/ui/elements/typography/Text';
+import { MenuLinesIcon, PlusCircleIcon, TrashIcon } from '@/ui/icons';
+import { HStack } from '@/ui/layout/Stack/HStack';
+import { Stack } from '@/ui/layout/Stack/Stack';
+import { remToPx } from '@/ui/utils/rem';
+import { useTenderPage } from '../procurement/frame/TenderPageContext';
+import { DeleteLinesWindow } from './DeleteLinesWindow';
+import { MoveLinesWindow } from './MoveLinesWindow';
+import { itemsFilterFields } from './itemsFilters';
+import {
+  actedOn,
+  arrivalFromConfirm,
+  canChangeLines,
+  deleteRefusals,
+  dropLineNumber,
+  dropPosition,
+  duplicateBadge,
+  emptyState,
+  exportDisabled,
+  gapLines,
+  gapsStillListed,
+  incompleteBadge,
+  itemsGaps,
+  itemsStepFlag,
+  lineColumnValue,
+  moveInput,
+  moveOneTarget,
+  pressNextSource,
+  rowWarning,
+  selectionEnabled,
+  showsAddItem,
+  showsGapsNotice,
+  showsGrip,
+  showsLockedNotice,
+  showsNextSource,
+  visibleLines,
+  DEFAULT_FILTER,
+  type Direction,
+  type ItemsFilter,
+  type LineColumn,
+  type TenderLine,
+} from './itemsList';
+import { itemsToCsv } from './itemsToCsv';
+import {
+  DeleteTenderLines,
+  MoveTenderLines,
+  TenderLines,
+} from './tenderItems.generated';
+import styles from './ItemsTab.module.css';
 
-// The tender page's Items tab (spec/procurement/items/ui-surface.md). It reads
-// the page through useTenderPage() and takes no props, as every stage tab does.
-// TO-DO: build the Items tab from its ui-surface; until then it shows the
-// unavailable-step empty state.
-export const ItemsTab: Component = () => <StepUnavailable />;
+type Lines = { totalCount: number; nodes: TenderLine[] };
+
+/**
+ * The Items tab of the tender page (spec/procurement/items ui-surface I1): the
+ * tender's lines with their marks, the toolbar's search, Show, Export and Add
+ * item, the selection actions and their windows, and Next: Source. Every
+ * change is saved as it is made.
+ */
+export const ItemsTab: Component = () => {
+  const page = useTenderPage();
+  const [search, setSearch] = useSearchParams<{
+    tab?: string;
+    gaps?: string;
+  }>();
+  const canMutate = () => hasPermission('TENDER_MUTATE');
+  const status = () => page.tender()?.status ?? 'PLANNING';
+
+  // Read without suspending: a move republishes the lines while rows are
+  // selected and windows are open.
+  const [data, { mutate, refetch }] = createResource(
+    () => ({ storeId: page.storeId, tenderId: page.tenderId }),
+    async (variables): Promise<Lines | undefined> => {
+      const result = await graphqlFetch(TenderLines, variables);
+      return result.kind === 'success' ? result.data.tenderLines : undefined;
+    }
+  );
+  const lines = (): TenderLine[] => gated(data)?.nodes ?? [];
+
+  // Arriving from the Confirm window's Items link (`?gaps=1`) shows the
+  // incomplete lines with the gaps listed.
+  const arriving = search.gaps === '1';
+  const [filter, setFilter] = createSignal<ItemsFilter>(
+    arriving ? arrivalFromConfirm([]).filter : DEFAULT_FILTER
+  );
+  const shown = createMemo(() => visibleLines(lines(), filter()));
+
+  const [selectedIds, setSelectedIds] = createSignal<string[]>([]);
+  const acted = createMemo(() => actedOn(selectedIds(), shown()));
+  // A selected line that no longer exists drops out of the selection.
+  createEffect(
+    on(lines, current => {
+      const ids = new Set(current.map(line => line.id));
+      const kept = selectedIds().filter(id => ids.has(id));
+      if (kept.length !== selectedIds().length) setSelectedIds(kept);
+    })
+  );
+
+  // TO-DO: open the line window (I2) on the line, or on a new line when no id
+  // is given.
+  const openLine = (_lineId?: string) => {};
+  // TO-DO: open the Import items window (I3).
+  const openImport = () => {};
+  // TO-DO: download the blank import template.
+  const downloadTemplate = () => {};
+
+  createEffect(
+    on(
+      () => gated(data) !== undefined,
+      loaded => {
+        if (!loaded || !arriving) return;
+        const lineId = arrivalFromConfirm(lines()).openLineId;
+        if (lineId) openLine(lineId);
+      }
+    )
+  );
+
+  // ── Gaps and Next: Source ────────────────────────────────────────────────
+  const [listed, setListed] = createSignal(
+    arriving || page.stepFlags().items !== undefined
+  );
+  const gaps = () => itemsGaps(lines());
+  createEffect(() => {
+    if (gated(data) === undefined) return;
+    if (listed() && !gapsStillListed(listed(), gaps())) setListed(false);
+    page.setStepFlag('items', itemsStepFlag(listed(), gaps()));
+  });
+  const nextSource = () => {
+    const press = pressNextSource(listed(), gaps());
+    setListed(press.listed);
+    if (press.open) setSearch({ tab: 'source', gaps: undefined });
+  };
+
+  // ── Moving and deleting ──────────────────────────────────────────────────
+  // The lines a window acts on, held from when it opens so the window keeps
+  // naming them while the list changes under it.
+  const [moveWindow, setMoveWindow] = createSignal<TenderLine[]>();
+  const [deleteWindow, setDeleteWindow] = createSignal<TenderLine[]>();
+  const [moveRefusal, setMoveRefusal] = createSignal<string>();
+
+  let saving = false;
+  const moveTo = async (
+    ids: readonly TenderLine[],
+    lineNumber: number
+  ): Promise<string | undefined> => {
+    if (saving) return undefined;
+    saving = true;
+    const result = await graphqlFetch(MoveTenderLines, {
+      storeId: page.storeId,
+      input: moveInput(page.tenderId, ids, lineNumber),
+    });
+    saving = false;
+    if (result.kind !== 'success') return undefined;
+    const response = result.data.moveTenderLines;
+    if (response.__typename === 'MoveTenderLinesError')
+      return response.error.description;
+    mutate({ totalCount: response.totalCount, nodes: response.nodes });
+    return undefined;
+  };
+
+  const moveOne = async (direction: Direction) => {
+    const target = moveOneTarget(acted(), lines().length, direction);
+    if (target === undefined) return;
+    setMoveRefusal(await moveTo(acted(), target));
+  };
+
+  const deleteLines = async (
+    toDelete: readonly TenderLine[]
+  ): Promise<string[]> => {
+    const ids = toDelete.map(line => line.id);
+    const result = await graphqlFetch(DeleteTenderLines, {
+      storeId: page.storeId,
+      ids,
+    });
+    if (result.kind !== 'success') return [];
+    const refusals = deleteRefusals(result.data.deleteTenderLines);
+    const deleted = new Set(
+      result.data.deleteTenderLines
+        .filter(outcome => outcome.response.__typename === 'DeleteResponse')
+        .map(outcome => outcome.id)
+    );
+    setSelectedIds(selectedIds().filter(id => !deleted.has(id)));
+    await refetch();
+    return refusals;
+  };
+
+  // ── Drag to reorder ──────────────────────────────────────────────────────
+  const [dragging, setDragging] = createSignal<TenderLine>();
+  const dropOn = async (target: TenderLine, event: DragEvent) => {
+    const dragged = dragging();
+    setDragging(undefined);
+    if (!dragged) return;
+    const row = (event.currentTarget as HTMLElement).closest('tr');
+    const box = (
+      row ?? (event.currentTarget as HTMLElement)
+    ).getBoundingClientRect();
+    const lineNumber = dropLineNumber(
+      dragged,
+      target,
+      dropPosition(event.clientY, box.top, box.height)
+    );
+    if (lineNumber !== undefined)
+      setMoveRefusal(await moveTo([dragged], lineNumber));
+  };
+
+  // ── Columns ──────────────────────────────────────────────────────────────
+  // A cut-short note shows its full text on hover.
+  const noteCell = (column: LineColumn) => ({
+    ...getTextCell<TenderLine>(),
+    cell: (info: { row: { original: TenderLine } }) => {
+      const text = String(lineColumnValue(info.row.original, column) ?? '');
+      return <span title={text}>{text}</span>;
+    },
+  });
+
+  const columns: Column<TenderLine, never>[] = [
+    {
+      c: { key: 'lineNumber' },
+      header: () => t('label.line-number'),
+      ...getTextCell(),
+      cell: info => {
+        const line = info.row.original;
+        return (
+          <span
+            class={styles.lineCell}
+            onDragOver={event => {
+              if (dragging()) event.preventDefault();
+            }}
+            onDrop={event => {
+              event.preventDefault();
+              void dropOn(line, event);
+            }}
+          >
+            <Show when={showsGrip(status(), canMutate())}>
+              <span
+                class={styles.grip}
+                draggable="true"
+                title={t('reorder.drag-handle')}
+                aria-hidden="true"
+                data-testid="tender-line-grip"
+                onClick={event => event.stopPropagation()}
+                onDragStart={event => {
+                  setDragging(line);
+                  // A payload is required for Firefox to start the drag.
+                  event.dataTransfer?.setData('text/plain', line.id);
+                  if (event.dataTransfer)
+                    event.dataTransfer.effectAllowed = 'move';
+                }}
+                onDragEnd={() => setDragging(undefined)}
+              >
+                <MenuLinesIcon />
+              </span>
+            </Show>
+            {line.lineNumber}
+          </span>
+        );
+      },
+      size: remToPx(6),
+    },
+    {
+      c: {
+        accessor: line => lineColumnValue(line, 'itemCode'),
+        id: 'itemCode',
+      },
+      header: () => t('label.code'),
+      ...getTextCell({ mono: true }),
+      size: remToPx(8),
+    },
+    {
+      c: {
+        accessor: line => lineColumnValue(line, 'itemName'),
+        id: 'itemName',
+      },
+      header: () => t('label.name'),
+      ...getTextCell({ headerPosition: 'primary', wrapLines: 2 }),
+      cell: info => {
+        const line = info.row.original;
+        return (
+          <HStack gap="sm" wrap>
+            <span>{lineColumnValue(line, 'itemName')}</span>
+            <Show when={incompleteBadge(line, status())}>
+              {label => (
+                <StatusBadge
+                  tone="warning"
+                  label={label()}
+                  testId="tender-line-incomplete"
+                />
+              )}
+            </Show>
+            <Show when={duplicateBadge(line)}>
+              {label => (
+                <StatusBadge
+                  tone="neutral"
+                  label={label()}
+                  testId="tender-line-duplicate"
+                />
+              )}
+            </Show>
+          </HStack>
+        );
+      },
+      size: remToPx(22),
+    },
+    {
+      c: { key: 'numberOfPacks' },
+      header: () => t('tender.items.packs'),
+      ...getNumberCell(),
+      size: remToPx(7),
+    },
+    {
+      c: { key: 'packSize' },
+      header: () => t('label.pack-size'),
+      ...getNumberCell(),
+      size: remToPx(7),
+    },
+    {
+      c: { key: 'totalQuantity' },
+      header: () => t('label.total-units'),
+      ...getNumberCell(),
+      size: remToPx(8),
+    },
+    {
+      c: {
+        accessor: line => lineColumnValue(line, 'unitName'),
+        id: 'unitName',
+      },
+      header: () => t('label.unit'),
+      ...getTextCell(),
+      size: remToPx(7),
+    },
+    {
+      c: {
+        accessor: line => lineColumnValue(line, 'productSpecifications'),
+        id: 'productSpecifications',
+      },
+      header: () => t('tender.items.product-specifications'),
+      ...noteCell('productSpecifications'),
+      size: remToPx(14),
+    },
+    {
+      c: {
+        accessor: line => lineColumnValue(line, 'supplyConditions'),
+        id: 'supplyConditions',
+      },
+      header: () => t('tender.items.supply-conditions'),
+      ...noteCell('supplyConditions'),
+      size: remToPx(14),
+    },
+    {
+      c: {
+        accessor: line => lineColumnValue(line, 'internalComment'),
+        id: 'internalComment',
+      },
+      header: () => t('tender.items.internal-comment'),
+      ...noteCell('internalComment'),
+      size: remToPx(14),
+    },
+  ];
+
+  const empty = () => emptyState(lines(), shown());
+
+  return (
+    <Stack gap="md">
+      <Show when={showsGapsNotice(listed(), status(), gaps())}>
+        <Alert severity="error" testId="tender-items-gaps">
+          <Text>{t('tender.items.gaps-heading')}</Text>
+          <For each={gapLines(gaps())}>{line => <Text>{line}</Text>}</For>
+        </Alert>
+      </Show>
+      <Show when={showsLockedNotice(status())}>
+        <Alert severity="info" testId="tender-items-locked-notice">
+          {t('tender.items.locked-notice')}
+        </Alert>
+      </Show>
+
+      <DataTable
+        columns={columns}
+        rows={shown()}
+        rowKey={line => line.id}
+        filters={
+          <HStack gap="sm" wrap>
+            <FilterBar
+              filters={itemsFilterFields()}
+              filter={filter()}
+              onChange={setFilter}
+            />
+            <ListExportAction
+              storeId={page.storeId}
+              buildCsv={() => Promise.resolve(itemsToCsv(lines()))}
+              listName={t('filename.tender-items')}
+              testId="tender-items-export"
+              variant="secondary"
+              disabled={exportDisabled(lines())}
+            />
+            <Show when={showsAddItem(status(), canMutate())}>
+              <SplitButton
+                icon={<PlusCircleIcon />}
+                value="add"
+                options={[
+                  { value: 'add', label: t('button.add-item') },
+                  { value: 'import', label: t('tender.items.import-from-csv') },
+                  {
+                    value: 'template',
+                    label: t('tender.items.download-import-template'),
+                  },
+                ]}
+                menuLabel={t('button.add-item')}
+                testId="tender-items-add"
+                onAction={value => {
+                  if (value === 'import') openImport();
+                  else if (value === 'template') downloadTemplate();
+                  else openLine();
+                }}
+              />
+            </Show>
+          </HStack>
+        }
+        loading={data.loading}
+        onRowClick={line => openLine(line.id)}
+        rowTint={line => rowWarning(line, status())}
+        rowAccent={line => rowWarning(line, status())}
+        emptyTitle={
+          empty() === 'noItems'
+            ? t('tender.items.empty')
+            : t('tender.items.no-matches')
+        }
+        emptyMessage=""
+        empty={
+          <Show
+            when={empty() === 'noItems' && showsAddItem(status(), canMutate())}
+          >
+            <Button
+              variant="ghost"
+              data-testid="nothing-here-create-button"
+              onClick={() => openLine()}
+            >
+              {t('button.add-item')}
+            </Button>
+            <Button
+              variant="ghost"
+              data-testid="tender-items-empty-import"
+              onClick={openImport}
+            >
+              {t('tender.items.import-from-csv')}
+            </Button>
+          </Show>
+        }
+        enableSelection={selectionEnabled(status(), canMutate())}
+        selectedIds={selectedIds()}
+        onSelectionChange={setSelectedIds}
+        selectionActions={
+          <Show when={canChangeLines(status(), canMutate())}>
+            <Button
+              variant="secondary"
+              data-testid="tender-items-move-up"
+              disabled={
+                moveOneTarget(acted(), lines().length, 'up') === undefined
+              }
+              onClick={() => void moveOne('up')}
+            >
+              {t('table.move-up')}
+            </Button>
+            <Button
+              variant="secondary"
+              data-testid="tender-items-move-down"
+              disabled={
+                moveOneTarget(acted(), lines().length, 'down') === undefined
+              }
+              onClick={() => void moveOne('down')}
+            >
+              {t('table.move-down')}
+            </Button>
+            <Button
+              variant="secondary"
+              data-testid="tender-items-move-to-line"
+              disabled={acted().length === 0}
+              onClick={() => setMoveWindow(acted())}
+            >
+              {t('tender.items.move-to-line')}
+            </Button>
+            <Button
+              variant="secondary"
+              icon={<TrashIcon />}
+              data-testid="delete-lines-button"
+              disabled={acted().length === 0}
+              onClick={() => setDeleteWindow(acted())}
+            >
+              {t('button.delete')}
+            </Button>
+          </Show>
+        }
+      />
+
+      <Show when={moveRefusal()}>
+        {reason => <Alert severity="error">{reason()}</Alert>}
+      </Show>
+
+      <Show when={showsNextSource(status()) && selectedIds().length === 0}>
+        <HStack justify="end">
+          <Button
+            variant="primary"
+            data-testid="tender-items-next-source"
+            onClick={nextSource}
+          >
+            {t('tender.items.next-source')}
+          </Button>
+        </HStack>
+      </Show>
+
+      <Show when={moveWindow()}>
+        {movingLines => (
+          <MoveLinesWindow
+            lines={movingLines()}
+            lineCount={lines().length}
+            onMove={lineNumber => moveTo(movingLines(), lineNumber)}
+            onClose={() => setMoveWindow(undefined)}
+          />
+        )}
+      </Show>
+      <Show when={deleteWindow()}>
+        {deletingLines => (
+          <DeleteLinesWindow
+            lines={deletingLines()}
+            onDelete={() => deleteLines(deletingLines())}
+            onClose={() => setDeleteWindow(undefined)}
+          />
+        )}
+      </Show>
+    </Stack>
+  );
+};

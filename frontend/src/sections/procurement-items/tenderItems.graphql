@@ -1,0 +1,75 @@
+# The Items tab's reads and writes (spec/procurement/items ui-surface I1): the
+# tender's lines in line-number order with their marks, deleting lines and
+# moving them. The line's item name, unit and specifications are the line's
+# own fields, which the server keeps from confirmation on.
+
+fragment TenderLineRow on TenderLineNode {
+  id
+  tenderId
+  lineNumber
+  itemId
+  itemCode
+  itemName
+  unitName
+  productSpecifications
+  packSize
+  numberOfPacks
+  totalQuantity
+  supplyConditions
+  internalComment
+  estimatedPricePerUnit
+  isIncomplete
+  isDuplicate
+  duplicateLineNumbers
+}
+
+query tenderLines($storeId: String!, $tenderId: String!) {
+  tenderLines(storeId: $storeId, tenderId: $tenderId) {
+    __typename
+    ... on TenderLineConnector {
+      totalCount
+      nodes {
+        ...TenderLineRow
+      }
+    }
+  }
+}
+
+mutation deleteTenderLines($storeId: String!, $ids: [String!]!) {
+  deleteTenderLines(storeId: $storeId, ids: $ids) {
+    id
+    response {
+      __typename
+      ... on DeleteResponse {
+        id
+      }
+      ... on DeleteTenderLineError {
+        error {
+          __typename
+          description
+        }
+      }
+    }
+  }
+}
+
+mutation moveTenderLines($storeId: String!, $input: MoveTenderLinesInput!) {
+  moveTenderLines(storeId: $storeId, input: $input) {
+    __typename
+    ... on MoveTenderLinesError {
+      error {
+        __typename
+        description
+        ... on TenderLineNumberOutOfRange {
+          max
+        }
+      }
+    }
+    ... on TenderLineConnector {
+      totalCount
+      nodes {
+        ...TenderLineRow
+      }
+    }
+  }
+}

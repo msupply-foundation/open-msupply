@@ -1,0 +1,449 @@
+import { t, tPlural } from '@/intl';
+import type { StepFlag } from '../procurement/frame/TenderPageContext';
+import type { TenderStatus } from '../procurement/frame/tenderSteps';
+import type {
+  MoveTenderLinesVariables,
+  TenderLineRowFragment,
+} from './tenderItems.generated';
+
+// The Items tab's list as pure functions (spec/procurement/items rules and
+// ui-surface I1): which lines show, the marks on a row, what the selection
+// actions act on, where a move puts the lines, what holds up confirming, and
+// the export's rows.
+
+export type TenderLine = TenderLineRowFragment;
+
+// ── Item details shown on a row (core rules § freezing) ─────────────────────
+
+/**
+ * The item details a row shows. The code is the item's current one; the name,
+ * unit and product specifications are the line's own, which the server keeps
+ * from confirmation on and follows the item record in Planning.
+ */
+export const shownItemDetails = (line: TenderLine) => ({
+  code: line.itemCode,
+  name: line.itemName,
+  unit: line.unitName ?? '',
+  specifications: line.productSpecifications ?? '',
+});
+
+// ── Columns ─────────────────────────────────────────────────────────────────
+
+/** The line columns, in the order the table shows them (I1 § columns). */
+export const LINE_COLUMNS = [
+  'lineNumber',
+  'itemCode',
+  'itemName',
+  'numberOfPacks',
+  'packSize',
+  'totalQuantity',
+  'unitName',
+  'productSpecifications',
+  'supplyConditions',
+  'internalComment',
+] as const;
+export type LineColumn = (typeof LINE_COLUMNS)[number];
+
+/**
+ * A row's value in one column. Packs and pack size are blank on a line asking
+ * for a total quantity only, as is any value the line hasn't got.
+ */
+export const lineColumnValue = (
+  line: TenderLine,
+  column: LineColumn
+): string | number | null => {
+  const shown = shownItemDetails(line);
+  switch (column) {
+    case 'lineNumber':
+      return line.lineNumber;
+    case 'itemCode':
+      return shown.code;
+    case 'itemName':
+      return shown.name;
+    case 'numberOfPacks':
+      return line.numberOfPacks;
+    case 'packSize':
+      return line.packSize;
+    case 'totalQuantity':
+      return line.totalQuantity;
+    case 'unitName':
+      return shown.unit;
+    case 'productSpecifications':
+      return shown.specifications;
+    case 'supplyConditions':
+      return line.supplyConditions ?? '';
+    case 'internalComment':
+      return line.internalComment ?? '';
+  }
+};
+
+// ── Abilities by status (rules § editing by status) ─────────────────────────
+
+/** Adding, deleting and moving lines are open in Planning only. */
+export const canChangeLines = (
+  status: TenderStatus,
+  canMutate: boolean
+): boolean => canMutate && status === 'PLANNING';
+
+/** The selection column, and with it the selection actions. */
+export const selectionEnabled = canChangeLines;
+
+/** The drag grip in the Line cell. */
+export const showsGrip = canChangeLines;
+
+/** Add item and Import from CSV, in the toolbar and the empty state. */
+export const showsAddItem = canChangeLines;
+
+/** Export is offered at every status, and only once there is a line. */
+export const exportDisabled = (lines: readonly TenderLine[]): boolean =>
+  lines.length === 0;
+
+const LOCKED_STATUSES: readonly TenderStatus[] = [
+  'CONFIRMED',
+  'ADVERTISED',
+  'RESPONSES_RECEIVED',
+  'EVALUATION',
+  'NEGOTIATION_AND_AWARD',
+];
+
+/**
+ * The tab's locked notice runs from Confirmed until Finalised, where the
+ * page's finalised notice takes over (core S5).
+ */
+export const showsLockedNotice = (status: TenderStatus): boolean =>
+  LOCKED_STATUSES.includes(status);
+
+// ── Search and Show (rules § finding gaps and duplicates) ───────────────────
+
+export const SHOW_OPTIONS = ['ALL', 'INCOMPLETE', 'DUPLICATE'] as const;
+export type ShowOption = (typeof SHOW_OPTIONS)[number];
+
+/**
+ * The toolbar's filter: Code or name and Show, both always on the bar. `null`
+ * is an empty chip: no text, and every line.
+ */
+export type ItemsFilter = {
+  codeOrName?: string | null;
+  show?: ShowOption | null;
+};
+
+export const DEFAULT_FILTER: ItemsFilter = { codeOrName: null, show: null };
+
+export const showLabel = (show: ShowOption): string => {
+  switch (show) {
+    case 'ALL':
+      return t('label.all-items');
+    case 'INCOMPLETE':
+      return t('tender.items.show-incomplete');
+    case 'DUPLICATE':
+      return t('tender.items.show-duplicates');
+  }
+};
+
+/** Part of the item code or name, in any letter case. */
+export const matchesCodeOrName = (line: TenderLine, text: string): boolean => {
+  const needle = text.trim().toLocaleLowerCase();
+  if (needle === '') return true;
+  const shown = shownItemDetails(line);
+  return (
+    shown.code.toLocaleLowerCase().includes(needle) ||
+    shown.name.toLocaleLowerCase().includes(needle)
+  );
+};
+
+const matchesShow = (line: TenderLine, show: ShowOption): boolean => {
+  switch (show) {
+    case 'ALL':
+      return true;
+    case 'INCOMPLETE':
+      return line.isIncomplete;
+    case 'DUPLICATE':
+      return line.isDuplicate;
+  }
+};
+
+/** Lines in line-number order: the order the user set by moving them. */
+export const inLineOrder = (lines: readonly TenderLine[]): TenderLine[] =>
+  [...lines].sort((a, b) => a.lineNumber - b.lineNumber);
+
+/** The lines the list shows, in line-number order. */
+export const visibleLines = (
+  lines: readonly TenderLine[],
+  filter: ItemsFilter
+): TenderLine[] =>
+  inLineOrder(lines).filter(
+    line =>
+      matchesCodeOrName(line, filter.codeOrName ?? '') &&
+      matchesShow(line, filter.show ?? 'ALL')
+  );
+
+export type ItemsEmptyState = 'noItems' | 'noMatches' | undefined;
+
+/**
+ * What the table says when it shows no rows: "No items yet" for a tender with
+ * no lines, "No items match the filters." when the filters hide them all.
+ */
+export const emptyState = (
+  lines: readonly TenderLine[],
+  shown: readonly TenderLine[]
+): ItemsEmptyState => {
+  if (lines.length === 0) return 'noItems';
+  if (shown.length === 0) return 'noMatches';
+  return undefined;
+};
+
+// ── Row marks ───────────────────────────────────────────────────────────────
+
+/** "No total units", on an incomplete line in Planning only. */
+export const incompleteBadge = (
+  line: TenderLine,
+  status: TenderStatus
+): string | undefined =>
+  status === 'PLANNING' && line.isIncomplete
+    ? t('tender.items.no-total-units')
+    : undefined;
+
+/** "Also on line 4" / "Also on lines 4, 9", naming the item's other lines. */
+export const duplicateBadge = (line: TenderLine): string | undefined => {
+  if (!line.isDuplicate || line.duplicateLineNumbers.length === 0)
+    return undefined;
+  const others = [...line.duplicateLineNumbers].sort((a, b) => a - b);
+  return tPlural('tender.items.also-on-lines', others.length, {
+    lines: others.join(', '),
+  });
+};
+
+/**
+ * The warning tint and leading bar go with the incomplete badge; a duplicate
+ * has no tint, because it can be meant.
+ */
+export const rowWarning = (
+  line: TenderLine,
+  status: TenderStatus
+): 'warning' | undefined =>
+  incompleteBadge(line, status) ? 'warning' : undefined;
+
+// ── Selection actions ───────────────────────────────────────────────────────
+
+/**
+ * The selected lines an action acts on: those the list shows, in line order.
+ * A selected line the search or Show has hidden is left alone.
+ */
+export const actedOn = (
+  selectedIds: readonly string[],
+  shown: readonly TenderLine[]
+): TenderLine[] => {
+  const selected = new Set(selectedIds);
+  return inLineOrder(shown.filter(line => selected.has(line.id)));
+};
+
+export type Direction = 'up' | 'down';
+
+/**
+ * The line number Move up or Move down sends the one acted-on line to, or
+ * undefined when the button is disabled: not exactly one line, or the line is
+ * already at the end it would move past.
+ */
+export const moveOneTarget = (
+  acted: readonly TenderLine[],
+  lineCount: number,
+  direction: Direction
+): number | undefined => {
+  if (acted.length !== 1) return undefined;
+  const target = acted[0].lineNumber + (direction === 'up' ? -1 : 1);
+  return target >= 1 && target <= lineCount ? target : undefined;
+};
+
+/** The highest line number `count` lines can go to: the rest must fit after. */
+export const moveMax = (lineCount: number, count: number): number =>
+  lineCount - count + 1;
+
+/** The Move window starts on the first acted-on line's number. */
+export const moveStart = (acted: readonly TenderLine[]): number | undefined =>
+  acted[0]?.lineNumber;
+
+/** A whole number from 1 to the highest; Move is disabled otherwise. */
+export const moveToValid = (value: number | undefined, max: number): boolean =>
+  value !== undefined && Number.isInteger(value) && value >= 1 && value <= max;
+
+export const moveTitle = (count: number): string =>
+  tPlural('tender.items.move-title', count);
+
+export const moveHint = (max: number): string =>
+  t('tender.items.to-line-hint', { max });
+
+/** The `moveTenderLines` input: the lines in their order, and where to. */
+export const moveInput = (
+  tenderId: string,
+  acted: readonly TenderLine[],
+  lineNumber: number
+): MoveTenderLinesVariables['input'] => ({
+  tenderId,
+  ids: inLineOrder(acted).map(line => line.id),
+  lineNumber,
+});
+
+/**
+ * The order a move gives, as the server applies it (rules § line numbers):
+ * the moved lines, in their order, from `lineNumber` on, and every line
+ * renumbered from 1. The ids in their new order.
+ */
+export const orderAfterMove = (
+  lines: readonly TenderLine[],
+  ids: readonly string[],
+  lineNumber: number
+): string[] => {
+  const moving = new Set(ids);
+  const ordered = inLineOrder(lines);
+  const moved = ordered.filter(line => moving.has(line.id));
+  const rest = ordered.filter(line => !moving.has(line.id));
+  return [
+    ...rest.slice(0, lineNumber - 1),
+    ...moved,
+    ...rest.slice(lineNumber - 1),
+  ].map(line => line.id);
+};
+
+export type DropPosition = 'above' | 'below';
+
+/**
+ * Where dropping a dragged line above or below another puts it: the line
+ * number to move it to, or undefined when the drop changes nothing.
+ */
+export const dropLineNumber = (
+  dragged: TenderLine,
+  target: TenderLine,
+  position: DropPosition
+): number | undefined => {
+  if (dragged.id === target.id) return undefined;
+  const number =
+    dragged.lineNumber < target.lineNumber
+      ? target.lineNumber - (position === 'above' ? 1 : 0)
+      : target.lineNumber + (position === 'above' ? 0 : 1);
+  return number === dragged.lineNumber ? undefined : number;
+};
+
+/** Above the row's middle drops above it, otherwise below. */
+export const dropPosition = (
+  pointerY: number,
+  rowTop: number,
+  rowHeight: number
+): DropPosition => (pointerY < rowTop + rowHeight / 2 ? 'above' : 'below');
+
+// ── Delete window ───────────────────────────────────────────────────────────
+
+export const deleteTitle = (count: number): string =>
+  tPlural('tender.items.delete-title', count);
+
+/** One line per line to delete: "Line 3: Amoxicillin 250mg". */
+export const deleteListing = (acted: readonly TenderLine[]): string[] =>
+  inLineOrder(acted).map(line =>
+    t('tender.items.delete-line', {
+      line: line.lineNumber,
+      name: shownItemDetails(line).name,
+    })
+  );
+
+export type DeleteOutcome = {
+  id: string;
+  response: { __typename: string; error?: { description: string } };
+};
+
+/** The server's refusals, one description per refused line. */
+export const deleteRefusals = (outcomes: readonly DeleteOutcome[]): string[] =>
+  outcomes.flatMap(outcome =>
+    outcome.response.__typename === 'DeleteTenderLineError' &&
+    outcome.response.error
+      ? [outcome.response.error.description]
+      : []
+  );
+
+// ── What holds up confirming (rules § finding gaps) ─────────────────────────
+
+/** The Items tab's part of what holds up confirming. */
+export type ItemsGap =
+  { kind: 'noLines' } | { kind: 'incomplete'; count: number };
+
+/**
+ * Worked out from the lines: a tender with no lines, or with lines the server
+ * marks incomplete, can't be confirmed.
+ */
+export const itemsGaps = (lines: readonly TenderLine[]): ItemsGap[] => {
+  if (lines.length === 0) return [{ kind: 'noLines' }];
+  const count = lines.filter(line => line.isIncomplete).length;
+  return count > 0 ? [{ kind: 'incomplete', count }] : [];
+};
+
+/** The notice's lines under "To confirm this tender:". */
+export const gapLines = (gaps: readonly ItemsGap[]): string[] =>
+  gaps.map(gap =>
+    gap.kind === 'noLines'
+      ? t('tender.items.gap-none-added')
+      : tPlural('tender.items.gap-missing-quantity', gap.count)
+  );
+
+/** How many things to fix: the lines missing a total, or 1 for no lines. */
+const gapCount = (gaps: readonly ItemsGap[]): number =>
+  gaps.reduce(
+    (sum, gap) => sum + (gap.kind === 'incomplete' ? gap.count : 1),
+    0
+  );
+
+/**
+ * The Items step's flag: once the gaps have been listed, how many are left.
+ * None before, and none once nothing is left.
+ */
+export const itemsStepFlag = (
+  listed: boolean,
+  gaps: readonly ItemsGap[]
+): StepFlag | undefined => {
+  const count = gapCount(gaps);
+  return listed && count > 0
+    ? { count, note: t('tender.plan.step-to-fix', { count }) }
+    : undefined;
+};
+
+/** The gaps stay listed until they have all been fixed. */
+export const gapsStillListed = (
+  listed: boolean,
+  gaps: readonly ItemsGap[]
+): boolean => listed && gaps.length > 0;
+
+/** The gaps notice shows once listed, while the tender is planned. */
+export const showsGapsNotice = (
+  listed: boolean,
+  status: TenderStatus,
+  gaps: readonly ItemsGap[]
+): boolean => listed && status === 'PLANNING' && gaps.length > 0;
+
+export type NextSourcePress = { open: boolean; listed: boolean };
+
+/**
+ * The first press of Next: Source on a tab with gaps lists them and stays; the
+ * next press, or a press with nothing to fix, opens the Source tab.
+ */
+export const pressNextSource = (
+  listed: boolean,
+  gaps: readonly ItemsGap[]
+): NextSourcePress =>
+  gaps.length > 0 && !listed
+    ? { open: false, listed: true }
+    : { open: true, listed: gapsStillListed(listed, gaps) };
+
+/** Next: Source ends the tab while the tender is planned. */
+export const showsNextSource = (status: TenderStatus): boolean =>
+  status === 'PLANNING';
+
+/**
+ * Arriving from the Confirm window's Items link: the list shows Incomplete
+ * items, and opens the line when there is only one.
+ */
+export const arrivalFromConfirm = (
+  lines: readonly TenderLine[]
+): { filter: ItemsFilter; openLineId?: string } => {
+  const incomplete = inLineOrder(lines).filter(line => line.isIncomplete);
+  return {
+    filter: { ...DEFAULT_FILTER, show: 'INCOMPLETE' },
+    openLineId: incomplete.length === 1 ? incomplete[0].id : undefined,
+  };
+};

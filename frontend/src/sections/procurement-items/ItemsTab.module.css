@@ -1,0 +1,17 @@
+/* The Line cell: the drag grip beside the number, the whole cell a drop
+   target for a dragged row. */
+.lineCell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  block-size: 100%;
+}
+
+.grip {
+  display: inline-flex;
+  cursor: grab;
+}
+
+.grip:active {
+  cursor: grabbing;
+}
