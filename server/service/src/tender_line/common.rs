@@ -148,6 +148,12 @@ pub(crate) fn lines_editable(tender: &TenderRow) -> bool {
     tender.status == TenderStatus::Planning
 }
 
+/// An estimated price is zero or more (spec/procurement/items/rules.md, "Supply conditions,
+/// internal comment and estimated price"). No price is allowed too, and NaN isn't a price.
+pub(crate) fn estimated_price_allowed(price: Option<f64>) -> bool {
+    price.is_none_or(|price| price >= 0.0)
+}
+
 /// Writes the lines' new numbers. The numbers are unique within a tender at every step, so
 /// the lines that change are first moved out of the way to negative numbers, then given
 /// their new ones.

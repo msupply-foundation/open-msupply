@@ -25,6 +25,15 @@ impl TenderLineInvalidQuantity {
     }
 }
 
+/// The estimated price per unit is zero or more
+pub struct TenderLineNegativeEstimatedPrice;
+#[Object]
+impl TenderLineNegativeEstimatedPrice {
+    pub async fn description(&self) -> &str {
+        "The estimated price can't be negative"
+    }
+}
+
 /// Lines are moved to a number from 1 to the number of lines less the number moved, plus 1
 pub struct TenderLineNumberOutOfRange {
     pub max: i64,

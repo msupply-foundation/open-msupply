@@ -10,7 +10,9 @@ use service::tender_line::{
 };
 
 use super::{
-    errors::{TenderLineInvalidQuantity, TenderLineItemNotVisible},
+    errors::{
+        TenderLineInvalidQuantity, TenderLineItemNotVisible, TenderLineNegativeEstimatedPrice,
+    },
     line_node,
     types::{TenderLineNode, TenderLineQuantityInput},
 };
@@ -62,6 +64,7 @@ pub enum InsertErrorInterface {
     TenderNotInPlanning(TenderNotInPlanning),
     TenderLineItemNotVisible(TenderLineItemNotVisible),
     TenderLineInvalidQuantity(TenderLineInvalidQuantity),
+    TenderLineNegativeEstimatedPrice(TenderLineNegativeEstimatedPrice),
 }
 
 #[derive(SimpleObject)]
@@ -121,6 +124,9 @@ pub(super) fn map_error(error: ServiceError) -> Result<InsertErrorInterface> {
         }
         ServiceError::InvalidQuantity(problem) => {
             Interface::TenderLineInvalidQuantity(TenderLineInvalidQuantity(problem.into()))
+        }
+        ServiceError::NegativeEstimatedPrice => {
+            Interface::TenderLineNegativeEstimatedPrice(TenderLineNegativeEstimatedPrice)
         }
         ServiceError::NewlyCreatedLineDoesNotExist | ServiceError::DatabaseError(_) => {
             return Err(StandardGraphqlError::InternalError(formatted_error).extend());

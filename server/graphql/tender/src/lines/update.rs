@@ -12,7 +12,7 @@ use service::{
 };
 
 use super::{
-    errors::TenderLineInvalidQuantity,
+    errors::{TenderLineInvalidQuantity, TenderLineNegativeEstimatedPrice},
     line_node,
     types::{TenderLineNode, TenderLineQuantityInput},
 };
@@ -68,6 +68,7 @@ pub enum UpdateErrorInterface {
     TenderNotInPlanning(TenderNotInPlanning),
     TenderIsFinalised(TenderIsFinalised),
     TenderLineInvalidQuantity(TenderLineInvalidQuantity),
+    TenderLineNegativeEstimatedPrice(TenderLineNegativeEstimatedPrice),
 }
 
 #[derive(SimpleObject)]
@@ -124,6 +125,9 @@ fn map_error(error: ServiceError) -> Result<UpdateErrorInterface> {
         ServiceError::TenderIsFinalised => Interface::TenderIsFinalised(TenderIsFinalised),
         ServiceError::InvalidQuantity(problem) => {
             Interface::TenderLineInvalidQuantity(TenderLineInvalidQuantity(problem.into()))
+        }
+        ServiceError::NegativeEstimatedPrice => {
+            Interface::TenderLineNegativeEstimatedPrice(TenderLineNegativeEstimatedPrice)
         }
         ServiceError::UpdatedLineDoesNotExist | ServiceError::DatabaseError(_) => {
             return Err(StandardGraphqlError::InternalError(formatted_error).extend());
