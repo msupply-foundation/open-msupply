@@ -35,6 +35,7 @@ impl RequisitionTransferProcessor for CreateResponseRequisitionProcessor {
     /// 2. Source requisition is Request requisition
     /// 3. Source requisition is Status is Sent
     /// 4. Response requisition does not exist (no link is found for source requisition)
+    /// 6. Source requisition's store is not the receiving store (a request to this store's own name)
     ///
     /// Only runs once:
     /// 5. Because new response requisition is linked to source requisition when it's created and `4.` will never be true again
@@ -60,6 +61,10 @@ impl RequisitionTransferProcessor for CreateResponseRequisitionProcessor {
         // 4.
         if response_requisition.is_some() {
             return Ok(RequisitionTransferOutput::HasResponse);
+        }
+        // 6.
+        if &request_requisition.requisition_row.store_id == other_party_store_id {
+            return Ok(RequisitionTransferOutput::TransferToSelf);
         }
         // 5.
         if let Some(sent_datetime) = request_requisition.requisition_row.sent_datetime {

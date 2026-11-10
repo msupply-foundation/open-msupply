@@ -622,3 +622,79 @@ fn check_line(
         request_line.id
     );
 }
+
+/// A request requisition addressed to its own store's name produces no response requisition
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn requisition_transfer_to_own_store_not_created() {
+    let site_id = 25;
+    let store_name = NameRow {
+        id: uuid(),
+        name: uuid(),
+        ..Default::default()
+    };
+    let store = StoreRow {
+        id: uuid(),
+        name_id: store_name.id.clone(),
+        site_id,
+        ..Default::default()
+    };
+    let site_id_settings = KeyValueStoreRow {
+        id: KeyType::SettingsSyncSiteId,
+        value_int: Some(site_id),
+        ..Default::default()
+    };
+    let request_requisition = RequisitionRow {
+        id: uuid(),
+        requisition_number: 1,
+        name_id: store_name.id.clone(),
+        store_id: store.id.clone(),
+        r#type: RequisitionType::Request,
+        status: RequisitionStatus::Sent,
+        max_months_of_stock: 10.0,
+        min_months_of_stock: 5.0,
+        ..Default::default()
+    };
+
+    let ServiceTestContext {
+        service_provider,
+        processors_task,
+        ..
+    } = setup_all_with_data_and_service_provider(
+        "requisition_transfer_to_own_store_not_created",
+        MockDataInserts::none().stores().names().items().units(),
+        MockData {
+            names: vec![store_name],
+            stores: vec![store],
+            key_value_store_rows: vec![site_id_settings],
+            ..Default::default()
+        },
+    )
+    .await;
+
+    let test_handle = async move {
+        let ctx = service_provider.basic_context().unwrap();
+
+        insert_extra_mock_data(
+            &ctx.connection,
+            MockData {
+                requisitions: vec![request_requisition.clone()],
+                ..Default::default()
+            },
+        );
+        ctx.processors_trigger
+            .trigger_requisition_transfer_processors();
+        ctx.processors_trigger.await_events_processed().await;
+
+        assert_eq!(
+            RequisitionRepository::new(&ctx.connection).query_one(
+                RequisitionFilter::by_linked_requisition_id(&request_requisition.id)
+            ),
+            Ok(None)
+        );
+    };
+
+    tokio::select! {
+         Err(err) = processors_task => unreachable!("{}", err),
+        _ = test_handle => (),
+    };
+}

@@ -46,6 +46,7 @@ impl InvoiceTransferProcessor for CreateInboundInvoiceProcessor {
     /// 4. The outbound_invoice.linked_invoice_id is None. This check rather than looking for the Some inbound invoice gives us an escape hatch to prevent transfers being generated.
     /// 5. Source invoice was not created a month before receiving store was created.
     /// 6. Source invoice was not picked more than 3 months before initialisation of the site that we skip generating the transfer
+    /// 7. Source invoice's store is not the receiving store (an outbound to this store's own name moves no stock)
     ///
     /// Only runs once:
     /// 5. Because created inbound invoice will be linked to source outbound invoice `4.` will never be true again
@@ -94,6 +95,11 @@ impl InvoiceTransferProcessor for CreateInboundInvoiceProcessor {
         // 4.
         if linked_invoice.is_some() {
             return Ok(InvoiceTransferOutput::NoLinkedInvoice);
+        }
+
+        // 7.
+        if outbound_invoice.invoice_row.store_id == record_for_processing.other_party_store_id {
+            return Ok(InvoiceTransferOutput::TransferToSelf);
         }
 
         // 5.
