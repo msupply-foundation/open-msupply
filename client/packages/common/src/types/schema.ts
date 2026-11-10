@@ -1521,6 +1521,11 @@ export type CannotChangeTargetMonthsOfStock =
     description: Scalars['String']['output'];
   };
 
+export type CannotConfirmOwnTender = ConfirmTenderErrorInterface & {
+  __typename: 'CannotConfirmOwnTender';
+  description: Scalars['String']['output'];
+};
+
 export type CannotDeleteCentralSite = DeleteSiteErrorInterface & {
   __typename: 'CannotDeleteCentralSite';
   description: Scalars['String']['output'];
@@ -1946,6 +1951,26 @@ export type ConfigureNamePropertyInput = {
   remoteEditable: Scalars['Boolean']['input'];
   valueType: PropertyNodeValueType;
 };
+
+export type ConfirmTenderError = {
+  __typename: 'ConfirmTenderError';
+  error: ConfirmTenderErrorInterface;
+};
+
+export type ConfirmTenderErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type ConfirmTenderInput = {
+  id: Scalars['String']['input'];
+};
+
+export type ConfirmTenderNotInPlanning = ConfirmTenderErrorInterface & {
+  __typename: 'ConfirmTenderNotInPlanning';
+  description: Scalars['String']['output'];
+};
+
+export type ConfirmTenderResponse = ConfirmTenderError | TenderNode;
 
 export type ConnectionError = CentralPatientSearchErrorInterface &
   LinkPatientPatientToStoreErrorInterface & {
@@ -6767,6 +6792,26 @@ export type MaintenanceModeNode = {
   pendingIntegrationRecords: Scalars['Int']['output'];
 };
 
+export type MarkTenderAsSentError = {
+  __typename: 'MarkTenderAsSentError';
+  error: MarkTenderAsSentErrorInterface;
+};
+
+export type MarkTenderAsSentErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type MarkTenderAsSentInput = {
+  id: Scalars['String']['input'];
+};
+
+export type MarkTenderAsSentResponse = MarkTenderAsSentError | TenderNode;
+
+export type MarkTenderNotConfirmed = MarkTenderAsSentErrorInterface & {
+  __typename: 'MarkTenderNotConfirmed';
+  description: Scalars['String']['output'];
+};
+
 export type MasterListConnector = {
   __typename: 'MasterListConnector';
   nodes: Array<MasterListNode>;
@@ -6911,6 +6956,8 @@ export type Mutations = {
   batchStockRelocationLine: BatchStockRelocationLineResponse;
   batchStocktake: BatchStocktakeResponse;
   centralServer: CentralServerMutationNode;
+  /** Moves a tender in Planning to Confirmed */
+  confirmTender: ConfirmTenderResponse;
   createInventoryAdjustment: CreateInventoryAdjustmentResponse;
   /**
    * Create shipment for response requisition
@@ -7032,6 +7079,11 @@ export type Mutations = {
   linkPatientToStore: LinkPatientToStoreResponse;
   manualSync: Scalars['String']['output'];
   /**
+   * Moves a confirmed tender to Advertised, giving each invited supplier with no date sent
+   * today's date. It can't be undone
+   */
+  markTenderAsSent: MarkTenderAsSentResponse;
+  /**
    * Records that a user picked an item for a barcode in this store, for central
    * to review. Call it when the line the scan opened is saved.
    */
@@ -7039,6 +7091,8 @@ export type Mutations = {
   refreshAncillaryItems: RefreshAncillaryItemsResponse;
   removeTenderDocumentVersion: RemoveTenderDocumentVersionResponse;
   responseAddFromMasterList: ResponseAddFromMasterListResponse;
+  /** Moves a confirmed tender back to Planning, clearing its confirmation */
+  returnTenderToPlanning: ReturnTenderToPlanningResponse;
   saveOutboundShipmentItemLines: InvoiceNode;
   savePrescriptionItemLines: InvoiceNode;
   /** Pause or resume sync (server admin only). See `SyncPausedNode`. */
@@ -7189,6 +7243,11 @@ export type MutationsBatchStockRelocationLineArgs = {
 
 export type MutationsBatchStocktakeArgs = {
   input: BatchStocktakeInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type MutationsConfirmTenderArgs = {
+  input: ConfirmTenderInput;
   storeId: Scalars['String']['input'];
 };
 
@@ -7651,6 +7710,12 @@ export type MutationsManualSyncArgs = {
   fetchPatientId?: InputMaybe<Scalars['String']['input']>;
 };
 
+export type MutationsMarkTenderAsSentArgs = {
+  input: MarkTenderAsSentInput;
+  storeId: Scalars['String']['input'];
+  timezoneOffset?: InputMaybe<Scalars['Int']['input']>;
+};
+
 export type MutationsProposeBarcodeArgs = {
   input: ProposeBarcodeInput;
   storeId: Scalars['String']['input'];
@@ -7668,6 +7733,11 @@ export type MutationsRemoveTenderDocumentVersionArgs = {
 
 export type MutationsResponseAddFromMasterListArgs = {
   input: ResponseAddFromMasterListInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type MutationsReturnTenderToPlanningArgs = {
+  input: ReturnTenderToPlanningInput;
   storeId: Scalars['String']['input'];
 };
 
@@ -9852,6 +9922,11 @@ export type Queries = {
   temperatureNotifications: TemperatureNotificationsResponse;
   tender: TenderResponse;
   /**
+   * Whether the user can confirm the tender and, if not, why: the "confirm tenders" ability,
+   * or the store's "confirm own tender" preference. Gaps in the tender are its `confirmGaps`
+   */
+  tenderConfirmPermission: TenderConfirmPermissionResponse;
+  /**
    * Each tender line's price per unit from what the store has paid before, for the
    * Estimated Costs report
    */
@@ -10659,6 +10734,11 @@ export type QueriesTenderArgs = {
   timezoneOffset?: InputMaybe<Scalars['Int']['input']>;
 };
 
+export type QueriesTenderConfirmPermissionArgs = {
+  storeId: Scalars['String']['input'];
+  tenderId: Scalars['String']['input'];
+};
+
 export type QueriesTenderEstimatedCostsArgs = {
   input: TenderEstimatedCostsInput;
   storeId: Scalars['String']['input'];
@@ -10783,13 +10863,16 @@ export type RecordAlreadyExist = InsertAssetCatalogueItemErrorInterface &
     description: Scalars['String']['output'];
   };
 
-export type RecordBelongsToAnotherStore = DeleteAssetErrorInterface &
+export type RecordBelongsToAnotherStore = ConfirmTenderErrorInterface &
+  DeleteAssetErrorInterface &
   DeleteAssetLogReasonErrorInterface &
   DeleteLocationErrorInterface &
   DeleteTenderErrorInterface &
   DuplicateTenderErrorInterface &
   FinaliseTenderErrorInterface &
+  MarkTenderAsSentErrorInterface &
   RemoveTenderDocumentVersionErrorInterface &
+  ReturnTenderToPlanningErrorInterface &
   UpdateAssetErrorInterface &
   UpdateLocationErrorInterface &
   UpdateSensorErrorInterface &
@@ -10803,6 +10886,7 @@ export type RecordNotFound = AddFromMasterListErrorInterface &
   AddToOutboundShipmentFromMasterListErrorInterface &
   AddToPurchaseOrderFromMasterListErrorInterface &
   AllocateOutboundShipmentUnallocatedLineErrorInterface &
+  ConfirmTenderErrorInterface &
   CreateRequisitionShipmentErrorInterface &
   DeleteAssetCatalogueItemErrorInterface &
   DeleteAssetErrorInterface &
@@ -10830,12 +10914,14 @@ export type RecordNotFound = AddFromMasterListErrorInterface &
   DeleteTenderErrorInterface &
   DuplicateTenderErrorInterface &
   FinaliseTenderErrorInterface &
+  MarkTenderAsSentErrorInterface &
   NodeErrorInterface &
   QueryReportErrorInterface &
   RemoveTenderDocumentVersionErrorInterface &
   RequisitionLineChartErrorInterface &
   RequisitionLineForecastPreviewErrorInterface &
   RequisitionLineStatsErrorInterface &
+  ReturnTenderToPlanningErrorInterface &
   ScannedDataParseErrorInterface &
   SupplyRequestedQuantityErrorInterface &
   UpdateAssetErrorInterface &
@@ -11573,6 +11659,28 @@ export type ReturnReasonSortInput = {
   /** Sort query result by `key` */
   key: ReturnReasonSortFieldInput;
 };
+
+export type ReturnTenderNotConfirmed = ReturnTenderToPlanningErrorInterface & {
+  __typename: 'ReturnTenderNotConfirmed';
+  description: Scalars['String']['output'];
+};
+
+export type ReturnTenderToPlanningError = {
+  __typename: 'ReturnTenderToPlanningError';
+  error: ReturnTenderToPlanningErrorInterface;
+};
+
+export type ReturnTenderToPlanningErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type ReturnTenderToPlanningInput = {
+  id: Scalars['String']['input'];
+};
+
+export type ReturnTenderToPlanningResponse =
+  | ReturnTenderToPlanningError
+  | TenderNode;
 
 export type RnRFormConnector = {
   __typename: 'RnRFormConnector';
@@ -12988,6 +13096,11 @@ export type TemperatureNotificationConnector = {
 
 export type TemperatureNotificationsResponse = TemperatureNotificationConnector;
 
+export type TenderAdvertisedThroughHsh = MarkTenderAsSentErrorInterface & {
+  __typename: 'TenderAdvertisedThroughHsh';
+  description: Scalars['String']['output'];
+};
+
 export enum TenderAdvertisingRoute {
   Hsh = 'HSH',
   Other = 'OTHER',
@@ -13003,6 +13116,14 @@ export enum TenderAttention {
   ApproachingExpiry = 'APPROACHING_EXPIRY',
   /** From the day after the supply term ends */
   DueForFinalising = 'DUE_FOR_FINALISING',
+}
+
+/** Why the user can't confirm the tender */
+export enum TenderCannotConfirmReason {
+  /** The user doesn't have the "confirm tenders" ability in the store */
+  NoConfirmAbility = 'NO_CONFIRM_ABILITY',
+  /** The user created the tender, and the store's "confirm own tender" preference is off */
+  OwnTender = 'OWN_TENDER',
 }
 
 /**
@@ -13023,6 +13144,17 @@ export enum TenderConfirmGap {
   ResponseDeadlineBeforeAdvertisement = 'RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT',
   Term = 'TERM',
 }
+
+export type TenderConfirmPermissionNode = {
+  __typename: 'TenderConfirmPermissionNode';
+  canConfirm: Scalars['Boolean']['output'];
+  /** Why not, when the user can't confirm */
+  reason?: Maybe<TenderCannotConfirmReason>;
+};
+
+export type TenderConfirmPermissionResponse =
+  | NodeError
+  | TenderConfirmPermissionNode;
 
 export type TenderConnector = {
   __typename: 'TenderConnector';
@@ -13138,6 +13270,18 @@ export enum TenderFinaliseReason {
 
 export type TenderHasBeenConfirmed = DeleteTenderErrorInterface & {
   __typename: 'TenderHasBeenConfirmed';
+  description: Scalars['String']['output'];
+};
+
+export type TenderHasConfirmGaps = ConfirmTenderErrorInterface & {
+  __typename: 'TenderHasConfirmGaps';
+  description: Scalars['String']['output'];
+  /** Each page with a gap, in page order */
+  pages: Array<TenderPageConfirmGaps>;
+};
+
+export type TenderHasNoInvitedSupplier = MarkTenderAsSentErrorInterface & {
+  __typename: 'TenderHasNoInvitedSupplier';
   description: Scalars['String']['output'];
 };
 
@@ -13269,6 +13413,20 @@ export enum TenderNodeStatus {
 export type TenderNotInPlanning = DeleteTenderErrorInterface & {
   __typename: 'TenderNotInPlanning';
   description: Scalars['String']['output'];
+};
+
+/** The page of the tender a gap is fixed on */
+export enum TenderPage {
+  Items = 'ITEMS',
+  Plan = 'PLAN',
+  Source = 'SOURCE',
+}
+
+/** What holds up confirming, on one page */
+export type TenderPageConfirmGaps = {
+  __typename: 'TenderPageConfirmGaps';
+  gaps: Array<TenderConfirmGap>;
+  page: TenderPage;
 };
 
 export type TenderResponse = NodeError | TenderNode;

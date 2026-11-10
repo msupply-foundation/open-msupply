@@ -2,7 +2,11 @@
 //! "Confirming"). The details can be saved with any of these missing; they hold up only
 //! confirming.
 
-use repository::{RepositoryError, StorageConnection, TenderRow, TenderSourcingType, TenderTerm};
+use repository::{
+    EqualFilter, RepositoryError, StorageConnection, TenderAdvertisingRoute, TenderLineFilter,
+    TenderLineRepository, TenderRow, TenderSourcingType, TenderSupplierFilter,
+    TenderSupplierRepository, TenderTerm,
+};
 
 /// One thing that holds up confirming: the plan's, in the order its fields are shown, then the
 /// Items tab's, then the Source tab's.
@@ -28,15 +32,54 @@ pub enum TenderConfirmGap {
     NoInvitedSupplier,
 }
 
-/// Everything that holds up confirming the tender.
-///
-/// TO-DO: add the Items and Source gaps, which read the tender's lines and invited suppliers
-/// through `_connection`.
+/// Everything that holds up confirming the tender: the Plan tab's, then the Items tab's, then
+/// the Source tab's (spec/procurement/sourcing/rules.md, "Confirming").
 pub fn tender_confirm_gaps(
-    _connection: &StorageConnection,
+    connection: &StorageConnection,
     tender: &TenderRow,
 ) -> Result<Vec<TenderConfirmGap>, RepositoryError> {
-    Ok(plan_gaps(tender))
+    let mut gaps = plan_gaps(tender);
+    gaps.extend(items_gaps(connection, &tender.id)?);
+    gaps.extend(source_gaps(connection, tender)?);
+    Ok(gaps)
+}
+
+/// The tender needs lines, and each line a total quantity: a line with a total and no pack size
+/// is complete (spec/procurement/items/rules.md, "Finding gaps and duplicates").
+fn items_gaps(
+    connection: &StorageConnection,
+    tender_id: &str,
+) -> Result<Vec<TenderConfirmGap>, RepositoryError> {
+    let repository = TenderLineRepository::new(connection);
+    let lines = TenderLineFilter::new().tender_id(EqualFilter::equal_to(tender_id.to_string()));
+    if repository.count(Some(lines.clone()))? == 0 {
+        return Ok(vec![TenderConfirmGap::NoLines]);
+    }
+    let incomplete = repository.count(Some(lines.total_quantity_is_null(true)))?;
+    Ok(if incomplete > 0 {
+        vec![TenderConfirmGap::IncompleteLines]
+    } else {
+        vec![]
+    })
+}
+
+/// A tender not advertised through HSH needs an invited supplier. HSH adds its suppliers as
+/// they respond, after the tender is confirmed and uploaded.
+fn source_gaps(
+    connection: &StorageConnection,
+    tender: &TenderRow,
+) -> Result<Vec<TenderConfirmGap>, RepositoryError> {
+    if tender.advertising_route == TenderAdvertisingRoute::Hsh {
+        return Ok(vec![]);
+    }
+    let invited = TenderSupplierRepository::new(connection).count(Some(
+        TenderSupplierFilter::new().tender_id(EqualFilter::equal_to(tender.id.clone())),
+    ))?;
+    Ok(if invited == 0 {
+        vec![TenderConfirmGap::NoInvitedSupplier]
+    } else {
+        vec![]
+    })
 }
 
 /// What the plan's details are missing, in the order its fields are shown.

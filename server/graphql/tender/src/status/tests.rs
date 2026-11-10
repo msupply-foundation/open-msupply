@@ -1,0 +1,394 @@
+use chrono::{NaiveDate, Timelike, Utc};
+use graphql_core::test_helpers::{
+    TestGraphqlSettings, run_test_gql_query, setup_graphql_test_with_data,
+};
+use repository::{
+    Incoterm, StorageConnection, TenderAdvertisingRoute, TenderLineRow, TenderLineRowRepository,
+    TenderMethod, TenderRow, TenderRowRepository, TenderSourcingType, TenderStatus,
+    TenderSupplierAddedBy, TenderSupplierRow, TenderSupplierRowRepository, TenderTerm,
+    UserAccountRow,
+    mock::{
+        MockData, MockDataInserts, mock_item_a, mock_name_a, mock_store_a, mock_user_account_a,
+    },
+};
+use serde_json::{Value, json};
+use service::{
+    preference::{CanConfirmOwnTender, Preference},
+    sync::test_util_set_is_central_server,
+};
+
+use crate::{TenderMutations, TenderQueries};
+
+/// With access control off, GraphQL tests act as this user.
+const TEST_USER: &str = "dummy_user";
+
+async fn setup(
+    db_name: &str,
+) -> (
+    StorageConnection,
+    TestGraphqlSettings<TenderQueries, TenderMutations>,
+) {
+    let (_, connection, _, settings) = setup_graphql_test_with_data(
+        TenderQueries::default(),
+        TenderMutations::default(),
+        db_name,
+        MockDataInserts::all(),
+        MockData {
+            user_accounts: vec![UserAccountRow {
+                id: TEST_USER.to_string(),
+                username: TEST_USER.to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    )
+    .await;
+    test_util_set_is_central_server(true);
+    (connection, settings)
+}
+
+/// A tender in Planning, created by user A, with every plan detail confirming needs.
+fn complete_plan(id: &str, number: i64) -> TenderRow {
+    let day = NaiveDate::from_ymd_opt(2026, 7, 1).unwrap();
+    TenderRow {
+        id: id.to_string(),
+        store_id: mock_store_a().id,
+        tender_number: number,
+        status: TenderStatus::Planning,
+        sourcing_type: TenderSourcingType::Competitive,
+        created_datetime: Utc::now().naive_utc().with_nanosecond(0).unwrap(),
+        created_by: mock_user_account_a().id,
+        description: Some("Antimalarials".to_string()),
+        method: Some(TenderMethod::Rft),
+        incoterm: Some(Incoterm::Cif),
+        planned_advertisement_datetime: Some(day.and_hms_opt(9, 0, 0).unwrap()),
+        response_deadline_datetime: Some(day.and_hms_opt(17, 0, 0).unwrap()),
+        term: Some(TenderTerm::OneOff),
+        ..Default::default()
+    }
+}
+
+fn add_line(connection: &StorageConnection, tender_id: &str) {
+    TenderLineRowRepository::new(connection)
+        .upsert_one(&TenderLineRow {
+            id: format!("{tender_id}_line"),
+            tender_id: tender_id.to_string(),
+            line_number: 1,
+            item_id: mock_item_a().id,
+            total_quantity: Some(100.0),
+            ..Default::default()
+        })
+        .unwrap();
+}
+
+fn invite_supplier(connection: &StorageConnection, tender_id: &str) {
+    TenderSupplierRowRepository::new(connection)
+        .upsert_one(&TenderSupplierRow {
+            id: format!("{tender_id}_supplier"),
+            tender_id: tender_id.to_string(),
+            supplier_name_id: mock_name_a().id,
+            added_by: TenderSupplierAddedBy::User,
+            ..Default::default()
+        })
+        .unwrap();
+}
+
+/// A tender in Planning with nothing holding up confirming.
+fn seed_ready_tender(connection: &StorageConnection, id: &str, number: i64) {
+    TenderRowRepository::new(connection)
+        .upsert_one(&complete_plan(id, number))
+        .unwrap();
+    add_line(connection, id);
+    invite_supplier(connection, id);
+}
+
+async fn run(
+    settings: &TestGraphqlSettings<TenderQueries, TenderMutations>,
+    query: &str,
+    variables: Value,
+) -> Value {
+    let response = run_test_gql_query(settings, query, &Some(variables), None).await;
+    if let Some(errors) = response.get("errors") {
+        panic!("Request failed: {errors:#}");
+    }
+    response["data"].clone()
+}
+
+const CONFIRM: &str = r#"mutation confirm($storeId: String!, $id: String!) {
+    confirmTender(storeId: $storeId, input: { id: $id }) {
+        __typename
+        ... on TenderNode { status confirmGaps confirmedDatetime statusHistory { status user { userId } } }
+        ... on ConfirmTenderError {
+            error {
+                __typename
+                description
+                ... on TenderHasConfirmGaps { pages { page gaps } }
+            }
+        }
+    }
+}"#;
+
+const RETURN: &str = r#"mutation returnToPlanning($storeId: String!, $id: String!) {
+    returnTenderToPlanning(storeId: $storeId, input: { id: $id }) {
+        __typename
+        ... on TenderNode { status confirmedDatetime }
+        ... on ReturnTenderToPlanningError { error { __typename description } }
+    }
+}"#;
+
+const MARK_AS_SENT: &str = r#"mutation markAsSent($storeId: String!, $id: String!, $offset: Int) {
+    markTenderAsSent(storeId: $storeId, input: { id: $id }, timezoneOffset: $offset) {
+        __typename
+        ... on TenderNode { status advertisedDatetime }
+        ... on MarkTenderAsSentError { error { __typename description } }
+    }
+}"#;
+
+const CONFIRM_PERMISSION: &str = r#"query permission($storeId: String!, $id: String!) {
+    tenderConfirmPermission(storeId: $storeId, tenderId: $id) {
+        __typename
+        ... on TenderConfirmPermissionNode { canConfirm reason }
+        ... on NodeError { error { __typename } }
+    }
+}"#;
+
+fn ids(id: &str) -> Value {
+    json!({ "storeId": mock_store_a().id, "id": id })
+}
+
+#[actix_rt::test]
+async fn confirm_tender_lists_every_gap_by_page() {
+    let (connection, settings) = setup("graphql_tender_confirm_gaps_by_page").await;
+    TenderRowRepository::new(&connection)
+        .upsert_one(&TenderRow {
+            incoterm: None,
+            ..complete_plan("tender", 1)
+        })
+        .unwrap();
+
+    let data = run(&settings, CONFIRM, ids("tender")).await;
+    let error = &data["confirmTender"]["error"];
+    assert_eq!(error["__typename"], "TenderHasConfirmGaps");
+    assert_eq!(
+        error["pages"],
+        json!([
+            { "page": "PLAN", "gaps": ["INCOTERM"] },
+            { "page": "ITEMS", "gaps": ["NO_LINES"] },
+            { "page": "SOURCE", "gaps": ["NO_INVITED_SUPPLIER"] },
+        ])
+    );
+
+    // The tender shows the same gaps.
+    let tender = run(
+        &settings,
+        r#"query tender($storeId: String!, $id: String!) {
+            tender(storeId: $storeId, id: $id) { ... on TenderNode { confirmGaps } }
+        }"#,
+        ids("tender"),
+    )
+    .await;
+    assert_eq!(
+        tender["tender"]["confirmGaps"],
+        json!(["INCOTERM", "NO_LINES", "NO_INVITED_SUPPLIER"])
+    );
+
+    TenderLineRowRepository::new(&connection)
+        .upsert_one(&TenderLineRow {
+            id: "tender_line".to_string(),
+            tender_id: "tender".to_string(),
+            line_number: 1,
+            item_id: mock_item_a().id,
+            pack_size: Some(10.0),
+            ..Default::default()
+        })
+        .unwrap();
+    invite_supplier(&connection, "tender");
+    let data = run(&settings, CONFIRM, ids("tender")).await;
+    assert_eq!(
+        data["confirmTender"]["error"]["pages"],
+        json!([
+            { "page": "PLAN", "gaps": ["INCOTERM"] },
+            { "page": "ITEMS", "gaps": ["INCOMPLETE_LINES"] },
+        ])
+    );
+
+    // Filled in, it confirms.
+    TenderRowRepository::new(&connection)
+        .upsert_one(&complete_plan("tender", 1))
+        .unwrap();
+    add_line(&connection, "tender");
+    let data = run(&settings, CONFIRM, ids("tender")).await;
+    let tender = &data["confirmTender"];
+    assert_eq!(tender["__typename"], "TenderNode");
+    assert_eq!(tender["status"], "CONFIRMED");
+    assert_eq!(tender["confirmGaps"], json!([]));
+    assert!(tender["confirmedDatetime"].is_string());
+    assert_eq!(
+        tender["statusHistory"][1],
+        json!({ "status": "CONFIRMED", "user": { "userId": TEST_USER } })
+    );
+
+    let data = run(&settings, CONFIRM, ids("tender")).await;
+    assert_eq!(
+        data["confirmTender"]["error"]["__typename"],
+        "ConfirmTenderNotInPlanning"
+    );
+    let data = run(&settings, CONFIRM, ids("missing")).await;
+    assert_eq!(
+        data["confirmTender"]["error"]["__typename"],
+        "RecordNotFound"
+    );
+}
+
+#[actix_rt::test]
+async fn confirm_permission_says_why_the_user_cant_confirm() {
+    let (connection, settings) = setup("graphql_tender_confirm_permission").await;
+    seed_ready_tender(&connection, "others", 1);
+    // Created by the user making the requests.
+    seed_ready_tender(&connection, "own", 2);
+    TenderRowRepository::new(&connection)
+        .upsert_one(&TenderRow {
+            created_by: TEST_USER.to_string(),
+            ..complete_plan("own", 2)
+        })
+        .unwrap();
+
+    let permission = |id: &'static str| run(&settings, CONFIRM_PERMISSION, ids(id));
+    let can_confirm = json!({
+        "__typename": "TenderConfirmPermissionNode",
+        "canConfirm": true,
+        "reason": null
+    });
+    // The preference is on by default.
+    assert_eq!(
+        permission("own").await["tenderConfirmPermission"],
+        can_confirm
+    );
+
+    CanConfirmOwnTender
+        .upsert(&connection, false, Some(mock_store_a().id))
+        .unwrap();
+    assert_eq!(
+        permission("own").await["tenderConfirmPermission"],
+        json!({
+            "__typename": "TenderConfirmPermissionNode",
+            "canConfirm": false,
+            "reason": "OWN_TENDER"
+        })
+    );
+    assert_eq!(
+        permission("others").await["tenderConfirmPermission"],
+        can_confirm
+    );
+    assert_eq!(
+        permission("missing").await["tenderConfirmPermission"]["error"]["__typename"],
+        "RecordNotFound"
+    );
+
+    let data = run(&settings, CONFIRM, ids("own")).await;
+    assert_eq!(
+        data["confirmTender"]["error"]["__typename"],
+        "CannotConfirmOwnTender"
+    );
+    let data = run(&settings, CONFIRM, ids("others")).await;
+    assert_eq!(data["confirmTender"]["status"], "CONFIRMED");
+}
+
+#[actix_rt::test]
+async fn return_tender_to_planning_only_from_confirmed() {
+    let (connection, settings) = setup("graphql_tender_return_to_planning").await;
+    seed_ready_tender(&connection, "tender", 1);
+
+    let data = run(&settings, RETURN, ids("tender")).await;
+    assert_eq!(
+        data["returnTenderToPlanning"]["error"]["__typename"],
+        "ReturnTenderNotConfirmed"
+    );
+
+    run(&settings, CONFIRM, ids("tender")).await;
+    let data = run(&settings, RETURN, ids("tender")).await;
+    assert_eq!(
+        data["returnTenderToPlanning"],
+        json!({ "__typename": "TenderNode", "status": "PLANNING", "confirmedDatetime": null })
+    );
+
+    run(&settings, CONFIRM, ids("tender")).await;
+    run(
+        &settings,
+        MARK_AS_SENT,
+        json!({ "storeId": mock_store_a().id, "id": "tender" }),
+    )
+    .await;
+    let data = run(&settings, RETURN, ids("tender")).await;
+    assert_eq!(
+        data["returnTenderToPlanning"]["error"]["__typename"],
+        "ReturnTenderNotConfirmed"
+    );
+    let data = run(&settings, RETURN, ids("missing")).await;
+    assert_eq!(
+        data["returnTenderToPlanning"]["error"]["__typename"],
+        "RecordNotFound"
+    );
+}
+
+#[actix_rt::test]
+async fn mark_tender_as_sent_needs_a_supplier_and_a_route_other_than_hsh() {
+    let (connection, settings) = setup("graphql_tender_mark_as_sent").await;
+    seed_ready_tender(&connection, "tender", 1);
+    seed_ready_tender(&connection, "hsh", 2);
+    TenderRowRepository::new(&connection)
+        .upsert_one(&TenderRow {
+            advertising_route: TenderAdvertisingRoute::Hsh,
+            ..complete_plan("hsh", 2)
+        })
+        .unwrap();
+    let mark = |id: &'static str| {
+        run(
+            &settings,
+            MARK_AS_SENT,
+            json!({ "storeId": mock_store_a().id, "id": id, "offset": 0 }),
+        )
+    };
+
+    let data = mark("tender").await;
+    assert_eq!(
+        data["markTenderAsSent"]["error"]["__typename"],
+        "MarkTenderNotConfirmed"
+    );
+
+    run(&settings, CONFIRM, ids("tender")).await;
+    run(&settings, CONFIRM, ids("hsh")).await;
+    let data = mark("hsh").await;
+    assert_eq!(
+        data["markTenderAsSent"]["error"]["__typename"],
+        "TenderAdvertisedThroughHsh"
+    );
+
+    let suppliers = TenderSupplierRowRepository::new(&connection);
+    suppliers.delete("tender_supplier").unwrap();
+    let data = mark("tender").await;
+    assert_eq!(
+        data["markTenderAsSent"]["error"]["__typename"],
+        "TenderHasNoInvitedSupplier"
+    );
+
+    invite_supplier(&connection, "tender");
+    let data = mark("tender").await;
+    assert_eq!(data["markTenderAsSent"]["status"], "ADVERTISED");
+    assert!(data["markTenderAsSent"]["advertisedDatetime"].is_string());
+    // Today, in the time zone the request gives (UTC).
+    assert_eq!(
+        suppliers
+            .find_one_by_id("tender_supplier")
+            .unwrap()
+            .unwrap()
+            .date_sent,
+        Some(Utc::now().date_naive())
+    );
+
+    let data = mark("tender").await;
+    assert_eq!(
+        data["markTenderAsSent"]["error"]["__typename"],
+        "MarkTenderNotConfirmed"
+    );
+}

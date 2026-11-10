@@ -1,20 +1,23 @@
 //! Procurement tenders (spec/procurement). Tenders are run only on the central server and
 //! never sync.
 
-use chrono::FixedOffset;
+use chrono::{FixedOffset, NaiveDate};
 use repository::{PaginationOption, RepositoryError, Tender, TenderRow, TenderSort};
 
 use crate::{InputWithResult, ListError, ListResult, service_provider::ServiceContext};
 
 pub mod attention;
 pub mod common;
+pub mod confirm;
 pub mod confirm_gaps;
 pub mod delete;
 pub mod duplicate;
 pub mod estimated_costs;
 pub mod finalise;
 pub mod insert;
+pub mod mark_as_sent;
 pub mod query;
+pub mod return_to_planning;
 pub mod update;
 
 #[cfg(test)]
@@ -29,6 +32,7 @@ pub use common::{
     HIGH_RISK_TENDER_LOG_TYPES, is_high_risk_tender_log, tender_ever_confirmed,
     tenders_ever_confirmed,
 };
+pub use confirm::{ConfirmTenderError, ConfirmTenderInput};
 pub use confirm_gaps::{TenderConfirmGap, tender_confirm_gaps};
 pub use delete::DeleteTenderError;
 pub use duplicate::DuplicateTenderError;
@@ -38,7 +42,9 @@ pub use estimated_costs::{
 };
 pub use finalise::{FinaliseTenderError, FinaliseTenderInput, finalise_reasons_for_status};
 pub use insert::{InsertTenderError, InsertTenderInput};
+pub use mark_as_sent::{MarkTenderAsSentError, MarkTenderAsSentInput};
 pub use query::TenderListFilter;
+pub use return_to_planning::{ReturnTenderToPlanningError, ReturnTenderToPlanningInput};
 pub use update::{TenderDetailField, UpdateTenderError, UpdateTenderInput};
 
 /// The custom-field scope a tender's `custom_fields` are checked against.
@@ -110,6 +116,46 @@ pub trait TenderServiceTrait: Sync + Send {
         input: FinaliseTenderInput,
     ) -> Result<TenderRow, FinaliseTenderError> {
         finalise::finalise_tender(ctx, store_id, input)
+    }
+
+    fn confirm_tender(
+        &self,
+        ctx: &ServiceContext,
+        store_id: &str,
+        input: ConfirmTenderInput,
+    ) -> Result<TenderRow, ConfirmTenderError> {
+        confirm::confirm_tender(ctx, store_id, input)
+    }
+
+    /// Whether the store's "confirm own tender" preference stops the context's user confirming
+    /// the tender.
+    fn own_tender_confirm_blocked(
+        &self,
+        ctx: &ServiceContext,
+        store_id: &str,
+        tender_id: &str,
+    ) -> Result<bool, ConfirmTenderError> {
+        confirm::own_tender_confirm_blocked(ctx, store_id, tender_id)
+    }
+
+    fn return_tender_to_planning(
+        &self,
+        ctx: &ServiceContext,
+        store_id: &str,
+        input: ReturnTenderToPlanningInput,
+    ) -> Result<TenderRow, ReturnTenderToPlanningError> {
+        return_to_planning::return_tender_to_planning(ctx, store_id, input)
+    }
+
+    /// `today` is the date sent given to each invited supplier without one.
+    fn mark_tender_as_sent(
+        &self,
+        ctx: &ServiceContext,
+        store_id: &str,
+        input: MarkTenderAsSentInput,
+        today: NaiveDate,
+    ) -> Result<TenderRow, MarkTenderAsSentError> {
+        mark_as_sent::mark_tender_as_sent(ctx, store_id, input, today)
     }
 
     fn tender_estimated_costs(
