@@ -52,6 +52,10 @@ async fn update_tender_line_quantity_states() {
 
     // The total of a fractional pack size is saved without binary noise, and so is the log.
     assert_eq!(saved(quantity("line", packs(0.1, 7.0))).2, Some(0.7));
+    assert_eq!(
+        json(&test.logs(ActivityLogType::TenderLineChanged)[0].changed_to)["total-quantity"],
+        json!(0.7)
+    );
 
     // covers: OMS-REG-PRCM-ITM-03.1
     assert_eq!(
