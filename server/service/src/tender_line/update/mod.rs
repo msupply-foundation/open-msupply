@@ -8,7 +8,10 @@ use crate::{
     activity_log::activity_log_entry_with_diff_keeping,
     service_provider::ServiceContext,
     tender_line::{
-        common::{LineLookupError, find_store_line, line_item_details, lines_editable},
+        common::{
+            LineLookupError, estimated_price_allowed, find_store_line, line_item_details,
+            lines_editable,
+        },
         insert::non_blank,
         log::{LINE_IDENTITY_KEYS, TenderLineLog},
         quantity::{TenderLineQuantityError, TenderLineQuantityInput},
@@ -39,6 +42,8 @@ pub enum UpdateTenderLineError {
     /// Nothing on a finalised tender can change, the internal comment included.
     TenderIsFinalised,
     InvalidQuantity(TenderLineQuantityError),
+    /// The estimated price is zero or more.
+    NegativeEstimatedPrice,
     UpdatedLineDoesNotExist,
     DatabaseError(RepositoryError),
 }
@@ -55,9 +60,12 @@ pub fn update_tender_line(
             let (line, tender) = find_store_line(connection, store_id, &input.id)?;
             let updated = match generate(&line, &input) {
                 Ok(updated) => updated,
-                // A quantity that can't be saved is a change to the quantity, so after
+                // A quantity or price that can't be saved is a change to it, so after
                 // Planning the status is what rejects it.
-                Err(error @ UpdateTenderLineError::InvalidQuantity(_)) => {
+                Err(
+                    error @ (UpdateTenderLineError::InvalidQuantity(_)
+                    | UpdateTenderLineError::NegativeEstimatedPrice),
+                ) => {
                     check_status(&tender, false)?;
                     return Err(error);
                 }
@@ -127,6 +135,9 @@ fn generate(
         updated.internal_comment = non_blank(value.clone());
     }
     if let Some(NullableUpdate { value }) = input.estimated_price_per_unit {
+        if !estimated_price_allowed(value) {
+            return Err(UpdateTenderLineError::NegativeEstimatedPrice);
+        }
         updated.estimated_price_per_unit = value;
     }
     Ok(updated)

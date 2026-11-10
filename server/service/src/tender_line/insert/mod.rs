@@ -9,7 +9,7 @@ use crate::{
     service_provider::ServiceContext,
     tender::common::{TenderLookupError, find_store_tender},
     tender_line::{
-        common::{line_item_details, lines_editable, visible_items},
+        common::{estimated_price_allowed, line_item_details, lines_editable, visible_items},
         log::{TenderLineIdentityLog, to_json},
         quantity::{TenderLineQuantityError, TenderLineQuantityInput},
     },
@@ -41,6 +41,8 @@ pub enum InsertTenderLineError {
     /// A tender line is for an item visible in the tender's store.
     ItemNotVisibleInStore,
     InvalidQuantity(TenderLineQuantityError),
+    /// The estimated price is zero or more.
+    NegativeEstimatedPrice,
     NewlyCreatedLineDoesNotExist,
     DatabaseError(RepositoryError),
 }
@@ -78,8 +80,8 @@ pub fn insert_tender_line(
 }
 
 /// Checks a new line as every way of adding one does, and writes it with the given number:
-/// its id is new, its item is visible in the store and its quantity is in one of the states a
-/// line is saved in.
+/// its id is new, its item is visible in the store, its quantity is in one of the states a
+/// line is saved in and its estimated price isn't negative.
 pub(crate) fn add_line(
     connection: &StorageConnection,
     store_id: &str,
@@ -101,6 +103,9 @@ pub(crate) fn add_line(
         .quantity
         .validate()
         .map_err(InsertTenderLineError::InvalidQuantity)?;
+    if !estimated_price_allowed(input.estimated_price_per_unit) {
+        return Err(InsertTenderLineError::NegativeEstimatedPrice);
+    }
 
     repository.upsert_one(&TenderLineRow {
         id: input.id.clone(),

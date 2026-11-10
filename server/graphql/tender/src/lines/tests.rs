@@ -263,6 +263,16 @@ async fn graphql_tender_lines_insert_update_and_list() {
     let again =
         insert(json!({ "id": "line_1", "tenderId": "tender", "itemId": mock_item_b().id })).await;
     assert_eq!(again["error"]["__typename"], "RecordAlreadyExist");
+    // covers: OMS-REG-PRCM-ITM-04.9
+    let negative = insert(json!({
+        "id": "line_x", "tenderId": "tender", "itemId": mock_item_b().id,
+        "estimatedPricePerUnit": -1.0,
+    }))
+    .await;
+    assert_eq!(
+        negative["error"]["__typename"],
+        "TenderLineNegativeEstimatedPrice"
+    );
 
     // The list, its marks and its filters.
     let list = |filter: Value| {
@@ -346,6 +356,20 @@ async fn graphql_tender_lines_insert_update_and_list() {
         unmatched["error"]["problem"],
         "TOTAL_QUANTITY_DOES_NOT_MATCH_PACKS"
     );
+    // covers: OMS-REG-PRCM-ITM-04.9
+    let negative = update(json!({
+        "id": "line_2",
+        "internalComment": { "value": "Not saved" },
+        "estimatedPricePerUnit": { "value": -1.0 },
+    }))
+    .await;
+    assert_eq!(
+        negative["error"]["__typename"],
+        "TenderLineNegativeEstimatedPrice"
+    );
+    let free = update(json!({ "id": "line_2", "estimatedPricePerUnit": { "value": 0.0 } })).await;
+    assert_eq!(free["estimatedPricePerUnit"], 0.0);
+    assert_eq!(free["internalComment"], "Urgent");
     let missing_line = update(json!({ "id": "nope" })).await;
     assert_eq!(missing_line["error"]["__typename"], "RecordNotFound");
 

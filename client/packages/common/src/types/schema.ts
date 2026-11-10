@@ -13374,6 +13374,12 @@ export type TenderLineItemNotVisible = InsertTenderLineErrorInterface & {
   description: Scalars['String']['output'];
 };
 
+export type TenderLineNegativeEstimatedPrice = InsertTenderLineErrorInterface &
+  UpdateTenderLineErrorInterface & {
+    __typename: 'TenderLineNegativeEstimatedPrice';
+    description: Scalars['String']['output'];
+  };
+
 export type TenderLineNode = {
   __typename: 'TenderLineNode';
   /** The numbers of the tender's other lines for the same item */

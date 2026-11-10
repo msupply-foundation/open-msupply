@@ -339,3 +339,59 @@ async fn update_tender_line_logs_the_change() {
         })
     );
 }
+
+#[actix_rt::test]
+async fn update_tender_line_rejects_a_negative_estimated_price() {
+    let test = setup(
+        "update_tender_line_rejects_a_negative_estimated_price",
+        TenderStatus::Planning,
+    )
+    .await;
+    let service = &test.service_provider.tender_line_service;
+    test.seed_lines(&[("line", &mock_item_a().id, LineQuantity::None)]);
+    let update = |input| service.update_tender_line(&test.context, &test.store_id, input);
+    let before = update(UpdateTenderLineInput {
+        id: "line".to_string(),
+        quantity: Some(packs(10.0, 2.0)),
+        supply_conditions: set("Cold chain".to_string()),
+        internal_comment: set("Check the budget".to_string()),
+        estimated_price_per_unit: set(0.75),
+    })
+    .unwrap();
+    let logged = test.logs(ActivityLogType::TenderLineChanged).len();
+
+    // covers: OMS-REG-PRCM-ITM-04.9
+    // The save is rejected as a whole: the quantity and notes sent with the price aren't saved.
+    assert_eq!(
+        update(UpdateTenderLineInput {
+            id: "line".to_string(),
+            quantity: Some(total_only(50.0)),
+            supply_conditions: set("Changed".to_string()),
+            internal_comment: set("Changed too".to_string()),
+            estimated_price_per_unit: set(-1.0),
+        }),
+        Err(UpdateTenderLineError::NegativeEstimatedPrice)
+    );
+    assert_eq!(test.line("line"), Some(before.clone()));
+    assert_eq!(test.logs(ActivityLogType::TenderLineChanged).len(), logged);
+
+    // Zero is a price.
+    let free = update(UpdateTenderLineInput {
+        id: "line".to_string(),
+        estimated_price_per_unit: set(0.0),
+        ..Default::default()
+    })
+    .unwrap();
+    assert_eq!(free.estimated_price_per_unit, Some(0.0));
+
+    // After Planning the price can't change at all, so the status is what rejects it.
+    test.set_status(TenderStatus::Confirmed);
+    assert_eq!(
+        update(UpdateTenderLineInput {
+            id: "line".to_string(),
+            estimated_price_per_unit: set(-1.0),
+            ..Default::default()
+        }),
+        Err(UpdateTenderLineError::TenderNotInPlanning)
+    );
+}

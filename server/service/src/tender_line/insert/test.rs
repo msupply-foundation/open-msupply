@@ -194,3 +194,46 @@ async fn insert_tender_line_logs_the_line() {
         })
     );
 }
+
+#[actix_rt::test]
+async fn insert_tender_line_rejects_a_negative_estimated_price() {
+    let test = setup(
+        "insert_tender_line_rejects_a_negative_estimated_price",
+        TenderStatus::Planning,
+    )
+    .await;
+    let service = &test.service_provider.tender_line_service;
+
+    // covers: OMS-REG-PRCM-ITM-04.9
+    assert_eq!(
+        service.insert_tender_line(
+            &test.context,
+            &test.store_id,
+            InsertTenderLineInput {
+                quantity: packs(10.0, 3.0),
+                supply_conditions: Some("Cold chain".to_string()),
+                estimated_price_per_unit: Some(-1.0),
+                ..new_line("negative", &mock_item_a().id)
+            }
+        ),
+        Err(InsertTenderLineError::NegativeEstimatedPrice)
+    );
+    // The line isn't added.
+    assert!(test.line("negative").is_none());
+    assert_eq!(test.numbers(), Vec::<(String, i64)>::new());
+    assert!(test.logs(ActivityLogType::TenderLineAdded).is_empty());
+
+    // Zero is a price.
+    let free = service
+        .insert_tender_line(
+            &test.context,
+            &test.store_id,
+            InsertTenderLineInput {
+                estimated_price_per_unit: Some(0.0),
+                ..new_line("free", &mock_item_a().id)
+            },
+        )
+        .unwrap();
+    assert_eq!(free.estimated_price_per_unit, Some(0.0));
+    assert_eq!(free.line_number, 1);
+}
