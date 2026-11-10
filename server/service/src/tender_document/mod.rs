@@ -80,7 +80,9 @@ pub fn purpose_owner_kind(purpose: TenderDocumentPurpose) -> TenderDocumentOwner
         TenderDocumentPurpose::Internal
         | TenderDocumentPurpose::ForSuppliers
         | TenderDocumentPurpose::Approval => TenderDocumentOwnerKind::Tender,
-        TenderDocumentPurpose::FromSupplier => TenderDocumentOwnerKind::Supplier,
+        TenderDocumentPurpose::FromSupplier | TenderDocumentPurpose::ReturnedQuoteTemplate => {
+            TenderDocumentOwnerKind::Supplier
+        }
         TenderDocumentPurpose::ItemSpecific => TenderDocumentOwnerKind::Quote,
         TenderDocumentPurpose::Negotiation
         | TenderDocumentPurpose::SignedAgreement

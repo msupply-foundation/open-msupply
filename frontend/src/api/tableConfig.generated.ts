@@ -49,6 +49,7 @@ export type SaveGlobalTableConfigsVariables = {
     receivePaymentsFromPrescriptions?: boolean | null;
     globalLogo?: string | null;
     decimalPlacesForNumbers?: number | null;
+    tenderPriceBlindMethods?: Array<"RFQ" | "RFT"> | null;
     blindStocktake?: Array<{
     storeId: string;
     value: boolean;

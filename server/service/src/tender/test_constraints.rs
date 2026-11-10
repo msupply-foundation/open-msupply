@@ -5,13 +5,13 @@ use chrono::NaiveDate;
 use repository::{
     TenderContractRow, TenderContractRowRepository, TenderDocumentPurpose, TenderDocumentRow,
     TenderDocumentRowRepository, TenderExchangeRateRow, TenderExchangeRateRowRepository,
-    TenderQuoteRow, TenderQuoteRowRepository, TenderRowRepository, TenderStatus,
-    TenderSupplierAddedBy, TenderSupplierRow, TenderSupplierRowRepository,
+    TenderQuoteRowRepository, TenderRowRepository, TenderStatus, TenderSupplierAddedBy,
+    TenderSupplierRow, TenderSupplierRowRepository,
     mock::{MockDataInserts, currency_b, mock_name_a},
     test_db::setup_all,
 };
 
-use crate::tender::test_util::{seed_tender_parts, tender_row};
+use crate::tender::test_util::{seed_tender_parts, tender_quote_row, tender_row};
 
 #[actix_rt::test]
 async fn tender_part_constraints() {
@@ -33,6 +33,7 @@ async fn tender_part_constraints() {
         added_by: TenderSupplierAddedBy::User,
         date_sent: None,
         supplier_name_id: mock_name_a().id,
+        ..Default::default()
     };
     assert!(suppliers.upsert_one(&again).is_err());
 
@@ -46,12 +47,11 @@ async fn tender_part_constraints() {
 
     // covers: OMS-REG-PRCM-01.12
     TenderQuoteRowRepository::new(&connection)
-        .upsert_one(&TenderQuoteRow {
-            id: "second_quote".to_string(),
-            tender_supplier_id: parts.supplier_id.clone(),
-            tender_line_id: parts.line_ids[0].clone(),
-            ..Default::default()
-        })
+        .upsert_one(&tender_quote_row(
+            "second_quote",
+            &parts.supplier_id,
+            &parts.line_ids[0],
+        ))
         .unwrap();
 
     // covers: OMS-REG-PRCM-01.17

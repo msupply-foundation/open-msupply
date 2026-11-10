@@ -176,6 +176,7 @@ pub enum Resource {
     QueryTender,
     MutateTender,
     ConfirmTender,
+    QueryTenderQuote,
     MutateTenderQuote,
     QueryTenderContract,
     // Inbound Shipment External
@@ -292,6 +293,7 @@ impl Resource {
             | Resource::QueryCustomFieldConfig
             | Resource::QueryPurchaseOrder
             | Resource::QueryTender
+            | Resource::QueryTenderQuote
             | Resource::QueryTenderContract
             | Resource::QueryHelpDocuments
             | Resource::NoPermissionRequired => false,
@@ -1084,6 +1086,10 @@ fn all_permissions() -> HashMap<Resource, PermissionDSL> {
             PermissionDSL::HasStoreAccess,
             PermissionDSL::HasPermission(PermissionType::TenderConfirm),
         ]),
+    );
+    map.insert(
+        Resource::QueryTenderQuote,
+        PermissionDSL::HasPermission(PermissionType::TenderQuoteQuery),
     );
     map.insert(
         Resource::MutateTenderQuote,

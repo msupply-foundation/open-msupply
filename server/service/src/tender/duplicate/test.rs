@@ -74,6 +74,14 @@ async fn duplicate_tenders_copies_what_is_bought_and_how() {
                 item_name: Some("Name at confirmation".to_string()),
                 unit_name: Some("Tab".to_string()),
                 product_specifications: Some("Spec at confirmation".to_string()),
+                pack_size: Some(20.0),
+                number_of_packs: Some(10),
+                total_quantity: Some(200.0),
+                supply_conditions: Some("Cold chain".to_string()),
+                internal_comment: Some("Short last year".to_string()),
+                estimated_price_per_unit: Some(0.15),
+                evaluation_note: Some("Compare shelf lives".to_string()),
+                is_ranked_by_hand: true,
                 ..line
             })
             .unwrap();
@@ -192,6 +200,30 @@ async fn duplicate_tenders_copies_what_is_bought_and_how() {
                 copied.product_specifications.clone()
             ),
             (None, None, None)
+        );
+        // The quantity, supply conditions, comment and estimate are kept; the evaluation's note
+        // and ranking belong to the original.
+        assert_eq!(
+            (
+                copied.pack_size,
+                copied.number_of_packs,
+                copied.total_quantity,
+                copied.supply_conditions.as_deref(),
+                copied.internal_comment.as_deref(),
+                copied.estimated_price_per_unit,
+            ),
+            (
+                Some(20.0),
+                Some(10),
+                Some(200.0),
+                Some("Cold chain"),
+                Some("Short last year"),
+                Some(0.15),
+            )
+        );
+        assert_eq!(
+            (copied.evaluation_note.clone(), copied.is_ranked_by_hand),
+            (None, false)
         );
     }
 

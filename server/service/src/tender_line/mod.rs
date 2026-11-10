@@ -106,9 +106,7 @@ pub fn insert_tender_line(
                 tender_id: tender.id,
                 line_number,
                 item_id: input.item_id.clone(),
-                item_name: None,
-                unit_name: None,
-                product_specifications: None,
+                ..Default::default()
             })?;
 
             repository

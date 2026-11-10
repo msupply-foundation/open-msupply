@@ -4,7 +4,7 @@ use crate::{
     db_diesel::name_row::name,
     diesel_macros::{define_linked_tables, diesel_string_enum},
 };
-use chrono::NaiveDate;
+use chrono::{NaiveDate, NaiveDateTime};
 use diesel::prelude::*;
 
 diesel_string_enum! {
@@ -26,6 +26,13 @@ define_linked_tables! {
         tender_id -> Text,
         added_by -> Text,
         date_sent -> Nullable<Date>,
+        date_responded -> Nullable<Date>,
+        supplier_reference -> Nullable<Text>,
+        valid_until_date -> Nullable<Date>,
+        supplier_comment -> Nullable<Text>,
+        notes -> Nullable<Text>,
+        quotes_file_name -> Nullable<Text>,
+        quotes_loaded_datetime -> Nullable<Timestamp>,
     },
     links: {
         supplier_name_link_id -> supplier_name_id,
@@ -46,6 +53,14 @@ pub struct TenderSupplierRow {
     pub tender_id: String,
     pub added_by: TenderSupplierAddedBy,
     pub date_sent: Option<NaiveDate>,
+    pub date_responded: Option<NaiveDate>,
+    pub supplier_reference: Option<String>,
+    pub valid_until_date: Option<NaiveDate>,
+    pub supplier_comment: Option<String>,
+    pub notes: Option<String>,
+    /// The file the supplier's quotes were last loaded from, and when.
+    pub quotes_file_name: Option<String>,
+    pub quotes_loaded_datetime: Option<NaiveDateTime>,
     // Resolved from name_link - must be last to match view column order
     pub supplier_name_id: String,
 }

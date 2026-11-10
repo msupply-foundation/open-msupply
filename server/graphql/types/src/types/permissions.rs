@@ -77,6 +77,7 @@ pub enum UserPermission {
     TenderQuery,
     TenderMutate,
     TenderConfirm,
+    TenderQuoteQuery,
     TenderQuoteMutate,
     TenderContractQuery,
 }
@@ -158,6 +159,7 @@ impl UserPermission {
             PermissionType::TenderQuery => UserPermission::TenderQuery,
             PermissionType::TenderMutate => UserPermission::TenderMutate,
             PermissionType::TenderConfirm => UserPermission::TenderConfirm,
+            PermissionType::TenderQuoteQuery => UserPermission::TenderQuoteQuery,
             PermissionType::TenderQuoteMutate => UserPermission::TenderQuoteMutate,
             PermissionType::TenderContractQuery => UserPermission::TenderContractQuery,
             PermissionType::Unknown(_) => return None,

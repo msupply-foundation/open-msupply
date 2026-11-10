@@ -44,7 +44,8 @@ impl MigrationFragment for Migrate {
                     responses_received_datetime {DATETIME},
                     evaluation_datetime {DATETIME},
                     negotiation_and_award_datetime {DATETIME},
-                    finalised_datetime {DATETIME}
+                    finalised_datetime {DATETIME},
+                    exchange_rates_confirmed_datetime {DATETIME}
                 );
                 CREATE INDEX index_tender_store_id ON tender (store_id);
 
@@ -56,6 +57,14 @@ impl MigrationFragment for Migrate {
                     item_name TEXT,
                     unit_name TEXT,
                     product_specifications TEXT,
+                    pack_size {DOUBLE},
+                    number_of_packs INTEGER,
+                    total_quantity {DOUBLE},
+                    supply_conditions TEXT,
+                    internal_comment TEXT,
+                    estimated_price_per_unit {DOUBLE},
+                    evaluation_note TEXT,
+                    is_ranked_by_hand BOOLEAN NOT NULL DEFAULT false,
                     UNIQUE (tender_id, line_number)
                 );
                 CREATE INDEX index_tender_line_item_link_id ON tender_line (item_link_id);
@@ -66,6 +75,13 @@ impl MigrationFragment for Migrate {
                     supplier_name_link_id TEXT NOT NULL REFERENCES name_link(id),
                     added_by TEXT NOT NULL,
                     date_sent {DATE},
+                    date_responded {DATE},
+                    supplier_reference TEXT,
+                    valid_until_date {DATE},
+                    supplier_comment TEXT,
+                    notes TEXT,
+                    quotes_file_name TEXT,
+                    quotes_loaded_datetime {DATETIME},
                     UNIQUE (tender_id, supplier_name_link_id)
                 );
                 CREATE INDEX index_tender_supplier_supplier_name_link_id
@@ -78,10 +94,27 @@ impl MigrationFragment for Migrate {
                     evaluation_outcome TEXT NOT NULL,
                     is_preferred BOOLEAN NOT NULL DEFAULT false,
                     rank INTEGER,
-                    change_reason TEXT
+                    change_reason TEXT,
+                    supplier_reference TEXT,
+                    offered_number_of_packs {DOUBLE} NOT NULL,
+                    offered_pack_size {DOUBLE} NOT NULL,
+                    price_per_pack {DOUBLE} NOT NULL,
+                    currency_id TEXT NOT NULL REFERENCES currency(id),
+                    shelf_life TEXT NOT NULL,
+                    manufacturer TEXT NOT NULL,
+                    brand_name TEXT,
+                    country_of_origin TEXT,
+                    manufacturer_lead_time_weeks INTEGER NOT NULL,
+                    delivery_time_weeks INTEGER NOT NULL,
+                    delivery_method TEXT NOT NULL,
+                    lead_time_comment TEXT,
+                    supplier_comment TEXT,
+                    price_adjustment_percent {DOUBLE} NOT NULL DEFAULT 0,
+                    evaluator_comment TEXT
                 );
                 CREATE INDEX index_tender_quote_tender_supplier_id ON tender_quote (tender_supplier_id);
                 CREATE INDEX index_tender_quote_tender_line_id ON tender_quote (tender_line_id);
+                CREATE INDEX index_tender_quote_currency_id ON tender_quote (currency_id);
 
                 CREATE TABLE tender_exchange_rate (
                     id TEXT NOT NULL PRIMARY KEY,

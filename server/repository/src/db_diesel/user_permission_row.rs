@@ -118,6 +118,7 @@ diesel_string_enum! {
         TenderQuery,
         TenderMutate,
         TenderConfirm,
+        TenderQuoteQuery,
         TenderQuoteMutate,
         TenderContractQuery,
         #[strum(default, transparent)]

@@ -283,7 +283,7 @@ impl Queries {
             CampaignQueries,
             PurchaseOrderQueries,
             PurchaseOrderLineQueries,
-            TenderQueries,
+            TenderQueries::default(),
             HelpDocumentQueries,
         )
     }
@@ -352,7 +352,7 @@ impl Mutations {
             ClinicianMutations,
             PurchaseOrderMutations,
             PurchaseOrderLineMutations,
-            TenderMutations,
+            TenderMutations::default(),
             SyncMessageMutations,
         )
     }

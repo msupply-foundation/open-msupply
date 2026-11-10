@@ -25,6 +25,21 @@ impl MigrationFragment for Migrate {
                     ALTER TYPE activity_log_type ADD VALUE IF NOT EXISTS 'TENDER_DOCUMENT_VERSION_UPLOADED';
                     ALTER TYPE activity_log_type ADD VALUE IF NOT EXISTS 'TENDER_DOCUMENT_VERSION_REMOVED';
                     ALTER TYPE activity_log_type ADD VALUE IF NOT EXISTS 'TENDER_DETAILS_CHANGED';
+                    ALTER TYPE activity_log_type ADD VALUE IF NOT EXISTS 'TENDER_LINE_ADDED';
+                    ALTER TYPE activity_log_type ADD VALUE IF NOT EXISTS 'TENDER_LINES_IMPORTED';
+                    ALTER TYPE activity_log_type ADD VALUE IF NOT EXISTS 'TENDER_LINE_CHANGED';
+                    ALTER TYPE activity_log_type ADD VALUE IF NOT EXISTS 'TENDER_LINE_DELETED';
+                    ALTER TYPE activity_log_type ADD VALUE IF NOT EXISTS 'TENDER_LINES_MOVED';
+                    ALTER TYPE activity_log_type ADD VALUE IF NOT EXISTS 'TENDER_ADVERTISING_ROUTE_CHANGED';
+                    ALTER TYPE activity_log_type ADD VALUE IF NOT EXISTS 'TENDER_SUPPLIER_ADDED';
+                    ALTER TYPE activity_log_type ADD VALUE IF NOT EXISTS 'TENDER_SUPPLIER_REMOVED';
+                    ALTER TYPE activity_log_type ADD VALUE IF NOT EXISTS 'TENDER_SUPPLIER_UPDATED';
+                    ALTER TYPE activity_log_type ADD VALUE IF NOT EXISTS 'TENDER_QUOTES_LOADED';
+                    ALTER TYPE activity_log_type ADD VALUE IF NOT EXISTS 'TENDER_QUOTES_REPLACED';
+                    ALTER TYPE activity_log_type ADD VALUE IF NOT EXISTS 'TENDER_QUOTE_DELETED';
+                    ALTER TYPE activity_log_type ADD VALUE IF NOT EXISTS 'TENDER_EXCHANGE_RATES_CONFIRMED';
+                    ALTER TYPE activity_log_type ADD VALUE IF NOT EXISTS 'TENDER_QUOTE_EVALUATED';
+                    ALTER TYPE activity_log_type ADD VALUE IF NOT EXISTS 'TENDER_LINE_EVALUATION_CHANGED';
                 "#
             )?;
         }

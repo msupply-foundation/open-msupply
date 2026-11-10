@@ -16,6 +16,14 @@ define_linked_tables! {
         item_name -> Nullable<Text>,
         unit_name -> Nullable<Text>,
         product_specifications -> Nullable<Text>,
+        pack_size -> Nullable<Double>,
+        number_of_packs -> Nullable<Integer>,
+        total_quantity -> Nullable<Double>,
+        supply_conditions -> Nullable<Text>,
+        internal_comment -> Nullable<Text>,
+        estimated_price_per_unit -> Nullable<Double>,
+        evaluation_note -> Nullable<Text>,
+        is_ranked_by_hand -> Bool,
     },
     links: {
         item_link_id -> item_id,
@@ -40,6 +48,17 @@ pub struct TenderLineRow {
     pub item_name: Option<String>,
     pub unit_name: Option<String>,
     pub product_specifications: Option<String>,
+    /// The quantity asked for: blank until entered, as packs of a size or as a total.
+    pub pack_size: Option<f64>,
+    pub number_of_packs: Option<i32>,
+    pub total_quantity: Option<f64>,
+    pub supply_conditions: Option<String>,
+    pub internal_comment: Option<String>,
+    pub estimated_price_per_unit: Option<f64>,
+    /// The evaluators' note on the line.
+    pub evaluation_note: Option<String>,
+    /// Whether the line's acceptable quotes are ranked by hand rather than by cost.
+    pub is_ranked_by_hand: bool,
     // Resolved from item_link - must be last to match view column order
     pub item_id: String,
 }

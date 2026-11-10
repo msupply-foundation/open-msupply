@@ -1,10 +1,11 @@
-//! What the plan is missing before a tender can be confirmed (spec/procurement/plan/rules.md,
+//! What a tender is missing before it can be confirmed (spec/procurement/plan/rules.md,
 //! "Confirming"). The details can be saved with any of these missing; they hold up only
 //! confirming.
 
-use repository::{TenderRow, TenderSourcingType, TenderTerm};
+use repository::{RepositoryError, StorageConnection, TenderRow, TenderSourcingType, TenderTerm};
 
-/// One thing that holds up confirming, in the order the plan's fields are shown.
+/// One thing that holds up confirming: the plan's, in the order its fields are shown, then the
+/// Items tab's, then the Source tab's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TenderConfirmGap {
     Description,
@@ -19,9 +20,27 @@ pub enum TenderConfirmGap {
     /// The term is a contract end date with no date.
     ContractEndDate,
     ResponseDeadlineBeforeAdvertisement,
+    /// The tender has no lines.
+    NoLines,
+    /// A line has no quantity.
+    IncompleteLines,
+    /// No supplier is invited.
+    NoInvitedSupplier,
 }
 
-pub fn tender_confirm_gaps(tender: &TenderRow) -> Vec<TenderConfirmGap> {
+/// Everything that holds up confirming the tender.
+///
+/// TO-DO: add the Items and Source gaps, which read the tender's lines and invited suppliers
+/// through `_connection`.
+pub fn tender_confirm_gaps(
+    _connection: &StorageConnection,
+    tender: &TenderRow,
+) -> Result<Vec<TenderConfirmGap>, RepositoryError> {
+    Ok(plan_gaps(tender))
+}
+
+/// What the plan's details are missing, in the order its fields are shown.
+pub fn plan_gaps(tender: &TenderRow) -> Vec<TenderConfirmGap> {
     let mut gaps = Vec::new();
 
     let has_description = tender
@@ -82,7 +101,7 @@ mod test {
         Incoterm, TenderMethod, TenderRow, TenderSourcingType, TenderStatus, TenderTerm,
     };
 
-    use super::{TenderConfirmGap as Gap, tender_confirm_gaps};
+    use super::{TenderConfirmGap as Gap, plan_gaps};
 
     fn complete() -> TenderRow {
         let day = NaiveDate::from_ymd_opt(2026, 7, 1).unwrap();
@@ -101,14 +120,14 @@ mod test {
 
     #[test]
     fn a_complete_plan_has_no_gaps() {
-        assert_eq!(tender_confirm_gaps(&complete()), vec![]);
+        assert_eq!(plan_gaps(&complete()), vec![]);
 
         // The deadline may equal the advertisement date.
         let same_time = TenderRow {
             response_deadline_datetime: complete().planned_advertisement_datetime,
             ..complete()
         };
-        assert_eq!(tender_confirm_gaps(&same_time), vec![]);
+        assert_eq!(plan_gaps(&same_time), vec![]);
     }
 
     #[test]
@@ -119,7 +138,7 @@ mod test {
             ..Default::default()
         };
         assert_eq!(
-            tender_confirm_gaps(&empty),
+            plan_gaps(&empty),
             vec![
                 Gap::Description,
                 Gap::Method,
@@ -138,7 +157,7 @@ mod test {
             method: None,
             ..complete()
         };
-        assert_eq!(tender_confirm_gaps(&direct), vec![]);
+        assert_eq!(plan_gaps(&direct), vec![]);
     }
 
     #[test]
@@ -148,24 +167,18 @@ mod test {
             contract_period_years: Some(0),
             ..complete()
         };
-        assert_eq!(
-            tender_confirm_gaps(&no_length),
-            vec![Gap::ContractPeriodLength]
-        );
+        assert_eq!(plan_gaps(&no_length), vec![Gap::ContractPeriodLength]);
         let with_length = TenderRow {
             contract_period_days: Some(1),
             ..no_length
         };
-        assert_eq!(tender_confirm_gaps(&with_length), vec![]);
+        assert_eq!(plan_gaps(&with_length), vec![]);
 
         let no_end_date = TenderRow {
             term: Some(TenderTerm::ContractEndDate),
             ..complete()
         };
-        assert_eq!(
-            tender_confirm_gaps(&no_end_date),
-            vec![Gap::ContractEndDate]
-        );
+        assert_eq!(plan_gaps(&no_end_date), vec![Gap::ContractEndDate]);
     }
 
     #[test]
@@ -180,7 +193,7 @@ mod test {
             ..complete()
         };
         assert_eq!(
-            tender_confirm_gaps(&early_deadline),
+            plan_gaps(&early_deadline),
             vec![Gap::ResponseDeadlineBeforeAdvertisement]
         );
     }

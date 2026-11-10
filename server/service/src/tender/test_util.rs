@@ -1,12 +1,14 @@
 //! Test data for tender tests. Seeding a tender at a later status straight through the row
 //! repository stands in for the stages that move tenders on.
 
-use chrono::{Timelike, Utc};
+use chrono::{NaiveDate, Timelike, Utc};
 use repository::{
     ActivityLogRow, ActivityLogRowRepository, ActivityLogType, EqualFilter, StorageConnection,
-    TenderRow, TenderSourcingType, TenderStatus,
+    TenderDeliveryMethod, TenderExchangeRateRow, TenderLineRow, TenderQuoteEvaluationOutcome,
+    TenderQuoteRow, TenderRow, TenderSourcingType, TenderStatus, TenderSupplierAddedBy,
+    TenderSupplierRow,
     activity_log::{ActivityLogFilter, ActivityLogRepository},
-    mock::{mock_store_a, mock_user_account_a},
+    mock::{currency_a, mock_store_a, mock_user_account_a},
 };
 use util::uuid::uuid;
 
@@ -27,6 +29,148 @@ pub(crate) fn tender_row(id: &str, number: i64, status: TenderStatus) -> TenderR
         confirmed_by: reached_confirmed.then(|| mock_user_account_a().id),
         finalised_datetime: (status == TenderStatus::Finalised).then_some(now),
         ..Default::default()
+    }
+}
+
+/// A tender in store A, created by user A, at `status`, with the date and time of every status
+/// it has reached: one day apart from Planning on, so their order is the lifecycle's, with the
+/// latest status reached now and the earlier ones in the past.
+pub(crate) fn tender_at_status(id: &str, number: i64, status: TenderStatus) -> TenderRow {
+    use strum::IntoEnumIterator;
+
+    let mut row = tender_row(id, number, status);
+    let position = |of: TenderStatus| TenderStatus::iter().position(|s| s == of).unwrap() as i64;
+    let created = row.created_datetime - chrono::Duration::days(position(status));
+    row.created_datetime = created;
+    let reached = |at: TenderStatus| {
+        (position(at) <= position(status)).then(|| created + chrono::Duration::days(position(at)))
+    };
+    row.confirmed_datetime = reached(TenderStatus::Confirmed);
+    row.advertised_datetime = reached(TenderStatus::Advertised);
+    row.responses_received_datetime = reached(TenderStatus::ResponsesReceived);
+    row.evaluation_datetime = reached(TenderStatus::Evaluation);
+    row.negotiation_and_award_datetime = reached(TenderStatus::NegotiationAndAward);
+    row.finalised_datetime = reached(TenderStatus::Finalised);
+    row
+}
+
+/// The states a tender line's quantity is saved in (spec/procurement/items/rules.md,
+/// "Quantity").
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum LineQuantity {
+    None,
+    PackSizeOnly {
+        pack_size: f64,
+    },
+    Packs {
+        pack_size: f64,
+        number_of_packs: i32,
+    },
+    TotalOnly {
+        total_quantity: f64,
+    },
+}
+
+/// A tender line for `item_id` with its quantity in `quantity`'s state.
+pub(crate) fn tender_line_row(
+    id: &str,
+    tender_id: &str,
+    line_number: i64,
+    item_id: &str,
+    quantity: LineQuantity,
+) -> TenderLineRow {
+    let (pack_size, number_of_packs, total_quantity) = match quantity {
+        LineQuantity::None => (None, None, None),
+        LineQuantity::PackSizeOnly { pack_size } => (Some(pack_size), None, None),
+        LineQuantity::Packs {
+            pack_size,
+            number_of_packs,
+        } => (
+            Some(pack_size),
+            Some(number_of_packs),
+            Some(pack_size * number_of_packs as f64),
+        ),
+        LineQuantity::TotalOnly { total_quantity } => (None, None, Some(total_quantity)),
+    };
+    TenderLineRow {
+        id: id.to_string(),
+        tender_id: tender_id.to_string(),
+        line_number,
+        item_id: item_id.to_string(),
+        pack_size,
+        number_of_packs,
+        total_quantity,
+        ..Default::default()
+    }
+}
+
+/// A supplier invited to the tender, added by `added_by`, with the invitation sent on
+/// `date_sent` if given.
+pub(crate) fn tender_supplier_row(
+    id: &str,
+    tender_id: &str,
+    name_id: &str,
+    added_by: TenderSupplierAddedBy,
+    date_sent: Option<NaiveDate>,
+) -> TenderSupplierRow {
+    TenderSupplierRow {
+        id: id.to_string(),
+        tender_id: tender_id.to_string(),
+        supplier_name_id: name_id.to_string(),
+        added_by,
+        date_sent,
+        ..Default::default()
+    }
+}
+
+/// A quote for the line from the invited supplier with every offer column filled, in currency
+/// A (the home currency), not yet evaluated.
+pub(crate) fn tender_quote_row(
+    id: &str,
+    tender_supplier_id: &str,
+    tender_line_id: &str,
+) -> TenderQuoteRow {
+    TenderQuoteRow {
+        id: id.to_string(),
+        tender_supplier_id: tender_supplier_id.to_string(),
+        tender_line_id: tender_line_id.to_string(),
+        evaluation_outcome: TenderQuoteEvaluationOutcome::NotEvaluated,
+        is_preferred: false,
+        rank: None,
+        change_reason: None,
+        supplier_reference: Some(format!("{id}_reference")),
+        offered_number_of_packs: 10.0,
+        offered_pack_size: 20.0,
+        price_per_pack: 4.5,
+        currency_id: currency_a().id,
+        shelf_life: "24 months".to_string(),
+        manufacturer: "Manufacturer".to_string(),
+        brand_name: Some("Brand".to_string()),
+        country_of_origin: Some("New Zealand".to_string()),
+        manufacturer_lead_time_weeks: 4,
+        delivery_time_weeks: 2,
+        delivery_method: TenderDeliveryMethod::Sea,
+        lead_time_comment: Some("Lead time comment".to_string()),
+        supplier_comment: Some("Supplier comment".to_string()),
+        price_adjustment_percent: 0.0,
+        evaluator_comment: None,
+    }
+}
+
+/// The rate the tender converts `currency_id` at.
+pub(crate) fn tender_exchange_rate_row(
+    id: &str,
+    tender_id: &str,
+    currency_id: &str,
+    rate: f64,
+    rate_date: NaiveDate,
+) -> TenderExchangeRateRow {
+    TenderExchangeRateRow {
+        id: id.to_string(),
+        tender_id: tender_id.to_string(),
+        currency_id: currency_id.to_string(),
+        rate,
+        rate_date,
     }
 }
 
@@ -131,13 +275,11 @@ pub(crate) struct SeededParts {
 /// Two lines (items A and B), an invited supplier with a quote and a contract record, an
 /// exchange rate, an internal document with two versions and a supplier's document.
 pub(crate) fn seed_tender_parts(connection: &StorageConnection, tender_id: &str) -> SeededParts {
-    use chrono::NaiveDate;
     use repository::{
         SyncFileReferenceRow, SyncFileReferenceRowRepository, TenderContractRow,
         TenderContractRowRepository, TenderDocumentPurpose, TenderDocumentRow,
-        TenderDocumentRowRepository, TenderExchangeRateRow, TenderExchangeRateRowRepository,
-        TenderLineRow, TenderLineRowRepository, TenderQuoteRow, TenderQuoteRowRepository,
-        TenderSupplierAddedBy, TenderSupplierRow, TenderSupplierRowRepository,
+        TenderDocumentRowRepository, TenderExchangeRateRowRepository, TenderLineRowRepository,
+        TenderQuoteRowRepository, TenderSupplierRowRepository,
         mock::{currency_b, mock_item_a, mock_item_b, mock_name_a},
     };
 
@@ -149,31 +291,30 @@ pub(crate) fn seed_tender_parts(connection: &StorageConnection, tender_id: &str)
         .enumerate()
     {
         TenderLineRowRepository::new(connection)
-            .upsert_one(&TenderLineRow {
-                id: line_id.clone(),
-                tender_id: tender_id.to_string(),
-                line_number: number as i64 + 1,
-                item_id,
-                ..Default::default()
-            })
+            .upsert_one(&tender_line_row(
+                line_id,
+                tender_id,
+                number as i64 + 1,
+                &item_id,
+                LineQuantity::None,
+            ))
             .unwrap();
     }
     TenderSupplierRowRepository::new(connection)
-        .upsert_one(&TenderSupplierRow {
-            id: id("supplier"),
-            tender_id: tender_id.to_string(),
-            added_by: TenderSupplierAddedBy::User,
-            date_sent: None,
-            supplier_name_id: mock_name_a().id,
-        })
+        .upsert_one(&tender_supplier_row(
+            &id("supplier"),
+            tender_id,
+            &mock_name_a().id,
+            TenderSupplierAddedBy::User,
+            None,
+        ))
         .unwrap();
     TenderQuoteRowRepository::new(connection)
-        .upsert_one(&TenderQuoteRow {
-            id: id("quote"),
-            tender_supplier_id: id("supplier"),
-            tender_line_id: line_ids[0].clone(),
-            ..Default::default()
-        })
+        .upsert_one(&tender_quote_row(
+            &id("quote"),
+            &id("supplier"),
+            &line_ids[0],
+        ))
         .unwrap();
     TenderContractRowRepository::new(connection)
         .upsert_one(&TenderContractRow {
@@ -182,13 +323,13 @@ pub(crate) fn seed_tender_parts(connection: &StorageConnection, tender_id: &str)
         })
         .unwrap();
     TenderExchangeRateRowRepository::new(connection)
-        .upsert_one(&TenderExchangeRateRow {
-            id: id("exchange_rate"),
-            tender_id: tender_id.to_string(),
-            currency_id: currency_b().id,
-            rate: 0.9,
-            rate_date: NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
-        })
+        .upsert_one(&tender_exchange_rate_row(
+            &id("exchange_rate"),
+            tender_id,
+            &currency_b().id,
+            0.9,
+            NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+        ))
         .unwrap();
 
     let documents = [
@@ -242,5 +383,115 @@ pub(crate) fn seed_tender_parts(connection: &StorageConnection, tender_id: &str)
         exchange_rate_id: id("exchange_rate"),
         document_ids: documents.into_iter().map(|(id, _, _)| id).collect(),
         file_reference_ids,
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use repository::{
+        TenderLineRowRepository, TenderRowRepository, TenderSupplierRowRepository,
+        mock::{MockDataInserts, mock_item_a, mock_name_a},
+        test_db::setup_all,
+    };
+    use strum::IntoEnumIterator;
+
+    use super::*;
+
+    #[actix_rt::test]
+    async fn seeds_each_status_and_quantity_state() {
+        let (_, connection, _, _) = setup_all(
+            "seeds_each_status_and_quantity_state",
+            MockDataInserts::all(),
+        )
+        .await;
+
+        // Each status has the date and time of every status reached, in lifecycle order, and
+        // none of a status not reached
+        for (number, status) in TenderStatus::iter().enumerate() {
+            let row = tender_at_status(&format!("tender_{number}"), number as i64 + 1, status);
+            let reached = [
+                Some(row.created_datetime),
+                row.confirmed_datetime,
+                row.advertised_datetime,
+                row.responses_received_datetime,
+                row.evaluation_datetime,
+                row.negotiation_and_award_datetime,
+                row.finalised_datetime,
+            ];
+            let filled: Vec<_> = reached.iter().flatten().collect();
+            assert_eq!(filled.len(), number + 1, "{status:?}");
+            assert!(reached[..=number].iter().all(Option::is_some), "{status:?}");
+            assert!(
+                filled.windows(2).all(|pair| pair[0] < pair[1]),
+                "{status:?}"
+            );
+            // The latest status reached is now, never in the future.
+            let latest = **filled.last().unwrap();
+            let now = Utc::now().naive_utc();
+            assert!(latest <= now, "{status:?}");
+            assert!(now - latest < chrono::Duration::minutes(1), "{status:?}");
+            TenderRowRepository::new(&connection)
+                .upsert_one(&row)
+                .unwrap();
+        }
+
+        let states = [
+            (LineQuantity::None, (None, None, None)),
+            (
+                LineQuantity::PackSizeOnly { pack_size: 10.0 },
+                (Some(10.0), None, None),
+            ),
+            (
+                LineQuantity::Packs {
+                    pack_size: 0.5,
+                    number_of_packs: 3,
+                },
+                (Some(0.5), Some(3), Some(1.5)),
+            ),
+            (
+                LineQuantity::TotalOnly {
+                    total_quantity: 7.0,
+                },
+                (None, None, Some(7.0)),
+            ),
+        ];
+        for (index, (quantity, expected)) in states.into_iter().enumerate() {
+            let id = format!("line_{index}");
+            TenderLineRowRepository::new(&connection)
+                .upsert_one(&tender_line_row(
+                    &id,
+                    "tender_0",
+                    index as i64 + 1,
+                    &mock_item_a().id,
+                    quantity,
+                ))
+                .unwrap();
+            let line = TenderLineRowRepository::new(&connection)
+                .find_one_by_id(&id)
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                (line.pack_size, line.number_of_packs, line.total_quantity),
+                expected,
+                "{quantity:?}"
+            );
+        }
+
+        let date_sent = NaiveDate::from_ymd_opt(2026, 4, 1);
+        TenderSupplierRowRepository::new(&connection)
+            .upsert_one(&tender_supplier_row(
+                "hsh_supplier",
+                "tender_0",
+                &mock_name_a().id,
+                TenderSupplierAddedBy::Hsh,
+                date_sent,
+            ))
+            .unwrap();
+        let supplier = TenderSupplierRowRepository::new(&connection)
+            .find_one_by_id("hsh_supplier")
+            .unwrap()
+            .unwrap();
+        assert_eq!(supplier.added_by, TenderSupplierAddedBy::Hsh);
+        assert_eq!(supplier.date_sent, date_sent);
     }
 }

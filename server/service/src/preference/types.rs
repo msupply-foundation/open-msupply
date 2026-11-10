@@ -37,6 +37,7 @@ pub enum PrefKey {
     ReceivePaymentsFromPrescriptions,
     GlobalLogo,
     DecimalPlacesForNumbers,
+    TenderPriceBlindMethods,
 
     // Store preferences
     BlindStocktake,

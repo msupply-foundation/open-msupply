@@ -143,6 +143,7 @@ table! {
         evaluation_datetime -> Nullable<Timestamp>,
         negotiation_and_award_datetime -> Nullable<Timestamp>,
         finalised_datetime -> Nullable<Timestamp>,
+        exchange_rates_confirmed_datetime -> Nullable<Timestamp>,
     }
 }
 
@@ -189,6 +190,8 @@ pub struct TenderRow {
     pub evaluation_datetime: Option<NaiveDateTime>,
     pub negotiation_and_award_datetime: Option<NaiveDateTime>,
     pub finalised_datetime: Option<NaiveDateTime>,
+    /// When the tender's exchange rates were last confirmed; blank until they are.
+    pub exchange_rates_confirmed_datetime: Option<NaiveDateTime>,
 }
 
 pub struct TenderRowRepository<'a> {

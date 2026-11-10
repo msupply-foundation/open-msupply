@@ -61,6 +61,7 @@ import {
 } from '../sections/inbound-shipments/detail/inboundShipmentStatus';
 import { linkedOrderOf } from '../sections/inbound-shipments/linkedOrder';
 import { RecordLink } from '../ui/elements/typography/RecordLink';
+import { SearchField } from '../ui/elements/inputs/SearchField';
 
 // The List-page demo: the SAME assembly as the real InboundShipmentsList — a
 // Page frame with a header (breadcrumb + New shipment), and the shared
@@ -263,6 +264,9 @@ const TableShowcaseDemo = () => {
     desc: true,
   });
   const [filter, setFilter] = createSignal<InboundListFilter>({});
+  // The free-text search beside the FilterBar (name or number), a separate
+  // control from the filter chips.
+  const [search, setSearch] = createSignal('');
   const [offset, setOffset] = createSignal(0);
   const [pageSize, setPageSize] = createSignal(20);
   const [selectedIds, setSelectedIds] = createSignal<string[]>([]);
@@ -317,9 +321,16 @@ const TableShowcaseDemo = () => {
 
   // Stand in for the server: filter, sort the whole dataset, then slice the
   // current page.
-  const filtered = createMemo(() =>
-    DATA.filter(r => matchesFilter(r, filter()))
-  );
+  const filtered = createMemo(() => {
+    const term = search().toLowerCase();
+    return DATA.filter(
+      r =>
+        matchesFilter(r, filter()) &&
+        (!term ||
+          r.otherPartyName.toLowerCase().includes(term) ||
+          String(r.invoiceNumber).includes(term))
+    );
+  });
   const sorted = createMemo(() => {
     const { key, desc } = sort();
     return [...filtered()].sort((a, b) => {
@@ -558,11 +569,22 @@ const TableShowcaseDemo = () => {
         // Filters live in the table's own toolbar (ui-standards § tables →
         // filtering), matching the real page.
         filters={
-          <FilterBar
-            filters={filterFields()}
-            filter={filter()}
-            onChange={onFilterChange}
-          />
+          <>
+            <SearchField
+              label="Search shipments"
+              placeholder="Supplier or number"
+              value={search()}
+              onSearch={value => {
+                setSearch(value);
+                setOffset(0);
+              }}
+            />
+            <FilterBar
+              filters={filterFields()}
+              filter={filter()}
+              onChange={onFilterChange}
+            />
+          </>
         }
         sort={sort()}
         onSort={onSort}

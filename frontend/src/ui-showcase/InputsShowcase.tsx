@@ -5,6 +5,7 @@ import { DashboardCard } from '../ui/elements/dashboard/DashboardCard';
 import { TextField } from '../ui/elements/inputs/TextField';
 import { PasswordField } from '../ui/elements/inputs/PasswordField';
 import { TextArea } from '../ui/elements/inputs/TextArea';
+import { SearchField } from '../ui/elements/inputs/SearchField';
 import { NumberField } from '../ui/elements/inputs/NumberField';
 import { CurrencyField } from '../ui/elements/inputs/CurrencyField';
 import { FieldRow } from '../ui/elements/inputs/FieldRow';
@@ -106,6 +107,11 @@ export const inputsMetadata: PageMetadata = {
       searchTerms: ['string', 'textfield', 'states', 'size'],
     },
     {
+      id: 'inputs-search',
+      title: 'Search field',
+      searchTerms: ['search', 'free-text', 'filter', 'debounce', 'query'],
+    },
+    {
       id: 'inputs-label-info',
       title: 'Label help tooltip',
       searchTerms: ['labelInfo', 'tooltip', 'info', 'help', 'explanation'],
@@ -185,6 +191,12 @@ export const InputsShowcase = () => {
     start: '2026-07-01',
     end: '2026-07-31',
   });
+  // SearchField demos: the value the query runs on, and how many searches
+  // reached it, so the debounce is visible.
+  const [serverSearch, setServerSearch] = createSignal('');
+  const [serverSearches, setServerSearches] = createSignal(0);
+  const [localSearch, setLocalSearch] = createSignal('');
+  const [localSearches, setLocalSearches] = createSignal(0);
   // NumberField demos: the parent-owned numbers each ValueReadout displays.
   const [qty, setQty] = createSignal<number | undefined>(1000);
   const [cost, setCost] = createSignal<number | undefined>(12.5);
@@ -278,6 +290,67 @@ export const InputsShowcase = () => {
                 width="long"
                 placeholder="Longer free-text field"
                 helperText="Small height + the 'long' max-width cap (37.5rem / 600px) — wider than the 25rem 'short' default; spans the row so the cap is visible."
+              />
+            </Field>
+          </div>
+        </DashboardCard>
+
+        <DashboardCard
+          id="inputs-search"
+          title="Search field — free-text search over a list"
+        >
+          <Lead>
+            One box whose text narrows a list: in a table's filter bar beside
+            the <code>FilterBar</code>, or above a list in a dialog. Typing
+            shows at once but reaches the query only after a 300 ms pause; Enter
+            or leaving the box searches at once; the clear button searches for
+            nothing at once; text still pending when the box goes away is
+            dropped. A set already loaded in memory passes{' '}
+            <code>debounceMs=&#123;0&#125;</code> and narrows on every key. The
+            label is the accessible name only: the placeholder and magnifier say
+            what the box is.
+          </Lead>
+          <div class={styles.grid}>
+            <Field caption="Server-bound (default 300 ms)">
+              <SearchField
+                label="Search suppliers"
+                placeholder="Search by name or code"
+                value={serverSearch()}
+                onSearch={value => {
+                  setServerSearch(value);
+                  setServerSearches(n => n + 1);
+                }}
+              />
+              <output class={styles.valueReadout}>
+                query: <code>{JSON.stringify(serverSearch())}</code> · searches:{' '}
+                <code>{serverSearches()}</code>
+              </output>
+            </Field>
+            <Field caption="In memory (debounceMs 0)">
+              <SearchField
+                label="Search lines"
+                placeholder="Code or name"
+                debounceMs={0}
+                data-testid="showcase-local-search"
+                value={localSearch()}
+                onSearch={value => {
+                  setLocalSearch(value);
+                  setLocalSearches(n => n + 1);
+                }}
+              />
+              <output class={styles.valueReadout}>
+                query: <code>{JSON.stringify(localSearch())}</code> · searches:{' '}
+                <code>{localSearches()}</code>
+              </output>
+            </Field>
+            <Field caption="Disabled">
+              <SearchField
+                label="Search"
+                placeholder="Search by name or code"
+                disabled
+                data-testid="showcase-disabled-search"
+                value=""
+                onSearch={() => {}}
               />
             </Field>
           </div>

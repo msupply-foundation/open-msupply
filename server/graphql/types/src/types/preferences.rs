@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
 use crate::types::{
-    backdating::BackdatingNode, invoice_query::InvoiceNodeStatus, patient::GenderTypeNode,
+    TenderMethod, backdating::BackdatingNode, invoice_query::InvoiceNodeStatus,
+    patient::GenderTypeNode,
     warn_when_missing_recent_stocktake::WarnWhenMissingRecentStocktakeDataNode,
 };
 use async_graphql::*;
@@ -128,6 +129,12 @@ impl PreferencesNode {
 
     pub async fn decimal_places_for_numbers(&self) -> Result<i32> {
         self.load_preference(&self.preferences.decimal_places_for_numbers)
+    }
+
+    /// The tender methods whose quotes are evaluated price blind.
+    pub async fn tender_price_blind_methods(&self) -> Result<Vec<TenderMethod>> {
+        let methods = self.load_preference(&self.preferences.tender_price_blind_methods)?;
+        Ok(methods.into_iter().map(TenderMethod::from).collect())
     }
 
     // Store preferences
@@ -393,6 +400,7 @@ pub enum PreferenceKey {
     ReceivePaymentsFromPrescriptions,
     GlobalLogo,
     DecimalPlacesForNumbers,
+    TenderPriceBlindMethods,
     // Store preferences
     BlindStocktake,
     ManageVaccinesInDoses,
