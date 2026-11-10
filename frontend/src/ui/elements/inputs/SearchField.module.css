@@ -30,11 +30,11 @@
   cursor: pointer;
 }
 
-/* Icon-only buttons are at least 3rem wide on touch (accessibility.md ›
-   Touch targets); the height is the field's own. */
+/* Icon-only buttons are at least --touch-target wide on touch
+   (accessibility.md › Touch targets); the height is the field's own. */
 @media (pointer: coarse) {
   .clear {
-    min-inline-size: 3rem;
+    min-inline-size: var(--touch-target);
   }
 }
 
