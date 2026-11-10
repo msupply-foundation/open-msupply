@@ -26,6 +26,7 @@ import { MenuLinesIcon, PlusCircleIcon, TrashIcon } from '@/ui/icons';
 import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { remToPx } from '@/ui/utils/rem';
+import { moveFocus } from '@/ui/elements/inputs/moveFocus';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { DeleteLinesWindow } from './DeleteLinesWindow';
 import { MoveLinesWindow } from './MoveLinesWindow';
@@ -185,10 +186,17 @@ export const ItemsTab: Component = () => {
   const showRefusal = (outcome: WindowOutcome<string>) =>
     setMoveRefusal(outcome.kind === 'refused' ? outcome.refusal : undefined);
 
+  // Move up and Move down are the keyboard's way to reorder (the grip is
+  // pointer-only), so focus stays on the pressed button across a move, or
+  // goes to the other one once the pressed one is disabled at an end.
+  const moveButtons = moveFocus<Direction>({ up: 'down', down: 'up' });
+  const MOVE_BUTTONS = 'selection';
+
   const moveOne = async (direction: Direction) => {
     const target = moveOneTarget(acted(), lines().length, direction);
     if (target === undefined) return;
     showRefusal(await moveTo(acted(), target));
+    moveButtons.restore(MOVE_BUTTONS, direction);
   };
 
   const deleteLines = async (
@@ -388,6 +396,50 @@ export const ItemsTab: Component = () => {
 
   const empty = () => emptyState(lines(), shown());
 
+  // Built once and handed to the table as the same nodes: the table reads the
+  // prop to test it as well as to show it, and every read of inline JSX would
+  // build the buttons again, leaving the move-focus registry holding a copy
+  // that never reaches the page.
+  const selectionActions = (
+    <Show when={canChangeLines(status(), canMutate())}>
+      <Button
+        variant="secondary"
+        ref={moveButtons.ref(MOVE_BUTTONS, 'up')}
+        data-testid="tender-items-move-up"
+        disabled={moveOneTarget(acted(), lines().length, 'up') === undefined}
+        onClick={() => void moveOne('up')}
+      >
+        {t('table.move-up')}
+      </Button>
+      <Button
+        variant="secondary"
+        ref={moveButtons.ref(MOVE_BUTTONS, 'down')}
+        data-testid="tender-items-move-down"
+        disabled={moveOneTarget(acted(), lines().length, 'down') === undefined}
+        onClick={() => void moveOne('down')}
+      >
+        {t('table.move-down')}
+      </Button>
+      <Button
+        variant="secondary"
+        data-testid="tender-items-move-to-line"
+        disabled={acted().length === 0}
+        onClick={() => setMoveWindow(acted())}
+      >
+        {t('tender.items.move-to-line')}
+      </Button>
+      <Button
+        variant="secondary"
+        icon={<TrashIcon />}
+        data-testid="delete-lines-button"
+        disabled={acted().length === 0}
+        onClick={() => setDeleteWindow(acted())}
+      >
+        {t('button.delete')}
+      </Button>
+    </Show>
+  );
+
   return (
     <Stack gap="md">
       <Show when={showsGapsNotice(listed(), status(), gaps())}>
@@ -477,47 +529,7 @@ export const ItemsTab: Component = () => {
         enableSelection={selectionEnabled(status(), canMutate())}
         selectedIds={selectedIds()}
         onSelectionChange={setSelectedIds}
-        selectionActions={
-          <Show when={canChangeLines(status(), canMutate())}>
-            <Button
-              variant="secondary"
-              data-testid="tender-items-move-up"
-              disabled={
-                moveOneTarget(acted(), lines().length, 'up') === undefined
-              }
-              onClick={() => void moveOne('up')}
-            >
-              {t('table.move-up')}
-            </Button>
-            <Button
-              variant="secondary"
-              data-testid="tender-items-move-down"
-              disabled={
-                moveOneTarget(acted(), lines().length, 'down') === undefined
-              }
-              onClick={() => void moveOne('down')}
-            >
-              {t('table.move-down')}
-            </Button>
-            <Button
-              variant="secondary"
-              data-testid="tender-items-move-to-line"
-              disabled={acted().length === 0}
-              onClick={() => setMoveWindow(acted())}
-            >
-              {t('tender.items.move-to-line')}
-            </Button>
-            <Button
-              variant="secondary"
-              icon={<TrashIcon />}
-              data-testid="delete-lines-button"
-              disabled={acted().length === 0}
-              onClick={() => setDeleteWindow(acted())}
-            >
-              {t('button.delete')}
-            </Button>
-          </Show>
-        }
+        selectionActions={selectionActions}
       />
 
       <Show when={moveRefusal()}>
