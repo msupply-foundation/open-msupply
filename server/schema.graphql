@@ -174,6 +174,21 @@ enum ActivityLogNodeType {
 	TENDER_DOCUMENT_VERSION_UPLOADED
 	TENDER_DOCUMENT_VERSION_REMOVED
 	TENDER_DETAILS_CHANGED
+	TENDER_LINE_ADDED
+	TENDER_LINES_IMPORTED
+	TENDER_LINE_CHANGED
+	TENDER_LINE_DELETED
+	TENDER_LINES_MOVED
+	TENDER_ADVERTISING_ROUTE_CHANGED
+	TENDER_SUPPLIER_ADDED
+	TENDER_SUPPLIER_REMOVED
+	TENDER_SUPPLIER_UPDATED
+	TENDER_QUOTES_LOADED
+	TENDER_QUOTES_REPLACED
+	TENDER_QUOTE_DELETED
+	TENDER_EXCHANGE_RATES_CONFIRMED
+	TENDER_QUOTE_EVALUATED
+	TENDER_LINE_EVALUATION_CHANGED
 }
 
 union ActivityLogResponse = ActivityLogConnector
@@ -7186,6 +7201,7 @@ enum PreferenceKey {
 	receivePaymentsFromPrescriptions
 	globalLogo
 	decimalPlacesForNumbers
+	tenderPriceBlindMethods
 	blindStocktake
 	manageVaccinesInDoses
 	manageVvmStatusForStock
@@ -7266,6 +7282,10 @@ type PreferencesNode {
 	"""
 	globalLogo: String!
 	decimalPlacesForNumbers: Int!
+	"""
+	The tender methods whose quotes are evaluated price blind.
+	"""
+	tenderPriceBlindMethods: [TenderMethod!]!
 	blindStocktake: Boolean!
 	manageVaccinesInDoses: Boolean!
 	manageVvmStatusForStock: Boolean!
@@ -10920,8 +10940,8 @@ enum TenderAttention {
 }
 
 """
-Something the plan is missing before the tender can be confirmed, in the order the plan's
-fields are shown
+Something the tender is missing before it can be confirmed: the plan's, in the order its
+fields are shown, then the Items tab's, then the Source tab's
 """
 enum TenderConfirmGap {
 	DESCRIPTION
@@ -10933,6 +10953,9 @@ enum TenderConfirmGap {
 	CONTRACT_PERIOD_LENGTH
 	CONTRACT_END_DATE
 	RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT
+	NO_LINES
+	INCOMPLETE_LINES
+	NO_INVITED_SUPPLIER
 }
 
 type TenderConnector {
@@ -10985,14 +11008,15 @@ type TenderDocumentNode {
 
 """
 What a document is for. INTERNAL, FOR_SUPPLIERS and APPROVAL belong to the tender itself,
-FROM_SUPPLIER to an invited supplier, ITEM_SPECIFIC to a quote, and NEGOTIATION,
-SIGNED_AGREEMENT and CONTRACT_REVIEW to a contract record
+FROM_SUPPLIER and RETURNED_QUOTE_TEMPLATE to an invited supplier, ITEM_SPECIFIC to a quote,
+and NEGOTIATION, SIGNED_AGREEMENT and CONTRACT_REVIEW to a contract record
 """
 enum TenderDocumentPurpose {
 	INTERNAL
 	FOR_SUPPLIERS
 	APPROVAL
 	FROM_SUPPLIER
+	RETURNED_QUOTE_TEMPLATE
 	ITEM_SPECIFIC
 	NEGOTIATION
 	SIGNED_AGREEMENT
@@ -11103,6 +11127,10 @@ type TenderLinePurchaseNode {
 	costPricePerPack: Float!
 }
 
+"""
+How a competitive tender asks for quotes. Shared by the tender API and the global
+preference listing the methods evaluated price blind.
+"""
 enum TenderMethod {
 	RFQ
 	RFT
@@ -11170,11 +11198,15 @@ type TenderNode {
 	negotiationAndAwardDatetime: DateTime
 	finalisedDatetime: DateTime
 	"""
+	When the tender's exchange rates were last confirmed; empty until they are
+	"""
+	exchangeRatesConfirmedDatetime: DateTime
+	"""
 	Whether the tender needs attention today, in the time zone the query asked for
 	"""
 	attention: TenderAttention
 	"""
-	What the plan is missing before the tender can be confirmed
+	What the tender is missing before it can be confirmed
 	"""
 	confirmGaps: [TenderConfirmGap!]!
 	"""
@@ -12665,6 +12697,7 @@ input UpsertPreferencesInput {
 	receivePaymentsFromPrescriptions: Boolean
 	globalLogo: String
 	decimalPlacesForNumbers: Int
+	tenderPriceBlindMethods: [TenderMethod!]
 	blindStocktake: [BoolStorePrefInput!]
 	manageVaccinesInDoses: [BoolStorePrefInput!]
 	manageVvmStatusForStock: [BoolStorePrefInput!]
@@ -12878,6 +12911,7 @@ enum UserPermission {
 	TENDER_QUERY
 	TENDER_MUTATE
 	TENDER_CONFIRM
+	TENDER_QUOTE_QUERY
 	TENDER_QUOTE_MUTATE
 	TENDER_CONTRACT_QUERY
 }
