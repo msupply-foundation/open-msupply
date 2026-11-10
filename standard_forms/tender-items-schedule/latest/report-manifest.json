@@ -1,0 +1,13 @@
+{
+  "is_custom": false,
+  "version": "3.5.0",
+  "code": "tender-items-schedule",
+  "context": "TENDER",
+  "name": "Tender Items Schedule",
+  "queries": {
+    "gql": "query.graphql"
+  },
+  "header": "header.html",
+  "convert_data": "convert_data_js",
+  "convert_data_type": "BoaJs"
+}

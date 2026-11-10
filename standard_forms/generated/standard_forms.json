@@ -1654,6 +1654,189 @@
       "code": "supplier-return",
       "form_schema": null,
       "excel_template_buffer": null
+    },
+    {
+      "id": "tender-estimated-costs_3_5_0_false",
+      "name": "Estimated Costs",
+      "description": null,
+      "template": {
+        "index": {
+          "template": "template.html",
+          "header": "header.html",
+          "footer": null,
+          "query": [
+            "query.graphql"
+          ],
+          "convert_data": "Y29uc3QgZT1bIkxBU1RfUFVSQ0hBU0UiLCJBVkVSQUdFX1BSSUNFIiwiRVNUSU1BVEVEX1BSSUNFIl07ZnVuY3Rpb24gdChlKXtjb25zdFt0LGldPWUuc3BsaXQoIi4iKSxyPXQucmVwbGFjZSgvXEIoPz0oXGR7M30pKyg/IVxkKSkvZywiLCIpO3JldHVybiB2b2lkIDA9PT1pP3I6YCR7cn0uJHtpfWB9Y29uc3QgaT1lPT4ibnVtYmVyIj09dHlwZW9mIGUmJk51bWJlci5pc0Zpbml0ZShlKTtmdW5jdGlvbiByKGUpe3JldHVybiB0KGUudG9GaXhlZCgyKSl9ZnVuY3Rpb24gbihlKXtyZXR1cm4gdChlLnRvRml4ZWQoNCkucmVwbGFjZSgvMHsxLDJ9JC8sIiIpKX1mdW5jdGlvbiBjKGUpe3JldHVybiB0KFN0cmluZyhNYXRoLnJvdW5kKDEwMCplKS8xMDApKX1mdW5jdGlvbiBzKGUpe3JldHVybiBBcnJheS5pc0FycmF5KGUpP2U6ZSYmIm9iamVjdCI9PXR5cGVvZiBlP09iamVjdC52YWx1ZXMoZSkuZmlsdGVyKGU9PiJvYmplY3QiPT10eXBlb2YgZSYmbnVsbCE9PWUpOltdfWZ1bmN0aW9uIG8oZSl7Y29uc3QgdD1pKGUucHJpY2VQZXJVbml0KSxzPWkoZS5wYWNrU2l6ZSksbz1lLmxhc3RQdXJjaGFzZXx8bnVsbCxhPWUuaXRlbXx8e307cmV0dXJue2xpbmVOdW1iZXI6ZS5saW5lTnVtYmVyLGl0ZW1Db2RlOmEuY29kZXx8IiIsaXRlbU5hbWU6YS5uYW1lfHwiIixxdWFudGl0eVRleHQ6cz9pKGUubnVtYmVyT2ZQYWNrcyk/YyhlLm51bWJlck9mUGFja3MpOiIiOmkoZS50b3RhbFF1YW50aXR5KT9jKGUudG90YWxRdWFudGl0eSk6IiIsaXNUb3RhbFF1YW50aXR5OiFzLHBhY2tTaXplVGV4dDpzP2MoZS5wYWNrU2l6ZSk6IiIsaGFzUHJpY2U6dCxwcmVkaWN0ZWRQcmljZVBlclBhY2tUZXh0OmkoZS5wcmVkaWN0ZWRQcmljZVBlclBhY2spP24oZS5wcmVkaWN0ZWRQcmljZVBlclBhY2spOiIiLHByZWRpY3RlZENvc3RUZXh0OmkoZS5wcmVkaWN0ZWRDb3N0KT9yKGUucHJlZGljdGVkQ29zdCk6IiIscHVyY2hhc2U6bz97cmVjZWl2ZWREYXRldGltZTpvLnJlY2VpdmVkRGF0ZXRpbWUscGFja1NpemVUZXh0OmMoby5wYWNrU2l6ZSksY29zdFByaWNlUGVyUGFja1RleHQ6bihvLmNvc3RQcmljZVBlclBhY2spfTpudWxsfX1mdW5jdGlvbiBhKHQpe2NvbnN0IG49dC5kYXRhfHx7fSxjPXQuYXJndW1lbnRzfHx7fSxhPW4udGVuZGVyfHx7fSx1PW4udGVuZGVyRXN0aW1hdGVkQ29zdHN8fHt9LGQ9bi5jdXJyZW5jaWVzJiZzKG4uY3VycmVuY2llcy5ub2RlcyksUD1lLmluY2x1ZGVzKGMuYmFzaXMpP2MuYmFzaXM6IkxBU1RfUFVSQ0hBU0UiLGw9cyh1LmxpbmVzKS5tYXAobykuc29ydCgoZSx0KT0+KGUubGluZU51bWJlcnx8MCktKHQubGluZU51bWJlcnx8MCkpO3JldHVybiBuLmVzdGltYXRlZENvc3RzPXtudW1iZXI6YS5udW1iZXIsZGVzY3JpcHRpb246YS5kZXNjcmlwdGlvbnx8IiIsYmFzaXM6UCxpc0xhc3RQdXJjaGFzZToiTEFTVF9QVVJDSEFTRSI9PT1QLG1vbnRoczppKHUubW9udGhzKT91Lm1vbnRoczoxMixjdXJyZW5jeUNvZGU6ZCYmZFswXT9kWzBdLmNvZGU6IiIscm93czpsLGxpbmVzV2l0aG91dFByaWNlOmkodS5saW5lc1dpdGhvdXRQcmljZSk/dS5saW5lc1dpdGhvdXRQcmljZTpsLmZpbHRlcihlPT4hZS5oYXNQcmljZSkubGVuZ3RoLHRvdGFsQ29zdFRleHQ6cihpKHUudG90YWxDb3N0KT91LnRvdGFsQ29zdDowKX0sdH1leHBvcnR7YSBhcyBjb252ZXJ0X2RhdGF9Ow==",
+          "convert_data_type": "BoaJs"
+        },
+        "entries": {
+          "template.html": {
+            "type": "TeraTemplate",
+            "data": {
+              "output": "Html",
+              "template": "<style>\n  {% include \"style.css\" %}\n</style>\n\n{# An unambiguous day month year, e.g. 28 Oct 2026, whatever the reader's date settings #}\n{% macro datetime(value) %}{% if value %}{{ value | date(format=\"%-d %b %Y\", timezone=arguments.timezone | default(value=\"UTC\")) }}{% endif %}{% endmacro datetime %}\n\n{% set costs = data.estimatedCosts %}\n{% set no_data = t(k=\"messages.no-data-available\", f=\"No data available\") %}\n{% if costs.currencyCode %}{% set currency = \" (\" ~ costs.currencyCode ~ \")\" %}{% else %}{% set currency = \"\" %}{% endif %}\n\n<table class=\"lines\">\n  <thead>\n    <tr>\n      <th class=\"number\">{{ t(k=\"label.line-number\", f=\"Line\") }}</th>\n      <th>{{ t(k=\"label.code\", f=\"Code\") }}</th>\n      <th class=\"wide\">{{ t(k=\"label.item-name\", f=\"Item name\") }}</th>\n      {% if costs.isLastPurchase %}\n      <th>{{ t(k=\"report.date-received\", f=\"Date received\") }}</th>\n      <th class=\"number\">{{ t(k=\"report.purchase-pack-size\", f=\"Purchase pack size\") }}</th>\n      <th class=\"number\">{{ t(k=\"report.purchase-price-per-pack\", f=\"Purchase price per pack\") }}{{ currency }}</th>\n      {% endif %}\n      <th class=\"number\">{{ t(k=\"label.num-packs\", f=\"Number of packs\") }}</th>\n      <th class=\"number\">{{ t(k=\"label.pack-size\", f=\"Pack size\") }}</th>\n      <th class=\"number\">{{ t(k=\"report.estimated-cost-per-pack\", f=\"Estimated cost per pack\") }}{{ currency }}</th>\n      <th class=\"number\">{{ t(k=\"label.total-cost\", f=\"Total cost\") }}{{ currency }}</th>\n    </tr>\n  </thead>\n  <tbody>\n    {% for row in costs.rows -%}\n    <tr class=\"line{% if not row.hasPrice %} no_price{% endif %}\">\n      <td class=\"number\">{{ row.lineNumber }}</td>\n      <td>{{ row.itemCode }}</td>\n      <td>{{ row.itemName }}</td>\n      {% if costs.isLastPurchase %}\n      <td>{% if row.purchase %}{{ self::datetime(value=row.purchase.receivedDatetime) }}{% endif %}</td>\n      <td class=\"number\">{% if row.purchase %}{{ row.purchase.packSizeText }}{% endif %}</td>\n      <td class=\"number\">{% if row.purchase %}{{ row.purchase.costPricePerPackText }}{% endif %}</td>\n      {% endif %}\n      <td class=\"number\">{{ row.quantityText }}</td>\n      <td class=\"number\">{% if row.isTotalQuantity %}-{% else %}{{ row.packSizeText }}{% endif %}</td>\n      <td class=\"number\">{% if not row.hasPrice %}{{ no_data }}{% elif row.isTotalQuantity %}-{% else %}{{ row.predictedPricePerPackText }}{% endif %}</td>\n      <td class=\"number\">{% if not row.hasPrice %}{{ no_data }}{% elif row.predictedCostText %}{{ row.predictedCostText }}{% else %}-{% endif %}</td>\n    </tr>\n    {%- endfor %}\n    <tr excel-type=\"total-row\" class=\"total\">\n      <td>{{ t(k=\"label.total\", f=\"Total\") }}</td>\n      <td></td>\n      <td></td>\n      {% if costs.isLastPurchase %}\n      <td></td>\n      <td></td>\n      <td></td>\n      {% endif %}\n      <td></td>\n      <td></td>\n      <td></td>\n      <td class=\"number\">{{ costs.totalCostText }}</td>\n    </tr>\n    {% if costs.linesWithoutPrice > 0 %}\n    <tr excel-type=\"total-row\" class=\"without_price\">\n      <td colspan=\"10\">\n        {% if costs.linesWithoutPrice == 1 -%}\n        1 {{ t(k=\"report.line-has-no-price-on-this-basis\", f=\"line has no price on this basis.\") }}\n        {%- else -%}\n        {{ costs.linesWithoutPrice }} {{ t(k=\"report.lines-have-no-price-on-this-basis\", f=\"lines have no price on this basis.\") }}\n        {%- endif %}\n      </td>\n    </tr>\n    {% endif %}\n  </tbody>\n</table>\n"
+            }
+          },
+          "header.html": {
+            "type": "TeraTemplate",
+            "data": {
+              "output": "Html",
+              "template": "{% set costs = data.estimatedCosts %}\n{# Each excel-cell element holds a single run of text: the Excel export reads an element's first text only #}\n<div class=\"title\" excel-cell=\"A1\" excel-type=\"title\">{{ t(k=\"report.estimated-costs\", f=\"Estimated costs\") }}:{% if costs.description %} {{ costs.description }}{% endif %}</div>\n<table class=\"heading\">\n  <tr>\n    <td class=\"heading_label\" excel-cell=\"A2\" excel-type=\"bold\">{{ t(k=\"label.tender\", f=\"Tender\") }}</td>\n    <td excel-cell=\"B2\">{{ costs.number }}</td>\n  </tr>\n  <tr>\n    <td class=\"heading_label\" excel-cell=\"A3\" excel-type=\"bold\">{{ t(k=\"report.predicted-cost-based-on\", f=\"Predicted cost based on\") }}</td>\n    <td class=\"basis\" excel-cell=\"B3\">\n      {%- if costs.basis == \"AVERAGE_PRICE\" -%}\n      {{ t(k=\"report.average-price-over-the-last\", f=\"The average price over the last\") }} {{ costs.months }} {{ t(k=\"label.months\", f=\"months\") }}\n      {%- elif costs.basis == \"ESTIMATED_PRICE\" -%}\n      {{ t(k=\"report.estimated-price\", f=\"The estimated price\") }}\n      {%- else -%}\n      {{ t(k=\"report.last-purchase\", f=\"The last purchase\") }}\n      {%- endif -%}\n    </td>\n  </tr>\n</table>\n"
+            }
+          },
+          "query.graphql": {
+            "type": "GraphGLQuery",
+            "data": {
+              "query": "query TenderEstimatedCosts(\n  $dataId: String!\n  $storeId: String!\n  $basis: TenderEstimatedCostBasis = LAST_PURCHASE\n  $months: Int\n) {\n  tender(storeId: $storeId, id: $dataId) {\n    ... on TenderNode {\n      id\n      number\n      description\n    }\n  }\n  tenderEstimatedCosts(\n    storeId: $storeId\n    input: { tenderId: $dataId, basis: $basis, months: $months }\n  ) {\n    ... on TenderEstimatedCostsNode {\n      lines {\n        lineNumber\n        item {\n          code\n          name\n        }\n        packSize\n        numberOfPacks\n        totalQuantity\n        pricePerUnit\n        predictedPricePerPack\n        predictedCost\n        lastPurchase {\n          receivedDatetime\n          packSize\n          costPricePerPack\n        }\n      }\n      linesWithoutPrice\n      months\n      totalCost\n    }\n  }\n  currencies(filter: { isActive: true, isHomeCurrency: true }) {\n    ... on CurrencyConnector {\n      nodes {\n        code\n      }\n    }\n  }\n}\n",
+              "variables": null
+            }
+          },
+          "style.css": {
+            "type": "Resource",
+            "data": "@media print {\n  @page {\n    size: A4 landscape;\n    @bottom-right {\n      font-family: Arial, Helvetica, sans-serif;\n      font-size: 8pt;\n      /* do not allow formatter to add a line break in the content */\n      /* prettier-ignore*/\n      content: '{{t(k=\"report.page\",f=\"Page\")}} ' counter(page) ' {{t(k=\"report.of\",f=\"of\")}} ' counter(pages);\n    }\n  }\n}\n\nbody,\nth,\ntd {\n  font-family: Arial, Helvetica, sans-serif;\n  font-size: 9pt;\n}\n\ntable {\n  border-collapse: collapse;\n}\n\nth {\n  text-align: start;\n}\n\ntd {\n  vertical-align: top;\n}\n\n.heading {\n  margin-top: 6pt;\n}\n\n.heading td {\n  padding: 2pt 12pt 2pt 0;\n}\n\n.heading_label {\n  font-weight: bold;\n}\n\n.lines {\n  width: 100%;\n  margin-top: 12pt;\n}\n\n/* Repeat the column headings on every page */\n.lines thead {\n  display: table-header-group;\n}\n\n.lines th {\n  font-size: 8pt;\n  font-weight: normal;\n  color: #555;\n  vertical-align: bottom;\n  padding: 0 4pt 4pt;\n  border-bottom: 1.5px solid black;\n}\n\n.lines td {\n  padding: 5pt 4pt;\n}\n\n.lines tr.line {\n  border-bottom: 0.5px solid #ccc;\n  page-break-inside: avoid;\n}\n\n.lines .wide {\n  width: 20%;\n}\n\n.lines .number {\n  text-align: end;\n}\n\n.title {\n  font-size: 16pt;\n  font-weight: bold;\n}\n\n.lines tr.total td {\n  font-weight: bold;\n  border-top: 1.5px solid black;\n}\n\n.lines tr.without_price td {\n  font-style: italic;\n}\n\n.lines tr.no_price td {\n  color: #555;\n}\n"
+          }
+        }
+      },
+      "context": "TENDER",
+      "sub_context": null,
+      "argument_schema_id": "for_report_tender-estimated-costs_3_5_0_false",
+      "comment": null,
+      "is_custom": false,
+      "version": "3.5.0",
+      "code": "tender-estimated-costs",
+      "form_schema": {
+        "id": "for_report_tender-estimated-costs_3_5_0_false",
+        "type": "reportArgument",
+        "json_schema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "definitions": {
+            "EstimatedCostsOptions": {
+              "properties": {
+                "basis": {
+                  "description": "Predicted cost based on",
+                  "type": "string",
+                  "enum": [
+                    "LAST_PURCHASE",
+                    "AVERAGE_PRICE",
+                    "ESTIMATED_PRICE"
+                  ],
+                  "default": "LAST_PURCHASE"
+                },
+                "months": {
+                  "description": "The period of the average price, in months",
+                  "type": "integer",
+                  "minimum": 1,
+                  "default": 12
+                }
+              },
+              "required": [
+                "basis"
+              ]
+            }
+          },
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/EstimatedCostsOptions"
+            }
+          ]
+        },
+        "ui_schema": {
+          "type": "VerticalLayout",
+          "elements": [
+            {
+              "type": "Control",
+              "scope": "#/properties/basis",
+              "label": "Predicted cost based on",
+              "options": {
+                "show": [
+                  [
+                    "LAST_PURCHASE",
+                    "Last purchase"
+                  ],
+                  [
+                    "AVERAGE_PRICE",
+                    "Average price"
+                  ],
+                  [
+                    "ESTIMATED_PRICE",
+                    "Estimated price"
+                  ]
+                ]
+              }
+            },
+            {
+              "type": "Control",
+              "scope": "#/properties/months",
+              "label": "T#label.months",
+              "rule": {
+                "effect": "SHOW",
+                "condition": {
+                  "scope": "#/properties/basis",
+                  "schema": {
+                    "const": "AVERAGE_PRICE"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "excel_template_buffer": null
+    },
+    {
+      "id": "tender-items-schedule_3_5_0_false",
+      "name": "Tender Items Schedule",
+      "description": null,
+      "template": {
+        "index": {
+          "template": "template.html",
+          "header": "header.html",
+          "footer": null,
+          "query": [
+            "query.graphql"
+          ],
+          "convert_data": "ZnVuY3Rpb24gZShlKXtyZXR1cm4gbnVsbD09ZT8iIjpmdW5jdGlvbihlKXtjb25zdFt0LG5dPWUuc3BsaXQoIi4iKSxpPXQucmVwbGFjZSgvXEIoPz0oXGR7M30pKyg/IVxkKSkvZywiLCIpO3JldHVybiB2b2lkIDA9PT1uP2k6YCR7aX0uJHtufWB9KFN0cmluZyhNYXRoLnJvdW5kKDEwMCplKS8xMDApKX1mdW5jdGlvbiB0KHQpe3JldHVybntsaW5lTnVtYmVyOnQubGluZU51bWJlcixpdGVtQ29kZTp0Lml0ZW1Db2RlfHwiIixpdGVtTmFtZTp0Lml0ZW1OYW1lfHwiIixwcm9kdWN0U3BlY2lmaWNhdGlvbnM6dC5wcm9kdWN0U3BlY2lmaWNhdGlvbnN8fCIiLHBhY2tTaXplVGV4dDplKHQucGFja1NpemUpLG51bWJlck9mUGFja3NUZXh0OmUodC5udW1iZXJPZlBhY2tzKSx0b3RhbFF1YW50aXR5VGV4dDplKHQudG90YWxRdWFudGl0eSksdW5pdE5hbWU6dC51bml0TmFtZXx8IiIsc3VwcGx5Q29uZGl0aW9uczp0LnN1cHBseUNvbmRpdGlvbnN8fCIifX1mdW5jdGlvbiBuKGUpe2NvbnN0IG49ZS5kYXRhfHx7fSxpPW4udGVuZGVyfHx7fSxyPShvPShuLnRlbmRlckxpbmVzfHx7fSkubm9kZXMsQXJyYXkuaXNBcnJheShvKT9vOm8mJiJvYmplY3QiPT10eXBlb2Ygbz9PYmplY3QudmFsdWVzKG8pLmZpbHRlcihlPT4ib2JqZWN0Ij09dHlwZW9mIGUmJm51bGwhPT1lKTpbXSkubWFwKHQpLnNvcnQoKGUsdCk9PihlLmxpbmVOdW1iZXJ8fDApLSh0LmxpbmVOdW1iZXJ8fDApKTt2YXIgbztyZXR1cm4gbi5zY2hlZHVsZT17bnVtYmVyOmkubnVtYmVyLGRlc2NyaXB0aW9uOmkuZGVzY3JpcHRpb258fCIiLGluY290ZXJtOmkuaW5jb3Rlcm18fCIiLGlzRHJhZnQ6IlBMQU5OSU5HIj09PWkuc3RhdHVzLHJvd3M6cn0sZGVsZXRlIG4udGVuZGVyTGluZXMsZX1leHBvcnR7biBhcyBjb252ZXJ0X2RhdGF9Ow==",
+          "convert_data_type": "BoaJs"
+        },
+        "entries": {
+          "template.html": {
+            "type": "TeraTemplate",
+            "data": {
+              "output": "Html",
+              "template": "<style>\n  {% include \"style.css\" %}\n</style>\n\n{% set schedule = data.schedule %}\n\n<table class=\"lines\">\n  <thead>\n    <tr>\n      <th class=\"number\">{{ t(k=\"label.line-number\", f=\"Line\") }}</th>\n      <th>{{ t(k=\"label.code\", f=\"Code\") }}</th>\n      <th class=\"wide\">{{ t(k=\"label.item\", f=\"Item\") }}</th>\n      <th class=\"wide\">{{ t(k=\"label.specifications\", f=\"Specifications\") }}</th>\n      <th class=\"number\">{{ t(k=\"label.pack-size\", f=\"Pack size\") }}</th>\n      <th class=\"number\">{{ t(k=\"report.packs\", f=\"Packs\") }}</th>\n      <th class=\"number\">{{ t(k=\"label.total-units\", f=\"Total units\") }}</th>\n      <th>{{ t(k=\"label.unit\", f=\"Unit\") }}</th>\n      <th class=\"wide\">{{ t(k=\"label.supply-conditions\", f=\"Supply conditions\") }}</th>\n    </tr>\n  </thead>\n  <tbody>\n    {% for row in schedule.rows -%}\n    <tr class=\"line\">\n      <td class=\"number\">{{ row.lineNumber }}</td>\n      <td>{{ row.itemCode }}</td>\n      <td>{{ row.itemName }}</td>\n      <td class=\"text\">{{ row.productSpecifications }}</td>\n      <td class=\"number\">{{ row.packSizeText }}</td>\n      <td class=\"number\">{{ row.numberOfPacksText }}</td>\n      <td class=\"number\">{{ row.totalQuantityText }}</td>\n      <td>{{ row.unitName }}</td>\n      <td class=\"text\">{{ row.supplyConditions }}</td>\n    </tr>\n    {%- endfor %}\n  </tbody>\n</table>\n"
+            }
+          },
+          "header.html": {
+            "type": "TeraTemplate",
+            "data": {
+              "output": "Html",
+              "template": "{% set schedule = data.schedule %}\n<table class=\"header_section\">\n  <tr>\n    <td class=\"header_title\" excel-cell=\"A1\" excel-type=\"title\">\n      {{ t(k=\"report.tender-items-schedule\", f=\"Tender Items Schedule\") }}\n    </td>\n    <td class=\"header_draft\">\n      {% if schedule.isDraft %}<span class=\"draft\" excel-cell=\"E1\" excel-type=\"bold\">{{ t(k=\"label.draft\", f=\"Draft\") }}</span>{% endif %}\n    </td>\n  </tr>\n</table>\n<table class=\"heading\">\n  <tr>\n    <td class=\"heading_label\" excel-cell=\"A2\" excel-type=\"bold\">{{ t(k=\"label.tender\", f=\"Tender\") }}</td>\n    <td class=\"heading_value\"><span excel-cell=\"B2\">{{ schedule.number }}</span>{% if schedule.description %} · <span excel-cell=\"C2\">{{ schedule.description }}</span>{% endif %}</td>\n  </tr>\n  <tr>\n    <td class=\"heading_label\" excel-cell=\"A3\" excel-type=\"bold\">{{ t(k=\"label.incoterm\", f=\"Incoterm\") }}</td>\n    <td class=\"heading_value\" excel-cell=\"B3\">{{ schedule.incoterm }}</td>\n  </tr>\n</table>\n"
+            }
+          },
+          "query.graphql": {
+            "type": "GraphGLQuery",
+            "data": {
+              "query": "# The line's internal comment and estimated price are for the team only, so\n# they are never asked for here.\nquery TenderItemsSchedule($dataId: String!, $storeId: String!) {\n  tender(storeId: $storeId, id: $dataId) {\n    ... on TenderNode {\n      id\n      number\n      description\n      incoterm\n      status\n    }\n  }\n  tenderLines(storeId: $storeId, tenderId: $dataId) {\n    ... on TenderLineConnector {\n      nodes {\n        lineNumber\n        itemCode\n        itemName\n        unitName\n        productSpecifications\n        packSize\n        numberOfPacks\n        totalQuantity\n        supplyConditions\n      }\n    }\n  }\n}\n",
+              "variables": null
+            }
+          },
+          "style.css": {
+            "type": "Resource",
+            "data": "@media print {\n  @page {\n    size: A4 landscape;\n    @bottom-right {\n      font-family: Arial, Helvetica, sans-serif;\n      font-size: 8pt;\n      /* do not allow formatter to add a line break in the content */\n      /* prettier-ignore*/\n      content: '{{t(k=\"report.page\",f=\"Page\")}} ' counter(page) ' {{t(k=\"report.of\",f=\"of\")}} ' counter(pages);\n    }\n  }\n}\n\nbody,\nth,\ntd {\n  font-family: Arial, Helvetica, sans-serif;\n  font-size: 9pt;\n}\n\ntable {\n  border-collapse: collapse;\n}\n\nth {\n  text-align: start;\n}\n\ntd {\n  vertical-align: top;\n}\n\n/* Repeated at the top of every page */\n.header_section {\n  width: 100%;\n  border-bottom: 1.5px solid black;\n}\n\n.header_section td {\n  vertical-align: bottom;\n  padding-bottom: 4pt;\n}\n\n.header_title {\n  font-size: 18pt;\n  font-weight: bold;\n  letter-spacing: 1px;\n  text-transform: uppercase;\n}\n\n.header_draft {\n  text-align: end;\n}\n\n.draft {\n  display: inline-block;\n  font-size: 12pt;\n  font-weight: bold;\n  text-transform: uppercase;\n  border: 1.5px solid black;\n  padding: 2pt 8pt;\n}\n\n.heading {\n  margin-top: 6pt;\n}\n\n.heading td {\n  padding: 2pt 12pt 2pt 0;\n}\n\n.heading_label {\n  font-weight: bold;\n}\n\n.lines {\n  width: 100%;\n  margin-top: 12pt;\n}\n\n/* Repeat the column headings on every page */\n.lines thead {\n  display: table-header-group;\n}\n\n.lines th {\n  font-size: 8pt;\n  font-weight: normal;\n  color: #555;\n  vertical-align: bottom;\n  padding: 0 4pt 4pt;\n  border-bottom: 1.5px solid black;\n}\n\n.lines td {\n  padding: 5pt 4pt;\n}\n\n.lines tr.line {\n  border-bottom: 0.5px solid #ccc;\n  page-break-inside: avoid;\n}\n\n.lines .wide {\n  width: 20%;\n}\n\n.lines .number {\n  text-align: end;\n}\n\n.lines .text {\n  white-space: pre-wrap;\n}\n"
+          }
+        }
+      },
+      "context": "TENDER",
+      "sub_context": null,
+      "argument_schema_id": null,
+      "comment": null,
+      "is_custom": false,
+      "version": "3.5.0",
+      "code": "tender-items-schedule",
+      "form_schema": null,
+      "excel_template_buffer": null
     }
   ]
 }
