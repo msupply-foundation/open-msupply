@@ -46,6 +46,8 @@ pub struct TenderSupplierWithDetails {
 pub enum GetTenderSuppliersError {
     TenderDoesNotExist,
     NotThisStoreTender,
+    /// An invited supplier's name can't be read, because it was deleted. The name id.
+    SupplierNameNotFound(String),
     DatabaseError(RepositoryError),
 }
 
@@ -65,7 +67,8 @@ pub fn get_tender_suppliers(
         .iter()
         .map(|supplier| supplier.supplier_name_id.clone())
         .collect();
-    // Include names no longer visible in the store, so a supplier invited before stays listed.
+    // Include names no longer visible in the store, so a supplier invited before stays listed. A
+    // deleted name is never returned: that is an error below, not a silently shorter list.
     let mut names: HashMap<String, Name> = NameRepository::new(connection)
         .query_by_filter(
             store_id,
@@ -102,10 +105,12 @@ pub fn get_tender_suppliers(
     }
 
     let locked = suppliers_locked(&tender);
-    Ok(suppliers
+    suppliers
         .into_iter()
-        .filter_map(|supplier| {
-            let name = names.remove(&supplier.supplier_name_id)?;
+        .map(|supplier| {
+            let name = names.remove(&supplier.supplier_name_id).ok_or_else(|| {
+                GetTenderSuppliersError::SupplierNameNotFound(supplier.supplier_name_id.clone())
+            })?;
             let counts = counts
                 .get(supplier.id.as_str())
                 .map(|(count, lines_bid, preferred_lines)| TenderSupplierCounts {
@@ -116,14 +121,14 @@ pub fn get_tender_suppliers(
                 .unwrap_or_default();
             let can_be_removed =
                 !locked && supplier.added_by == TenderSupplierAddedBy::User && counts.quotes == 0;
-            Some(TenderSupplierWithDetails {
+            Ok(TenderSupplierWithDetails {
                 tender_supplier: supplier,
                 name,
                 counts,
                 can_be_removed,
             })
         })
-        .collect())
+        .collect()
 }
 
 /// Narrows the suppliers that can be invited, as the supplier list narrows suppliers.

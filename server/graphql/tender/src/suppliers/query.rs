@@ -50,6 +50,9 @@ pub fn get_tender_suppliers(
                 error: NodeErrorInterface::record_not_found(),
             })
         }
+        Err(error @ GetTenderSuppliersError::SupplierNameNotFound(_)) => {
+            return Err(InternalError(format!("{error:#?}")).extend());
+        }
         Err(GetTenderSuppliersError::DatabaseError(error)) => {
             return Err(StandardGraphqlError::from_repository_error(error));
         }

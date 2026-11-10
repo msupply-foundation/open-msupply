@@ -1,7 +1,7 @@
 use repository::{
-    PaginationOption, StringFilter, TenderLineRowRepository, TenderQuoteEvaluationOutcome,
-    TenderQuoteRow, TenderQuoteRowRepository, TenderRowRepository, TenderStatus,
-    TenderSupplierAddedBy, TenderSupplierRowRepository,
+    NameRowRepository, PaginationOption, StringFilter, TenderLineRowRepository,
+    TenderQuoteEvaluationOutcome, TenderQuoteRow, TenderQuoteRowRepository, TenderRowRepository,
+    TenderStatus, TenderSupplierAddedBy, TenderSupplierRowRepository,
     mock::{MockDataInserts, mock_item_a, mock_item_b, mock_store_a, mock_user_account_a},
     test_db::setup_all,
 };
@@ -71,9 +71,9 @@ async fn tender_suppliers_with_counts() {
             .unwrap();
     }
     for (id, name_id, added_by) in [
-        ("ts_b", SUPPLIER_B, TenderSupplierAddedBy::User),
-        ("ts_a", SUPPLIER_A, TenderSupplierAddedBy::User),
-        ("ts_c", SUPPLIER_C, TenderSupplierAddedBy::Hsh),
+        ("ts_3", SUPPLIER_A, TenderSupplierAddedBy::User),
+        ("ts_2", SUPPLIER_B, TenderSupplierAddedBy::User),
+        ("ts_1", SUPPLIER_C, TenderSupplierAddedBy::Hsh),
     ] {
         TenderSupplierRowRepository::new(&connection)
             .upsert_one(&tender_supplier_row(id, "tender", name_id, added_by, None))
@@ -83,11 +83,11 @@ async fn tender_suppliers_with_counts() {
     // quote for line 2, and an unevaluated one for line 3. Supplier B: one for line 2,
     // preferred. Supplier C: none.
     for row in [
-        quote("a1", "ts_a", "line_1", Acceptable, true),
-        quote("a2", "ts_a", "line_1", Disqualified, false),
-        quote("a3", "ts_a", "line_2", Acceptable, false),
-        quote("a4", "ts_a", "line_3", NotEvaluated, false),
-        quote("b1", "ts_b", "line_2", Acceptable, true),
+        quote("a1", "ts_3", "line_1", Acceptable, true),
+        quote("a2", "ts_3", "line_1", Disqualified, false),
+        quote("a3", "ts_3", "line_2", Acceptable, false),
+        quote("a4", "ts_3", "line_3", NotEvaluated, false),
+        quote("b1", "ts_2", "line_2", Acceptable, true),
     ] {
         TenderQuoteRowRepository::new(&connection)
             .upsert_one(&row)
@@ -97,12 +97,12 @@ async fn tender_suppliers_with_counts() {
     let suppliers = service
         .get_tender_suppliers(&context, &store_id, "tender")
         .unwrap();
-    // In supplier name order.
+    // In supplier name order, which is the reverse of the ids' order.
     let ids: Vec<&str> = suppliers
         .iter()
         .map(|supplier| supplier.tender_supplier.id.as_str())
         .collect();
-    assert_eq!(ids, vec!["ts_a", "ts_b", "ts_c"]);
+    assert_eq!(ids, vec!["ts_3", "ts_2", "ts_1"]);
     let counts = |id: &str| {
         suppliers
             .iter()
@@ -112,22 +112,22 @@ async fn tender_suppliers_with_counts() {
     };
 
     // covers: OMS-REG-PRCM-SRC-02.22
-    assert_eq!(counts("ts_a").lines_bid, 3);
-    assert_eq!(counts("ts_b").lines_bid, 1);
+    assert_eq!(counts("ts_3").lines_bid, 3);
+    assert_eq!(counts("ts_2").lines_bid, 1);
     // covers: OMS-REG-PRCM-SRC-02.23
-    assert_eq!(counts("ts_a").quotes, 4);
-    assert_eq!(counts("ts_b").quotes, 1);
+    assert_eq!(counts("ts_3").quotes, 4);
+    assert_eq!(counts("ts_2").quotes, 1);
     // covers: OMS-REG-PRCM-SRC-02.24
-    assert_eq!(counts("ts_a").preferred, 1);
-    assert_eq!(counts("ts_b").preferred, 1);
+    assert_eq!(counts("ts_3").preferred, 1);
+    assert_eq!(counts("ts_2").preferred, 1);
     // covers: OMS-REG-PRCM-SRC-02.25
     // a1 is preferred and acceptable, a3 acceptable.
-    assert_eq!(counts("ts_a").acceptable, 2);
-    assert_eq!(counts("ts_b").acceptable, 1);
+    assert_eq!(counts("ts_3").acceptable, 2);
+    assert_eq!(counts("ts_2").acceptable, 1);
     // covers: OMS-REG-PRCM-SRC-02.26
-    assert_eq!(counts("ts_a").disqualified, 1);
-    assert_eq!(counts("ts_b").disqualified, 0);
-    assert_eq!(counts("ts_c"), TenderSupplierCounts::default());
+    assert_eq!(counts("ts_3").disqualified, 1);
+    assert_eq!(counts("ts_2").disqualified, 0);
+    assert_eq!(counts("ts_1"), TenderSupplierCounts::default());
 
     // Only a supplier a user added, with no quotes, can be removed.
     let removable: Vec<bool> = suppliers.iter().map(|s| s.can_be_removed).collect();
@@ -162,6 +162,18 @@ async fn tender_suppliers_with_counts() {
     assert_eq!(
         service.get_tender_suppliers(&context, "store_b", "tender"),
         Err(GetTenderSuppliersError::NotThisStoreTender)
+    );
+
+    // An invited supplier whose name was deleted is an error, not a quietly shorter list.
+    let names = NameRowRepository::new(&connection);
+    let mut deleted = names.find_one_by_id(SUPPLIER_C).unwrap().unwrap();
+    deleted.deleted_datetime = Some(chrono::Utc::now().naive_utc());
+    names.upsert_one(&deleted).unwrap();
+    assert_eq!(
+        service.get_tender_suppliers(&context, &store_id, "tender"),
+        Err(GetTenderSuppliersError::SupplierNameNotFound(
+            SUPPLIER_C.to_string()
+        ))
     );
 }
 
