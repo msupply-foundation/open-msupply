@@ -11,7 +11,7 @@ use crate::{
     sync::test_util_set_is_central_server,
     tender::{
         InsertTenderInput,
-        test_util::{tender_logs, tender_row},
+        test_util::{log_confirmed, tender_logs, tender_row},
     },
     tender_supplier::{
         UpdateTenderAdvertisingRouteError as Error, UpdateTenderAdvertisingRouteInput,
@@ -201,4 +201,20 @@ async fn advertising_route_changes() {
         ),
         Err(Error::NotThisStoreTender)
     );
+
+    // covers: OMS-REG-PRCM-SRC-01.6
+    // A confirmed tender returned to Planning (wp5's operation; seeded here as returning leaves
+    // it: in Planning, with its confirmation logged) has an editable route again.
+    tenders
+        .upsert_one(&hsh_tender("returned", 5, TenderStatus::Planning))
+        .unwrap();
+    log_confirmed(&connection, "returned");
+    let updated = service
+        .update_tender_advertising_route(
+            &context,
+            &store_id,
+            route("returned", TenderAdvertisingRoute::Other),
+        )
+        .unwrap();
+    assert_eq!(updated.advertising_route, TenderAdvertisingRoute::Other);
 }
