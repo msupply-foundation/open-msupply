@@ -211,6 +211,7 @@ export enum ActivityLogNodeType {
   StockOnHold = 'STOCK_ON_HOLD',
   StockSellPriceChange = 'STOCK_SELL_PRICE_CHANGE',
   TenderAdvertised = 'TENDER_ADVERTISED',
+  TenderAdvertisingRouteChanged = 'TENDER_ADVERTISING_ROUTE_CHANGED',
   TenderConfirmed = 'TENDER_CONFIRMED',
   TenderCreated = 'TENDER_CREATED',
   TenderDeleted = 'TENDER_DELETED',
@@ -218,11 +219,25 @@ export enum ActivityLogNodeType {
   TenderDocumentVersionRemoved = 'TENDER_DOCUMENT_VERSION_REMOVED',
   TenderDocumentVersionUploaded = 'TENDER_DOCUMENT_VERSION_UPLOADED',
   TenderEvaluation = 'TENDER_EVALUATION',
+  TenderExchangeRatesConfirmed = 'TENDER_EXCHANGE_RATES_CONFIRMED',
   TenderFinalised = 'TENDER_FINALISED',
+  TenderLinesImported = 'TENDER_LINES_IMPORTED',
+  TenderLinesMoved = 'TENDER_LINES_MOVED',
+  TenderLineAdded = 'TENDER_LINE_ADDED',
+  TenderLineChanged = 'TENDER_LINE_CHANGED',
+  TenderLineDeleted = 'TENDER_LINE_DELETED',
+  TenderLineEvaluationChanged = 'TENDER_LINE_EVALUATION_CHANGED',
   TenderNegotiationAndAward = 'TENDER_NEGOTIATION_AND_AWARD',
+  TenderQuotesLoaded = 'TENDER_QUOTES_LOADED',
+  TenderQuotesReplaced = 'TENDER_QUOTES_REPLACED',
   TenderQuoteChanged = 'TENDER_QUOTE_CHANGED',
+  TenderQuoteDeleted = 'TENDER_QUOTE_DELETED',
+  TenderQuoteEvaluated = 'TENDER_QUOTE_EVALUATED',
   TenderResponsesReceived = 'TENDER_RESPONSES_RECEIVED',
   TenderReturnedToPlanning = 'TENDER_RETURNED_TO_PLANNING',
+  TenderSupplierAdded = 'TENDER_SUPPLIER_ADDED',
+  TenderSupplierRemoved = 'TENDER_SUPPLIER_REMOVED',
+  TenderSupplierUpdated = 'TENDER_SUPPLIER_UPDATED',
   UserLoggedIn = 'USER_LOGGED_IN',
   VaccinationCreated = 'VACCINATION_CREATED',
   VaccinationDeleted = 'VACCINATION_DELETED',
@@ -8791,6 +8806,7 @@ export enum PreferenceKey {
   SortByVvmStatusThenExpiry = 'sortByVvmStatusThenExpiry',
   StoreCustomColour = 'storeCustomColour',
   SyncRecordsDisplayThreshold = 'syncRecordsDisplayThreshold',
+  TenderPriceBlindMethods = 'tenderPriceBlindMethods',
   TransferStockToInternalCustomersAtCostPrice = 'transferStockToInternalCustomersAtCostPrice',
   UseSimplifiedMobileUi = 'useSimplifiedMobileUi',
   WarnWhenMissingRecentStocktake = 'warnWhenMissingRecentStocktake',
@@ -8875,6 +8891,8 @@ export type PreferencesNode = {
   sortByVvmStatusThenExpiry: Scalars['Boolean']['output'];
   storeCustomColour: Scalars['String']['output'];
   syncRecordsDisplayThreshold: Scalars['Int']['output'];
+  /** The tender methods whose quotes are evaluated price blind. */
+  tenderPriceBlindMethods: Array<TenderMethod>;
   transferStockToInternalCustomersAtCostPrice: Scalars['Boolean']['output'];
   useSimplifiedMobileUi: Scalars['Boolean']['output'];
   warnWhenMissingRecentStocktake: WarnWhenMissingRecentStocktakeDataNode;
@@ -12988,16 +13006,19 @@ export enum TenderAttention {
 }
 
 /**
- * Something the plan is missing before the tender can be confirmed, in the order the plan's
- * fields are shown
+ * Something the tender is missing before it can be confirmed: the plan's, in the order its
+ * fields are shown, then the Items tab's, then the Source tab's
  */
 export enum TenderConfirmGap {
   AdvertisementDate = 'ADVERTISEMENT_DATE',
   ContractEndDate = 'CONTRACT_END_DATE',
   ContractPeriodLength = 'CONTRACT_PERIOD_LENGTH',
   Description = 'DESCRIPTION',
+  IncompleteLines = 'INCOMPLETE_LINES',
   Incoterm = 'INCOTERM',
   Method = 'METHOD',
+  NoInvitedSupplier = 'NO_INVITED_SUPPLIER',
+  NoLines = 'NO_LINES',
   ResponseDeadline = 'RESPONSE_DEADLINE',
   ResponseDeadlineBeforeAdvertisement = 'RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT',
   Term = 'TERM',
@@ -13047,8 +13068,8 @@ export type TenderDocumentNode = {
 
 /**
  * What a document is for. INTERNAL, FOR_SUPPLIERS and APPROVAL belong to the tender itself,
- * FROM_SUPPLIER to an invited supplier, ITEM_SPECIFIC to a quote, and NEGOTIATION,
- * SIGNED_AGREEMENT and CONTRACT_REVIEW to a contract record
+ * FROM_SUPPLIER and RETURNED_QUOTE_TEMPLATE to an invited supplier, ITEM_SPECIFIC to a quote,
+ * and NEGOTIATION, SIGNED_AGREEMENT and CONTRACT_REVIEW to a contract record
  */
 export enum TenderDocumentPurpose {
   Approval = 'APPROVAL',
@@ -13058,6 +13079,7 @@ export enum TenderDocumentPurpose {
   Internal = 'INTERNAL',
   ItemSpecific = 'ITEM_SPECIFIC',
   Negotiation = 'NEGOTIATION',
+  ReturnedQuoteTemplate = 'RETURNED_QUOTE_TEMPLATE',
   SignedAgreement = 'SIGNED_AGREEMENT',
 }
 
@@ -13151,6 +13173,10 @@ export type TenderLinePurchaseNode = {
   receivedDatetime: Scalars['DateTime']['output'];
 };
 
+/**
+ * How a competitive tender asks for quotes. Shared by the tender API and the global
+ * preference listing the methods evaluated price blind.
+ */
 export enum TenderMethod {
   Rfq = 'RFQ',
   Rft = 'RFT',
@@ -13168,7 +13194,7 @@ export type TenderNode = {
   advertisingRoute: TenderAdvertisingRoute;
   /** Whether the tender needs attention today, in the time zone the query asked for */
   attention?: Maybe<TenderAttention>;
-  /** What the plan is missing before the tender can be confirmed */
+  /** What the tender is missing before it can be confirmed */
   confirmGaps: Array<TenderConfirmGap>;
   confirmedBy?: Maybe<UserNode>;
   /** Cleared when the tender is returned to Planning */
@@ -13194,6 +13220,8 @@ export type TenderNode = {
    * tender can't be deleted
    */
   everConfirmed: Scalars['Boolean']['output'];
+  /** When the tender's exchange rates were last confirmed; empty until they are */
+  exchangeRatesConfirmedDatetime?: Maybe<Scalars['DateTime']['output']>;
   /** The explanation given with the finalise reason */
   finaliseComment?: Maybe<Scalars['String']['output']>;
   finaliseReason?: Maybe<TenderFinaliseReason>;
@@ -14823,6 +14851,7 @@ export type UpsertPreferencesInput = {
   sortByVvmStatusThenExpiry?: InputMaybe<Array<BoolStorePrefInput>>;
   storeCustomColour?: InputMaybe<Array<StringStorePrefInput>>;
   syncRecordsDisplayThreshold?: InputMaybe<Scalars['Int']['input']>;
+  tenderPriceBlindMethods?: InputMaybe<Array<TenderMethod>>;
   transferStockToInternalCustomersAtCostPrice?: InputMaybe<
     Scalars['Boolean']['input']
   >;
@@ -15025,6 +15054,7 @@ export enum UserPermission {
   TenderMutate = 'TENDER_MUTATE',
   TenderQuery = 'TENDER_QUERY',
   TenderQuoteMutate = 'TENDER_QUOTE_MUTATE',
+  TenderQuoteQuery = 'TENDER_QUOTE_QUERY',
   ViewAndEditVvmStatus = 'VIEW_AND_EDIT_VVM_STATUS',
 }
 

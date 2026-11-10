@@ -457,6 +457,7 @@ async fn update_tender_sourcing_type_while_planning() {
                 added_by: TenderSupplierAddedBy::User,
                 date_sent: None,
                 supplier_name_id: name_id,
+                ..Default::default()
             })
             .unwrap();
     }

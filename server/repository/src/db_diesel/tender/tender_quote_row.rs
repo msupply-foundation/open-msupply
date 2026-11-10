@@ -1,5 +1,8 @@
 use super::{tender_line_row::tender_line, tender_supplier_row::tender_supplier};
-use crate::{RepositoryError, StorageConnection, diesel_macros::diesel_string_enum};
+use crate::{
+    RepositoryError, StorageConnection, db_diesel::currency_row::currency,
+    diesel_macros::diesel_string_enum,
+};
 use diesel::prelude::*;
 
 diesel_string_enum! {
@@ -13,6 +16,17 @@ diesel_string_enum! {
     }
 }
 
+diesel_string_enum! {
+    #[derive(Clone, Copy, Eq, Hash, strum::EnumIter)]
+    #[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
+    pub enum TenderDeliveryMethod {
+        #[default]
+        Sea,
+        Air,
+        Road,
+    }
+}
+
 table! {
     tender_quote (id) {
         id -> Text,
@@ -22,8 +36,27 @@ table! {
         is_preferred -> Bool,
         rank -> Nullable<Integer>,
         change_reason -> Nullable<Text>,
+        supplier_reference -> Nullable<Text>,
+        offered_number_of_packs -> Double,
+        offered_pack_size -> Double,
+        price_per_pack -> Double,
+        currency_id -> Text,
+        shelf_life -> Text,
+        manufacturer -> Text,
+        brand_name -> Nullable<Text>,
+        country_of_origin -> Nullable<Text>,
+        manufacturer_lead_time_weeks -> Integer,
+        delivery_time_weeks -> Integer,
+        delivery_method -> Text,
+        lead_time_comment -> Nullable<Text>,
+        supplier_comment -> Nullable<Text>,
+        price_adjustment_percent -> Double,
+        evaluator_comment -> Nullable<Text>,
     }
 }
+
+joinable!(tender_quote -> currency (currency_id));
+allow_tables_to_appear_in_same_query!(tender_quote, currency);
 
 allow_tables_to_appear_in_same_query!(tender_quote, tender_supplier);
 allow_tables_to_appear_in_same_query!(tender_quote, tender_line);
@@ -42,6 +75,26 @@ pub struct TenderQuoteRow {
     pub rank: Option<i32>,
     /// The reason given for the quote's latest change.
     pub change_reason: Option<String>,
+    /// What the supplier offers, as loaded from their quote template.
+    pub supplier_reference: Option<String>,
+    pub offered_number_of_packs: f64,
+    pub offered_pack_size: f64,
+    pub price_per_pack: f64,
+    pub currency_id: String,
+    /// A period after manufacture or the expiry date of stock already made, as the supplier
+    /// gives it.
+    pub shelf_life: String,
+    pub manufacturer: String,
+    pub brand_name: Option<String>,
+    pub country_of_origin: Option<String>,
+    pub manufacturer_lead_time_weeks: i32,
+    pub delivery_time_weeks: i32,
+    pub delivery_method: TenderDeliveryMethod,
+    pub lead_time_comment: Option<String>,
+    pub supplier_comment: Option<String>,
+    /// The evaluators' adjustment to the price, as a percentage; 0 unless changed.
+    pub price_adjustment_percent: f64,
+    pub evaluator_comment: Option<String>,
 }
 
 pub struct TenderQuoteRowRepository<'a> {

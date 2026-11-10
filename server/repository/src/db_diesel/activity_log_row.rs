@@ -152,6 +152,21 @@ pub enum ActivityLogType {
     TenderDocumentVersionUploaded,
     TenderDocumentVersionRemoved,
     TenderDetailsChanged,
+    TenderLineAdded,
+    TenderLinesImported,
+    TenderLineChanged,
+    TenderLineDeleted,
+    TenderLinesMoved,
+    TenderAdvertisingRouteChanged,
+    TenderSupplierAdded,
+    TenderSupplierRemoved,
+    TenderSupplierUpdated,
+    TenderQuotesLoaded,
+    TenderQuotesReplaced,
+    TenderQuoteDeleted,
+    TenderExchangeRatesConfirmed,
+    TenderQuoteEvaluated,
+    TenderLineEvaluationChanged,
 }
 
 #[derive(

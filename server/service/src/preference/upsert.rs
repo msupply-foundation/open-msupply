@@ -5,7 +5,7 @@ use crate::{
     preference::{BackdatingData, CustomTranslationsV2Value, WarnWhenMissingRecentStocktakeData},
     service_provider::ServiceContext,
 };
-use repository::{GenderType, InvoiceStatus, StorageConnection, TransactionError};
+use repository::{GenderType, InvoiceStatus, StorageConnection, TenderMethod, TransactionError};
 
 #[derive(Debug, PartialEq, Clone)]
 pub struct StorePrefUpdate<T> {
@@ -49,6 +49,7 @@ pub struct UpsertPreferences {
     pub receive_payments_from_prescriptions: Option<bool>,
     pub global_logo: Option<String>,
     pub decimal_places_for_numbers: Option<i32>,
+    pub tender_price_blind_methods: Option<Vec<TenderMethod>>,
 
     // Store preferences
     pub blind_stocktake: Option<Vec<StorePrefUpdate<bool>>>,
@@ -110,6 +111,7 @@ pub fn upsert_preferences(
         receive_payments_from_prescriptions: receive_payments_from_prescriptions_input,
         global_logo: global_logo_input,
         decimal_places_for_numbers: decimal_places_for_numbers_input,
+        tender_price_blind_methods: tender_price_blind_methods_input,
 
         // Store preferences
         blind_stocktake: blind_stocktake_input,
@@ -170,6 +172,7 @@ pub fn upsert_preferences(
         receive_payments_from_prescriptions,
         global_logo,
         decimal_places_for_numbers,
+        tender_price_blind_methods,
 
         // Store preferences
         blind_stocktake,
@@ -295,6 +298,10 @@ pub fn upsert_preferences(
 
             if let Some(input) = decimal_places_for_numbers_input {
                 decimal_places_for_numbers.upsert(connection, input, None)?;
+            }
+
+            if let Some(input) = tender_price_blind_methods_input {
+                tender_price_blind_methods.upsert(connection, input, None)?;
             }
 
             // Store preferences, input could be array of store IDs and values - iterate and insert...

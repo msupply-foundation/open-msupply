@@ -90,6 +90,8 @@ pub mod global_logo;
 pub use global_logo::*;
 pub mod decimal_places_for_numbers;
 pub use decimal_places_for_numbers::*;
+pub mod tender_price_blind_methods;
+pub use tender_price_blind_methods::*;
 
 pub struct PreferenceProvider {
     // Global preferences
@@ -116,6 +118,7 @@ pub struct PreferenceProvider {
     pub receive_payments_from_prescriptions: ReceivePaymentsFromPrescriptions,
     pub global_logo: GlobalLogo,
     pub decimal_places_for_numbers: DecimalPlacesForNumbers,
+    pub tender_price_blind_methods: TenderPriceBlindMethods,
 
     // Store preferences
     pub blind_stocktake: BlindStocktake,
@@ -175,6 +178,7 @@ pub fn get_preference_provider() -> PreferenceProvider {
         receive_payments_from_prescriptions: ReceivePaymentsFromPrescriptions,
         global_logo: GlobalLogo,
         decimal_places_for_numbers: DecimalPlacesForNumbers,
+        tender_price_blind_methods: TenderPriceBlindMethods,
 
         // Store preferences
         blind_stocktake: BlindStocktake,

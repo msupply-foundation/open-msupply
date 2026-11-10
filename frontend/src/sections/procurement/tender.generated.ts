@@ -91,7 +91,7 @@ export const FinaliseTender = {
 export type TenderDocumentsVariables = {
   storeId: string;
   id: string;
-  purpose: "INTERNAL" | "FOR_SUPPLIERS" | "APPROVAL" | "FROM_SUPPLIER" | "ITEM_SPECIFIC" | "NEGOTIATION" | "SIGNED_AGREEMENT" | "CONTRACT_REVIEW";
+  purpose: "INTERNAL" | "FOR_SUPPLIERS" | "APPROVAL" | "FROM_SUPPLIER" | "RETURNED_QUOTE_TEMPLATE" | "ITEM_SPECIFIC" | "NEGOTIATION" | "SIGNED_AGREEMENT" | "CONTRACT_REVIEW";
 };
 
 export type TenderDocumentsResult = {

@@ -78,8 +78,12 @@ pub fn tenders_ever_confirmed(
 }
 
 /// The high-risk tender log events. Whether an event is high risk depends only on the event:
-/// changing a supplier's quote is high risk, and no other event is.
-pub const HIGH_RISK_TENDER_LOG_TYPES: &[ActivityLogType] = &[ActivityLogType::TenderQuoteChanged];
+/// changing, replacing or deleting a supplier's quotes is high risk, and no other event is.
+pub const HIGH_RISK_TENDER_LOG_TYPES: &[ActivityLogType] = &[
+    ActivityLogType::TenderQuoteChanged,
+    ActivityLogType::TenderQuotesReplaced,
+    ActivityLogType::TenderQuoteDeleted,
+];
 
 pub fn is_high_risk_tender_log(log_type: &ActivityLogType) -> bool {
     HIGH_RISK_TENDER_LOG_TYPES.contains(log_type)
@@ -88,4 +92,31 @@ pub fn is_high_risk_tender_log(log_type: &ActivityLogType) -> bool {
 /// A log value for an optional enum column, in its stored form.
 pub(crate) fn enum_text<T: AsRef<str>>(value: &Option<T>) -> Option<String> {
     value.as_ref().map(|value| value.as_ref().to_string())
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    /// spec/procurement/overview/rules.md § Activity log: changing, replacing or deleting a
+    /// supplier's quotes is high risk, and nothing else a tender logs is.
+    #[test]
+    fn only_changing_replacing_and_deleting_quotes_are_high_risk() {
+        for log_type in [
+            ActivityLogType::TenderQuoteChanged,
+            ActivityLogType::TenderQuotesReplaced,
+            ActivityLogType::TenderQuoteDeleted,
+        ] {
+            assert!(is_high_risk_tender_log(&log_type), "{log_type:?}");
+        }
+        for log_type in [
+            ActivityLogType::TenderCreated,
+            ActivityLogType::TenderQuotesLoaded,
+            ActivityLogType::TenderQuoteEvaluated,
+            ActivityLogType::TenderLineEvaluationChanged,
+        ] {
+            assert!(!is_high_risk_tender_log(&log_type), "{log_type:?}");
+        }
+        assert_eq!(HIGH_RISK_TENDER_LOG_TYPES.len(), 3);
+    }
 }
