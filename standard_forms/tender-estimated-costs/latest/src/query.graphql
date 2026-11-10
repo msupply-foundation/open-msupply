@@ -1,0 +1,49 @@
+query TenderEstimatedCosts(
+  $dataId: String!
+  $storeId: String!
+  $basis: TenderEstimatedCostBasis!
+  $months: Int
+) {
+  tender(storeId: $storeId, id: $dataId) {
+    ... on TenderNode {
+      id
+      number
+      description
+    }
+  }
+  tenderEstimatedCosts(
+    storeId: $storeId
+    input: { tenderId: $dataId, basis: $basis, months: $months }
+  ) {
+    ... on TenderEstimatedCostsNode {
+      lines {
+        lineNumber
+        item {
+          code
+          name
+        }
+        packSize
+        numberOfPacks
+        totalQuantity
+        pricePerUnit
+        predictedPricePerPack
+        predictedCost
+        lastPurchase {
+          receivedDatetime
+          packSize
+          costPricePerPack
+        }
+      }
+      linesWithoutPrice
+      months
+      totalCost
+    }
+  }
+  currencies(filter: { isActive: true, isHomeCurrency: true }) {
+    ... on CurrencyConnector {
+      nodes {
+        code
+      }
+    }
+  }
+}
