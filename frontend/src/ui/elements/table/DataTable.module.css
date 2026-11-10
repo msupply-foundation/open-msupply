@@ -1495,8 +1495,8 @@ tr[data-accent='error'] > :first-child::before {
 }
 
 /* The filter-bar slot — claims the inline-start and the free width (its chips
-   wrap inside it), leaving the controls their natural width at the end. */
-/* The page's filter controls: usually the FilterBar alone, or a free-text
+   wrap inside it), leaving the controls their natural width at the end. Holds
+   the page's filter controls: usually the FilterBar alone, or a free-text
    SearchField before it, spaced as the toolbar's other controls are. */
 .toolbarFilters {
   display: flex;
