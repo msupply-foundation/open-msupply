@@ -189,6 +189,35 @@ async fn invite_tender_suppliers() {
         ),
         Err(Error::TenderSupplierAlreadyExists("ts_a".to_string()))
     );
+    // The same id twice in one request is rejected too, and nothing is kept or logged.
+    let logged_before = tender_logs(
+        &connection,
+        "planning",
+        ActivityLogType::TenderSupplierAdded,
+    )
+    .len();
+    assert_eq!(
+        service.insert_tender_suppliers(
+            &context,
+            &store_id,
+            invite(
+                "planning",
+                &[("ts_dup", SUPPLIER_C), ("ts_dup", SUPPLIER_B)]
+            ),
+            today(),
+        ),
+        Err(Error::TenderSupplierAlreadyExists("ts_dup".to_string()))
+    );
+    assert!(suppliers.find_one_by_id("ts_dup").unwrap().is_none());
+    assert_eq!(
+        tender_logs(
+            &connection,
+            "planning",
+            ActivityLogType::TenderSupplierAdded
+        )
+        .len(),
+        logged_before
+    );
     assert_eq!(
         service.insert_tender_suppliers(
             &context,

@@ -37,7 +37,7 @@ pub enum InsertTenderSuppliersError {
     NotThisStoreTender,
     /// Nothing on a finalised tender can change.
     TenderIsFinalised,
-    /// An invited supplier already has the id.
+    /// An invited supplier already has the id, or two suppliers in the request share it.
     TenderSupplierAlreadyExists(String),
     /// The name isn't a supplier of the tender's store, or doesn't exist.
     NotASupplierOfStore(String),
@@ -124,9 +124,13 @@ fn validate(
         .collect();
 
     let mut requested = HashSet::new();
+    let mut requested_ids = HashSet::new();
     let mut names = Vec::new();
     for supplier in &input.suppliers {
-        if row_repository.find_one_by_id(&supplier.id)?.is_some() {
+        // An id repeated in the request would overwrite the first row and log both invitations.
+        if row_repository.find_one_by_id(&supplier.id)?.is_some()
+            || !requested_ids.insert(supplier.id.as_str())
+        {
             return Err(Error::TenderSupplierAlreadyExists(supplier.id.clone()));
         }
         // A supplier of the store is a name visible in it and marked as its supplier.
