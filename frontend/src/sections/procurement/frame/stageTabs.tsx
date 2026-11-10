@@ -1,5 +1,8 @@
 import type { Component } from 'solid-js';
+import { EvaluateTab } from '../../procurement-evaluation/EvaluateTab';
+import { ItemsTab } from '../../procurement-items/ItemsTab';
 import { PlanTab } from '../../procurement-plan/PlanTab';
+import { SourceTab } from '../../procurement-sourcing/SourceTab';
 import { StepUnavailable } from './StepUnavailable';
 import type { StepKey } from './tenderSteps';
 
@@ -10,9 +13,9 @@ import type { StepKey } from './tenderSteps';
  */
 export const STAGE_TABS: Record<StepKey, Component> = {
   plan: PlanTab,
-  items: StepUnavailable,
-  source: StepUnavailable,
-  evaluate: StepUnavailable,
+  items: ItemsTab,
+  source: SourceTab,
+  evaluate: EvaluateTab,
   award: StepUnavailable,
   purchase: StepUnavailable,
 };
