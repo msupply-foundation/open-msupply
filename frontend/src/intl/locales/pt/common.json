@@ -1920,6 +1920,7 @@
   "log.item-variant-deleted": "Variante de item excluída",
   "log.item-variant-updated": "Variante de item atualizada",
   "log.item-variant-updated-name": "Nome da variante do item alterado",
+  "log.line-moved": "Da linha {{from}} para a linha {{to}}",
   "log.packaging-variant-created": "Variante do pacote criada",
   "log.packaging-variant-deleted": "Variante do pacote excluída",
   "log.packaging-variant-updated": "Variante do pacote atualizada",

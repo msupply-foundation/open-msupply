@@ -1556,6 +1556,7 @@
   "log.invoice-status-received": "Статус изменен на 'Получено'",
   "log.invoice-status-shipped": "Статус изменен на 'Отправлено'",
   "log.invoice-status-verified": "Статус изменен на 'Подтверждено'",
+  "log.line-moved": "Со строки {{from}} на строку {{to}}",
   "log.prescription-created": "Создано",
   "log.prescription-deleted": "Удалено",
   "log.prescription-status-cancelled": "Отменено",

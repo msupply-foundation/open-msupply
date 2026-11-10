@@ -103,5 +103,5 @@ export const movedLineText = (
   line: Extract<ChangeLine, { kind: 'moved' }>
 ): { label: string; text: string } => ({
   label: line.itemCode,
-  text: `${t('label.line-number')} ${line.before} ${t('log.changed-to')} ${line.after}`,
+  text: t('log.line-moved', { from: line.before, to: line.after }),
 });

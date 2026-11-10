@@ -2454,6 +2454,7 @@
   "log.item-variant-deleted": "د توکي ډول حذف شو",
   "log.item-variant-updated": "د توکي ډول تازه شو",
   "log.item-variant-updated-name": "د توکي د ډول نوم بدل شو",
+  "log.line-moved": "له کرښې {{from}} څخه کرښې {{to}} ته",
   "log.packaging-variant-created": "د بسته‌بندۍ ډول جوړ شو",
   "log.packaging-variant-deleted": "د بسته‌بندۍ ډول حذف شو",
   "log.packaging-variant-updated": "د بسته‌بندۍ ډول تازه شو",

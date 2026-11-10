@@ -2514,6 +2514,7 @@
   "log.item-variant-deleted": "Variante d'article supprimée",
   "log.item-variant-updated": "Variante d'article mise à jour",
   "log.item-variant-updated-name": "Nom de la variante d'article modifié",
+  "log.line-moved": "De la ligne {{from}} à la ligne {{to}}",
   "log.packaging-variant-created": "Variante de conditionnement créée",
   "log.packaging-variant-deleted": "Variante de conditionnement supprimée",
   "log.packaging-variant-updated": "Variante de conditionnement mise à jour",

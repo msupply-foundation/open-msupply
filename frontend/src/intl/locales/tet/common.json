@@ -427,6 +427,7 @@
   "log.invoice-status-picked": "Remessa ne'ebe hili ona",
   "log.invoice-status-shipped": "Remessa manda ona",
   "log.invoice-status-verified": "Remessa verifika ona",
+  "log.line-moved": "Husi lina {{from}} ba lina {{to}}",
   "log.requisition-created": "Requizisaun ne'ebe kria ona",
   "log.requisition-deleted": "Requizisaun ne'ebe hamos ona",
   "log.requisition-status-finalised": "Requizisaun finaliza ona",

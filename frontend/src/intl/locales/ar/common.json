@@ -1204,6 +1204,7 @@
   "log.invoice-status-picked": "تم تغيير الحالة إلى تم الانتقاء",
   "log.invoice-status-shipped": "تم تغيير الحالة إلى تم الشحن",
   "log.invoice-status-verified": "تم تغيير الحالة إلى تم التحقق",
+  "log.line-moved": "من السطر {{from}} إلى السطر {{to}}",
   "log.prescription-created": "تم إنشاء الوصفة الطبية",
   "log.prescription-deleted": "تم حذف الوصفة الطبية",
   "log.prescription-status-picked": "انتقاء الوصفة الطبية",

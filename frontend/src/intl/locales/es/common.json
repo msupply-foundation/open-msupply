@@ -1189,6 +1189,7 @@
   "log.invoice-status-picked": "Estado cambió a Recogido",
   "log.invoice-status-shipped": "Estado cambió a Enviado",
   "log.invoice-status-verified": "Estado cambió a verificado",
+  "log.line-moved": "De la línea {{from}} a la línea {{to}}",
   "log.prescription-created": "Creada",
   "log.prescription-deleted": "Eliminada",
   "log.prescription-status-picked": "Alistada",

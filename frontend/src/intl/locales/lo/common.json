@@ -2124,6 +2124,7 @@
   "log.item-variant-deleted": "ລຶບຮູບແບບລາຍການແລ້ວ",
   "log.item-variant-updated": "ອັບເດດຮູບແບບລາຍການແລ້ວ",
   "log.item-variant-updated-name": "ຊື່ຮູບແບບລາຍການຖືກປ່ຽນແລ້ວ",
+  "log.line-moved": "ຈາກແຖວ {{from}} ຫາແຖວ {{to}}",
   "log.packaging-variant-created": "ສ້າງຮູບແບບການບັນຈຸແລ້ວ",
   "log.packaging-variant-deleted": "ລຶບຮູບແບບການບັນຈຸແລ້ວ",
   "log.packaging-variant-updated": "ອັບເດດຮູບແບບການບັນຈຸແລ້ວ",

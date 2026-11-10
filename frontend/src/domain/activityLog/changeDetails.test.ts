@@ -110,6 +110,25 @@ describe('a "Tender lines moved" entry (spec/procurement/items/rules.md, log tab
     ]);
   });
 
+  it('takes the moved line text from one string, so a language can reorder it', () => {
+    setDictionaries({
+      en: { ...commonEn, 'log.line-moved': 'now {{to}}, was {{from}}' },
+    });
+    try {
+      expect(
+        movedLineText({
+          key: 'lines',
+          kind: 'moved',
+          itemCode: 'PARA500',
+          before: 2,
+          after: 1,
+        })
+      ).toEqual({ label: 'PARA500', text: 'now 1, was 2' });
+    } finally {
+      setDictionaries({ en: commonEn });
+    }
+  });
+
   it('reads a lines value of any other shape as before', () => {
     expect(describeChange('{"lines":[1]}', '{"lines":[2]}')).toEqual([
       { key: 'lines', kind: 'changed', before: [1], after: [2] },

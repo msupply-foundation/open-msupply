@@ -2454,6 +2454,7 @@
   "log.item-variant-deleted": "نوع قلم حذف شد",
   "log.item-variant-updated": "نوع قلم بروزرسانی شد",
   "log.item-variant-updated-name": "نام نوع قلم تغییر کرد",
+  "log.line-moved": "از خط {{from}} به خط {{to}}",
   "log.packaging-variant-created": "نوع بسته‌بندی ایجاد شد",
   "log.packaging-variant-deleted": "نوع بسته‌بندی حذف شد",
   "log.packaging-variant-updated": "نوع بسته‌بندی بروزرسانی شد",
