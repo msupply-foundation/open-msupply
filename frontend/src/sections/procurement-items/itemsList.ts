@@ -1,5 +1,8 @@
 import { t, tPlural } from '@/intl';
-import type { StepFlag } from '../procurement/frame/TenderPageContext';
+import type {
+  NextAction,
+  StepFlag,
+} from '../procurement/frame/TenderPageContext';
 import type { TenderStatus } from '../procurement/frame/tenderSteps';
 import type {
   MoveTenderLinesVariables,
@@ -412,6 +415,24 @@ export const pressNextSource = (
 /** Next: Source ends the tab while the tender is planned. */
 export const showsNextSource = (status: TenderStatus): boolean =>
   status === 'PLANNING';
+
+/**
+ * The Items tab's Next action for the page footer: Next: Source while the
+ * tender is planned, except while lines are selected, when the bulk-action
+ * bar takes the footer's place.
+ */
+export const nextSourceAction = (
+  status: TenderStatus,
+  selecting: boolean,
+  onPress: () => void
+): NextAction | undefined =>
+  showsNextSource(status) && !selecting
+    ? {
+        label: t('tender.items.next-source'),
+        testId: 'tender-items-next-source',
+        onPress,
+      }
+    : undefined;
 
 /**
  * Arriving from the Confirm window's Items link: the list shows Incomplete

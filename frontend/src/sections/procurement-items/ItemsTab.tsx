@@ -5,6 +5,7 @@ import {
   createSignal,
   For,
   on,
+  onCleanup,
   Show,
   type Component,
 } from 'solid-js';
@@ -28,8 +29,6 @@ import { Stack } from '@/ui/layout/Stack/Stack';
 import { remToPx } from '@/ui/utils/rem';
 import { moveFocus } from '@/ui/elements/inputs/moveFocus';
 import { ContentContainer } from '@/ui/layout/ContentContainer/ContentContainer';
-import { ContentFooter } from '@/ui/layout/ContentFooter/ContentFooter';
-import { ContentFooterActions } from '@/ui/layout/ContentFooter/ContentFooterActions';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { DeleteLinesWindow } from './DeleteLinesWindow';
 import { MoveLinesWindow } from './MoveLinesWindow';
@@ -52,6 +51,7 @@ import {
   lineColumnValue,
   moveInput,
   moveOneTarget,
+  nextSourceAction,
   pressNextSource,
   rowWarning,
   selectionEnabled,
@@ -59,7 +59,6 @@ import {
   showsGapsNotice,
   showsGrip,
   showsLockedNotice,
-  showsNextSource,
   visibleLines,
   DEFAULT_FILTER,
   type Direction,
@@ -81,8 +80,8 @@ type Lines = { totalCount: number; nodes: TenderLine[] };
 /**
  * The Items tab of the tender page (spec/procurement/items ui-surface I1): the
  * tender's lines with their marks, the toolbar's search, Show, Export and Add
- * item, the selection actions and their windows, and Next: Source. Every
- * change is saved as it is made.
+ * item, the selection actions and their windows, and Next: Source in the
+ * page's footer. Every change is saved as it is made.
  */
 export const ItemsTab: Component = () => {
   const page = useTenderPage();
@@ -157,6 +156,14 @@ export const ItemsTab: Component = () => {
     setListed(press.listed);
     if (press.open) setSearch({ tab: 'source', gaps: undefined });
   };
+  // Next: Source is the page footer's main action, set while the tab is open.
+  createEffect(() =>
+    page.setNextAction(
+      'items',
+      nextSourceAction(status(), selectedIds().length > 0, nextSource)
+    )
+  );
+  onCleanup(() => page.setNextAction('items', undefined));
 
   // ── Moving and deleting ──────────────────────────────────────────────────
   // The lines a window acts on, held from when it opens so the window keeps
@@ -560,20 +567,6 @@ export const ItemsTab: Component = () => {
             <Alert severity="error">{reason()}</Alert>
           </ContentContainer>
         )}
-      </Show>
-
-      <Show when={showsNextSource(status()) && selectedIds().length === 0}>
-        <ContentFooter>
-          <ContentFooterActions>
-            <Button
-              variant="primary"
-              data-testid="tender-items-next-source"
-              onClick={nextSource}
-            >
-              {t('tender.items.next-source')}
-            </Button>
-          </ContentFooterActions>
-        </ContentFooter>
       </Show>
 
       <Show when={moveWindow()}>

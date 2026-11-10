@@ -22,8 +22,10 @@ import { SummaryTab } from '../summary/SummaryTab';
 import { TenderLogTab } from '../log/TenderLogTab';
 import { TenderStatusBadge } from './StatusHistory';
 import { TenderDetailsRow } from './TenderDetailsRow';
+import { TenderPageFooter } from './TenderPageFooter';
 import {
   TenderPageProvider,
+  createNextActions,
   createStepFlags,
   type TenderPage as TenderPageApi,
 } from './TenderPageContext';
@@ -44,8 +46,9 @@ const timezoneOffsetHours = (): number =>
 
 // The tender page frame (spec/procurement ui-surface S1, with S5's finalised
 // notice): the app bar with the breadcrumb, status and page actions, the
-// details row, the page-level stepper and the open tab's body. Every stage's
-// tab is rendered inside it and reads the page through `useTenderPage()`.
+// details row, the page-level stepper, the open tab's body and the pinned
+// footer with the open tab's Next action. Every stage's tab is rendered inside
+// it and reads the page through `useTenderPage()`.
 //
 // The tender is read NON-SUSPENDING: a change a tab makes re-reads it while a
 // window may be open, and a suspend would detach that window. The initial-load
@@ -56,6 +59,7 @@ const TenderPageView: Component = () => {
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams<{ tab?: string }>();
   const { stepFlags, setStepFlag } = createStepFlags();
+  const { setNextAction, nextAction } = createNextActions();
 
   const [data, { refetch }] = createResource(
     () => ({ storeId: params.storeId, id: params.id }),
@@ -83,6 +87,7 @@ const TenderPageView: Component = () => {
     refetch: () => void refetch(),
     setStepFlag,
     stepFlags,
+    setNextAction,
   };
 
   const listPath = () => `/${params.storeId}/replenishment/procurement`;
@@ -130,6 +135,13 @@ const TenderPageView: Component = () => {
             >
               <Page
                 fillBody
+                contentFooter={
+                  <TenderPageFooter
+                    action={nextAction(
+                      resolveTab(search.tab, node().status, canViewLog())
+                    )}
+                  />
+                }
                 header={
                   <Header>
                     <Breadcrumb

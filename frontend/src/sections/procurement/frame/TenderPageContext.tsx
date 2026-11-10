@@ -6,7 +6,7 @@ import {
   type JSX,
 } from 'solid-js';
 import type { TenderFrameFragment } from '../tender.generated';
-import type { StepKey } from './tenderSteps';
+import type { StepKey, TabKey } from './tenderSteps';
 
 /**
  * A flag on a step's tab: something on it must be fixed before the tender can
@@ -14,6 +14,13 @@ import type { StepKey } from './tenderSteps';
  * ("Plan · 2 to fix"). The stepper shows a flag during Planning only.
  */
 export type StepFlag = { count: number; note?: string };
+
+/**
+ * A stage tab's Next action ("Next: Source"), pinned at the inline end of the
+ * page's footer while that tab is open, as the tab's main action. `testId` is
+ * the button's test id.
+ */
+export type NextAction = { label: string; testId: string; onPress: () => void };
 
 /**
  * What the tender page gives every stage tab, through `useTenderPage()`:
@@ -27,6 +34,10 @@ export type StepFlag = { count: number; note?: string };
  *   calls it from an effect, and clears it when it has nothing to fix. A call
  *   with an equal flag changes nothing.
  * - `stepFlags()`: the flags set so far, read by the stepper.
+ * - `setNextAction(step, action | undefined)`: sets or clears the step's Next
+ *   action, which the page shows in its footer while the step's tab is open. A
+ *   tab calls it from an effect, and clears it when the action isn't shown and
+ *   when the tab closes. A call with an equal action changes nothing.
  */
 export interface TenderPage {
   storeId: string;
@@ -35,6 +46,7 @@ export interface TenderPage {
   refetch: () => void;
   setStepFlag: (step: StepKey, flag: StepFlag | undefined) => void;
   stepFlags: Accessor<Partial<Record<StepKey, StepFlag>>>;
+  setNextAction: (step: StepKey, action: NextAction | undefined) => void;
 }
 
 const TenderPageContext = createContext<TenderPage>();
@@ -63,6 +75,31 @@ export const createStepFlags = () => {
     setFlags(flag ? { ...rest, [step]: flag } : rest);
   };
   return { stepFlags, setStepFlag };
+};
+
+const sameAction = (
+  a: NextAction | undefined,
+  b: NextAction | undefined
+): boolean =>
+  a?.label === b?.label && a?.testId === b?.testId && a?.onPress === b?.onPress;
+
+/**
+ * The Next actions behind `setNextAction`, and the open tab's one for the
+ * page footer (`nextAction(tab)`): only a step's tab has one.
+ */
+export const createNextActions = () => {
+  const [actions, setActions] = createSignal<
+    Partial<Record<StepKey, NextAction>>
+  >({});
+  const setNextAction = (step: StepKey, action: NextAction | undefined) => {
+    const current = actions();
+    if (sameAction(current[step], action)) return;
+    const { [step]: _removed, ...rest } = current;
+    setActions(action ? { ...rest, [step]: action } : rest);
+  };
+  const nextAction = (tab: TabKey): NextAction | undefined =>
+    tab === 'summary' || tab === 'log' ? undefined : actions()[tab];
+  return { setNextAction, nextAction };
 };
 
 export const TenderPageProvider = (props: {
