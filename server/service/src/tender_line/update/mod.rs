@@ -1,6 +1,6 @@
 use repository::{
-    ActivityLogType, RepositoryError, TenderLineRow, TenderLineRowRepository, TenderStatus,
-    TransactionError,
+    ActivityLogType, RepositoryError, TenderLineRow, TenderLineRowRepository, TenderRow,
+    TenderStatus, TransactionError,
 };
 
 use crate::{
@@ -53,21 +53,25 @@ pub fn update_tender_line(
     ctx.connection
         .transaction_sync(|connection| {
             let (line, tender) = find_store_line(connection, store_id, &input.id)?;
-            let updated = generate(&line, &input)?;
+            let updated = match generate(&line, &input) {
+                Ok(updated) => updated,
+                // A quantity that can't be saved is a change to the quantity, so after
+                // Planning the status is what rejects it.
+                Err(error @ UpdateTenderLineError::InvalidQuantity(_)) => {
+                    check_status(&tender, false)?;
+                    return Err(error);
+                }
+                Err(error) => return Err(error),
+            };
             if updated == line {
                 return Ok(line);
             }
 
-            if tender.status == TenderStatus::Finalised {
-                return Err(UpdateTenderLineError::TenderIsFinalised);
-            }
             let only_internal_comment = TenderLineRow {
                 internal_comment: line.internal_comment.clone(),
                 ..updated.clone()
             } == line;
-            if !only_internal_comment && !lines_editable(&tender) {
-                return Err(UpdateTenderLineError::TenderNotInPlanning);
-            }
+            check_status(&tender, only_internal_comment)?;
 
             let repository = TenderLineRowRepository::new(connection);
             repository.upsert_one(&updated)?;
@@ -87,6 +91,20 @@ pub fn update_tender_line(
                 .ok_or(UpdateTenderLineError::UpdatedLineDoesNotExist)
         })
         .map_err(|error: TransactionError<UpdateTenderLineError>| error.to_inner_error())
+}
+
+/// Nothing changes once the tender is finalised; after Planning only the internal comment does.
+fn check_status(
+    tender: &TenderRow,
+    only_internal_comment: bool,
+) -> Result<(), UpdateTenderLineError> {
+    if tender.status == TenderStatus::Finalised {
+        return Err(UpdateTenderLineError::TenderIsFinalised);
+    }
+    if !only_internal_comment && !lines_editable(tender) {
+        return Err(UpdateTenderLineError::TenderNotInPlanning);
+    }
+    Ok(())
 }
 
 fn generate(

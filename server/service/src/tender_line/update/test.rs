@@ -50,6 +50,9 @@ async fn update_tender_line_quantity_states() {
             .is_incomplete
     };
 
+    // The total of a fractional pack size is saved without binary noise, and so is the log.
+    assert_eq!(saved(quantity("line", packs(0.1, 7.0))).2, Some(0.7));
+
     // covers: OMS-REG-PRCM-ITM-03.1
     assert_eq!(
         saved(quantity(
@@ -206,6 +209,12 @@ async fn update_tender_line_by_status() {
             Err(UpdateTenderLineError::TenderNotInPlanning),
             "{status:?}"
         );
+        // A quantity that couldn't be saved anyway is rejected by the status first.
+        assert_eq!(
+            update(quantity("line", packs(10.0, 2.5))),
+            Err(UpdateTenderLineError::TenderNotInPlanning),
+            "{status:?}"
+        );
         // covers: OMS-REG-PRCM-ITM-04.4
         assert_eq!(
             update(UpdateTenderLineInput {
@@ -251,6 +260,10 @@ async fn update_tender_line_by_status() {
             internal_comment: set("Too late".to_string()),
             ..Default::default()
         }),
+        Err(UpdateTenderLineError::TenderIsFinalised)
+    );
+    assert_eq!(
+        update(quantity("line", packs(10.0, 2.5))),
         Err(UpdateTenderLineError::TenderIsFinalised)
     );
     assert_eq!(
