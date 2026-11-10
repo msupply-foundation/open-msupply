@@ -431,10 +431,11 @@ pub fn map_api_permissions(permissions: Vec<bool>) -> Vec<Permissions> {
 /// The tender permissions every user is given in every store while their 4D mapping is
 /// provisional (spec/procurement/data.md, "While the permissions are provisional"). `LogQuery`
 /// isn't among them: it opens every log in the app, not only a tender's.
-pub const PROVISIONAL_TENDER_PERMISSIONS: [PermissionType; 5] = [
+pub const PROVISIONAL_TENDER_PERMISSIONS: [PermissionType; 6] = [
     PermissionType::TenderQuery,
     PermissionType::TenderMutate,
     PermissionType::TenderConfirm,
+    PermissionType::TenderQuoteQuery,
     PermissionType::TenderQuoteMutate,
     PermissionType::TenderContractQuery,
 ];
@@ -662,7 +663,7 @@ mod test {
     use super::*;
 
     /// spec/procurement/data.md § while the permissions are provisional: every user gets the
-    /// five tender permissions whatever 4D sends, and never the log permission with them.
+    /// six tender permissions whatever 4D sends, and never the log permission with them.
     #[test]
     fn provisional_tender_permissions_are_always_given_without_log_query() {
         let granted = permissions_to_domain(Vec::new());

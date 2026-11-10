@@ -909,7 +909,7 @@ mod test {
     }
 
     /// spec/procurement/data.md § while the permissions are provisional: an offline login gives
-    /// the user the five tender permissions in every store they can log in to, without
+    /// the user the six tender permissions in every store they can log in to, without
     /// duplicating one they already hold.
     #[actix_rt::test]
     async fn offline_login_gives_the_provisional_tender_permissions() {
