@@ -7,6 +7,7 @@
   "queries": {
     "gql": "query.graphql"
   },
+  "header": "header.html",
   "arguments": {
     "schema": "argument_schemas/arguments.json",
     "ui": "argument_schemas/arguments_ui.json"

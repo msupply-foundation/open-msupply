@@ -141,6 +141,32 @@ impl Fixture {
         let path = self.generate(code, data, arguments, PrintFormat::Html);
         std::fs::read_to_string(path).unwrap()
     }
+
+    /// The report exported as Excel
+    fn excel(&self, code: &str, data: Value, arguments: Value) -> Sheet {
+        let path = self.generate(code, data, arguments, PrintFormat::Excel);
+        Sheet(umya_spreadsheet::reader::xlsx::read(std::path::Path::new(&path)).unwrap())
+    }
+}
+
+/// An exported workbook, read from its first sheet
+struct Sheet(umya_spreadsheet::Spreadsheet);
+
+impl Sheet {
+    /// The cell's value, trimmed; empty for a cell with nothing in it
+    fn value(&self, coordinate: &str) -> String {
+        self.0
+            .get_sheet(&0)
+            .unwrap()
+            .get_cell(coordinate)
+            .map(|cell| cell.get_value().trim().to_string())
+            .unwrap_or_default()
+    }
+
+    /// The values of the cells
+    fn values<const N: usize>(&self, coordinates: [&str; N]) -> Vec<String> {
+        coordinates.iter().map(|c| self.value(c)).collect()
+    }
 }
 
 fn arguments() -> Value {

@@ -192,3 +192,71 @@ async fn estimated_costs_on_the_estimated_price() {
     assert!(html.contains("Estimated costs"));
     assert!(html.contains("Essential medicines 2027"));
 }
+
+#[actix_rt::test]
+async fn estimated_costs_export_as_excel() {
+    // covers: OMS-REG-PRCM-09.3
+    let fixture = Fixture::new("estimated_costs_export_as_excel").await;
+
+    let sheet = fixture.excel(
+        ESTIMATED_COSTS,
+        costs_data(),
+        json!({ "timezone": "UTC", "basis": "LAST_PURCHASE" }),
+    );
+
+    // The title and basis head the sheet, out of the table
+    assert_eq!(
+        sheet.value("A1"),
+        "Estimated costs: Essential medicines 2027"
+    );
+    assert_eq!(sheet.values(["A2", "B2"]), vec!["Tender", "42"]);
+    assert_eq!(
+        sheet.values(["A3", "B3"]),
+        vec!["Predicted cost based on", "The last purchase"]
+    );
+    assert_eq!(sheet.values(["A4", "B4"]), vec!["", ""]);
+    // The table one row below, the columns as printed
+    assert_eq!(
+        sheet.values(["A5", "B5", "C5", "D5", "G5", "H5", "I5", "J5", "K5"]),
+        vec![
+            "Line",
+            "Code",
+            "Item name",
+            "Date received",
+            "Number of packs",
+            "Pack size",
+            "Estimated cost per pack (NZD)",
+            "Total cost (NZD)",
+            ""
+        ]
+    );
+    // Only lines in the line rows, in line order, then the foot below a blank row; the exporter
+    // writes figures as numbers
+    assert_eq!(sheet.values(["A6", "A7", "A8"]), vec!["1", "2", "3"]);
+    assert_eq!(sheet.values(["B6", "J6"]), vec!["AMX500", "100"]);
+    assert_eq!(
+        sheet.values(["I8", "J8"]),
+        vec!["No data available", "No data available"]
+    );
+    assert_eq!(sheet.values(["A9", "J9"]), vec!["", ""]);
+    assert_eq!(sheet.values(["A10", "J10"]), vec!["Total", "600"]);
+    assert_eq!(sheet.value("A11"), "1 line has no price on this basis.");
+
+    // The basis is one cell whatever it reads
+    let mut data = costs_data();
+    data["tenderEstimatedCosts"]["months"] = json!(3);
+    let sheet = fixture.excel(
+        ESTIMATED_COSTS,
+        data,
+        json!({ "timezone": "UTC", "basis": "AVERAGE_PRICE", "months": 3 }),
+    );
+    assert_eq!(
+        sheet.value("B3"),
+        "The average price over the last 3 months"
+    );
+    assert_eq!(
+        sheet.values(["A5", "D5", "G5"]),
+        vec!["Line", "Number of packs", "Total cost (NZD)"]
+    );
+    assert_eq!(sheet.values(["A6", "G6"]), vec!["1", "100"]);
+}

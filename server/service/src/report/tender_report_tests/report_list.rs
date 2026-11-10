@@ -105,15 +105,27 @@ async fn tender_reports_print_and_export_at_every_status() {
             let path = fixture.generate(ITEMS_SCHEDULE, schedule_data(status), arguments(), format);
             assert!(std::fs::metadata(&path).unwrap().len() > 0, "{status}");
         }
-        // The estimated costs are worked out from the tender's lines whatever its status; the
-        // report's data has no status in it
-        let html = fixture.html(
-            ESTIMATED_COSTS,
-            estimated_costs_data(),
-            json!({ "timezone": "UTC", "basis": "LAST_PURCHASE" }),
-        );
-        assert!(html.contains("100.00"), "{status}");
     }
+
+    // The estimated costs' query reads no status, and `tenderEstimatedCosts` answers for a
+    // tender at any status, so the report's data and its output are the same at every status:
+    // printing and exporting it once covers them all
+    let estimated_costs_arguments = json!({ "timezone": "UTC", "basis": "LAST_PURCHASE" });
+    let html = fixture.html(
+        ESTIMATED_COSTS,
+        estimated_costs_data(),
+        estimated_costs_arguments.clone(),
+    );
+    assert!(html.contains("100.00"));
+    let sheet = fixture.excel(
+        ESTIMATED_COSTS,
+        estimated_costs_data(),
+        estimated_costs_arguments,
+    );
+    // The heading sits above the table, and the table's first row is the first line
+    assert_eq!(sheet.values(["A2", "B2"]), vec!["Tender", "7"]);
+    assert_eq!(sheet.value("A5"), "Line");
+    assert_eq!(sheet.values(["A6", "B6"]), vec!["1", "VAC1"]);
 }
 
 #[actix_rt::test]

@@ -9,29 +9,6 @@
 {% set no_data = t(k="messages.no-data-available", f="No data available") %}
 {% if costs.currencyCode %}{% set currency = " (" ~ costs.currencyCode ~ ")" %}{% else %}{% set currency = "" %}{% endif %}
 
-<div class="title">
-  <span>{{ t(k="report.estimated-costs", f="Estimated costs") }}:</span>
-  <span>{{ costs.description }}</span>
-</div>
-<table class="heading">
-  <tr>
-    <td class="heading_label">{{ t(k="label.tender", f="Tender") }}</td>
-    <td>{{ costs.number }}</td>
-  </tr>
-  <tr>
-    <td class="heading_label">{{ t(k="report.predicted-cost-based-on", f="Predicted cost based on") }}</td>
-    <td class="basis">
-      {% if costs.basis == "AVERAGE_PRICE" -%}
-      {{ t(k="report.average-price-over-the-last", f="The average price over the last") }} {{ costs.months }} {{ t(k="label.months", f="months") }}
-      {%- elif costs.basis == "ESTIMATED_PRICE" -%}
-      {{ t(k="report.estimated-price", f="The estimated price") }}
-      {%- else -%}
-      {{ t(k="report.last-purchase", f="The last purchase") }}
-      {%- endif %}
-    </td>
-  </tr>
-</table>
-
 <table class="lines">
   <thead>
     <tr>
