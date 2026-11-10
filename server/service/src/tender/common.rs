@@ -93,3 +93,30 @@ pub fn is_high_risk_tender_log(log_type: &ActivityLogType) -> bool {
 pub(crate) fn enum_text<T: AsRef<str>>(value: &Option<T>) -> Option<String> {
     value.as_ref().map(|value| value.as_ref().to_string())
 }
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    /// spec/procurement/overview/rules.md § Activity log: changing, replacing or deleting a
+    /// supplier's quotes is high risk, and nothing else a tender logs is.
+    #[test]
+    fn only_changing_replacing_and_deleting_quotes_are_high_risk() {
+        for log_type in [
+            ActivityLogType::TenderQuoteChanged,
+            ActivityLogType::TenderQuotesReplaced,
+            ActivityLogType::TenderQuoteDeleted,
+        ] {
+            assert!(is_high_risk_tender_log(&log_type), "{log_type:?}");
+        }
+        for log_type in [
+            ActivityLogType::TenderCreated,
+            ActivityLogType::TenderQuotesLoaded,
+            ActivityLogType::TenderQuoteEvaluated,
+            ActivityLogType::TenderLineEvaluationChanged,
+        ] {
+            assert!(!is_high_risk_tender_log(&log_type), "{log_type:?}");
+        }
+        assert_eq!(HIGH_RISK_TENDER_LOG_TYPES.len(), 3);
+    }
+}
