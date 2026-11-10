@@ -84,5 +84,65 @@ mod test {
         assert!(
             run("INSERT INTO tender_contract (id, tender_supplier_id) VALUES ('tender_contract_b', 'tender_supplier_a');").is_err()
         );
+
+        // The columns the stages add: a tender's rates confirmation, a line's quantity, details
+        // and evaluation, an invited supplier's response details, and a quote's offer and
+        // evaluation
+        run("UPDATE tender SET exchange_rates_confirmed_datetime = '2026-01-02 00:00:00' WHERE id = 'tender_a';").unwrap();
+        run("INSERT INTO item (id, name, code, default_pack_size, type, legacy_record) VALUES ('tender_item', 'Item', 'ITEM', 1, 'STOCK', '');").unwrap();
+        run("INSERT INTO item_link (id, item_id) VALUES ('tender_item', 'tender_item');").unwrap();
+        run("INSERT INTO tender_line (id, tender_id, item_link_id, line_number, pack_size, number_of_packs, total_quantity, supply_conditions, internal_comment, estimated_price_per_unit, evaluation_note) VALUES ('tender_line_a', 'tender_a', 'tender_item', 1, 10.5, 3, 31.5, 'Cold chain', 'Note', 0.25, 'Evaluated');").unwrap();
+        // A line is ranked by cost unless set otherwise
+        assert_eq!(
+            run(
+                "UPDATE tender_line SET evaluation_note = 'Checked' WHERE id = 'tender_line_a' AND is_ranked_by_hand = false;"
+            ),
+            Ok(1)
+        );
+        run("UPDATE tender_supplier SET date_responded = '2026-01-03', supplier_reference = 'REF', valid_until_date = '2026-06-30', supplier_comment = 'Comment', notes = 'Notes', quotes_file_name = 'quotes.xlsx', quotes_loaded_datetime = '2026-01-03 10:00:00' WHERE id = 'tender_supplier_a';").unwrap();
+        run("INSERT INTO currency (id, rate, code, is_home_currency) VALUES ('tender_currency', 1.0, 'TND', false);").unwrap();
+
+        let quote_columns = [
+            ("offered_number_of_packs", "2"),
+            ("offered_pack_size", "10"),
+            ("price_per_pack", "4.5"),
+            ("currency_id", "'tender_currency'"),
+            ("shelf_life", "'24 months'"),
+            ("manufacturer", "'Maker'"),
+            ("manufacturer_lead_time_weeks", "4"),
+            ("delivery_time_weeks", "2"),
+            ("delivery_method", "'SEA'"),
+        ];
+        let insert_quote = |id: &str, skip: Option<&str>| {
+            let (names, values): (Vec<&str>, Vec<&str>) = quote_columns
+                .iter()
+                .filter(|(name, _)| Some(*name) != skip)
+                .cloned()
+                .unzip();
+            run(&format!(
+                "INSERT INTO tender_quote (id, tender_supplier_id, tender_line_id, evaluation_outcome, {}) VALUES ('{id}', 'tender_supplier_a', 'tender_line_a', 'NOT_EVALUATED', {});",
+                names.join(", "),
+                values.join(", ")
+            ))
+        };
+        insert_quote("tender_quote_a", None).unwrap();
+        // The adjustment starts at 0
+        assert_eq!(
+            run(
+                "UPDATE tender_quote SET evaluator_comment = 'ok' WHERE id = 'tender_quote_a' AND price_adjustment_percent = 0;"
+            ),
+            Ok(1)
+        );
+        // Each offer column the supplier must give is required
+        for (index, (column, _)) in quote_columns.iter().enumerate() {
+            assert!(
+                insert_quote(&format!("tender_quote_without_{index}"), Some(column)).is_err(),
+                "{column} must be required"
+            );
+        }
+        // A quote's currency is one open mSupply has
+        assert!(
+            run("INSERT INTO tender_quote (id, tender_supplier_id, tender_line_id, evaluation_outcome, offered_number_of_packs, offered_pack_size, price_per_pack, currency_id, shelf_life, manufacturer, manufacturer_lead_time_weeks, delivery_time_weeks, delivery_method) VALUES ('tender_quote_bad_currency', 'tender_supplier_a', 'tender_line_a', 'NOT_EVALUATED', 1, 1, 1, 'no_such_currency', 'x', 'x', 1, 1, 'AIR');").is_err()
+        );
     }
 }

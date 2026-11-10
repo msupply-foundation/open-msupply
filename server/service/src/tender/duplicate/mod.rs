@@ -110,6 +110,7 @@ fn generate_copy(
         evaluation_datetime: _,
         negotiation_and_award_datetime: _,
         finalised_datetime: _,
+        exchange_rates_confirmed_datetime: _,
     } = original.clone();
 
     // The contract period is kept only while the term is a contract period.
@@ -157,9 +158,7 @@ fn copy_lines(
             tender_id: copy_id.to_string(),
             line_number: line.line_number,
             item_id: line.item_id,
-            item_name: None,
-            unit_name: None,
-            product_specifications: None,
+            ..Default::default()
         })?;
     }
     Ok(())

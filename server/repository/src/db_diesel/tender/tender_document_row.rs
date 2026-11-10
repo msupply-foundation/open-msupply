@@ -4,8 +4,9 @@ use diesel::prelude::*;
 
 diesel_string_enum! {
     /// Which purpose fits which owner is a service rule: `Internal`, `ForSuppliers` and
-    /// `Approval` on the tender itself, `FromSupplier` on an invited supplier, `ItemSpecific`
-    /// on a quote, and `Negotiation`, `SignedAgreement` and `ContractReview` on a contract.
+    /// `Approval` on the tender itself, `FromSupplier` and `ReturnedQuoteTemplate` on an invited
+    /// supplier, `ItemSpecific` on a quote, and `Negotiation`, `SignedAgreement` and
+    /// `ContractReview` on a contract.
     #[derive(Clone, Copy, Eq, Hash, strum::EnumIter)]
     #[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
     pub enum TenderDocumentPurpose {
@@ -14,6 +15,7 @@ diesel_string_enum! {
         ForSuppliers,
         Approval,
         FromSupplier,
+        ReturnedQuoteTemplate,
         ItemSpecific,
         Negotiation,
         SignedAgreement,
