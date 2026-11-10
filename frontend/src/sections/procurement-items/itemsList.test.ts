@@ -53,6 +53,9 @@ import {
 import { createDeleteWindow, createMoveWindow } from './lineWindows';
 import { TenderLines } from './tenderItems.generated';
 
+const DONE = { kind: 'done' } as const;
+const FAILED = { kind: 'failed' } as const;
+
 // The English catalogue, so a string reads as the user sees it.
 setDictionaries({ en: commonEn });
 setLocale('en');
@@ -532,7 +535,7 @@ describe('OMS-REG-PRCM-ITM-05.7 rows can not be selected once confirmed', () => 
 describe('OMS-REG-PRCM-ITM-05.8 cancelling the Delete window deletes nothing', () => {
   it('closes without deleting', () => {
     createRoot(dispose => {
-      const onDelete = vi.fn(() => Promise.resolve([]));
+      const onDelete = vi.fn(() => Promise.resolve(DONE));
       const onClose = vi.fn();
       const windowState = createDeleteWindow({ onDelete, onClose });
       windowState.cancel();
@@ -545,7 +548,7 @@ describe('OMS-REG-PRCM-ITM-05.8 cancelling the Delete window deletes nothing', (
   it('deletes on Delete and closes, or stays open with a refusal', async () => {
     const onClose = vi.fn();
     const done = createRoot(() =>
-      createDeleteWindow({ onDelete: () => Promise.resolve([]), onClose })
+      createDeleteWindow({ onDelete: () => Promise.resolve(DONE), onClose })
     );
     await done.remove();
     expect(onClose).toHaveBeenCalledOnce();
@@ -553,13 +556,28 @@ describe('OMS-REG-PRCM-ITM-05.8 cancelling the Delete window deletes nothing', (
     const refusedClose = vi.fn();
     const refused = createRoot(() =>
       createDeleteWindow({
-        onDelete: () => Promise.resolve(['Not in Planning']),
+        onDelete: () =>
+          Promise.resolve({
+            kind: 'refused' as const,
+            refusal: ['Not in Planning'],
+          }),
         onClose: refusedClose,
       })
     );
     await refused.remove();
     expect(refusedClose).not.toHaveBeenCalled();
     expect(refused.refusals()).toEqual(['Not in Planning']);
+  });
+
+  it('stays open, not busy, when the request fails', async () => {
+    const onClose = vi.fn();
+    const failed = createRoot(() =>
+      createDeleteWindow({ onDelete: () => Promise.resolve(FAILED), onClose })
+    );
+    await failed.remove();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(failed.busy()).toBe(false);
+    expect(failed.refusals()).toEqual([]);
   });
 });
 
@@ -638,7 +656,7 @@ describe('OMS-REG-PRCM-ITM-06.3 moving several lines keeps their order', () => {
 
   it('moves at once from the window, and Cancel moves nothing', async () => {
     const lines = linesOf(7);
-    const onMove = vi.fn(() => Promise.resolve(undefined));
+    const onMove = vi.fn(() => Promise.resolve(DONE));
     const onClose = vi.fn();
     const windowState = createRoot(() =>
       createMoveWindow({
@@ -656,7 +674,7 @@ describe('OMS-REG-PRCM-ITM-06.3 moving several lines keeps their order', () => {
     expect(onMove).toHaveBeenCalledWith(1);
     expect(onClose).toHaveBeenCalledOnce();
 
-    const cancelMove = vi.fn(() => Promise.resolve(undefined));
+    const cancelMove = vi.fn(() => Promise.resolve(DONE));
     const cancelled = createRoot(() =>
       createMoveWindow({
         lines: [lines[0]],
@@ -675,13 +693,35 @@ describe('OMS-REG-PRCM-ITM-06.3 moving several lines keeps their order', () => {
       createMoveWindow({
         lines: linesOf(2),
         lineCount: 2,
-        onMove: () => Promise.resolve('Not in Planning'),
+        onMove: () =>
+          Promise.resolve({
+            kind: 'refused' as const,
+            refusal: 'Not in Planning',
+          }),
         onClose,
       })
     );
     await windowState.move();
     expect(onClose).not.toHaveBeenCalled();
     expect(windowState.refusal()).toBe('Not in Planning');
+  });
+
+  it('stays open, not busy, with To line kept when the request fails', async () => {
+    const onClose = vi.fn();
+    const windowState = createRoot(() =>
+      createMoveWindow({
+        lines: linesOf(7).slice(0, 1),
+        lineCount: 7,
+        onMove: () => Promise.resolve(FAILED),
+        onClose,
+      })
+    );
+    windowState.setTo(3);
+    await windowState.move();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(windowState.busy()).toBe(false);
+    expect(windowState.to()).toBe(3);
+    expect(windowState.refusal()).toBeUndefined();
   });
 });
 

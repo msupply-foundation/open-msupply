@@ -64,6 +64,7 @@ import {
   type TenderLine,
 } from './itemsList';
 import { itemsToCsv } from './itemsToCsv';
+import type { WindowOutcome } from './lineWindows';
 import {
   DeleteTenderLines,
   MoveTenderLines,
@@ -164,37 +165,41 @@ export const ItemsTab: Component = () => {
   const moveTo = async (
     ids: readonly TenderLine[],
     lineNumber: number
-  ): Promise<string | undefined> => {
-    if (saving) return undefined;
+  ): Promise<WindowOutcome<string>> => {
+    if (saving) return { kind: 'failed' };
     saving = true;
     const result = await graphqlFetch(MoveTenderLines, {
       storeId: page.storeId,
       input: moveInput(page.tenderId, ids, lineNumber),
     });
     saving = false;
-    if (result.kind !== 'success') return undefined;
+    if (result.kind !== 'success') return { kind: 'failed' };
     const response = result.data.moveTenderLines;
     if (response.__typename === 'MoveTenderLinesError')
-      return response.error.description;
+      return { kind: 'refused', refusal: response.error.description };
     mutate({ totalCount: response.totalCount, nodes: response.nodes });
-    return undefined;
+    return { kind: 'done' };
   };
+
+  // A move outside a window shows its refusal under the table.
+  const showRefusal = (outcome: WindowOutcome<string>) =>
+    setMoveRefusal(outcome.kind === 'refused' ? outcome.refusal : undefined);
 
   const moveOne = async (direction: Direction) => {
     const target = moveOneTarget(acted(), lines().length, direction);
     if (target === undefined) return;
-    setMoveRefusal(await moveTo(acted(), target));
+    showRefusal(await moveTo(acted(), target));
   };
 
   const deleteLines = async (
     toDelete: readonly TenderLine[]
-  ): Promise<string[]> => {
+  ): Promise<WindowOutcome<string[]>> => {
     const ids = toDelete.map(line => line.id);
     const result = await graphqlFetch(DeleteTenderLines, {
       storeId: page.storeId,
       ids,
     });
-    if (result.kind !== 'success') return [];
+    if (result.kind !== 'success') return { kind: 'failed' };
     const refusals = deleteRefusals(result.data.deleteTenderLines);
     const deleted = new Set(
       result.data.deleteTenderLines
@@ -203,7 +208,9 @@ export const ItemsTab: Component = () => {
     );
     setSelectedIds(selectedIds().filter(id => !deleted.has(id)));
     await refetch();
-    return refusals;
+    return refusals.length > 0
+      ? { kind: 'refused', refusal: refusals }
+      : { kind: 'done' };
   };
 
   // ── Drag to reorder ──────────────────────────────────────────────────────
@@ -222,7 +229,7 @@ export const ItemsTab: Component = () => {
       dropPosition(event.clientY, box.top, box.height)
     );
     if (lineNumber !== undefined)
-      setMoveRefusal(await moveTo([dragged], lineNumber));
+      showRefusal(await moveTo([dragged], lineNumber));
   };
 
   // ── Columns ──────────────────────────────────────────────────────────────

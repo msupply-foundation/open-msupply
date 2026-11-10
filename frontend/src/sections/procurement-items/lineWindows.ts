@@ -5,20 +5,31 @@ import { moveMax, moveStart, moveToValid, type TenderLine } from './itemsList';
 // what each holds while open, and what its two buttons do. The windows render
 // it; it is kept here so the behaviour can be tested without a DOM.
 
+/**
+ * What a window's action came to: `done`, `refused` by the server with its
+ * reason(s), or `failed`, when the request did not go through (an unexpected
+ * error, which the error modal reports, or a change still being saved). A
+ * failed action leaves the window open with what was typed in it
+ * (spec/startup/rules.md § Unexpected API errors).
+ */
+export type WindowOutcome<Refusal> =
+  { kind: 'done' } | { kind: 'refused'; refusal: Refusal } | { kind: 'failed' };
+
 export interface MoveWindowOptions {
   /** The lines to move, as they were when the window opened. */
   lines: readonly TenderLine[];
   /** The tender's number of lines. */
   lineCount: number;
-  /** Moves the lines; resolves to the server's refusal, or undefined. */
-  onMove: (lineNumber: number) => Promise<string | undefined>;
+  /** Moves the lines; resolves to how the move went. */
+  onMove: (lineNumber: number) => Promise<WindowOutcome<string>>;
   onClose: () => void;
 }
 
 /**
  * The Move window: To line starts on the first line's number and must be from
  * 1 to the highest the lines fit at. Move applies at once and closes the
- * window; a refusal keeps it open with the reason. Cancel moves nothing.
+ * window; a refusal keeps it open with the reason, and a failed request keeps
+ * it open as it was. Cancel moves nothing.
  */
 export const createMoveWindow = (options: MoveWindowOptions) => {
   const max = moveMax(options.lineCount, options.lines.length);
@@ -35,10 +46,10 @@ export const createMoveWindow = (options: MoveWindowOptions) => {
     if (busy() || lineNumber === undefined || !canMove()) return;
     setBusy(true);
     setRefusal(undefined);
-    const refused = await options.onMove(lineNumber);
+    const outcome = await options.onMove(lineNumber);
     setBusy(false);
-    if (refused) setRefusal(refused);
-    else options.onClose();
+    if (outcome.kind === 'refused') setRefusal(outcome.refusal);
+    else if (outcome.kind === 'done') options.onClose();
   };
 
   return {
@@ -54,14 +65,15 @@ export const createMoveWindow = (options: MoveWindowOptions) => {
 };
 
 export interface DeleteWindowOptions {
-  /** Deletes the lines; resolves to the server's refusals, empty once done. */
-  onDelete: () => Promise<string[]>;
+  /** Deletes the lines; resolves to how the delete went. */
+  onDelete: () => Promise<WindowOutcome<string[]>>;
   onClose: () => void;
 }
 
 /**
  * The Delete window: Delete deletes the lines and closes the window, or keeps
- * it open with the server's refusals. Cancel deletes nothing.
+ * it open with the server's refusals; a failed request keeps it open as it
+ * was. Cancel deletes nothing.
  */
 export const createDeleteWindow = (options: DeleteWindowOptions) => {
   const [busy, setBusy] = createSignal(false);
@@ -71,10 +83,10 @@ export const createDeleteWindow = (options: DeleteWindowOptions) => {
     if (busy()) return;
     setBusy(true);
     setRefusals([]);
-    const refused = await options.onDelete();
+    const outcome = await options.onDelete();
     setBusy(false);
-    if (refused.length > 0) setRefusals(refused);
-    else options.onClose();
+    if (outcome.kind === 'refused') setRefusals(outcome.refusal);
+    else if (outcome.kind === 'done') options.onClose();
   };
 
   return { busy, refusals, remove, cancel: options.onClose };
