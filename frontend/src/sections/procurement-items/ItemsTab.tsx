@@ -445,7 +445,7 @@ export const ItemsTab: Component = () => {
   );
 
   return (
-    <Stack gap="md">
+    <Stack gap="md" class={styles.root}>
       {/* The tender page's body is full-bleed for the table, so the notices
           take the body's edge padding themselves. */}
       <Show
