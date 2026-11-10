@@ -117,8 +117,10 @@ export const TextField = (props: TextFieldProps) => {
   const inError = () => local.invalid || Boolean(local.error);
   // The two slots that may hold elements, resolved once: a JSX prop is a
   // getter that builds new nodes on every read, and each is read more than
-  // once below. Resolving also makes a slot whose content renders nothing
-  // (SearchField's clear button while the box is empty) count as empty.
+  // once below. Resolving also leaves out the wrapping span of a slot whose
+  // content renders nothing (SearchField's clear button while the box is
+  // empty). data-adorned stays keyed on whether a slot was passed, so a field
+  // whose end action comes and goes as the user types keeps one frame.
   const startAdornment = children(() => local.startAdornment);
   const endAction = children(() => local.endAction);
 
@@ -161,7 +163,9 @@ export const TextField = (props: TextFieldProps) => {
       <div
         class={styles.inputWrap}
         data-adorned={
-          startAdornment() || local.endAdornment || endAction() ? '' : undefined
+          local.startAdornment || local.endAdornment || local.endAction
+            ? ''
+            : undefined
         }
         data-size={local.size ?? 'default'}
         data-error={inError() ? '' : undefined}
