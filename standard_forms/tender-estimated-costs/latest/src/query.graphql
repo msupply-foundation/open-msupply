@@ -1,7 +1,7 @@
 query TenderEstimatedCosts(
   $dataId: String!
   $storeId: String!
-  $basis: TenderEstimatedCostBasis!
+  $basis: TenderEstimatedCostBasis = LAST_PURCHASE
   $months: Int
 ) {
   tender(storeId: $storeId, id: $dataId) {

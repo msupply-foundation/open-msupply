@@ -1,5 +1,7 @@
 import { convert_data } from '../convert_data';
 import { describe, expect, it } from '@jest/globals';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import manifest from '../../../report-manifest.json';
 import argumentSchema from '../../../argument_schemas/arguments.json';
 import argumentUi from '../../../argument_schemas/arguments_ui.json';
@@ -58,6 +60,11 @@ describe('OMS-REG-PRCM-PLN-04.1: asks for the basis, on the tender it is printed
   it('asks for no tender: the tender is the one the report is printed from', () => {
     expect(Object.keys(properties)).toEqual(['basis', 'months']);
     expect(costs(response()).number).toBe(42);
+  });
+
+  it('queries on last purchase when printed with no basis', () => {
+    const query = readFileSync(join(__dirname, '../../../src/query.graphql'), 'utf8');
+    expect(query).toMatch(/\$basis: TenderEstimatedCostBasis = LAST_PURCHASE\b/);
   });
 
   it("names the chosen basis, and falls back to last purchase when there isn't one", () => {
