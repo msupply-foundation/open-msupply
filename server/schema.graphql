@@ -1952,7 +1952,7 @@ type CustomerReturnLineNode {
 	itemVariant: ItemVariantNode
 }
 
-type DatabaseError implements NodeErrorInterface & RefreshTokenErrorInterface & ScannedDataParseErrorInterface & InsertLocationErrorInterface & UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateSensorErrorInterface & UpsertItemVariantErrorInterface & UpsertBundledItemErrorInterface & UpsertAncillaryItemErrorInterface & InsertAssetCatalogueItemErrorInterface & DeleteAssetCatalogueItemErrorInterface & InsertAssetLogReasonErrorInterface & DeleteAssetLogReasonErrorInterface & InsertDemographicIndicatorErrorInterface & InsertDemographicProjectionErrorInterface & UpdateDemographicIndicatorErrorInterface & UpdateDemographicProjectionErrorInterface & UpsertCampaignErrorInterface & DeleteCampaignErrorInterface & InsertHelpDocumentErrorInterface & DeleteHelpDocumentErrorInterface & InsertAssetErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & InsertAssetLogErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface {
+type DatabaseError implements NodeErrorInterface & RefreshTokenErrorInterface & ScannedDataParseErrorInterface & InsertLocationErrorInterface & UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateSensorErrorInterface & UpsertItemVariantErrorInterface & UpsertBundledItemErrorInterface & UpsertAncillaryItemErrorInterface & InsertAssetCatalogueItemErrorInterface & DeleteAssetCatalogueItemErrorInterface & InsertAssetLogReasonErrorInterface & DeleteAssetLogReasonErrorInterface & InsertDemographicIndicatorErrorInterface & InsertDemographicProjectionErrorInterface & UpdateDemographicIndicatorErrorInterface & UpdateDemographicProjectionErrorInterface & UpsertCampaignErrorInterface & DeleteCampaignErrorInterface & InsertHelpDocumentErrorInterface & DeleteHelpDocumentErrorInterface & InsertAssetErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & InsertAssetLogErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & DeleteTenderLineErrorInterface {
 	description: String!
 	fullError: String!
 }
@@ -2472,6 +2472,24 @@ type DeleteTenderError {
 
 interface DeleteTenderErrorInterface {
 	description: String!
+}
+
+type DeleteTenderLineError {
+	error: DeleteTenderLineErrorInterface!
+}
+
+interface DeleteTenderLineErrorInterface {
+	description: String!
+}
+
+union DeleteTenderLineResponse = DeleteTenderLineError | DeleteResponse
+
+"""
+One line's result in a batch
+"""
+type DeleteTenderLineResponseWithId {
+	id: String!
+	response: DeleteTenderLineResponse!
 }
 
 union DeleteTenderResponse = DeleteTenderError | DeleteResponse
@@ -3618,6 +3636,58 @@ type IdResponse {
 	id: String!
 }
 
+"""
+One row of the file, as the review left it
+"""
+input ImportTenderLineInput {
+	id: String!
+	"""
+	An item visible in the store
+	"""
+	itemId: String!
+	quantity: TenderLineQuantityInput
+	supplyConditions: String
+	internalComment: String
+}
+
+type ImportTenderLineRejected implements ImportTenderLinesErrorInterface {
+	description: String!
+	"""
+	The row's place in the input, from 0
+	"""
+	index: Int!
+	"""
+	The row's line id
+	"""
+	id: String!
+	"""
+	Why the row can't be added
+	"""
+	error: InsertTenderLineErrorInterface!
+}
+
+type ImportTenderLinesError {
+	error: ImportTenderLinesErrorInterface!
+}
+
+interface ImportTenderLinesErrorInterface {
+	description: String!
+}
+
+input ImportTenderLinesInput {
+	tenderId: String!
+	"""
+	The name of the file the rows came from, for the tender's log
+	"""
+	fileName: String!
+	"""
+	In the file's row order
+	"""
+	lines: [ImportTenderLineInput!]!
+}
+
+union ImportTenderLinesResponse = ImportTenderLinesError | TenderLineConnector
+
 type InboundInvoiceCounts {
 	created: InvoiceCountsSummary!
 	notDelivered: Int!
@@ -4743,6 +4813,32 @@ input InsertTenderInput {
 	"""
 	method: TenderMethod
 }
+
+type InsertTenderLineError {
+	error: InsertTenderLineErrorInterface!
+}
+
+interface InsertTenderLineErrorInterface {
+	description: String!
+}
+
+input InsertTenderLineInput {
+	id: String!
+	tenderId: String!
+	"""
+	An item visible in the store
+	"""
+	itemId: String!
+	quantity: TenderLineQuantityInput
+	supplyConditions: String
+	internalComment: String
+	"""
+	Per unit, in the store's currency
+	"""
+	estimatedPricePerUnit: Float
+}
+
+union InsertTenderLineResponse = InsertTenderLineError | TenderLineNode
 
 union InsertTenderResponse = InsertTenderError | TenderNode
 
@@ -6123,6 +6219,29 @@ type MigrationStatusNode {
 	version: String
 }
 
+type MoveTenderLinesError {
+	error: MoveTenderLinesErrorInterface!
+}
+
+interface MoveTenderLinesErrorInterface {
+	description: String!
+}
+
+input MoveTenderLinesInput {
+	tenderId: String!
+	"""
+	The lines to move. They keep their order among themselves
+	"""
+	ids: [String!]!
+	"""
+	Where the first moved line goes: from 1 to the number of lines less the number moved,
+	plus 1
+	"""
+	lineNumber: Int!
+}
+
+union MoveTenderLinesResponse = MoveTenderLinesError | TenderLineConnector
+
 type Mutations {
 	insertOutboundShipment(storeId: String!, input: InsertOutboundShipmentInput!): InsertOutboundShipmentResponse!
 	updateOutboundShipment(storeId: String!, input: UpdateOutboundShipmentInput!): UpdateOutboundShipmentResponse!
@@ -6382,6 +6501,23 @@ type Mutations {
 	duplicateTenders(storeId: String!, ids: [String!]!): [DuplicateTenderResponseWithId!]!
 	finaliseTender(storeId: String!, input: FinaliseTenderInput!): FinaliseTenderResponse!
 	removeTenderDocumentVersion(storeId: String!, input: RemoveTenderDocumentVersionInput!): RemoveTenderDocumentVersionResponse!
+	"""
+	Adds a line after the tender's last line
+	"""
+	insertTenderLine(storeId: String!, input: InsertTenderLineInput!): InsertTenderLineResponse!
+	"""
+	Changes one line's quantity, notes or estimated price
+	"""
+	updateTenderLine(storeId: String!, input: UpdateTenderLineInput!): UpdateTenderLineResponse!
+	"""
+	One result per id
+	"""
+	deleteTenderLines(storeId: String!, ids: [String!]!): [DeleteTenderLineResponseWithId!]!
+	moveTenderLines(storeId: String!, input: MoveTenderLinesInput!): MoveTenderLinesResponse!
+	"""
+	Adds every row as a line, or none
+	"""
+	importTenderLines(storeId: String!, input: ImportTenderLinesInput!): ImportTenderLinesResponse!
 	insertSyncMessage(storeId: String!, input: InsertSyncMessageInput!): InsertSyncMessageResponse!
 }
 
@@ -8793,6 +8929,10 @@ type Queries {
 	Estimated Costs report
 	"""
 	tenderEstimatedCosts(storeId: String!, input: TenderEstimatedCostsInput!): TenderEstimatedCostsResponse!
+	"""
+	The tender's lines in line-number order, each with its incomplete and duplicate marks
+	"""
+	tenderLines(storeId: String!, tenderId: String!, filter: TenderLineFilterInput): TenderLinesResponse!
 	helpDocuments(page: PaginationInput, filter: HelpDocumentFilterInput): HelpDocumentsResponse!
 }
 
@@ -8859,15 +8999,15 @@ input ReasonOptionSortInput {
 	desc: Boolean
 }
 
-type RecordAlreadyExist implements InsertLocationErrorInterface & InsertAssetCatalogueItemErrorInterface & InsertAssetLogReasonErrorInterface & InsertDemographicIndicatorErrorInterface & InsertDemographicProjectionErrorInterface & UpdateDemographicIndicatorErrorInterface & UpdateDemographicProjectionErrorInterface & InsertVaccineCourseErrorInterface & InsertHelpDocumentErrorInterface & InsertAssetErrorInterface & InsertAssetLogErrorInterface & InsertTenderErrorInterface {
+type RecordAlreadyExist implements InsertLocationErrorInterface & InsertAssetCatalogueItemErrorInterface & InsertAssetLogReasonErrorInterface & InsertDemographicIndicatorErrorInterface & InsertDemographicProjectionErrorInterface & UpdateDemographicIndicatorErrorInterface & UpdateDemographicProjectionErrorInterface & InsertVaccineCourseErrorInterface & InsertHelpDocumentErrorInterface & InsertAssetErrorInterface & InsertAssetLogErrorInterface & InsertTenderErrorInterface & InsertTenderLineErrorInterface {
 	description: String!
 }
 
-type RecordBelongsToAnotherStore implements UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateSensorErrorInterface & DeleteAssetLogReasonErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface {
+type RecordBelongsToAnotherStore implements UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateSensorErrorInterface & DeleteAssetLogReasonErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & InsertTenderLineErrorInterface & UpdateTenderLineErrorInterface & DeleteTenderLineErrorInterface & MoveTenderLinesErrorInterface & ImportTenderLinesErrorInterface {
 	description: String!
 }
 
-type RecordNotFound implements NodeErrorInterface & RequisitionLineChartErrorInterface & RequisitionLineForecastPreviewErrorInterface & RequisitionLineStatsErrorInterface & QueryReportErrorInterface & ScannedDataParseErrorInterface & UpdateErrorInterface & UpdateNameErrorInterface & DeleteErrorInterface & UpdateInboundShipmentErrorInterface & DeleteInboundShipmentErrorInterface & AddToOutboundShipmentFromMasterListErrorInterface & AddToInboundShipmentFromMasterListErrorInterface & UpdatePrescriptionErrorInterface & DeletePrescriptionErrorInterface & UpdateReturnOtherPartyErrorInterface & DeleteSupplierReturnErrorInterface & DeleteCustomerReturnErrorInterface & UpdateOutboundShipmentLineErrorInterface & DeleteOutboundShipmentLineErrorInterface & UpdateOutboundShipmentServiceLineErrorInterface & DeleteOutboundShipmentServiceLineErrorInterface & UpdateOutboundShipmentUnallocatedLineErrorInterface & DeleteOutboundShipmentUnallocatedLineErrorInterface & AllocateOutboundShipmentUnallocatedLineErrorInterface & UpdateInboundShipmentLineErrorInterface & DeleteInboundShipmentLineErrorInterface & UpdateInboundShipmentServiceLineErrorInterface & DeleteInboundShipmentServiceLineErrorInterface & UpdatePrescriptionLineErrorInterface & DeletePrescriptionLineErrorInterface & UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateRequestRequisitionLineErrorInterface & DeleteRequestRequisitionLineErrorInterface & UpdateRequestRequisitionErrorInterface & DeleteRequestRequisitionErrorInterface & DeleteResponseRequisitionLineErrorInterface & DeleteResponseRequisitionErrorInterface & UseSuggestedQuantityErrorInterface & AddFromMasterListErrorInterface & UpdateResponseRequisitionErrorInterface & SupplyRequestedQuantityErrorInterface & CreateRequisitionShipmentErrorInterface & UpdateIndicatorValueErrorInterface & UpdateResponseRequisitionLineErrorInterface & UpdateStockLineErrorInterface & UpdateNamePropertiesErrorInterface & UpdateSensorErrorInterface & DeleteAssetCatalogueItemErrorInterface & DeleteAssetLogReasonErrorInterface & DeleteCampaignErrorInterface & DeleteHelpDocumentErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & AddToPurchaseOrderFromMasterListErrorInterface & DeletePurchaseOrderErrorInterface & DeletePurchaseOrderLineInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface {
+type RecordNotFound implements NodeErrorInterface & RequisitionLineChartErrorInterface & RequisitionLineForecastPreviewErrorInterface & RequisitionLineStatsErrorInterface & QueryReportErrorInterface & ScannedDataParseErrorInterface & UpdateErrorInterface & UpdateNameErrorInterface & DeleteErrorInterface & UpdateInboundShipmentErrorInterface & DeleteInboundShipmentErrorInterface & AddToOutboundShipmentFromMasterListErrorInterface & AddToInboundShipmentFromMasterListErrorInterface & UpdatePrescriptionErrorInterface & DeletePrescriptionErrorInterface & UpdateReturnOtherPartyErrorInterface & DeleteSupplierReturnErrorInterface & DeleteCustomerReturnErrorInterface & UpdateOutboundShipmentLineErrorInterface & DeleteOutboundShipmentLineErrorInterface & UpdateOutboundShipmentServiceLineErrorInterface & DeleteOutboundShipmentServiceLineErrorInterface & UpdateOutboundShipmentUnallocatedLineErrorInterface & DeleteOutboundShipmentUnallocatedLineErrorInterface & AllocateOutboundShipmentUnallocatedLineErrorInterface & UpdateInboundShipmentLineErrorInterface & DeleteInboundShipmentLineErrorInterface & UpdateInboundShipmentServiceLineErrorInterface & DeleteInboundShipmentServiceLineErrorInterface & UpdatePrescriptionLineErrorInterface & DeletePrescriptionLineErrorInterface & UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateRequestRequisitionLineErrorInterface & DeleteRequestRequisitionLineErrorInterface & UpdateRequestRequisitionErrorInterface & DeleteRequestRequisitionErrorInterface & DeleteResponseRequisitionLineErrorInterface & DeleteResponseRequisitionErrorInterface & UseSuggestedQuantityErrorInterface & AddFromMasterListErrorInterface & UpdateResponseRequisitionErrorInterface & SupplyRequestedQuantityErrorInterface & CreateRequisitionShipmentErrorInterface & UpdateIndicatorValueErrorInterface & UpdateResponseRequisitionLineErrorInterface & UpdateStockLineErrorInterface & UpdateNamePropertiesErrorInterface & UpdateSensorErrorInterface & DeleteAssetCatalogueItemErrorInterface & DeleteAssetLogReasonErrorInterface & DeleteCampaignErrorInterface & DeleteHelpDocumentErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & AddToPurchaseOrderFromMasterListErrorInterface & DeletePurchaseOrderErrorInterface & DeletePurchaseOrderLineInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & InsertTenderLineErrorInterface & UpdateTenderLineErrorInterface & DeleteTenderLineErrorInterface & MoveTenderLinesErrorInterface & ImportTenderLinesErrorInterface {
 	description: String!
 }
 
@@ -11026,6 +11166,10 @@ enum TenderDocumentPurpose {
 enum TenderEstimatedCostBasis {
 	LAST_PURCHASE
 	AVERAGE_PRICE
+	"""
+	The estimated price per unit entered on each line
+	"""
+	ESTIMATED_PRICE
 }
 
 input TenderEstimatedCostsInput {
@@ -11050,6 +11194,14 @@ type TenderEstimatedCostsNode {
 	The period the average price covers
 	"""
 	months: Int!
+	"""
+	The sum of the lines' predicted costs
+	"""
+	totalCost: Float!
+	"""
+	Whether any line holds an estimated price, so the estimated price basis can be offered
+	"""
+	hasEstimatedPrices: Boolean!
 }
 
 union TenderEstimatedCostsResponse = NodeError | TenderEstimatedCostsNode
@@ -11103,8 +11255,13 @@ type TenderInvalidCustomFieldValue implements UpdateTenderErrorInterface {
 	expectedType: String!
 }
 
-type TenderIsFinalised implements UpdateTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface {
+type TenderIsFinalised implements UpdateTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & UpdateTenderLineErrorInterface {
 	description: String!
+}
+
+type TenderLineConnector {
+	totalCount: Int!
+	nodes: [TenderLineNode!]!
 }
 
 type TenderLineEstimatedCostNode {
@@ -11112,13 +11269,124 @@ type TenderLineEstimatedCostNode {
 	lineNumber: Int!
 	item: ItemNode!
 	"""
+	The line's preferred pack size
+	"""
+	packSize: Float
+	numberOfPacks: Int
+	"""
+	In the item's unit
+	"""
+	totalQuantity: Float
+	"""
 	Empty when the item has no price on the basis
 	"""
 	pricePerUnit: Float
 	"""
+	The price per unit × the pack size. Empty for a line with no pack size or no price
+	"""
+	predictedPricePerPack: Float
+	"""
+	The predicted price per pack × the number of packs or, for a line with a total and no
+	pack size, the price per unit × the total. Empty when there is no price or quantity to
+	price
+	"""
+	predictedCost: Float
+	"""
 	The purchase the price came from, for the last purchase basis
 	"""
 	lastPurchase: TenderLinePurchaseNode
+}
+
+input TenderLineFilterInput {
+	"""
+	Part of the item's code or name, in any letter case
+	"""
+	codeOrName: String
+	"""
+	`true` for the lines with no total quantity, `false` for those with one
+	"""
+	isIncomplete: Boolean
+	"""
+	`true` for the lines whose item is on another line, `false` for the rest
+	"""
+	isDuplicate: Boolean
+}
+
+type TenderLineInvalidQuantity implements InsertTenderLineErrorInterface & UpdateTenderLineErrorInterface {
+	description: String!
+	problem: TenderLineQuantityProblem!
+}
+
+type TenderLineItemNotVisible implements InsertTenderLineErrorInterface {
+	description: String!
+}
+
+type TenderLineNode {
+	id: String!
+	tenderId: String!
+	lineNumber: Int!
+	itemId: String!
+	itemCode: String!
+	"""
+	The item's current name in Planning, and the name kept at confirmation from then on
+	"""
+	itemName: String!
+	"""
+	The item's current unit in Planning, and the unit kept at confirmation from then on
+	"""
+	unitName: String
+	"""
+	The item's product specifications kept at confirmation. Empty in Planning: the item
+	record holds none yet
+	"""
+	productSpecifications: String
+	item: ItemNode!
+	"""
+	The preferred pack size
+	"""
+	packSize: Float
+	numberOfPacks: Int
+	"""
+	In the item's unit
+	"""
+	totalQuantity: Float
+	"""
+	Shown to suppliers
+	"""
+	supplyConditions: String
+	"""
+	For the team only, never shown to suppliers
+	"""
+	internalComment: String
+	"""
+	Per unit, in the store's currency
+	"""
+	estimatedPricePerUnit: Float
+	"""
+	The line has no total quantity, so the tender can't be confirmed
+	"""
+	isIncomplete: Boolean!
+	"""
+	The item is on another line of the tender
+	"""
+	isDuplicate: Boolean!
+	"""
+	The numbers of the tender's other lines for the same item
+	"""
+	duplicateLineNumbers: [Int!]!
+}
+
+type TenderLineNotOnTender implements MoveTenderLinesErrorInterface {
+	description: String!
+	id: String!
+}
+
+type TenderLineNumberOutOfRange implements MoveTenderLinesErrorInterface {
+	description: String!
+	"""
+	The highest line number the lines can be moved to
+	"""
+	max: Int!
 }
 
 type TenderLinePurchaseNode {
@@ -11126,6 +11394,49 @@ type TenderLinePurchaseNode {
 	packSize: Float!
 	costPricePerPack: Float!
 }
+
+"""
+A line's quantity as entered. A line is saved with no quantity, a pack size only, a pack
+size and a whole number of packs (the total is worked out from them), or a total quantity
+only. Any other combination is rejected.
+"""
+input TenderLineQuantityInput {
+	packSize: Float
+	"""
+	A whole number greater than zero
+	"""
+	numberOfPacks: Float
+	"""
+	In the item's unit. Given with a pack size and number of packs, it must equal their
+	product
+	"""
+	totalQuantity: Float
+}
+
+"""
+Why a quantity can't be saved
+"""
+enum TenderLineQuantityProblem {
+	PACK_SIZE_NOT_POSITIVE
+	NUMBER_OF_PACKS_NOT_POSITIVE
+	NUMBER_OF_PACKS_NOT_WHOLE
+	NUMBER_OF_PACKS_TOO_LARGE
+	TOTAL_QUANTITY_NOT_POSITIVE
+	"""
+	A line with no pack size has no number of packs
+	"""
+	NUMBER_OF_PACKS_WITHOUT_PACK_SIZE
+	"""
+	A line with a pack size and a total has a number of packs too
+	"""
+	TOTAL_QUANTITY_WITHOUT_NUMBER_OF_PACKS
+	"""
+	The total of a line with packs is the pack size × the number of packs
+	"""
+	TOTAL_QUANTITY_DOES_NOT_MATCH_PACKS
+}
+
+union TenderLinesResponse = NodeError | TenderLineConnector
 
 """
 How a competitive tender asks for quotes. Shared by the tender API and the global
@@ -11240,7 +11551,7 @@ enum TenderNodeStatus {
 	FINALISED
 }
 
-type TenderNotInPlanning implements DeleteTenderErrorInterface {
+type TenderNotInPlanning implements DeleteTenderErrorInterface & InsertTenderLineErrorInterface & UpdateTenderLineErrorInterface & DeleteTenderLineErrorInterface & MoveTenderLinesErrorInterface & ImportTenderLinesErrorInterface {
 	description: String!
 }
 
@@ -12502,6 +12813,34 @@ input UpdateTenderInput {
 	contractEndDate: NullableDateUpdate
 	notes: NullableStringUpdate
 }
+
+type UpdateTenderLineError {
+	error: UpdateTenderLineErrorInterface!
+}
+
+interface UpdateTenderLineErrorInterface {
+	description: String!
+}
+
+"""
+A field left out is not changed; a nullable update with no value clears it. The quantity is
+replaced as a whole.
+"""
+input UpdateTenderLineInput {
+	id: String!
+	quantity: TenderLineQuantityInput
+	supplyConditions: NullableStringUpdate
+	"""
+	Changes until the tender is finalised
+	"""
+	internalComment: NullableStringUpdate
+	"""
+	Per unit, in the store's currency
+	"""
+	estimatedPricePerUnit: NullableFloatUpdate
+}
+
+union UpdateTenderLineResponse = UpdateTenderLineError | TenderLineNode
 
 union UpdateTenderResponse = UpdateTenderError | TenderNode
 
