@@ -24,8 +24,8 @@ async fn setup(
     TestGraphqlSettings<TenderQueries, TenderMutations>,
 ) {
     let (_, connection, _, settings) = setup_graphql_test_with_data(
-        TenderQueries,
-        TenderMutations,
+        TenderQueries::default(),
+        TenderMutations::default(),
         db_name,
         MockDataInserts::all(),
         MockData {
