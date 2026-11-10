@@ -666,6 +666,21 @@ mod test {
     /// six tender permissions whatever 4D sends, and never the log permission with them.
     #[test]
     fn provisional_tender_permissions_are_always_given_without_log_query() {
+        // The login, offline login and user-store-permission sync read the constant, so naming the
+        // six here is what fails when one is dropped from it.
+        let mut named = vec![
+            PermissionType::TenderQuery,
+            PermissionType::TenderMutate,
+            PermissionType::TenderConfirm,
+            PermissionType::TenderQuoteQuery,
+            PermissionType::TenderQuoteMutate,
+            PermissionType::TenderContractQuery,
+        ];
+        let mut provisional = PROVISIONAL_TENDER_PERMISSIONS.to_vec();
+        named.sort_by_key(|permission| format!("{permission:?}"));
+        provisional.sort_by_key(|permission| format!("{permission:?}"));
+        assert_eq!(provisional, named);
+
         let granted = permissions_to_domain(Vec::new());
         for permission in PROVISIONAL_TENDER_PERMISSIONS {
             assert!(
