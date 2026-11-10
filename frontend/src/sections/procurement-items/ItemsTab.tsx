@@ -5,7 +5,6 @@ import {
   createSignal,
   For,
   on,
-  onCleanup,
   Show,
   type Component,
 } from 'solid-js';
@@ -32,6 +31,7 @@ import { ContentContainer } from '@/ui/layout/ContentContainer/ContentContainer'
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { DeleteLinesWindow } from './DeleteLinesWindow';
 import { MoveLinesWindow } from './MoveLinesWindow';
+import { createItemsNextSource } from './itemsNextSource';
 import { itemsFilterFields } from './itemsFilters';
 import {
   actedOn,
@@ -44,15 +44,11 @@ import {
   emptyState,
   exportDisabled,
   gapLines,
-  gapsStillListed,
   incompleteBadge,
   itemsGaps,
-  itemsStepFlag,
   lineColumnValue,
   moveInput,
   moveOneTarget,
-  nextSourceAction,
-  pressNextSource,
   rowWarning,
   selectionEnabled,
   showsAddItem,
@@ -142,28 +138,17 @@ export const ItemsTab: Component = () => {
   );
 
   // ── Gaps and Next: Source ────────────────────────────────────────────────
-  const [listed, setListed] = createSignal(
-    arriving || page.stepFlags().items !== undefined
-  );
-  const gaps = () => itemsGaps(lines());
-  createEffect(() => {
-    if (gated(data) === undefined) return;
-    if (listed() && !gapsStillListed(listed(), gaps())) setListed(false);
-    page.setStepFlag('items', itemsStepFlag(listed(), gaps()));
-  });
-  const nextSource = () => {
-    const press = pressNextSource(listed(), gaps());
-    setListed(press.listed);
-    if (press.open) setSearch({ tab: 'source', gaps: undefined });
-  };
   // Next: Source is the page footer's main action, set while the tab is open.
-  createEffect(() =>
-    page.setNextAction(
-      'items',
-      nextSourceAction(status(), selectedIds().length > 0, nextSource)
-    )
-  );
-  onCleanup(() => page.setNextAction('items', undefined));
+  const gaps = () => itemsGaps(lines());
+  const { listed } = createItemsNextSource({
+    page,
+    status,
+    loaded: () => gated(data) !== undefined,
+    gaps,
+    selecting: () => selectedIds().length > 0,
+    arriving,
+    openSource: () => setSearch({ tab: 'source', gaps: undefined }),
+  });
 
   // ── Moving and deleting ──────────────────────────────────────────────────
   // The lines a window acts on, held from when it opens so the window keeps
