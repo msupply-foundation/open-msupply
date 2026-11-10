@@ -52,6 +52,8 @@ pub trait PreferenceServiceTrait: Sync + Send {
             receive_payments_from_prescriptions: _,
             global_logo,
             decimal_places_for_numbers,
+            // TO-DO: list it for editing once a surface for it is specified
+            tender_price_blind_methods: _,
 
             // Store preferences
             blind_stocktake,

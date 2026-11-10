@@ -5,7 +5,7 @@ use graphql_core::{
     ContextExt,
     standard_graphql_error::{StandardGraphqlError, validate_auth},
 };
-use graphql_types::types::{InvoiceNodeStatus, patient::GenderTypeNode};
+use graphql_types::types::{InvoiceNodeStatus, TenderMethod, patient::GenderTypeNode};
 use repository::{GenderType, InvoiceStatus};
 use service::{
     auth::{Resource, ResourceAccessRequest},
@@ -102,6 +102,7 @@ pub struct UpsertPreferencesInput {
     pub receive_payments_from_prescriptions: Option<bool>,
     pub global_logo: Option<String>,
     pub decimal_places_for_numbers: Option<i32>,
+    pub tender_price_blind_methods: Option<Vec<TenderMethod>>,
 
     // Store preferences
     pub blind_stocktake: Option<Vec<BoolStorePrefInput>>,
@@ -191,6 +192,7 @@ impl UpsertPreferencesInput {
             receive_payments_from_prescriptions,
             global_logo,
             decimal_places_for_numbers,
+            tender_price_blind_methods,
             // Store preferences
             blind_stocktake,
             manage_vaccines_in_doses,
@@ -257,6 +259,9 @@ impl UpsertPreferencesInput {
             receive_payments_from_prescriptions: *receive_payments_from_prescriptions,
             global_logo: global_logo.clone(),
             decimal_places_for_numbers: *decimal_places_for_numbers,
+            tender_price_blind_methods: tender_price_blind_methods
+                .as_ref()
+                .map(|methods| methods.iter().map(|method| (*method).into()).collect()),
             // Store preferences
             blind_stocktake: blind_stocktake
                 .as_ref()

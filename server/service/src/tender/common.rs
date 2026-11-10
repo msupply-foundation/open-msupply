@@ -78,8 +78,12 @@ pub fn tenders_ever_confirmed(
 }
 
 /// The high-risk tender log events. Whether an event is high risk depends only on the event:
-/// changing a supplier's quote is high risk, and no other event is.
-pub const HIGH_RISK_TENDER_LOG_TYPES: &[ActivityLogType] = &[ActivityLogType::TenderQuoteChanged];
+/// changing, replacing or deleting a supplier's quotes is high risk, and no other event is.
+pub const HIGH_RISK_TENDER_LOG_TYPES: &[ActivityLogType] = &[
+    ActivityLogType::TenderQuoteChanged,
+    ActivityLogType::TenderQuotesReplaced,
+    ActivityLogType::TenderQuoteDeleted,
+];
 
 pub fn is_high_risk_tender_log(log_type: &ActivityLogType) -> bool {
     HIGH_RISK_TENDER_LOG_TYPES.contains(log_type)

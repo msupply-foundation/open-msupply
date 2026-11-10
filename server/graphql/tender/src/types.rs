@@ -47,12 +47,7 @@ pub enum TenderAdvertisingRoute {
     Other,
 }
 
-#[derive(Enum, Copy, Clone, PartialEq, Eq, Debug)]
-#[graphql(remote = "repository::TenderMethod")]
-pub enum TenderMethod {
-    Rfq,
-    Rft,
-}
+pub use graphql_types::types::TenderMethod;
 
 #[derive(Enum, Copy, Clone, PartialEq, Eq, Debug)]
 #[graphql(remote = "repository::TenderTerm")]
@@ -100,8 +95,8 @@ pub enum TenderFinaliseReason {
 }
 
 /// What a document is for. INTERNAL, FOR_SUPPLIERS and APPROVAL belong to the tender itself,
-/// FROM_SUPPLIER to an invited supplier, ITEM_SPECIFIC to a quote, and NEGOTIATION,
-/// SIGNED_AGREEMENT and CONTRACT_REVIEW to a contract record
+/// FROM_SUPPLIER and RETURNED_QUOTE_TEMPLATE to an invited supplier, ITEM_SPECIFIC to a quote,
+/// and NEGOTIATION, SIGNED_AGREEMENT and CONTRACT_REVIEW to a contract record
 #[derive(Enum, Copy, Clone, PartialEq, Eq, Debug)]
 #[graphql(remote = "repository::TenderDocumentPurpose")]
 pub enum TenderDocumentPurpose {
@@ -109,6 +104,7 @@ pub enum TenderDocumentPurpose {
     ForSuppliers,
     Approval,
     FromSupplier,
+    ReturnedQuoteTemplate,
     ItemSpecific,
     Negotiation,
     SignedAgreement,
@@ -124,8 +120,8 @@ pub enum TenderAttention {
     DueForFinalising,
 }
 
-/// Something the plan is missing before the tender can be confirmed, in the order the plan's
-/// fields are shown
+/// Something the tender is missing before it can be confirmed: the plan's, in the order its
+/// fields are shown, then the Items tab's, then the Source tab's
 #[derive(Enum, Copy, Clone, PartialEq, Eq, Debug)]
 #[graphql(remote = "service::tender::TenderConfirmGap")]
 pub enum TenderConfirmGap {
@@ -138,6 +134,9 @@ pub enum TenderConfirmGap {
     ContractPeriodLength,
     ContractEndDate,
     ResponseDeadlineBeforeAdvertisement,
+    NoLines,
+    IncompleteLines,
+    NoInvitedSupplier,
 }
 
 /// A plan detail, named by an error when a change to it is rejected
@@ -346,6 +345,11 @@ impl TenderNode {
         self.row().finalised_datetime.map(utc)
     }
 
+    /// When the tender's exchange rates were last confirmed; empty until they are
+    pub async fn exchange_rates_confirmed_datetime(&self) -> Option<DateTime<Utc>> {
+        self.row().exchange_rates_confirmed_datetime.map(utc)
+    }
+
     /// Whether the tender needs attention today, in the time zone the query asked for
     pub async fn attention(&self) -> Option<TenderAttention> {
         tender_attention(
@@ -356,12 +360,13 @@ impl TenderNode {
         .map(TenderAttention::from)
     }
 
-    /// What the plan is missing before the tender can be confirmed
-    pub async fn confirm_gaps(&self) -> Vec<TenderConfirmGap> {
-        tender_confirm_gaps(self.row())
+    /// What the tender is missing before it can be confirmed
+    pub async fn confirm_gaps(&self, ctx: &Context<'_>) -> Result<Vec<TenderConfirmGap>> {
+        let connection = ctx.get_connection_manager().connection()?;
+        Ok(tender_confirm_gaps(&connection, self.row())?
             .into_iter()
             .map(TenderConfirmGap::from)
-            .collect()
+            .collect())
     }
 
     /// Whether the tender has ever been confirmed, even if returned to Planning since. Such a
@@ -431,8 +436,17 @@ impl TenderNode {
         ctx: &Context<'_>,
         purpose: Option<TenderDocumentPurpose>,
     ) -> Result<Vec<TenderDocumentNode>> {
+        let user = validate_auth(
+            ctx,
+            &ResourceAccessRequest {
+                resource: Resource::NoPermissionRequired,
+                store_id: None,
+                require_central_standalone: false,
+            },
+        )?;
         let service_provider = ctx.service_provider();
-        let service_context = service_provider.basic_context()?;
+        let service_context =
+            service_provider.context(self.row().store_id.clone(), user.user_id)?;
         let documents = service_provider
             .tender_document_service
             .get_tender_documents(

@@ -154,6 +154,12 @@ export const periodPartValue = (part: number | undefined): number => part ?? 0;
 
 // ── What holds up confirming (rules § confirming) ───────────────────────────
 
+/** The plan's own gaps; the Items and Source tabs' gaps are theirs to show. */
+type PlanGap = Exclude<
+  ConfirmGap,
+  'NO_LINES' | 'INCOMPLETE_LINES' | 'NO_INVITED_SUPPLIER'
+>;
+
 const GAP_ORDER: readonly ConfirmGap[] = [
   'DESCRIPTION',
   'METHOD',
@@ -167,7 +173,7 @@ const GAP_ORDER: readonly ConfirmGap[] = [
 ];
 
 const GAP_LABEL: Record<
-  Exclude<ConfirmGap, 'RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'>,
+  Exclude<PlanGap, 'RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'>,
   LocaleKey
 > = {
   DESCRIPTION: 'label.description',
@@ -188,8 +194,7 @@ export const orderedGaps = (gaps: readonly ConfirmGap[]): ConfirmGap[] =>
 export const gapNotes = (gaps: readonly ConfirmGap[]): string[] => {
   const ordered = orderedGaps(gaps);
   const missing = ordered.filter(
-    (gap): gap is keyof typeof GAP_LABEL =>
-      gap !== 'RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'
+    (gap): gap is keyof typeof GAP_LABEL => gap in GAP_LABEL
   );
   const notes: string[] = [];
   if (missing.length > 0)
@@ -204,7 +209,7 @@ export const gapNotes = (gaps: readonly ConfirmGap[]): string[] => {
 };
 
 /** The field the cursor goes to for a gap. */
-const GAP_FIELD: Record<ConfirmGap, PlanField> = {
+const GAP_FIELD: Record<PlanGap, PlanField> = {
   DESCRIPTION: 'description',
   METHOD: 'method',
   INCOTERM: 'incoterm',
@@ -219,7 +224,9 @@ const GAP_FIELD: Record<ConfirmGap, PlanField> = {
 export const firstGapField = (
   gaps: readonly ConfirmGap[]
 ): PlanField | undefined => {
-  const first = orderedGaps(gaps)[0];
+  const first = orderedGaps(gaps).find(
+    (gap): gap is PlanGap => gap in GAP_FIELD
+  );
   return first ? GAP_FIELD[first] : undefined;
 };
 
