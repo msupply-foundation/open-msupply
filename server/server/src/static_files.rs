@@ -83,6 +83,7 @@ pub fn config_static_files(cfg: &mut web::ServiceConfig) {
             .service(upload_tender_documents)
             .wrap(limit_content_length()),
     );
+    crate::tender_files::config(cfg);
 }
 
 /// Rejects the upload with a 413 (naming the offending file, since the

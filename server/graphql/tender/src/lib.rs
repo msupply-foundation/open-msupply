@@ -6,8 +6,15 @@ use async_graphql::*;
 use graphql_core::pagination::PaginationInput;
 
 pub mod errors;
+pub mod evaluation;
+pub mod exchange_rates;
+pub mod lines;
 pub mod mutations;
 pub mod queries;
+pub mod quotes;
+pub mod source_documents;
+pub mod status;
+pub mod suppliers;
 pub mod types;
 
 #[cfg(test)]
@@ -26,11 +33,37 @@ use mutations::{
 };
 use queries::*;
 
+/// A tender's queries: the core's and each stage's, each stage's in its own folder.
+#[derive(MergedObject, Default, Clone)]
+pub struct TenderQueries(
+    pub TenderCoreQueries,
+    pub lines::TenderLineQueries,
+    pub status::TenderStatusQueries,
+    pub suppliers::TenderSupplierQueries,
+    pub source_documents::TenderSourceDocumentQueries,
+    pub exchange_rates::TenderExchangeRateQueries,
+    pub evaluation::TenderEvaluationQueries,
+    pub quotes::TenderQuoteQueries,
+);
+
+/// A tender's mutations: the core's and each stage's, each stage's in its own folder.
+#[derive(MergedObject, Default, Clone)]
+pub struct TenderMutations(
+    pub TenderCoreMutations,
+    pub lines::TenderLineMutations,
+    pub status::TenderStatusMutations,
+    pub suppliers::TenderSupplierMutations,
+    pub source_documents::TenderSourceDocumentMutations,
+    pub exchange_rates::TenderExchangeRateMutations,
+    pub evaluation::TenderEvaluationMutations,
+    pub quotes::TenderQuoteMutations,
+);
+
 #[derive(Default, Clone)]
-pub struct TenderQueries;
+pub struct TenderCoreQueries;
 
 #[Object]
-impl TenderQueries {
+impl TenderCoreQueries {
     /// The store's tenders
     pub async fn tenders(
         &self,
@@ -69,10 +102,10 @@ impl TenderQueries {
 }
 
 #[derive(Default, Clone)]
-pub struct TenderMutations;
+pub struct TenderCoreMutations;
 
 #[Object]
-impl TenderMutations {
+impl TenderCoreMutations {
     pub async fn insert_tender(
         &self,
         ctx: &Context<'_>,
