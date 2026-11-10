@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { describeChange } from './changeDetails';
+import { setDictionaries, setLocale } from '@/intl/intl';
+import commonEn from '@/intl/locales/en/common.json';
+import {
+  describeChange,
+  movedLineText,
+  type ChangeLine,
+} from './changeDetails';
+
+setDictionaries({ en: commonEn });
+setLocale('en');
 
 describe('describeChange', () => {
   it('falls back to the scalar form when neither side is a JSON object', () => {
@@ -73,6 +82,50 @@ describe('describeChange', () => {
     ).toEqual([
       { key: 'pack-size', kind: 'value', value: 3 },
       { key: 'item-code', kind: 'value', value: 'PARA500' },
+    ]);
+  });
+});
+
+describe('a "Tender lines moved" entry (spec/procurement/items/rules.md, log table)', () => {
+  const from =
+    '{"lines":[{"item-code":"PARA500","line-number":2},{"item-code":"AMOX250","line-number":6}]}';
+  const to =
+    '{"lines":[{"item-code":"PARA500","line-number":1},{"item-code":"AMOX250","line-number":2}]}';
+
+  it('lists each moved line by item code with its old and new number', () => {
+    expect(describeChange(from, to)).toEqual([
+      { key: 'lines', kind: 'moved', itemCode: 'PARA500', before: 2, after: 1 },
+      { key: 'lines', kind: 'moved', itemCode: 'AMOX250', before: 6, after: 2 },
+    ]);
+  });
+
+  it('reads each moved line as text, not JSON', () => {
+    const lines = (describeChange(from, to) ?? []).filter(
+      (line): line is Extract<ChangeLine, { kind: 'moved' }> =>
+        line.kind === 'moved'
+    );
+    expect(lines.map(movedLineText)).toEqual([
+      { label: 'PARA500', text: 'Line 2 to 1' },
+      { label: 'AMOX250', text: 'Line 6 to 2' },
+    ]);
+  });
+
+  it('reads a lines value of any other shape as before', () => {
+    expect(describeChange('{"lines":[1]}', '{"lines":[2]}')).toEqual([
+      { key: 'lines', kind: 'changed', before: [1], after: [2] },
+    ]);
+    expect(
+      describeChange(
+        '{"lines":[{"item-code":"PARA500","line-number":2}]}',
+        '{"lines":[{"item-code":"AMOX250","line-number":1}]}'
+      )
+    ).toEqual([
+      {
+        key: 'lines',
+        kind: 'changed',
+        before: [{ 'item-code': 'PARA500', 'line-number': 2 }],
+        after: [{ 'item-code': 'AMOX250', 'line-number': 1 }],
+      },
     ]);
   });
 });
