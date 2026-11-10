@@ -33,13 +33,15 @@ pub(crate) fn tender_row(id: &str, number: i64, status: TenderStatus) -> TenderR
 }
 
 /// A tender in store A, created by user A, at `status`, with the date and time of every status
-/// it has reached: one day apart from Planning on, so their order is the lifecycle's.
+/// it has reached: one day apart from Planning on, so their order is the lifecycle's, with the
+/// latest status reached now and the earlier ones in the past.
 pub(crate) fn tender_at_status(id: &str, number: i64, status: TenderStatus) -> TenderRow {
     use strum::IntoEnumIterator;
 
     let mut row = tender_row(id, number, status);
-    let created = row.created_datetime;
     let position = |of: TenderStatus| TenderStatus::iter().position(|s| s == of).unwrap() as i64;
+    let created = row.created_datetime - chrono::Duration::days(position(status));
+    row.created_datetime = created;
     let reached = |at: TenderStatus| {
         (position(at) <= position(status)).then(|| created + chrono::Duration::days(position(at)))
     };
@@ -423,6 +425,11 @@ mod test {
                 filled.windows(2).all(|pair| pair[0] < pair[1]),
                 "{status:?}"
             );
+            // The latest status reached is now, never in the future.
+            let latest = **filled.last().unwrap();
+            let now = Utc::now().naive_utc();
+            assert!(latest <= now, "{status:?}");
+            assert!(now - latest < chrono::Duration::minutes(1), "{status:?}");
             TenderRowRepository::new(&connection)
                 .upsert_one(&row)
                 .unwrap();
