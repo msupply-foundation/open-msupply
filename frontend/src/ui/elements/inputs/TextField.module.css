@@ -206,6 +206,8 @@
 }
 
 .adornment {
+  display: inline-flex;
+  align-items: center;
   flex-shrink: 0;
   padding-inline-start: var(--input-padding-x);
   color: var(--text-secondary);

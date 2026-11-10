@@ -1,4 +1,4 @@
-import { createUniqueId, Show, splitProps, type JSX } from 'solid-js';
+import { children, createUniqueId, Show, splitProps, type JSX } from 'solid-js';
 import { AlertTriangleIcon } from '../../icons';
 import styles from './TextField.module.css';
 
@@ -63,8 +63,10 @@ export interface TextFieldProps extends Omit<
    * currency symbol, a unit ("%", "packs"). Decorative (aria-hidden): the
    * label must carry the meaning. With an adornment present the border box
    * moves to a focus-within wrapper; without one the DOM/styling is unchanged.
+   * The start one may also be an icon (SearchField's magnifier), sized to the
+   * field's text.
    */
-  startAdornment?: string;
+  startAdornment?: JSX.Element;
   endAdornment?: string;
   /**
    * An *interactive* control at the inline-end inside the field frame — a real
@@ -113,6 +115,12 @@ export const TextField = (props: TextFieldProps) => {
   const inputId = () => local.id ?? autoId;
   const messageId = () => `${inputId()}-message`;
   const inError = () => local.invalid || Boolean(local.error);
+  // The two slots that may hold elements, resolved once: a JSX prop is a
+  // getter that builds new nodes on every read, and each is read more than
+  // once below. Resolving also makes a slot whose content renders nothing
+  // (SearchField's clear button while the box is empty) count as empty.
+  const startAdornment = children(() => local.startAdornment);
+  const endAction = children(() => local.endAction);
 
   // The <label for> itself (text + required asterisk). A local component so it
   // renders fresh in either branch (bare, or beside labelInfo) — reusing one
@@ -153,16 +161,14 @@ export const TextField = (props: TextFieldProps) => {
       <div
         class={styles.inputWrap}
         data-adorned={
-          local.startAdornment || local.endAdornment || local.endAction
-            ? ''
-            : undefined
+          startAdornment() || local.endAdornment || endAction() ? '' : undefined
         }
         data-size={local.size ?? 'default'}
         data-error={inError() ? '' : undefined}
       >
-        <Show when={local.startAdornment}>
+        <Show when={startAdornment()}>
           <span class={styles.adornment} aria-hidden="true">
-            {local.startAdornment}
+            {startAdornment()}
           </span>
         </Show>
         <input
@@ -185,8 +191,8 @@ export const TextField = (props: TextFieldProps) => {
             {local.endAdornment}
           </span>
         </Show>
-        <Show when={local.endAction}>
-          <span class={styles.endAction}>{local.endAction}</span>
+        <Show when={endAction()}>
+          <span class={styles.endAction}>{endAction()}</span>
         </Show>
       </div>
       <Show
