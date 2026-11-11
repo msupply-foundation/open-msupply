@@ -141,6 +141,18 @@ describe('OMS-REG-PRCM-ITM-07.2 a file is read by its column headings', () => {
     });
   });
 
+  it('finds the item code heading by the same matching, spaces and _ alike', () => {
+    for (const heading of ['Item  code', ' ITEM_CODE ', 'item _ code']) {
+      const rows = review(
+        [
+          `${heading},Preferred pack size,Total quantity`,
+          'PAR500,100,1000',
+        ].join('\n')
+      );
+      expect(rows.map(row => row.itemCode)).toEqual(['PAR500']);
+    }
+  });
+
   it("reads legacy mSupply's template headings", () => {
     const rows = review(
       [

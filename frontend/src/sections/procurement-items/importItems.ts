@@ -117,6 +117,9 @@ export const readFileTable = async (
   }
 };
 
+/** How many rows at the top of a file are searched for its headings. */
+const HEADER_SCAN_ROWS = 5;
+
 /** One row of the file, by the value each of its columns carries. */
 export type FileRow = {
   /** Its row in the file, counting the heading row and any above it. */
@@ -130,7 +133,12 @@ export type FileRow = {
  * (OMS-REG-PRCM-ITM-07.3). Blank rows are skipped.
  */
 export const fileRows = (table: FileTable): FileRow[] | 'noCodeColumn' => {
-  const headerIndex = findHeaderRow(table.cells, FIELD_HEADINGS.itemCode);
+  // The heading row is found with the same matching its columns are read by.
+  const headerIndex = findHeaderRow(
+    table.cells.slice(0, HEADER_SCAN_ROWS).map(cells => cells.map(headingKey)),
+    FIELD_HEADINGS.itemCode.map(headingKey),
+    HEADER_SCAN_ROWS
+  );
   if (headerIndex === -1) return 'noCodeColumn';
   const header = (table.cells[headerIndex] ?? []).map(headingKey);
   const columnOf = (field: ImportField): number => {
