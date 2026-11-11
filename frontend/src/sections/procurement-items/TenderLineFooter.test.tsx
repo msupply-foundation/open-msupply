@@ -9,13 +9,14 @@ import commonEn from '@/intl/locales/en/common.json';
  * The line window's footer: which buttons it shows for a new line and for an
  * existing one, in order, with their labels and test ids. The standard
  * buttons are the real ones; only the Button they all render is a stand-in
- * that records its label, test id and variant, so this runs without a DOM.
+ * that records its label, test id, variant and confirm role, so this runs without a DOM.
  */
 
 interface Shown {
   testId: string;
   label: string;
   variant?: string;
+  confirms?: string;
   disabled?: boolean;
   onClick?: () => void;
 }
@@ -34,6 +35,7 @@ vi.mock('@/ui/elements/buttons/Button', () => ({
   Button: (props: {
     'data-testid'?: string;
     variant?: string;
+    confirms?: string;
     disabled?: boolean;
     onClick?: () => void;
     children?: JSX.Element;
@@ -41,6 +43,7 @@ vi.mock('@/ui/elements/buttons/Button', () => ({
     testId: props['data-testid'] ?? '',
     label: flat(props.children).join(''),
     variant: props.variant,
+    confirms: props.confirms,
     disabled: props.disabled,
     onClick: props.onClick,
   }),
@@ -113,5 +116,18 @@ describe('OMS-REG-PRCM-ITM-03.14 Save & next saves the line and opens the next a
     shown.find(button => button.testId === 'tender-line-previous')?.onClick?.();
     shown.find(button => button.testId === 'tender-line-next')?.onClick?.();
     expect(step.mock.calls).toEqual([['previous'], ['next']]);
+  });
+
+  it('lets Enter run Save & next and never Save & previous', () => {
+    const shown = footer();
+    const byId = (id: string) => shown.find(button => button.testId === id);
+    // Enter runs the button that claims the "continuing" role.
+    expect(byId('tender-line-next')?.confirms).toBe('continuing');
+    expect(byId('tender-line-previous')?.confirms).toBeUndefined();
+    expect(
+      shown
+        .filter(button => button.confirms === 'continuing')
+        .map(b => b.testId)
+    ).toEqual(['tender-line-next']);
   });
 });
