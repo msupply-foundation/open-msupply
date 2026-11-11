@@ -64,6 +64,7 @@ import {
   type TenderLine,
 } from './itemsList';
 import { itemsToCsv } from './itemsToCsv';
+import { saveTenderLine } from './lineSave';
 import { neighbourId, type LineError, type LineSave } from './lineWindow';
 import type { WindowOutcome } from './lineWindows';
 import { TenderLineWindow } from './TenderLineWindow';
@@ -140,30 +141,31 @@ export const ItemsTab: Component = () => {
 
   // Saves the line window's line, then re-reads the list, so its numbers,
   // marks and the window's next line are the server's.
-  const saveLine = async (
-    request: LineSave
-  ): Promise<WindowOutcome<LineError>> => {
-    let response;
-    if (request.kind === 'insert') {
-      const result = await graphqlFetch(InsertTenderLine, {
-        storeId: page.storeId,
-        input: request.input,
-      });
-      if (result.kind !== 'success') return { kind: 'failed' };
-      response = result.data.insertTenderLine;
-    } else {
-      const result = await graphqlFetch(UpdateTenderLine, {
-        storeId: page.storeId,
-        input: request.input,
-      });
-      if (result.kind !== 'success') return { kind: 'failed' };
-      response = result.data.updateTenderLine;
-    }
-    if (response.__typename !== 'TenderLineNode')
-      return { kind: 'refused', refusal: response.error };
-    await refetch();
-    return { kind: 'done' };
-  };
+  const saveLine = (request: LineSave): Promise<WindowOutcome<LineError>> =>
+    saveTenderLine(
+      {
+        refetch,
+        send: async request => {
+          if (request.kind === 'insert') {
+            const result = await graphqlFetch(InsertTenderLine, {
+              storeId: page.storeId,
+              input: request.input,
+            });
+            return result.kind === 'success'
+              ? result.data.insertTenderLine
+              : undefined;
+          }
+          const result = await graphqlFetch(UpdateTenderLine, {
+            storeId: page.storeId,
+            input: request.input,
+          });
+          return result.kind === 'success'
+            ? result.data.updateTenderLine
+            : undefined;
+        },
+      },
+      request
+    );
 
   // TO-DO: open the Import items window (I3).
   const openImport = () => {};
