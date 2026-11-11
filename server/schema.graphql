@@ -1271,6 +1271,10 @@ type CannotChangeTargetMonthsOfStock implements UpdateRequestRequisitionErrorInt
 	description: String!
 }
 
+type CannotConfirmOwnTender implements ConfirmTenderErrorInterface {
+	description: String!
+}
+
 type CannotDeleteCentralSite implements DeleteSiteErrorInterface {
 	description: String!
 }
@@ -1553,6 +1557,24 @@ input ConfigureNamePropertyInput {
 	allowedValues: String
 	remoteEditable: Boolean!
 }
+
+type ConfirmTenderError {
+	error: ConfirmTenderErrorInterface!
+}
+
+interface ConfirmTenderErrorInterface {
+	description: String!
+}
+
+input ConfirmTenderInput {
+	id: String!
+}
+
+type ConfirmTenderNotInPlanning implements ConfirmTenderErrorInterface {
+	description: String!
+}
+
+union ConfirmTenderResponse = ConfirmTenderError | TenderNode
 
 type ConnectionError implements CentralPatientSearchErrorInterface & LinkPatientPatientToStoreErrorInterface {
 	description: String!
@@ -6080,6 +6102,24 @@ type MaintenanceModeNode {
 	pendingIntegrationRecords: Int!
 }
 
+type MarkTenderAsSentError {
+	error: MarkTenderAsSentErrorInterface!
+}
+
+interface MarkTenderAsSentErrorInterface {
+	description: String!
+}
+
+input MarkTenderAsSentInput {
+	id: String!
+}
+
+union MarkTenderAsSentResponse = MarkTenderAsSentError | TenderNode
+
+type MarkTenderNotConfirmed implements MarkTenderAsSentErrorInterface {
+	description: String!
+}
+
 type MasterListConnector {
 	totalCount: Int!
 	nodes: [MasterListNode!]!
@@ -6445,6 +6485,24 @@ type Mutations {
 	duplicateTenders(storeId: String!, ids: [String!]!): [DuplicateTenderResponseWithId!]!
 	finaliseTender(storeId: String!, input: FinaliseTenderInput!): FinaliseTenderResponse!
 	removeTenderDocumentVersion(storeId: String!, input: RemoveTenderDocumentVersionInput!): RemoveTenderDocumentVersionResponse!
+	"""
+	Moves a tender in Planning to Confirmed
+	"""
+	confirmTender(storeId: String!, input: ConfirmTenderInput!): ConfirmTenderResponse!
+	"""
+	Moves a confirmed tender back to Planning, clearing its confirmation
+	"""
+	returnTenderToPlanning(storeId: String!, input: ReturnTenderToPlanningInput!): ReturnTenderToPlanningResponse!
+	"""
+	Moves a confirmed tender to Advertised, giving each invited supplier with no date sent
+	today's date. It can't be undone
+	"""
+	markTenderAsSent(		storeId: String!,		input: MarkTenderAsSentInput!,
+		"""
+		Timezone offset, in hours, today is counted in
+		"""
+		timezoneOffset: Int
+	): MarkTenderAsSentResponse!
 	"""
 	Changes how suppliers are reached, while the tender is in Planning
 	"""
@@ -8895,6 +8953,11 @@ type Queries {
 	"""
 	tenderEstimatedCosts(storeId: String!, input: TenderEstimatedCostsInput!): TenderEstimatedCostsResponse!
 	"""
+	Whether the user can confirm the tender and, if not, why: the "confirm tenders" ability,
+	or the store's "confirm own tender" preference. Gaps in the tender are its `confirmGaps`
+	"""
+	tenderConfirmPermission(storeId: String!, tenderId: String!): TenderConfirmPermissionResponse!
+	"""
 	The tender's invited suppliers, in supplier name order, with their response details and
 	how each responded
 	"""
@@ -8979,11 +9042,11 @@ type RecordAlreadyExist implements InsertLocationErrorInterface & InsertAssetCat
 	description: String!
 }
 
-type RecordBelongsToAnotherStore implements UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateSensorErrorInterface & DeleteAssetLogReasonErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & UpdateTenderAdvertisingRouteErrorInterface & InsertTenderSuppliersErrorInterface & DeleteTenderSupplierErrorInterface & UpdateTenderSupplierErrorInterface {
+type RecordBelongsToAnotherStore implements UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateSensorErrorInterface & DeleteAssetLogReasonErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & ConfirmTenderErrorInterface & ReturnTenderToPlanningErrorInterface & MarkTenderAsSentErrorInterface & UpdateTenderAdvertisingRouteErrorInterface & InsertTenderSuppliersErrorInterface & DeleteTenderSupplierErrorInterface & UpdateTenderSupplierErrorInterface {
 	description: String!
 }
 
-type RecordNotFound implements NodeErrorInterface & RequisitionLineChartErrorInterface & RequisitionLineForecastPreviewErrorInterface & RequisitionLineStatsErrorInterface & QueryReportErrorInterface & ScannedDataParseErrorInterface & UpdateErrorInterface & UpdateNameErrorInterface & DeleteErrorInterface & UpdateInboundShipmentErrorInterface & DeleteInboundShipmentErrorInterface & AddToOutboundShipmentFromMasterListErrorInterface & AddToInboundShipmentFromMasterListErrorInterface & UpdatePrescriptionErrorInterface & DeletePrescriptionErrorInterface & UpdateReturnOtherPartyErrorInterface & DeleteSupplierReturnErrorInterface & DeleteCustomerReturnErrorInterface & UpdateOutboundShipmentLineErrorInterface & DeleteOutboundShipmentLineErrorInterface & UpdateOutboundShipmentServiceLineErrorInterface & DeleteOutboundShipmentServiceLineErrorInterface & UpdateOutboundShipmentUnallocatedLineErrorInterface & DeleteOutboundShipmentUnallocatedLineErrorInterface & AllocateOutboundShipmentUnallocatedLineErrorInterface & UpdateInboundShipmentLineErrorInterface & DeleteInboundShipmentLineErrorInterface & UpdateInboundShipmentServiceLineErrorInterface & DeleteInboundShipmentServiceLineErrorInterface & UpdatePrescriptionLineErrorInterface & DeletePrescriptionLineErrorInterface & UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateRequestRequisitionLineErrorInterface & DeleteRequestRequisitionLineErrorInterface & UpdateRequestRequisitionErrorInterface & DeleteRequestRequisitionErrorInterface & DeleteResponseRequisitionLineErrorInterface & DeleteResponseRequisitionErrorInterface & UseSuggestedQuantityErrorInterface & AddFromMasterListErrorInterface & UpdateResponseRequisitionErrorInterface & SupplyRequestedQuantityErrorInterface & CreateRequisitionShipmentErrorInterface & UpdateIndicatorValueErrorInterface & UpdateResponseRequisitionLineErrorInterface & UpdateStockLineErrorInterface & UpdateNamePropertiesErrorInterface & UpdateSensorErrorInterface & DeleteAssetCatalogueItemErrorInterface & DeleteAssetLogReasonErrorInterface & DeleteCampaignErrorInterface & DeleteHelpDocumentErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & AddToPurchaseOrderFromMasterListErrorInterface & DeletePurchaseOrderErrorInterface & DeletePurchaseOrderLineInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & UpdateTenderAdvertisingRouteErrorInterface & InsertTenderSuppliersErrorInterface & DeleteTenderSupplierErrorInterface & UpdateTenderSupplierErrorInterface {
+type RecordNotFound implements NodeErrorInterface & RequisitionLineChartErrorInterface & RequisitionLineForecastPreviewErrorInterface & RequisitionLineStatsErrorInterface & QueryReportErrorInterface & ScannedDataParseErrorInterface & UpdateErrorInterface & UpdateNameErrorInterface & DeleteErrorInterface & UpdateInboundShipmentErrorInterface & DeleteInboundShipmentErrorInterface & AddToOutboundShipmentFromMasterListErrorInterface & AddToInboundShipmentFromMasterListErrorInterface & UpdatePrescriptionErrorInterface & DeletePrescriptionErrorInterface & UpdateReturnOtherPartyErrorInterface & DeleteSupplierReturnErrorInterface & DeleteCustomerReturnErrorInterface & UpdateOutboundShipmentLineErrorInterface & DeleteOutboundShipmentLineErrorInterface & UpdateOutboundShipmentServiceLineErrorInterface & DeleteOutboundShipmentServiceLineErrorInterface & UpdateOutboundShipmentUnallocatedLineErrorInterface & DeleteOutboundShipmentUnallocatedLineErrorInterface & AllocateOutboundShipmentUnallocatedLineErrorInterface & UpdateInboundShipmentLineErrorInterface & DeleteInboundShipmentLineErrorInterface & UpdateInboundShipmentServiceLineErrorInterface & DeleteInboundShipmentServiceLineErrorInterface & UpdatePrescriptionLineErrorInterface & DeletePrescriptionLineErrorInterface & UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateRequestRequisitionLineErrorInterface & DeleteRequestRequisitionLineErrorInterface & UpdateRequestRequisitionErrorInterface & DeleteRequestRequisitionErrorInterface & DeleteResponseRequisitionLineErrorInterface & DeleteResponseRequisitionErrorInterface & UseSuggestedQuantityErrorInterface & AddFromMasterListErrorInterface & UpdateResponseRequisitionErrorInterface & SupplyRequestedQuantityErrorInterface & CreateRequisitionShipmentErrorInterface & UpdateIndicatorValueErrorInterface & UpdateResponseRequisitionLineErrorInterface & UpdateStockLineErrorInterface & UpdateNamePropertiesErrorInterface & UpdateSensorErrorInterface & DeleteAssetCatalogueItemErrorInterface & DeleteAssetLogReasonErrorInterface & DeleteCampaignErrorInterface & DeleteHelpDocumentErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & AddToPurchaseOrderFromMasterListErrorInterface & DeletePurchaseOrderErrorInterface & DeletePurchaseOrderLineInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & ConfirmTenderErrorInterface & ReturnTenderToPlanningErrorInterface & MarkTenderAsSentErrorInterface & UpdateTenderAdvertisingRouteErrorInterface & InsertTenderSuppliersErrorInterface & DeleteTenderSupplierErrorInterface & UpdateTenderSupplierErrorInterface {
 	description: String!
 }
 
@@ -9695,6 +9758,24 @@ input ReturnReasonSortInput {
 	"""
 	desc: Boolean
 }
+
+type ReturnTenderNotConfirmed implements ReturnTenderToPlanningErrorInterface {
+	description: String!
+}
+
+type ReturnTenderToPlanningError {
+	error: ReturnTenderToPlanningErrorInterface!
+}
+
+interface ReturnTenderToPlanningErrorInterface {
+	description: String!
+}
+
+input ReturnTenderToPlanningInput {
+	id: String!
+}
+
+union ReturnTenderToPlanningResponse = ReturnTenderToPlanningError | TenderNode
 
 type RnRFormConnector {
 	totalCount: Int!
@@ -11059,6 +11140,10 @@ type TemperatureNotificationConnector {
 
 union TemperatureNotificationsResponse = TemperatureNotificationConnector
 
+type TenderAdvertisedThroughHsh implements MarkTenderAsSentErrorInterface {
+	description: String!
+}
+
 enum TenderAdvertisingRoute {
 	HSH
 	OTHER
@@ -11080,6 +11165,20 @@ enum TenderAttention {
 }
 
 """
+Why the user can't confirm the tender
+"""
+enum TenderCannotConfirmReason {
+	"""
+	The user doesn't have the "confirm tenders" ability in the store
+	"""
+	NO_CONFIRM_ABILITY
+	"""
+	The user created the tender, and the store's "confirm own tender" preference is off
+	"""
+	OWN_TENDER
+}
+
+"""
 Something the tender is missing before it can be confirmed: the plan's, in the order its
 fields are shown, then the Items tab's, then the Source tab's
 """
@@ -11097,6 +11196,16 @@ enum TenderConfirmGap {
 	INCOMPLETE_LINES
 	NO_INVITED_SUPPLIER
 }
+
+type TenderConfirmPermissionNode {
+	canConfirm: Boolean!
+	"""
+	Why not, when the user can't confirm
+	"""
+	reason: TenderCannotConfirmReason
+}
+
+union TenderConfirmPermissionResponse = NodeError | TenderConfirmPermissionNode
 
 type TenderConnector {
 	totalCount: Int!
@@ -11231,6 +11340,18 @@ enum TenderFinaliseReason {
 }
 
 type TenderHasBeenConfirmed implements DeleteTenderErrorInterface {
+	description: String!
+}
+
+type TenderHasConfirmGaps implements ConfirmTenderErrorInterface {
+	description: String!
+	"""
+	Each page with a gap, in page order
+	"""
+	pages: [TenderPageConfirmGaps!]!
+}
+
+type TenderHasNoInvitedSupplier implements MarkTenderAsSentErrorInterface {
 	description: String!
 }
 
@@ -11405,6 +11526,23 @@ enum TenderNodeStatus {
 
 type TenderNotInPlanning implements DeleteTenderErrorInterface {
 	description: String!
+}
+
+"""
+The page of the tender a gap is fixed on
+"""
+enum TenderPage {
+	PLAN
+	ITEMS
+	SOURCE
+}
+
+"""
+What holds up confirming, on one page
+"""
+type TenderPageConfirmGaps {
+	page: TenderPage!
+	gaps: [TenderConfirmGap!]!
 }
 
 union TenderResponse = NodeError | TenderNode
