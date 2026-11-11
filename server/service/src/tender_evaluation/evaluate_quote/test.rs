@@ -564,3 +564,71 @@ async fn judging_is_logged_naming_the_supplier_and_line() {
     evaluate(&context, preferred(b, true)).unwrap();
     assert_eq!(entries().len(), before);
 }
+
+/// Two judges marking quotes on one line at the same moment. Postgres runs each write at READ
+/// COMMITTED, so without the tender lock in `check_evaluation_open` both writes read the line
+/// before the other commits: the line ends with two preferred quotes, and both first outcomes
+/// move the tender to Evaluation. SQLite serialises writers, so the race can't happen there.
+#[cfg(feature = "postgres")]
+#[actix_rt::test]
+async fn judging_at_the_same_moment_keeps_one_preferred_quote() {
+    use std::sync::{Arc, Barrier};
+
+    let (_, connection, connection_manager, _) = setup_all(
+        "evaluate_quote_judging_at_the_same_moment",
+        MockDataInserts::all(),
+    )
+    .await;
+    seed_judged_tender(
+        &connection,
+        TENDER,
+        TenderStatus::ResponsesReceived,
+        TenderSourcingType::Competitive,
+        a_minute_ago(),
+    );
+    let service_provider = Arc::new(ServiceProvider::new(connection_manager));
+    let [_, _, b, c] = QUOTES;
+
+    for round in 0..20 {
+        let barrier = Arc::new(Barrier::new(2));
+        let handles: Vec<_> = [b, c]
+            .into_iter()
+            .map(|quote| {
+                let service_provider = service_provider.clone();
+                let barrier = barrier.clone();
+                std::thread::spawn(move || {
+                    // Each thread has its own connection, so its own transaction.
+                    let context = store_a_context(&service_provider);
+                    barrier.wait();
+                    evaluate(&context, preferred(quote, true))
+                })
+            })
+            .collect();
+        for handle in handles {
+            handle.join().unwrap().unwrap();
+        }
+
+        // covers: OMS-REG-PRCM-01.15
+        let preferred_quotes = marks(&connection)
+            .iter()
+            .filter(|(_, is_preferred)| *is_preferred)
+            .count();
+        assert_eq!(
+            preferred_quotes,
+            1,
+            "round {round}: {:?}",
+            marks(&connection)
+        );
+
+        let context = store_a_context(&service_provider);
+        for quote in [b, c] {
+            evaluate(&context, outcome(quote, NotEvaluated)).unwrap();
+        }
+    }
+
+    // covers: OMS-REG-PRCM-02.8
+    assert_eq!(
+        tender_logs(&connection, TENDER, ActivityLogType::TenderEvaluation).len(),
+        1
+    );
+}

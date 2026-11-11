@@ -1,11 +1,13 @@
 //! What every evaluation write shares: the tender must be the store's, and evaluation must be
 //! open at its status (spec/procurement/evaluation/rules.md, "Editing by status"). The
 //! abilities a write needs are checked by the API layer before it calls the service.
+//! [`check_evaluation_open`] also locks the tender, so it must be called inside the write's
+//! transaction.
 
 use chrono::NaiveDateTime;
 use repository::{
     ItemRowRepository, NameRowRepository, RepositoryError, StorageConnection, TenderLineRow,
-    TenderQuoteRow, TenderRow, TenderStatus, TenderSupplierRowRepository,
+    TenderQuoteRow, TenderRow, TenderRowRepository, TenderStatus, TenderSupplierRowRepository,
 };
 use serde::Serialize;
 
@@ -13,10 +15,7 @@ use super::{
     line::{TenderEvaluationLineInput, get_tender_evaluation_line},
     read::{EvaluationLine, TenderEvaluationReadError},
 };
-use crate::{
-    service_provider::ServiceContext,
-    tender::common::{TenderLookupError, find_store_tender},
-};
+use crate::service_provider::ServiceContext;
 
 /// Why an evaluation write can't be made on the tender.
 #[derive(Debug, PartialEq)]
@@ -37,13 +36,22 @@ pub enum EvaluationWriteCheckError {
 /// The tender, when it is the store's and its evaluation can be changed at `now`: from
 /// Responses Received once the response deadline has passed, through Evaluation and
 /// Negotiation & Award, and not once it is Finalised.
+///
+/// The tender row stays locked until the caller's transaction ends, so two evaluation writes on
+/// one tender run one after the other on Postgres: each sees the other's marks (a line keeps at
+/// most one preferred quote) and only the first outcome moves the tender to Evaluation.
 pub fn check_evaluation_open(
     connection: &StorageConnection,
     store_id: &str,
     tender_id: &str,
     now: NaiveDateTime,
 ) -> Result<TenderRow, EvaluationWriteCheckError> {
-    let tender = find_store_tender(connection, store_id, tender_id)?;
+    let tender = TenderRowRepository::new(connection)
+        .find_one_by_id_for_update(tender_id)?
+        .ok_or(EvaluationWriteCheckError::TenderDoesNotExist)?;
+    if tender.store_id != store_id {
+        return Err(EvaluationWriteCheckError::NotThisStoreTender);
+    }
     match tender.status {
         TenderStatus::Planning | TenderStatus::Confirmed | TenderStatus::Advertised => {
             Err(EvaluationWriteCheckError::EvaluationNotStarted)
@@ -64,18 +72,6 @@ pub fn check_evaluation_open(
 impl From<RepositoryError> for EvaluationWriteCheckError {
     fn from(error: RepositoryError) -> Self {
         EvaluationWriteCheckError::DatabaseError(error)
-    }
-}
-
-impl From<TenderLookupError> for EvaluationWriteCheckError {
-    fn from(error: TenderLookupError) -> Self {
-        match error {
-            TenderLookupError::DoesNotExist => EvaluationWriteCheckError::TenderDoesNotExist,
-            TenderLookupError::NotThisStore => EvaluationWriteCheckError::NotThisStoreTender,
-            TenderLookupError::DatabaseError(error) => {
-                EvaluationWriteCheckError::DatabaseError(error)
-            }
-        }
     }
 }
 
