@@ -402,6 +402,16 @@ const PROBLEM_COUNTS: Record<Problem, LocaleKey> = {
   noTotalUnits: 'tender.items.import-count-no-total-units',
 };
 
+/** "items.csv has 6 rows. 5 cannot be imported:": the error notice's lead. */
+export const blockedMessage = (
+  file: string,
+  summary: Pick<ReviewSummary, 'rows' | 'blocked'>
+) =>
+  tPlural('tender.items.import-blocked', summary.rows, {
+    file,
+    blocked: summary.blocked,
+  });
+
 /** "3 with no item found": one line of the error notice. */
 export const problemCount = (entry: { problem: Problem; count: number }) =>
   t(PROBLEM_COUNTS[entry.problem], { count: entry.count });

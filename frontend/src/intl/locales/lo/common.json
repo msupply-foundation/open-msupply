@@ -4138,7 +4138,7 @@
   "tender.items.gap-missing-quantity_other": "{{count}} ລາຍການບໍ່ມີຈຳນວນລວມ",
   "tender.items.gap-none-added": "ຍັງບໍ່ໄດ້ເພີ່ມ",
   "tender.items.gaps-heading": "ເພື່ອຢືນຢັນການປະມູນນີ້:",
-  "tender.items.import-blocked": "{{file}} ມີ {{rows}} ແຖວ. {{count}} ແຖວບໍ່ສາມາດນຳເຂົ້າໄດ້:",
+  "tender.items.import-blocked_other": "{{file}} ມີ {{count}} ແຖວ. {{blocked}} ແຖວບໍ່ສາມາດນຳເຂົ້າໄດ້:",
   "tender.items.import-check": "ກວດສອບ",
   "tender.items.import-count-no-item-code": "{{count}} ແຖວບໍ່ມີລະຫັດລາຍການ",
   "tender.items.import-count-no-item-found": "{{count}} ແຖວບໍ່ພົບລາຍການ",

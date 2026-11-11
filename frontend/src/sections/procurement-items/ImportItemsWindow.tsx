@@ -13,6 +13,7 @@ import { DownloadIcon, ExportIcon } from '@/ui/icons';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { remToPx } from '@/ui/utils/rem';
 import {
+  blockedMessage,
   checkTexts,
   hasIssues,
   IMPORT_ACCEPT,
@@ -232,13 +233,7 @@ export const ImportItemsWindow: Component<ImportItemsWindowProps> = props => {
           >
             <Match when={state.notice().kind === 'blocked'}>
               <Alert severity="error" testId="tender-items-import-review">
-                <Text>
-                  {t('tender.items.import-blocked', {
-                    file: state.fileName(),
-                    rows: summary().rows,
-                    count: summary().blocked,
-                  })}
-                </Text>
+                <Text>{blockedMessage(state.fileName(), summary())}</Text>
                 <For each={summary().problems}>
                   {entry => <Text>{problemCount(entry)}</Text>}
                 </For>

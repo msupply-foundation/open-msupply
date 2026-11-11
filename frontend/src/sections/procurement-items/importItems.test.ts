@@ -4,6 +4,7 @@ import { setDictionaries, setLocale } from '@/intl/intl';
 import commonEn from '@/intl/locales/en/common.json';
 import { parseCsv } from '@/domain/reportFiles';
 import {
+  blockedMessage,
   canAdd,
   checkTexts,
   fileRows,
@@ -659,6 +660,15 @@ describe('OMS-REG-PRCM-ITM-08.7 while a row can’t be imported, the notice coun
       { problem: 'noTotalUnits', count: 2 },
     ]);
     expect(canAdd(rows, undefined)).toBe(false);
+  });
+
+  it('counts the file’s rows in the notice, one row or many', () => {
+    expect(blockedMessage('items.csv', { rows: 1, blocked: 1 })).toBe(
+      'items.csv has 1 row. 1 cannot be imported:'
+    );
+    expect(blockedMessage('items.csv', { rows: 6, blocked: 5 })).toBe(
+      'items.csv has 6 rows. 5 cannot be imported:'
+    );
   });
 
   it('words each count line by its problem', () => {
