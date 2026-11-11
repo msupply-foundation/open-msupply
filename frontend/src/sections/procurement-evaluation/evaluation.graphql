@@ -1,0 +1,134 @@
+# The Evaluate tab's list of lines and its Exchange rates window
+# (spec/procurement/evaluation ui-surface EV1, EV3).
+#
+# `timezoneOffset` is the browser's offset in hours: the server counts "today"
+# in it, and rejects a changed rate dated later.
+
+fragment TenderEvaluationPreferredQuote on TenderEvaluationQuoteNode {
+  id
+  supplierName
+  manufacturer
+  brandName
+  offeredNumberOfPacks
+  offeredPackSize
+  offeredQuantity
+  pricePerPack
+  currencyCode
+  totalInQuoteCurrency
+  totalInStoreCurrency
+  manufacturerLeadTimeWeeks
+  deliveryTimeWeeks
+  deliveryMethod
+  shelfLife
+}
+
+fragment TenderEvaluationListLine on TenderEvaluationLineNode {
+  id
+  lineNumber
+  item {
+    id
+    code
+    name
+  }
+  itemName
+  unitName
+  productSpecifications
+  packSize
+  numberOfPacks
+  totalQuantity
+  supplyConditions
+  internalComment
+  quoteCount
+  supplierCount
+  evaluatedCount
+  acceptableCount
+  disqualifiedCount
+  isEvaluated
+  preferredQuoteState
+  preferredIsNotCheapest
+  preferredQuote {
+    ...TenderEvaluationPreferredQuote
+  }
+}
+
+query tenderEvaluationLines(
+  $storeId: String!
+  $tenderId: String!
+  $filter: TenderEvaluationLineFilterInput
+) {
+  tenderEvaluationLines(
+    storeId: $storeId
+    tenderId: $tenderId
+    filter: $filter
+  ) {
+    __typename
+    ... on TenderEvaluationLinesNode {
+      summary {
+        lineCount
+        linesWithNoQuotes
+        linesWithQuotes
+        evaluatedLines
+        linesWithPreferredQuote
+      }
+      lines {
+        ...TenderEvaluationListLine
+      }
+    }
+  }
+}
+
+fragment TenderExchangeRates on TenderExchangeRatesNode {
+  tenderId
+  exchangeRatesConfirmedDatetime
+  nodes {
+    id
+    currencyId
+    rate
+    rateDate
+    quoteCount
+    currency {
+      id
+      code
+      rate
+      dateUpdated
+    }
+  }
+}
+
+query tenderExchangeRates($storeId: String!, $tenderId: String!) {
+  tenderExchangeRates(storeId: $storeId, tenderId: $tenderId) {
+    __typename
+    ... on TenderExchangeRatesNode {
+      ...TenderExchangeRates
+    }
+  }
+}
+
+mutation updateTenderExchangeRates(
+  $storeId: String!
+  $input: UpdateTenderExchangeRatesInput!
+  $timezoneOffset: Int
+) {
+  updateTenderExchangeRates(
+    storeId: $storeId
+    input: $input
+    timezoneOffset: $timezoneOffset
+  ) {
+    __typename
+    ... on UpdateTenderExchangeRatesError {
+      error {
+        __typename
+        description
+        ... on ExchangeRateNotPositive {
+          currencyId
+        }
+        ... on ExchangeRateDateAfterToday {
+          currencyId
+        }
+      }
+    }
+    ... on TenderExchangeRatesNode {
+      ...TenderExchangeRates
+    }
+  }
+}

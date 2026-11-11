@@ -4279,6 +4279,7 @@
   "tender.evaluation.lowest": "Lowest",
   "tender.evaluation.next-line": "Next line",
   "tender.evaluation.no-documents": "No documents.",
+  "tender.evaluation.no-exchange-rates": "This tender has no exchange rates to confirm.",
   "tender.evaluation.no-lines-match": "No lines match.",
   "tender.evaluation.no-preferred-quote": "No preferred quote",
   "tender.evaluation.no-quotes-received": "No quotes received",
