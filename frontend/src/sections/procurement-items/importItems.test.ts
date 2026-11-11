@@ -362,7 +362,11 @@ describe('OMS-REG-PRCM-ITM-07.8 adding is all or nothing', () => {
     expect(refusal?.__typename).toBe('TenderLineInvalidQuantity');
     expect(checkTexts(second!, refusal)).toEqual(['Too many packs']);
     expect(rowTone(second!, true)).toBe('error');
-    expect(state.rowRefusal()).toBe('Too many packs');
+    expect(state.notice()).toEqual({
+      kind: 'refused',
+      message: 'Too many packs',
+      fixFile: true,
+    });
     expect(state.addable()).toBe(false);
   });
 
@@ -401,23 +405,74 @@ describe('OMS-REG-PRCM-ITM-07.9 adding rows to a confirmed tender is rejected', 
     expect(showsAddItem('CONFIRMED', true)).toBe(false);
   });
 
-  it('shows the refusal in the window and adds nothing', async () => {
+  const wholeRefusal = (
+    error:
+      'TenderNotInPlanning' | 'RecordBelongsToAnotherStore' | 'RecordNotFound'
+  ): ImportResponse => ({
+    __typename: 'ImportTenderLinesError',
+    error: { __typename: error, description: '' },
+  });
+
+  it('shows the refusal as the window’s one notice and adds nothing', async () => {
     const { state, onImported } = windowWith({
-      send: async () => ({
-        __typename: 'ImportTenderLinesError',
-        error: {
-          __typename: 'TenderNotInPlanning',
-          description: 'Not planning',
-        },
-      }),
+      send: async () => wholeRefusal('TenderNotInPlanning'),
     });
     await state.upload(csvFile(clean));
+    expect(state.notice()).toEqual({ kind: 'ready' });
     await state.add();
     expect(onImported).not.toHaveBeenCalled();
     expect(state.step()).toBe('review');
-    expect(state.windowRefusal()).toBe(
-      'The tender is no longer in Planning, so only the internal comment can change.'
-    );
+    expect(state.notice()).toEqual({
+      kind: 'refused',
+      message:
+        'The tender is no longer in Planning, so only the internal comment can change.',
+      fixFile: false,
+    });
+  });
+
+  it.each([
+    'TenderNotInPlanning',
+    'RecordBelongsToAnotherStore',
+    'RecordNotFound',
+  ] as const)(
+    'disables Add after %s, which a retry would meet again',
+    async error => {
+      const { state, send } = windowWith({
+        send: vi.fn(async () => wholeRefusal(error)),
+      });
+      await state.upload(csvFile(clean));
+      await state.add();
+      expect(state.notice().kind).toBe('refused');
+      expect(state.addable()).toBe(false);
+      await state.add();
+      expect(send).toHaveBeenCalledOnce();
+    }
+  );
+
+  it('keeps Add enabled after a failure, which a retry can get past', async () => {
+    const { state, send } = windowWith();
+    await state.upload(csvFile(clean));
+    await state.add();
+    expect(state.notice()).toEqual({
+      kind: 'refused',
+      message: commonEn['messages.unknown-error'],
+      fixFile: false,
+    });
+    expect(state.addable()).toBe(true);
+    await state.add();
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('can add again once the file is read again', async () => {
+    const { state } = windowWith({
+      send: async () => wholeRefusal('TenderNotInPlanning'),
+    });
+    await state.upload(csvFile(clean));
+    await state.add();
+    state.back();
+    await state.upload(csvFile(clean));
+    expect(state.notice()).toEqual({ kind: 'ready' });
+    expect(state.addable()).toBe(true);
   });
 });
 

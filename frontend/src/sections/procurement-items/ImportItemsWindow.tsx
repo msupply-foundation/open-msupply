@@ -40,6 +40,11 @@ export const ImportItemsWindow: Component<ImportItemsWindowProps> = props => {
   const state = createImportWindow(props);
   const { step, rows, summary, refusalOf } = state;
 
+  const refusal = () => {
+    const notice = state.notice();
+    return notice.kind === 'refused' ? notice : undefined;
+  };
+
   const exportIssues = () =>
     saveBlob(
       new Blob([issuesCsv(rows())], { type: 'text/csv;charset=utf-8;' }),
@@ -225,7 +230,7 @@ export const ImportItemsWindow: Component<ImportItemsWindowProps> = props => {
               </Alert>
             }
           >
-            <Match when={summary().blocked > 0}>
+            <Match when={state.notice().kind === 'blocked'}>
               <Alert severity="error" testId="tender-items-import-review">
                 <Text>
                   {t('tender.items.import-blocked', {
@@ -240,18 +245,17 @@ export const ImportItemsWindow: Component<ImportItemsWindowProps> = props => {
                 <Text>{t('tender.items.import-fix-and-upload')}</Text>
               </Alert>
             </Match>
-            <Match when={state.rowRefusal()}>
-              {refusal => (
+            <Match when={refusal()}>
+              {notice => (
                 <Alert severity="error" testId="tender-items-import-review">
-                  <Text>{refusal()}</Text>
-                  <Text>{t('tender.items.import-fix-and-upload')}</Text>
+                  <Text>{notice().message}</Text>
+                  <Show when={notice().fixFile}>
+                    <Text>{t('tender.items.import-fix-and-upload')}</Text>
+                  </Show>
                 </Alert>
               )}
             </Match>
           </Switch>
-          <Show when={state.windowRefusal()}>
-            {message => <Alert severity="error">{message()}</Alert>}
-          </Show>
           <DataTable
             columns={columns}
             rows={rows()}

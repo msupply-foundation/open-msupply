@@ -55,6 +55,20 @@ export interface ImportWindowOptions {
   readTable?: (file: File) => Promise<FileTable | undefined>;
 }
 
+/**
+ * The server's answer when it didn't take the import as a whole. A final
+ * refusal (the tender left Planning, belongs to another store or is gone)
+ * answers every retry the same way, so Add stays disabled until a file is
+ * read again; after a failure a retry can succeed.
+ */
+export type WindowRefusal = { message: string; final: boolean };
+
+/** What the review's notice says. */
+export type ReviewNotice =
+  | { kind: 'blocked' }
+  | { kind: 'refused'; message: string; fixFile: boolean }
+  | { kind: 'ready' };
+
 const fetchStoreItems = (storeId: string) =>
   loadStoreItems(async (offset, first) => {
     const result = await graphqlFetch(TenderImportItems, {
@@ -76,9 +90,11 @@ const sendImport = async (
  * The Import items window's state (spec/procurement/items ui-surface I3).
  * Upload reads the file and checks its rows; Review shows them, and Add sends
  * them all, or Back returns to Upload. A refusal keeps the window on Review
- * with nothing added: a refused row's refusal is shown on that row, and Add
- * stays disabled until a file is read again. Each row's line id is chosen
- * when the file is read, so a retried Add sends the same ids.
+ * with nothing added: a refused row's refusal is shown on that row and a
+ * refusal of the whole import in the notice, and Add stays disabled until a
+ * file is read again. Only after a failure can Add be tried again. Each row's
+ * line id is chosen when the file is read, so a retried Add sends the same
+ * ids.
  */
 export const createImportWindow = (options: ImportWindowOptions) => {
   const readTable = options.readTable ?? readFileTable;
@@ -90,7 +106,7 @@ export const createImportWindow = (options: ImportWindowOptions) => {
   const [rows, setRows] = createSignal<ReviewRow[]>([]);
   const [uploadError, setUploadError] = createSignal<string>();
   const [refused, setRefused] = createSignal<RefusedRow>();
-  const [windowRefusal, setWindowRefusal] = createSignal<string>();
+  const [windowRefusal, setWindowRefusal] = createSignal<WindowRefusal>();
   const [reading, setReading] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
 
@@ -140,7 +156,8 @@ export const createImportWindow = (options: ImportWindowOptions) => {
     setWindowRefusal(undefined);
   };
 
-  const addable = () => step() === 'review' && canAdd(rows(), refused());
+  const addable = () =>
+    step() === 'review' && !windowRefusal()?.final && canAdd(rows(), refused());
 
   const add = async () => {
     if (busy() || !addable()) return;
@@ -163,10 +180,13 @@ export const createImportWindow = (options: ImportWindowOptions) => {
           void options.refetch();
         return;
       case 'refused':
-        setWindowRefusal(t(outcome.key));
+        setWindowRefusal({ message: t(outcome.key), final: true });
         return;
       case 'failed':
-        setWindowRefusal(t('messages.unknown-error'));
+        setWindowRefusal({
+          message: t('messages.unknown-error'),
+          final: false,
+        });
     }
   };
 
@@ -179,12 +199,24 @@ export const createImportWindow = (options: ImportWindowOptions) => {
   };
 
   /**
-   * What the window's notice says once the server refused a row: its refusal,
-   * which the row's Check repeats.
+   * The review's one notice (ui-surface I3 › Review). Rows that can't be
+   * imported come first, since nothing was sent. Then a refusal: of the whole
+   * import, or of a row, which the row's Check repeats and a fixed file gets
+   * past. Otherwise the rows are ready to add.
    */
-  const rowRefusal = () => {
+  const notice = (): ReviewNotice => {
+    if (rows().some(row => row.problems.length > 0)) return { kind: 'blocked' };
+    const whole = windowRefusal();
+    if (whole)
+      return { kind: 'refused', message: whole.message, fixFile: false };
     const rejected = refused();
-    return rejected && t(refusalKey(rejected.error));
+    if (rejected)
+      return {
+        kind: 'refused',
+        message: t(refusalKey(rejected.error)),
+        fixFile: true,
+      };
+    return { kind: 'ready' };
   };
 
   return {
@@ -193,12 +225,11 @@ export const createImportWindow = (options: ImportWindowOptions) => {
     rows,
     summary: () => reviewSummary(rows()),
     uploadError,
-    windowRefusal,
+    notice,
     reading,
     busy,
     addable,
     refusalOf,
-    rowRefusal,
     unreadable,
     upload,
     back,
