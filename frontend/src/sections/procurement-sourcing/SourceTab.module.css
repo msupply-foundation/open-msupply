@@ -25,8 +25,18 @@
 /* The toolbar's actions sit at the filter bar's inline end. */
 .toolbarActions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-2);
   margin-inline-start: auto;
+}
+
+/* The Sent to suppliers chip and its dates, one unit for the test id. */
+.sent {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
 }
 
 /* The empty state's Add suppliers is its filled main button, on its own line

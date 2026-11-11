@@ -45,6 +45,7 @@ import {
   quoteTemplateAction,
   removeBlocked,
   removeQuestion,
+  removeRefusalMessage,
   removeRefusals,
   routeInput,
   routeRow,
@@ -66,6 +67,8 @@ import {
 import styles from './SourceTab.module.css';
 
 const REMOVE_REASON_ID = 'tender-suppliers-remove-reason';
+const ADD_REASON_ID = 'tender-suppliers-add-reason';
+const TEMPLATE_REASON_ID = 'tender-suppliers-quote-template-reason';
 
 /**
  * The Source tab of the tender page (spec/procurement/sourcing ui-surface
@@ -194,8 +197,7 @@ export const SourceTab: Component = () => {
     setBusy(false);
     if (result.kind !== 'success') return;
     const refused = removeRefusals(result.data.deleteTenderSuppliers, before);
-    if (refused.reason)
-      setError(`${refused.names.join(', ')}: ${refused.reason}`);
+    if (refused.reason) setError(removeRefusalMessage(refused));
     setSelectedIds([]);
     void refetchSuppliers();
   };
@@ -340,26 +342,28 @@ export const SourceTab: Component = () => {
                 {/* TO-DO (wp20): Return to Planning at the line's end. */}
               </Show>
               <Show when={row().kind === 'sent'}>
-                <StatusChip
-                  label={t('tender.sourcing.sent-to-suppliers')}
-                  colour="var(--status-allocated)"
-                />
-                <Text data-testid="tender-source-sent">
-                  {sentLine(
-                    page.tender()?.advertisedDatetime
-                      ? localisedDate(page.tender()!.advertisedDatetime!)
-                      : '',
-                    page.tender()?.responseDeadlineDatetime
-                      ? localisedDateTime(
-                          page.tender()!.responseDeadlineDatetime!
-                        )
-                      : '',
-                    deadlinePassed(
-                      page.tender()?.responseDeadlineDatetime,
-                      new Date()
-                    )
-                  )}
-                </Text>
+                <span data-testid="tender-source-sent" class={styles.sent}>
+                  <StatusChip
+                    label={t('tender.sourcing.sent-to-suppliers')}
+                    colour="var(--status-allocated)"
+                  />
+                  <Text>
+                    {sentLine(
+                      page.tender()?.advertisedDatetime
+                        ? localisedDate(page.tender()!.advertisedDatetime!)
+                        : '',
+                      page.tender()?.responseDeadlineDatetime
+                        ? localisedDateTime(
+                            page.tender()!.responseDeadlineDatetime!
+                          )
+                        : '',
+                      deadlinePassed(
+                        page.tender()?.responseDeadlineDatetime,
+                        new Date()
+                      )
+                    )}
+                  </Text>
+                </span>
               </Show>
             </>
           )}
@@ -394,21 +398,39 @@ export const SourceTab: Component = () => {
                   icon={<PlusCircleIcon />}
                   data-testid="tender-suppliers-add"
                   disabled={!!addAction().disabledReason}
-                  title={addAction().disabledReason}
+                  aria-describedby={
+                    addAction().disabledReason ? ADD_REASON_ID : undefined
+                  }
                   onClick={() => setAddOpen(true)}
                 >
                   {addAction().label}
                 </Button>
+                {/* A disabled button can't show a tooltip or take focus, so
+                    its reason sits beside it as text. */}
+                <Show when={addAction().disabledReason}>
+                  <Text as="span" variant="bodySmall" id={ADD_REASON_ID}>
+                    {addAction().disabledReason}
+                  </Text>
+                </Show>
               </Show>
               <Button
                 variant="secondary"
                 data-testid="tender-suppliers-quote-template"
                 disabled={!!templateAction().disabledReason}
-                title={templateAction().disabledReason}
+                aria-describedby={
+                  templateAction().disabledReason
+                    ? TEMPLATE_REASON_ID
+                    : undefined
+                }
                 onClick={openQuoteTemplate}
               >
                 {templateAction().label}
               </Button>
+              <Show when={templateAction().disabledReason}>
+                <Text as="span" variant="bodySmall" id={TEMPLATE_REASON_ID}>
+                  {templateAction().disabledReason}
+                </Text>
+              </Show>
             </div>
           </>
         }

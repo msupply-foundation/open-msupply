@@ -262,6 +262,16 @@ export const removeRefusals = (
   };
 };
 
+/** The refused names and the first reason, as the error line under the route row. */
+export const removeRefusalMessage = (refused: {
+  names: string[];
+  reason?: string;
+}): string =>
+  t('tender.sourcing.remove-refused', {
+    names: refused.names.join(', '),
+    reason: refused.reason ?? '',
+  });
+
 // ── Toolbar actions ─────────────────────────────────────────────────────────
 
 export type ToolbarAction = {

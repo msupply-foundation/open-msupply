@@ -14,6 +14,7 @@ import {
   quoteTemplateAction,
   removeBlocked,
   removeQuestion,
+  removeRefusalMessage,
   removeRefusals,
   routeInput,
   routeRow,
@@ -291,9 +292,15 @@ describe('OMS-REG-PRCM-SRC-02.27 the count columns are not shown before Response
 
 describe("OMS-REG-PRCM-SRC-02.35 the counts show without the view suppliers' quotes ability", () => {
   it('depend on the status alone, never on an ability', () => {
-    // showsCounts takes no ability: a user who sees the tender sees them.
-    expect(showsCounts.length).toBe(1);
-    expect(showsCounts('EVALUATION')).toBe(true);
+    // visibleColumns takes the status alone: a user who sees the tender
+    // sees the counts.
+    expect(visibleColumns.length).toBe(1);
+    expect(visibleColumns('EVALUATION')).toEqual(
+      expect.arrayContaining([...COUNT_COLUMNS])
+    );
+    expect(visibleColumns('PLANNING')).not.toEqual(
+      expect.arrayContaining([...COUNT_COLUMNS])
+    );
   });
 });
 
@@ -351,6 +358,15 @@ describe('OMS-REG-PRCM-SRC-02.12 removing a supplier with quotes is rejected', (
       )
     ).toEqual({ names: ['beta Medical'], reason: 'has quotes' });
   });
+
+  it('puts the names and the reason in one locale string', () => {
+    expect(
+      removeRefusalMessage({ names: ['A', 'B'], reason: 'has quotes' })
+    ).toBe('tender.sourcing.remove-refused');
+    expect(
+      (commonEn as Record<string, string>)['tender.sourcing.remove-refused']
+    ).toContain('{{names}}');
+  });
 });
 
 describe('OMS-REG-PRCM-SRC-02.30 a supplier can be removed once its quotes are deleted', () => {
@@ -364,8 +380,14 @@ describe('OMS-REG-PRCM-SRC-02.30 a supplier can be removed once its quotes are d
 
 describe('OMS-REG-PRCM-SRC-02.15 removing a supplier removes its documents', () => {
   it('says so before removing', () => {
-    // The question is "… Their dates, notes and documents are removed too."
     expect(removeQuestion(3)).toBe('tender.sourcing.remove-confirm');
+    const en = commonEn as Record<string, string>;
+    expect(en['tender.sourcing.remove-confirm_one']).toContain(
+      'documents are removed too'
+    );
+    expect(en['tender.sourcing.remove-confirm_other']).toContain(
+      'documents are removed too'
+    );
   });
 });
 
