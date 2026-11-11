@@ -4,6 +4,7 @@ import {
   createSignal,
   For,
   on,
+  onCleanup,
   Show,
   type Component,
 } from 'solid-js';
@@ -13,14 +14,12 @@ import { localisedDateTime, t } from '@/intl';
 import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
 import { hasPermission } from '@/store/storeContext';
-import { Button } from '@/ui/elements/buttons/Button';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { InfoTooltip } from '@/ui/elements/feedback/InfoTooltip';
 import { Text } from '@/ui/elements/typography/Text';
 import { LockIcon } from '@/ui/icons';
 import { ContentContainer } from '@/ui/layout/ContentContainer/ContentContainer';
 import { DetailCard } from '@/ui/layout/Detail/DetailCard';
-import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { createFocusTarget } from '@/ui/utils/createFocusTarget';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
@@ -31,11 +30,11 @@ import {
   firstGapField,
   gapsStillListed,
   internalDocumentsPanel,
+  nextItemsAction,
   planStepFlag,
   pressNextItems,
   rejectionField,
   showsConfirmedNotice,
-  showsNextItems,
   suppliersDocumentsLocked,
   suppliersDocumentsPanel,
   suppliersLockedText,
@@ -48,7 +47,8 @@ import { TenderPlan, UpdateTenderDetails } from './tenderPlan.generated';
 
 /**
  * The Plan tab of the tender page (spec/procurement/plan ui-surface P1):
- * notices, the Tender details card, the two document cards and Next: Items.
+ * notices, the Tender details card and the two document cards, with Next:
+ * Items in the page's footer.
  * Each change is saved as it is made; saves run one after another so a late
  * answer never overwrites a newer one.
  */
@@ -138,6 +138,11 @@ export const PlanTab: Component = () => {
     setListed(press.listed);
     if (press.open) setSearch({ tab: 'items', gaps: undefined });
   };
+  // Next: Items is the page footer's main action, set while the tab is open.
+  createEffect(() =>
+    page.setNextAction('plan', nextItemsAction(plan()?.status, nextItems))
+  );
+  onCleanup(() => page.setNextAction('plan', undefined));
 
   return (
     <Show when={plan()}>
@@ -222,18 +227,6 @@ export const PlanTab: Component = () => {
                 />
               </Stack>
             </DetailCard>
-
-            <Show when={showsNextItems(node().status)}>
-              <HStack justify="end">
-                <Button
-                  variant="primary"
-                  data-testid="tender-plan-next-items"
-                  onClick={nextItems}
-                >
-                  {t('tender.plan.next-items')}
-                </Button>
-              </HStack>
-            </Show>
           </Stack>
         </ContentContainer>
       )}

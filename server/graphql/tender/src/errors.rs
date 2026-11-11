@@ -138,7 +138,7 @@ pub struct TenderNotInPlanning;
 #[Object]
 impl TenderNotInPlanning {
     pub async fn description(&self) -> &str {
-        "Only a tender in Planning can be deleted"
+        "The tender isn't in Planning, so this can't be done"
     }
 }
 

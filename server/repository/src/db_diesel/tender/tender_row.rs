@@ -221,6 +221,35 @@ impl<'a> TenderRowRepository<'a> {
         Ok(result)
     }
 
+    /// Like `find_one_by_id`, but takes a row-level lock (`SELECT ... FOR UPDATE`) on the
+    /// tender row for the rest of the current transaction, so writes that read the tender and
+    /// its parts before changing them run one after the other under Postgres' default READ
+    /// COMMITTED isolation.
+    // feature postgres
+    #[cfg(feature = "postgres")]
+    pub fn find_one_by_id_for_update(
+        &self,
+        id: &str,
+    ) -> Result<Option<TenderRow>, RepositoryError> {
+        let result = tender::table
+            .filter(tender::id.eq(id))
+            .for_update()
+            .first(self.connection.lock().connection())
+            .optional()?;
+        Ok(result)
+    }
+
+    // feature sqlite
+    // SQLite allows only a single write transaction at a time (transactions are opened with
+    // `BEGIN IMMEDIATE`), so writers are already serialised and no row-level lock is needed.
+    #[cfg(not(feature = "postgres"))]
+    pub fn find_one_by_id_for_update(
+        &self,
+        id: &str,
+    ) -> Result<Option<TenderRow>, RepositoryError> {
+        self.find_one_by_id(id)
+    }
+
     pub fn find_many_by_id(&self, ids: &[String]) -> Result<Vec<TenderRow>, RepositoryError> {
         Ok(tender::table
             .filter(tender::id.eq_any(ids))

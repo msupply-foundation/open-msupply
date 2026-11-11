@@ -163,6 +163,8 @@ pub enum TenderDetailField {
 pub enum TenderEstimatedCostBasis {
     LastPurchase,
     AveragePrice,
+    /// The estimated price per unit entered on each line
+    EstimatedPrice,
 }
 
 /// Every tender is for supplies; equipment comes in a later release
@@ -609,6 +611,16 @@ impl TenderEstimatedCostsNode {
     pub async fn months(&self) -> u32 {
         self.costs.months
     }
+
+    /// The sum of the lines' predicted costs
+    pub async fn total_cost(&self) -> f64 {
+        self.costs.total_cost
+    }
+
+    /// Whether any line holds an estimated price, so the estimated price basis can be offered
+    pub async fn has_estimated_prices(&self) -> bool {
+        self.costs.has_estimated_prices
+    }
 }
 
 pub struct TenderLineEstimatedCostNode {
@@ -648,9 +660,35 @@ impl TenderLineEstimatedCostNode {
             })
     }
 
+    /// The line's preferred pack size
+    pub async fn pack_size(&self) -> Option<f64> {
+        self.line.tender_line.pack_size
+    }
+
+    pub async fn number_of_packs(&self) -> Option<i32> {
+        self.line.tender_line.number_of_packs
+    }
+
+    /// In the item's unit
+    pub async fn total_quantity(&self) -> Option<f64> {
+        self.line.tender_line.total_quantity
+    }
+
     /// Empty when the item has no price on the basis
     pub async fn price_per_unit(&self) -> Option<f64> {
         self.line.price_per_unit
+    }
+
+    /// The price per unit × the pack size. Empty for a line with no pack size or no price
+    pub async fn predicted_price_per_pack(&self) -> Option<f64> {
+        self.line.predicted_price_per_pack
+    }
+
+    /// The predicted price per pack × the number of packs or, for a line with a total and no
+    /// pack size, the price per unit × the total. Empty when there is no price or quantity to
+    /// price
+    pub async fn predicted_cost(&self) -> Option<f64> {
+        self.line.predicted_cost
     }
 
     /// The purchase the price came from, for the last purchase basis

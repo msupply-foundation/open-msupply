@@ -1,6 +1,7 @@
 use chrono::Utc;
 use repository::{
-    ActivityLogType, TenderFinaliseReason, TenderRowRepository, TenderStatus,
+    ActivityLogType, PermissionType, TenderFinaliseReason, TenderRowRepository, TenderStatus,
+    UserPermissionRow, UserPermissionRowRepository,
     mock::{MockDataInserts, mock_store_a, mock_user_account_a},
     test_db::setup_all,
 };
@@ -11,7 +12,7 @@ use crate::{
     service_provider::ServiceProvider,
     tender::{
         FinaliseTenderError, FinaliseTenderInput, finalise_reasons_for_status,
-        test_util::{tender_logs, tender_row},
+        test_util::{seed_tender_parts, tender_logs, tender_row},
     },
 };
 
@@ -192,4 +193,102 @@ async fn finalise_tender_needs_a_reason_and_explanation() {
         ),
         Err(FinaliseTenderError::TenderDoesNotExist)
     );
+}
+
+#[actix_rt::test]
+async fn finalised_tender_documents_can_still_be_read() {
+    let (_, connection, connection_manager, _) = setup_all(
+        "finalised_tender_documents_can_still_be_read",
+        MockDataInserts::all(),
+    )
+    .await;
+    // Supplier and quote documents are shown only to a user who can view suppliers' quotes.
+    UserPermissionRowRepository::new(&connection)
+        .upsert_one(&UserPermissionRow {
+            id: "view_quotes".to_string(),
+            user_id: mock_user_account_a().id,
+            store_id: Some(mock_store_a().id),
+            permission: PermissionType::TenderQuoteQuery,
+            context_id: None,
+        })
+        .unwrap();
+    let service_provider = ServiceProvider::new(connection_manager);
+    let context = service_provider
+        .context(mock_store_a().id, mock_user_account_a().id)
+        .unwrap();
+    let store_id = mock_store_a().id;
+    TenderRowRepository::new(&connection)
+        .upsert_one(&tender_row("tender", 1, TenderStatus::Advertised))
+        .unwrap();
+    let parts = seed_tender_parts(&connection, "tender");
+
+    service_provider
+        .tender_service
+        .finalise_tender(
+            &context,
+            &store_id,
+            finalise("tender", Some(TenderFinaliseReason::Withdrawn), None),
+        )
+        .unwrap();
+
+    // covers: OMS-REG-PRCM-08.9
+    // The documents and each of their files are still returned once the tender is finalised,
+    // so they can be downloaded.
+    let documents = service_provider
+        .tender_document_service
+        .get_tender_documents(&context, &store_id, "tender", None)
+        .unwrap();
+    let mut document_ids: Vec<String> = documents
+        .iter()
+        .map(|document| document.document.id.clone())
+        .collect();
+    document_ids.sort();
+    let mut expected_document_ids = parts.document_ids.clone();
+    expected_document_ids.sort();
+    assert_eq!(document_ids, expected_document_ids);
+
+    let mut file_ids: Vec<String> = documents
+        .iter()
+        .flat_map(|document| document.versions.iter().map(|file| file.id.clone()))
+        .collect();
+    file_ids.sort();
+    let mut expected_file_ids = parts.file_reference_ids.clone();
+    expected_file_ids.sort();
+    assert_eq!(file_ids, expected_file_ids);
+}
+
+#[actix_rt::test]
+async fn an_action_disabled_at_the_status_is_rejected() {
+    let (_, connection, connection_manager, _) = setup_all(
+        "an_action_disabled_at_the_status_is_rejected",
+        MockDataInserts::all(),
+    )
+    .await;
+    let service_provider = ServiceProvider::new(connection_manager);
+    let context = service_provider
+        .context(mock_store_a().id, mock_user_account_a().id)
+        .unwrap();
+    let service = service_provider.tender_service;
+    let store_id = mock_store_a().id;
+    let repo = TenderRowRepository::new(&connection);
+    repo.upsert_one(&tender_row("finalised", 1, TenderStatus::Finalised))
+        .unwrap();
+    let before = repo.find_one_by_id("finalised").unwrap().unwrap();
+
+    // covers: OMS-REG-PRCM-03.2
+    // At Finalised every action that would change the tender is disabled: finalising it again
+    // is rejected and leaves it as it was, with nothing added to its log.
+    for reason in TenderFinaliseReason::iter() {
+        assert_eq!(
+            service.finalise_tender(
+                &context,
+                &store_id,
+                finalise("finalised", Some(reason), Some("Again"))
+            ),
+            Err(FinaliseTenderError::TenderAlreadyFinalised),
+            "{reason:?}"
+        );
+    }
+    assert_eq!(repo.find_one_by_id("finalised").unwrap().unwrap(), before);
+    assert!(tender_logs(&connection, "finalised", ActivityLogType::TenderFinalised).is_empty());
 }

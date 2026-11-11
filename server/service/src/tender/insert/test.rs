@@ -1,7 +1,10 @@
+use std::collections::HashSet;
+
 use chrono::Utc;
 use repository::{
-    ActivityLogType, KeyType, KeyValueStoreRepository, TenderAdvertisingRoute, TenderMethod,
-    TenderSourcingType, TenderStatus, TenderTerm, TenderWorkflow,
+    ActivityLogType, EqualFilter, KeyType, KeyValueStoreRepository, TenderAdvertisingRoute,
+    TenderFilter, TenderMethod, TenderRepository, TenderSourcingType, TenderStatus, TenderTerm,
+    TenderWorkflow,
     mock::{MockDataInserts, mock_store_a, mock_store_b, mock_user_account_a},
     test_db::setup_all,
 };
@@ -231,4 +234,67 @@ async fn insert_tender_errors() {
         ),
         Err(InsertTenderError::NotACentralServerStore)
     );
+}
+
+#[actix_rt::test]
+async fn tender_numbers_follow_each_stores_sequence_and_never_repeat() {
+    let (_, connection, connection_manager, _) = setup_all(
+        "tender_numbers_follow_each_stores_sequence_and_never_repeat",
+        MockDataInserts::all(),
+    )
+    .await;
+    test_util_set_is_central_server(true);
+    let service_provider = ServiceProvider::new(connection_manager);
+    let store_a = mock_store_a().id;
+    let store_b = mock_store_b().id;
+    let context_a = service_provider
+        .context(store_a.clone(), mock_user_account_a().id)
+        .unwrap();
+    let context_b = service_provider
+        .context(store_b.clone(), mock_user_account_a().id)
+        .unwrap();
+    let service = service_provider.tender_service;
+    let insert = |context, store_id: &str, id: &str| {
+        service
+            .insert_tender(
+                context,
+                store_id,
+                input(id, TenderSourcingType::Competitive, Some(TenderMethod::Rft)),
+            )
+            .unwrap()
+            .tender_number
+    };
+
+    // covers: OMS-REG-PRCM-01.2
+    // Each store has its own sequence: store B's first tender is 1, whatever store A has used.
+    assert_eq!(insert(&context_a, &store_a, "a_1"), 1);
+    assert_eq!(insert(&context_a, &store_a, "a_2"), 2);
+    assert_eq!(insert(&context_b, &store_b, "b_1"), 1);
+    assert_eq!(insert(&context_a, &store_a, "a_3"), 3);
+    assert_eq!(insert(&context_b, &store_b, "b_2"), 2);
+
+    // covers: OMS-REG-PRCM-01.3
+    // Every way a tender is numbered (creating, duplicating, creating after a delete) gives a
+    // number no other tender in the store has.
+    let copy = service
+        .duplicate_tenders(&context_a, &store_a, vec!["a_1".to_string()])
+        .pop()
+        .unwrap()
+        .result
+        .unwrap();
+    assert_eq!(copy.tender_number, 4);
+    let deleted = service.delete_tenders(&context_a, &store_a, vec!["a_3".to_string()]);
+    assert_eq!(deleted[0].result, Ok("a_3".to_string()));
+    assert_eq!(insert(&context_a, &store_a, "a_after_delete"), 5);
+
+    for store_id in [&store_a, &store_b] {
+        let numbers: Vec<i64> = TenderRepository::new(&connection)
+            .query_by_filter(TenderFilter::new().store_id(EqualFilter::equal_to(store_id.clone())))
+            .unwrap()
+            .into_iter()
+            .map(|tender| tender.tender_number)
+            .collect();
+        let distinct: HashSet<i64> = numbers.iter().copied().collect();
+        assert_eq!(distinct.len(), numbers.len(), "{store_id}: {numbers:?}");
+    }
 }
