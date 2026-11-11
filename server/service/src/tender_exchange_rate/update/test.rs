@@ -197,9 +197,19 @@ async fn changing_and_confirming_rates() {
     // covers: OMS-REG-PRCM-EVL-01.9
     // Confirming again with nothing changed records the new confirmation, and an entry holding
     // no rates.
-    let first = confirmed;
+    // The tender's rates last confirmed a week ago, as when a check is due again.
+    let a_week_ago = confirmed - Duration::days(7);
+    let tender_repository = TenderRowRepository::new(connection);
+    let tender = tender_repository.find_one_by_id("tender").unwrap().unwrap();
+    tender_repository
+        .upsert_one(&repository::TenderRow {
+            exchange_rates_confirmed_datetime: Some(a_week_ago),
+            ..tender
+        })
+        .unwrap();
+    let before = Utc::now().naive_utc();
     let result = setup.update(input("tender", vec![])).unwrap();
-    assert!(result.tender.exchange_rates_confirmed_datetime.unwrap() >= first);
+    assert!(result.tender.exchange_rates_confirmed_datetime.unwrap() >= before);
     let logs = tender_logs(
         connection,
         "tender",

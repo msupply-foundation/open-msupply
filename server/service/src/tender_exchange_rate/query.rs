@@ -21,7 +21,7 @@ pub struct TenderExchangeRates {
 }
 
 /// One of the tender's rates.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 pub struct TenderExchangeRateDetail {
     pub rate: TenderExchangeRateRow,
     pub currency: CurrencyRow,
