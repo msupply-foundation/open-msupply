@@ -2,3 +2,9 @@
 .fileName {
   color: var(--text-secondary);
 }
+
+/* On a phone the name is a card's title, which the card's tone colours: a
+   row that can't be imported reads as an error, not dimmed. */
+[data-tone] .fileName {
+  color: inherit;
+}
