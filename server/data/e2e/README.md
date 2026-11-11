@@ -92,6 +92,7 @@ every other suite. They therefore live here.
 | Four `purchase_order` custom fields: mSupply's `purchase_order_category` (option) and `purchase_order_user_field_1` / `_2` (visible, LEGACY), and `e2e_po_secret` (HIDDEN) | the Custom fields heading (`OMS-FUN-PO-04.42`, `.43`). The legacy three are what a central server seeds; a remote restored from this file has no other way to get them |
 | `poclerk` / `pass` on EPOA — `StoreAccess`, `PurchaseOrderQuery`, `PurchaseOrderMutate`, `LogQuery`, and **not** `PurchaseOrderAuthorise` | only a user with the authorise permission may move an order to Approved where authorisation is required (`OMS-FUN-PO-08.3`) |
 | `poviewer` / `pass` on EPO — `StoreAccess`, `PurchaseOrderQuery`, `LogQuery`, and **not** `PurchaseOrderMutate` | the change-permission gates: Cancel purchase order withheld (`OMS-REG-PO-01.32`) and Import lines refused (`OMS-FUN-PO-09.12`) |
+| Six inbound shipments at GRY whose supplier is GRY itself (`e2e_self_in_*`, numbers 9101–9106), each with one transferred line (`<id>_line`, 5 packs of 10 `098350`): two at Picked, one at Shipped, three at Delivered | deleting an inbound shipment from the store to itself (`OMS-REG-REPL-03.30`–`.33`). The transfer processor no longer creates these and the API can neither set Picked nor link a line, so they can only be seeded. Each test uses its own shipment |
 
 **`ENC`, `ENRL`, `EVAX`, `EPO` and `EPOA` give Admin eleven stores**, so the
 store picker renders its search (7+ stores); the login suite takes either branch. The program-enrolment
