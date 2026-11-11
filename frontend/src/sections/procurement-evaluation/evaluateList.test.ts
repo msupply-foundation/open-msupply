@@ -8,22 +8,32 @@ import {
   effectiveView,
   emptyListText,
   evaluatedText,
+  brandNameText,
   EXTRA_COLUMN_IDS,
   inLineNumberOrder,
   isBeforeQuotes,
   lineTint,
   linesFilter,
   lineTotal,
+  manufacturerText,
+  offeredPackSize,
+  offeredPacks,
+  offeredQuantity,
+  preferredQuote,
   preferredQuoteText,
+  pricePerPackText,
+  quotedCurrency,
   quotesCloseNotice,
   quotesDueText,
   quotesText,
   ratesConfirmed,
   ratesReadOnly,
+  shelfLifeText,
   showsNotCheapest,
   showsTotalColumn,
   summaryText,
   totalHeader,
+  totalQuotedText,
   viewOptions,
   type EvaluationLine,
   type EvaluationSummary,
@@ -220,22 +230,53 @@ describe('OMS-REG-PRCM-EVL-07.8 the Evaluated count', () => {
 });
 
 describe('OMS-REG-PRCM-EVL-07.19 the preferred quote’s manufacturer, packs, pack size and quantity', () => {
-  it('reads them from the preferred quote, and from no other', () => {
-    const preferred = preferredLine();
-    expect(preferred.preferredQuote).toMatchObject({
-      manufacturer: 'Aspen',
-      offeredNumberOfPacks: 100,
-      offeredPackSize: 60,
-      offeredQuantity: 6000,
+  it('reads them from the preferred quote, not from the line’s own request', () => {
+    // The line asks for 100 packs of 60 (6000); the preferred quote offers
+    // different figures, and the columns show the offer.
+    const preferred = preferredLine({
+      numberOfPacks: 100,
+      packSize: 60,
+      totalQuantity: 6000,
+      preferredQuote: quote({
+        manufacturer: 'Aspen',
+        brandName: 'Amoxil',
+        offeredNumberOfPacks: 80,
+        offeredPackSize: 30,
+        offeredQuantity: 2400,
+      }),
     });
-    // A line whose server state isn't PREFERRED shows no preferred figures.
-    expect(
-      lineTotal(
-        line({ quoteCount: 1, preferredQuoteState: 'NOT_EVALUATED' }),
-        true,
-        'USD'
-      )
-    ).toBe('');
+    expect(manufacturerText(preferred)).toBe('Aspen');
+    expect(offeredPacks(preferred)).toBe(80);
+    expect(offeredPackSize(preferred)).toBe(30);
+    expect(offeredQuantity(preferred)).toBe(2400);
+    expect(brandNameText(preferred)).toBe('Amoxil');
+    expect(quotedCurrency(preferred)).toBe('EUR');
+    expect(shelfLifeText(preferred)).toBe('24 months');
+  });
+
+  it('shows none of it on a line whose state isn’t PREFERRED, whatever quote it carries', () => {
+    for (const state of [
+      'NOT_EVALUATED',
+      'NO_PREFERRED_QUOTE',
+      'NO_QUOTES_RECEIVED',
+    ] as const) {
+      const unpreferred = line({
+        quoteCount: 2,
+        preferredQuoteState: state,
+        preferredQuote: quote(),
+      });
+      expect(preferredQuote(unpreferred)).toBeNull();
+      expect(manufacturerText(unpreferred)).toBeUndefined();
+      expect(offeredPacks(unpreferred)).toBeUndefined();
+      expect(offeredPackSize(unpreferred)).toBeUndefined();
+      expect(offeredQuantity(unpreferred)).toBeUndefined();
+      expect(lineTotal(unpreferred, true, 'USD')).toBe('');
+      expect(pricePerPackText(unpreferred)).toBe('');
+      expect(totalQuotedText(unpreferred)).toBe('');
+      expect(
+        showsNotCheapest({ ...unpreferred, preferredIsNotCheapest: true }, true)
+      ).toBe(false);
+    }
   });
 });
 
@@ -454,26 +495,31 @@ describe('OMS-REG-PRCM-EVL-07.18 a line with no quotes can’t be opened', () =>
 });
 
 describe('OMS-REG-PRCM-EVL-07.2 the PRD’s extra columns can be added from the column settings', () => {
+  // The ids in e2e/TESTIDS.md › Procurement › Evaluate, written out here so a
+  // renamed id fails this test. The table builds each extra column's id from
+  // EXTRA_COLUMN, so the hidden list follows the table.
+  const EXPECTED = [
+    'suppliersQuoting',
+    'disqualified',
+    'requestedNumberOfPacks',
+    'requestedPackSize',
+    'requestedTotal',
+    'productSpecifications',
+    'supplyConditions',
+    'internalComment',
+    'pricePerPack',
+    'currency',
+    'totalQuoted',
+    'leadAndDelivery',
+    'deliveryMethod',
+    'shelfLife',
+    'brandName',
+  ];
+
   it('lists every extra column, hidden until it is added', () => {
-    expect([...EXTRA_COLUMN_IDS]).toEqual([
-      'suppliersQuoting',
-      'disqualified',
-      'requestedNumberOfPacks',
-      'requestedPackSize',
-      'requestedTotal',
-      'productSpecifications',
-      'supplyConditions',
-      'internalComment',
-      'pricePerPack',
-      'currency',
-      'totalQuoted',
-      'leadAndDelivery',
-      'deliveryMethod',
-      'shelfLife',
-      'brandName',
-    ]);
+    expect([...EXTRA_COLUMN_IDS]).toEqual(EXPECTED);
     const visibility = defaultColumnVisibility();
-    expect(Object.keys(visibility)).toEqual([...EXTRA_COLUMN_IDS]);
+    expect(Object.keys(visibility)).toEqual(EXPECTED);
     expect(Object.values(visibility).every(shown => shown === false)).toBe(
       true
     );

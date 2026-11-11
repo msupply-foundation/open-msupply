@@ -43,21 +43,28 @@ import {
   DEFAULT_SHOW,
   emptyListText,
   evaluatedText,
+  EXTRA_COLUMN,
   inLineNumberOrder,
   isBeforeQuotes,
   leadAndDeliveryText,
   lineItemName,
+  manufacturerText,
+  offeredPackSize,
+  offeredPacks,
+  offeredQuantity,
   lineTint,
   linesFilter,
   lineTotal,
-  preferredQuote,
   preferredQuoteText,
   pricePerPackText,
+  quotedCurrency,
   quotesCloseNotice,
   quotesDueText,
   quotesText,
   ratesConfirmed,
   ratesReadOnly,
+  shelfLifeText,
+  brandNameText,
   showsNotCheapest,
   showsTotalColumn,
   summaryText,
@@ -183,6 +190,7 @@ export const EvaluateTab: Component = () => {
     tableId: 'tender-evaluate-lines',
     defaultConfig: {
       base: { columnVisibility: defaultColumnVisibility() },
+      compact: { columnVisibility: defaultColumnVisibility() },
     },
   });
 
@@ -260,7 +268,7 @@ export const EvaluateTab: Component = () => {
     {
       c: {
         id: 'manufacturer',
-        accessor: line => preferredQuote(line)?.manufacturer,
+        accessor: manufacturerText,
       },
       header: () => t('label.manufacturer'),
       ...getCellDefinition('manufacturer'),
@@ -268,7 +276,7 @@ export const EvaluateTab: Component = () => {
     {
       c: {
         id: 'offeredNumberOfPacks',
-        accessor: line => preferredQuote(line)?.offeredNumberOfPacks,
+        accessor: offeredPacks,
       },
       header: () => t('tender.quote.offered-packs'),
       ...getNumberCell(),
@@ -276,7 +284,7 @@ export const EvaluateTab: Component = () => {
     {
       c: {
         id: 'offeredPackSize',
-        accessor: line => preferredQuote(line)?.offeredPackSize,
+        accessor: offeredPackSize,
       },
       header: () => t('tender.quote.offered-pack-size'),
       ...getNumberCell(),
@@ -284,7 +292,7 @@ export const EvaluateTab: Component = () => {
     {
       c: {
         id: 'offeredQuantity',
-        accessor: line => preferredQuote(line)?.offeredQuantity,
+        accessor: offeredQuantity,
       },
       header: () => t('tender.evaluation.offered-quantity'),
       ...getNumberCell(),
@@ -314,83 +322,101 @@ export const EvaluateTab: Component = () => {
     },
     // The columns that can be added from the column settings.
     {
-      c: { id: 'suppliersQuoting', accessor: line => line.supplierCount },
+      c: {
+        id: EXTRA_COLUMN.suppliersQuoting,
+        accessor: line => line.supplierCount,
+      },
       header: () => t('tender.evaluation.suppliers-quoting'),
       ...getNumberCell(),
     },
     {
-      c: { id: 'disqualified', accessor: line => line.disqualifiedCount },
+      c: {
+        id: EXTRA_COLUMN.disqualified,
+        accessor: line => line.disqualifiedCount,
+      },
       header: () => t('tender.quote.disqualified'),
       ...getNumberCell(),
     },
     {
-      c: { id: 'requestedNumberOfPacks', accessor: line => line.numberOfPacks },
+      c: {
+        id: EXTRA_COLUMN.requestedNumberOfPacks,
+        accessor: line => line.numberOfPacks,
+      },
       header: () => t('label.requested-packs'),
       ...getNumberCell(),
     },
     {
-      c: { id: 'requestedPackSize', accessor: line => line.packSize },
+      c: {
+        id: EXTRA_COLUMN.requestedPackSize,
+        accessor: line => line.packSize,
+      },
       header: () => t('tender.evaluation.requested-pack-size'),
       ...getNumberCell(),
     },
     {
-      c: { id: 'requestedTotal', accessor: line => line.totalQuantity },
+      c: {
+        id: EXTRA_COLUMN.requestedTotal,
+        accessor: line => line.totalQuantity,
+      },
       header: () => t('tender.evaluation.requested-total'),
       ...getNumberCell(),
     },
     {
-      c: { key: 'productSpecifications' },
+      c: {
+        id: EXTRA_COLUMN.productSpecifications,
+        accessor: line => line.productSpecifications,
+      },
       header: () => t('tender.evaluation.specifications'),
       ...getTextCell({ wrapLines: 2 }),
     },
     {
-      c: { key: 'supplyConditions' },
+      c: {
+        id: EXTRA_COLUMN.supplyConditions,
+        accessor: line => line.supplyConditions,
+      },
       header: () => t('tender.items.supply-conditions'),
       ...getTextCell({ wrapLines: 2 }),
     },
     {
-      c: { key: 'internalComment' },
+      c: {
+        id: EXTRA_COLUMN.internalComment,
+        accessor: line => line.internalComment,
+      },
       header: () => t('tender.items.internal-comment'),
       ...getTextCell({ wrapLines: 2 }),
     },
     {
-      c: { id: 'pricePerPack', accessor: pricePerPackText },
+      c: { id: EXTRA_COLUMN.pricePerPack, accessor: pricePerPackText },
       header: () => t('label.price-per-pack'),
       ...getTextCell({ align: 'right' }),
     },
     {
-      c: {
-        id: 'currency',
-        accessor: line => preferredQuote(line)?.currencyCode,
-      },
+      c: { id: EXTRA_COLUMN.currency, accessor: quotedCurrency },
       header: () => t('label.currency'),
       ...getTextCell(),
     },
     {
-      c: { id: 'totalQuoted', accessor: totalQuotedText },
+      c: { id: EXTRA_COLUMN.totalQuoted, accessor: totalQuotedText },
       header: () => t('tender.evaluation.total-quoted'),
       ...getTextCell({ align: 'right' }),
     },
     {
-      c: { id: 'leadAndDelivery', accessor: leadAndDeliveryText },
+      c: { id: EXTRA_COLUMN.leadAndDelivery, accessor: leadAndDeliveryText },
       header: () => t('tender.evaluation.lead-and-delivery'),
       ...getTextCell(),
     },
     {
-      c: { id: 'deliveryMethod', accessor: deliveryMethodText },
+      c: { id: EXTRA_COLUMN.deliveryMethod, accessor: deliveryMethodText },
       header: () => t('tender.quote.delivery-method'),
       ...getTextCell(),
     },
     {
-      c: { id: 'shelfLife', accessor: line => preferredQuote(line)?.shelfLife },
+      c: { id: EXTRA_COLUMN.shelfLife, accessor: shelfLifeText },
       header: () => t('tender.quote.shelf-life'),
       ...getTextCell(),
     },
     {
-      c: {
-        id: 'brandName',
-        accessor: line => preferredQuote(line)?.brandName,
-      },
+      c: { id: EXTRA_COLUMN.brandName, accessor: brandNameText },
       header: () => t('tender.quote.brand'),
       ...getTextCell(),
     },
@@ -475,7 +501,7 @@ export const EvaluateTab: Component = () => {
                 <Show when={beforeQuotes()}>
                   <div class={styles.emptyAction}>
                     <Button
-                      variant="secondary"
+                      variant="ghost"
                       data-testid="tender-evaluate-empty-exchange-rates"
                       disabled
                     >

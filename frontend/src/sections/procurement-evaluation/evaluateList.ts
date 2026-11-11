@@ -183,6 +183,26 @@ export const preferredQuoteText = (line: EvaluationLine): CellText => {
 export const preferredQuote = (line: EvaluationLine): PreferredQuote | null =>
   line.preferredQuoteState === 'PREFERRED' ? line.preferredQuote : null;
 
+/** The preferred quote's manufacturer, packs, pack size and quantity: from
+ *  the line's preferred quote, and blank on a line with none. */
+export const manufacturerText = (line: EvaluationLine) =>
+  preferredQuote(line)?.manufacturer;
+export const offeredPacks = (line: EvaluationLine) =>
+  preferredQuote(line)?.offeredNumberOfPacks;
+export const offeredPackSize = (line: EvaluationLine) =>
+  preferredQuote(line)?.offeredPackSize;
+export const offeredQuantity = (line: EvaluationLine) =>
+  preferredQuote(line)?.offeredQuantity;
+
+/** The preferred quote's currency, shelf life and brand, for the columns that
+ *  can be added. */
+export const quotedCurrency = (line: EvaluationLine) =>
+  preferredQuote(line)?.currencyCode;
+export const shelfLifeText = (line: EvaluationLine) =>
+  preferredQuote(line)?.shelfLife;
+export const brandNameText = (line: EvaluationLine) =>
+  preferredQuote(line)?.brandName;
+
 /** "Not the cheapest" beside the preferred supplier, once the rates are
  *  confirmed. */
 export const showsNotCheapest = (
@@ -269,26 +289,29 @@ export const canOpenLine = (line: EvaluationLine): boolean =>
 // ── Columns ─────────────────────────────────────────────────────────────────
 
 /** The columns a user can add from the column settings, hidden until then
- *  (e2e/TESTIDS.md › Procurement › Evaluate). */
-export const EXTRA_COLUMN_IDS = [
-  'suppliersQuoting',
-  'disqualified',
-  'requestedNumberOfPacks',
-  'requestedPackSize',
-  'requestedTotal',
-  'productSpecifications',
-  'supplyConditions',
-  'internalComment',
-  'pricePerPack',
-  'currency',
-  'totalQuoted',
-  'leadAndDelivery',
-  'deliveryMethod',
-  'shelfLife',
-  'brandName',
-] as const;
+ *  (e2e/TESTIDS.md › Procurement › Evaluate). The table builds each of these
+ *  columns' id from here, so the hidden list can't drift from the table. */
+export const EXTRA_COLUMN = {
+  suppliersQuoting: 'suppliersQuoting',
+  disqualified: 'disqualified',
+  requestedNumberOfPacks: 'requestedNumberOfPacks',
+  requestedPackSize: 'requestedPackSize',
+  requestedTotal: 'requestedTotal',
+  productSpecifications: 'productSpecifications',
+  supplyConditions: 'supplyConditions',
+  internalComment: 'internalComment',
+  pricePerPack: 'pricePerPack',
+  currency: 'currency',
+  totalQuoted: 'totalQuoted',
+  leadAndDelivery: 'leadAndDelivery',
+  deliveryMethod: 'deliveryMethod',
+  shelfLife: 'shelfLife',
+  brandName: 'brandName',
+} as const;
 
-export type ExtraColumnId = (typeof EXTRA_COLUMN_IDS)[number];
+export const EXTRA_COLUMN_IDS = Object.values(EXTRA_COLUMN);
+
+export type ExtraColumnId = (typeof EXTRA_COLUMN)[keyof typeof EXTRA_COLUMN];
 
 /** The table's default column visibility: every extra column hidden. */
 export const defaultColumnVisibility = (): Record<ExtraColumnId, false> =>
