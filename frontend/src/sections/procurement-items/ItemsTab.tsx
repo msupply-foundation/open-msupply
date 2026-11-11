@@ -5,6 +5,7 @@ import {
   createSignal,
   For,
   on,
+  onCleanup,
   Show,
   type Component,
 } from 'solid-js';
@@ -13,6 +14,7 @@ import { t } from '@/intl';
 import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
 import { generateUUID } from '@/uuid';
+import { saveBlob } from '@/platform/openDocument';
 import { hasPermission } from '@/store/storeContext';
 import { ListExportAction } from '@/domain/reportFiles/ListExportAction';
 import { Button } from '@/ui/elements/buttons/Button';
@@ -28,9 +30,12 @@ import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { remToPx } from '@/ui/utils/rem';
 import { moveFocus } from '@/ui/elements/inputs/moveFocus';
+import { smoothScrollOptions } from '@/ui/utils/createMediaQuery';
 import { ContentContainer } from '@/ui/layout/ContentContainer/ContentContainer';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { DeleteLinesWindow } from './DeleteLinesWindow';
+import { ImportItemsWindow } from './ImportItemsWindow';
+import { importedMessage, templateCsv, type Added } from './importItems';
 import { MoveLinesWindow } from './MoveLinesWindow';
 import { createItemsNextSource } from './itemsNextSource';
 import { itemsFilterFields } from './itemsFilters';
@@ -78,6 +83,9 @@ import {
 import styles from './ItemsTab.module.css';
 
 type Lines = { totalCount: number; nodes: TenderLine[] };
+
+/** How long the rows an import added stay marked. */
+const MARK_MS = 4000;
 
 /**
  * The Items tab of the tender page (spec/procurement/items ui-surface I1): the
@@ -167,10 +175,48 @@ export const ItemsTab: Component = () => {
       request
     );
 
-  // TO-DO: open the Import items window (I3).
-  const openImport = () => {};
-  // TO-DO: download the blank import template.
-  const downloadTemplate = () => {};
+  // ── Importing ──────────────────────────────────────────────────────────
+  // The Import items window (I3), and after an import the message saying
+  // which lines were added. The new rows are marked for a few seconds.
+  const [importWindow, setImportWindow] = createSignal(false);
+  const [imported, setImported] = createSignal<string>();
+  const [marked, setMarked] = createSignal<ReadonlySet<string>>(new Set());
+  const openImport = () => {
+    setImported(undefined);
+    setImportWindow(true);
+  };
+
+  const downloadTemplate = () =>
+    saveBlob(
+      new Blob([templateCsv()], { type: 'text/csv;charset=utf-8;' }),
+      `${t('filename.tender-items-import-template')}.csv`
+    );
+
+  let root: HTMLDivElement | undefined;
+  let unmark: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(unmark));
+  // The import answers only the lines it added, so the list is re-read for
+  // their numbers and marks among the rest.
+  const onImported = async (added: Added) => {
+    setImportWindow(false);
+    setImported(importedMessage(added));
+    await refetch();
+    // The new lines are shown, whatever the list was narrowed to.
+    if (!added.ids.every(id => shown().some(line => line.id === id)))
+      setFilter(DEFAULT_FILTER);
+    setMarked(new Set(added.ids));
+    clearTimeout(unmark);
+    unmark = setTimeout(() => setMarked(new Set<string>()), MARK_MS);
+    const first = lines().find(line => line.lineNumber === added.first);
+    if (first)
+      requestAnimationFrame(() =>
+        root
+          ?.querySelector(`[data-row-key="${CSS.escape(first.id)}"]`)
+          ?.scrollIntoView(smoothScrollOptions({ block: 'nearest' }))
+      );
+  };
+  const rowMark = (line: TenderLine) =>
+    marked().has(line.id) ? 'success' : rowWarning(line, status());
 
   createEffect(
     on(
@@ -483,7 +529,7 @@ export const ItemsTab: Component = () => {
   );
 
   return (
-    <Stack gap="md" class={styles.root}>
+    <Stack gap="md" class={styles.root} ref={root}>
       {/* The tender page's body is full-bleed for the table, so the notices
           take the body's edge padding themselves. */}
       <Show
@@ -521,6 +567,17 @@ export const ItemsTab: Component = () => {
               onChange={setFilter}
             />
             <HStack gap="sm" class={styles.toolbarActions}>
+              <Show when={imported()}>
+                {message => (
+                  <Alert
+                    severity="success"
+                    compact
+                    testId="tender-items-imported"
+                  >
+                    {message()}
+                  </Alert>
+                )}
+              </Show>
               <ListExportAction
                 storeId={page.storeId}
                 buildCsv={() => Promise.resolve(itemsToCsv(lines()))}
@@ -558,8 +615,8 @@ export const ItemsTab: Component = () => {
         }
         loading={data.loading}
         onRowClick={line => openLine(line.id)}
-        rowTint={line => rowWarning(line, status())}
-        rowAccent={line => rowWarning(line, status())}
+        rowTint={rowMark}
+        rowAccent={rowMark}
         emptyTitle={
           empty() === 'noItems'
             ? t('tender.items.empty')
@@ -627,6 +684,17 @@ export const ItemsTab: Component = () => {
             onClose={() => setLineWindow(undefined)}
           />
         )}
+      </Show>
+      <Show when={importWindow()}>
+        <ImportItemsWindow
+          storeId={page.storeId}
+          tenderId={page.tenderId}
+          lines={lines}
+          downloadTemplate={downloadTemplate}
+          onImported={added => void onImported(added)}
+          refetch={refetch}
+          onClose={() => setImportWindow(false)}
+        />
       </Show>
       <Show when={deleteWindow()}>
         {deletingLines => (

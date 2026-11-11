@@ -242,3 +242,133 @@ export type UpdateTenderLineResult = {
 export const UpdateTenderLine = {
   query: "mutation updateTenderLine($storeId: String!, $input: UpdateTenderLineInput!) {\n  updateTenderLine(storeId: $storeId, input: $input) {\n    __typename\n    ... on UpdateTenderLineError {\n      error {\n        __typename\n        description\n        ... on TenderLineInvalidQuantity {\n          problem\n        }\n        ... on TenderLineNegativeEstimatedPrice {\n          description\n        }\n        ... on TenderNotInPlanning {\n          description\n        }\n        ... on TenderIsFinalised {\n          description\n        }\n        ... on RecordBelongsToAnotherStore {\n          description\n        }\n        ... on RecordNotFound {\n          description\n        }\n      }\n    }\n    ... on TenderLineNode {\n      ...TenderLineRow\n    }\n  }\n}\n\nfragment TenderLineRow on TenderLineNode {\n  id\n  tenderId\n  lineNumber\n  itemId\n  itemCode\n  itemName\n  unitName\n  productSpecifications\n  packSize\n  numberOfPacks\n  totalQuantity\n  supplyConditions\n  internalComment\n  estimatedPricePerUnit\n  isIncomplete\n  isDuplicate\n  duplicateLineNumbers\n}",
 } as TypedDocument<UpdateTenderLineResult, UpdateTenderLineVariables>;
+
+export type TenderImportItemsVariables = {
+  storeId: string;
+  page?: {
+    first?: number | null;
+    offset?: number | null;
+  } | null;
+};
+
+export type TenderImportItemsResult = {
+  items: ({
+  __typename: "ItemConnector";
+} & {
+  totalCount: number;
+  nodes: Array<{
+  id: string;
+  code: string;
+  name: string;
+  unitName: string | null;
+}>;
+});
+};
+
+export const TenderImportItems = {
+  query: "query tenderImportItems($storeId: String!, $page: PaginationInput) {\n  items(\n    storeId: $storeId\n    filter: {type: {equalTo: STOCK}, isActive: true, isVisible: true}\n    page: $page\n  ) {\n    __typename\n    ... on ItemConnector {\n      totalCount\n      nodes {\n        id\n        code\n        name\n        unitName\n      }\n    }\n  }\n}",
+} as TypedDocument<TenderImportItemsResult, TenderImportItemsVariables>;
+
+export type ImportTenderLinesVariables = {
+  storeId: string;
+  input: {
+    tenderId: string;
+    fileName: string;
+    lines: Array<{
+    id: string;
+    itemId: string;
+    quantity?: {
+    packSize?: number | null;
+    numberOfPacks?: number | null;
+    totalQuantity?: number | null;
+  } | null;
+    supplyConditions?: string | null;
+    internalComment?: string | null;
+  }>;
+  };
+};
+
+export type ImportTenderLinesResult = {
+  importTenderLines: ({
+  __typename: "ImportTenderLinesError";
+} & {
+  error: ({
+  __typename: "ImportTenderLineRejected";
+} & {
+  index: number;
+  id: string;
+  error: ({
+  __typename: "TenderLineInvalidQuantity";
+} & {
+  problem: "PACK_SIZE_NOT_POSITIVE" | "NUMBER_OF_PACKS_NOT_POSITIVE" | "NUMBER_OF_PACKS_NOT_WHOLE" | "NUMBER_OF_PACKS_TOO_LARGE" | "TOTAL_QUANTITY_NOT_POSITIVE" | "NUMBER_OF_PACKS_WITHOUT_PACK_SIZE" | "TOTAL_QUANTITY_WITHOUT_NUMBER_OF_PACKS" | "TOTAL_QUANTITY_DOES_NOT_MATCH_PACKS";
+} & {
+  description: string;
+}) | ({
+  __typename: "TenderLineItemNotVisible";
+} & {
+  description: string;
+} & {
+  description: string;
+}) | ({
+  __typename: "TenderLineNegativeEstimatedPrice";
+} & {
+  description: string;
+} & {
+  description: string;
+}) | ({
+  __typename: "TenderNotInPlanning";
+} & {
+  description: string;
+} & {
+  description: string;
+}) | ({
+  __typename: "RecordBelongsToAnotherStore";
+} & {
+  description: string;
+} & {
+  description: string;
+}) | ({
+  __typename: "RecordAlreadyExist";
+} & {
+  description: string;
+} & {
+  description: string;
+}) | ({
+  __typename: "RecordNotFound";
+} & {
+  description: string;
+} & {
+  description: string;
+});
+} & {
+  description: string;
+}) | ({
+  __typename: "TenderNotInPlanning";
+} & {
+  description: string;
+} & {
+  description: string;
+}) | ({
+  __typename: "RecordBelongsToAnotherStore";
+} & {
+  description: string;
+} & {
+  description: string;
+}) | ({
+  __typename: "RecordNotFound";
+} & {
+  description: string;
+} & {
+  description: string;
+});
+}) | ({
+  __typename: "TenderLineConnector";
+} & {
+  totalCount: number;
+  nodes: Array<TenderLineRowFragment>;
+});
+};
+
+export const ImportTenderLines = {
+  query: "mutation importTenderLines($storeId: String!, $input: ImportTenderLinesInput!) {\n  importTenderLines(storeId: $storeId, input: $input) {\n    __typename\n    ... on ImportTenderLinesError {\n      error {\n        __typename\n        description\n        ... on ImportTenderLineRejected {\n          index\n          id\n          error {\n            __typename\n            description\n            ... on TenderLineInvalidQuantity {\n              problem\n            }\n            ... on TenderLineItemNotVisible {\n              description\n            }\n            ... on TenderLineNegativeEstimatedPrice {\n              description\n            }\n            ... on TenderNotInPlanning {\n              description\n            }\n            ... on RecordBelongsToAnotherStore {\n              description\n            }\n            ... on RecordAlreadyExist {\n              description\n            }\n            ... on RecordNotFound {\n              description\n            }\n          }\n        }\n        ... on TenderNotInPlanning {\n          description\n        }\n        ... on RecordBelongsToAnotherStore {\n          description\n        }\n        ... on RecordNotFound {\n          description\n        }\n      }\n    }\n    ... on TenderLineConnector {\n      totalCount\n      nodes {\n        ...TenderLineRow\n      }\n    }\n  }\n}\n\nfragment TenderLineRow on TenderLineNode {\n  id\n  tenderId\n  lineNumber\n  itemId\n  itemCode\n  itemName\n  unitName\n  productSpecifications\n  packSize\n  numberOfPacks\n  totalQuantity\n  supplyConditions\n  internalComment\n  estimatedPricePerUnit\n  isIncomplete\n  isDuplicate\n  duplicateLineNumbers\n}",
+} as TypedDocument<ImportTenderLinesResult, ImportTenderLinesVariables>;
