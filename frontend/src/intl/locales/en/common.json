@@ -4596,6 +4596,7 @@
   "tender.sourcing.remove-confirm_one": "Remove 1 supplier from this tender? Their dates, notes and documents are removed too.",
   "tender.sourcing.remove-confirm_other": "Remove {{count}} suppliers from this tender? Their dates, notes and documents are removed too.",
   "tender.sourcing.remove-disabled-reason": "Suppliers added from Health Supply Hub, or with quotes, cannot be removed.",
+  "tender.sourcing.remove-refused": "{{names}}: {{reason}}",
   "tender.sourcing.replaces_one": "Loading replaces the 1 quote already here.",
   "tender.sourcing.replaces_other": "Loading replaces the {{count}} quotes already here.",
   "tender.sourcing.responded": "Responded",
