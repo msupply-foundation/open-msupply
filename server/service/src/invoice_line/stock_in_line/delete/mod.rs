@@ -27,11 +27,35 @@ pub fn delete_stock_in_line(
     input: DeleteStockInLine,
     inbound_shipment_type: Option<InboundShipmentType>,
 ) -> Result<String, OutError> {
+    delete_line(ctx, input, inbound_shipment_type, false)
+}
+
+/// Deletes one line while deleting a whole inbound shipment from this store to itself. Allows
+/// any status before Verified and doesn't refuse the line for coming from a transfer; every
+/// other line check still runs.
+pub(crate) fn delete_self_transfer_stock_in_line(
+    ctx: &ServiceContext,
+    input: DeleteStockInLine,
+) -> Result<String, OutError> {
+    delete_line(ctx, input, None, true)
+}
+
+fn delete_line(
+    ctx: &ServiceContext,
+    input: DeleteStockInLine,
+    inbound_shipment_type: Option<InboundShipmentType>,
+    deleting_self_transfer_shipment: bool,
+) -> Result<String, OutError> {
     let line_id = ctx
         .connection
         .transaction_sync(|connection| {
-            let (invoice_row, line) =
-                validate(&input, &ctx.store_id, connection, inbound_shipment_type)?;
+            let (invoice_row, line) = validate(
+                &input,
+                &ctx.store_id,
+                connection,
+                inbound_shipment_type,
+                deleting_self_transfer_shipment,
+            )?;
             let delete_batch_id_option = line.stock_line_id.clone();
 
             if let Some(batch_id) = &delete_batch_id_option
