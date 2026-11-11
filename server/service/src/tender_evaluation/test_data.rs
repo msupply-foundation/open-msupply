@@ -20,9 +20,11 @@ pub(crate) const TENDER: &str = "evaluation_tender";
 /// The tender's rate for currency B (EUR); open mSupply's own rate for it is 0.9.
 pub(crate) const EUR_RATE: f64 = 2.0;
 
-/// The line id of line `number`.
+/// The line id of line `number`. The ids sort in the opposite order to the numbers, so a read
+/// that ordered lines by id would not pass for one that orders them by number.
 pub(crate) fn line(number: i64) -> String {
-    format!("line_{number}")
+    let letter = (b'f' - number as u8) as char;
+    format!("line_{letter}")
 }
 
 use TenderQuoteEvaluationOutcome::{Acceptable, Disqualified, NotEvaluated};
