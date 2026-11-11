@@ -345,10 +345,10 @@ export interface LineWindowOptions {
 }
 
 /**
- * The line window. Nothing is saved until Add, OK, OK & Previous or OK & Next;
- * an untouched line saves nothing. A refusal keeps the window open with the
- * user's values and the refusal on its field; a failed request keeps it open
- * as it was. Cancel saves nothing.
+ * The line window. Nothing is saved until Add line, Save, Save & previous or
+ * Save & next; an untouched line saves nothing. A refusal keeps the window
+ * open with the user's values and the refusal on its field; a failed request
+ * keeps it open as it was. Cancel saves nothing.
  */
 export const createLineWindow = (options: LineWindowOptions) => {
   const newLineId = options.newLineId;
@@ -448,7 +448,7 @@ export const createLineWindow = (options: LineWindowOptions) => {
     return true;
   };
 
-  /** Add or OK: saves the line and closes the window. */
+  /** Add line or Save: saves the line and closes the window. */
   const ok = async () => {
     if (await submit()) options.onClose();
   };
@@ -462,7 +462,7 @@ export const createLineWindow = (options: LineWindowOptions) => {
     );
   };
 
-  /** OK & Previous and OK & Next: save, then open the line before or after. */
+  /** Save & previous and Save & next: save, then open the line before or after. */
   const step = async (direction: StepDirection) => {
     const open = line();
     if (!open || busy()) return;
