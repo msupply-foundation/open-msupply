@@ -126,7 +126,11 @@ describe('OMS-REG-PRCM-ITM-02.1 adding an item visible in the store adds a line 
 });
 
 describe('OMS-REG-PRCM-ITM-02.2 the new line is numbered after the last line', () => {
-  it('sends no line number, so the server numbers it after the last', async () => {
+  // The numbering is the server's: service/src/tender_line/insert/test.rs
+  // (insert_tender_line_adds_a_line_with_its_details) checks the line numbers.
+  // The insert input has no line number field, so this only pins that the
+  // window leaves the number to the server.
+  it('leaves the number to the server (the insert input has no line number)', async () => {
     const { state, save } = openWindow();
     state.pickItem(amoxicillin);
     await state.ok();
