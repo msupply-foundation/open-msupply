@@ -262,7 +262,7 @@ export const removeRefusals = (
   };
 };
 
-/** The refused names and the first reason, as the error line under the route row. */
+/** The refused names and first reason, as the error line on the tab. */
 export const removeRefusalMessage = (refused: {
   names: string[];
   reason?: string;
