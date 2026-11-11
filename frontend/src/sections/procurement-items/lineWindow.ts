@@ -1,6 +1,6 @@
 import { createSignal, type Accessor } from 'solid-js';
 import { createStore } from 'solid-js/store';
-import { t, type LocaleKey } from '@/intl';
+import { formatCurrency, t, type LocaleKey } from '@/intl';
 import type { TenderStatus } from '../procurement/frame/tenderSteps';
 import {
   canChangeLines,
@@ -43,6 +43,19 @@ export const QUANTITY_FIELD = { min: 0, decimalLimit: 6 } as const;
  * price per unit is often a fraction of the currency's smallest coin.
  */
 export const ESTIMATED_PRICE_FIELD = { min: 0, decimalLimit: 6 } as const;
+
+/**
+ * The estimated price as a read-only value: in the store's currency, as the
+ * field shows it, to as many decimals as the field takes, or `empty` when the
+ * line has none.
+ */
+export const estimatedPriceText = (
+  price: number | undefined,
+  empty: string
+): string =>
+  price === undefined
+    ? empty
+    : formatCurrency(price, undefined, ESTIMATED_PRICE_FIELD.decimalLimit);
 
 /**
  * The internal comment's hint: suppliers never see the comment

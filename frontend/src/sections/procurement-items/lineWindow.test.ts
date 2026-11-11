@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createRoot } from 'solid-js';
-import { t } from '@/intl';
+import { formatCurrency, formatNumber, t } from '@/intl';
 import commonEn from '@/intl/locales/en/common.json';
 import { processInput } from '@/ui/elements/inputs/numberFieldLogic';
 import type { TenderStatus } from '../procurement/frame/tenderSteps';
@@ -9,6 +9,7 @@ import {
   createLineWindow,
   draftFromLine,
   ESTIMATED_PRICE_FIELD,
+  estimatedPriceText,
   INTERNAL_COMMENT_HINT,
   lineFieldStates,
   neighbourId,
@@ -813,5 +814,18 @@ describe('the line window’s refusal wording', () => {
     expect(commonEn['tender.items.refusal-negative-price']).toBe(
       'Must be zero or more'
     );
+  });
+});
+
+describe('the line window’s read-only estimated price', () => {
+  it('reads in the store’s currency, to the field’s six decimals', () => {
+    const text = estimatedPriceText(0.125, '—');
+    expect(text).toBe(formatCurrency(0.125, undefined, 6));
+    expect(text).not.toBe(formatNumber(0.125));
+    expect(text).toContain('0.125');
+  });
+
+  it('reads as empty with no price', () => {
+    expect(estimatedPriceText(undefined, '—')).toBe('—');
   });
 });

@@ -21,6 +21,7 @@ import { packsEnabled } from './lineQuantity';
 import {
   createLineWindow,
   ESTIMATED_PRICE_FIELD,
+  estimatedPriceText,
   INTERNAL_COMMENT_HINT,
   QUANTITY_FIELD,
   openingField,
@@ -336,7 +337,7 @@ export const TenderLineWindow: Component<
                         variant="field"
                         data-testid="tender-line-estimated-price"
                       >
-                        {valueText(state.draft.estimatedPrice)}
+                        {estimatedPriceText(state.draft.estimatedPrice, EMPTY)}
                       </LabelledValue>
                     }
                   >
