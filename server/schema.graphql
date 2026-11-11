@@ -292,6 +292,10 @@ type AdminUsernameRequired implements InitialiseAsCentralServerErrorInterface {
 	description: String!
 }
 
+type AdvertisingRouteLocked implements UpdateTenderAdvertisingRouteErrorInterface {
+	description: String!
+}
+
 type AllStoreDataDescription {
 	storeName: String!
 }
@@ -1974,7 +1978,7 @@ type CustomerReturnLineNode {
 	itemVariant: ItemVariantNode
 }
 
-type DatabaseError implements NodeErrorInterface & RefreshTokenErrorInterface & ScannedDataParseErrorInterface & InsertLocationErrorInterface & UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateSensorErrorInterface & UpsertItemVariantErrorInterface & UpsertBundledItemErrorInterface & UpsertAncillaryItemErrorInterface & InsertAssetCatalogueItemErrorInterface & DeleteAssetCatalogueItemErrorInterface & InsertAssetLogReasonErrorInterface & DeleteAssetLogReasonErrorInterface & InsertDemographicIndicatorErrorInterface & InsertDemographicProjectionErrorInterface & UpdateDemographicIndicatorErrorInterface & UpdateDemographicProjectionErrorInterface & UpsertCampaignErrorInterface & DeleteCampaignErrorInterface & InsertHelpDocumentErrorInterface & DeleteHelpDocumentErrorInterface & InsertAssetErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & InsertAssetLogErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface {
+type DatabaseError implements NodeErrorInterface & RefreshTokenErrorInterface & ScannedDataParseErrorInterface & InsertLocationErrorInterface & UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateSensorErrorInterface & UpsertItemVariantErrorInterface & UpsertBundledItemErrorInterface & UpsertAncillaryItemErrorInterface & InsertAssetCatalogueItemErrorInterface & DeleteAssetCatalogueItemErrorInterface & InsertAssetLogReasonErrorInterface & DeleteAssetLogReasonErrorInterface & InsertDemographicIndicatorErrorInterface & InsertDemographicProjectionErrorInterface & UpdateDemographicIndicatorErrorInterface & UpdateDemographicProjectionErrorInterface & UpsertCampaignErrorInterface & DeleteCampaignErrorInterface & InsertHelpDocumentErrorInterface & DeleteHelpDocumentErrorInterface & InsertAssetErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & InsertAssetLogErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & DeleteTenderSupplierErrorInterface {
 	description: String!
 	fullError: String!
 }
@@ -1992,6 +1996,18 @@ input DateFilterInput {
 	equalTo: NaiveDate
 	beforeOrEqualTo: NaiveDate
 	afterOrEqualTo: NaiveDate
+}
+
+type DateRespondedBeforeDateSent implements UpdateTenderSupplierErrorInterface {
+	description: String!
+}
+
+type DateRespondedInFuture implements UpdateTenderSupplierErrorInterface {
+	description: String!
+}
+
+type DateSentInFuture implements UpdateTenderSupplierErrorInterface {
+	description: String!
 }
 
 """
@@ -2504,6 +2520,24 @@ One tender's result in a batch, each tender done on its own.
 type DeleteTenderResponseWithId {
 	id: String!
 	response: DeleteTenderResponse!
+}
+
+type DeleteTenderSupplierError {
+	error: DeleteTenderSupplierErrorInterface!
+}
+
+interface DeleteTenderSupplierErrorInterface {
+	description: String!
+}
+
+union DeleteTenderSupplierResponse = DeleteTenderSupplierError | DeleteResponse
+
+"""
+One invited supplier's result, each removed on its own
+"""
+type DeleteTenderSupplierResponseWithId {
+	id: String!
+	response: DeleteTenderSupplierResponse!
 }
 
 type DeleteVaccineCourseError {
@@ -4768,6 +4802,35 @@ input InsertTenderInput {
 
 union InsertTenderResponse = InsertTenderError | TenderNode
 
+input InsertTenderSupplierInput {
+	"""
+	The new invited supplier's id
+	"""
+	id: String!
+	"""
+	The supplier's name id
+	"""
+	nameId: String!
+}
+
+type InsertTenderSuppliersError {
+	error: InsertTenderSuppliersErrorInterface!
+}
+
+interface InsertTenderSuppliersErrorInterface {
+	description: String!
+}
+
+input InsertTenderSuppliersInput {
+	tenderId: String!
+	suppliers: [InsertTenderSupplierInput!]!
+}
+
+"""
+The invited suppliers, or why none was invited
+"""
+union InsertTenderSuppliersResponse = InsertTenderSuppliersError | TenderSupplierConnector
+
 input InsertVVMStatusLogInput {
 	id: String!
 	statusId: String!
@@ -6440,6 +6503,32 @@ type Mutations {
 		"""
 		timezoneOffset: Int
 	): MarkTenderAsSentResponse!
+	"""
+	Changes how suppliers are reached, while the tender is in Planning
+	"""
+	updateTenderAdvertisingRoute(storeId: String!, input: UpdateTenderAdvertisingRouteInput!): UpdateTenderAdvertisingRouteResponse!
+	"""
+	Invites the suppliers, all of them or none
+	"""
+	insertTenderSuppliers(		storeId: String!,		input: InsertTenderSuppliersInput!,
+		"""
+		Timezone offset, in hours, today is counted in
+		"""
+		timezoneOffset: Int
+	): InsertTenderSuppliersResponse!
+	"""
+	One result per invited supplier
+	"""
+	deleteTenderSuppliers(storeId: String!, ids: [String!]!): [DeleteTenderSupplierResponseWithId!]!
+	"""
+	Changes an invited supplier's response details
+	"""
+	updateTenderSupplier(		storeId: String!,		input: UpdateTenderSupplierInput!,
+		"""
+		Timezone offset, in hours, today is counted in
+		"""
+		timezoneOffset: Int
+	): UpdateTenderSupplierResponse!
 	insertSyncMessage(storeId: String!, input: InsertSyncMessageInput!): InsertSyncMessageResponse!
 }
 
@@ -6668,11 +6757,23 @@ type NotARefreshToken implements RefreshTokenErrorInterface {
 	description: String!
 }
 
+type NotASupplierOfStore implements InsertTenderSuppliersErrorInterface {
+	description: String!
+	"""
+	The supplier's name id
+	"""
+	nameId: String!
+}
+
 type NotAnInboundShipment implements UpdateInboundShipmentLineErrorInterface {
 	description: String!
 }
 
 type NotAnOutboundShipmentError implements UpdateErrorInterface & UpdateNameErrorInterface {
+	description: String!
+}
+
+type NotConnectedToHsh implements UpdateTenderAdvertisingRouteErrorInterface {
 	description: String!
 }
 
@@ -8856,6 +8957,21 @@ type Queries {
 	or the store's "confirm own tender" preference. Gaps in the tender are its `confirmGaps`
 	"""
 	tenderConfirmPermission(storeId: String!, tenderId: String!): TenderConfirmPermissionResponse!
+	"""
+	The tender's invited suppliers, in supplier name order, with their response details and
+	how each responded
+	"""
+	tenderSuppliers(storeId: String!, tenderId: String!): TenderSuppliersResponse!
+	"""
+	The store's suppliers that can be invited to the tender and aren't yet, in name order:
+	not stores, not on hold and not already invited
+	"""
+	tenderInvitableSuppliers(storeId: String!, tenderId: String!, page: PaginationInput, filter: TenderInvitableSupplierFilterInput): TenderInvitableSuppliersResponse!
+	"""
+	Whether the central server is connected to Health Supply Hub, so a tender can be
+	advertised through it
+	"""
+	tenderHshConnected(storeId: String!): Boolean!
 	helpDocuments(page: PaginationInput, filter: HelpDocumentFilterInput): HelpDocumentsResponse!
 }
 
@@ -8922,15 +9038,15 @@ input ReasonOptionSortInput {
 	desc: Boolean
 }
 
-type RecordAlreadyExist implements InsertLocationErrorInterface & InsertAssetCatalogueItemErrorInterface & InsertAssetLogReasonErrorInterface & InsertDemographicIndicatorErrorInterface & InsertDemographicProjectionErrorInterface & UpdateDemographicIndicatorErrorInterface & UpdateDemographicProjectionErrorInterface & InsertVaccineCourseErrorInterface & InsertHelpDocumentErrorInterface & InsertAssetErrorInterface & InsertAssetLogErrorInterface & InsertTenderErrorInterface {
+type RecordAlreadyExist implements InsertLocationErrorInterface & InsertAssetCatalogueItemErrorInterface & InsertAssetLogReasonErrorInterface & InsertDemographicIndicatorErrorInterface & InsertDemographicProjectionErrorInterface & UpdateDemographicIndicatorErrorInterface & UpdateDemographicProjectionErrorInterface & InsertVaccineCourseErrorInterface & InsertHelpDocumentErrorInterface & InsertAssetErrorInterface & InsertAssetLogErrorInterface & InsertTenderErrorInterface & InsertTenderSuppliersErrorInterface {
 	description: String!
 }
 
-type RecordBelongsToAnotherStore implements UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateSensorErrorInterface & DeleteAssetLogReasonErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & ConfirmTenderErrorInterface & ReturnTenderToPlanningErrorInterface & MarkTenderAsSentErrorInterface {
+type RecordBelongsToAnotherStore implements UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateSensorErrorInterface & DeleteAssetLogReasonErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & ConfirmTenderErrorInterface & ReturnTenderToPlanningErrorInterface & MarkTenderAsSentErrorInterface & UpdateTenderAdvertisingRouteErrorInterface & InsertTenderSuppliersErrorInterface & DeleteTenderSupplierErrorInterface & UpdateTenderSupplierErrorInterface {
 	description: String!
 }
 
-type RecordNotFound implements NodeErrorInterface & RequisitionLineChartErrorInterface & RequisitionLineForecastPreviewErrorInterface & RequisitionLineStatsErrorInterface & QueryReportErrorInterface & ScannedDataParseErrorInterface & UpdateErrorInterface & UpdateNameErrorInterface & DeleteErrorInterface & UpdateInboundShipmentErrorInterface & DeleteInboundShipmentErrorInterface & AddToOutboundShipmentFromMasterListErrorInterface & AddToInboundShipmentFromMasterListErrorInterface & UpdatePrescriptionErrorInterface & DeletePrescriptionErrorInterface & UpdateReturnOtherPartyErrorInterface & DeleteSupplierReturnErrorInterface & DeleteCustomerReturnErrorInterface & UpdateOutboundShipmentLineErrorInterface & DeleteOutboundShipmentLineErrorInterface & UpdateOutboundShipmentServiceLineErrorInterface & DeleteOutboundShipmentServiceLineErrorInterface & UpdateOutboundShipmentUnallocatedLineErrorInterface & DeleteOutboundShipmentUnallocatedLineErrorInterface & AllocateOutboundShipmentUnallocatedLineErrorInterface & UpdateInboundShipmentLineErrorInterface & DeleteInboundShipmentLineErrorInterface & UpdateInboundShipmentServiceLineErrorInterface & DeleteInboundShipmentServiceLineErrorInterface & UpdatePrescriptionLineErrorInterface & DeletePrescriptionLineErrorInterface & UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateRequestRequisitionLineErrorInterface & DeleteRequestRequisitionLineErrorInterface & UpdateRequestRequisitionErrorInterface & DeleteRequestRequisitionErrorInterface & DeleteResponseRequisitionLineErrorInterface & DeleteResponseRequisitionErrorInterface & UseSuggestedQuantityErrorInterface & AddFromMasterListErrorInterface & UpdateResponseRequisitionErrorInterface & SupplyRequestedQuantityErrorInterface & CreateRequisitionShipmentErrorInterface & UpdateIndicatorValueErrorInterface & UpdateResponseRequisitionLineErrorInterface & UpdateStockLineErrorInterface & UpdateNamePropertiesErrorInterface & UpdateSensorErrorInterface & DeleteAssetCatalogueItemErrorInterface & DeleteAssetLogReasonErrorInterface & DeleteCampaignErrorInterface & DeleteHelpDocumentErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & AddToPurchaseOrderFromMasterListErrorInterface & DeletePurchaseOrderErrorInterface & DeletePurchaseOrderLineInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & ConfirmTenderErrorInterface & ReturnTenderToPlanningErrorInterface & MarkTenderAsSentErrorInterface {
+type RecordNotFound implements NodeErrorInterface & RequisitionLineChartErrorInterface & RequisitionLineForecastPreviewErrorInterface & RequisitionLineStatsErrorInterface & QueryReportErrorInterface & ScannedDataParseErrorInterface & UpdateErrorInterface & UpdateNameErrorInterface & DeleteErrorInterface & UpdateInboundShipmentErrorInterface & DeleteInboundShipmentErrorInterface & AddToOutboundShipmentFromMasterListErrorInterface & AddToInboundShipmentFromMasterListErrorInterface & UpdatePrescriptionErrorInterface & DeletePrescriptionErrorInterface & UpdateReturnOtherPartyErrorInterface & DeleteSupplierReturnErrorInterface & DeleteCustomerReturnErrorInterface & UpdateOutboundShipmentLineErrorInterface & DeleteOutboundShipmentLineErrorInterface & UpdateOutboundShipmentServiceLineErrorInterface & DeleteOutboundShipmentServiceLineErrorInterface & UpdateOutboundShipmentUnallocatedLineErrorInterface & DeleteOutboundShipmentUnallocatedLineErrorInterface & AllocateOutboundShipmentUnallocatedLineErrorInterface & UpdateInboundShipmentLineErrorInterface & DeleteInboundShipmentLineErrorInterface & UpdateInboundShipmentServiceLineErrorInterface & DeleteInboundShipmentServiceLineErrorInterface & UpdatePrescriptionLineErrorInterface & DeletePrescriptionLineErrorInterface & UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateRequestRequisitionLineErrorInterface & DeleteRequestRequisitionLineErrorInterface & UpdateRequestRequisitionErrorInterface & DeleteRequestRequisitionErrorInterface & DeleteResponseRequisitionLineErrorInterface & DeleteResponseRequisitionErrorInterface & UseSuggestedQuantityErrorInterface & AddFromMasterListErrorInterface & UpdateResponseRequisitionErrorInterface & SupplyRequestedQuantityErrorInterface & CreateRequisitionShipmentErrorInterface & UpdateIndicatorValueErrorInterface & UpdateResponseRequisitionLineErrorInterface & UpdateStockLineErrorInterface & UpdateNamePropertiesErrorInterface & UpdateSensorErrorInterface & DeleteAssetCatalogueItemErrorInterface & DeleteAssetLogReasonErrorInterface & DeleteCampaignErrorInterface & DeleteHelpDocumentErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & AddToPurchaseOrderFromMasterListErrorInterface & DeletePurchaseOrderErrorInterface & DeletePurchaseOrderLineInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & ConfirmTenderErrorInterface & ReturnTenderToPlanningErrorInterface & MarkTenderAsSentErrorInterface & UpdateTenderAdvertisingRouteErrorInterface & InsertTenderSuppliersErrorInterface & DeleteTenderSupplierErrorInterface & UpdateTenderSupplierErrorInterface {
 	description: String!
 }
 
@@ -10522,8 +10638,32 @@ type SuggestedQuantityCalculationNode {
 	suggestedQuantity: Int!
 }
 
+type SupplierAlreadyInvited implements InsertTenderSuppliersErrorInterface {
+	description: String!
+	"""
+	The supplier's name id
+	"""
+	nameId: String!
+}
+
+type SupplierIsAStore implements InsertTenderSuppliersErrorInterface {
+	description: String!
+	"""
+	The supplier's name id
+	"""
+	nameId: String!
+}
+
 type SupplierIsInactive implements DuplicateInboundShipmentErrorInterface {
 	description: String!
+}
+
+type SupplierIsOnHold implements InsertTenderSuppliersErrorInterface {
+	description: String!
+	"""
+	The supplier's name id
+	"""
+	nameId: String!
 }
 
 type SupplierNotValid implements InsertProgramRequestRequisitionErrorInterface {
@@ -11224,7 +11364,30 @@ type TenderInvalidCustomFieldValue implements UpdateTenderErrorInterface {
 	expectedType: String!
 }
 
-type TenderIsFinalised implements UpdateTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface {
+type TenderInvitableSupplierConnector {
+	totalCount: Int!
+	nodes: [NameNode!]!
+}
+
+"""
+Narrows the suppliers that can be invited, as the supplier list narrows suppliers
+"""
+input TenderInvitableSupplierFilterInput {
+	"""
+	Search across name or code
+	"""
+	codeOrName: StringFilterInput
+	"""
+	Dynamic filter condition AST, on the custom-field keys visible for the "supplier"
+	table scope, as the names query takes it, e.g.
+	`{"And": [{"CustomField": {"key": "k", "filter": {"Text": {"Like": "abc"}}}}]}`
+	"""
+	dynamicFilter: JSON
+}
+
+union TenderInvitableSuppliersResponse = NodeError | TenderInvitableSupplierConnector
+
+type TenderIsFinalised implements UpdateTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & InsertTenderSuppliersErrorInterface & DeleteTenderSupplierErrorInterface & UpdateTenderSupplierErrorInterface {
 	description: String!
 }
 
@@ -11417,6 +11580,85 @@ type TenderStatusHistoryNode {
 	user: UserNode
 }
 
+enum TenderSupplierAddedBy {
+	USER
+	HSH
+}
+
+type TenderSupplierAddedByHsh implements DeleteTenderSupplierErrorInterface {
+	description: String!
+}
+
+type TenderSupplierConnector {
+	totalCount: Int!
+	nodes: [TenderSupplierNode!]!
+}
+
+"""
+How an invited supplier responded, worked out from its quotes. Holds no prices.
+"""
+type TenderSupplierCountsNode {
+	"""
+	The tender lines with at least one quote from the supplier
+	"""
+	linesBid: Int!
+	quotes: Int!
+	"""
+	The tender lines whose preferred quote is one of the supplier's
+	"""
+	preferred: Int!
+	"""
+	The supplier's acceptable quotes, preferred ones included
+	"""
+	acceptable: Int!
+	disqualified: Int!
+}
+
+type TenderSupplierHasQuotes implements DeleteTenderSupplierErrorInterface {
+	description: String!
+}
+
+type TenderSupplierNode {
+	id: String!
+	tenderId: String!
+	"""
+	The supplier's record: its code, name, contact details and currency
+	"""
+	supplier: NameNode!
+	addedBy: TenderSupplierAddedBy!
+	dateSent: NaiveDate
+	dateResponded: NaiveDate
+	"""
+	The supplier's own reference for their whole response
+	"""
+	supplierReference: String
+	"""
+	The date the supplier's quotes are valid until
+	"""
+	validUntilDate: NaiveDate
+	"""
+	What the supplier says about their whole response
+	"""
+	supplierComment: String
+	"""
+	For staff only
+	"""
+	notes: String
+	"""
+	The file the supplier's quotes were last loaded from
+	"""
+	quotesFileName: String
+	quotesLoadedDatetime: DateTime
+	counts: TenderSupplierCountsNode!
+	"""
+	Whether removing the supplier would be accepted: added by a user, with no quotes, on a
+	tender not yet finalised
+	"""
+	canBeRemoved: Boolean!
+}
+
+union TenderSuppliersResponse = NodeError | TenderSupplierConnector
+
 enum TenderTerm {
 	ONE_OFF
 	CONTRACT_PERIOD
@@ -11452,7 +11694,7 @@ type TokenExpired implements RefreshTokenErrorInterface {
 	description: String!
 }
 
-type TooManySuppliersForDirectContracting implements UpdateTenderErrorInterface {
+type TooManySuppliersForDirectContracting implements UpdateTenderErrorInterface & InsertTenderSuppliersErrorInterface {
 	description: String!
 }
 
@@ -12600,6 +12842,21 @@ input UpdateTemperatureBreachInput {
 
 union UpdateTemperatureBreachResponse = TemperatureBreachNode
 
+type UpdateTenderAdvertisingRouteError {
+	error: UpdateTenderAdvertisingRouteErrorInterface!
+}
+
+interface UpdateTenderAdvertisingRouteErrorInterface {
+	description: String!
+}
+
+input UpdateTenderAdvertisingRouteInput {
+	tenderId: String!
+	advertisingRoute: TenderAdvertisingRoute!
+}
+
+union UpdateTenderAdvertisingRouteResponse = UpdateTenderAdvertisingRouteError | TenderNode
+
 type UpdateTenderError {
 	error: UpdateTenderErrorInterface!
 }
@@ -12642,6 +12899,33 @@ input UpdateTenderInput {
 }
 
 union UpdateTenderResponse = UpdateTenderError | TenderNode
+
+type UpdateTenderSupplierError {
+	error: UpdateTenderSupplierErrorInterface!
+}
+
+interface UpdateTenderSupplierErrorInterface {
+	description: String!
+}
+
+"""
+An invited supplier's response details. A field left out is not changed; a nullable update
+with no value clears it.
+"""
+input UpdateTenderSupplierInput {
+	id: String!
+	dateSent: NullableDateUpdate
+	dateResponded: NullableDateUpdate
+	supplierReference: NullableStringUpdate
+	validUntilDate: NullableDateUpdate
+	supplierComment: NullableStringUpdate
+	"""
+	For staff only
+	"""
+	notes: NullableStringUpdate
+}
+
+union UpdateTenderSupplierResponse = UpdateTenderSupplierError | TenderSupplierNode
 
 input UpdateVVMStatusLogInput {
 	id: String!
@@ -13224,6 +13508,10 @@ type VaccineCourseStoreConfigNode {
 union VaccineCoursesResponse = VaccineCourseConnector
 
 type VaccineDosesInUse implements UpdateVaccineCourseErrorInterface {
+	description: String!
+}
+
+type ValidUntilDateNotAfterResponse implements UpdateTenderSupplierErrorInterface {
 	description: String!
 }
 
