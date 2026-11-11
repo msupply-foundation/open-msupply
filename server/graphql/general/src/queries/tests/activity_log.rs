@@ -239,4 +239,132 @@ mod graphql {
             vec![]
         );
     }
+
+    /// A tender's Log tab, with access control on: seeing it needs the "view the log" ability
+    /// in the store.
+    #[actix_rt::test]
+    async fn test_graphql_activity_logs_need_view_the_log() {
+        use std::sync::{Arc, RwLock};
+
+        use actix_web::web::Data;
+        use async_graphql::{EmptySubscription, Request, Schema, Variables};
+        use graphql_core::{
+            RequestUserData,
+            loader::{LoaderRegistry, get_loaders},
+            test_helpers::setup_graphql_test_with_data,
+        };
+        use repository::{
+            ActivityLogRow, ActivityLogType, PermissionType, UserAccountRow, UserPermissionRow,
+            mock::MockData,
+        };
+        use service::{
+            auth_data::AuthData, service_provider::ServiceProvider, session_store::SessionStore,
+        };
+
+        let user = |id: &str| UserAccountRow {
+            id: id.to_string(),
+            username: id.to_string(),
+            ..Default::default()
+        };
+        let grants = |user_id: &str, store_id: &str, permissions: &[PermissionType]| {
+            permissions
+                .iter()
+                .map(|permission| UserPermissionRow {
+                    id: format!("{user_id}_{store_id}_{permission:?}"),
+                    user_id: user_id.to_string(),
+                    store_id: Some(store_id.to_string()),
+                    permission: permission.clone(),
+                    context_id: None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let (_, _, _, settings) = setup_graphql_test_with_data(
+            GeneralQueries,
+            EmptyMutation,
+            "test_activity_logs_need_view_the_log",
+            MockDataInserts::all(),
+            MockData {
+                user_accounts: vec![user("no_log"), user("log_viewer"), user("other_store")],
+                user_permissions: {
+                    use PermissionType::*;
+                    [
+                        grants(
+                            "no_log",
+                            "store_a",
+                            &[StoreAccess, TenderQuery, TenderMutate, TenderConfirm],
+                        ),
+                        grants("log_viewer", "store_a", &[StoreAccess, LogQuery]),
+                        grants("other_store", "store_b", &[StoreAccess, LogQuery]),
+                    ]
+                    .concat()
+                },
+                activity_logs: vec![ActivityLogRow {
+                    id: "created".to_string(),
+                    r#type: ActivityLogType::TenderCreated,
+                    user_id: Some("user_account_a".to_string()),
+                    store_id: Some("store_a".to_string()),
+                    record_id: Some("tender_a".to_string()),
+                    datetime: chrono::NaiveDate::from_ymd_opt(2026, 1, 1)
+                        .unwrap()
+                        .and_hms_opt(0, 0, 0)
+                        .unwrap(),
+                    changed_to: None,
+                    changed_from: None,
+                }],
+                ..Default::default()
+            },
+        )
+        .await;
+
+        let run_as = async |user_id: &str| -> serde_json::Value {
+            let connection_manager = settings.connection_manager.clone();
+            let service_provider = Data::new(ServiceProvider::new(connection_manager.clone()));
+            let loaders = get_loaders(&connection_manager, service_provider.clone()).await;
+            let auth_data = Data::new(AuthData {
+                session_store: Arc::new(RwLock::new(SessionStore::new())),
+                cookie_suffix: "test".to_string(),
+                no_ssl: true,
+                debug_no_access_control: false,
+            });
+            let token = auth_data.session_store.write().unwrap().create(user_id);
+            let schema = Schema::build(GeneralQueries, EmptyMutation, EmptySubscription)
+                .data(Data::new(connection_manager))
+                .data(Data::new(LoaderRegistry { loaders }))
+                .data(service_provider)
+                .data(auth_data)
+                .data(Data::new(settings.settings.clone()))
+                .finish();
+            let request = Request::new(
+                r#"query activityLogs($storeId: String!, $filter: ActivityLogFilterInput!) {
+                    activityLogs(storeId: $storeId, filter: $filter) {
+                        ... on ActivityLogConnector { nodes { id } }
+                    }
+                }"#,
+            )
+            .variables(Variables::from_json(json!({
+                "storeId": "store_a",
+                "filter": { "recordId": { "equalTo": "tender_a" } }
+            })))
+            .data(RequestUserData {
+                auth_token: Some(token),
+                override_user_id: None,
+            });
+            serde_json::to_value(schema.execute(request).await).unwrap()
+        };
+
+        // covers: OMS-REG-PRCM-05.8
+        let refused = run_as("no_log").await;
+        assert_eq!(refused["errors"][0]["message"], "Forbidden", "{refused}");
+        // The ability in another store doesn't open this store's log.
+        let refused = run_as("other_store").await;
+        assert_eq!(refused["errors"][0]["message"], "Forbidden", "{refused}");
+
+        // covers: OMS-REG-PRCM-05.15
+        let listed = run_as("log_viewer").await;
+        assert_eq!(
+            listed["data"]["activityLogs"]["nodes"],
+            json!([{ "id": "created" }]),
+            "{listed}"
+        );
+    }
 }
