@@ -9878,6 +9878,13 @@ export type Queries = {
    * Estimated Costs report
    */
   tenderEstimatedCosts: TenderEstimatedCostsResponse;
+  /** One tender line with its quotes, for its line page */
+  tenderEvaluationLine: TenderEvaluationLineResponse;
+  /**
+   * The tender's lines as the Evaluate tab lists them, each with its quotes and counts,
+   * and the tender's counts
+   */
+  tenderEvaluationLines: TenderEvaluationLinesResponse;
   /** The tender's exchange rates, each with how many of its quotes are in that currency */
   tenderExchangeRates: TenderExchangeRatesResponse;
   /** The store's tenders */
@@ -10686,6 +10693,19 @@ export type QueriesTenderArgs = {
 export type QueriesTenderEstimatedCostsArgs = {
   input: TenderEstimatedCostsInput;
   storeId: Scalars['String']['input'];
+};
+
+export type QueriesTenderEvaluationLineArgs = {
+  sort?: InputMaybe<TenderEvaluationQuoteSortInput>;
+  storeId: Scalars['String']['input'];
+  tenderId: Scalars['String']['input'];
+  tenderLineId: Scalars['String']['input'];
+};
+
+export type QueriesTenderEvaluationLinesArgs = {
+  filter?: InputMaybe<TenderEvaluationLineFilterInput>;
+  storeId: Scalars['String']['input'];
+  tenderId: Scalars['String']['input'];
 };
 
 export type QueriesTenderExchangeRatesArgs = {
@@ -13061,6 +13081,12 @@ export type TenderConnector = {
   totalCount: Scalars['Int']['output'];
 };
 
+export enum TenderDeliveryMethod {
+  Air = 'AIR',
+  Road = 'ROAD',
+  Sea = 'SEA',
+}
+
 /** A plan detail, named by an error when a change to it is rejected */
 export enum TenderDetailField {
   ContractEndDate = 'CONTRACT_END_DATE',
@@ -13137,6 +13163,191 @@ export type TenderEstimatedCostsNode = {
 };
 
 export type TenderEstimatedCostsResponse = NodeError | TenderEstimatedCostsNode;
+
+export type TenderEvaluationLineDetailNode = {
+  __typename: 'TenderEvaluationLineDetailNode';
+  /** The line, its quotes in the order asked for */
+  line: TenderEvaluationLineNode;
+  linesWithQuotes: Scalars['Int']['output'];
+  /** The line with quotes after it, passing over lines with none */
+  nextLineId?: Maybe<Scalars['String']['output']>;
+  /**
+   * The line's place among the tender's lines with quotes, from 1; empty for a line with
+   * no quotes
+   */
+  position?: Maybe<Scalars['Int']['output']>;
+  /** The line with quotes before it, passing over lines with none */
+  previousLineId?: Maybe<Scalars['String']['output']>;
+};
+
+export type TenderEvaluationLineFilterInput = {
+  /** The lines whose item code or name contains it */
+  itemCodeOrName?: InputMaybe<Scalars['String']['input']>;
+  /** All lines when not given */
+  view?: InputMaybe<TenderEvaluationLineView>;
+};
+
+export type TenderEvaluationLineNode = {
+  __typename: 'TenderEvaluationLineNode';
+  acceptableCount: Scalars['Int']['output'];
+  disqualifiedCount: Scalars['Int']['output'];
+  /** Quotes acceptable or disqualified */
+  evaluatedCount: Scalars['Int']['output'];
+  evaluationNote?: Maybe<Scalars['String']['output']>;
+  id: Scalars['String']['output'];
+  internalComment?: Maybe<Scalars['String']['output']>;
+  /** Every one of its quotes is acceptable or disqualified; false for a line with no quotes */
+  isEvaluated: Scalars['Boolean']['output'];
+  isRankedByHand: Scalars['Boolean']['output'];
+  item: ItemNode;
+  /** The item's name as copied onto the line when the tender was confirmed */
+  itemName?: Maybe<Scalars['String']['output']>;
+  lineNumber: Scalars['Int']['output'];
+  /** The requested number of packs */
+  numberOfPacks?: Maybe<Scalars['Int']['output']>;
+  /** The requested pack size */
+  packSize?: Maybe<Scalars['Float']['output']>;
+  /**
+   * The preferred quote has a quote beside it, not disqualified, with a lower adjusted unit
+   * cost
+   */
+  preferredIsNotCheapest: Scalars['Boolean']['output'];
+  preferredQuote?: Maybe<TenderEvaluationQuoteNode>;
+  preferredQuoteState: TenderPreferredQuoteState;
+  productSpecifications?: Maybe<Scalars['String']['output']>;
+  quoteCount: Scalars['Int']['output'];
+  /** The line's quotes: in the supplier-name order, or the order a line read asks for */
+  quotes: Array<TenderEvaluationQuoteNode>;
+  /** How many suppliers quoted */
+  supplierCount: Scalars['Int']['output'];
+  supplyConditions?: Maybe<Scalars['String']['output']>;
+  /** The requested total quantity, in units */
+  totalQuantity?: Maybe<Scalars['Float']['output']>;
+  unitName?: Maybe<Scalars['String']['output']>;
+};
+
+export type TenderEvaluationLineResponse =
+  | NodeError
+  | TenderEvaluationLineDetailNode;
+
+/** Which of the tender's lines the list shows */
+export enum TenderEvaluationLineView {
+  AllLines = 'ALL_LINES',
+  /**
+   * The lines with a preferred quote and another quote, not disqualified, with a lower
+   * adjusted unit cost
+   */
+  CheapestQuoteNotPreferred = 'CHEAPEST_QUOTE_NOT_PREFERRED',
+  LinesWithNoQuotes = 'LINES_WITH_NO_QUOTES',
+  /** The lines with quotes and no preferred quote */
+  NoPreferredQuoteYet = 'NO_PREFERRED_QUOTE_YET',
+  /** The lines with at least one quote not evaluated */
+  QuotesStillToEvaluate = 'QUOTES_STILL_TO_EVALUATE',
+}
+
+export type TenderEvaluationLinesNode = {
+  __typename: 'TenderEvaluationLinesNode';
+  /** In line-number order */
+  lines: Array<TenderEvaluationLineNode>;
+  /** Over every line of the tender, whatever the view and search */
+  summary: TenderEvaluationSummaryNode;
+};
+
+export type TenderEvaluationLinesResponse =
+  | NodeError
+  | TenderEvaluationLinesNode;
+
+export type TenderEvaluationQuoteNode = {
+  __typename: 'TenderEvaluationQuoteNode';
+  /** Unit cost × (1 + price adjustment ÷ 100) */
+  adjustedUnitCost?: Maybe<Scalars['Float']['output']>;
+  brandName?: Maybe<Scalars['String']['output']>;
+  countryOfOrigin?: Maybe<Scalars['String']['output']>;
+  currencyCode: Scalars['String']['output'];
+  currencyId: Scalars['String']['output'];
+  deliveryMethod: TenderDeliveryMethod;
+  deliveryTimeWeeks: Scalars['Int']['output'];
+  /** The quote's own documents: its photos and attachments for this line */
+  documentsCount: Scalars['Int']['output'];
+  evaluationOutcome: TenderQuoteEvaluationOutcome;
+  evaluatorComment?: Maybe<Scalars['String']['output']>;
+  id: Scalars['String']['output'];
+  /**
+   * One of its line's lowest quotes: the lowest adjusted unit cost among the quotes not
+   * disqualified, on a line with at least two of them
+   */
+  isLowest: Scalars['Boolean']['output'];
+  isPreferred: Scalars['Boolean']['output'];
+  leadTimeComment?: Maybe<Scalars['String']['output']>;
+  manufacturer: Scalars['String']['output'];
+  manufacturerLeadTimeWeeks: Scalars['Int']['output'];
+  offeredNumberOfPacks: Scalars['Float']['output'];
+  offeredPackSize: Scalars['Float']['output'];
+  /** Offered pack size × offered number of packs, in units of the item */
+  offeredQuantity: Scalars['Float']['output'];
+  /** A percentage added to, or taken off, the price for comparing */
+  priceAdjustmentPercent: Scalars['Float']['output'];
+  /** In the quote's currency */
+  pricePerPack: Scalars['Float']['output'];
+  pricePerPackInStoreCurrency?: Maybe<Scalars['Float']['output']>;
+  /** Among the line's acceptable quotes, from 1 */
+  rank?: Maybe<Scalars['Int']['output']>;
+  /** The rate the quote converts to the store's currency at: 1 in the store's own currency */
+  rate?: Maybe<Scalars['Float']['output']>;
+  shelfLife: Scalars['String']['output'];
+  supplierComment?: Maybe<Scalars['String']['output']>;
+  /** The supplier's documents, for the whole quote */
+  supplierDocumentsCount: Scalars['Int']['output'];
+  supplierName: Scalars['String']['output'];
+  supplierNameId: Scalars['String']['output'];
+  supplierReference?: Maybe<Scalars['String']['output']>;
+  tenderLineId: Scalars['String']['output'];
+  tenderSupplierId: Scalars['String']['output'];
+  /** Price per pack × offered number of packs */
+  totalInQuoteCurrency: Scalars['Float']['output'];
+  totalInStoreCurrency?: Maybe<Scalars['Float']['output']>;
+  /** Price per pack in the store's currency ÷ offered pack size */
+  unitCost?: Maybe<Scalars['Float']['output']>;
+};
+
+/**
+ * The columns of a line's quotes table, each sorting by the first fact its cell shows. Quotes
+ * alike in a column follow in the supplier-name order, and a quote with no value in it is last
+ */
+export enum TenderEvaluationQuoteSortFieldInput {
+  AdjustedUnitCost = 'adjustedUnitCost',
+  /** Preferred, acceptable, not evaluated, then disqualified */
+  Decision = 'decision',
+  EvaluatorComment = 'evaluatorComment',
+  PriceAdjustment = 'priceAdjustment',
+  /** Manufacturer, then brand name */
+  Product = 'product',
+  /** Offered quantity */
+  Quantity = 'quantity',
+  Rank = 'rank',
+  SupplierComment = 'supplierComment',
+  /** By supplier name, then a supplier's own quotes by manufacturer, then brand name */
+  SupplierName = 'supplierName',
+  /** Total in the store's currency */
+  Total = 'total',
+  UnitCost = 'unitCost',
+}
+
+export type TenderEvaluationQuoteSortInput = {
+  desc?: InputMaybe<Scalars['Boolean']['input']>;
+  /** Sort query result by `key` */
+  key: TenderEvaluationQuoteSortFieldInput;
+};
+
+export type TenderEvaluationSummaryNode = {
+  __typename: 'TenderEvaluationSummaryNode';
+  /** The lines with quotes whose every quote is acceptable or disqualified */
+  evaluatedLines: Scalars['Int']['output'];
+  lineCount: Scalars['Int']['output'];
+  linesWithNoQuotes: Scalars['Int']['output'];
+  linesWithPreferredQuote: Scalars['Int']['output'];
+  linesWithQuotes: Scalars['Int']['output'];
+};
 
 export type TenderExchangeRateInput = {
   currencyId: Scalars['String']['input'];
@@ -13350,6 +13561,23 @@ export type TenderNotInPlanning = DeleteTenderErrorInterface & {
   __typename: 'TenderNotInPlanning';
   description: Scalars['String']['output'];
 };
+
+/** What a line's preferred quote reads in the list of lines */
+export enum TenderPreferredQuoteState {
+  /** The line has quotes and none is acceptable or disqualified */
+  NotEvaluated = 'NOT_EVALUATED',
+  /** The line has quotes, at least one acceptable or disqualified, and none preferred */
+  NoPreferredQuote = 'NO_PREFERRED_QUOTE',
+  NoQuotesReceived = 'NO_QUOTES_RECEIVED',
+  /** The line has a preferred quote: show its supplier */
+  Preferred = 'PREFERRED',
+}
+
+export enum TenderQuoteEvaluationOutcome {
+  Acceptable = 'ACCEPTABLE',
+  Disqualified = 'DISQUALIFIED',
+  NotEvaluated = 'NOT_EVALUATED',
+}
 
 export type TenderResponse = NodeError | TenderNode;
 

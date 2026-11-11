@@ -8816,6 +8816,20 @@ type Queries {
 	The tender's exchange rates, each with how many of its quotes are in that currency
 	"""
 	tenderExchangeRates(storeId: String!, tenderId: String!): TenderExchangeRatesResponse!
+	"""
+	The tender's lines as the Evaluate tab lists them, each with its quotes and counts,
+	and the tender's counts
+	"""
+	tenderEvaluationLines(storeId: String!, tenderId: String!, filter: TenderEvaluationLineFilterInput): TenderEvaluationLinesResponse!
+	"""
+	One tender line with its quotes, for its line page
+	"""
+	tenderEvaluationLine(		storeId: String!,		tenderId: String!,		tenderLineId: String!,
+		"""
+		The supplier-name order when not given
+		"""
+		sort: TenderEvaluationQuoteSortInput
+	): TenderEvaluationLineResponse!
 	helpDocuments(page: PaginationInput, filter: HelpDocumentFilterInput): HelpDocumentsResponse!
 }
 
@@ -10986,6 +11000,12 @@ type TenderConnector {
 	nodes: [TenderNode!]!
 }
 
+enum TenderDeliveryMethod {
+	SEA
+	AIR
+	ROAD
+}
+
 """
 A plan detail, named by an error when a change to it is rejected
 """
@@ -11076,6 +11096,252 @@ type TenderEstimatedCostsNode {
 }
 
 union TenderEstimatedCostsResponse = NodeError | TenderEstimatedCostsNode
+
+type TenderEvaluationLineDetailNode {
+	"""
+	The line, its quotes in the order asked for
+	"""
+	line: TenderEvaluationLineNode!
+	"""
+	The line's place among the tender's lines with quotes, from 1; empty for a line with
+	no quotes
+	"""
+	position: Int
+	linesWithQuotes: Int!
+	"""
+	The line with quotes before it, passing over lines with none
+	"""
+	previousLineId: String
+	"""
+	The line with quotes after it, passing over lines with none
+	"""
+	nextLineId: String
+}
+
+input TenderEvaluationLineFilterInput {
+	"""
+	All lines when not given
+	"""
+	view: TenderEvaluationLineView
+	"""
+	The lines whose item code or name contains it
+	"""
+	itemCodeOrName: String
+}
+
+type TenderEvaluationLineNode {
+	id: String!
+	lineNumber: Int!
+	item: ItemNode!
+	"""
+	The item's name as copied onto the line when the tender was confirmed
+	"""
+	itemName: String
+	unitName: String
+	productSpecifications: String
+	"""
+	The requested pack size
+	"""
+	packSize: Float
+	"""
+	The requested number of packs
+	"""
+	numberOfPacks: Int
+	"""
+	The requested total quantity, in units
+	"""
+	totalQuantity: Float
+	supplyConditions: String
+	internalComment: String
+	evaluationNote: String
+	isRankedByHand: Boolean!
+	"""
+	The line's quotes: in the supplier-name order, or the order a line read asks for
+	"""
+	quotes: [TenderEvaluationQuoteNode!]!
+	quoteCount: Int!
+	"""
+	How many suppliers quoted
+	"""
+	supplierCount: Int!
+	"""
+	Quotes acceptable or disqualified
+	"""
+	evaluatedCount: Int!
+	acceptableCount: Int!
+	disqualifiedCount: Int!
+	"""
+	Every one of its quotes is acceptable or disqualified; false for a line with no quotes
+	"""
+	isEvaluated: Boolean!
+	preferredQuoteState: TenderPreferredQuoteState!
+	preferredQuote: TenderEvaluationQuoteNode
+	"""
+	The preferred quote has a quote beside it, not disqualified, with a lower adjusted unit
+	cost
+	"""
+	preferredIsNotCheapest: Boolean!
+}
+
+union TenderEvaluationLineResponse = NodeError | TenderEvaluationLineDetailNode
+
+"""
+Which of the tender's lines the list shows
+"""
+enum TenderEvaluationLineView {
+	ALL_LINES
+	LINES_WITH_NO_QUOTES
+	"""
+	The lines with at least one quote not evaluated
+	"""
+	QUOTES_STILL_TO_EVALUATE
+	"""
+	The lines with quotes and no preferred quote
+	"""
+	NO_PREFERRED_QUOTE_YET
+	"""
+	The lines with a preferred quote and another quote, not disqualified, with a lower
+	adjusted unit cost
+	"""
+	CHEAPEST_QUOTE_NOT_PREFERRED
+}
+
+type TenderEvaluationLinesNode {
+	"""
+	In line-number order
+	"""
+	lines: [TenderEvaluationLineNode!]!
+	"""
+	Over every line of the tender, whatever the view and search
+	"""
+	summary: TenderEvaluationSummaryNode!
+}
+
+union TenderEvaluationLinesResponse = NodeError | TenderEvaluationLinesNode
+
+type TenderEvaluationQuoteNode {
+	id: String!
+	tenderLineId: String!
+	tenderSupplierId: String!
+	supplierNameId: String!
+	supplierName: String!
+	supplierReference: String
+	evaluationOutcome: TenderQuoteEvaluationOutcome!
+	isPreferred: Boolean!
+	"""
+	Among the line's acceptable quotes, from 1
+	"""
+	rank: Int
+	"""
+	One of its line's lowest quotes: the lowest adjusted unit cost among the quotes not
+	disqualified, on a line with at least two of them
+	"""
+	isLowest: Boolean!
+	evaluatorComment: String
+	offeredNumberOfPacks: Float!
+	offeredPackSize: Float!
+	"""
+	Offered pack size × offered number of packs, in units of the item
+	"""
+	offeredQuantity: Float!
+	"""
+	In the quote's currency
+	"""
+	pricePerPack: Float!
+	currencyId: String!
+	currencyCode: String!
+	"""
+	The rate the quote converts to the store's currency at: 1 in the store's own currency
+	"""
+	rate: Float
+	pricePerPackInStoreCurrency: Float
+	"""
+	Price per pack in the store's currency ÷ offered pack size
+	"""
+	unitCost: Float
+	"""
+	A percentage added to, or taken off, the price for comparing
+	"""
+	priceAdjustmentPercent: Float!
+	"""
+	Unit cost × (1 + price adjustment ÷ 100)
+	"""
+	adjustedUnitCost: Float
+	"""
+	Price per pack × offered number of packs
+	"""
+	totalInQuoteCurrency: Float!
+	totalInStoreCurrency: Float
+	shelfLife: String!
+	manufacturer: String!
+	brandName: String
+	countryOfOrigin: String
+	manufacturerLeadTimeWeeks: Int!
+	deliveryTimeWeeks: Int!
+	deliveryMethod: TenderDeliveryMethod!
+	leadTimeComment: String
+	supplierComment: String
+	"""
+	The quote's own documents: its photos and attachments for this line
+	"""
+	documentsCount: Int!
+	"""
+	The supplier's documents, for the whole quote
+	"""
+	supplierDocumentsCount: Int!
+}
+
+"""
+The columns of a line's quotes table, each sorting by the first fact its cell shows. Quotes
+alike in a column follow in the supplier-name order, and a quote with no value in it is last
+"""
+enum TenderEvaluationQuoteSortFieldInput {
+	"""
+	By supplier name, then a supplier's own quotes by manufacturer, then brand name
+	"""
+	supplierName
+	"""
+	Manufacturer, then brand name
+	"""
+	product
+	"""
+	Offered quantity
+	"""
+	quantity
+	supplierComment
+	unitCost
+	"""
+	Total in the store's currency
+	"""
+	total
+	priceAdjustment
+	adjustedUnitCost
+	rank
+	evaluatorComment
+	"""
+	Preferred, acceptable, not evaluated, then disqualified
+	"""
+	decision
+}
+
+input TenderEvaluationQuoteSortInput {
+	"""
+	Sort query result by `key`
+	"""
+	key: TenderEvaluationQuoteSortFieldInput!
+	desc: Boolean
+}
+
+type TenderEvaluationSummaryNode {
+	lineCount: Int!
+	linesWithNoQuotes: Int!
+	linesWithQuotes: Int!
+	"""
+	The lines with quotes whose every quote is acceptable or disqualified
+	"""
+	evaluatedLines: Int!
+	linesWithPreferredQuote: Int!
+}
 
 input TenderExchangeRateInput {
 	currencyId: String!
@@ -11321,6 +11587,31 @@ enum TenderNodeStatus {
 
 type TenderNotInPlanning implements DeleteTenderErrorInterface {
 	description: String!
+}
+
+"""
+What a line's preferred quote reads in the list of lines
+"""
+enum TenderPreferredQuoteState {
+	"""
+	The line has a preferred quote: show its supplier
+	"""
+	PREFERRED
+	NO_QUOTES_RECEIVED
+	"""
+	The line has quotes, at least one acceptable or disqualified, and none preferred
+	"""
+	NO_PREFERRED_QUOTE
+	"""
+	The line has quotes and none is acceptable or disqualified
+	"""
+	NOT_EVALUATED
+}
+
+enum TenderQuoteEvaluationOutcome {
+	NOT_EVALUATED
+	ACCEPTABLE
+	DISQUALIFIED
 }
 
 union TenderResponse = NodeError | TenderNode
