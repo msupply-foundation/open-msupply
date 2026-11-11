@@ -72,7 +72,10 @@ fn delete_line(
                 StockLineRowRepository::new(connection).delete(&id)?;
             }
 
-            if let Some(invoice_row) = generate_invoice_user_id_update(&ctx.user_id, invoice_row) {
+            if !deleting_self_transfer_shipment
+                && let Some(invoice_row) =
+                    generate_invoice_user_id_update(&ctx.user_id, invoice_row)
+            {
                 InvoiceRowRepository::new(connection).upsert_one(&invoice_row)?;
             }
 
