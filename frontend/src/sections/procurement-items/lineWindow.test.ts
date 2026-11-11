@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createRoot } from 'solid-js';
+import { createRoot, createSignal } from 'solid-js';
 import { formatCurrency, formatNumber, t } from '@/intl';
 import commonEn from '@/intl/locales/en/common.json';
 import { processInput } from '@/ui/elements/inputs/numberFieldLogic';
@@ -17,6 +17,7 @@ import {
   QUANTITY_REFUSALS,
   refusalKey,
   refusalPlace,
+  savedAfterSave,
   showsItemSearch,
   showsLineLockedNotice,
   specificationsText,
@@ -210,6 +211,117 @@ describe('OMS-REG-PRCM-ITM-02.6 adding an item to a confirmed tender is rejected
     expect(onClose).not.toHaveBeenCalled();
     expect(state.item()).toEqual(amoxicillin);
     expect(state.draft.quantity.totalQuantity).toBe(100);
+  });
+});
+
+const NOT_IN_PLANNING = refused({
+  __typename: 'TenderNotInPlanning',
+  description: 'The tender is not in Planning',
+});
+
+/**
+ * A window opened in Planning on `open` (a new line when none), whose tender
+ * was confirmed elsewhere: the page learns it when the save is refused for it
+ * and re-reads the tender, so the refusal moves the status on to Confirmed.
+ */
+const openThenConfirm = (open?: TenderLine) => {
+  const [status, setStatus] = createSignal<TenderStatus>('PLANNING');
+  const save = vi.fn((_request: LineSave) => {
+    setStatus('CONFIRMED');
+    return Promise.resolve(NOT_IN_PLANNING);
+  });
+  const state = createRoot(() =>
+    createLineWindow({
+      line: open,
+      newLineId: 'new-line',
+      tenderId: 'tender-1',
+      status,
+      canMutate: () => true,
+      neighbour: () => undefined,
+      lineById: () => undefined,
+      onClose: vi.fn(),
+      save,
+    })
+  );
+  return { state, save, status, setStatus };
+};
+
+describe('OMS-REG-PRCM-ITM-02.6 / OMS-REG-PRCM-ITM-03.10 the window locked by a refusal shows what is saved', () => {
+  it('shows an existing line’s saved values, not the refused ones', async () => {
+    const saved = line({
+      packSize: null,
+      numberOfPacks: null,
+      totalQuantity: null,
+      estimatedPricePerUnit: null,
+    });
+    const { state } = openThenConfirm(saved);
+    state.setPackSize(10);
+    state.setPacks(7);
+    state.setEstimatedPrice(3.5);
+    await state.ok();
+    expect(state.refusals.window).toBe(
+      t('tender.items.refusal-not-in-planning')
+    );
+    expect(state.fields().quantity).toBe(false);
+    expect(state.saved().quantity.packSize).toBeUndefined();
+    expect(state.saved().quantity.numberOfPacks).toBeUndefined();
+    expect(state.saved().quantity.totalQuantity).toBeUndefined();
+    expect(state.saved().estimatedPrice).toBeUndefined();
+  });
+
+  it('shows a new line’s empty values', async () => {
+    const { state } = openThenConfirm();
+    state.pickItem(amoxicillin);
+    state.setTotalOnly(true);
+    state.setTotal(100);
+    state.setSupplyConditions('Cold chain');
+    state.setEstimatedPrice(2);
+    await state.ok();
+    expect(state.fields().quantity).toBe(false);
+    expect(state.saved().quantity.totalQuantity).toBeUndefined();
+    expect(state.saved().supplyConditions).toBe('');
+    expect(state.saved().estimatedPrice).toBeUndefined();
+  });
+
+  it('keeps the earlier values after the comment alone is saved', async () => {
+    const { state, save } = openThenConfirm(line());
+    state.setPackSize(12);
+    await state.ok();
+    save.mockResolvedValueOnce(DONE);
+    state.setInternalComment('Check the lead time');
+    await state.ok();
+    expect(save.mock.calls[1]![0].input).toEqual({
+      id: 'l1',
+      internalComment: { value: 'Check the lead time' },
+    });
+    expect(state.saved().internalComment).toBe('Check the lead time');
+    expect(state.saved().quantity.packSize).toBe(10);
+  });
+
+  it('records only the fields that were open as saved', () => {
+    const before = draftFromLine(line());
+    const after = {
+      ...before,
+      quantity: { ...before.quantity, packSize: 12 },
+      supplyConditions: 'Cold chain',
+      internalComment: 'Note',
+    };
+    expect(
+      savedAfterSave(before, after, lineFieldStates('CONFIRMED', true))
+    ).toEqual({ ...before, internalComment: 'Note' });
+    expect(
+      savedAfterSave(before, after, lineFieldStates('PLANNING', true))
+    ).toEqual(after);
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-02.6 Add line is disabled once the tender has left Planning', () => {
+  it('turns off once the refusal has moved the tender on', async () => {
+    const { state } = openThenConfirm();
+    state.pickItem(amoxicillin);
+    expect(state.canAdd()).toBe(true);
+    await state.ok();
+    expect(state.canAdd()).toBe(false);
   });
 });
 

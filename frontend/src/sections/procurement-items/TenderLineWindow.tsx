@@ -169,20 +169,20 @@ export const TenderLineWindow: Component<
                   when={state.fields().quantity}
                   fallback={
                     <HStack gap="lg" wrap align="start">
-                      <Show when={!state.draft.quantity.totalOnly}>
+                      <Show when={!state.saved().quantity.totalOnly}>
                         <LabelledValue
                           label={t('label.pack-size')}
                           variant="field"
                           data-testid="tender-line-pack-size"
                         >
-                          {valueText(state.draft.quantity.packSize)}
+                          {valueText(state.saved().quantity.packSize)}
                         </LabelledValue>
                         <LabelledValue
                           label={t('tender.items.packs')}
                           variant="field"
                           data-testid="tender-line-packs"
                         >
-                          {valueText(state.draft.quantity.numberOfPacks)}
+                          {valueText(state.saved().quantity.numberOfPacks)}
                         </LabelledValue>
                       </Show>
                       <LabelledValue
@@ -190,7 +190,7 @@ export const TenderLineWindow: Component<
                         variant="field"
                         data-testid="tender-line-total"
                       >
-                        {valueText(state.draft.quantity.totalQuantity)}
+                        {valueText(state.saved().quantity.totalQuantity)}
                       </LabelledValue>
                     </HStack>
                   }
@@ -272,7 +272,7 @@ export const TenderLineWindow: Component<
                         variant="field"
                         data-testid="tender-line-supply-conditions"
                       >
-                        {noteText(state.draft.supplyConditions)}
+                        {noteText(state.saved().supplyConditions)}
                       </LabelledValue>
                     }
                   >
@@ -298,7 +298,10 @@ export const TenderLineWindow: Component<
                         variant="field"
                         data-testid="tender-line-estimated-price"
                       >
-                        {estimatedPriceText(state.draft.estimatedPrice, EMPTY)}
+                        {estimatedPriceText(
+                          state.saved().estimatedPrice,
+                          EMPTY
+                        )}
                       </LabelledValue>
                     }
                   >
@@ -326,7 +329,7 @@ export const TenderLineWindow: Component<
                       variant="field"
                       data-testid="tender-line-internal-comment"
                     >
-                      {noteText(state.draft.internalComment)}
+                      {noteText(state.saved().internalComment)}
                     </LabelledValue>
                   }
                 >

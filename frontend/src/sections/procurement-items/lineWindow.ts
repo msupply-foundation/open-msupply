@@ -207,6 +207,29 @@ export const updateInput = (
   return Object.keys(input).length > 1 ? input : undefined;
 };
 
+/**
+ * The line's saved values once `sent` has been saved: the draft's value for
+ * each field open at the time, and the earlier saved value for each field that
+ * was closed and so not sent. A value the window holds for a closed field is
+ * not saved, so it is never shown as if it were.
+ */
+export const savedAfterSave = (
+  saved: LineDraft,
+  draft: LineDraft,
+  sent: LineFieldStates
+): LineDraft => ({
+  quantity: sent.quantity ? draft.quantity : saved.quantity,
+  supplyConditions: sent.supplyConditions
+    ? draft.supplyConditions
+    : saved.supplyConditions,
+  estimatedPrice: sent.estimatedPrice
+    ? draft.estimatedPrice
+    : saved.estimatedPrice,
+  internalComment: sent.internalComment
+    ? draft.internalComment
+    : saved.internalComment,
+});
+
 /** Where a refusal is shown: on its field, or in the window's banner. */
 export type RefusalPlace =
   'item' | 'packSize' | 'packs' | 'total' | 'estimatedPrice' | 'window';
@@ -357,9 +380,11 @@ export const createLineWindow = (options: LineWindowOptions) => {
   const [draft, setDraft] = createStore<LineDraft>(
     options.line ? draftFromLine(options.line) : newLineDraft()
   );
-  let before: LineDraft = options.line
-    ? draftFromLine(options.line)
-    : newLineDraft();
+  // The line's values as saved: what the read-only view shows, and what a
+  // save's changes are measured against.
+  const [saved, setSaved] = createSignal<LineDraft>(
+    options.line ? draftFromLine(options.line) : newLineDraft()
+  );
   const [refusals, setRefusals] = createStore<
     Partial<Record<RefusalPlace, string>>
   >({});
@@ -409,7 +434,7 @@ export const createLineWindow = (options: LineWindowOptions) => {
   const request = (): LineSave | undefined => {
     const open = line();
     if (open) {
-      const input = updateInput(open.id, before, current(), fields());
+      const input = updateInput(open.id, saved(), current(), fields());
       return input && { kind: 'update', input };
     }
     const picked = item();
@@ -427,6 +452,7 @@ export const createLineWindow = (options: LineWindowOptions) => {
     if (isNew() && !item()) return false;
     const save = request();
     if (!save) return true;
+    const sent = fields();
     setBusy(true);
     setRefusals({
       item: undefined,
@@ -444,7 +470,7 @@ export const createLineWindow = (options: LineWindowOptions) => {
         t(refusalKey(outcome.refusal))
       );
     if (outcome.kind !== 'done') return false;
-    before = current();
+    setSaved(savedAfterSave(saved(), current(), sent));
     return true;
   };
 
@@ -472,7 +498,7 @@ export const createLineWindow = (options: LineWindowOptions) => {
     const target = options.lineById(targetId);
     if (!target) return options.onClose();
     setLine(target);
-    before = draftFromLine(target);
+    setSaved(draftFromLine(target));
     setDraft(draftFromLine(target));
     options.onStepped?.(target);
   };
@@ -481,13 +507,21 @@ export const createLineWindow = (options: LineWindowOptions) => {
     line,
     item,
     draft,
+    saved,
     refusals,
     busy,
     isNew,
     fields,
     unitName,
-    /** Add is disabled until an item is chosen (OMS-REG-PRCM-ITM-02.10). */
-    canAdd: () => item() !== undefined && !busy(),
+    /**
+     * Add is disabled until an item is chosen (OMS-REG-PRCM-ITM-02.10), and
+     * once the tender has left Planning, when the server refuses every new
+     * line (OMS-REG-PRCM-ITM-02.6).
+     */
+    canAdd: () =>
+      item() !== undefined &&
+      !busy() &&
+      canChangeLines(options.status(), options.canMutate()),
     pickItem,
     setPackSize,
     setPacks,
