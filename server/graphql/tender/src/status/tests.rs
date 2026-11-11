@@ -3,17 +3,23 @@ use graphql_core::test_helpers::{
     TestGraphqlSettings, run_test_gql_query, setup_graphql_test_with_data,
 };
 use repository::{
-    Incoterm, StorageConnection, TenderAdvertisingRoute, TenderLineRow, TenderLineRowRepository,
-    TenderMethod, TenderRow, TenderRowRepository, TenderSourcingType, TenderStatus,
-    TenderSupplierAddedBy, TenderSupplierRow, TenderSupplierRowRepository, TenderTerm,
-    UserAccountRow,
+    Incoterm, PermissionType, StorageConnection, TenderAdvertisingRoute, TenderLineRow,
+    TenderLineRowRepository, TenderMethod, TenderRow, TenderRowRepository, TenderSourcingType,
+    TenderStatus, TenderSupplierAddedBy, TenderSupplierRow, TenderSupplierRowRepository,
+    TenderTerm, UserAccountRow,
     mock::{
         MockData, MockDataInserts, mock_item_a, mock_name_a, mock_store_a, mock_user_account_a,
     },
 };
 use serde_json::{Value, json};
 use service::{
+    auth::{
+        AuthDeniedKind, AuthError, AuthService, AuthServiceTrait, PermissionDSL, Resource,
+        ResourceAccessRequest, ValidatedUser,
+    },
+    auth_data::AuthData,
     preference::{CanConfirmOwnTender, Preference},
+    service_provider::{ServiceContext, ServiceProvider},
     sync::test_util_set_is_central_server,
 };
 
@@ -292,6 +298,86 @@ async fn confirm_permission_says_why_the_user_cant_confirm() {
     );
     let data = run(&settings, CONFIRM, ids("others")).await;
     assert_eq!(data["confirmTender"]["status"], "CONFIRMED");
+}
+
+/// The real validation service, except that the user doesn't have the "confirm tenders"
+/// ability.
+struct WithoutConfirmAbility(AuthService);
+
+impl AuthServiceTrait for WithoutConfirmAbility {
+    fn validate(
+        &self,
+        context: &ServiceContext,
+        auth_data: &AuthData,
+        auth_token: &Option<String>,
+        override_user_id: &Option<String>,
+        resource_request: &ResourceAccessRequest,
+    ) -> Result<ValidatedUser, AuthError> {
+        if resource_request.resource == Resource::ConfirmTender {
+            return Err(AuthError::Denied(AuthDeniedKind::InsufficientPermission {
+                msg: "No confirm tenders ability".to_string(),
+                required_permissions: PermissionDSL::HasPermission(PermissionType::TenderConfirm),
+            }));
+        }
+        self.0.validate(
+            context,
+            auth_data,
+            auth_token,
+            override_user_id,
+            resource_request,
+        )
+    }
+}
+
+#[actix_rt::test]
+async fn confirm_permission_says_when_the_user_has_no_confirm_ability() {
+    let (connection, settings) = setup("graphql_tender_confirm_permission_no_ability").await;
+    seed_ready_tender(&connection, "own", 1);
+    TenderRowRepository::new(&connection)
+        .upsert_one(&TenderRow {
+            created_by: TEST_USER.to_string(),
+            ..complete_plan("own", 1)
+        })
+        .unwrap();
+    // Missing the ability is the reason given, even when the own-tender rule would also stop
+    // the user.
+    CanConfirmOwnTender
+        .upsert(&connection, false, Some(mock_store_a().id))
+        .unwrap();
+    let without_ability = || {
+        let mut service_provider = ServiceProvider::new(settings.connection_manager.clone());
+        service_provider.validation_service = Box::new(WithoutConfirmAbility(AuthService::new()));
+        Some(service_provider)
+    };
+
+    let response = run_test_gql_query(
+        &settings,
+        CONFIRM_PERMISSION,
+        &Some(ids("own")),
+        without_ability(),
+    )
+    .await;
+    assert_eq!(
+        response["data"]["tenderConfirmPermission"],
+        json!({
+            "__typename": "TenderConfirmPermissionNode",
+            "canConfirm": false,
+            "reason": "NO_CONFIRM_ABILITY"
+        })
+    );
+
+    // Confirming is refused before the service is called.
+    let response =
+        run_test_gql_query(&settings, CONFIRM, &Some(ids("own")), without_ability()).await;
+    assert!(response.get("errors").is_some(), "{response:#}");
+    assert_eq!(
+        TenderRowRepository::new(&connection)
+            .find_one_by_id("own")
+            .unwrap()
+            .unwrap()
+            .status,
+        TenderStatus::Planning
+    );
 }
 
 #[actix_rt::test]
