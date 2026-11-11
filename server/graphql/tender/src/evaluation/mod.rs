@@ -8,6 +8,7 @@ use graphql_core::{
 };
 use service::{
     auth::{Resource, ResourceAccessRequest},
+    service_provider::ServiceContext,
     tender_evaluation::{
         TenderEvaluationLineInput as ServiceLineInput, TenderEvaluationLinesInput,
         TenderEvaluationQuoteSort, TenderEvaluationQuoteSortField as ServiceSortField,
@@ -15,17 +16,51 @@ use service::{
     },
 };
 
+pub mod errors;
+pub mod evaluate_quote;
 pub mod types;
+pub mod update_line;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod write_tests;
 
+use evaluate_quote::{
+    EvaluateTenderQuoteInput, EvaluateTenderQuoteResponse, evaluate_tender_quote,
+};
 use types::{TenderEvaluationLineDetailNode, TenderEvaluationLineView, TenderEvaluationLinesNode};
+use update_line::{
+    UpdateTenderLineEvaluationInput, UpdateTenderLineEvaluationResponse,
+    update_tender_line_evaluation,
+};
 
-// A part with no operations is `EmptyMutation`, async-graphql's object with no fields: an
-// `#[Object]` must have at least one field, and the part adds nothing to the schema.
-// TO-DO: replace the alias with this folder's own `#[Object]` struct when it has an operation.
-pub type TenderEvaluationMutations = async_graphql::EmptyMutation;
+#[derive(Default, Clone)]
+pub struct TenderEvaluationMutations;
+
+#[Object]
+impl TenderEvaluationMutations {
+    /// Judges a quote: its outcome, preferred mark and evaluator comment. Returns the quote's
+    /// line with all its quotes, so a preferred mark the server moved is returned too
+    pub async fn evaluate_tender_quote(
+        &self,
+        ctx: &Context<'_>,
+        store_id: String,
+        input: EvaluateTenderQuoteInput,
+    ) -> Result<EvaluateTenderQuoteResponse> {
+        evaluate_tender_quote(ctx, &store_id, input)
+    }
+
+    /// Changes a tender line's evaluation note. Returns the line with its quotes
+    pub async fn update_tender_line_evaluation(
+        &self,
+        ctx: &Context<'_>,
+        store_id: String,
+        input: UpdateTenderLineEvaluationInput,
+    ) -> Result<UpdateTenderLineEvaluationResponse> {
+        update_tender_line_evaluation(ctx, &store_id, input)
+    }
+}
 
 #[derive(Default, Clone)]
 pub struct TenderEvaluationQueries;
@@ -125,6 +160,30 @@ fn query_quotes_access(ctx: &Context<'_>, store_id: &str) -> Result<String> {
         .user_id;
     }
     Ok(user_id)
+}
+
+/// What every evaluation write needs: "create and edit tenders", and "view suppliers' quotes"
+/// because the write shows the quotes. Never "change suppliers' quotes", and never a reason
+/// (spec/procurement/evaluation/rules.md, "Abilities"). Returns a context for the change.
+pub(crate) fn evaluation_write_context(
+    ctx: &Context<'_>,
+    store_id: &str,
+) -> Result<ServiceContext> {
+    let mut user_id = String::new();
+    for resource in [Resource::MutateTender, Resource::QueryTenderQuote] {
+        user_id = validate_auth(
+            ctx,
+            &ResourceAccessRequest {
+                resource,
+                store_id: Some(store_id.to_string()),
+                require_central_standalone: false,
+            },
+        )?
+        .user_id;
+    }
+    Ok(ctx
+        .service_provider()
+        .context(store_id.to_string(), user_id)?)
 }
 
 fn map_error(error: ServiceError) -> Result<NodeError> {

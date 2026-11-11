@@ -143,6 +143,12 @@ pub struct TenderEvaluationLineNode {
     line: EvaluationLine,
 }
 
+impl TenderEvaluationLineNode {
+    pub fn from_domain(line: EvaluationLine) -> TenderEvaluationLineNode {
+        TenderEvaluationLineNode { line }
+    }
+}
+
 #[Object]
 impl TenderEvaluationLineNode {
     pub async fn id(&self) -> &str {

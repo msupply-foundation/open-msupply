@@ -3182,6 +3182,37 @@ input EqualFilterTypeInput {
 	notEqualAll: [NameNodeType!]
 }
 
+type EvaluateTenderQuoteError {
+	error: EvaluateTenderQuoteErrorInterface!
+}
+
+interface EvaluateTenderQuoteErrorInterface {
+	description: String!
+}
+
+"""
+A change to a quote's evaluation. A field left out is not changed.
+"""
+input EvaluateTenderQuoteInput {
+	tenderId: String!
+	"""
+	The quote's id
+	"""
+	id: String!
+	evaluationOutcome: TenderQuoteEvaluationOutcome
+	"""
+	Marking a quote preferred also marks it acceptable, and takes the mark from the line's
+	other preferred quote
+	"""
+	isPreferred: Boolean
+	"""
+	A missing `value`, or blank text, clears the comment
+	"""
+	evaluatorComment: NullableStringUpdate
+}
+
+union EvaluateTenderQuoteResponse = EvaluateTenderQuoteError | TenderEvaluationLineNode
+
 input ExistingLinesInput {
 	itemId: String!
 	returnId: String!
@@ -6382,6 +6413,15 @@ type Mutations {
 	duplicateTenders(storeId: String!, ids: [String!]!): [DuplicateTenderResponseWithId!]!
 	finaliseTender(storeId: String!, input: FinaliseTenderInput!): FinaliseTenderResponse!
 	removeTenderDocumentVersion(storeId: String!, input: RemoveTenderDocumentVersionInput!): RemoveTenderDocumentVersionResponse!
+	"""
+	Judges a quote: its outcome, preferred mark and evaluator comment. Returns the quote's
+	line with all its quotes, so a preferred mark the server moved is returned too
+	"""
+	evaluateTenderQuote(storeId: String!, input: EvaluateTenderQuoteInput!): EvaluateTenderQuoteResponse!
+	"""
+	Changes a tender line's evaluation note. Returns the line with its quotes
+	"""
+	updateTenderLineEvaluation(storeId: String!, input: UpdateTenderLineEvaluationInput!): UpdateTenderLineEvaluationResponse!
 	insertSyncMessage(storeId: String!, input: InsertSyncMessageInput!): InsertSyncMessageResponse!
 }
 
@@ -6801,6 +6841,10 @@ input OutboundShipmentLineInput {
 	omitting it on an updated line CLEARS the stored value.
 	"""
 	transferComment: String
+}
+
+type OutcomeNotAllowedForDirectContracting implements EvaluateTenderQuoteErrorInterface {
+	description: String!
 }
 
 type OverridingStoreNode {
@@ -7310,6 +7354,10 @@ type PreferencesNode {
 	doNotPrintPlaceholderLineLabels: Boolean!
 	promptForBatchAndExpiryOnInboundShipments: Boolean!
 	canConfirmOwnTender: Boolean!
+}
+
+type PreferredQuoteMustBeAcceptable implements EvaluateTenderQuoteErrorInterface {
+	description: String!
 }
 
 input PrescriptionLineInput {
@@ -8881,7 +8929,7 @@ type RecordBelongsToAnotherStore implements UpdateLocationErrorInterface & Delet
 	description: String!
 }
 
-type RecordNotFound implements NodeErrorInterface & RequisitionLineChartErrorInterface & RequisitionLineForecastPreviewErrorInterface & RequisitionLineStatsErrorInterface & QueryReportErrorInterface & ScannedDataParseErrorInterface & UpdateErrorInterface & UpdateNameErrorInterface & DeleteErrorInterface & UpdateInboundShipmentErrorInterface & DeleteInboundShipmentErrorInterface & AddToOutboundShipmentFromMasterListErrorInterface & AddToInboundShipmentFromMasterListErrorInterface & UpdatePrescriptionErrorInterface & DeletePrescriptionErrorInterface & UpdateReturnOtherPartyErrorInterface & DeleteSupplierReturnErrorInterface & DeleteCustomerReturnErrorInterface & UpdateOutboundShipmentLineErrorInterface & DeleteOutboundShipmentLineErrorInterface & UpdateOutboundShipmentServiceLineErrorInterface & DeleteOutboundShipmentServiceLineErrorInterface & UpdateOutboundShipmentUnallocatedLineErrorInterface & DeleteOutboundShipmentUnallocatedLineErrorInterface & AllocateOutboundShipmentUnallocatedLineErrorInterface & UpdateInboundShipmentLineErrorInterface & DeleteInboundShipmentLineErrorInterface & UpdateInboundShipmentServiceLineErrorInterface & DeleteInboundShipmentServiceLineErrorInterface & UpdatePrescriptionLineErrorInterface & DeletePrescriptionLineErrorInterface & UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateRequestRequisitionLineErrorInterface & DeleteRequestRequisitionLineErrorInterface & UpdateRequestRequisitionErrorInterface & DeleteRequestRequisitionErrorInterface & DeleteResponseRequisitionLineErrorInterface & DeleteResponseRequisitionErrorInterface & UseSuggestedQuantityErrorInterface & AddFromMasterListErrorInterface & UpdateResponseRequisitionErrorInterface & SupplyRequestedQuantityErrorInterface & CreateRequisitionShipmentErrorInterface & UpdateIndicatorValueErrorInterface & UpdateResponseRequisitionLineErrorInterface & UpdateStockLineErrorInterface & UpdateNamePropertiesErrorInterface & UpdateSensorErrorInterface & DeleteAssetCatalogueItemErrorInterface & DeleteAssetLogReasonErrorInterface & DeleteCampaignErrorInterface & DeleteHelpDocumentErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & AddToPurchaseOrderFromMasterListErrorInterface & DeletePurchaseOrderErrorInterface & DeletePurchaseOrderLineInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface {
+type RecordNotFound implements NodeErrorInterface & RequisitionLineChartErrorInterface & RequisitionLineForecastPreviewErrorInterface & RequisitionLineStatsErrorInterface & QueryReportErrorInterface & ScannedDataParseErrorInterface & UpdateErrorInterface & UpdateNameErrorInterface & DeleteErrorInterface & UpdateInboundShipmentErrorInterface & DeleteInboundShipmentErrorInterface & AddToOutboundShipmentFromMasterListErrorInterface & AddToInboundShipmentFromMasterListErrorInterface & UpdatePrescriptionErrorInterface & DeletePrescriptionErrorInterface & UpdateReturnOtherPartyErrorInterface & DeleteSupplierReturnErrorInterface & DeleteCustomerReturnErrorInterface & UpdateOutboundShipmentLineErrorInterface & DeleteOutboundShipmentLineErrorInterface & UpdateOutboundShipmentServiceLineErrorInterface & DeleteOutboundShipmentServiceLineErrorInterface & UpdateOutboundShipmentUnallocatedLineErrorInterface & DeleteOutboundShipmentUnallocatedLineErrorInterface & AllocateOutboundShipmentUnallocatedLineErrorInterface & UpdateInboundShipmentLineErrorInterface & DeleteInboundShipmentLineErrorInterface & UpdateInboundShipmentServiceLineErrorInterface & DeleteInboundShipmentServiceLineErrorInterface & UpdatePrescriptionLineErrorInterface & DeletePrescriptionLineErrorInterface & UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateRequestRequisitionLineErrorInterface & DeleteRequestRequisitionLineErrorInterface & UpdateRequestRequisitionErrorInterface & DeleteRequestRequisitionErrorInterface & DeleteResponseRequisitionLineErrorInterface & DeleteResponseRequisitionErrorInterface & UseSuggestedQuantityErrorInterface & AddFromMasterListErrorInterface & UpdateResponseRequisitionErrorInterface & SupplyRequestedQuantityErrorInterface & CreateRequisitionShipmentErrorInterface & UpdateIndicatorValueErrorInterface & UpdateResponseRequisitionLineErrorInterface & UpdateStockLineErrorInterface & UpdateNamePropertiesErrorInterface & UpdateSensorErrorInterface & DeleteAssetCatalogueItemErrorInterface & DeleteAssetLogReasonErrorInterface & DeleteCampaignErrorInterface & DeleteHelpDocumentErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & AddToPurchaseOrderFromMasterListErrorInterface & DeletePurchaseOrderErrorInterface & DeletePurchaseOrderLineInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & EvaluateTenderQuoteErrorInterface & UpdateTenderLineEvaluationErrorInterface {
 	description: String!
 }
 
@@ -11196,6 +11244,10 @@ type TenderEvaluationLinesNode {
 
 union TenderEvaluationLinesResponse = NodeError | TenderEvaluationLinesNode
 
+type TenderEvaluationNotStarted implements EvaluateTenderQuoteErrorInterface & UpdateTenderLineEvaluationErrorInterface {
+	description: String!
+}
+
 type TenderEvaluationQuoteNode {
 	id: String!
 	tenderLineId: String!
@@ -11369,7 +11421,7 @@ type TenderInvalidCustomFieldValue implements UpdateTenderErrorInterface {
 	expectedType: String!
 }
 
-type TenderIsFinalised implements UpdateTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface {
+type TenderIsFinalised implements UpdateTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & EvaluateTenderQuoteErrorInterface & UpdateTenderLineEvaluationErrorInterface {
 	description: String!
 }
 
@@ -11536,6 +11588,11 @@ enum TenderQuoteEvaluationOutcome {
 }
 
 union TenderResponse = NodeError | TenderNode
+
+type TenderResponseDeadlineNotPassed implements EvaluateTenderQuoteErrorInterface & UpdateTenderLineEvaluationErrorInterface {
+	description: String!
+	responseDeadlineDatetime: DateTime!
+}
 
 enum TenderSortFieldInput {
 	number
@@ -12793,6 +12850,31 @@ input UpdateTenderInput {
 	contractEndDate: NullableDateUpdate
 	notes: NullableStringUpdate
 }
+
+type UpdateTenderLineEvaluationError {
+	error: UpdateTenderLineEvaluationErrorInterface!
+}
+
+interface UpdateTenderLineEvaluationErrorInterface {
+	description: String!
+}
+
+"""
+A change to a tender line's evaluation. A field left out is not changed.
+"""
+input UpdateTenderLineEvaluationInput {
+	tenderId: String!
+	"""
+	The tender line's id
+	"""
+	id: String!
+	"""
+	A missing `value`, or blank text, clears the note
+	"""
+	evaluationNote: NullableStringUpdate
+}
+
+union UpdateTenderLineEvaluationResponse = UpdateTenderLineEvaluationError | TenderEvaluationLineNode
 
 union UpdateTenderResponse = UpdateTenderError | TenderNode
 

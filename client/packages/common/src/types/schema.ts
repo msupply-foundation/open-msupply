@@ -3765,6 +3765,34 @@ export type EqualFilterTypeInput = {
   notEqualTo?: InputMaybe<NameNodeType>;
 };
 
+export type EvaluateTenderQuoteError = {
+  __typename: 'EvaluateTenderQuoteError';
+  error: EvaluateTenderQuoteErrorInterface;
+};
+
+export type EvaluateTenderQuoteErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+/** A change to a quote's evaluation. A field left out is not changed. */
+export type EvaluateTenderQuoteInput = {
+  evaluationOutcome?: InputMaybe<TenderQuoteEvaluationOutcome>;
+  /** A missing `value`, or blank text, clears the comment */
+  evaluatorComment?: InputMaybe<NullableStringUpdate>;
+  /** The quote's id */
+  id: Scalars['String']['input'];
+  /**
+   * Marking a quote preferred also marks it acceptable, and takes the mark from the line's
+   * other preferred quote
+   */
+  isPreferred?: InputMaybe<Scalars['Boolean']['input']>;
+  tenderId: Scalars['String']['input'];
+};
+
+export type EvaluateTenderQuoteResponse =
+  | EvaluateTenderQuoteError
+  | TenderEvaluationLineNode;
+
 export type ExistingLinesInput = {
   itemId: Scalars['String']['input'];
   returnId: Scalars['String']['input'];
@@ -6960,6 +6988,11 @@ export type Mutations = {
   duplicateOutboundShipment: DuplicateOutboundShipmentResponse;
   /** One copy per id */
   duplicateTenders: Array<DuplicateTenderResponseWithId>;
+  /**
+   * Judges a quote: its outcome, preferred mark and evaluator comment. Returns the quote's
+   * line with all its quotes, so a preferred mark the server moved is returned too
+   */
+  evaluateTenderQuote: EvaluateTenderQuoteResponse;
   finaliseRnrForm: FinaliseRnRFormResponse;
   finaliseTender: FinaliseTenderResponse;
   initialiseAsCentralServer: InitialiseAsCentralServerResponse;
@@ -7106,6 +7139,8 @@ export type Mutations = {
   updateTemperatureBreach: UpdateTemperatureBreachResponse;
   /** Changes the plan details */
   updateTender: UpdateTenderResponse;
+  /** Changes a tender line's evaluation note. Returns the line with its quotes */
+  updateTenderLineEvaluation: UpdateTenderLineEvaluationResponse;
   updateVaccination: UpdateVaccinationResponse;
   updateVvmStatusLog: UpdateVvmStatusResponse;
   upsertPrescriptionRequestLine: UpsertPrescriptionRequestLineResponse;
@@ -7374,6 +7409,11 @@ export type MutationsDuplicateOutboundShipmentArgs = {
 
 export type MutationsDuplicateTendersArgs = {
   ids: Array<Scalars['String']['input']>;
+  storeId: Scalars['String']['input'];
+};
+
+export type MutationsEvaluateTenderQuoteArgs = {
+  input: EvaluateTenderQuoteInput;
   storeId: Scalars['String']['input'];
 };
 
@@ -7936,6 +7976,11 @@ export type MutationsUpdateTenderArgs = {
   storeId: Scalars['String']['input'];
 };
 
+export type MutationsUpdateTenderLineEvaluationArgs = {
+  input: UpdateTenderLineEvaluationInput;
+  storeId: Scalars['String']['input'];
+};
+
 export type MutationsUpdateVaccinationArgs = {
   input: UpdateVaccinationInput;
   storeId: Scalars['String']['input'];
@@ -8379,6 +8424,12 @@ export type OutboundShipmentLineInput = {
   transferComment?: InputMaybe<Scalars['String']['input']>;
   vvmStatusId?: InputMaybe<Scalars['String']['input']>;
 };
+
+export type OutcomeNotAllowedForDirectContracting =
+  EvaluateTenderQuoteErrorInterface & {
+    __typename: 'OutcomeNotAllowedForDirectContracting';
+    description: Scalars['String']['output'];
+  };
 
 export type OverridingStoreNode = {
   __typename: 'OverridingStoreNode';
@@ -8898,6 +8949,12 @@ export type PreferencesNode = {
   warnWhenMissingRecentStocktake: WarnWhenMissingRecentStocktakeDataNode;
   warningForExcessRequest: Scalars['Boolean']['output'];
 };
+
+export type PreferredQuoteMustBeAcceptable =
+  EvaluateTenderQuoteErrorInterface & {
+    __typename: 'PreferredQuoteMustBeAcceptable';
+    description: Scalars['String']['output'];
+  };
 
 export type PrescriptionLineInput = {
   id: Scalars['String']['input'];
@@ -10849,6 +10906,7 @@ export type RecordNotFound = AddFromMasterListErrorInterface &
   DeleteSupplierReturnErrorInterface &
   DeleteTenderErrorInterface &
   DuplicateTenderErrorInterface &
+  EvaluateTenderQuoteErrorInterface &
   FinaliseTenderErrorInterface &
   NodeErrorInterface &
   QueryReportErrorInterface &
@@ -10880,6 +10938,7 @@ export type RecordNotFound = AddFromMasterListErrorInterface &
   UpdateSensorErrorInterface &
   UpdateStockLineErrorInterface &
   UpdateTenderErrorInterface &
+  UpdateTenderLineEvaluationErrorInterface &
   UseSuggestedQuantityErrorInterface & {
     __typename: 'RecordNotFound';
     description: Scalars['String']['output'];
@@ -13226,6 +13285,12 @@ export type TenderEvaluationLinesResponse =
   | NodeError
   | TenderEvaluationLinesNode;
 
+export type TenderEvaluationNotStarted = EvaluateTenderQuoteErrorInterface &
+  UpdateTenderLineEvaluationErrorInterface & {
+    __typename: 'TenderEvaluationNotStarted';
+    description: Scalars['String']['output'];
+  };
+
 export type TenderEvaluationQuoteNode = {
   __typename: 'TenderEvaluationQuoteNode';
   /** Unit cost × (1 + price adjustment ÷ 100) */
@@ -13360,8 +13425,10 @@ export type TenderInvalidCustomFieldValue = UpdateTenderErrorInterface & {
   key: Scalars['String']['output'];
 };
 
-export type TenderIsFinalised = RemoveTenderDocumentVersionErrorInterface &
-  UpdateTenderErrorInterface & {
+export type TenderIsFinalised = EvaluateTenderQuoteErrorInterface &
+  RemoveTenderDocumentVersionErrorInterface &
+  UpdateTenderErrorInterface &
+  UpdateTenderLineEvaluationErrorInterface & {
     __typename: 'TenderIsFinalised';
     description: Scalars['String']['output'];
   };
@@ -13500,6 +13567,14 @@ export enum TenderQuoteEvaluationOutcome {
 }
 
 export type TenderResponse = NodeError | TenderNode;
+
+export type TenderResponseDeadlineNotPassed =
+  EvaluateTenderQuoteErrorInterface &
+    UpdateTenderLineEvaluationErrorInterface & {
+      __typename: 'TenderResponseDeadlineNotPassed';
+      description: Scalars['String']['output'];
+      responseDeadlineDatetime: Scalars['DateTime']['output'];
+    };
 
 export enum TenderSortFieldInput {
   CreatedDatetime = 'createdDatetime',
@@ -14832,6 +14907,28 @@ export type UpdateTenderInput = {
   term?: InputMaybe<NullableTenderTermUpdate>;
   workflow?: InputMaybe<TenderWorkflow>;
 };
+
+export type UpdateTenderLineEvaluationError = {
+  __typename: 'UpdateTenderLineEvaluationError';
+  error: UpdateTenderLineEvaluationErrorInterface;
+};
+
+export type UpdateTenderLineEvaluationErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+/** A change to a tender line's evaluation. A field left out is not changed. */
+export type UpdateTenderLineEvaluationInput = {
+  /** A missing `value`, or blank text, clears the note */
+  evaluationNote?: InputMaybe<NullableStringUpdate>;
+  /** The tender line's id */
+  id: Scalars['String']['input'];
+  tenderId: Scalars['String']['input'];
+};
+
+export type UpdateTenderLineEvaluationResponse =
+  | TenderEvaluationLineNode
+  | UpdateTenderLineEvaluationError;
 
 export type UpdateTenderResponse = TenderNode | UpdateTenderError;
 
