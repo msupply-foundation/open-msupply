@@ -40,6 +40,7 @@ pub(super) fn write(template: &QuoteTemplate) -> Result<Vec<u8>, String> {
 }
 
 fn write_quote_sheet(sheet: &mut Worksheet, template: &QuoteTemplate) {
+    set_page_margins(sheet);
     mark_draft(sheet, template.is_draft);
 
     sheet
@@ -197,6 +198,7 @@ fn list_validation(
 }
 
 fn write_lists_sheet(sheet: &mut Worksheet, template: &QuoteTemplate) {
+    set_page_margins(sheet);
     mark_draft(sheet, template.is_draft);
     for (column, heading) in [
         (CURRENCY_LIST_COLUMN, CURRENCY_LIST_HEADING),
@@ -244,6 +246,19 @@ fn mark_draft(sheet: &mut Worksheet, is_draft: bool) {
         .get_header_footer_mut()
         .get_odd_header_mut()
         .set_value(format!("&C&\"-,Bold\"&20{DRAFT_MARK}"));
+}
+
+/// Excel's default margins, in inches. umya-spreadsheet otherwise writes them all as 0, which
+/// leaves the page header no room to print and runs the printout to the paper's edge.
+fn set_page_margins(sheet: &mut Worksheet) {
+    sheet
+        .get_page_margins_mut()
+        .set_left(0.7)
+        .set_right(0.7)
+        .set_top(0.75)
+        .set_bottom(0.75)
+        .set_header(0.3)
+        .set_footer(0.3);
 }
 
 /// Locks the sheet: only the cells left unlocked can be changed. No password, as the lock is

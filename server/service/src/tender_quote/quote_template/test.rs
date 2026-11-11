@@ -238,6 +238,14 @@ fn draft_marks(book: &Spreadsheet) -> Vec<(bool, bool)> {
         .collect()
 }
 
+/// Whether every sheet leaves room above its rows for the page header to print.
+fn header_prints(book: &Spreadsheet) -> bool {
+    book.get_sheet_collection().iter().all(|sheet| {
+        let margins = sheet.get_page_margins();
+        *margins.get_header() > 0.0 && *margins.get_top() > *margins.get_header()
+    })
+}
+
 fn is_locked(sheet: &Worksheet, column: u32, row: u32) -> bool {
     // A cell with no protection of its own is locked, as Excel treats it.
     sheet
@@ -303,6 +311,7 @@ async fn tender_quote_template_draft_by_status() {
     let (_, book) = harness.template(SUPPLIER_ONE);
     assert_eq!(book.get_sheet_count(), 2);
     assert_eq!(draft_marks(&book), vec![(true, true), (true, true)]);
+    assert!(header_prints(&book), "the DRAFT header has room to print");
     assert_eq!(
         value(quote_sheet(&book), 1, DRAFT_ROW),
         DRAFT_BANNER,
