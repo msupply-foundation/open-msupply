@@ -689,6 +689,35 @@ describe('OMS-REG-PRCM-ITM-04.9 a negative estimated price is rejected', () => {
 });
 
 describe('the line window’s failed request', () => {
+  it('retries Add under the same new line id', async () => {
+    let issued = 0;
+    const save = vi.fn((_request: LineSave) =>
+      Promise.resolve<WindowOutcome<LineError>>({ kind: 'failed' })
+    );
+    // A prop holding a call compiles to a getter, read again on each access.
+    const state = createRoot(() =>
+      createLineWindow({
+        get newLineId() {
+          issued += 1;
+          return `new-line-${issued}`;
+        },
+        tenderId: 'tender-1',
+        status: () => 'PLANNING',
+        canMutate: () => true,
+        neighbour: () => undefined,
+        lineById: () => undefined,
+        save,
+        onClose: () => {},
+      })
+    );
+    state.pickItem(amoxicillin);
+    await state.ok();
+    await state.ok();
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save.mock.calls[0]![0].input.id).toBe('new-line-1');
+    expect(save.mock.calls[1]![0].input.id).toBe('new-line-1');
+  });
+
   it('keeps the window open as it was', async () => {
     const { state, onClose } = openWindow({
       line: line(),

@@ -125,14 +125,17 @@ export const ItemsTab: Component = () => {
 
   // ── The line window ──────────────────────────────────────────────────────
   // The open window, on a line or, with none, on a new line. Each opening is
-  // a new object, so it gets a fresh window.
-  const [lineWindow, setLineWindow] = createSignal<{ line?: TenderLine }>();
+  // a new object, so it gets a fresh window, and its own id for a new line.
+  const [lineWindow, setLineWindow] = createSignal<{
+    line?: TenderLine;
+    newLineId: string;
+  }>();
   const openLine = (lineId?: string) => {
     const line = lineId
       ? lines().find(candidate => candidate.id === lineId)
       : undefined;
     if (lineId && !line) return;
-    setLineWindow({ line });
+    setLineWindow({ line, newLineId: generateUUID() });
   };
 
   // Saves the line window's line, then re-reads the list, so its numbers,
@@ -611,7 +614,7 @@ export const ItemsTab: Component = () => {
             storeId={page.storeId}
             tenderId={page.tenderId}
             line={opened.line}
-            newLineId={generateUUID()}
+            newLineId={opened.newLineId}
             status={status}
             canMutate={canMutate}
             neighbour={(lineId, direction) =>

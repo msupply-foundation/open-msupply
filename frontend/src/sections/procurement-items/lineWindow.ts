@@ -260,7 +260,11 @@ export type LineSave =
 export interface LineWindowOptions {
   /** The line to open, or none for a new line. */
   line?: TenderLine;
-  /** The id a new line is added under, one per window. */
+  /**
+   * The id a new line is added under, one per window: read once when the
+   * window opens, so a retried Add sends the same id and the server refuses a
+   * second line rather than adding one.
+   */
   newLineId: string;
   tenderId: string;
   status: Accessor<TenderStatus>;
@@ -283,6 +287,7 @@ export interface LineWindowOptions {
  * as it was. Cancel saves nothing.
  */
 export const createLineWindow = (options: LineWindowOptions) => {
+  const newLineId = options.newLineId;
   const [line, setLine] = createSignal<TenderLine | undefined>(options.line);
   const [item, setItem] = createSignal<PickedItem | undefined>();
   const [draft, setDraft] = createStore<LineDraft>(
@@ -347,12 +352,7 @@ export const createLineWindow = (options: LineWindowOptions) => {
     return picked
       ? {
           kind: 'insert',
-          input: insertInput(
-            options.newLineId,
-            options.tenderId,
-            picked.id,
-            current()
-          ),
+          input: insertInput(newLineId, options.tenderId, picked.id, current()),
         }
       : undefined;
   };
