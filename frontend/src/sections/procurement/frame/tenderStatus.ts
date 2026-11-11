@@ -39,31 +39,42 @@ export const tenderStatusColour = (status: TenderStatus): string =>
 
 export type StatusHistoryEntry = {
   status: TenderStatus;
-  datetime: string;
+  /** When the tender reached it; absent for a status not reached yet. */
+  datetime?: string;
   /** The confirming user, for Confirmed only. */
   username?: string;
+  /** The tender's status now. */
+  current: boolean;
 };
 
 type HistoryNode = TenderFrameFragment['statusHistory'][number];
 
 /**
- * The status history as the timeline lists it: each status reached with when,
- * newest first. A tie on the instant keeps the later lifecycle status first.
- * Only Confirmed carries its user.
+ * The status history as the popover lists it: every status in lifecycle
+ * order, each with when the tender reached it, or none for a status still to
+ * come. A status recorded more than once shows its latest time. Only
+ * Confirmed carries its user.
  */
 export const buildStatusHistory = (
-  history: readonly HistoryNode[]
+  history: readonly HistoryNode[],
+  current: TenderStatus
 ): StatusHistoryEntry[] =>
-  history
-    .map(node => ({
-      status: node.status,
-      datetime: node.datetime,
-      ...(node.status === 'CONFIRMED' && node.user
-        ? { username: node.user.username }
+  TENDER_STATUSES.map(status => {
+    const reached = history
+      .filter(node => node.status === status)
+      .reduce<HistoryNode | undefined>(
+        (latest, node) =>
+          !latest || node.datetime.localeCompare(latest.datetime) > 0
+            ? node
+            : latest,
+        undefined
+      );
+    return {
+      status,
+      current: status === current,
+      ...(reached ? { datetime: reached.datetime } : {}),
+      ...(status === 'CONFIRMED' && reached?.user
+        ? { username: reached.user.username }
         : {}),
-    }))
-    .sort(
-      (a, b) =>
-        b.datetime.localeCompare(a.datetime) ||
-        TENDER_STATUSES.indexOf(b.status) - TENDER_STATUSES.indexOf(a.status)
-    );
+    };
+  });
