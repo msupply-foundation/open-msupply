@@ -1,0 +1,248 @@
+//! An invited supplier's quote template: the tender's lines as an Excel workbook the supplier
+//! fills in and returns (spec/procurement/sourcing/rules.md, "The quote template").
+
+use repository::{
+    CurrencyFilter, CurrencyRepository, EqualFilter, Incoterm, ItemRowRepository,
+    NameRowRepository, RepositoryError, StorageConnection, StoreFilter, StoreRepository,
+    TenderLineFilter, TenderLineRepository, TenderLineRow, TenderStatus, TenderSupplierFilter,
+    TenderSupplierRepository, UnitRowRepository,
+};
+
+use crate::{
+    service_provider::ServiceContext,
+    tender::common::{TenderLookupError, find_store_tender},
+};
+
+pub mod layout;
+mod workbook;
+
+#[cfg(test)]
+mod test;
+
+/// A produced quote template: the workbook's bytes and the name to download it as.
+#[derive(Debug, Clone)]
+pub struct QuoteTemplateFile {
+    pub file_name: String,
+    pub bytes: Vec<u8>,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum GenerateQuoteTemplateError {
+    TenderSupplierDoesNotExist,
+    NotThisStoreTender,
+    /// The invited supplier's name can't be read, because it was deleted. The name id.
+    SupplierNameNotFound(String),
+    /// A tender line's item can't be read. The item id.
+    ItemNotFound(String),
+    WorkbookError(String),
+    DatabaseError(RepositoryError),
+}
+
+impl From<RepositoryError> for GenerateQuoteTemplateError {
+    fn from(error: RepositoryError) -> Self {
+        GenerateQuoteTemplateError::DatabaseError(error)
+    }
+}
+
+impl From<TenderLookupError> for GenerateQuoteTemplateError {
+    fn from(error: TenderLookupError) -> Self {
+        match error {
+            // The invited supplier's tender is always there: the supplier row refers to it.
+            TenderLookupError::DoesNotExist => {
+                GenerateQuoteTemplateError::TenderSupplierDoesNotExist
+            }
+            TenderLookupError::NotThisStore => GenerateQuoteTemplateError::NotThisStoreTender,
+            TenderLookupError::DatabaseError(error) => error.into(),
+        }
+    }
+}
+
+/// What the template shows of the tender and the invited supplier.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct QuoteTemplate {
+    pub is_draft: bool,
+    pub organisation_name: String,
+    pub tender_id: String,
+    pub tender_number: i64,
+    pub tender_description: String,
+    pub tender_supplier_id: String,
+    pub supplier_code: String,
+    pub supplier_name: String,
+    pub respond_by: String,
+    /// The Incoterm's code and name.
+    pub incoterm: String,
+    pub incoterm_code: Option<String>,
+    pub lines: Vec<QuoteTemplateLine>,
+    /// The codes of open mSupply's currencies.
+    pub currencies: Vec<String>,
+}
+
+/// What a template row shows of a tender line. The tender's notes, the supplier's notes and the
+/// line's internal comment are for staff only, so they aren't here.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct QuoteTemplateLine {
+    pub id: String,
+    pub line_number: i64,
+    pub item_code: String,
+    pub item_name: String,
+    pub specifications: String,
+    pub unit: String,
+    pub pack_size: Option<f64>,
+    pub number_of_packs: Option<i32>,
+    pub total_quantity: Option<f64>,
+    pub supply_conditions: String,
+}
+
+/// The invited supplier's quote template, at any of the tender's statuses.
+pub fn generate_quote_template(
+    ctx: &ServiceContext,
+    store_id: &str,
+    tender_supplier_id: &str,
+) -> Result<QuoteTemplateFile, GenerateQuoteTemplateError> {
+    let template = quote_template(&ctx.connection, store_id, tender_supplier_id)?;
+    let bytes = workbook::write(&template).map_err(GenerateQuoteTemplateError::WorkbookError)?;
+    Ok(QuoteTemplateFile {
+        file_name: file_name(&template),
+        bytes,
+    })
+}
+
+/// "_tender number_-_supplier code_ quote template.xlsx", with " DRAFT" before ".xlsx" while the
+/// tender is in Planning (spec/procurement/sourcing/ui-surface.md, SR6).
+fn file_name(template: &QuoteTemplate) -> String {
+    let draft = if template.is_draft { " DRAFT" } else { "" };
+    format!(
+        "{}-{} quote template{draft}.xlsx",
+        template.tender_number, template.supplier_code
+    )
+}
+
+fn quote_template(
+    connection: &StorageConnection,
+    store_id: &str,
+    tender_supplier_id: &str,
+) -> Result<QuoteTemplate, GenerateQuoteTemplateError> {
+    let supplier = TenderSupplierRepository::new(connection)
+        .query_one(
+            TenderSupplierFilter::new().id(EqualFilter::equal_to(tender_supplier_id.to_string())),
+        )?
+        .ok_or(GenerateQuoteTemplateError::TenderSupplierDoesNotExist)?;
+    let tender = find_store_tender(connection, store_id, &supplier.tender_id)?;
+
+    let organisation_name = StoreRepository::new(connection)
+        .query_one(StoreFilter::new().id(EqualFilter::equal_to(tender.store_id.clone())))?
+        .map(|store| store.name_row.name)
+        .unwrap_or_default();
+    let supplier_name = NameRowRepository::new(connection)
+        .find_one_by_id(&supplier.supplier_name_id)?
+        .ok_or_else(|| {
+            GenerateQuoteTemplateError::SupplierNameNotFound(supplier.supplier_name_id.clone())
+        })?;
+    let lines = TenderLineRepository::new(connection)
+        .query_by_filter(
+            TenderLineFilter::new().tender_id(EqualFilter::equal_to(tender.id.clone())),
+        )?
+        .into_iter()
+        .map(|line| template_line(connection, line))
+        .collect::<Result<Vec<_>, _>>()?;
+    let currencies = CurrencyRepository::new(connection)
+        .query_by_filter(CurrencyFilter::new().is_active(true))?
+        .into_iter()
+        .map(|currency| currency.currency_row.code)
+        .collect();
+
+    Ok(QuoteTemplate {
+        is_draft: tender.status == TenderStatus::Planning,
+        organisation_name,
+        tender_id: tender.id.clone(),
+        tender_number: tender.tender_number,
+        tender_description: tender.description.clone().unwrap_or_default(),
+        tender_supplier_id: supplier.id,
+        supplier_code: supplier_name.code,
+        supplier_name: supplier_name.name,
+        respond_by: tender
+            .response_deadline_datetime
+            .map(|deadline| format!("{} UTC", deadline.format("%Y-%m-%d %H:%M")))
+            .unwrap_or_default(),
+        incoterm: tender
+            .incoterm
+            .map(|incoterm| format!("{} ({})", incoterm_code(incoterm), incoterm_name(incoterm)))
+            .unwrap_or_default(),
+        incoterm_code: tender
+            .incoterm
+            .map(|incoterm| incoterm_code(incoterm).to_string()),
+        lines,
+        currencies,
+    })
+}
+
+/// The line's item name, unit and specifications are the ones it kept at confirmation, and the
+/// item's current ones while it keeps none (spec/procurement/rules.md, "Freezing item details
+/// at confirmation"). The item code is always the item's current one.
+fn template_line(
+    connection: &StorageConnection,
+    line: TenderLineRow,
+) -> Result<QuoteTemplateLine, GenerateQuoteTemplateError> {
+    let item = ItemRowRepository::new(connection)
+        .find_one_by_id(&line.item_id)?
+        .ok_or_else(|| GenerateQuoteTemplateError::ItemNotFound(line.item_id.clone()))?;
+    let unit = match line.unit_name {
+        Some(unit) => unit,
+        None => match &item.unit_id {
+            Some(unit_id) => UnitRowRepository::new(connection)
+                .find_one_by_id(unit_id)?
+                .map(|unit| unit.name)
+                .unwrap_or_default(),
+            None => String::new(),
+        },
+    };
+    Ok(QuoteTemplateLine {
+        id: line.id,
+        line_number: line.line_number,
+        item_code: item.code,
+        item_name: line.item_name.unwrap_or(item.name),
+        // The item record holds no product specifications yet (spec/procurement/data.md,
+        // `item`), so a line shows only the ones it kept at confirmation.
+        specifications: line.product_specifications.unwrap_or_default(),
+        unit,
+        pack_size: line.pack_size,
+        number_of_packs: line.number_of_packs,
+        total_quantity: line.total_quantity,
+        supply_conditions: line.supply_conditions.unwrap_or_default(),
+    })
+}
+
+fn incoterm_code(incoterm: Incoterm) -> &'static str {
+    use Incoterm::*;
+    match incoterm {
+        Exw => "EXW",
+        Fca => "FCA",
+        Cpt => "CPT",
+        Cip => "CIP",
+        Dap => "DAP",
+        Dpu => "DPU",
+        Ddp => "DDP",
+        Fas => "FAS",
+        Fob => "FOB",
+        Cfr => "CFR",
+        Cif => "CIF",
+    }
+}
+
+/// The Incoterms 2020 names.
+fn incoterm_name(incoterm: Incoterm) -> &'static str {
+    use Incoterm::*;
+    match incoterm {
+        Exw => "Ex Works",
+        Fca => "Free Carrier",
+        Cpt => "Carriage Paid To",
+        Cip => "Carriage and Insurance Paid To",
+        Dap => "Delivered at Place",
+        Dpu => "Delivered at Place Unloaded",
+        Ddp => "Delivered Duty Paid",
+        Fas => "Free Alongside Ship",
+        Fob => "Free on Board",
+        Cfr => "Cost and Freight",
+        Cif => "Cost, Insurance and Freight",
+    }
+}
