@@ -13,6 +13,7 @@ import {
   ISSUE_HEADINGS,
   issueRows,
   itemFinder,
+  problemCount,
   loadStoreItems,
   readFileTable,
   reviewRows,
@@ -632,6 +633,23 @@ describe('OMS-REG-PRCM-ITM-08.7 while a row can’t be imported, the notice coun
       { problem: 'noTotalUnits', count: 2 },
     ]);
     expect(canAdd(rows, undefined)).toBe(false);
+  });
+
+  it('words each count line by its problem', () => {
+    const rows = review(
+      [
+        problemFile,
+        'NOPE2,,,,10,20,,',
+        'NOPE3,,,,10,20,,',
+        'PAR500,,,,,1000,,',
+      ].join('\n')
+    );
+    expect(reviewSummary(rows).problems.map(problemCount)).toEqual([
+      '1 with no item code',
+      '3 with no item found',
+      '2 with no pack size',
+      '1 with no total units',
+    ]);
   });
 
   it('disables Add items in the window', async () => {
