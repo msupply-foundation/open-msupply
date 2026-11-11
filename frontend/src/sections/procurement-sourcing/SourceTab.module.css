@@ -1,0 +1,39 @@
+/* The Source tab's two bands around its table (spec/procurement/sourcing
+   ui-surface SR1 › Layout): the route row at the top of the tab body and the
+   slim moving-on row under the table. The tab body is white edge to edge. */
+.band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg-white);
+}
+
+.band:empty {
+  display: none;
+}
+
+.routeText {
+  flex-basis: 100%;
+}
+
+.movingOn {
+  justify-content: flex-end;
+}
+
+/* The toolbar's actions sit at the filter bar's inline end. */
+.toolbarActions {
+  display: flex;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+
+/* The empty state's Add suppliers is its filled main button, on its own line
+   under the message rather than run on after it as a text action is. */
+.emptyAction {
+  display: flex;
+  flex-basis: 100%;
+  justify-content: center;
+  margin-block-start: var(--space-3);
+}

@@ -1,0 +1,536 @@
+import { describe, expect, it } from 'vitest';
+import commonEn from '@/intl/locales/en/common.json';
+import type { ActivityLogFragment } from '@/domain/activityLog/activityLog.generated';
+import {
+  addSuppliersAction,
+  canChangeSuppliers,
+  columnValue,
+  COUNT_COLUMNS,
+  deadlinePassed,
+  DEFAULT_SORT,
+  insertVariables,
+  keptSelection,
+  openedSupplier,
+  quoteTemplateAction,
+  removeBlocked,
+  removeQuestion,
+  removeRefusals,
+  routeInput,
+  routeRow,
+  sentLine,
+  showsCounts,
+  showsEmptyState,
+  showsNextEvaluate,
+  shownSuppliers,
+  visibleColumns,
+  type InvitedSupplier,
+  type TenderStatus,
+} from './invitedSuppliers';
+
+const STATUSES: TenderStatus[] = [
+  'PLANNING',
+  'CONFIRMED',
+  'ADVERTISED',
+  'RESPONSES_RECEIVED',
+  'EVALUATION',
+  'NEGOTIATION_AND_AWARD',
+  'FINALISED',
+];
+const BEFORE_RESPONSES: TenderStatus[] = [
+  'PLANNING',
+  'CONFIRMED',
+  'ADVERTISED',
+];
+const FROM_RESPONSES: TenderStatus[] = [
+  'RESPONSES_RECEIVED',
+  'EVALUATION',
+  'NEGOTIATION_AND_AWARD',
+  'FINALISED',
+];
+const BEFORE_FINALISED = STATUSES.filter(s => s !== 'FINALISED');
+
+const supplier = (
+  id: string,
+  name: string,
+  code: string,
+  extra: Partial<InvitedSupplier> = {}
+): InvitedSupplier => ({
+  id,
+  addedBy: 'USER',
+  dateSent: null,
+  dateResponded: null,
+  supplierReference: null,
+  validUntilDate: null,
+  canBeRemoved: true,
+  supplier: { id: `name-${id}`, code, name },
+  counts: {
+    linesBid: 0,
+    quotes: 0,
+    preferred: 0,
+    acceptable: 0,
+    disqualified: 0,
+  },
+  ...extra,
+});
+
+const ACME = supplier('a', 'Acme Pharma', 'ACM01');
+const BETA = supplier('b', 'beta Medical', 'BET02');
+const ZED = supplier('z', 'Zed Supplies', 'ZED03');
+
+describe('OMS-REG-PRCM-SRC-01.1 a tender on a server not connected to HSH reads as Other', () => {
+  it('shows the Other text and no switch while planning', () => {
+    const row = routeRow('PLANNING', 'OTHER', false, true);
+    expect(row).toMatchObject({
+      kind: 'planning',
+      switchShown: false,
+      showsOtherText: true,
+    });
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-01.5 the Use Health Supply Hub switch shows only when connected to HSH', () => {
+  it('is hidden on a server not connected to HSH, whatever the route', () => {
+    for (const route of ['OTHER', 'HSH'] as const)
+      expect(routeRow('PLANNING', route, false, true)).toMatchObject({
+        switchShown: false,
+      });
+  });
+
+  it('is shown on a server connected to HSH', () => {
+    expect(routeRow('PLANNING', 'OTHER', true, true)).toMatchObject({
+      switchShown: true,
+      switchOn: false,
+    });
+    expect(routeRow('PLANNING', 'HSH', true, true)).toMatchObject({
+      switchShown: true,
+      switchOn: true,
+      showsOtherText: false,
+    });
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-01.2 the route can be changed while planning', () => {
+  it('the switch can be changed in Planning with the create-and-edit ability', () => {
+    expect(routeRow('PLANNING', 'HSH', true, true)).toMatchObject({
+      switchEditable: true,
+    });
+  });
+
+  it('is a read-only value without the ability', () => {
+    expect(routeRow('PLANNING', 'HSH', true, false)).toMatchObject({
+      switchShown: true,
+      switchEditable: false,
+    });
+  });
+
+  it('asks for HSH when turned on and Other when turned off', () => {
+    expect(routeInput('t1', true)).toEqual({
+      tenderId: 't1',
+      advertisingRoute: 'HSH',
+    });
+    expect(routeInput('t1', false)).toEqual({
+      tenderId: 't1',
+      advertisingRoute: 'OTHER',
+    });
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-01.3 the route cannot be changed after confirmation', () => {
+  it('offers no switch from Confirmed on', () => {
+    for (const status of STATUSES.slice(1))
+      expect(routeRow(status, 'HSH', true, true).kind).not.toBe('planning');
+  });
+
+  it('shows the confirmed line at Confirmed and the sent dates from Advertised', () => {
+    expect(routeRow('CONFIRMED', 'OTHER', true, true).kind).toBe('confirmed');
+    for (const status of [
+      'ADVERTISED',
+      'RESPONSES_RECEIVED',
+      'EVALUATION',
+    ] as const)
+      expect(routeRow(status, 'OTHER', true, true).kind).toBe('sent');
+    expect(routeRow('FINALISED', 'OTHER', true, true).kind).toBe('none');
+  });
+
+  it('reads "Quotes closed" once the response deadline has passed', () => {
+    const now = new Date('2026-11-11T10:00:00Z');
+    expect(deadlinePassed('2026-11-10T10:00:00Z', now)).toBe(true);
+    expect(deadlinePassed('2026-11-12T10:00:00Z', now)).toBe(false);
+    expect(deadlinePassed(null, now)).toBe(false);
+    expect(sentLine('d', 'dt', true)).toBe(
+      'tender.sourcing.sent-quotes-closed'
+    );
+    expect(sentLine('d', 'dt', false)).toBe('tender.sourcing.sent-quotes-due');
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-01.6 the route can be changed again after a return to Planning', () => {
+  it('a tender back in Planning has its switch editable again', () => {
+    expect(routeRow('CONFIRMED', 'OTHER', true, true).kind).toBe('confirmed');
+    expect(routeRow('PLANNING', 'OTHER', true, true)).toMatchObject({
+      kind: 'planning',
+      switchEditable: true,
+    });
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-02.19 with no supplier invited the tab shows its empty state', () => {
+  it('shows the empty state once the list is read and holds no supplier', () => {
+    expect(showsEmptyState(true, 0)).toBe(true);
+    expect(showsEmptyState(true, 1)).toBe(false);
+    expect(showsEmptyState(false, 0)).toBe(false);
+  });
+
+  it('offers Add suppliers on the empty list while planning', () => {
+    expect(addSuppliersAction('PLANNING', 'COMPETITIVE', 0, true)).toEqual({
+      shown: true,
+      label: 'tender.sourcing.add-suppliers',
+      disabledReason: undefined,
+    });
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-02.20 searching the invited suppliers by name or code narrows the list', () => {
+  const rows = [ZED, ACME, BETA];
+
+  it('matches part of a name, in any case', () => {
+    expect(shownSuppliers(rows, 'PHARMA', DEFAULT_SORT)).toEqual([ACME]);
+  });
+
+  it('matches part of a code', () => {
+    expect(shownSuppliers(rows, 'et0', DEFAULT_SORT)).toEqual([BETA]);
+  });
+
+  it('shows every supplier, by name A to Z, with nothing searched', () => {
+    expect(shownSuppliers(rows, '  ', DEFAULT_SORT)).toEqual([ACME, BETA, ZED]);
+  });
+
+  it('sorts by any column, ties in name order', () => {
+    const sent = [
+      supplier('1', 'B', 'B', { dateSent: '2026-01-02' }),
+      supplier('2', 'A', 'A', { dateSent: '2026-01-02' }),
+      supplier('3', 'C', 'C', { dateSent: '2026-01-01' }),
+    ];
+    expect(
+      shownSuppliers(sent, '', { key: 'dateSent', desc: false }).map(r => r.id)
+    ).toEqual(['3', '2', '1']);
+    expect(
+      shownSuppliers(sent, '', { key: 'dateSent', desc: true }).map(r => r.id)
+    ).toEqual(['2', '1', '3']);
+  });
+});
+
+const counted = supplier('c', 'Counted', 'CNT', {
+  counts: {
+    linesBid: 3,
+    quotes: 5,
+    preferred: 1,
+    acceptable: 2,
+    disqualified: 1,
+  },
+});
+
+describe('OMS-REG-PRCM-SRC-02.22 Lines bid shows the lines the supplier quoted for', () => {
+  it('reads the count the server worked out', () => {
+    expect(columnValue(counted, 'linesBid')).toBe(3);
+  });
+});
+
+describe("OMS-REG-PRCM-SRC-02.23 Quotes shows the supplier's quotes", () => {
+  it('reads the quote count', () => {
+    expect(columnValue(counted, 'quoteCount')).toBe(5);
+  });
+});
+
+describe("OMS-REG-PRCM-SRC-02.24 Preferred shows the lines whose preferred quote is the supplier's", () => {
+  it('reads the preferred count', () => {
+    expect(columnValue(counted, 'preferredCount')).toBe(1);
+  });
+});
+
+describe("OMS-REG-PRCM-SRC-02.25 Acceptable shows the supplier's acceptable quotes", () => {
+  it('reads the acceptable count, preferred ones included', () => {
+    expect(columnValue(counted, 'acceptableCount')).toBe(2);
+  });
+});
+
+describe("OMS-REG-PRCM-SRC-02.26 Disqualified shows the supplier's disqualified quotes", () => {
+  it('reads the disqualified count', () => {
+    expect(columnValue(counted, 'disqualifiedCount')).toBe(1);
+  });
+
+  it('sorts the counts as numbers', () => {
+    const more = supplier('m', 'More', 'MOR', {
+      counts: { ...counted.counts, disqualified: 10 },
+    });
+    expect(
+      shownSuppliers([more, counted], '', {
+        key: 'disqualifiedCount',
+        desc: false,
+      }).map(r => r.id)
+    ).toEqual(['c', 'm']);
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-02.27 the count columns are not shown before Responses Received', () => {
+  it('leaves them out in Planning, Confirmed and Advertised', () => {
+    for (const status of BEFORE_RESPONSES) {
+      expect(showsCounts(status)).toBe(false);
+      for (const column of COUNT_COLUMNS)
+        expect(visibleColumns(status)).not.toContain(column);
+    }
+  });
+
+  it('shows them from Responses Received on', () => {
+    for (const status of FROM_RESPONSES)
+      expect(visibleColumns(status)).toEqual(
+        expect.arrayContaining([...COUNT_COLUMNS])
+      );
+  });
+});
+
+describe("OMS-REG-PRCM-SRC-02.35 the counts show without the view suppliers' quotes ability", () => {
+  it('depend on the status alone, never on an ability', () => {
+    // showsCounts takes no ability: a user who sees the tender sees them.
+    expect(showsCounts.length).toBe(1);
+    expect(showsCounts('EVALUATION')).toBe(true);
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-02.14 Remove is disabled, with its reason, while a selected supplier cannot be removed', () => {
+  const quoted = supplier('q', 'Quoted', 'QUO', { canBeRemoved: false });
+  const hsh = supplier('h', 'From HSH', 'HSH', {
+    addedBy: 'HSH',
+    canBeRemoved: false,
+  });
+
+  it('is blocked when any selected supplier has quotes or came from HSH', () => {
+    expect(removeBlocked([ACME, quoted], ['a', 'q'])).toBe(true);
+    expect(removeBlocked([ACME, hsh], ['h'])).toBe(true);
+  });
+
+  it('is open while every selected supplier can be removed', () => {
+    expect(removeBlocked([ACME, BETA, quoted], ['a', 'b'])).toBe(false);
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-02.11 removing a supplier a user added, with no quotes, succeeds', () => {
+  it('lets Remove run for it and asks first', () => {
+    expect(removeBlocked([ACME], ['a'])).toBe(false);
+    expect(removeQuestion(1)).toBe('tender.sourcing.remove-confirm');
+  });
+
+  it('drops the removed supplier from the selection when the list is read again', () => {
+    expect(keptSelection([BETA], ['a', 'b'])).toEqual(['b']);
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-02.12 removing a supplier with quotes is rejected', () => {
+  it('keeps Remove disabled for it', () => {
+    const quoted = supplier('q', 'Quoted', 'QUO', { canBeRemoved: false });
+    expect(removeBlocked([quoted], ['q'])).toBe(true);
+  });
+
+  it('names a supplier the server refused, with its reason', () => {
+    expect(
+      removeRefusals(
+        [
+          { id: 'a', response: { __typename: 'DeleteResponse', id: 'a' } },
+          {
+            id: 'b',
+            response: {
+              __typename: 'DeleteTenderSupplierError',
+              error: {
+                __typename: 'TenderSupplierHasQuotes',
+                description: 'has quotes',
+              },
+            },
+          },
+        ],
+        [ACME, BETA]
+      )
+    ).toEqual({ names: ['beta Medical'], reason: 'has quotes' });
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-02.30 a supplier can be removed once its quotes are deleted', () => {
+  it('opens Remove as soon as the server says it can be removed', () => {
+    const before = supplier('q', 'Quoted', 'QUO', { canBeRemoved: false });
+    const after = { ...before, canBeRemoved: true };
+    expect(removeBlocked([before], ['q'])).toBe(true);
+    expect(removeBlocked([after], ['q'])).toBe(false);
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-02.15 removing a supplier removes its documents', () => {
+  it('says so before removing', () => {
+    // The question is "… Their dates, notes and documents are removed too."
+    expect(removeQuestion(3)).toBe('tender.sourcing.remove-confirm');
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-02.32 / .33 suppliers can be invited and removed at Negotiation & Award', () => {
+  it('OMS-REG-PRCM-SRC-02.32 offers Add suppliers', () => {
+    expect(
+      addSuppliersAction('NEGOTIATION_AND_AWARD', 'COMPETITIVE', 2, true)
+    ).toMatchObject({ shown: true, disabledReason: undefined });
+  });
+
+  it('OMS-REG-PRCM-SRC-02.33 offers selection and Remove', () => {
+    expect(canChangeSuppliers('NEGOTIATION_AND_AWARD', true)).toBe(true);
+  });
+
+  it('inviting and removing are open at every status before Finalised', () => {
+    for (const status of BEFORE_FINALISED)
+      expect(canChangeSuppliers(status, true)).toBe(true);
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-02.18 inviting to a finalised tender is not offered', () => {
+  it('has no Add suppliers and no selection once Finalised', () => {
+    expect(addSuppliersAction('FINALISED', 'COMPETITIVE', 1, true).shown).toBe(
+      false
+    );
+    expect(canChangeSuppliers('FINALISED', true)).toBe(false);
+  });
+
+  it('keeps the list read only without the create-and-edit ability', () => {
+    expect(addSuppliersAction('PLANNING', 'COMPETITIVE', 0, false).shown).toBe(
+      false
+    );
+    expect(canChangeSuppliers('PLANNING', false)).toBe(false);
+  });
+
+  it('keeps Quote template at Finalised', () => {
+    expect(quoteTemplateAction(undefined, 1)).toEqual({
+      shown: true,
+      label: 'tender.sourcing.quote-template',
+      disabledReason: undefined,
+    });
+  });
+});
+
+describe('toolbar actions per status: Quote template', () => {
+  it('is disabled with "Add a supplier first." while no supplier is invited', () => {
+    expect(quoteTemplateAction(undefined, 0).disabledReason).toBe(
+      'tender.sourcing.quote-template-no-suppliers'
+    );
+  });
+
+  it('is disabled with "Add items first." while the tender has no lines', () => {
+    expect(quoteTemplateAction(0, 2).disabledReason).toBe(
+      'tender.sourcing.quote-template-no-lines'
+    );
+  });
+});
+
+describe('moving on: Next: Evaluate', () => {
+  it('ends the tab from Responses Received', () => {
+    for (const status of BEFORE_RESPONSES)
+      expect(showsNextEvaluate(status)).toBe(false);
+    for (const status of FROM_RESPONSES)
+      expect(showsNextEvaluate(status)).toBe(true);
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-02.28 on a direct-contracting tender with its supplier, Add supplier is disabled with its reason', () => {
+  it('reads Add supplier and is disabled once one is invited', () => {
+    expect(
+      addSuppliersAction('PLANNING', 'DIRECT_CONTRACTING', 1, true)
+    ).toEqual({
+      shown: true,
+      label: 'tender.sourcing.add-supplier',
+      disabledReason: 'tender.sourcing.add-supplier-direct-reason',
+    });
+  });
+});
+
+describe('OMS-REG-PRCM-04.3 inviting a second supplier to a direct-contracting tender is refused', () => {
+  it('disables Add supplier at every open status once one is invited', () => {
+    for (const status of BEFORE_FINALISED)
+      expect(
+        addSuppliersAction(status, 'DIRECT_CONTRACTING', 1, true).disabledReason
+      ).toBe('tender.sourcing.add-supplier-direct-reason');
+  });
+});
+
+describe('OMS-REG-PRCM-04.4 after its only supplier is removed, a direct-contracting tender can invite another', () => {
+  it('enables Add supplier again with no supplier invited', () => {
+    expect(
+      addSuppliersAction('PLANNING', 'DIRECT_CONTRACTING', 0, true)
+    ).toMatchObject({ shown: true, disabledReason: undefined });
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-02.1 inviting several suppliers in one action invites each', () => {
+  it('sends every ticked supplier, each with its own new id', () => {
+    let n = 0;
+    const variables = insertVariables(
+      's1',
+      't1',
+      ['name-a', 'name-b', 'name-c'],
+      12,
+      () => `id-${++n}`
+    );
+    expect(variables).toEqual({
+      storeId: 's1',
+      input: {
+        tenderId: 't1',
+        suppliers: [
+          { id: 'id-1', nameId: 'name-a' },
+          { id: 'id-2', nameId: 'name-b' },
+          { id: 'id-3', nameId: 'name-c' },
+        ],
+      },
+      timezoneOffset: 12,
+    });
+  });
+});
+
+describe("OMS-REG-PRCM-SRC-02.10 a supplier invited after Advertised gets the user's today as its date sent", () => {
+  it("sends the browser's offset, so the server counts today in the user's time zone", () => {
+    expect(insertVariables('s1', 't1', ['name-a'], -5).timezoneOffset).toBe(-5);
+  });
+
+  it('offers Add suppliers once the tender is Advertised', () => {
+    expect(
+      addSuppliersAction('ADVERTISED', 'COMPETITIVE', 2, true)
+    ).toMatchObject({ shown: true, disabledReason: undefined });
+  });
+});
+
+describe("OMS-REG-PRCM-SRC-02.21 opening an invited supplier's row opens its supplier window", () => {
+  it('opens the window for the row opened', () => {
+    expect(openedSupplier([ACME, BETA, ZED], 'b')).toBe(BETA);
+  });
+
+  it('has no window open until a row is opened', () => {
+    expect(openedSupplier([ACME, BETA], undefined)).toBeUndefined();
+  });
+
+  it('closes the window once the supplier is no longer invited', () => {
+    expect(openedSupplier([ACME, ZED], 'b')).toBeUndefined();
+  });
+});
+
+// The Log tab names an entry by its type, as the shared activity-log panel
+// does (`log.<type in kebab case>`), from the English catalogue; the server
+// writes the entry (wp7).
+const logEvent = (type: ActivityLogFragment['type']): string | undefined =>
+  (commonEn as Record<string, string>)[
+    `log.${type.toLowerCase().replace(/_/g, '-')}`
+  ];
+
+describe('OMS-REG-PRCM-SRC-02.16 inviting a supplier adds a "supplier invited" log entry', () => {
+  it('names the entry "Supplier invited" on the Log tab', () => {
+    expect(logEvent('TENDER_SUPPLIER_ADDED')).toBe('Supplier invited');
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-02.17 removing a supplier adds an "invited supplier removed" log entry', () => {
+  it('names the entry "Invited supplier removed" on the Log tab', () => {
+    expect(logEvent('TENDER_SUPPLIER_REMOVED')).toBe(
+      'Invited supplier removed'
+    );
+  });
+});

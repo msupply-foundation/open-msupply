@@ -1,0 +1,145 @@
+# The Source tab's reads and writes (spec/procurement/sourcing ui-surface SR1,
+# SR2): the invited suppliers with their counts, the suppliers that can still
+# be invited, whether the server is connected to HSH, and the route, invite and
+# remove mutations.
+#
+# `timezoneOffset` is the browser's offset in hours: a supplier invited after
+# the tender is Advertised gets the user's today as its date sent.
+
+fragment TenderSupplierRow on TenderSupplierNode {
+  id
+  addedBy
+  dateSent
+  dateResponded
+  supplierReference
+  validUntilDate
+  canBeRemoved
+  supplier {
+    id
+    code
+    name
+  }
+  counts {
+    linesBid
+    quotes
+    preferred
+    acceptable
+    disqualified
+  }
+}
+
+query tenderSuppliers($storeId: String!, $tenderId: String!) {
+  tenderSuppliers(storeId: $storeId, tenderId: $tenderId) {
+    __typename
+    ... on TenderSupplierConnector {
+      totalCount
+      nodes {
+        ...TenderSupplierRow
+      }
+    }
+  }
+}
+
+query tenderSourceSetup($storeId: String!, $tenderId: String!) {
+  tenderHshConnected(storeId: $storeId)
+  tender(storeId: $storeId, id: $tenderId) {
+    __typename
+    ... on TenderNode {
+      id
+      confirmedDatetime
+      confirmedBy {
+        username
+      }
+    }
+  }
+}
+
+fragment InvitableSupplierRow on NameNode {
+  id
+  code
+  name
+  isOnHold
+  store {
+    id
+  }
+}
+
+query tenderInvitableSuppliers(
+  $storeId: String!
+  $tenderId: String!
+  $filter: TenderInvitableSupplierFilterInput
+) {
+  tenderInvitableSuppliers(
+    storeId: $storeId
+    tenderId: $tenderId
+    filter: $filter
+  ) {
+    __typename
+    ... on TenderInvitableSupplierConnector {
+      totalCount
+      nodes {
+        ...InvitableSupplierRow
+      }
+    }
+  }
+}
+
+mutation updateTenderAdvertisingRoute(
+  $storeId: String!
+  $input: UpdateTenderAdvertisingRouteInput!
+) {
+  updateTenderAdvertisingRoute(storeId: $storeId, input: $input) {
+    __typename
+    ... on UpdateTenderAdvertisingRouteError {
+      error {
+        __typename
+        description
+      }
+    }
+    ... on TenderNode {
+      id
+      advertisingRoute
+    }
+  }
+}
+
+mutation insertTenderSuppliers(
+  $storeId: String!
+  $input: InsertTenderSuppliersInput!
+  $timezoneOffset: Int
+) {
+  insertTenderSuppliers(
+    storeId: $storeId
+    input: $input
+    timezoneOffset: $timezoneOffset
+  ) {
+    __typename
+    ... on InsertTenderSuppliersError {
+      error {
+        __typename
+        description
+      }
+    }
+    ... on TenderSupplierConnector {
+      totalCount
+    }
+  }
+}
+
+mutation deleteTenderSuppliers($storeId: String!, $ids: [String!]!) {
+  deleteTenderSuppliers(storeId: $storeId, ids: $ids) {
+    id
+    response {
+      __typename
+      ... on DeleteTenderSupplierError {
+        error {
+          __typename
+          description
+        }
+      }
+      ... on DeleteResponse {
+        id
+      }
+    }
+  }
+}
