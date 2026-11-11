@@ -1,21 +1,52 @@
+use std::sync::{Arc, RwLock};
+
+use actix_web::web::Data;
+use async_graphql::{EmptySubscription, Request, Schema, Variables};
 use chrono::{Duration, Timelike, Utc};
-use graphql_core::test_helpers::{
-    TestGraphqlSettings, run_test_gql_query, setup_graphql_test_with_data,
+use graphql_core::{
+    RequestUserData,
+    loader::{LoaderRegistry, get_loaders},
+    test_helpers::{TestGraphqlSettings, run_test_gql_query, setup_graphql_test_with_data},
 };
 use repository::{
-    ActivityLogRow, ActivityLogRowRepository, ActivityLogType, Incoterm, StorageConnection,
-    SyncFileReferenceRow, SyncFileReferenceRowRepository, TenderDocumentPurpose, TenderDocumentRow,
-    TenderDocumentRowRepository, TenderRow, TenderRowRepository, TenderSourcingType, TenderStatus,
-    TenderTerm, TenderWorkflow, UserAccountRow,
-    mock::{MockData, MockDataInserts, mock_store_a, mock_user_account_a},
+    ActivityLogRow, ActivityLogRowRepository, ActivityLogType, Incoterm, PermissionType,
+    StorageConnection, SyncFileReferenceRow, SyncFileReferenceRowRepository, TenderDocumentPurpose,
+    TenderDocumentRow, TenderDocumentRowRepository, TenderRow, TenderRowRepository,
+    TenderSourcingType, TenderStatus, TenderTerm, TenderWorkflow, UserAccountRow,
+    UserPermissionRow,
+    mock::{MockData, MockDataInserts, mock_store_a, mock_store_b, mock_user_account_a},
 };
 use serde_json::{Value, json};
-use service::{sync::test_util_set_is_central_server, tender_document::TENDER_DOCUMENT_TABLE_NAME};
+use service::{
+    auth_data::AuthData, service_provider::ServiceProvider, session_store::SessionStore,
+    sync::test_util_set_is_central_server, tender_document::TENDER_DOCUMENT_TABLE_NAME,
+};
 
 use crate::{TenderMutations, TenderQueries};
 
 /// With access control off, GraphQL tests act as this user.
 const TEST_USER: &str = "dummy_user";
+
+fn user(id: &str) -> UserAccountRow {
+    UserAccountRow {
+        id: id.to_string(),
+        username: id.to_string(),
+        ..Default::default()
+    }
+}
+
+fn grants(user_id: &str, store_id: &str, permissions: &[PermissionType]) -> Vec<UserPermissionRow> {
+    permissions
+        .iter()
+        .map(|permission| UserPermissionRow {
+            id: format!("{user_id}_{store_id}_{permission:?}"),
+            user_id: user_id.to_string(),
+            store_id: Some(store_id.to_string()),
+            permission: permission.clone(),
+            context_id: None,
+        })
+        .collect()
+}
 
 async fn setup(
     db_name: &str,
@@ -29,11 +60,40 @@ async fn setup(
         db_name,
         MockDataInserts::all(),
         MockData {
-            user_accounts: vec![UserAccountRow {
-                id: TEST_USER.to_string(),
-                username: TEST_USER.to_string(),
-                ..Default::default()
-            }],
+            user_accounts: vec![
+                user(TEST_USER),
+                user("no_tenders"),
+                user("viewer"),
+                user("editor"),
+                user("other_store"),
+            ],
+            user_permissions: {
+                use PermissionType::*;
+                let store_a = mock_store_a().id;
+                [
+                    grants("no_tenders", &store_a, &[StoreAccess]),
+                    grants("viewer", &store_a, &[StoreAccess, TenderQuery]),
+                    grants(
+                        "editor",
+                        &store_a,
+                        &[StoreAccess, TenderQuery, TenderMutate],
+                    ),
+                    grants(
+                        "other_store",
+                        &mock_store_b().id,
+                        &[
+                            StoreAccess,
+                            TenderQuery,
+                            TenderMutate,
+                            TenderConfirm,
+                            TenderQuoteQuery,
+                            TenderQuoteMutate,
+                            TenderContractQuery,
+                        ],
+                    ),
+                ]
+                .concat()
+            },
             ..Default::default()
         },
     )
@@ -87,6 +147,48 @@ async fn run(
     response["data"].clone()
 }
 
+#[track_caller]
+fn forbidden(response: &Value) {
+    assert_eq!(response["errors"][0]["message"], "Forbidden", "{response}");
+}
+
+/// Runs the request as the user, with access control on, and returns the whole response.
+async fn run_as(
+    settings: &TestGraphqlSettings<TenderQueries, TenderMutations>,
+    user_id: &str,
+    query: &str,
+    variables: Value,
+) -> Value {
+    let connection_manager = settings.connection_manager.clone();
+    let service_provider = Data::new(ServiceProvider::new(connection_manager.clone()));
+    let loaders = get_loaders(&connection_manager, service_provider.clone()).await;
+    let auth_data = Data::new(AuthData {
+        session_store: Arc::new(RwLock::new(SessionStore::new())),
+        cookie_suffix: "test".to_string(),
+        no_ssl: true,
+        debug_no_access_control: false,
+    });
+    let token = auth_data.session_store.write().unwrap().create(user_id);
+    let schema = Schema::build(
+        settings.queries.clone(),
+        settings.mutations.clone(),
+        EmptySubscription,
+    )
+    .data(Data::new(connection_manager))
+    .data(Data::new(LoaderRegistry { loaders }))
+    .data(service_provider)
+    .data(auth_data)
+    .data(Data::new(settings.settings.clone()))
+    .finish();
+    let request = Request::new(query)
+        .variables(Variables::from_json(variables))
+        .data(RequestUserData {
+            auth_token: Some(token),
+            override_user_id: None,
+        });
+    serde_json::to_value(schema.execute(request).await).unwrap()
+}
+
 const TENDER_FIELDS: &str = r#"
     id number status type sourcingType method incoterm workflow term description
     everConfirmed confirmGaps finaliseReasons attention
@@ -119,6 +221,7 @@ async fn insert_update_and_read_a_tender() {
     let tender = &data["insertTender"];
     assert_eq!(tender["__typename"], "TenderNode");
     assert_eq!(tender["status"], "PLANNING");
+    // covers: OMS-REG-PRCM-01.5
     assert_eq!(tender["type"], "SUPPLIES");
     assert_eq!(tender["method"], "RFT");
     assert_eq!(tender["workflow"], "STANDARD");
@@ -320,6 +423,88 @@ async fn values_outside_their_lists_are_rejected() {
     assert_eq!(tender.method, None);
     assert_eq!(tender.workflow, TenderWorkflow::Standard);
     assert_eq!(tender.term, None);
+}
+
+/// Every tender is Supplies: there is no type column, and no input that takes a type.
+#[actix_rt::test]
+async fn the_type_is_supplies_and_cannot_be_changed() {
+    let (connection, settings) = setup("graphql_tender_type_is_supplies").await;
+
+    // covers: OMS-REG-PRCM-PLN-01.14
+    let data = run(
+        &settings,
+        r#"mutation insert($storeId: String!, $input: InsertTenderInput!) {
+            insertTender(storeId: $storeId, input: $input) {
+                ... on TenderNode { type }
+            }
+        }"#,
+        json!({
+            "storeId": mock_store_a().id,
+            "input": { "id": "tender", "sourcingType": "COMPETITIVE", "method": "RFT" }
+        }),
+    )
+    .await;
+    assert_eq!(data["insertTender"]["type"], "SUPPLIES");
+
+    let update = r#"mutation update($storeId: String!, $input: UpdateTenderInput!) {
+        updateTender(storeId: $storeId, input: $input) {
+            __typename
+            ... on TenderNode { type description }
+        }
+    }"#;
+    let data = run(
+        &settings,
+        update,
+        json!({
+            "storeId": mock_store_a().id,
+            "input": { "id": "tender", "description": { "value": "Syringes" } }
+        }),
+    )
+    .await;
+    assert_eq!(data["updateTender"]["type"], "SUPPLIES");
+    assert_eq!(data["updateTender"]["description"], "Syringes");
+
+    // An update carrying a type is refused before it reaches the service, and changes nothing.
+    let response = run_test_gql_query(
+        &settings,
+        update,
+        &Some(json!({
+            "storeId": mock_store_a().id,
+            "input": { "id": "tender", "type": "SERVICES", "description": { "value": "Gauze" } }
+        })),
+        None,
+    )
+    .await;
+    let errors = response["errors"]
+        .as_array()
+        .unwrap_or_else(|| panic!("an update carrying a type was accepted: {response}"));
+    assert!(
+        errors[0]["message"]
+            .as_str()
+            .unwrap()
+            .contains(r#"unknown field "type""#),
+        "{response}"
+    );
+    assert!(response["data"].is_null(), "{response}");
+    let row = TenderRowRepository::new(&connection)
+        .find_one_by_id("tender")
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.description.as_deref(), Some("Syringes"));
+
+    let data = run(
+        &settings,
+        r#"mutation duplicate($storeId: String!, $ids: [String!]!) {
+            duplicateTenders(storeId: $storeId, ids: $ids) {
+                response { ... on TenderNode { id type } }
+            }
+        }"#,
+        json!({ "storeId": mock_store_a().id, "ids": ["tender"] }),
+    )
+    .await;
+    let copy = &data["duplicateTenders"][0]["response"];
+    assert_ne!(copy["id"], "tender");
+    assert_eq!(copy["type"], "SUPPLIES");
 }
 
 #[actix_rt::test]
@@ -704,4 +889,129 @@ async fn estimated_costs_answer_for_the_store_tender_only() {
         data["tenderEstimatedCosts"]["error"]["__typename"],
         "RecordNotFound"
     );
+}
+
+#[actix_rt::test]
+async fn each_tender_operation_needs_its_ability_in_the_store() {
+    let (connection, settings) = setup("graphql_tender_operation_abilities").await;
+    TenderRowRepository::new(&connection)
+        .upsert_one(&TenderRow {
+            description: Some("Bandages".to_string()),
+            ..tender_row("tender", 1, TenderStatus::Planning)
+        })
+        .unwrap();
+    let store_a = mock_store_a().id;
+
+    let list = r#"query tenders($storeId: String!) {
+        tenders(storeId: $storeId) {
+            ... on TenderConnector { totalCount nodes { id } }
+        }
+    }"#;
+    let one = r#"query tender($storeId: String!, $id: String!) {
+        tender(storeId: $storeId, id: $id) {
+            __typename
+            ... on TenderNode { id }
+        }
+    }"#;
+    let insert = r#"mutation insert($storeId: String!, $input: InsertTenderInput!) {
+        insertTender(storeId: $storeId, input: $input) {
+            __typename
+            ... on TenderNode { id }
+        }
+    }"#;
+    let update = r#"mutation update($storeId: String!, $input: UpdateTenderInput!) {
+        updateTender(storeId: $storeId, input: $input) {
+            __typename
+            ... on TenderNode { description }
+        }
+    }"#;
+    let new_tender = |id: &str| {
+        json!({
+            "storeId": store_a,
+            "input": { "id": id, "sourcingType": "COMPETITIVE", "method": "RFT" }
+        })
+    };
+    let describe = |description: &str| {
+        json!({
+            "storeId": store_a,
+            "input": { "id": "tender", "description": { "value": description } }
+        })
+    };
+    let written = |id: &str| {
+        TenderRowRepository::new(&connection)
+            .find_one_by_id(id)
+            .unwrap()
+            .is_some()
+    };
+    let description = || {
+        TenderRowRepository::new(&connection)
+            .find_one_by_id("tender")
+            .unwrap()
+            .unwrap()
+            .description
+    };
+    let store_a_vars = json!({ "storeId": store_a });
+    let tender_vars = json!({ "storeId": store_a, "id": "tender" });
+
+    // covers: OMS-REG-PRCM-05.1
+    forbidden(&run_as(&settings, "no_tenders", list, store_a_vars.clone()).await);
+    forbidden(&run_as(&settings, "no_tenders", one, tender_vars.clone()).await);
+
+    // covers: OMS-REG-PRCM-05.2
+    let listed = run_as(&settings, "viewer", list, store_a_vars.clone()).await;
+    assert_eq!(
+        listed["data"]["tenders"],
+        json!({ "totalCount": 1, "nodes": [{ "id": "tender" }] }),
+        "{listed}"
+    );
+    let opened = run_as(&settings, "viewer", one, tender_vars.clone()).await;
+    assert_eq!(opened["data"]["tender"]["id"], "tender", "{opened}");
+
+    // covers: OMS-REG-PRCM-05.3
+    forbidden(&run_as(&settings, "viewer", insert, new_tender("by_viewer")).await);
+    assert!(!written("by_viewer"));
+    let created = run_as(&settings, "editor", insert, new_tender("by_editor")).await;
+    assert_eq!(
+        created["data"]["insertTender"]["__typename"], "TenderNode",
+        "{created}"
+    );
+    assert!(written("by_editor"));
+
+    // covers: OMS-REG-PRCM-05.4
+    forbidden(&run_as(&settings, "viewer", update, describe("By viewer")).await);
+    assert_eq!(description().as_deref(), Some("Bandages"));
+    let changed = run_as(&settings, "editor", update, describe("By editor")).await;
+    assert_eq!(
+        changed["data"]["updateTender"]["description"], "By editor",
+        "{changed}"
+    );
+    assert_eq!(description().as_deref(), Some("By editor"));
+
+    // Every tender ability in store B allows nothing on store A's tenders.
+    // covers: OMS-REG-PRCM-05.10
+    let in_store_b = run_as(
+        &settings,
+        "other_store",
+        list,
+        json!({ "storeId": mock_store_b().id }),
+    )
+    .await;
+    assert_eq!(
+        in_store_b["data"]["tenders"]["totalCount"], 0,
+        "{in_store_b}"
+    );
+    forbidden(&run_as(&settings, "other_store", list, store_a_vars).await);
+    forbidden(&run_as(&settings, "other_store", one, tender_vars).await);
+    forbidden(
+        &run_as(
+            &settings,
+            "other_store",
+            insert,
+            new_tender("by_other_store"),
+        )
+        .await,
+    );
+    assert!(!written("by_other_store"));
+    forbidden(&run_as(&settings, "other_store", update, describe("By other store")).await);
+    assert_eq!(description().as_deref(), Some("By editor"));
 }
