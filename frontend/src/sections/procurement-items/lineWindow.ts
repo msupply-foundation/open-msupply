@@ -1,5 +1,6 @@
 import { createSignal, type Accessor } from 'solid-js';
 import { createStore } from 'solid-js/store';
+import { t, type LocaleKey } from '@/intl';
 import type { TenderStatus } from '../procurement/frame/tenderSteps';
 import {
   canChangeLines,
@@ -236,6 +237,56 @@ export const refusalPlace = (
   }
 };
 
+type QuantityProblem = Extract<
+  LineError,
+  { __typename: 'TenderLineInvalidQuantity' }
+>['problem'];
+
+/**
+ * What a quantity refusal tells the user, on the field its problem names:
+ * what to change rather than which rule was broken.
+ */
+export const QUANTITY_REFUSALS: Record<QuantityProblem, LocaleKey> = {
+  PACK_SIZE_NOT_POSITIVE: 'tender.items.refusal-not-positive',
+  NUMBER_OF_PACKS_NOT_POSITIVE: 'tender.items.refusal-not-positive',
+  TOTAL_QUANTITY_NOT_POSITIVE: 'tender.items.refusal-not-positive',
+  NUMBER_OF_PACKS_NOT_WHOLE: 'tender.items.refusal-packs-not-whole',
+  NUMBER_OF_PACKS_TOO_LARGE: 'tender.items.refusal-packs-too-large',
+  NUMBER_OF_PACKS_WITHOUT_PACK_SIZE:
+    'tender.items.refusal-packs-without-pack-size',
+  TOTAL_QUANTITY_WITHOUT_NUMBER_OF_PACKS:
+    'tender.items.refusal-total-without-packs',
+  TOTAL_QUANTITY_DOES_NOT_MATCH_PACKS:
+    'tender.items.refusal-total-not-packs-product',
+};
+
+/**
+ * The key a refusal is worded by. The server's descriptions are untranslated
+ * English (issue #2018), so every refusal the line operations return has its
+ * own key, and a member added to their unions fails the type check here
+ * until it is given one.
+ */
+export const refusalKey = (error: LineError): LocaleKey => {
+  switch (error.__typename) {
+    case 'TenderLineInvalidQuantity':
+      return QUANTITY_REFUSALS[error.problem];
+    case 'TenderLineNegativeEstimatedPrice':
+      return 'tender.items.refusal-negative-price';
+    case 'TenderLineItemNotVisible':
+      return 'tender.items.refusal-item-not-visible';
+    case 'TenderNotInPlanning':
+      return 'tender.items.refusal-not-in-planning';
+    case 'TenderIsFinalised':
+      return 'tender.items.refusal-finalised';
+    case 'RecordBelongsToAnotherStore':
+      return 'tender.items.refusal-another-store';
+    case 'RecordAlreadyExist':
+      return 'tender.items.refusal-already-added';
+    case 'RecordNotFound':
+      return 'messages.record-not-found';
+  }
+};
+
 export type StepDirection = 'previous' | 'next';
 
 /**
@@ -377,7 +428,7 @@ export const createLineWindow = (options: LineWindowOptions) => {
     if (outcome.kind === 'refused')
       setRefusals(
         refusalPlace(outcome.refusal, draft.quantity.totalOnly),
-        outcome.refusal.description
+        t(refusalKey(outcome.refusal))
       );
     if (outcome.kind !== 'done') return false;
     before = current();

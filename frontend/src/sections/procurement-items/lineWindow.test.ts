@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createRoot } from 'solid-js';
+import { t } from '@/intl';
 import commonEn from '@/intl/locales/en/common.json';
 import { processInput } from '@/ui/elements/inputs/numberFieldLogic';
 import type { TenderStatus } from '../procurement/frame/tenderSteps';
@@ -12,6 +13,8 @@ import {
   lineFieldStates,
   neighbourId,
   openingField,
+  QUANTITY_REFUSALS,
+  refusalKey,
   refusalPlace,
   showsItemSearch,
   showsLineLockedNotice,
@@ -200,7 +203,9 @@ describe('OMS-REG-PRCM-ITM-02.6 adding an item to a confirmed tender is rejected
     state.setTotalOnly(true);
     state.setTotal(100);
     await state.ok();
-    expect(state.refusals.window).toBe('The tender is not in Planning');
+    expect(state.refusals.window).toBe(
+      t('tender.items.refusal-not-in-planning')
+    );
     expect(onClose).not.toHaveBeenCalled();
     expect(state.item()).toEqual(amoxicillin);
     expect(state.draft.quantity.totalQuantity).toBe(100);
@@ -288,7 +293,7 @@ describe('OMS-REG-PRCM-ITM-03.9 a value of zero or less is rejected', () => {
     state.setPackSize(0);
     await state.ok();
     expect(state.refusals.packSize).toBe(
-      'The pack size must be greater than zero'
+      t('tender.items.refusal-not-positive')
     );
     expect(state.draft.quantity.packSize).toBe(0);
     expect(onClose).not.toHaveBeenCalled();
@@ -319,7 +324,9 @@ describe('OMS-REG-PRCM-ITM-03.10 changing the quantity once confirmed is rejecte
     });
     state.setPackSize(12);
     await state.ok();
-    expect(state.refusals.window).toBe('The tender is not in Planning');
+    expect(state.refusals.window).toBe(
+      t('tender.items.refusal-not-in-planning')
+    );
   });
 });
 
@@ -649,7 +656,7 @@ describe('OMS-REG-PRCM-ITM-04.9 a negative estimated price is rejected', () => {
     state.setEstimatedPrice(-1);
     await state.ok();
     expect(state.refusals.estimatedPrice).toBe(
-      'The estimated price must be zero or more'
+      t('tender.items.refusal-negative-price')
     );
     expect(state.draft.estimatedPrice).toBe(-1);
     expect(state.draft.supplyConditions).toBe('Cold chain');
@@ -669,7 +676,9 @@ describe('OMS-REG-PRCM-ITM-04.9 a negative estimated price is rejected', () => {
     state.pickItem(amoxicillin);
     state.setEstimatedPrice(-1);
     await state.ok();
-    expect(state.refusals.estimatedPrice).toBe('negative');
+    expect(state.refusals.estimatedPrice).toBe(
+      t('tender.items.refusal-negative-price')
+    );
     expect(state.isNew()).toBe(true);
     expect(onClose).not.toHaveBeenCalled();
   });
@@ -741,5 +750,68 @@ describe('the line window’s failed request', () => {
         false
       )
     ).toBe('item');
+  });
+});
+
+describe('the line window’s refusal wording', () => {
+  // The server's descriptions are English only; every refusal is worded by a
+  // locale key, and a field refusal says what to change.
+  const quantity = (problem: keyof typeof QUANTITY_REFUSALS): LineError => ({
+    __typename: 'TenderLineInvalidQuantity',
+    description: 'server text',
+    problem,
+  });
+
+  it('words each quantity problem by what to change', () => {
+    expect(QUANTITY_REFUSALS.PACK_SIZE_NOT_POSITIVE).toBe(
+      'tender.items.refusal-not-positive'
+    );
+    expect(QUANTITY_REFUSALS.NUMBER_OF_PACKS_NOT_WHOLE).toBe(
+      'tender.items.refusal-packs-not-whole'
+    );
+    expect(commonEn['tender.items.refusal-not-positive']).toBe(
+      'Must be greater than zero'
+    );
+    expect(commonEn['tender.items.refusal-packs-not-whole']).toBe(
+      'Must be a whole number of packs'
+    );
+    expect(refusalKey(quantity('TOTAL_QUANTITY_NOT_POSITIVE'))).toBe(
+      'tender.items.refusal-not-positive'
+    );
+    expect(refusalKey(quantity('NUMBER_OF_PACKS_NOT_POSITIVE'))).toBe(
+      'tender.items.refusal-not-positive'
+    );
+  });
+
+  it('words every refusal by a key in the English catalogue', () => {
+    const errors: LineError[] = [
+      ...(
+        Object.keys(QUANTITY_REFUSALS) as (keyof typeof QUANTITY_REFUSALS)[]
+      ).map(quantity),
+      ...(
+        [
+          'TenderLineNegativeEstimatedPrice',
+          'TenderLineItemNotVisible',
+          'TenderNotInPlanning',
+          'TenderIsFinalised',
+          'RecordBelongsToAnotherStore',
+          'RecordAlreadyExist',
+          'RecordNotFound',
+        ] as const
+      ).map(
+        __typename => ({ __typename, description: 'server text' }) as LineError
+      ),
+    ];
+    for (const error of errors) {
+      const key = refusalKey(error);
+      expect(commonEn).toHaveProperty([key]);
+      expect(t(key)).not.toBe('server text');
+    }
+  });
+
+  it('words a negative price as the bound to keep to', () => {
+    expect(commonEn['tender.items.refusal-negative-price']).toBe(
+      'Must be zero or more'
+    );
   });
 });
