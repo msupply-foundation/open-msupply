@@ -1,6 +1,10 @@
 //! Uploading a document or a new version of one. The file itself is stored by the caller: it
 //! asks [`prepare_tender_document_upload`] which document the file belongs to, stores the file
 //! under that document, then records it with [`record_tender_document_upload`].
+//!
+//! A quote template a supplier returned is kept the same way, but only when its quotes are
+//! loaded from it: through [`prepare_returned_quote_template`] and
+//! [`record_returned_quote_template`], never as an ordinary upload.
 
 use chrono::Utc;
 use repository::{
@@ -66,6 +70,10 @@ pub enum UploadTenderDocumentError {
     TenderIsFinalised,
     /// Documents for suppliers lock when the tender leaves Planning.
     DocumentsForSuppliersLocked,
+    /// A quote's documents open at Responses Received, when quotes first exist.
+    QuoteDocumentsNotOpen,
+    /// A returned quote template is kept only when the supplier's quotes are loaded from it.
+    ReturnedQuoteTemplateNotUploadable,
     /// The supplier, quote or contract record isn't one of this tender's.
     OwnerDoesNotExist,
     /// Each owner allows only its own purposes.
@@ -77,14 +85,105 @@ pub enum UploadTenderDocumentError {
     DatabaseError(RepositoryError),
 }
 
+/// The file of a quote template the supplier returned, which its quotes are loaded from.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RecordReturnedQuoteTemplateInput {
+    pub tender_supplier_id: String,
+    pub file_name: String,
+    /// From [`prepare_returned_quote_template`].
+    pub document_id: String,
+    pub file: StoredTenderDocumentFile,
+}
+
+/// How the file arrived: returned quote templates are kept only when quotes are loaded.
+#[derive(Clone, Copy, PartialEq)]
+enum UploadSource {
+    Upload,
+    LoadedQuotes,
+}
+
 /// Checks the upload and finds the document the file belongs to. Nothing is written.
 pub fn prepare_tender_document_upload(
     ctx: &ServiceContext,
     store_id: &str,
     input: &UploadTenderDocumentInput,
 ) -> Result<TenderDocumentUploadTarget, UploadTenderDocumentError> {
+    prepare(ctx, store_id, input, UploadSource::Upload)
+}
+
+/// Records a stored file as a version of the document, creating the document when it is new.
+pub fn record_tender_document_upload(
+    ctx: &ServiceContext,
+    store_id: &str,
+    input: RecordTenderDocumentUploadInput,
+) -> Result<SyncFileReferenceRow, UploadTenderDocumentError> {
+    record(ctx, store_id, input, UploadSource::Upload)
+}
+
+/// Finds the invited supplier's returned quote template the file belongs to: a file of the
+/// same name as one it returned before is its next version. Nothing is written. Called when
+/// the supplier's quotes are loaded from the file.
+pub fn prepare_returned_quote_template(
+    ctx: &ServiceContext,
+    store_id: &str,
+    tender_supplier_id: &str,
+    file_name: &str,
+) -> Result<TenderDocumentUploadTarget, UploadTenderDocumentError> {
+    let upload = returned_quote_template(&ctx.connection, tender_supplier_id, file_name)?;
+    prepare(ctx, store_id, &upload, UploadSource::LoadedQuotes)
+}
+
+/// Records the stored file as the next version of the invited supplier's returned quote
+/// template, logged as any upload is. Called when the supplier's quotes are loaded from it.
+pub fn record_returned_quote_template(
+    ctx: &ServiceContext,
+    store_id: &str,
+    input: RecordReturnedQuoteTemplateInput,
+) -> Result<SyncFileReferenceRow, UploadTenderDocumentError> {
+    let RecordReturnedQuoteTemplateInput {
+        tender_supplier_id,
+        file_name,
+        document_id,
+        file,
+    } = input;
+    let upload = returned_quote_template(&ctx.connection, &tender_supplier_id, &file_name)?;
+    record(
+        ctx,
+        store_id,
+        RecordTenderDocumentUploadInput {
+            upload,
+            document_id,
+            file,
+        },
+        UploadSource::LoadedQuotes,
+    )
+}
+
+/// The upload of a returned quote template to the invited supplier.
+fn returned_quote_template(
+    connection: &StorageConnection,
+    tender_supplier_id: &str,
+    file_name: &str,
+) -> Result<UploadTenderDocumentInput, UploadTenderDocumentError> {
+    let supplier = TenderSupplierRowRepository::new(connection)
+        .find_one_by_id(tender_supplier_id)?
+        .ok_or(UploadTenderDocumentError::OwnerDoesNotExist)?;
+    Ok(UploadTenderDocumentInput {
+        tender_id: supplier.tender_id,
+        owner: TenderDocumentOwner::Supplier(supplier.id),
+        purpose: TenderDocumentPurpose::ReturnedQuoteTemplate,
+        file_name: file_name.to_string(),
+    })
+}
+
+fn prepare(
+    ctx: &ServiceContext,
+    store_id: &str,
+    input: &UploadTenderDocumentInput,
+    source: UploadSource,
+) -> Result<TenderDocumentUploadTarget, UploadTenderDocumentError> {
     let connection = &ctx.connection;
-    let tender = validate(connection, store_id, input)?;
+    let tender = validate(connection, store_id, input, source)?;
     Ok(match find_document_by_name(connection, &tender, input)? {
         Some(document) => TenderDocumentUploadTarget {
             document_id: document.id,
@@ -97,11 +196,11 @@ pub fn prepare_tender_document_upload(
     })
 }
 
-/// Records a stored file as a version of the document, creating the document when it is new.
-pub fn record_tender_document_upload(
+fn record(
     ctx: &ServiceContext,
     store_id: &str,
     input: RecordTenderDocumentUploadInput,
+    source: UploadSource,
 ) -> Result<SyncFileReferenceRow, UploadTenderDocumentError> {
     ctx.connection
         .transaction_sync(|connection| {
@@ -110,7 +209,7 @@ pub fn record_tender_document_upload(
                 document_id,
                 file,
             } = &input;
-            let tender = validate(connection, store_id, upload)?;
+            let tender = validate(connection, store_id, upload, source)?;
 
             let document_repository = TenderDocumentRowRepository::new(connection);
             match document_repository.find_one_by_id(document_id)? {
@@ -175,8 +274,14 @@ fn validate(
     connection: &StorageConnection,
     store_id: &str,
     input: &UploadTenderDocumentInput,
+    source: UploadSource,
 ) -> Result<TenderRow, UploadTenderDocumentError> {
     let tender = find_store_tender(connection, store_id, &input.tender_id)?;
+    if input.purpose == TenderDocumentPurpose::ReturnedQuoteTemplate
+        && source != UploadSource::LoadedQuotes
+    {
+        return Err(UploadTenderDocumentError::ReturnedQuoteTemplateNotUploadable);
+    }
     if input.file_name.trim().is_empty() {
         return Err(UploadTenderDocumentError::FileNameRequired);
     }
@@ -190,6 +295,9 @@ fn validate(
         Some(DocumentLock::TenderIsFinalised) => Err(UploadTenderDocumentError::TenderIsFinalised),
         Some(DocumentLock::DocumentsForSuppliersLocked) => {
             Err(UploadTenderDocumentError::DocumentsForSuppliersLocked)
+        }
+        Some(DocumentLock::QuoteDocumentsNotOpen) => {
+            Err(UploadTenderDocumentError::QuoteDocumentsNotOpen)
         }
         None => Ok(tender),
     }

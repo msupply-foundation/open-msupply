@@ -184,19 +184,25 @@ fn auth_error_response(error: AuthError) -> actix_web::Error {
     }
 }
 
-/// The resources a tender document of the purpose needs, besides `resource`: a contract
-/// record's documents also need "see commercially sensitive contracts".
+/// The resources a tender document of the purpose needs, besides `resource`: an invited
+/// supplier's and a quote's documents also need "view suppliers' quotes", and a contract
+/// record's "see commercially sensitive contracts".
 fn tender_document_resources(resource: Resource, purpose: TenderDocumentPurpose) -> Vec<Resource> {
     let mut resources = vec![resource];
-    if purpose_owner_kind(purpose) == TenderDocumentOwnerKind::Contract {
-        resources.push(Resource::QueryTenderContract);
+    match purpose_owner_kind(purpose) {
+        TenderDocumentOwnerKind::Supplier | TenderDocumentOwnerKind::Quote => {
+            resources.push(Resource::QueryTenderQuote)
+        }
+        TenderDocumentOwnerKind::Contract => resources.push(Resource::QueryTenderContract),
+        TenderDocumentOwnerKind::Tender => {}
     }
     resources
 }
 
 /// A tender document's versions can be downloaded only by a user who can view tenders in the
-/// tender's store, and, for a contract record's document, see commercially sensitive
-/// contracts. A finalised tender's documents can still be downloaded.
+/// tender's store, and, for an invited supplier's or a quote's document, view suppliers'
+/// quotes, and for a contract record's, see commercially sensitive contracts. A finalised
+/// tender's documents can still be downloaded.
 fn authorise_tender_document_download(
     request: &HttpRequest,
     service_provider: &ServiceProvider,
@@ -377,15 +383,26 @@ async fn upload_sync_file(
     Ok(HttpResponse::Ok().json(static_file_ids))
 }
 
-/// Uploads files to the tender's documents for the purpose: each file is a new document, or a
-/// new version of the tender's document for the purpose with the same name. Returns the
-/// recorded versions' ids.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UploadTenderDocumentsQuery {
+    /// The invited supplier, quote or contract record the documents belong to, for a purpose
+    /// that belongs to one; none for the tender's own.
+    owner_id: Option<String>,
+}
+
+/// Uploads files to the documents of the tender, or of its invited supplier, quote or contract
+/// record given as `?ownerId=`, for the purpose: each file is a new document, or a new version
+/// of the owner's document for the purpose with the same name. Returns the recorded versions'
+/// ids. A returned quote template is kept only when quotes are loaded from it, so it is
+/// refused here.
 #[post("/{store_id}/{tender_id}/{purpose}")]
 async fn upload_tender_documents(
     MultipartForm(UploadForm { file }): MultipartForm<UploadForm>,
     settings: Data<Settings>,
     service_provider: Data<ServiceProvider>,
     path: web::Path<(String, String, String)>,
+    query: web::Query<UploadTenderDocumentsQuery>,
     request: HttpRequest,
     auth_data: Data<AuthData>,
 ) -> Result<HttpResponse, Error> {
@@ -396,7 +413,11 @@ async fn upload_tender_documents(
             StatusCode::BAD_REQUEST,
         )
     })?;
-
+    if purpose == TenderDocumentPurpose::ReturnedQuoteTemplate {
+        return Err(upload_error_response(
+            UploadTenderDocumentError::ReturnedQuoteTemplateNotUploadable,
+        ));
+    }
     let mut user_id = None;
     for resource in tender_document_resources(Resource::MutateTender, purpose) {
         let user =
@@ -406,13 +427,34 @@ async fn upload_tender_documents(
     }
     let user_id = user_id.unwrap_or_default();
 
+    let owner = match (purpose_owner_kind(purpose), query.into_inner().owner_id) {
+        (TenderDocumentOwnerKind::Tender, None) => TenderDocumentOwner::Tender,
+        (TenderDocumentOwnerKind::Supplier, Some(id)) => TenderDocumentOwner::Supplier(id),
+        (TenderDocumentOwnerKind::Quote, Some(id)) => TenderDocumentOwner::Quote(id),
+        (TenderDocumentOwnerKind::Contract, Some(id)) => TenderDocumentOwner::Contract(id),
+        (TenderDocumentOwnerKind::Tender, Some(_)) => {
+            return Err(InternalError::new(
+                "The tender's own documents take no owner id",
+                StatusCode::BAD_REQUEST,
+            )
+            .into());
+        }
+        (_, None) => {
+            return Err(InternalError::new(
+                "The purpose's documents need the owner id of the supplier, quote or contract record",
+                StatusCode::BAD_REQUEST,
+            )
+            .into());
+        }
+    };
+
     check_file_sizes(&file)?;
 
     let mut version_ids: Vec<String> = vec![];
     for f in file {
         let upload = UploadTenderDocumentInput {
             tender_id: tender_id.clone(),
-            owner: TenderDocumentOwner::Tender,
+            owner: owner.clone(),
             purpose,
             file_name: sanitize_filename(f.file_name.clone().unwrap_or_default()),
         };
@@ -510,6 +552,14 @@ fn upload_error_response(error: UploadTenderDocumentError) -> actix_web::Error {
         ),
         E::DocumentsForSuppliersLocked => (
             "Documents for suppliers are locked once the tender is confirmed",
+            StatusCode::BAD_REQUEST,
+        ),
+        E::QuoteDocumentsNotOpen => (
+            "A quote's documents can be uploaded once responses are received",
+            StatusCode::BAD_REQUEST,
+        ),
+        E::ReturnedQuoteTemplateNotUploadable => (
+            "A returned quote template is kept when the supplier's quotes are loaded from it",
             StatusCode::BAD_REQUEST,
         ),
         E::PurposeNotAllowedForOwner => (
@@ -852,10 +902,14 @@ mod test {
         use actix_web::{App, cookie::Cookie, test};
         use repository::{
             PermissionType, StorageConnection, SyncFileReferenceRowRepository, TenderContractRow,
-            TenderContractRowRepository, TenderDocumentRow, TenderDocumentRowRepository, TenderRow,
-            TenderRowRepository, TenderStatus, TenderSupplierRow, TenderSupplierRowRepository,
-            UserAccountRow, UserPermissionRow,
-            mock::{MockData, MockDataInserts, mock_name_a, mock_store_a, mock_store_b},
+            TenderContractRowRepository, TenderDocumentRow, TenderDocumentRowRepository,
+            TenderLineRow, TenderLineRowRepository, TenderQuoteRow, TenderQuoteRowRepository,
+            TenderRow, TenderRowRepository, TenderStatus, TenderSupplierRow,
+            TenderSupplierRowRepository, UserAccountRow, UserPermissionRow,
+            mock::{
+                MockData, MockDataInserts, currency_a, mock_item_a, mock_name_a, mock_store_a,
+                mock_store_b,
+            },
             test_db::setup_all_with_data,
         };
         use service::session_store::SessionStore;
@@ -866,6 +920,9 @@ mod test {
         const INTERNAL_DOC: &str = "internal_doc";
         const SUPPLIER_DOC: &str = "supplier_doc";
         const CONTRACT_DOC: &str = "contract_doc";
+        /// The invited supplier's own document.
+        const FROM_SUPPLIER_DOC: &str = "from_supplier_doc";
+        const QUOTE_DOC: &str = "quote_doc";
 
         struct Harness {
             connection: StorageConnection,
@@ -927,12 +984,21 @@ mod test {
                 .collect()
         }
 
-        /// A planning tender in store A with an internal document, a document for suppliers and
-        /// a contract record's document, and users with different tender permissions.
+        /// A planning tender in store A with an internal document, a document for suppliers, an
+        /// invited supplier's document, a quote's document and a contract record's document,
+        /// and users with different tender permissions.
         async fn harness(db_name: &str) -> Harness {
             use PermissionType::*;
             let store_a = mock_store_a().id;
-            let users = ["viewer", "editor", "contracts", "no_tenders", "elsewhere"];
+            let users = [
+                "viewer",
+                "editor",
+                "contracts",
+                "no_tenders",
+                "elsewhere",
+                "quotes",
+                "quote_editor",
+            ];
             let permissions = [
                 grants("viewer", &store_a, &[StoreAccess, TenderQuery]),
                 grants(
@@ -946,6 +1012,16 @@ mod test {
                     &[StoreAccess, TenderQuery, TenderContractQuery],
                 ),
                 grants("no_tenders", &store_a, &[StoreAccess]),
+                grants(
+                    "quotes",
+                    &store_a,
+                    &[StoreAccess, TenderQuery, TenderQuoteQuery],
+                ),
+                grants(
+                    "quote_editor",
+                    &store_a,
+                    &[StoreAccess, TenderQuery, TenderMutate, TenderQuoteQuery],
+                ),
                 grants(
                     "elsewhere",
                     &mock_store_b().id,
@@ -994,6 +1070,24 @@ mod test {
                     tender_supplier_id: "supplier".to_string(),
                 })
                 .unwrap();
+            TenderLineRowRepository::new(&connection)
+                .upsert_one(&TenderLineRow {
+                    id: "line".to_string(),
+                    tender_id: TENDER.to_string(),
+                    line_number: 1,
+                    item_id: mock_item_a().id,
+                    ..Default::default()
+                })
+                .unwrap();
+            TenderQuoteRowRepository::new(&connection)
+                .upsert_one(&TenderQuoteRow {
+                    id: "quote".to_string(),
+                    tender_supplier_id: "supplier".to_string(),
+                    tender_line_id: "line".to_string(),
+                    currency_id: currency_a().id,
+                    ..Default::default()
+                })
+                .unwrap();
             let documents = TenderDocumentRowRepository::new(&connection);
             for document in [
                 TenderDocumentRow {
@@ -1010,6 +1104,18 @@ mod test {
                     id: CONTRACT_DOC.to_string(),
                     tender_contract_id: Some("contract".to_string()),
                     purpose: TenderDocumentPurpose::Negotiation,
+                    ..Default::default()
+                },
+                TenderDocumentRow {
+                    id: FROM_SUPPLIER_DOC.to_string(),
+                    tender_supplier_id: Some("supplier".to_string()),
+                    purpose: TenderDocumentPurpose::FromSupplier,
+                    ..Default::default()
+                },
+                TenderDocumentRow {
+                    id: QUOTE_DOC.to_string(),
+                    tender_quote_id: Some("quote".to_string()),
+                    purpose: TenderDocumentPurpose::ItemSpecific,
                     ..Default::default()
                 },
             ] {
@@ -1281,6 +1387,172 @@ mod test {
 
             harness.set_status(TenderStatus::Finalised);
             let (status, _) = upload("editor", "INTERNAL", "late.pdf", b"late").await;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+        }
+
+        #[actix_rt::test]
+        async fn downloading_supplier_and_quote_documents_needs_view_quotes() {
+            let harness = harness("tender_source_document_download_permissions").await;
+            let letter_1 = harness.store_version(FROM_SUPPLIER_DOC, "letter.pdf", b"letter 1");
+            let letter_2 = harness.store_version(FROM_SUPPLIER_DOC, "letter.pdf", b"letter 2");
+            let photo = harness.store_version(QUOTE_DOC, "photo.jpg", b"photo");
+            let app = app!(harness);
+
+            let download = async |user: &str, document_id: &str, file_id: &str| {
+                let request = test::TestRequest::get()
+                    .uri(&format!(
+                        "/sync_files/tender_document/{document_id}/{file_id}"
+                    ))
+                    .cookie(harness.session(user));
+                let response = test::call_service(&app, request.to_request()).await;
+                let status = response.status();
+                let body = test::read_body(response).await;
+                (status, body)
+            };
+
+            // covers: OMS-REG-PRCM-07.5
+            let (status, body) = download("quotes", FROM_SUPPLIER_DOC, &letter_1).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(body.as_ref(), b"letter 1");
+            let (_, body) = download("quotes", FROM_SUPPLIER_DOC, &letter_2).await;
+            assert_eq!(body.as_ref(), b"letter 2");
+            let (status, body) = download("quotes", QUOTE_DOC, &photo).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(body.as_ref(), b"photo");
+
+            // covers: OMS-REG-PRCM-SRC-09.10
+            let (status, _) = download("viewer", FROM_SUPPLIER_DOC, &letter_1).await;
+            assert_eq!(status, StatusCode::FORBIDDEN);
+            let (status, _) = download("editor", FROM_SUPPLIER_DOC, &letter_1).await;
+            assert_eq!(status, StatusCode::FORBIDDEN);
+            // covers: OMS-REG-PRCM-SRC-09.11
+            let (status, _) = download("viewer", QUOTE_DOC, &photo).await;
+            assert_eq!(status, StatusCode::FORBIDDEN);
+            let (status, _) = download("contracts", QUOTE_DOC, &photo).await;
+            assert_eq!(status, StatusCode::FORBIDDEN);
+
+            // covers: OMS-REG-PRCM-07.16
+            // Viewing suppliers' quotes in another store isn't enough either.
+            let (status, _) = download("elsewhere", FROM_SUPPLIER_DOC, &letter_1).await;
+            assert_eq!(status, StatusCode::FORBIDDEN);
+            let (status, _) = download("no_tenders", QUOTE_DOC, &photo).await;
+            assert_eq!(status, StatusCode::FORBIDDEN);
+
+            // A finalised tender's are still downloaded.
+            harness.set_status(TenderStatus::Finalised);
+            let (status, _) = download("quotes", QUOTE_DOC, &photo).await;
+            assert_eq!(status, StatusCode::OK);
+        }
+
+        #[actix_rt::test]
+        async fn upload_route_takes_a_supplier_or_quote_owner() {
+            let harness = harness("tender_source_document_upload_route").await;
+            harness.set_status(TenderStatus::Evaluation);
+            let app = app!(harness);
+
+            let upload = async |user: &str, purpose: &str, owner_id: Option<&str>, name: &str| {
+                let mut uri = format!("/tender_documents/{}/{TENDER}/{purpose}", mock_store_a().id);
+                if let Some(owner_id) = owner_id {
+                    uri.push_str(&format!("?ownerId={owner_id}"));
+                }
+                let response = test::call_service(
+                    &app,
+                    upload_request(&uri, Some(harness.session(user)), &[(name, b"bytes")])
+                        .to_request(),
+                )
+                .await;
+                let status = response.status();
+                let body = test::read_body(response).await;
+                (status, String::from_utf8_lossy(&body).to_string())
+            };
+            let document_of = |body: &str| {
+                let ids: Vec<String> = serde_json::from_str(body).unwrap();
+                let version = SyncFileReferenceRowRepository::new(&harness.connection)
+                    .find_one_by_id(&ids[0])
+                    .unwrap()
+                    .unwrap();
+                TenderDocumentRowRepository::new(&harness.connection)
+                    .find_one_by_id(&version.record_id)
+                    .unwrap()
+                    .unwrap()
+            };
+
+            // covers: OMS-REG-PRCM-SRC-09.1
+            let (status, body) = upload(
+                "quote_editor",
+                "FROM_SUPPLIER",
+                Some("supplier"),
+                "letter.pdf",
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            let document = document_of(&body);
+            assert_eq!(document.tender_supplier_id, Some("supplier".to_string()));
+            assert_eq!(document.purpose, TenderDocumentPurpose::FromSupplier);
+            // covers: OMS-REG-PRCM-SRC-09.4
+            let (status, body) =
+                upload("quote_editor", "ITEM_SPECIFIC", Some("quote"), "coa.pdf").await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert_eq!(
+                document_of(&body).tender_quote_id,
+                Some("quote".to_string())
+            );
+
+            // covers: OMS-REG-PRCM-07.15
+            let (status, _) =
+                upload("quotes", "FROM_SUPPLIER", Some("supplier"), "letter.pdf").await;
+            assert_eq!(status, StatusCode::FORBIDDEN);
+            // Uploading them also needs "view suppliers' quotes".
+            let (status, _) = upload("editor", "ITEM_SPECIFIC", Some("quote"), "coa.pdf").await;
+            assert_eq!(status, StatusCode::FORBIDDEN);
+
+            // A returned quote template is kept only when quotes are loaded from it.
+            let (status, body) = upload(
+                "quote_editor",
+                "RETURNED_QUOTE_TEMPLATE",
+                Some("supplier"),
+                "template.xlsx",
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+            assert_eq!(
+                body,
+                "A returned quote template is kept when the supplier's quotes are loaded from it"
+            );
+
+            // The owner id goes with the purpose.
+            let (status, _) = upload("quote_editor", "FROM_SUPPLIER", None, "letter.pdf").await;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+            let (status, _) =
+                upload("quote_editor", "INTERNAL", Some("supplier"), "plan.pdf").await;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+            let (status, _) =
+                upload("quote_editor", "ITEM_SPECIFIC", Some("supplier"), "coa.pdf").await;
+            assert_eq!(status, StatusCode::NOT_FOUND);
+
+            // A quote's documents open at Responses Received.
+            harness.set_status(TenderStatus::Advertised);
+            let (status, body) =
+                upload("quote_editor", "ITEM_SPECIFIC", Some("quote"), "coa.pdf").await;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+            assert_eq!(
+                body,
+                "A quote's documents can be uploaded once responses are received"
+            );
+
+            harness.set_status(TenderStatus::Finalised);
+            // covers: OMS-REG-PRCM-SRC-09.5
+            let (status, _) = upload(
+                "quote_editor",
+                "FROM_SUPPLIER",
+                Some("supplier"),
+                "late.pdf",
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+            // covers: OMS-REG-PRCM-SRC-09.9
+            let (status, _) =
+                upload("quote_editor", "ITEM_SPECIFIC", Some("quote"), "late.pdf").await;
             assert_eq!(status, StatusCode::BAD_REQUEST);
         }
     }

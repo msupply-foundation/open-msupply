@@ -3,9 +3,10 @@
 //! its place among the document's versions that haven't been removed, in upload order.
 
 use repository::{
-    EqualFilter, Pagination, RepositoryError, StorageConnection, SyncFileReferenceFilter,
-    SyncFileReferenceRepository, SyncFileReferenceRow, SyncFileReferenceSort,
-    SyncFileReferenceSortField, TenderDocumentPurpose, TenderDocumentRow, TenderRow, TenderStatus,
+    EqualFilter, Pagination, PermissionType, RepositoryError, StorageConnection,
+    SyncFileReferenceFilter, SyncFileReferenceRepository, SyncFileReferenceRow,
+    SyncFileReferenceSort, SyncFileReferenceSortField, TenderDocumentPurpose, TenderDocumentRow,
+    TenderRow, TenderStatus, UserPermissionFilter, UserPermissionRepository,
 };
 
 use crate::service_provider::ServiceContext;
@@ -20,8 +21,8 @@ mod test;
 pub use query::{GetTenderDocumentsError, TenderDocumentWithVersions};
 pub use remove_version::{RemoveTenderDocumentVersionError, RemoveTenderDocumentVersionInput};
 pub use upload::{
-    RecordTenderDocumentUploadInput, StoredTenderDocumentFile, TenderDocumentUploadTarget,
-    UploadTenderDocumentError, UploadTenderDocumentInput,
+    RecordReturnedQuoteTemplateInput, RecordTenderDocumentUploadInput, StoredTenderDocumentFile,
+    TenderDocumentUploadTarget, UploadTenderDocumentError, UploadTenderDocumentInput,
 };
 
 /// The `table_name` of a tender document version's `sync_file_reference`, and the folder its
@@ -73,8 +74,9 @@ impl TenderDocumentOwner {
     }
 }
 
-/// The owner each purpose belongs to. A contract record's documents also need the "see
-/// commercially sensitive contracts" permission, to upload, remove or open.
+/// The owner each purpose belongs to. An invited supplier's and a quote's documents also need
+/// the "view suppliers' quotes" permission, and a contract record's the "see commercially
+/// sensitive contracts" permission, to upload, remove or open.
 pub fn purpose_owner_kind(purpose: TenderDocumentPurpose) -> TenderDocumentOwnerKind {
     match purpose {
         TenderDocumentPurpose::Internal
@@ -91,12 +93,14 @@ pub fn purpose_owner_kind(purpose: TenderDocumentPurpose) -> TenderDocumentOwner
 }
 
 /// Why a document of this purpose can't change at the tender's status, if it can't. Nothing
-/// changes at Finalised; documents for suppliers lock when the tender leaves Planning, and the
-/// rest stay open until Finalised.
+/// changes at Finalised; documents for suppliers lock when the tender leaves Planning; a quote's
+/// documents open at Responses Received, when quotes first exist; the rest (the supplier's
+/// documents among them) stay open until Finalised.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DocumentLock {
     TenderIsFinalised,
     DocumentsForSuppliersLocked,
+    QuoteDocumentsNotOpen,
 }
 
 pub(crate) fn document_lock(
@@ -109,7 +113,37 @@ pub(crate) fn document_lock(
     if purpose == TenderDocumentPurpose::ForSuppliers && tender.status != TenderStatus::Planning {
         return Some(DocumentLock::DocumentsForSuppliersLocked);
     }
+    let before_quotes = matches!(
+        tender.status,
+        TenderStatus::Planning | TenderStatus::Confirmed | TenderStatus::Advertised
+    );
+    if purpose_owner_kind(purpose) == TenderDocumentOwnerKind::Quote && before_quotes {
+        return Some(DocumentLock::QuoteDocumentsNotOpen);
+    }
     None
+}
+
+/// Whether the user can view suppliers' quotes in the store, which an invited supplier's and a
+/// quote's documents need.
+pub(crate) fn can_view_supplier_documents(
+    connection: &StorageConnection,
+    user_id: &str,
+    store_id: &str,
+) -> Result<bool, RepositoryError> {
+    Ok(UserPermissionRepository::new(connection).count(Some(
+        UserPermissionFilter::new()
+            .user_id(EqualFilter::equal_to(user_id.to_string()))
+            .store_id(EqualFilter::equal_to(store_id.to_string()))
+            .permission(EqualFilter::equal_to(PermissionType::TenderQuoteQuery)),
+    ))? > 0)
+}
+
+/// Whether a document of the purpose belongs to an invited supplier or a quote.
+pub fn is_supplier_or_quote_document(purpose: TenderDocumentPurpose) -> bool {
+    matches!(
+        purpose_owner_kind(purpose),
+        TenderDocumentOwnerKind::Supplier | TenderDocumentOwnerKind::Quote
+    )
 }
 
 /// The document's versions that haven't been removed, oldest first: a version's number is its
@@ -150,6 +184,16 @@ pub trait TenderDocumentServiceTrait: Sync + Send {
         query::get_tender_documents(ctx, store_id, tender_id, purpose)
     }
 
+    fn get_tender_supplier_documents(
+        &self,
+        ctx: &ServiceContext,
+        store_id: &str,
+        tender_id: &str,
+        tender_supplier_id: &str,
+    ) -> Result<Vec<TenderDocumentWithVersions>, GetTenderDocumentsError> {
+        query::get_tender_supplier_documents(ctx, store_id, tender_id, tender_supplier_id)
+    }
+
     fn prepare_tender_document_upload(
         &self,
         ctx: &ServiceContext,
@@ -166,6 +210,25 @@ pub trait TenderDocumentServiceTrait: Sync + Send {
         input: RecordTenderDocumentUploadInput,
     ) -> Result<SyncFileReferenceRow, UploadTenderDocumentError> {
         upload::record_tender_document_upload(ctx, store_id, input)
+    }
+
+    fn prepare_returned_quote_template(
+        &self,
+        ctx: &ServiceContext,
+        store_id: &str,
+        tender_supplier_id: &str,
+        file_name: &str,
+    ) -> Result<TenderDocumentUploadTarget, UploadTenderDocumentError> {
+        upload::prepare_returned_quote_template(ctx, store_id, tender_supplier_id, file_name)
+    }
+
+    fn record_returned_quote_template(
+        &self,
+        ctx: &ServiceContext,
+        store_id: &str,
+        input: RecordReturnedQuoteTemplateInput,
+    ) -> Result<SyncFileReferenceRow, UploadTenderDocumentError> {
+        upload::record_returned_quote_template(ctx, store_id, input)
     }
 
     fn remove_tender_document_version(
