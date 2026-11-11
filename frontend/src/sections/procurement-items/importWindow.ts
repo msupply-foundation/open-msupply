@@ -49,6 +49,11 @@ export interface ImportWindowOptions {
   onImported: (added: Added) => void;
   /** An earlier attempt did add the lines, so the list is re-read. */
   refetch: () => unknown;
+  /**
+   * The tender left Planning while the window was open, so the page re-reads
+   * the tender and shows its status.
+   */
+  refetchTender: () => unknown;
   /** A new line id; a UUID by default. */
   newId?: () => string;
   /** Reads an uploaded file into a table; the shared reader by default. */
@@ -181,6 +186,7 @@ export const createImportWindow = (options: ImportWindowOptions) => {
         return;
       case 'refused':
         setWindowRefusal({ message: t(outcome.key), final: true });
+        if (outcome.leftPlanning) void options.refetchTender();
         return;
       case 'failed':
         setWindowRefusal({

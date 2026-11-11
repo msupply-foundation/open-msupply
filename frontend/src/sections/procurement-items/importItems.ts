@@ -402,15 +402,19 @@ const PROBLEM_COUNTS: Record<Problem, LocaleKey> = {
   noTotalUnits: 'tender.items.import-count-no-total-units',
 };
 
-/** "items.csv has 6 rows. 5 cannot be imported:": the error notice's lead. */
+/**
+ * "items.csv has 6 rows. 5 cannot be imported:": the error notice's lead. Two
+ * sentences, each plural on its own count, so a language whose verb agrees
+ * with the number reads "1 cannot" and "5 cannot" in its own forms.
+ */
 export const blockedMessage = (
   file: string,
   summary: Pick<ReviewSummary, 'rows' | 'blocked'>
 ) =>
-  tPlural('tender.items.import-blocked', summary.rows, {
-    file,
-    blocked: summary.blocked,
-  });
+  `${tPlural('tender.items.import-file-rows', summary.rows, { file })} ${tPlural(
+    'tender.items.import-rows-blocked',
+    summary.blocked
+  )}`;
 
 /** "3 with no item found": one line of the error notice. */
 export const problemCount = (entry: { problem: Problem; count: number }) =>
@@ -585,7 +589,12 @@ export type Added = {
 export type ImportOutcome =
   | ({ kind: 'added' } & Added)
   | { kind: 'rejected'; refused: RefusedRow }
-  | { kind: 'refused'; key: LocaleKey }
+  | {
+      kind: 'refused';
+      key: LocaleKey;
+      /** The tender left Planning, so the page's own copy of it is stale. */
+      leftPlanning: boolean;
+    }
   | { kind: 'failed' };
 
 /**
@@ -620,11 +629,23 @@ export const importOutcome = (
         refused: { index: error.index, error: error.error },
       };
     case 'TenderNotInPlanning':
-      return { kind: 'refused', key: 'tender.items.refusal-not-in-planning' };
+      return {
+        kind: 'refused',
+        key: 'tender.items.refusal-not-in-planning',
+        leftPlanning: true,
+      };
     case 'RecordBelongsToAnotherStore':
-      return { kind: 'refused', key: 'tender.items.refusal-another-store' };
+      return {
+        kind: 'refused',
+        key: 'tender.items.refusal-another-store',
+        leftPlanning: false,
+      };
     case 'RecordNotFound':
-      return { kind: 'refused', key: 'messages.record-not-found' };
+      return {
+        kind: 'refused',
+        key: 'messages.record-not-found',
+        leftPlanning: false,
+      };
   }
 };
 

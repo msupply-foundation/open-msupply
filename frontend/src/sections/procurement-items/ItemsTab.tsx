@@ -693,6 +693,7 @@ export const ItemsTab: Component = () => {
           downloadTemplate={downloadTemplate}
           onImported={added => void onImported(added)}
           refetch={refetch}
+          refetchTender={page.refetch}
           onClose={() => setImportWindow(false)}
         />
       </Show>

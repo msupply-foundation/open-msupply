@@ -2,6 +2,7 @@ import { createRoot } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import { setDictionaries, setLocale } from '@/intl/intl';
 import commonEn from '@/intl/locales/en/common.json';
+import commonFr from '@/intl/locales/fr/common.json';
 import { parseCsv } from '@/domain/reportFiles';
 import {
   blockedMessage,
@@ -87,6 +88,7 @@ const csvFile = (text: string, name = 'items.csv') =>
 const windowWith = (overrides: Partial<ImportWindowOptions> = {}) => {
   const onImported = vi.fn();
   const refetch = vi.fn();
+  const refetchTender = vi.fn();
   const send = vi.fn(
     async (): Promise<ImportResponse | undefined> => undefined
   );
@@ -98,11 +100,18 @@ const windowWith = (overrides: Partial<ImportWindowOptions> = {}) => {
     send,
     onImported,
     refetch,
+    refetchTender,
     newId,
     ...overrides,
   };
   const state = createRoot(() => createImportWindow(options));
-  return { state, onImported, refetch, send: options.send as typeof send };
+  return {
+    state,
+    onImported,
+    refetch,
+    refetchTender,
+    send: options.send as typeof send,
+  };
 };
 
 // ── Importing (OMS-REG-PRCM-ITM-07) ─────────────────────────────────────────
@@ -223,11 +232,11 @@ describe('OMS-REG-PRCM-ITM-07.2 a file is read by its column headings', () => {
     expect(await readFileTable(new File(['PK'], 'items.xlsx'))).toBeUndefined();
   });
 
-  it('says an Excel workbook could not be read, and reviews nothing', async () => {
+  it('says an Excel workbook could not be read, names CSV as the way to save it, and reviews nothing', async () => {
     const { state } = windowWith();
     await state.upload(new File(['PK'], 'items.xlsx'));
     expect(state.uploadError()).toBe(
-      'items.xlsx could not be read. Save it as CSV or .xlsx.'
+      'items.xlsx could not be read. Save it as a CSV file.'
     );
     expect(state.step()).toBe('upload');
   });
@@ -444,6 +453,27 @@ describe('OMS-REG-PRCM-ITM-07.9 adding rows to a confirmed tender is rejected', 
       fixFile: false,
     });
   });
+
+  it('re-reads the tender, so the page behind the window shows it left Planning', async () => {
+    const { state, refetchTender } = windowWith({
+      send: async () => wholeRefusal('TenderNotInPlanning'),
+    });
+    await state.upload(csvFile(clean));
+    await state.add();
+    expect(refetchTender).toHaveBeenCalledOnce();
+  });
+
+  it.each(['RecordBelongsToAnotherStore', 'RecordNotFound'] as const)(
+    'leaves the tender alone after %s, which says nothing of its status',
+    async error => {
+      const { state, refetchTender } = windowWith({
+        send: async () => wholeRefusal(error),
+      });
+      await state.upload(csvFile(clean));
+      await state.add();
+      expect(refetchTender).not.toHaveBeenCalled();
+    }
+  );
 
   it.each([
     'TenderNotInPlanning',
@@ -669,6 +699,33 @@ describe('OMS-REG-PRCM-ITM-08.7 while a row can’t be imported, the notice coun
     expect(blockedMessage('items.csv', { rows: 6, blocked: 5 })).toBe(
       'items.csv has 6 rows. 5 cannot be imported:'
     );
+  });
+
+  it('counts the rows that can’t be imported, one or many, in a file of many rows', () => {
+    expect(blockedMessage('items.csv', { rows: 6, blocked: 1 })).toBe(
+      'items.csv has 6 rows. 1 cannot be imported:'
+    );
+    expect(blockedMessage('items.csv', { rows: 6, blocked: 2 })).toBe(
+      'items.csv has 6 rows. 2 cannot be imported:'
+    );
+  });
+
+  it('gives each count its own plural, where the verb agrees with it', () => {
+    // English reads the same for one row or many; French doesn't, so it shows
+    // whether the rows that can't be imported have a plural of their own.
+    setDictionaries({ en: commonEn, fr: commonFr });
+    setLocale('fr');
+    try {
+      expect(blockedMessage('items.csv', { rows: 6, blocked: 1 })).toBe(
+        'items.csv contient 6 lignes. 1 ne peut pas être importée :'
+      );
+      expect(blockedMessage('items.csv', { rows: 6, blocked: 2 })).toBe(
+        'items.csv contient 6 lignes. 2 ne peuvent pas être importées :'
+      );
+    } finally {
+      setDictionaries({ en: commonEn });
+      setLocale('en');
+    }
   });
 
   it('words each count line by its problem', () => {
