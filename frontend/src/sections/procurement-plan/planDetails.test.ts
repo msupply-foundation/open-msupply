@@ -10,6 +10,7 @@ import {
   isRequiredToConfirm,
   methodControl,
   methodOptions,
+  nextItemsAction,
   periodPartValue,
   planStepFlag,
   pressNextItems,
@@ -271,6 +272,17 @@ describe('Next: Items two-press behaviour', () => {
     expect(showsNextItems('PLANNING')).toBe(true);
     for (const status of AFTER_PLANNING)
       expect(showsNextItems(status)).toBe(false);
+  });
+  it('is the page footer’s action while planning', () => {
+    const onPress = () => {};
+    expect(nextItemsAction('PLANNING', onPress)).toEqual({
+      label: 'tender.plan.next-items',
+      testId: 'tender-plan-next-items',
+      onPress,
+    });
+    for (const status of AFTER_PLANNING)
+      expect(nextItemsAction(status, onPress)).toBeUndefined();
+    expect(nextItemsAction(undefined, onPress)).toBeUndefined();
   });
 });
 

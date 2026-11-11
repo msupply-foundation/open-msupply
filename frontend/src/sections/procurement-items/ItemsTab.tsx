@@ -12,6 +12,7 @@ import { useSearchParams } from '@solidjs/router';
 import { t } from '@/intl';
 import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
+import { generateUUID } from '@/uuid';
 import { hasPermission } from '@/store/storeContext';
 import { ListExportAction } from '@/domain/reportFiles/ListExportAction';
 import { Button } from '@/ui/elements/buttons/Button';
@@ -63,11 +64,15 @@ import {
   type TenderLine,
 } from './itemsList';
 import { itemsToCsv } from './itemsToCsv';
+import { neighbourId, type LineError, type LineSave } from './lineWindow';
 import type { WindowOutcome } from './lineWindows';
+import { TenderLineWindow } from './TenderLineWindow';
 import {
   DeleteTenderLines,
+  InsertTenderLine,
   MoveTenderLines,
   TenderLines,
+  UpdateTenderLine,
 } from './tenderItems.generated';
 import styles from './ItemsTab.module.css';
 
@@ -118,9 +123,45 @@ export const ItemsTab: Component = () => {
     })
   );
 
-  // TO-DO: open the line window (I2) on the line, or on a new line when no id
-  // is given.
-  const openLine = (_lineId?: string) => {};
+  // ── The line window ──────────────────────────────────────────────────────
+  // The open window, on a line or, with none, on a new line. Each opening is
+  // a new object, so it gets a fresh window.
+  const [lineWindow, setLineWindow] = createSignal<{ line?: TenderLine }>();
+  const openLine = (lineId?: string) => {
+    const line = lineId
+      ? lines().find(candidate => candidate.id === lineId)
+      : undefined;
+    if (lineId && !line) return;
+    setLineWindow({ line });
+  };
+
+  // Saves the line window's line, then re-reads the list, so its numbers,
+  // marks and the window's next line are the server's.
+  const saveLine = async (
+    request: LineSave
+  ): Promise<WindowOutcome<LineError>> => {
+    let response;
+    if (request.kind === 'insert') {
+      const result = await graphqlFetch(InsertTenderLine, {
+        storeId: page.storeId,
+        input: request.input,
+      });
+      if (result.kind !== 'success') return { kind: 'failed' };
+      response = result.data.insertTenderLine;
+    } else {
+      const result = await graphqlFetch(UpdateTenderLine, {
+        storeId: page.storeId,
+        input: request.input,
+      });
+      if (result.kind !== 'success') return { kind: 'failed' };
+      response = result.data.updateTenderLine;
+    }
+    if (response.__typename !== 'TenderLineNode')
+      return { kind: 'refused', refusal: response.error };
+    await refetch();
+    return { kind: 'done' };
+  };
+
   // TO-DO: open the Import items window (I3).
   const openImport = () => {};
   // TO-DO: download the blank import template.
@@ -561,6 +602,24 @@ export const ItemsTab: Component = () => {
             lineCount={lines().length}
             onMove={lineNumber => moveTo(movingLines(), lineNumber)}
             onClose={() => setMoveWindow(undefined)}
+          />
+        )}
+      </Show>
+      <Show when={lineWindow()} keyed>
+        {opened => (
+          <TenderLineWindow
+            storeId={page.storeId}
+            tenderId={page.tenderId}
+            line={opened.line}
+            newLineId={generateUUID()}
+            status={status}
+            canMutate={canMutate}
+            neighbour={(lineId, direction) =>
+              neighbourId(shown(), lineId, direction)
+            }
+            lineById={id => lines().find(line => line.id === id)}
+            save={saveLine}
+            onClose={() => setLineWindow(undefined)}
           />
         )}
       </Show>

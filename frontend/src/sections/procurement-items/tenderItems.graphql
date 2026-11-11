@@ -73,3 +73,74 @@ mutation moveTenderLines($storeId: String!, $input: MoveTenderLinesInput!) {
     }
   }
 }
+
+# The line window (ui-surface I2): adding a line, and changing one. A refusal
+# names its field through its type, and a quantity's through its problem.
+mutation insertTenderLine($storeId: String!, $input: InsertTenderLineInput!) {
+  insertTenderLine(storeId: $storeId, input: $input) {
+    __typename
+    ... on InsertTenderLineError {
+      error {
+        __typename
+        description
+        ... on TenderLineInvalidQuantity {
+          problem
+        }
+        ... on TenderLineItemNotVisible {
+          description
+        }
+        ... on TenderLineNegativeEstimatedPrice {
+          description
+        }
+        ... on TenderNotInPlanning {
+          description
+        }
+        ... on RecordBelongsToAnotherStore {
+          description
+        }
+        ... on RecordAlreadyExist {
+          description
+        }
+        ... on RecordNotFound {
+          description
+        }
+      }
+    }
+    ... on TenderLineNode {
+      ...TenderLineRow
+    }
+  }
+}
+
+mutation updateTenderLine($storeId: String!, $input: UpdateTenderLineInput!) {
+  updateTenderLine(storeId: $storeId, input: $input) {
+    __typename
+    ... on UpdateTenderLineError {
+      error {
+        __typename
+        description
+        ... on TenderLineInvalidQuantity {
+          problem
+        }
+        ... on TenderLineNegativeEstimatedPrice {
+          description
+        }
+        ... on TenderNotInPlanning {
+          description
+        }
+        ... on TenderIsFinalised {
+          description
+        }
+        ... on RecordBelongsToAnotherStore {
+          description
+        }
+        ... on RecordNotFound {
+          description
+        }
+      }
+    }
+    ... on TenderLineNode {
+      ...TenderLineRow
+    }
+  }
+}

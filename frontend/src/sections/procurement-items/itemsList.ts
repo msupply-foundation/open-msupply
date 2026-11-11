@@ -122,8 +122,9 @@ export const SHOW_OPTIONS = ['ALL', 'INCOMPLETE', 'DUPLICATE'] as const;
 export type ShowOption = (typeof SHOW_OPTIONS)[number];
 
 /**
- * The toolbar's filter: Code or name and Show, both always on the bar. `null`
- * is an empty chip: no text, and every line.
+ * The toolbar's filter: Code or name and Show, each a filter the user can add
+ * to the bar and remove from it. `null`, or a filter not on the bar, is no
+ * text and every line.
  */
 export type ItemsFilter = {
   codeOrName?: string | null;

@@ -98,3 +98,147 @@ export type MoveTenderLinesResult = {
 export const MoveTenderLines = {
   query: "mutation moveTenderLines($storeId: String!, $input: MoveTenderLinesInput!) {\n  moveTenderLines(storeId: $storeId, input: $input) {\n    __typename\n    ... on MoveTenderLinesError {\n      error {\n        __typename\n        description\n        ... on TenderLineNumberOutOfRange {\n          max\n        }\n      }\n    }\n    ... on TenderLineConnector {\n      totalCount\n      nodes {\n        ...TenderLineRow\n      }\n    }\n  }\n}\n\nfragment TenderLineRow on TenderLineNode {\n  id\n  tenderId\n  lineNumber\n  itemId\n  itemCode\n  itemName\n  unitName\n  productSpecifications\n  packSize\n  numberOfPacks\n  totalQuantity\n  supplyConditions\n  internalComment\n  estimatedPricePerUnit\n  isIncomplete\n  isDuplicate\n  duplicateLineNumbers\n}",
 } as TypedDocument<MoveTenderLinesResult, MoveTenderLinesVariables>;
+
+export type InsertTenderLineVariables = {
+  storeId: string;
+  input: {
+    id: string;
+    tenderId: string;
+    itemId: string;
+    quantity?: {
+    packSize?: number | null;
+    numberOfPacks?: number | null;
+    totalQuantity?: number | null;
+  } | null;
+    supplyConditions?: string | null;
+    internalComment?: string | null;
+    estimatedPricePerUnit?: number | null;
+  };
+};
+
+export type InsertTenderLineResult = {
+  insertTenderLine: ({
+  __typename: "InsertTenderLineError";
+} & {
+  error: ({
+  __typename: "TenderLineInvalidQuantity";
+} & {
+  problem: "PACK_SIZE_NOT_POSITIVE" | "NUMBER_OF_PACKS_NOT_POSITIVE" | "NUMBER_OF_PACKS_NOT_WHOLE" | "NUMBER_OF_PACKS_TOO_LARGE" | "TOTAL_QUANTITY_NOT_POSITIVE" | "NUMBER_OF_PACKS_WITHOUT_PACK_SIZE" | "TOTAL_QUANTITY_WITHOUT_NUMBER_OF_PACKS" | "TOTAL_QUANTITY_DOES_NOT_MATCH_PACKS";
+} & {
+  description: string;
+}) | ({
+  __typename: "TenderLineItemNotVisible";
+} & {
+  description: string;
+} & {
+  description: string;
+}) | ({
+  __typename: "TenderLineNegativeEstimatedPrice";
+} & {
+  description: string;
+} & {
+  description: string;
+}) | ({
+  __typename: "TenderNotInPlanning";
+} & {
+  description: string;
+} & {
+  description: string;
+}) | ({
+  __typename: "RecordBelongsToAnotherStore";
+} & {
+  description: string;
+} & {
+  description: string;
+}) | ({
+  __typename: "RecordAlreadyExist";
+} & {
+  description: string;
+} & {
+  description: string;
+}) | ({
+  __typename: "RecordNotFound";
+} & {
+  description: string;
+} & {
+  description: string;
+});
+}) | ({
+  __typename: "TenderLineNode";
+} & TenderLineRowFragment);
+};
+
+export const InsertTenderLine = {
+  query: "mutation insertTenderLine($storeId: String!, $input: InsertTenderLineInput!) {\n  insertTenderLine(storeId: $storeId, input: $input) {\n    __typename\n    ... on InsertTenderLineError {\n      error {\n        __typename\n        description\n        ... on TenderLineInvalidQuantity {\n          problem\n        }\n        ... on TenderLineItemNotVisible {\n          description\n        }\n        ... on TenderLineNegativeEstimatedPrice {\n          description\n        }\n        ... on TenderNotInPlanning {\n          description\n        }\n        ... on RecordBelongsToAnotherStore {\n          description\n        }\n        ... on RecordAlreadyExist {\n          description\n        }\n        ... on RecordNotFound {\n          description\n        }\n      }\n    }\n    ... on TenderLineNode {\n      ...TenderLineRow\n    }\n  }\n}\n\nfragment TenderLineRow on TenderLineNode {\n  id\n  tenderId\n  lineNumber\n  itemId\n  itemCode\n  itemName\n  unitName\n  productSpecifications\n  packSize\n  numberOfPacks\n  totalQuantity\n  supplyConditions\n  internalComment\n  estimatedPricePerUnit\n  isIncomplete\n  isDuplicate\n  duplicateLineNumbers\n}",
+} as TypedDocument<InsertTenderLineResult, InsertTenderLineVariables>;
+
+export type UpdateTenderLineVariables = {
+  storeId: string;
+  input: {
+    id: string;
+    quantity?: {
+    packSize?: number | null;
+    numberOfPacks?: number | null;
+    totalQuantity?: number | null;
+  } | null;
+    supplyConditions?: {
+    value?: string | null;
+  } | null;
+    internalComment?: {
+    value?: string | null;
+  } | null;
+    estimatedPricePerUnit?: {
+    value?: number | null;
+  } | null;
+  };
+};
+
+export type UpdateTenderLineResult = {
+  updateTenderLine: ({
+  __typename: "UpdateTenderLineError";
+} & {
+  error: ({
+  __typename: "TenderLineInvalidQuantity";
+} & {
+  problem: "PACK_SIZE_NOT_POSITIVE" | "NUMBER_OF_PACKS_NOT_POSITIVE" | "NUMBER_OF_PACKS_NOT_WHOLE" | "NUMBER_OF_PACKS_TOO_LARGE" | "TOTAL_QUANTITY_NOT_POSITIVE" | "NUMBER_OF_PACKS_WITHOUT_PACK_SIZE" | "TOTAL_QUANTITY_WITHOUT_NUMBER_OF_PACKS" | "TOTAL_QUANTITY_DOES_NOT_MATCH_PACKS";
+} & {
+  description: string;
+}) | ({
+  __typename: "TenderLineNegativeEstimatedPrice";
+} & {
+  description: string;
+} & {
+  description: string;
+}) | ({
+  __typename: "TenderNotInPlanning";
+} & {
+  description: string;
+} & {
+  description: string;
+}) | ({
+  __typename: "TenderIsFinalised";
+} & {
+  description: string;
+} & {
+  description: string;
+}) | ({
+  __typename: "RecordBelongsToAnotherStore";
+} & {
+  description: string;
+} & {
+  description: string;
+}) | ({
+  __typename: "RecordNotFound";
+} & {
+  description: string;
+} & {
+  description: string;
+});
+}) | ({
+  __typename: "TenderLineNode";
+} & TenderLineRowFragment);
+};
+
+export const UpdateTenderLine = {
+  query: "mutation updateTenderLine($storeId: String!, $input: UpdateTenderLineInput!) {\n  updateTenderLine(storeId: $storeId, input: $input) {\n    __typename\n    ... on UpdateTenderLineError {\n      error {\n        __typename\n        description\n        ... on TenderLineInvalidQuantity {\n          problem\n        }\n        ... on TenderLineNegativeEstimatedPrice {\n          description\n        }\n        ... on TenderNotInPlanning {\n          description\n        }\n        ... on TenderIsFinalised {\n          description\n        }\n        ... on RecordBelongsToAnotherStore {\n          description\n        }\n        ... on RecordNotFound {\n          description\n        }\n      }\n    }\n    ... on TenderLineNode {\n      ...TenderLineRow\n    }\n  }\n}\n\nfragment TenderLineRow on TenderLineNode {\n  id\n  tenderId\n  lineNumber\n  itemId\n  itemCode\n  itemName\n  unitName\n  productSpecifications\n  packSize\n  numberOfPacks\n  totalQuantity\n  supplyConditions\n  internalComment\n  estimatedPricePerUnit\n  isIncomplete\n  isDuplicate\n  duplicateLineNumbers\n}",
+} as TypedDocument<UpdateTenderLineResult, UpdateTenderLineVariables>;

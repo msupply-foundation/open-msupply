@@ -1,7 +1,10 @@
 import { t, type LocaleKey } from '@/intl';
 import type { SelectOption } from '@/ui/elements/selectors/Select';
 import type { RadioOption } from '@/ui/elements/inputs/RadioGroup';
-import type { StepFlag } from '../procurement/frame/TenderPageContext';
+import type {
+  NextAction,
+  StepFlag,
+} from '../procurement/frame/TenderPageContext';
 import type {
   TenderPlanFieldsFragment,
   UpdateTenderDetailsVariables,
@@ -278,6 +281,22 @@ export const pressNextItems = (
 /** Next: Items ends the tab while the tender is planned. */
 export const showsNextItems = (status: TenderStatus): boolean =>
   status === 'PLANNING';
+
+/**
+ * Next: Items as the tender page footer's main action while the Plan tab is
+ * open: shown in Planning only.
+ */
+export const nextItemsAction = (
+  status: TenderStatus | undefined,
+  onPress: () => void
+): NextAction | undefined =>
+  status !== undefined && showsNextItems(status)
+    ? {
+        label: t('tender.plan.next-items'),
+        testId: 'tender-plan-next-items',
+        onPress,
+      }
+    : undefined;
 
 // ── Notices and document panels ─────────────────────────────────────────────
 

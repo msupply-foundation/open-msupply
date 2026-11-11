@@ -1,0 +1,228 @@
+import type { TenderLine } from './itemsList';
+import type { InsertTenderLineVariables } from './tenderItems.generated';
+
+// A tender line's quantity as the line window edits it (spec/procurement/items
+// rules § Quantity): each value fills in the others while editing (front end
+// only), and the draft becomes the quantity the server saves. Pure, so node
+// vitest covers it directly.
+
+/** A line's quantity as the insert and update operations take it. */
+export type TenderLineQuantityInput = NonNullable<
+  InsertTenderLineVariables['input']['quantity']
+>;
+
+/**
+ * The quantity being edited. `totalOnly` is the "Total quantity only, any pack
+ * size" checkbox. `roundedTo` is set when rounding up to whole packs changed
+ * the total the user entered, and is the total it became.
+ */
+export type QuantityDraft = {
+  packSize: number | undefined;
+  numberOfPacks: number | undefined;
+  totalQuantity: number | undefined;
+  totalOnly: boolean;
+  roundedTo: number | undefined;
+};
+
+/** The four states a line's quantity is saved in (rules § Quantity). */
+export type QuantityState = 'none' | 'packSizeOnly' | 'packs' | 'totalOnly';
+
+/**
+ * Within a millionth of a whole number counts as that number, so a pack size
+ * of 0.1 divides a total of 1.1 into 11 packs, not 12.
+ */
+const TOLERANCE = 1e-6;
+
+/** The total ÷ the pack size, rounded up to whole packs. */
+export const wholePacks = (total: number, packSize: number): number => {
+  const packs = total / packSize;
+  const nearest = Math.round(packs);
+  return Math.abs(packs - nearest) <= TOLERANCE ? nearest : Math.ceil(packs);
+};
+
+/**
+ * The pack size × the number of packs, rounded to a billionth so the binary
+ * noise of a fractional pack size (11 × 0.1 is 1.1000000000000001) isn't
+ * shown or sent.
+ */
+export const packsTotal = (packSize: number, packs: number): number =>
+  Math.round(packSize * packs * 1e9) / 1e9;
+
+/** Two totals within a millionth of their size are the same total. */
+const sameTotal = (a: number, b: number): boolean =>
+  Math.abs(a - b) <= TOLERANCE * Math.max(Math.abs(a), Math.abs(b), 1);
+
+/**
+ * A line's quantity as the window opens it. Total quantity only is ticked on
+ * a line with a total and no pack size, and not on a line with no quantity
+ * (OMS-REG-PRCM-ITM-03.22).
+ */
+export const quantityFromLine = (
+  line: Pick<TenderLine, 'packSize' | 'numberOfPacks' | 'totalQuantity'>
+): QuantityDraft => ({
+  packSize: line.packSize ?? undefined,
+  numberOfPacks: line.numberOfPacks ?? undefined,
+  totalQuantity: line.totalQuantity ?? undefined,
+  totalOnly: line.totalQuantity != null && line.packSize == null,
+  roundedTo: undefined,
+});
+
+/** A new line has no quantity. */
+export const emptyQuantity = (): QuantityDraft => ({
+  packSize: undefined,
+  numberOfPacks: undefined,
+  totalQuantity: undefined,
+  totalOnly: false,
+  roundedTo: undefined,
+});
+
+/**
+ * Packs from a total at a pack size, rounded up, with the total made whole
+ * packs. `roundedTo` says so when that changed the total.
+ */
+const fromTotal = (
+  draft: QuantityDraft,
+  packSize: number,
+  total: number
+): QuantityDraft => {
+  // A pack size of zero divides into nothing: the packs and total stay as they
+  // were, and the server refuses the pack size on its field.
+  if (packSize <= 0)
+    return { ...draft, packSize, totalQuantity: total, roundedTo: undefined };
+  const packs = wholePacks(total, packSize);
+  const worked = packsTotal(packSize, packs);
+  return {
+    ...draft,
+    packSize,
+    numberOfPacks: packs,
+    totalQuantity: worked,
+    roundedTo: sameTotal(worked, total) ? undefined : worked,
+  };
+};
+
+/**
+ * Entering the number of packs sets the total to the pack size × the packs
+ * (OMS-REG-PRCM-ITM-03.4). Clearing them clears the total, leaving a pack size
+ * only.
+ */
+export const packsEntered = (
+  draft: QuantityDraft,
+  packs: number | undefined
+): QuantityDraft => {
+  if (draft.packSize === undefined) return draft;
+  return {
+    ...draft,
+    numberOfPacks: packs,
+    totalQuantity:
+      packs === undefined ? undefined : packsTotal(draft.packSize, packs),
+    roundedTo: undefined,
+  };
+};
+
+/**
+ * Entering the total sets the packs to the total ÷ the pack size, rounded up,
+ * and the total to those whole packs (OMS-REG-PRCM-ITM-03.5, .6). With no pack
+ * size, the total stands alone.
+ */
+export const totalEntered = (
+  draft: QuantityDraft,
+  total: number | undefined
+): QuantityDraft => {
+  if (total === undefined)
+    return {
+      ...draft,
+      numberOfPacks: undefined,
+      totalQuantity: undefined,
+      roundedTo: undefined,
+    };
+  if (draft.totalOnly || draft.packSize === undefined)
+    return { ...draft, totalQuantity: total, roundedTo: undefined };
+  return fromTotal(draft, draft.packSize, total);
+};
+
+/**
+ * Changing the pack size works the packs out again from the total. Clearing it
+ * clears the packs, since a line with no pack size has none.
+ */
+export const packSizeEntered = (
+  draft: QuantityDraft,
+  packSize: number | undefined
+): QuantityDraft => {
+  if (packSize === undefined)
+    return {
+      ...draft,
+      packSize: undefined,
+      numberOfPacks: undefined,
+      roundedTo: undefined,
+    };
+  if (draft.totalQuantity === undefined)
+    return { ...draft, packSize, roundedTo: undefined };
+  return fromTotal(draft, packSize, draft.totalQuantity);
+};
+
+/**
+ * Ticking Total quantity only clears the pack size and the number of packs
+ * and keeps the total (OMS-REG-PRCM-ITM-03.3).
+ */
+export const totalOnlyToggled = (
+  draft: QuantityDraft,
+  totalOnly: boolean
+): QuantityDraft =>
+  totalOnly
+    ? {
+        ...draft,
+        totalOnly,
+        packSize: undefined,
+        numberOfPacks: undefined,
+        roundedTo: undefined,
+      }
+    : { ...draft, totalOnly };
+
+/**
+ * The number of packs can't be entered until there is a pack size
+ * (OMS-REG-PRCM-ITM-03.12).
+ */
+export const packsEnabled = (draft: QuantityDraft): boolean =>
+  draft.packSize !== undefined;
+
+/**
+ * The quantity as it is sent. A pack size with a total always carries its
+ * worked-out number of packs, which the server requires.
+ */
+export const quantityInput = (
+  draft: QuantityDraft
+): TenderLineQuantityInput => {
+  if (draft.totalOnly) return { totalQuantity: draft.totalQuantity ?? null };
+  const { packSize, totalQuantity } = draft;
+  const numberOfPacks =
+    draft.numberOfPacks ??
+    (packSize !== undefined && packSize > 0 && totalQuantity !== undefined
+      ? wholePacks(totalQuantity, packSize)
+      : undefined);
+  return {
+    packSize: packSize ?? null,
+    numberOfPacks: packSize === undefined ? null : (numberOfPacks ?? null),
+    totalQuantity:
+      packSize !== undefined && numberOfPacks !== undefined
+        ? packsTotal(packSize, numberOfPacks)
+        : (totalQuantity ?? null),
+  };
+};
+
+/** Which of the four save states a quantity is in. */
+export const quantityState = (
+  input: TenderLineQuantityInput
+): QuantityState => {
+  const { packSize, numberOfPacks, totalQuantity } = input;
+  if (packSize != null) return numberOfPacks != null ? 'packs' : 'packSizeOnly';
+  return totalQuantity != null ? 'totalOnly' : 'none';
+};
+
+/** Whether two quantities save the same values. */
+export const sameQuantity = (
+  a: TenderLineQuantityInput,
+  b: TenderLineQuantityInput
+): boolean =>
+  (a.packSize ?? null) === (b.packSize ?? null) &&
+  (a.numberOfPacks ?? null) === (b.numberOfPacks ?? null) &&
+  (a.totalQuantity ?? null) === (b.totalQuantity ?? null);
