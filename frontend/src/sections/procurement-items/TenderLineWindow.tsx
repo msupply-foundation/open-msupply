@@ -84,7 +84,7 @@ export const TenderLineWindow: Component<
       actions={
         <TenderLineFooter
           isNew={state.isNew()}
-          busy={state.busy()}
+          running={state.running()}
           canAdd={state.canAdd()}
           canStep={state.canStep}
           step={direction => void state.step(direction)}

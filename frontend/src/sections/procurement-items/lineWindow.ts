@@ -325,6 +325,9 @@ export const refusalKey = (error: LineError): LocaleKey => {
 
 export type StepDirection = 'previous' | 'next';
 
+/** A footer action that saves the line: Add line or Save, or a step. */
+export type LineAction = 'ok' | StepDirection;
+
 /**
  * The line before or after a line in the list as shown, or `undefined` at the
  * end of the list it would move past.
@@ -388,7 +391,9 @@ export const createLineWindow = (options: LineWindowOptions) => {
   const [refusals, setRefusals] = createStore<
     Partial<Record<RefusalPlace, string>>
   >({});
-  const [busy, setBusy] = createSignal(false);
+  // The footer action whose save is running, if any.
+  const [running, setRunning] = createSignal<LineAction>();
+  const busy = () => running() !== undefined;
 
   const isNew = () => line() === undefined;
   const fields = () => lineFieldStates(options.status(), options.canMutate());
@@ -397,9 +402,9 @@ export const createLineWindow = (options: LineWindowOptions) => {
   const clearRefusal = (place: RefusalPlace) => {
     if (refusals[place] !== undefined) setRefusals(place, undefined);
   };
-  const setQuantity = (quantity: QuantityDraft, place: RefusalPlace) => {
+  const setQuantity = (quantity: QuantityDraft, ...places: RefusalPlace[]) => {
     setDraft('quantity', quantity);
-    clearRefusal(place);
+    places.forEach(clearRefusal);
   };
 
   const pickItem = (picked: PickedItem | undefined) => {
@@ -412,8 +417,15 @@ export const createLineWindow = (options: LineWindowOptions) => {
     setQuantity(packsEntered(draft.quantity, value), 'packs');
   const setTotal = (value: number | undefined) =>
     setQuantity(totalEntered(draft.quantity, value), 'total');
+  // Ticking or unticking changes which quantities the line has, so every
+  // quantity refusal is about values that are no longer what was sent.
   const setTotalOnly = (totalOnly: boolean) =>
-    setQuantity(totalOnlyToggled(draft.quantity, totalOnly), 'packSize');
+    setQuantity(
+      totalOnlyToggled(draft.quantity, totalOnly),
+      'packSize',
+      'packs',
+      'total'
+    );
   const setSupplyConditions = (text: string) =>
     setDraft('supplyConditions', text);
   const setInternalComment = (text: string) =>
@@ -447,13 +459,13 @@ export const createLineWindow = (options: LineWindowOptions) => {
   };
 
   /** True once the line is saved, or when there was nothing to save. */
-  const submit = async (): Promise<boolean> => {
+  const submit = async (action: LineAction): Promise<boolean> => {
     if (busy()) return false;
     if (isNew() && !item()) return false;
     const save = request();
     if (!save) return true;
     const sent = fields();
-    setBusy(true);
+    setRunning(action);
     setRefusals({
       item: undefined,
       packSize: undefined,
@@ -463,7 +475,7 @@ export const createLineWindow = (options: LineWindowOptions) => {
       window: undefined,
     });
     const outcome = await options.save(save);
-    setBusy(false);
+    setRunning(undefined);
     if (outcome.kind === 'refused')
       setRefusals(
         refusalPlace(outcome.refusal, draft.quantity.totalOnly),
@@ -476,7 +488,7 @@ export const createLineWindow = (options: LineWindowOptions) => {
 
   /** Add line or Save: saves the line and closes the window. */
   const ok = async () => {
-    if (await submit()) options.onClose();
+    if (await submit('ok')) options.onClose();
   };
 
   const canStep = (direction: StepDirection): boolean => {
@@ -494,7 +506,7 @@ export const createLineWindow = (options: LineWindowOptions) => {
     if (!open || busy()) return;
     const targetId = options.neighbour(open.id, direction);
     if (targetId === undefined) return;
-    if (!(await submit())) return;
+    if (!(await submit(direction))) return;
     const target = options.lineById(targetId);
     if (!target) return options.onClose();
     setLine(target);
@@ -510,6 +522,7 @@ export const createLineWindow = (options: LineWindowOptions) => {
     saved,
     refusals,
     busy,
+    running,
     isNew,
     fields,
     unitName,

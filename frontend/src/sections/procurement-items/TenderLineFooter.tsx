@@ -7,12 +7,16 @@ import {
   DialogSaveButton,
   SaveAndNextButton,
 } from '@/ui/elements/buttons/StandardButtons';
-import type { StepDirection } from './lineWindow';
+import type { LineAction, StepDirection } from './lineWindow';
 
 export interface TenderLineFooterProps {
   /** The window adds a line rather than showing one. */
   isNew: boolean;
-  busy: boolean;
+  /**
+   * The action whose save is running: its button shows the spinner, and every
+   * button that saves is disabled until it finishes.
+   */
+  running: LineAction | undefined;
   /** Add line can be chosen: an item is picked and nothing is sending. */
   canAdd: boolean;
   canStep: (direction: StepDirection) => boolean;
@@ -40,7 +44,7 @@ export const TenderLineFooter: Component<TenderLineFooterProps> = props => (
         <DialogAddLineButton
           data-testid="dialog-button-ok"
           disabled={!props.canAdd}
-          loading={props.busy}
+          loading={props.running === 'ok'}
           onClick={() => props.ok()}
         />
       }
@@ -49,19 +53,21 @@ export const TenderLineFooter: Component<TenderLineFooterProps> = props => (
         variant="secondary"
         data-testid="tender-line-previous"
         disabled={!props.canStep('previous')}
+        loading={props.running === 'previous'}
         onClick={() => props.step('previous')}
       >
         {t('button.save-and-previous')}
       </Button>
       <SaveAndNextButton
-        data-testid="tender-line-next"
+        data-testid="dialog-button-next-and-ok"
         disabled={!props.canStep('next')}
+        loading={props.running === 'next'}
         onClick={() => props.step('next')}
       />
       <DialogSaveButton
         data-testid="dialog-button-ok"
-        disabled={props.busy}
-        loading={props.busy}
+        disabled={props.running !== undefined}
+        loading={props.running === 'ok'}
         onClick={() => props.ok()}
       />
     </Show>

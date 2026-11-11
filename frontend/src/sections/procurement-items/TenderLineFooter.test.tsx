@@ -19,6 +19,7 @@ interface Shown {
   variant?: string;
   confirms?: string;
   disabled?: boolean;
+  loading?: boolean;
   onClick?: () => void;
 }
 
@@ -38,6 +39,7 @@ vi.mock('@/ui/elements/buttons/Button', () => ({
     variant?: string;
     confirms?: string;
     disabled?: boolean;
+    loading?: boolean;
     onClick?: () => void;
     children?: JSX.Element;
   }): unknown => ({
@@ -46,6 +48,7 @@ vi.mock('@/ui/elements/buttons/Button', () => ({
     variant: props.variant,
     confirms: props.confirms,
     disabled: props.disabled,
+    loading: props.loading,
     onClick: props.onClick,
   }),
 }));
@@ -65,7 +68,7 @@ const footer = (overrides: Partial<TenderLineFooterProps> = {}): Shown[] =>
     const shown = flat(
       TenderLineFooter({
         isNew: false,
-        busy: false,
+        running: undefined,
         canAdd: true,
         canStep: () => true,
         step: () => undefined,
@@ -86,7 +89,7 @@ describe('OMS-REG-PRCM-ITM-03.14 Save & next saves the line and opens the next a
     expect(labels(footer())).toEqual([
       ['Cancel', 'dialog-button-cancel'],
       ['Save & previous', 'tender-line-previous'],
-      ['Save & next', 'tender-line-next'],
+      ['Save & next', 'dialog-button-next-and-ok'],
       ['Save', 'dialog-button-ok'],
     ]);
   });
@@ -108,27 +111,55 @@ describe('OMS-REG-PRCM-ITM-03.14 Save & next saves the line and opens the next a
     const shown = footer({ canStep: direction => direction === 'previous' });
     const byId = (id: string) => shown.find(button => button.testId === id);
     expect(byId('tender-line-previous')?.disabled).toBe(false);
-    expect(byId('tender-line-next')?.disabled).toBe(true);
+    expect(byId('dialog-button-next-and-ok')?.disabled).toBe(true);
   });
 
   it('steps the window in the direction of the button chosen', () => {
     const step = vi.fn();
     const shown = footer({ step });
     shown.find(button => button.testId === 'tender-line-previous')?.onClick?.();
-    shown.find(button => button.testId === 'tender-line-next')?.onClick?.();
+    shown
+      .find(button => button.testId === 'dialog-button-next-and-ok')
+      ?.onClick?.();
     expect(step.mock.calls).toEqual([['previous'], ['next']]);
+  });
+
+  it('shows the spinner on the pressed button only, and disables every save', () => {
+    const cases = [
+      ['previous', 'tender-line-previous'],
+      ['next', 'dialog-button-next-and-ok'],
+      ['ok', 'dialog-button-ok'],
+    ] as const;
+    for (const [running, pressed] of cases) {
+      // While a save runs the window reports no step as possible.
+      const shown = footer({ running, canStep: () => false }).filter(
+        button => button.testId !== 'dialog-button-cancel'
+      );
+      expect(
+        shown.filter(button => button.loading).map(button => button.testId)
+      ).toEqual([pressed]);
+      expect(shown.every(button => button.disabled || button.loading)).toBe(
+        true
+      );
+    }
+  });
+
+  it('shows the spinner on Add line while a new line is saving', () => {
+    const shown = footer({ isNew: true, running: 'ok' });
+    const add = shown.find(button => button.testId === 'dialog-button-ok');
+    expect(add?.loading).toBe(true);
   });
 
   it('lets Enter run Save & next and never Save & previous', () => {
     const shown = footer();
     const byId = (id: string) => shown.find(button => button.testId === id);
     // Enter runs the button that claims the "continuing" role.
-    expect(byId('tender-line-next')?.confirms).toBe('continuing');
+    expect(byId('dialog-button-next-and-ok')?.confirms).toBe('continuing');
     expect(byId('tender-line-previous')?.confirms).toBeUndefined();
     expect(
       shown
         .filter(button => button.confirms === 'continuing')
         .map(b => b.testId)
-    ).toEqual(['tender-line-next']);
+    ).toEqual(['dialog-button-next-and-ok']);
   });
 });

@@ -413,6 +413,42 @@ describe('OMS-REG-PRCM-ITM-03.9 a value of zero or less is rejected', () => {
   });
 });
 
+describe('OMS-REG-PRCM-ITM-03.3 total quantity only clears the quantity refusals', () => {
+  const refusing = (
+    problem: 'TOTAL_QUANTITY_DOES_NOT_MATCH_PACKS' | 'NUMBER_OF_PACKS_NOT_WHOLE'
+  ) =>
+    openWindow({
+      line: line(),
+      save: () =>
+        Promise.resolve(
+          refused({
+            __typename: 'TenderLineInvalidQuantity',
+            description: 'The quantity is refused',
+            problem,
+          })
+        ),
+    });
+
+  it('clears a refusal on the total when the box is ticked', async () => {
+    const { state } = refusing('TOTAL_QUANTITY_DOES_NOT_MATCH_PACKS');
+    state.setTotal(55);
+    await state.ok();
+    expect(state.refusals.total).toBeDefined();
+    state.setTotalOnly(true);
+    expect(state.refusals.total).toBeUndefined();
+  });
+
+  it('clears a refusal on the packs, so unticking the box doesn’t bring it back', async () => {
+    const { state } = refusing('NUMBER_OF_PACKS_NOT_WHOLE');
+    state.setPacks(5.5);
+    await state.ok();
+    expect(state.refusals.packs).toBeDefined();
+    state.setTotalOnly(true);
+    state.setTotalOnly(false);
+    expect(state.refusals.packs).toBeUndefined();
+  });
+});
+
 describe('OMS-REG-PRCM-ITM-03.10 changing the quantity once confirmed is rejected', () => {
   it('leaves the quantity closed and out of the changes sent', () => {
     for (const status of STATUSES.slice(1))
