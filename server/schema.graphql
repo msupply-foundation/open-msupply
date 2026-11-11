@@ -8909,6 +8909,12 @@ type Queries {
 	advertised through it
 	"""
 	tenderHshConnected(storeId: String!): Boolean!
+	"""
+	The invited supplier's documents and its quotes' photos and attachments, with at least
+	one version that hasn't been removed, in the order they were first uploaded. Needs the
+	"view suppliers' quotes" permission
+	"""
+	tenderSupplierDocuments(storeId: String!, tenderId: String!, tenderSupplierId: String!): TenderSupplierDocumentsResponse!
 	helpDocuments(page: PaginationInput, filter: HelpDocumentFilterInput): HelpDocumentsResponse!
 }
 
@@ -11122,6 +11128,11 @@ enum TenderDetailField {
 	NOTES
 }
 
+type TenderDocumentConnector {
+	totalCount: Int!
+	nodes: [TenderDocumentNode!]!
+}
+
 type TenderDocumentNode {
 	id: String!
 	tenderId: String!
@@ -11475,6 +11486,8 @@ type TenderSupplierCountsNode {
 	acceptable: Int!
 	disqualified: Int!
 }
+
+union TenderSupplierDocumentsResponse = NodeError | TenderDocumentConnector
 
 type TenderSupplierHasQuotes implements DeleteTenderSupplierErrorInterface {
 	description: String!

@@ -9977,6 +9977,12 @@ export type Queries = {
    */
   tenderInvitableSuppliers: TenderInvitableSuppliersResponse;
   /**
+   * The invited supplier's documents and its quotes' photos and attachments, with at least
+   * one version that hasn't been removed, in the order they were first uploaded. Needs the
+   * "view suppliers' quotes" permission
+   */
+  tenderSupplierDocuments: TenderSupplierDocumentsResponse;
+  /**
    * The tender's invited suppliers, in supplier name order, with their response details and
    * how each responded
    */
@@ -10798,6 +10804,12 @@ export type QueriesTenderInvitableSuppliersArgs = {
   page?: InputMaybe<PaginationInput>;
   storeId: Scalars['String']['input'];
   tenderId: Scalars['String']['input'];
+};
+
+export type QueriesTenderSupplierDocumentsArgs = {
+  storeId: Scalars['String']['input'];
+  tenderId: Scalars['String']['input'];
+  tenderSupplierId: Scalars['String']['input'];
 };
 
 export type QueriesTenderSuppliersArgs = {
@@ -13218,6 +13230,12 @@ export enum TenderDetailField {
   Workflow = 'WORKFLOW',
 }
 
+export type TenderDocumentConnector = {
+  __typename: 'TenderDocumentConnector';
+  nodes: Array<TenderDocumentNode>;
+  totalCount: Scalars['Int']['output'];
+};
+
 export type TenderDocumentNode = {
   __typename: 'TenderDocumentNode';
   id: Scalars['String']['output'];
@@ -13525,6 +13543,10 @@ export type TenderSupplierCountsNode = {
   preferred: Scalars['Int']['output'];
   quotes: Scalars['Int']['output'];
 };
+
+export type TenderSupplierDocumentsResponse =
+  | NodeError
+  | TenderDocumentConnector;
 
 export type TenderSupplierHasQuotes = DeleteTenderSupplierErrorInterface & {
   __typename: 'TenderSupplierHasQuotes';
