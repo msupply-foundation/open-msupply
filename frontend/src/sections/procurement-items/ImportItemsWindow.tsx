@@ -258,6 +258,7 @@ export const ImportItemsWindow: Component<ImportItemsWindowProps> = props => {
             rowKey={row => row.id}
             showFullScreen={false}
             rowTint={row => rowTone(row, refusalOf(row) !== undefined)}
+            cardTone={row => rowTone(row, refusalOf(row) !== undefined)}
             emptyMessage=""
           />
         </Stack>
