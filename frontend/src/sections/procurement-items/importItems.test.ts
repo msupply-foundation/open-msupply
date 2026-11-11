@@ -28,6 +28,7 @@ import {
 import { createImportWindow, type ImportWindowOptions } from './importWindow';
 import { showsAddItem, type TenderLine } from './itemsList';
 import { itemsToCsv } from './itemsToCsv';
+import type { ImportTenderLinesVariables } from './tenderItems.generated';
 
 setDictionaries({ en: commonEn });
 setLocale('en');
@@ -42,9 +43,9 @@ const ITEMS: StoreItem[] = [
 ];
 
 /** Two lines already on the tender: Amoxicillin on line 1. */
-const LINES: Pick<TenderLine, 'itemId' | 'lineNumber'>[] = [
-  { itemId: 'amox', lineNumber: 1 },
-  { itemId: 'other', lineNumber: 2 },
+const LINES: Pick<TenderLine, 'id' | 'itemId' | 'lineNumber'>[] = [
+  { id: 'old-1', itemId: 'amox', lineNumber: 1 },
+  { id: 'old-2', itemId: 'other', lineNumber: 2 },
 ];
 
 const HEADINGS =
@@ -478,16 +479,29 @@ describe('OMS-REG-PRCM-ITM-07.9 adding rows to a confirmed tender is rejected', 
 });
 
 describe('OMS-REG-PRCM-ITM-07.10 importing doesn’t change or remove existing lines', () => {
-  it('sends only new lines, none under an existing line’s id', () => {
-    const rows = review(clean);
-    const ids = importInput('t', 'f', rows).lines.map(line => line.id);
-    expect(ids).not.toContain('old-1');
-    expect(ids.every(id => id.startsWith('id-'))).toBe(true);
+  it('sends only new lines, none under an existing line’s id', async () => {
+    const { state, send } = windowWith();
+    // Amoxicillin is already on the tender, as line 1.
+    await state.upload(
+      csvFile([clean, 'AMO250,Amoxicillin 250mg,,Tab,10,100,,'].join('\r\n'))
+    );
+    expect(state.addable()).toBe(true);
+    await state.add();
+    const [, input] = send.mock.calls[0] as unknown as [
+      string,
+      ImportTenderLinesVariables['input'],
+    ];
+    const ids = input.lines.map(line => line.id);
+    expect(ids).toEqual(state.rows().map(row => row.id));
+    expect(new Set(ids).size).toBe(3);
+    for (const line of LINES) expect(ids).not.toContain(line.id);
   });
 
   it('takes the added lines from the answer, and only those', () => {
     const outcome = importOutcome(
       connector([
+        { id: 'old-1', lineNumber: 1 },
+        { id: 'old-2', lineNumber: 2 },
         { id: 'new-a', lineNumber: 3 },
         { id: 'new-b', lineNumber: 4 },
       ]),
