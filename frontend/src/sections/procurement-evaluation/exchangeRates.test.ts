@@ -159,10 +159,10 @@ describe('OMS-REG-PRCM-EVL-01.6 a rate of 0 or less is rejected', () => {
     for (const bad of [0, -1, undefined]) {
       const edited = apply(row!, rateEdit(row!, bad, eur, TODAY));
       expect(rateError(edited)).toBe('Must be more than 0');
-      expect(canConfirm([edited], TODAY)).toBe(false);
+      expect(canConfirm([edited], [eur], TODAY)).toBe(false);
     }
     expect(rateError(row!)).toBeUndefined();
-    expect(canConfirm([row!], TODAY)).toBe(true);
+    expect(canConfirm([row!], [eur], TODAY)).toBe(true);
   });
 
   it('shows the server’s rejection at the rate it names', () => {
@@ -182,11 +182,39 @@ describe('OMS-REG-PRCM-EVL-01.6 a rate of 0 or less is rejected', () => {
 
 describe('OMS-REG-PRCM-EVL-01.7 a rate dated later than today is rejected', () => {
   it('shows "Cannot be in the future" and keeps Confirm rates disabled', () => {
-    const [row] = startDraft([rate('EUR')]);
+    const eur = rate('EUR');
+    const [row] = startDraft([eur]);
     const future = apply(row!, dateEdit('2026-11-12'));
-    expect(dateError(future, TODAY)).toBe('Cannot be in the future');
-    expect(canConfirm([future], TODAY)).toBe(false);
-    expect(dateError(apply(row!, dateEdit(TODAY)), TODAY)).toBeUndefined();
+    expect(dateError(future, eur, TODAY)).toBe('Cannot be in the future');
+    expect(canConfirm([future], [eur], TODAY)).toBe(false);
+    expect(dateError(apply(row!, dateEdit(TODAY)), eur, TODAY)).toBeUndefined();
+  });
+
+  it('checks only a date the window changed, as the server does', () => {
+    // The tender can hold a date after this user's today (a currency dated by
+    // the UTC day, a user further east). Leaving it alone, or changing
+    // another rate, must still confirm.
+    const aud = rate('AUD', { rateDate: '2026-11-12' });
+    const gbp = rate('GBP');
+    const rows = startDraft([aud, gbp]);
+    expect(dateError(rows[0]!, aud, TODAY)).toBeUndefined();
+    const gbpChanged = apply(rows[1]!, rateEdit(rows[1]!, 1.4, gbp, TODAY));
+    expect(canConfirm([rows[0]!, gbpChanged], [aud, gbp], TODAY)).toBe(true);
+    expect(ratesInput('t1', [rows[0]!, gbpChanged], [aud, gbp]).rates).toEqual([
+      { currencyId: 'cur-GBP', rate: 1.4, rateDate: TODAY },
+    ]);
+    // Moving it to another date after today is a change, and is rejected.
+    const moved = apply(rows[0]!, dateEdit('2026-11-13'));
+    expect(dateError(moved, aud, TODAY)).toBe('Cannot be in the future');
+    expect(canConfirm([moved, gbpChanged], [aud, gbp], TODAY)).toBe(false);
+  });
+
+  it('requires a date, even on a row left alone', () => {
+    const eur = rate('EUR');
+    const [row] = startDraft([eur]);
+    const cleared = apply(row!, dateEdit(null));
+    expect(dateError(cleared, eur, TODAY)).toBe('Required');
+    expect(canConfirm([cleared], [eur], TODAY)).toBe(false);
   });
 
   it('shows the server’s rejection at the date it names', () => {
@@ -199,13 +227,31 @@ describe('OMS-REG-PRCM-EVL-01.7 a rate dated later than today is rejected', () =
     ).toMatchObject({ field: 'date', message: 'Cannot be in the future' });
   });
 
-  it('shows a rejection naming no currency over the rates', () => {
+  it('shows a rejection naming no currency over the rates, in the user’s language', () => {
     expect(
       rejection({
         __typename: 'TenderIsFinalised',
-        description: 'Tender is finalised',
+        description: 'The tender is finalised and can no longer be changed',
       })
-    ).toEqual({ message: 'Tender is finalised' });
+    ).toEqual({ message: commonEn['messages.tender-finalised-notice'] });
+    expect(
+      rejection({
+        __typename: 'TenderHasNotReachedResponsesReceived',
+        description: 'server words',
+      }).message
+    ).toBe(commonEn['tender.evaluation.exchange-rates-before-quotes']);
+    expect(
+      rejection({
+        __typename: 'TenderHasNoExchangeRates',
+        description: 'server words',
+      }).message
+    ).toBe(commonEn['tender.evaluation.no-exchange-rates']);
+  });
+
+  it('falls back to the server’s description for a rejection with no key', () => {
+    expect(
+      rejection({ __typename: 'SomethingNew', description: 'Something new' })
+    ).toEqual({ message: 'Something new' });
   });
 });
 
@@ -290,12 +336,23 @@ describe('OMS-REG-PRCM-EVL-01.17 Invert changed rates replaces each changed rate
 });
 
 describe('OMS-REG-PRCM-EVL-01.19 Cancel keeps none of the changes', () => {
-  it('starts each opening from the tender’s own rates', () => {
-    // The window holds its draft only while open; opening again starts a
-    // fresh draft from the rates as read.
+  // The window mounts only while open (`<Show when={ratesOpen()}>`), so Cancel
+  // drops its draft with it; that part is walked live. What this module owns is
+  // that a draft never shares the tender's own rates, which the window's store
+  // writes in place.
+  it('keeps the tender’s own rates untouched by edits to a draft', () => {
     const eur = rate('EUR', { rate: 1.1195, rateDate: '2026-10-27' });
-    const [row] = startDraft([eur]);
-    apply(row!, rateEdit(row!, 9, eur, TODAY));
+    const rates = [eur];
+    const [row] = startDraft(rates);
+    Object.assign(row!, rateEdit(row!, 9, eur, TODAY));
+    expect(row).toMatchObject({ rate: 9, rateDate: TODAY });
+    expect(eur).toMatchObject({ rate: 1.1195, rateDate: '2026-10-27' });
+  });
+
+  it('starts each opening from the tender’s own rates', () => {
+    const eur = rate('EUR', { rate: 1.1195, rateDate: '2026-10-27' });
+    const [first] = startDraft([eur]);
+    Object.assign(first!, rateEdit(first!, 9, eur, TODAY));
     expect(startDraft([eur])[0]).toEqual({
       currencyId: 'cur-EUR',
       rate: 1.1195,

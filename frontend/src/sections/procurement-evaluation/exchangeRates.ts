@@ -1,4 +1,4 @@
-import { formatNumber, localisedDateTime, t } from '@/intl';
+import { formatNumber, localisedDateTime, t, type LocaleKey } from '@/intl';
 import type {
   TenderExchangeRatesFragment,
   UpdateTenderExchangeRatesVariables,
@@ -122,21 +122,34 @@ export const rateError = (row: DraftRate): string | undefined =>
     ? t('tender.evaluation.rate-must-be-positive')
     : undefined;
 
-/** "Cannot be in the future" at a date after today, "Required" at none.
- *  Calendar dates compare as strings. */
+/**
+ * "Cannot be in the future" at a date after today, "Required" at none. Only a
+ * date the window changed is checked against today, as the server does: the
+ * tender can hold a date ahead of this user's today (a currency dated by the
+ * UTC day, a user further east), and leaving it alone must stay possible.
+ * Calendar dates compare as strings.
+ */
 export const dateError = (
   row: DraftRate,
+  original: ExchangeRate,
   today: string
 ): string | undefined => {
   if (!row.rateDate) return t('messages.required-field');
-  return row.rateDate > today ? t('tender.date-in-future') : undefined;
+  return row.rateDate !== original.rateDate && row.rateDate > today
+    ? t('tender.date-in-future')
+    : undefined;
 };
 
 /** Confirm rates is disabled while a value is out of range. */
 export const canConfirm = (
   rows: readonly DraftRate[],
+  originals: readonly ExchangeRate[],
   today: string
-): boolean => rows.every(row => !rateError(row) && !dateError(row, today));
+): boolean =>
+  rows.every(row => {
+    const original = originals.find(o => o.currencyId === row.currencyId);
+    return !rateError(row) && (!original || !dateError(row, original, today));
+  });
 
 /**
  * What Confirm rates sends: each rate whose rate or date changed. With none
@@ -169,6 +182,15 @@ export type RatesRejection = {
   currencyId?: string;
 };
 
+/** The tender's own rejections, in the user's language; any other falls back
+ *  to the server's description. */
+const REJECTION_KEY: Record<string, LocaleKey | undefined> = {
+  TenderIsFinalised: 'messages.tender-finalised-notice',
+  TenderHasNotReachedResponsesReceived:
+    'tender.evaluation.exchange-rates-before-quotes',
+  TenderHasNoExchangeRates: 'tender.evaluation.no-exchange-rates',
+};
+
 /**
  * A rejection from the server, for the window to show: at the rate's field
  * when it names a currency, else as a message over the rates.
@@ -188,5 +210,6 @@ export const rejection = (
       field: 'date',
       message: t('tender.date-in-future'),
     };
-  return { message: error.description };
+  const key = REJECTION_KEY[error.__typename];
+  return { message: key ? t(key) : error.description };
 };

@@ -14,6 +14,7 @@ import { DateField } from '@/ui/elements/inputs/DateField';
 import { NumberField } from '@/ui/elements/inputs/NumberField';
 import { Table } from '@/ui/elements/table/Table';
 import { Text } from '@/ui/elements/typography/Text';
+import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { ALT_S } from '@/ui/utils/shortcuts';
 import {
@@ -110,7 +111,7 @@ export const ExchangeRatesWindow = (props: {
   const confirmDisabled = () =>
     saving() ||
     ordered().length === 0 ||
-    (editing() && !canConfirm(draft.rows, today));
+    (editing() && !canConfirm(draft.rows, ordered(), today));
 
   const confirm = async () => {
     if (confirmDisabled()) return;
@@ -162,20 +163,22 @@ export const ExchangeRatesWindow = (props: {
               </Button>
             }
           >
-            <Button
-              variant="secondary"
-              data-testid="exchange-rates-use-current"
-              onClick={useCurrentRates}
-            >
-              {t('tender.evaluation.use-current-rates')}
-            </Button>
-            <Button
-              variant="secondary"
-              data-testid="exchange-rates-invert"
-              onClick={invertChangedRates}
-            >
-              {t('tender.evaluation.invert-changed-rates')}
-            </Button>
+            <HStack gap="sm">
+              <Button
+                variant="secondary"
+                data-testid="exchange-rates-use-current"
+                onClick={useCurrentRates}
+              >
+                {t('tender.evaluation.use-current-rates')}
+              </Button>
+              <Button
+                variant="secondary"
+                data-testid="exchange-rates-invert"
+                onClick={invertChangedRates}
+              >
+                {t('tender.evaluation.invert-changed-rates')}
+              </Button>
+            </HStack>
           </Show>
         </Show>
       }
@@ -335,7 +338,10 @@ const RateRow = (props: {
                 max={props.today}
                 testId={`exchange-rate-date-${code()}`}
                 value={row().rateDate}
-                error={dateError(row(), props.today) ?? props.dateRejection}
+                error={
+                  dateError(row(), props.rate, props.today) ??
+                  props.dateRejection
+                }
                 onChange={value => props.onDate(value)}
               />
             </td>
