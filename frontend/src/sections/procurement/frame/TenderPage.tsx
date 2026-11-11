@@ -47,6 +47,7 @@ import {
   resolveTab,
   showsLogTab,
   stepMark,
+  tabSearch,
 } from './tenderSteps';
 
 // The browser's offset from UTC in hours (east positive), for the node's
@@ -145,7 +146,7 @@ const TenderPageView: Component = () => {
           {node => (
             <Tabs
               value={resolveTab(search.tab, node().status, canViewLog())}
-              onValueChange={tab => setSearch({ tab })}
+              onValueChange={tab => setSearch(tabSearch(tab))}
             >
               <Page
                 fillBody
