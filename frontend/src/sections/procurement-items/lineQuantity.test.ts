@@ -102,6 +102,33 @@ describe('OMS-REG-PRCM-ITM-03.5 entering a total sets the packs, rounded up', ()
     expect(entered.numberOfPacks).toBe(5);
     expect(entered.totalQuantity).toBe(50);
   });
+
+  it('works a pack size typed one key at a time from the total as entered', () => {
+    // The pack size field commits on every keystroke: typing 35 over
+    // 10 × 7 = 70 commits 3 (24 packs, 72), then 35, which divides 70, not 72.
+    const line = quantityFromLine({
+      packSize: 10,
+      numberOfPacks: 7,
+      totalQuantity: 70,
+    });
+    const three = packSizeEntered(line, 3);
+    expect(three.totalQuantity).toBe(72);
+    const typed = packSizeEntered(three, 35);
+    expect(typed.numberOfPacks).toBe(2);
+    expect(typed.totalQuantity).toBe(70);
+    expect(typed.roundedTo).toBeUndefined();
+  });
+
+  it('works a typed pack size from a total the user entered or set by the packs', () => {
+    const byTotal = totalEntered(draft({ packSize: 10 }), 70);
+    expect(packSizeEntered(packSizeEntered(byTotal, 3), 35).totalQuantity).toBe(
+      70
+    );
+    const byPacks = packsEntered(draft({ packSize: 10 }), 7);
+    expect(packSizeEntered(packSizeEntered(byPacks, 3), 35).totalQuantity).toBe(
+      70
+    );
+  });
 });
 
 describe('OMS-REG-PRCM-ITM-03.9 a pack size of zero is left for the server to refuse', () => {
@@ -201,6 +228,15 @@ describe('OMS-REG-PRCM-ITM-03.21 a total of 1.1 at a pack size of 0.1 is 11 pack
 
   it('still rounds up a real remainder', () => {
     expect(wholePacks(1.15, 0.1)).toBe(12);
+  });
+
+  it('gives a positive total at least one pack', () => {
+    // 0.5 ÷ 1,000,000 is within a millionth of 0.
+    expect(wholePacks(0.5, 1_000_000)).toBe(1);
+    expect(wholePacks(0, 10)).toBe(0);
+    const entered = totalEntered(draft({ packSize: 1_000_000 }), 0.5);
+    expect(entered.numberOfPacks).toBe(1);
+    expect(entered.totalQuantity).toBe(1_000_000);
   });
 });
 

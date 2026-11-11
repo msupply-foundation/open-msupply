@@ -15,11 +15,19 @@ export type TenderLineQuantityInput = NonNullable<
  * The quantity being edited. `totalOnly` is the "Total quantity only, any pack
  * size" checkbox. `roundedTo` is set when rounding up to whole packs changed
  * the total the user entered, and is the total it became.
+ *
+ * `enteredTotal` is the total as the user last gave it, by the total or by the
+ * packs, or as the line was saved. A pack size change works the packs out from
+ * it rather than from the total shown, which an earlier pack size may have
+ * rounded up: the pack size field commits on every keystroke, so typing 35
+ * over 10 × 7 = 70 passes through 3, whose rounding (72) must not carry into
+ * 35's packs.
  */
 export type QuantityDraft = {
   packSize: number | undefined;
   numberOfPacks: number | undefined;
   totalQuantity: number | undefined;
+  enteredTotal: number | undefined;
   totalOnly: boolean;
   roundedTo: number | undefined;
 };
@@ -33,11 +41,16 @@ export type QuantityState = 'none' | 'packSizeOnly' | 'packs' | 'totalOnly';
  */
 const TOLERANCE = 1e-6;
 
-/** The total ÷ the pack size, rounded up to whole packs. */
+/**
+ * The total ÷ the pack size, rounded up to whole packs. A positive total is at
+ * least one pack, however small a part of a pack it is.
+ */
 export const wholePacks = (total: number, packSize: number): number => {
   const packs = total / packSize;
   const nearest = Math.round(packs);
-  return Math.abs(packs - nearest) <= TOLERANCE ? nearest : Math.ceil(packs);
+  const whole =
+    Math.abs(packs - nearest) <= TOLERANCE ? nearest : Math.ceil(packs);
+  return total > 0 ? Math.max(1, whole) : whole;
 };
 
 /**
@@ -63,6 +76,7 @@ export const quantityFromLine = (
   packSize: line.packSize ?? undefined,
   numberOfPacks: line.numberOfPacks ?? undefined,
   totalQuantity: line.totalQuantity ?? undefined,
+  enteredTotal: line.totalQuantity ?? undefined,
   totalOnly: line.totalQuantity != null && line.packSize == null,
   roundedTo: undefined,
 });
@@ -72,13 +86,15 @@ export const emptyQuantity = (): QuantityDraft => ({
   packSize: undefined,
   numberOfPacks: undefined,
   totalQuantity: undefined,
+  enteredTotal: undefined,
   totalOnly: false,
   roundedTo: undefined,
 });
 
 /**
  * Packs from a total at a pack size, rounded up, with the total made whole
- * packs. `roundedTo` says so when that changed the total.
+ * packs. `roundedTo` says so when that changed the total. The entered total is
+ * the caller's to set.
  */
 const fromTotal = (
   draft: QuantityDraft,
@@ -110,11 +126,13 @@ export const packsEntered = (
   packs: number | undefined
 ): QuantityDraft => {
   if (draft.packSize === undefined) return draft;
+  const total =
+    packs === undefined ? undefined : packsTotal(draft.packSize, packs);
   return {
     ...draft,
     numberOfPacks: packs,
-    totalQuantity:
-      packs === undefined ? undefined : packsTotal(draft.packSize, packs),
+    totalQuantity: total,
+    enteredTotal: total,
     roundedTo: undefined,
   };
 };
@@ -133,16 +151,24 @@ export const totalEntered = (
       ...draft,
       numberOfPacks: undefined,
       totalQuantity: undefined,
+      enteredTotal: undefined,
       roundedTo: undefined,
     };
   if (draft.totalOnly || draft.packSize === undefined)
-    return { ...draft, totalQuantity: total, roundedTo: undefined };
-  return fromTotal(draft, draft.packSize, total);
+    return {
+      ...draft,
+      totalQuantity: total,
+      enteredTotal: total,
+      roundedTo: undefined,
+    };
+  return { ...fromTotal(draft, draft.packSize, total), enteredTotal: total };
 };
 
 /**
- * Changing the pack size works the packs out again from the total. Clearing it
- * clears the packs, since a line with no pack size has none.
+ * Changing the pack size works the packs out again from the total as the user
+ * entered it (`enteredTotal`), so a pack size typed one key at a time gives
+ * the same packs as one typed at once. Clearing it clears the packs, since a
+ * line with no pack size has none.
  */
 export const packSizeEntered = (
   draft: QuantityDraft,
@@ -155,9 +181,9 @@ export const packSizeEntered = (
       numberOfPacks: undefined,
       roundedTo: undefined,
     };
-  if (draft.totalQuantity === undefined)
-    return { ...draft, packSize, roundedTo: undefined };
-  return fromTotal(draft, packSize, draft.totalQuantity);
+  const total = draft.enteredTotal ?? draft.totalQuantity;
+  if (total === undefined) return { ...draft, packSize, roundedTo: undefined };
+  return fromTotal(draft, packSize, total);
 };
 
 /**
