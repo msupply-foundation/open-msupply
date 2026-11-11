@@ -256,6 +256,7 @@ export const ImportItemsWindow: Component<ImportItemsWindowProps> = props => {
             columns={columns}
             rows={rows()}
             rowKey={row => row.id}
+            showFullScreen={false}
             rowTint={row => rowTone(row, refusalOf(row) !== undefined)}
             emptyMessage=""
           />
