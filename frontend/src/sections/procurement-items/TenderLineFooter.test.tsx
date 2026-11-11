@@ -9,7 +9,8 @@ import commonEn from '@/intl/locales/en/common.json';
  * The line window's footer: which buttons it shows for a new line and for an
  * existing one, in order, with their labels and test ids. The standard
  * buttons are the real ones; only the Button they all render is a stand-in
- * that records its label, test id, variant and confirm role, so this runs without a DOM.
+ * that records its label, test id, variant and confirm role, so this runs
+ * without a DOM.
  */
 
 interface Shown {

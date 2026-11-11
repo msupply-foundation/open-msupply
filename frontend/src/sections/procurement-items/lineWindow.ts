@@ -462,7 +462,7 @@ export const createLineWindow = (options: LineWindowOptions) => {
     );
   };
 
-  /** Save & previous and Save & next: save, then open the line before or after. */
+  /** Save & previous or Save & next: save, then open the line before/after. */
   const step = async (direction: StepDirection) => {
     const open = line();
     if (!open || busy()) return;
