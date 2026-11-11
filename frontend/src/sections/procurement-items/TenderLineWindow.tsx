@@ -1,8 +1,6 @@
 import { mergeProps, Show, type Component } from 'solid-js';
 import { formatNumber, t } from '@/intl';
 import { ItemSearch } from '@/domain/item';
-import { Button } from '@/ui/elements/buttons/Button';
-import { CancelButton, OkButton } from '@/ui/elements/buttons/StandardButtons';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { Dialog } from '@/ui/elements/feedback/Dialog';
 import { Checkbox } from '@/ui/elements/inputs/Checkbox';
@@ -31,6 +29,7 @@ import {
   type LineWindowOptions,
   type OpeningField,
 } from './lineWindow';
+import { TenderLineFooter } from './TenderLineFooter';
 
 // What a read-only value with nothing in it reads as.
 const EMPTY = '—';
@@ -38,8 +37,8 @@ const EMPTY = '—';
 /**
  * The line window (spec/procurement/items ui-surface I2): adds an item, or
  * shows one line's quantity and notes and changes those the tender's status
- * leaves open. Mounted only while open; OK & Previous and OK & Next move it
- * to another line in place.
+ * leaves open. Mounted only while open; Save & previous and Save & next move
+ * it to another line in place.
  */
 export const TenderLineWindow: Component<
   Omit<LineWindowOptions, 'onStepped'> & { storeId: string }
@@ -83,53 +82,15 @@ export const TenderLineWindow: Component<
       testId="tender-line-window"
       initialFocus={opening()}
       actions={
-        <>
-          <CancelButton
-            data-testid="dialog-button-cancel"
-            onClick={state.cancel}
-          />
-          <Show when={!state.isNew()}>
-            <Button
-              variant="secondary"
-              data-testid="tender-line-previous"
-              disabled={!state.canStep('previous')}
-              onClick={() => void state.step('previous')}
-            >
-              {t('tender.items.ok-and-previous')}
-            </Button>
-            <Button
-              variant="secondary"
-              confirms="continuing"
-              data-testid="tender-line-next"
-              disabled={!state.canStep('next')}
-              onClick={() => void state.step('next')}
-            >
-              {t('button.ok-and-next')}
-            </Button>
-          </Show>
-          <Show
-            when={!state.isNew()}
-            fallback={
-              <Button
-                variant="primary"
-                confirms="plain"
-                data-testid="dialog-button-ok"
-                disabled={!state.canAdd()}
-                loading={state.busy()}
-                onClick={() => void state.ok()}
-              >
-                {t('button.add')}
-              </Button>
-            }
-          >
-            <OkButton
-              data-testid="dialog-button-ok"
-              disabled={state.busy()}
-              loading={state.busy()}
-              onClick={() => void state.ok()}
-            />
-          </Show>
-        </>
+        <TenderLineFooter
+          isNew={state.isNew()}
+          busy={state.busy()}
+          canAdd={state.canAdd()}
+          canStep={state.canStep}
+          step={direction => void state.step(direction)}
+          ok={() => void state.ok()}
+          cancel={state.cancel}
+        />
       }
     >
       <Stack gap="md">
