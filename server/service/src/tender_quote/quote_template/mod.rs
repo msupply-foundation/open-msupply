@@ -128,6 +128,7 @@ fn quote_template(
         )?
         .ok_or(GenerateQuoteTemplateError::TenderSupplierDoesNotExist)?;
     let tender = find_store_tender(connection, store_id, &supplier.tender_id)?;
+    let is_draft = tender.status == TenderStatus::Planning;
 
     let organisation_name = StoreRepository::new(connection)
         .query_one(StoreFilter::new().id(EqualFilter::equal_to(tender.store_id.clone())))?
@@ -143,7 +144,7 @@ fn quote_template(
             TenderLineFilter::new().tender_id(EqualFilter::equal_to(tender.id.clone())),
         )?
         .into_iter()
-        .map(|line| template_line(connection, line))
+        .map(|line| template_line(connection, !is_draft, line))
         .collect::<Result<Vec<_>, _>>()?;
     let currencies = CurrencyRepository::new(connection)
         .query_by_filter(CurrencyFilter::new().is_active(true))?
@@ -152,7 +153,7 @@ fn quote_template(
         .collect();
 
     Ok(QuoteTemplate {
-        is_draft: tender.status == TenderStatus::Planning,
+        is_draft,
         organisation_name,
         tender_id: tender.id.clone(),
         tender_number: tender.tender_number,
@@ -176,34 +177,42 @@ fn quote_template(
     })
 }
 
-/// The line's item name, unit and specifications are the ones it kept at confirmation, and the
-/// item's current ones while it keeps none (spec/procurement/rules.md, "Freezing item details
-/// at confirmation"). The item code is always the item's current one.
+/// From confirmation on, the line's item name, unit and specifications are the ones it kept at
+/// confirmation, a blank one staying blank; in Planning they are the item's current name and
+/// unit, with no specifications (spec/procurement/rules.md, "Freezing item details at
+/// confirmation"). The item code is always the item's current one.
 fn template_line(
     connection: &StorageConnection,
+    is_frozen: bool,
     line: TenderLineRow,
 ) -> Result<QuoteTemplateLine, GenerateQuoteTemplateError> {
     let item = ItemRowRepository::new(connection)
         .find_one_by_id(&line.item_id)?
         .ok_or_else(|| GenerateQuoteTemplateError::ItemNotFound(line.item_id.clone()))?;
-    let unit = match line.unit_name {
-        Some(unit) => unit,
-        None => match &item.unit_id {
+    let (item_name, unit, specifications) = if is_frozen {
+        (
+            line.item_name.unwrap_or_default(),
+            line.unit_name.unwrap_or_default(),
+            line.product_specifications.unwrap_or_default(),
+        )
+    } else {
+        let unit = match &item.unit_id {
             Some(unit_id) => UnitRowRepository::new(connection)
                 .find_one_by_id(unit_id)?
                 .map(|unit| unit.name)
                 .unwrap_or_default(),
             None => String::new(),
-        },
+        };
+        // The item record holds no product specifications yet (spec/procurement/data.md,
+        // `item`), so a line shows none until confirmation keeps them.
+        (item.name, unit, String::new())
     };
     Ok(QuoteTemplateLine {
         id: line.id,
         line_number: line.line_number,
         item_code: item.code,
-        item_name: line.item_name.unwrap_or(item.name),
-        // The item record holds no product specifications yet (spec/procurement/data.md,
-        // `item`), so a line shows only the ones it kept at confirmation.
-        specifications: line.product_specifications.unwrap_or_default(),
+        item_name,
+        specifications,
         unit,
         pack_size: line.pack_size,
         number_of_packs: line.number_of_packs,

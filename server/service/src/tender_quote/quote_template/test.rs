@@ -500,6 +500,37 @@ async fn tender_quote_template_frozen_item_details() {
             ..item
         })
         .unwrap();
+    // Line 2's item had no unit at confirmation, so the line kept none, and was given one after.
+    let line = lines
+        .find_one_by_id("quote_template_line_2")
+        .unwrap()
+        .unwrap();
+    lines
+        .upsert_one(&repository::TenderLineRow {
+            item_name: Some("Paracetamol 500mg".to_string()),
+            unit_name: None,
+            product_specifications: None,
+            ..line
+        })
+        .unwrap();
+    UnitRowRepository::new(&harness.connection)
+        .upsert_one(&UnitRow {
+            id: "quote_template_bottle".to_string(),
+            name: "Bottle".to_string(),
+            is_active: true,
+            ..Default::default()
+        })
+        .unwrap();
+    let item = items
+        .find_one_by_id("quote_template_item_2")
+        .unwrap()
+        .unwrap();
+    items
+        .upsert_one(&ItemRow {
+            unit_id: Some("quote_template_bottle".to_string()),
+            ..item
+        })
+        .unwrap();
 
     // covers: OMS-REG-PRCM-SRC-06.7
     let (_, book) = harness.template(SUPPLIER_ONE);
@@ -515,6 +546,25 @@ async fn tender_quote_template_frozen_item_details() {
     );
     // The item code is always the item's own.
     assert_eq!(line_value(sheet, ItemCode, FIRST_LINE_ROW), "AMOX500");
+    // A unit the line didn't keep stays blank, though the item has one now.
+    assert_eq!(
+        line_value(sheet, ItemName, FIRST_LINE_ROW + 1),
+        "Paracetamol 500mg"
+    );
+    assert_eq!(line_value(sheet, Unit, FIRST_LINE_ROW + 1), "");
+    assert_eq!(line_value(sheet, Specifications, FIRST_LINE_ROW + 1), "");
+
+    // Back in Planning, the lines show the item's current details and no specifications.
+    set_status(&harness.connection, TenderStatus::Planning);
+    let (_, book) = harness.template(SUPPLIER_ONE);
+    let sheet = quote_sheet(&book);
+    assert_eq!(
+        line_value(sheet, ItemName, FIRST_LINE_ROW),
+        "Amoxicillin renamed"
+    );
+    assert_eq!(line_value(sheet, Unit, FIRST_LINE_ROW), "Tablet");
+    assert_eq!(line_value(sheet, Specifications, FIRST_LINE_ROW), "");
+    assert_eq!(line_value(sheet, Unit, FIRST_LINE_ROW + 1), "Bottle");
 }
 
 #[actix_rt::test]
