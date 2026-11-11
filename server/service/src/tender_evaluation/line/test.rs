@@ -275,14 +275,14 @@ async fn tender_evaluation_line_sorted_by_a_column() {
     let service_provider = ServiceProvider::new(connection_manager);
     let ctx = service_provider.basic_context().unwrap();
     let service = &service_provider.tender_evaluation_service;
-    let sorted = |key: Field, desc: bool| {
+    let sorted = |line_number: i64, key: Field, desc: bool| {
         let detail = service
             .get_tender_evaluation_line(
                 &ctx,
                 &mock_store_a().id,
                 TenderEvaluationLineInput {
                     tender_id: TENDER.to_string(),
-                    tender_line_id: line(5),
+                    tender_line_id: line(line_number),
                     sort: Some(TenderEvaluationQuoteSort {
                         key,
                         desc: Some(desc),
@@ -325,13 +325,31 @@ async fn tender_evaluation_line_sorted_by_a_column() {
         (Field::Rank, true, ["q5a", "q5b", "q5c"]),
         (Field::EvaluatorComment, false, ["q5c", "q5a", "q5b"]),
         (Field::EvaluatorComment, true, ["q5a", "q5c", "q5b"]),
-        // Preferred, acceptable, not evaluated, disqualified.
-        (Field::Decision, false, ["q5a", "q5b", "q5c"]),
-        (Field::Decision, true, ["q5c", "q5b", "q5a"]),
     ];
     for (key, desc, expected) in cases {
-        assert_eq!(sorted(key, desc), expected, "{key:?}, desc {desc}");
+        assert_eq!(sorted(5, key, desc), expected, "{key:?}, desc {desc}");
     }
+
+    // Line 3 has one quote of each decision once a preferred one is added: preferred,
+    // acceptable, not evaluated, disqualified.
+    let mut preferred = TenderQuoteRowRepository::new(&connection)
+        .find_one_by_id("q3c")
+        .unwrap()
+        .unwrap();
+    preferred.id = "q3d".to_string();
+    preferred.evaluation_outcome = TenderQuoteEvaluationOutcome::Acceptable;
+    preferred.is_preferred = true;
+    TenderQuoteRowRepository::new(&connection)
+        .upsert_one(&preferred)
+        .unwrap();
+    assert_eq!(
+        sorted(3, Field::Decision, false),
+        ["q3d", "q3a", "q3c", "q3b"]
+    );
+    assert_eq!(
+        sorted(3, Field::Decision, true),
+        ["q3b", "q3c", "q3a", "q3d"]
+    );
 }
 
 #[actix_rt::test]
