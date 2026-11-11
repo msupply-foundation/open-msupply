@@ -1,8 +1,10 @@
 //! An invited supplier's quote template: the tender's lines as an Excel workbook the supplier
 //! fills in and returns (spec/procurement/sourcing/rules.md, "The quote template").
 
+use std::collections::HashMap;
+
 use repository::{
-    CurrencyFilter, CurrencyRepository, EqualFilter, Incoterm, ItemRowRepository,
+    CurrencyFilter, CurrencyRepository, EqualFilter, Incoterm, ItemRow, ItemRowRepository,
     NameRowRepository, RepositoryError, StorageConnection, StoreFilter, StoreRepository,
     TenderLineFilter, TenderLineRepository, TenderLineRow, TenderStatus, TenderSupplierFilter,
     TenderSupplierRepository, UnitRowRepository,
@@ -139,13 +141,7 @@ fn quote_template(
         .ok_or_else(|| {
             GenerateQuoteTemplateError::SupplierNameNotFound(supplier.supplier_name_id.clone())
         })?;
-    let lines = TenderLineRepository::new(connection)
-        .query_by_filter(
-            TenderLineFilter::new().tender_id(EqualFilter::equal_to(tender.id.clone())),
-        )?
-        .into_iter()
-        .map(|line| template_line(connection, !is_draft, line))
-        .collect::<Result<Vec<_>, _>>()?;
+    let lines = template_lines(connection, &tender.id, !is_draft)?;
     let currencies = CurrencyRepository::new(connection)
         .query_by_filter(CurrencyFilter::new().is_active(true))?
         .into_iter()
@@ -177,18 +173,56 @@ fn quote_template(
     })
 }
 
+/// The tender's lines in line-number order, with their items and units read in one query each.
+fn template_lines(
+    connection: &StorageConnection,
+    tender_id: &str,
+    is_frozen: bool,
+) -> Result<Vec<QuoteTemplateLine>, GenerateQuoteTemplateError> {
+    let lines = TenderLineRepository::new(connection).query_by_filter(
+        TenderLineFilter::new().tender_id(EqualFilter::equal_to(tender_id.to_string())),
+    )?;
+    let item_ids = lines.iter().map(|line| line.item_id.clone()).collect();
+    let items: HashMap<String, ItemRow> = ItemRowRepository::new(connection)
+        .find_many_by_id(&item_ids)?
+        .into_iter()
+        .map(|item| (item.id.clone(), item))
+        .collect();
+    // A confirmed line shows the unit it kept, so only Planning needs the items' units.
+    let unit_ids: Vec<String> = if is_frozen {
+        Vec::new()
+    } else {
+        items
+            .values()
+            .filter_map(|item| item.unit_id.clone())
+            .collect()
+    };
+    let units: HashMap<String, String> = UnitRowRepository::new(connection)
+        .find_many_by_id(&unit_ids)?
+        .into_iter()
+        .map(|unit| (unit.id, unit.name))
+        .collect();
+    lines
+        .into_iter()
+        .map(|line| {
+            let item = items
+                .get(&line.item_id)
+                .ok_or_else(|| GenerateQuoteTemplateError::ItemNotFound(line.item_id.clone()))?;
+            Ok(template_line(is_frozen, line, item, &units))
+        })
+        .collect()
+}
+
 /// From confirmation on, the line's item name, unit and specifications are the ones it kept at
 /// confirmation, a blank one staying blank; in Planning they are the item's current name and
 /// unit, with no specifications (spec/procurement/rules.md, "Freezing item details at
 /// confirmation"). The item code is always the item's current one.
 fn template_line(
-    connection: &StorageConnection,
     is_frozen: bool,
     line: TenderLineRow,
-) -> Result<QuoteTemplateLine, GenerateQuoteTemplateError> {
-    let item = ItemRowRepository::new(connection)
-        .find_one_by_id(&line.item_id)?
-        .ok_or_else(|| GenerateQuoteTemplateError::ItemNotFound(line.item_id.clone()))?;
+    item: &ItemRow,
+    units: &HashMap<String, String>,
+) -> QuoteTemplateLine {
     let (item_name, unit, specifications) = if is_frozen {
         (
             line.item_name.unwrap_or_default(),
@@ -196,21 +230,20 @@ fn template_line(
             line.product_specifications.unwrap_or_default(),
         )
     } else {
-        let unit = match &item.unit_id {
-            Some(unit_id) => UnitRowRepository::new(connection)
-                .find_one_by_id(unit_id)?
-                .map(|unit| unit.name)
-                .unwrap_or_default(),
-            None => String::new(),
-        };
+        let unit = item
+            .unit_id
+            .as_ref()
+            .and_then(|unit_id| units.get(unit_id))
+            .cloned()
+            .unwrap_or_default();
         // The item record holds no product specifications yet (spec/procurement/data.md,
         // `item`), so a line shows none until confirmation keeps them.
-        (item.name, unit, String::new())
+        (item.name.clone(), unit, String::new())
     };
-    Ok(QuoteTemplateLine {
+    QuoteTemplateLine {
         id: line.id,
         line_number: line.line_number,
-        item_code: item.code,
+        item_code: item.code.clone(),
         item_name,
         specifications,
         unit,
@@ -218,7 +251,7 @@ fn template_line(
         number_of_packs: line.number_of_packs,
         total_quantity: line.total_quantity,
         supply_conditions: line.supply_conditions.unwrap_or_default(),
-    })
+    }
 }
 
 fn incoterm_code(incoterm: Incoterm) -> &'static str {
