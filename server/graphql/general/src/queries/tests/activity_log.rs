@@ -355,7 +355,10 @@ mod graphql {
         // covers: OMS-REG-PRCM-05.8
         let refused = run_as("no_log").await;
         assert_eq!(refused["errors"][0]["message"], "Forbidden", "{refused}");
-        // The ability in another store doesn't open this store's log.
+        // Asking for this store's log needs the ability in this store.
+        // TO-DO: `activityLogs` doesn't scope its query to the `storeId` it checks, so the
+        // ability in another store can still read this store's entries by asking for its own
+        // store. Tracked in #2243.
         let refused = run_as("other_store").await;
         assert_eq!(refused["errors"][0]["message"], "Forbidden", "{refused}");
 
