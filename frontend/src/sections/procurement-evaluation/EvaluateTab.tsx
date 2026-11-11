@@ -65,6 +65,7 @@ import {
   ratesReadOnly,
   shelfLifeText,
   brandNameText,
+  showsFilterBar,
   showsNotCheapest,
   showsTotalColumn,
   summaryText,
@@ -89,10 +90,11 @@ const Words = (props: { cell: CellText | undefined }) => (
 
 /**
  * The tender page's Evaluate tab (spec/procurement/evaluation ui-surface EV1,
- * EV3): before quotes arrive, its empty state; then the notice, the summary
- * and the tender's lines, with the free-text search, Show and Exchange
- * rates. A row with quotes opens its line page in place of the list
- * (`?line=<id>`); a row with none can't be opened.
+ * EV3): before quotes arrive, its empty state only, with Exchange rates
+ * disabled under it; then the notice, the summary and the tender's lines,
+ * with the free-text search, Show and Exchange rates. A row with quotes
+ * opens its line page in place of the list (`?line=<id>`); a row with none
+ * can't be opened.
  *
  * Both reads are non-suspending: they first fetch when the tab opens, inside
  * the tender page's boundary, and refetch after the rates are confirmed while
@@ -451,35 +453,26 @@ export const EvaluateTab: Component = () => {
               rows={rows()}
               rowKey={line => line.id}
               filters={
-                <>
+                <Show when={showsFilterBar(tender()?.status)}>
                   <SearchField
                     label={t('label.code-or-name')}
                     placeholder={t('label.code-or-name')}
-                    disabled={beforeQuotes()}
                     value={search()}
                     onSearch={setSearch}
                   />
-                  <Show when={!beforeQuotes()}>
-                    <FilterBar
-                      filters={showFilters}
-                      filter={show()}
-                      onChange={setShow}
-                    />
-                  </Show>
+                  <FilterBar
+                    filters={showFilters}
+                    filter={show()}
+                    onChange={setShow}
+                  />
                   <Button
                     variant="secondary"
                     data-testid="exchange-rates-button"
-                    disabled={beforeQuotes()}
-                    title={
-                      beforeQuotes()
-                        ? t('tender.evaluation.exchange-rates-before-quotes')
-                        : undefined
-                    }
                     onClick={openRates}
                   >
                     {t('tender.evaluation.exchange-rates')}
                   </Button>
-                </>
+                </Show>
               }
               loading={lines.loading}
               onRowClick={openLine}

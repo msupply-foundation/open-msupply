@@ -44,6 +44,13 @@ const BEFORE_QUOTES: readonly TenderStatus[] = [
 export const isBeforeQuotes = (status: TenderStatus): boolean =>
   BEFORE_QUOTES.includes(status);
 
+/**
+ * Whether the tab shows its filter bar (search, Show and Exchange rates):
+ * not before quotes arrive, when the empty state alone is shown.
+ */
+export const showsFilterBar = (status: TenderStatus | undefined): boolean =>
+  !!status && !isBeforeQuotes(status);
+
 const deadlinePassed = (deadline: string, now: Date): boolean =>
   new Date(deadline).getTime() <= now.getTime();
 

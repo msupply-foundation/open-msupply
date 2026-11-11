@@ -12,6 +12,7 @@ import {
   EXTRA_COLUMN_IDS,
   inLineNumberOrder,
   isBeforeQuotes,
+  showsFilterBar,
   lineTint,
   linesFilter,
   lineTotal,
@@ -119,6 +120,14 @@ const TOMORROW = '2026-11-12T12:00:00Z';
 const YESTERDAY = '2026-11-10T12:00:00Z';
 
 describe('OMS-REG-PRCM-EVL-07.1 empty state before quotes, with the response deadline', () => {
+  it('shows no filter bar before quotes arrive: no search, no Show, no toolbar Exchange rates', () => {
+    for (const status of STATUSES)
+      expect(showsFilterBar(status)).toBe(
+        !['PLANNING', 'CONFIRMED', 'ADVERTISED'].includes(status)
+      );
+    expect(showsFilterBar(undefined)).toBe(false);
+  });
+
   it('shows the empty state only while the tender is Advertised or before', () => {
     expect(STATUSES.filter(isBeforeQuotes)).toEqual([
       'PLANNING',
@@ -527,6 +536,11 @@ describe('OMS-REG-PRCM-EVL-07.2 the PRD’s extra columns can be added from the 
 });
 
 describe('OMS-REG-PRCM-EVL-01.12 before quotes arrive, Exchange rates is disabled with its reason', () => {
+  it('is only under the empty state then, the toolbar not shown', () => {
+    expect(showsFilterBar('ADVERTISED')).toBe(false);
+    expect(showsFilterBar('RESPONSES_RECEIVED')).toBe(true);
+  });
+
   it('is disabled while the tab shows its empty state, until Responses Received', () => {
     for (const status of STATUSES)
       expect(isBeforeQuotes(status)).toBe(
