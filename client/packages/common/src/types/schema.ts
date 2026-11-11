@@ -3793,6 +3793,20 @@ export type EvaluateTenderQuoteResponse =
   | EvaluateTenderQuoteError
   | TenderEvaluationLineNode;
 
+export type ExchangeRateDateAfterToday =
+  UpdateTenderExchangeRatesErrorInterface & {
+    __typename: 'ExchangeRateDateAfterToday';
+    currencyId: Scalars['String']['output'];
+    description: Scalars['String']['output'];
+  };
+
+export type ExchangeRateNotPositive =
+  UpdateTenderExchangeRatesErrorInterface & {
+    __typename: 'ExchangeRateNotPositive';
+    currencyId: Scalars['String']['output'];
+    description: Scalars['String']['output'];
+  };
+
 export type ExistingLinesInput = {
   itemId: Scalars['String']['input'];
   returnId: Scalars['String']['input'];
@@ -7139,6 +7153,8 @@ export type Mutations = {
   updateTemperatureBreach: UpdateTemperatureBreachResponse;
   /** Changes the plan details */
   updateTender: UpdateTenderResponse;
+  /** Changes the tender's exchange rates and confirms them, all in one action */
+  updateTenderExchangeRates: UpdateTenderExchangeRatesResponse;
   /** Changes a tender line's evaluation note. Returns the line with its quotes */
   updateTenderLineEvaluation: UpdateTenderLineEvaluationResponse;
   updateVaccination: UpdateVaccinationResponse;
@@ -7974,6 +7990,12 @@ export type MutationsUpdateTemperatureBreachArgs = {
 export type MutationsUpdateTenderArgs = {
   input: UpdateTenderInput;
   storeId: Scalars['String']['input'];
+};
+
+export type MutationsUpdateTenderExchangeRatesArgs = {
+  input: UpdateTenderExchangeRatesInput;
+  storeId: Scalars['String']['input'];
+  timezoneOffset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type MutationsUpdateTenderLineEvaluationArgs = {
@@ -9920,6 +9942,8 @@ export type Queries = {
    * and the tender's counts
    */
   tenderEvaluationLines: TenderEvaluationLinesResponse;
+  /** The tender's exchange rates, each with how many of its quotes are in that currency */
+  tenderExchangeRates: TenderExchangeRatesResponse;
   /** The store's tenders */
   tenders: TendersResponse;
   unitsOrderedInOtherPurchaseOrders: Scalars['Float']['output'];
@@ -10741,6 +10765,11 @@ export type QueriesTenderEvaluationLinesArgs = {
   tenderId: Scalars['String']['input'];
 };
 
+export type QueriesTenderExchangeRatesArgs = {
+  storeId: Scalars['String']['input'];
+  tenderId: Scalars['String']['input'];
+};
+
 export type QueriesTendersArgs = {
   filter?: InputMaybe<TenderFilterInput>;
   page?: InputMaybe<PaginationInput>;
@@ -10870,7 +10899,8 @@ export type RecordBelongsToAnotherStore = DeleteAssetErrorInterface &
   UpdateAssetErrorInterface &
   UpdateLocationErrorInterface &
   UpdateSensorErrorInterface &
-  UpdateTenderErrorInterface & {
+  UpdateTenderErrorInterface &
+  UpdateTenderExchangeRatesErrorInterface & {
     __typename: 'RecordBelongsToAnotherStore';
     description: Scalars['String']['output'];
   };
@@ -10938,6 +10968,7 @@ export type RecordNotFound = AddFromMasterListErrorInterface &
   UpdateSensorErrorInterface &
   UpdateStockLineErrorInterface &
   UpdateTenderErrorInterface &
+  UpdateTenderExchangeRatesErrorInterface &
   UpdateTenderLineEvaluationErrorInterface &
   UseSuggestedQuantityErrorInterface & {
     __typename: 'RecordNotFound';
@@ -13383,6 +13414,42 @@ export type TenderEvaluationSummaryNode = {
   linesWithQuotes: Scalars['Int']['output'];
 };
 
+export type TenderExchangeRateInput = {
+  currencyId: Scalars['String']['input'];
+  /** More than 0 */
+  rate: Scalars['Float']['input'];
+  /** Not later than today */
+  rateDate: Scalars['NaiveDate']['input'];
+};
+
+export type TenderExchangeRateNode = {
+  __typename: 'TenderExchangeRateNode';
+  /** The currency, with open mSupply's own current rate and date for it */
+  currency: CurrencyNode;
+  currencyId: Scalars['String']['output'];
+  id: Scalars['String']['output'];
+  /** How many of the tender's quotes are in this currency */
+  quoteCount: Scalars['Int']['output'];
+  /** How much one unit of the currency is worth in the store's currency */
+  rate: Scalars['Float']['output'];
+  /** The date the rate was set */
+  rateDate: Scalars['NaiveDate']['output'];
+};
+
+export type TenderExchangeRatesNode = {
+  __typename: 'TenderExchangeRatesNode';
+  /**
+   * When the tender's exchange rates were last confirmed; empty until they are, and again
+   * when a quote adds a rate no one has checked
+   */
+  exchangeRatesConfirmedDatetime?: Maybe<Scalars['DateTime']['output']>;
+  /** In currency code order. The home currency has none: a quote in it converts at 1 */
+  nodes: Array<TenderExchangeRateNode>;
+  tenderId: Scalars['String']['output'];
+};
+
+export type TenderExchangeRatesResponse = NodeError | TenderExchangeRatesNode;
+
 export type TenderFieldReadOnly = UpdateTenderErrorInterface & {
   __typename: 'TenderFieldReadOnly';
   description: Scalars['String']['output'];
@@ -13417,6 +13484,18 @@ export type TenderHasBeenConfirmed = DeleteTenderErrorInterface & {
   description: Scalars['String']['output'];
 };
 
+export type TenderHasNoExchangeRates =
+  UpdateTenderExchangeRatesErrorInterface & {
+    __typename: 'TenderHasNoExchangeRates';
+    description: Scalars['String']['output'];
+  };
+
+export type TenderHasNotReachedResponsesReceived =
+  UpdateTenderExchangeRatesErrorInterface & {
+    __typename: 'TenderHasNotReachedResponsesReceived';
+    description: Scalars['String']['output'];
+  };
+
 export type TenderInvalidCustomFieldValue = UpdateTenderErrorInterface & {
   __typename: 'TenderInvalidCustomFieldValue';
   description: Scalars['String']['output'];
@@ -13428,6 +13507,7 @@ export type TenderInvalidCustomFieldValue = UpdateTenderErrorInterface & {
 export type TenderIsFinalised = EvaluateTenderQuoteErrorInterface &
   RemoveTenderDocumentVersionErrorInterface &
   UpdateTenderErrorInterface &
+  UpdateTenderExchangeRatesErrorInterface &
   UpdateTenderLineEvaluationErrorInterface & {
     __typename: 'TenderIsFinalised';
     description: Scalars['String']['output'];
@@ -14878,6 +14958,28 @@ export type UpdateTenderError = {
 export type UpdateTenderErrorInterface = {
   description: Scalars['String']['output'];
 };
+
+export type UpdateTenderExchangeRatesError = {
+  __typename: 'UpdateTenderExchangeRatesError';
+  error: UpdateTenderExchangeRatesErrorInterface;
+};
+
+export type UpdateTenderExchangeRatesErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type UpdateTenderExchangeRatesInput = {
+  /**
+   * The rates to set, at most one for each of the tender's currencies. A currency not listed
+   * keeps its rate
+   */
+  rates: Array<TenderExchangeRateInput>;
+  tenderId: Scalars['String']['input'];
+};
+
+export type UpdateTenderExchangeRatesResponse =
+  | TenderExchangeRatesNode
+  | UpdateTenderExchangeRatesError;
 
 /**
  * The plan details. A field left out is not changed; a nullable update with no value clears

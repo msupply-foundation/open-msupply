@@ -3213,6 +3213,16 @@ input EvaluateTenderQuoteInput {
 
 union EvaluateTenderQuoteResponse = EvaluateTenderQuoteError | TenderEvaluationLineNode
 
+type ExchangeRateDateAfterToday implements UpdateTenderExchangeRatesErrorInterface {
+	description: String!
+	currencyId: String!
+}
+
+type ExchangeRateNotPositive implements UpdateTenderExchangeRatesErrorInterface {
+	description: String!
+	currencyId: String!
+}
+
 input ExistingLinesInput {
 	itemId: String!
 	returnId: String!
@@ -6414,6 +6424,15 @@ type Mutations {
 	finaliseTender(storeId: String!, input: FinaliseTenderInput!): FinaliseTenderResponse!
 	removeTenderDocumentVersion(storeId: String!, input: RemoveTenderDocumentVersionInput!): RemoveTenderDocumentVersionResponse!
 	"""
+	Changes the tender's exchange rates and confirms them, all in one action
+	"""
+	updateTenderExchangeRates(		storeId: String!,		input: UpdateTenderExchangeRatesInput!,
+		"""
+		Timezone offset, in hours, today is counted in: no rate is dated later
+		"""
+		timezoneOffset: Int
+	): UpdateTenderExchangeRatesResponse!
+	"""
 	Judges a quote: its outcome, preferred mark and evaluator comment. Returns the quote's
 	line with all its quotes, so a preferred mark the server moved is returned too
 	"""
@@ -8842,6 +8861,10 @@ type Queries {
 	"""
 	tenderEstimatedCosts(storeId: String!, input: TenderEstimatedCostsInput!): TenderEstimatedCostsResponse!
 	"""
+	The tender's exchange rates, each with how many of its quotes are in that currency
+	"""
+	tenderExchangeRates(storeId: String!, tenderId: String!): TenderExchangeRatesResponse!
+	"""
 	The tender's lines as the Evaluate tab lists them, each with its quotes and counts,
 	and the tender's counts
 	"""
@@ -8925,11 +8948,11 @@ type RecordAlreadyExist implements InsertLocationErrorInterface & InsertAssetCat
 	description: String!
 }
 
-type RecordBelongsToAnotherStore implements UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateSensorErrorInterface & DeleteAssetLogReasonErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface {
+type RecordBelongsToAnotherStore implements UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateSensorErrorInterface & DeleteAssetLogReasonErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & UpdateTenderExchangeRatesErrorInterface {
 	description: String!
 }
 
-type RecordNotFound implements NodeErrorInterface & RequisitionLineChartErrorInterface & RequisitionLineForecastPreviewErrorInterface & RequisitionLineStatsErrorInterface & QueryReportErrorInterface & ScannedDataParseErrorInterface & UpdateErrorInterface & UpdateNameErrorInterface & DeleteErrorInterface & UpdateInboundShipmentErrorInterface & DeleteInboundShipmentErrorInterface & AddToOutboundShipmentFromMasterListErrorInterface & AddToInboundShipmentFromMasterListErrorInterface & UpdatePrescriptionErrorInterface & DeletePrescriptionErrorInterface & UpdateReturnOtherPartyErrorInterface & DeleteSupplierReturnErrorInterface & DeleteCustomerReturnErrorInterface & UpdateOutboundShipmentLineErrorInterface & DeleteOutboundShipmentLineErrorInterface & UpdateOutboundShipmentServiceLineErrorInterface & DeleteOutboundShipmentServiceLineErrorInterface & UpdateOutboundShipmentUnallocatedLineErrorInterface & DeleteOutboundShipmentUnallocatedLineErrorInterface & AllocateOutboundShipmentUnallocatedLineErrorInterface & UpdateInboundShipmentLineErrorInterface & DeleteInboundShipmentLineErrorInterface & UpdateInboundShipmentServiceLineErrorInterface & DeleteInboundShipmentServiceLineErrorInterface & UpdatePrescriptionLineErrorInterface & DeletePrescriptionLineErrorInterface & UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateRequestRequisitionLineErrorInterface & DeleteRequestRequisitionLineErrorInterface & UpdateRequestRequisitionErrorInterface & DeleteRequestRequisitionErrorInterface & DeleteResponseRequisitionLineErrorInterface & DeleteResponseRequisitionErrorInterface & UseSuggestedQuantityErrorInterface & AddFromMasterListErrorInterface & UpdateResponseRequisitionErrorInterface & SupplyRequestedQuantityErrorInterface & CreateRequisitionShipmentErrorInterface & UpdateIndicatorValueErrorInterface & UpdateResponseRequisitionLineErrorInterface & UpdateStockLineErrorInterface & UpdateNamePropertiesErrorInterface & UpdateSensorErrorInterface & DeleteAssetCatalogueItemErrorInterface & DeleteAssetLogReasonErrorInterface & DeleteCampaignErrorInterface & DeleteHelpDocumentErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & AddToPurchaseOrderFromMasterListErrorInterface & DeletePurchaseOrderErrorInterface & DeletePurchaseOrderLineInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & EvaluateTenderQuoteErrorInterface & UpdateTenderLineEvaluationErrorInterface {
+type RecordNotFound implements NodeErrorInterface & RequisitionLineChartErrorInterface & RequisitionLineForecastPreviewErrorInterface & RequisitionLineStatsErrorInterface & QueryReportErrorInterface & ScannedDataParseErrorInterface & UpdateErrorInterface & UpdateNameErrorInterface & DeleteErrorInterface & UpdateInboundShipmentErrorInterface & DeleteInboundShipmentErrorInterface & AddToOutboundShipmentFromMasterListErrorInterface & AddToInboundShipmentFromMasterListErrorInterface & UpdatePrescriptionErrorInterface & DeletePrescriptionErrorInterface & UpdateReturnOtherPartyErrorInterface & DeleteSupplierReturnErrorInterface & DeleteCustomerReturnErrorInterface & UpdateOutboundShipmentLineErrorInterface & DeleteOutboundShipmentLineErrorInterface & UpdateOutboundShipmentServiceLineErrorInterface & DeleteOutboundShipmentServiceLineErrorInterface & UpdateOutboundShipmentUnallocatedLineErrorInterface & DeleteOutboundShipmentUnallocatedLineErrorInterface & AllocateOutboundShipmentUnallocatedLineErrorInterface & UpdateInboundShipmentLineErrorInterface & DeleteInboundShipmentLineErrorInterface & UpdateInboundShipmentServiceLineErrorInterface & DeleteInboundShipmentServiceLineErrorInterface & UpdatePrescriptionLineErrorInterface & DeletePrescriptionLineErrorInterface & UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateRequestRequisitionLineErrorInterface & DeleteRequestRequisitionLineErrorInterface & UpdateRequestRequisitionErrorInterface & DeleteRequestRequisitionErrorInterface & DeleteResponseRequisitionLineErrorInterface & DeleteResponseRequisitionErrorInterface & UseSuggestedQuantityErrorInterface & AddFromMasterListErrorInterface & UpdateResponseRequisitionErrorInterface & SupplyRequestedQuantityErrorInterface & CreateRequisitionShipmentErrorInterface & UpdateIndicatorValueErrorInterface & UpdateResponseRequisitionLineErrorInterface & UpdateStockLineErrorInterface & UpdateNamePropertiesErrorInterface & UpdateSensorErrorInterface & DeleteAssetCatalogueItemErrorInterface & DeleteAssetLogReasonErrorInterface & DeleteCampaignErrorInterface & DeleteHelpDocumentErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & AddToPurchaseOrderFromMasterListErrorInterface & DeletePurchaseOrderErrorInterface & DeletePurchaseOrderLineInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & UpdateTenderExchangeRatesErrorInterface & EvaluateTenderQuoteErrorInterface & UpdateTenderLineEvaluationErrorInterface {
 	description: String!
 }
 
@@ -11372,6 +11395,54 @@ type TenderEvaluationSummaryNode {
 	linesWithPreferredQuote: Int!
 }
 
+input TenderExchangeRateInput {
+	currencyId: String!
+	"""
+	More than 0
+	"""
+	rate: Float!
+	"""
+	Not later than today
+	"""
+	rateDate: NaiveDate!
+}
+
+type TenderExchangeRateNode {
+	id: String!
+	currencyId: String!
+	"""
+	The currency, with open mSupply's own current rate and date for it
+	"""
+	currency: CurrencyNode!
+	"""
+	How much one unit of the currency is worth in the store's currency
+	"""
+	rate: Float!
+	"""
+	The date the rate was set
+	"""
+	rateDate: NaiveDate!
+	"""
+	How many of the tender's quotes are in this currency
+	"""
+	quoteCount: Int!
+}
+
+type TenderExchangeRatesNode {
+	tenderId: String!
+	"""
+	When the tender's exchange rates were last confirmed; empty until they are, and again
+	when a quote adds a rate no one has checked
+	"""
+	exchangeRatesConfirmedDatetime: DateTime
+	"""
+	In currency code order. The home currency has none: a quote in it converts at 1
+	"""
+	nodes: [TenderExchangeRateNode!]!
+}
+
+union TenderExchangeRatesResponse = NodeError | TenderExchangeRatesNode
+
 type TenderFieldReadOnly implements UpdateTenderErrorInterface {
 	description: String!
 	field: TenderDetailField!
@@ -11412,6 +11483,14 @@ type TenderHasBeenConfirmed implements DeleteTenderErrorInterface {
 	description: String!
 }
 
+type TenderHasNoExchangeRates implements UpdateTenderExchangeRatesErrorInterface {
+	description: String!
+}
+
+type TenderHasNotReachedResponsesReceived implements UpdateTenderExchangeRatesErrorInterface {
+	description: String!
+}
+
 type TenderInvalidCustomFieldValue implements UpdateTenderErrorInterface {
 	description: String!
 	key: String!
@@ -11421,7 +11500,7 @@ type TenderInvalidCustomFieldValue implements UpdateTenderErrorInterface {
 	expectedType: String!
 }
 
-type TenderIsFinalised implements UpdateTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & EvaluateTenderQuoteErrorInterface & UpdateTenderLineEvaluationErrorInterface {
+type TenderIsFinalised implements UpdateTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & UpdateTenderExchangeRatesErrorInterface & EvaluateTenderQuoteErrorInterface & UpdateTenderLineEvaluationErrorInterface {
 	description: String!
 }
 
@@ -12817,6 +12896,25 @@ type UpdateTenderError {
 interface UpdateTenderErrorInterface {
 	description: String!
 }
+
+type UpdateTenderExchangeRatesError {
+	error: UpdateTenderExchangeRatesErrorInterface!
+}
+
+interface UpdateTenderExchangeRatesErrorInterface {
+	description: String!
+}
+
+input UpdateTenderExchangeRatesInput {
+	tenderId: String!
+	"""
+	The rates to set, at most one for each of the tender's currencies. A currency not listed
+	keeps its rate
+	"""
+	rates: [TenderExchangeRateInput!]!
+}
+
+union UpdateTenderExchangeRatesResponse = UpdateTenderExchangeRatesError | TenderExchangeRatesNode
 
 """
 The plan details. A field left out is not changed; a nullable update with no value clears
