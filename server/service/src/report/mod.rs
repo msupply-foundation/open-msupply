@@ -6,3 +6,6 @@ mod qr_code;
 pub mod report_service;
 mod string_or_vec;
 mod utils;
+
+#[cfg(test)]
+mod tender_report_tests;

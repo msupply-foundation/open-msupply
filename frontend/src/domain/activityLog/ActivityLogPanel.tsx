@@ -32,7 +32,7 @@ import {
   type ActivityLogFragment,
   type ActivityLogVariables,
 } from './activityLog.generated';
-import { describeChange } from './changeDetails';
+import { describeChange, movedLineText } from './changeDetails';
 import { eventsInLog, filterLogRows, type LogFilter } from './logFilters';
 
 // The shared "Log" tab surface: the activity-log entries recorded against ONE
@@ -92,6 +92,14 @@ const changeDetails = (from: string | null, to: string | null): JSX.Element => {
       >
         <For each={lines}>
           {line => {
+            if (line.kind === 'moved') {
+              const moved = movedLineText(line);
+              return (
+                <div>
+                  <strong>{moved.label}:</strong> {moved.text}
+                </div>
+              );
+            }
             const label = <strong>{fieldLabel(line.key)}:</strong>;
             switch (line.kind) {
               case 'changed':

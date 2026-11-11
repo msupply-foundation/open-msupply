@@ -42,6 +42,24 @@ importers:
         specifier: ^5.0.1
         version: 5.1.4(webpack@5.111.1)
 
+  tender-estimated-costs/latest/convert_data_js:
+    devDependencies:
+      webpack:
+        specifier: ^5.88.1
+        version: 5.111.1(@swc/core@1.16.13)(webpack-cli@5.1.4)
+      webpack-cli:
+        specifier: ^5.0.1
+        version: 5.1.4(webpack@5.111.1)
+
+  tender-items-schedule/latest/convert_data_js:
+    devDependencies:
+      webpack:
+        specifier: ^5.88.1
+        version: 5.111.1(@swc/core@1.16.13)(webpack-cli@5.1.4)
+      webpack-cli:
+        specifier: ^5.0.1
+        version: 5.1.4(webpack@5.111.1)
+
 packages:
 
   '@adobe/css-tools@4.5.0':
