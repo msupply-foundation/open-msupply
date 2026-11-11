@@ -1,8 +1,8 @@
 use repository::{
-    ActivityLogType, SyncFileReferenceRowRepository, TenderContractRowRepository,
-    TenderDocumentRowRepository, TenderExchangeRateRowRepository, TenderLineRowRepository,
-    TenderMethod, TenderQuoteRowRepository, TenderRow, TenderRowRepository, TenderSourcingType,
-    TenderStatus, TenderSupplierRowRepository,
+    ActivityLogRow, ActivityLogRowRepository, ActivityLogType, SyncFileReferenceRowRepository,
+    TenderContractRowRepository, TenderDocumentRowRepository, TenderExchangeRateRowRepository,
+    TenderLineRowRepository, TenderMethod, TenderQuoteRowRepository, TenderRow,
+    TenderRowRepository, TenderSourcingType, TenderStatus, TenderSupplierRowRepository,
     mock::{MockDataInserts, mock_store_a, mock_store_b, mock_user_account_a},
     test_db::setup_all,
 };
@@ -46,6 +46,8 @@ async fn delete_tender_and_its_parts() {
     let tender = insert("draft");
     assert_eq!(tender.tender_number, 2);
     let parts = seed_tender_parts(&connection, "draft");
+    let created_entries = tender_logs(&connection, "draft", ActivityLogType::TenderCreated);
+    assert_eq!(created_entries.len(), 1);
 
     // covers: OMS-REG-PRCM-OVW-04.1
     let result = service.delete_tenders(&context, &store_id, vec!["draft".to_string()]);
@@ -129,9 +131,24 @@ async fn delete_tender_and_its_parts() {
     let deleted = tender_logs(&connection, "draft", ActivityLogType::TenderDeleted);
     assert_eq!(deleted.len(), 1);
     assert_eq!(deleted[0].user_id, Some(mock_user_account_a().id));
+    // The entry written when the tender was created is kept exactly as it was.
     assert_eq!(
-        tender_logs(&connection, "draft", ActivityLogType::TenderCreated).len(),
-        1
+        tender_logs(&connection, "draft", ActivityLogType::TenderCreated),
+        created_entries
+    );
+    // Entries are only ever inserted: writing one again under its id, changed, is rejected.
+    assert!(
+        ActivityLogRowRepository::new(&connection)
+            .insert_one(&ActivityLogRow {
+                user_id: None,
+                changed_to: Some("changed".to_string()),
+                ..created_entries[0].clone()
+            })
+            .is_err()
+    );
+    assert_eq!(
+        tender_logs(&connection, "draft", ActivityLogType::TenderCreated),
+        created_entries
     );
 
     // covers: OMS-REG-PRCM-OVW-04.8
@@ -187,6 +204,8 @@ async fn delete_tenders_checks_each_on_its_own() {
     }
 
     // covers: OMS-REG-PRCM-OVW-04.2
+    // covers: OMS-REG-PRCM-03.2
+    // Deleting is disabled at every status after Planning: it is rejected and the tender stays.
     for result in service.delete_tenders(&context, &mock_store_a().id, later_ids) {
         assert_eq!(
             result.result,
@@ -194,6 +213,7 @@ async fn delete_tenders_checks_each_on_its_own() {
             "{}",
             result.input
         );
+        assert!(repo.find_one_by_id(&result.input).unwrap().is_some());
     }
 
     // covers: OMS-REG-PRCM-OVW-04.3

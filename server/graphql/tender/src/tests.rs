@@ -119,6 +119,7 @@ async fn insert_update_and_read_a_tender() {
     let tender = &data["insertTender"];
     assert_eq!(tender["__typename"], "TenderNode");
     assert_eq!(tender["status"], "PLANNING");
+    // covers: OMS-REG-PRCM-01.5
     assert_eq!(tender["type"], "SUPPLIES");
     assert_eq!(tender["method"], "RFT");
     assert_eq!(tender["workflow"], "STANDARD");
@@ -320,6 +321,85 @@ async fn values_outside_their_lists_are_rejected() {
     assert_eq!(tender.method, None);
     assert_eq!(tender.workflow, TenderWorkflow::Standard);
     assert_eq!(tender.term, None);
+}
+
+/// Every tender is Supplies: there is no type column, and no input that takes a type.
+#[actix_rt::test]
+async fn the_type_is_supplies_and_cannot_be_changed() {
+    let (connection, settings) = setup("graphql_tender_type_is_supplies").await;
+
+    // covers: OMS-REG-PRCM-PLN-01.14
+    let data = run(
+        &settings,
+        r#"mutation insert($storeId: String!, $input: InsertTenderInput!) {
+            insertTender(storeId: $storeId, input: $input) {
+                ... on TenderNode { type }
+            }
+        }"#,
+        json!({
+            "storeId": mock_store_a().id,
+            "input": { "id": "tender", "sourcingType": "COMPETITIVE", "method": "RFT" }
+        }),
+    )
+    .await;
+    assert_eq!(data["insertTender"]["type"], "SUPPLIES");
+
+    let update = r#"mutation update($storeId: String!, $input: UpdateTenderInput!) {
+        updateTender(storeId: $storeId, input: $input) {
+            __typename
+            ... on TenderNode { type description }
+        }
+    }"#;
+    let data = run(
+        &settings,
+        update,
+        json!({
+            "storeId": mock_store_a().id,
+            "input": { "id": "tender", "description": { "value": "Syringes" } }
+        }),
+    )
+    .await;
+    assert_eq!(data["updateTender"]["type"], "SUPPLIES");
+    assert_eq!(data["updateTender"]["description"], "Syringes");
+
+    // An update carrying a type is refused before it reaches the service, and changes nothing.
+    let response = run_test_gql_query(
+        &settings,
+        update,
+        &Some(json!({
+            "storeId": mock_store_a().id,
+            "input": { "id": "tender", "type": "SERVICES", "description": { "value": "Gauze" } }
+        })),
+        None,
+    )
+    .await;
+    let errors = response["errors"]
+        .as_array()
+        .unwrap_or_else(|| panic!("an update carrying a type was accepted: {response}"));
+    assert!(
+        errors[0]["message"].as_str().unwrap().contains("type"),
+        "{response}"
+    );
+    assert!(response["data"].is_null(), "{response}");
+    let row = TenderRowRepository::new(&connection)
+        .find_one_by_id("tender")
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.description.as_deref(), Some("Syringes"));
+
+    let data = run(
+        &settings,
+        r#"mutation duplicate($storeId: String!, $ids: [String!]!) {
+            duplicateTenders(storeId: $storeId, ids: $ids) {
+                response { ... on TenderNode { id type } }
+            }
+        }"#,
+        json!({ "storeId": mock_store_a().id, "ids": ["tender"] }),
+    )
+    .await;
+    let copy = &data["duplicateTenders"][0]["response"];
+    assert_ne!(copy["id"], "tender");
+    assert_eq!(copy["type"], "SUPPLIES");
 }
 
 #[actix_rt::test]
