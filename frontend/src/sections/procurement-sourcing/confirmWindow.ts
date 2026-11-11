@@ -1,0 +1,230 @@
+import { t, type LocaleKey } from '@/intl';
+import type { StepFlag } from '../procurement/frame/TenderPageContext';
+import type { StepKey } from '../procurement/frame/tenderSteps';
+import {
+  GAP_LABEL,
+  incotermLabel,
+  methodLabel,
+  planGaps,
+  planStepFlag,
+  type ConfirmGap,
+} from '../procurement-plan/planDetails';
+import {
+  gapLines,
+  itemsGaps,
+  itemsStepFlag,
+  type TenderLine,
+} from '../procurement-items/itemsList';
+import type {
+  TenderConfirmSummaryFragment,
+  TenderConfirmWindowResult,
+} from './tenderStatusMoves.generated';
+
+// The Confirm window's rules as pure functions (spec/procurement/sourcing
+// ui-surface SR7, rules § confirming): why the user can't confirm, each page's
+// gaps as links, the summary the approver reads when nothing is missing, the
+// step flags opening the window sets, and where each gap's link goes.
+
+export type ConfirmPermission =
+  TenderConfirmWindowResult['tenderConfirmPermission'];
+export type ConfirmTender = TenderConfirmSummaryFragment;
+export type ConfirmSupplier =
+  TenderConfirmWindowResult['tenderSuppliers']['nodes'][number];
+
+/** The pages a gap can be on, each a step of the tender page. */
+export type GapStep = Extract<StepKey, 'plan' | 'items' | 'source'>;
+
+// ── Who can confirm ─────────────────────────────────────────────────────────
+
+const CANNOT_CONFIRM: Record<
+  NonNullable<ConfirmPermission['reason']>,
+  LocaleKey
+> = {
+  NO_CONFIRM_ABILITY: 'tender.sourcing.cannot-confirm-ability',
+  OWN_TENDER: 'tender.sourcing.cannot-confirm-own',
+};
+
+/**
+ * Why the user can't confirm, explained before they try: without the
+ * "confirm tenders" ability, or as the tender's creator where the store's
+ * "confirm own tender" preference is off. Undefined when they can.
+ */
+export const cannotConfirmMessage = (
+  permission: ConfirmPermission | undefined
+): string | undefined => {
+  if (!permission || permission.canConfirm || !permission.reason)
+    return undefined;
+  return t(CANNOT_CONFIRM[permission.reason]);
+};
+
+// ── Gaps ────────────────────────────────────────────────────────────────────
+
+/** One gap line: its page, and its words as a locale key and its values. */
+export type GapLine = {
+  step: GapStep;
+  key: LocaleKey;
+  vars?: Record<string, string>;
+};
+
+/**
+ * Every page's gaps, one per line, each starting with its page: the plan's
+ * (the missing details by their field labels in field order, then the
+ * deadline order), then the Items tab's in its own wording, then Source's.
+ * The Items wording is worked out from the lines, as the Items tab does.
+ */
+export const confirmGapLines = (
+  gaps: readonly ConfirmGap[],
+  lines: readonly TenderLine[]
+): GapLine[] => {
+  const result: GapLine[] = [];
+  const plan = planGaps(gaps);
+  const missing = plan.filter(
+    (gap): gap is keyof typeof GAP_LABEL => gap in GAP_LABEL
+  );
+  if (missing.length > 0)
+    result.push({
+      step: 'plan',
+      key: 'tender.sourcing.gap-plan-missing',
+      vars: { fields: missing.map(gap => t(GAP_LABEL[gap])).join(', ') },
+    });
+  if (plan.includes('RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'))
+    result.push({ step: 'plan', key: 'tender.sourcing.gap-plan-deadline' });
+  if (gaps.includes('NO_LINES') || gaps.includes('INCOMPLETE_LINES'))
+    for (const gap of gapLines(itemsGaps(lines)))
+      result.push({
+        step: 'items',
+        key: 'tender.sourcing.gap-items',
+        vars: { gap },
+      });
+  if (gaps.includes('NO_INVITED_SUPPLIER'))
+    result.push({ step: 'source', key: 'tender.sourcing.gap-source' });
+  return result;
+};
+
+export const gapText = (line: GapLine): string => t(line.key, line.vars);
+
+/**
+ * Where a gap's link goes: its page's tab, arriving with its gaps listed, so
+ * the page shows its note (the Plan tab puts the cursor in the first missing
+ * field; the Items tab shows the incomplete lines).
+ */
+export const gapLinkSearch = (
+  step: GapStep
+): { tab: GapStep; gaps: string } => ({ tab: step, gaps: '1' });
+
+// ── Step flags ──────────────────────────────────────────────────────────────
+
+/**
+ * The Source step's flag, once its gap has been listed: one thing to fix
+ * while the tender is planned with no invited supplier. None before, and none
+ * once a supplier is invited.
+ */
+export const sourceStepFlag = (
+  listed: boolean,
+  hasGap: boolean
+): StepFlag | undefined =>
+  listed && hasGap
+    ? { count: 1, note: t('tender.plan.step-to-fix', { count: 1 }) }
+    : undefined;
+
+/**
+ * Opening the window lists every page's gaps on its step, as Next does on the
+ * Plan and Items tabs: each step's flag as its own tab sets it.
+ */
+export const openingStepFlags = (
+  gaps: readonly ConfirmGap[],
+  lines: readonly TenderLine[]
+): Record<GapStep, StepFlag | undefined> => ({
+  plan: planStepFlag(true, gaps),
+  items: itemsStepFlag(true, itemsGaps(lines)),
+  source: sourceStepFlag(true, gaps.includes('NO_INVITED_SUPPLIER')),
+});
+
+/**
+ * The Source tab's step note shows while the gap is listed (its flag is set,
+ * or the tab was opened from the window's link) and the tender is planned
+ * with no invited supplier.
+ */
+export const showsSourceStepNote = (
+  listed: boolean,
+  status: ConfirmTender['status'],
+  invitedCount: number
+): boolean => listed && status === 'PLANNING' && invitedCount === 0;
+
+// ── Confirm ─────────────────────────────────────────────────────────────────
+
+/**
+ * Confirm is enabled only with nothing missing, a user who can confirm, and
+ * no confirm already under way.
+ */
+export const canPressConfirm = (
+  gaps: readonly ConfirmGap[],
+  permission: ConfirmPermission | undefined,
+  working: boolean
+): boolean => !working && gaps.length === 0 && !!permission?.canConfirm;
+
+// ── Summary ─────────────────────────────────────────────────────────────────
+
+export type ConfirmSummary = {
+  description: string;
+  /** "Competitive · _method_", or "Direct contracting". */
+  sourcing: string;
+  incoterm: string;
+  /** The response deadline, unformatted; the screen formats it. */
+  closes: string | null;
+  items: {
+    total: number;
+    withSpecifications: number;
+    withSupplyConditions: number;
+    totalOnly: number;
+  };
+  suppliers: string[];
+  /** The documents for suppliers by file name; empty shows "None". */
+  documents: string[];
+};
+
+const filled = (value: string | null | undefined): boolean =>
+  !!value && value.trim() !== '';
+
+/**
+ * What the approver reads when nothing is missing: the description, the
+ * sourcing type with a competitive tender's method, the Incoterm and
+ * deadline, the item counts (with product specifications, with supply
+ * conditions, and asking for a total in any pack size), the invited suppliers
+ * by name and the documents for suppliers by file name (their latest
+ * version's).
+ */
+export const confirmSummary = (
+  tender: ConfirmTender,
+  lines: readonly TenderLine[],
+  suppliers: readonly ConfirmSupplier[]
+): ConfirmSummary => ({
+  description: tender.description ?? '',
+  sourcing:
+    tender.sourcingType === 'DIRECT_CONTRACTING'
+      ? t('label.direct-contracting')
+      : t('tender.sourcing.summary-competitive', {
+          method: tender.method ? methodLabel(tender.method) : '',
+        }),
+  incoterm: tender.incoterm ? incotermLabel(tender.incoterm) : '',
+  closes: tender.responseDeadlineDatetime,
+  items: {
+    total: lines.length,
+    withSpecifications: lines.filter(line => filled(line.productSpecifications))
+      .length,
+    withSupplyConditions: lines.filter(line => filled(line.supplyConditions))
+      .length,
+    totalOnly: lines.filter(
+      line => line.totalQuantity != null && line.packSize == null
+    ).length,
+  },
+  suppliers: suppliers.map(row => row.supplier.name),
+  documents: tender.documents.flatMap(document => {
+    const latest = document.versions[document.versions.length - 1];
+    return latest ? [latest.fileName] : [];
+  }),
+});
+
+/** A count of the summary's items, as "_n_ of _total_". */
+export const ofTotal = (count: number, total: number): string =>
+  t('tender.n-of-total', { count, total });

@@ -18,6 +18,11 @@
   flex-basis: 100%;
 }
 
+/* The step note takes its own row under the route row. */
+.note {
+  flex-basis: 100%;
+}
+
 .movingOn {
   justify-content: flex-end;
 }

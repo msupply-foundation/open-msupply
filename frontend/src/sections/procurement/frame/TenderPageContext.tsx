@@ -6,7 +6,7 @@ import {
   type JSX,
 } from 'solid-js';
 import type { TenderFrameFragment } from '../tender.generated';
-import type { StepKey, TabKey } from './tenderSteps';
+import type { StepKey, TabKey, TenderStatus } from './tenderSteps';
 
 /**
  * A flag on a step's tab: something on it must be fixed before the tender can
@@ -21,6 +21,17 @@ export type StepFlag = { count: number; note?: string };
  * the button's test id.
  */
 export type NextAction = { label: string; testId: string; onPress: () => void };
+
+/**
+ * A success message at the top of the page body after a status move pressed
+ * on any tab ("Tender confirmed. …"). It shows while the tender is at
+ * `atStatus`, the status the move reached, so the next status move clears it.
+ */
+export type PageNotice = {
+  text: string;
+  testId: string;
+  atStatus: TenderStatus;
+};
 
 /**
  * What the tender page gives every stage tab, through `useTenderPage()`:
@@ -38,6 +49,8 @@ export type NextAction = { label: string; testId: string; onPress: () => void };
  *   action, which the page shows in its footer while the step's tab is open. A
  *   tab calls it from an effect, and clears it when the action isn't shown and
  *   when the tab closes. A call with an equal action changes nothing.
+ * - `setNotice(notice | undefined)`: sets or clears the success message at the
+ *   top of the page body, after a status move.
  */
 export interface TenderPage {
   storeId: string;
@@ -47,6 +60,7 @@ export interface TenderPage {
   setStepFlag: (step: StepKey, flag: StepFlag | undefined) => void;
   stepFlags: Accessor<Partial<Record<StepKey, StepFlag>>>;
   setNextAction: (step: StepKey, action: NextAction | undefined) => void;
+  setNotice: (notice: PageNotice | undefined) => void;
 }
 
 const TenderPageContext = createContext<TenderPage>();
@@ -101,6 +115,13 @@ export const createNextActions = () => {
     tab === 'summary' || tab === 'log' ? undefined : actions()[tab];
   return { setNextAction, nextAction };
 };
+
+/** The page's notice shows only while the tender is at the status it names. */
+export const visibleNotice = (
+  notice: PageNotice | undefined,
+  status: TenderStatus | undefined
+): PageNotice | undefined =>
+  notice && notice.atStatus === status ? notice : undefined;
 
 export const TenderPageProvider = (props: {
   value: TenderPage;

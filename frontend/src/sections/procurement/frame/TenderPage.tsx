@@ -1,4 +1,11 @@
-import { createResource, For, Show, Suspense, type Component } from 'solid-js';
+import {
+  createResource,
+  createSignal,
+  For,
+  Show,
+  Suspense,
+  type Component,
+} from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { useNavigate, useParams, useSearchParams } from '@solidjs/router';
 import { locale, t } from '@/intl';
@@ -22,11 +29,14 @@ import { SummaryTab } from '../summary/SummaryTab';
 import { TenderLogTab } from '../log/TenderLogTab';
 import { TenderStatusBadge } from './StatusHistory';
 import { TenderDetailsRow } from './TenderDetailsRow';
+import { MarkAsSentReminder } from './MarkAsSentReminder';
 import { TenderPageFooter } from './TenderPageFooter';
 import {
   TenderPageProvider,
   createNextActions,
   createStepFlags,
+  visibleNotice,
+  type PageNotice,
   type TenderPage as TenderPageApi,
 } from './TenderPageContext';
 import { STAGE_TABS } from './stageTabs';
@@ -45,10 +55,12 @@ const timezoneOffsetHours = (): number =>
   Math.round(-new Date().getTimezoneOffset() / 60);
 
 // The tender page frame (spec/procurement ui-surface S1, with S5's finalised
-// notice): the app bar with the breadcrumb, status and page actions, the
-// details row, the page-level stepper, the open tab's body and the pinned
-// footer with the open tab's Next action. Every stage's tab is rendered inside
-// it and reads the page through `useTenderPage()`.
+// notice and mark-as-sent reminder): the app bar with the breadcrumb, status
+// and page actions, the details row, the reminder at Confirmed, the
+// page-level stepper, the open tab's body under any status move's success
+// message, and the pinned footer with the open tab's Next action. Every
+// stage's tab is rendered inside it and reads the page through
+// `useTenderPage()`.
 //
 // The tender is read NON-SUSPENDING: a change a tab makes re-reads it while a
 // window may be open, and a suspend would detach that window. The initial-load
@@ -60,6 +72,7 @@ const TenderPageView: Component = () => {
   const [search, setSearch] = useSearchParams<{ tab?: string }>();
   const { stepFlags, setStepFlag } = createStepFlags();
   const { setNextAction, nextAction } = createNextActions();
+  const [notice, setNotice] = createSignal<PageNotice>();
 
   const [data, { refetch }] = createResource(
     () => ({ storeId: params.storeId, id: params.id }),
@@ -88,6 +101,7 @@ const TenderPageView: Component = () => {
     setStepFlag,
     stepFlags,
     setNextAction,
+    setNotice,
   };
 
   const listPath = () => `/${params.storeId}/replenishment/procurement`;
@@ -175,6 +189,7 @@ const TenderPageView: Component = () => {
                       </Button>
                     </HeaderButtons>
                     <TenderDetailsRow tender={node()} />
+                    <MarkAsSentReminder tender={node()} />
                     <TabList tabs={tabs(node())} />
                   </Header>
                 }
@@ -185,6 +200,16 @@ const TenderPageView: Component = () => {
                   <Alert severity="neutral" testId="tender-finalised-notice">
                     {t('messages.tender-finalised-notice')}
                   </Alert>
+                </Show>
+                {/* After a status move pressed on any tab (confirming,
+                    marking as sent): its success message, at the top of the
+                    page body while the tender is at the status it reached. */}
+                <Show when={visibleNotice(notice(), node().status)}>
+                  {shown => (
+                    <Alert severity="success" testId={shown().testId}>
+                      {shown().text}
+                    </Alert>
+                  )}
                 </Show>
                 <TabPanel value="summary">
                   <SummaryTab />
