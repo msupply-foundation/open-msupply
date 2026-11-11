@@ -1,0 +1,4 @@
+/* A row whose code matches no item shows the file's name, dimmed. */
+.fileName {
+  color: var(--text-secondary);
+}
