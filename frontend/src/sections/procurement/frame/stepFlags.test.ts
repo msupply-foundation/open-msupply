@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createRoot } from 'solid-js';
+import { createEffect, createRoot, createSignal } from 'solid-js';
 import { createStepFlags } from './TenderPageContext';
 import { stepDef, visibleFlag } from './stepFlags';
 
@@ -55,5 +55,25 @@ describe('the page context sets and clears a step flag', () => {
       expect(stepFlags()).toBe(before);
       dispose();
     });
+  });
+
+  it('does not re-run the effect that sets a flag when another flag changes', () => {
+    const { setStepFlag } = createStepFlags();
+    const [plan, setPlan] = createSignal(1);
+    let runs = 0;
+    const dispose = createRoot(dispose => {
+      createEffect(() => {
+        runs += 1;
+        setStepFlag('plan', { count: plan() });
+      });
+      return dispose;
+    });
+    expect(runs).toBe(1);
+    setStepFlag('source', { count: 1 });
+    setStepFlag('source', undefined);
+    expect(runs).toBe(1);
+    setPlan(2);
+    expect(runs).toBe(2);
+    dispose();
   });
 });

@@ -129,16 +129,35 @@ export const sourceStepFlag = (
 
 /**
  * Opening the window lists every page's gaps on its step, as Next does on the
- * Plan and Items tabs: each step's flag as its own tab sets it.
+ * Plan and Items tabs: each step's flag as its own tab sets it. The Source
+ * step's flag is the Source tab's alone (the window opens over it): the
+ * window only tells the tab its gap is listed (`listsSourceGap`), so the two
+ * never write the flag against each other.
  */
 export const openingStepFlags = (
   gaps: readonly ConfirmGap[],
   lines: readonly TenderLine[]
-): Record<GapStep, StepFlag | undefined> => ({
+): Record<Exclude<GapStep, 'source'>, StepFlag | undefined> => ({
   plan: planStepFlag(true, gaps),
   items: itemsStepFlag(true, itemsGaps(lines)),
-  source: sourceStepFlag(true, gaps.includes('NO_INVITED_SUPPLIER')),
 });
+
+/** Whether the window's gaps list the Source gap (no invited supplier). */
+export const listsSourceGap = (gaps: readonly ConfirmGap[]): boolean =>
+  gaps.includes('NO_INVITED_SUPPLIER');
+
+/**
+ * Whether the Source gap stays listed after the tab reads its suppliers
+ * (`count`, the read before it `previous`): until a supplier is invited, that
+ * is, until a read finds one where the last had none, or the first read finds
+ * one. A stale read that still holds a supplier the window knows is gone
+ * keeps it listed, so the re-read that drops the supplier shows the note.
+ */
+export const sourceGapStillListed = (
+  listed: boolean,
+  previous: number | undefined,
+  count: number
+): boolean => listed && !(count > 0 && (previous ?? 0) === 0);
 
 /**
  * The Source tab's step note shows while the gap is listed (its flag is set,

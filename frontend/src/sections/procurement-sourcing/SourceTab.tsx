@@ -6,6 +6,7 @@ import {
   on,
   onCleanup,
   Show,
+  untrack,
   type Component,
 } from 'solid-js';
 import { useSearchParams } from '@solidjs/router';
@@ -37,7 +38,11 @@ import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { AddSuppliersWindow } from './AddSuppliersWindow';
 import { ConfirmTenderWindow } from './ConfirmTenderWindow';
 import { ReturnToPlanningWindow } from './StatusMoveWindows';
-import { showsSourceStepNote, sourceStepFlag } from './confirmWindow';
+import {
+  showsSourceStepNote,
+  sourceGapStillListed,
+  sourceStepFlag,
+} from './confirmWindow';
 import { confirmTenderAction, showsReturnToPlanning } from './statusMoves';
 import {
   addSuppliersAction,
@@ -152,19 +157,32 @@ export const SourceTab: Component = () => {
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string>();
 
-  // The Source step note: the gap is listed once the Confirm window has set
-  // the step's flag, or on arriving from its link (`?gaps=1`), and stays
-  // until a supplier is invited.
-  const [arrived, setArrived] = createSignal(searchParams.gaps === '1');
-  const listed = () => arrived() || page.stepFlags().source !== undefined;
+  // The Source step note: the gap is listed once the Confirm window lists it,
+  // on arriving from its link (`?gaps=1`), or when the step's flag is still
+  // set from before the tab last closed, and stays until a supplier is
+  // invited. The tab alone writes the Source step's flag.
+  const [listed, setListed] = createSignal(
+    searchParams.gaps === '1' ||
+      untrack(() => page.stepFlags().source) !== undefined
+  );
+  createEffect(
+    on(
+      () => (loaded() ? suppliers().length : undefined),
+      (count, previous) => {
+        if (count === undefined) return;
+        setListed(was => sourceGapStillListed(was, previous, count));
+      }
+    )
+  );
   createEffect(() => {
     if (!loaded()) return;
-    const flag = sourceStepFlag(
-      listed(),
-      status() === 'PLANNING' && suppliers().length === 0
+    page.setStepFlag(
+      'source',
+      sourceStepFlag(
+        listed(),
+        status() === 'PLANNING' && suppliers().length === 0
+      )
     );
-    if (!flag) setArrived(false);
-    page.setStepFlag('source', flag);
   });
   const showsStepNote = () =>
     loaded() && showsSourceStepNote(listed(), status(), suppliers().length);
@@ -585,7 +603,11 @@ export const SourceTab: Component = () => {
       <Show when={openedRow()}>{null}</Show>
 
       <Show when={confirmOpen()}>
-        <ConfirmTenderWindow onClose={() => setConfirmOpen(false)} />
+        <ConfirmTenderWindow
+          onClose={() => setConfirmOpen(false)}
+          onSourceGapListed={() => setListed(true)}
+          onRejected={() => void refetchSuppliers()}
+        />
       </Show>
       <Show when={returnOpen()}>
         <ReturnToPlanningWindow

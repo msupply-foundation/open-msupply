@@ -29,6 +29,7 @@ import {
   confirmSummary,
   gapLinkSearch,
   gapText,
+  listsSourceGap,
   ofTotal,
   openingStepFlags,
 } from './confirmWindow';
@@ -43,9 +44,16 @@ import styles from './ConfirmTenderWindow.module.css';
  * lists every page's gaps on its step. Confirming closes it and leaves the
  * success message at the top of the page; a rejection shows here, and the
  * window stays open and re-reads what is missing.
+ *
+ * It is opened from the Source tab, which owns the Source step's flag: the
+ * window calls `onSourceGapListed` when it lists the Source gap, and
+ * `onRejected` after a rejection, so the tab re-reads its suppliers and agrees
+ * with the window's re-read.
  */
 export const ConfirmTenderWindow: Component<{
   onClose: () => void;
+  onSourceGapListed: () => void;
+  onRejected: () => void;
 }> = props => {
   const page = useTenderPage();
   const location = useLocation();
@@ -97,7 +105,7 @@ export const ConfirmTenderWindow: Component<{
     const flags = openingStepFlags(gaps(), lines());
     page.setStepFlag('plan', flags.plan);
     page.setStepFlag('items', flags.items);
-    page.setStepFlag('source', flags.source);
+    if (listsSourceGap(gaps())) props.onSourceGapListed();
   });
 
   const [working, setWorking] = createSignal(false);
@@ -116,6 +124,7 @@ export const ConfirmTenderWindow: Component<{
     } else if (outcome.kind === 'rejected') {
       setRejection(outcome.message);
       void refetch();
+      props.onRejected();
     }
   };
 

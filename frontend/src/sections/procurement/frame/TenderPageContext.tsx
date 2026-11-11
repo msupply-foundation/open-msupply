@@ -1,6 +1,7 @@
 import {
   createContext,
   createSignal,
+  untrack,
   useContext,
   type Accessor,
   type JSX,
@@ -82,8 +83,10 @@ export const createStepFlags = () => {
   const [stepFlags, setFlags] = createSignal<
     Partial<Record<StepKey, StepFlag>>
   >({});
+  // Read untracked: a tab sets its flag from an effect, which must not re-run
+  // because another step's flag (or its own) changed.
   const setStepFlag = (step: StepKey, flag: StepFlag | undefined) => {
-    const current = stepFlags();
+    const current = untrack(stepFlags);
     if (sameFlag(current[step], flag)) return;
     const { [step]: _removed, ...rest } = current;
     setFlags(flag ? { ...rest, [step]: flag } : rest);

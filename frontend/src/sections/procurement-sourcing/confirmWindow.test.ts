@@ -13,8 +13,10 @@ import {
   confirmGapLines,
   confirmSummary,
   gapLinkSearch,
+  listsSourceGap,
   openingStepFlags,
   showsSourceStepNote,
+  sourceGapStillListed,
   sourceStepFlag,
   type ConfirmPermission,
   type ConfirmSupplier,
@@ -167,8 +169,9 @@ describe('OMS-REG-PRCM-SRC-04.4 following the Source gap opens the Source tab wi
 });
 
 describe('OMS-REG-PRCM-SRC-04.5 once the Confirm window has listed the Source gap, the Source step shows 1 to fix', () => {
-  it('sets the Source step’s flag to 1 to fix on opening', () => {
-    expect(openingStepFlags(['NO_INVITED_SUPPLIER'], COMPLETE).source).toEqual({
+  it('lists the Source gap on opening, which sets the Source step’s flag to 1 to fix', () => {
+    expect(listsSourceGap(['NO_INVITED_SUPPLIER'])).toBe(true);
+    expect(sourceStepFlag(true, true)).toEqual({
       count: 1,
       note: 'tender.plan.step-to-fix',
     });
@@ -177,17 +180,43 @@ describe('OMS-REG-PRCM-SRC-04.5 once the Confirm window has listed the Source ga
 
   it('sets no flag before the gap is listed, nor once a supplier is invited', () => {
     expect(sourceStepFlag(false, true)).toBeUndefined();
-    expect(openingStepFlags([], COMPLETE).source).toBeUndefined();
+    expect(sourceStepFlag(true, false)).toBeUndefined();
+    expect(listsSourceGap(['INCOTERM'])).toBe(false);
   });
 
   it('sets every page’s flag on opening, each counting its own gaps', () => {
-    const flags = openingStepFlags(
-      ['INCOTERM', 'TERM', 'NO_LINES', 'NO_INVITED_SUPPLIER'],
-      []
-    );
+    const gaps: ConfirmGap[] = [
+      'INCOTERM',
+      'TERM',
+      'NO_LINES',
+      'NO_INVITED_SUPPLIER',
+    ];
+    const flags = openingStepFlags(gaps, []);
     expect(flags.plan?.count).toBe(2);
     expect(flags.items?.count).toBe(1);
-    expect(flags.source?.count).toBe(1);
+    expect(listsSourceGap(gaps)).toBe(true);
+  });
+
+  it('leaves the Source step’s flag to the Source tab', () => {
+    expect(
+      openingStepFlags(['NO_INVITED_SUPPLIER'], COMPLETE)
+    ).not.toHaveProperty('source');
+  });
+
+  it('keeps the gap listed until a supplier is invited', () => {
+    // A read that finds a supplier where the last had none: invited.
+    expect(sourceGapStillListed(true, 0, 1)).toBe(false);
+    // The first read finds one: invited before the tab opened.
+    expect(sourceGapStillListed(true, undefined, 1)).toBe(false);
+    // Still none.
+    expect(sourceGapStillListed(true, 0, 0)).toBe(true);
+    expect(sourceGapStillListed(true, undefined, 0)).toBe(true);
+    // A rejected confirm: the tab's stale read still holds the supplier the
+    // window knows is gone, then the re-read drops it. Listed throughout, so
+    // the note shows once the re-read lands.
+    expect(sourceGapStillListed(true, 1, 1)).toBe(true);
+    expect(sourceGapStillListed(true, 1, 0)).toBe(true);
+    expect(sourceGapStillListed(false, 1, 0)).toBe(false);
   });
 });
 
