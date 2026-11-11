@@ -1,6 +1,6 @@
 //! A tender ready to be judged, for the evaluation write tests.
 
-use chrono::{Duration, NaiveDateTime, Utc};
+use chrono::{Duration, NaiveDateTime, SubsecRound, Utc};
 use repository::{
     StorageConnection, TenderLineRowRepository, TenderQuoteRow, TenderQuoteRowRepository,
     TenderRow, TenderRowRepository, TenderSourcingType, TenderStatus, TenderSupplierAddedBy,
@@ -21,12 +21,14 @@ pub(crate) const LINE_2: &str = "line_2";
 /// The parts are named as [`part_id`] gives them. name_a's two quotes, then name_b's and name_c's, all on line 1 and not evaluated.
 pub(crate) const QUOTES: [&str; 4] = ["quote_a1", "quote_a2", "quote_b", "quote_c"];
 
+// Whole seconds: Postgres keeps a timestamp to the microsecond, so a deadline read back
+// wouldn't equal one with nanoseconds.
 pub(crate) fn a_minute_ago() -> NaiveDateTime {
-    Utc::now().naive_utc() - Duration::minutes(1)
+    Utc::now().naive_utc().trunc_subsecs(0) - Duration::minutes(1)
 }
 
 pub(crate) fn in_an_hour() -> NaiveDateTime {
-    Utc::now().naive_utc() + Duration::hours(1)
+    Utc::now().naive_utc().trunc_subsecs(0) + Duration::hours(1)
 }
 
 /// A competitive tender at `status` whose response deadline is `response_deadline`, with

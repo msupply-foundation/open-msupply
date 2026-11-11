@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use chrono::{Duration, NaiveDateTime, Utc};
+use chrono::{Duration, NaiveDateTime, SubsecRound, Utc};
 use graphql_core::test_helpers::{
     TestGraphqlSettings, run_test_gql_query, setup_graphql_test_with_data,
 };
@@ -47,8 +47,10 @@ async fn setup(
     (connection, connection_manager, settings)
 }
 
+// Whole seconds: Postgres keeps a timestamp to the microsecond, so a deadline read back
+// wouldn't equal one with nanoseconds.
 fn a_minute_ago() -> NaiveDateTime {
-    Utc::now().naive_utc() - Duration::minutes(1)
+    Utc::now().naive_utc().trunc_subsecs(0) - Duration::minutes(1)
 }
 
 /// A tender of store A with one line (item A) and a quote from each of name_a ("quote_a",
@@ -317,7 +319,7 @@ async fn graphql_evaluate_tender_quote_errors() {
     assert_eq!(error(&result), "PreferredQuoteMustBeAcceptable");
 
     // covers: OMS-REG-PRCM-EVL-04.12
-    let deadline = Utc::now().naive_utc() + Duration::hours(1);
+    let deadline = Utc::now().naive_utc().trunc_subsecs(0) + Duration::hours(1);
     seed(
         TenderStatus::ResponsesReceived,
         TenderSourcingType::Competitive,
