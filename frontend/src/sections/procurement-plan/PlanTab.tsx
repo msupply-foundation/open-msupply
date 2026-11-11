@@ -181,7 +181,11 @@ export const PlanTab: Component = () => {
               focus={focus}
             />
 
+            {/* TO-DO: `surface="panel"` here and on the Tender details card
+                goes with the tender page's `shaded` body. Remove it once the
+                panel is every card's look on a page body (#2172). */}
             <DetailCard
+              surface="panel"
               title={t('tender.plan.internal-title')}
               actions={<InfoTooltip text={t('tender.plan.internal-hint')} />}
               testId="tender-plan-internal-documents"
@@ -201,6 +205,7 @@ export const PlanTab: Component = () => {
             </DetailCard>
 
             <DetailCard
+              surface="panel"
               title={t('tender.plan.suppliers-title')}
               actions={<InfoTooltip text={t('tender.plan.suppliers-hint')} />}
               testId="tender-plan-supplier-documents"

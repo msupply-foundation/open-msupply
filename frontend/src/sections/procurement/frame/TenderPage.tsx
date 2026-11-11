@@ -133,8 +133,13 @@ const TenderPageView: Component = () => {
               value={resolveTab(search.tab, node().status, canViewLog())}
               onValueChange={tab => setSearch({ tab })}
             >
+              {/* TO-DO: `shaded` (and the Plan tab's panel cards) trials the
+                  shaded body and panels on this page alone. Remove it here
+                  once the look is approved and rolled out to every page
+                  (#2172). */}
               <Page
                 fillBody
+                shaded
                 contentFooter={
                   <TenderPageFooter
                     action={nextAction(

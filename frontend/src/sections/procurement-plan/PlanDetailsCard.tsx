@@ -102,8 +102,11 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
     value => props.onChange({ field: 'notes', value })
   );
 
+  // TO-DO: `surface="panel"` goes with the tender page's `shaded` body. Remove
+  // it once the panel is every card's look on a page body (#2172).
   return (
     <DetailCard
+      surface="panel"
       title={t('tender.plan.details-title')}
       actions={hint('tender.plan.details-hint')}
       testId="tender-plan-details"
