@@ -153,6 +153,7 @@ export const ItemsTab: Component = () => {
     saveTenderLine(
       {
         refetch,
+        refetchTender: page.refetch,
         send: async request => {
           if (request.kind === 'insert') {
             const result = await graphqlFetch(InsertTenderLine, {

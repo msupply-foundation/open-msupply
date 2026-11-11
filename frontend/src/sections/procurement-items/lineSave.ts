@@ -14,6 +14,8 @@ export interface LineSaveDeps {
   send: (request: LineSave) => Promise<LineResponse | undefined>;
   /** Re-reads the tab's list. */
   refetch: () => unknown;
+  /** Re-reads the tender, so the page shows the status it now has. */
+  refetchTender: () => unknown;
 }
 
 /**
@@ -21,6 +23,8 @@ export interface LineSaveDeps {
  * are the server's. A refusal keeps the window open. `RecordAlreadyExist`
  * means an earlier request under this id did reach the server, so the list is
  * re-read for it too: the window's "Cancel to see it in the list" is then true.
+ * `TenderNotInPlanning` means the tender's status changed under the window, so
+ * the tender is re-read and the page behind the window shows the status it has.
  */
 export const saveTenderLine = async (
   deps: LineSaveDeps,
@@ -31,6 +35,8 @@ export const saveTenderLine = async (
   if (response.__typename !== 'TenderLineNode') {
     if (response.error.__typename === 'RecordAlreadyExist')
       await deps.refetch();
+    if (response.error.__typename === 'TenderNotInPlanning')
+      await deps.refetchTender();
     return { kind: 'refused', refusal: response.error };
   }
   await deps.refetch();
