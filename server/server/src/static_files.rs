@@ -386,13 +386,13 @@ async fn upload_sync_file(
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UploadTenderDocumentsQuery {
-    /// The invited supplier, quote or contract record the documents belong to, for a purpose
-    /// that belongs to one; none for the tender's own.
+    /// The invited supplier or quote the documents belong to, for a purpose that belongs to
+    /// one; none for the tender's own.
     owner_id: Option<String>,
 }
 
-/// Uploads files to the documents of the tender, or of its invited supplier, quote or contract
-/// record given as `?ownerId=`, for the purpose: each file is a new document, or a new version
+/// Uploads files to the documents of the tender, or of its invited supplier or quote given as
+/// `?ownerId=`, for the purpose: each file is a new document, or a new version
 /// of the owner's document for the purpose with the same name. Returns the recorded versions'
 /// ids. A returned quote template is kept only when quotes are loaded from it, so it is
 /// refused here.
@@ -431,7 +431,14 @@ async fn upload_tender_documents(
         (TenderDocumentOwnerKind::Tender, None) => TenderDocumentOwner::Tender,
         (TenderDocumentOwnerKind::Supplier, Some(id)) => TenderDocumentOwner::Supplier(id),
         (TenderDocumentOwnerKind::Quote, Some(id)) => TenderDocumentOwner::Quote(id),
-        (TenderDocumentOwnerKind::Contract, Some(id)) => TenderDocumentOwner::Contract(id),
+        // A contract record's documents have no surface until the award stage.
+        (TenderDocumentOwnerKind::Contract, _) => {
+            return Err(InternalError::new(
+                "A contract record's documents can't be uploaded here",
+                StatusCode::BAD_REQUEST,
+            )
+            .into());
+        }
         (TenderDocumentOwnerKind::Tender, Some(_)) => {
             return Err(InternalError::new(
                 "The tender's own documents take no owner id",
@@ -441,7 +448,7 @@ async fn upload_tender_documents(
         }
         (_, None) => {
             return Err(InternalError::new(
-                "The purpose's documents need the owner id of the supplier, quote or contract record",
+                "The purpose's documents need the owner id of the supplier or quote",
                 StatusCode::BAD_REQUEST,
             )
             .into());
@@ -1023,6 +1030,11 @@ mod test {
                     &[StoreAccess, TenderQuery, TenderMutate, TenderQuoteQuery],
                 ),
                 grants(
+                    "contract_editor",
+                    &store_a,
+                    &[StoreAccess, TenderQuery, TenderMutate, TenderContractQuery],
+                ),
+                grants(
                     "elsewhere",
                     &mock_store_b().id,
                     &[StoreAccess, TenderQuery, TenderMutate, TenderContractQuery],
@@ -1505,6 +1517,20 @@ mod test {
             // Uploading them also needs "view suppliers' quotes".
             let (status, _) = upload("editor", "ITEM_SPECIFIC", Some("quote"), "coa.pdf").await;
             assert_eq!(status, StatusCode::FORBIDDEN);
+
+            // A contract record's documents can't be uploaded here yet, even with the
+            // contracts permission and a real contract as the owner.
+            let (status, body) = upload(
+                "contract_editor",
+                "NEGOTIATION",
+                Some("contract"),
+                "terms.pdf",
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+            assert_eq!(body, "A contract record's documents can't be uploaded here");
+            let (status, _) = upload("contract_editor", "NEGOTIATION", None, "terms.pdf").await;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
 
             // A returned quote template is kept only when quotes are loaded from it.
             let (status, body) = upload(
