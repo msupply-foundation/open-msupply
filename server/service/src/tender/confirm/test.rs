@@ -374,6 +374,13 @@ async fn confirm_tender_is_rejected_while_a_page_has_a_gap() {
             },
         ))
         .unwrap();
+    assert_eq!(
+        attempt(ready.clone()).map(|tender| tender.status),
+        Ok(TenderStatus::Confirmed)
+    );
+    service
+        .return_tender_to_planning(&context, &store_id, return_to_planning("tender"))
+        .unwrap();
     lines.delete("tender_line").unwrap();
     lines.delete("tender_line_2").unwrap();
     assert_eq!(attempt(ready.clone()), gaps(vec![Gap::NoLines]));
@@ -403,14 +410,15 @@ async fn confirm_tender_is_rejected_while_a_page_has_a_gap() {
         ])
     );
 
-    // Nothing was confirmed or logged by a rejection.
+    // Nothing was confirmed or logged by a rejection: only the two confirms
+    // that succeeded above are in the log.
     assert_eq!(
         tenders.find_one_by_id("tender").unwrap().unwrap().status,
         TenderStatus::Planning
     );
     assert_eq!(
         tender_logs(&connection, "tender", ActivityLogType::TenderConfirmed).len(),
-        1
+        2
     );
 }
 
