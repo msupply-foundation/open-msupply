@@ -377,7 +377,10 @@ async fn the_type_is_supplies_and_cannot_be_changed() {
         .as_array()
         .unwrap_or_else(|| panic!("an update carrying a type was accepted: {response}"));
     assert!(
-        errors[0]["message"].as_str().unwrap().contains("type"),
+        errors[0]["message"]
+            .as_str()
+            .unwrap()
+            .contains(r#"unknown field "type""#),
         "{response}"
     );
     assert!(response["data"].is_null(), "{response}");
