@@ -6,7 +6,8 @@ use repository::{TenderExchangeRateRow, TenderRow, TenderStatus};
 use super::{TenderExchangeRateChange, UpdateTenderExchangeRatesError as Error};
 
 /// Checks the change can be made, and returns each rate it changes, before and after. A rate
-/// given with the rate and date it already has isn't a change.
+/// given with the rate and date it already has isn't a change, and a date it already has isn't
+/// held to today.
 pub(super) fn validate(
     tender: &TenderRow,
     rates: &[TenderExchangeRateRow],
@@ -43,7 +44,9 @@ pub(super) fn validate(
         if change.rate.is_nan() || change.rate <= 0.0 {
             return Err(Error::RateNotPositive(currency_id.clone()));
         }
-        if change.rate_date > today {
+        // A date the rate already has isn't checked: it may be ahead of the caller's today, when
+        // the seed dated it by the UTC day or a user further east saved theirs.
+        if change.rate_date != current.rate_date && change.rate_date > today {
             return Err(Error::RateDateAfterToday(currency_id.clone()));
         }
         if change.rate != current.rate || change.rate_date != current.rate_date {

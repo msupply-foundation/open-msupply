@@ -328,6 +328,53 @@ async fn rejected_rates_keep_nothing() {
 }
 
 #[actix_rt::test]
+async fn a_stored_date_ahead_of_today_is_not_rechecked() {
+    let setup = setup("a_stored_tender_rate_date_ahead_of_today").await;
+    let connection = &setup.connection;
+    tender_with_rates(connection, "tender", 1, TenderStatus::ResponsesReceived);
+    let today = Utc::now().date_naive();
+
+    // A stored date ahead of the caller's today (seeded by the UTC day, or saved by a user
+    // further east) isn't rejected when the rate is given with that date again.
+    let tomorrow = today + Duration::days(1);
+    let repository = TenderExchangeRateRowRepository::new(connection);
+    let stored = repository
+        .find_many_by_tender_id("tender")
+        .unwrap()
+        .into_iter()
+        .find(|rate| rate.currency_id == nzd().id)
+        .unwrap();
+    repository
+        .upsert_one(&TenderExchangeRateRow {
+            rate_date: tomorrow,
+            ..stored
+        })
+        .unwrap();
+    let result = setup
+        .update(input(
+            "tender",
+            vec![
+                change(&currency_b().id, 0.9, date(EUR_DATE)),
+                change(&nzd().id, 0.6, tomorrow),
+            ],
+        ))
+        .unwrap();
+    assert!(result.tender.exchange_rates_confirmed_datetime.is_some());
+    assert_eq!(
+        stored_rates(connection, "tender")[1],
+        (nzd().id, 0.6, tomorrow)
+    );
+    // Giving it a different date after today is still rejected.
+    assert_eq!(
+        setup.update(input(
+            "tender",
+            vec![change(&nzd().id, 0.6, tomorrow + Duration::days(1))]
+        )),
+        Err(Error::RateDateAfterToday(nzd().id))
+    );
+}
+
+#[actix_rt::test]
 async fn when_rates_can_change() {
     let setup = setup("when_tender_rates_can_change").await;
     let connection = &setup.connection;
