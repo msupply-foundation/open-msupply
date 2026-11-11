@@ -12,8 +12,8 @@ import {
   moveOutcome,
   sentNotice,
   showsReturnToPlanning,
-  timezoneOffsetHours,
 } from './statusMoves';
+import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
 
 /*
  * The tender's status moves on the front end (spec/procurement/sourcing
@@ -92,8 +92,8 @@ describe("OMS-REG-PRCM-02.5 marking as sent gives each invited supplier with no 
     // UTC+13 reports -780 minutes; UTC-5 reports 300.
     const at = (minutes: number) =>
       ({ getTimezoneOffset: () => minutes }) as Date;
-    expect(timezoneOffsetHours(at(-780))).toBe(13);
-    expect(timezoneOffsetHours(at(300))).toBe(-5);
+    expect(browserTimezoneOffsetHours(at(-780))).toBe(13);
+    expect(browserTimezoneOffsetHours(at(300))).toBe(-5);
   });
 
   it('says so before marking', () => {

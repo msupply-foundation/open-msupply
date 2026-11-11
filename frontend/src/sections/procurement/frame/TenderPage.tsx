@@ -27,6 +27,7 @@ import { userGuideUrl } from '@/sections/help/helpLogic';
 import { TenderFrame, type TenderFrameFragment } from '../tender.generated';
 import { SummaryTab } from '../summary/SummaryTab';
 import { TenderLogTab } from '../log/TenderLogTab';
+import { browserTimezoneOffsetHours } from '../../procurement-overview/tenderOverview';
 import { TenderStatusBadge } from './StatusHistory';
 import { TenderDetailsRow } from './TenderDetailsRow';
 import { MarkAsSentReminder } from './MarkAsSentReminder';
@@ -49,11 +50,6 @@ import {
   stepMark,
   tabSearch,
 } from './tenderSteps';
-
-// The browser's offset from UTC in hours (east positive), for the node's
-// per-day `attention`.
-const timezoneOffsetHours = (): number =>
-  Math.round(-new Date().getTimezoneOffset() / 60);
 
 // The tender page frame (spec/procurement ui-surface S1, with S5's finalised
 // notice and mark-as-sent reminder): the app bar with the breadcrumb, status
@@ -80,7 +76,7 @@ const TenderPageView: Component = () => {
     async variables => {
       const result = await graphqlFetch(TenderFrame, {
         ...variables,
-        timezoneOffset: timezoneOffsetHours(),
+        timezoneOffset: browserTimezoneOffsetHours(),
       });
       return result.kind === 'success' &&
         result.data.tender.__typename === 'TenderNode'

@@ -6,6 +6,7 @@ import {
   type GraphqlResult,
 } from '@/api/graphql';
 import { t } from '@/intl';
+import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
 import type {
   NextAction,
   PageNotice,
@@ -72,10 +73,6 @@ export const showsMarkAsSentReminder = (
 
 /** The reminder's Mark as sent needs the create and edit ability. */
 export const showsMarkAsSentAction = (canMutate: boolean): boolean => canMutate;
-
-/** The browser's offset from UTC in hours (east positive). */
-export const timezoneOffsetHours = (now: Date = new Date()): number =>
-  Math.round(-now.getTimezoneOffset() / 60);
 
 /**
  * The mark-as-sent request, with the browser's offset in hours, so each
@@ -157,7 +154,7 @@ export const markTenderAsSent = async (
   send(
     await graphqlFetch(
       MarkTenderAsSent,
-      markAsSentVariables(storeId, tenderId, timezoneOffsetHours()),
+      markAsSentVariables(storeId, tenderId, browserTimezoneOffsetHours()),
       { returnGraphqlErrors: true }
     ),
     data => data.markTenderAsSent
