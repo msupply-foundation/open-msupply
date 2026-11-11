@@ -22,6 +22,8 @@ import { Alert } from '@/ui/elements/feedback/Alert';
 import { ConfirmDialog } from '@/ui/elements/feedback/ConfirmDialog';
 import { Spinner } from '@/ui/elements/feedback/Spinner';
 import { HelpIcon } from '@/ui/icons';
+import { ContentContainer } from '@/ui/layout/ContentContainer/ContentContainer';
+import { Stack } from '@/ui/layout/Stack/Stack';
 import { ExportPrintButton } from '@/domain/reports';
 import { userGuideUrl } from '@/sections/help/helpLogic';
 import { TenderFrame, type TenderFrameFragment } from '../tender.generated';
@@ -41,6 +43,7 @@ import {
   type TenderPage as TenderPageApi,
 } from './TenderPageContext';
 import { STAGE_TABS } from './stageTabs';
+import styles from './TenderPage.module.css';
 import { stepDef, visibleFlag } from './stepFlags';
 import {
   STEP_KEYS,
@@ -191,22 +194,41 @@ const TenderPageView: Component = () => {
                   </Header>
                 }
               >
-                {/* Finalised: one notice at the top of the page body, above
-                    the tab content (S5). */}
-                <Show when={node().status === 'FINALISED'}>
-                  <Alert severity="neutral" testId="tender-finalised-notice">
-                    {t('messages.tender-finalised-notice')}
-                  </Alert>
-                </Show>
-                {/* After a status move pressed on any tab (confirming,
-                    marking as sent): its success message, at the top of the
-                    page body while the tender is at the status it reached. */}
-                <Show when={visibleNotice(notice(), node().status)}>
-                  {shown => (
-                    <Alert severity="success" testId={shown().testId}>
-                      {shown().text}
-                    </Alert>
-                  )}
+                {/* The page-level notices, at the top of the page body above
+                    the tab content, inset as each tab's own notices are (the
+                    body is full-bleed for the tables). Finalised: one notice
+                    (S5). After a status move pressed on any tab (confirming,
+                    marking as sent): its success message, while the tender is
+                    at the status it reached. */}
+                <Show
+                  when={
+                    node().status === 'FINALISED' ||
+                    visibleNotice(notice(), node().status)
+                  }
+                >
+                  <ContentContainer
+                    size="wide"
+                    align="start"
+                    class={styles.notices}
+                  >
+                    <Stack gap="sm">
+                      <Show when={node().status === 'FINALISED'}>
+                        <Alert
+                          severity="neutral"
+                          testId="tender-finalised-notice"
+                        >
+                          {t('messages.tender-finalised-notice')}
+                        </Alert>
+                      </Show>
+                      <Show when={visibleNotice(notice(), node().status)}>
+                        {shown => (
+                          <Alert severity="success" testId={shown().testId}>
+                            {shown().text}
+                          </Alert>
+                        )}
+                      </Show>
+                    </Stack>
+                  </ContentContainer>
                 </Show>
                 <TabPanel value="summary">
                   <SummaryTab />
