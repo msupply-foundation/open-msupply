@@ -236,7 +236,9 @@ pub fn rerank_after_rate_change(
 /// Re-ranks a line by cost if its ranks follow cost, after one of its quotes' price, pack size
 /// or currency changes (spec/procurement/sourcing/rules.md, "Changing a supplier's quotes"). A
 /// line ranked by hand keeps its order. The caller runs it inside the change's transaction,
-/// after saving the quote.
+/// after saving the quote, and must hold the tender row's lock (`check_evaluation_open` takes
+/// it): the function reads the line's quotes and writes back only the ranks that changed, so a
+/// by-hand rank committed in between could leave two quotes with the same rank on Postgres.
 pub fn rerank_line_after_cost_change(
     connection: &StorageConnection,
     tender_line_id: &str,
@@ -254,7 +256,10 @@ pub fn rerank_line_after_cost_change(
 /// Takes a quote that is about to be deleted out of its line's ranks and preferred mark: it
 /// loses its rank and mark, and each quote ranked after it moves up one place. The line is left
 /// with no preferred quote if it was the one. The caller runs it inside the delete's
-/// transaction, before deleting the quote.
+/// transaction, before deleting the quote, and must hold the tender row's lock
+/// (`check_evaluation_open` takes it): the function reads the line's quotes and writes back only
+/// the ranks that changed, so a by-hand rank committed in between could leave two quotes with
+/// the same rank on Postgres.
 pub fn take_quote_out_of_ranks(
     connection: &StorageConnection,
     tender_quote_id: &str,
