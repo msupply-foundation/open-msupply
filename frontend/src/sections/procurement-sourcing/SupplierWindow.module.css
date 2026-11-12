@@ -1,0 +1,6 @@
+/* The supplier window's header (spec/procurement/sourcing ui-surface SR3 ›
+   Layout): the facts line under the name is muted, like an identity header's
+   subtitle. */
+.subtitle {
+  color: var(--text-secondary);
+}

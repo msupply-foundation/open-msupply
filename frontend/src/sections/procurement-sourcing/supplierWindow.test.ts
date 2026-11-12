@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import commonEn from '@/intl/locales/en/common.json';
 import type { InvitedSupplier, TenderStatus } from './invitedSuppliers';
 import {
@@ -19,8 +19,15 @@ import {
 import type { UpdateTenderSupplierResult } from './tenderSuppliers.generated';
 
 // The supplier window (spec/procurement/sourcing ui-surface SR3). The tests
-// run in node, so `t` answers with the key; the English words are checked in
-// the catalogue.
+// run in node, so `t` answers with the key and the values it was given, such
+// as `key(USD)`, which shows what a message names; the English words are
+// checked in the catalogue.
+
+vi.mock('@/intl', async original => ({
+  ...(await original<typeof import('@/intl')>()),
+  t: (key: string, values?: Record<string, unknown>) =>
+    values ? `${key}(${Object.values(values).join('|')})` : key,
+}));
 
 const en = commonEn as Record<string, string>;
 
@@ -443,7 +450,7 @@ describe('OMS-REG-PRCM-SRC-03.14 without the create and edit ability, the detail
 describe('OMS-REG-PRCM-SRC-03.11 the window shows the supplier’s code, email, phone and usual currency', () => {
   it('reads them in order under the name', () => {
     expect(supplierLine(supplier().supplier)).toBe(
-      'SUP01 · orders@example.com · +679 330 0000 · tender.sourcing.quotes-in'
+      'SUP01 · orders@example.com · +679 330 0000 · tender.sourcing.quotes-in(USD)'
     );
     expect(en['tender.sourcing.quotes-in']).toBe('quotes in {{currency}}');
   });
@@ -491,7 +498,7 @@ describe('OMS-REG-PRCM-SRC-03.17 without the view suppliers’ quotes ability, t
       { value: 'details', label: 'label.details', testId: 'tab-details' },
       {
         value: 'quotes',
-        label: 'tender.quote.quotes-count',
+        label: 'tender.quote.quotes-count(4)',
         testId: 'tab-quotes',
       },
       { value: 'documents', label: 'label.documents', testId: 'tab-documents' },

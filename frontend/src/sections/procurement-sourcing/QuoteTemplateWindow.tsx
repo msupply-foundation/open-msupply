@@ -28,6 +28,7 @@ import {
   topBlock,
 } from './quoteTemplate';
 import { TenderQuoteTemplatePreview } from './tenderSuppliers.generated';
+import styles from './QuoteTemplateWindow.module.css';
 
 /**
  * Downloads an invited supplier's quote template and saves it under the name
@@ -185,13 +186,11 @@ export const QuoteTemplateWindow = (props: {
                 {column => (
                   <th data-numeric={column.numeric ? '' : undefined}>
                     {columnHeading(column)}
+                    <Show when={column.hint}>
+                      <span class={styles.hint}>{column.hint}</span>
+                    </Show>
                   </th>
                 )}
-              </For>
-            </tr>
-            <tr>
-              <For each={columns()}>
-                {column => <th data-muted="">{column.hint ?? ''}</th>}
               </For>
             </tr>
           </thead>

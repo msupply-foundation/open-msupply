@@ -47,6 +47,7 @@ import {
   type SupplierWindowTab,
 } from './supplierDetails';
 import { UpdateTenderSupplier } from './tenderSuppliers.generated';
+import styles from './SupplierWindow.module.css';
 
 const TEMPLATE_REASON_ID = 'supplier-window-quote-template-reason';
 
@@ -173,7 +174,9 @@ export const SupplierWindow = (props: {
       onClose={props.onClose}
       title={props.supplier.supplier.name}
       description={
-        <Text variant="subtitle">{supplierLine(props.supplier.supplier)}</Text>
+        <Text variant="subtitle" as="span" class={styles.subtitle}>
+          {supplierLine(props.supplier.supplier)}
+        </Text>
       }
       headerActions={
         <HStack gap="md" wrap>
