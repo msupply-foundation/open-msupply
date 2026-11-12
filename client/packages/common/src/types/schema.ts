@@ -3146,6 +3146,23 @@ export type DeleteTenderLineResponseWithId = {
   response: DeleteTenderLineResponse;
 };
 
+export type DeleteTenderQuoteError = {
+  __typename: 'DeleteTenderQuoteError';
+  error: DeleteTenderQuoteErrorInterface;
+};
+
+export type DeleteTenderQuoteErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type DeleteTenderQuoteInput = {
+  id: Scalars['String']['input'];
+  /** Why the quote is deleted: kept in the log */
+  reason: Scalars['String']['input'];
+};
+
+export type DeleteTenderQuoteResponse = DeleteResponse | DeleteTenderQuoteError;
+
 export type DeleteTenderResponse = DeleteResponse | DeleteTenderError;
 
 /** One tender's result in a batch, each tender done on its own. */
@@ -7314,6 +7331,11 @@ export type Mutations = {
   deleteSupplierReturn: DeleteSupplierReturnResponse;
   /** One result per id */
   deleteTenderLines: Array<DeleteTenderLineResponseWithId>;
+  /**
+   * Deletes one quote with its documents, with a reason. Its line's ranks close up. Needs the
+   * "change suppliers' quotes" and "view suppliers' quotes" permissions
+   */
+  deleteTenderQuote: DeleteTenderQuoteResponse;
   /** One result per invited supplier */
   deleteTenderSuppliers: Array<DeleteTenderSupplierResponseWithId>;
   /** One result per id */
@@ -7499,6 +7521,11 @@ export type Mutations = {
    * line with all its quotes
    */
   updateTenderLineEvaluation: UpdateTenderLineEvaluationResponse;
+  /**
+   * Changes one quote's details, with a reason, keeping how it was judged. Needs the "change
+   * suppliers' quotes" and "view suppliers' quotes" permissions
+   */
+  updateTenderQuote: UpdateTenderQuoteResponse;
   /** Changes an invited supplier's response details */
   updateTenderSupplier: UpdateTenderSupplierResponse;
   updateVaccination: UpdateVaccinationResponse;
@@ -7759,6 +7786,11 @@ export type MutationsDeleteSupplierReturnArgs = {
 
 export type MutationsDeleteTenderLinesArgs = {
   ids: Array<Scalars['String']['input']>;
+  storeId: Scalars['String']['input'];
+};
+
+export type MutationsDeleteTenderQuoteArgs = {
+  input: DeleteTenderQuoteInput;
   storeId: Scalars['String']['input'];
 };
 
@@ -8401,6 +8433,11 @@ export type MutationsUpdateTenderLineArgs = {
 
 export type MutationsUpdateTenderLineEvaluationArgs = {
   input: UpdateTenderLineEvaluationInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type MutationsUpdateTenderQuoteArgs = {
+  input: UpdateTenderQuoteInput;
   storeId: Scalars['String']['input'];
 };
 
@@ -10370,6 +10407,12 @@ export type Queries = {
   storePreferences: StorePreferenceNode;
   stores: StoresResponse;
   supplierProgramRequisitionSettings: Array<SupplierProgramRequisitionSettingNode>;
+  /**
+   * The supplier's quotes on the store's tenders at every status, the newest tender's first
+   * and each tender's in line-number order: the supplier's Quotes tab. Empty except on the
+   * central server. Needs the "view tenders" and "view suppliers' quotes" permissions
+   */
+  supplierTenderQuotes: SupplierTenderQuoteConnector;
   syncSettings?: Maybe<SyncSettingsNode>;
   /** Query omSupply "temperature_breach" entries */
   temperatureBreaches: TemperatureBreachesResponse;
@@ -11209,6 +11252,11 @@ export type QueriesSupplierProgramRequisitionSettingsArgs = {
   storeId: Scalars['String']['input'];
 };
 
+export type QueriesSupplierTenderQuotesArgs = {
+  storeId: Scalars['String']['input'];
+  supplierId: Scalars['String']['input'];
+};
+
 export type QueriesTemperatureBreachesArgs = {
   filter?: InputMaybe<TemperatureBreachFilterInput>;
   page?: InputMaybe<PaginationInput>;
@@ -11482,6 +11530,7 @@ export type RecordNotFound = AddFromMasterListErrorInterface &
   DeleteSupplierReturnErrorInterface &
   DeleteTenderErrorInterface &
   DeleteTenderLineErrorInterface &
+  DeleteTenderQuoteErrorInterface &
   DeleteTenderSupplierErrorInterface &
   DuplicateTenderErrorInterface &
   EvaluateTenderQuoteErrorInterface &
@@ -11526,6 +11575,7 @@ export type RecordNotFound = AddFromMasterListErrorInterface &
   UpdateTenderExchangeRatesErrorInterface &
   UpdateTenderLineErrorInterface &
   UpdateTenderLineEvaluationErrorInterface &
+  UpdateTenderQuoteErrorInterface &
   UpdateTenderSupplierErrorInterface &
   UseSuggestedQuantityErrorInterface & {
     __typename: 'RecordNotFound';
@@ -13286,6 +13336,24 @@ export type SupplierReturnLineNode = {
   stockLineId: Scalars['String']['output'];
 };
 
+export type SupplierTenderQuoteConnector = {
+  __typename: 'SupplierTenderQuoteConnector';
+  nodes: Array<SupplierTenderQuoteNode>;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type SupplierTenderQuoteNode = {
+  __typename: 'SupplierTenderQuoteNode';
+  /** When the supplier responded to the tender */
+  dateResponded?: Maybe<Scalars['NaiveDate']['output']>;
+  /** The quote, with its line, item, offer and evaluation */
+  quote: TenderQuoteNode;
+  tenderDescription?: Maybe<Scalars['String']['output']>;
+  tenderId: Scalars['String']['output'];
+  tenderNumber: Scalars['Int']['output'];
+  tenderStatus: TenderNodeStatus;
+};
+
 export type SupplyIntervalAndBufferNode = {
   __typename: 'SupplyIntervalAndBufferNode';
   /** How long an order takes to arrive: the store preference `monthsLeadTime`, zero when unset */
@@ -14204,7 +14272,8 @@ export type TenderInvitableSuppliersResponse =
   | NodeError
   | TenderInvitableSupplierConnector;
 
-export type TenderIsFinalised = DeleteTenderSupplierErrorInterface &
+export type TenderIsFinalised = DeleteTenderQuoteErrorInterface &
+  DeleteTenderSupplierErrorInterface &
   EvaluateTenderQuoteErrorInterface &
   InsertTenderSuppliersErrorInterface &
   RemoveTenderDocumentVersionErrorInterface &
@@ -14212,6 +14281,7 @@ export type TenderIsFinalised = DeleteTenderSupplierErrorInterface &
   UpdateTenderExchangeRatesErrorInterface &
   UpdateTenderLineErrorInterface &
   UpdateTenderLineEvaluationErrorInterface &
+  UpdateTenderQuoteErrorInterface &
   UpdateTenderSupplierErrorInterface & {
     __typename: 'TenderIsFinalised';
     description: Scalars['String']['output'];
@@ -14491,10 +14561,45 @@ export enum TenderPreferredQuoteState {
   Preferred = 'PREFERRED',
 }
 
+export type TenderQuoteChangeReasonRequired = DeleteTenderQuoteErrorInterface &
+  UpdateTenderQuoteErrorInterface & {
+    __typename: 'TenderQuoteChangeReasonRequired';
+    description: Scalars['String']['output'];
+  };
+
 export type TenderQuoteConnector = {
   __typename: 'TenderQuoteConnector';
   nodes: Array<TenderQuoteNode>;
   totalCount: Scalars['Int']['output'];
+};
+
+export type TenderQuoteCurrencyNotFound = UpdateTenderQuoteErrorInterface & {
+  __typename: 'TenderQuoteCurrencyNotFound';
+  description: Scalars['String']['output'];
+};
+
+/** A detail of a quote a change can be rejected for */
+export enum TenderQuoteDetailField {
+  DeliveryTimeWeeks = 'DELIVERY_TIME_WEEKS',
+  Manufacturer = 'MANUFACTURER',
+  ManufacturerLeadTimeWeeks = 'MANUFACTURER_LEAD_TIME_WEEKS',
+  OfferedNumberOfPacks = 'OFFERED_NUMBER_OF_PACKS',
+  OfferedPackSize = 'OFFERED_PACK_SIZE',
+  PricePerPack = 'PRICE_PER_PACK',
+  ShelfLife = 'SHELF_LIFE',
+}
+
+export type TenderQuoteDetailNotMoreThanZero =
+  UpdateTenderQuoteErrorInterface & {
+    __typename: 'TenderQuoteDetailNotMoreThanZero';
+    description: Scalars['String']['output'];
+    field: TenderQuoteDetailField;
+  };
+
+export type TenderQuoteDetailRequired = UpdateTenderQuoteErrorInterface & {
+  __typename: 'TenderQuoteDetailRequired';
+  description: Scalars['String']['output'];
+  field: TenderQuoteDetailField;
 };
 
 export enum TenderQuoteEvaluationOutcome {
@@ -14557,6 +14662,18 @@ export type TenderQuoteRankOutOfRange = EvaluateTenderQuoteErrorInterface & {
   acceptableQuoteCount: Scalars['Int']['output'];
   description: Scalars['String']['output'];
 };
+
+export type TenderQuoteWeeksNegative = UpdateTenderQuoteErrorInterface & {
+  __typename: 'TenderQuoteWeeksNegative';
+  description: Scalars['String']['output'];
+  field: TenderQuoteDetailField;
+};
+
+export type TenderQuotesNotReceived = DeleteTenderQuoteErrorInterface &
+  UpdateTenderQuoteErrorInterface & {
+    __typename: 'TenderQuotesNotReceived';
+    description: Scalars['String']['output'];
+  };
 
 export type TenderQuotesResponse = NodeError | TenderQuoteConnector;
 
@@ -16062,6 +16179,44 @@ export type UpdateTenderLineInput = {
 };
 
 export type UpdateTenderLineResponse = TenderLineNode | UpdateTenderLineError;
+
+export type UpdateTenderQuoteError = {
+  __typename: 'UpdateTenderQuoteError';
+  error: UpdateTenderQuoteErrorInterface;
+};
+
+export type UpdateTenderQuoteErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+/**
+ * A change to one quote's details, with the reason for it. A detail left out is not changed;
+ * a nullable update with no value, or blank text, clears an optional detail
+ */
+export type UpdateTenderQuoteInput = {
+  brandName?: InputMaybe<NullableStringUpdate>;
+  countryOfOrigin?: InputMaybe<NullableStringUpdate>;
+  currencyId?: InputMaybe<Scalars['String']['input']>;
+  deliveryMethod?: InputMaybe<TenderDeliveryMethod>;
+  deliveryTimeWeeks?: InputMaybe<Scalars['Int']['input']>;
+  id: Scalars['String']['input'];
+  leadTimeComment?: InputMaybe<NullableStringUpdate>;
+  manufacturer?: InputMaybe<Scalars['String']['input']>;
+  manufacturerLeadTimeWeeks?: InputMaybe<Scalars['Int']['input']>;
+  offeredNumberOfPacks?: InputMaybe<Scalars['Float']['input']>;
+  offeredPackSize?: InputMaybe<Scalars['Float']['input']>;
+  /** In the quote's currency */
+  pricePerPack?: InputMaybe<Scalars['Float']['input']>;
+  /** Why the quote is changed: kept on the quote and in the log */
+  reason: Scalars['String']['input'];
+  shelfLife?: InputMaybe<Scalars['String']['input']>;
+  supplierComment?: InputMaybe<NullableStringUpdate>;
+  supplierReference?: InputMaybe<NullableStringUpdate>;
+};
+
+export type UpdateTenderQuoteResponse =
+  | TenderQuoteNode
+  | UpdateTenderQuoteError;
 
 export type UpdateTenderResponse = TenderNode | UpdateTenderError;
 

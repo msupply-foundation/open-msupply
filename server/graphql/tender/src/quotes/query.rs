@@ -2,14 +2,11 @@ use async_graphql::*;
 use graphql_core::{
     ContextExt,
     simple_generic_errors::{NodeError, NodeErrorInterface},
-    standard_graphql_error::{StandardGraphqlError, validate_auth},
+    standard_graphql_error::StandardGraphqlError,
 };
-use service::{
-    auth::{Resource, ResourceAccessRequest},
-    tender_quote::{GetTenderQuotesError, TenderQuotesFilter},
-};
+use service::tender_quote::{GetTenderQuotesError, TenderQuotesFilter};
 
-use super::types::TenderQuoteNode;
+use super::{quote_read_context, types::TenderQuoteNode};
 
 /// Which of the tender's quotes to read: both given is one supplier's quotes for one line
 #[derive(InputObject, Default)]
@@ -36,21 +33,7 @@ pub fn get_tender_quotes(
     tender_id: &str,
     filter: Option<TenderQuoteFilterInput>,
 ) -> Result<TenderQuotesResponse> {
-    let mut user_id = String::new();
-    for resource in [Resource::QueryTender, Resource::QueryTenderQuote] {
-        user_id = validate_auth(
-            ctx,
-            &ResourceAccessRequest {
-                resource,
-                store_id: Some(store_id.to_string()),
-                require_central_standalone: false,
-            },
-        )?
-        .user_id;
-    }
-    let service_context = ctx
-        .service_provider()
-        .context(store_id.to_string(), user_id)?;
+    let service_context = quote_read_context(ctx, store_id)?;
     let TenderQuoteFilterInput {
         tender_supplier_id,
         tender_line_id,

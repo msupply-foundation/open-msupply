@@ -6,9 +6,10 @@ use std::collections::HashMap;
 
 use repository::{
     CurrencyFilter, CurrencyRepository, EqualFilter, ItemRow, ItemRowRepository, NameRow,
-    NameRowRepository, Pagination, RepositoryError, TenderDocumentFilter, TenderDocumentRepository,
-    TenderLineFilter, TenderLineRepository, TenderLineRow, TenderQuoteFilter,
-    TenderQuoteRepository, TenderQuoteRow, TenderSupplierRowRepository,
+    NameRowRepository, Pagination, RepositoryError, StorageConnection, TenderDocumentFilter,
+    TenderDocumentRepository, TenderLineFilter, TenderLineRepository, TenderLineRow,
+    TenderQuoteFilter, TenderQuoteRepository, TenderQuoteRow, TenderSupplierFilter,
+    TenderSupplierRepository,
 };
 
 use crate::{
@@ -72,14 +73,23 @@ pub fn get_tender_quotes(
         Some(quote_filter),
         None,
     )?;
+    Ok(quote_details(connection, quotes)?)
+}
+
+/// Each quote with what it shows of its supplier, line and currency, in the quotes' order.
+pub(crate) fn quote_details(
+    connection: &StorageConnection,
+    quotes: Vec<TenderQuoteRow>,
+) -> Result<Vec<TenderQuoteDetail>, RepositoryError> {
     if quotes.is_empty() {
         return Ok(Vec::new());
     }
-
+    let line_ids: Vec<String> = quotes
+        .iter()
+        .map(|quote| quote.tender_line_id.clone())
+        .collect();
     let lines: HashMap<String, TenderLineRow> = TenderLineRepository::new(connection)
-        .query_by_filter(
-            TenderLineFilter::new().tender_id(EqualFilter::equal_to(tender.id.clone())),
-        )?
+        .query_by_filter(TenderLineFilter::new().id(EqualFilter::equal_any(line_ids)))?
         .into_iter()
         .map(|line| (line.id.clone(), line))
         .collect();
@@ -89,8 +99,12 @@ pub fn get_tender_quotes(
         .into_iter()
         .map(|item| (item.id.clone(), item))
         .collect();
-    let suppliers: HashMap<String, String> = TenderSupplierRowRepository::new(connection)
-        .find_many_by_tender_id(&tender.id)?
+    let supplier_ids: Vec<String> = quotes
+        .iter()
+        .map(|quote| quote.tender_supplier_id.clone())
+        .collect();
+    let suppliers: HashMap<String, String> = TenderSupplierRepository::new(connection)
+        .query_by_filter(TenderSupplierFilter::new().id(EqualFilter::equal_any(supplier_ids)))?
         .into_iter()
         .map(|supplier| (supplier.id, supplier.supplier_name_id))
         .collect();
@@ -144,7 +158,7 @@ pub fn get_tender_quotes(
 
 /// How many documents each quote has with a version not removed.
 pub(crate) fn document_counts(
-    connection: &repository::StorageConnection,
+    connection: &StorageConnection,
     quote_ids: Vec<String>,
 ) -> Result<HashMap<String, u32>, RepositoryError> {
     let documents = TenderDocumentRepository::new(connection).query_by_filter(

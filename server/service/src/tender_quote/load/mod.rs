@@ -450,6 +450,7 @@ fn date_responded_keeps_rules(supplier: &TenderSupplierRow, today: NaiveDate) ->
 
 /// The new values of a "supplier's quotes loaded" entry.
 #[derive(Serialize)]
+#[serde(rename_all = "kebab-case")]
 struct QuotesLoadedLog<'a> {
     supplier: &'a str,
     file_name: &'a str,
@@ -458,6 +459,7 @@ struct QuotesLoadedLog<'a> {
 
 /// The new values of a "supplier's quotes replaced" entry.
 #[derive(Serialize)]
+#[serde(rename_all = "kebab-case")]
 struct QuotesReplacedLog<'a> {
     supplier: &'a str,
     file_name: &'a str,
@@ -467,11 +469,13 @@ struct QuotesReplacedLog<'a> {
 
 /// The old values of a "supplier's quotes replaced" entry: every detail of each replaced quote.
 #[derive(Serialize)]
+#[serde(rename_all = "kebab-case")]
 struct ReplacedQuotesLog {
     quotes: Vec<ReplacedQuoteLog>,
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "kebab-case")]
 struct ReplacedQuoteLog {
     id: String,
     line_number: Option<i64>,
