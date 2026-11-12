@@ -382,8 +382,8 @@ async fn update_checks_only_changed_dates() {
     out_of_order.date_responded = Some(days(-5));
     out_of_order.valid_until_date = Some(days(-6));
     suppliers.upsert_one(&out_of_order).unwrap();
-    // Dates in order, but a validity that ended a month ago and a date sent that was entered on a
-    // day that is now later than today (a user in another timezone).
+    // A validity that ended a month ago, a date sent that was entered on a day that is now later
+    // than today (a user in another timezone), and a date responded before that date sent.
     let mut expired = tender_supplier_row(
         "expired",
         "award",
