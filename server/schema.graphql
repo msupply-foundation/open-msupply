@@ -2627,6 +2627,24 @@ type DeleteTenderLineResponseWithId {
 	response: DeleteTenderLineResponse!
 }
 
+type DeleteTenderQuoteError {
+	error: DeleteTenderQuoteErrorInterface!
+}
+
+interface DeleteTenderQuoteErrorInterface {
+	description: String!
+}
+
+input DeleteTenderQuoteInput {
+	id: String!
+	"""
+	Why the quote is deleted: kept in the log
+	"""
+	reason: String!
+}
+
+union DeleteTenderQuoteResponse = DeleteTenderQuoteError | DeleteResponse
+
 union DeleteTenderResponse = DeleteTenderError | DeleteResponse
 
 """
@@ -6835,6 +6853,16 @@ type Mutations {
 	line with all its quotes
 	"""
 	updateTenderLineEvaluation(storeId: String!, input: UpdateTenderLineEvaluationInput!): UpdateTenderLineEvaluationResponse!
+	"""
+	Changes one quote's details, with a reason, keeping how it was judged. Needs the "change
+	suppliers' quotes" and "view suppliers' quotes" permissions
+	"""
+	updateTenderQuote(storeId: String!, input: UpdateTenderQuoteInput!): UpdateTenderQuoteResponse!
+	"""
+	Deletes one quote with its documents, with a reason. Its line's ranks close up. Needs the
+	"change suppliers' quotes" and "view suppliers' quotes" permissions
+	"""
+	deleteTenderQuote(storeId: String!, input: DeleteTenderQuoteInput!): DeleteTenderQuoteResponse!
 	insertSyncMessage(storeId: String!, input: InsertSyncMessageInput!): InsertSyncMessageResponse!
 }
 
@@ -9340,6 +9368,17 @@ type Queries {
 	permission
 	"""
 	tenderQuotes(storeId: String!, tenderId: String!, filter: TenderQuoteFilterInput): TenderQuotesResponse!
+	"""
+	The supplier's quotes on the store's tenders at every status, the newest tender's first
+	and each tender's in line-number order: the supplier's Quotes tab. Empty except on the
+	central server. Needs the "view tenders" and "view suppliers' quotes" permissions
+	"""
+	supplierTenderQuotes(		storeId: String!,
+		"""
+		The supplier's name id
+		"""
+		supplierId: String!
+	): SupplierTenderQuoteConnector!
 	helpDocuments(page: PaginationInput, filter: HelpDocumentFilterInput): HelpDocumentsResponse!
 }
 
@@ -9418,7 +9457,7 @@ type RecordBelongsToAnotherStore implements UpdateLocationErrorInterface & Delet
 	description: String!
 }
 
-type RecordNotFound implements NodeErrorInterface & RequisitionLineChartErrorInterface & RequisitionLineForecastPreviewErrorInterface & RequisitionLineStatsErrorInterface & QueryReportErrorInterface & ScannedDataParseErrorInterface & UpdateErrorInterface & UpdateNameErrorInterface & DeleteErrorInterface & UpdateInboundShipmentErrorInterface & DeleteInboundShipmentErrorInterface & AddToOutboundShipmentFromMasterListErrorInterface & AddToInboundShipmentFromMasterListErrorInterface & UpdatePrescriptionErrorInterface & DeletePrescriptionErrorInterface & UpdateReturnOtherPartyErrorInterface & DeleteSupplierReturnErrorInterface & DeleteCustomerReturnErrorInterface & UpdateOutboundShipmentLineErrorInterface & DeleteOutboundShipmentLineErrorInterface & UpdateOutboundShipmentServiceLineErrorInterface & DeleteOutboundShipmentServiceLineErrorInterface & UpdateOutboundShipmentUnallocatedLineErrorInterface & DeleteOutboundShipmentUnallocatedLineErrorInterface & AllocateOutboundShipmentUnallocatedLineErrorInterface & UpdateInboundShipmentLineErrorInterface & DeleteInboundShipmentLineErrorInterface & UpdateInboundShipmentServiceLineErrorInterface & DeleteInboundShipmentServiceLineErrorInterface & UpdatePrescriptionLineErrorInterface & DeletePrescriptionLineErrorInterface & UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateRequestRequisitionLineErrorInterface & DeleteRequestRequisitionLineErrorInterface & UpdateRequestRequisitionErrorInterface & DeleteRequestRequisitionErrorInterface & DeleteResponseRequisitionLineErrorInterface & DeleteResponseRequisitionErrorInterface & UseSuggestedQuantityErrorInterface & AddFromMasterListErrorInterface & UpdateResponseRequisitionErrorInterface & SupplyRequestedQuantityErrorInterface & CreateRequisitionShipmentErrorInterface & UpdateIndicatorValueErrorInterface & UpdateResponseRequisitionLineErrorInterface & UpdateStockLineErrorInterface & UpdateNamePropertiesErrorInterface & UpdateSensorErrorInterface & DeleteAssetCatalogueItemErrorInterface & DeleteAssetLogReasonErrorInterface & DeleteCampaignErrorInterface & DeleteHelpDocumentErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & AddToPurchaseOrderFromMasterListErrorInterface & DeletePurchaseOrderErrorInterface & DeletePurchaseOrderLineInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & InsertTenderLineErrorInterface & UpdateTenderLineErrorInterface & DeleteTenderLineErrorInterface & MoveTenderLinesErrorInterface & ImportTenderLinesErrorInterface & ConfirmTenderErrorInterface & ReturnTenderToPlanningErrorInterface & MarkTenderAsSentErrorInterface & UpdateTenderAdvertisingRouteErrorInterface & InsertTenderSuppliersErrorInterface & DeleteTenderSupplierErrorInterface & UpdateTenderSupplierErrorInterface & UpdateTenderExchangeRatesErrorInterface & EvaluateTenderQuoteErrorInterface & UpdateTenderLineEvaluationErrorInterface {
+type RecordNotFound implements NodeErrorInterface & RequisitionLineChartErrorInterface & RequisitionLineForecastPreviewErrorInterface & RequisitionLineStatsErrorInterface & QueryReportErrorInterface & ScannedDataParseErrorInterface & UpdateErrorInterface & UpdateNameErrorInterface & DeleteErrorInterface & UpdateInboundShipmentErrorInterface & DeleteInboundShipmentErrorInterface & AddToOutboundShipmentFromMasterListErrorInterface & AddToInboundShipmentFromMasterListErrorInterface & UpdatePrescriptionErrorInterface & DeletePrescriptionErrorInterface & UpdateReturnOtherPartyErrorInterface & DeleteSupplierReturnErrorInterface & DeleteCustomerReturnErrorInterface & UpdateOutboundShipmentLineErrorInterface & DeleteOutboundShipmentLineErrorInterface & UpdateOutboundShipmentServiceLineErrorInterface & DeleteOutboundShipmentServiceLineErrorInterface & UpdateOutboundShipmentUnallocatedLineErrorInterface & DeleteOutboundShipmentUnallocatedLineErrorInterface & AllocateOutboundShipmentUnallocatedLineErrorInterface & UpdateInboundShipmentLineErrorInterface & DeleteInboundShipmentLineErrorInterface & UpdateInboundShipmentServiceLineErrorInterface & DeleteInboundShipmentServiceLineErrorInterface & UpdatePrescriptionLineErrorInterface & DeletePrescriptionLineErrorInterface & UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateRequestRequisitionLineErrorInterface & DeleteRequestRequisitionLineErrorInterface & UpdateRequestRequisitionErrorInterface & DeleteRequestRequisitionErrorInterface & DeleteResponseRequisitionLineErrorInterface & DeleteResponseRequisitionErrorInterface & UseSuggestedQuantityErrorInterface & AddFromMasterListErrorInterface & UpdateResponseRequisitionErrorInterface & SupplyRequestedQuantityErrorInterface & CreateRequisitionShipmentErrorInterface & UpdateIndicatorValueErrorInterface & UpdateResponseRequisitionLineErrorInterface & UpdateStockLineErrorInterface & UpdateNamePropertiesErrorInterface & UpdateSensorErrorInterface & DeleteAssetCatalogueItemErrorInterface & DeleteAssetLogReasonErrorInterface & DeleteCampaignErrorInterface & DeleteHelpDocumentErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & AddToPurchaseOrderFromMasterListErrorInterface & DeletePurchaseOrderErrorInterface & DeletePurchaseOrderLineInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & InsertTenderLineErrorInterface & UpdateTenderLineErrorInterface & DeleteTenderLineErrorInterface & MoveTenderLinesErrorInterface & ImportTenderLinesErrorInterface & ConfirmTenderErrorInterface & ReturnTenderToPlanningErrorInterface & MarkTenderAsSentErrorInterface & UpdateTenderAdvertisingRouteErrorInterface & InsertTenderSuppliersErrorInterface & DeleteTenderSupplierErrorInterface & UpdateTenderSupplierErrorInterface & UpdateTenderExchangeRatesErrorInterface & EvaluateTenderQuoteErrorInterface & UpdateTenderLineEvaluationErrorInterface & UpdateTenderQuoteErrorInterface & DeleteTenderQuoteErrorInterface {
 	description: String!
 }
 
@@ -11122,6 +11161,26 @@ type SupplierReturnLineNode {
 	reasonOption: ReasonOptionNode
 }
 
+type SupplierTenderQuoteConnector {
+	totalCount: Int!
+	nodes: [SupplierTenderQuoteNode!]!
+}
+
+type SupplierTenderQuoteNode {
+	tenderId: String!
+	tenderNumber: Int!
+	tenderDescription: String
+	tenderStatus: TenderNodeStatus!
+	"""
+	When the supplier responded to the tender
+	"""
+	dateResponded: NaiveDate
+	"""
+	The quote, with its line, item, offer and evaluation
+	"""
+	quote: TenderQuoteNode!
+}
+
 type SupplyIntervalAndBufferNode {
 	supplyIntervalMonths: Float!
 	"""
@@ -12121,7 +12180,7 @@ input TenderInvitableSupplierFilterInput {
 
 union TenderInvitableSuppliersResponse = NodeError | TenderInvitableSupplierConnector
 
-type TenderIsFinalised implements UpdateTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & UpdateTenderLineErrorInterface & InsertTenderSuppliersErrorInterface & DeleteTenderSupplierErrorInterface & UpdateTenderSupplierErrorInterface & UpdateTenderExchangeRatesErrorInterface & EvaluateTenderQuoteErrorInterface & UpdateTenderLineEvaluationErrorInterface {
+type TenderIsFinalised implements UpdateTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & UpdateTenderLineErrorInterface & InsertTenderSuppliersErrorInterface & DeleteTenderSupplierErrorInterface & UpdateTenderSupplierErrorInterface & UpdateTenderExchangeRatesErrorInterface & EvaluateTenderQuoteErrorInterface & UpdateTenderLineEvaluationErrorInterface & UpdateTenderQuoteErrorInterface & DeleteTenderQuoteErrorInterface {
 	description: String!
 }
 
@@ -12461,9 +12520,40 @@ enum TenderPreferredQuoteState {
 	NOT_EVALUATED
 }
 
+type TenderQuoteChangeReasonRequired implements UpdateTenderQuoteErrorInterface & DeleteTenderQuoteErrorInterface {
+	description: String!
+}
+
 type TenderQuoteConnector {
 	totalCount: Int!
 	nodes: [TenderQuoteNode!]!
+}
+
+type TenderQuoteCurrencyNotFound implements UpdateTenderQuoteErrorInterface {
+	description: String!
+}
+
+"""
+A detail of a quote a change can be rejected for
+"""
+enum TenderQuoteDetailField {
+	OFFERED_NUMBER_OF_PACKS
+	OFFERED_PACK_SIZE
+	PRICE_PER_PACK
+	SHELF_LIFE
+	MANUFACTURER
+	MANUFACTURER_LEAD_TIME_WEEKS
+	DELIVERY_TIME_WEEKS
+}
+
+type TenderQuoteDetailNotMoreThanZero implements UpdateTenderQuoteErrorInterface {
+	description: String!
+	field: TenderQuoteDetailField!
+}
+
+type TenderQuoteDetailRequired implements UpdateTenderQuoteErrorInterface {
+	description: String!
+	field: TenderQuoteDetailField!
 }
 
 enum TenderQuoteEvaluationOutcome {
@@ -12535,6 +12625,15 @@ type TenderQuoteRankOutOfRange implements EvaluateTenderQuoteErrorInterface {
 	The highest rank the line's quotes can be given
 	"""
 	acceptableQuoteCount: Int!
+}
+
+type TenderQuoteWeeksNegative implements UpdateTenderQuoteErrorInterface {
+	description: String!
+	field: TenderQuoteDetailField!
+}
+
+type TenderQuotesNotReceived implements UpdateTenderQuoteErrorInterface & DeleteTenderQuoteErrorInterface {
+	description: String!
 }
 
 union TenderQuotesResponse = NodeError | TenderQuoteConnector
@@ -13975,6 +14074,45 @@ input UpdateTenderLineInput {
 }
 
 union UpdateTenderLineResponse = UpdateTenderLineError | TenderLineNode
+
+type UpdateTenderQuoteError {
+	error: UpdateTenderQuoteErrorInterface!
+}
+
+interface UpdateTenderQuoteErrorInterface {
+	description: String!
+}
+
+"""
+A change to one quote's details, with the reason for it. A detail left out is not changed;
+a nullable update with no value, or blank text, clears an optional detail
+"""
+input UpdateTenderQuoteInput {
+	id: String!
+	supplierReference: NullableStringUpdate
+	offeredNumberOfPacks: Float
+	offeredPackSize: Float
+	"""
+	In the quote's currency
+	"""
+	pricePerPack: Float
+	currencyId: String
+	shelfLife: String
+	manufacturer: String
+	brandName: NullableStringUpdate
+	countryOfOrigin: NullableStringUpdate
+	manufacturerLeadTimeWeeks: Int
+	deliveryTimeWeeks: Int
+	deliveryMethod: TenderDeliveryMethod
+	leadTimeComment: NullableStringUpdate
+	supplierComment: NullableStringUpdate
+	"""
+	Why the quote is changed: kept on the quote and in the log
+	"""
+	reason: String!
+}
+
+union UpdateTenderQuoteResponse = UpdateTenderQuoteError | TenderQuoteNode
 
 union UpdateTenderResponse = UpdateTenderError | TenderNode
 
