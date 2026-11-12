@@ -150,7 +150,7 @@ const TwoLines = (props: {
   title?: string;
 }) => (
   <span class={styles.cell} title={props.title}>
-    <span>{props.first}</span>
+    <span class={styles.first}>{props.first}</span>
     <Show when={props.second}>
       <span class={styles.second}>{props.second}</span>
     </Show>
@@ -462,9 +462,10 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
           const quote = info.row.original;
           return (
             <TwoLines
+              title={quote.supplierName}
               first={
                 <span class={styles.nameWithBadge}>
-                  {quote.supplierName}
+                  <span class={styles.supplierName}>{quote.supplierName}</span>
                   <Show
                     when={decisionBadgeText(
                       quote,

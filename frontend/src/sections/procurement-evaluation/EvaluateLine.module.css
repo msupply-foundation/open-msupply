@@ -119,12 +119,28 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+/* The name is a flex item, so the cell's own ellipsis no longer reaches it:
+   it truncates itself to one line (the cell's title shows the full name). */
+.supplierName {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* A cell's two facts: the second muted beneath. */
 .cell {
   display: flex;
   flex-direction: column;
+  min-inline-size: 0;
+}
+
+.first {
   min-inline-size: 0;
 }
 
