@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setDictionaries, setLocale } from '@/intl/intl';
 import commonEn from '@/intl/locales/en/common.json';
-import { inShownOrder, rejectionText } from './judging';
+import { rejectionText, savedLine } from './judging';
 import {
   lineReadKey,
   quoteColumnVisibility,
@@ -14,11 +14,11 @@ import {
 import {
   acceptableQuoteCount,
   canChooseRank,
-  inRankOrder,
   rankCell,
   rankChange,
   rankOptions,
   rankSelectValue,
+  rereadsAfterRejection,
   returnToCostOrder,
 } from './ranking';
 
@@ -127,13 +127,10 @@ const line = (over: Partial<PageLine> = {}): PageLine => ({
   ...over,
 });
 
-/** The page's merge of a saved line: the server's quotes, in the order on
- *  screen (EvaluateLine › saved). */
+/** The page's merge of a saved line (EvaluateLine › saved runs savedLine):
+ *  the server's quotes, in the order on screen. */
 const afterSave = (shown: PageLine, answer: PageLine): LineQuote[] =>
-  inShownOrder(
-    answer.quotes,
-    shown.quotes.map(q => q.id)
-  );
+  savedLine(shown, answer)?.quotes ?? [];
 
 const ranksById = (quotes: readonly LineQuote[]) =>
   Object.fromEntries(quotes.map(q => [q.id, rankText(q)]));
@@ -144,12 +141,8 @@ describe('OMS-REG-PRCM-EVL-05.1 acceptable quotes are ranked from the lowest adj
       key: 'adjustedUnitCost',
       desc: false,
     });
-    expect(inRankOrder(line().quotes).map(q => q.id)).toEqual([
-      'a',
-      'b',
-      'c',
-      'd',
-    ]);
+    // Read in cost order, each row shows the rank the server gave it.
+    expect(line().quotes.map(q => q.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
     expect(ranksById(line().quotes)).toEqual({
       a: '1',
       b: '2',
@@ -167,35 +160,46 @@ describe('OMS-REG-PRCM-EVL-05.1 acceptable quotes are ranked from the lowest adj
 });
 
 describe('OMS-REG-PRCM-EVL-05.2 equal adjusted unit costs are ranked by supplier name, A to Z', () => {
-  it('shows the server order of two equal-cost quotes as it answers it', () => {
-    const tiedA = quote({
-      id: 'x',
-      supplierName: 'Aspen',
-      adjustedUnitCost: 1,
-      rank: 1,
+  const tiedA = quote({
+    id: 'x',
+    supplierName: 'Aspen',
+    adjustedUnitCost: 1,
+    rank: 1,
+  });
+  const tiedZ = quote({
+    id: 'y',
+    supplierName: 'Zenith',
+    adjustedUnitCost: 1,
+    rank: 2,
+  });
+  it("keeps the server's ranks for two equal-cost quotes, whatever order the rows are in", () => {
+    // Sorted by supplier, Z to A: Zenith's row is first, still ranked 2.
+    const shown = line({ quotes: [tiedZ, tiedA] });
+    // A save answers in the server's own order, Aspen first.
+    const merged = afterSave(shown, line({ quotes: [tiedA, tiedZ] }));
+    expect(merged.map(q => q.supplierName)).toEqual(['Zenith', 'Aspen']);
+    expect(ranksById(merged)).toEqual({ x: '1', y: '2' });
+  });
+  it('works out no rank of its own: the ranks shown are the ones the answer carries', () => {
+    const shown = line({ quotes: [tiedA, tiedZ] });
+    const answer = line({
+      quotes: [
+        { ...tiedA, rank: 2 },
+        { ...tiedZ, rank: 1 },
+      ],
     });
-    const tiedZ = quote({
-      id: 'y',
-      supplierName: 'Zenith',
-      adjustedUnitCost: 1,
-      rank: 2,
-    });
-    // Read in either order, the ranks shown are the server's.
-    expect(inRankOrder([tiedZ, tiedA]).map(q => q.supplierName)).toEqual([
-      'Aspen',
-      'Zenith',
-    ]);
+    expect(ranksById(afterSave(shown, answer))).toEqual({ x: '2', y: '1' });
   });
 });
 
 describe("OMS-REG-PRCM-EVL-05.25 a supplier's equal-cost quotes are ranked by manufacturer, A to Z", () => {
-  it("shows the server order of one supplier's two equal-cost quotes", () => {
+  it("keeps the server's ranks for one supplier's two equal-cost quotes, whatever order the rows are in", () => {
     const byAbbott = quote({ id: 'm1', manufacturer: 'Abbott', rank: 1 });
     const byZydus = quote({ id: 'm2', manufacturer: 'Zydus', rank: 2 });
-    expect(inRankOrder([byZydus, byAbbott]).map(q => q.manufacturer)).toEqual([
-      'Abbott',
-      'Zydus',
-    ]);
+    const shown = line({ quotes: [byZydus, byAbbott] });
+    const merged = afterSave(shown, line({ quotes: [byAbbott, byZydus] }));
+    expect(merged.map(q => q.manufacturer)).toEqual(['Zydus', 'Abbott']);
+    expect(ranksById(merged)).toEqual({ m1: '1', m2: '2' });
   });
 });
 
@@ -254,7 +258,13 @@ describe("OMS-REG-PRCM-EVL-05.6 the quote that held the place takes the other's 
     expect(merged.map(q => q.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
     expect(rankText(merged[0])).toBe('3');
     expect(rankText(merged[2])).toBe('1');
-    expect(inRankOrder(merged).map(q => q.id)).toEqual(['c', 'b', 'a', 'd']);
+    expect(ranksById(merged)).toEqual({
+      a: '3',
+      b: '2',
+      c: '1',
+      d: '4',
+      e: '—',
+    });
   });
 });
 
@@ -298,6 +308,34 @@ describe('OMS-REG-PRCM-EVL-05.8 a rank below 1 or above the number of acceptable
       })
     ).toBe('Only an acceptable quote can be ranked.');
   });
+  it('reads the line again after a rank rejection, so the choices match what the rejection says', () => {
+    // Another session disqualified B: the server counts three acceptable
+    // quotes while the page still offers four.
+    expect(
+      rereadsAfterRejection({ __typename: 'TenderQuoteRankOutOfRange' })
+    ).toBe(true);
+    expect(
+      rereadsAfterRejection({ __typename: 'RankedQuoteMustBeAcceptable' })
+    ).toBe(true);
+    // A rejection that says nothing of the line's ranks reads nothing again.
+    expect(rereadsAfterRejection({ __typename: 'TenderIsFinalised' })).toBe(
+      false
+    );
+    expect(rereadsAfterRejection({ __typename: 'PriceAdjustmentTooLow' })).toBe(
+      false
+    );
+    // Read again, the select offers 1 to 3.
+    const reread = line({
+      quotes: [
+        A,
+        { ...B, evaluationOutcome: 'DISQUALIFIED', rank: null },
+        { ...C, rank: 2 },
+        { ...D, rank: 3 },
+        E,
+      ],
+    });
+    expect(rankOptions(reread).map(o => o.value)).toEqual(['1', '2', '3']);
+  });
 });
 
 describe('OMS-REG-PRCM-EVL-05.9 Rank cheapest first is offered only on a line ranked by hand', () => {
@@ -335,12 +373,13 @@ describe('OMS-REG-PRCM-EVL-05.10 while ranks follow cost, a rate change re-ranks
         E,
       ],
     });
-    expect(inRankOrder(reread.quotes).map(q => q.id)).toEqual([
-      'd',
-      'a',
-      'b',
-      'c',
-    ]);
+    expect(ranksById(afterSave(line(), reread))).toEqual({
+      a: '2',
+      b: '3',
+      c: '4',
+      d: '1',
+      e: '—',
+    });
   });
 });
 
@@ -373,12 +412,15 @@ describe('OMS-REG-PRCM-EVL-05.12 while ranks follow cost, correcting a price on 
     const reread = line({
       quotes: [{ ...A, rank: 2 }, { ...B, rank: 1 }, C, D, E],
     });
-    expect(inRankOrder(reread.quotes).map(q => q.id)).toEqual([
-      'b',
-      'a',
-      'c',
-      'd',
-    ]);
+    const shown = afterSave(line(), reread);
+    expect(ranksById(shown)).toEqual({
+      a: '2',
+      b: '1',
+      c: '3',
+      d: '4',
+      e: '—',
+    });
+    expect(shown.map(q => q.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
   });
 });
 
@@ -436,13 +478,18 @@ describe('OMS-REG-PRCM-EVL-05.15 returning a line to cost order ranks its quotes
     });
   });
   it('shows the cost order the server answers with, and no longer offers Rank cheapest first', () => {
+    const byHand = line({
+      isRankedByHand: true,
+      quotes: [{ ...A, rank: 3 }, B, { ...C, rank: 1 }, D, E],
+    });
     const answer = line({ isRankedByHand: false });
-    expect(inRankOrder(answer.quotes).map(q => q.id)).toEqual([
-      'a',
-      'b',
-      'c',
-      'd',
-    ]);
+    expect(ranksById(afterSave(byHand, answer))).toEqual({
+      a: '1',
+      b: '2',
+      c: '3',
+      d: '4',
+      e: '—',
+    });
     expect(showsRankCheapestFirst(answer, true, true)).toBe(false);
   });
 });
@@ -468,7 +515,10 @@ describe('OMS-REG-PRCM-EVL-05.16 after a return to cost order, a rate change re-
         E,
       ],
     });
-    expect(inRankOrder(reread.quotes)[0].id).toBe('b');
+    expect(ranksById(afterSave(line(), reread))).toMatchObject({
+      a: '4',
+      b: '1',
+    });
   });
 });
 

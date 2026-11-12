@@ -328,6 +328,30 @@ export const inShownOrder = <Q extends { id: string }>(
   );
 };
 
+/**
+ * What the page shows once a save answers with its line: the server's line,
+ * its quotes in the order on screen (inShownOrder), every rank and mark as the
+ * server has them. Undefined when the answer is for a line no longer shown
+ * (the user paged on while the save was in flight): it is not merged into
+ * another line's page.
+ */
+export const savedLine = <
+  L extends { id: string; quotes: readonly Q[] },
+  Q extends { id: string },
+>(
+  shown: L | undefined,
+  answer: L
+): L | undefined => {
+  if (!shown || shown.id !== answer.id) return undefined;
+  return {
+    ...answer,
+    quotes: inShownOrder(
+      answer.quotes,
+      shown.quotes.map(quote => quote.id)
+    ),
+  };
+};
+
 // ── Rejections ──────────────────────────────────────────────────────────────
 
 /** A rejection as the server sends it. The generated union lists only the

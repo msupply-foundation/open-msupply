@@ -88,13 +88,14 @@ export const returnToCostOrder = (
 ): LineEvaluationInput => ({ tenderId, id: line.id, returnToCostOrder: true });
 
 /**
- * The line's acceptable quotes, best first, by the ranks the server gave
- * them: the order the Rank column reads.
+ * Whether a rank rejection means the page's line is out of date, so it is read
+ * again: the server counted a different number of acceptable quotes than the
+ * page shows, or the quote is no longer acceptable (another session judged it
+ * since). Read again, the rank choices match what the rejection says.
  */
-export const inRankOrder = (quotes: readonly LineQuote[]): LineQuote[] =>
-  quotes
-    .filter(quote => quote.rank !== null)
-    .sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
+export const rereadsAfterRejection = (error: { __typename: string }): boolean =>
+  error.__typename === 'TenderQuoteRankOutOfRange' ||
+  error.__typename === 'RankedQuoteMustBeAcceptable';
 
 /**
  * The Rank and +/- % columns' widths (rem): the rank select and the

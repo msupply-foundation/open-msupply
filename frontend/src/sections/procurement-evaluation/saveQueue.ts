@@ -1,10 +1,14 @@
 /**
  * Runs the jobs given for one key one after another, in the order given, each
  * starting when the one before has settled (whether it succeeded or not).
- * The line page keys it by quote: a press or a comment left while an earlier
- * save of the same quote is in flight waits for it, and works out its change
- * from the quote as that save left it, so no press is lost. Jobs for other
- * keys do not wait.
+ * Jobs for other keys do not wait.
+ *
+ * The line page keys it by line, not by quote: every save there answers with
+ * the whole line, every quote's rank as it then stands, and a rank given to
+ * one quote moves another's. So a save of any quote (a press, a comment, a
+ * rank, an adjustment) or of the line (the note, Rank cheapest first) waits
+ * for the line's save in flight, and works out its change from the line as
+ * that save left it: no press is lost, and no answer is merged out of turn.
  */
 export const createSaveQueue = () => {
   const tails = new Map<string, Promise<unknown>>();

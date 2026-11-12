@@ -18,6 +18,7 @@ import {
   decisionOptions,
   decisionSelectOptions,
   rejectionText,
+  savedLine,
 } from './judging';
 import {
   adjustmentText,
@@ -28,7 +29,7 @@ import {
   type LineQuote,
   type PageLine,
 } from './linePage';
-import { inRankOrder, rankCell, rankChange, rankOptions } from './ranking';
+import { rankCell, rankChange, rankOptions } from './ranking';
 import { adjustmentChange, adjustmentEditable } from './adjustment';
 import {
   arriveAtLine,
@@ -212,12 +213,11 @@ describe('OMS-REG-PRCM-EVL-09.7 two acceptable direct-contracting quotes are ran
     adjustedUnitCost: 1.2,
     totalInStoreCurrency: 600,
   } as LineQuote;
-  const line = { quotes: [first, second] };
+  const line = { id: 'dcl', quotes: [first, second] };
 
   it('shows the two quotes ranked, with prices, and offers the rank select on each', () => {
     expect(showPrices).toBe(true);
     expect(quoteColumnVisibility(showPrices, line.quotes).rank).toBe(true);
-    expect(inRankOrder(line.quotes).map(q => q.id)).toEqual(['dc1', 'dc2']);
     expect(line.quotes.map(rankText)).toEqual(['1', '2']);
     expect(rankCell(line, first, showPrices, 'edit')).toBe('select');
     expect(rankCell(line, second, showPrices, 'edit')).toBe('select');
@@ -230,11 +230,17 @@ describe('OMS-REG-PRCM-EVL-09.7 two acceptable direct-contracting quotes are ran
       id: 'dc2',
       rank: 1,
     });
-    const answer = [
-      { ...first, rank: 2 },
-      { ...second, rank: 1 },
-    ];
-    expect(inRankOrder(answer).map(q => q.id)).toEqual(['dc2', 'dc1']);
+    // The server answers in its own order (by supplier name): the page keeps
+    // the rows where they are and shows the swapped ranks.
+    const merged = savedLine(line, {
+      id: 'dcl',
+      quotes: [
+        { ...second, rank: 1 },
+        { ...first, rank: 2 },
+      ],
+    });
+    expect(merged?.quotes.map(q => q.id)).toEqual(['dc1', 'dc2']);
+    expect(merged?.quotes.map(rankText)).toEqual(['2', '1']);
     expect(
       showsRankCheapestFirst(
         { isRankedByHand: true } as PageLine,
@@ -256,20 +262,24 @@ describe('OMS-REG-PRCM-EVL-09.7 two acceptable direct-contracting quotes are ran
     });
     // +30% on the first makes it 1.30 a unit: the second is now the lowest
     // and, while the line follows cost, ranked first.
-    const answer = [
-      {
-        ...first,
-        priceAdjustmentPercent: 30,
-        adjustedUnitCost: 1.3,
-        isLowest: false,
-        rank: 2,
-      },
-      { ...second, isLowest: true, rank: 1 },
-    ];
+    const answer =
+      savedLine(line, {
+        id: 'dcl',
+        quotes: [
+          { ...second, isLowest: true, rank: 1 },
+          {
+            ...first,
+            priceAdjustmentPercent: 30,
+            adjustedUnitCost: 1.3,
+            isLowest: false,
+            rank: 2,
+          },
+        ],
+      })?.quotes ?? [];
     expect(adjustmentText(answer[0])).toBe('30%');
     expect(showsLowest(answer[0], showPrices)).toBe(false);
     expect(showsLowest(answer[1], showPrices)).toBe(true);
-    expect(inRankOrder(answer).map(q => q.id)).toEqual(['dc2', 'dc1']);
+    expect(answer.map(rankText)).toEqual(['2', '1']);
     // The adjustment changes no total.
     expect(answer[0].totalInStoreCurrency).toBe(first.totalInStoreCurrency);
   });

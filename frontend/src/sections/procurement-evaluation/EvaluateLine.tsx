@@ -61,12 +61,12 @@ import {
   decisionBadgeTone,
   evaluationMode,
   evaluationOpensNotice,
-  inShownOrder,
   movesTenderOn,
   msUntilEvaluationOpens,
   noteChange,
   pressDecision,
   rejectionText,
+  savedLine,
   selectDecision,
   type DecisionOption,
   type EvaluateQuoteInput,
@@ -80,6 +80,7 @@ import {
   ADJUSTMENT_WIDTH_REM,
   RANK_WIDTH_REM,
   rankChange,
+  rereadsAfterRejection,
   returnToCostOrder,
 } from './ranking';
 import { adjustmentChange } from './adjustment';
@@ -205,7 +206,7 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
   const sort = () => quoteSort(userSort(), props.showPrices);
 
   // Keyed by the serialised variables, so an equal read never refetches.
-  const [data] = createResource(
+  const [data, { refetch: rereadLine }] = createResource(
     () =>
       lineReadKey({
         storeId: page.storeId,
@@ -293,28 +294,37 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
   const notice = () => evaluationOpensNotice(status(), deadline(), now());
   const narrow = useIsCompact();
 
-  // Saving a judgement (each change is saved as it is made). A quote's saves
-  // go one after another: a press, or a comment left, while an earlier save of
-  // the same quote is in flight waits for it, then works out its change from
-  // the quote as that save left it. Nothing is dropped, and a double press is
-  // two presses, one undoing the other, as it reads.
+  // Saving a judgement (each change is saved as it is made). A line's saves
+  // go one after another, whichever quote they are for: each answers with the
+  // whole line, every rank as it then stands, so an answer merged out of turn
+  // would put back ranks the server no longer has (a rank on one quote moves
+  // another's). A press, a comment, a rank, an adjustment, the note or Rank
+  // cheapest first, while an earlier save of the line is in flight, waits for
+  // it, then works out its change from the line as that save left it. Nothing
+  // is dropped, and a double press is two presses, one undoing the other, as
+  // it reads.
   const [saveError, setSaveError] = createSignal<string>();
   const queueSave = createSaveQueue();
-  const saved = (
+  const lineKey = () => shown.line?.id ?? props.lineId;
+  const saved = async (
     response:
       | ({ __typename: 'TenderEvaluationLineNode' } & PageLine)
       | { __typename: string; error: EvaluationRejection }
-  ): boolean => {
+  ): Promise<boolean> => {
     if (
       response.__typename === 'TenderEvaluationLineNode' &&
       'id' in response
     ) {
-      const { __typename: _typename, ...next } = response;
-      const shownIds = shown.line?.quotes.map(quote => quote.id) ?? [];
-      mergeLine({ ...next, quotes: inShownOrder(next.quotes, shownIds) });
+      const { __typename: _typename, ...answer } = response;
+      const next = savedLine(shown.line, answer);
+      if (next) mergeLine(next);
       return true;
     }
-    if ('error' in response) setSaveError(rejectionText(response.error));
+    if (!('error' in response)) return false;
+    setSaveError(rejectionText(response.error));
+    // A rank rejected because the line changed elsewhere: read it again, so
+    // the choices match what the rejection says. The next save waits for it.
+    if (rereadsAfterRejection(response.error)) await rereadLine();
     return false;
   };
   const sendEvaluation = async (
@@ -337,7 +347,7 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     // The first outcome at Responses Received moves the tender to Evaluation:
     // the frame re-reads it, so its status and steps follow (core 02.8).
     if (
-      saved(result.data.evaluateTenderQuote) &&
+      (await saved(result.data.evaluateTenderQuote)) &&
       movesTenderOn(statusBefore, input)
     )
       page.refetch();
@@ -349,7 +359,9 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
   ): Promise<void> => {
     const id = quote.id;
     // Runs later, from the queue: an untracked one-off, never an effect.
-    return queueSave(id, () => untrack(() => sendEvaluation(id, change)));
+    return queueSave(lineKey(), () =>
+      untrack(() => sendEvaluation(id, change))
+    );
   };
   const tenderId = () => page.tenderId;
   const pressQuote = (quote: LineQuote, option: DecisionOption) =>
@@ -369,7 +381,11 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     });
   const adjustQuote = (quote: LineQuote, value: number | undefined) =>
     evaluate(quote, current => adjustmentChange(tenderId(), current, value));
-  const sendLineEvaluation = async (input: LineEvaluationInput | undefined) => {
+  const sendLineEvaluation = async (
+    change: (line: PageLine) => LineEvaluationInput | undefined
+  ) => {
+    const current = shown.line;
+    const input = current && change(current);
     if (!input) return;
     setSaveError(undefined);
     const result = await graphqlFetch(UpdateTenderLineEvaluation, {
@@ -380,18 +396,17 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
       setSaveError(t('error.problem-saving'));
       return;
     }
-    saved(result.data.updateTenderLineEvaluation);
+    await saved(result.data.updateTenderLineEvaluation);
   };
-  const saveNote = (text: string) => {
-    const current = line();
-    return sendLineEvaluation(current && noteChange(tenderId(), current, text));
-  };
-  const rankCheapestFirst = () => {
-    const current = line();
-    return sendLineEvaluation(
-      current && returnToCostOrder(tenderId(), current)
-    );
-  };
+  /** Queued with the line's other saves; works out its change in its turn. */
+  const evaluateLine = (
+    change: (line: PageLine) => LineEvaluationInput | undefined
+  ): Promise<void> =>
+    queueSave(lineKey(), () => untrack(() => sendLineEvaluation(change)));
+  const saveNote = (text: string) =>
+    evaluateLine(current => noteChange(tenderId(), current, text));
+  const rankCheapestFirst = () =>
+    evaluateLine(current => returnToCostOrder(tenderId(), current));
 
   // The decision badge under the supplier's name shows while the Decision
   // column is scrolled out of sight (ui-surface EV2 › decision). Each
