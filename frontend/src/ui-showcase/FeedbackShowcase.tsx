@@ -8,6 +8,7 @@ import { Badge } from '../ui/elements/feedback/Badge';
 import { StatusBadge } from '../ui/elements/feedback/StatusBadge';
 import { StatusChip } from '../ui/elements/feedback/StatusChip';
 import { StatusMenu } from '../ui/elements/feedback/StatusMenu';
+import { Tag } from '../ui/elements/feedback/Tag';
 import { Popover } from '../ui/elements/feedback/Popover';
 import { Comment } from '../ui/elements/feedback/Comment';
 import { InfoTooltip } from '../ui/elements/feedback/InfoTooltip';
@@ -69,6 +70,8 @@ export const feedbackMetadata: PageMetadata = {
         'expired',
         'near expiry',
         'unallocated',
+        'tag',
+        'kind',
       ],
     },
     {
@@ -125,6 +128,22 @@ export const FeedbackShowcase = () => {
             <For each={STATUS_CHIPS}>
               {chip => <StatusChip label={chip.label} colour={chip.colour} />}
             </For>
+          </Row>
+        </DashboardCard>
+
+        <DashboardCard title="Tag — what kind of record it is">
+          <Lead>
+            A status chip's pill without the dot, beside a record's status to
+            say what kind of record it is (a tender's method and sourcing), so
+            only the status reads as a status. One <code>colour</code> token per
+            kind, so the kind is learned, and none a colour the record's
+            statuses use; the label keeps the normal text colour.
+          </Lead>
+          <Row gap="sm">
+            <StatusChip label="Advertised" colour="var(--status-allocated)" />
+            <Tag label="RFT" colour="var(--status-delivered)" />
+            <Tag label="Competitive" colour="var(--status-shipped)" />
+            <Tag label="Contract for 3 years" colour="var(--outline-main)" />
           </Row>
         </DashboardCard>
 

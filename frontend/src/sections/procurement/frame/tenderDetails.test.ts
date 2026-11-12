@@ -4,9 +4,12 @@ import {
   calendarDaysUntil,
   contractPeriodParts,
   type FactsTender,
+  kindTags,
   methodText,
   stageFact,
   tenderFacts,
+  termLine,
+  termTagText,
   termText,
 } from './tenderDetails';
 
@@ -246,5 +249,77 @@ describe('S1 header details: the popover and the stage detail', () => {
       label: 'tender.details.quotes-closed',
     });
     expect(tenderFacts(sent, now)[0]?.label).toBe('tender.details.advertised');
+  });
+});
+
+describe('S1 header tags: what kind of tender it is', () => {
+  it('tags the method and "Competitive" for a competitive tender', () => {
+    expect(kindTags({ sourcingType: 'COMPETITIVE', method: 'RFT' })).toEqual([
+      { kind: 'method', label: 'RFT' },
+      { kind: 'sourcing', label: 'label.competitive' },
+    ]);
+    expect(kindTags({ sourcingType: 'COMPETITIVE', method: null })).toEqual([
+      { kind: 'sourcing', label: 'label.competitive' },
+    ]);
+  });
+
+  it('tags "Direct contracting" alone for a direct-contracting tender', () => {
+    expect(
+      kindTags({ sourcingType: 'DIRECT_CONTRACTING', method: 'RFQ' })
+    ).toEqual([{ kind: 'method', label: 'label.direct-contracting' }]);
+  });
+});
+
+describe('S1 header: the term line under the title', () => {
+  const tender = (over: Partial<FactsTender> = {}): FactsTender => ({
+    status: 'CONFIRMED',
+    sourcingType: 'COMPETITIVE',
+    method: 'RFT',
+    reference: null,
+    plannedAdvertisementDatetime: null,
+    advertisedDatetime: null,
+    responseDeadlineDatetime: null,
+    term: null,
+    contractPeriodYears: null,
+    contractPeriodMonths: null,
+    contractPeriodDays: null,
+    contractEndDate: null,
+    ...over,
+  });
+
+  it('words the term to stand without a label', () => {
+    expect(termTagText(tender({ term: 'ONE_OFF' }))).toBe(
+      'label.one-off-purchase'
+    );
+    expect(
+      termTagText(tender({ term: 'CONTRACT_PERIOD', contractPeriodYears: 3 }))
+    ).toBe('tender.details.contract-for');
+    expect(
+      termTagText(
+        tender({ term: 'CONTRACT_END_DATE', contractEndDate: '2027-12-31' })
+      )
+    ).toBe('tender.details.contract-until');
+    expect(termTagText(tender({ term: 'CONTRACT_PERIOD' }))).toBe('');
+    expect(termTagText(tender({ term: 'CONTRACT_END_DATE' }))).toBe('');
+  });
+
+  it('shows the term and our reference from Confirmed on, each only when it has a value', () => {
+    expect(
+      termLine(tender({ term: 'ONE_OFF', reference: 'MOH/DEN/2026-05' }))
+    ).toEqual({
+      term: 'label.one-off-purchase',
+      reference: 'MOH/DEN/2026-05',
+    });
+    expect(termLine(tender({ status: 'FINALISED', reference: 'R1' }))).toEqual({
+      term: '',
+      reference: 'R1',
+    });
+    expect(termLine(tender())).toBeUndefined();
+  });
+
+  it('shows no term line while planning', () => {
+    expect(
+      termLine(tender({ status: 'PLANNING', term: 'ONE_OFF', reference: 'R1' }))
+    ).toBeUndefined();
   });
 });

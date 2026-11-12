@@ -2305,6 +2305,8 @@
   "tender.date-in-future": "لا يمكن أن يكون في المستقبل",
   "tender.details.advertised": "تم الإعلان",
   "tender.details.advertising-from": "الإعلان اعتبارًا من",
+  "tender.details.contract-for": "عقد لمدة {{period}}",
+  "tender.details.contract-until": "عقد حتى {{date}}",
   "tender.details.due-in-days_few": "{{datetime}} (خلال {{count}} أيام)",
   "tender.details.due-in-days_many": "{{datetime}} (خلال {{count}} يومًا)",
   "tender.details.due-in-days_one": "{{datetime}} (خلال يوم واحد)",

@@ -4257,6 +4257,8 @@
   "tender.date-in-future": "Cannot be in the future",
   "tender.details.advertised": "Advertised",
   "tender.details.advertising-from": "Advertising from",
+  "tender.details.contract-for": "Contract for {{period}}",
+  "tender.details.contract-until": "Contract until {{date}}",
   "tender.details.due-in-days_one": "{{datetime}} (in {{count}} day)",
   "tender.details.due-in-days_other": "{{datetime}} (in {{count}} days)",
   "tender.details.due-today": "{{datetime}} (today)",

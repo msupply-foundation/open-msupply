@@ -4122,6 +4122,8 @@
   "tender.date-in-future": "ບໍ່ສາມາດເປັນວັນທີໃນອະນາຄົດໄດ້",
   "tender.details.advertised": "ປະກາດແລ້ວ",
   "tender.details.advertising-from": "ປະກາດຕັ້ງແຕ່",
+  "tender.details.contract-for": "ສັນຍາ {{period}}",
+  "tender.details.contract-until": "ສັນຍາຈົນຮອດ {{date}}",
   "tender.details.due-in-days_other": "{{datetime}} (ອີກ {{count}} ວັນ)",
   "tender.details.due-today": "{{datetime}} (ວັນນີ້)",
   "tender.details.due-tomorrow": "{{datetime}} (ມື້ອື່ນ)",

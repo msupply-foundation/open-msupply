@@ -72,13 +72,13 @@ export interface BreadcrumbProps {
    */
   status?: JSX.Element;
   /**
-   * Truncate the record's name at every width, not only on a narrow screen,
-   * so the trail shares the title's line with the page actions: the name
-   * gives way first, and the ancestor crumbs and the status stay whole. For a
-   * record whose status slot carries more than a chip (the tender page's
-   * stage detail).
+   * For a status slot that carries more than a chip (the tender page's: the
+   * status, its stage detail and tags): each of the slot's top-level elements
+   * wraps on its own, so when the title's line can't hold them all they drop
+   * under the record's name, the last first, rather than squeezing it. The
+   * name truncates only once it has a line to itself, at any width.
    */
-  truncate?: boolean;
+  wrapStatus?: boolean;
 }
 
 /*
@@ -109,70 +109,74 @@ export const Breadcrumb = (props: BreadcrumbProps) => {
     <nav
       class={styles.breadcrumb}
       aria-label={t('label.breadcrumb')}
-      data-truncate={props.truncate || undefined}
+      data-wrap-status={props.wrapStatus || undefined}
     >
       <Show when={icon()}>
         <span class={styles.icon} aria-hidden="true">
           {icon()}
         </span>
       </Show>
-      <ol class={styles.list}>
-        <For each={props.crumbs}>
-          {(crumb, index) => (
-            <>
-              <Show when={index() > 0}>
-                <li class={styles.separator} aria-hidden="true">
-                  /
-                </li>
-              </Show>
-              <li class={styles.crumb}>
-                {/* The crumb's own marker, before its label — outside the
-                    link/heading so it never joins their accessible name. */}
-                <Show when={crumb.icon}>
-                  <span class={styles.crumbIcon} aria-hidden="true">
-                    {crumb.icon}
-                  </span>
+      {/* The crumbs and the status: items of the trail itself, or under
+          `wrapStatus` the box they wrap in, beside the icon. */}
+      <div class={styles.trail}>
+        <ol class={styles.list}>
+          <For each={props.crumbs}>
+            {(crumb, index) => (
+              <>
+                <Show when={index() > 0}>
+                  <li class={styles.separator} aria-hidden="true">
+                    /
+                  </li>
                 </Show>
-                <Show
-                  when={(crumb.to || crumb.onClick) && !isLast(index())}
-                  fallback={
-                    <Show
-                      when={isLast(index())}
-                      fallback={<span>{crumb.label}</span>}
-                    >
-                      <h1 class={styles.leaf} aria-current="page">
-                        {crumb.label}
-                      </h1>
-                    </Show>
-                  }
-                >
+                <li class={styles.crumb}>
+                  {/* The crumb's own marker, before its label — outside the
+                    link/heading so it never joins their accessible name. */}
+                  <Show when={crumb.icon}>
+                    <span class={styles.crumbIcon} aria-hidden="true">
+                      {crumb.icon}
+                    </span>
+                  </Show>
                   <Show
-                    when={crumb.to}
+                    when={(crumb.to || crumb.onClick) && !isLast(index())}
                     fallback={
-                      <button
-                        type="button"
-                        class={`${styles.link} ${styles.action}`}
-                        onClick={() => crumb.onClick?.()}
+                      <Show
+                        when={isLast(index())}
+                        fallback={<span>{crumb.label}</span>}
                       >
-                        {crumb.label}
-                      </button>
+                        <h1 class={styles.leaf} aria-current="page">
+                          {crumb.label}
+                        </h1>
+                      </Show>
                     }
                   >
-                    {to => (
-                      <a class={styles.link} href={crumbHref(to())}>
-                        {crumb.label}
-                      </a>
-                    )}
+                    <Show
+                      when={crumb.to}
+                      fallback={
+                        <button
+                          type="button"
+                          class={`${styles.link} ${styles.action}`}
+                          onClick={() => crumb.onClick?.()}
+                        >
+                          {crumb.label}
+                        </button>
+                      }
+                    >
+                      {to => (
+                        <a class={styles.link} href={crumbHref(to())}>
+                          {crumb.label}
+                        </a>
+                      )}
+                    </Show>
                   </Show>
-                </Show>
-              </li>
-            </>
-          )}
-        </For>
-      </ol>
-      <Show when={status()}>
-        <span class={styles.status}>{status()}</span>
-      </Show>
+                </li>
+              </>
+            )}
+          </For>
+        </ol>
+        <Show when={status()}>
+          <span class={styles.status}>{status()}</span>
+        </Show>
+      </div>
     </nav>
   );
 };

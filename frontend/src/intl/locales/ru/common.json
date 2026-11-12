@@ -2490,6 +2490,8 @@
   "tender.date-in-future": "Не может быть в будущем",
   "tender.details.advertised": "Объявлено",
   "tender.details.advertising-from": "Объявление с",
+  "tender.details.contract-for": "Контракт на {{period}}",
+  "tender.details.contract-until": "Контракт до {{date}}",
   "tender.details.due-in-days_few": "{{datetime}} (через {{count}} дня)",
   "tender.details.due-in-days_many": "{{datetime}} (через {{count}} дней)",
   "tender.details.due-in-days_one": "{{datetime}} (через {{count}} день)",

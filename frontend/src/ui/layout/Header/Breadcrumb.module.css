@@ -125,25 +125,50 @@
   }
 }
 
-/* `truncate`: at every width, a small basis puts the trail on the actions'
-   line, and only the record's name gives way, so the ancestor crumbs and the
-   status stay whole. Below 1023px the narrow rules after it apply as well. */
-.breadcrumb[data-truncate] {
-  flex: 1 1 6rem;
+/* The crumbs and the status, as the trail's own items: the box is only for
+   `wrapStatus`, below. */
+.trail {
+  display: contents;
 }
 
-.breadcrumb[data-truncate] .list {
+/* `wrapStatus`: the crumbs and the status wrap in a box beside the icon, and
+   the status slot steps out of the way (display: contents), so each of its
+   parts is an item of that box: a part that doesn't fit beside the record's
+   name drops under it, whole. A small basis puts the trail on the actions'
+   line, taking what they leave. The crumbs keep their own width rather than
+   growing (the narrow rules below would grow them), so the status stays
+   beside the name; the name gives way only once it has a line to itself.
+   Below 1023px the other narrow rules apply as well. */
+.breadcrumb[data-wrap-status] {
+  flex: 1 1 8rem;
+}
+
+.breadcrumb[data-wrap-status] > .trail {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
   min-inline-size: 0;
 }
 
-.breadcrumb[data-truncate] .crumb:last-child {
+.breadcrumb[data-wrap-status] .list {
+  flex: 0 1 auto;
   min-inline-size: 0;
 }
 
-.breadcrumb[data-truncate] .leaf {
+.breadcrumb[data-wrap-status] .crumb:last-child {
+  min-inline-size: 0;
+}
+
+.breadcrumb[data-wrap-status] .leaf {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.breadcrumb[data-wrap-status] .status {
+  display: contents;
 }
 
 /* Narrow viewports (≤1023px — Header.module.css's single-row tier): the

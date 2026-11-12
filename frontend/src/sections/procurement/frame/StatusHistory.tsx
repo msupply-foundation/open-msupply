@@ -9,42 +9,32 @@ import {
   tenderStatusColour,
   tenderStatusLabel,
 } from './tenderStatus';
-import { stageFact, tenderFacts } from './tenderDetails';
+import { tenderFacts } from './tenderDetails';
 import styles from './StatusHistory.module.css';
 
 // The tender's status beside its title (spec S1 § header): a status badge
 // whose popover lists the tender's details, then every status in lifecycle
 // order with when the tender reached it, a dash for those not reached, the
-// status now in bold, and for Confirmed the user who confirmed it. Beside the
-// badge, the one detail that matters at this stage.
+// status now in bold, and for Confirmed the user who confirmed it.
 export const TenderStatusBadge: Component<{
   tender: TenderFrameFragment;
 }> = props => (
-  <span class={styles.status}>
-    <Popover
-      placement="bottom-start"
-      triggerLabel={t('label.tender-details-and-status-for', {
-        status: tenderStatusLabel(props.tender.status),
-      })}
-      triggerTestId="tender-status-badge"
-      trigger={
-        <StatusChip
-          label={tenderStatusLabel(props.tender.status)}
-          colour={tenderStatusColour(props.tender.status)}
-        />
-      }
-    >
-      <TenderDetails tender={props.tender} />
-      <StatusHistory tender={props.tender} />
-    </Popover>
-    <Show when={stageFact(props.tender, new Date())}>
-      {fact => (
-        <span class={styles.stageFact} data-testid="tender-stage-detail">
-          {fact().label} {fact().value}
-        </span>
-      )}
-    </Show>
-  </span>
+  <Popover
+    placement="bottom-start"
+    triggerLabel={t('label.tender-details-and-status-for', {
+      status: tenderStatusLabel(props.tender.status),
+    })}
+    triggerTestId="tender-status-badge"
+    trigger={
+      <StatusChip
+        label={tenderStatusLabel(props.tender.status)}
+        colour={tenderStatusColour(props.tender.status)}
+      />
+    }
+  >
+    <TenderDetails tender={props.tender} />
+    <StatusHistory tender={props.tender} />
+  </Popover>
 );
 
 // The tender's details, each only when it has a value, as a label and its

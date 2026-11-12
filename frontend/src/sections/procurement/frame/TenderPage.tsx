@@ -20,7 +20,7 @@ import { userGuideUrl } from '@/sections/help/helpLogic';
 import { TenderFrame, type TenderFrameFragment } from '../tender.generated';
 import { SummaryTab } from '../summary/SummaryTab';
 import { TenderLogTab } from '../log/TenderLogTab';
-import { TenderStatusBadge } from './StatusHistory';
+import { TenderTermLine, TenderTitleStatus } from './TenderHeader';
 import { TenderPageFooter } from './TenderPageFooter';
 import {
   TenderPageProvider,
@@ -44,10 +44,10 @@ const timezoneOffsetHours = (): number =>
   Math.round(-new Date().getTimezoneOffset() / 60);
 
 // The tender page frame (spec/procurement ui-surface S1, with S5's finalised
-// notice): the app bar with the breadcrumb, status and page actions, the
-// page-level stepper, the open tab's body and the pinned
-// footer with the open tab's Next action. Every stage's tab is rendered inside
-// it and reads the page through `useTenderPage()`.
+// notice): the app bar with the breadcrumb, status, tags and page actions and
+// the term line under them, the page-level stepper, the open tab's body and
+// the pinned footer with the open tab's Next action. Every stage's tab is
+// rendered inside it and reads the page through `useTenderPage()`.
 //
 // The tender is read NON-SUSPENDING: a change a tab makes re-reads it while a
 // window may be open, and a suspend would detach that window. The initial-load
@@ -157,8 +157,8 @@ const TenderPageView: Component = () => {
                             .join(' '),
                         },
                       ]}
-                      status={<TenderStatusBadge tender={node()} />}
-                      truncate
+                      status={<TenderTitleStatus tender={node()} />}
+                      wrapStatus
                     />
                     <HeaderButtons>
                       <ExportPrintButton context="TENDER" dataId={node().id} />
@@ -179,6 +179,7 @@ const TenderPageView: Component = () => {
                         {t('help')}
                       </Button>
                     </HeaderButtons>
+                    <TenderTermLine tender={node()} />
                     <TabList tabs={tabs(node())} />
                   </Header>
                 }

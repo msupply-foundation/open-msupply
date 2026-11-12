@@ -4285,6 +4285,8 @@
   "tender.date-in-future": "په راتلونکي کې نشي کیدی",
   "tender.details.advertised": "اعلان شوی",
   "tender.details.advertising-from": "اعلان له",
+  "tender.details.contract-for": "د {{period}} لپاره تړون",
+  "tender.details.contract-until": "تر {{date}} پورې تړون",
   "tender.details.due-in-days_one": "{{datetime}} ({{count}} ورځ وروسته)",
   "tender.details.due-in-days_other": "{{datetime}} ({{count}} ورځې وروسته)",
   "tender.details.due-today": "{{datetime}} (نن)",

@@ -4285,6 +4285,8 @@
   "tender.date-in-future": "نمی‌تواند در آینده باشد",
   "tender.details.advertised": "اعلان شده",
   "tender.details.advertising-from": "اعلان از",
+  "tender.details.contract-for": "قرارداد برای {{period}}",
+  "tender.details.contract-until": "قرارداد تا {{date}}",
   "tender.details.due-in-days_one": "{{datetime}} ({{count}} روز دیگر)",
   "tender.details.due-in-days_other": "{{datetime}} ({{count}} روز دیگر)",
   "tender.details.due-today": "{{datetime}} (امروز)",

@@ -3076,6 +3076,8 @@
   "tender.date-in-future": "Não pode ser no futuro",
   "tender.details.advertised": "Publicado",
   "tender.details.advertising-from": "Publicação a partir de",
+  "tender.details.contract-for": "Contrato de {{period}}",
+  "tender.details.contract-until": "Contrato até {{date}}",
   "tender.details.due-in-days_many": "{{datetime}} (em {{count}} dias)",
   "tender.details.due-in-days_one": "{{datetime}} (em {{count}} dia)",
   "tender.details.due-in-days_other": "{{datetime}} (em {{count}} dias)",

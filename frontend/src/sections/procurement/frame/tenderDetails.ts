@@ -150,8 +150,8 @@ const deadlineValue = (tender: FactsTender, due: Date, now: Date): string => {
 
 /**
  * The tender's details for the status chip's popover, each only when it has a
- * value: method, reference, advertisement date, deadline and term. Dates have
- * no time, except a deadline still to come.
+ * value: method, our reference, advertisement date, deadline and term. Dates
+ * have no time, except a deadline still to come.
  */
 export const tenderFacts = (tender: FactsTender, now: Date): TenderFact[] => {
   const facts: TenderFact[] = [];
@@ -161,7 +161,7 @@ export const tenderFacts = (tender: FactsTender, now: Date): TenderFact[] => {
   if (tender.reference)
     facts.push({
       kind: 'reference',
-      label: t('label.reference'),
+      label: t('label.our-reference'),
       value: tender.reference,
     });
   // The day it went out, as the status history and the tenders list show it;
@@ -217,4 +217,60 @@ export const stageFact = (
   if (tender.status === 'FINALISED' && !advertised(tender)) return undefined;
   const kind = tender.status === 'CONFIRMED' ? 'advertisement' : 'deadline';
   return tenderFacts(tender, now).find(fact => fact.kind === kind);
+};
+
+export type TenderTag = { kind: 'method' | 'sourcing' | 'term'; label: string };
+
+/**
+ * What kind of tender it is, as tags on the title's line: the method and
+ * "Competitive", or "Direct contracting" alone for a direct-contracting
+ * tender, which has no method.
+ */
+export const kindTags = (
+  tender: Pick<Tender, 'sourcingType' | 'method'>
+): TenderTag[] => {
+  if (tender.sourcingType === 'DIRECT_CONTRACTING')
+    return [{ kind: 'method', label: t('label.direct-contracting') }];
+  const tags: TenderTag[] = [];
+  if (tender.method) tags.push({ kind: 'method', label: tender.method });
+  tags.push({ kind: 'sourcing', label: t('label.competitive') });
+  return tags;
+};
+
+/**
+ * The term as a tag says it, with no label beside it: "One-off purchase",
+ * "Contract for 3 years" or "Contract until 31/12/2027". Empty while the
+ * tender has no term.
+ */
+export const termTagText = (tender: FactsTender): string => {
+  switch (tender.term) {
+    case 'ONE_OFF':
+      return t('label.one-off-purchase');
+    case 'CONTRACT_PERIOD': {
+      const period = contractPeriodText(tender);
+      return period ? t('tender.details.contract-for', { period }) : '';
+    }
+    case 'CONTRACT_END_DATE':
+      return tender.contractEndDate
+        ? t('tender.details.contract-until', {
+            date: localisedDate(tender.contractEndDate),
+          })
+        : '';
+    default:
+      return '';
+  }
+};
+
+/**
+ * The line under the title: the term tag and our reference, each only when it
+ * has a value. None while planning, when both are still drafts on Plan, or
+ * when neither has a value.
+ */
+export const termLine = (
+  tender: FactsTender
+): { term: string; reference: string } | undefined => {
+  if (tender.status === 'PLANNING') return undefined;
+  const term = termTagText(tender);
+  const reference = tender.reference ?? '';
+  return term || reference ? { term, reference } : undefined;
 };

@@ -24,7 +24,7 @@ Target stack: SolidJS + Vite with the shared component library in `src/ui/` (rol
 | OMS-REG-PRCM-08.14 (no-purchase-order warning)                          | `summary/finalise.test.ts` (always shown, see flags)                       | not applicable (front end only)                               |
 | S1 current step by status (all seven), step marks, opening tab, `?tab=` | `frame/tenderSteps.test.ts`                                                | not applicable                                                |
 | S1 step flags (Planning only; note on the tab; context set/clear)       | `frame/stepFlags.test.ts`                                                  | not applicable                                                |
-| S1 header details (popover details, stage detail, days to the deadline) | `frame/tenderDetails.test.ts`                                              | not applicable                                                |
+| S1 header (popover details, stage detail, deadline, tags, term line)    | `frame/tenderDetails.test.ts`                                              | not applicable                                                |
 
 ## Not UI-tested, and why
 

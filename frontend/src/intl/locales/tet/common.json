@@ -676,6 +676,8 @@
   "tender.date-in-future": "Labele iha futuru",
   "tender.details.advertised": "Anunsiadu",
   "tender.details.advertising-from": "Anunsia hahú",
+  "tender.details.contract-for": "Kontratu ba {{period}}",
+  "tender.details.contract-until": "Kontratu to'o {{date}}",
   "tender.details.due-in-days_one": "{{datetime}} (loron {{count}} tan)",
   "tender.details.due-in-days_other": "{{datetime}} (loron {{count}} tan)",
   "tender.details.due-today": "{{datetime}} (ohin)",
