@@ -53,16 +53,20 @@ describe('OMS-REG-PRCM-02.2 confirming a tender in Planning moves it to Confirme
 
 describe('OMS-REG-PRCM-02.3 confirming records the user who confirmed the tender', () => {
   it('shows who confirmed it in the status history', () => {
-    const history = buildStatusHistory([
-      { status: 'PLANNING', datetime: '2027-01-01T09:00:00Z', user: null },
-      {
-        status: 'CONFIRMED',
-        datetime: '2027-01-02T09:00:00Z',
-        user: { username: 'approver' },
-      },
-    ]);
-    expect(history[0]).toEqual({
+    const history = buildStatusHistory(
+      [
+        { status: 'PLANNING', datetime: '2027-01-01T09:00:00Z', user: null },
+        {
+          status: 'CONFIRMED',
+          datetime: '2027-01-02T09:00:00Z',
+          user: { username: 'approver' },
+        },
+      ],
+      'CONFIRMED'
+    );
+    expect(history.find(e => e.status === 'CONFIRMED')).toEqual({
       status: 'CONFIRMED',
+      current: true,
       datetime: '2027-01-02T09:00:00Z',
       username: 'approver',
     });
