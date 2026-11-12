@@ -13,6 +13,7 @@ import {
   loadRefusal,
   loadReview,
   problemText,
+  QUOTE_FILE_ACCEPT,
   quotesLocked,
   refusedRowText,
   sendQuotesFile,
@@ -120,7 +121,7 @@ describe('loading is open from Advertised to Negotiation & Award', () => {
     ).toBe(false);
   });
 
-  it('takes the Excel template or a CSV saved from it, through the returned template route', () => {
+  it('sends the file through the returned template route', () => {
     const url = loadQuotesUrl('store 1', 'ts-1', {
       dryRun: false,
       timezoneOffset: 12,
@@ -128,6 +129,45 @@ describe('loading is open from Advertised to Negotiation & Award', () => {
     expect(
       url.startsWith('/tender_returned_quote_template/store%201/ts-1?')
     ).toBe(true);
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-07.25 a CSV saved from the template loads as the Excel template does', () => {
+  const accepted = () => QUOTE_FILE_ACCEPT.split(',');
+
+  it('takes the Excel template and a CSV saved from it', () => {
+    expect(accepted()).toContain('.xlsx');
+    expect(accepted()).toContain('.csv');
+  });
+
+  it('sends a CSV exactly as it sends the Excel template', async () => {
+    const sent: { url: string; body: FormData }[] = [];
+    const fetcher = vi.fn(
+      async (url: string | URL | Request, init?: RequestInit) => {
+        sent.push({ url: String(url), body: init?.body as FormData });
+        return new Response(JSON.stringify(check()), { status: 200 });
+      }
+    ) as unknown as typeof fetch;
+    const send = (file: File) =>
+      sendQuotesFile(
+        loadQuotesUrl('s', 'ts-1', { dryRun: true, timezoneOffset: 0 }),
+        loadQuotesBody(file),
+        fetcher
+      );
+    const excel = await send(
+      new File(['x'], 'T12-SUP01 quote template.xlsx', {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      })
+    );
+    const csv = await send(
+      new File(['x'], 'T12-SUP01 quote template.csv', { type: 'text/csv' })
+    );
+    expect(csv).toEqual(excel);
+    expect(sent[1]?.url).toBe(sent[0]?.url);
+    expect([...(sent[1]?.body.keys() ?? [])]).toEqual(['file']);
+    expect((sent[1]?.body.get('file') as File).name).toBe(
+      'T12-SUP01 quote template.csv'
+    );
   });
 });
 
