@@ -1072,16 +1072,29 @@ fn a_number_written_as_text() {
     ] {
         assert_eq!(parse_number(text), Some(number), "{text}");
     }
-    for text in [
-        // A decimal comma.
-        "4,50", // 1 with a decimal comma, 1000 with a thousands separator.
-        "1,000", "-1,000",   // A decimal comma, with points separating thousands.
-        "1.000,50", // Commas not separating thousands.
-        "1,00,000", "12,34.5", "1,0000.5", ",500.5",
-        // A sign at both ends, a currency code, a space separating thousands.
-        "$4.50$", "USD 4.50", "1 000", "$", "four", "inf", "NaN",
-    ] {
-        assert_eq!(parse_number(text), None, "{text}");
+    let refused: [(&str, &[&str]); 5] = [
+        ("a decimal comma", &["4,50"]),
+        (
+            "a single comma is 1 with a decimal comma or 1000 with a thousands separator",
+            &["1,000", "-1,000"],
+        ),
+        (
+            "a decimal comma, with points separating thousands",
+            &["1.000,50"],
+        ),
+        (
+            "commas not separating thousands",
+            &["1,00,000", "12,34.5", "1,0000.5", ",500.5"],
+        ),
+        (
+            "a sign at both ends, a currency code, a space separating thousands, no digits",
+            &["$4.50$", "USD 4.50", "1 000", "$", "four", "inf", "NaN"],
+        ),
+    ];
+    for (why, texts) in refused {
+        for text in texts {
+            assert_eq!(parse_number(text), None, "{text}: {why}");
+        }
     }
 }
 
