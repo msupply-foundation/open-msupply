@@ -10,6 +10,7 @@ import {
   Show,
   type Component,
   type JSX,
+  untrack,
 } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { useSearchParams } from '@solidjs/router';
@@ -316,13 +317,14 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     )
       page.refetch();
   };
-  /** Resolves once the save has been answered (or there was nothing to save). */
+  /** Resolves once the save is answered (or there was nothing to save). */
   const evaluate = (
     quote: LineQuote,
     change: (quote: LineQuote) => EvaluateQuoteInput | undefined
   ): Promise<void> => {
     const id = quote.id;
-    return queueSave(id, () => sendEvaluation(id, change));
+    // Runs later, from the queue: an untracked one-off, never an effect.
+    return queueSave(id, () => untrack(() => sendEvaluation(id, change)));
   };
   const tenderId = () => page.tenderId;
   const pressQuote = (quote: LineQuote, option: DecisionOption) =>
