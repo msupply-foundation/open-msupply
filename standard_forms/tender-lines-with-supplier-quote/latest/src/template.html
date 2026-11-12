@@ -7,6 +7,11 @@
 <table class="lines">
   <thead>
     <tr>
+      {# The first four columns hold each row's tender line. They are for the Excel export, which places a row's cells by position and ignores colspan; the printed report hides them and shows the line as a heading row instead #}
+      <th class="line-column">{{ t(k="label.line-number", f="Line") }}</th>
+      <th class="line-column">{{ t(k="label.code", f="Code") }}</th>
+      <th class="line-column">{{ t(k="label.item-name", f="Item name") }}</th>
+      <th class="line-column">{{ t(k="report.requested-total", f="Requested total") }}</th>
       <th>{{ t(k="label.supplier", f="Supplier") }}</th>
       <th>{{ t(k="label.supplier-reference", f="Supplier reference") }}</th>
       <th class="number">{{ t(k="report.offered-packs", f="Offered packs") }}</th>
@@ -26,15 +31,23 @@
   </thead>
   <tbody>
     {% for group in report.groups -%}
-    {# The tender line's heading row: its line, code, item name and requested total #}
+    {# The tender line's heading row: its line, code, item name and requested total. The Excel export reads its first four cells (td) as the line's own row, so a line with no quote is listed; the headings printed after them (th) are not exported #}
     <tr class="group">
-      <td>{{ t(k="label.line-number", f="Line") }} {{ group.lineNumber }}</td>
-      <td>{{ group.itemCode }}</td>
-      <td colspan="11">{{ group.itemName }}</td>
-      <td colspan="2">{{ t(k="report.requested-total", f="Requested total") }}: {{ group.requestedTotalText }}</td>
+      <td class="line-column">{{ group.lineNumber }}</td>
+      <td class="line-column">{{ group.itemCode }}</td>
+      <td class="line-column">{{ group.itemName }}</td>
+      <td class="line-column">{{ group.requestedTotalText }}</td>
+      <th>{{ t(k="label.line-number", f="Line") }} {{ group.lineNumber }}</th>
+      <th>{{ group.itemCode }}</th>
+      <th colspan="11">{{ group.itemName }}</th>
+      <th colspan="2">{{ t(k="report.requested-total", f="Requested total") }}: {{ group.requestedTotalText }}</th>
     </tr>
     {% for quote in group.quotes -%}
     <tr class="quote">
+      <td class="line-column">{{ group.lineNumber }}</td>
+      <td class="line-column">{{ group.itemCode }}</td>
+      <td class="line-column">{{ group.itemName }}</td>
+      <td class="line-column">{{ group.requestedTotalText }}</td>
       <td>{{ quote.supplierName }}</td>
       <td>{{ quote.supplierReference }}</td>
       <td class="number">{{ quote.offeredNumberOfPacksText }}</td>

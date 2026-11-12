@@ -98,7 +98,12 @@ function convert_data(queryResponse) {
     }))
     .sort((a, b) => (a.lineNumber || 0) - (b.lineNumber || 0));
 
-  const supplier = supplierId
+  // The chosen supplier's name comes from the name itself, so it is shown for a
+  // supplier with no quotes on the tender; a supplier's quote names it too
+  const chosenName = asArray((data.names || {}).nodes).find(
+    name => name.id === supplierId
+  );
+  const chosenQuote = supplierId
     ? quotes.find(quote => quote.supplierNameId === supplierId)
     : null;
 
@@ -106,12 +111,16 @@ function convert_data(queryResponse) {
     number: tender.number,
     description: tender.description || '',
     isOneSupplier: supplierId !== null,
-    // The chosen supplier's name, when it has quoted on the tender
-    supplierName: supplier ? supplier.supplierName || '' : '',
+    supplierName: supplierId
+      ? (chosenName && chosenName.name) ||
+        (chosenQuote && chosenQuote.supplierName) ||
+        ''
+      : '',
     groups,
   };
   // The raw quotes are left out so the template can only print the groups
   delete data.tenderQuotes;
+  delete data.names;
   delete data.tenderLines;
 
   return queryResponse;

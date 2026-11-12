@@ -1,11 +1,30 @@
 # The quotes come from tenderQuotes, which needs the "view suppliers' quotes"
 # permission: printing this report without it is refused.
-query TenderLinesWithSupplierQuote($dataId: String!, $storeId: String!) {
+# names reads the chosen supplier's name, so the report can name a supplier that
+# has no quotes. It is asked for even when no supplier is chosen (supplierId is
+# then not sent), and its one row is then ignored.
+query TenderLinesWithSupplierQuote(
+  $dataId: String!
+  $storeId: String!
+  $supplierId: String
+) {
   tender(storeId: $storeId, id: $dataId) {
     ... on TenderNode {
       id
       number
       description
+    }
+  }
+  names(
+    storeId: $storeId
+    filter: { id: { equalTo: $supplierId } }
+    page: { first: 1 }
+  ) {
+    ... on NameConnector {
+      nodes {
+        id
+        name
+      }
     }
   }
   tenderLines(storeId: $storeId, tenderId: $dataId) {

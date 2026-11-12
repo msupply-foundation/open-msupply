@@ -56,12 +56,27 @@ const quotes = [
   }),
 ];
 
+const supplierNames = {
+  'name-alpha': 'Alpha Medical',
+  'name-zeta': 'Zeta Pharma',
+  'name-nobody': 'Bio Farma',
+};
+
 const response = (args = {}) => ({
   arguments: { timezone: 'Pacific/Auckland', ...args },
   data: {
     tender: { id: 'tender-1', number: 42, description: 'Essential medicines 2027' },
     tenderLines: { nodes: lines },
     tenderQuotes: { nodes: quotes },
+    // The names query returns one name: the chosen supplier's, or, with none
+    // chosen, whichever name comes first
+    names: {
+      nodes: [
+        args.supplierId
+          ? { id: args.supplierId, name: supplierNames[args.supplierId] }
+          : { id: 'name-first', name: 'First Name Ltd' },
+      ],
+    },
   },
 });
 
@@ -190,9 +205,29 @@ describe("OMS-REG-PRCM-SRC-10.3: for one supplier, only that supplier's quotes",
     }
   });
 
-  it('lists no quotes for a supplier that has none on the tender', () => {
+  it('lists no quotes for a supplier that has none on the tender, and names it', () => {
     const none = report({ supplierId: 'name-nobody' });
     expect(none.groups.every(group => group.quotes.length === 0)).toBe(true);
     expect(none.groups).toHaveLength(3);
+    expect(none.isOneSupplier).toBe(true);
+    expect(none.supplierName).toBe('Bio Farma');
+  });
+
+  it("names the chosen supplier from its quote when the name isn't returned", () => {
+    const input = response({ supplierId: 'name-alpha' });
+    input.data.names = { nodes: [] };
+    expect(convert_data(input).data.linesWithQuotes.supplierName).toBe('Alpha Medical');
+  });
+
+  it('names no supplier when none is chosen, and leaves the name lookup out', () => {
+    const data = convert_data(response()).data;
+    expect(data.linesWithQuotes.supplierName).toBe('');
+    expect(data.names).toBeUndefined();
+  });
+
+  it('reads the chosen name with a query that needs no more than store access', () => {
+    const query = readFileSync(join(__dirname, '../../../src/query.graphql'), 'utf8');
+    expect(query).toMatch(/\$supplierId: String\b/);
+    expect(query).toMatch(/names\(\s*storeId: \$storeId\s*filter: \{ id: \{ equalTo: \$supplierId \} \}/);
   });
 });

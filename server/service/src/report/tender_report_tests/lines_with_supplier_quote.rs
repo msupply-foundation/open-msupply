@@ -61,11 +61,19 @@ fn quotes_data() -> Value {
     })
 }
 
+/// The report's table as printed: each row's cells, without the four columns holding the row's
+/// tender line, which are hidden on the printed page and are there for the Excel export
+fn printed_rows(html: &str) -> Vec<Vec<String>> {
+    table_rows(html, "lines")
+        .into_iter()
+        .map(|row| row[LINE_COLUMNS..].to_vec())
+        .collect()
+}
+
+const LINE_COLUMNS: usize = 4;
+
 fn rows(fixture: &Fixture, arguments: Value) -> Vec<Vec<String>> {
-    table_rows(
-        &fixture.html(LINES_WITH_SUPPLIER_QUOTE, quotes_data(), arguments),
-        "lines",
-    )
+    printed_rows(&fixture.html(LINES_WITH_SUPPLIER_QUOTE, quotes_data(), arguments))
 }
 
 /// The first cell of each row below the column headings: the line's heading, or the supplier
@@ -79,7 +87,7 @@ async fn lines_with_supplier_quote_lists_each_quote_under_its_line() {
     let fixture = Fixture::new("lines_with_supplier_quote_lists_each_quote").await;
 
     let html = fixture.html(LINES_WITH_SUPPLIER_QUOTE, quotes_data(), arguments());
-    let rows = table_rows(&html, "lines");
+    let rows = printed_rows(&html);
 
     // Grouped by line in line-number order, each line's quotes under it
     assert_eq!(
@@ -172,10 +180,7 @@ async fn lines_with_supplier_quote_lists_a_line_with_no_quote() {
     // A tender with no quotes at all lists every line, with nothing under any
     let mut data = quotes_data();
     data["tenderQuotes"]["nodes"] = json!([]);
-    let rows = table_rows(
-        &fixture.html(LINES_WITH_SUPPLIER_QUOTE, data, arguments()),
-        "lines",
-    );
+    let rows = printed_rows(&fixture.html(LINES_WITH_SUPPLIER_QUOTE, data, arguments()));
     assert_eq!(first_cells(&rows), vec!["Line 1", "Line 2", "Line 3"]);
 }
 
@@ -196,7 +201,7 @@ async fn lines_with_supplier_quote_for_one_supplier() {
     one["supplierId"] = json!("alpha");
     let html = fixture.html(LINES_WITH_SUPPLIER_QUOTE, quotes_data(), one);
     assert_eq!(
-        first_cells(&table_rows(&html, "lines")),
+        first_cells(&printed_rows(&html)),
         vec!["Line 1", "Alpha Medical", "Line 2", "Line 3"]
     );
     assert!(!html.contains("Zeta Pharma"));
@@ -205,12 +210,28 @@ async fn lines_with_supplier_quote_for_one_supplier() {
         vec!["Supplier", "Alpha Medical"]
     );
 
+    // A chosen supplier with no quote on the tender is still named, from the name the report's
+    // query reads for it
+    let mut nobody = arguments();
+    nobody["supplierId"] = json!("bio_farma");
+    let mut data = quotes_data();
+    data["names"] = json!({ "nodes": [{ "id": "bio_farma", "name": "Bio Farma" }] });
+    let html = fixture.html(LINES_WITH_SUPPLIER_QUOTE, data, nobody);
+    assert_eq!(
+        first_cells(&printed_rows(&html)),
+        vec!["Line 1", "Line 2", "Line 3"]
+    );
+    assert_eq!(
+        table_rows(&html, "heading")[1],
+        vec!["Supplier", "Bio Farma"]
+    );
+
     // Every supplier when none is chosen
     let mut all = arguments();
     all["supplierId"] = Value::Null;
     let html = fixture.html(LINES_WITH_SUPPLIER_QUOTE, quotes_data(), all);
     assert_eq!(
-        first_cells(&table_rows(&html, "lines")),
+        first_cells(&printed_rows(&html)),
         vec![
             "Line 1",
             "Alpha Medical",
@@ -221,6 +242,85 @@ async fn lines_with_supplier_quote_for_one_supplier() {
         ]
     );
     assert_eq!(table_rows(&html, "heading")[1], vec!["Supplier", "All"]);
+}
+
+#[actix_rt::test]
+async fn lines_with_supplier_quote_export_as_excel_keeps_one_meaning_for_each_column() {
+    // covers: OMS-REG-PRCM-SRC-10.1, OMS-REG-PRCM-SRC-10.2
+    let fixture = Fixture::new("lines_with_supplier_quote_export_as_excel").await;
+
+    let sheet = fixture.excel(LINES_WITH_SUPPLIER_QUOTE, quotes_data(), arguments());
+
+    assert_eq!(
+        sheet.value("A1"),
+        "Tender lines with supplier quotes: Essential medicines 2027"
+    );
+    assert_eq!(sheet.values(["A3", "B3"]), vec!["Supplier", "All"]);
+    // The columns: the row's tender line, then the quote as printed
+    assert_eq!(
+        sheet.values(["A5", "B5", "C5", "D5", "E5", "F5", "G5", "H5", "I5", "S5"]),
+        vec![
+            "Line",
+            "Code",
+            "Item name",
+            "Requested total",
+            "Supplier",
+            "Supplier reference",
+            "Offered packs",
+            "Offered pack size",
+            "Price per pack",
+            "Supplier comment"
+        ]
+    );
+
+    let row = |n: u32| {
+        ["A", "B", "C", "D", "E", "G", "H"]
+            .map(|column| sheet.value(&format!("{column}{n}")))
+            .to_vec()
+    };
+    // A line's heading row holds the line alone, in the line's columns, so a line with no quote
+    // is listed (line 2); each quote's row holds its line too, so the sheet sorts and filters
+    assert_eq!(
+        row(6),
+        vec![
+            "1",
+            "AMX500",
+            "Amoxicillin 500mg capsules",
+            "2,000",
+            "",
+            "",
+            ""
+        ]
+    );
+    assert_eq!(
+        row(7),
+        vec![
+            "1",
+            "AMX500",
+            "Amoxicillin 500mg capsules",
+            "2,000",
+            "Alpha Medical",
+            "20",
+            "100"
+        ]
+    );
+    assert_eq!(row(8)[4], "Zeta Pharma");
+    assert_eq!(
+        row(9),
+        vec!["2", "ORS", "Oral rehydration salts", "3,000", "", "", ""]
+    );
+    assert_eq!(row(10)[..2], ["3", "PCM500"]);
+    assert_eq!(row(11)[4], "Zeta Pharma");
+    // Nothing of a line lands under a quote's column
+    for n in 6..=11 {
+        let row = row(n);
+        assert!(
+            ["", "20"].contains(&row[5].as_str()),
+            "offered packs, row {n}"
+        );
+        assert!(["", "100"].contains(&row[6].as_str()), "pack size, row {n}");
+    }
+    assert_eq!(sheet.value("A12"), "");
 }
 
 /// Printing runs the report's GraphQL query as the printing user, so it calls each resource its
@@ -263,6 +363,12 @@ async fn printing_lines_with_supplier_quote_needs_view_suppliers_quotes() {
             "{code}"
         );
     }
+    // The supplier's name is read by id with the name query, which needs store access only
+    assert!(
+        fixture
+            .graphql_query(LINES_WITH_SUPPLIER_QUOTE)
+            .contains("filter: { id: { equalTo: $supplierId } }")
+    );
 
     let (_, _, connection_manager, _) = setup_all_with_data(
         "printing_lines_with_supplier_quote_needs_view_quotes_users",

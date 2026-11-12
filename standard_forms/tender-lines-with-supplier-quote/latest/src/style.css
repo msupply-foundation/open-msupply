@@ -65,9 +65,17 @@ td {
   padding: 5pt 4pt;
 }
 
-.lines tr.group td {
+/* The columns of a row's tender line are for the Excel export only */
+.lines .line-column {
+  display: none;
+}
+
+.lines tr.group th {
+  font-size: 8pt;
   font-weight: bold;
-  padding-top: 8pt;
+  color: black;
+  vertical-align: top;
+  padding: 8pt 4pt 5pt;
   border-bottom: 0.5px solid black;
 }
 
