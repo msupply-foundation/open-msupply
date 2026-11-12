@@ -46,6 +46,7 @@ import {
   showsContractPeriod,
   showsRequiredLine,
   showsRequiredMark,
+  splitAtMark,
   termLabel,
   termOptions,
   typeShowsDisabledSelect,
@@ -89,7 +90,6 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
   const marked = (field: PlanField) =>
     showsRequiredMark(field, props.plan, props.canMutate);
   const requiredLine = () => t('tender.plan.required-line');
-  const markAt = () => requiredLine().indexOf('*');
 
   const reference = createCommitDraft(
     () => props.plan.reference ?? '',
@@ -110,24 +110,24 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
     <DetailCard
       surface="panel"
       title={t('tender.plan.details-title')}
+      subtitle={
+        <Show when={showsRequiredLine(status())}>
+          <span data-testid="tender-plan-required-line">
+            <Show when={splitAtMark(requiredLine())} fallback={requiredLine()}>
+              {parts => (
+                <>
+                  {parts().before}
+                  <span class={styles.requiredMark}>*</span>
+                  {parts().after}
+                </>
+              )}
+            </Show>
+          </span>
+        </Show>
+      }
       actions={hint('tender.plan.details-hint')}
       testId="tender-plan-details"
     >
-      <Show when={showsRequiredLine(status())}>
-        <Text
-          class={styles.requiredLine}
-          data-testid="tender-plan-required-line"
-        >
-          {/* The "*" is found in the translated sentence rather than passed in
-              as a placeholder, so every catalog keeps its wording; one without
-              it reads as plain text. */}
-          <Show when={markAt() >= 0} fallback={requiredLine()}>
-            {requiredLine().slice(0, markAt())}
-            <span class={styles.requiredMark}>*</span>
-            {requiredLine().slice(markAt() + 1)}
-          </Show>
-        </Text>
-      </Show>
       <div class={styles.grid}>
         <LabelledValue
           label={

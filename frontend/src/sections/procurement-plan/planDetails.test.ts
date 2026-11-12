@@ -22,6 +22,7 @@ import {
   showsNextItems,
   showsRequiredLine,
   showsRequiredMark,
+  splitAtMark,
   suppliersDocumentsLocked,
   suppliersDocumentsPanel,
   suppliersLockedText,
@@ -222,6 +223,32 @@ describe('OMS-REG-PRCM-PLN-02.16 and PLN-05.10 required marks', () => {
     expect(showsRequiredLine('PLANNING')).toBe(true);
     for (const status of AFTER_PLANNING)
       expect(showsRequiredLine(status)).toBe(false);
+  });
+  // The catalogs' own tender.plan.required-line strings.
+  it('splits the required line at its mark', () => {
+    expect(
+      splitAtMark('Fields marked * are needed to confirm the tender.')
+    ).toEqual({
+      before: 'Fields marked ',
+      after: ' are needed to confirm the tender.',
+    });
+    // ru: a comma follows the mark and stays with the text after it.
+    expect(
+      splitAtMark('Поля, отмеченные *, необходимы для подтверждения тендера.')
+    ).toEqual({
+      before: 'Поля, отмеченные ',
+      after: ', необходимы для подтверждения тендера.',
+    });
+    // ar: right-to-left, split in the string's own (logical) order.
+    expect(splitAtMark('الحقول المميزة بـ * مطلوبة لتأكيد المناقصة.')).toEqual({
+      before: 'الحقول المميزة بـ ',
+      after: ' مطلوبة لتأكيد المناقصة.',
+    });
+  });
+  it('leaves a required line without a mark as plain text', () => {
+    expect(
+      splitAtMark('Fields with a red star are needed to confirm the tender.')
+    ).toBeUndefined();
   });
 });
 

@@ -32,6 +32,15 @@
   box-shadow: none;
 }
 
+/* The header row and the subtitle under it. The subtitle sits --space-1 under
+   the row, much closer than the body's --space-4, so it reads with the title.
+   Without a subtitle the row is its only child and the card is unchanged. */
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
 .header {
   display: flex;
   align-items: center;
@@ -44,6 +53,17 @@
   font-size: var(--text-md);
   font-weight: var(--weight-bold);
   color: var(--text-body);
+  overflow-wrap: anywhere;
+}
+
+/* Text's body style in the secondary colour: a supporting line, not a second
+   heading. */
+.subtitle {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--line-body);
+  font-weight: var(--weight-regular);
+  color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
 

@@ -10,6 +10,12 @@ export interface DetailCardProps {
    * row, so its own direction does not re-align the card.
    */
   title: string;
+  /**
+   * One short line under the title (what the card's marks mean, say):
+   * secondary text at body size, set close under the header so it reads with
+   * the title rather than the body. Inline content only; it renders in a `<p>`.
+   */
+  subtitle?: JSX.Element;
   /** Header-end actions (e.g. Edit/Delete IconButtons). */
   actions?: JSX.Element;
   /** The card body — arbitrary content (DetailSection/DetailRow, tables,
@@ -45,22 +51,28 @@ export interface DetailCardProps {
  * Lives inside a CardGrid when several are stacked.
  */
 export const DetailCard = (props: DetailCardProps): JSX.Element => {
-  // `actions` is a lazy JSX getter read in both the <Show> test and the
-  // insertion — resolve once so it isn't instantiated twice
+  // `actions` and `subtitle` are lazy JSX getters read in both the <Show> test
+  // and the insertion — resolve once so they aren't instantiated twice
   // (kdd/solid-reactivity-pitfalls §3).
   const actions = children(() => props.actions);
+  const subtitle = children(() => props.subtitle);
   return (
     <section
       class={styles.card}
       data-surface={props.surface ?? 'raised'}
       data-testid={props.testId}
     >
-      <div class={styles.header}>
-        <h2 class={styles.title} dir="auto">
-          {props.title}
-        </h2>
-        <Show when={actions()}>
-          <div class={styles.actions}>{actions()}</div>
+      <div class={styles.head}>
+        <div class={styles.header}>
+          <h2 class={styles.title} dir="auto">
+            {props.title}
+          </h2>
+          <Show when={actions()}>
+            <div class={styles.actions}>{actions()}</div>
+          </Show>
+        </div>
+        <Show when={subtitle()}>
+          <p class={styles.subtitle}>{subtitle()}</p>
         </Show>
       </div>
       <div class={styles.body}>{props.children}</div>

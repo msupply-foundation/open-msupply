@@ -23,13 +23,6 @@
   color: var(--text-secondary);
 }
 
-/* Reads as the title's subtitle: the negative margin takes the card's
-   header-to-body gap (--space-4) down to --space-1. */
-.requiredLine {
-  margin: calc(var(--space-1) - var(--space-4)) 0 0;
-  color: var(--text-secondary);
-}
-
 /* The fields' own required-mark red (TextField's asterisk). */
 .requiredMark {
   color: var(--error-main);
