@@ -164,17 +164,20 @@ export const tenderFacts = (tender: FactsTender, now: Date): TenderFact[] => {
       label: t('label.reference'),
       value: tender.reference,
     });
-  if (tender.plannedAdvertisementDatetime) {
-    const from = new Date(tender.plannedAdvertisementDatetime);
+  // The day it went out, as the status history and the tenders list show it;
+  // until then the day it is planned to.
+  if (tender.advertisedDatetime)
     facts.push({
       kind: 'advertisement',
-      label:
-        advertised(tender) && from <= now
-          ? t('tender.details.advertised')
-          : t('tender.details.advertising-from'),
-      value: localisedDate(from),
+      label: t('tender.details.advertised'),
+      value: localisedDate(tender.advertisedDatetime),
     });
-  }
+  else if (tender.plannedAdvertisementDatetime)
+    facts.push({
+      kind: 'advertisement',
+      label: t('tender.details.advertising-from'),
+      value: localisedDate(tender.plannedAdvertisementDatetime),
+    });
   if (tender.responseDeadlineDatetime) {
     const due = new Date(tender.responseDeadlineDatetime);
     facts.push(

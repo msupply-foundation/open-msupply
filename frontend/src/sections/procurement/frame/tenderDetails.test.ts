@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { localisedDate } from '@/intl';
 import {
   calendarDaysUntil,
   contractPeriodParts,
@@ -127,23 +128,37 @@ describe('S1 header details: the popover and the stage detail', () => {
     ]);
   });
 
-  it('reads "Advertising from" until the tender is advertised and the date has come', () => {
-    const label = (t: FactsTender) => tenderFacts(t, now)[0]?.label;
+  const advertisement = (t: FactsTender) =>
+    tenderFacts(t, now).find(fact => fact.kind === 'advertisement');
+
+  it('reads "Advertised" with the day the tender went out, not the day planned', () => {
     expect(
-      label(
-        tender({ status: 'CONFIRMED', plannedAdvertisementDatetime: at(-1) })
+      advertisement(
+        tender({
+          status: 'ADVERTISED',
+          plannedAdvertisementDatetime: at(-6),
+          advertisedDatetime: at(-4),
+        })
       )
-    ).toBe('tender.details.advertising-from');
-    expect(
-      label(
-        tender({ status: 'ADVERTISED', plannedAdvertisementDatetime: at(2) })
-      )
-    ).toBe('tender.details.advertising-from');
-    expect(
-      label(
-        tender({ status: 'ADVERTISED', plannedAdvertisementDatetime: at(-1) })
-      )
-    ).toBe('tender.details.advertised');
+    ).toEqual({
+      kind: 'advertisement',
+      label: 'tender.details.advertised',
+      value: localisedDate(at(-4)),
+    });
+  });
+
+  it('reads "Advertising from" and the planned day until the tender goes out, even once that day has passed', () => {
+    const confirmed = tender({
+      status: 'CONFIRMED',
+      plannedAdvertisementDatetime: at(-2),
+    });
+    const expected = {
+      kind: 'advertisement',
+      label: 'tender.details.advertising-from',
+      value: localisedDate(at(-2)),
+    };
+    expect(advertisement(confirmed)).toEqual(expected);
+    expect(stageFact(confirmed, now)).toEqual(expected);
   });
 
   it('counts down to a deadline only once the tender is advertised, and from 14 days out', () => {
