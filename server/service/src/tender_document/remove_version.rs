@@ -57,7 +57,9 @@ pub fn remove_tender_document_version(
                 Some(DocumentLock::DocumentsForSuppliersLocked) => {
                     return Err(RemoveTenderDocumentVersionError::DocumentsForSuppliersLocked);
                 }
-                None => {}
+                // A quote exists only from Responses Received, so a quote's document is never
+                // removed before its window opens.
+                Some(DocumentLock::QuoteDocumentsNotOpen) | None => {}
             }
 
             let version_number = tender_document_versions(connection, vec![document.id.clone()])?

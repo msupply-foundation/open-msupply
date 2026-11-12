@@ -1,6 +1,7 @@
 use chrono::Utc;
 use repository::{
-    ActivityLogType, TenderFinaliseReason, TenderRowRepository, TenderStatus,
+    ActivityLogType, PermissionType, TenderFinaliseReason, TenderRowRepository, TenderStatus,
+    UserPermissionRow, UserPermissionRowRepository,
     mock::{MockDataInserts, mock_store_a, mock_user_account_a},
     test_db::setup_all,
 };
@@ -201,6 +202,16 @@ async fn finalised_tender_documents_can_still_be_read() {
         MockDataInserts::all(),
     )
     .await;
+    // Supplier and quote documents are shown only to a user who can view suppliers' quotes.
+    UserPermissionRowRepository::new(&connection)
+        .upsert_one(&UserPermissionRow {
+            id: "view_quotes".to_string(),
+            user_id: mock_user_account_a().id,
+            store_id: Some(mock_store_a().id),
+            permission: PermissionType::TenderQuoteQuery,
+            context_id: None,
+        })
+        .unwrap();
     let service_provider = ServiceProvider::new(connection_manager);
     let context = service_provider
         .context(mock_store_a().id, mock_user_account_a().id)

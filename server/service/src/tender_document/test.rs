@@ -1,8 +1,10 @@
 use chrono::Utc;
 use repository::{
-    ActivityLogType, StorageConnection, SyncFileReferenceRow, SyncFileReferenceRowRepository,
-    TenderDocumentPurpose, TenderRow, TenderRowRepository, TenderStatus,
-    mock::{MockDataInserts, mock_store_a, mock_user_account_a},
+    ActivityLogType, PermissionType, StorageConnection, StorageConnectionManager,
+    SyncFileReferenceRow, SyncFileReferenceRowRepository, TenderDocumentPurpose,
+    TenderDocumentRowRepository, TenderRow, TenderRowRepository, TenderStatus, UserPermissionRow,
+    UserPermissionRowRepository,
+    mock::{MockDataInserts, mock_store_a, mock_user_account_a, mock_user_account_b},
     test_db::setup_all,
 };
 use serde_json::{Value, json};
@@ -11,13 +13,15 @@ use crate::{
     service_provider::{ServiceContext, ServiceProvider},
     tender::test_util::{log_confirmed, seed_tender_parts, tender_logs, tender_row},
     tender_document::{
-        RecordTenderDocumentUploadInput, RemoveTenderDocumentVersionError,
-        RemoveTenderDocumentVersionInput, StoredTenderDocumentFile, TenderDocumentOwner,
-        TenderDocumentServiceTrait, UploadTenderDocumentError, UploadTenderDocumentInput,
+        GetTenderDocumentsError, RecordReturnedQuoteTemplateInput, RecordTenderDocumentUploadInput,
+        RemoveTenderDocumentVersionError, RemoveTenderDocumentVersionInput,
+        StoredTenderDocumentFile, TenderDocumentOwner, TenderDocumentServiceTrait,
+        UploadTenderDocumentError, UploadTenderDocumentInput,
     },
 };
 
 struct Documents {
+    connection_manager: StorageConnectionManager,
     context: ServiceContext,
     service: Box<dyn TenderDocumentServiceTrait>,
 }
@@ -86,6 +90,35 @@ impl Documents {
         )
     }
 
+    /// Records a returned quote template for the invited supplier, as loading its quotes does.
+    fn record_returned(
+        &self,
+        tender_supplier_id: &str,
+        file_name: &str,
+        file_id: &str,
+    ) -> Result<SyncFileReferenceRow, UploadTenderDocumentError> {
+        let target = self.service.prepare_returned_quote_template(
+            &self.context,
+            &mock_store_a().id,
+            tender_supplier_id,
+            file_name,
+        )?;
+        self.service.record_returned_quote_template(
+            &self.context,
+            &mock_store_a().id,
+            RecordReturnedQuoteTemplateInput {
+                tender_supplier_id: tender_supplier_id.to_string(),
+                file_name: file_name.to_string(),
+                document_id: target.document_id,
+                file: StoredTenderDocumentFile {
+                    id: file_id.to_string(),
+                    total_bytes: 2048,
+                    mime_type: None,
+                },
+            },
+        )
+    }
+
     /// Each shown document of the purpose, as the ids of its versions in version order.
     fn listed(&self, tender_id: &str, purpose: TenderDocumentPurpose) -> Vec<Vec<String>> {
         self.service
@@ -103,15 +136,26 @@ impl Documents {
     }
 }
 
+/// The test's user can view suppliers' quotes in store A, so sees supplier and quote documents.
 async fn setup(name: &str) -> (StorageConnection, Documents) {
     let (_, connection, connection_manager, _) = setup_all(name, MockDataInserts::all()).await;
-    let service_provider = ServiceProvider::new(connection_manager);
+    UserPermissionRowRepository::new(&connection)
+        .upsert_one(&UserPermissionRow {
+            id: "view_quotes".to_string(),
+            user_id: mock_user_account_a().id,
+            store_id: Some(mock_store_a().id),
+            permission: PermissionType::TenderQuoteQuery,
+            context_id: None,
+        })
+        .unwrap();
+    let service_provider = ServiceProvider::new(connection_manager.clone());
     let context = service_provider
         .context(mock_store_a().id, mock_user_account_a().id)
         .unwrap();
     (
         connection,
         Documents {
+            connection_manager,
             context,
             service: service_provider.tender_document_service,
         },
@@ -286,13 +330,14 @@ async fn tender_document_remove_versions() {
 #[actix_rt::test]
 async fn tender_document_owners_and_purposes() {
     let (connection, documents) = setup("tender_document_owners_and_purposes").await;
+    // Responses Received, so a quote's documents are open.
     seed(
         &connection,
-        tender_row("tender", 1, TenderStatus::Advertised),
+        tender_row("tender", 1, TenderStatus::ResponsesReceived),
     );
     seed(
         &connection,
-        tender_row("other", 2, TenderStatus::Advertised),
+        tender_row("other", 2, TenderStatus::ResponsesReceived),
     );
     let parts = seed_tender_parts(&connection, "tender");
     let other_parts = seed_tender_parts(&connection, "other");
@@ -469,5 +514,438 @@ async fn tender_documents_by_status() {
     assert_eq!(
         documents.listed("tender", ForSuppliers),
         vec![vec!["rfx_2"]]
+    );
+}
+
+use TenderDocumentPurpose::{FromSupplier, ItemSpecific, ReturnedQuoteTemplate};
+
+#[actix_rt::test]
+async fn tender_supplier_and_quote_document_versions() {
+    let (connection, documents) = setup("tender_supplier_and_quote_document_versions").await;
+    seed(
+        &connection,
+        tender_row("tender", 1, TenderStatus::Evaluation),
+    );
+    let parts = seed_tender_parts(&connection, "tender");
+    let supplier = || TenderDocumentOwner::Supplier(parts.supplier_id.clone());
+    let quote = || TenderDocumentOwner::Quote(parts.quote_id.clone());
+    let supplier_documents = |documents: &Documents| -> Vec<Vec<String>> {
+        documents
+            .service
+            .get_tender_supplier_documents(
+                &documents.context,
+                &mock_store_a().id,
+                "tender",
+                &parts.supplier_id,
+            )
+            .unwrap()
+            .into_iter()
+            .map(|document| {
+                document
+                    .versions
+                    .into_iter()
+                    .map(|version| version.id)
+                    .collect()
+            })
+            .collect()
+    };
+    // The supplier's document seeded with the tender's parts.
+    let seeded = vec![parts.file_reference_ids[2].clone()];
+    let before = Utc::now().naive_utc();
+
+    // covers: OMS-REG-PRCM-07.1
+    // covers: OMS-REG-PRCM-07.20
+    documents
+        .upload_to("tender", supplier(), FromSupplier, "letter.pdf", "letter_1")
+        .unwrap();
+    // covers: OMS-REG-PRCM-07.2
+    // covers: OMS-REG-PRCM-07.3
+    documents
+        .upload_to("tender", supplier(), FromSupplier, "letter.pdf", "letter_2")
+        .unwrap();
+    documents
+        .upload_to("tender", supplier(), FromSupplier, "letter.pdf", "letter_3")
+        .unwrap();
+    documents
+        .upload_to("tender", quote(), ItemSpecific, "coa.pdf", "coa_1")
+        .unwrap();
+    documents
+        .upload_to("tender", quote(), ItemSpecific, "coa.pdf", "coa_2")
+        .unwrap();
+    assert_eq!(
+        supplier_documents(&documents),
+        vec![
+            seeded.clone(),
+            vec!["letter_1".into(), "letter_2".into(), "letter_3".into()],
+            vec!["coa_1".into(), "coa_2".into()],
+        ]
+    );
+    let uploaded = tender_logs(
+        &connection,
+        "tender",
+        ActivityLogType::TenderDocumentVersionUploaded,
+    );
+    let logged: Vec<Value> = uploaded
+        .iter()
+        .map(|log| serde_json::from_str(log.changed_to.as_deref().unwrap()).unwrap())
+        .collect();
+    assert_eq!(logged.len(), 5);
+    assert_eq!(
+        (&logged[2]["purpose"], &logged[2]["version"]),
+        (&json!("FROM_SUPPLIER"), &json!(3))
+    );
+    assert_eq!(
+        (&logged[4]["purpose"], &logged[4]["version"]),
+        (&json!("ITEM_SPECIFIC"), &json!(2))
+    );
+
+    // covers: OMS-REG-PRCM-07.4
+    for document in documents
+        .service
+        .get_tender_supplier_documents(
+            &documents.context,
+            &mock_store_a().id,
+            "tender",
+            &parts.supplier_id,
+        )
+        .unwrap()
+        .into_iter()
+        .skip(1)
+    {
+        for version in &document.versions {
+            assert!(["letter.pdf", "coa.pdf"].contains(&version.file_name.as_str()));
+            assert!(version.created_datetime >= before);
+            assert_eq!(version.user_id, Some(mock_user_account_a().id));
+        }
+    }
+
+    // covers: OMS-REG-PRCM-07.7
+    // covers: OMS-REG-PRCM-07.10
+    // covers: OMS-REG-PRCM-07.14
+    documents.remove("letter_2").unwrap();
+    // covers: OMS-REG-PRCM-07.6
+    documents.remove("coa_2").unwrap();
+    assert_eq!(
+        supplier_documents(&documents),
+        vec![
+            seeded.clone(),
+            vec!["letter_1".into(), "letter_3".into()],
+            vec!["coa_1".into()],
+        ]
+    );
+    let removed = tender_logs(
+        &connection,
+        "tender",
+        ActivityLogType::TenderDocumentVersionRemoved,
+    );
+    let from: Value = serde_json::from_str(removed[0].changed_from.as_deref().unwrap()).unwrap();
+    assert_eq!(
+        (&from["purpose"], &from["version"]),
+        (&json!("FROM_SUPPLIER"), &json!(2))
+    );
+    let from: Value = serde_json::from_str(removed[1].changed_from.as_deref().unwrap()).unwrap();
+    assert_eq!(
+        (&from["purpose"], &from["version"]),
+        (&json!("ITEM_SPECIFIC"), &json!(2))
+    );
+
+    // covers: OMS-REG-PRCM-07.8
+    // covers: OMS-REG-PRCM-07.13
+    documents.remove("coa_1").unwrap();
+    assert_eq!(
+        supplier_documents(&documents),
+        vec![seeded, vec!["letter_1".into(), "letter_3".into()]]
+    );
+    let kept = SyncFileReferenceRowRepository::new(&connection)
+        .find_one_by_id("coa_1")
+        .unwrap()
+        .unwrap();
+    assert!(kept.deleted_datetime.is_some());
+    assert_eq!(kept.file_name, "coa.pdf");
+
+    // covers: OMS-REG-PRCM-07.9
+    for (index, (owner, purpose)) in [
+        (supplier(), ItemSpecific),
+        (supplier(), TenderDocumentPurpose::Internal),
+        (quote(), FromSupplier),
+        (quote(), TenderDocumentPurpose::Negotiation),
+        (TenderDocumentOwner::Tender, ItemSpecific),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert_eq!(
+            documents.upload_to("tender", owner, purpose, "doc.pdf", &format!("bad_{index}")),
+            Err(UploadTenderDocumentError::PurposeNotAllowedForOwner)
+        );
+    }
+    // A quote of another tender isn't an owner on this one.
+    seed(
+        &connection,
+        tender_row("other", 2, TenderStatus::Evaluation),
+    );
+    let other_parts = seed_tender_parts(&connection, "other");
+    assert_eq!(
+        documents.upload_to(
+            "tender",
+            TenderDocumentOwner::Quote(other_parts.quote_id),
+            ItemSpecific,
+            "coa.pdf",
+            "other_quote"
+        ),
+        Err(UploadTenderDocumentError::OwnerDoesNotExist)
+    );
+    assert_eq!(
+        documents.service.get_tender_supplier_documents(
+            &documents.context,
+            &mock_store_a().id,
+            "tender",
+            &other_parts.supplier_id,
+        ),
+        Err(GetTenderDocumentsError::TenderSupplierDoesNotExist)
+    );
+}
+
+#[actix_rt::test]
+async fn tender_supplier_and_quote_documents_by_status() {
+    let (connection, documents) = setup("tender_supplier_and_quote_documents_by_status").await;
+    seed(&connection, tender_row("tender", 1, TenderStatus::Planning));
+    let parts = seed_tender_parts(&connection, "tender");
+    let supplier = || TenderDocumentOwner::Supplier(parts.supplier_id.clone());
+    let quote = || TenderDocumentOwner::Quote(parts.quote_id.clone());
+
+    // The supplier's documents are open from Planning, and a quote's only from Responses
+    // Received, when quotes first exist; both until Finalised.
+    for status in [
+        TenderStatus::Planning,
+        TenderStatus::Confirmed,
+        TenderStatus::Advertised,
+    ] {
+        seed(&connection, tender_row("tender", 1, status));
+        documents
+            .upload_to(
+                "tender",
+                supplier(),
+                FromSupplier,
+                "letter.pdf",
+                &format!("early_{status}"),
+            )
+            .unwrap();
+        documents.remove(&format!("early_{status}")).unwrap();
+        assert_eq!(
+            documents.upload_to(
+                "tender",
+                quote(),
+                ItemSpecific,
+                "coa.pdf",
+                &format!("coa_{status}")
+            ),
+            Err(UploadTenderDocumentError::QuoteDocumentsNotOpen),
+            "{status:?}"
+        );
+    }
+    for status in [
+        TenderStatus::ResponsesReceived,
+        TenderStatus::Evaluation,
+        TenderStatus::NegotiationAndAward,
+    ] {
+        seed(&connection, tender_row("tender", 1, status));
+        // covers: OMS-REG-PRCM-SRC-09.1
+        // covers: OMS-REG-PRCM-SRC-09.2
+        documents
+            .upload_to(
+                "tender",
+                supplier(),
+                FromSupplier,
+                "letter.pdf",
+                &format!("letter_{status}"),
+            )
+            .unwrap();
+        // covers: OMS-REG-PRCM-SRC-09.4
+        documents
+            .upload_to(
+                "tender",
+                quote(),
+                ItemSpecific,
+                "coa.pdf",
+                &format!("coa_{status}"),
+            )
+            .unwrap();
+    }
+
+    // covers: OMS-REG-PRCM-SRC-09.3
+    // At Negotiation & Award (the last status the loop set).
+    documents.remove("letter_RESPONSES_RECEIVED").unwrap();
+    documents.remove("coa_RESPONSES_RECEIVED").unwrap();
+
+    seed(
+        &connection,
+        tender_row("tender", 1, TenderStatus::Finalised),
+    );
+    // covers: OMS-REG-PRCM-SRC-09.5
+    assert_eq!(
+        documents.upload_to(
+            "tender",
+            supplier(),
+            FromSupplier,
+            "late.pdf",
+            "late_letter"
+        ),
+        Err(UploadTenderDocumentError::TenderIsFinalised)
+    );
+    // covers: OMS-REG-PRCM-SRC-09.9
+    assert_eq!(
+        documents.upload_to("tender", quote(), ItemSpecific, "late.pdf", "late_coa"),
+        Err(UploadTenderDocumentError::TenderIsFinalised)
+    );
+    assert_eq!(
+        documents.remove("letter_EVALUATION"),
+        Err(RemoveTenderDocumentVersionError::TenderIsFinalised)
+    );
+    assert_eq!(
+        documents.remove("coa_EVALUATION"),
+        Err(RemoveTenderDocumentVersionError::TenderIsFinalised)
+    );
+    assert_eq!(
+        documents.record_returned(&parts.supplier_id, "template.xlsx", "late_template"),
+        Err(UploadTenderDocumentError::TenderIsFinalised)
+    );
+}
+
+#[actix_rt::test]
+async fn tender_supplier_documents_need_view_suppliers_quotes() {
+    let (connection, documents) = setup("tender_supplier_documents_need_view_quotes").await;
+    seed(
+        &connection,
+        tender_row("tender", 1, TenderStatus::Evaluation),
+    );
+    let parts = seed_tender_parts(&connection, "tender");
+    documents
+        .upload_to(
+            "tender",
+            TenderDocumentOwner::Quote(parts.quote_id.clone()),
+            ItemSpecific,
+            "coa.pdf",
+            "coa",
+        )
+        .unwrap();
+    documents
+        .record_returned(&parts.supplier_id, "template.xlsx", "template")
+        .unwrap();
+    let purposes = |context: &ServiceContext| -> Vec<TenderDocumentPurpose> {
+        documents
+            .service
+            .get_tender_documents(context, &mock_store_a().id, "tender", None)
+            .unwrap()
+            .into_iter()
+            .map(|document| document.document.purpose)
+            .collect()
+    };
+
+    // covers: OMS-REG-PRCM-SRC-09.10
+    // covers: OMS-REG-PRCM-SRC-09.11
+    // Reading them is the server's to refuse too: they are left out of the tender's documents
+    // for a user who can't view suppliers' quotes.
+    let mut seen = purposes(&documents.context);
+    seen.sort_by_key(|purpose| purpose.as_ref().to_string());
+    assert_eq!(
+        seen,
+        vec![
+            FromSupplier,
+            TenderDocumentPurpose::Internal,
+            ItemSpecific,
+            ReturnedQuoteTemplate
+        ]
+    );
+    let service_provider = ServiceProvider::new(documents.connection_manager.clone());
+    let without = service_provider
+        .context(mock_store_a().id, mock_user_account_b().id)
+        .unwrap();
+    assert_eq!(purposes(&without), vec![TenderDocumentPurpose::Internal]);
+    assert_eq!(
+        documents
+            .service
+            .get_tender_supplier_documents(
+                &without,
+                &mock_store_a().id,
+                "tender",
+                &parts.supplier_id
+            )
+            .unwrap(),
+        vec![]
+    );
+    // The permission in another store isn't enough.
+    UserPermissionRowRepository::new(&connection)
+        .upsert_one(&UserPermissionRow {
+            id: "view_quotes_elsewhere".to_string(),
+            user_id: mock_user_account_b().id,
+            store_id: Some(repository::mock::mock_store_b().id),
+            permission: PermissionType::TenderQuoteQuery,
+            context_id: None,
+        })
+        .unwrap();
+    assert_eq!(purposes(&without), vec![TenderDocumentPurpose::Internal]);
+}
+
+#[actix_rt::test]
+async fn returned_quote_template_is_kept_only_when_quotes_are_loaded() {
+    let (connection, documents) = setup("returned_quote_template_only_when_loaded").await;
+    seed(
+        &connection,
+        tender_row("tender", 1, TenderStatus::Advertised),
+    );
+    let parts = seed_tender_parts(&connection, "tender");
+
+    // No upload adds a returned quote template.
+    assert_eq!(
+        documents.upload_to(
+            "tender",
+            TenderDocumentOwner::Supplier(parts.supplier_id.clone()),
+            ReturnedQuoteTemplate,
+            "template.xlsx",
+            "uploaded"
+        ),
+        Err(UploadTenderDocumentError::ReturnedQuoteTemplateNotUploadable)
+    );
+
+    // Loading quotes keeps each returned file as the next version of the supplier's template.
+    let first = documents
+        .record_returned(&parts.supplier_id, "template.xlsx", "template_1")
+        .unwrap();
+    documents
+        .record_returned(&parts.supplier_id, "template.xlsx", "template_2")
+        .unwrap();
+    assert_eq!(
+        documents.listed("tender", ReturnedQuoteTemplate),
+        vec![vec!["template_1", "template_2"]]
+    );
+    let document = TenderDocumentRowRepository::new(&connection)
+        .find_one_by_id(&first.record_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(document.tender_supplier_id, Some(parts.supplier_id.clone()));
+    assert_eq!(document.purpose, ReturnedQuoteTemplate);
+    assert_eq!(first.user_id, Some(mock_user_account_a().id));
+
+    let uploaded = tender_logs(
+        &connection,
+        "tender",
+        ActivityLogType::TenderDocumentVersionUploaded,
+    );
+    let to: Value = serde_json::from_str(uploaded[1].changed_to.as_deref().unwrap()).unwrap();
+    assert_eq!(to["purpose"], json!("RETURNED_QUOTE_TEMPLATE"));
+    assert_eq!(to["file_name"], json!("template.xlsx"));
+    assert_eq!(to["version"], json!(2));
+
+    // A version of it can be removed like any other.
+    documents.remove("template_1").unwrap();
+    assert_eq!(
+        documents.listed("tender", ReturnedQuoteTemplate),
+        vec![vec!["template_2"]]
+    );
+
+    assert_eq!(
+        documents.record_returned("missing", "template.xlsx", "template_3"),
+        Err(UploadTenderDocumentError::OwnerDoesNotExist)
     );
 }

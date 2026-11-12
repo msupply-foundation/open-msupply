@@ -1,19 +1,20 @@
 import { For, Show, type Component } from 'solid-js';
 import { localisedDateTime, t } from '@/intl';
+import { EMPTY_FIELD_VALUE } from '@/domain/customFields';
 import { Popover } from '@/ui/elements/feedback/Popover';
 import { StatusChip } from '@/ui/elements/feedback/StatusChip';
-import { Timeline, TimelineItem } from '@/ui/elements/display/Timeline';
-import { Text } from '@/ui/elements/typography/Text';
 import type { TenderFrameFragment } from '../tender.generated';
 import {
   buildStatusHistory,
   tenderStatusColour,
   tenderStatusLabel,
 } from './tenderStatus';
+import styles from './StatusHistory.module.css';
 
 // The tender's status beside its title (spec S1 § header): a status badge
-// whose popover holds the status history as a record timeline: each status
-// reached with when, and for Confirmed the user who confirmed it.
+// whose popover lists every status in lifecycle order with when the tender
+// reached it, a dash for those not reached, the status now in bold, and for
+// Confirmed the user who confirmed it.
 export const TenderStatusBadge: Component<{
   tender: TenderFrameFragment;
 }> = props => (
@@ -30,23 +31,38 @@ export const TenderStatusBadge: Component<{
       />
     }
   >
-    <Text variant="subtitle">{t('heading.status-history')}</Text>
-    <Timeline testId="tender-status-history">
-      <For each={buildStatusHistory(props.tender.statusHistory)}>
-        {entry => (
-          <TimelineItem>
-            <Text>{tenderStatusLabel(entry.status)}</Text>
-            <Text variant="bodySmall">{localisedDateTime(entry.datetime)}</Text>
-            <Show when={entry.username}>
-              {username => (
-                <Text variant="bodySmall">
-                  {t('label.confirmed-by-user', { user: username() })}
-                </Text>
-              )}
-            </Show>
-          </TimelineItem>
-        )}
-      </For>
-    </Timeline>
+    <div class={styles.history}>
+      <p class={styles.title}>{t('heading.status-history')}</p>
+      <ol class={styles.list} data-testid="tender-status-history">
+        <For
+          each={buildStatusHistory(
+            props.tender.statusHistory,
+            props.tender.status
+          )}
+        >
+          {entry => (
+            <li
+              class={styles.row}
+              data-current={entry.current || undefined}
+              aria-current={entry.current ? 'step' : undefined}
+            >
+              <span>{tenderStatusLabel(entry.status)}</span>
+              <span class={styles.when}>
+                {entry.datetime
+                  ? localisedDateTime(entry.datetime)
+                  : EMPTY_FIELD_VALUE}
+                <Show when={entry.username}>
+                  {username => (
+                    <span class={styles.user}>
+                      {t('label.confirmed-by-user', { user: username() })}
+                    </span>
+                  )}
+                </Show>
+              </span>
+            </li>
+          )}
+        </For>
+      </ol>
+    </div>
   </Popover>
 );

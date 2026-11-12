@@ -233,7 +233,9 @@ async fn insert_update_and_read_a_tender() {
             "INCOTERM",
             "ADVERTISEMENT_DATE",
             "RESPONSE_DEADLINE",
-            "TERM"
+            "TERM",
+            "NO_LINES",
+            "NO_INVITED_SUPPLIER"
         ])
     );
     assert_eq!(
@@ -298,7 +300,10 @@ async fn insert_update_and_read_a_tender() {
         tender["plannedAdvertisementDatetime"],
         "2027-01-10T09:00:00+00:00"
     );
-    assert_eq!(tender["confirmGaps"], json!(["RESPONSE_DEADLINE"]));
+    assert_eq!(
+        tender["confirmGaps"],
+        json!(["RESPONSE_DEADLINE", "NO_LINES", "NO_INVITED_SUPPLIER"])
+    );
 
     // Clearing a value.
     let data = run(

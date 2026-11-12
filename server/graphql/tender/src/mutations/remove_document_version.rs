@@ -55,8 +55,9 @@ pub enum RemoveDocumentVersionResponse {
     Response(GenericDeleteResponse),
 }
 
-/// Hides the version from the tender; its file is kept. A contract record's documents also need
-/// the "see commercially sensitive contracts" permission.
+/// Hides the version from the tender; its file is kept. An invited supplier's and a quote's
+/// documents also need the "view suppliers' quotes" permission, and a contract record's the
+/// "see commercially sensitive contracts" permission.
 pub fn remove_tender_document_version(
     ctx: &Context<'_>,
     store_id: &str,
@@ -64,13 +65,20 @@ pub fn remove_tender_document_version(
 ) -> Result<RemoveDocumentVersionResponse> {
     let service_context = mutate_tender_context(ctx, store_id)?;
 
-    if is_contract_document_version(&service_context.connection, &input.id)
+    let owner_resource = match document_version_owner_kind(&service_context.connection, &input.id)
         .map_err(StandardGraphqlError::from_repository_error)?
     {
+        Some(TenderDocumentOwnerKind::Supplier | TenderDocumentOwnerKind::Quote) => {
+            Some(Resource::QueryTenderQuote)
+        }
+        Some(TenderDocumentOwnerKind::Contract) => Some(Resource::QueryTenderContract),
+        Some(TenderDocumentOwnerKind::Tender) | None => None,
+    };
+    if let Some(resource) = owner_resource {
         validate_auth(
             ctx,
             &ResourceAccessRequest {
-                resource: Resource::QueryTenderContract,
+                resource,
                 store_id: Some(store_id.to_string()),
                 require_central_standalone: false,
             },
@@ -88,22 +96,20 @@ pub fn remove_tender_document_version(
     )
 }
 
-/// Whether the file reference is a version of a contract record's document.
-fn is_contract_document_version(
+/// The kind of owner whose document the file reference is a version of, if it is one.
+fn document_version_owner_kind(
     connection: &StorageConnection,
     id: &str,
-) -> Result<bool, repository::RepositoryError> {
+) -> Result<Option<TenderDocumentOwnerKind>, repository::RepositoryError> {
     let Some(version) = SyncFileReferenceRowRepository::new(connection)
         .find_one_by_id(id)?
         .filter(|version| version.table_name == TENDER_DOCUMENT_TABLE_NAME)
     else {
-        return Ok(false);
+        return Ok(None);
     };
     Ok(TenderDocumentRowRepository::new(connection)
         .find_one_by_id(&version.record_id)?
-        .is_some_and(|document| {
-            purpose_owner_kind(document.purpose) == TenderDocumentOwnerKind::Contract
-        }))
+        .map(|document| purpose_owner_kind(document.purpose)))
 }
 
 fn map_response(

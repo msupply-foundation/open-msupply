@@ -247,7 +247,11 @@ fn tender_evaluation_quotes(
     let documents = get_tender_documents(ctx, store_id, &tender.id, None).map_err(|error| {
         use crate::tender_document::GetTenderDocumentsError as Error;
         match error {
-            Error::TenderDoesNotExist => TenderEvaluationReadError::TenderDoesNotExist,
+            // Only the supplier documents query looks up a supplier, so the tender's documents
+            // never fail with `TenderSupplierDoesNotExist`.
+            Error::TenderDoesNotExist | Error::TenderSupplierDoesNotExist => {
+                TenderEvaluationReadError::TenderDoesNotExist
+            }
             Error::NotThisStoreTender => TenderEvaluationReadError::NotThisStoreTender,
             Error::DatabaseError(error) => TenderEvaluationReadError::DatabaseError(error),
         }

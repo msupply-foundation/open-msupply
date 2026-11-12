@@ -1,9 +1,10 @@
 use chrono::Utc;
 use repository::{
-    StorageConnection, SyncFileReferenceRow, SyncFileReferenceRowRepository, TenderDocumentPurpose,
-    TenderDocumentRow, TenderDocumentRowRepository, TenderQuoteEvaluationOutcome, TenderQuoteRow,
-    TenderQuoteRowRepository,
-    mock::{MockDataInserts, currency_a, currency_b, mock_store_a},
+    PermissionType, StorageConnection, SyncFileReferenceRow, SyncFileReferenceRowRepository,
+    TenderDocumentPurpose, TenderDocumentRow, TenderDocumentRowRepository,
+    TenderQuoteEvaluationOutcome, TenderQuoteRow, TenderQuoteRowRepository, UserPermissionRow,
+    UserPermissionRowRepository,
+    mock::{MockDataInserts, currency_a, currency_b, mock_store_a, mock_user_account_a},
     test_db::setup_all,
 };
 
@@ -95,9 +96,22 @@ async fn tender_evaluation_line_quotes_and_figures() {
     change_quote(&connection, "q5b", |quote| {
         quote.evaluator_comment = Some("Check the shelf life".to_string());
     });
+    // Supplier and quote documents are counted only for a user who can view suppliers' quotes,
+    // which the evaluation API requires anyway.
+    UserPermissionRowRepository::new(&connection)
+        .upsert_one(&UserPermissionRow {
+            id: "view_quotes".to_string(),
+            user_id: mock_user_account_a().id,
+            store_id: Some(mock_store_a().id),
+            permission: PermissionType::TenderQuoteQuery,
+            context_id: None,
+        })
+        .unwrap();
 
     let service_provider = ServiceProvider::new(connection_manager);
-    let ctx = service_provider.basic_context().unwrap();
+    let ctx = service_provider
+        .context(mock_store_a().id, mock_user_account_a().id)
+        .unwrap();
     let service = &service_provider.tender_evaluation_service;
     let read = |line_number: i64| {
         service
