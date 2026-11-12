@@ -413,7 +413,14 @@ mod test {
         use PermissionType::*;
         let store_a = mock_store_a().id;
         let loads = [StoreAccess, TenderQuery, TenderMutate, TenderQuoteQuery];
-        let users = ["loader", "changer", "no_quotes", "viewer", "elsewhere"];
+        let users = [
+            "loader",
+            "changer",
+            "no_quotes",
+            "blind_changer",
+            "viewer",
+            "elsewhere",
+        ];
         let permissions = [
             grants("loader", &store_a, &loads),
             grants(
@@ -425,6 +432,11 @@ mod test {
                 "no_quotes",
                 &store_a,
                 &[StoreAccess, TenderQuery, TenderMutate],
+            ),
+            grants(
+                "blind_changer",
+                &store_a,
+                &[StoreAccess, TenderQuery, TenderMutate, TenderQuoteMutate],
             ),
             grants(
                 "viewer",
@@ -654,12 +666,26 @@ mod test {
         assert_eq!(harness.stored_files(), 1);
 
         // Replacing also needs "change suppliers' quotes", and a reason.
+        // covers: OMS-REG-PRCM-SRC-08.10
         let replacement = || returned_csv(SUPPLIER, "3.9");
         let (status, json) = upload(Some("loader"), &store_a, true, replacement(), None).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(json["replacedQuoteCount"], 1);
         for reason in [None, Some("Corrected prices")] {
             let (status, _) = upload(Some("loader"), &store_a, false, replacement(), reason).await;
+            assert_eq!(status, StatusCode::FORBIDDEN);
+        }
+        // "Change suppliers' quotes" without "view suppliers' quotes" can't replace them.
+        // covers: OMS-REG-PRCM-SRC-08.19
+        for dry_run in [true, false] {
+            let (status, _) = upload(
+                Some("blind_changer"),
+                &store_a,
+                dry_run,
+                replacement(),
+                Some("Corrected prices"),
+            )
+            .await;
             assert_eq!(status, StatusCode::FORBIDDEN);
         }
         let (status, json) = upload(Some("changer"), &store_a, false, replacement(), None).await;

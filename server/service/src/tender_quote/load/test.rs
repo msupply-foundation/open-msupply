@@ -1166,6 +1166,7 @@ async fn replacing_a_suppliers_quotes() {
     );
 
     // Replacing needs a reason.
+    // covers: OMS-REG-PRCM-SRC-08.9
     for reason in [None, Some("  ")] {
         assert_eq!(
             fixture.load(SUPPLIER_A, xlsx(&second), reason).unwrap_err(),
@@ -1174,6 +1175,10 @@ async fn replacing_a_suppliers_quotes() {
     }
     assert_eq!(fixture.quotes(SUPPLIER_A), replaced);
 
+    // Every one of the supplier's quotes is replaced, the one on a line the new file leaves
+    // out included.
+    // covers: OMS-REG-PRCM-SRC-08.8
+    // covers: OMS-REG-PRCM-SRC-08.12
     let reason = "The supplier sent corrected prices";
     fixture
         .load_named(SUPPLIER_A, "corrected.xlsx", xlsx(&second), Some(reason))
@@ -1218,6 +1223,7 @@ async fn replacing_a_suppliers_quotes() {
     );
 
     // The entry is high risk, holds the reason and the file, and every replaced quote.
+    // covers: OMS-REG-PRCM-SRC-08.13
     let logs = tender_logs(
         &fixture.connection,
         TENDER,
@@ -1268,25 +1274,47 @@ async fn replacing_a_suppliers_quotes() {
         1
     );
 
-    // Replacing is refused while any of the supplier's quotes has been evaluated.
+    // Replacing is refused while any of the supplier's quotes is acceptable or disqualified.
+    // covers: OMS-REG-PRCM-SRC-08.11
+    for (outcome, rank) in [
+        (TenderQuoteEvaluationOutcome::Acceptable, Some(1)),
+        (TenderQuoteEvaluationOutcome::Disqualified, None),
+    ] {
+        TenderQuoteRowRepository::new(&fixture.connection)
+            .upsert_one(&TenderQuoteRow {
+                evaluation_outcome: outcome,
+                rank,
+                ..quotes[0].clone()
+            })
+            .unwrap();
+        assert_eq!(
+            fixture
+                .load(SUPPLIER_A, xlsx(&first), Some(reason))
+                .unwrap_err(),
+            LoadTenderQuotesError::QuotesAlreadyEvaluated,
+            "{outcome:?}"
+        );
+        assert_eq!(
+            fixture.prepare(SUPPLIER_A, xlsx(&first)).unwrap_err(),
+            LoadTenderQuotesError::QuotesAlreadyEvaluated,
+            "{outcome:?}"
+        );
+        assert_eq!(fixture.quotes(SUPPLIER_A).len(), 1);
+    }
+
+    // A finalised tender's quotes can't be replaced.
+    // covers: OMS-REG-PRCM-SRC-08.14
     TenderQuoteRowRepository::new(&fixture.connection)
-        .upsert_one(&TenderQuoteRow {
-            evaluation_outcome: TenderQuoteEvaluationOutcome::Acceptable,
-            rank: Some(1),
-            ..quotes[0].clone()
-        })
+        .upsert_one(&quotes[0])
         .unwrap();
+    fixture.set_tender(tender_at_status(TENDER, 1, TenderStatus::Finalised));
     assert_eq!(
         fixture
             .load(SUPPLIER_A, xlsx(&first), Some(reason))
             .unwrap_err(),
-        LoadTenderQuotesError::QuotesAlreadyEvaluated
+        LoadTenderQuotesError::TenderIsFinalised
     );
-    assert_eq!(
-        fixture.prepare(SUPPLIER_A, xlsx(&first)).unwrap_err(),
-        LoadTenderQuotesError::QuotesAlreadyEvaluated
-    );
-    assert_eq!(fixture.quotes(SUPPLIER_A).len(), 1);
+    assert_eq!(fixture.quotes(SUPPLIER_A), vec![quotes[0].clone()]);
 }
 
 #[actix_rt::test]
