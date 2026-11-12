@@ -5,6 +5,7 @@ import {
   tPlural,
   type LocaleKey,
 } from '@/intl';
+import { quotedAmount } from './quotedAmount';
 import type { DocumentFile } from '@/ui/elements/display/DocumentUploadPanel';
 import { documentRows } from '../procurement/documents/tenderDocuments';
 import type {
@@ -322,12 +323,12 @@ export const unitCostText = (quote: LineQuote, home: string): string =>
 /** The price per pack in the currency quoted: "amount / pack". */
 export const pricePerPackText = (quote: LineQuote): string =>
   t('tender.evaluation.amount-per-pack', {
-    amount: formatCurrency(quote.pricePerPack, quote.currencyCode, 6),
+    amount: quotedAmount(quote.pricePerPack, quote.currencyCode, 6),
   });
 
 /** The price per pack in the currency quoted, on its own. */
 export const pricePerPackValue = (quote: LineQuote): string =>
-  formatCurrency(quote.pricePerPack, quote.currencyCode, 6);
+  quotedAmount(quote.pricePerPack, quote.currencyCode, 6);
 
 /** The total in the store's currency. */
 export const totalText = (quote: LineQuote, home: string): string =>
