@@ -1,0 +1,31 @@
+<style>
+  {% include "style.css" %}
+</style>
+
+{% set report = data.marketCompetition %}
+
+<table class="lines">
+  <thead>
+    <tr>
+      <th class="number">{{ t(k="label.line-number", f="Line") }}</th>
+      <th>{{ t(k="label.code", f="Code") }}</th>
+      <th class="wide">{{ t(k="label.item-name", f="Item name") }}</th>
+      <th class="number">{{ t(k="report.suppliers-quoting", f="Suppliers quoting") }}</th>
+      <th class="number">{{ t(k="report.quotes", f="Quotes") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in report.rows -%}
+    <tr class="line">
+      <td class="number">{{ row.lineNumber }}</td>
+      <td>{{ row.itemCode }}</td>
+      <td>{{ row.itemName }}</td>
+      <td class="number">{{ row.suppliersQuoting }}</td>
+      <td class="number">{{ row.quoteCount }}</td>
+    </tr>
+    {%- endfor %}
+    <tr excel-type="total-row" class="foot">
+      <td colspan="5">{{ t(k="report.no-supplier", f="No supplier") }}: {{ report.noSupplierLines }} {{ t(k="report.lines", f="lines") }} · {{ t(k="report.one-supplier", f="One supplier") }}: {{ report.oneSupplierLines }} · {{ t(k="report.two-or-more", f="Two or more") }}: {{ report.twoOrMoreSupplierLines }}</td>
+    </tr>
+  </tbody>
+</table>

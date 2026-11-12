@@ -10,7 +10,9 @@ use repository::{
 };
 use serde_json::json;
 
-use super::{ESTIMATED_COSTS, Fixture, ITEMS_SCHEDULE, TENDER_STATUSES, arguments, codes};
+use super::{
+    ESTIMATED_COSTS, Fixture, ITEMS_SCHEDULE, TENDER_REPORTS, TENDER_STATUSES, arguments, codes,
+};
 use crate::{
     auth::{Resource, ResourceAccessRequest},
     auth_data::AuthData,
@@ -55,12 +57,18 @@ async fn tender_report_list_holds_the_tender_reports() {
 
     assert_eq!(
         codes(&reports),
-        BTreeSet::from([ITEMS_SCHEDULE.to_string(), ESTIMATED_COSTS.to_string()])
+        BTreeSet::from(TENDER_REPORTS.map(String::from))
     );
     let names: BTreeSet<_> = reports.iter().map(|r| r.report_row.name.as_str()).collect();
     assert_eq!(
         names,
-        BTreeSet::from(["Tender Items Schedule", "Estimated Costs"])
+        BTreeSet::from([
+            "Tender Items Schedule",
+            "Estimated Costs",
+            "Tender Lines with Supplier Quote",
+            "Market Competition",
+            "Competition Trends",
+        ])
     );
 }
 
@@ -77,7 +85,7 @@ async fn tender_report_list_holds_no_other_reports() {
     }
 
     // ...and no other record's list holds one, though they hold reports of their own
-    let tender_codes = BTreeSet::from([ITEMS_SCHEDULE.to_string(), ESTIMATED_COSTS.to_string()]);
+    let tender_codes = BTreeSet::from(TENDER_REPORTS.map(String::from));
     for context in [
         ContextType::PurchaseOrder,
         ContextType::InboundShipment,

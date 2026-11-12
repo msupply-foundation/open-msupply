@@ -1656,6 +1656,114 @@
       "excel_template_buffer": null
     },
     {
+      "id": "tender-competition-trends_3_5_0_false",
+      "name": "Competition Trends",
+      "description": null,
+      "template": {
+        "index": {
+          "template": "template.html",
+          "header": "header.html",
+          "footer": null,
+          "query": [
+            "query.graphql",
+            "thisTenderCompetition",
+            "earlierTenderCompetition"
+          ],
+          "convert_data": "ZnVuY3Rpb24gZShlKXtyZXR1cm4gQXJyYXkuaXNBcnJheShlKT9lOmUmJiJvYmplY3QiPT10eXBlb2YgZT9PYmplY3QudmFsdWVzKGUpLmZpbHRlcihlPT4ib2JqZWN0Ij09dHlwZW9mIGUmJm51bGwhPT1lKTpbXX1mdW5jdGlvbiB0KGUpe2NvbnN0IHQ9KGU9PiJudW1iZXIiPT10eXBlb2YgZSYmTnVtYmVyLmlzRmluaXRlKGUpKShlKT9lOk51bWJlcihlKTtyZXR1cm4gTnVtYmVyLmlzRmluaXRlKHQpP3Q6MH1mdW5jdGlvbiBpKGUpe2lmKCJzdHJpbmciIT10eXBlb2YgZXx8IiI9PT1lKXJldHVybiIiO2NvbnN0IHQ9ZS5yZXBsYWNlKCIgIiwiVCIpO3JldHVybi8oWnxbKy1dXGRcZDo/XGRcZCkkLy50ZXN0KHQpP3Q6YCR7dH1aYH1mdW5jdGlvbiByKHIpe2NvbnN0IG49ci5kYXRhfHx7fSxkPXIuYXJndW1lbnRzfHx7fSxzPW4udGVuZGVyfHx7fSxtPWUoKG4udGVuZGVyTGluZXN8fHt9KS5ub2Rlcykuc2xpY2UoKS5zb3J0KChlLHQpPT4oZS5saW5lTnVtYmVyfHwwKS0odC5saW5lTnVtYmVyfHwwKSksbz17fTtlKG4udGhpc1RlbmRlckNvbXBldGl0aW9uKS5mb3JFYWNoKGU9PntvW2UuaXRlbV9pZF09dChlLnN1cHBsaWVyc19xdW90aW5nKX0pO2NvbnN0IHU9ZnVuY3Rpb24oZSl7Y29uc3QgdD1OdW1iZXIoZSk7cmV0dXJuIE51bWJlci5pc0ludGVnZXIodCkmJnQ+PTA/dDo1fShkLmVhcmxpZXJUZW5kZXJzKSxhPVtdLHA9e307ZShuLmVhcmxpZXJUZW5kZXJDb21wZXRpdGlvbikuZm9yRWFjaChlPT57bGV0IHI9cFtlLnRlbmRlcl9pZF07cnx8KHI9e2lkOmUudGVuZGVyX2lkLG51bWJlcjp0KGUudGVuZGVyX251bWJlciksYWR2ZXJ0aXNlZERhdGV0aW1lOmkoZS5hZHZlcnRpc2VkX2RhdGV0aW1lKSxzdXBwbGllcnNRdW90aW5nOnt9fSxwW2UudGVuZGVyX2lkXT1yLGEucHVzaChyKSksci5zdXBwbGllcnNRdW90aW5nW2UuaXRlbV9pZF09dChlLnN1cHBsaWVyc19xdW90aW5nKX0pLGEuc29ydCgoZSx0KT0+KGUuYWR2ZXJ0aXNlZERhdGV0aW1lPHQuYWR2ZXJ0aXNlZERhdGV0aW1lPzE6ZS5hZHZlcnRpc2VkRGF0ZXRpbWU+dC5hZHZlcnRpc2VkRGF0ZXRpbWU/LTE6MCl8fHQubnVtYmVyLWUubnVtYmVyKTtjb25zdCBsPWEuc2xpY2UoMCx1KSxjPXt9LGI9W107cmV0dXJuIG0uZm9yRWFjaChlPT57Y1tlLml0ZW1JZF18fChjW2UuaXRlbUlkXT0hMCxiLnB1c2goe2l0ZW1Db2RlOmUuaXRlbUNvZGV8fCIiLGl0ZW1OYW1lOmUuaXRlbU5hbWV8fCIiLHRoaXNUZW5kZXI6b1tlLml0ZW1JZF18fDAsZWFybGllcjpsLm1hcCh0PT5lLml0ZW1JZCBpbiB0LnN1cHBsaWVyc1F1b3Rpbmc/U3RyaW5nKHQuc3VwcGxpZXJzUXVvdGluZ1tlLml0ZW1JZF0pOiIiKX0pKX0pLG4uY29tcGV0aXRpb25UcmVuZHM9e251bWJlcjpzLm51bWJlcixkZXNjcmlwdGlvbjpzLmRlc2NyaXB0aW9ufHwiIixlYXJsaWVyVGVuZGVyTGltaXQ6dSxlYXJsaWVyVGVuZGVyczpsLm1hcChlPT4oe251bWJlcjplLm51bWJlcixhZHZlcnRpc2VkRGF0ZXRpbWU6ZS5hZHZlcnRpc2VkRGF0ZXRpbWV9KSkscm93czpifSxkZWxldGUgbi50ZW5kZXJMaW5lcyxkZWxldGUgbi50aGlzVGVuZGVyQ29tcGV0aXRpb24sZGVsZXRlIG4uZWFybGllclRlbmRlckNvbXBldGl0aW9uLHJ9ZXhwb3J0e3IgYXMgY29udmVydF9kYXRhfTs=",
+          "convert_data_type": "BoaJs"
+        },
+        "entries": {
+          "template.html": {
+            "type": "TeraTemplate",
+            "data": {
+              "output": "Html",
+              "template": "<style>\n  {% include \"style.css\" %}\n</style>\n\n{# An unambiguous day month year, e.g. 28 Oct 2026, whatever the reader's date settings #}\n{% macro datetime(value) %}{% if value %}{{ value | date(format=\"%-d %b %Y\", timezone=arguments.timezone | default(value=\"UTC\")) }}{% endif %}{% endmacro datetime %}\n\n{% set report = data.competitionTrends %}\n\n<table class=\"lines\">\n  <thead>\n    <tr>\n      <th>{{ t(k=\"label.code\", f=\"Code\") }}</th>\n      <th class=\"wide\">{{ t(k=\"label.item-name\", f=\"Item name\") }}</th>\n      <th class=\"number\">{{ t(k=\"report.this-tender\", f=\"This tender\") }}</th>\n      {% for earlier in report.earlierTenders -%}\n      <th class=\"number\">{{ earlier.number }} · {{ self::datetime(value=earlier.advertisedDatetime) }}</th>\n      {%- endfor %}\n    </tr>\n  </thead>\n  <tbody>\n    {% for row in report.rows -%}\n    <tr class=\"line\">\n      <td>{{ row.itemCode }}</td>\n      <td>{{ row.itemName }}</td>\n      <td class=\"number\">{{ row.thisTender }}</td>\n      {% for count in row.earlier -%}\n      <td class=\"number\">{{ count }}</td>\n      {%- endfor %}\n    </tr>\n    {%- endfor %}\n  </tbody>\n</table>\n"
+            }
+          },
+          "header.html": {
+            "type": "TeraTemplate",
+            "data": {
+              "output": "Html",
+              "template": "{% set report = data.competitionTrends %}\n{# Each excel-cell element holds a single run of text: the Excel export reads an element's first text only #}\n<div class=\"title\" excel-cell=\"A1\" excel-type=\"title\">{{ t(k=\"report.competition-trends\", f=\"Competition trends\") }}:{% if report.description %} {{ report.description }}{% endif %}</div>\n<table class=\"heading\">\n  <tr>\n    <td class=\"heading_label\" excel-cell=\"A2\" excel-type=\"bold\">{{ t(k=\"label.tender\", f=\"Tender\") }}</td>\n    <td excel-cell=\"B2\">{{ report.number }}</td>\n  </tr>\n  <tr>\n    <td class=\"heading_label\" excel-cell=\"A3\" excel-type=\"bold\">{{ t(k=\"report.earlier-tenders\", f=\"Earlier tenders\") }}</td>\n    <td excel-cell=\"B3\">{{ report.earlierTenderLimit }}</td>\n  </tr>\n</table>\n"
+            }
+          },
+          "query.graphql": {
+            "type": "GraphGLQuery",
+            "data": {
+              "query": "# The tender and its items need only \"view tenders\". How many suppliers quoted\n# comes from the SQL queries, which show no price or product.\nquery TenderCompetitionTrends($dataId: String!, $storeId: String!) {\n  tender(storeId: $storeId, id: $dataId) {\n    ... on TenderNode {\n      id\n      number\n      description\n    }\n  }\n  tenderLines(storeId: $storeId, tenderId: $dataId) {\n    ... on TenderLineConnector {\n      nodes {\n        lineNumber\n        itemId\n        itemCode\n        itemName\n      }\n    }\n  }\n}\n",
+              "variables": null
+            }
+          },
+          "thisTenderCompetition": {
+            "type": "SQLQuery",
+            "data": {
+              "name": "thisTenderCompetition",
+              "query_sqlite": "-- For each item on the tender, how many invited suppliers quoted for it\nSELECT\n    il.item_id AS item_id,\n    COUNT(DISTINCT ts.id) AS suppliers_quoting\nFROM tender t\nJOIN tender_line tl ON tl.tender_id = t.id\nJOIN item_link il ON il.id = tl.item_link_id\nLEFT JOIN tender_quote tq ON tq.tender_line_id = tl.id\nLEFT JOIN tender_supplier ts ON ts.id = tq.tender_supplier_id AND ts.tender_id = t.id\nWHERE t.id = $dataId AND t.store_id = $storeId\nGROUP BY il.item_id\n",
+              "query_postgres": "-- For each item on the tender, how many invited suppliers quoted for it\nSELECT\n    il.item_id AS item_id,\n    COUNT(DISTINCT ts.id) AS suppliers_quoting\nFROM tender t\nJOIN tender_line tl ON tl.tender_id = t.id\nJOIN item_link il ON il.id = tl.item_link_id\nLEFT JOIN tender_quote tq ON tq.tender_line_id = tl.id\nLEFT JOIN tender_supplier ts ON ts.id = tq.tender_supplier_id AND ts.tender_id = t.id\nWHERE t.id = $dataId AND t.store_id = $storeId\nGROUP BY il.item_id\n"
+            }
+          },
+          "earlierTenderCompetition": {
+            "type": "SQLQuery",
+            "data": {
+              "name": "earlierTenderCompetition",
+              "query_sqlite": "-- The store's earlier tenders that had any of this tender's items and reached Responses Received,\n-- latest first: for each, how many suppliers quoted for each of those items. An earlier tender is\n-- one advertised before this one; while this one isn't advertised, every advertised tender is\n-- earlier. The report shows only as many of them as its option asks for.\nSELECT\n    earlier.id AS tender_id,\n    earlier.tender_number AS tender_number,\n    earlier.advertised_datetime AS advertised_datetime,\n    il.item_id AS item_id,\n    COUNT(DISTINCT ts.id) AS suppliers_quoting\nFROM tender this_tender\nJOIN tender earlier ON earlier.store_id = this_tender.store_id AND earlier.id <> this_tender.id\nJOIN tender_line tl ON tl.tender_id = earlier.id\nJOIN item_link il ON il.id = tl.item_link_id\nLEFT JOIN tender_quote tq ON tq.tender_line_id = tl.id\nLEFT JOIN tender_supplier ts ON ts.id = tq.tender_supplier_id AND ts.tender_id = earlier.id\nWHERE this_tender.id = $dataId\n    AND this_tender.store_id = $storeId\n    AND earlier.responses_received_datetime IS NOT NULL\n    AND earlier.advertised_datetime IS NOT NULL\n    AND (\n        this_tender.advertised_datetime IS NULL\n        OR earlier.advertised_datetime < this_tender.advertised_datetime\n    )\n    AND il.item_id IN (\n        SELECT this_item.item_id\n        FROM tender_line this_line\n        JOIN item_link this_item ON this_item.id = this_line.item_link_id\n        WHERE this_line.tender_id = this_tender.id\n    )\nGROUP BY earlier.id, earlier.tender_number, earlier.advertised_datetime, il.item_id\nORDER BY earlier.advertised_datetime DESC, earlier.tender_number DESC\n",
+              "query_postgres": "-- The store's earlier tenders that had any of this tender's items and reached Responses Received,\n-- latest first: for each, how many suppliers quoted for each of those items. An earlier tender is\n-- one advertised before this one; while this one isn't advertised, every advertised tender is\n-- earlier. The report shows only as many of them as its option asks for.\nSELECT\n    earlier.id AS tender_id,\n    earlier.tender_number AS tender_number,\n    earlier.advertised_datetime AS advertised_datetime,\n    il.item_id AS item_id,\n    COUNT(DISTINCT ts.id) AS suppliers_quoting\nFROM tender this_tender\nJOIN tender earlier ON earlier.store_id = this_tender.store_id AND earlier.id <> this_tender.id\nJOIN tender_line tl ON tl.tender_id = earlier.id\nJOIN item_link il ON il.id = tl.item_link_id\nLEFT JOIN tender_quote tq ON tq.tender_line_id = tl.id\nLEFT JOIN tender_supplier ts ON ts.id = tq.tender_supplier_id AND ts.tender_id = earlier.id\nWHERE this_tender.id = $dataId\n    AND this_tender.store_id = $storeId\n    AND earlier.responses_received_datetime IS NOT NULL\n    AND earlier.advertised_datetime IS NOT NULL\n    AND (\n        this_tender.advertised_datetime IS NULL\n        OR earlier.advertised_datetime < this_tender.advertised_datetime\n    )\n    AND il.item_id IN (\n        SELECT this_item.item_id\n        FROM tender_line this_line\n        JOIN item_link this_item ON this_item.id = this_line.item_link_id\n        WHERE this_line.tender_id = this_tender.id\n    )\nGROUP BY earlier.id, earlier.tender_number, earlier.advertised_datetime, il.item_id\nORDER BY earlier.advertised_datetime DESC, earlier.tender_number DESC\n"
+            }
+          },
+          "style.css": {
+            "type": "Resource",
+            "data": "@media print {\n  @page {\n    size: A4 landscape;\n    @bottom-right {\n      font-family: Arial, Helvetica, sans-serif;\n      font-size: 8pt;\n      /* do not allow formatter to add a line break in the content */\n      /* prettier-ignore*/\n      content: '{{t(k=\"report.page\",f=\"Page\")}} ' counter(page) ' {{t(k=\"report.of\",f=\"of\")}} ' counter(pages);\n    }\n  }\n}\n\nbody,\nth,\ntd {\n  font-family: Arial, Helvetica, sans-serif;\n  font-size: 9pt;\n}\n\ntable {\n  border-collapse: collapse;\n}\n\nth {\n  text-align: start;\n}\n\ntd {\n  vertical-align: top;\n}\n\n.heading {\n  margin-top: 6pt;\n}\n\n.heading td {\n  padding: 2pt 12pt 2pt 0;\n}\n\n.heading_label {\n  font-weight: bold;\n}\n\n.lines {\n  width: 100%;\n  margin-top: 12pt;\n}\n\n/* Repeat the column headings on every page */\n.lines thead {\n  display: table-header-group;\n}\n\n.lines th {\n  font-size: 8pt;\n  font-weight: normal;\n  color: #555;\n  vertical-align: bottom;\n  padding: 0 4pt 4pt;\n  border-bottom: 1.5px solid black;\n}\n\n.lines td {\n  padding: 5pt 4pt;\n}\n\n.lines tr.line {\n  border-bottom: 0.5px solid #ccc;\n  page-break-inside: avoid;\n}\n\n.lines .wide {\n  width: 30%;\n}\n\n.lines .number {\n  text-align: end;\n}\n\n.title {\n  font-size: 16pt;\n  font-weight: bold;\n}\n"
+          }
+        }
+      },
+      "context": "TENDER",
+      "sub_context": null,
+      "argument_schema_id": "for_report_tender-competition-trends_3_5_0_false",
+      "comment": null,
+      "is_custom": false,
+      "version": "3.5.0",
+      "code": "tender-competition-trends",
+      "form_schema": {
+        "id": "for_report_tender-competition-trends_3_5_0_false",
+        "type": "reportArgument",
+        "json_schema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "definitions": {
+            "CompetitionTrendsOptions": {
+              "properties": {
+                "earlierTenders": {
+                  "description": "How many earlier tenders to show",
+                  "type": "integer",
+                  "minimum": 1,
+                  "default": 5
+                }
+              },
+              "required": [
+                "earlierTenders"
+              ]
+            }
+          },
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/CompetitionTrendsOptions"
+            }
+          ]
+        },
+        "ui_schema": {
+          "type": "VerticalLayout",
+          "elements": [
+            {
+              "type": "Control",
+              "scope": "#/properties/earlierTenders",
+              "label": "Earlier tenders"
+            }
+          ]
+        }
+      },
+      "excel_template_buffer": null
+    },
+    {
       "id": "tender-estimated-costs_3_5_0_false",
       "name": "Estimated Costs",
       "description": null,
@@ -1835,6 +1943,161 @@
       "is_custom": false,
       "version": "3.5.0",
       "code": "tender-items-schedule",
+      "form_schema": null,
+      "excel_template_buffer": null
+    },
+    {
+      "id": "tender-lines-with-supplier-quote_3_5_0_false",
+      "name": "Tender Lines with Supplier Quote",
+      "description": null,
+      "template": {
+        "index": {
+          "template": "template.html",
+          "header": "header.html",
+          "footer": null,
+          "query": [
+            "query.graphql"
+          ],
+          "convert_data": "ZnVuY3Rpb24gZShlKXtjb25zdFtyLGldPWUuc3BsaXQoIi4iKSx0PXIucmVwbGFjZSgvXEIoPz0oXGR7M30pKyg/IVxkKSkvZywiLCIpO3JldHVybiB2b2lkIDA9PT1pP3Q6YCR7dH0uJHtpfWB9Y29uc3Qgcj1lPT4ibnVtYmVyIj09dHlwZW9mIGUmJk51bWJlci5pc0Zpbml0ZShlKTtmdW5jdGlvbiBpKGkpe3JldHVybiByKGkpP2UoU3RyaW5nKE1hdGgucm91bmQoMTAwKmkpLzEwMCkpOiIifWZ1bmN0aW9uIHQoZSl7cmV0dXJuIEFycmF5LmlzQXJyYXkoZSk/ZTplJiYib2JqZWN0Ij09dHlwZW9mIGU/T2JqZWN0LnZhbHVlcyhlKS5maWx0ZXIoZT0+Im9iamVjdCI9PXR5cGVvZiBlJiZudWxsIT09ZSk6W119ZnVuY3Rpb24gbih0KXtyZXR1cm57c3VwcGxpZXJOYW1lOnQuc3VwcGxpZXJOYW1lfHwiIixzdXBwbGllckNvZGU6dC5zdXBwbGllckNvZGV8fCIiLHN1cHBsaWVyUmVmZXJlbmNlOnQuc3VwcGxpZXJSZWZlcmVuY2V8fCIiLG9mZmVyZWROdW1iZXJPZlBhY2tzVGV4dDppKHQub2ZmZXJlZE51bWJlck9mUGFja3MpLG9mZmVyZWRQYWNrU2l6ZVRleHQ6aSh0Lm9mZmVyZWRQYWNrU2l6ZSkscHJpY2VQZXJQYWNrVGV4dDoobj10LnByaWNlUGVyUGFjayxyKG4pP2Uobi50b0ZpeGVkKDQpLnJlcGxhY2UoLzB7MSwyfSQvLCIiKSk6IiIpLGN1cnJlbmN5Q29kZTp0LmN1cnJlbmN5Q29kZXx8IiIsbWFudWZhY3R1cmVyOnQubWFudWZhY3R1cmVyfHwiIixicmFuZE5hbWU6dC5icmFuZE5hbWV8fCIiLGNvdW50cnlPZk9yaWdpbjp0LmNvdW50cnlPZk9yaWdpbnx8IiIsc2hlbGZMaWZlOnQuc2hlbGZMaWZlfHwiIixtYW51ZmFjdHVyZXJMZWFkVGltZVdlZWtzOnIodC5tYW51ZmFjdHVyZXJMZWFkVGltZVdlZWtzKT90Lm1hbnVmYWN0dXJlckxlYWRUaW1lV2Vla3M6IiIsZGVsaXZlcnlUaW1lV2Vla3M6cih0LmRlbGl2ZXJ5VGltZVdlZWtzKT90LmRlbGl2ZXJ5VGltZVdlZWtzOiIiLGRlbGl2ZXJ5TWV0aG9kOnQuZGVsaXZlcnlNZXRob2R8fCIiLGxlYWRUaW1lQ29tbWVudDp0LmxlYWRUaW1lQ29tbWVudHx8IiIsc3VwcGxpZXJDb21tZW50OnQuc3VwcGxpZXJDb21tZW50fHwiIn07dmFyIG59Y29uc3QgdT0oZSxyKT0+ZTxyPy0xOmU+cj8xOjAscz0oZSxyKT0+dShlLnN1cHBsaWVyTmFtZS50b0xvd2VyQ2FzZSgpLHIuc3VwcGxpZXJOYW1lLnRvTG93ZXJDYXNlKCkpfHx1KGUuc3VwcGxpZXJDb2RlLHIuc3VwcGxpZXJDb2RlKTtmdW5jdGlvbiBvKGUpe2NvbnN0IHI9ZS5kYXRhfHx7fSx1PWUuYXJndW1lbnRzfHx7fSxvPXIudGVuZGVyfHx7fSxwPXQoKHIudGVuZGVyTGluZXN8fHt9KS5ub2RlcyksZD10KChyLnRlbmRlclF1b3Rlc3x8e30pLm5vZGVzKSxsPSJzdHJpbmciPT10eXBlb2YgdS5zdXBwbGllcklkJiYiIiE9PXUuc3VwcGxpZXJJZD91LnN1cHBsaWVySWQ6bnVsbCxhPWw/ZC5maWx0ZXIoZT0+ZS5zdXBwbGllck5hbWVJZD09PWwpOmQsbT1wLm1hcChlPT4oe2xpbmVOdW1iZXI6ZS5saW5lTnVtYmVyLGl0ZW1Db2RlOmUuaXRlbUNvZGV8fCIiLGl0ZW1OYW1lOmUuaXRlbU5hbWV8fCIiLHJlcXVlc3RlZFRvdGFsVGV4dDppKGUudG90YWxRdWFudGl0eSkscXVvdGVzOmEuZmlsdGVyKHI9PnIudGVuZGVyTGluZUlkPT09ZS5pZCkubWFwKG4pLnNvcnQocyl9KSkuc29ydCgoZSxyKT0+KGUubGluZU51bWJlcnx8MCktKHIubGluZU51bWJlcnx8MCkpLGM9bD9kLmZpbmQoZT0+ZS5zdXBwbGllck5hbWVJZD09PWwpOm51bGw7cmV0dXJuIHIubGluZXNXaXRoUXVvdGVzPXtudW1iZXI6by5udW1iZXIsZGVzY3JpcHRpb246by5kZXNjcmlwdGlvbnx8IiIsaXNPbmVTdXBwbGllcjpudWxsIT09bCxzdXBwbGllck5hbWU6YyYmYy5zdXBwbGllck5hbWV8fCIiLGdyb3VwczptfSxkZWxldGUgci50ZW5kZXJRdW90ZXMsZGVsZXRlIHIudGVuZGVyTGluZXMsZX1leHBvcnR7byBhcyBjb252ZXJ0X2RhdGF9Ow==",
+          "convert_data_type": "BoaJs"
+        },
+        "entries": {
+          "template.html": {
+            "type": "TeraTemplate",
+            "data": {
+              "output": "Html",
+              "template": "<style>\n  {% include \"style.css\" %}\n</style>\n\n{% set report = data.linesWithQuotes %}\n\n<table class=\"lines\">\n  <thead>\n    <tr>\n      <th>{{ t(k=\"label.supplier\", f=\"Supplier\") }}</th>\n      <th>{{ t(k=\"label.supplier-reference\", f=\"Supplier reference\") }}</th>\n      <th class=\"number\">{{ t(k=\"report.offered-packs\", f=\"Offered packs\") }}</th>\n      <th class=\"number\">{{ t(k=\"report.offered-pack-size\", f=\"Offered pack size\") }}</th>\n      <th class=\"number\">{{ t(k=\"label.price-per-pack\", f=\"Price per pack\") }}</th>\n      <th>{{ t(k=\"label.currency\", f=\"Currency\") }}</th>\n      <th>{{ t(k=\"label.manufacturer\", f=\"Manufacturer\") }}</th>\n      <th>{{ t(k=\"report.brand-or-trade-name\", f=\"Brand or trade name\") }}</th>\n      <th>{{ t(k=\"report.country-of-origin\", f=\"Country of origin\") }}</th>\n      <th>{{ t(k=\"report.shelf-life-or-expiry\", f=\"Shelf life or expiry\") }}</th>\n      <th class=\"number\">{{ t(k=\"report.manufacturer-lead-time-weeks\", f=\"Manufacturer lead time (weeks)\") }}</th>\n      <th class=\"number\">{{ t(k=\"report.delivery-time-weeks\", f=\"Delivery time (weeks)\") }}</th>\n      <th>{{ t(k=\"report.method-of-delivery\", f=\"Method of delivery\") }}</th>\n      <th class=\"text\">{{ t(k=\"report.lead-time-comment\", f=\"Lead time comment\") }}</th>\n      <th class=\"text\">{{ t(k=\"label.supplier-comment\", f=\"Supplier comment\") }}</th>\n    </tr>\n  </thead>\n  <tbody>\n    {% for group in report.groups -%}\n    {# The tender line's heading row: its line, code, item name and requested total #}\n    <tr class=\"group\">\n      <td>{{ t(k=\"label.line-number\", f=\"Line\") }} {{ group.lineNumber }}</td>\n      <td>{{ group.itemCode }}</td>\n      <td colspan=\"11\">{{ group.itemName }}</td>\n      <td colspan=\"2\">{{ t(k=\"report.requested-total\", f=\"Requested total\") }}: {{ group.requestedTotalText }}</td>\n    </tr>\n    {% for quote in group.quotes -%}\n    <tr class=\"quote\">\n      <td>{{ quote.supplierName }}</td>\n      <td>{{ quote.supplierReference }}</td>\n      <td class=\"number\">{{ quote.offeredNumberOfPacksText }}</td>\n      <td class=\"number\">{{ quote.offeredPackSizeText }}</td>\n      <td class=\"number\">{{ quote.pricePerPackText }}</td>\n      <td>{{ quote.currencyCode }}</td>\n      <td>{{ quote.manufacturer }}</td>\n      <td>{{ quote.brandName }}</td>\n      <td>{{ quote.countryOfOrigin }}</td>\n      <td>{{ quote.shelfLife }}</td>\n      <td class=\"number\">{{ quote.manufacturerLeadTimeWeeks }}</td>\n      <td class=\"number\">{{ quote.deliveryTimeWeeks }}</td>\n      <td>\n        {%- if quote.deliveryMethod == \"SEA\" -%}{{ t(k=\"report.delivery-method-sea\", f=\"Sea\") }}\n        {%- elif quote.deliveryMethod == \"AIR\" -%}{{ t(k=\"report.delivery-method-air\", f=\"Air\") }}\n        {%- elif quote.deliveryMethod == \"ROAD\" -%}{{ t(k=\"report.delivery-method-road\", f=\"Road\") }}\n        {%- else -%}{{ quote.deliveryMethod }}{%- endif -%}\n      </td>\n      <td class=\"text\">{{ quote.leadTimeComment }}</td>\n      <td class=\"text\">{{ quote.supplierComment }}</td>\n    </tr>\n    {%- endfor %}\n    {%- endfor %}\n  </tbody>\n</table>\n"
+            }
+          },
+          "header.html": {
+            "type": "TeraTemplate",
+            "data": {
+              "output": "Html",
+              "template": "{% set report = data.linesWithQuotes %}\n{# Each excel-cell element holds a single run of text: the Excel export reads an element's first text only #}\n<div class=\"title\" excel-cell=\"A1\" excel-type=\"title\">{{ t(k=\"report.tender-lines-with-supplier-quotes\", f=\"Tender lines with supplier quotes\") }}:{% if report.description %} {{ report.description }}{% endif %}</div>\n<table class=\"heading\">\n  <tr>\n    <td class=\"heading_label\" excel-cell=\"A2\" excel-type=\"bold\">{{ t(k=\"label.tender\", f=\"Tender\") }}</td>\n    <td excel-cell=\"B2\">{{ report.number }}</td>\n  </tr>\n  <tr>\n    <td class=\"heading_label\" excel-cell=\"A3\" excel-type=\"bold\">{{ t(k=\"label.supplier\", f=\"Supplier\") }}</td>\n    <td class=\"supplier\" excel-cell=\"B3\">{% if report.isOneSupplier %}{{ report.supplierName }}{% else %}{{ t(k=\"label.all\", f=\"All\") }}{% endif %}</td>\n  </tr>\n</table>\n"
+            }
+          },
+          "query.graphql": {
+            "type": "GraphGLQuery",
+            "data": {
+              "query": "# The quotes come from tenderQuotes, which needs the \"view suppliers' quotes\"\n# permission: printing this report without it is refused.\nquery TenderLinesWithSupplierQuote($dataId: String!, $storeId: String!) {\n  tender(storeId: $storeId, id: $dataId) {\n    ... on TenderNode {\n      id\n      number\n      description\n    }\n  }\n  tenderLines(storeId: $storeId, tenderId: $dataId) {\n    ... on TenderLineConnector {\n      nodes {\n        id\n        lineNumber\n        itemCode\n        itemName\n        totalQuantity\n      }\n    }\n  }\n  tenderQuotes(storeId: $storeId, tenderId: $dataId) {\n    ... on TenderQuoteConnector {\n      nodes {\n        id\n        tenderLineId\n        supplierNameId\n        supplierName\n        supplierCode\n        supplierReference\n        offeredNumberOfPacks\n        offeredPackSize\n        pricePerPack\n        currencyCode\n        shelfLife\n        manufacturer\n        brandName\n        countryOfOrigin\n        manufacturerLeadTimeWeeks\n        deliveryTimeWeeks\n        deliveryMethod\n        leadTimeComment\n        supplierComment\n      }\n    }\n  }\n}\n",
+              "variables": null
+            }
+          },
+          "style.css": {
+            "type": "Resource",
+            "data": "@media print {\n  @page {\n    size: A4 landscape;\n    @bottom-right {\n      font-family: Arial, Helvetica, sans-serif;\n      font-size: 8pt;\n      /* do not allow formatter to add a line break in the content */\n      /* prettier-ignore*/\n      content: '{{t(k=\"report.page\",f=\"Page\")}} ' counter(page) ' {{t(k=\"report.of\",f=\"of\")}} ' counter(pages);\n    }\n  }\n}\n\nbody,\nth,\ntd {\n  font-family: Arial, Helvetica, sans-serif;\n  font-size: 8pt;\n}\n\ntable {\n  border-collapse: collapse;\n}\n\nth {\n  text-align: start;\n}\n\ntd {\n  vertical-align: top;\n}\n\n.heading {\n  margin-top: 6pt;\n}\n\n.heading td {\n  padding: 2pt 12pt 2pt 0;\n}\n\n.heading_label {\n  font-weight: bold;\n}\n\n.lines {\n  width: 100%;\n  margin-top: 12pt;\n}\n\n/* Repeat the column headings on every page */\n.lines thead {\n  display: table-header-group;\n}\n\n.lines th {\n  font-size: 8pt;\n  font-weight: normal;\n  color: #555;\n  vertical-align: bottom;\n  padding: 0 4pt 4pt;\n  border-bottom: 1.5px solid black;\n}\n\n.lines td {\n  padding: 5pt 4pt;\n}\n\n.lines tr.group td {\n  font-weight: bold;\n  padding-top: 8pt;\n  border-bottom: 0.5px solid black;\n}\n\n.lines tr.quote {\n  border-bottom: 0.5px solid #ccc;\n  page-break-inside: avoid;\n}\n\n.lines .text {\n  width: 10%;\n}\n\n.lines .number {\n  text-align: end;\n}\n\n.title {\n  font-size: 16pt;\n  font-weight: bold;\n}\n"
+          }
+        }
+      },
+      "context": "TENDER",
+      "sub_context": null,
+      "argument_schema_id": "for_report_tender-lines-with-supplier-quote_3_5_0_false",
+      "comment": null,
+      "is_custom": false,
+      "version": "3.5.0",
+      "code": "tender-lines-with-supplier-quote",
+      "form_schema": {
+        "id": "for_report_tender-lines-with-supplier-quote_3_5_0_false",
+        "type": "reportArgument",
+        "json_schema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "definitions": {
+            "SupplierQuoteOptions": {
+              "properties": {
+                "supplierId": {
+                  "description": "The supplier whose quotes are listed; empty lists every supplier's",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                }
+              }
+            }
+          },
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/SupplierQuoteOptions"
+            }
+          ]
+        },
+        "ui_schema": {
+          "type": "VerticalLayout",
+          "elements": [
+            {
+              "type": "NameSearch",
+              "scope": "#/properties/supplierId",
+              "label": "T#label.supplier",
+              "options": {
+                "nameType": "supplier",
+                "clearable": true
+              }
+            }
+          ]
+        }
+      },
+      "excel_template_buffer": null
+    },
+    {
+      "id": "tender-market-competition_3_5_0_false",
+      "name": "Market Competition",
+      "description": null,
+      "template": {
+        "index": {
+          "template": "template.html",
+          "header": "header.html",
+          "footer": null,
+          "query": [
+            "query.graphql",
+            "lineCompetition"
+          ],
+          "convert_data": "ZnVuY3Rpb24gZShlKXtyZXR1cm4gQXJyYXkuaXNBcnJheShlKT9lOmUmJiJvYmplY3QiPT10eXBlb2YgZT9PYmplY3QudmFsdWVzKGUpLmZpbHRlcihlPT4ib2JqZWN0Ij09dHlwZW9mIGUmJm51bGwhPT1lKTpbXX1mdW5jdGlvbiB0KGUpe2NvbnN0IHQ9KGU9PiJudW1iZXIiPT10eXBlb2YgZSYmTnVtYmVyLmlzRmluaXRlKGUpKShlKT9lOk51bWJlcihlKTtyZXR1cm4gTnVtYmVyLmlzRmluaXRlKHQpP3Q6MH1mdW5jdGlvbiBpKGkpe2NvbnN0IG49aS5kYXRhfHx7fSxyPW4udGVuZGVyfHx7fSxvPWUoKG4udGVuZGVyTGluZXN8fHt9KS5ub2RlcyksdT17fTtlKG4ubGluZUNvbXBldGl0aW9uKS5mb3JFYWNoKGU9Pnt1W2UudGVuZGVyX2xpbmVfaWRdPWV9KTtjb25zdCBzPW8ubWFwKGU9Pntjb25zdCBpPXVbZS5pZF18fHt9O3JldHVybntsaW5lTnVtYmVyOmUubGluZU51bWJlcixpdGVtQ29kZTplLml0ZW1Db2RlfHwiIixpdGVtTmFtZTplLml0ZW1OYW1lfHwiIixzdXBwbGllcnNRdW90aW5nOnQoaS5zdXBwbGllcnNfcXVvdGluZykscXVvdGVDb3VudDp0KGkucXVvdGVfY291bnQpfX0pLnNvcnQoKGUsdCk9PihlLmxpbmVOdW1iZXJ8fDApLSh0LmxpbmVOdW1iZXJ8fDApKTtyZXR1cm4gbi5tYXJrZXRDb21wZXRpdGlvbj17bnVtYmVyOnIubnVtYmVyLGRlc2NyaXB0aW9uOnIuZGVzY3JpcHRpb258fCIiLHJvd3M6cyxub1N1cHBsaWVyTGluZXM6cy5maWx0ZXIoZT0+MD09PWUuc3VwcGxpZXJzUXVvdGluZykubGVuZ3RoLG9uZVN1cHBsaWVyTGluZXM6cy5maWx0ZXIoZT0+MT09PWUuc3VwcGxpZXJzUXVvdGluZykubGVuZ3RoLHR3b09yTW9yZVN1cHBsaWVyTGluZXM6cy5maWx0ZXIoZT0+ZS5zdXBwbGllcnNRdW90aW5nPj0yKS5sZW5ndGh9LGRlbGV0ZSBuLnRlbmRlckxpbmVzLGRlbGV0ZSBuLmxpbmVDb21wZXRpdGlvbixpfWV4cG9ydHtpIGFzIGNvbnZlcnRfZGF0YX07",
+          "convert_data_type": "BoaJs"
+        },
+        "entries": {
+          "template.html": {
+            "type": "TeraTemplate",
+            "data": {
+              "output": "Html",
+              "template": "<style>\n  {% include \"style.css\" %}\n</style>\n\n{% set report = data.marketCompetition %}\n\n<table class=\"lines\">\n  <thead>\n    <tr>\n      <th class=\"number\">{{ t(k=\"label.line-number\", f=\"Line\") }}</th>\n      <th>{{ t(k=\"label.code\", f=\"Code\") }}</th>\n      <th class=\"wide\">{{ t(k=\"label.item-name\", f=\"Item name\") }}</th>\n      <th class=\"number\">{{ t(k=\"report.suppliers-quoting\", f=\"Suppliers quoting\") }}</th>\n      <th class=\"number\">{{ t(k=\"report.quotes\", f=\"Quotes\") }}</th>\n    </tr>\n  </thead>\n  <tbody>\n    {% for row in report.rows -%}\n    <tr class=\"line\">\n      <td class=\"number\">{{ row.lineNumber }}</td>\n      <td>{{ row.itemCode }}</td>\n      <td>{{ row.itemName }}</td>\n      <td class=\"number\">{{ row.suppliersQuoting }}</td>\n      <td class=\"number\">{{ row.quoteCount }}</td>\n    </tr>\n    {%- endfor %}\n    <tr excel-type=\"total-row\" class=\"foot\">\n      <td colspan=\"5\">{{ t(k=\"report.no-supplier\", f=\"No supplier\") }}: {{ report.noSupplierLines }} {{ t(k=\"report.lines\", f=\"lines\") }} · {{ t(k=\"report.one-supplier\", f=\"One supplier\") }}: {{ report.oneSupplierLines }} · {{ t(k=\"report.two-or-more\", f=\"Two or more\") }}: {{ report.twoOrMoreSupplierLines }}</td>\n    </tr>\n  </tbody>\n</table>\n"
+            }
+          },
+          "header.html": {
+            "type": "TeraTemplate",
+            "data": {
+              "output": "Html",
+              "template": "{% set report = data.marketCompetition %}\n{# Each excel-cell element holds a single run of text: the Excel export reads an element's first text only #}\n<div class=\"title\" excel-cell=\"A1\" excel-type=\"title\">{{ t(k=\"report.market-competition\", f=\"Market competition\") }}:{% if report.description %} {{ report.description }}{% endif %}</div>\n<table class=\"heading\">\n  <tr>\n    <td class=\"heading_label\" excel-cell=\"A2\" excel-type=\"bold\">{{ t(k=\"label.tender\", f=\"Tender\") }}</td>\n    <td excel-cell=\"B2\">{{ report.number }}</td>\n  </tr>\n</table>\n"
+            }
+          },
+          "query.graphql": {
+            "type": "GraphGLQuery",
+            "data": {
+              "query": "# The tender and its lines need only \"view tenders\". The counts come from the\n# lineCompetition SQL query, which shows no price or product.\nquery TenderMarketCompetition($dataId: String!, $storeId: String!) {\n  tender(storeId: $storeId, id: $dataId) {\n    ... on TenderNode {\n      id\n      number\n      description\n    }\n  }\n  tenderLines(storeId: $storeId, tenderId: $dataId) {\n    ... on TenderLineConnector {\n      nodes {\n        id\n        lineNumber\n        itemCode\n        itemName\n      }\n    }\n  }\n}\n",
+              "variables": null
+            }
+          },
+          "lineCompetition": {
+            "type": "SQLQuery",
+            "data": {
+              "name": "lineCompetition",
+              "query_sqlite": "-- For each of the tender's lines, how many invited suppliers quoted for it and how many quotes it has\nSELECT\n    tl.id AS tender_line_id,\n    COUNT(DISTINCT ts.id) AS suppliers_quoting,\n    COUNT(ts.id) AS quote_count\nFROM tender t\nJOIN tender_line tl ON tl.tender_id = t.id\nLEFT JOIN tender_quote tq ON tq.tender_line_id = tl.id\nLEFT JOIN tender_supplier ts ON ts.id = tq.tender_supplier_id AND ts.tender_id = t.id\nWHERE t.id = $dataId AND t.store_id = $storeId\nGROUP BY tl.id\n",
+              "query_postgres": "-- For each of the tender's lines, how many invited suppliers quoted for it and how many quotes it has\nSELECT\n    tl.id AS tender_line_id,\n    COUNT(DISTINCT ts.id) AS suppliers_quoting,\n    COUNT(ts.id) AS quote_count\nFROM tender t\nJOIN tender_line tl ON tl.tender_id = t.id\nLEFT JOIN tender_quote tq ON tq.tender_line_id = tl.id\nLEFT JOIN tender_supplier ts ON ts.id = tq.tender_supplier_id AND ts.tender_id = t.id\nWHERE t.id = $dataId AND t.store_id = $storeId\nGROUP BY tl.id\n"
+            }
+          },
+          "style.css": {
+            "type": "Resource",
+            "data": "@media print {\n  @page {\n    size: A4 landscape;\n    @bottom-right {\n      font-family: Arial, Helvetica, sans-serif;\n      font-size: 8pt;\n      /* do not allow formatter to add a line break in the content */\n      /* prettier-ignore*/\n      content: '{{t(k=\"report.page\",f=\"Page\")}} ' counter(page) ' {{t(k=\"report.of\",f=\"of\")}} ' counter(pages);\n    }\n  }\n}\n\nbody,\nth,\ntd {\n  font-family: Arial, Helvetica, sans-serif;\n  font-size: 9pt;\n}\n\ntable {\n  border-collapse: collapse;\n}\n\nth {\n  text-align: start;\n}\n\ntd {\n  vertical-align: top;\n}\n\n.heading {\n  margin-top: 6pt;\n}\n\n.heading td {\n  padding: 2pt 12pt 2pt 0;\n}\n\n.heading_label {\n  font-weight: bold;\n}\n\n.lines {\n  width: 100%;\n  margin-top: 12pt;\n}\n\n/* Repeat the column headings on every page */\n.lines thead {\n  display: table-header-group;\n}\n\n.lines th {\n  font-size: 8pt;\n  font-weight: normal;\n  color: #555;\n  vertical-align: bottom;\n  padding: 0 4pt 4pt;\n  border-bottom: 1.5px solid black;\n}\n\n.lines td {\n  padding: 5pt 4pt;\n}\n\n.lines tr.line {\n  border-bottom: 0.5px solid #ccc;\n  page-break-inside: avoid;\n}\n\n.lines .wide {\n  width: 50%;\n}\n\n.lines .number {\n  text-align: end;\n}\n\n.title {\n  font-size: 16pt;\n  font-weight: bold;\n}\n\n.lines tr.foot td {\n  font-weight: bold;\n  border-top: 1.5px solid black;\n  padding-top: 6pt;\n}\n"
+          }
+        }
+      },
+      "context": "TENDER",
+      "sub_context": null,
+      "argument_schema_id": null,
+      "comment": null,
+      "is_custom": false,
+      "version": "3.5.0",
+      "code": "tender-market-competition",
       "form_schema": null,
       "excel_template_buffer": null
     }
