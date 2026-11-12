@@ -25,7 +25,7 @@
     </tr>
     {%- endfor %}
     <tr excel-type="total-row" class="foot">
-      <td colspan="5">{{ t(k="report.no-supplier", f="No supplier") }}: {{ report.noSupplierLines }} {{ t(k="report.lines", f="lines") }} · {{ t(k="report.one-supplier", f="One supplier") }}: {{ report.oneSupplierLines }} · {{ t(k="report.two-or-more", f="Two or more") }}: {{ report.twoOrMoreSupplierLines }}</td>
+      <td colspan="5">{{ t(k="report.no-supplier", f="No supplier") }}: {{ report.noSupplierLines }} {% if report.noSupplierLines == 1 %}{{ t(k="report.lines-singular", f="line") }}{% else %}{{ t(k="report.lines", f="lines") }}{% endif %} · {{ t(k="report.one-supplier", f="One supplier") }}: {{ report.oneSupplierLines }} · {{ t(k="report.two-or-more", f="Two or more") }}: {{ report.twoOrMoreSupplierLines }}</td>
     </tr>
   </tbody>
 </table>

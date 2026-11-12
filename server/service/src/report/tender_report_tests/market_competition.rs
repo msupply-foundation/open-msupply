@@ -105,7 +105,7 @@ async fn market_competition_foot_counts_lines_by_suppliers_quoting() {
 
     assert_eq!(
         rows.last().unwrap(),
-        &vec!["No supplier: 1 lines · One supplier: 1 · Two or more: 2"]
+        &vec!["No supplier: 1 line · One supplier: 1 · Two or more: 2"]
     );
 }
 
@@ -143,5 +143,36 @@ async fn market_competition_foot_counts_every_line_when_nothing_is_quoted() {
     assert_eq!(
         rows.last().unwrap(),
         &vec!["No supplier: 2 lines · One supplier: 0 · Two or more: 0"]
+    );
+}
+
+#[actix_rt::test]
+async fn market_competition_foot_says_lines_when_none_lack_a_supplier() {
+    // covers: OMS-REG-PRCM-SRC-10.5
+    let fixture = Fixture::new("market_competition_foot_with_every_line_quoted").await;
+    seed_tender(
+        &fixture.connection(),
+        tender_at_status(TENDER, 42, TenderStatus::ResponsesReceived),
+        &[("mc_line_1", 1, mock_item_a().id)],
+        &[mock_name_a().id],
+        &[(mock_name_a().id, "mc_line_1")],
+    );
+    let mut data = graphql_data();
+    data["tenderLines"]["nodes"] = json!([
+        { "id": "mc_line_1", "lineNumber": 1, "itemCode": "item_a_code", "itemName": "Item A" }
+    ]);
+
+    let data = merged(
+        data,
+        fixture.sql_data(MARKET_COMPETITION, TENDER, &arguments()),
+    );
+    let rows = table_rows(
+        &fixture.html(MARKET_COMPETITION, data, arguments()),
+        "lines",
+    );
+
+    assert_eq!(
+        rows.last().unwrap(),
+        &vec!["No supplier: 0 lines · One supplier: 1 · Two or more: 0"]
     );
 }
