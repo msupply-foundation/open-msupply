@@ -1,6 +1,7 @@
 import { t, tPlural } from '@/intl';
 import { generateUUID } from '@/uuid';
 import type { TenderFrameFragment } from '../procurement/tender.generated';
+import type { NextAction } from '../procurement/frame/TenderPageContext';
 import { TENDER_STATUSES } from '../procurement/frame/tenderStatus';
 import type {
   DeleteTenderSuppliersResult,
@@ -334,6 +335,36 @@ export const showsEmptyState = (
 /** Next: Evaluate ends the tab from Responses Received. */
 export const showsNextEvaluate = (status: TenderStatus): boolean =>
   showsCounts(status);
+
+/**
+ * Next: Evaluate as the page footer's main action while the Source tab is
+ * open: from Responses Received on, Finalised included, and not while
+ * invited-supplier rows are selected (the bulk-action bar takes the footer's
+ * place). It opens the Evaluate tab.
+ */
+export const nextEvaluateAction = (
+  status: TenderStatus | undefined,
+  selecting: boolean,
+  open: () => void
+): NextAction | undefined =>
+  status && showsNextEvaluate(status) && !selecting
+    ? {
+        label: t('tender.sourcing.next-evaluate'),
+        testId: 'tender-source-next-evaluate',
+        onPress: open,
+      }
+    : undefined;
+
+/**
+ * The tender's line count from the Source tab's read; undefined while it
+ * isn't known.
+ */
+export const lineCountFrom = (
+  tenderLines: { __typename: string; totalCount?: number } | undefined
+): number | undefined =>
+  tenderLines?.__typename === 'TenderLineConnector'
+    ? tenderLines.totalCount
+    : undefined;
 
 // ── Inviting ────────────────────────────────────────────────────────────────
 

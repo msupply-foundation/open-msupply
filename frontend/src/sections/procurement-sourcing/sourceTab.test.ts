@@ -10,6 +10,8 @@ import {
   DEFAULT_SORT,
   insertVariables,
   keptSelection,
+  lineCountFrom,
+  nextEvaluateAction,
   openedSupplier,
   quoteTemplateAction,
   removeBlocked,
@@ -27,6 +29,12 @@ import {
   type InvitedSupplier,
   type TenderStatus,
 } from './invitedSuppliers';
+import {
+  confirmedNotice,
+  confirmTenderAction,
+  showsReturnToPlanning,
+} from './statusMoves';
+import { visibleNotice } from '../procurement/frame/TenderPageContext';
 
 const STATUSES: TenderStatus[] = [
   'PLANNING',
@@ -62,8 +70,17 @@ const supplier = (
   dateResponded: null,
   supplierReference: null,
   validUntilDate: null,
+  supplierComment: null,
+  notes: null,
   canBeRemoved: true,
-  supplier: { id: `name-${id}`, code, name },
+  supplier: {
+    id: `name-${id}`,
+    code,
+    name,
+    email: null,
+    phone: null,
+    currency: null,
+  },
   counts: {
     linesBid: 0,
     quotes: 0,
@@ -446,12 +463,67 @@ describe('toolbar actions per status: Quote template', () => {
   });
 });
 
+describe('OMS-REG-PRCM-SRC-06.12 the Quote template action is disabled while the tender has no tender lines', () => {
+  it('reads the line count from the Source tab’s own read', () => {
+    expect(
+      lineCountFrom({ __typename: 'TenderLineConnector', totalCount: 0 })
+    ).toBe(0);
+    expect(lineCountFrom({ __typename: 'NodeError' })).toBeUndefined();
+    expect(lineCountFrom(undefined)).toBeUndefined();
+  });
+
+  it('is disabled with "Add items first." at 0 lines', () => {
+    const count = lineCountFrom({
+      __typename: 'TenderLineConnector',
+      totalCount: 0,
+    });
+    expect(quoteTemplateAction(count, 2).disabledReason).toBe(
+      'tender.sourcing.quote-template-no-lines'
+    );
+    expect(
+      (commonEn as Record<string, string>)[
+        'tender.sourcing.quote-template-no-lines'
+      ]
+    ).toBe('Add items first.');
+  });
+
+  it('is enabled once the tender has a line and a supplier', () => {
+    expect(quoteTemplateAction(1, 1).disabledReason).toBeUndefined();
+  });
+});
+
 describe('moving on: Next: Evaluate', () => {
+  const open = () => {};
+
   it('ends the tab from Responses Received', () => {
     for (const status of BEFORE_RESPONSES)
       expect(showsNextEvaluate(status)).toBe(false);
     for (const status of FROM_RESPONSES)
       expect(showsNextEvaluate(status)).toBe(true);
+  });
+
+  it('is the page footer’s main action from Responses Received, Finalised included', () => {
+    for (const status of FROM_RESPONSES)
+      expect(nextEvaluateAction(status, false, open)).toEqual({
+        label: 'tender.sourcing.next-evaluate',
+        testId: 'tender-source-next-evaluate',
+        onPress: open,
+      });
+    expect(
+      (commonEn as Record<string, string>)['tender.sourcing.next-evaluate']
+    ).toBe('Next: Evaluate');
+  });
+
+  it('is not offered before Responses Received', () => {
+    for (const status of BEFORE_RESPONSES)
+      expect(nextEvaluateAction(status, false, open)).toBeUndefined();
+    expect(nextEvaluateAction(undefined, false, open)).toBeUndefined();
+  });
+
+  it('gives way to the bulk-action bar while rows are selected', () => {
+    expect(
+      nextEvaluateAction('RESPONSES_RECEIVED', true, open)
+    ).toBeUndefined();
   });
 });
 
@@ -553,6 +625,144 @@ describe('OMS-REG-PRCM-SRC-02.17 removing a supplier adds an "invited supplier r
   it('names the entry "Invited supplier removed" on the Log tab', () => {
     expect(logEvent('TENDER_SUPPLIER_REMOVED')).toBe(
       'Invited supplier removed'
+    );
+  });
+});
+
+// ── Confirming, returning to Planning and the sent line (wp20) ─────────────
+
+const en = commonEn as Record<string, string>;
+const BOTH = { mutate: true, confirm: true };
+
+describe('OMS-REG-PRCM-SRC-04.14 Confirm tender is offered only while the tender is in Planning', () => {
+  const open = () => {};
+
+  it('is the page footer’s main action in Planning', () => {
+    expect(confirmTenderAction('PLANNING', BOTH, false, open)).toEqual({
+      label: 'tender.sourcing.confirm-tender',
+      testId: 'tender-source-confirm',
+      onPress: open,
+    });
+    expect(en['tender.sourcing.confirm-tender']).toBe('Confirm tender');
+  });
+
+  it('is not offered at any other status', () => {
+    for (const status of STATUSES.filter(s => s !== 'PLANNING'))
+      expect(confirmTenderAction(status, BOTH, false, open)).toBeUndefined();
+    expect(confirmTenderAction(undefined, BOTH, false, open)).toBeUndefined();
+  });
+
+  it('needs the create and edit or the confirm ability', () => {
+    for (const abilities of [
+      { mutate: true, confirm: false },
+      { mutate: false, confirm: true },
+    ])
+      expect(
+        confirmTenderAction('PLANNING', abilities, false, open)
+      ).toBeDefined();
+    expect(
+      confirmTenderAction(
+        'PLANNING',
+        { mutate: false, confirm: false },
+        false,
+        open
+      )
+    ).toBeUndefined();
+  });
+
+  it('gives way to the bulk-action bar while suppliers are selected', () => {
+    expect(confirmTenderAction('PLANNING', BOTH, true, open)).toBeUndefined();
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-04.10 after confirming, a message says to send the quote template, then mark the tender as sent', () => {
+  it('shows the confirmed message at the top of the page while Confirmed', () => {
+    expect(confirmedNotice()).toEqual({
+      text: 'tender.sourcing.confirmed-success',
+      testId: 'tender-source-confirmed-success',
+      atStatus: 'CONFIRMED',
+    });
+    expect(en['tender.sourcing.confirmed-success']).toBe(
+      'Tender confirmed. Next, send suppliers the quote template, then mark the tender as sent.'
+    );
+  });
+
+  it('clears it on the next status move', () => {
+    expect(visibleNotice(confirmedNotice(), 'ADVERTISED')).toBeUndefined();
+    expect(visibleNotice(confirmedNotice(), 'PLANNING')).toBeUndefined();
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-04.11 a confirmed tender’s Source tab offers Return to Planning', () => {
+  it('shows it at the confirmed line’s end at Confirmed', () => {
+    expect(routeRow('CONFIRMED', 'OTHER', false, true).kind).toBe('confirmed');
+    expect(showsReturnToPlanning('CONFIRMED', true)).toBe(true);
+    expect(en['tender.sourcing.return-to-planning']).toBe('Return to Planning');
+  });
+
+  it('needs the create and edit ability', () => {
+    expect(showsReturnToPlanning('CONFIRMED', false)).toBe(false);
+  });
+
+  it('is not offered in Planning', () => {
+    expect(showsReturnToPlanning('PLANNING', true)).toBe(false);
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-04.12 Return to Planning asks first, saying the tender must be confirmed again', () => {
+  it('asks with its own title and message', () => {
+    expect(en['tender.sourcing.return-to-planning-title']).toBe(
+      'Return to Planning?'
+    );
+    expect(en['tender.sourcing.return-to-planning-message']).toContain(
+      'The tender must be confirmed again before it is sent.'
+    );
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-04.13 Return to Planning is not offered once the tender is Advertised', () => {
+  it('is gone from Advertised on', () => {
+    for (const status of STATUSES.filter(
+      s => s !== 'PLANNING' && s !== 'CONFIRMED'
+    ))
+      expect(showsReturnToPlanning(status, true)).toBe(false);
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-05.5 from Advertised, the Source tab says the tender was sent, with the date sent and when quotes are due', () => {
+  it('shows the sent chip and its dates from Advertised', () => {
+    for (const status of [
+      'ADVERTISED',
+      'RESPONSES_RECEIVED',
+      'EVALUATION',
+      'NEGOTIATION_AND_AWARD',
+    ] satisfies TenderStatus[])
+      expect(routeRow(status, 'OTHER', false, true)).toEqual({ kind: 'sent' });
+    expect(en['tender.sourcing.sent-to-suppliers']).toBe('Sent to suppliers');
+  });
+
+  it('reads “Sent _date_ · Quotes due _date and time_” before the deadline', () => {
+    const now = new Date('2027-02-01T00:00:00Z');
+    expect(deadlinePassed('2027-03-01T10:00:00Z', now)).toBe(false);
+    expect(sentLine('1 Feb 2027', '1 Mar 2027 10:00', false)).toBe(
+      'tender.sourcing.sent-quotes-due'
+    );
+    expect(en['tender.sourcing.sent-quotes-due']).toBe(
+      'Sent {{date}} · Quotes due {{datetime}}'
+    );
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-05.7 once the response deadline has passed, the Source tab says quotes closed, with the deadline', () => {
+  it('reads “Quotes closed _date and time_” after the deadline', () => {
+    const now = new Date('2027-03-02T00:00:00Z');
+    expect(deadlinePassed('2027-03-01T10:00:00Z', now)).toBe(true);
+    expect(deadlinePassed(null, now)).toBe(false);
+    expect(sentLine('1 Feb 2027', '1 Mar 2027 10:00', true)).toBe(
+      'tender.sourcing.sent-quotes-closed'
+    );
+    expect(en['tender.sourcing.sent-quotes-closed']).toBe(
+      'Sent {{date}} · Quotes closed {{datetime}}'
     );
   });
 });

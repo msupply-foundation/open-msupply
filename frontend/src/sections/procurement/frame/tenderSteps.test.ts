@@ -6,6 +6,7 @@ import {
   resolveTab,
   showsLogTab,
   stepMark,
+  tabSearch,
   type StepKey,
   type TenderStatus,
 } from './tenderSteps';
@@ -112,6 +113,13 @@ describe('S1 the open tab is kept in the address, and every tab can be opened', 
 
   it('falls back to the opening tab for an unknown value', () => {
     expect(resolveTab('nonsense', 'EVALUATION', true)).toBe('evaluate');
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-04.4 only a gap link opens a tab with its gaps listed', () => {
+  it('drops the gap link\'s ?gaps=1 when a tab is picked on the stepper', () => {
+    expect(tabSearch('items')).toEqual({ tab: 'items', gaps: undefined });
+    expect('gaps' in tabSearch('plan')).toBe(true);
   });
 });
 

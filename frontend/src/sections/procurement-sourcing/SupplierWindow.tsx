@@ -1,0 +1,366 @@
+import { createSignal, Show, untrack, type JSX } from 'solid-js';
+import { createStore } from 'solid-js/store';
+import { localisedDate, t } from '@/intl';
+import { todayCalendarDate } from '@/intl/calendarDate';
+import { graphqlFetch } from '@/api/graphql';
+import { hasPermission } from '@/store/storeContext';
+import { Button } from '@/ui/elements/buttons/Button';
+import {
+  CancelButton,
+  DialogCloseButton,
+  DialogSaveButton,
+} from '@/ui/elements/buttons/StandardButtons';
+import { Alert } from '@/ui/elements/feedback/Alert';
+import { Dialog } from '@/ui/elements/feedback/Dialog';
+import { DateField } from '@/ui/elements/inputs/DateField';
+import { TextArea } from '@/ui/elements/inputs/TextArea';
+import { TextField } from '@/ui/elements/inputs/TextField';
+import { Tabs, TabList, TabPanel } from '@/ui/elements/tabs/Tabs';
+import { LabelledValue } from '@/ui/elements/typography/LabelledValue';
+import { RecordLink } from '@/ui/elements/typography/RecordLink';
+import { Text } from '@/ui/elements/typography/Text';
+import { FormRow } from '@/ui/layout/Form/FormRow';
+import { FormSection } from '@/ui/layout/Form/FormSection';
+import { HStack } from '@/ui/layout/Stack/HStack';
+import { Stack } from '@/ui/layout/Stack/Stack';
+import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
+import {
+  quoteTemplateAction,
+  type InvitedSupplier,
+  type TenderStatus,
+} from './invitedSuppliers';
+import { downloadQuoteTemplate } from './QuoteTemplateWindow';
+import {
+  canSave,
+  dateErrors,
+  dateLimits,
+  detailsReadOnly,
+  draftFrom,
+  openingTab,
+  saveOutcome,
+  supplierLine,
+  supplierPageHref,
+  updateVariables,
+  windowTabs,
+  type DateField as DraftDateField,
+  type SupplierDraft,
+  type SupplierWindowTab,
+} from './supplierDetails';
+import { UpdateTenderSupplier } from './tenderSuppliers.generated';
+import styles from './SupplierWindow.module.css';
+
+const TEMPLATE_REASON_ID = 'supplier-window-quote-template-reason';
+
+/**
+ * The supplier window (spec/procurement/sourcing ui-surface SR3): one invited
+ * supplier's header (code, contact details, usual currency, Open supplier,
+ * Quote template) and its Details tab, kept by Save. The Quotes and Documents
+ * tabs are shown with the "view suppliers' quotes" ability; their bodies are
+ * wp22's.
+ */
+export const SupplierWindow = (props: {
+  supplier: InvitedSupplier;
+  storeId: string;
+  status: TenderStatus;
+  tenderNumber: number | undefined;
+  /** The tender's lines, once read; undefined while not known. */
+  lineCount: number | undefined;
+  onClose: () => void;
+  onSaved: () => void;
+}) => {
+  const canMutate = () => hasPermission('TENDER_MUTATE');
+  const canViewQuotes = () => hasPermission('TENDER_QUOTE_QUERY');
+  const readOnly = () => detailsReadOnly(props.status, canMutate());
+
+  // "Today" is the user's day while the window is open.
+  const today = todayCalendarDate();
+  const saved = (): SupplierDraft => draftFrom(props.supplier);
+  // The draft is a store written by field, so typing never rebuilds an input.
+  const [draft, setDraft] = createStore<SupplierDraft>(untrack(saved));
+  const [tab, setTab] = createSignal<SupplierWindowTab>(
+    untrack(() => openingTab(props.supplier.counts.quotes, canViewQuotes()))
+  );
+  const [saving, setSaving] = createSignal(false);
+  const [serverError, setServerError] = createSignal<{
+    field?: DraftDateField;
+    message: string;
+  }>();
+  const [downloading, setDownloading] = createSignal(false);
+
+  const edit = <K extends keyof SupplierDraft>(
+    field: K,
+    value: SupplierDraft[K]
+  ) => {
+    setServerError(undefined);
+    setDraft(field, value);
+  };
+
+  const limits = () => dateLimits(draft, today);
+  const errors = () => dateErrors(draft, saved(), today);
+  const fieldError = (field: DraftDateField) =>
+    errors()[field] ??
+    (serverError()?.field === field ? serverError()?.message : undefined);
+  const saveEnabled = () =>
+    canSave(draft, saved(), today, readOnly(), saving()) &&
+    !serverError()?.field;
+
+  const template = () => quoteTemplateAction(props.lineCount, 1);
+
+  const save = async () => {
+    if (!saveEnabled()) return;
+    setSaving(true);
+    setServerError(undefined);
+    const result = await graphqlFetch(
+      UpdateTenderSupplier,
+      updateVariables(
+        props.storeId,
+        props.supplier.id,
+        { ...draft },
+        saved(),
+        browserTimezoneOffsetHours()
+      )
+    );
+    setSaving(false);
+    if (result.kind === 'graphqlError') {
+      setServerError({ message: result.errors[0]?.message ?? '' });
+      return;
+    }
+    if (result.kind !== 'success') return;
+    const outcome = saveOutcome(result.data.updateTenderSupplier, draft);
+    if (outcome.kind === 'saved') {
+      props.onSaved();
+      props.onClose();
+    } else if (outcome.kind === 'field') {
+      setTab('details');
+      setServerError({ field: outcome.field, message: outcome.message });
+    } else setServerError({ message: outcome.message });
+  };
+
+  const downloadTemplate = async () => {
+    setDownloading(true);
+    setServerError(undefined);
+    const message = await downloadQuoteTemplate(
+      props.storeId,
+      props.supplier,
+      props.tenderNumber,
+      props.status === 'PLANNING'
+    );
+    setDownloading(false);
+    if (message) setServerError({ message });
+  };
+
+  const dateValue = (
+    label: string,
+    value: string | null,
+    testId: string
+  ): JSX.Element => (
+    <LabelledValue label={label} variant="field" data-testid={testId}>
+      {value ? localisedDate(value) : ''}
+    </LabelledValue>
+  );
+  const textValue = (
+    label: string,
+    value: string | null,
+    testId: string
+  ): JSX.Element => (
+    <LabelledValue label={label} variant="field" data-testid={testId}>
+      {value ?? ''}
+    </LabelledValue>
+  );
+
+  return (
+    <Dialog
+      open
+      onClose={props.onClose}
+      title={props.supplier.supplier.name}
+      description={
+        <Text variant="subtitle" as="span" class={styles.subtitle}>
+          {supplierLine(props.supplier.supplier)}
+        </Text>
+      }
+      headerActions={
+        <HStack gap="md" wrap>
+          <RecordLink
+            href={supplierPageHref(props.storeId, props.supplier.supplier.id)}
+            testId="supplier-window-open-supplier"
+          >
+            {t('tender.sourcing.open-supplier')}
+          </RecordLink>
+          <Button
+            variant="secondary"
+            data-testid="supplier-window-quote-template"
+            disabled={!!template().disabledReason}
+            loading={downloading()}
+            aria-describedby={
+              template().disabledReason ? TEMPLATE_REASON_ID : undefined
+            }
+            onClick={() => void downloadTemplate()}
+          >
+            {template().label}
+          </Button>
+          {/* A disabled button can't carry its reason itself, so it sits
+              beside the button as text the button is described by. */}
+          <Show when={template().disabledReason}>
+            <Text as="span" variant="bodySmall" id={TEMPLATE_REASON_ID}>
+              {template().disabledReason}
+            </Text>
+          </Show>
+        </HStack>
+      }
+      headerAlign="start"
+      width="wide"
+      minBodyHeightRem={26}
+      testId="supplier-window"
+      dismissable={!saving()}
+      actions={
+        <Show
+          when={!readOnly()}
+          fallback={
+            <DialogCloseButton
+              onClick={props.onClose}
+              data-testid="dialog-button-close"
+            />
+          }
+        >
+          <CancelButton
+            onClick={props.onClose}
+            disabled={saving()}
+            data-testid="dialog-button-cancel"
+          />
+          <DialogSaveButton
+            loading={saving()}
+            disabled={!saveEnabled()}
+            onClick={() => void save()}
+            data-testid="dialog-button-save"
+          />
+        </Show>
+      }
+    >
+      <Stack>
+        <Show when={serverError() && !serverError()?.field}>
+          <Alert severity="error">{serverError()?.message}</Alert>
+        </Show>
+        <Tabs
+          value={tab()}
+          onValueChange={value => setTab(value as SupplierWindowTab)}
+        >
+          <TabList
+            tabs={windowTabs(props.supplier.counts.quotes, canViewQuotes())}
+          />
+          <TabPanel value="details">
+            <FormSection title={t('label.details')} headingLevel="h3">
+              <Show
+                when={!readOnly()}
+                fallback={
+                  <>
+                    <FormRow>
+                      {dateValue(
+                        t('tender.sourcing.date-sent'),
+                        draft.dateSent,
+                        'supplier-window-date-sent'
+                      )}
+                      {dateValue(
+                        t('tender.sourcing.date-responded'),
+                        draft.dateResponded,
+                        'supplier-window-date-responded'
+                      )}
+                    </FormRow>
+                    <FormRow>
+                      {textValue(
+                        t('tender.sourcing.their-reference'),
+                        draft.supplierReference,
+                        'supplier-window-reference'
+                      )}
+                      {dateValue(
+                        t('tender.sourcing.quote-valid-until'),
+                        draft.validUntilDate,
+                        'supplier-window-valid-until'
+                      )}
+                    </FormRow>
+                    {textValue(
+                      t('label.supplier-comment'),
+                      draft.supplierComment,
+                      'supplier-window-supplier-comment'
+                    )}
+                    {textValue(
+                      t('label.notes'),
+                      draft.notes,
+                      'supplier-window-notes'
+                    )}
+                  </>
+                }
+              >
+                <FormRow>
+                  <DateField
+                    label={t('tender.sourcing.date-sent')}
+                    width="full"
+                    value={draft.dateSent}
+                    max={limits().dateSent.max}
+                    error={fieldError('dateSent')}
+                    onChange={value => edit('dateSent', value)}
+                    testId="supplier-window-date-sent"
+                  />
+                  <DateField
+                    label={t('tender.sourcing.date-responded')}
+                    width="full"
+                    value={draft.dateResponded}
+                    min={limits().dateResponded.min}
+                    max={limits().dateResponded.max}
+                    error={fieldError('dateResponded')}
+                    onChange={value => edit('dateResponded', value)}
+                    testId="supplier-window-date-responded"
+                  />
+                </FormRow>
+                <FormRow>
+                  <TextField
+                    label={t('tender.sourcing.their-reference')}
+                    width="full"
+                    value={draft.supplierReference ?? ''}
+                    onInput={event =>
+                      edit('supplierReference', event.currentTarget.value)
+                    }
+                    data-testid="supplier-window-reference"
+                  />
+                  <DateField
+                    label={t('tender.sourcing.quote-valid-until')}
+                    width="full"
+                    value={draft.validUntilDate}
+                    min={limits().validUntilDate.min}
+                    error={fieldError('validUntilDate')}
+                    onChange={value => edit('validUntilDate', value)}
+                    testId="supplier-window-valid-until"
+                  />
+                </FormRow>
+                <TextArea
+                  label={t('label.supplier-comment')}
+                  width="full"
+                  rows={3}
+                  helperText={t('tender.sourcing.supplier-comment-hint')}
+                  value={draft.supplierComment ?? ''}
+                  onInput={event =>
+                    edit('supplierComment', event.currentTarget.value)
+                  }
+                  data-testid="supplier-window-supplier-comment"
+                />
+                <TextArea
+                  label={t('label.notes')}
+                  width="full"
+                  rows={3}
+                  placeholder={t('tender.sourcing.notes-placeholder')}
+                  helperText={t('tender.sourcing.notes-hint')}
+                  value={draft.notes ?? ''}
+                  onInput={event => edit('notes', event.currentTarget.value)}
+                  data-testid="supplier-window-notes"
+                />
+              </Show>
+            </FormSection>
+          </TabPanel>
+          {/* TO-DO (wp22): the Quotes tab's upload area, check and quotes
+              table, and the Documents tab's two panels. */}
+          <TabPanel value="quotes">{null}</TabPanel>
+          <TabPanel value="documents">{null}</TabPanel>
+        </Tabs>
+      </Stack>
+    </Dialog>
+  );
+};

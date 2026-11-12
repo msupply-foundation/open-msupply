@@ -1,13 +1,14 @@
 import {
   createContext,
   createSignal,
+  untrack,
   useContext,
   type Accessor,
   type JSX,
 } from 'solid-js';
 import type { PriceBlindState } from '../../procurement-evaluation/priceBlind';
 import type { TenderFrameFragment } from '../tender.generated';
-import type { StepKey, TabKey } from './tenderSteps';
+import type { StepKey, TabKey, TenderStatus } from './tenderSteps';
 
 /**
  * A flag on a step's tab: something on it must be fixed before the tender can
@@ -22,6 +23,17 @@ export type StepFlag = { count: number; note?: string };
  * the button's test id.
  */
 export type NextAction = { label: string; testId: string; onPress: () => void };
+
+/**
+ * A success message at the top of the page body after a status move pressed
+ * on any tab ("Tender confirmed. …"). It shows while the tender is at
+ * `atStatus`, the status the move reached, so the next status move clears it.
+ */
+export type PageNotice = {
+  text: string;
+  testId: string;
+  atStatus: TenderStatus;
+};
 
 /**
  * What the tender page gives every stage tab, through `useTenderPage()`:
@@ -45,6 +57,8 @@ export type NextAction = { label: string; testId: string; onPress: () => void };
  * - `priceBlind()`, `setPriceBlind(update)`: the Evaluate line page's Show
  *   prices choice, kept here so it lasts until the user leaves the tender,
  *   across tab switches (rules § price blind evaluation).
+ * - `setNotice(notice | undefined)`: sets or clears the success message at the
+ *   top of the page body, after a status move.
  */
 export interface TenderPage {
   storeId: string;
@@ -57,6 +71,7 @@ export interface TenderPage {
   setLineCrumb: (label: string | undefined) => void;
   priceBlind: Accessor<PriceBlindState>;
   setPriceBlind: (update: (state: PriceBlindState) => PriceBlindState) => void;
+  setNotice: (notice: PageNotice | undefined) => void;
 }
 
 const TenderPageContext = createContext<TenderPage>();
@@ -78,8 +93,10 @@ export const createStepFlags = () => {
   const [stepFlags, setFlags] = createSignal<
     Partial<Record<StepKey, StepFlag>>
   >({});
+  // Read untracked: a tab sets its flag from an effect, which must not re-run
+  // because another step's flag (or its own) changed.
   const setStepFlag = (step: StepKey, flag: StepFlag | undefined) => {
-    const current = stepFlags();
+    const current = untrack(stepFlags);
     if (sameFlag(current[step], flag)) return;
     const { [step]: _removed, ...rest } = current;
     setFlags(flag ? { ...rest, [step]: flag } : rest);
@@ -111,6 +128,13 @@ export const createNextActions = () => {
     tab === 'summary' || tab === 'log' ? undefined : actions()[tab];
   return { setNextAction, nextAction };
 };
+
+/** The page's notice shows only while the tender is at the status it names. */
+export const visibleNotice = (
+  notice: PageNotice | undefined,
+  status: TenderStatus | undefined
+): PageNotice | undefined =>
+  notice && notice.atStatus === status ? notice : undefined;
 
 export const TenderPageProvider = (props: {
   value: TenderPage;

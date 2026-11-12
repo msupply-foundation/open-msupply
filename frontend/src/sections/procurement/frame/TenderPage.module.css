@@ -1,0 +1,7 @@
+/* The page-level notices (finalised, a status move's success) at the top of
+   the tab body. The body is full-bleed for the tables, so they take its edge
+   padding themselves, as each tab's own notices do; the open tab's own top
+   padding is the gap under them. */
+.notices {
+  padding: var(--space-5) var(--space-5) 0;
+}

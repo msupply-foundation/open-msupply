@@ -1,10 +1,12 @@
 # The Source tab's reads and writes (spec/procurement/sourcing ui-surface SR1,
-# SR2): the invited suppliers with their counts, the suppliers that can still
-# be invited, whether the server is connected to HSH, and the route, invite and
-# remove mutations.
+# SR2, SR3, SR6): the invited suppliers with their counts and response details,
+# the suppliers that can still be invited, whether the server is connected to
+# HSH, the tender's line count, the quote template's preview, and the route,
+# invite, remove and response-details mutations.
 #
 # `timezoneOffset` is the browser's offset in hours: a supplier invited after
-# the tender is Advertised gets the user's today as its date sent.
+# the tender is Advertised gets the user's today as its date sent, and a
+# supplier's dates are checked against the user's today.
 
 fragment TenderSupplierRow on TenderSupplierNode {
   id
@@ -13,11 +15,18 @@ fragment TenderSupplierRow on TenderSupplierNode {
   dateResponded
   supplierReference
   validUntilDate
+  supplierComment
+  notes
   canBeRemoved
   supplier {
     id
     code
     name
+    email
+    phone
+    currency {
+      code
+    }
   }
   counts {
     linesBid
@@ -49,6 +58,45 @@ query tenderSourceSetup($storeId: String!, $tenderId: String!) {
       confirmedDatetime
       confirmedBy {
         username
+      }
+    }
+  }
+  tenderLines(storeId: $storeId, tenderId: $tenderId) {
+    __typename
+    ... on TenderLineConnector {
+      totalCount
+    }
+  }
+}
+
+# The Quote template window's preview: the tender's top-block details and its
+# lines, as the template writes them. No staff-only field (the tender's notes,
+# a line's internal comment or estimated price) is read.
+query tenderQuoteTemplatePreview($storeId: String!, $tenderId: String!) {
+  tender(storeId: $storeId, id: $tenderId) {
+    __typename
+    ... on TenderNode {
+      id
+      number
+      description
+      incoterm
+      responseDeadlineDatetime
+    }
+  }
+  tenderLines(storeId: $storeId, tenderId: $tenderId) {
+    __typename
+    ... on TenderLineConnector {
+      nodes {
+        id
+        lineNumber
+        itemCode
+        itemName
+        productSpecifications
+        unitName
+        packSize
+        numberOfPacks
+        totalQuantity
+        supplyConditions
       }
     }
   }
@@ -140,6 +188,29 @@ mutation deleteTenderSuppliers($storeId: String!, $ids: [String!]!) {
       ... on DeleteResponse {
         id
       }
+    }
+  }
+}
+
+mutation updateTenderSupplier(
+  $storeId: String!
+  $input: UpdateTenderSupplierInput!
+  $timezoneOffset: Int
+) {
+  updateTenderSupplier(
+    storeId: $storeId
+    input: $input
+    timezoneOffset: $timezoneOffset
+  ) {
+    __typename
+    ... on UpdateTenderSupplierError {
+      error {
+        __typename
+        description
+      }
+    }
+    ... on TenderSupplierNode {
+      ...TenderSupplierRow
     }
   }
 }
