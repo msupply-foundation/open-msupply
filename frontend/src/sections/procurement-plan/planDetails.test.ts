@@ -29,7 +29,6 @@ import {
   typeShowsDisabledSelect,
   updateInput,
   visibleGapNotes,
-  workflowOptions,
   PLAN_FIELDS,
   type ConfirmGap,
   type PlanField,
@@ -336,15 +335,6 @@ describe('OMS-REG-PRCM-PLN-03.3-.9, .11, .12 document panels', () => {
   });
 });
 
-describe('OMS-REG-PRCM-PLN-05 hints', () => {
-  it('has the workflow options', () => {
-    expect(workflowOptions().map(o => o.value)).toEqual([
-      'STANDARD',
-      'GOVERNANCE',
-    ]);
-  });
-});
-
 describe('OMS-REG-PRCM-PLN-01.3, .6, .7, .17 building the updateTender input', () => {
   it('keeps text as entered and clears blank text', () => {
     expect(updateInput('t', { field: 'description', value: 'Gloves' })).toEqual(
@@ -374,7 +364,7 @@ describe('OMS-REG-PRCM-PLN-01.3, .6, .7, .17 building the updateTender input', (
       responseDeadlineDatetime: { value: null },
     });
   });
-  it('sends the Incoterm, method, workflow and end date', () => {
+  it('sends the Incoterm, method and end date', () => {
     expect(updateInput('t', { field: 'incoterm', value: 'FOB' })).toEqual({
       id: 't',
       incoterm: { value: 'FOB' },
@@ -383,9 +373,6 @@ describe('OMS-REG-PRCM-PLN-01.3, .6, .7, .17 building the updateTender input', (
       id: 't',
       method: { value: 'RFT' },
     });
-    expect(
-      updateInput('t', { field: 'workflow', value: 'GOVERNANCE' })
-    ).toEqual({ id: 't', workflow: 'GOVERNANCE' });
     expect(
       updateInput('t', { field: 'contractEndDate', value: '2030-06-30' })
     ).toEqual({ id: 't', contractEndDate: { value: '2030-06-30' } });

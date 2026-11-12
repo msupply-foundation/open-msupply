@@ -21,7 +21,6 @@ export type SourcingType = TenderPlan['sourcingType'];
 export type Incoterm = NonNullable<TenderPlan['incoterm']>;
 export type TenderMethod = NonNullable<TenderPlan['method']>;
 export type TenderTerm = NonNullable<TenderPlan['term']>;
-export type TenderWorkflow = TenderPlan['workflow'];
 export type ConfirmGap = TenderPlan['confirmGaps'][number];
 
 /** The detail fields the tab edits, in the order the card lays them out. */
@@ -31,7 +30,6 @@ export const PLAN_FIELDS = [
   'advertiseDate',
   'quoteDeadline',
   'incoterm',
-  'workflow',
   'category',
   'sourcingType',
   'type',
@@ -407,20 +405,6 @@ export const methodOptions = (): SelectOption[] =>
     label: methodLabel(value),
   }));
 
-const WORKFLOW_LABEL: Record<TenderWorkflow, LocaleKey> = {
-  STANDARD: 'label.standard',
-  GOVERNANCE: 'tender.plan.workflow-governance',
-};
-
-export const workflowLabel = (workflow: TenderWorkflow): string =>
-  t(WORKFLOW_LABEL[workflow]);
-
-export const workflowOptions = (): SelectOption[] =>
-  (['STANDARD', 'GOVERNANCE'] as const).map(value => ({
-    value,
-    label: workflowLabel(value),
-  }));
-
 const TERM_LABEL: Record<TenderTerm, LocaleKey> = {
   ONE_OFF: 'label.one-off-purchase',
   CONTRACT_PERIOD: 'tender.plan.term-contract-period',
@@ -448,7 +432,6 @@ export type PlanChange =
   | { field: 'sourcingType'; value: SourcingType }
   | { field: 'method'; value: TenderMethod | null }
   | { field: 'incoterm'; value: Incoterm | null }
-  | { field: 'workflow'; value: TenderWorkflow }
   | { field: 'category'; key: string; value: string | null }
   | { field: 'advertiseDate' | 'quoteDeadline'; value: string | null }
   | { field: 'term'; value: TenderTerm }
@@ -479,8 +462,6 @@ export const updateInput = (
       return { id, method: { value: change.value } };
     case 'incoterm':
       return { id, incoterm: { value: change.value } };
-    case 'workflow':
-      return { id, workflow: change.value };
     case 'category':
       return { id, customFields: { [change.key]: change.value } };
     case 'advertiseDate':
@@ -515,7 +496,6 @@ const READ_ONLY_FIELD: Record<string, PlanField> = {
   DESCRIPTION: 'description',
   METHOD: 'method',
   INCOTERM: 'incoterm',
-  WORKFLOW: 'workflow',
   CUSTOM_FIELDS: 'category',
   PLANNED_ADVERTISEMENT_DATETIME: 'advertiseDate',
   RESPONSE_DEADLINE_DATETIME: 'quoteDeadline',

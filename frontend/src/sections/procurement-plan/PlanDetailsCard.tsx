@@ -49,8 +49,6 @@ import {
   termLabel,
   termOptions,
   typeShowsDisabledSelect,
-  workflowLabel,
-  workflowOptions,
   type PeriodDraft,
   type PlanChange,
   type PlanField,
@@ -286,37 +284,6 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
                 props.onChange({
                   field: 'incoterm',
                   value: value as NonNullable<TenderPlan['incoterm']>,
-                })
-              }
-            />
-          </Show>
-
-          <Show
-            when={editable('workflow')}
-            fallback={
-              <LabelledValue
-                label={
-                  <>
-                    {t('tender.plan.workflow')}{' '}
-                    {hint('tender.plan.workflow-hint')}
-                  </>
-                }
-              >
-                {workflowLabel(props.plan.workflow)}
-              </LabelledValue>
-            }
-          >
-            <Select
-              label={t('tender.plan.workflow')}
-              labelInfo={hint('tender.plan.workflow-hint')}
-              options={workflowOptions()}
-              value={props.plan.workflow}
-              error={props.errors.workflow}
-              testId="tender-plan-workflow"
-              onValueChange={value =>
-                props.onChange({
-                  field: 'workflow',
-                  value: value as TenderPlan['workflow'],
                 })
               }
             />
