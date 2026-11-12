@@ -289,6 +289,25 @@ describe('OMS-REG-PRCM-EVL-07.19 the preferred quote’s manufacturer, packs, pa
   });
 });
 
+describe('A preferred quote in a currency with no code', () => {
+  it('shows its price per pack and total as plain numbers, rather than failing', () => {
+    // Some sites' currencies have an empty code, which Intl can't format
+    // money in: it throws a RangeError.
+    const noCode = line({
+      quoteCount: 2,
+      preferredQuoteState: 'PREFERRED',
+      preferredQuote: quote({
+        currencyCode: '',
+        pricePerPack: 12.5,
+        totalInQuoteCurrency: 625,
+      }),
+    });
+    expect(pricePerPackText(noCode)).toBe('12.50');
+    expect(totalQuotedText(noCode)).toBe('625.00');
+    expect(lineTotal(noCode, false, 'USD')).toBe('625.00');
+  });
+});
+
 describe('Row marks (ui-surface EV1 › row marks)', () => {
   it('tints a line with no quotes as a warning and one with a preferred quote as a success', () => {
     expect(lineTint(line())).toBe('warning');

@@ -175,7 +175,7 @@ const GAP_ORDER: readonly ConfirmGap[] = [
   'RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT',
 ];
 
-const GAP_LABEL: Record<
+export const GAP_LABEL: Record<
   Exclude<PlanGap, 'RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'>,
   LocaleKey
 > = {
@@ -188,6 +188,13 @@ const GAP_LABEL: Record<
   CONTRACT_PERIOD_LENGTH: 'tender.plan.term-contract-period',
   CONTRACT_END_DATE: 'tender.plan.term-contract-end-date',
 };
+
+/**
+ * The plan's own gaps, in field order: the node's `confirmGaps` holds every
+ * page's, and the Items and Source gaps are those tabs' to count.
+ */
+export const planGaps = (gaps: readonly ConfirmGap[]): ConfirmGap[] =>
+  orderedGaps(gaps).filter(gap => GAP_ORDER.includes(gap));
 
 /** The gaps in the order the fields appear on the tab. */
 export const orderedGaps = (gaps: readonly ConfirmGap[]): ConfirmGap[] =>
@@ -250,19 +257,18 @@ export const visibleGapNotes = (
 export const planStepFlag = (
   listed: boolean,
   gaps: readonly ConfirmGap[]
-): StepFlag | undefined =>
-  listed && gaps.length > 0
-    ? {
-        count: gaps.length,
-        note: t('tender.plan.step-to-fix', { count: gaps.length }),
-      }
+): StepFlag | undefined => {
+  const count = planGaps(gaps).length;
+  return listed && count > 0
+    ? { count, note: t('tender.plan.step-to-fix', { count }) }
     : undefined;
+};
 
-/** The gaps stay listed until they have all been fixed. */
+/** The gaps stay listed until the plan's have all been fixed. */
 export const gapsStillListed = (
   listed: boolean,
   gaps: readonly ConfirmGap[]
-): boolean => listed && gaps.length > 0;
+): boolean => listed && planGaps(gaps).length > 0;
 
 export type NextItemsPress = { open: boolean; listed: boolean };
 
@@ -274,7 +280,7 @@ export const pressNextItems = (
   listed: boolean,
   gaps: readonly ConfirmGap[]
 ): NextItemsPress =>
-  gaps.length > 0 && !listed
+  planGaps(gaps).length > 0 && !listed
     ? { open: false, listed: true }
     : { open: true, listed: gapsStillListed(listed, gaps) };
 

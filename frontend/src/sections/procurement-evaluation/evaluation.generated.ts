@@ -65,6 +65,72 @@ export type TenderExchangeRatesFragment = {
 }>;
 };
 
+export type TenderEvaluationLineQuoteFragment = {
+  id: string;
+  tenderLineId: string;
+  tenderSupplierId: string;
+  supplierName: string;
+  supplierReference: string | null;
+  evaluationOutcome: "NOT_EVALUATED" | "ACCEPTABLE" | "DISQUALIFIED";
+  isPreferred: boolean;
+  rank: number | null;
+  isLowest: boolean;
+  evaluatorComment: string | null;
+  offeredNumberOfPacks: number;
+  offeredPackSize: number;
+  offeredQuantity: number;
+  pricePerPack: number;
+  currencyCode: string;
+  rate: number | null;
+  pricePerPackInStoreCurrency: number | null;
+  unitCost: number | null;
+  priceAdjustmentPercent: number;
+  adjustedUnitCost: number | null;
+  totalInQuoteCurrency: number;
+  totalInStoreCurrency: number | null;
+  shelfLife: string;
+  manufacturer: string;
+  brandName: string | null;
+  countryOfOrigin: string | null;
+  manufacturerLeadTimeWeeks: number;
+  deliveryTimeWeeks: number;
+  deliveryMethod: "SEA" | "AIR" | "ROAD";
+  leadTimeComment: string | null;
+  supplierComment: string | null;
+  documentsCount: number;
+  supplierDocumentsCount: number;
+};
+
+export type TenderEvaluationPageLineFragment = {
+  id: string;
+  lineNumber: number;
+  item: {
+  id: string;
+  code: string;
+  name: string;
+};
+  itemName: string | null;
+  unitName: string | null;
+  productSpecifications: string | null;
+  packSize: number | null;
+  numberOfPacks: number | null;
+  totalQuantity: number | null;
+  supplyConditions: string | null;
+  internalComment: string | null;
+  evaluationNote: string | null;
+  isRankedByHand: boolean;
+  quoteCount: number;
+  quotes: Array<TenderEvaluationLineQuoteFragment>;
+};
+
+export type TenderEvaluationLinePageFragment = {
+  position: number | null;
+  linesWithQuotes: number;
+  previousLineId: string | null;
+  nextLineId: string | null;
+  line: TenderEvaluationPageLineFragment;
+};
+
 export type TenderEvaluationLinesVariables = {
   storeId: string;
   tenderId: string;
@@ -146,3 +212,173 @@ export type UpdateTenderExchangeRatesResult = {
 export const UpdateTenderExchangeRates = {
   query: "mutation updateTenderExchangeRates($storeId: String!, $input: UpdateTenderExchangeRatesInput!, $timezoneOffset: Int) {\n  updateTenderExchangeRates(\n    storeId: $storeId\n    input: $input\n    timezoneOffset: $timezoneOffset\n  ) {\n    __typename\n    ... on UpdateTenderExchangeRatesError {\n      error {\n        __typename\n        description\n        ... on ExchangeRateNotPositive {\n          currencyId\n        }\n        ... on ExchangeRateDateAfterToday {\n          currencyId\n        }\n      }\n    }\n    ... on TenderExchangeRatesNode {\n      ...TenderExchangeRates\n    }\n  }\n}\n\nfragment TenderExchangeRates on TenderExchangeRatesNode {\n  tenderId\n  exchangeRatesConfirmedDatetime\n  nodes {\n    id\n    currencyId\n    rate\n    rateDate\n    quoteCount\n    currency {\n      id\n      code\n      rate\n      dateUpdated\n    }\n  }\n}",
 } as TypedDocument<UpdateTenderExchangeRatesResult, UpdateTenderExchangeRatesVariables>;
+
+export type TenderEvaluationLineVariables = {
+  storeId: string;
+  tenderId: string;
+  tenderLineId: string;
+  sort?: {
+    key: "supplierName" | "product" | "quantity" | "supplierComment" | "unitCost" | "total" | "priceAdjustment" | "adjustedUnitCost" | "rank" | "evaluatorComment" | "decision";
+    desc?: boolean | null;
+  } | null;
+};
+
+export type TenderEvaluationLineResult = {
+  tenderEvaluationLine: ({
+  __typename: "TenderEvaluationLineDetailNode";
+} & TenderEvaluationLinePageFragment);
+};
+
+export const TenderEvaluationLine = {
+  query: "query tenderEvaluationLine($storeId: String!, $tenderId: String!, $tenderLineId: String!, $sort: TenderEvaluationQuoteSortInput) {\n  tenderEvaluationLine(\n    storeId: $storeId\n    tenderId: $tenderId\n    tenderLineId: $tenderLineId\n    sort: $sort\n  ) {\n    __typename\n    ... on TenderEvaluationLineDetailNode {\n      ...TenderEvaluationLinePage\n    }\n  }\n}\n\nfragment TenderEvaluationLinePage on TenderEvaluationLineDetailNode {\n  position\n  linesWithQuotes\n  previousLineId\n  nextLineId\n  line {\n    ...TenderEvaluationPageLine\n  }\n}\n\nfragment TenderEvaluationPageLine on TenderEvaluationLineNode {\n  id\n  lineNumber\n  item {\n    id\n    code\n    name\n  }\n  itemName\n  unitName\n  productSpecifications\n  packSize\n  numberOfPacks\n  totalQuantity\n  supplyConditions\n  internalComment\n  evaluationNote\n  isRankedByHand\n  quoteCount\n  quotes {\n    ...TenderEvaluationLineQuote\n  }\n}\n\nfragment TenderEvaluationLineQuote on TenderEvaluationQuoteNode {\n  id\n  tenderLineId\n  tenderSupplierId\n  supplierName\n  supplierReference\n  evaluationOutcome\n  isPreferred\n  rank\n  isLowest\n  evaluatorComment\n  offeredNumberOfPacks\n  offeredPackSize\n  offeredQuantity\n  pricePerPack\n  currencyCode\n  rate\n  pricePerPackInStoreCurrency\n  unitCost\n  priceAdjustmentPercent\n  adjustedUnitCost\n  totalInQuoteCurrency\n  totalInStoreCurrency\n  shelfLife\n  manufacturer\n  brandName\n  countryOfOrigin\n  manufacturerLeadTimeWeeks\n  deliveryTimeWeeks\n  deliveryMethod\n  leadTimeComment\n  supplierComment\n  documentsCount\n  supplierDocumentsCount\n}",
+} as TypedDocument<TenderEvaluationLineResult, TenderEvaluationLineVariables>;
+
+export type TenderEvaluationDocumentsVariables = {
+  storeId: string;
+  tenderId: string;
+};
+
+export type TenderEvaluationDocumentsResult = {
+  tender: ({
+  __typename: "TenderNode";
+} & {
+  id: string;
+  itemSpecific: Array<{
+  id: string;
+  tenderQuoteId: string | null;
+  versions: Array<{
+  id: string;
+  fileName: string;
+  createdDatetime: string;
+  totalBytes: number;
+  user: {
+  username: string;
+} | null;
+}>;
+}>;
+  fromSupplier: Array<{
+  id: string;
+  tenderSupplierId: string | null;
+  versions: Array<{
+  id: string;
+  fileName: string;
+  createdDatetime: string;
+  totalBytes: number;
+  user: {
+  username: string;
+} | null;
+}>;
+}>;
+});
+};
+
+export const TenderEvaluationDocuments = {
+  query: "query tenderEvaluationDocuments($storeId: String!, $tenderId: String!) {\n  tender(storeId: $storeId, id: $tenderId) {\n    __typename\n    ... on TenderNode {\n      id\n      itemSpecific: documents(purpose: ITEM_SPECIFIC) {\n        id\n        tenderQuoteId\n        versions {\n          id\n          fileName\n          createdDatetime\n          totalBytes\n          user {\n            username\n          }\n        }\n      }\n      fromSupplier: documents(purpose: FROM_SUPPLIER) {\n        id\n        tenderSupplierId\n        versions {\n          id\n          fileName\n          createdDatetime\n          totalBytes\n          user {\n            username\n          }\n        }\n      }\n    }\n  }\n}",
+} as TypedDocument<TenderEvaluationDocumentsResult, TenderEvaluationDocumentsVariables>;
+
+export type TenderPriceBlindPreferenceVariables = {
+  storeId: string;
+};
+
+export type TenderPriceBlindPreferenceResult = {
+  preferences: {
+  tenderPriceBlindMethods: Array<"RFQ" | "RFT">;
+};
+};
+
+export const TenderPriceBlindPreference = {
+  query: "query tenderPriceBlindPreference($storeId: String!) {\n  preferences(storeId: $storeId) {\n    tenderPriceBlindMethods\n  }\n}",
+} as TypedDocument<TenderPriceBlindPreferenceResult, TenderPriceBlindPreferenceVariables>;
+
+export type EvaluateTenderQuoteVariables = {
+  storeId: string;
+  input: {
+    tenderId: string;
+    id: string;
+    evaluationOutcome?: "NOT_EVALUATED" | "ACCEPTABLE" | "DISQUALIFIED" | null;
+    isPreferred?: boolean | null;
+    evaluatorComment?: {
+    value?: string | null;
+  } | null;
+    rank?: number | null;
+    priceAdjustmentPercent?: number | null;
+  };
+};
+
+export type EvaluateTenderQuoteResult = {
+  evaluateTenderQuote: ({
+  __typename: "EvaluateTenderQuoteError";
+} & {
+  error: ({
+  __typename: "TenderResponseDeadlineNotPassed";
+} & {
+  responseDeadlineDatetime: string;
+} & {
+  description: string;
+}) | ({
+  __typename: "TenderQuoteRankOutOfRange";
+} & {
+  acceptableQuoteCount: number;
+} & {
+  description: string;
+});
+}) | ({
+  __typename: "TenderEvaluationLineNode";
+} & TenderEvaluationPageLineFragment);
+};
+
+export const EvaluateTenderQuote = {
+  query: "mutation evaluateTenderQuote($storeId: String!, $input: EvaluateTenderQuoteInput!) {\n  evaluateTenderQuote(storeId: $storeId, input: $input) {\n    __typename\n    ... on EvaluateTenderQuoteError {\n      error {\n        __typename\n        description\n        ... on TenderResponseDeadlineNotPassed {\n          responseDeadlineDatetime\n        }\n        ... on TenderQuoteRankOutOfRange {\n          acceptableQuoteCount\n        }\n      }\n    }\n    ... on TenderEvaluationLineNode {\n      ...TenderEvaluationPageLine\n    }\n  }\n}\n\nfragment TenderEvaluationPageLine on TenderEvaluationLineNode {\n  id\n  lineNumber\n  item {\n    id\n    code\n    name\n  }\n  itemName\n  unitName\n  productSpecifications\n  packSize\n  numberOfPacks\n  totalQuantity\n  supplyConditions\n  internalComment\n  evaluationNote\n  isRankedByHand\n  quoteCount\n  quotes {\n    ...TenderEvaluationLineQuote\n  }\n}\n\nfragment TenderEvaluationLineQuote on TenderEvaluationQuoteNode {\n  id\n  tenderLineId\n  tenderSupplierId\n  supplierName\n  supplierReference\n  evaluationOutcome\n  isPreferred\n  rank\n  isLowest\n  evaluatorComment\n  offeredNumberOfPacks\n  offeredPackSize\n  offeredQuantity\n  pricePerPack\n  currencyCode\n  rate\n  pricePerPackInStoreCurrency\n  unitCost\n  priceAdjustmentPercent\n  adjustedUnitCost\n  totalInQuoteCurrency\n  totalInStoreCurrency\n  shelfLife\n  manufacturer\n  brandName\n  countryOfOrigin\n  manufacturerLeadTimeWeeks\n  deliveryTimeWeeks\n  deliveryMethod\n  leadTimeComment\n  supplierComment\n  documentsCount\n  supplierDocumentsCount\n}",
+} as TypedDocument<EvaluateTenderQuoteResult, EvaluateTenderQuoteVariables>;
+
+export type UpdateTenderLineEvaluationVariables = {
+  storeId: string;
+  input: {
+    tenderId: string;
+    id: string;
+    evaluationNote?: {
+    value?: string | null;
+  } | null;
+    returnToCostOrder?: boolean | null;
+  };
+};
+
+export type UpdateTenderLineEvaluationResult = {
+  updateTenderLineEvaluation: ({
+  __typename: "UpdateTenderLineEvaluationError";
+} & {
+  error: ({
+  __typename: "TenderResponseDeadlineNotPassed";
+} & {
+  responseDeadlineDatetime: string;
+} & {
+  description: string;
+});
+}) | ({
+  __typename: "TenderEvaluationLineNode";
+} & TenderEvaluationPageLineFragment);
+};
+
+export const UpdateTenderLineEvaluation = {
+  query: "mutation updateTenderLineEvaluation($storeId: String!, $input: UpdateTenderLineEvaluationInput!) {\n  updateTenderLineEvaluation(storeId: $storeId, input: $input) {\n    __typename\n    ... on UpdateTenderLineEvaluationError {\n      error {\n        __typename\n        description\n        ... on TenderResponseDeadlineNotPassed {\n          responseDeadlineDatetime\n        }\n      }\n    }\n    ... on TenderEvaluationLineNode {\n      ...TenderEvaluationPageLine\n    }\n  }\n}\n\nfragment TenderEvaluationPageLine on TenderEvaluationLineNode {\n  id\n  lineNumber\n  item {\n    id\n    code\n    name\n  }\n  itemName\n  unitName\n  productSpecifications\n  packSize\n  numberOfPacks\n  totalQuantity\n  supplyConditions\n  internalComment\n  evaluationNote\n  isRankedByHand\n  quoteCount\n  quotes {\n    ...TenderEvaluationLineQuote\n  }\n}\n\nfragment TenderEvaluationLineQuote on TenderEvaluationQuoteNode {\n  id\n  tenderLineId\n  tenderSupplierId\n  supplierName\n  supplierReference\n  evaluationOutcome\n  isPreferred\n  rank\n  isLowest\n  evaluatorComment\n  offeredNumberOfPacks\n  offeredPackSize\n  offeredQuantity\n  pricePerPack\n  currencyCode\n  rate\n  pricePerPackInStoreCurrency\n  unitCost\n  priceAdjustmentPercent\n  adjustedUnitCost\n  totalInQuoteCurrency\n  totalInStoreCurrency\n  shelfLife\n  manufacturer\n  brandName\n  countryOfOrigin\n  manufacturerLeadTimeWeeks\n  deliveryTimeWeeks\n  deliveryMethod\n  leadTimeComment\n  supplierComment\n  documentsCount\n  supplierDocumentsCount\n}",
+} as TypedDocument<UpdateTenderLineEvaluationResult, UpdateTenderLineEvaluationVariables>;
+
+export type TenderEvaluationAcceptableCountsVariables = {
+  storeId: string;
+  tenderId: string;
+};
+
+export type TenderEvaluationAcceptableCountsResult = {
+  tenderEvaluationLines: ({
+  __typename: "TenderEvaluationLinesNode";
+} & {
+  lines: Array<{
+  id: string;
+  acceptableCount: number;
+}>;
+});
+};
+
+export const TenderEvaluationAcceptableCounts = {
+  query: "query tenderEvaluationAcceptableCounts($storeId: String!, $tenderId: String!) {\n  tenderEvaluationLines(storeId: $storeId, tenderId: $tenderId) {\n    __typename\n    ... on TenderEvaluationLinesNode {\n      lines {\n        id\n        acceptableCount\n      }\n    }\n  }\n}",
+} as TypedDocument<TenderEvaluationAcceptableCountsResult, TenderEvaluationAcceptableCountsVariables>;

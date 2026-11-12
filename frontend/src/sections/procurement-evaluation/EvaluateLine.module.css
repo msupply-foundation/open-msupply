@@ -1,0 +1,244 @@
+/* The line page fills the tab panel: the title row and what the line asks for
+   on top, then the quotes table beside the details panel, taking the height
+   left and scrolling inside themselves (evaluation ui-surface EV2 › layout). */
+.page {
+  flex: 1;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-4) var(--space-2);
+}
+
+.title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.titleActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-inline-start: auto;
+}
+
+.pager {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+/* What the line asks for: read-only labelled values in one row. */
+.requested {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  padding: 0 var(--space-4) var(--space-3);
+}
+
+/* The specification, cut to one line; in full on hover. The inline
+   LabelledValue puts the value in a flex item whose minimum width is its own
+   text, so the cut only works once the value may shrink: it takes the room
+   left beside the label (basis 0) and may go below its text (min 0). */
+.specification {
+  flex: 1 1 12rem;
+}
+
+.specification > :last-child {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+.specificationText {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The quotes table and the details panel beside it. The table scrolls inside
+   itself; the panel scrolls on its own. */
+.body {
+  flex: 1;
+  min-block-size: 0;
+  display: flex;
+}
+
+.table {
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The details panel's column, which scrolls on its own. */
+.panel {
+  display: flex;
+  min-block-size: 0;
+}
+
+/* Below 1024px the panel stacks under the table, full width, and the page
+   scrolls as one. The width is 63.99rem so that exactly 1024px keeps the
+   panel beside the table. The panel goes full width by setting the library's
+   --side-panel-width token on its column: SidePanel has no prop for a stacked
+   layout (reported as a library gap). */
+@media (max-width: 63.99rem) {
+  .panel {
+    --side-panel-width: 100%;
+  }
+
+  .page {
+    overflow-y: auto;
+  }
+
+  .body {
+    flex-direction: column;
+    flex: none;
+  }
+
+  .table {
+    min-block-size: 24rem;
+  }
+}
+
+/* The decision badge under the supplier's name, on its own line (ui-surface
+   EV2 › Decision), as the supplier reference is. */
+.nameWithBadge {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+/* The name is a flex item, so the cell's own ellipsis no longer reaches it:
+   it truncates itself to one line (the cell's title shows the full name). */
+.supplierName {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A cell's two facts: the second muted beneath. */
+.cell {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.first {
+  min-inline-size: 0;
+}
+
+.second {
+  color: var(--text-secondary);
+}
+
+.marks {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.muted {
+  color: var(--text-secondary);
+}
+
+.panelText {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.panelLink {
+  padding: var(--space-2) var(--space-4) 0;
+}
+
+/* The decision: Disqualified and Acceptable joined, then the star
+   (ui-surface EV2 › decision). The cell's own clicks don't open the row. */
+.decision {
+  display: inline-flex;
+}
+
+.decisionGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.decisionToggles {
+  display: inline-flex;
+  gap: 0;
+}
+
+/* The toggles' own padding is the library's 1rem each side; a row of
+   Disqualified, Acceptable and the star needs the room (ui-surface EV2 ›
+   Quotes: the row fits without scrolling sideways). */
+.decisionToggles .toggle {
+  padding-inline: var(--space-2);
+}
+
+/* The star lit: the brand colour, as a ticked toggle's box. */
+.star[data-lit] {
+  color: var(--primary-main);
+}
+
+/* The evaluator comment, typed in place, with Add a common comment at its
+   end (ui-surface EV2 › evaluator comment). */
+.comment {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  inline-size: 100%;
+}
+
+.commentField {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.commentText {
+  white-space: pre-wrap;
+}
+
+.commonTrigger {
+  flex: none;
+  border: 1px solid var(--color-border-value);
+  border-radius: var(--radius-button);
+  padding: var(--space-1);
+}
+
+.commonList {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+/* A header with its hint: the text, then the info mark beside it. */
+.hintedHeader {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* The rank select and the +/- % input fill their cells (ui-surface EV2 ›
+   quotes). The cells' own clicks don't open the row. */
+.rank,
+.adjustment {
+  display: block;
+  inline-size: 100%;
+}

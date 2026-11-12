@@ -267,6 +267,17 @@ export type ActivityLogSortInput = {
   key: ActivityLogSortFieldInput;
 };
 
+/**
+ * A line whose month already has real consumption for its item: the estimate is
+ * added on top of it
+ */
+export type ActualConsumptionOverlapNode = {
+  __typename: 'ActualConsumptionOverlapNode';
+  actualQuantity: Scalars['Float']['output'];
+  /** Index into the input lines */
+  line: Scalars['Int']['output'];
+};
+
 export type AddFromMasterListError = {
   __typename: 'AddFromMasterListError';
   error: AddFromMasterListErrorInterface;
@@ -1983,6 +1994,76 @@ export type ConnectionError = CentralPatientSearchErrorInterface &
     __typename: 'ConnectionError';
     description: Scalars['String']['output'];
   };
+
+export type ConsumptionEstimateLineErrorNode = {
+  __typename: 'ConsumptionEstimateLineErrorNode';
+  /** Index into the input lines */
+  line: Scalars['Int']['output'];
+  /** For `REPEATED_MONTH`: the earlier line with the same item and month */
+  otherLine?: Maybe<Scalars['Int']['output']>;
+  problem: ConsumptionEstimateLineProblem;
+};
+
+export type ConsumptionEstimateLineInput = {
+  itemIdOrCode: Scalars['String']['input'];
+  /** Any day in the month: the estimate is for the whole calendar month */
+  month: Scalars['NaiveDate']['input'];
+  /** In units */
+  quantity: Scalars['Float']['input'];
+};
+
+export enum ConsumptionEstimateLineProblem {
+  InvalidQuantity = 'INVALID_QUANTITY',
+  ItemNotFound = 'ITEM_NOT_FOUND',
+  /** This month or later: only finished months can have an estimate */
+  MonthNotFinished = 'MONTH_NOT_FINISHED',
+  /** The same item and month as an earlier line */
+  RepeatedMonth = 'REPEATED_MONTH',
+}
+
+/** Nothing is saved when any line has a problem */
+export type ConsumptionEstimateLinesError = {
+  __typename: 'ConsumptionEstimateLinesError';
+  errors: Array<ConsumptionEstimateLineErrorNode>;
+  /**
+   * As on a successful response: the cleared items whose estimates would be
+   * removed once the lines are fixed
+   */
+  removedItems: Array<Scalars['Int']['output']>;
+};
+
+export type ConsumptionEstimateNode = {
+  __typename: 'ConsumptionEstimateNode';
+  item: ItemNode;
+  itemId: Scalars['String']['output'];
+  /** The first day of the month the estimate is for */
+  month: Scalars['NaiveDate']['output'];
+  /** In units */
+  quantity: Scalars['Float']['output'];
+};
+
+export type ConsumptionEstimateTemplateItemNode = {
+  __typename: 'ConsumptionEstimateTemplateItemNode';
+  code: Scalars['String']['output'];
+  name: Scalars['String']['output'];
+};
+
+export type ConsumptionEstimatesNode = {
+  __typename: 'ConsumptionEstimatesNode';
+  /** The store's AMC look-back period: how many months of estimates count */
+  amcLookBackMonths: Scalars['Float']['output'];
+  estimates: Array<ConsumptionEstimateNode>;
+  /**
+   * The store is on another site that has been set up and syncs over v5/v6,
+   * which estimates (synced over v7 only) don't reach
+   */
+  siteSyncsOverV5V6: Scalars['Boolean']['output'];
+  /**
+   * The active stock items visible in the store, by name: the rows of a blank
+   * upload template. Only resolved when asked for, as there can be thousands.
+   */
+  templateItems: Array<ConsumptionEstimateTemplateItemNode>;
+};
 
 export type ConsumptionHistoryConnector = {
   __typename: 'ConsumptionHistoryConnector';
@@ -3872,6 +3953,18 @@ export type EvaluateTenderQuoteInput = {
    * other preferred quote
    */
   isPreferred?: InputMaybe<Scalars['Boolean']['input']>;
+  /**
+   * A percentage added to the quote's unit cost, or taken off it, for comparing quotes. It
+   * must be more than -100. The price and totals stay as quoted
+   */
+  priceAdjustmentPercent?: InputMaybe<Scalars['Float']['input']>;
+  /**
+   * A rank given by hand, from 1 to the number of the line's acceptable quotes: the quote
+   * takes the place and the quote that held it takes the quote's old one. The line is then
+   * ranked by hand until it is returned to cost order. The quote must be acceptable after
+   * the change
+   */
+  rank?: InputMaybe<Scalars['Int']['input']>;
   tenderId: Scalars['String']['input'];
 };
 
@@ -7230,8 +7323,9 @@ export type Mutations = {
   /** One copy per id */
   duplicateTenders: Array<DuplicateTenderResponseWithId>;
   /**
-   * Judges a quote: its outcome, preferred mark and evaluator comment. Returns the quote's
-   * line with all its quotes, so a preferred mark the server moved is returned too
+   * Judges a quote: its outcome, preferred mark, rank, price adjustment and evaluator
+   * comment. Returns the quote's line with all its quotes, so a preferred mark or ranks the
+   * server moved are returned too
    */
   evaluateTenderQuote: EvaluateTenderQuoteResponse;
   finaliseRnrForm: FinaliseRnRFormResponse;
@@ -7400,7 +7494,10 @@ export type Mutations = {
   updateTenderExchangeRates: UpdateTenderExchangeRatesResponse;
   /** Changes one line's quantity, notes or estimated price */
   updateTenderLine: UpdateTenderLineResponse;
-  /** Changes a tender line's evaluation note. Returns the line with its quotes */
+  /**
+   * Changes a tender line's evaluation note, or returns its ranks to cost order. Returns the
+   * line with all its quotes
+   */
   updateTenderLineEvaluation: UpdateTenderLineEvaluationResponse;
   /** Changes an invited supplier's response details */
   updateTenderSupplier: UpdateTenderSupplierResponse;
@@ -9210,7 +9307,26 @@ export enum PreferenceKey {
 
 export type PreferenceMutations = {
   __typename: 'PreferenceMutations';
+  /** Removes all of a store's estimated consumption */
+  clearConsumptionEstimates: OkResponse;
+  /**
+   * Replaces the estimated consumption of the items named: each ends up with
+   * exactly the months given, and unchanged months aren't rewritten. Items not
+   * named are left alone. Nothing is saved if any line has a problem; `dryRun`
+   * checks the lines without saving.
+   */
+  replaceConsumptionEstimates: ReplaceConsumptionEstimatesResponse;
   upsertPreferences: OkResponse;
+};
+
+export type PreferenceMutationsClearConsumptionEstimatesArgs = {
+  forStoreId: Scalars['String']['input'];
+  storeId: Scalars['String']['input'];
+};
+
+export type PreferenceMutationsReplaceConsumptionEstimatesArgs = {
+  input: ReplaceConsumptionEstimatesInput;
+  storeId: Scalars['String']['input'];
 };
 
 export type PreferenceMutationsUpsertPreferencesArgs = {
@@ -9424,6 +9540,11 @@ export type PrescriptionRequestSortInput = {
 };
 
 export type PrescriptionRequestsResponse = PrescriptionRequestConnector;
+
+export type PriceAdjustmentTooLow = EvaluateTenderQuoteErrorInterface & {
+  __typename: 'PriceAdjustmentTooLow';
+  description: Scalars['String']['output'];
+};
 
 export type PricingNode = {
   __typename: 'PricingNode';
@@ -10032,6 +10153,11 @@ export type Queries = {
   centralPatientSearch: CentralPatientSearchResponse;
   centralServer: CentralServerQueryNode;
   clinicians: CliniciansResponse;
+  /**
+   * The store's estimated consumption, entered for a store without consumption
+   * history of its own and added on top of real consumption when calculating AMC
+   */
+  consumptionEstimates: ConsumptionEstimatesNode;
   contactTraces: ContactTraceResponse;
   contacts: ContactsResponse;
   csvToExcel: PrintReportResponse;
@@ -10436,6 +10562,11 @@ export type QueriesCliniciansArgs = {
   filter?: InputMaybe<ClinicianFilterInput>;
   page?: InputMaybe<PaginationInput>;
   sort?: InputMaybe<Array<ClinicianSortInput>>;
+  storeId: Scalars['String']['input'];
+};
+
+export type QueriesConsumptionEstimatesArgs = {
+  forStoreId: Scalars['String']['input'];
   storeId: Scalars['String']['input'];
 };
 
@@ -11209,6 +11340,11 @@ export type QueryReportsErrorInterface = {
   description: Scalars['String']['output'];
 };
 
+export type RankedQuoteMustBeAcceptable = EvaluateTenderQuoteErrorInterface & {
+  __typename: 'RankedQuoteMustBeAcceptable';
+  description: Scalars['String']['output'];
+};
+
 export type ReasonOptionConnector = {
   __typename: 'ReasonOptionConnector';
   nodes: Array<ReasonOptionNode>;
@@ -11502,6 +11638,36 @@ export type RepackStockLineNode = {
   packSize: Scalars['Float']['output'];
   stockLine?: Maybe<StockLineNode>;
 };
+
+export type ReplaceConsumptionEstimatesInput = {
+  /**
+   * Items (by id or code) named with no months, e.g. a blank row in the
+   * file: their estimates are removed. One with no estimates, or that matches
+   * no item, is ignored.
+   */
+  clearedItems?: InputMaybe<Array<Scalars['String']['input']>>;
+  /** Check the lines and report what would be saved, without saving */
+  dryRun?: InputMaybe<Scalars['Boolean']['input']>;
+  /** The store whose estimates these are */
+  forStoreId: Scalars['String']['input'];
+  /**
+   * Each item named ends up with exactly these months; items not named are
+   * left alone
+   */
+  lines: Array<ConsumptionEstimateLineInput>;
+};
+
+export type ReplaceConsumptionEstimatesNode = {
+  __typename: 'ReplaceConsumptionEstimatesNode';
+  estimates: Array<ConsumptionEstimateNode>;
+  overlaps: Array<ActualConsumptionOverlapNode>;
+  /** Indexes into `clearedItems` of the items whose estimates are removed */
+  removedItems: Array<Scalars['Int']['output']>;
+};
+
+export type ReplaceConsumptionEstimatesResponse =
+  | ConsumptionEstimateLinesError
+  | ReplaceConsumptionEstimatesNode;
 
 export type ReportConnector = {
   __typename: 'ReportConnector';
@@ -14319,6 +14485,13 @@ export enum TenderQuoteEvaluationOutcome {
   NotEvaluated = 'NOT_EVALUATED',
 }
 
+export type TenderQuoteRankOutOfRange = EvaluateTenderQuoteErrorInterface & {
+  __typename: 'TenderQuoteRankOutOfRange';
+  /** The highest rank the line's quotes can be given */
+  acceptableQuoteCount: Scalars['Int']['output'];
+  description: Scalars['String']['output'];
+};
+
 export type TenderResponse = NodeError | TenderNode;
 
 export type TenderResponseDeadlineNotPassed =
@@ -15794,6 +15967,11 @@ export type UpdateTenderLineEvaluationInput = {
   evaluationNote?: InputMaybe<NullableStringUpdate>;
   /** The tender line's id */
   id: Scalars['String']['input'];
+  /**
+   * `true` ranks the line's acceptable quotes by cost again, and the line follows cost from
+   * then on
+   */
+  returnToCostOrder?: InputMaybe<Scalars['Boolean']['input']>;
   tenderId: Scalars['String']['input'];
 };
 

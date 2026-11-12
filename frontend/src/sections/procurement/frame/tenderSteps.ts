@@ -84,3 +84,12 @@ export const resolveTab = (
   if (tab === 'log' && !showsLogTab(canViewLog)) return openingTab(status);
   return tab;
 };
+
+/**
+ * The address after a tab is picked on the stepper: the tab, without the
+ * Confirm window's `gaps` flag. Only a gap's link opens a tab with its gaps
+ * listed (`?gaps=1`); a tab picked afterwards opens as usual.
+ */
+export const tabSearch = (
+  tab: string
+): { tab: string; gaps: undefined } => ({ tab, gaps: undefined });

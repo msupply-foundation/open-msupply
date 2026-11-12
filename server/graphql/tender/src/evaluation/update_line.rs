@@ -26,6 +26,9 @@ pub struct UpdateTenderLineEvaluationInput {
     pub id: String,
     /// A missing `value`, or blank text, clears the note
     pub evaluation_note: Option<NullableUpdateInput<String>>,
+    /// `true` ranks the line's acceptable quotes by cost again, and the line follows cost from
+    /// then on
+    pub return_to_cost_order: Option<bool>,
 }
 
 impl UpdateTenderLineEvaluationInput {
@@ -34,6 +37,7 @@ impl UpdateTenderLineEvaluationInput {
             tender_id,
             id,
             evaluation_note,
+            return_to_cost_order,
         } = self;
         ServiceInput {
             tender_id,
@@ -41,6 +45,7 @@ impl UpdateTenderLineEvaluationInput {
             evaluation_note: evaluation_note.map(|update| NullableUpdate {
                 value: update.value,
             }),
+            return_to_cost_order,
         }
     }
 }
@@ -63,7 +68,7 @@ pub struct UpdateTenderLineEvaluationError {
 #[derive(Union)]
 pub enum UpdateTenderLineEvaluationResponse {
     Error(UpdateTenderLineEvaluationError),
-    /// The line with its quotes
+    /// The line with all its quotes, so ranks the server moved are returned too
     Response(TenderEvaluationLineNode),
 }
 

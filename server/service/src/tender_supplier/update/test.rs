@@ -346,3 +346,163 @@ async fn update_response_details() {
         Err(Error::NotThisStoreTender)
     );
 }
+
+/// Only the dates a save changes are checked; an untouched saved date never blocks a save.
+#[actix_rt::test]
+async fn update_checks_only_changed_dates() {
+    let (_, connection, connection_manager, _) = setup_all(
+        "update_tender_supplier_changed_dates",
+        MockDataInserts::all(),
+    )
+    .await;
+    seed_supplier_names(&connection);
+    let service_provider = ServiceProvider::new(connection_manager);
+    let context = service_provider
+        .context(mock_store_a().id, mock_user_account_a().id)
+        .unwrap();
+    let service = &service_provider.tender_supplier_service;
+    let store_id = mock_store_a().id;
+    let suppliers = TenderSupplierRowRepository::new(&connection);
+    TenderRowRepository::new(&connection)
+        .upsert_one(&tender_at_status(
+            "award",
+            1,
+            TenderStatus::NegotiationAndAward,
+        ))
+        .unwrap();
+    // Saved before the date rules were kept: it responded before it was sent, and its validity
+    // ended before it responded.
+    let mut out_of_order = tender_supplier_row(
+        "out_of_order",
+        "award",
+        SUPPLIER_A,
+        TenderSupplierAddedBy::User,
+        Some(days(-2)),
+    );
+    out_of_order.date_responded = Some(days(-5));
+    out_of_order.valid_until_date = Some(days(-6));
+    suppliers.upsert_one(&out_of_order).unwrap();
+    // A validity that ended a month ago, a date sent that was entered on a day that is now later
+    // than today (a user in another timezone), and a date responded before that date sent.
+    let mut expired = tender_supplier_row(
+        "expired",
+        "award",
+        SUPPLIER_B,
+        TenderSupplierAddedBy::User,
+        Some(days(1)),
+    );
+    expired.date_responded = Some(days(-40));
+    expired.valid_until_date = Some(days(-30));
+    suppliers.upsert_one(&expired).unwrap();
+    let notes = |id: &str, notes: &str| UpdateTenderSupplierInput {
+        id: id.to_string(),
+        notes: set(notes.to_string()),
+        ..Default::default()
+    };
+
+    // covers: OMS-REG-PRCM-SRC-03.4
+    // covers: OMS-REG-PRCM-SRC-03.5
+    // A notes-only save leaves the saved dates as they are, out of order or not.
+    let updated = service
+        .update_tender_supplier(
+            &context,
+            &store_id,
+            notes("out_of_order", "Called"),
+            today(),
+        )
+        .unwrap();
+    assert_eq!(updated.notes.as_deref(), Some("Called"));
+    assert_eq!(updated.date_sent, Some(days(-2)));
+    assert_eq!(updated.date_responded, Some(days(-5)));
+    assert_eq!(updated.valid_until_date, Some(days(-6)));
+    // Changing one date of the out-of-order pair is checked against the other, as saved.
+    assert_eq!(
+        service.update_tender_supplier(
+            &context,
+            &store_id,
+            dates("out_of_order", None, set(days(-3)), None),
+            today()
+        ),
+        Err(Error::DateRespondedBeforeDateSent)
+    );
+    assert_eq!(
+        service.update_tender_supplier(
+            &context,
+            &store_id,
+            dates("out_of_order", set(days(-4)), None, None),
+            today()
+        ),
+        Err(Error::DateRespondedBeforeDateSent)
+    );
+    // Changing the date responded also checks the saved valid-until date against it.
+    assert_eq!(
+        service.update_tender_supplier(
+            &context,
+            &store_id,
+            dates("out_of_order", None, set(days(-2)), None),
+            today()
+        ),
+        Err(Error::ValidUntilDateNotAfterResponse)
+    );
+    // Putting the pair in order saves, with the valid-until date that goes with it.
+    service
+        .update_tender_supplier(
+            &context,
+            &store_id,
+            dates("out_of_order", None, set(days(-2)), set(days(30))),
+            today(),
+        )
+        .unwrap();
+
+    // covers: OMS-REG-PRCM-SRC-03.5
+    // A valid-until date in the past, untouched, doesn't block a save.
+    service
+        .update_tender_supplier(&context, &store_id, notes("expired", "Expired"), today())
+        .unwrap();
+    // Nor does a date sent that is now later than today, left as it was.
+    service
+        .update_tender_supplier(
+            &context,
+            &store_id,
+            dates("expired", None, None, set(days(10))),
+            today(),
+        )
+        .unwrap();
+    // A valid-until date changed to one no later than the date responded is still refused.
+    assert_eq!(
+        service.update_tender_supplier(
+            &context,
+            &store_id,
+            dates("expired", None, None, set(days(-40))),
+            today()
+        ),
+        Err(Error::ValidUntilDateNotAfterResponse)
+    );
+
+    // covers: OMS-REG-PRCM-SRC-03.2
+    // covers: OMS-REG-PRCM-SRC-03.3
+    // A date changed to one later than today is still refused.
+    assert_eq!(
+        service.update_tender_supplier(
+            &context,
+            &store_id,
+            dates("expired", set(days(2)), None, None),
+            today()
+        ),
+        Err(Error::DateSentInFuture)
+    );
+    assert_eq!(
+        service.update_tender_supplier(
+            &context,
+            &store_id,
+            dates("out_of_order", None, set(days(1)), None),
+            today()
+        ),
+        Err(Error::DateRespondedInFuture)
+    );
+    let kept = suppliers.find_one_by_id("expired").unwrap().unwrap();
+    assert_eq!(kept.date_sent, Some(days(1)));
+    assert_eq!(kept.date_responded, Some(days(-40)));
+    assert_eq!(kept.valid_until_date, Some(days(10)));
+    assert_eq!(kept.notes.as_deref(), Some("Expired"));
+}
