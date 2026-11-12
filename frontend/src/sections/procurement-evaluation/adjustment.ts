@@ -24,6 +24,23 @@ export const adjustmentEditable = (
 ): boolean => showPrices && mode === 'edit';
 
 /**
+ * What a quote's +/- % cell shows (ui-surface EV2 › quotes), as rankCell does
+ * for the Rank cell:
+ * - `hidden`: price blind, where an adjustment would hint at the costs.
+ * - `input`: the adjustment, while it can be changed.
+ * - `value`: the adjustment as "n%".
+ */
+export type AdjustmentCell = 'hidden' | 'input' | 'value';
+
+export const adjustmentCell = (
+  showPrices: boolean,
+  mode: EvaluationMode
+): AdjustmentCell => {
+  if (!showPrices) return 'hidden';
+  return adjustmentEditable(showPrices, mode) ? 'input' : 'value';
+};
+
+/**
  * What an empty input stands for: no adjustment. A newly loaded quote's is 0
  * (EVL-06.1), and clearing the input sets it back to 0.
  */

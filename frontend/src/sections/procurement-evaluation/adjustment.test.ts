@@ -14,6 +14,7 @@ import {
 } from './linePage';
 import {
   ADJUSTMENT_FLOOR,
+  adjustmentCell,
   adjustmentChange,
   adjustmentEditable,
   adjustmentError,
@@ -187,6 +188,13 @@ describe('the adjustment input', () => {
     expect(adjustmentEditable(false, 'edit')).toBe(false);
     expect(adjustmentEditable(true, 'read')).toBe(false);
     expect(adjustmentEditable(true, 'closed')).toBe(false);
+  });
+  it('shows nothing while price blind, the value when read only, the input otherwise', () => {
+    expect(adjustmentCell(false, 'edit')).toBe('hidden');
+    expect(adjustmentCell(false, 'read')).toBe('hidden');
+    expect(adjustmentCell(true, 'edit')).toBe('input');
+    expect(adjustmentCell(true, 'read')).toBe('value');
+    expect(adjustmentCell(true, 'closed')).toBe('value');
   });
   it('saves nothing when left unchanged', () => {
     expect(
