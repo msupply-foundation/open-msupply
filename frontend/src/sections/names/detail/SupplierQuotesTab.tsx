@@ -1,0 +1,145 @@
+import { createResource } from 'solid-js';
+import type { Component } from 'solid-js';
+import { useNavigate, useParams } from '@solidjs/router';
+import { graphqlFetch } from '../../../api/graphql';
+import { gated } from '../../../api/gated';
+import { t } from '../../../intl';
+import { createTableConfig } from '../../../api/createTableConfig';
+import { DataTable, type Column } from '../../../ui/elements/table/DataTable';
+import {
+  getDateCell,
+  getNumberCell,
+  getTextCell,
+} from '../../../ui/elements/table/tableHelpers';
+import { remToPx } from '../../../ui/utils/rem';
+import { SupplierTenderQuotes } from '../names.generated';
+import {
+  supplierQuoteRows,
+  tenderPath,
+  type SupplierQuoteRow,
+} from './supplierQuotes';
+
+// S4 Quotes tab — a read-only table of the supplier's quotes on the active
+// store's tenders (OMS-REG-PRCM-SRC-11). The data is procurement's
+// (spec/procurement/sourcing rules › the supplier's Quotes tab); this tab
+// only lists it, and selecting a row opens that quote's tender. Nothing here
+// can be changed: a quote is changed on its tender (OMS-REG-PRCM-SRC-11.7).
+// The page mounts it only when the tab is shown, so the read never goes out
+// for a user or site that can't see it.
+
+export const SupplierQuotesTab: Component<{ supplierId: string }> = props => {
+  const params = useParams<{ storeId: string }>();
+  const navigate = useNavigate();
+  const tableConfig = createTableConfig({
+    tableId: 'names-supplier-quotes',
+  });
+
+  const [data] = createResource(
+    () => props.supplierId,
+    async supplierId => {
+      const result = await graphqlFetch(SupplierTenderQuotes, {
+        storeId: params.storeId,
+        supplierId,
+      });
+      if (result.kind !== 'success') return [];
+      return result.data.supplierTenderQuotes.nodes;
+    }
+  );
+
+  // Non-suspending read (opened on interaction — the tab mounts when picked).
+  const rows = (): SupplierQuoteRow[] => supplierQuoteRows(gated(data) ?? []);
+
+  // No sort keys: the server's order (newest tender first, then line order)
+  // is the order the tab shows (OMS-REG-PRCM-SRC-11.3).
+  const columns = (): Column<SupplierQuoteRow, never>[] => [
+    {
+      c: { key: 'tender' },
+      header: () => t('tender.supplier-quotes.tender'),
+      ...getTextCell(),
+      size: remToPx(14),
+    },
+    {
+      c: { key: 'tenderStatus' },
+      header: () => t('tender.supplier-quotes.tender-status'),
+      ...getTextCell(),
+      size: remToPx(10),
+    },
+    {
+      c: { key: 'lineNumber' },
+      header: () => t('label.line-number'),
+      ...getNumberCell(),
+      size: remToPx(4.5),
+    },
+    {
+      c: { key: 'itemCode' },
+      header: () => t('label.item-code'),
+      ...getTextCell(),
+      size: remToPx(7),
+    },
+    {
+      c: { key: 'itemName' },
+      header: () => t('label.item-name'),
+      ...getTextCell(),
+      size: remToPx(14),
+    },
+    {
+      c: { key: 'packSize' },
+      header: () => t('label.pack-size'),
+      ...getNumberCell(),
+      size: remToPx(6),
+    },
+    {
+      c: { key: 'numberOfPacks' },
+      header: () => t('label.number-of-packs'),
+      ...getNumberCell(),
+      size: remToPx(9),
+    },
+    {
+      // Already formatted in the quote's own currency; the number cell
+      // right-aligns it and passes the text through.
+      c: { key: 'pricePerPack' },
+      header: () => t('label.price-per-pack'),
+      ...getNumberCell(),
+      size: remToPx(9),
+    },
+    {
+      c: { key: 'manufacturer' },
+      header: () => t('label.manufacturer'),
+      ...getTextCell(),
+      size: remToPx(10),
+    },
+    {
+      c: { key: 'dateResponded' },
+      header: () => t('tender.sourcing.date-responded'),
+      ...getDateCell(),
+      size: remToPx(9),
+    },
+    {
+      c: { key: 'evaluation' },
+      header: () => t('label.evaluation'),
+      ...getTextCell(),
+      size: remToPx(9),
+    },
+  ];
+
+  return (
+    <DataTable
+      columns={columns()}
+      rows={rows()}
+      rowKey={r => r.id}
+      loading={data.loading}
+      emptyMessage={t('tender.sourcing.no-quotes-yet')}
+      config={tableConfig.config()}
+      setConfig={tableConfig.setConfig}
+      configIsDefault={tableConfig.isConfigDefault()}
+      onSaveGlobalDefault={
+        tableConfig.canSaveGlobalDefault()
+          ? tableConfig.saveGlobalTableConfig
+          : undefined
+      }
+      // Selecting a quote opens its tender (OMS-REG-PRCM-SRC-11.8).
+      onRowClick={row => navigate(tenderPath(params.storeId, row.tenderId))}
+      rowHref={row => tenderPath(params.storeId, row.tenderId)}
+    />
+  );
+};
