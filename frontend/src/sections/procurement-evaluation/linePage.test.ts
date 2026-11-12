@@ -1,0 +1,494 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { setDictionaries, setLocale } from '@/intl/intl';
+import { formatCurrency } from '@/intl';
+import commonEn from '@/intl/locales/en/common.json';
+import { tenderDocumentUrl } from '../procurement/documents/tenderDocuments';
+import {
+  adjustedUnitCostText,
+  adjustmentText,
+  canChangeQuote,
+  decisionText,
+  detailText,
+  documentCount,
+  evaluateListPath,
+  evaluationEditable,
+  isShort,
+  lineCrumb,
+  linePath,
+  openQuote,
+  packDiffers,
+  pagerTargets,
+  pagerText,
+  pricePerPackText,
+  quantityText,
+  QUOTE_COLUMN,
+  QUOTE_SORT_KEY,
+  quoteAccent,
+  quoteColumnVisibility,
+  quoteDocumentRows,
+  quoteRows,
+  quoteSort,
+  quoteTint,
+  rankText,
+  requestedText,
+  showsLowest,
+  showsRankCheapestFirst,
+  specificationText,
+  supplierDocumentRows,
+  totalText,
+  unitCostText,
+  type EvaluationDocuments,
+  type LinePage,
+  type LineQuote,
+  type PageLine,
+} from './linePage';
+import type { TenderStatus } from './evaluateList';
+
+// The line page (spec/procurement/evaluation EV2), from the behaviours'
+// briefs: cases EVL-02 (comparing quotes) and EVL-08 (the line page).
+
+beforeAll(() => {
+  setDictionaries({ en: commonEn });
+  setLocale('en');
+});
+afterAll(() => setDictionaries({}));
+
+const HOME = 'USD';
+
+// A quote whose figures follow rules § comparing quotes at a rate of 1.1:
+// 10 EUR a pack of 10, 50 packs, 2% added.
+const quote = (over: Partial<LineQuote> = {}): LineQuote => ({
+  id: 'q1',
+  tenderLineId: 'l1',
+  tenderSupplierId: 'ts1',
+  supplierName: 'Aspen Pharmacare',
+  supplierReference: 'ASP-7',
+  evaluationOutcome: 'NOT_EVALUATED',
+  isPreferred: false,
+  rank: null,
+  isLowest: false,
+  evaluatorComment: null,
+  offeredNumberOfPacks: 50,
+  offeredPackSize: 10,
+  offeredQuantity: 500,
+  pricePerPack: 10,
+  currencyCode: 'EUR',
+  rate: 1.1,
+  pricePerPackInStoreCurrency: 11,
+  unitCost: 1.1,
+  priceAdjustmentPercent: 2,
+  adjustedUnitCost: 1.122,
+  totalInQuoteCurrency: 500,
+  totalInStoreCurrency: 550,
+  shelfLife: '24 months',
+  manufacturer: 'Aspen',
+  brandName: 'Amoxil',
+  countryOfOrigin: 'South Africa',
+  manufacturerLeadTimeWeeks: 4,
+  deliveryTimeWeeks: 6,
+  deliveryMethod: 'SEA',
+  leadTimeComment: null,
+  supplierComment: null,
+  documentsCount: 0,
+  supplierDocumentsCount: 0,
+  ...over,
+});
+
+const line = (over: Partial<PageLine> = {}): PageLine => ({
+  id: 'l1',
+  lineNumber: 3,
+  item: { id: 'i1', code: 'AMO250', name: 'Amoxicillin 250mg' },
+  itemName: null,
+  unitName: 'Tablet',
+  productSpecifications: 'Blister packs, WHO prequalified',
+  packSize: 10,
+  numberOfPacks: 50,
+  totalQuantity: 500,
+  supplyConditions: 'Delivered to the central store',
+  internalComment: 'Last year short-shipped',
+  evaluationNote: 'Panel met 12 Nov',
+  isRankedByHand: false,
+  quoteCount: 2,
+  quotes: [quote(), quote({ id: 'q2', supplierName: 'Cipla' })],
+  ...over,
+});
+
+const page = (over: Partial<LinePage> = {}): LinePage => ({
+  position: 2,
+  linesWithQuotes: 5,
+  previousLineId: 'l1',
+  nextLineId: 'l5',
+  line: line(),
+  ...over,
+});
+
+const EDITABLE_STATUSES: TenderStatus[] = [
+  'EVALUATION',
+  'NEGOTIATION_AND_AWARD',
+];
+
+describe('OMS-REG-PRCM-EVL-02.1 a quote’s price per pack in the store’s currency', () => {
+  it('is shown as the quote’s unit cost with its price per pack as quoted beneath', () => {
+    // The server works out price per pack × rate (11 USD); the page shows
+    // the unit cost it gives and the price per pack in the currency quoted.
+    const q = quote();
+    expect(q.pricePerPackInStoreCurrency).toBe(q.pricePerPack * q.rate!);
+    expect(pricePerPackText(q)).toBe(`${formatCurrency(10, 'EUR', 6)} / pack`);
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-02.2 a quote’s unit cost', () => {
+  it('shows the unit cost in the store’s currency', () => {
+    expect(unitCostText(quote(), HOME)).toBe(formatCurrency(1.1, HOME, 6));
+  });
+  it('shows a dash when the quote has no unit cost', () => {
+    expect(unitCostText(quote({ unitCost: null }), HOME)).toBe('—');
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-02.3 a quote’s total in the store’s currency', () => {
+  it('shows the total in the store’s currency', () => {
+    expect(totalText(quote(), HOME)).toBe(formatCurrency(550, HOME));
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-02.4 a quote in the store’s own currency', () => {
+  it('shows its figures as they are, at a rate of 1', () => {
+    const q = quote({
+      currencyCode: HOME,
+      rate: 1,
+      pricePerPackInStoreCurrency: 10,
+      unitCost: 1,
+      totalInStoreCurrency: 500,
+    });
+    expect(totalText(q, HOME)).toBe(formatCurrency(500, HOME));
+    expect(unitCostText(q, HOME)).toBe(formatCurrency(1, HOME, 6));
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-02.5 a quote’s offered quantity', () => {
+  it('reads "offered quantity unit (pack size × packs)"', () => {
+    expect(quantityText(line(), quote())).toBe('500 Tablet (10 × 50)');
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-02.12 a quote’s total in its own currency', () => {
+  it('is the price per pack times the packs, beneath the unit cost as "/ pack"', () => {
+    const q = quote();
+    expect(q.totalInQuoteCurrency).toBe(
+      q.pricePerPack * q.offeredNumberOfPacks
+    );
+    expect(pricePerPackText(q)).toContain(formatCurrency(10, 'EUR', 6));
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-02.6 with prices shown, quotes from the lowest adjusted unit cost', () => {
+  it('reads the quotes by adjusted unit cost, lowest first', () => {
+    expect(quoteSort(undefined, true)).toEqual({
+      key: 'adjustedUnitCost',
+      desc: false,
+    });
+  });
+  it('a sort the user chose still wins', () => {
+    expect(quoteSort({ key: 'quantity', desc: true }, true)).toEqual({
+      key: 'quantity',
+      desc: true,
+    });
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-02.7 the lowest quote is marked', () => {
+  it('marks a quote the server calls lowest, with prices shown', () => {
+    expect(showsLowest(quote({ isLowest: true }), true)).toBe(true);
+    expect(adjustedUnitCostText(quote(), HOME)).toBe(
+      formatCurrency(1.122, HOME, 6)
+    );
+  });
+  it('does not mark one that is not', () => {
+    expect(showsLowest(quote({ isLowest: false }), true)).toBe(false);
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-02.8 a disqualified quote is never marked lowest', () => {
+  it('follows the server’s mark, which a disqualified quote never carries', () => {
+    const q = quote({ evaluationOutcome: 'DISQUALIFIED', isLowest: false });
+    expect(showsLowest(q, true)).toBe(false);
+    expect(decisionText(q)).toBe('Disqualified');
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-02.9 a line with fewer than two quotes in the running has no lowest', () => {
+  it('marks none when no quote is lowest', () => {
+    const quotes = [
+      quote({ isLowest: false }),
+      quote({ id: 'q2', evaluationOutcome: 'DISQUALIFIED', isLowest: false }),
+    ];
+    expect(quotes.filter(q => showsLowest(q, true))).toHaveLength(0);
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-02.10 a quote offering a different pack is flagged "Pack differs"', () => {
+  it('flags a pack size other than the line’s', () => {
+    expect(packDiffers(line(), quote({ offeredPackSize: 20 }))).toBe(true);
+  });
+  it('does not flag the pack the line asks for', () => {
+    expect(packDiffers(line(), quote())).toBe(false);
+  });
+  it('does not flag anything on a line with no pack size', () => {
+    expect(
+      packDiffers(line({ packSize: null }), quote({ offeredPackSize: 20 }))
+    ).toBe(false);
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-02.11 a quote offering less than the line’s total is flagged "Short"', () => {
+  it('flags an offered quantity below the requested total', () => {
+    expect(isShort(line(), quote({ offeredQuantity: 499 }))).toBe(true);
+  });
+  it('does not flag the requested total or more', () => {
+    expect(isShort(line(), quote({ offeredQuantity: 500 }))).toBe(false);
+    expect(isShort(line(), quote({ offeredQuantity: 800 }))).toBe(false);
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-08.1 the page shows what the line asks for', () => {
+  it('shows "pack size × packs = total unit"', () => {
+    expect(requestedText(line())).toBe('10 × 50 = 500 Tablet');
+  });
+  it('shows the total alone for a line with no pack size', () => {
+    expect(requestedText(line({ packSize: null, numberOfPacks: null }))).toBe(
+      '500 Tablet'
+    );
+  });
+  it('shows the specification, or a dash with none', () => {
+    expect(specificationText(line())).toBe('Blister packs, WHO prequalified');
+    expect(specificationText(line({ productSpecifications: null }))).toBe('—');
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-08.2 one row per quote', () => {
+  it('lists each of the line’s quotes once', () => {
+    const rows = quoteRows(page());
+    expect(rows.map(q => q.id)).toEqual(['q1', 'q2']);
+  });
+  it('lists none before the line is read', () => {
+    expect(quoteRows(undefined)).toEqual([]);
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-08.11 sorting a column orders the quotes by it', () => {
+  it('asks the server for the column’s sort', () => {
+    expect(QUOTE_SORT_KEY[QUOTE_COLUMN.supplier]).toBe('supplierName');
+    expect(QUOTE_SORT_KEY[QUOTE_COLUMN.priceAdjustmentPercent]).toBe(
+      'priceAdjustment'
+    );
+    expect(
+      quoteSort({ key: QUOTE_SORT_KEY[QUOTE_COLUMN.decision] }, false)
+    ).toEqual({ key: 'decision' });
+  });
+  it('every column of the table has a sort', () => {
+    expect(Object.keys(QUOTE_SORT_KEY).sort()).toEqual(
+      Object.values(QUOTE_COLUMN).sort()
+    );
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-08.12 a quote’s decision is shown in words', () => {
+  it.each([
+    [quote({ evaluationOutcome: 'ACCEPTABLE' }), 'Acceptable', 'success'],
+    [
+      quote({ evaluationOutcome: 'ACCEPTABLE', isPreferred: true }),
+      'Preferred',
+      'success',
+    ],
+    [quote({ evaluationOutcome: 'DISQUALIFIED' }), 'Disqualified', 'error'],
+    [quote(), 'Not evaluated', undefined],
+  ])('%#: names the decision the row’s tint marks', (q, word, tint) => {
+    expect(decisionText(q)).toBe(word);
+    expect(quoteTint(q)).toBe(tint);
+  });
+  it('gives the preferred row a bar too', () => {
+    expect(quoteAccent(quote({ isPreferred: true }))).toBe('success');
+    expect(quoteAccent(quote())).toBeUndefined();
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-08.3 the pager shows the line’s place among the lines with quotes', () => {
+  it('reads "n of m"', () => {
+    expect(pagerText(page())).toBe('2 of 5');
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-08.4 Next line passes over lines with no quotes', () => {
+  it('goes to the next line with quotes the server names', () => {
+    // Line 4 has no quotes: the server's next line after 3 is 5.
+    expect(pagerTargets(page()).next).toBe('l5');
+    expect(linePath('GRY', 't1', pagerTargets(page()).next!)).toBe(
+      '/GRY/replenishment/procurement/t1?tab=evaluate&line=l5'
+    );
+  });
+  it('has nowhere to go at either end, where the arrow is disabled', () => {
+    const last = pagerTargets(page({ nextLineId: null }));
+    const first = pagerTargets(page({ previousLineId: null }));
+    expect(last.next).toBeUndefined();
+    expect(first.previous).toBeUndefined();
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-08.5 the tender’s crumb returns to the list of lines', () => {
+  it('adds "Line n" after the tender', () => {
+    expect(lineCrumb(3)).toBe('Line 3');
+  });
+  it('takes the tender’s crumb to the Evaluate list, with no line open', () => {
+    const path = evaluateListPath('GRY', 't1');
+    expect(path).toBe('/GRY/replenishment/procurement/t1?tab=evaluate');
+    expect(path).not.toContain('line=');
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-08.6 Line details shows the line’s details in full', () => {
+  it('shows the note, specification, supply conditions and internal comment as written', () => {
+    const l = line({
+      productSpecifications: 'A long specification. '.repeat(20),
+    });
+    expect(detailText(l.evaluationNote)).toBe('Panel met 12 Nov');
+    expect(detailText(l.productSpecifications)).toBe(
+      'A long specification. '.repeat(20)
+    );
+    expect(detailText(l.supplyConditions)).toBe(
+      'Delivered to the central store'
+    );
+    expect(detailText(l.internalComment)).toBe('Last year short-shipped');
+  });
+  it('shows a dash for one not set', () => {
+    expect(detailText(null)).toBe('—');
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-08.7 opening a quote’s row shows that quote in full', () => {
+  it('opens the quote the row is', () => {
+    const quotes = quoteRows(page());
+    expect(openQuote(quotes, 'q2')?.supplierName).toBe('Cipla');
+  });
+  it('shows the line details with no quote open, or one no longer on the line', () => {
+    const quotes = quoteRows(page());
+    expect(openQuote(quotes, undefined)).toBeUndefined();
+    expect(openQuote(quotes, 'gone')).toBeUndefined();
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-08.9 a quote’s documents, and its supplier’s, can be opened', () => {
+  const version = (id: string) => ({
+    id,
+    fileName: `${id}.pdf`,
+    createdDatetime: '2026-11-01T00:00:00',
+    totalBytes: 100,
+    user: null,
+  });
+  const documents: EvaluationDocuments = {
+    itemSpecific: [
+      { id: 'd1', tenderQuoteId: 'q1', versions: [version('v1')] },
+      { id: 'd2', tenderQuoteId: 'q2', versions: [version('v2')] },
+    ],
+    fromSupplier: [
+      { id: 'd3', tenderSupplierId: 'ts1', versions: [version('v3')] },
+      { id: 'd4', tenderSupplierId: 'ts2', versions: [version('v4')] },
+    ],
+  };
+  it('lists the quote’s own documents, each opening its file', () => {
+    const rows = quoteDocumentRows(documents, quote());
+    expect(rows.map(r => r.fileName)).toEqual(['v1.pdf']);
+    expect(rows[0]!.url).toBe(tenderDocumentUrl('d1', 'v1'));
+    expect(rows[0]!.canDelete).toBe(false);
+  });
+  it('lists the supplier’s documents for the whole quote', () => {
+    const rows = supplierDocumentRows(documents, quote());
+    expect(rows.map(r => r.fileName)).toEqual(['v3.pdf']);
+    expect(rows[0]!.url).toBe(tenderDocumentUrl('d3', 'v3'));
+  });
+  it('counts both in the Supplier cell', () => {
+    expect(
+      documentCount(quote({ documentsCount: 1, supplierDocumentsCount: 2 }))
+    ).toBe(3);
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-08.10 Change quote shows to a user who can change quotes, while that is available', () => {
+  it.each(['RESPONSES_RECEIVED', ...EDITABLE_STATUSES] as TenderStatus[])(
+    'shows at %s with the ability',
+    status => {
+      expect(canChangeQuote(status, true)).toBe(true);
+    }
+  );
+  it('does not show without the ability', () => {
+    expect(canChangeQuote('EVALUATION', false)).toBe(false);
+  });
+  it('does not show once Finalised', () => {
+    expect(canChangeQuote('FINALISED', true)).toBe(false);
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-08.13 read only for a user with only "view tenders"', () => {
+  const past = '2026-11-01T00:00:00Z';
+  const now = new Date('2026-11-12T00:00:00Z');
+  it('closes the evaluation without "create and edit tenders"', () => {
+    for (const status of EDITABLE_STATUSES)
+      expect(evaluationEditable(status, false, past, now)).toBe(false);
+  });
+  it('opens it with the ability', () => {
+    for (const status of EDITABLE_STATUSES)
+      expect(evaluationEditable(status, true, past, now)).toBe(true);
+  });
+  it('shows the rank, adjustment and comment as values', () => {
+    expect(rankText(quote({ rank: 2 }))).toBe('2');
+    expect(rankText(quote())).toBe('—');
+    expect(adjustmentText(quote())).toBe('2%');
+  });
+  it('offers no Rank cheapest first when read only', () => {
+    const ranked = line({ isRankedByHand: true });
+    expect(showsRankCheapestFirst(ranked, true, false)).toBe(false);
+    expect(showsRankCheapestFirst(ranked, true, true)).toBe(true);
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-08.8 a finalised tender’s line page is read only', () => {
+  it('closes the evaluation at Finalised, whatever the ability', () => {
+    expect(
+      evaluationEditable(
+        'FINALISED',
+        true,
+        '2026-11-01T00:00:00Z',
+        new Date('2026-11-12T00:00:00Z')
+      )
+    ).toBe(false);
+  });
+  it('keeps it closed at Responses Received until the deadline passes', () => {
+    const now = new Date('2026-11-12T00:00:00Z');
+    expect(
+      evaluationEditable(
+        'RESPONSES_RECEIVED',
+        true,
+        '2026-11-20T00:00:00Z',
+        now
+      )
+    ).toBe(false);
+    expect(
+      evaluationEditable(
+        'RESPONSES_RECEIVED',
+        true,
+        '2026-11-01T00:00:00Z',
+        now
+      )
+    ).toBe(true);
+  });
+});
+
+describe('quote table columns', () => {
+  it('shows the rank with prices once a quote is acceptable', () => {
+    expect(quoteColumnVisibility(true, [quote()]).rank).toBe(false);
+    expect(
+      quoteColumnVisibility(true, [quote({ evaluationOutcome: 'ACCEPTABLE' })])
+        .rank
+    ).toBe(true);
+  });
+});

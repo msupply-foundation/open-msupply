@@ -1,0 +1,150 @@
+/* The line page fills the tab panel: the title row and what the line asks for
+   on top, then the quotes table beside the details panel, taking the height
+   left and scrolling inside themselves (evaluation ui-surface EV2 › layout). */
+.page {
+  flex: 1;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-4) var(--space-2);
+}
+
+.title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.titleActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-inline-start: auto;
+}
+
+.pager {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+/* What the line asks for: read-only labelled values in one row. */
+.requested {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-3);
+}
+
+.requestedValue {
+  display: flex;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.requestedValue dt {
+  color: var(--text-secondary);
+}
+
+.requestedValue dd {
+  margin: 0;
+}
+
+/* The specification, cut to one line; in full on hover. */
+.specification {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+}
+
+.specification dd {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The quotes table and the details panel beside it. The table scrolls inside
+   itself; the panel scrolls on its own. */
+.body {
+  flex: 1;
+  min-block-size: 0;
+  display: flex;
+}
+
+.table {
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The details panel's column, which scrolls on its own. */
+.panel {
+  display: flex;
+  min-block-size: 0;
+}
+
+/* Below 1024px the panel stacks under the table, full width, and the page
+   scrolls as one. */
+@media (max-width: 64rem) {
+  .panel {
+    --side-panel-width: 100%;
+  }
+
+  .page {
+    overflow-y: auto;
+  }
+
+  .body {
+    flex-direction: column;
+    flex: none;
+  }
+
+  .table {
+    min-block-size: 24rem;
+  }
+}
+
+/* A cell's two facts: the second muted beneath. */
+.cell {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.second {
+  color: var(--text-secondary);
+}
+
+.marks {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.muted {
+  color: var(--text-secondary);
+}
+
+.panelText {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.panelLink {
+  padding: var(--space-2) var(--space-4) 0;
+}

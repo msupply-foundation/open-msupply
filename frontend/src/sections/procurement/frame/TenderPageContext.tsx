@@ -38,6 +38,9 @@ export type NextAction = { label: string; testId: string; onPress: () => void };
  *   action, which the page shows in its footer while the step's tab is open. A
  *   tab calls it from an effect, and clears it when the action isn't shown and
  *   when the tab closes. A call with an equal action changes nothing.
+ * - `setLineCrumb(label | undefined)`: while the Evaluate tab's line page is
+ *   open, its "Line n" crumb, after the tender's; the tender's crumb then
+ *   returns to the Evaluate list. The line page clears it when it closes.
  */
 export interface TenderPage {
   storeId: string;
@@ -47,6 +50,7 @@ export interface TenderPage {
   setStepFlag: (step: StepKey, flag: StepFlag | undefined) => void;
   stepFlags: Accessor<Partial<Record<StepKey, StepFlag>>>;
   setNextAction: (step: StepKey, action: NextAction | undefined) => void;
+  setLineCrumb: (label: string | undefined) => void;
 }
 
 const TenderPageContext = createContext<TenderPage>();

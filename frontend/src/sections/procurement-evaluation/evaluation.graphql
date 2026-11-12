@@ -132,3 +132,139 @@ mutation updateTenderExchangeRates(
     }
   }
 }
+
+# The line page (spec/procurement/evaluation ui-surface EV2): one line with its
+# quotes in the order asked for, its place among the lines with quotes and its
+# neighbours. The server sorts (`sort`); the supplier-name order without one.
+
+fragment TenderEvaluationLineQuote on TenderEvaluationQuoteNode {
+  id
+  tenderLineId
+  tenderSupplierId
+  supplierName
+  supplierReference
+  evaluationOutcome
+  isPreferred
+  rank
+  isLowest
+  evaluatorComment
+  offeredNumberOfPacks
+  offeredPackSize
+  offeredQuantity
+  pricePerPack
+  currencyCode
+  rate
+  pricePerPackInStoreCurrency
+  unitCost
+  priceAdjustmentPercent
+  adjustedUnitCost
+  totalInQuoteCurrency
+  totalInStoreCurrency
+  shelfLife
+  manufacturer
+  brandName
+  countryOfOrigin
+  manufacturerLeadTimeWeeks
+  deliveryTimeWeeks
+  deliveryMethod
+  leadTimeComment
+  supplierComment
+  documentsCount
+  supplierDocumentsCount
+}
+
+fragment TenderEvaluationLinePage on TenderEvaluationLineDetailNode {
+  position
+  linesWithQuotes
+  previousLineId
+  nextLineId
+  line {
+    id
+    lineNumber
+    item {
+      id
+      code
+      name
+    }
+    itemName
+    unitName
+    productSpecifications
+    packSize
+    numberOfPacks
+    totalQuantity
+    supplyConditions
+    internalComment
+    evaluationNote
+    isRankedByHand
+    quoteCount
+    quotes {
+      ...TenderEvaluationLineQuote
+    }
+  }
+}
+
+query tenderEvaluationLine(
+  $storeId: String!
+  $tenderId: String!
+  $tenderLineId: String!
+  $sort: TenderEvaluationQuoteSortInput
+) {
+  tenderEvaluationLine(
+    storeId: $storeId
+    tenderId: $tenderId
+    tenderLineId: $tenderLineId
+    sort: $sort
+  ) {
+    __typename
+    ... on TenderEvaluationLineDetailNode {
+      ...TenderEvaluationLinePage
+    }
+  }
+}
+
+# A quote's documents and its supplier's (ui-surface EV2 › quote details): the
+# tender's documents for the two purposes, filtered to the quote and its
+# invited supplier on the page. Each version downloads from
+# `/sync_files/tender_document/{document id}/{version id}`.
+query tenderEvaluationDocuments($storeId: String!, $tenderId: String!) {
+  tender(storeId: $storeId, id: $tenderId) {
+    __typename
+    ... on TenderNode {
+      id
+      itemSpecific: documents(purpose: ITEM_SPECIFIC) {
+        id
+        tenderQuoteId
+        versions {
+          id
+          fileName
+          createdDatetime
+          totalBytes
+          user {
+            username
+          }
+        }
+      }
+      fromSupplier: documents(purpose: FROM_SUPPLIER) {
+        id
+        tenderSupplierId
+        versions {
+          id
+          fileName
+          createdDatetime
+          totalBytes
+          user {
+            username
+          }
+        }
+      }
+    }
+  }
+}
+
+# The price-blind preference (rules § price blind evaluation): the tender
+# methods whose line pages open price blind.
+query tenderPriceBlindPreference($storeId: String!) {
+  preferences(storeId: $storeId) {
+    tenderPriceBlindMethods
+  }
+}

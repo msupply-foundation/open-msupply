@@ -1,7 +1,9 @@
 import {
+  createEffect,
   createMemo,
   createResource,
   createSignal,
+  on,
   Show,
   type Component,
 } from 'solid-js';
@@ -28,12 +30,12 @@ import {
   type Filter,
 } from '@/ui/elements/selectors/FilterBar';
 import { Text } from '@/ui/elements/typography/Text';
-import { ChevronLeftIcon } from '@/ui/icons';
 import { remToPx } from '@/ui/utils/rem';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import {
   TenderEvaluationLines,
   TenderExchangeRates,
+  TenderPriceBlindPreference,
   type TenderExchangeRatesFragment,
 } from './evaluation.generated';
 import {
@@ -77,6 +79,16 @@ import {
   type ShowFilter,
 } from './evaluateList';
 import { ExchangeRatesWindow } from './ExchangeRatesWindow';
+import { EvaluateLine } from './EvaluateLine';
+import {
+  arriveAtLine,
+  DEFAULT_PRICE_BLIND_METHODS,
+  INITIAL_PRICE_BLIND,
+  pricesShown,
+  ratesWindowClosed,
+  setShowPrices,
+  startsPriceBlind,
+} from './priceBlind';
 import styles from './EvaluateTab.module.css';
 
 const NO_LINES: EvaluationLine[] = [];
@@ -94,7 +106,9 @@ const Words = (props: { cell: CellText | undefined }) => (
  * disabled under it; then the notice, the summary and the tender's lines,
  * with the free-text search, Show and Exchange rates. A row with quotes
  * opens its line page in place of the list (`?line=<id>`); a row with none
- * can't be opened.
+ * can't be opened. Whether the line page shows prices is kept here, for as
+ * long as the tender is open, so it holds as the user moves between lines
+ * (rules § price blind evaluation).
  *
  * Both reads are non-suspending: they first fetch when the tab opens, inside
  * the tender page's boundary, and refetch after the rates are confirmed while
@@ -180,6 +194,56 @@ export const EvaluateTab: Component = () => {
   const onConfirmed = (confirmedRates: TenderExchangeRatesFragment) => {
     setRates(confirmedRates);
     void refetchLines();
+  };
+
+  // Price blind (rules § price blind evaluation): the preference lists the
+  // methods whose line pages start price blind. Read once a line opens; while
+  // it can't be read, its default.
+  const [blindPreference] = createResource(
+    () => (params.line ? page.storeId : false),
+    async storeId => {
+      const result = await graphqlFetch(TenderPriceBlindPreference, {
+        storeId,
+      });
+      return result.kind === 'success'
+        ? result.data.preferences.tenderPriceBlindMethods
+        : DEFAULT_PRICE_BLIND_METHODS;
+    }
+  );
+  const startsBlind = () => {
+    const node = tender();
+    return node
+      ? startsPriceBlind(
+          node.sourcingType,
+          node.method,
+          gated(blindPreference) ?? DEFAULT_PRICE_BLIND_METHODS
+        )
+      : true;
+  };
+  const [priceBlind, setPriceBlind] = createSignal(INITIAL_PRICE_BLIND);
+  const showPrices = () =>
+    pricesShown(priceBlind(), startsBlind(), confirmed());
+  const onShowPrices = (on: boolean) =>
+    setPriceBlind(state => setShowPrices(state, on, confirmed()));
+  // A line that starts with prices while the rates aren't confirmed opens the
+  // window as it opens, once the rates and the preference have been read.
+  const startKnown = () =>
+    rates.state === 'ready' &&
+    (blindPreference.state === 'ready' || blindPreference.state === 'errored');
+  createEffect(
+    on(
+      () => [params.line, startKnown()] as const,
+      ([line, known]) => {
+        if (line && known)
+          setPriceBlind(state =>
+            arriveAtLine(state, startsBlind(), confirmed())
+          );
+      }
+    )
+  );
+  const closeRates = () => {
+    setRatesOpen(false);
+    setPriceBlind(state => ratesWindowClosed(state, confirmed()));
   };
 
   const linePath = (line: EvaluationLine) =>
@@ -517,25 +581,24 @@ export const EvaluateTab: Component = () => {
           </>
         }
       >
-        {/* The line page (EV2) takes the list's place; it is built in its
-            own work package. */}
-        <div data-testid="tender-evaluate-line">
-          <Button
-            variant="ghost"
-            icon={<ChevronLeftIcon />}
-            onClick={() => setParams({ line: undefined })}
-          >
-            {t('label.all-lines')}
-          </Button>
-        </div>
+        {lineId => (
+          <EvaluateLine
+            lineId={lineId()}
+            showPrices={showPrices()}
+            sourcingType={tender()?.sourcingType ?? 'COMPETITIVE'}
+            ratesConfirmed={confirmed()}
+            ratesConfirmedAt={gated(rates)?.exchangeRatesConfirmedDatetime}
+            onShowPrices={onShowPrices}
+          />
+        )}
       </Show>
-      <Show when={ratesOpen()}>
+      <Show when={ratesOpen() || priceBlind().awaitingRates}>
         <ExchangeRatesWindow
           storeId={page.storeId}
           tenderId={page.tenderId}
           rates={gated(rates)}
           readOnly={ratesReadOnly(tender()?.status ?? 'FINALISED', canMutate())}
-          onClose={() => setRatesOpen(false)}
+          onClose={closeRates}
           onConfirmed={onConfirmed}
         />
       </Show>

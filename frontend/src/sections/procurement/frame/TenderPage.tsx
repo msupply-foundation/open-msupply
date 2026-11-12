@@ -1,4 +1,11 @@
-import { createResource, For, Show, Suspense, type Component } from 'solid-js';
+import {
+  createResource,
+  createSignal,
+  For,
+  Show,
+  Suspense,
+  type Component,
+} from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { useNavigate, useParams, useSearchParams } from '@solidjs/router';
 import { locale, t } from '@/intl';
@@ -29,6 +36,7 @@ import {
   createStepFlags,
   type TenderPage as TenderPageApi,
 } from './TenderPageContext';
+import { evaluateListPath } from '../../procurement-evaluation/linePage';
 import { STAGE_TABS } from './stageTabs';
 import { stepDef, visibleFlag } from './stepFlags';
 import {
@@ -60,6 +68,7 @@ const TenderPageView: Component = () => {
   const [search, setSearch] = useSearchParams<{ tab?: string }>();
   const { stepFlags, setStepFlag } = createStepFlags();
   const { setNextAction, nextAction } = createNextActions();
+  const [lineCrumb, setLineCrumb] = createSignal<string>();
 
   const [data, { refetch }] = createResource(
     () => ({ storeId: params.storeId, id: params.id }),
@@ -88,6 +97,7 @@ const TenderPageView: Component = () => {
     setStepFlag,
     stepFlags,
     setNextAction,
+    setLineCrumb,
   };
 
   const listPath = () => `/${params.storeId}/replenishment/procurement`;
@@ -151,7 +161,13 @@ const TenderPageView: Component = () => {
                           label: [String(node().number), node().description]
                             .filter(Boolean)
                             .join(' '),
+                          // While a line page is open, back to the Evaluate
+                          // list (evaluation ui-surface EV2 › title row).
+                          to: lineCrumb()
+                            ? evaluateListPath(params.storeId, params.id)
+                            : undefined,
                         },
+                        ...(lineCrumb() ? [{ label: lineCrumb()! }] : []),
                       ]}
                       status={<TenderStatusBadge tender={node()} />}
                     />

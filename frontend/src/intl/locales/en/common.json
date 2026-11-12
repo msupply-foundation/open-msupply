@@ -4284,6 +4284,7 @@
   "tender.evaluation.lead-and-delivery": "Lead and delivery",
   "tender.evaluation.lead-time": "Lead time",
   "tender.evaluation.lead-time-value": "{{make}} weeks to make, {{deliver}} weeks to deliver, by {{method}}",
+  "tender.evaluation.line-crumb": "Line {{line}}",
   "tender.evaluation.line-details": "Line details",
   "tender.evaluation.lowest": "Lowest",
   "tender.evaluation.next-line": "Next line",
