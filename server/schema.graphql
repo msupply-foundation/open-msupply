@@ -3227,6 +3227,18 @@ input EvaluateTenderQuoteInput {
 	A missing `value`, or blank text, clears the comment
 	"""
 	evaluatorComment: NullableStringUpdate
+	"""
+	A rank given by hand, from 1 to the number of the line's acceptable quotes: the quote
+	takes the place and the quote that held it takes the quote's old one. The line is then
+	ranked by hand until it is returned to cost order. The quote must be acceptable after
+	the change
+	"""
+	rank: Int
+	"""
+	A percentage added to the quote's unit cost, or taken off it, for comparing quotes. It
+	must be more than -100. The price and totals stay as quoted
+	"""
+	priceAdjustmentPercent: Float
 }
 
 union EvaluateTenderQuoteResponse = EvaluateTenderQuoteError | TenderEvaluationLineNode
@@ -6569,12 +6581,14 @@ type Mutations {
 		timezoneOffset: Int
 	): UpdateTenderExchangeRatesResponse!
 	"""
-	Judges a quote: its outcome, preferred mark and evaluator comment. Returns the quote's
-	line with all its quotes, so a preferred mark the server moved is returned too
+	Judges a quote: its outcome, preferred mark, rank, price adjustment and evaluator
+	comment. Returns the quote's line with all its quotes, so a preferred mark or ranks the
+	server moved are returned too
 	"""
 	evaluateTenderQuote(storeId: String!, input: EvaluateTenderQuoteInput!): EvaluateTenderQuoteResponse!
 	"""
-	Changes a tender line's evaluation note. Returns the line with its quotes
+	Changes a tender line's evaluation note, or returns its ranks to cost order. Returns the
+	line with all its quotes
 	"""
 	updateTenderLineEvaluation(storeId: String!, input: UpdateTenderLineEvaluationInput!): UpdateTenderLineEvaluationResponse!
 	insertSyncMessage(storeId: String!, input: InsertSyncMessageInput!): InsertSyncMessageResponse!
@@ -7641,6 +7655,10 @@ input PrescriptionRequestSortInput {
 }
 
 union PrescriptionRequestsResponse = PrescriptionRequestConnector
+
+type PriceAdjustmentTooLow implements EvaluateTenderQuoteErrorInterface {
+	description: String!
+}
 
 type PricingNode {
 	totalBeforeTax: Float!
@@ -9034,6 +9052,10 @@ type QueryReportsError {
 }
 
 interface QueryReportsErrorInterface {
+	description: String!
+}
+
+type RankedQuoteMustBeAcceptable implements EvaluateTenderQuoteErrorInterface {
 	description: String!
 }
 
@@ -11981,6 +12003,14 @@ enum TenderQuoteEvaluationOutcome {
 	DISQUALIFIED
 }
 
+type TenderQuoteRankOutOfRange implements EvaluateTenderQuoteErrorInterface {
+	description: String!
+	"""
+	The highest rank the line's quotes can be given
+	"""
+	acceptableQuoteCount: Int!
+}
+
 union TenderResponse = NodeError | TenderNode
 
 type TenderResponseDeadlineNotPassed implements EvaluateTenderQuoteErrorInterface & UpdateTenderLineEvaluationErrorInterface {
@@ -13293,6 +13323,11 @@ input UpdateTenderLineEvaluationInput {
 	A missing `value`, or blank text, clears the note
 	"""
 	evaluationNote: NullableStringUpdate
+	"""
+	`true` ranks the line's acceptable quotes by cost again, and the line follows cost from
+	then on
+	"""
+	returnToCostOrder: Boolean
 }
 
 union UpdateTenderLineEvaluationResponse = UpdateTenderLineEvaluationError | TenderEvaluationLineNode

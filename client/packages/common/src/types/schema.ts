@@ -3805,6 +3805,18 @@ export type EvaluateTenderQuoteInput = {
    * other preferred quote
    */
   isPreferred?: InputMaybe<Scalars['Boolean']['input']>;
+  /**
+   * A percentage added to the quote's unit cost, or taken off it, for comparing quotes. It
+   * must be more than -100. The price and totals stay as quoted
+   */
+  priceAdjustmentPercent?: InputMaybe<Scalars['Float']['input']>;
+  /**
+   * A rank given by hand, from 1 to the number of the line's acceptable quotes: the quote
+   * takes the place and the quote that held it takes the quote's old one. The line is then
+   * ranked by hand until it is returned to cost order. The quote must be acceptable after
+   * the change
+   */
+  rank?: InputMaybe<Scalars['Int']['input']>;
   tenderId: Scalars['String']['input'];
 };
 
@@ -7113,8 +7125,9 @@ export type Mutations = {
   /** One copy per id */
   duplicateTenders: Array<DuplicateTenderResponseWithId>;
   /**
-   * Judges a quote: its outcome, preferred mark and evaluator comment. Returns the quote's
-   * line with all its quotes, so a preferred mark the server moved is returned too
+   * Judges a quote: its outcome, preferred mark, rank, price adjustment and evaluator
+   * comment. Returns the quote's line with all its quotes, so a preferred mark or ranks the
+   * server moved are returned too
    */
   evaluateTenderQuote: EvaluateTenderQuoteResponse;
   finaliseRnrForm: FinaliseRnRFormResponse;
@@ -7272,7 +7285,10 @@ export type Mutations = {
   updateTenderExchangeRates: UpdateTenderExchangeRatesResponse;
   /** Changes one line's quantity, notes or estimated price */
   updateTenderLine: UpdateTenderLineResponse;
-  /** Changes a tender line's evaluation note. Returns the line with its quotes */
+  /**
+   * Changes a tender line's evaluation note, or returns its ranks to cost order. Returns the
+   * line with all its quotes
+   */
   updateTenderLineEvaluation: UpdateTenderLineEvaluationResponse;
   updateVaccination: UpdateVaccinationResponse;
   updateVvmStatusLog: UpdateVvmStatusResponse;
@@ -9245,6 +9261,11 @@ export type PrescriptionRequestSortInput = {
 
 export type PrescriptionRequestsResponse = PrescriptionRequestConnector;
 
+export type PriceAdjustmentTooLow = EvaluateTenderQuoteErrorInterface & {
+  __typename: 'PriceAdjustmentTooLow';
+  description: Scalars['String']['output'];
+};
+
 export type PricingNode = {
   __typename: 'PricingNode';
   foreignCurrencyTotalAfterTax?: Maybe<Scalars['Float']['output']>;
@@ -10973,6 +10994,11 @@ export type QueryReportsError = {
 };
 
 export type QueryReportsErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type RankedQuoteMustBeAcceptable = EvaluateTenderQuoteErrorInterface & {
+  __typename: 'RankedQuoteMustBeAcceptable';
   description: Scalars['String']['output'];
 };
 
@@ -13947,6 +13973,13 @@ export enum TenderQuoteEvaluationOutcome {
   NotEvaluated = 'NOT_EVALUATED',
 }
 
+export type TenderQuoteRankOutOfRange = EvaluateTenderQuoteErrorInterface & {
+  __typename: 'TenderQuoteRankOutOfRange';
+  /** The highest rank the line's quotes can be given */
+  acceptableQuoteCount: Scalars['Int']['output'];
+  description: Scalars['String']['output'];
+};
+
 export type TenderResponse = NodeError | TenderNode;
 
 export type TenderResponseDeadlineNotPassed =
@@ -15335,6 +15368,11 @@ export type UpdateTenderLineEvaluationInput = {
   evaluationNote?: InputMaybe<NullableStringUpdate>;
   /** The tender line's id */
   id: Scalars['String']['input'];
+  /**
+   * `true` ranks the line's acceptable quotes by cost again, and the line follows cost from
+   * then on
+   */
+  returnToCostOrder?: InputMaybe<Scalars['Boolean']['input']>;
   tenderId: Scalars['String']['input'];
 };
 
