@@ -171,12 +171,17 @@ const TwoLines = (props: {
 );
 
 /** A column header with its hint: the header text, then an info mark whose
- *  bubble explains the column. Pressing the mark doesn't sort. */
+ *  bubble explains the column. Pressing the mark doesn't sort. The mark is
+ *  named for its column, so two hinted headers' marks read apart. */
 const HintedHeader = (props: { text: string; hint: string }) => (
   <span class={styles.hintedHeader}>
     {props.text}
     <span onClick={event => event.stopPropagation()}>
-      <InfoTooltip text={props.hint} placement="bottom" />
+      <InfoTooltip
+        text={props.hint}
+        label={t('label.more-information-about', { name: props.text })}
+        placement="bottom"
+      />
     </span>
   </span>
 );
