@@ -475,6 +475,7 @@ mod test {
 
         let requisition_row_old = RequisitionRow {
             id: "requisition_row_old".to_string(),
+            store_id: mock_store_b().id,
             status: RequisitionStatus::Sent,
             created_datetime: NaiveDateTime::new(
                 NaiveDate::from_ymd_opt(2020, 6, 6).unwrap(),
@@ -556,6 +557,7 @@ mod test {
     async fn test_create_response_requisition_price_per_unit() {
         let requisition_row = RequisitionRow {
             id: "requisition_row".to_string(),
+            store_id: mock_store_b().id,
             status: RequisitionStatus::Sent,
             created_datetime: NaiveDateTime::new(
                 NaiveDate::from_ymd_opt(2020, 6, 6).unwrap(),
