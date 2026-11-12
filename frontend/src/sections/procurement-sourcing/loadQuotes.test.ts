@@ -183,7 +183,7 @@ describe('OMS-REG-PRCM-SRC-07.3 loading a filled-in template adds a quote for ea
     expect(review.loadLabel).toBe('tender.sourcing.load-n-quotes(2)');
   });
 
-  it('reads the load as the quotes kept, with the tender after it', () => {
+  it('reads the load as the quotes kept', () => {
     const answer = loadAnswer(true, 200, {
       ...check(),
       quoteIds: ['q-1'],
@@ -539,17 +539,19 @@ describe('OMS-REG-PRCM-SRC-07.21 loading adds a "supplier\'s quotes loaded" entr
   });
 });
 
+// The status move on a load is the server's (wp12's route). The window
+// follows it by re-reading the tender after every load (SupplierWindow's
+// onQuotesLoaded → the Source tab's page refetch), so these tests cover what
+// the window offers and that it tells a load from a check.
+
 describe('OMS-REG-PRCM-02.7 loading quotes for the first time on an advertised tender moves it to Responses Received', () => {
-  it("takes the tender's status after the load from the server", () => {
+  it('reads the first load as quotes kept, so the window re-reads the tender', () => {
     const answer = loadAnswer(true, 200, {
       ...check(),
       quoteIds: ['q-1'],
       tenderStatus: 'RESPONSES_RECEIVED',
     });
-    expect(answer).toMatchObject({
-      kind: 'loaded',
-      tenderStatus: 'RESPONSES_RECEIVED',
-    });
+    expect(answer.kind).toBe('loaded');
   });
 
   it('offers the first load on an advertised tender', () => {
@@ -558,28 +560,15 @@ describe('OMS-REG-PRCM-02.7 loading quotes for the first time on an advertised t
 });
 
 describe('OMS-REG-PRCM-02.11 loading more quotes on a tender in Evaluation leaves it in Evaluation', () => {
-  it('offers loading in Evaluation and keeps the status the server answers', () => {
+  it('offers loading in Evaluation, to a supplier with or without quotes', () => {
     expect(canLoadQuotes('EVALUATION', 0, ABLE)).toBe(true);
-    expect(
-      loadAnswer(true, 200, {
-        ...check(),
-        quoteIds: [],
-        tenderStatus: 'EVALUATION',
-      })
-    ).toMatchObject({ tenderStatus: 'EVALUATION' });
+    expect(canLoadQuotes('EVALUATION', 3, ABLE)).toBe(true);
   });
 });
 
 describe('OMS-REG-PRCM-SRC-07.16 loading for a second supplier in Responses Received leaves it there', () => {
-  it('offers loading to a second supplier with no quotes, and keeps the status', () => {
+  it('offers loading to a second supplier with no quotes', () => {
     expect(canLoadQuotes('RESPONSES_RECEIVED', 0, ABLE)).toBe(true);
-    expect(
-      loadAnswer(true, 200, {
-        ...check(),
-        quoteIds: [],
-        tenderStatus: 'RESPONSES_RECEIVED',
-      })
-    ).toMatchObject({ tenderStatus: 'RESPONSES_RECEIVED' });
   });
 });
 

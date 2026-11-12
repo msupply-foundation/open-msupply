@@ -151,8 +151,9 @@ const REFUSAL_CODES: readonly string[] = [
 export type LoadAnswer =
   /** The dry run's check: nothing is kept yet. */
   | { kind: 'checked'; check: QuotesFileCheck }
-  /** The quotes are kept; the tender's status after the load. */
-  | { kind: 'loaded'; check: QuotesFileCheck; tenderStatus: TenderStatus }
+  /** The quotes are kept. The window re-reads the supplier and the tender,
+   * whose status the server moves on the first load. */
+  | { kind: 'loaded'; check: QuotesFileCheck }
   | { kind: 'refused'; code: LoadRefusalCode; refusedRows: RefusedQuoteRow[] }
   /** Anything else: an unexpected answer, or the server unreachable. */
   | { kind: 'failed'; message: string };
@@ -169,7 +170,7 @@ const isCheck = (value: Record<string, unknown>): boolean =>
 /**
  * What the route's answer means. A refusal is `{ error: CODE }`, with the
  * refused rows when no row can be loaded; a check or a load is the check,
- * which a load extends with the tender's status after it.
+ * which a load extends with the ids of the quotes it kept.
  */
 export const loadAnswer = (
   ok: boolean,
@@ -193,12 +194,8 @@ export const loadAnswer = (
   if (!isCheck(json)) return { kind: 'failed', message: `HTTP ${httpStatus}` };
   // Trusted: the route's own JSON, its shape checked above.
   const check = json as unknown as QuotesFileCheck;
-  return typeof json.tenderStatus === 'string'
-    ? {
-        kind: 'loaded',
-        check,
-        tenderStatus: json.tenderStatus as TenderStatus,
-      }
+  return Array.isArray(json.quoteIds)
+    ? { kind: 'loaded', check }
     : { kind: 'checked', check };
 };
 
