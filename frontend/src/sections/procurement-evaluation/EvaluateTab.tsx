@@ -34,6 +34,7 @@ import { Text } from '@/ui/elements/typography/Text';
 import { remToPx } from '@/ui/utils/rem';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import {
+  TenderEvaluationAcceptableCounts,
   TenderEvaluationLines,
   TenderExchangeRates,
   TenderPriceBlindPreference,
@@ -79,11 +80,17 @@ import {
   type EvaluationLine,
   type ShowFilter,
 } from './evaluateList';
+import {
+  acceptablePlace,
+  showsPreferredColumns,
+  summaryAcceptableLines,
+} from './directContracting';
 import { ExchangeRatesWindow } from './ExchangeRatesWindow';
 import { EvaluateLine } from './EvaluateLine';
 import {
   arriveAtLine,
   DEFAULT_PRICE_BLIND_METHODS,
+  isDirectContracting,
   pricesShown,
   ratesWindowClosed,
   setShowPrices,
@@ -145,6 +152,9 @@ export const EvaluateTab: Component = () => {
   const confirmed = () =>
     ratesConfirmed(gated(rates)?.exchangeRatesConfirmedDatetime);
 
+  const sourcingType = () => tender()?.sourcingType ?? 'COMPETITIVE';
+  const directContracting = () => isDirectContracting(sourcingType());
+
   const [show, setShow] = createSignal<ShowFilter>(DEFAULT_SHOW);
   const [search, setSearch] = createSignal('');
 
@@ -156,7 +166,12 @@ export const EvaluateTab: Component = () => {
         : JSON.stringify({
             storeId: page.storeId,
             tenderId: page.tenderId,
-            filter: linesFilter(show(), search(), confirmed()),
+            filter: linesFilter(
+              show(),
+              search(),
+              confirmed(),
+              directContracting()
+            ),
           }),
     async serialised => {
       const result = await graphqlFetch(
@@ -174,6 +189,48 @@ export const EvaluateTab: Component = () => {
     inLineNumberOrder(gated(lines)?.lines ?? NO_LINES)
   );
   const summary = () => gated(lines)?.summary;
+
+  // A direct-contracting tender's summary counts the lines with an acceptable
+  // quote, over every line (rules § direct contracting).
+  const [acceptableCounts, { refetch: refetchCounts }] = createResource(
+    () =>
+      beforeQuotes() || !canSeeQuotes() || !directContracting()
+        ? false
+        : page.tenderId,
+    async tenderId => {
+      const result = await graphqlFetch(TenderEvaluationAcceptableCounts, {
+        storeId: page.storeId,
+        tenderId,
+      });
+      return result.kind === 'success' &&
+        result.data.tenderEvaluationLines.__typename ===
+          'TenderEvaluationLinesNode'
+        ? result.data.tenderEvaluationLines.lines
+        : undefined;
+    }
+  );
+  const acceptableLines = () =>
+    summaryAcceptableLines(sourcingType(), gated(acceptableCounts));
+  // Shown once what it counts has been read.
+  const summaryShown = () =>
+    directContracting() && acceptableLines() === undefined
+      ? undefined
+      : summary();
+
+  // Back from a line page, the list re-reads what the evaluators changed
+  // there.
+  createEffect(
+    on(
+      () => params.line,
+      (line, previous) => {
+        if (previous && !line) {
+          void refetchLines();
+          if (directContracting()) void refetchCounts();
+        }
+      },
+      { defer: true }
+    )
+  );
 
   const notice = () => {
     const node = tender();
@@ -279,15 +336,43 @@ export const EvaluateTab: Component = () => {
               ? ''
               : (props.filter().show ?? '')
           }
-          options={viewOptions(confirmed())}
+          options={viewOptions(confirmed(), directContracting())}
           onChange={value => props.setPartialFilter({ show: value || null })}
         />
       ),
     },
   });
 
+  const acceptableColumn: Column<EvaluationLine, never> = {
+    c: { id: 'acceptable', accessor: line => line.acceptableCount },
+    header: () => t('tender.quote.acceptable'),
+    ...getNumberCell(),
+  };
+  const preferredQuoteColumn: Column<EvaluationLine, never> = {
+    c: {
+      id: 'preferredQuote',
+      accessor: line => preferredQuoteText(line).text,
+    },
+    header: () => t('tender.evaluation.preferred-quote'),
+    ...getTextCell(),
+    size: remToPx(15),
+    cell: info => (
+      <span class={styles.supplier}>
+        <Words cell={preferredQuoteText(info.row.original)} />
+        <Show when={showsNotCheapest(info.row.original, confirmed())}>
+          <span data-testid="tender-evaluate-not-cheapest">
+            <Badge
+              tone="warning"
+              label={t('tender.evaluation.not-the-cheapest')}
+            />
+          </span>
+        </Show>
+      </span>
+    ),
+  };
+
   // Columns are an accessor: their headers come from t() and the Total column
-  // follows the rates and the summary.
+  // follows the rates, the summary and how the tender is sourced.
   const columns = (): Column<EvaluationLine, never>[] => [
     {
       c: { key: 'lineNumber' },
@@ -316,28 +401,13 @@ export const EvaluateTab: Component = () => {
       ...getTextCell(),
       cell: info => <Words cell={evaluatedText(info.row.original)} />,
     },
-    {
-      c: {
-        id: 'preferredQuote',
-        accessor: line => preferredQuoteText(line).text,
-      },
-      header: () => t('tender.evaluation.preferred-quote'),
-      ...getTextCell(),
-      size: remToPx(15),
-      cell: info => (
-        <span class={styles.supplier}>
-          <Words cell={preferredQuoteText(info.row.original)} />
-          <Show when={showsNotCheapest(info.row.original, confirmed())}>
-            <span data-testid="tender-evaluate-not-cheapest">
-              <Badge
-                tone="warning"
-                label={t('tender.evaluation.not-the-cheapest')}
-              />
-            </span>
-          </Show>
-        </span>
-      ),
-    },
+    // On a direct-contracting tender, Acceptable takes the Preferred quote
+    // column's place, and there is no Total (rules § direct contracting).
+    ...(showsPreferredColumns(sourcingType())
+      ? [preferredQuoteColumn]
+      : acceptablePlace(sourcingType()) === 'preferredQuote'
+        ? [acceptableColumn]
+        : []),
     {
       c: {
         id: 'manufacturer',
@@ -375,7 +445,7 @@ export const EvaluateTab: Component = () => {
       header: () => t('label.unit'),
       ...getCellDefinition('unitName'),
     },
-    ...(showsTotalColumn(summary())
+    ...(showsPreferredColumns(sourcingType()) && showsTotalColumn(summary())
       ? [
           {
             c: {
@@ -388,11 +458,7 @@ export const EvaluateTab: Component = () => {
           },
         ]
       : []),
-    {
-      c: { id: 'acceptable', accessor: line => line.acceptableCount },
-      header: () => t('tender.quote.acceptable'),
-      ...getNumberCell(),
-    },
+    ...(acceptablePlace(sourcingType()) === 'end' ? [acceptableColumn] : []),
     // The columns that can be added from the column settings.
     {
       c: {
@@ -508,14 +574,14 @@ export const EvaluateTab: Component = () => {
                 </Alert>
               )}
             </Show>
-            <Show when={summary()}>
+            <Show when={summaryShown()}>
               {node => (
                 <Text
                   variant="body"
                   class={styles.summary}
                   data-testid="tender-evaluate-summary"
                 >
-                  {summaryText(node())}
+                  {summaryText(node(), acceptableLines())}
                 </Text>
               )}
             </Show>
@@ -592,7 +658,7 @@ export const EvaluateTab: Component = () => {
           <EvaluateLine
             lineId={lineId()}
             showPrices={showPrices()}
-            sourcingType={tender()?.sourcingType ?? 'COMPETITIVE'}
+            sourcingType={sourcingType()}
             ratesConfirmed={confirmed()}
             ratesConfirmedAt={gated(rates)?.exchangeRatesConfirmedDatetime}
             onShowPrices={onShowPrices}

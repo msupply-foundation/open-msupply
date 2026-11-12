@@ -131,6 +131,21 @@ export const QUOTE_COLUMN = {
   decision: 'decision',
 } as const;
 
+/**
+ * The widths (rem) of the columns shown price blind. Together with the
+ * Decision column (judging.ts › decisionWidthRem) they fit the 1180px a
+ * desktop screen gives the table at 1440 wide with the app menu open and the
+ * details panel closed, so judging a line needs no sideways scrolling
+ * (ui-surface EV2 › Quotes).
+ */
+export const QUOTE_WIDTH_REM = {
+  supplier: 11,
+  product: 11.5,
+  quantity: 10.5,
+  supplierComment: 9.5,
+  evaluatorComment: 11.5,
+} as const;
+
 export type QuoteColumnId = (typeof QUOTE_COLUMN)[keyof typeof QUOTE_COLUMN];
 
 /** Each column's sort, by its first line (the server's sort fields). */

@@ -113,10 +113,34 @@
   }
 }
 
+/* The decision badge under the supplier's name, on its own line (ui-surface
+   EV2 › Decision), as the supplier reference is. */
+.nameWithBadge {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+/* The name is a flex item, so the cell's own ellipsis no longer reaches it:
+   it truncates itself to one line (the cell's title shows the full name). */
+.supplierName {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* A cell's two facts: the second muted beneath. */
 .cell {
   display: flex;
   flex-direction: column;
+  min-inline-size: 0;
+}
+
+.first {
   min-inline-size: 0;
 }
 
@@ -142,4 +166,64 @@
 
 .panelLink {
   padding: var(--space-2) var(--space-4) 0;
+}
+
+/* The decision: Disqualified and Acceptable joined, then the star
+   (ui-surface EV2 › decision). The cell's own clicks don't open the row. */
+.decision {
+  display: inline-flex;
+}
+
+.decisionGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.decisionToggles {
+  display: inline-flex;
+  gap: 0;
+}
+
+/* The toggles' own padding is the library's 1rem each side; a row of
+   Disqualified, Acceptable and the star needs the room (ui-surface EV2 ›
+   Quotes: the row fits without scrolling sideways). */
+.decisionToggles .toggle {
+  padding-inline: var(--space-2);
+}
+
+/* The star lit: the brand colour, as a ticked toggle's box. */
+.star[data-lit] {
+  color: var(--primary-main);
+}
+
+/* The evaluator comment, typed in place, with Add a common comment at its
+   end (ui-surface EV2 › evaluator comment). */
+.comment {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  inline-size: 100%;
+}
+
+.commentField {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.commentText {
+  white-space: pre-wrap;
+}
+
+.commonTrigger {
+  flex: none;
+  border: 1px solid var(--color-border-value);
+  border-radius: var(--radius-button);
+  padding: var(--space-1);
+}
+
+.commonList {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
 }

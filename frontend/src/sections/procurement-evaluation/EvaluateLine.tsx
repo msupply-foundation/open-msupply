@@ -6,10 +6,13 @@ import {
   For,
   on,
   onCleanup,
+  onMount,
   Show,
   type Component,
   type JSX,
+  untrack,
 } from 'solid-js';
+import { createStore, reconcile } from 'solid-js/store';
 import { useSearchParams } from '@solidjs/router';
 import { homeCurrency, t } from '@/intl';
 import { graphqlFetch } from '@/api/graphql';
@@ -17,6 +20,7 @@ import { gated, notFound } from '@/api/gated';
 import { createTableConfig } from '@/api/createTableConfig';
 import { hasPermission } from '@/store/storeContext';
 import { Button } from '@/ui/elements/buttons/Button';
+import { Alert } from '@/ui/elements/feedback/Alert';
 import { IconButton } from '@/ui/elements/buttons/IconButton';
 import { Badge } from '@/ui/elements/feedback/Badge';
 import { NotFoundNotice } from '@/ui/elements/feedback/NotFoundNotice';
@@ -24,6 +28,7 @@ import { StatusBadge } from '@/ui/elements/feedback/StatusBadge';
 import { Spinner } from '@/ui/elements/feedback/Spinner';
 import { DocumentUploadPanel } from '@/ui/elements/display/DocumentUploadPanel';
 import { FieldRow } from '@/ui/elements/inputs/FieldRow';
+import { TextArea } from '@/ui/elements/inputs/TextArea';
 import { ToggleSwitch } from '@/ui/elements/inputs/ToggleSwitch';
 import { DataTable, type Column } from '@/ui/elements/table/DataTable';
 import { getTextCell } from '@/ui/elements/table/tableHelpers';
@@ -39,11 +44,36 @@ import { createSidePanelOpen } from '@/ui/layout/SidePanel/createSidePanelOpen';
 import { ChevronLeftIcon, ChevronRightIcon, SidebarIcon } from '@/ui/icons';
 import { ALT_M } from '@/ui/utils/shortcuts';
 import { remToPx } from '@/ui/utils/rem';
+import { useIsCompact } from '@/ui/utils/createMediaQuery';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import {
+  EvaluateTenderQuote,
   TenderEvaluationDocuments,
   TenderEvaluationLine,
+  UpdateTenderLineEvaluation,
+  type TenderEvaluationPageLineFragment,
 } from './evaluation.generated';
+import {
+  commentChange,
+  decisionBadgeText,
+  decisionWidthRem,
+  decisionBadgeTone,
+  evaluationMode,
+  evaluationOpensNotice,
+  inShownOrder,
+  movesTenderOn,
+  msUntilEvaluationOpens,
+  noteChange,
+  pressDecision,
+  rejectionText,
+  selectDecision,
+  type DecisionOption,
+  type EvaluateQuoteInput,
+  type EvaluationMode,
+  type EvaluationRejection,
+} from './judging';
+import { QuoteComment, QuoteDecision } from './QuoteJudging';
+import { createSaveQueue } from './saveQueue';
 import {
   adjustedUnitCostHeader,
   adjustedUnitCostText,
@@ -66,6 +96,7 @@ import {
   productText,
   quantityText,
   QUOTE_COLUMN,
+  QUOTE_WIDTH_REM,
   QUOTE_SORT_KEY,
   quoteAccent,
   quoteColumnVisibility,
@@ -119,7 +150,7 @@ const TwoLines = (props: {
   title?: string;
 }) => (
   <span class={styles.cell} title={props.title}>
-    <span>{props.first}</span>
+    <span class={styles.first}>{props.first}</span>
     <Show when={props.second}>
       <span class={styles.second}>{props.second}</span>
     </Show>
@@ -135,8 +166,9 @@ const TwoLines = (props: {
  * Reads are non-suspending (kdd/solid-reactivity-pitfalls › No remounts on
  * interaction): the line re-reads as the user sorts, pages through the lines
  * or the rates change, and the previous line stays on screen until the next
- * one lands. The decisions, ranks, adjustments, comments and note show as
- * read-only values here; making them editable is wp28's and wp29's.
+ * one lands. The decisions, comments and note are saved as they are made,
+ * by whoever may judge once evaluation is open (judging.ts); the ranks and
+ * adjustments show as read-only values.
  */
 export const EvaluateLine: Component<EvaluateLineProps> = props => {
   const page = useTenderPage();
@@ -170,8 +202,36 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     }
   );
   const detail = () => gated(data) ?? undefined;
-  const line = (): PageLine | undefined => detail()?.line;
-  const quotes = createMemo((): LineQuote[] => quoteRows(detail()));
+
+  // The line the page shows, in a store (kdd/solid-reactivity-pitfalls › No
+  // remounts on interaction): a save answers with the line, which is merged
+  // in by id, so a judged quote's row changes in place and an input in
+  // another row keeps its focus. A fresh read (another line, a sort, new
+  // rates) gives the table new rows, as its figures may all have changed.
+  const [shown, setShown] = createStore<{ line: PageLine | undefined }>({
+    line: undefined,
+  });
+  const [read, setRead] = createSignal(0);
+  // The store writes into what it is given: a copy, never the fetched object.
+  const mergeLine = (next: TenderEvaluationPageLineFragment) =>
+    setShown(
+      'line',
+      reconcile(structuredClone(next), { key: 'id', merge: true })
+    );
+  createEffect(
+    on(detail, current => {
+      if (!current) return;
+      mergeLine(current.line);
+      setRead(count => count + 1);
+    })
+  );
+  const line = (): PageLine | undefined => shown.line;
+  // New rows on a fresh read, or when a save reorders the quotes; the same
+  // rows when a save only changes their marks.
+  const quotes = createMemo((): LineQuote[] => {
+    read();
+    return shown.line ? [...shown.line.quotes] : quoteRows(undefined);
+  });
 
   // The frame's "Line n" crumb, while this page is open.
   createEffect(() => {
@@ -189,11 +249,140 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
   });
 
   const status = () => page.tender()?.status ?? 'FINALISED';
-  // Who may judge, rank, adjust and comment (linePage.evaluationEditable)
-  // gates the controls wp28 and wp29 add; here every one is a read-only
-  // value, for everyone.
+  const deadline = () => page.tender()?.responseDeadlineDatetime ?? null;
   const changeQuoteShown = () =>
     canChangeQuote(status(), hasPermission('TENDER_QUOTE_MUTATE'));
+
+  // Who may judge and comment, and when (rules § editing by status,
+  // § abilities). Before the response deadline the page says when
+  // evaluation opens, and opens it when the deadline passes.
+  const [now, setNow] = createSignal(new Date());
+  createEffect(() => {
+    const wait = msUntilEvaluationOpens(status(), deadline(), now());
+    if (wait === undefined) return;
+    const timer = setTimeout(() => setNow(new Date()), wait + 1000);
+    onCleanup(() => clearTimeout(timer));
+  });
+  const mode = (): EvaluationMode =>
+    evaluationMode(status(), hasPermission('TENDER_MUTATE'), deadline(), now());
+  const notice = () => evaluationOpensNotice(status(), deadline(), now());
+  const narrow = useIsCompact();
+
+  // Saving a judgement (each change is saved as it is made). A quote's saves
+  // go one after another: a press, or a comment left, while an earlier save of
+  // the same quote is in flight waits for it, then works out its change from
+  // the quote as that save left it. Nothing is dropped, and a double press is
+  // two presses, one undoing the other, as it reads.
+  const [saveError, setSaveError] = createSignal<string>();
+  const queueSave = createSaveQueue();
+  const saved = (
+    response:
+      | ({ __typename: 'TenderEvaluationLineNode' } & PageLine)
+      | { __typename: string; error: EvaluationRejection }
+  ): boolean => {
+    if (
+      response.__typename === 'TenderEvaluationLineNode' &&
+      'id' in response
+    ) {
+      const { __typename: _typename, ...next } = response;
+      const shownIds = shown.line?.quotes.map(quote => quote.id) ?? [];
+      mergeLine({ ...next, quotes: inShownOrder(next.quotes, shownIds) });
+      return true;
+    }
+    if ('error' in response) setSaveError(rejectionText(response.error));
+    return false;
+  };
+  const sendEvaluation = async (
+    id: string,
+    change: (quote: LineQuote) => EvaluateQuoteInput | undefined
+  ) => {
+    const quote = shown.line?.quotes.find(candidate => candidate.id === id);
+    const input = quote && change(quote);
+    if (!input) return;
+    setSaveError(undefined);
+    const statusBefore = status();
+    const result = await graphqlFetch(EvaluateTenderQuote, {
+      storeId: page.storeId,
+      input,
+    });
+    if (result.kind !== 'success') {
+      setSaveError(t('error.problem-saving'));
+      return;
+    }
+    // The first outcome at Responses Received moves the tender to Evaluation:
+    // the frame re-reads it, so its status and steps follow (core 02.8).
+    if (
+      saved(result.data.evaluateTenderQuote) &&
+      movesTenderOn(statusBefore, input)
+    )
+      page.refetch();
+  };
+  /** Resolves once the save is answered (or there was nothing to save). */
+  const evaluate = (
+    quote: LineQuote,
+    change: (quote: LineQuote) => EvaluateQuoteInput | undefined
+  ): Promise<void> => {
+    const id = quote.id;
+    // Runs later, from the queue: an untracked one-off, never an effect.
+    return queueSave(id, () => untrack(() => sendEvaluation(id, change)));
+  };
+  const tenderId = () => page.tenderId;
+  const pressQuote = (quote: LineQuote, option: DecisionOption) =>
+    evaluate(quote, current => pressDecision(tenderId(), current, option));
+  const selectQuote = (quote: LineQuote, value: DecisionOption | '') =>
+    evaluate(quote, current => selectDecision(tenderId(), current, value));
+  const saveComment = (quote: LineQuote, text: string) =>
+    void evaluate(quote, current => commentChange(tenderId(), current, text));
+  const saveNote = async (text: string) => {
+    const current = line();
+    const input = current && noteChange(tenderId(), current, text);
+    if (!input) return;
+    setSaveError(undefined);
+    const result = await graphqlFetch(UpdateTenderLineEvaluation, {
+      storeId: page.storeId,
+      input,
+    });
+    if (result.kind !== 'success') {
+      setSaveError(t('error.problem-saving'));
+      return;
+    }
+    saved(result.data.updateTenderLineEvaluation);
+  };
+
+  // The decision badge under the supplier's name shows while the Decision
+  // column is scrolled out of sight (ui-surface EV2 › decision). Each
+  // decision cell is watched; the column is in sight while any of them is
+  // at least half shown.
+  const [decisionInView, setDecisionInView] = createSignal(true);
+  const decisionCells = new Map<Element, boolean>();
+  const observer =
+    typeof IntersectionObserver === 'undefined'
+      ? undefined
+      : new IntersectionObserver(
+          entries => {
+            for (const entry of entries)
+              decisionCells.set(entry.target, entry.intersectionRatio >= 0.5);
+            setDecisionInView(
+              decisionCells.size === 0 ||
+                [...decisionCells.values()].some(Boolean)
+            );
+          },
+          { threshold: [0, 0.5, 1] }
+        );
+  onCleanup(() => observer?.disconnect());
+  const watchDecision = (el: Element) => {
+    onMount(() => observer?.observe(el));
+    onCleanup(() => {
+      observer?.unobserve(el);
+      decisionCells.delete(el);
+    });
+  };
+  // With the Decision column hidden from the table, no cell is watched.
+  const decisionShown = () => {
+    const hidden =
+      tableConfig.config().columnVisibility?.[QUOTE_COLUMN.decision];
+    return hidden !== false;
+  };
 
   // The details panel: the line's details, or one quote's in their place.
   const [panelOpen, setPanelOpen] = createSidePanelOpen();
@@ -242,12 +431,23 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     },
   });
 
-  const visible = () => quoteColumnVisibility(props.showPrices, quotes());
+  // Which columns show, compared by value: a re-read of the tender (after
+  // the first outcome moves it on) or a save that leaves the visibility as it
+  // was must not hand the table new columns, which would redraw every row and
+  // take the focus from the control just pressed.
+  const visible = createMemo(
+    () => quoteColumnVisibility(props.showPrices, quotes()),
+    undefined,
+    {
+      equals: (a, b) =>
+        (Object.keys(a) as (keyof typeof a)[]).every(key => a[key] === b[key]),
+    }
+  );
   const pageLine = () => line();
 
-  // Columns are an accessor: the price columns come and go with Show prices,
-  // and their headers name the store's currency.
-  const columns = (): Column<LineQuote, QuoteSortKey>[] => {
+  // The columns follow which are shown: the price columns come and go with
+  // Show prices. Headers and cells read the rest as they render.
+  const columns = createMemo((): Column<LineQuote, QuoteSortKey>[] => {
     const shown = visible();
     const all: (Column<LineQuote, QuoteSortKey> & { id: string })[] = [
       {
@@ -256,12 +456,30 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
         sortKey: QUOTE_SORT_KEY.supplier,
         header: () => t('label.supplier'),
         ...getTextCell(),
-        size: remToPx(13),
+        size: remToPx(QUOTE_WIDTH_REM.supplier),
+        maxSize: remToPx(QUOTE_WIDTH_REM.supplier),
         cell: info => {
           const quote = info.row.original;
           return (
             <TwoLines
-              first={quote.supplierName}
+              title={quote.supplierName}
+              first={
+                <span class={styles.nameWithBadge}>
+                  <span class={styles.supplierName}>{quote.supplierName}</span>
+                  <Show
+                    when={decisionBadgeText(
+                      quote,
+                      decisionShown() && decisionInView()
+                    )}
+                  >
+                    {text => (
+                      <span data-testid="quote-decision-badge">
+                        <Badge tone={decisionBadgeTone(quote)} label={text()} />
+                      </span>
+                    )}
+                  </Show>
+                </span>
+              }
               second={
                 <>
                   {quote.supplierReference ?? ''}
@@ -291,7 +509,8 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
         sortKey: QUOTE_SORT_KEY.product,
         header: () => t('tender.evaluation.product'),
         ...getTextCell(),
-        size: remToPx(15),
+        size: remToPx(QUOTE_WIDTH_REM.product),
+        maxSize: remToPx(QUOTE_WIDTH_REM.product),
         cell: info => (
           <TwoLines
             first={productText(info.row.original)}
@@ -306,7 +525,8 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
         sortKey: QUOTE_SORT_KEY.quantity,
         header: () => t('label.quantity'),
         ...getTextCell(),
-        size: remToPx(14),
+        size: remToPx(QUOTE_WIDTH_REM.quantity),
+        maxSize: remToPx(QUOTE_WIDTH_REM.quantity),
         cell: info => {
           const quote = info.row.original;
           const current = pageLine();
@@ -349,7 +569,8 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
         sortKey: QUOTE_SORT_KEY.supplierComment,
         header: () => t('label.supplier-comment'),
         ...getTextCell({ wrapLines: 2 }),
-        size: remToPx(14),
+        size: remToPx(QUOTE_WIDTH_REM.supplierComment),
+        maxSize: remToPx(QUOTE_WIDTH_REM.supplierComment),
       },
       {
         id: QUOTE_COLUMN.unitCost,
@@ -411,6 +632,8 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
         sortKey: QUOTE_SORT_KEY.rank,
         header: () => t('tender.evaluation.rank'),
         ...getTextCell({ align: 'right' }),
+        // Read from the row, so a rank a save moves shows in place.
+        cell: info => rankText(info.row.original),
         size: remToPx(5),
       },
       {
@@ -422,7 +645,16 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
         sortKey: QUOTE_SORT_KEY.evaluatorComment,
         header: () => t('tender.evaluation.evaluator-comment'),
         ...getTextCell({ wrapLines: 4 }),
-        size: remToPx(14),
+        size: remToPx(QUOTE_WIDTH_REM.evaluatorComment),
+        maxSize: remToPx(QUOTE_WIDTH_REM.evaluatorComment),
+        cell: info => (
+          <QuoteComment
+            quote={info.row.original}
+            editable={mode() === 'edit'}
+            inRow
+            onSave={text => saveComment(info.row.original, text)}
+          />
+        ),
       },
       {
         id: QUOTE_COLUMN.decision,
@@ -430,13 +662,26 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
         sortKey: QUOTE_SORT_KEY.decision,
         header: () => t('tender.evaluation.decision'),
         ...getTextCell(),
-        size: remToPx(8),
+        size: remToPx(decisionWidthRem(props.sourcingType)),
+        maxSize: remToPx(decisionWidthRem(props.sourcingType)),
+        cell: info => (
+          <QuoteDecision
+            quote={info.row.original}
+            mode={mode()}
+            sourcingType={props.sourcingType}
+            narrow={narrow()}
+            reason={notice()}
+            ref={watchDecision}
+            onPress={option => pressQuote(info.row.original, option)}
+            onSelect={value => void selectQuote(info.row.original, value)}
+          />
+        ),
       },
     ];
     return all
       .filter(column => shown[column.id as keyof typeof shown])
       .map(({ id: _id, ...column }) => column);
-  };
+  });
 
   const onSort = (key: QuoteSortKey, desc: boolean) =>
     setUserSort({ key, desc });
@@ -458,6 +703,20 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
       >
         {current => (
           <>
+            <Show when={notice()}>
+              {text => (
+                <Alert severity="info" testId="tender-evaluate-notice">
+                  {text()}
+                </Alert>
+              )}
+            </Show>
+            <Show when={saveError()}>
+              {text => (
+                <Alert severity="error" testId="tender-evaluate-save-error">
+                  {text()}
+                </Alert>
+              )}
+            </Show>
             <div class={styles.titleRow}>
               <Text variant="heading" level={2} class={styles.title}>
                 {lineTitle(current())}
@@ -574,7 +833,13 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
                   >
                     <Show
                       when={panelQuote()}
-                      fallback={<LineDetails line={current()} />}
+                      fallback={
+                        <LineDetails
+                          line={current()}
+                          editable={mode() === 'edit'}
+                          onSaveNote={text => void saveNote(text)}
+                        />
+                      }
                     >
                       {quote => (
                         <QuoteDetails
@@ -583,6 +848,8 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
                           showPrices={props.showPrices}
                           documents={gated(documents)}
                           changeQuoteShown={changeQuoteShown()}
+                          commentEditable={mode() === 'edit'}
+                          onSaveComment={text => saveComment(quote(), text)}
                           onBack={() => setQuoteId(undefined)}
                           onChangeQuote={changeQuote}
                         />
@@ -599,15 +866,36 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
   );
 };
 
-const LineDetails = (props: { line: PageLine }) => (
+const LineDetails = (props: {
+  line: PageLine;
+  editable: boolean;
+  onSaveNote: (text: string) => void;
+}) => (
   <>
     <SidePanelSection
       value="evaluation-note"
       title={t('tender.evaluation.evaluation-note')}
     >
-      <p class={styles.panelText} data-testid="tender-evaluate-evaluation-note">
-        {detailText(props.line.evaluationNote)}
-      </p>
+      <Show
+        when={props.editable}
+        fallback={
+          <p
+            class={styles.panelText}
+            data-testid="tender-evaluate-evaluation-note"
+          >
+            {detailText(props.line.evaluationNote)}
+          </p>
+        }
+      >
+        <TextArea
+          label={t('tender.evaluation.evaluation-note')}
+          hideLabel
+          data-testid="tender-evaluate-evaluation-note"
+          placeholder={t('tender.evaluation.evaluation-note-placeholder')}
+          value={props.line.evaluationNote ?? ''}
+          onBlur={event => props.onSaveNote(event.currentTarget.value)}
+        />
+      </Show>
     </SidePanelSection>
     <SidePanelSection
       value="requested"
@@ -639,6 +927,8 @@ const QuoteDetails = (props: {
   showPrices: boolean;
   documents: Parameters<typeof quoteDocumentRows>[0];
   changeQuoteShown: boolean;
+  commentEditable: boolean;
+  onSaveComment: (text: string) => void;
   onBack: () => void;
   onChangeQuote: () => void;
 }) => (
@@ -714,10 +1004,15 @@ const QuoteDetails = (props: {
           {detailText(props.quote.supplierComment)}
         </span>
       </FieldRow>
-      <FieldRow label={t('tender.evaluation.evaluator-comment')} readOnly>
-        <span class={styles.panelText}>
-          {detailText(props.quote.evaluatorComment)}
-        </span>
+      <FieldRow
+        label={t('tender.evaluation.evaluator-comment')}
+        readOnly={!props.commentEditable}
+      >
+        <QuoteComment
+          quote={props.quote}
+          editable={props.commentEditable}
+          onSave={text => props.onSaveComment(text)}
+        />
       </FieldRow>
     </SidePanelSection>
     <SidePanelSection value="documents" title={t('label.documents')}>
