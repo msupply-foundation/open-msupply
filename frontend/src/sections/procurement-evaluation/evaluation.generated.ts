@@ -300,6 +300,8 @@ export type EvaluateTenderQuoteVariables = {
     evaluatorComment?: {
     value?: string | null;
   } | null;
+    rank?: number | null;
+    priceAdjustmentPercent?: number | null;
   };
 };
 
@@ -331,6 +333,7 @@ export type UpdateTenderLineEvaluationVariables = {
     evaluationNote?: {
     value?: string | null;
   } | null;
+    returnToCostOrder?: boolean | null;
   };
 };
 
