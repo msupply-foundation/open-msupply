@@ -143,7 +143,7 @@ pub fn get_tender_quotes(
 }
 
 /// How many documents each quote has with a version not removed.
-fn document_counts(
+pub(crate) fn document_counts(
     connection: &repository::StorageConnection,
     quote_ids: Vec<String>,
 ) -> Result<HashMap<String, u32>, RepositoryError> {

@@ -14,11 +14,10 @@ use std::collections::{HashMap, HashSet};
 use chrono::{NaiveDate, NaiveDateTime, Utc};
 use repository::{
     ActivityLogType, CurrencyFilter, CurrencyRepository, CurrencyRow, EqualFilter, ItemRow,
-    ItemRowRepository, NameRowRepository, RepositoryError, StorageConnection, TenderDocumentFilter,
-    TenderDocumentRepository, TenderLineFilter, TenderLineRepository, TenderQuoteEvaluationOutcome,
-    TenderQuoteFilter, TenderQuoteRepository, TenderQuoteRow, TenderQuoteRowRepository, TenderRow,
-    TenderRowRepository, TenderStatus, TenderSupplierRow, TenderSupplierRowRepository,
-    TransactionError,
+    ItemRowRepository, NameRowRepository, RepositoryError, StorageConnection, TenderLineFilter,
+    TenderLineRepository, TenderQuoteEvaluationOutcome, TenderQuoteFilter, TenderQuoteRepository,
+    TenderQuoteRow, TenderQuoteRowRepository, TenderRow, TenderRowRepository, TenderStatus,
+    TenderSupplierRow, TenderSupplierRowRepository, TransactionError,
 };
 use serde::Serialize;
 use util::uuid::uuid;
@@ -35,7 +34,7 @@ use crate::{
         upload::{prepare_returned_quote_template, record_returned_quote_template},
     },
     tender_exchange_rate::{add_tender_exchange_rate_for_currency, seed_tender_exchange_rates},
-    tender_quote::delete_quotes::delete_quotes_with_documents,
+    tender_quote::{delete_quotes::delete_quotes_with_documents, query::document_counts},
 };
 
 mod read;
@@ -497,7 +496,8 @@ struct ReplacedQuoteLog {
     supplier_comment: Option<String>,
     price_adjustment_percent: f64,
     evaluator_comment: Option<String>,
-    document_count: usize,
+    /// As the quote showed it: its documents with a version not removed.
+    document_count: u32,
 }
 
 fn replaced_quotes_log(
@@ -514,17 +514,10 @@ fn replaced_quotes_log(
         .into_iter()
         .map(|currency| (currency.currency_row.id, currency.currency_row.code))
         .collect();
-    let quote_ids: Vec<String> = quotes.iter().map(|quote| quote.id.clone()).collect();
-    let mut document_counts: HashMap<String, usize> = HashMap::new();
-    let documents = TenderDocumentRepository::new(connection).query_by_filter(
-        TenderDocumentFilter::new().tender_quote_id(EqualFilter::equal_any(quote_ids)),
+    let document_counts = document_counts(
+        connection,
+        quotes.iter().map(|quote| quote.id.clone()).collect(),
     )?;
-    for quote_id in documents
-        .into_iter()
-        .filter_map(|document| document.tender_quote_id)
-    {
-        *document_counts.entry(quote_id).or_default() += 1;
-    }
     Ok(quotes
         .iter()
         .map(|quote| {

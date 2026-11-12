@@ -1075,7 +1075,7 @@ fn a_number_written_as_text() {
     for text in [
         // A decimal comma.
         "4,50", // 1 with a decimal comma, 1000 with a thousands separator.
-        "1,000", "-1,000", // A decimal comma, with points separating thousands.
+        "1,000", "-1,000",   // A decimal comma, with points separating thousands.
         "1.000,50", // Commas not separating thousands.
         "1,00,000", "12,34.5", "1,0000.5", ",500.5",
         // A sign at both ends, a currency code, a space separating thousands.
@@ -1114,6 +1114,27 @@ async fn replacing_a_suppliers_quotes() {
             record_id: photo_document.id.clone(),
             file_name: "photo.jpg".to_string(),
             created_datetime: Utc::now().naive_utc(),
+            ..Default::default()
+        })
+        .unwrap();
+
+    // A photo on the other quote, removed, so the quote shows no document.
+    let removed_document = TenderDocumentRow {
+        id: "load_quote_removed_photo".to_string(),
+        tender_quote_id: Some(replaced[1].id.clone()),
+        ..photo_document.clone()
+    };
+    TenderDocumentRowRepository::new(&fixture.connection)
+        .upsert_one(&removed_document)
+        .unwrap();
+    SyncFileReferenceRowRepository::new(&fixture.connection)
+        .upsert_one(&repository::SyncFileReferenceRow {
+            id: "load_quote_removed_photo_v1".to_string(),
+            table_name: TENDER_DOCUMENT_TABLE_NAME.to_string(),
+            record_id: removed_document.id.clone(),
+            file_name: "removed.jpg".to_string(),
+            created_datetime: Utc::now().naive_utc(),
+            deleted_datetime: Some(Utc::now().naive_utc()),
             ..Default::default()
         })
         .unwrap();
@@ -1208,6 +1229,12 @@ async fn replacing_a_suppliers_quotes() {
         .find(|quote| quote["id"] == json!(replaced[0].id))
         .unwrap();
     assert_eq!(photographed["document_count"], json!(1));
+    // The log counts the documents as the quote showed them, without a removed one.
+    let with_removed_photo = old_quotes
+        .iter()
+        .find(|quote| quote["id"] == json!(replaced[1].id))
+        .unwrap();
+    assert_eq!(with_removed_photo["document_count"], json!(0));
     let line_2 = old_quotes
         .iter()
         .find(|quote| quote["line_number"] == json!(2))
