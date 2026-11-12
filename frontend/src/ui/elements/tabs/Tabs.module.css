@@ -191,12 +191,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   color: color-mix(in srgb, var(--warning-main) 40%, var(--text-body));
+  font-size: var(--text-xs);
   font-weight: var(--weight-regular);
 }
 
 /* The line between two adjacent steps, drawn level with the markers: the same
    block padding as a trigger, so its centre line lands on theirs. Solid into
-   a step the record has reached, dotted into one it hasn't. */
+   a step the record has reached, dotted into one it hasn't. The dotted line
+   is the tenders prototype's: fine, close-set dots in the muted grey, so a
+   step still to come is a faint trail rather than a rule. */
 .connector {
   flex: 0 1 2rem;
   min-inline-size: 1rem;
@@ -212,7 +215,7 @@
 .connector::before {
   content: '';
   inline-size: 100%;
-  border-block-start: 2px dotted var(--text-disabled);
+  border-block-start: 1.5px dotted var(--gray-main);
 }
 
 .connector[data-reached]::before {
@@ -224,6 +227,13 @@
    ones included, the same room beneath, keeping all the labels level. */
 .list:has([data-step-mark]) :is(.trigger, .connector) {
   padding-block-end: var(--space-2);
+}
+
+/* A stepper's labels are body size, as in the tenders prototype: beside a
+   marker the strip's usual small labels look undersized. Every tab in the
+   strip takes it, plain ones included, so Summary and Log match the steps. */
+.list:has([data-step-mark]) .trigger {
+  font-size: var(--text-sm);
 }
 
 /* The active panel fills its parent as a flex column: inside a fill-body Page
