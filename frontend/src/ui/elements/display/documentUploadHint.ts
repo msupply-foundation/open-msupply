@@ -1,8 +1,9 @@
-// The line inside UploadZone that says what it takes — the accepted file types
-// and the per-file size cap — built from the same `accept`/`maxSize` the zone
-// filters with, so it can't drift from what the zone actually refuses.
-import { formatFileSize, formatList, t } from '../../../intl';
-import { parseAccept, type PartitionOptions } from './uploadFiles';
+// The line under the documents panel's upload zone that says what it takes —
+// the accepted file types and the per-file size cap — built from the same
+// `accept`/`maxSize` the zone filters with, so it can't drift from what the
+// zone actually refuses.
+import { formatList, t } from '../../../intl';
+import { parseAccept, type PartitionOptions } from '../inputs/uploadFiles';
 
 const WORD = 'Word';
 const EXCEL = 'Excel';
@@ -72,27 +73,36 @@ export const acceptedTypeNames = (accept?: string): string[] => {
   return names;
 };
 
+const KB = 1024;
+const MB = 1024 * KB;
+
 /**
- * The zone's hint, e.g. "PDF, Word or Excel · up to 50.0 MB each". Says only
- * what it knows: the types part needs an accept list it can name, the size
- * part a `maxSize`; with neither there is no hint (undefined). "each" only
- * where the zone takes several files, so a one-file zone's cap doesn't read
- * as a total.
+ * The size cap the way the logo editor writes its own ("250KB"): whole
+ * megabytes where the cap is a whole number of them, else whole kilobytes,
+ * rounded down so the line never promises a file the zone would refuse.
  */
-export const uploadHint = ({
+export const sizeCapLabel = (bytes: number): string => {
+  if (bytes >= MB && bytes % MB === 0) return `${bytes / MB}MB`;
+  if (bytes >= KB) return `${Math.floor(bytes / KB)}KB`;
+  return `${bytes}B`;
+};
+
+/**
+ * The line, e.g. "PDF, Word or Excel, up to 50MB". It needs a type list it can
+ * name; the cap is added where there is one. Without a nameable list there is
+ * no line (undefined).
+ */
+export const documentUploadHint = ({
   accept,
   maxSize,
-  multiple = true,
-}: PartitionOptions & { multiple?: boolean }): string | undefined => {
+}: PartitionOptions): string | undefined => {
   const names = acceptedTypeNames(accept);
-  const types = names.length > 0 ? formatList(names, 'disjunction') : '';
-  const size = formatFileSize(maxSize);
-  if (!size) return types || undefined;
-  if (types)
-    return multiple
-      ? t('messages.upload-hint-types-size-each', { types, maxSize: size })
-      : t('messages.upload-hint-types-size', { types, maxSize: size });
-  return multiple
-    ? t('messages.upload-hint-size-each', { maxSize: size })
-    : t('messages.upload-hint-size', { maxSize: size });
+  if (names.length === 0) return undefined;
+  const types = formatList(names, 'disjunction');
+  return maxSize === undefined
+    ? types
+    : t('messages.document-upload-helper', {
+        types,
+        maxSize: sizeCapLabel(maxSize),
+      });
 };

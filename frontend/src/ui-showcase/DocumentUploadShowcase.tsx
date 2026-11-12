@@ -149,9 +149,9 @@ export const DocumentUploadShowcase = () => {
             <code>onDelete</code>); opening the panel owns — the name link
             routes through the <code>openDocument</code> platform capability
             (kdd/capacitor-plugins): a browser tab on web, the OS viewer under
-            the Android shell. The hint under Browse names what the zone takes,
-            read from its <code>accept</code> and <code>maxSize</code>. Try
-            dropping a file, or delete a row.
+            the Android shell. The line under the zone names what it takes, read
+            from <code>accept</code> and <code>maxSize</code>. Try dropping a
+            file, or delete a row.
           </Lead>
           <div class={styles.frame}>
             <DocumentUploadPanel
@@ -181,8 +181,7 @@ export const DocumentUploadShowcase = () => {
         <DashboardCard id="document-upload-empty" title="Empty state">
           <Lead>
             No documents yet — the zone invites the first upload. With no{' '}
-            <code>accept</code> or <code>maxSize</code> there is nothing to
-            state, so no hint.
+            <code>accept</code> there is nothing to name, so no line under it.
           </Lead>
           <div class={styles.frame}>
             <DocumentUploadPanel documents={[]} onUpload={() => {}} />

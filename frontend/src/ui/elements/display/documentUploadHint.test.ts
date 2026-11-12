@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { setDictionaries, setLocale } from '@/intl/intl';
 import commonEn from '@/intl/locales/en/common.json';
-import { acceptedTypeNames, uploadHint } from './uploadHint';
+import {
+  acceptedTypeNames,
+  documentUploadHint,
+  sizeCapLabel,
+} from './documentUploadHint';
 
 setDictionaries({ en: commonEn });
 setLocale('en');
@@ -65,46 +69,50 @@ describe('acceptedTypeNames', () => {
   });
 });
 
-describe('uploadHint', () => {
+describe('sizeCapLabel', () => {
+  it('writes the cap as the logo editor does, with no space or decimal', () => {
+    expect(sizeCapLabel(50 * 1024 * 1024)).toBe('50MB');
+    expect(sizeCapLabel(250 * 1024)).toBe('250KB');
+  });
+
+  it('falls back to whole kilobytes, rounded down, for a part megabyte', () => {
+    expect(sizeCapLabel(1.5 * 1024 * 1024)).toBe('1536KB');
+    expect(sizeCapLabel(1024 * 1024 + 1)).toBe('1024KB');
+  });
+
+  it('gives bytes under a kilobyte', () => {
+    expect(sizeCapLabel(500)).toBe('500B');
+  });
+});
+
+describe('documentUploadHint', () => {
   it('names the types and the per-file cap', () => {
     expect(
-      uploadHint({
+      documentUploadHint({
         accept: '.pdf,.docx,.xlsx,.csv,.txt,.odt,.ods,.jpeg,.jpg,.png,.webp',
         maxSize: 50 * 1024 * 1024,
       })
     ).toBe(
-      'PDF, Word, Excel, CSV, TXT, OpenDocument, JPEG, PNG, or WebP · up to 50.0 MB each'
-    );
-  });
-
-  it('drops "each" for a one-file zone', () => {
-    expect(
-      uploadHint({ accept: '.png,.svg', maxSize: 250 * 1024, multiple: false })
-    ).toBe('PNG or SVG · up to 250 KB');
-  });
-
-  it('gives the size alone without an accept list', () => {
-    expect(uploadHint({ maxSize: 50 * 1024 * 1024 })).toBe(
-      'Up to 50.0 MB each'
-    );
-    expect(uploadHint({ maxSize: 50 * 1024 * 1024, multiple: false })).toBe(
-      'Up to 50.0 MB'
+      'PDF, Word, Excel, CSV, TXT, OpenDocument, JPEG, PNG or WebP, up to 50MB'
     );
   });
 
   it('gives the types alone without a cap', () => {
-    expect(uploadHint({ accept: '.csv,text/csv' })).toBe('CSV');
-    expect(uploadHint({ accept: '.csv,.xlsx' })).toBe('CSV or Excel');
+    expect(documentUploadHint({ accept: '.csv,text/csv' })).toBe('CSV');
+    expect(documentUploadHint({ accept: '.csv,.xlsx' })).toBe('CSV or Excel');
   });
 
-  it('gives no hint when it knows neither', () => {
-    expect(uploadHint({})).toBeUndefined();
-    expect(uploadHint({ accept: 'image/*' })).toBeUndefined();
+  it('gives no line without a type list it can name', () => {
+    expect(documentUploadHint({})).toBeUndefined();
+    expect(documentUploadHint({ maxSize: 50 * 1024 * 1024 })).toBeUndefined();
+    expect(
+      documentUploadHint({ accept: 'image/*', maxSize: 1024 })
+    ).toBeUndefined();
   });
 
   it("joins the list the way the user's language does", () => {
     setLocale('fr');
-    expect(uploadHint({ accept: '.pdf,.docx,.xlsx' })).toBe(
+    expect(documentUploadHint({ accept: '.pdf,.docx,.xlsx' })).toBe(
       'PDF, Word ou Excel'
     );
   });

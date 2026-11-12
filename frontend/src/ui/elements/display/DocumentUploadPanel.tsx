@@ -18,6 +18,7 @@ import { IconButton } from '../buttons/IconButton';
 import { Text } from '../typography/Text';
 import { UploadZone } from '../inputs/UploadZone';
 import type { FileRejection } from '../inputs/uploadFiles';
+import { documentUploadHint } from './documentUploadHint';
 import styles from './DocumentUploadPanel.module.css';
 
 /** A record document as shown in the list. Shapes to the generated GraphQL
@@ -54,7 +55,8 @@ export interface DocumentUploadPanelProps {
   /** Hide the upload zone even when `onUpload` is given (e.g. read-only
    * status). */
   canUpload?: boolean;
-  /** Accept list + per-file size limit, forwarded to the upload zone. */
+  /** Accept list + per-file size limit, forwarded to the upload zone and
+   * named in the line beneath it. */
   accept?: string;
   maxSize?: number;
   /**
@@ -140,8 +142,9 @@ export const confirmDeleteMessage = (
 
 /*
  * DocumentUploadPanel — the whole "Documents" surface: an optional drag & drop
- * upload zone above a plain file list (file-type icon, name link, date
- * uploaded, size, per-row delete). Not a DataTable — a semantic <ul> laid out
+ * upload zone, with a line naming the types and size it takes, above a plain
+ * file list (file-type icon, name link, date uploaded, size, per-row delete).
+ * Not a DataTable — a semantic <ul> laid out
  * on a shared grid so headers and rows align. The caller owns the
  * upload/delete transport and refresh (they're record-specific), but NOT the
  * "are you sure?" that precedes a delete: removing a file is the same question
@@ -330,6 +333,20 @@ export const DocumentUploadPanel = (
             multiple
             inputTestId="document-upload-input"
           />
+          {/* What the zone takes, read from the same accept list and cap;
+              absent when the panel has no list it can name. */}
+          <Show
+            when={documentUploadHint({
+              accept: local.accept,
+              maxSize: local.maxSize,
+            })}
+          >
+            {hint => (
+              <Text variant="bodySmall" class={styles.uploadHint}>
+                {hint()}
+              </Text>
+            )}
+          </Show>
         </section>
       </Show>
 

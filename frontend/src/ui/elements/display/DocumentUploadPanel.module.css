@@ -30,6 +30,11 @@
   color: var(--text-body);
 }
 
+/* The accepted types and size cap, directly under the upload zone. */
+.uploadHint {
+  margin-block-start: var(--space-2);
+}
+
 .list {
   --doc-grid: 1.75rem minmax(0, 1fr) 9rem 6rem 2rem;
 

@@ -151,6 +151,9 @@ export const GlobalLogoModal: Component<{
               refuse(rejected[0].file.name, rejected[0].reason);
           }}
         />
+        <Text variant="bodySmall">
+          {t('messages.image-upload-helper', { maxSize: LOGO_MAX_SIZE_LABEL })}
+        </Text>
         <Show
           when={draft()}
           fallback={

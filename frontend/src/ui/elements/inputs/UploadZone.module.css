@@ -68,14 +68,6 @@
   color: var(--text-secondary);
 }
 
-/* What the zone takes (types · size cap), quieter than the invite. */
-.hint {
-  margin: 0;
-  margin-block-start: 0.25rem;
-  font-size: var(--text-xs);
-  color: var(--text-secondary);
-}
-
 .browse {
   margin-top: 0.25rem;
   padding: 0.5rem 1.5rem;
