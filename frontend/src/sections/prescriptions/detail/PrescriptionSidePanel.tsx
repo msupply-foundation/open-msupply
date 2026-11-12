@@ -396,12 +396,11 @@ export const PrescriptionSidePanel: Component<
               variant="danger"
               icon={<MinusCircleIcon />}
               data-testid="cancel-prescription-button"
-              title={
+              disabledReason={
                 props.canCancelPermission
                   ? undefined
                   : t('messages.cancel-prescription-not-allowed')
               }
-              disabled={!props.canCancelPermission}
               onClick={() => setCancelConfirm(true)}
             >
               {t('label.cancel-prescription')}
