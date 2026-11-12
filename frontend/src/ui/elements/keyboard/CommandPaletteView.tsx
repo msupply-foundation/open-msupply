@@ -44,6 +44,11 @@ export interface PaletteEntry {
   keywords?: readonly string[];
   /** Rendered after the name, platform-spelled (KB-P4). */
   shortcut?: Shortcut;
+  /**
+   * Set when the action is withheld for want of a permission (KB-R3): the row
+   * is marked unavailable, shows this reason, and runs nothing (KB-P6).
+   */
+  disabledReason?: string;
   run: () => void;
 }
 
@@ -140,7 +145,9 @@ export const CommandPaletteView = (props: CommandPaletteViewProps) => {
   };
 
   const run = (entry: PaletteEntry | undefined) => {
-    if (!entry) return;
+    // KB-P6: an unavailable row runs nothing and the palette stays open, so the
+    // user can read why and pick something else.
+    if (!entry || entry.disabledReason) return;
     // KB-P5's ordering is load-bearing: "Running an action dismisses the
     // palette, THEN performs it." An action that opens a dialog or navigates
     // must not do so underneath a palette that is still up.
@@ -229,13 +236,33 @@ export const CommandPaletteView = (props: CommandPaletteViewProps) => {
                   class={styles.option}
                   role="option"
                   aria-selected={entry.id === highlighted()?.id}
+                  // Highlightable but inert (KB-P6): arrowing onto it lets a
+                  // screen reader read the reason, which is in the row's text.
+                  aria-disabled={entry.disabledReason ? true : undefined}
                   data-testid="command-palette-option"
                   // The row is not a tab stop: the search field keeps focus for
                   // the whole interaction and the highlight is exposed through
                   // aria-activedescendant (KB-N3).
                   onClick={() => run(entry)}
                 >
-                  <span>{entry.name}</span>
+                  <span class={styles.text}>
+                    <span>{entry.name}</span>
+                    <Show when={entry.disabledReason}>
+                      {reason => (
+                        <span
+                          class={styles.reason}
+                          data-testid="command-palette-option-reason"
+                        >
+                          {reason()}
+                        </span>
+                      )}
+                    </Show>
+                  </span>
+                  <Show when={entry.disabledReason}>
+                    <span class={styles.unavailable}>
+                      {t('label.unavailable')}
+                    </span>
+                  </Show>
                   <Show when={entry.shortcut}>
                     {shortcut => (
                       <span class={styles.keys}>

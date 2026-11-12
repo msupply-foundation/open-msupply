@@ -69,7 +69,15 @@ export const buttonsMetadata: PageMetadata = {
     {
       id: 'buttons-sizes-states',
       title: 'Sizes, states & collapsing',
-      searchTerms: ['size', 'small', 'disabled', 'loading', 'collapsible'],
+      searchTerms: [
+        'size',
+        'small',
+        'disabled',
+        'loading',
+        'collapsible',
+        'permission',
+        'reason',
+      ],
     },
     {
       id: 'buttons-icon',
@@ -342,6 +350,26 @@ export const ButtonsShowcase = () => {
             <Button loading>Saving…</Button>
             <Button disabled>Disabled</Button>
           </Row>
+          <Note>
+            <code>disabledReason</code> is the one treatment for an action the
+            user lacks the permission for (ui-standards/validation § permission
+            gating): disabled, never hidden, with the reason beside it. Tap,
+            focus or hover the info mark to read it.
+          </Note>
+          <Row>
+            <Button
+              icon={<PlusCircleIcon />}
+              disabledReason="You don't have permission to create patients"
+            >
+              New patient
+            </Button>
+            <IconButton
+              icon={<TrashIcon />}
+              label="Delete"
+              bordered
+              disabledReason="You don't have permission to delete barcodes"
+            />
+          </Row>
         </DashboardCard>
 
         <DashboardCard title="Collapsible — icon-only on phones">
@@ -429,7 +457,12 @@ export const ButtonsShowcase = () => {
               label="Delete"
             />
             {/* Large — a stepper's button, squared with a default field */}
-            <IconButton bordered size="large" icon={<SaveIcon />} label="Save" />
+            <IconButton
+              bordered
+              size="large"
+              icon={<SaveIcon />}
+              label="Save"
+            />
             {/* Bordered medium + disabled */}
             <IconButton bordered icon={<SaveIcon />} label="Save" />
             <IconButton

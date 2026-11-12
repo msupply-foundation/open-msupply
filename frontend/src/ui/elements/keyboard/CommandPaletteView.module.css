@@ -69,6 +69,37 @@
   background: var(--drawer-hover-bg);
 }
 
+/*
+ * An unavailable row (KB-P6): withheld for want of a permission. Muted ink and
+ * the default cursor say it won't run; the "Unavailable" word and the reason
+ * line say so without colour (accessibility § colour independence). It keeps
+ * the highlight and hover tints, so arrowing onto it to read the reason still
+ * shows where the highlight is.
+ */
+.option[aria-disabled='true'] {
+  cursor: default;
+  color: var(--text-disabled);
+}
+
+/* The name, with an unavailable row's reason on a second line beneath it. */
+.text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.reason {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.unavailable {
+  flex-shrink: 0;
+  margin-inline-start: auto;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
 /* The platform-spelled keys following the action's name (KB-P4). */
 .keys {
   flex-shrink: 0;

@@ -200,6 +200,53 @@ describe('one press, one action', () => {
   });
 });
 
+describe('an action withheld for want of a permission (KB-R3)', () => {
+  it('claims its key and runs nothing (OMS-REG-KBD-01.34)', () => {
+    const run = vi.fn();
+    createAction({
+      name: 'button.add-item',
+      shortcut: ALT_N,
+      run,
+      disabledReason: () => "You don't have permission to create patients",
+    });
+
+    const { preventDefault } = press({ code: 'KeyN', alt: true });
+
+    expect(run).not.toHaveBeenCalled();
+    // Claimed, so the browser's Alt+N (a Firefox accesskey) doesn't fire.
+    expect(preventDefault).toHaveBeenCalledOnce();
+  });
+
+  it('does not let the key fall through to an action beneath it', () => {
+    const beneath = vi.fn();
+    createAction({ name: 'button.add-item', shortcut: ALT_N, run: beneath });
+    createAction({
+      name: 'button.new',
+      shortcut: ALT_N,
+      run: () => {},
+      disabledReason: () => "You don't have permission to create items",
+    });
+
+    press({ code: 'KeyN', alt: true });
+
+    expect(beneath).not.toHaveBeenCalled();
+  });
+
+  it('runs once the reason clears — the user has the permission', () => {
+    const run = vi.fn();
+    createAction({
+      name: 'button.add-item',
+      shortcut: ALT_N,
+      run,
+      disabledReason: () => undefined,
+    });
+
+    press({ code: 'KeyN', alt: true });
+
+    expect(run).toHaveBeenCalledOnce();
+  });
+});
+
 describe('modifier hints (KB-H1)', () => {
   it('reveals while Alt is held and hides on release', () => {
     expect(modifierHeld()).toBe(false);
