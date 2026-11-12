@@ -8,6 +8,7 @@ import {
   dateLimits,
   detailsReadOnly,
   draftFrom,
+  followSaved,
   openingTab,
   saveOutcome,
   supplierLine,
@@ -506,5 +507,32 @@ describe('OMS-REG-PRCM-SRC-03.17 without the view suppliers’ quotes ability, t
       { value: 'documents', label: 'label.documents', testId: 'tab-documents' },
     ]);
     expect(en['tender.quote.quotes-count']).toBe('Quotes ({{count}})');
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-07.17 the date responded loading fills in shows in an open window', () => {
+  const before = draftFrom(supplier());
+  const after = draftFrom(supplier({ dateResponded: TODAY }));
+
+  it('takes the new date responded into an untouched draft, so Save stays off', () => {
+    const followed = { ...before, ...followSaved(before, before, after) };
+    expect(followed.dateResponded).toBe(TODAY);
+    expect(canSave(followed, after, TODAY, false, false)).toBe(false);
+  });
+
+  it('keeps what the user typed in a field they changed', () => {
+    const typed = { ...before, dateResponded: '2027-03-01', notes: 'Called' };
+    expect(followSaved(typed, before, after)).toEqual({});
+  });
+
+  it('carries other re-read fields the user left alone', () => {
+    const typed = { ...before, notes: 'Called' };
+    const next = draftFrom(
+      supplier({ dateResponded: TODAY, supplierReference: 'Q-9' })
+    );
+    expect(followSaved(typed, before, next)).toEqual({
+      dateResponded: TODAY,
+      supplierReference: 'Q-9',
+    });
   });
 });

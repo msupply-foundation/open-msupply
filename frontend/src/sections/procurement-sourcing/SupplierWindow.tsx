@@ -1,7 +1,9 @@
 import {
+  createEffect,
   createMemo,
   createResource,
   createSignal,
+  on,
   Show,
   untrack,
   type JSX,
@@ -45,6 +47,7 @@ import {
   dateLimits,
   detailsReadOnly,
   draftFrom,
+  followSaved,
   openingTab,
   saveOutcome,
   supplierLine,
@@ -102,6 +105,13 @@ export const SupplierWindow = (props: {
   const saved = (): SupplierDraft => draftFrom(props.supplier);
   // The draft is a store written by field, so typing never rebuilds an input.
   const [draft, setDraft] = createStore<SupplierDraft>(untrack(saved));
+  // A re-read of the supplier (after loading quotes fills in its date
+  // responded) carries into each field the user hasn't changed.
+  createEffect(
+    on(saved, (next, previous) => {
+      if (previous) setDraft(followSaved(draft, previous, next));
+    })
+  );
   const [tab, setTab] = createSignal<SupplierWindowTab>(
     untrack(() => openingTab(props.supplier.counts.quotes, canViewQuotes()))
   );
