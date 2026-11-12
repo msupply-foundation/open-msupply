@@ -52,6 +52,8 @@ const supplier = (extra: Partial<InvitedSupplier> = {}): InvitedSupplier => ({
   validUntilDate: null,
   supplierComment: null,
   notes: null,
+  quotesFileName: null,
+  quotesLoadedDatetime: null,
   canBeRemoved: true,
   supplier: {
     id: 'name-1',

@@ -72,6 +72,8 @@ const supplier = (
   validUntilDate: null,
   supplierComment: null,
   notes: null,
+  quotesFileName: null,
+  quotesLoadedDatetime: null,
   canBeRemoved: true,
   supplier: {
     id: `name-${id}`,

@@ -1,0 +1,435 @@
+import { localisedDateTime, t, tPlural, type LocaleKey } from '@/intl';
+import type { InvitedSupplier, TenderStatus } from './invitedSuppliers';
+
+// Loading a supplier's quotes from the quote template they returned
+// (spec/procurement/sourcing ui-surface SR3 › Quotes, rules § loading quotes,
+// § changing a supplier's quotes, § editing by status): when loading is open,
+// the request to the `/tender_returned_quote_template` route, and what the
+// check and the load answer mean on screen.
+
+// ── When loading is open ────────────────────────────────────────────────────
+
+/**
+ * Before the tender is marked as sent (Planning and Confirmed) quotes can't be
+ * loaded, and the Quotes tab says what unlocks loading in place of the upload
+ * area.
+ */
+export const quotesLocked = (status: TenderStatus): boolean =>
+  status === 'PLANNING' || status === 'CONFIRMED';
+
+/**
+ * Whether the Quotes tab shows the upload area: from Advertised to
+ * Negotiation & Award, with the "create and edit tenders" ability. Once the
+ * supplier has quotes, loading replaces them, so it also needs "change
+ * suppliers' quotes". The tab itself is shown only with "view suppliers'
+ * quotes".
+ */
+export const canLoadQuotes = (
+  status: TenderStatus,
+  quoteCount: number,
+  abilities: { mutate: boolean; changeQuotes: boolean }
+): boolean =>
+  !quotesLocked(status) &&
+  status !== 'FINALISED' &&
+  abilities.mutate &&
+  (quoteCount === 0 || abilities.changeQuotes);
+
+/** What the upload area takes: the Excel template, or a CSV saved from it. */
+export const QUOTE_FILE_ACCEPT = '.xlsx,.csv';
+
+// ── The route ───────────────────────────────────────────────────────────────
+
+/** `POST /tender_returned_quote_template/{store}/{tender supplier}`. */
+export const loadQuotesUrl = (
+  storeId: string,
+  tenderSupplierId: string,
+  options: { dryRun: boolean; timezoneOffset: number }
+): string => {
+  const query = new URLSearchParams({
+    timezoneOffset: String(options.timezoneOffset),
+  });
+  if (options.dryRun) query.set('dryRun', 'true');
+  return `/tender_returned_quote_template/${encodeURIComponent(
+    storeId
+  )}/${encodeURIComponent(tenderSupplierId)}?${query.toString()}`;
+};
+
+/**
+ * The request's body: the file, and the reason when the load replaces the
+ * supplier's quotes. Nothing else is sent: the date responded, the file's name
+ * and time and the log entry are the server's.
+ */
+export const loadQuotesBody = (file: File, reason?: string): FormData => {
+  const body = new FormData();
+  body.append('file', file, file.name);
+  if (reason?.trim()) body.append('reason', reason.trim());
+  return body;
+};
+
+// What the route answers, as it serialises it (server/service/src/tender_quote/
+// load). These are REST shapes, not GraphQL ones, so they are declared here.
+
+/** A row that loads as a quote. */
+export type QuoteFromFile = {
+  /** The row's number in the file, from 1. */
+  rowNumber: number;
+  tenderLineId: string;
+  lineNumber: number;
+  itemCode: string;
+  itemName: string;
+  supplierReference: string | null;
+  offeredNumberOfPacks: number;
+  offeredPackSize: number;
+  pricePerPack: number;
+  currencyId: string;
+  currencyCode: string;
+  shelfLife: string;
+  manufacturer: string;
+  brandName: string | null;
+  countryOfOrigin: string | null;
+  manufacturerLeadTimeWeeks: number;
+  deliveryTimeWeeks: number;
+  deliveryMethod: string;
+  leadTimeComment: string | null;
+  supplierComment: string | null;
+};
+
+/** Why a row can't be loaded; `column` is the template column's key. */
+export type QuoteRowProblem =
+  | { kind: 'UNKNOWN_LINE'; value: string | null }
+  | { kind: 'MISSING'; column: string }
+  | { kind: 'NOT_A_NUMBER'; column: string; value: string }
+  | { kind: 'NOT_MORE_THAN_ZERO'; column: string }
+  | { kind: 'NOT_WHOLE_WEEKS'; column: string; value: string }
+  | { kind: 'UNKNOWN_CURRENCY'; value: string }
+  | { kind: 'UNKNOWN_DELIVERY_METHOD'; value: string };
+
+/** A filled-in row that can't be loaded, with each reason. */
+export type RefusedQuoteRow = {
+  rowNumber: number;
+  /** The tender line's number, or the number in the row's Line column. */
+  lineNumber: number | null;
+  problems: QuoteRowProblem[];
+};
+
+/** The check of a file: what will load, what can't, and what it replaces. */
+export type QuotesFileCheck = {
+  fileName: string;
+  quotes: QuoteFromFile[];
+  refusedRows: RefusedQuoteRow[];
+  replacedQuoteCount: number;
+};
+
+/** Why the route refuses a file or a load. */
+export type LoadRefusalCode =
+  | 'TENDER_NOT_ADVERTISED'
+  | 'TENDER_IS_FINALISED'
+  | 'FILE_UNREADABLE'
+  | 'NOT_A_QUOTE_TEMPLATE'
+  | 'TEMPLATE_OF_ANOTHER_TENDER'
+  | 'TEMPLATE_OF_ANOTHER_SUPPLIER'
+  | 'NO_LOADABLE_ROWS'
+  | 'QUOTES_ALREADY_EVALUATED'
+  | 'REPLACE_REASON_REQUIRED'
+  | 'FILE_TOO_LARGE'
+  | 'FORBIDDEN';
+
+const REFUSAL_CODES: readonly string[] = [
+  'TENDER_NOT_ADVERTISED',
+  'TENDER_IS_FINALISED',
+  'FILE_UNREADABLE',
+  'NOT_A_QUOTE_TEMPLATE',
+  'TEMPLATE_OF_ANOTHER_TENDER',
+  'TEMPLATE_OF_ANOTHER_SUPPLIER',
+  'NO_LOADABLE_ROWS',
+  'QUOTES_ALREADY_EVALUATED',
+  'REPLACE_REASON_REQUIRED',
+  'FILE_TOO_LARGE',
+  'FORBIDDEN',
+];
+
+export type LoadAnswer =
+  /** The dry run's check: nothing is kept yet. */
+  | { kind: 'checked'; check: QuotesFileCheck }
+  /** The quotes are kept; the tender's status after the load. */
+  | { kind: 'loaded'; check: QuotesFileCheck; tenderStatus: TenderStatus }
+  | { kind: 'refused'; code: LoadRefusalCode; refusedRows: RefusedQuoteRow[] }
+  /** Anything else: an unexpected answer, or the server unreachable. */
+  | { kind: 'failed'; message: string };
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+
+const isCheck = (value: Record<string, unknown>): boolean =>
+  typeof value.fileName === 'string' &&
+  Array.isArray(value.quotes) &&
+  Array.isArray(value.refusedRows) &&
+  typeof value.replacedQuoteCount === 'number';
+
+/**
+ * What the route's answer means. A refusal is `{ error: CODE }`, with the
+ * refused rows when no row can be loaded; a check or a load is the check,
+ * which a load extends with the tender's status after it.
+ */
+export const loadAnswer = (
+  ok: boolean,
+  httpStatus: number,
+  json: unknown
+): LoadAnswer => {
+  if (!isRecord(json)) return { kind: 'failed', message: `HTTP ${httpStatus}` };
+  if (!ok) {
+    const code = typeof json.error === 'string' ? json.error : '';
+    if (!REFUSAL_CODES.includes(code))
+      return { kind: 'failed', message: code || `HTTP ${httpStatus}` };
+    return {
+      kind: 'refused',
+      // Trusted: the code is one of the route's, checked just above.
+      code: code as LoadRefusalCode,
+      refusedRows: Array.isArray(json.refusedRows)
+        ? (json.refusedRows as RefusedQuoteRow[])
+        : [],
+    };
+  }
+  if (!isCheck(json)) return { kind: 'failed', message: `HTTP ${httpStatus}` };
+  // Trusted: the route's own JSON, its shape checked above.
+  const check = json as unknown as QuotesFileCheck;
+  return typeof json.tenderStatus === 'string'
+    ? {
+        kind: 'loaded',
+        check,
+        tenderStatus: json.tenderStatus as TenderStatus,
+      }
+    : { kind: 'checked', check };
+};
+
+/**
+ * Sends the file to the route, to check it (`dryRun`) or to load it. Never
+ * throws: an unreachable server comes back as `failed`.
+ */
+export const sendQuotesFile = async (
+  url: string,
+  body: FormData,
+  fetcher: typeof fetch = fetch
+): Promise<LoadAnswer> => {
+  try {
+    const response = await fetcher(url, {
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      credentials: 'same-origin',
+      body,
+    });
+    const json: unknown = await response.json().catch(() => undefined);
+    return loadAnswer(response.ok, response.status, json);
+  } catch (error) {
+    return {
+      kind: 'failed',
+      message: error instanceof Error ? error.message : String(error),
+    };
+  }
+};
+
+// ── The check, before anything is kept ──────────────────────────────────────
+
+/** The "no …" reason for each required detail left blank. */
+const MISSING: Record<string, LocaleKey> = {
+  OFFERED_NUMBER_OF_PACKS: 'tender.sourcing.row-reason-no-packs',
+  OFFERED_PACK_SIZE: 'tender.sourcing.row-reason-no-pack-size',
+  PRICE_PER_PACK: 'tender.sourcing.row-reason-no-price',
+  CURRENCY: 'tender.sourcing.row-reason-no-currency',
+  SHELF_LIFE: 'tender.sourcing.row-reason-no-shelf-life',
+  MANUFACTURER: 'tender.sourcing.row-reason-no-manufacturer',
+  MANUFACTURER_LEAD_TIME_WEEKS: 'tender.sourcing.row-reason-no-lead-time',
+  DELIVERY_TIME_WEEKS: 'tender.sourcing.row-reason-no-delivery-time',
+  DELIVERY_METHOD: 'tender.sourcing.row-reason-no-delivery-method',
+};
+
+/** The name of each detail a number is read from, as the quote shows it. */
+const DETAIL: Record<string, LocaleKey> = {
+  LINE_NUMBER: 'label.line-number',
+  OFFERED_NUMBER_OF_PACKS: 'label.number-of-packs',
+  OFFERED_PACK_SIZE: 'label.pack-size',
+  PRICE_PER_PACK: 'label.price-per-pack',
+  MANUFACTURER_LEAD_TIME_WEEKS: 'tender.quote.manufacturer-lead-time',
+  DELIVERY_TIME_WEEKS: 'tender.quote.delivery-time',
+};
+
+const detail = (column: string): string => {
+  const key = DETAIL[column];
+  return key ? t(key) : column;
+};
+
+/** One reason a row can't be loaded, such as "no price per pack". */
+export const problemText = (problem: QuoteRowProblem): string => {
+  switch (problem.kind) {
+    case 'UNKNOWN_LINE':
+      return t('tender.sourcing.row-reason-unknown-line');
+    case 'MISSING': {
+      // Every required column has its reason; an unknown one is named as is.
+      const key = MISSING[problem.column];
+      return key ? t(key) : problem.column;
+    }
+    case 'NOT_A_NUMBER':
+      return t('tender.sourcing.row-reason-not-a-number', {
+        detail: detail(problem.column),
+        value: problem.value,
+      });
+    case 'NOT_MORE_THAN_ZERO':
+      return t('tender.sourcing.row-reason-not-more-than-zero', {
+        detail: detail(problem.column),
+      });
+    case 'NOT_WHOLE_WEEKS':
+      return t('tender.sourcing.row-reason-not-whole-weeks', {
+        detail: detail(problem.column),
+        value: problem.value,
+      });
+    case 'UNKNOWN_CURRENCY':
+      return t('tender.sourcing.row-reason-unknown-currency', {
+        value: problem.value,
+      });
+    case 'UNKNOWN_DELIVERY_METHOD':
+      return t('tender.sourcing.row-reason-unknown-delivery-method', {
+        value: problem.value,
+      });
+  }
+};
+
+/**
+ * A refused row as the check lists it: its line number and every reason,
+ * such as "Line 4: no price per pack". A row with no line number (its Line
+ * column blank or not a number) is named by its row in the file.
+ */
+export const refusedRowText = (row: RefusedQuoteRow): string => {
+  const reason = row.problems.map(problemText).join('; ');
+  return row.lineNumber === null
+    ? t('tender.sourcing.row-reason-file-row', { row: row.rowNumber, reason })
+    : t('tender.sourcing.row-reason', { line: row.lineNumber, reason });
+};
+
+/** The quotes in line-number order, rows of one line in the file's order. */
+export const inLineOrder = <
+  T extends { lineNumber: number; rowNumber: number },
+>(
+  quotes: readonly T[]
+): T[] =>
+  [...quotes].sort(
+    (a, b) => a.lineNumber - b.lineNumber || a.rowNumber - b.rowNumber
+  );
+
+/** What the check shows before anything is kept. */
+export type LoadReview = {
+  /** "_file_: _n_ quotes, matched to this tender and to _supplier_." */
+  matched: string;
+  /** "_m_ rows cannot be loaded and are left out.", when some can't. */
+  leftOut?: string;
+  /** Each row that can't be loaded, with its line number and reason. */
+  refusedRows: string[];
+  /** "Loading replaces the _k_ quotes already here.", when it replaces. */
+  replaces?: string;
+  /** The quotes to be loaded, in line-number order. */
+  quotes: QuoteFromFile[];
+  /** "Load _n_ quotes". */
+  loadLabel: string;
+};
+
+export const loadReview = (
+  check: QuotesFileCheck,
+  supplierName: string
+): LoadReview => {
+  const count = check.quotes.length;
+  const left = check.refusedRows.length;
+  return {
+    matched: tPlural('tender.sourcing.check-matched', count, {
+      file: check.fileName,
+      supplier: supplierName,
+    }),
+    leftOut:
+      left > 0 ? tPlural('tender.sourcing.rows-left-out', left) : undefined,
+    refusedRows: check.refusedRows.map(refusedRowText),
+    replaces:
+      check.replacedQuoteCount > 0
+        ? tPlural('tender.sourcing.replaces', check.replacedQuoteCount)
+        : undefined,
+    quotes: inLineOrder(check.quotes),
+    loadLabel: tPlural('tender.sourcing.load-n-quotes', count),
+  };
+};
+
+/**
+ * Load _n_ quotes is enabled once there is a quote to load, and, when the
+ * load replaces the supplier's quotes, a reason; never while loading.
+ */
+export const canConfirmLoad = (
+  check: QuotesFileCheck,
+  reason: string,
+  loading: boolean
+): boolean =>
+  !loading &&
+  check.quotes.length > 0 &&
+  (check.replacedQuoteCount === 0 || reason.trim() !== '');
+
+/**
+ * A file or load the route refuses, as the Quotes tab says it in place of the
+ * check. Quotes already evaluated can't be replaced: that is a warning, and
+ * the check then offers only Cancel.
+ */
+export type LoadRefusal = {
+  severity: 'error' | 'warning';
+  message: string;
+  /** The rows of a file none of whose rows can be loaded. */
+  refusedRows: string[];
+};
+
+export const loadRefusal = (
+  answer: Extract<LoadAnswer, { kind: 'refused' | 'failed' }>,
+  fileName: string,
+  supplierName: string
+): LoadRefusal => {
+  const error = (message: string, refusedRows: string[] = []) => ({
+    severity: 'error' as const,
+    message,
+    refusedRows,
+  });
+  if (answer.kind === 'failed')
+    return error(t('error.an-error-occurred', { message: answer.message }));
+  const file = { file: fileName, supplier: supplierName };
+  switch (answer.code) {
+    case 'TEMPLATE_OF_ANOTHER_SUPPLIER':
+      return error(t('tender.sourcing.file-other-supplier', file));
+    case 'TEMPLATE_OF_ANOTHER_TENDER':
+    case 'NOT_A_QUOTE_TEMPLATE':
+      return error(t('tender.sourcing.file-not-template', file));
+    case 'NO_LOADABLE_ROWS':
+      return error(
+        t('tender.sourcing.file-no-rows', file),
+        answer.refusedRows.map(refusedRowText)
+      );
+    case 'FILE_UNREADABLE':
+      return error(t('tender.sourcing.file-unreadable', file));
+    case 'QUOTES_ALREADY_EVALUATED':
+      return {
+        severity: 'warning',
+        message: t('tender.sourcing.cannot-replace-evaluated'),
+        refusedRows: [],
+      };
+    case 'TENDER_NOT_ADVERTISED':
+      return error(t('tender.sourcing.quotes-before-sent'));
+    default:
+      return error(t('error.an-error-occurred', { message: answer.code }));
+  }
+};
+
+// ── After loading ───────────────────────────────────────────────────────────
+
+/**
+ * "From _file_, loaded _date and time_.", once the supplier's quotes have been
+ * loaded from a file.
+ */
+export const loadedFromLine = (
+  supplier: Pick<InvitedSupplier, 'quotesFileName' | 'quotesLoadedDatetime'>
+): string | undefined =>
+  supplier.quotesFileName && supplier.quotesLoadedDatetime
+    ? t('tender.sourcing.loaded-from', {
+        file: supplier.quotesFileName,
+        datetime: localisedDateTime(supplier.quotesLoadedDatetime),
+      })
+    : undefined;

@@ -608,11 +608,16 @@ export const SourceTab: Component = () => {
           <SupplierWindow
             supplier={row()}
             storeId={page.storeId}
+            tenderId={page.tenderId}
             status={status()}
             tenderNumber={page.tender()?.number}
             lineCount={lineCount()}
             onClose={() => setOpenedId(undefined)}
             onSaved={() => void refetchSuppliers()}
+            onQuotesLoaded={() => {
+              void refetchSuppliers();
+              page.refetch();
+            }}
           />
         )}
       </Show>

@@ -34,6 +34,8 @@ const invited = (id: string, name: string, code: string): InvitedSupplier => ({
   validUntilDate: null,
   supplierComment: null,
   notes: 'Only for staff',
+  quotesFileName: null,
+  quotesLoadedDatetime: null,
   canBeRemoved: true,
   supplier: {
     id: `name-${id}`,

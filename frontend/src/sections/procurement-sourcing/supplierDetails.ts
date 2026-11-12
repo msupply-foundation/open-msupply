@@ -31,13 +31,14 @@ export const openingTab = (
   canViewQuotes && quoteCount > 0 ? 'quotes' : 'details';
 
 /**
- * The tabs, in order: Details always; Quotes, with its count, and Documents
- * only with the "view suppliers' quotes" ability. `testId` is the shared
- * `tab-<value>` id.
+ * The tabs, in order: Details always; Quotes, with its count, and Documents,
+ * with the number of the supplier's documents once read, only with the "view
+ * suppliers' quotes" ability. `testId` is the shared `tab-<value>` id.
  */
 export const windowTabs = (
   quoteCount: number,
-  canViewQuotes: boolean
+  canViewQuotes: boolean,
+  documentCount?: number
 ): { value: SupplierWindowTab; label: string; testId: string }[] => [
   { value: 'details', label: t('label.details'), testId: 'tab-details' },
   ...(canViewQuotes
@@ -49,7 +50,12 @@ export const windowTabs = (
         },
         {
           value: 'documents' as const,
-          label: t('label.documents'),
+          label:
+            documentCount === undefined
+              ? t('label.documents')
+              : t('tender.evaluation.documents-count', {
+                  count: documentCount,
+                }),
           testId: 'tab-documents',
         },
       ]
