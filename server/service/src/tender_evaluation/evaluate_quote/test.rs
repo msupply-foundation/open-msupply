@@ -496,7 +496,7 @@ async fn judging_is_logged_naming_the_supplier_and_line() {
     assert_eq!(logged.len(), 1);
     assert_eq!(
         parse(&logged[0].changed_from),
-        json!({ "evaluation-outcome": "NOT_EVALUATED", "evaluator-comment": null })
+        json!({ "evaluation-outcome": "NOT_EVALUATED", "evaluator-comment": null, "rank": null })
     );
     let mut expected_to = json!({ "supplier": "name_a" });
     expected_to
@@ -504,7 +504,8 @@ async fn judging_is_logged_naming_the_supplier_and_line() {
         .unwrap()
         .extend(names_line.as_object().unwrap().clone());
     expected_to.as_object_mut().unwrap().extend(
-        json!({ "evaluation-outcome": "ACCEPTABLE", "evaluator-comment": "Meets the specification" })
+        // Becoming acceptable ranks it, in the same entry.
+        json!({ "evaluation-outcome": "ACCEPTABLE", "evaluator-comment": "Meets the specification", "rank": 1 })
             .as_object()
             .unwrap()
             .clone(),
@@ -539,7 +540,7 @@ async fn judging_is_logged_naming_the_supplier_and_line() {
     let (from, to) = for_supplier("name_b");
     assert_eq!(
         from,
-        json!({ "evaluation-outcome": "NOT_EVALUATED", "preferred": false })
+        json!({ "evaluation-outcome": "NOT_EVALUATED", "preferred": false, "rank": null })
     );
     assert_eq!(to["evaluation-outcome"], "ACCEPTABLE");
     assert_eq!(to["preferred"], true);

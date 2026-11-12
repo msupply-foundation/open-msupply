@@ -40,8 +40,9 @@ pub struct TenderEvaluationMutations;
 
 #[Object]
 impl TenderEvaluationMutations {
-    /// Judges a quote: its outcome, preferred mark and evaluator comment. Returns the quote's
-    /// line with all its quotes, so a preferred mark the server moved is returned too
+    /// Judges a quote: its outcome, preferred mark, rank, price adjustment and evaluator
+    /// comment. Returns the quote's line with all its quotes, so a preferred mark or ranks the
+    /// server moved are returned too
     pub async fn evaluate_tender_quote(
         &self,
         ctx: &Context<'_>,
@@ -51,7 +52,8 @@ impl TenderEvaluationMutations {
         evaluate_tender_quote(ctx, &store_id, input)
     }
 
-    /// Changes a tender line's evaluation note. Returns the line with its quotes
+    /// Changes a tender line's evaluation note, or returns its ranks to cost order. Returns the
+    /// line with all its quotes
     pub async fn update_tender_line_evaluation(
         &self,
         ctx: &Context<'_>,
