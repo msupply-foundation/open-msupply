@@ -123,6 +123,21 @@ impl QuoteTemplateColumn {
         )
     }
 
+    /// Whether loading reads it as a number: the line's number, and the supplier's packs, pack
+    /// size, price and weeks.
+    pub fn holds_number(self) -> bool {
+        use QuoteTemplateColumn::*;
+        matches!(
+            self,
+            LineNumber
+                | OfferedNumberOfPacks
+                | OfferedPackSize
+                | PricePerPack
+                | ManufacturerLeadTimeWeeks
+                | DeliveryTimeWeeks
+        )
+    }
+
     /// The column's name where a loaded template's row is reported, such as `PRICE_PER_PACK`.
     pub fn key(self) -> &'static str {
         use QuoteTemplateColumn::*;

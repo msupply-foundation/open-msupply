@@ -917,6 +917,174 @@ async fn a_csv_saved_from_the_template_loads_as_the_workbook_does() {
     );
 }
 
+/// Gives the cell of the row the Excel number format.
+fn format_cell(book: &mut Spreadsheet, column: QuoteTemplateColumn, row: u32, format: &str) {
+    book.get_sheet_by_name_mut(QUOTE_SHEET_NAME)
+        .unwrap()
+        .get_cell_mut((column.number(), row))
+        .get_style_mut()
+        .get_number_format_mut()
+        .set_format_code(format);
+}
+
+#[actix_rt::test]
+async fn a_workbooks_numbers_load_whatever_their_format() {
+    let fixture = setup(
+        "tender_quotes_load_number_formats",
+        TenderStatus::Advertised,
+    )
+    .await;
+    let mut book = fixture.template(SUPPLIER_A);
+    fill(
+        &mut book,
+        LINE_1_ROW,
+        &with(
+            with(offer(), OfferedNumberOfPacks, "1000"),
+            ShelfLife,
+            // 1 January 2027, as Excel keeps a date.
+            "46388",
+        ),
+    );
+    // The formats Excel applies by itself when a supplier types `1,000` or `$4.50`.
+    format_cell(&mut book, OfferedNumberOfPacks, LINE_1_ROW, "#,##0");
+    format_cell(&mut book, OfferedPackSize, LINE_1_ROW, "#,##0.00");
+    format_cell(&mut book, PricePerPack, LINE_1_ROW, "\"$\"#,##0.00");
+    format_cell(&mut book, ManufacturerLeadTimeWeeks, LINE_1_ROW, "#,##0");
+    format_cell(&mut book, DeliveryTimeWeeks, LINE_1_ROW, "0.00");
+    format_cell(&mut book, ShelfLife, LINE_1_ROW, "yyyy-mm-dd");
+    let shown = |column: QuoteTemplateColumn| {
+        book.get_sheet_by_name(QUOTE_SHEET_NAME)
+            .unwrap()
+            .get_formatted_value((column.number(), LINE_1_ROW))
+    };
+    // The cells show the numbers with the separator and the sign.
+    assert_eq!(shown(OfferedNumberOfPacks), "1,000");
+    assert!(shown(PricePerPack).starts_with('$'));
+    assert_eq!(shown(DeliveryTimeWeeks), "2.00");
+
+    let check = fixture.prepare(SUPPLIER_A, xlsx(&book)).unwrap().check;
+    assert_eq!(check.refused_rows, vec![]);
+    let quote = &check.quotes[0];
+    assert_eq!(quote.offered_number_of_packs, 1000.0);
+    assert_eq!(quote.offered_pack_size, 20.0);
+    assert_eq!(quote.price_per_pack, 4.5);
+    assert_eq!(quote.manufacturer_lead_time_weeks, 4);
+    assert_eq!(quote.delivery_time_weeks, 2);
+    // A text column reads as shown, so a shelf life entered as a date reads as the date.
+    assert_eq!(quote.shelf_life, "2027-01-01");
+}
+
+#[actix_rt::test]
+async fn numbers_written_as_text_load_only_when_unambiguous() {
+    let fixture = setup("tender_quotes_load_text_numbers", TenderStatus::Advertised).await;
+    let mut book = fixture.template(SUPPLIER_A);
+    // Text the number can't be read as anything else from: loaded.
+    fill(
+        &mut book,
+        LINE_1_ROW,
+        &with(
+            with(offer(), OfferedNumberOfPacks, "1,000.00"),
+            PricePerPack,
+            "$4.50",
+        ),
+    );
+    add_row(
+        &mut book,
+        LINE_2_ROW + 1,
+        LINE_1,
+        &with(
+            with(offer(), OfferedNumberOfPacks, "1,000,000"),
+            PricePerPack,
+            "4.50 €",
+        ),
+    );
+    // A comma that could be a decimal comma: refused, never read as 450 or 1000.
+    fill(&mut book, LINE_2_ROW, &with(offer(), PricePerPack, "4,50"));
+    add_row(
+        &mut book,
+        LINE_2_ROW + 2,
+        LINE_2,
+        &with(offer(), OfferedNumberOfPacks, "1,000"),
+    );
+
+    for bytes in [csv(&book), xlsx(&book)] {
+        let check = fixture.prepare(SUPPLIER_A, bytes).unwrap().check;
+        let loaded: Vec<_> = check
+            .quotes
+            .iter()
+            .map(|quote| {
+                (
+                    quote.row_number,
+                    quote.offered_number_of_packs,
+                    quote.price_per_pack,
+                )
+            })
+            .collect();
+        assert_eq!(
+            loaded,
+            vec![
+                (LINE_1_ROW, 1000.0, 4.5),
+                (LINE_2_ROW + 1, 1_000_000.0, 4.5)
+            ]
+        );
+        let refused: Vec<_> = check
+            .refused_rows
+            .iter()
+            .map(|refused| (refused.row_number, refused.problems.clone()))
+            .collect();
+        assert_eq!(
+            refused,
+            vec![
+                (
+                    LINE_2_ROW,
+                    vec![QuoteRowProblem::NotANumber {
+                        column: PricePerPack,
+                        value: "4,50".to_string()
+                    }]
+                ),
+                (
+                    LINE_2_ROW + 2,
+                    vec![QuoteRowProblem::NotANumber {
+                        column: OfferedNumberOfPacks,
+                        value: "1,000".to_string()
+                    }]
+                ),
+            ]
+        );
+    }
+}
+
+#[test]
+fn a_number_written_as_text() {
+    use super::rows::parse_number;
+    for (text, number) in [
+        ("4.5", 4.5),
+        (" 10 ", 10.0),
+        ("1,000.50", 1000.5),
+        ("12,345.6", 12345.6),
+        ("1,000,000", 1_000_000.0),
+        ("$4.50", 4.5),
+        ("4.50$", 4.5),
+        ("€ 4.50", 4.5),
+        ("4.50 €", 4.5),
+        ("£1,234.56", 1234.56),
+        ("¥1,000,000", 1_000_000.0),
+    ] {
+        assert_eq!(parse_number(text), Some(number), "{text}");
+    }
+    for text in [
+        // A decimal comma.
+        "4,50", // 1 with a decimal comma, 1000 with a thousands separator.
+        "1,000", "-1,000", // A decimal comma, with points separating thousands.
+        "1.000,50", // Commas not separating thousands.
+        "1,00,000", "12,34.5", "1,0000.5", ",500.5",
+        // A sign at both ends, a currency code, a space separating thousands.
+        "$4.50$", "USD 4.50", "1 000", "$", "four", "inf", "NaN",
+    ] {
+        assert_eq!(parse_number(text), None, "{text}");
+    }
+}
+
 #[actix_rt::test]
 async fn replacing_a_suppliers_quotes() {
     let fixture = setup("tender_quotes_load_replace", TenderStatus::Advertised).await;

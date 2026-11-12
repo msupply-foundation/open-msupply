@@ -233,7 +233,7 @@ fn check_row(
             row_number: row,
             line_number: line.map(|line| line.line_number).or_else(|| {
                 text(LineNumber)
-                    .and_then(|value| value.parse::<f64>().ok())
+                    .and_then(parse_number)
                     .filter(|number| number.fract() == 0.0)
                     .map(|number| number as i64)
             }),
@@ -247,16 +247,75 @@ fn number(
     value: &str,
     problems: &mut Vec<QuoteRowProblem>,
 ) -> Option<f64> {
-    match value.parse::<f64>() {
-        Ok(number) if number.is_finite() => Some(number),
-        _ => {
-            problems.push(QuoteRowProblem::NotANumber {
-                column,
-                value: value.to_string(),
-            });
-            None
-        }
+    let number = parse_number(value);
+    if number.is_none() {
+        problems.push(QuoteRowProblem::NotANumber {
+            column,
+            value: value.to_string(),
+        });
     }
+    number
+}
+
+/// A number written as text, as a CSV saved from the template or a text cell holds it. One
+/// currency sign before or after it is left out, and so are commas that can only be thousands
+/// separators. A comma that could be a decimal comma makes the text not a number, so it is
+/// never read as a different number: `4,50` is refused rather than read as 450, and so is
+/// `1,000`, which is 1 where the comma is the decimal mark. `1,000.50` and `1,000,000` read
+/// as 1000.5 and 1000000.
+pub(crate) fn parse_number(value: &str) -> Option<f64> {
+    let value = value.trim();
+    let value = value
+        .strip_prefix(is_currency_sign)
+        .or_else(|| value.strip_suffix(is_currency_sign))
+        .unwrap_or(value)
+        .trim();
+    let number = if value.contains(',') {
+        without_thousands_separators(value)?
+    } else {
+        value.to_string()
+    };
+    number
+        .parse::<f64>()
+        .ok()
+        .filter(|number| number.is_finite())
+}
+
+/// The number without its commas, when each comma separates thousands in the whole part and
+/// the text can't be read with a decimal comma: it has a decimal point, or more than one comma.
+fn without_thousands_separators(value: &str) -> Option<String> {
+    let (whole, fraction) = match value.split_once('.') {
+        Some((whole, fraction)) => (whole, Some(fraction)),
+        None => (value, None),
+    };
+    let digits = |text: &str| text.chars().all(|character| character.is_ascii_digit());
+    let groups: Vec<&str> = whole
+        .strip_prefix(['-', '+'])
+        .unwrap_or(whole)
+        .split(',')
+        .collect();
+    let grouped = (1..=3).contains(&groups[0].len())
+        && digits(groups[0])
+        && groups[1..]
+            .iter()
+            .all(|group| group.len() == 3 && digits(group));
+    let fraction_is_digits = fraction.is_none_or(digits);
+    let unambiguous = fraction.is_some() || groups.len() > 2;
+    (grouped && fraction_is_digits && unambiguous).then(|| value.replace(',', ""))
+}
+
+fn is_currency_sign(character: char) -> bool {
+    matches!(
+        character,
+        '$' | '\u{a2}'..='\u{a5}' // ¢ £ ¤ ¥
+            | '\u{20a0}'..='\u{20c0}' // € ₹ ₦ ₱ and the other currency symbols
+            | '\u{e3f}' // ฿
+            | '\u{17db}' // ៛
+            | '\u{fdfc}' // ﷼
+            | '\u{fe69}' // ﹩
+            | '\u{ff04}' // ＄
+            | '\u{ffe0}' | '\u{ffe1}' | '\u{ffe5}' | '\u{ffe6}' // ￠ ￡ ￥ ￦
+    )
 }
 
 fn more_than_zero(

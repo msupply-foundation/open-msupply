@@ -4,9 +4,11 @@
 
 use std::{collections::HashMap, io::Cursor};
 
+use strum::IntoEnumIterator;
+
 use crate::tender_quote::quote_template::layout::{
-    QUOTE_SHEET_NAME, SUPPLIER_ID_CELL, SUPPLIER_ID_ROW, TENDER_ID_CELL, TENDER_ID_ROW,
-    TOP_BLOCK_LABEL_COLUMN, TOP_BLOCK_ROWS,
+    QUOTE_SHEET_NAME, QuoteTemplateColumn, SUPPLIER_ID_CELL, SUPPLIER_ID_ROW, TENDER_ID_CELL,
+    TENDER_ID_ROW, TOP_BLOCK_LABEL_COLUMN, TOP_BLOCK_ROWS,
 };
 
 /// The quote sheet's cells by (column, row), both from 1, each value trimmed. A blank cell has
@@ -84,15 +86,24 @@ fn read_workbook(bytes: &[u8]) -> Result<QuoteSheet, ReadQuoteSheetError> {
         .get_sheet_by_name(QUOTE_SHEET_NAME)
         .or_else(|| book.get_sheet(&0))
         .ok_or(ReadQuoteSheetError::NotAQuoteTemplate)?;
+    let number_columns: Vec<u32> = QuoteTemplateColumn::iter()
+        .filter(|column| column.holds_number())
+        .map(QuoteTemplateColumn::number)
+        .collect();
     let mut sheet = QuoteSheet::default();
     for cell in worksheet.get_cell_collection() {
         let coordinate = cell.get_coordinate();
-        // The formatted value is what a CSV saved from the workbook holds, so both read alike.
-        sheet.insert(
-            *coordinate.get_col_num(),
-            *coordinate.get_row_num(),
-            &cell.get_formatted_value(),
-        );
+        let column = *coordinate.get_col_num();
+        let value = match cell.get_value_number() {
+            // A number column's number is read as the number itself. Its format can show it
+            // with a thousands separator or a currency sign (`#,##0`, `"$"#,##0.00`), which
+            // Excel applies by itself as a supplier types, and which isn't part of the number.
+            Some(number) if number_columns.contains(&column) => number.to_string(),
+            // Any other cell reads as shown, as a CSV saved from the workbook holds it, so a
+            // shelf life entered as a date reads as the date.
+            _ => cell.get_formatted_value(),
+        };
+        sheet.insert(column, *coordinate.get_row_num(), &value);
     }
     Ok(sheet)
 }
