@@ -37,6 +37,8 @@ import { remToPx } from '@/ui/utils/rem';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { AddSuppliersWindow } from './AddSuppliersWindow';
 import { ConfirmTenderWindow } from './ConfirmTenderWindow';
+import { QuoteTemplateWindow } from './QuoteTemplateWindow';
+import { SupplierWindow } from './SupplierWindow';
 import { ReturnToPlanningWindow } from './StatusMoveWindows';
 import {
   showsSourceStepNote,
@@ -51,6 +53,8 @@ import {
   deadlinePassed,
   DEFAULT_SORT,
   keptSelection,
+  lineCountFrom,
+  nextEvaluateAction,
   openedSupplier,
   quoteTemplateAction,
   removeBlocked,
@@ -62,7 +66,6 @@ import {
   sentLine,
   showsCounts,
   showsEmptyState,
-  showsNextEvaluate,
   shownSuppliers,
   type InvitedSupplier,
   type SupplierColumn,
@@ -84,9 +87,9 @@ const TEMPLATE_REASON_ID = 'tender-suppliers-quote-template-reason';
  * The Source tab of the tender page (spec/procurement/sourcing ui-surface
  * SR1): the route row with Return to Planning at Confirmed, the step note, the
  * invited suppliers list with its search, counts, Add suppliers, Quote
- * template and Remove, Confirm tender in the page's footer while planning, and
- * the moving-on row. The supplier window and the Quote template window are
- * wp21's.
+ * template and Remove, and Confirm tender or Next: Evaluate in the page's
+ * footer. A row opens the supplier window (SR3); Quote template opens its
+ * window (SR6).
  */
 export const SourceTab: Component = () => {
   const page = useTenderPage();
@@ -98,8 +101,10 @@ export const SourceTab: Component = () => {
   const canConfirm = () => hasPermission('TENDER_CONFIRM');
   const status = () => page.tender()?.status ?? 'PLANNING';
 
-  // Whether the server is connected to HSH, and who confirmed the tender.
-  // Re-read on a status move. Read without suspending: the tab is open.
+  // Whether the server is connected to HSH, who confirmed the tender, and
+  // how many lines it has. Re-read on a status move; the tab mounts each time
+  // it is opened, so a line added on the Items tab is counted. Read without
+  // suspending: the tab is open.
   // Keyed by the serialised key, so a frame re-read at the same status doesn't
   // re-read it.
   const [setup] = createResource(
@@ -115,7 +120,11 @@ export const SourceTab: Component = () => {
         result.data.tender.__typename === 'TenderNode'
           ? result.data.tender
           : undefined;
-      return { hshConnected: result.data.tenderHshConnected, tender };
+      return {
+        hshConnected: result.data.tenderHshConnected,
+        tender,
+        lineCount: lineCountFrom(result.data.tenderLines),
+      };
     }
   );
 
@@ -187,11 +196,13 @@ export const SourceTab: Component = () => {
   const showsStepNote = () =>
     loaded() && showsSourceStepNote(listed(), status(), suppliers().length);
 
-  // Confirm tender is the page footer's main action while planning; the
-  // bulk-action bar takes the footer's place while rows are selected.
+  // Confirm tender is the page footer's main action while planning, and
+  // Next: Evaluate from Responses Received; the bulk-action bar takes the
+  // footer's place while rows are selected.
   const [confirmOpen, setConfirmOpen] = createSignal(false);
-  // One function for the tab's life, so an equal action changes nothing.
+  // One function each for the tab's life, so an equal action changes nothing.
   const openConfirm = () => setConfirmOpen(true);
+  const openEvaluate = () => setSearchParams({ tab: 'evaluate' });
   createEffect(() =>
     page.setNextAction(
       'source',
@@ -200,7 +211,12 @@ export const SourceTab: Component = () => {
         { mutate: canMutate(), confirm: canConfirm() },
         selectedIds().length > 0,
         openConfirm
-      )
+      ) ??
+        nextEvaluateAction(
+          page.tender()?.status,
+          selectedIds().length > 0,
+          openEvaluate
+        )
     )
   );
   onCleanup(() => page.setNextAction('source', undefined));
@@ -216,10 +232,9 @@ export const SourceTab: Component = () => {
       suppliers().length,
       canMutate()
     );
-  // The tender's line count isn't read by any operation yet, so only the
-  // no-supplier reason applies.
+  const lineCount = () => gated(setup)?.lineCount;
   const templateAction = () =>
-    quoteTemplateAction(undefined, suppliers().length);
+    quoteTemplateAction(lineCount(), suppliers().length);
 
   const route = () => {
     const node = page.tender();
@@ -271,12 +286,12 @@ export const SourceTab: Component = () => {
     void refetchSuppliers();
   };
 
-  // The supplier whose window a row opened; the window is wp21's.
+  // The supplier whose window a row opened.
   const [openedId, setOpenedId] = createSignal<string>();
   const openedRow = () => openedSupplier(suppliers(), openedId());
   const openSupplier = (row: InvitedSupplier) => setOpenedId(row.id);
-  // TO-DO (wp21): Quote template opens the Quote template window (SR6).
-  const openQuoteTemplate = () => {};
+  const [templateOpen, setTemplateOpen] = createSignal(false);
+  const openQuoteTemplate = () => setTemplateOpen(true);
 
   const currentSort = (): SortState<SupplierColumn> => sort();
   const onSort = (key: SupplierColumn, desc: boolean) => setSort({ key, desc });
@@ -573,18 +588,6 @@ export const SourceTab: Component = () => {
         }
       />
 
-      <div class={`${styles.band} ${styles.movingOn}`}>
-        <Show when={showsNextEvaluate(status())}>
-          <Button
-            variant="primary"
-            data-testid="tender-source-next-evaluate"
-            onClick={() => setSearchParams({ tab: 'evaluate' })}
-          >
-            {t('tender.sourcing.next-evaluate')}
-          </Button>
-        </Show>
-      </div>
-
       <Show when={removeOpen()}>
         <ConfirmDialog
           open
@@ -598,9 +601,30 @@ export const SourceTab: Component = () => {
         />
       </Show>
 
-      {/* TO-DO (wp21): the supplier window (SR3) for this supplier, closed
-          with setOpenedId(undefined). */}
-      <Show when={openedRow()}>{null}</Show>
+      {/* Unkeyed: a re-read of the opened supplier keeps the open window and
+          its draft, and the window closes once the supplier is gone. */}
+      <Show when={openedRow()}>
+        {row => (
+          <SupplierWindow
+            supplier={row()}
+            storeId={page.storeId}
+            status={status()}
+            tenderNumber={page.tender()?.number}
+            lineCount={lineCount()}
+            onClose={() => setOpenedId(undefined)}
+            onSaved={() => void refetchSuppliers()}
+          />
+        )}
+      </Show>
+      <Show when={templateOpen()}>
+        <QuoteTemplateWindow
+          suppliers={suppliers()}
+          storeId={page.storeId}
+          tenderId={page.tenderId}
+          status={status()}
+          onClose={() => setTemplateOpen(false)}
+        />
+      </Show>
 
       <Show when={confirmOpen()}>
         <ConfirmTenderWindow

@@ -1,6 +1,7 @@
-/* The Source tab's two bands around its table (spec/procurement/sourcing
-   ui-surface SR1 › Layout): the route row at the top of the tab body and the
-   slim moving-on row under the table. The tab body is white edge to edge. */
+/* The Source tab's band above its table (spec/procurement/sourcing
+   ui-surface SR1 › Layout): the route row at the top of the tab body. Its
+   main action is in the page's pinned footer. The tab body is white edge to
+   edge. */
 .band {
   display: flex;
   flex-wrap: wrap;
@@ -21,10 +22,6 @@
 /* The step note takes its own row under the route row. */
 .note {
   flex-basis: 100%;
-}
-
-.movingOn {
-  justify-content: flex-end;
 }
 
 /* The toolbar's actions sit at the filter bar's inline end. */

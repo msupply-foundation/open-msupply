@@ -10,6 +10,8 @@ import {
   DEFAULT_SORT,
   insertVariables,
   keptSelection,
+  lineCountFrom,
+  nextEvaluateAction,
   openedSupplier,
   quoteTemplateAction,
   removeBlocked,
@@ -68,8 +70,17 @@ const supplier = (
   dateResponded: null,
   supplierReference: null,
   validUntilDate: null,
+  supplierComment: null,
+  notes: null,
   canBeRemoved: true,
-  supplier: { id: `name-${id}`, code, name },
+  supplier: {
+    id: `name-${id}`,
+    code,
+    name,
+    email: null,
+    phone: null,
+    currency: null,
+  },
   counts: {
     linesBid: 0,
     quotes: 0,
@@ -452,12 +463,67 @@ describe('toolbar actions per status: Quote template', () => {
   });
 });
 
+describe('OMS-REG-PRCM-SRC-06.12 the Quote template action is disabled while the tender has no tender lines', () => {
+  it('reads the line count from the Source tab’s own read', () => {
+    expect(
+      lineCountFrom({ __typename: 'TenderLineConnector', totalCount: 0 })
+    ).toBe(0);
+    expect(lineCountFrom({ __typename: 'NodeError' })).toBeUndefined();
+    expect(lineCountFrom(undefined)).toBeUndefined();
+  });
+
+  it('is disabled with "Add items first." at 0 lines', () => {
+    const count = lineCountFrom({
+      __typename: 'TenderLineConnector',
+      totalCount: 0,
+    });
+    expect(quoteTemplateAction(count, 2).disabledReason).toBe(
+      'tender.sourcing.quote-template-no-lines'
+    );
+    expect(
+      (commonEn as Record<string, string>)[
+        'tender.sourcing.quote-template-no-lines'
+      ]
+    ).toBe('Add items first.');
+  });
+
+  it('is enabled once the tender has a line and a supplier', () => {
+    expect(quoteTemplateAction(1, 1).disabledReason).toBeUndefined();
+  });
+});
+
 describe('moving on: Next: Evaluate', () => {
+  const open = () => {};
+
   it('ends the tab from Responses Received', () => {
     for (const status of BEFORE_RESPONSES)
       expect(showsNextEvaluate(status)).toBe(false);
     for (const status of FROM_RESPONSES)
       expect(showsNextEvaluate(status)).toBe(true);
+  });
+
+  it('is the page footer’s main action from Responses Received, Finalised included', () => {
+    for (const status of FROM_RESPONSES)
+      expect(nextEvaluateAction(status, false, open)).toEqual({
+        label: 'tender.sourcing.next-evaluate',
+        testId: 'tender-source-next-evaluate',
+        onPress: open,
+      });
+    expect(
+      (commonEn as Record<string, string>)['tender.sourcing.next-evaluate']
+    ).toBe('Next: Evaluate');
+  });
+
+  it('is not offered before Responses Received', () => {
+    for (const status of BEFORE_RESPONSES)
+      expect(nextEvaluateAction(status, false, open)).toBeUndefined();
+    expect(nextEvaluateAction(undefined, false, open)).toBeUndefined();
+  });
+
+  it('gives way to the bulk-action bar while rows are selected', () => {
+    expect(
+      nextEvaluateAction('RESPONSES_RECEIVED', true, open)
+    ).toBeUndefined();
   });
 });
 

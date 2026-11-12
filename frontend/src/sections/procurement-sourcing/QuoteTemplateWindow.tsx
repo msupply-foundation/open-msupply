@@ -1,0 +1,217 @@
+import { createResource, createSignal, For, Show, untrack } from 'solid-js';
+import { t } from '@/intl';
+import { graphqlFetch } from '@/api/graphql';
+import { gated } from '@/api/gated';
+import { saveBlob } from '@/platform/openDocument';
+import { currentStoreName } from '@/store/storeContext';
+import { Button } from '@/ui/elements/buttons/Button';
+import { DialogCloseButton } from '@/ui/elements/buttons/StandardButtons';
+import { Alert } from '@/ui/elements/feedback/Alert';
+import { Dialog } from '@/ui/elements/feedback/Dialog';
+import { Select } from '@/ui/elements/selectors/Select';
+import { Table } from '@/ui/elements/table/Table';
+import { LabelledValue } from '@/ui/elements/typography/LabelledValue';
+import { Text } from '@/ui/elements/typography/Text';
+import { HStack } from '@/ui/layout/Stack/HStack';
+import { Stack } from '@/ui/layout/Stack/Stack';
+import type { InvitedSupplier, TenderStatus } from './invitedSuppliers';
+import {
+  canDownload,
+  columnHeading,
+  fetchQuoteTemplate,
+  firstSupplierId,
+  previewRows,
+  showsDraftNote,
+  supplierOptions,
+  templateColumns,
+  templateFileName,
+  topBlock,
+} from './quoteTemplate';
+import { TenderQuoteTemplatePreview } from './tenderSuppliers.generated';
+
+/**
+ * Downloads an invited supplier's quote template and saves it under the name
+ * the server gives it. Resolves to what to show when it fails, or undefined.
+ */
+export const downloadQuoteTemplate = async (
+  storeId: string,
+  supplier: InvitedSupplier,
+  tenderNumber: number | undefined,
+  draft: boolean
+): Promise<string | undefined> => {
+  const fetched = await fetchQuoteTemplate(
+    storeId,
+    supplier.id,
+    templateFileName(tenderNumber ?? 0, supplier.supplier.code, draft)
+  );
+  if (fetched.kind === 'error')
+    return `${t('error.something-wrong')}: ${fetched.message}`;
+  const saved = await saveBlob(fetched.blob, fetched.fileName);
+  return saved.ok ? undefined : saved.message;
+};
+
+/**
+ * The Quote template window (spec/procurement/sourcing ui-surface SR6): For
+ * supplier, the DRAFT note in Planning, the preview of the template's top
+ * block and columns with a row per tender line, and Download.
+ */
+export const QuoteTemplateWindow = (props: {
+  suppliers: readonly InvitedSupplier[];
+  storeId: string;
+  tenderId: string;
+  status: TenderStatus;
+  onClose: () => void;
+}) => {
+  // First read on opening the window, under the open Source tab, so read
+  // without suspending.
+  const [preview] = createResource(
+    () => JSON.stringify([props.storeId, props.tenderId]),
+    async key => {
+      const [storeId, tenderId] = JSON.parse(key) as [string, string];
+      const result = await graphqlFetch(TenderQuoteTemplatePreview, {
+        storeId,
+        tenderId,
+      });
+      return result.kind === 'success' &&
+        result.data.tender.__typename === 'TenderNode' &&
+        result.data.tenderLines.__typename === 'TenderLineConnector'
+        ? {
+            tender: result.data.tender,
+            lines: result.data.tenderLines.nodes,
+          }
+        : undefined;
+    }
+  );
+  const read = () => gated(preview);
+
+  // The first supplier is chosen when the window opens.
+  const [chosenId, setChosenId] = createSignal(
+    untrack(() => firstSupplierId(props.suppliers))
+  );
+  const chosen = () => props.suppliers.find(row => row.id === chosenId());
+  const [downloading, setDownloading] = createSignal(false);
+  const [error, setError] = createSignal<string>();
+
+  const lines = () => previewRows(read()?.lines ?? []);
+  const columns = () => templateColumns(read()?.tender.incoterm);
+  const top = () => {
+    const tender = read()?.tender;
+    const supplier = chosen();
+    return tender && supplier
+      ? topBlock(currentStoreName() ?? '', tender, supplier)
+      : undefined;
+  };
+
+  const download = async () => {
+    const supplier = chosen();
+    if (!supplier) return;
+    setDownloading(true);
+    setError(undefined);
+    const message = await downloadQuoteTemplate(
+      props.storeId,
+      supplier,
+      read()?.tender.number,
+      showsDraftNote(props.status)
+    );
+    setDownloading(false);
+    setError(message);
+  };
+
+  return (
+    <Dialog
+      open
+      onClose={props.onClose}
+      title={t('tender.sourcing.quote-template')}
+      size="large"
+      width="wide"
+      testId="tender-quote-template-window"
+      actions={
+        <>
+          <DialogCloseButton
+            onClick={props.onClose}
+            data-testid="dialog-button-close"
+          />
+          <Button
+            variant="primary"
+            data-testid="dialog-button-download"
+            disabled={!canDownload(chosenId(), read()?.lines.length)}
+            loading={downloading()}
+            onClick={() => void download()}
+          >
+            {t('button.download')}
+          </Button>
+        </>
+      }
+    >
+      <Stack>
+        <HStack gap="md" align="end" wrap>
+          <Select
+            label={t('tender.sourcing.for-supplier')}
+            options={supplierOptions(props.suppliers)}
+            value={chosenId()}
+            onValueChange={setChosenId}
+            width="long"
+            testId="tender-quote-template-supplier"
+          />
+          <Show when={showsDraftNote(props.status)}>
+            <Alert severity="warning" testId="tender-quote-template-draft">
+              {t('tender.sourcing.template-draft-note')}
+            </Alert>
+          </Show>
+        </HStack>
+        <Show when={error()}>
+          <Alert severity="error">{error()}</Alert>
+        </Show>
+        <Show when={top()}>
+          {block => (
+            <Stack gap="sm">
+              <Text variant="subtitle">{block().organisation}</Text>
+              <HStack gap="lg" align="start" wrap>
+                <For each={block().rows}>
+                  {row => (
+                    <LabelledValue label={row.label} variant="field">
+                      {row.value}
+                    </LabelledValue>
+                  )}
+                </For>
+              </HStack>
+            </Stack>
+          )}
+        </Show>
+        <Table label={t('tender.sourcing.quote-template')}>
+          <thead>
+            <tr>
+              <For each={columns()}>
+                {column => (
+                  <th data-numeric={column.numeric ? '' : undefined}>
+                    {columnHeading(column)}
+                  </th>
+                )}
+              </For>
+            </tr>
+            <tr>
+              <For each={columns()}>
+                {column => <th data-muted="">{column.hint ?? ''}</th>}
+              </For>
+            </tr>
+          </thead>
+          <tbody>
+            <For each={lines()}>
+              {line => (
+                <tr>
+                  <For each={columns()}>
+                    {column => (
+                      <td data-numeric={column.numeric ? '' : undefined}>
+                        {column.value?.(line) ?? ''}
+                      </td>
+                    )}
+                  </For>
+                </tr>
+              )}
+            </For>
+          </tbody>
+        </Table>
+      </Stack>
+    </Dialog>
+  );
+};
