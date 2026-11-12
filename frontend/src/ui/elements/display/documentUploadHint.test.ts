@@ -97,6 +97,40 @@ describe('documentUploadHint', () => {
     );
   });
 
+  it('reads the same once the MIME types join the extensions', () => {
+    // Every MIME type the documents accept list may carry beside its
+    // extensions: one without a name would drop the whole line.
+    const mimeTypes = [
+      'application/pdf',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/vnd.ms-word.document.macroEnabled.12',
+      'application/vnd.ms-excel',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'application/vnd.ms-excel.sheet.macroEnabled.12',
+      'text/csv',
+      'text/plain',
+      'application/vnd.oasis.opendocument.text',
+      'application/vnd.oasis.opendocument.spreadsheet',
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+    ].join(',');
+    const extensions =
+      '.pdf,.doc,.docx,.docm,.xls,.xlsx,.xlsm,.csv,.txt,.odt,.ods,.jpeg,.jpg,.png,.webp';
+    const line =
+      'PDF, Word, Excel, CSV, TXT, OpenDocument, JPEG, PNG or WebP, up to 50MB';
+    expect(
+      documentUploadHint({
+        accept: `${extensions},${mimeTypes}`,
+        maxSize: 50 * 1024 * 1024,
+      })
+    ).toBe(line);
+    expect(
+      documentUploadHint({ accept: mimeTypes, maxSize: 50 * 1024 * 1024 })
+    ).toBe(line);
+  });
+
   it('gives the types alone without a cap', () => {
     expect(documentUploadHint({ accept: '.csv,text/csv' })).toBe('CSV');
     expect(documentUploadHint({ accept: '.csv,.xlsx' })).toBe('CSV or Excel');
