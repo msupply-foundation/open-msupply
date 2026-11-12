@@ -3,6 +3,7 @@ import { localisedDateTime, t } from '@/intl';
 import { hasPermission } from '@/store/storeContext';
 import { Button } from '@/ui/elements/buttons/Button';
 import { LabelledValue } from '@/ui/elements/typography/LabelledValue';
+import { DetailCard } from '@/ui/layout/Detail/DetailCard';
 import { DetailSection } from '@/ui/layout/Detail/DetailSection';
 import { DetailRow } from '@/ui/layout/Detail/DetailRow';
 import { Stack } from '@/ui/layout/Stack/Stack';
@@ -23,62 +24,67 @@ export const SummaryTab: Component = () => {
     <Show when={page.tender()}>
       {tender => (
         <>
-          <ContentContainer>
-            <DetailSection title={t('heading.finalise')}>
-              <Show
-                when={tender().status !== 'FINALISED'}
-                fallback={
-                  <DetailRow
-                    full
-                    label=""
-                    align="start"
-                    control={
-                      <Stack gap="md">
-                        <LabelledValue label={t('label.reason')}>
-                          {tender().finaliseReason
-                            ? finaliseReasonLabel(tender().finaliseReason!)
-                            : ''}
-                        </LabelledValue>
-                        <Show when={tender().finaliseComment}>
-                          {comment => (
-                            <LabelledValue label={t('label.explanation')}>
-                              {comment()}
-                            </LabelledValue>
-                          )}
-                        </Show>
-                        <LabelledValue label={t('label.date-finalised')}>
-                          {tender().finalisedDatetime
-                            ? localisedDateTime(tender().finalisedDatetime!)
-                            : ''}
-                        </LabelledValue>
-                      </Stack>
-                    }
-                  />
-                }
-              >
+          <ContentContainer padded>
+            {/* TO-DO: `surface="panel"` goes with the tender page's `shaded`
+                body. Remove it once the panel is every card's look on a page
+                body (#2172). */}
+            <DetailCard surface="panel" title={t('heading.finalise')}>
+              <DetailSection>
                 <Show
-                  when={canFinalise(
-                    tender().status,
-                    hasPermission('TENDER_MUTATE')
-                  )}
+                  when={tender().status !== 'FINALISED'}
+                  fallback={
+                    <DetailRow
+                      full
+                      label=""
+                      align="start"
+                      control={
+                        <Stack gap="md">
+                          <LabelledValue label={t('label.reason')}>
+                            {tender().finaliseReason
+                              ? finaliseReasonLabel(tender().finaliseReason!)
+                              : ''}
+                          </LabelledValue>
+                          <Show when={tender().finaliseComment}>
+                            {comment => (
+                              <LabelledValue label={t('label.explanation')}>
+                                {comment()}
+                              </LabelledValue>
+                            )}
+                          </Show>
+                          <LabelledValue label={t('label.date-finalised')}>
+                            {tender().finalisedDatetime
+                              ? localisedDateTime(tender().finalisedDatetime!)
+                              : ''}
+                          </LabelledValue>
+                        </Stack>
+                      }
+                    />
+                  }
                 >
-                  <DetailRow
-                    full
-                    label=""
-                    align="start"
-                    control={
-                      <Button
-                        variant="secondary"
-                        data-testid="finalise-tender-button"
-                        onClick={() => setFinalising(true)}
-                      >
-                        {t('button.finalise')}
-                      </Button>
-                    }
-                  />
+                  <Show
+                    when={canFinalise(
+                      tender().status,
+                      hasPermission('TENDER_MUTATE')
+                    )}
+                  >
+                    <DetailRow
+                      full
+                      label=""
+                      align="start"
+                      control={
+                        <Button
+                          variant="secondary"
+                          data-testid="finalise-tender-button"
+                          onClick={() => setFinalising(true)}
+                        >
+                          {t('button.finalise')}
+                        </Button>
+                      }
+                    />
+                  </Show>
                 </Show>
-              </Show>
-            </DetailSection>
+              </DetailSection>
+            </DetailCard>
           </ContentContainer>
           <Show when={finalising()}>
             <FinaliseWindow
