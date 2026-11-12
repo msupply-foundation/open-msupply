@@ -1,4 +1,7 @@
-use repository::{ActivityLogType, InvoiceRowRepository, RepositoryError};
+use repository::{
+    ActivityLogType, EqualFilter, InvoiceFilter, InvoiceRepository, InvoiceRow,
+    InvoiceRowRepository, RepositoryError,
+};
 
 mod validate;
 
@@ -51,6 +54,20 @@ pub fn delete_inbound_shipment(
                 })?;
             }
             // End TODO
+            // The outbound it came from is in this store; unlink it so the transfer
+            // processor doesn't look for the deleted shipment
+            if deleting_self_transfer_shipment {
+                let linked_outbounds = InvoiceRepository::new(connection).query_by_filter(
+                    InvoiceFilter::new_match_linked_invoice_id(&input.id)
+                        .store_id(EqualFilter::equal_to(ctx.store_id.to_string())),
+                )?;
+                for outbound in linked_outbounds {
+                    InvoiceRowRepository::new(connection).upsert_one(&InvoiceRow {
+                        linked_invoice_id: None,
+                        ..outbound.invoice_row
+                    })?;
+                }
+            }
             activity_log_entry(
                 ctx,
                 ActivityLogType::InvoiceDeleted,
@@ -271,7 +288,15 @@ mod test {
             name_store_id: Some(mock_store_b().id),
             ..from_own_store("other_store_picked", InvoiceStatus::Picked)
         };
+        // The outbound the Picked shipment came from, in the same store
+        let picked_outbound = InvoiceRow {
+            id: format!("{}_outbound", picked.id),
+            r#type: InvoiceType::OutboundShipment,
+            linked_invoice_id: Some(picked.id.clone()),
+            ..from_own_store("", InvoiceStatus::Picked)
+        };
         let invoices = vec![
+            picked_outbound.clone(),
             picked.clone(),
             shipped.clone(),
             delivered.clone(),
@@ -292,6 +317,7 @@ mod test {
         };
         let lines = invoices
             .iter()
+            .filter(|i| i.id != picked_outbound.id)
             .map(|i| InvoiceLineRow {
                 stock_line_id: (i.id == received.id).then(|| received_stock.id.clone()),
                 ..transferred_line(&i.id)
@@ -363,6 +389,15 @@ mod test {
                 None
             );
         }
+
+        // The outbound the Picked shipment came from is kept, with its link cleared
+        assert_eq!(
+            InvoiceRowRepository::new(&connection)
+                .find_one_by_id(&picked_outbound.id)
+                .unwrap()
+                .map(|outbound| outbound.linked_invoice_id),
+            Some(None)
+        );
 
         // The stock the Received shipment's line put in went with it
         assert_eq!(
