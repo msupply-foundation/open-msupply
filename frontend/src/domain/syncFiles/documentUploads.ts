@@ -8,10 +8,10 @@ import type { FileRejection } from '@/ui/elements/inputs/uploadFiles';
  * accepted types and the same caps as the record's own.
  */
 
-// PDF/DOCX/XLSX/CSV/TXT/ODT/ODS/JPEG/PNG/WEBP, matched on extension (the
-// shared client-side accept list — the server stores any type).
+// PDF/DOC/DOCX/DOCM/XLS/XLSX/XLSM/CSV/TXT/ODT/ODS/JPEG/PNG/WEBP, matched on
+// extension (the shared client-side accept list — the server stores any type).
 export const ACCEPT =
-  '.pdf,.docx,.xlsx,.csv,.txt,.odt,.ods,.jpeg,.jpg,.png,.webp';
+  '.pdf,.doc,.docx,.docm,.xls,.xlsx,.xlsm,.csv,.txt,.odt,.ods,.jpeg,.jpg,.png,.webp';
 export const MAX_FILE_BYTES = 50 * 1024 * 1024; // 50MB per file
 export const MAX_BATCH_BYTES = 100 * 1024 * 1024; // 100MB per request
 
