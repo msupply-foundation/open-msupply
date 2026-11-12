@@ -108,7 +108,10 @@ export const ratesConfirmed = (
 // ── The summary ─────────────────────────────────────────────────────────────
 
 /** "n lines · n with no quotes · n of m evaluated · n with a preferred quote" */
-export const summaryText = (summary: EvaluationSummary): string =>
+export const summaryText = (
+  summary: EvaluationSummary,
+  acceptableLines?: number
+): string =>
   [
     tPlural('tender.evaluation.summary-lines', summary.lineCount),
     t('tender.evaluation.summary-no-quotes', {
@@ -118,9 +121,13 @@ export const summaryText = (summary: EvaluationSummary): string =>
       count: summary.evaluatedLines,
       total: summary.linesWithQuotes,
     }),
-    t('tender.evaluation.summary-preferred', {
-      count: summary.linesWithPreferredQuote,
-    }),
+    // A direct-contracting tender has no preferred quotes: its last part
+    // counts the lines with an acceptable quote (rules § direct contracting).
+    acceptableLines === undefined
+      ? t('tender.evaluation.summary-preferred', {
+          count: summary.linesWithPreferredQuote,
+        })
+      : t('tender.evaluation.summary-acceptable', { count: acceptableLines }),
   ].join(' · ');
 
 // ── Each row ────────────────────────────────────────────────────────────────
@@ -343,14 +350,32 @@ const VIEW_LABEL: Record<Exclude<LineView, 'ALL_LINES'>, LocaleKey> = {
   CHEAPEST_QUOTE_NOT_PREFERRED: 'tender.evaluation.show-cheapest-not-preferred',
 };
 
-/** The views Show offers: Cheapest quote not preferred only once the rates
- *  are confirmed. All lines is the empty choice. */
+/** The views about preferred quotes, which a direct-contracting tender
+ *  doesn't offer (rules § direct contracting). */
+const PREFERRED_VIEWS: readonly LineView[] = [
+  'NO_PREFERRED_QUOTE_YET',
+  'CHEAPEST_QUOTE_NOT_PREFERRED',
+];
+
+/** Whether Show offers a view: Cheapest quote not preferred only once the
+ *  rates are confirmed, and no view about preferred quotes on a
+ *  direct-contracting tender. */
+const offersView = (
+  view: LineView,
+  confirmed: boolean,
+  directContracting: boolean
+): boolean =>
+  (confirmed || view !== 'CHEAPEST_QUOTE_NOT_PREFERRED') &&
+  !(directContracting && PREFERRED_VIEWS.includes(view));
+
+/** The views Show offers. All lines is the empty choice. */
 export const viewOptions = (
-  confirmed: boolean
+  confirmed: boolean,
+  directContracting = false
 ): { value: Exclude<LineView, 'ALL_LINES'> | ''; label: string }[] => [
   { value: '', label: t('label.all-lines') },
   ...(Object.keys(VIEW_LABEL) as Exclude<LineView, 'ALL_LINES'>[])
-    .filter(view => confirmed || view !== 'CHEAPEST_QUOTE_NOT_PREFERRED')
+    .filter(view => offersView(view, confirmed, directContracting))
     .map(view => ({ value: view, label: t(VIEW_LABEL[view]) })),
 ];
 
@@ -358,11 +383,12 @@ export const viewOptions = (
  *  lines. */
 export const effectiveView = (
   show: ShowFilter,
-  confirmed: boolean
+  confirmed: boolean,
+  directContracting = false
 ): LineView | undefined => {
   const view = show.show ?? undefined;
-  if (view === 'CHEAPEST_QUOTE_NOT_PREFERRED' && !confirmed) return undefined;
-  return view === 'ALL_LINES' ? undefined : view;
+  if (!view || view === 'ALL_LINES') return undefined;
+  return offersView(view, confirmed, directContracting) ? view : undefined;
 };
 
 /** The filter the list is read with: the view, and the search by item code
@@ -370,9 +396,10 @@ export const effectiveView = (
 export const linesFilter = (
   show: ShowFilter,
   search: string,
-  confirmed: boolean
+  confirmed: boolean,
+  directContracting = false
 ): LinesFilter => {
-  const view = effectiveView(show, confirmed);
+  const view = effectiveView(show, confirmed, directContracting);
   const itemCodeOrName = search.trim();
   return {
     ...(view ? { view } : {}),
