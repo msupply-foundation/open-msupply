@@ -464,20 +464,19 @@ async fn a_new_quotes_price_adjustment_is_0() {
     )
     .await;
     let [a1, ..] = QUOTES;
-    // A quote saved without an adjustment, as loading quotes saves one. The column's own
-    // default of 0 is tested with the migration that adds it (repository, v3_05_00).
+    // A quote inserted without the column, so the column's own default fills it.
     let loaded = quote_row(&connection, &q(a1));
-    TenderQuoteRowRepository::new(&connection)
-        .upsert_one(&TenderQuoteRow {
-            id: q("loaded"),
-            tender_supplier_id: loaded.tender_supplier_id,
-            tender_line_id: loaded.tender_line_id,
-            currency_id: loaded.currency_id,
-            offered_pack_size: 20.0,
-            offered_number_of_packs: 1.0,
-            price_per_pack: 4.0,
-            ..Default::default()
-        })
+    connection
+        .batch_execute(&format!(
+            "INSERT INTO tender_quote (id, tender_supplier_id, tender_line_id, evaluation_outcome, \
+             offered_number_of_packs, offered_pack_size, price_per_pack, currency_id, shelf_life, \
+             manufacturer, manufacturer_lead_time_weeks, delivery_time_weeks, delivery_method) \
+             VALUES ('{}', '{}', '{}', 'NOT_EVALUATED', 1, 20, 4, '{}', '12 months', 'Maker', 2, 3, 'AIR');",
+            q("loaded"),
+            loaded.tender_supplier_id,
+            loaded.tender_line_id,
+            loaded.currency_id,
+        ))
         .unwrap();
     // covers: OMS-REG-PRCM-EVL-06.1
     let saved = quote_row(&connection, &q("loaded"));
