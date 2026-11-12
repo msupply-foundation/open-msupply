@@ -37,6 +37,12 @@ export interface UploadZoneProps extends PartitionOptions {
   inputTestId?: string;
   /** `data-testid` for the drop target itself — where e2e dispatches a drop. */
   testId?: string;
+  /**
+   * Id of an element that says more about what the zone takes (a host's line
+   * of accepted types beneath it). Set as the Browse button's
+   * `aria-describedby`, since the button is what keyboard focus lands on.
+   */
+  describedBy?: string;
 }
 
 /*
@@ -60,6 +66,7 @@ export const UploadZone = (props: UploadZoneProps): JSX.Element => {
     'class',
     'inputTestId',
     'testId',
+    'describedBy',
   ]);
 
   const [dragging, setDragging] = createSignal(false);
@@ -135,7 +142,12 @@ export const UploadZone = (props: UploadZoneProps): JSX.Element => {
       <p class={styles.or}>{t('messages.upload-or')}</p>
       {/* The keyboard-operable control; its click bubbles to the zone's
           onClick to open the picker (single handler). */}
-      <button type="button" class={styles.browse} disabled={local.disabled}>
+      <button
+        type="button"
+        class={styles.browse}
+        disabled={local.disabled}
+        aria-describedby={local.describedBy}
+      >
         {t('button.browse-files')}
       </button>
     </div>

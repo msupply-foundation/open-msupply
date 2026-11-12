@@ -187,6 +187,12 @@ export const DocumentUploadPanel = (
   ]);
 
   const showUpload = () => local.canUpload !== false && !!local.onUpload;
+  // What the zone takes, read from the same accept list and cap; absent when
+  // the panel has no list it can name. The zone's Browse button is described
+  // by it, so a screen reader hears the types on reaching the control.
+  const uploadHint = () =>
+    documentUploadHint({ accept: local.accept, maxSize: local.maxSize });
+  const uploadHintId = createUniqueId();
   const [openError, setOpenError] = createSignal<string>();
   // The row whose file is being fetched/handed to the OS — its name shows a
   // small spinner (a large document takes seconds to download on Android),
@@ -332,17 +338,15 @@ export const DocumentUploadPanel = (
             maxSize={local.maxSize}
             multiple
             inputTestId="document-upload-input"
+            describedBy={uploadHint() ? uploadHintId : undefined}
           />
-          {/* What the zone takes, read from the same accept list and cap;
-              absent when the panel has no list it can name. */}
-          <Show
-            when={documentUploadHint({
-              accept: local.accept,
-              maxSize: local.maxSize,
-            })}
-          >
+          <Show when={uploadHint()}>
             {hint => (
-              <Text variant="bodySmall" class={styles.uploadHint}>
+              <Text
+                variant="bodySmall"
+                class={styles.uploadHint}
+                id={uploadHintId}
+              >
                 {hint()}
               </Text>
             )}
