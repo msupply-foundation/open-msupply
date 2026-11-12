@@ -4,7 +4,8 @@
 //!
 //! A quote template a supplier returned is kept the same way, but only when its quotes are
 //! loaded from it: through [`prepare_returned_quote_template`] and
-//! [`record_returned_quote_template`], never as an ordinary upload.
+//! [`record_returned_quote_template`], never as an ordinary upload. Each file is the next version
+//! of the supplier's one returned quote template, whatever its name.
 
 use chrono::Utc;
 use repository::{
@@ -120,9 +121,9 @@ pub fn record_tender_document_upload(
     record(ctx, store_id, input, UploadSource::Upload)
 }
 
-/// Finds the invited supplier's returned quote template the file belongs to: a file of the
-/// same name as one it returned before is its next version. Nothing is written. Called when
-/// the supplier's quotes are loaded from the file.
+/// Finds the invited supplier's returned quote template the file belongs to: every file the
+/// supplier returns is the next version of its one returned quote template, whatever the file
+/// is named. Nothing is written. Called when the supplier's quotes are loaded from the file.
 pub fn prepare_returned_quote_template(
     ctx: &ServiceContext,
     store_id: &str,
@@ -184,7 +185,11 @@ fn prepare(
 ) -> Result<TenderDocumentUploadTarget, UploadTenderDocumentError> {
     let connection = &ctx.connection;
     let tender = validate(connection, store_id, input, source)?;
-    Ok(match find_document_by_name(connection, &tender, input)? {
+    let existing = match source {
+        UploadSource::Upload => find_document_by_name(connection, &tender, input)?,
+        UploadSource::LoadedQuotes => find_owner_document(connection, &tender, input)?,
+    };
+    Ok(match existing {
         Some(document) => TenderDocumentUploadTarget {
             document_id: document.id,
             is_new_document: false,
@@ -221,7 +226,16 @@ fn record(
                         return Err(UploadTenderDocumentError::DocumentDoesNotMatchUpload);
                     }
                 }
-                None => document_repository.upsert_one(&new_document(document_id, upload))?,
+                None => {
+                    // A supplier has one returned quote template, so a second one isn't
+                    // started beside it.
+                    if source == UploadSource::LoadedQuotes
+                        && find_owner_document(connection, &tender, upload)?.is_some()
+                    {
+                        return Err(UploadTenderDocumentError::DocumentDoesNotMatchUpload);
+                    }
+                    document_repository.upsert_one(&new_document(document_id, upload))?
+                }
             }
 
             let file_repository = SyncFileReferenceRowRepository::new(connection);
@@ -337,11 +351,42 @@ fn find_document_by_name(
     tender: &TenderRow,
     input: &UploadTenderDocumentInput,
 ) -> Result<Option<TenderDocumentRow>, RepositoryError> {
+    for document in TenderDocumentRepository::new(connection)
+        .query_by_filter(owner_documents_filter(tender, input))?
+    {
+        let has_name = tender_document_versions(connection, vec![document.id.clone()])?
+            .iter()
+            .any(|version| version.file_name == input.file_name);
+        if has_name {
+            return Ok(Some(document));
+        }
+    }
+    Ok(None)
+}
+
+/// The owner's document for the purpose, whatever its versions are named, for a purpose the
+/// owner has one document of.
+fn find_owner_document(
+    connection: &StorageConnection,
+    tender: &TenderRow,
+    input: &UploadTenderDocumentInput,
+) -> Result<Option<TenderDocumentRow>, RepositoryError> {
+    Ok(TenderDocumentRepository::new(connection)
+        .query_by_filter(owner_documents_filter(tender, input))?
+        .into_iter()
+        .next())
+}
+
+/// The owner's documents for the purpose.
+fn owner_documents_filter(
+    tender: &TenderRow,
+    input: &UploadTenderDocumentInput,
+) -> TenderDocumentFilter {
     let no_part = || EqualFilter::is_null(true);
-    let mut filter = TenderDocumentFilter::new()
+    let filter = TenderDocumentFilter::new()
         .tender_id(EqualFilter::equal_to(tender.id.clone()))
         .purpose(EqualFilter::equal_to(input.purpose));
-    filter = match &input.owner {
+    match &input.owner {
         TenderDocumentOwner::Tender => filter
             .tender_supplier_id(no_part())
             .tender_quote_id(no_part())
@@ -353,17 +398,7 @@ fn find_document_by_name(
         TenderDocumentOwner::Contract(id) => {
             filter.tender_contract_id(EqualFilter::equal_to(id.clone()))
         }
-    };
-
-    for document in TenderDocumentRepository::new(connection).query_by_filter(filter)? {
-        let has_name = tender_document_versions(connection, vec![document.id.clone()])?
-            .iter()
-            .any(|version| version.file_name == input.file_name);
-        if has_name {
-            return Ok(Some(document));
-        }
     }
-    Ok(None)
 }
 
 fn new_document(id: &str, upload: &UploadTenderDocumentInput) -> TenderDocumentRow {

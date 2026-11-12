@@ -897,6 +897,7 @@ async fn returned_quote_template_is_kept_only_when_quotes_are_loaded() {
     let parts = seed_tender_parts(&connection, "tender");
 
     // No upload adds a returned quote template.
+    // covers: OMS-REG-PRCM-SRC-07.27
     assert_eq!(
         documents.upload_to(
             "tender",
@@ -908,16 +909,21 @@ async fn returned_quote_template_is_kept_only_when_quotes_are_loaded() {
         Err(UploadTenderDocumentError::ReturnedQuoteTemplateNotUploadable)
     );
 
-    // Loading quotes keeps each returned file as the next version of the supplier's template.
+    // Loading quotes keeps each returned file as the next version of the supplier's one
+    // template, whatever the file is named.
     let first = documents
         .record_returned(&parts.supplier_id, "template.xlsx", "template_1")
         .unwrap();
     documents
         .record_returned(&parts.supplier_id, "template.xlsx", "template_2")
         .unwrap();
+    let renamed = documents
+        .record_returned(&parts.supplier_id, "returned quotes.csv", "template_3")
+        .unwrap();
+    assert_eq!(renamed.record_id, first.record_id);
     assert_eq!(
         documents.listed("tender", ReturnedQuoteTemplate),
-        vec![vec!["template_1", "template_2"]]
+        vec![vec!["template_1", "template_2", "template_3"]]
     );
     let document = TenderDocumentRowRepository::new(&connection)
         .find_one_by_id(&first.record_id)
@@ -941,11 +947,11 @@ async fn returned_quote_template_is_kept_only_when_quotes_are_loaded() {
     documents.remove("template_1").unwrap();
     assert_eq!(
         documents.listed("tender", ReturnedQuoteTemplate),
-        vec![vec!["template_2"]]
+        vec![vec!["template_2", "template_3"]]
     );
 
     assert_eq!(
-        documents.record_returned("missing", "template.xlsx", "template_3"),
+        documents.record_returned("missing", "template.xlsx", "template_4"),
         Err(UploadTenderDocumentError::OwnerDoesNotExist)
     );
 }

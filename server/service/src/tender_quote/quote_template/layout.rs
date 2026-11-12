@@ -123,6 +123,37 @@ impl QuoteTemplateColumn {
         )
     }
 
+    /// The column's name where a loaded template's row is reported, such as `PRICE_PER_PACK`.
+    pub fn key(self) -> &'static str {
+        use QuoteTemplateColumn::*;
+        match self {
+            LineId => "LINE_ID",
+            LineNumber => "LINE_NUMBER",
+            ItemCode => "ITEM_CODE",
+            ItemName => "ITEM_NAME",
+            Specifications => "SPECIFICATIONS",
+            Unit => "UNIT",
+            RequestedPackSize => "REQUESTED_PACK_SIZE",
+            RequestedPacks => "REQUESTED_PACKS",
+            RequestedTotal => "REQUESTED_TOTAL",
+            SupplyConditions => "SUPPLY_CONDITIONS",
+            SupplierReference => "SUPPLIER_REFERENCE",
+            OfferedNumberOfPacks => "OFFERED_NUMBER_OF_PACKS",
+            OfferedPackSize => "OFFERED_PACK_SIZE",
+            PricePerPack => "PRICE_PER_PACK",
+            Currency => "CURRENCY",
+            ShelfLife => "SHELF_LIFE",
+            Manufacturer => "MANUFACTURER",
+            BrandName => "BRAND_NAME",
+            CountryOfOrigin => "COUNTRY_OF_ORIGIN",
+            ManufacturerLeadTimeWeeks => "MANUFACTURER_LEAD_TIME_WEEKS",
+            DeliveryTimeWeeks => "DELIVERY_TIME_WEEKS",
+            DeliveryMethod => "DELIVERY_METHOD",
+            LeadTimeComment => "LEAD_TIME_COMMENT",
+            SupplierComment => "SUPPLIER_COMMENT",
+        }
+    }
+
     /// The heading, without the required mark. The price heading names the tender's Incoterm
     /// code, which [`price_heading`] adds.
     pub fn heading(self) -> &'static str {

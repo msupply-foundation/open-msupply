@@ -10410,6 +10410,12 @@ export type Queries = {
   /** The tender's lines in line-number order, each with its incomplete and duplicate marks */
   tenderLines: TenderLinesResponse;
   /**
+   * The tender's quotes, in line-number then supplier-name order: every quote, an invited
+   * supplier's, a line's, or one supplier's for one line. Needs the "view suppliers' quotes"
+   * permission
+   */
+  tenderQuotes: TenderQuotesResponse;
+  /**
    * The invited supplier's documents and its quotes' photos and attachments, with at least
    * one version that hasn't been removed, in the order they were first uploaded. Needs the
    * "view suppliers' quotes" permission
@@ -11269,6 +11275,12 @@ export type QueriesTenderInvitableSuppliersArgs = {
 
 export type QueriesTenderLinesArgs = {
   filter?: InputMaybe<TenderLineFilterInput>;
+  storeId: Scalars['String']['input'];
+  tenderId: Scalars['String']['input'];
+};
+
+export type QueriesTenderQuotesArgs = {
+  filter?: InputMaybe<TenderQuoteFilterInput>;
   storeId: Scalars['String']['input'];
   tenderId: Scalars['String']['input'];
 };
@@ -14479,11 +14491,65 @@ export enum TenderPreferredQuoteState {
   Preferred = 'PREFERRED',
 }
 
+export type TenderQuoteConnector = {
+  __typename: 'TenderQuoteConnector';
+  nodes: Array<TenderQuoteNode>;
+  totalCount: Scalars['Int']['output'];
+};
+
 export enum TenderQuoteEvaluationOutcome {
   Acceptable = 'ACCEPTABLE',
   Disqualified = 'DISQUALIFIED',
   NotEvaluated = 'NOT_EVALUATED',
 }
+
+/** Which of the tender's quotes to read: both given is one supplier's quotes for one line */
+export type TenderQuoteFilterInput = {
+  tenderLineId?: InputMaybe<Scalars['String']['input']>;
+  tenderSupplierId?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type TenderQuoteNode = {
+  __typename: 'TenderQuoteNode';
+  brandName?: Maybe<Scalars['String']['output']>;
+  /** The reason given for the quote's latest change */
+  changeReason?: Maybe<Scalars['String']['output']>;
+  countryOfOrigin?: Maybe<Scalars['String']['output']>;
+  currencyCode: Scalars['String']['output'];
+  currencyId: Scalars['String']['output'];
+  deliveryMethod: TenderDeliveryMethod;
+  deliveryTimeWeeks: Scalars['Int']['output'];
+  /** The quote's photos and attachments with a version not removed */
+  documentCount: Scalars['Int']['output'];
+  evaluationOutcome: TenderQuoteEvaluationOutcome;
+  id: Scalars['String']['output'];
+  isPreferred: Scalars['Boolean']['output'];
+  itemCode: Scalars['String']['output'];
+  itemId: Scalars['String']['output'];
+  /**
+   * The item name the line shows: the one kept at confirmation, or the item's own before
+   * then
+   */
+  itemName: Scalars['String']['output'];
+  leadTimeComment?: Maybe<Scalars['String']['output']>;
+  lineNumber: Scalars['Int']['output'];
+  manufacturer: Scalars['String']['output'];
+  manufacturerLeadTimeWeeks: Scalars['Int']['output'];
+  offeredNumberOfPacks: Scalars['Float']['output'];
+  offeredPackSize: Scalars['Float']['output'];
+  /** In the quote's currency, on the tender's Incoterm */
+  pricePerPack: Scalars['Float']['output'];
+  /** Among the line's acceptable quotes, from 1 */
+  rank?: Maybe<Scalars['Int']['output']>;
+  shelfLife: Scalars['String']['output'];
+  supplierCode: Scalars['String']['output'];
+  supplierComment?: Maybe<Scalars['String']['output']>;
+  supplierName: Scalars['String']['output'];
+  supplierNameId: Scalars['String']['output'];
+  supplierReference?: Maybe<Scalars['String']['output']>;
+  tenderLineId: Scalars['String']['output'];
+  tenderSupplierId: Scalars['String']['output'];
+};
 
 export type TenderQuoteRankOutOfRange = EvaluateTenderQuoteErrorInterface & {
   __typename: 'TenderQuoteRankOutOfRange';
@@ -14491,6 +14557,8 @@ export type TenderQuoteRankOutOfRange = EvaluateTenderQuoteErrorInterface & {
   acceptableQuoteCount: Scalars['Int']['output'];
   description: Scalars['String']['output'];
 };
+
+export type TenderQuotesResponse = NodeError | TenderQuoteConnector;
 
 export type TenderResponse = NodeError | TenderNode;
 

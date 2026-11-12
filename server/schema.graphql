@@ -9334,6 +9334,12 @@ type Queries {
 		"""
 		sort: TenderEvaluationQuoteSortInput
 	): TenderEvaluationLineResponse!
+	"""
+	The tender's quotes, in line-number then supplier-name order: every quote, an invited
+	supplier's, a line's, or one supplier's for one line. Needs the "view suppliers' quotes"
+	permission
+	"""
+	tenderQuotes(storeId: String!, tenderId: String!, filter: TenderQuoteFilterInput): TenderQuotesResponse!
 	helpDocuments(page: PaginationInput, filter: HelpDocumentFilterInput): HelpDocumentsResponse!
 }
 
@@ -12455,10 +12461,72 @@ enum TenderPreferredQuoteState {
 	NOT_EVALUATED
 }
 
+type TenderQuoteConnector {
+	totalCount: Int!
+	nodes: [TenderQuoteNode!]!
+}
+
 enum TenderQuoteEvaluationOutcome {
 	NOT_EVALUATED
 	ACCEPTABLE
 	DISQUALIFIED
+}
+
+"""
+Which of the tender's quotes to read: both given is one supplier's quotes for one line
+"""
+input TenderQuoteFilterInput {
+	tenderSupplierId: String
+	tenderLineId: String
+}
+
+type TenderQuoteNode {
+	id: String!
+	tenderSupplierId: String!
+	supplierNameId: String!
+	supplierName: String!
+	supplierCode: String!
+	tenderLineId: String!
+	lineNumber: Int!
+	itemId: String!
+	itemCode: String!
+	"""
+	The item name the line shows: the one kept at confirmation, or the item's own before
+	then
+	"""
+	itemName: String!
+	supplierReference: String
+	offeredNumberOfPacks: Float!
+	offeredPackSize: Float!
+	"""
+	In the quote's currency, on the tender's Incoterm
+	"""
+	pricePerPack: Float!
+	currencyId: String!
+	currencyCode: String!
+	shelfLife: String!
+	manufacturer: String!
+	brandName: String
+	countryOfOrigin: String
+	manufacturerLeadTimeWeeks: Int!
+	deliveryTimeWeeks: Int!
+	deliveryMethod: TenderDeliveryMethod!
+	leadTimeComment: String
+	supplierComment: String
+	evaluationOutcome: TenderQuoteEvaluationOutcome!
+	isPreferred: Boolean!
+	"""
+	Among the line's acceptable quotes, from 1
+	"""
+	rank: Int
+	"""
+	The reason given for the quote's latest change
+	"""
+	changeReason: String
+	"""
+	The quote's photos and attachments with a version not removed
+	"""
+	documentCount: Int!
 }
 
 type TenderQuoteRankOutOfRange implements EvaluateTenderQuoteErrorInterface {
@@ -12468,6 +12536,8 @@ type TenderQuoteRankOutOfRange implements EvaluateTenderQuoteErrorInterface {
 	"""
 	acceptableQuoteCount: Int!
 }
+
+union TenderQuotesResponse = NodeError | TenderQuoteConnector
 
 union TenderResponse = NodeError | TenderNode
 
