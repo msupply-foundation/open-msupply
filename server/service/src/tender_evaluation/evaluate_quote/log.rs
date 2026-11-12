@@ -14,6 +14,8 @@ pub(super) struct QuoteEvaluationLog {
     line: LineIdentity,
     evaluation_outcome: String,
     preferred: bool,
+    rank: Option<i32>,
+    price_adjustment_percent: f64,
     evaluator_comment: Option<String>,
 }
 
@@ -28,6 +30,8 @@ impl QuoteEvaluationLog {
             line: line.clone(),
             evaluation_outcome: quote.evaluation_outcome.as_ref().to_string(),
             preferred: quote.is_preferred,
+            rank: quote.rank,
+            price_adjustment_percent: quote.price_adjustment_percent,
             evaluator_comment: quote.evaluator_comment.clone(),
         }
     }

@@ -1,17 +1,18 @@
 //! A tender ready to be judged, for the evaluation write tests.
 
-use chrono::{Duration, NaiveDateTime, SubsecRound, Utc};
+use chrono::{Duration, NaiveDate, NaiveDateTime, SubsecRound, Utc};
 use repository::{
-    StorageConnection, TenderLineRowRepository, TenderQuoteRow, TenderQuoteRowRepository,
-    TenderRow, TenderRowRepository, TenderSourcingType, TenderStatus, TenderSupplierAddedBy,
-    TenderSupplierRowRepository,
-    mock::{mock_item_a, mock_item_b, mock_name_a, mock_name_b, mock_name_c},
+    StorageConnection, TenderExchangeRateRowRepository, TenderLineRow, TenderLineRowRepository,
+    TenderQuoteRow, TenderQuoteRowRepository, TenderRow, TenderRowRepository, TenderSourcingType,
+    TenderStatus, TenderSupplierAddedBy, TenderSupplierRowRepository,
+    mock::{currency_b, mock_item_a, mock_item_b, mock_name_a, mock_name_b, mock_name_c},
 };
 
 use crate::{
     service_provider::{ServiceContext, ServiceProvider},
     tender::test_util::{
-        LineQuantity, tender_at_status, tender_line_row, tender_quote_row, tender_supplier_row,
+        LineQuantity, tender_at_status, tender_exchange_rate_row, tender_line_row,
+        tender_quote_row, tender_supplier_row,
     },
 };
 
@@ -121,5 +122,65 @@ pub(crate) fn store_a_context(service_provider: &ServiceProvider) -> ServiceCont
     use repository::mock::{mock_store_a, mock_user_account_a};
     service_provider
         .context(mock_store_a().id, mock_user_account_a().id)
+        .unwrap()
+}
+
+/// The tender's rate for EUR (currency B) in [`seed_priced_tender`], and its date.
+pub(crate) const PRICED_EUR_RATE: f64 = 2.0;
+pub(crate) fn priced_eur_rate_date() -> NaiveDate {
+    NaiveDate::from_ymd_opt(2026, 1, 1).unwrap()
+}
+
+/// [`seed_judged_tender`] with prices that order its quotes by cost: quote_b in EUR at 1 per
+/// pack of 20, at the tender's rate of [`PRICED_EUR_RATE`] a unit cost of 0.1; the other three in
+/// the home currency at 4 per pack of 20, a unit cost of 0.2. So by cost: quote_b, then the
+/// three at 0.2 by supplier name (name_a's two by manufacturer, quote_a1's first, then name_c's).
+pub(crate) fn seed_priced_tender(
+    connection: &StorageConnection,
+    id: &str,
+    status: TenderStatus,
+    sourcing_type: TenderSourcingType,
+    response_deadline: NaiveDateTime,
+) -> TenderRow {
+    let tender = seed_judged_tender(connection, id, status, sourcing_type, response_deadline);
+    TenderExchangeRateRowRepository::new(connection)
+        .upsert_one(&tender_exchange_rate_row(
+            &part_id(id, "eur_rate"),
+            id,
+            &currency_b().id,
+            PRICED_EUR_RATE,
+            priced_eur_rate_date(),
+        ))
+        .unwrap();
+    for quote in QUOTES {
+        let row = quote_row(connection, &part_id(id, quote));
+        let priced = if quote == "quote_b" {
+            TenderQuoteRow {
+                price_per_pack: 1.0,
+                currency_id: currency_b().id,
+                ..row
+            }
+        } else {
+            TenderQuoteRow {
+                price_per_pack: 4.0,
+                ..row
+            }
+        };
+        TenderQuoteRowRepository::new(connection)
+            .upsert_one(&priced)
+            .unwrap();
+    }
+    tender
+}
+
+/// Each of [`QUOTES`]' ranks, in that order.
+pub(crate) fn ranks(connection: &StorageConnection, tender_id: &str) -> [Option<i32>; 4] {
+    QUOTES.map(|quote| quote_row(connection, &part_id(tender_id, quote)).rank)
+}
+
+pub(crate) fn line_row(connection: &StorageConnection, id: &str) -> TenderLineRow {
+    TenderLineRowRepository::new(connection)
+        .find_one_by_id(id)
+        .unwrap()
         .unwrap()
 }

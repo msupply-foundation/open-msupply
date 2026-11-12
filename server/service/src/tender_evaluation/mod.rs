@@ -28,7 +28,9 @@ pub use lines::{
     TenderEvaluationSummary,
 };
 pub use read::{EvaluationLine, EvaluationQuote, PreferredQuoteState, TenderEvaluationReadError};
-pub use rerank::rerank_after_rate_change;
+pub use rerank::{
+    rerank_after_rate_change, rerank_line_after_cost_change, take_quote_out_of_ranks,
+};
 pub use update_line::{UpdateTenderLineEvaluationError, UpdateTenderLineEvaluationInput};
 pub use write::{EvaluationWriteCheckError, check_evaluation_open};
 
@@ -55,7 +57,8 @@ pub trait TenderEvaluationServiceTrait: Sync + Send {
         line::get_tender_evaluation_line(ctx, store_id, input)
     }
 
-    /// Judges a quote: its outcome, preferred mark and evaluator comment. Returns its line.
+    /// Judges a quote: its outcome, preferred mark, rank, price adjustment and evaluator
+    /// comment. Returns its line.
     fn evaluate_tender_quote(
         &self,
         ctx: &ServiceContext,
@@ -65,7 +68,8 @@ pub trait TenderEvaluationServiceTrait: Sync + Send {
         evaluate_quote::evaluate_tender_quote(ctx, store_id, input)
     }
 
-    /// Changes a tender line's evaluation note. Returns the line.
+    /// Changes a tender line's evaluation note, or returns its ranks to cost order. Returns the
+    /// line.
     fn update_tender_line_evaluation(
         &self,
         ctx: &ServiceContext,

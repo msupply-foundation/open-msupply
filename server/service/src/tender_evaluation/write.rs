@@ -6,8 +6,9 @@
 
 use chrono::NaiveDateTime;
 use repository::{
-    ItemRowRepository, NameRowRepository, RepositoryError, StorageConnection, TenderLineRow,
-    TenderQuoteRow, TenderRow, TenderRowRepository, TenderStatus, TenderSupplierRowRepository,
+    ActivityLogType, ItemRowRepository, NameRowRepository, RepositoryError, StorageConnection,
+    TenderLineRow, TenderQuoteRow, TenderRow, TenderRowRepository, TenderStatus,
+    TenderSupplierRowRepository,
 };
 use serde::Serialize;
 
@@ -15,7 +16,7 @@ use super::{
     line::{TenderEvaluationLineInput, get_tender_evaluation_line},
     read::{EvaluationLine, TenderEvaluationReadError},
 };
-use crate::service_provider::ServiceContext;
+use crate::{activity_log::activity_log_entry_with_diff_keeping, service_provider::ServiceContext};
 
 /// Why an evaluation write can't be made on the tender.
 #[derive(Debug, PartialEq)]
@@ -152,4 +153,45 @@ pub(crate) fn line_after_write(
         },
     )
     .map(|detail| detail.line)
+}
+
+/// A line's evaluation as a "tender line's evaluation changed" entry holds it: the line, then
+/// whichever changed of its evaluation note and whether its ranks are set by hand
+/// (spec/procurement/evaluation/data.md).
+#[derive(Serialize)]
+#[serde(rename_all = "kebab-case")]
+struct LineEvaluationLog {
+    #[serde(flatten)]
+    line: LineIdentity,
+    evaluation_note: Option<String>,
+    is_ranked_by_hand: bool,
+}
+
+impl LineEvaluationLog {
+    fn new(identity: &LineIdentity, line: &TenderLineRow) -> LineEvaluationLog {
+        LineEvaluationLog {
+            line: identity.clone(),
+            evaluation_note: line.evaluation_note.clone(),
+            is_ranked_by_hand: line.is_ranked_by_hand,
+        }
+    }
+}
+
+/// Logs a change to a line's evaluation: its note, or its ranks set by hand or returned to cost
+/// order. A change that changes neither adds no entry.
+pub(crate) fn log_line_evaluation(
+    ctx: &ServiceContext,
+    tender: &TenderRow,
+    identity: &LineIdentity,
+    old: &TenderLineRow,
+    new: &TenderLineRow,
+) -> Result<(), RepositoryError> {
+    activity_log_entry_with_diff_keeping(
+        ctx,
+        ActivityLogType::TenderLineEvaluationChanged,
+        Some(tender.id.clone()),
+        Some(&LineEvaluationLog::new(identity, old)),
+        &LineEvaluationLog::new(identity, new),
+        LINE_IDENTITY_KEYS,
+    )
 }

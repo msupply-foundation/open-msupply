@@ -1,23 +1,18 @@
-//! A tender line's evaluation: its evaluation note (spec/procurement/evaluation/rules.md,
-//! "Comments and notes").
+//! A tender line's evaluation: its evaluation note, and returning its ranks to cost order
+//! (spec/procurement/evaluation/rules.md, "Comments and notes" and "Ranking quotes").
 
 use chrono::Utc;
-use repository::{
-    ActivityLogType, RepositoryError, TenderLineRow, TenderLineRowRepository, TransactionError,
-};
-use serde::Serialize;
+use repository::{RepositoryError, TenderLineRow, TenderLineRowRepository, TransactionError};
 
 use super::{
     read::{EvaluationLine, TenderEvaluationReadError},
+    rerank::rerank_line_by_cost,
     write::{
-        EvaluationWriteCheckError, LINE_IDENTITY_KEYS, LineIdentity, check_evaluation_open,
-        line_after_write, non_blank,
+        EvaluationWriteCheckError, LineIdentity, check_evaluation_open, line_after_write,
+        log_line_evaluation, non_blank,
     },
 };
-use crate::{
-    NullableUpdate, activity_log::activity_log_entry_with_diff_keeping,
-    service_provider::ServiceContext,
-};
+use crate::{NullableUpdate, service_provider::ServiceContext};
 
 #[cfg(test)]
 mod test;
@@ -29,6 +24,9 @@ pub struct UpdateTenderLineEvaluationInput {
     /// The tender line's id.
     pub id: String,
     pub evaluation_note: Option<NullableUpdate<String>>,
+    /// `true` ranks the line's acceptable quotes by cost again, and the line follows cost
+    /// from then on. `false` or `None` changes nothing.
+    pub return_to_cost_order: Option<bool>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -45,7 +43,8 @@ pub enum UpdateTenderLineEvaluationError {
     DatabaseError(RepositoryError),
 }
 
-/// Changes a tender line's evaluation and returns the line with its quotes.
+/// Changes a tender line's evaluation note, or returns its ranks to cost order, and returns the
+/// line with its quotes.
 pub fn update_tender_line_evaluation(
     ctx: &ServiceContext,
     store_id: &str,
@@ -65,27 +64,27 @@ pub fn update_tender_line_evaluation(
                 .filter(|line| line.tender_id == tender.id)
                 .ok_or(UpdateTenderLineEvaluationError::TenderLineDoesNotExist)?;
 
+            let returns_to_cost_order = input.return_to_cost_order == Some(true);
             let updated = TenderLineRow {
                 evaluation_note: match &input.evaluation_note {
                     Some(NullableUpdate { value }) => non_blank(value.clone()),
                     None => line.evaluation_note.clone(),
                 },
+                is_ranked_by_hand: line.is_ranked_by_hand && !returns_to_cost_order,
                 ..line.clone()
             };
+            if returns_to_cost_order {
+                // A line already in cost order is ranked again all the same: its ranks are then
+                // whole whatever they were.
+                rerank_line_by_cost(connection, &updated)?;
+            }
             if updated == line {
                 return Ok(());
             }
             repository.upsert_one(&updated)?;
 
             let identity = LineIdentity::of(connection, &line)?;
-            activity_log_entry_with_diff_keeping(
-                ctx,
-                ActivityLogType::TenderLineEvaluationChanged,
-                Some(tender.id.clone()),
-                Some(&LineEvaluationLog::new(&identity, &line)),
-                &LineEvaluationLog::new(&identity, &updated),
-                LINE_IDENTITY_KEYS,
-            )?;
+            log_line_evaluation(ctx, &tender, &identity, &line, &updated)?;
             Ok(())
         })
         .map_err(|error: TransactionError<UpdateTenderLineEvaluationError>| {
@@ -98,25 +97,6 @@ pub fn update_tender_line_evaluation(
         &input.tender_id,
         &input.id,
     )?)
-}
-
-/// A line's evaluation as a "tender line's evaluation changed" entry holds it: the line, then
-/// the old and new note (spec/procurement/evaluation/data.md).
-#[derive(Serialize)]
-#[serde(rename_all = "kebab-case")]
-struct LineEvaluationLog {
-    #[serde(flatten)]
-    line: LineIdentity,
-    evaluation_note: Option<String>,
-}
-
-impl LineEvaluationLog {
-    fn new(identity: &LineIdentity, line: &TenderLineRow) -> LineEvaluationLog {
-        LineEvaluationLog {
-            line: identity.clone(),
-            evaluation_note: line.evaluation_note.clone(),
-        }
-    }
 }
 
 impl From<RepositoryError> for UpdateTenderLineEvaluationError {
