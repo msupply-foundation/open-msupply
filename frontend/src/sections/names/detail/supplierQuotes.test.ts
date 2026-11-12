@@ -243,4 +243,35 @@ describe('OMS-REG-PRCM-SRC-11.8 selecting a quote opens its tender', () => {
       '/store-1/replenishment/procurement/tender-42'
     );
   });
+
+  // The tab must use that path for both a click and the row's link.
+  it('the tab opens the tender on a row click and links to it', () => {
+    const tabSource = readFileSync(
+      new URL('./SupplierQuotesTab.tsx', import.meta.url),
+      'utf8'
+    );
+    expect(tabSource).toMatch(
+      /onRowClick=\{row =>\s*navigate\(tenderPath\(params\.storeId, row\.tenderId\)\)\s*\}/
+    );
+    expect(tabSource).toMatch(
+      /rowHref=\{row => tenderPath\(params\.storeId, row\.tenderId\)\}/
+    );
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-11.4/.5/.11 the page feeds the tab its access', () => {
+  // showsQuotesTab is tested above; this pins what the page hands it.
+  const pageSource = readFileSync(
+    new URL('./SupplierDetailPage.tsx', import.meta.url),
+    'utf8'
+  );
+  it('passes the server kind and both abilities', () => {
+    expect(pageSource).toMatch(/isCentralServer:\s*isCentralServer\(\)/);
+    expect(pageSource).toMatch(
+      /canViewTenders:\s*hasPermission\('TENDER_QUERY'\)/
+    );
+    expect(pageSource).toMatch(
+      /canViewQuotes:\s*hasPermission\('TENDER_QUOTE_QUERY'\)/
+    );
+  });
 });
