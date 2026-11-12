@@ -88,6 +88,8 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
   const editable = (field: PlanField) => state(field) === 'editable';
   const marked = (field: PlanField) =>
     showsRequiredMark(field, props.plan, props.canMutate);
+  const requiredLine = () => t('tender.plan.required-line');
+  const markAt = () => requiredLine().indexOf('*');
 
   const reference = createCommitDraft(
     () => props.plan.reference ?? '',
@@ -113,11 +115,17 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
     >
       <Show when={showsRequiredLine(status())}>
         <Text
-          variant="bodySmall"
           class={styles.requiredLine}
           data-testid="tender-plan-required-line"
         >
-          {t('tender.plan.required-line')}
+          {/* The "*" is found in the translated sentence rather than passed in
+              as a placeholder, so every catalog keeps its wording; one without
+              it reads as plain text. */}
+          <Show when={markAt() >= 0} fallback={requiredLine()}>
+            {requiredLine().slice(0, markAt())}
+            <span class={styles.requiredMark}>*</span>
+            {requiredLine().slice(markAt() + 1)}
+          </Show>
         </Text>
       </Show>
       <div class={styles.grid}>
@@ -398,7 +406,8 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
             }
           >
             <RadioGroup
-              label={`${t('label.term')}${marked('term') ? ' *' : ''}`}
+              label={t('label.term')}
+              required={marked('term')}
               labelInfo={hint('tender.plan.term-hint')}
               options={termOptions()}
               value={props.plan.term ?? undefined}
