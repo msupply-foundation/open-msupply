@@ -13,7 +13,7 @@ import styles from './StatusHistory.module.css';
 
 // The tender's status beside its title (spec S1 § header): a status badge
 // whose popover lists every status in lifecycle order with when the tender
-// reached it, a dash for those still to come, the status now in bold, and for
+// reached it, a dash for those not reached, the status now in bold, and for
 // Confirmed the user who confirmed it.
 export const TenderStatusBadge: Component<{
   tender: TenderFrameFragment;

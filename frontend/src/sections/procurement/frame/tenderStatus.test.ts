@@ -33,15 +33,21 @@ describe('OMS-REG-PRCM-02.10 reaching each status records when it was reached', 
     ]);
   });
 
-  it('shows the latest time for a status recorded more than once', () => {
-    const [planning] = buildStatusHistory(
+  it('leaves every status between Planning and Finalised without a time when finalised from Planning', () => {
+    const entries = buildStatusHistory(
       [
         { status: 'PLANNING', datetime: '2026-03-01T09:00:00Z', user: null },
-        { status: 'PLANNING', datetime: '2026-03-04T09:00:00Z', user: null },
+        { status: 'FINALISED', datetime: '2026-03-05T09:00:00Z', user: null },
       ],
-      'PLANNING'
+      'FINALISED'
     );
-    expect(planning?.datetime).toBe('2026-03-04T09:00:00Z');
+    expect(entries.filter(e => e.datetime).map(e => e.status)).toEqual([
+      'PLANNING',
+      'FINALISED',
+    ]);
+    expect(entries.filter(e => e.current).map(e => e.status)).toEqual([
+      'FINALISED',
+    ]);
   });
 
   it('has no times for no statuses', () => {
@@ -74,6 +80,15 @@ describe('OMS-REG-PRCM-02.3 Confirmed records the user who confirmed the tender'
     expect(entries.find(e => e.status === 'PLANNING')).not.toHaveProperty(
       'username'
     );
+  });
+
+  it('has no time or user for Confirmed once the tender is returned to Planning', () => {
+    const confirmed = buildStatusHistory(
+      [{ status: 'PLANNING', datetime: '2026-03-01T09:00:00Z', user: null }],
+      'PLANNING'
+    ).find(e => e.status === 'CONFIRMED');
+    expect(confirmed).not.toHaveProperty('datetime');
+    expect(confirmed).not.toHaveProperty('username');
   });
 });
 

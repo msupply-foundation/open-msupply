@@ -39,7 +39,7 @@ export const tenderStatusColour = (status: TenderStatus): string =>
 
 export type StatusHistoryEntry = {
   status: TenderStatus;
-  /** When the tender reached it; absent for a status not reached yet. */
+  /** When the tender reached it; absent for a status not reached. */
   datetime?: string;
   /** The confirming user, for Confirmed only. */
   username?: string;
@@ -51,24 +51,15 @@ type HistoryNode = TenderFrameFragment['statusHistory'][number];
 
 /**
  * The status history as the popover lists it: every status in lifecycle
- * order, each with when the tender reached it, or none for a status still to
- * come. A status recorded more than once shows its latest time. Only
- * Confirmed carries its user.
+ * order, each with when the tender reached it, or none for a status not
+ * reached. Only Confirmed carries its user.
  */
 export const buildStatusHistory = (
   history: readonly HistoryNode[],
   current: TenderStatus
 ): StatusHistoryEntry[] =>
   TENDER_STATUSES.map(status => {
-    const reached = history
-      .filter(node => node.status === status)
-      .reduce<HistoryNode | undefined>(
-        (latest, node) =>
-          !latest || node.datetime.localeCompare(latest.datetime) > 0
-            ? node
-            : latest,
-        undefined
-      );
+    const reached = history.find(node => node.status === status);
     return {
       status,
       current: status === current,
