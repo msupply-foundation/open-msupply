@@ -23,6 +23,7 @@ import { Button } from '@/ui/elements/buttons/Button';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { IconButton } from '@/ui/elements/buttons/IconButton';
 import { Badge } from '@/ui/elements/feedback/Badge';
+import { InfoTooltip } from '@/ui/elements/feedback/InfoTooltip';
 import { NotFoundNotice } from '@/ui/elements/feedback/NotFoundNotice';
 import { StatusBadge } from '@/ui/elements/feedback/StatusBadge';
 import { Spinner } from '@/ui/elements/feedback/Spinner';
@@ -60,19 +61,29 @@ import {
   decisionBadgeTone,
   evaluationMode,
   evaluationOpensNotice,
-  inShownOrder,
   movesTenderOn,
   msUntilEvaluationOpens,
   noteChange,
   pressDecision,
   rejectionText,
+  savedLine,
   selectDecision,
   type DecisionOption,
   type EvaluateQuoteInput,
   type EvaluationMode,
   type EvaluationRejection,
+  type LineEvaluationInput,
 } from './judging';
 import { QuoteComment, QuoteDecision } from './QuoteJudging';
+import { QuoteAdjustment, QuoteRank } from './QuoteRanking';
+import {
+  ADJUSTMENT_WIDTH_REM,
+  RANK_WIDTH_REM,
+  rankChange,
+  rereadsAfterRejection,
+  returnToCostOrder,
+} from './ranking';
+import { adjustmentChange } from './adjustment';
 import { createSaveQueue } from './saveQueue';
 import {
   adjustedUnitCostHeader,
@@ -87,6 +98,7 @@ import {
   leadTimeShortText,
   leadTimeText,
   lineCrumb,
+  lineReadKey,
   lineTitle,
   openQuote,
   opensLinePage,
@@ -111,6 +123,7 @@ import {
   requestedText,
   shelfLifeText,
   showsLowest,
+  showsRankCheapestFirst,
   specificationText,
   supplierDocumentRows,
   totalHeader,
@@ -157,6 +170,22 @@ const TwoLines = (props: {
   </span>
 );
 
+/** A column header with its hint: the header text, then an info mark whose
+ *  bubble explains the column. Pressing the mark doesn't sort. The mark is
+ *  named for its column, so two hinted headers' marks read apart. */
+const HintedHeader = (props: { text: string; hint: string }) => (
+  <span class={styles.hintedHeader}>
+    {props.text}
+    <span onClick={event => event.stopPropagation()}>
+      <InfoTooltip
+        text={props.hint}
+        label={t('label.more-information-about', { name: props.text })}
+        placement="bottom"
+      />
+    </span>
+  </span>
+);
+
 /**
  * The line page (spec/procurement/evaluation ui-surface EV2), in the tab's
  * body in place of the list: the title row with Show prices and the pager,
@@ -167,8 +196,10 @@ const TwoLines = (props: {
  * interaction): the line re-reads as the user sorts, pages through the lines
  * or the rates change, and the previous line stays on screen until the next
  * one lands. The decisions, comments and note are saved as they are made,
- * by whoever may judge once evaluation is open (judging.ts); the ranks and
- * adjustments show as read-only values.
+ * by whoever may judge once evaluation is open (judging.ts), as are the
+ * ranks and price adjustments (ranking.ts, adjustment.ts). The ranks shown
+ * are always the server's: a rank given by hand, an adjustment or Rank
+ * cheapest first answers with the line, re-ranked.
  */
 export const EvaluateLine: Component<EvaluateLineProps> = props => {
   const page = useTenderPage();
@@ -180,14 +211,14 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
   const sort = () => quoteSort(userSort(), props.showPrices);
 
   // Keyed by the serialised variables, so an equal read never refetches.
-  const [data] = createResource(
+  const [data, { refetch: rereadLine }] = createResource(
     () =>
-      JSON.stringify({
+      lineReadKey({
         storeId: page.storeId,
         tenderId: page.tenderId,
         tenderLineId: props.lineId,
         sort: sort(),
-        rates: props.ratesConfirmedAt ?? null,
+        ratesConfirmedAt: props.ratesConfirmedAt,
       }),
     async serialised => {
       const { rates: _rates, ...variables } = JSON.parse(serialised);
@@ -268,28 +299,37 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
   const notice = () => evaluationOpensNotice(status(), deadline(), now());
   const narrow = useIsCompact();
 
-  // Saving a judgement (each change is saved as it is made). A quote's saves
-  // go one after another: a press, or a comment left, while an earlier save of
-  // the same quote is in flight waits for it, then works out its change from
-  // the quote as that save left it. Nothing is dropped, and a double press is
-  // two presses, one undoing the other, as it reads.
+  // Saving a judgement (each change is saved as it is made). A line's saves
+  // go one after another, whichever quote they are for: each answers with the
+  // whole line, every rank as it then stands, so an answer merged out of turn
+  // would put back ranks the server no longer has (a rank on one quote moves
+  // another's). A press, a comment, a rank, an adjustment, the note or Rank
+  // cheapest first, while an earlier save of the line is in flight, waits for
+  // it, then works out its change from the line as that save left it. Nothing
+  // is dropped, and a double press is two presses, one undoing the other, as
+  // it reads.
   const [saveError, setSaveError] = createSignal<string>();
   const queueSave = createSaveQueue();
-  const saved = (
+  const lineKey = () => shown.line?.id ?? props.lineId;
+  const saved = async (
     response:
       | ({ __typename: 'TenderEvaluationLineNode' } & PageLine)
       | { __typename: string; error: EvaluationRejection }
-  ): boolean => {
+  ): Promise<boolean> => {
     if (
       response.__typename === 'TenderEvaluationLineNode' &&
       'id' in response
     ) {
-      const { __typename: _typename, ...next } = response;
-      const shownIds = shown.line?.quotes.map(quote => quote.id) ?? [];
-      mergeLine({ ...next, quotes: inShownOrder(next.quotes, shownIds) });
+      const { __typename: _typename, ...answer } = response;
+      const next = savedLine(shown.line, answer);
+      if (next) mergeLine(next);
       return true;
     }
-    if ('error' in response) setSaveError(rejectionText(response.error));
+    if (!('error' in response)) return false;
+    setSaveError(rejectionText(response.error));
+    // A rank rejected because the line changed elsewhere: read it again, so
+    // the choices match what the rejection says. The next save waits for it.
+    if (rereadsAfterRejection(response.error)) await rereadLine();
     return false;
   };
   const sendEvaluation = async (
@@ -312,7 +352,7 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     // The first outcome at Responses Received moves the tender to Evaluation:
     // the frame re-reads it, so its status and steps follow (core 02.8).
     if (
-      saved(result.data.evaluateTenderQuote) &&
+      (await saved(result.data.evaluateTenderQuote)) &&
       movesTenderOn(statusBefore, input)
     )
       page.refetch();
@@ -324,7 +364,9 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
   ): Promise<void> => {
     const id = quote.id;
     // Runs later, from the queue: an untracked one-off, never an effect.
-    return queueSave(id, () => untrack(() => sendEvaluation(id, change)));
+    return queueSave(lineKey(), () =>
+      untrack(() => sendEvaluation(id, change))
+    );
   };
   const tenderId = () => page.tenderId;
   const pressQuote = (quote: LineQuote, option: DecisionOption) =>
@@ -333,9 +375,22 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     evaluate(quote, current => selectDecision(tenderId(), current, value));
   const saveComment = (quote: LineQuote, text: string) =>
     void evaluate(quote, current => commentChange(tenderId(), current, text));
-  const saveNote = async (text: string) => {
-    const current = line();
-    const input = current && noteChange(tenderId(), current, text);
+  // A rank given by hand: the server swaps it with the quote that held the
+  // place, and the line answers with every rank as it now stands.
+  const rankQuote = (quote: LineQuote, value: string) =>
+    void evaluate(quote, current => {
+      // The line as the queue reaches this save: its count of acceptable
+      // quotes bounds the rank.
+      const now = untrack(line);
+      return now ? rankChange(tenderId(), now, current, value) : undefined;
+    });
+  const adjustQuote = (quote: LineQuote, value: number | undefined) =>
+    evaluate(quote, current => adjustmentChange(tenderId(), current, value));
+  const sendLineEvaluation = async (
+    change: (line: PageLine) => LineEvaluationInput | undefined
+  ) => {
+    const current = shown.line;
+    const input = current && change(current);
     if (!input) return;
     setSaveError(undefined);
     const result = await graphqlFetch(UpdateTenderLineEvaluation, {
@@ -346,8 +401,17 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
       setSaveError(t('error.problem-saving'));
       return;
     }
-    saved(result.data.updateTenderLineEvaluation);
+    await saved(result.data.updateTenderLineEvaluation);
   };
+  /** Queued with the line's other saves; works out its change in its turn. */
+  const evaluateLine = (
+    change: (line: PageLine) => LineEvaluationInput | undefined
+  ): Promise<void> =>
+    queueSave(lineKey(), () => untrack(() => sendLineEvaluation(change)));
+  const saveNote = (text: string) =>
+    evaluateLine(current => noteChange(tenderId(), current, text));
+  const rankCheapestFirst = () =>
+    evaluateLine(current => returnToCostOrder(tenderId(), current));
 
   // The decision badge under the supplier's name shows while the Decision
   // column is scrolled out of sight (ui-surface EV2 › decision). Each
@@ -602,9 +666,23 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
           accessor: adjustmentText,
         },
         sortKey: QUOTE_SORT_KEY.priceAdjustmentPercent,
-        header: () => t('tender.evaluation.adjustment'),
+        header: () => (
+          <HintedHeader
+            text={t('tender.evaluation.adjustment')}
+            hint={t('tender.evaluation.adjustment-hint')}
+          />
+        ),
         ...getTextCell({ align: 'right' }),
-        size: remToPx(6),
+        size: remToPx(ADJUSTMENT_WIDTH_REM),
+        // Read from the row, so an adjustment a save changes shows in place.
+        cell: info => (
+          <QuoteAdjustment
+            quote={info.row.original}
+            showPrices={props.showPrices}
+            mode={mode()}
+            onSave={value => adjustQuote(info.row.original, value)}
+          />
+        ),
       },
       {
         id: QUOTE_COLUMN.adjustedUnitCost,
@@ -630,11 +708,28 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
         id: QUOTE_COLUMN.rank,
         c: { id: QUOTE_COLUMN.rank, accessor: rankText },
         sortKey: QUOTE_SORT_KEY.rank,
-        header: () => t('tender.evaluation.rank'),
+        header: () => (
+          <HintedHeader
+            text={t('tender.evaluation.rank')}
+            hint={t('tender.evaluation.rank-hint')}
+          />
+        ),
         ...getTextCell({ align: 'right' }),
+        size: remToPx(RANK_WIDTH_REM),
         // Read from the row, so a rank a save moves shows in place.
-        cell: info => rankText(info.row.original),
-        size: remToPx(5),
+        cell: info => (
+          <Show when={pageLine()}>
+            {l => (
+              <QuoteRank
+                line={l()}
+                quote={info.row.original}
+                showPrices={props.showPrices}
+                mode={mode()}
+                onRank={value => rankQuote(info.row.original, value)}
+              />
+            )}
+          </Show>
+        ),
       },
       {
         id: QUOTE_COLUMN.evaluatorComment,
@@ -808,6 +903,24 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
             <div class={styles.body}>
               <div class={styles.table}>
                 <DataTable
+                  filters={
+                    <Show
+                      when={showsRankCheapestFirst(
+                        current(),
+                        props.showPrices,
+                        mode() === 'edit'
+                      )}
+                    >
+                      <Button
+                        variant="secondary"
+                        size="small"
+                        data-testid="tender-evaluate-rank-cheapest-first"
+                        onClick={() => void rankCheapestFirst()}
+                      >
+                        {t('tender.evaluation.rank-cheapest-first')}
+                      </Button>
+                    </Show>
+                  }
                   columns={columns()}
                   rows={quotes()}
                   rowKey={quote => quote.id}

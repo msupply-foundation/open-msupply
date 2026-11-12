@@ -18,8 +18,19 @@ import {
   decisionOptions,
   decisionSelectOptions,
   rejectionText,
+  savedLine,
 } from './judging';
-import { quoteColumnVisibility, type LineQuote } from './linePage';
+import {
+  adjustmentText,
+  quoteColumnVisibility,
+  rankText,
+  showsLowest,
+  showsRankCheapestFirst,
+  type LineQuote,
+  type PageLine,
+} from './linePage';
+import { rankCell, rankChange, rankOptions } from './ranking';
+import { adjustmentChange, adjustmentEditable } from './adjustment';
 import {
   arriveAtLine,
   INITIAL_PRICE_BLIND,
@@ -168,15 +179,108 @@ describe('OMS-REG-PRCM-EVL-09.5 the list offers no views about preferred quotes'
 });
 
 describe('OMS-REG-PRCM-EVL-09.7 two acceptable direct-contracting quotes are ranked and adjusted', () => {
-  it('the line page shows the rank and adjustment columns as on a competitive tender', () => {
-    // The columns don't depend on how the tender is sourced: with prices
-    // and an acceptable quote, rank and adjustment show.
-    const quotes = [
-      { evaluationOutcome: 'ACCEPTABLE' },
-      { evaluationOutcome: 'ACCEPTABLE' },
-    ] as LineQuote[];
-    const shown = quoteColumnVisibility(true, quotes);
-    expect(shown.rank).toBe(true);
-    expect(shown.priceAdjustmentPercent).toBe(true);
+  // A direct-contracting line opens with prices (never price blind). Its
+  // supplier's two acceptable products are ranked by cost, can be ranked by
+  // hand and take a price adjustment, as a competitive line's quotes do: the
+  // page offers the same controls, sends the same requests and shows the
+  // ranks and adjusted costs the server answers with.
+  const showPrices = !startsPriceBlind('DIRECT_CONTRACTING', 'RFQ', [
+    'RFQ',
+    'RFT',
+  ]);
+  // The server's answer on arrival: ranked by cost, the cheaper first.
+  const first = {
+    id: 'dc1',
+    supplierName: 'Aspen',
+    manufacturer: 'Maker A',
+    evaluationOutcome: 'ACCEPTABLE',
+    rank: 1,
+    isLowest: true,
+    unitCost: 1,
+    priceAdjustmentPercent: 0,
+    adjustedUnitCost: 1,
+    totalInStoreCurrency: 500,
+  } as LineQuote;
+  const second = {
+    id: 'dc2',
+    supplierName: 'Aspen',
+    manufacturer: 'Maker B',
+    evaluationOutcome: 'ACCEPTABLE',
+    rank: 2,
+    isLowest: false,
+    unitCost: 1.2,
+    priceAdjustmentPercent: 0,
+    adjustedUnitCost: 1.2,
+    totalInStoreCurrency: 600,
+  } as LineQuote;
+  const line = { id: 'dcl', quotes: [first, second] };
+
+  it('shows the two quotes ranked, with prices, and offers the rank select on each', () => {
+    expect(showPrices).toBe(true);
+    expect(quoteColumnVisibility(showPrices, line.quotes).rank).toBe(true);
+    expect(line.quotes.map(rankText)).toEqual(['1', '2']);
+    expect(rankCell(line, first, showPrices, 'edit')).toBe('select');
+    expect(rankCell(line, second, showPrices, 'edit')).toBe('select');
+    expect(rankOptions(line).map(option => option.value)).toEqual(['1', '2']);
+  });
+
+  it('ranks the second first by hand and shows the swap the server answers with', () => {
+    expect(rankChange('t1', line, second, '1')).toEqual({
+      tenderId: 't1',
+      id: 'dc2',
+      rank: 1,
+    });
+    // The server answers in its own order (by supplier name): the page keeps
+    // the rows where they are and shows the swapped ranks.
+    const merged = savedLine(line, {
+      id: 'dcl',
+      quotes: [
+        { ...second, rank: 1 },
+        { ...first, rank: 2 },
+      ],
+    });
+    expect(merged?.quotes.map(q => q.id)).toEqual(['dc1', 'dc2']);
+    expect(merged?.quotes.map(rankText)).toEqual(['2', '1']);
+    expect(
+      showsRankCheapestFirst(
+        { isRankedByHand: true } as PageLine,
+        showPrices,
+        true
+      )
+    ).toBe(true);
+  });
+
+  it('takes a price adjustment and shows the adjusted unit cost and Lowest mark the server answers with', () => {
+    expect(
+      quoteColumnVisibility(showPrices, line.quotes).priceAdjustmentPercent
+    ).toBe(true);
+    expect(adjustmentEditable(showPrices, 'edit')).toBe(true);
+    expect(adjustmentChange('t1', first, 30)).toEqual({
+      tenderId: 't1',
+      id: 'dc1',
+      priceAdjustmentPercent: 30,
+    });
+    // +30% on the first makes it 1.30 a unit: the second is now the lowest
+    // and, while the line follows cost, ranked first.
+    const answer =
+      savedLine(line, {
+        id: 'dcl',
+        quotes: [
+          { ...second, isLowest: true, rank: 1 },
+          {
+            ...first,
+            priceAdjustmentPercent: 30,
+            adjustedUnitCost: 1.3,
+            isLowest: false,
+            rank: 2,
+          },
+        ],
+      })?.quotes ?? [];
+    expect(adjustmentText(answer[0])).toBe('30%');
+    expect(showsLowest(answer[0], showPrices)).toBe(false);
+    expect(showsLowest(answer[1], showPrices)).toBe(true);
+    expect(answer.map(rankText)).toEqual(['2', '1']);
+    // The adjustment changes no total.
+    expect(answer[0].totalInStoreCurrency).toBe(first.totalInStoreCurrency);
   });
 });

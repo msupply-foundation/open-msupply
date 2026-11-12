@@ -5,6 +5,7 @@ import {
   tPlural,
   type LocaleKey,
 } from '@/intl';
+import { quotedAmount } from './quotedAmount';
 import type { TenderFrameFragment } from '../procurement/tender.generated';
 import type {
   TenderEvaluationLinesResult,
@@ -249,20 +250,20 @@ export const lineTotal = (
   if (!quote) return '';
   if (confirmed && quote.totalInStoreCurrency !== null)
     return formatCurrency(quote.totalInStoreCurrency, homeCurrency);
-  return formatCurrency(quote.totalInQuoteCurrency, quote.currencyCode);
+  return quotedAmount(quote.totalInQuoteCurrency, quote.currencyCode);
 };
 
 /** The preferred quote's price per pack, as quoted. */
 export const pricePerPackText = (line: EvaluationLine): string => {
   const quote = preferredQuote(line);
-  return quote ? formatCurrency(quote.pricePerPack, quote.currencyCode, 6) : '';
+  return quote ? quotedAmount(quote.pricePerPack, quote.currencyCode, 6) : '';
 };
 
 /** The preferred quote's total, as quoted. */
 export const totalQuotedText = (line: EvaluationLine): string => {
   const quote = preferredQuote(line);
   return quote
-    ? formatCurrency(quote.totalInQuoteCurrency, quote.currencyCode)
+    ? quotedAmount(quote.totalInQuoteCurrency, quote.currencyCode)
     : '';
 };
 

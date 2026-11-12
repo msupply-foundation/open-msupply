@@ -328,6 +328,30 @@ export const inShownOrder = <Q extends { id: string }>(
   );
 };
 
+/**
+ * What the page shows once a save answers with its line: the server's line,
+ * its quotes in the order on screen (inShownOrder), every rank and mark as the
+ * server has them. Undefined when the answer is for a line no longer shown
+ * (the user paged on while the save was in flight): it is not merged into
+ * another line's page.
+ */
+export const savedLine = <
+  L extends { id: string; quotes: readonly Q[] },
+  Q extends { id: string },
+>(
+  shown: L | undefined,
+  answer: L
+): L | undefined => {
+  if (!shown || shown.id !== answer.id) return undefined;
+  return {
+    ...answer,
+    quotes: inShownOrder(
+      answer.quotes,
+      shown.quotes.map(quote => quote.id)
+    ),
+  };
+};
+
 // ── Rejections ──────────────────────────────────────────────────────────────
 
 /** A rejection as the server sends it. The generated union lists only the
@@ -336,6 +360,8 @@ export type EvaluationRejection = {
   __typename: string;
   description: string;
   responseDeadlineDatetime?: string;
+  /** TenderQuoteRankOutOfRange: the highest rank the line's quotes can take. */
+  acceptableQuoteCount?: number;
 };
 
 const REJECTION_KEY: Record<string, LocaleKey | undefined> = {
@@ -345,6 +371,9 @@ const REJECTION_KEY: Record<string, LocaleKey | undefined> = {
     'tender.evaluation.direct-contracting-acceptable-only',
   PreferredQuoteMustBeAcceptable:
     'tender.evaluation.preferred-must-be-acceptable',
+  RankedQuoteMustBeAcceptable:
+    'tender.evaluation.ranked-quote-must-be-acceptable',
+  PriceAdjustmentTooLow: 'tender.evaluation.price-adjustment-too-low',
   RecordNotFound: 'messages.record-not-found',
 };
 
@@ -357,6 +386,13 @@ export const rejectionText = (error: EvaluationRejection): string => {
   )
     return t('tender.evaluation.quotes-close-notice', {
       datetime: localisedDateTime(error.responseDeadlineDatetime),
+    });
+  if (
+    error.__typename === 'TenderQuoteRankOutOfRange' &&
+    error.acceptableQuoteCount !== undefined
+  )
+    return t('tender.evaluation.rank-out-of-range', {
+      max: error.acceptableQuoteCount,
     });
   const key = REJECTION_KEY[error.__typename];
   return key ? t(key) : error.description;

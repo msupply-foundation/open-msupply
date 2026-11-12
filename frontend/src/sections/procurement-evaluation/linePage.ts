@@ -5,6 +5,7 @@ import {
   tPlural,
   type LocaleKey,
 } from '@/intl';
+import { quotedAmount } from './quotedAmount';
 import type { DocumentFile } from '@/ui/elements/display/DocumentUploadPanel';
 import { documentRows } from '../procurement/documents/tenderDocuments';
 import type {
@@ -64,6 +65,27 @@ export const opensLinePage = (page: LinePage): boolean =>
 /** "n quotes", muted after the title. */
 export const quoteCountText = (line: PageLine): string =>
   tPlural('tender.quote.n-quotes', line.quoteCount);
+
+/**
+ * What the line page reads the line by, serialised so an equal read never
+ * refetches. The time the rates were last confirmed is part of it: the
+ * server works out every figure and rank from the rates, so a change of rate
+ * re-reads the line, and the page shows the ranks it answers with.
+ */
+export const lineReadKey = (read: {
+  storeId: string;
+  tenderId: string;
+  tenderLineId: string;
+  sort: QuoteSort;
+  ratesConfirmedAt: string | null | undefined;
+}): string =>
+  JSON.stringify({
+    storeId: read.storeId,
+    tenderId: read.tenderId,
+    tenderLineId: read.tenderLineId,
+    sort: read.sort,
+    rates: read.ratesConfirmedAt ?? null,
+  });
 
 /** The quotes table's rows: one per quote, in the order the server read
  *  them. */
@@ -301,12 +323,12 @@ export const unitCostText = (quote: LineQuote, home: string): string =>
 /** The price per pack in the currency quoted: "amount / pack". */
 export const pricePerPackText = (quote: LineQuote): string =>
   t('tender.evaluation.amount-per-pack', {
-    amount: formatCurrency(quote.pricePerPack, quote.currencyCode, 6),
+    amount: quotedAmount(quote.pricePerPack, quote.currencyCode, 6),
   });
 
 /** The price per pack in the currency quoted, on its own. */
 export const pricePerPackValue = (quote: LineQuote): string =>
-  formatCurrency(quote.pricePerPack, quote.currencyCode, 6);
+  quotedAmount(quote.pricePerPack, quote.currencyCode, 6);
 
 /** The total in the store's currency. */
 export const totalText = (quote: LineQuote, home: string): string =>

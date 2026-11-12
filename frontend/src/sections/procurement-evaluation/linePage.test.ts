@@ -22,6 +22,8 @@ import {
   pagerTargets,
   pagerText,
   pricePerPackText,
+  pricePerPackValue,
+  quotePriceDetails,
   quantityText,
   QUOTE_COLUMN,
   QUOTE_SORT_KEY,
@@ -135,6 +137,19 @@ describe('OMS-REG-PRCM-EVL-02.1 a quote’s price per pack in the store’s curr
     // the page shows the price per pack in the currency quoted.
     const q = quote();
     expect(pricePerPackText(q)).toBe(`${formatCurrency(10, 'EUR', 6)} / pack`);
+  });
+  it('shows the price per pack as a plain number for a currency with no code, rather than failing', () => {
+    // Some sites' currencies have an empty code, which Intl can't format money
+    // in (it throws a RangeError, which took the page down).
+    const q = quote({ currencyCode: '', pricePerPack: 12.5 });
+    expect(() => formatCurrency(12.5, '', 6)).toThrow(RangeError);
+    expect(pricePerPackText(q)).toBe('12.50 / pack');
+    expect(pricePerPackValue(q)).toBe('12.50');
+    expect(
+      quotePriceDetails(q, true, 'USD').find(
+        detail => detail.label === 'Price per pack'
+      )?.value
+    ).toBe('12.50');
   });
 });
 

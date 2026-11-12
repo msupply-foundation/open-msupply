@@ -315,6 +315,12 @@ export type EvaluateTenderQuoteResult = {
   responseDeadlineDatetime: string;
 } & {
   description: string;
+}) | ({
+  __typename: "TenderQuoteRankOutOfRange";
+} & {
+  acceptableQuoteCount: number;
+} & {
+  description: string;
 });
 }) | ({
   __typename: "TenderEvaluationLineNode";
@@ -322,7 +328,7 @@ export type EvaluateTenderQuoteResult = {
 };
 
 export const EvaluateTenderQuote = {
-  query: "mutation evaluateTenderQuote($storeId: String!, $input: EvaluateTenderQuoteInput!) {\n  evaluateTenderQuote(storeId: $storeId, input: $input) {\n    __typename\n    ... on EvaluateTenderQuoteError {\n      error {\n        __typename\n        description\n        ... on TenderResponseDeadlineNotPassed {\n          responseDeadlineDatetime\n        }\n      }\n    }\n    ... on TenderEvaluationLineNode {\n      ...TenderEvaluationPageLine\n    }\n  }\n}\n\nfragment TenderEvaluationPageLine on TenderEvaluationLineNode {\n  id\n  lineNumber\n  item {\n    id\n    code\n    name\n  }\n  itemName\n  unitName\n  productSpecifications\n  packSize\n  numberOfPacks\n  totalQuantity\n  supplyConditions\n  internalComment\n  evaluationNote\n  isRankedByHand\n  quoteCount\n  quotes {\n    ...TenderEvaluationLineQuote\n  }\n}\n\nfragment TenderEvaluationLineQuote on TenderEvaluationQuoteNode {\n  id\n  tenderLineId\n  tenderSupplierId\n  supplierName\n  supplierReference\n  evaluationOutcome\n  isPreferred\n  rank\n  isLowest\n  evaluatorComment\n  offeredNumberOfPacks\n  offeredPackSize\n  offeredQuantity\n  pricePerPack\n  currencyCode\n  rate\n  pricePerPackInStoreCurrency\n  unitCost\n  priceAdjustmentPercent\n  adjustedUnitCost\n  totalInQuoteCurrency\n  totalInStoreCurrency\n  shelfLife\n  manufacturer\n  brandName\n  countryOfOrigin\n  manufacturerLeadTimeWeeks\n  deliveryTimeWeeks\n  deliveryMethod\n  leadTimeComment\n  supplierComment\n  documentsCount\n  supplierDocumentsCount\n}",
+  query: "mutation evaluateTenderQuote($storeId: String!, $input: EvaluateTenderQuoteInput!) {\n  evaluateTenderQuote(storeId: $storeId, input: $input) {\n    __typename\n    ... on EvaluateTenderQuoteError {\n      error {\n        __typename\n        description\n        ... on TenderResponseDeadlineNotPassed {\n          responseDeadlineDatetime\n        }\n        ... on TenderQuoteRankOutOfRange {\n          acceptableQuoteCount\n        }\n      }\n    }\n    ... on TenderEvaluationLineNode {\n      ...TenderEvaluationPageLine\n    }\n  }\n}\n\nfragment TenderEvaluationPageLine on TenderEvaluationLineNode {\n  id\n  lineNumber\n  item {\n    id\n    code\n    name\n  }\n  itemName\n  unitName\n  productSpecifications\n  packSize\n  numberOfPacks\n  totalQuantity\n  supplyConditions\n  internalComment\n  evaluationNote\n  isRankedByHand\n  quoteCount\n  quotes {\n    ...TenderEvaluationLineQuote\n  }\n}\n\nfragment TenderEvaluationLineQuote on TenderEvaluationQuoteNode {\n  id\n  tenderLineId\n  tenderSupplierId\n  supplierName\n  supplierReference\n  evaluationOutcome\n  isPreferred\n  rank\n  isLowest\n  evaluatorComment\n  offeredNumberOfPacks\n  offeredPackSize\n  offeredQuantity\n  pricePerPack\n  currencyCode\n  rate\n  pricePerPackInStoreCurrency\n  unitCost\n  priceAdjustmentPercent\n  adjustedUnitCost\n  totalInQuoteCurrency\n  totalInStoreCurrency\n  shelfLife\n  manufacturer\n  brandName\n  countryOfOrigin\n  manufacturerLeadTimeWeeks\n  deliveryTimeWeeks\n  deliveryMethod\n  leadTimeComment\n  supplierComment\n  documentsCount\n  supplierDocumentsCount\n}",
 } as TypedDocument<EvaluateTenderQuoteResult, EvaluateTenderQuoteVariables>;
 
 export type UpdateTenderLineEvaluationVariables = {

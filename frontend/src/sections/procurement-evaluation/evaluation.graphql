@@ -276,10 +276,10 @@ query tenderPriceBlindPreference($storeId: String!) {
   }
 }
 
-# Judging a quote (rules § judging a quote, § comments and notes): its
-# outcome, preferred mark and evaluator comment. A field left out is not
-# changed. The first outcome on a tender in Responses Received moves it to
-# Evaluation.
+# Judging a quote (rules § judging a quote, § comments and notes, § ranking
+# quotes, § adjusted price): its outcome, preferred mark, evaluator comment,
+# rank given by hand and price adjustment. A field left out is not changed.
+# The first outcome on a tender in Responses Received moves it to Evaluation.
 mutation evaluateTenderQuote(
   $storeId: String!
   $input: EvaluateTenderQuoteInput!
@@ -293,6 +293,9 @@ mutation evaluateTenderQuote(
         ... on TenderResponseDeadlineNotPassed {
           responseDeadlineDatetime
         }
+        ... on TenderQuoteRankOutOfRange {
+          acceptableQuoteCount
+        }
       }
     }
     ... on TenderEvaluationLineNode {
@@ -301,7 +304,8 @@ mutation evaluateTenderQuote(
   }
 }
 
-# A tender line's evaluation note (rules § comments and notes).
+# A tender line's evaluation note (rules § comments and notes), and returning
+# it to cost order (rules § ranking quotes).
 mutation updateTenderLineEvaluation(
   $storeId: String!
   $input: UpdateTenderLineEvaluationInput!
