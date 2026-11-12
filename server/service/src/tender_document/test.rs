@@ -1,4 +1,4 @@
-use chrono::Utc;
+use chrono::{SubsecRound, Utc};
 use repository::{
     ActivityLogType, PermissionType, StorageConnection, StorageConnectionManager,
     SyncFileReferenceRow, SyncFileReferenceRowRepository, TenderDocumentPurpose,
@@ -174,7 +174,7 @@ use TenderDocumentPurpose::{ForSuppliers, Internal};
 async fn tender_document_versions() {
     let (connection, documents) = setup("tender_document_versions").await;
     seed(&connection, tender_row("tender", 1, TenderStatus::Planning));
-    let before = Utc::now().naive_utc();
+    let before = Utc::now().naive_utc().trunc_subsecs(6);
 
     // covers: OMS-REG-PRCM-07.1
     // covers: OMS-REG-PRCM-07.20
@@ -551,7 +551,7 @@ async fn tender_supplier_and_quote_document_versions() {
     };
     // The supplier's document seeded with the tender's parts.
     let seeded = vec![parts.file_reference_ids[2].clone()];
-    let before = Utc::now().naive_utc();
+    let before = Utc::now().naive_utc().trunc_subsecs(6);
 
     // covers: OMS-REG-PRCM-07.1
     // covers: OMS-REG-PRCM-07.20

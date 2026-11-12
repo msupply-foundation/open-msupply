@@ -1,6 +1,6 @@
 use std::io::Cursor;
 
-use chrono::{Duration, NaiveDate, Utc};
+use chrono::{Duration, NaiveDate, SubsecRound, Utc};
 use repository::{
     ActivityLogType, CurrencyRow, CurrencyRowRepository, EqualFilter, StorageConnection,
     SyncFileReferenceRowRepository, TenderDocumentFilter, TenderDocumentPurpose,
@@ -1292,7 +1292,8 @@ async fn replacing_a_suppliers_quotes() {
 #[actix_rt::test]
 async fn a_later_load_adds_a_rate_for_a_new_currency() {
     let fixture = setup("tender_quotes_load_new_rate", TenderStatus::Evaluation).await;
-    let confirmed_at = Utc::now().naive_utc();
+    // Postgres keeps timestamps to the microsecond, so the value read back equals this one.
+    let confirmed_at = Utc::now().naive_utc().trunc_subsecs(6);
     fixture.set_tender(TenderRow {
         exchange_rates_confirmed_datetime: Some(confirmed_at),
         ..tender_at_status(TENDER, 1, TenderStatus::Evaluation)
