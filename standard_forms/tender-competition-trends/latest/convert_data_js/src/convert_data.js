@@ -29,10 +29,16 @@ function asUtcDatetime(value) {
   return /(Z|[+-]\d\d:?\d\d)$/.test(text) ? text : `${text}Z`;
 }
 
-// How many earlier tenders the option asks for, 5 when it isn't given
+// How many earlier tenders the option asks for: 5 when it isn't given (nothing,
+// null, blank or not a number), at least 1 (the option's minimum), and a whole
+// number, rounded down
 function earlierTenderLimit(value) {
+  if (value === null || value === undefined || value === '') {
+    return DEFAULT_EARLIER_TENDERS;
+  }
   const limit = Number(value);
-  return Number.isInteger(limit) && limit >= 0 ? limit : DEFAULT_EARLIER_TENDERS;
+  if (!Number.isFinite(limit)) return DEFAULT_EARLIER_TENDERS;
+  return Math.max(1, Math.floor(limit));
 }
 
 function convert_data(queryResponse) {

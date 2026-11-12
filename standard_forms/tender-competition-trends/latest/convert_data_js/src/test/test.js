@@ -136,8 +136,25 @@ describe('OMS-REG-PRCM-SRC-10.7: no more earlier tenders than the number chosen'
   });
 
   it('shows 5 when no number is given', () => {
-    const trends = report({});
-    expect(trends.earlierTenderLimit).toBe(5);
-    expect(trends.earlierTenders.map(tender => tender.number)).toEqual([35, 34, 33, 32, 31]);
+    for (const args of [{}, { earlierTenders: null }, { earlierTenders: '' }, { earlierTenders: 'many' }]) {
+      const trends = report(args);
+      expect(trends.earlierTenderLimit).toBe(5);
+      expect(trends.earlierTenders.map(tender => tender.number)).toEqual([35, 34, 33, 32, 31]);
+    }
+  });
+
+  it('shows at least 1, and the whole number below one that is not', () => {
+    for (const [chosen, limit, numbers] of [
+      [0, 1, [35]],
+      [-3, 1, [35]],
+      [2.5, 2, [35, 34]],
+      [0.5, 1, [35]],
+      ['3', 3, [35, 34, 33]],
+    ]) {
+      const trends = report({ earlierTenders: chosen });
+      // The header names the number that is shown
+      expect(trends.earlierTenderLimit).toBe(limit);
+      expect(trends.earlierTenders.map(tender => tender.number)).toEqual(numbers);
+    }
   });
 });
