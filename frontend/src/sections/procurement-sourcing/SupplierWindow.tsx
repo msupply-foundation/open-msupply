@@ -184,7 +184,7 @@ export const SupplierWindow = (props: {
         : undefined;
     }
   );
-  const quotes = () => gated(quotesData) ?? [];
+  const quotes = () => gated(quotesData);
   const documentCount = () => {
     const documents = gated(documentsData);
     return documents ? supplierDocumentCount(documents) : undefined;

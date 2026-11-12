@@ -6,15 +6,19 @@ import {
   canConfirmLoad,
   canLoadQuotes,
   inLineOrder,
+  keepsCheck,
   loadAnswer,
   loadedFromLine,
   loadQuotesBody,
   loadQuotesUrl,
   loadRefusal,
   loadReview,
+  pickRefusal,
   problemText,
   QUOTE_FILE_ACCEPT,
+  QUOTE_FILE_MAX_BYTES,
   quotesLocked,
+  quotesTabFocus,
   refusedRowText,
   sendQuotesFile,
   type QuoteFromFile,
@@ -626,5 +630,163 @@ describe("replacing a supplier's quotes asks for a reason and is refused once an
 
   it('closes loading at Finalised', () => {
     expect(canLoadQuotes('FINALISED', 0, ABLE)).toBe(false);
+  });
+});
+
+// ── When a load goes wrong ──────────────────────────────────────────────────
+
+describe('a load that fails keeps the check and the reason, to try again', () => {
+  it('keeps the check when the load failed or never reached the route', () => {
+    expect(
+      keepsCheck(loadAnswer(false, 500, { error: 'INTERNAL_ERROR' }))
+    ).toBe(true);
+    expect(keepsCheck({ kind: 'failed', message: 'Failed to fetch' })).toBe(
+      true
+    );
+  });
+
+  it('drops the check when the route refuses what was checked', () => {
+    expect(
+      keepsCheck(loadAnswer(false, 400, { error: 'QUOTES_ALREADY_EVALUATED' }))
+    ).toBe(false);
+    expect(
+      keepsCheck(loadAnswer(false, 400, { error: 'REPLACE_REASON_REQUIRED' }))
+    ).toBe(false);
+    expect(keepsCheck(loadAnswer(true, 200, check()))).toBe(false);
+  });
+});
+
+describe('an upload after the session has ended asks the user to sign in again', () => {
+  it('reads a 401 as signed out, not as a failure to show', () => {
+    expect(loadAnswer(false, 401, { error: 'NOT_AUTHENTICATED' })).toEqual({
+      kind: 'signedOut',
+    });
+    expect(loadAnswer(false, 401, undefined)).toEqual({ kind: 'signedOut' });
+  });
+
+  it('keeps the check, so the load can be tried once signed in', () => {
+    expect(keepsCheck({ kind: 'signedOut' })).toBe(true);
+  });
+});
+
+describe('every refusal the route answers is said in words', () => {
+  it('says the tender has been finalised', () => {
+    expect(refusal('TENDER_IS_FINALISED').message).toBe(
+      'tender.sourcing.load-refused-finalised'
+    );
+  });
+
+  it('says quotes were loaded since the check, naming the file and supplier', () => {
+    expect(refusal('REPLACE_REASON_REQUIRED').message).toBe(
+      'tender.sourcing.load-refused-quotes-changed(file.xlsx|Acme Pharma)'
+    );
+  });
+
+  it('says the supplier is no longer invited', () => {
+    expect(refusal('TENDER_SUPPLIER_NOT_FOUND').message).toBe(
+      'tender.sourcing.load-refused-supplier-removed(file.xlsx|Acme Pharma)'
+    );
+  });
+
+  it('says the user may not load quotes', () => {
+    expect(refusal('FORBIDDEN').message).toBe(
+      'error.permission-denied.generic'
+    );
+  });
+
+  it('names the size limit for a file too large', () => {
+    expect(refusal('FILE_TOO_LARGE').message).toBe(
+      'error.file-exceeds-size-limit(file.xlsx|50.0 MB)'
+    );
+  });
+
+  it('leaves no route code raw', () => {
+    for (const code of [
+      'TENDER_IS_FINALISED',
+      'REPLACE_REASON_REQUIRED',
+      'TENDER_SUPPLIER_NOT_FOUND',
+      'FORBIDDEN',
+      'FILE_TOO_LARGE',
+    ])
+      expect(refusal(code).message).not.toContain('error.an-error-occurred');
+  });
+
+  it('has the English for each new message', () => {
+    expect(en['tender.sourcing.load-refused-finalised']).toBe(
+      'The tender has been finalised, so quotes can no longer be loaded.'
+    );
+    expect(en['tender.sourcing.load-refused-quotes-changed']).toContain(
+      '{{supplier}}'
+    );
+    expect(en['tender.sourcing.load-refused-supplier-removed']).toContain(
+      '{{supplier}}'
+    );
+  });
+});
+
+describe('the upload area turns away a file too large before sending it', () => {
+  it("holds the route's own limit", () => {
+    expect(QUOTE_FILE_MAX_BYTES).toBe(50 * 1024 * 1024);
+  });
+
+  it('says the limit for a file too large, and unreadable for any other', () => {
+    const file = new File(['x'], 'big.xlsx');
+    expect(pickRefusal({ file, reason: 'size' }).message).toBe(
+      'error.file-exceeds-size-limit(big.xlsx|50.0 MB)'
+    );
+    expect(
+      pickRefusal({ file: new File(['x'], 'a.pdf'), reason: 'type' }).message
+    ).toBe('tender.sourcing.file-unreadable(a.pdf)');
+  });
+});
+
+// ── Keyboard focus ──────────────────────────────────────────────────────────
+
+describe('each step of loading leaves keyboard focus on the next step', () => {
+  it('moves into the check once it shows: Load, or the reason while one is needed', () => {
+    expect(
+      quotesTabFocus({ check: check(), reason: '', uploadShown: false })
+    ).toBe('confirm');
+    const replace = check({ replacedQuoteCount: 2 });
+    expect(
+      quotesTabFocus({ check: replace, reason: '', uploadShown: false })
+    ).toBe('reason');
+    expect(
+      quotesTabFocus({
+        check: replace,
+        reason: 'Corrected',
+        uploadShown: false,
+      })
+    ).toBe('confirm');
+  });
+
+  it('moves to the only button a warning offers', () => {
+    expect(
+      quotesTabFocus({
+        reason: '',
+        refusal: refusal('QUOTES_ALREADY_EVALUATED'),
+        uploadShown: false,
+      })
+    ).toBe('dismiss');
+  });
+
+  it('returns to Browse files after Cancel, a load or a refused file', () => {
+    expect(quotesTabFocus({ reason: '', uploadShown: true })).toBe('upload');
+    expect(
+      quotesTabFocus({
+        reason: '',
+        refusal: refusal('TEMPLATE_OF_ANOTHER_SUPPLIER'),
+        uploadShown: true,
+      })
+    ).toBe('upload');
+  });
+
+  it('falls back to the tab itself when there is no upload area', () => {
+    expect(quotesTabFocus({ reason: '', uploadShown: false })).toBe('tab');
+  });
+
+  it("names the check's Cancel apart from the window's", () => {
+    expect(en['tender.sourcing.cancel-loading']).toBe('Cancel loading');
+    expect(en['tender.sourcing.cancel-loading']).not.toBe(en['button.cancel']);
   });
 });

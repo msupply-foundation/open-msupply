@@ -1,4 +1,6 @@
 import { localisedDateTime, t, tPlural, type LocaleKey } from '@/intl';
+import { formatFileSize } from '@/intl/formatFileSize';
+import type { FileRejection } from '@/ui/elements/inputs/uploadFiles';
 import type { InvitedSupplier, TenderStatus } from './invitedSuppliers';
 
 // Loading a supplier's quotes from the quote template they returned
@@ -36,6 +38,9 @@ export const canLoadQuotes = (
 
 /** What the upload area takes: the Excel template, or a CSV saved from it. */
 export const QUOTE_FILE_ACCEPT = '.xlsx,.csv';
+
+/** The largest file the route takes (`MAX_SYNC_FILE_SIZE_BYTES`). */
+export const QUOTE_FILE_MAX_BYTES = 50 * 1024 * 1024;
 
 // ── The route ───────────────────────────────────────────────────────────────
 
@@ -132,7 +137,8 @@ export type LoadRefusalCode =
   | 'QUOTES_ALREADY_EVALUATED'
   | 'REPLACE_REASON_REQUIRED'
   | 'FILE_TOO_LARGE'
-  | 'FORBIDDEN';
+  | 'FORBIDDEN'
+  | 'TENDER_SUPPLIER_NOT_FOUND';
 
 const REFUSAL_CODES: readonly string[] = [
   'TENDER_NOT_ADVERTISED',
@@ -146,6 +152,7 @@ const REFUSAL_CODES: readonly string[] = [
   'REPLACE_REASON_REQUIRED',
   'FILE_TOO_LARGE',
   'FORBIDDEN',
+  'TENDER_SUPPLIER_NOT_FOUND',
 ];
 
 export type LoadAnswer =
@@ -155,6 +162,8 @@ export type LoadAnswer =
    * whose status the server moves on the first load. */
   | { kind: 'loaded'; check: QuotesFileCheck }
   | { kind: 'refused'; code: LoadRefusalCode; refusedRows: RefusedQuoteRow[] }
+  /** The session has ended: the user signs in again and retries. */
+  | { kind: 'signedOut' }
   /** Anything else: an unexpected answer, or the server unreachable. */
   | { kind: 'failed'; message: string };
 
@@ -177,6 +186,7 @@ export const loadAnswer = (
   httpStatus: number,
   json: unknown
 ): LoadAnswer => {
+  if (httpStatus === 401) return { kind: 'signedOut' };
   if (!isRecord(json)) return { kind: 'failed', message: `HTTP ${httpStatus}` };
   if (!ok) {
     const code = typeof json.error === 'string' ? json.error : '';
@@ -352,6 +362,15 @@ export const loadReview = (
 };
 
 /**
+ * Whether a load's answer leaves the check standing, with the reason typed:
+ * a load that never reached the route, failed in it or found the session
+ * ended can be tried again as it is. A refusal means the file or the
+ * supplier's quotes are no longer what was checked, so the check is dropped.
+ */
+export const keepsCheck = (answer: LoadAnswer): boolean =>
+  answer.kind === 'failed' || answer.kind === 'signedOut';
+
+/**
  * Load _n_ quotes is enabled once there is a quote to load, and, when the
  * load replaces the supplier's quotes, a reason; never while loading.
  */
@@ -410,9 +429,62 @@ export const loadRefusal = (
       };
     case 'TENDER_NOT_ADVERTISED':
       return error(t('tender.sourcing.quotes-before-sent'));
-    default:
-      return error(t('error.an-error-occurred', { message: answer.code }));
+    case 'TENDER_IS_FINALISED':
+      return error(t('tender.sourcing.load-refused-finalised'));
+    case 'REPLACE_REASON_REQUIRED':
+      return error(t('tender.sourcing.load-refused-quotes-changed', file));
+    case 'TENDER_SUPPLIER_NOT_FOUND':
+      return error(t('tender.sourcing.load-refused-supplier-removed', file));
+    case 'FILE_TOO_LARGE':
+      return error(tooLarge(fileName));
+    case 'FORBIDDEN':
+      return error(t('error.permission-denied.generic'));
   }
+};
+
+const tooLarge = (fileName: string): string =>
+  t('error.file-exceeds-size-limit', {
+    filename: fileName,
+    maxSize: formatFileSize(QUOTE_FILE_MAX_BYTES),
+  });
+
+/**
+ * A file the upload area turns away before sending it: too large for the
+ * route, or not the template or a CSV.
+ */
+export const pickRefusal = (rejection: FileRejection<File>): LoadRefusal => ({
+  severity: 'error',
+  message:
+    rejection.reason === 'size'
+      ? tooLarge(rejection.file.name)
+      : t('tender.sourcing.file-unreadable', { file: rejection.file.name }),
+  refusedRows: [],
+});
+
+// ── Keyboard focus ──────────────────────────────────────────────────────────
+
+/**
+ * Where keyboard focus goes once a step of loading has changed the tab, so
+ * it never falls back to the window (spec/ui-standards accessibility): into
+ * the check (its reason while one is still needed, otherwise Load); to the
+ * only button a warning offers; otherwise back to Browse files, or to the tab
+ * itself when there is no upload area.
+ */
+export type QuotesTabFocus =
+  'reason' | 'confirm' | 'dismiss' | 'upload' | 'tab';
+
+export const quotesTabFocus = (state: {
+  check?: QuotesFileCheck;
+  reason: string;
+  refusal?: LoadRefusal;
+  uploadShown: boolean;
+}): QuotesTabFocus => {
+  if (state.check)
+    return state.check.replacedQuoteCount > 0 && state.reason.trim() === ''
+      ? 'reason'
+      : 'confirm';
+  if (state.refusal?.severity === 'warning') return 'dismiss';
+  return state.uploadShown ? 'upload' : 'tab';
 };
 
 // ── After loading ───────────────────────────────────────────────────────────
