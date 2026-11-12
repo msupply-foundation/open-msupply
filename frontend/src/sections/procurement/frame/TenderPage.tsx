@@ -21,7 +21,6 @@ import { TenderFrame, type TenderFrameFragment } from '../tender.generated';
 import { SummaryTab } from '../summary/SummaryTab';
 import { TenderLogTab } from '../log/TenderLogTab';
 import { TenderStatusBadge } from './StatusHistory';
-import { TenderDetailsRow } from './TenderDetailsRow';
 import { TenderPageFooter } from './TenderPageFooter';
 import {
   TenderPageProvider,
@@ -46,7 +45,7 @@ const timezoneOffsetHours = (): number =>
 
 // The tender page frame (spec/procurement ui-surface S1, with S5's finalised
 // notice): the app bar with the breadcrumb, status and page actions, the
-// details row, the page-level stepper, the open tab's body and the pinned
+// page-level stepper, the open tab's body and the pinned
 // footer with the open tab's Next action. Every stage's tab is rendered inside
 // it and reads the page through `useTenderPage()`.
 //
@@ -159,6 +158,7 @@ const TenderPageView: Component = () => {
                         },
                       ]}
                       status={<TenderStatusBadge tender={node()} />}
+                      truncate
                     />
                     <HeaderButtons>
                       <ExportPrintButton context="TENDER" dataId={node().id} />
@@ -179,7 +179,6 @@ const TenderPageView: Component = () => {
                         {t('help')}
                       </Button>
                     </HeaderButtons>
-                    <TenderDetailsRow tender={node()} />
                     <TabList tabs={tabs(node())} />
                   </Header>
                 }

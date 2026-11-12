@@ -125,6 +125,27 @@
   }
 }
 
+/* `truncate`: at every width, a small basis puts the trail on the actions'
+   line, and only the record's name gives way, so the ancestor crumbs and the
+   status stay whole. Below 1023px the narrow rules after it apply as well. */
+.breadcrumb[data-truncate] {
+  flex: 1 1 6rem;
+}
+
+.breadcrumb[data-truncate] .list {
+  min-inline-size: 0;
+}
+
+.breadcrumb[data-truncate] .crumb:last-child {
+  min-inline-size: 0;
+}
+
+.breadcrumb[data-truncate] .leaf {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Narrow viewports (≤1023px — Header.module.css's single-row tier): the
    header is one row, so the trail takes whatever the actions leave and
    truncates rather than pushing them onto a row of their own — the ancestor

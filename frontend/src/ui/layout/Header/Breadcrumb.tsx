@@ -71,6 +71,14 @@ export interface BreadcrumbProps {
    * name stays the record's.
    */
   status?: JSX.Element;
+  /**
+   * Truncate the record's name at every width, not only on a narrow screen,
+   * so the trail shares the title's line with the page actions: the name
+   * gives way first, and the ancestor crumbs and the status stay whole. For a
+   * record whose status slot carries more than a chip (the tender page's
+   * stage detail).
+   */
+  truncate?: boolean;
 }
 
 /*
@@ -98,7 +106,11 @@ export const Breadcrumb = (props: BreadcrumbProps) => {
   const status = children(() => props.status);
 
   return (
-    <nav class={styles.breadcrumb} aria-label={t('label.breadcrumb')}>
+    <nav
+      class={styles.breadcrumb}
+      aria-label={t('label.breadcrumb')}
+      data-truncate={props.truncate || undefined}
+    >
       <Show when={icon()}>
         <span class={styles.icon} aria-hidden="true">
           {icon()}

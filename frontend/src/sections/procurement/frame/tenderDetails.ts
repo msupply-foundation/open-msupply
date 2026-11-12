@@ -1,8 +1,10 @@
-import { localisedDate, t, tPlural } from '@/intl';
+import { localisedDate, localisedDateTime, t, tPlural } from '@/intl';
 import type { TenderFrameFragment } from '../tender.generated';
+import { TENDER_STATUSES } from './tenderStatus';
 
-// The details row's values (spec/procurement ui-surface S1 § header): the same
-// details as the tenders list's default columns, formatted the same way.
+// The tender's details as the page header shows them (spec/procurement
+// ui-surface S1 § header), and as the tenders list's columns read them,
+// formatted the same way.
 
 type Tender = TenderFrameFragment;
 
@@ -88,3 +90,111 @@ export const termText = (
 
 export const dateText = (value: string | null | undefined): string =>
   value ? localisedDate(value) : '';
+
+const reached = (
+  status: Tender['status'],
+  milestone: Tender['status']
+): boolean =>
+  TENDER_STATUSES.indexOf(status) >= TENDER_STATUSES.indexOf(milestone);
+
+/** Calendar days from `now` to `due`, in the browser's time zone. */
+export const calendarDaysUntil = (due: Date, now: Date): number => {
+  const day = (d: Date) =>
+    new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  return Math.round((day(due) - day(now)) / 86_400_000);
+};
+
+export type TenderFact = {
+  kind: 'method' | 'reference' | 'advertisement' | 'deadline' | 'term';
+  label: string;
+  value: string;
+};
+
+export type FactsTender = Pick<
+  Tender,
+  | 'status'
+  | 'sourcingType'
+  | 'method'
+  | 'reference'
+  | 'plannedAdvertisementDatetime'
+  | 'responseDeadlineDatetime'
+  | 'term'
+  | 'contractPeriodYears'
+  | 'contractPeriodMonths'
+  | 'contractPeriodDays'
+  | 'contractEndDate'
+>;
+
+/** A deadline still to come, with "(in 3 days)" once it is advertised. */
+const deadlineValue = (tender: FactsTender, due: Date, now: Date): string => {
+  const datetime = localisedDateTime(due);
+  if (!reached(tender.status, 'ADVERTISED')) return datetime;
+  const days = calendarDaysUntil(due, now);
+  if (days === 0) return t('tender.details.due-today', { datetime });
+  if (days === 1) return t('tender.details.due-tomorrow', { datetime });
+  if (days < 15)
+    return tPlural('tender.details.due-in-days', days, { datetime });
+  return datetime;
+};
+
+/**
+ * The tender's details for the status chip's popover, each only when it has a
+ * value: method, reference, advertisement date, deadline and term. Dates have
+ * no time, except a deadline still to come.
+ */
+export const tenderFacts = (tender: FactsTender, now: Date): TenderFact[] => {
+  const facts: TenderFact[] = [];
+  const method = methodText(tender);
+  if (method)
+    facts.push({ kind: 'method', label: t('label.method'), value: method });
+  if (tender.reference)
+    facts.push({
+      kind: 'reference',
+      label: t('label.reference'),
+      value: tender.reference,
+    });
+  if (tender.plannedAdvertisementDatetime) {
+    const from = new Date(tender.plannedAdvertisementDatetime);
+    facts.push({
+      kind: 'advertisement',
+      label:
+        reached(tender.status, 'ADVERTISED') && from <= now
+          ? t('tender.details.advertised')
+          : t('tender.details.advertising-from'),
+      value: localisedDate(from),
+    });
+  }
+  if (tender.responseDeadlineDatetime) {
+    const due = new Date(tender.responseDeadlineDatetime);
+    facts.push(
+      due > now
+        ? {
+            kind: 'deadline',
+            label: t('tender.details.quotes-due'),
+            value: deadlineValue(tender, due, now),
+          }
+        : {
+            kind: 'deadline',
+            label: t('tender.details.quotes-closed'),
+            value: localisedDate(due),
+          }
+    );
+  }
+  const term = termText(tender);
+  if (term) facts.push({ kind: 'term', label: t('label.term'), value: term });
+  return facts;
+};
+
+/**
+ * The one detail beside the status chip, the one that matters at this stage:
+ * none while planning, the advertisement date once confirmed, then the
+ * deadline.
+ */
+export const stageFact = (
+  tender: FactsTender,
+  now: Date
+): TenderFact | undefined => {
+  if (tender.status === 'PLANNING') return undefined;
+  const kind = tender.status === 'CONFIRMED' ? 'advertisement' : 'deadline';
+  return tenderFacts(tender, now).find(fact => fact.kind === kind);
+};

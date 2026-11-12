@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { contractPeriodParts, methodText, termText } from './tenderDetails';
+import {
+  calendarDaysUntil,
+  contractPeriodParts,
+  type FactsTender,
+  methodText,
+  stageFact,
+  tenderFacts,
+  termText,
+} from './tenderDetails';
 
-// The details row shows what the tenders list's default columns show. The
-// wording comes from the catalogue (a test without one reads the key), so these
-// pin which branch each case takes.
+// The header's details read as the tenders list's columns do. The wording
+// comes from the catalogue (a test without one reads the key), so these pin
+// which branch each case takes.
 
-describe('S1 details row: method', () => {
+describe('S1 header details: method', () => {
   it('shows Direct contracting for a direct-contracting tender', () => {
     expect(
       methodText({ sourcingType: 'DIRECT_CONTRACTING', method: null })
@@ -23,7 +31,7 @@ describe('S1 details row: method', () => {
   });
 });
 
-describe('S1 details row: term, as the tenders list shows it', () => {
+describe('S1 header details: term, as the tenders list shows it', () => {
   const none = {
     contractPeriodYears: null,
     contractPeriodMonths: null,
@@ -66,5 +74,136 @@ describe('S1 details row: term, as the tenders list shows it', () => {
   it('is empty with no term, or an end-date term with no date', () => {
     expect(termText({ ...none, term: null })).toBe('');
     expect(termText({ ...none, term: 'CONTRACT_END_DATE' })).toBe('');
+  });
+});
+
+describe('S1 header details: days to the deadline', () => {
+  it('counts calendar days, so a deadline late on the 31st is 3 days from the 28th', () => {
+    const now = new Date(2026, 9, 28, 16, 0);
+    expect(calendarDaysUntil(new Date(2026, 9, 31, 9, 0), now)).toBe(3);
+    expect(calendarDaysUntil(new Date(2026, 9, 28, 23, 0), now)).toBe(0);
+    expect(calendarDaysUntil(new Date(2026, 9, 29, 1, 0), now)).toBe(1);
+  });
+});
+
+describe('S1 header details: the popover and the stage detail', () => {
+  const now = new Date(2026, 9, 28, 12, 0);
+  const at = (days: number) =>
+    new Date(2026, 9, 28 + days, 14, 0).toISOString();
+  const tender = (over: Partial<FactsTender> = {}): FactsTender => ({
+    status: 'PLANNING',
+    sourcingType: 'COMPETITIVE',
+    method: null,
+    reference: null,
+    plannedAdvertisementDatetime: null,
+    responseDeadlineDatetime: null,
+    term: null,
+    contractPeriodYears: null,
+    contractPeriodMonths: null,
+    contractPeriodDays: null,
+    contractEndDate: null,
+    ...over,
+  });
+  const kinds = (t: FactsTender) => tenderFacts(t, now).map(fact => fact.kind);
+  const deadline = (t: FactsTender) =>
+    tenderFacts(t, now).find(fact => fact.kind === 'deadline');
+
+  it('lists only the details that have a value, in order', () => {
+    expect(kinds(tender())).toEqual([]);
+    expect(
+      kinds(
+        tender({
+          method: 'RFT',
+          reference: 'MOH/2027',
+          plannedAdvertisementDatetime: at(-5),
+          responseDeadlineDatetime: at(3),
+          term: 'ONE_OFF',
+        })
+      )
+    ).toEqual(['method', 'reference', 'advertisement', 'deadline', 'term']);
+    expect(kinds(tender({ sourcingType: 'DIRECT_CONTRACTING' }))).toEqual([
+      'method',
+    ]);
+  });
+
+  it('reads "Advertising from" until the tender is advertised and the date has come', () => {
+    const label = (t: FactsTender) => tenderFacts(t, now)[0]?.label;
+    expect(
+      label(
+        tender({ status: 'CONFIRMED', plannedAdvertisementDatetime: at(-1) })
+      )
+    ).toBe('tender.details.advertising-from');
+    expect(
+      label(
+        tender({ status: 'ADVERTISED', plannedAdvertisementDatetime: at(2) })
+      )
+    ).toBe('tender.details.advertising-from');
+    expect(
+      label(
+        tender({ status: 'ADVERTISED', plannedAdvertisementDatetime: at(-1) })
+      )
+    ).toBe('tender.details.advertised');
+  });
+
+  it('counts down to a deadline only once the tender is advertised, and from 14 days out', () => {
+    expect(
+      deadline(
+        tender({ status: 'ADVERTISED', responseDeadlineDatetime: at(3) })
+      )
+    ).toMatchObject({
+      label: 'tender.details.quotes-due',
+      value: 'tender.details.due-in-days',
+    });
+    expect(
+      deadline(
+        tender({
+          status: 'RESPONSES_RECEIVED',
+          responseDeadlineDatetime: at(1),
+        })
+      )?.value
+    ).toBe('tender.details.due-tomorrow');
+    expect(
+      deadline(
+        tender({ status: 'ADVERTISED', responseDeadlineDatetime: at(0) })
+      )?.value
+    ).toBe('tender.details.due-today');
+    expect(
+      deadline(
+        tender({ status: 'ADVERTISED', responseDeadlineDatetime: at(15) })
+      )?.value
+    ).not.toMatch(/^tender\.details/);
+    expect(
+      deadline(tender({ status: 'CONFIRMED', responseDeadlineDatetime: at(3) }))
+        ?.value
+    ).not.toMatch(/^tender\.details/);
+  });
+
+  it('reads "Quotes closed" once the deadline has passed', () => {
+    expect(
+      deadline(
+        tender({ status: 'ADVERTISED', responseDeadlineDatetime: at(-1) })
+      )?.label
+    ).toBe('tender.details.quotes-closed');
+  });
+
+  it('shows beside the status nothing while planning, the advertisement date once confirmed, then the deadline', () => {
+    const filled: Partial<FactsTender> = {
+      method: 'RFT',
+      plannedAdvertisementDatetime: at(2),
+      responseDeadlineDatetime: at(20),
+    };
+    expect(stageFact(tender({ ...filled }), now)).toBeUndefined();
+    expect(
+      stageFact(tender({ ...filled, status: 'CONFIRMED' }), now)?.kind
+    ).toBe('advertisement');
+    expect(
+      stageFact(tender({ ...filled, status: 'ADVERTISED' }), now)?.kind
+    ).toBe('deadline');
+    expect(
+      stageFact(tender({ ...filled, status: 'EVALUATION' }), now)?.kind
+    ).toBe('deadline');
+    expect(
+      stageFact(tender({ status: 'CONFIRMED', method: 'RFT' }), now)
+    ).toBeUndefined();
   });
 });
