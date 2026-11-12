@@ -510,7 +510,7 @@ async fn loading_a_returned_template() {
     assert_eq!(logs[0].changed_from, None);
     assert_eq!(
         parse(&logs[0].changed_to),
-        json!({ "supplier": "name_a", "file_name": "returned.xlsx", "quote_count": 3 })
+        json!({ "supplier": "name_a", "file-name": "returned.xlsx", "quote-count": 3 })
     );
     assert!(!is_high_risk_tender_log(
         &ActivityLogType::TenderQuotesLoaded
@@ -657,7 +657,7 @@ async fn rows_that_cant_be_loaded_are_reported_and_left_out() {
         TENDER,
         ActivityLogType::TenderQuotesLoaded,
     );
-    assert_eq!(parse(&logs[0].changed_to)["quote_count"], json!(1));
+    assert_eq!(parse(&logs[0].changed_to)["quote-count"], json!(1));
 }
 
 #[actix_rt::test]
@@ -1235,8 +1235,8 @@ async fn replacing_a_suppliers_quotes() {
         parse(&logs[0].changed_to),
         json!({
             "supplier": "name_a",
-            "file_name": "corrected.xlsx",
-            "quote_count": 1,
+            "file-name": "corrected.xlsx",
+            "quote-count": 1,
             "reason": reason,
         })
     );
@@ -1247,22 +1247,22 @@ async fn replacing_a_suppliers_quotes() {
         .iter()
         .find(|quote| quote["id"] == json!(replaced[0].id))
         .unwrap();
-    assert_eq!(photographed["document_count"], json!(1));
+    assert_eq!(photographed["document-count"], json!(1));
     // The log counts the documents as the quote showed them, without a removed one.
     let with_removed_photo = old_quotes
         .iter()
         .find(|quote| quote["id"] == json!(replaced[1].id))
         .unwrap();
-    assert_eq!(with_removed_photo["document_count"], json!(0));
+    assert_eq!(with_removed_photo["document-count"], json!(0));
     let line_2 = old_quotes
         .iter()
-        .find(|quote| quote["line_number"] == json!(2))
+        .find(|quote| quote["line-number"] == json!(2))
         .unwrap();
-    assert_eq!(line_2["price_per_pack"], json!(7.0));
-    assert_eq!(line_2["currency_code"], json!("EUR"));
-    assert_eq!(line_2["evaluation_outcome"], json!("NOT_EVALUATED"));
+    assert_eq!(line_2["price-per-pack"], json!(7.0));
+    assert_eq!(line_2["currency-code"], json!("EUR"));
+    assert_eq!(line_2["evaluation-outcome"], json!("NOT_EVALUATED"));
     assert_eq!(line_2["manufacturer"], json!("Maker Labs"));
-    assert_eq!(line_2["delivery_method"], json!("SEA"));
+    assert_eq!(line_2["delivery-method"], json!("SEA"));
     // A replace is its own entry, not a load.
     assert_eq!(
         tender_logs(
