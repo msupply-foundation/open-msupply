@@ -28,7 +28,8 @@ export interface PartitionOptions {
   maxSize?: number;
 }
 
-const parseAccept = (accept?: string): string[] =>
+/** The accept list's tokens, trimmed and lower-cased, empties dropped. */
+export const parseAccept = (accept?: string): string[] =>
   (accept ?? '')
     .split(',')
     .map(token => token.trim().toLowerCase())

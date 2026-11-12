@@ -1,4 +1,10 @@
-import { createSignal, splitProps, type JSX } from 'solid-js';
+import {
+  createSignal,
+  createUniqueId,
+  Show,
+  splitProps,
+  type JSX,
+} from 'solid-js';
 import { t } from '../../../intl';
 import { UploadIcon } from '../../icons';
 import {
@@ -6,6 +12,7 @@ import {
   type FileRejection,
   type PartitionOptions,
 } from './uploadFiles';
+import { uploadHint } from './uploadHint';
 import styles from './UploadZone.module.css';
 
 export interface UploadZoneProps extends PartitionOptions {
@@ -47,6 +54,9 @@ export interface UploadZoneProps extends PartitionOptions {
  * Browse <button>, whose click bubbles to the same handler. Files are filtered
  * through the pure `partitionFiles` (extension/MIME/size), accepted ones handed
  * to `onFiles`, rejected ones to `onRejected`, and both together to `onPick`.
+ * Beneath the button a hint names the accepted types and the size cap, read
+ * from the same `accept`/`maxSize`, so a user knows before picking a file that
+ * would be refused; the button is described by it for screen readers.
  */
 export const UploadZone = (props: UploadZoneProps): JSX.Element => {
   const [local] = splitProps(props, [
@@ -67,6 +77,13 @@ export const UploadZone = (props: UploadZoneProps): JSX.Element => {
   // content doesn't flicker the highlight off.
   let dragDepth = 0;
   let inputRef: HTMLInputElement | undefined;
+  const hintId = createUniqueId();
+  const hint = () =>
+    uploadHint({
+      accept: local.accept,
+      maxSize: local.maxSize,
+      multiple: local.multiple ?? true,
+    });
 
   const dispatch = (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
@@ -135,9 +152,21 @@ export const UploadZone = (props: UploadZoneProps): JSX.Element => {
       <p class={styles.or}>{t('messages.upload-or')}</p>
       {/* The keyboard-operable control; its click bubbles to the zone's
           onClick to open the picker (single handler). */}
-      <button type="button" class={styles.browse} disabled={local.disabled}>
+      <button
+        type="button"
+        class={styles.browse}
+        disabled={local.disabled}
+        aria-describedby={hint() ? hintId : undefined}
+      >
         {t('button.browse-files')}
       </button>
+      <Show when={hint()}>
+        {text => (
+          <p id={hintId} class={styles.hint}>
+            {text()}
+          </p>
+        )}
+      </Show>
     </div>
   );
 };
