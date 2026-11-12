@@ -47,9 +47,17 @@
   padding: 0 var(--space-4) var(--space-3);
 }
 
-/* The specification, cut to one line; in full on hover. */
+/* The specification, cut to one line; in full on hover. The inline
+   LabelledValue puts the value in a flex item whose minimum width is its own
+   text, so the cut only works once the value may shrink: it takes the room
+   left beside the label (basis 0) and may go below its text (min 0). */
 .specification {
   flex: 1 1 12rem;
+}
+
+.specification > :last-child {
+  flex: 1 1 0;
+  min-inline-size: 0;
 }
 
 .specificationText {
