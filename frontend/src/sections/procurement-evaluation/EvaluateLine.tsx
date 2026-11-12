@@ -71,6 +71,7 @@ import {
   type EvaluationRejection,
 } from './judging';
 import { QuoteComment, QuoteDecision } from './QuoteJudging';
+import { createSaveQueue } from './saveQueue';
 import {
   adjustedUnitCostHeader,
   adjustedUnitCostText,
@@ -264,11 +265,13 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
   const notice = () => evaluationOpensNotice(status(), deadline(), now());
   const narrow = useIsCompact();
 
-  // Saving a judgement (each change is saved as it is made). A quote with a
-  // save in flight takes no second press until the first answers, so a
-  // double press can't undo itself.
+  // Saving a judgement (each change is saved as it is made). A quote's saves
+  // go one after another: a press, or a comment left, while an earlier save of
+  // the same quote is in flight waits for it, then works out its change from
+  // the quote as that save left it. Nothing is dropped, and a double press is
+  // two presses, one undoing the other, as it reads.
   const [saveError, setSaveError] = createSignal<string>();
-  const inFlight = new Set<string>();
+  const queueSave = createSaveQueue();
   const saved = (
     response:
       | ({ __typename: 'TenderEvaluationLineNode' } & PageLine)
@@ -286,16 +289,19 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     if ('error' in response) setSaveError(rejectionText(response.error));
     return false;
   };
-  const evaluate = async (input: EvaluateQuoteInput | undefined) => {
-    if (!input || inFlight.has(input.id)) return;
-    inFlight.add(input.id);
+  const sendEvaluation = async (
+    id: string,
+    change: (quote: LineQuote) => EvaluateQuoteInput | undefined
+  ) => {
+    const quote = shown.line?.quotes.find(candidate => candidate.id === id);
+    const input = quote && change(quote);
+    if (!input) return;
     setSaveError(undefined);
     const statusBefore = status();
     const result = await graphqlFetch(EvaluateTenderQuote, {
       storeId: page.storeId,
       input,
     });
-    inFlight.delete(input.id);
     if (result.kind !== 'success') {
       setSaveError(t('error.problem-saving'));
       return;
@@ -308,13 +314,21 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     )
       page.refetch();
   };
+  /** Resolves once the save has been answered (or there was nothing to save). */
+  const evaluate = (
+    quote: LineQuote,
+    change: (quote: LineQuote) => EvaluateQuoteInput | undefined
+  ): Promise<void> => {
+    const id = quote.id;
+    return queueSave(id, () => sendEvaluation(id, change));
+  };
   const tenderId = () => page.tenderId;
   const pressQuote = (quote: LineQuote, option: DecisionOption) =>
-    void evaluate(pressDecision(tenderId(), quote, option));
+    evaluate(quote, current => pressDecision(tenderId(), current, option));
   const selectQuote = (quote: LineQuote, value: DecisionOption | '') =>
-    void evaluate(selectDecision(tenderId(), quote, value));
+    evaluate(quote, current => selectDecision(tenderId(), current, value));
   const saveComment = (quote: LineQuote, text: string) =>
-    void evaluate(commentChange(tenderId(), quote, text));
+    void evaluate(quote, current => commentChange(tenderId(), current, text));
   const saveNote = async (text: string) => {
     const current = line();
     const input = current && noteChange(tenderId(), current, text);
@@ -648,7 +662,7 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
             reason={notice()}
             ref={watchDecision}
             onPress={option => pressQuote(info.row.original, option)}
-            onSelect={value => selectQuote(info.row.original, value)}
+            onSelect={value => void selectQuote(info.row.original, value)}
           />
         ),
       },

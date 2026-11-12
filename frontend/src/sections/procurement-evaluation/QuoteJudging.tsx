@@ -69,7 +69,8 @@ export interface QuoteDecisionProps {
   narrow: boolean;
   /** Why the decisions are disabled (`closed`): when evaluation opens. */
   reason: string | undefined;
-  onPress: (option: DecisionOption) => void;
+  /** Resolves once the press has been answered, whether or not it took. */
+  onPress: (option: DecisionOption) => Promise<void> | void;
   onSelect: (value: DecisionOption | '') => void;
   /** The decision cell's element, so the page can tell when the Decision
    *  column is scrolled out of sight. */
@@ -92,6 +93,23 @@ export const QuoteDecision = (props: QuoteDecisionProps) => {
     decisionSelectOptions(props.sourcingType).some(
       option => option.value === 'PREFERRED'
     );
+  // The native checkbox inside a toggle flips itself on a click, and Solid
+  // writes `checked` back only when the quote changes. A press that changes
+  // nothing (rejected, failed, or answered with the same marks) would leave
+  // the input flipped while the toggle shows the old state, so once a press is
+  // answered every input is set from the quote as it now stands.
+  let toggleBox: HTMLElement | undefined;
+  const resync = () => {
+    const options = toggles();
+    toggleBox
+      ?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
+      .forEach((input, index) => {
+        const option = options[index];
+        if (option) input.checked = isLit(props.quote, option);
+      });
+  };
+  const press = (option: DecisionOption) =>
+    void Promise.resolve(props.onPress(option)).finally(resync);
   return (
     <span
       class={styles.decision}
@@ -128,14 +146,14 @@ export const QuoteDecision = (props: QuoteDecisionProps) => {
             aria-label={t('tender.evaluation.decision')}
             title={disabled() ? props.reason : undefined}
           >
-            <span class={styles.decisionToggles}>
+            <span class={styles.decisionToggles} ref={el => (toggleBox = el)}>
               <For each={toggles()}>
                 {option => (
                   <CheckboxButton
                     data-testid={`quote-decision-${option.toLowerCase()}`}
                     checked={isLit(props.quote, option)}
                     disabled={disabled()}
-                    onChange={() => props.onPress(option)}
+                    onChange={() => press(option)}
                   >
                     {decisionOptionText(option)}
                   </CheckboxButton>
@@ -151,7 +169,7 @@ export const QuoteDecision = (props: QuoteDecisionProps) => {
                 label={decisionOptionText('PREFERRED')}
                 icon={<StarIcon filled={isLit(props.quote, 'PREFERRED')} />}
                 disabled={disabled()}
-                onClick={() => props.onPress('PREFERRED')}
+                onClick={() => press('PREFERRED')}
               />
             </Show>
           </span>
