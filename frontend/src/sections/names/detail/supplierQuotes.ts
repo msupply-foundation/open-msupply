@@ -3,6 +3,7 @@ import { t, type LocaleKey } from '@/intl';
 // not this screen's: the Quotes tab only lists that vertical's records
 // (spec/names ui-surface S4 — named, not owned).
 import { tenderStatusLabel } from '@/sections/procurement/frame/tenderStatus';
+import type { TenderStatus } from '@/sections/procurement/frame/tenderSteps';
 import { quotedAmount } from '@/sections/procurement-evaluation/quotedAmount';
 import type { SupplierTenderQuotesResult } from '../names.generated';
 
@@ -72,6 +73,8 @@ export type SupplierQuoteRow = {
   tenderId: string;
   tender: string;
   tenderStatus: string;
+  /** The wire status, for the chip's colour; `tenderStatus` is its word. */
+  status: TenderStatus;
   lineNumber: number;
   itemCode: string;
   itemName: string;
@@ -136,6 +139,7 @@ export const supplierQuoteRows = (
     tenderId: node.tenderId,
     tender: tenderText(node.tenderNumber, node.tenderDescription),
     tenderStatus: tenderStatusLabel(node.tenderStatus),
+    status: node.tenderStatus,
     lineNumber: node.quote.lineNumber,
     itemCode: node.quote.itemCode,
     itemName: node.quote.itemName,

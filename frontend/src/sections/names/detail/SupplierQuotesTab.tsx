@@ -6,12 +6,15 @@ import { gated } from '../../../api/gated';
 import { t } from '../../../intl';
 import { createTableConfig } from '../../../api/createTableConfig';
 import { DataTable, type Column } from '../../../ui/elements/table/DataTable';
+import { StatusChip } from '../../../ui/elements/feedback/StatusChip';
 import {
+  getCellDefinition,
   getDateCell,
   getNumberCell,
   getTextCell,
 } from '../../../ui/elements/table/tableHelpers';
 import { remToPx } from '../../../ui/utils/rem';
+import { tenderStatusColour } from '../../procurement/frame/tenderStatus';
 import { SupplierTenderQuotes } from '../names.generated';
 import {
   supplierQuoteRows,
@@ -61,7 +64,14 @@ export const SupplierQuotesTab: Component<{ supplierId: string }> = props => {
     {
       c: { key: 'tenderStatus' },
       header: () => t('tender.supplier-quotes.tender-status'),
-      ...getTextCell(),
+      // The same chip the tenders list shows for the status.
+      cell: info => (
+        <StatusChip
+          label={info.getValue<string>()}
+          colour={tenderStatusColour(info.row.original.status)}
+        />
+      ),
+      meta: { headerPosition: 'badge' },
       size: remToPx(10),
     },
     {
@@ -73,26 +83,22 @@ export const SupplierQuotesTab: Component<{ supplierId: string }> = props => {
     {
       c: { key: 'itemCode' },
       header: () => t('label.item-code'),
-      ...getTextCell(),
-      size: remToPx(7),
+      ...getCellDefinition('itemCode'),
     },
     {
       c: { key: 'itemName' },
       header: () => t('label.item-name'),
-      ...getTextCell(),
-      size: remToPx(14),
+      ...getCellDefinition('itemName'),
     },
     {
       c: { key: 'packSize' },
       header: () => t('label.pack-size'),
-      ...getNumberCell(),
-      size: remToPx(6),
+      ...getCellDefinition('packSize'),
     },
     {
       c: { key: 'numberOfPacks' },
       header: () => t('label.number-of-packs'),
-      ...getNumberCell(),
-      size: remToPx(9),
+      ...getCellDefinition('numberOfPacks'),
     },
     {
       // Already formatted in the quote's own currency; the number cell
@@ -105,8 +111,7 @@ export const SupplierQuotesTab: Component<{ supplierId: string }> = props => {
     {
       c: { key: 'manufacturer' },
       header: () => t('label.manufacturer'),
-      ...getTextCell(),
-      size: remToPx(10),
+      ...getCellDefinition('manufacturer'),
     },
     {
       c: { key: 'dateResponded' },
