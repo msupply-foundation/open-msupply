@@ -14,6 +14,7 @@ import {
   decisionOptionText,
   decisionSelectOptions,
   decisionSelectValue,
+  decisionWidthRem,
   evaluationMode,
   evaluationOpensNotice,
   inShownOrder,
@@ -26,7 +27,12 @@ import {
   selectDecision,
   type DecisionOption,
 } from './judging';
-import { decisionText, type LineQuote, type PageLine } from './linePage';
+import {
+  decisionText,
+  QUOTE_WIDTH_REM,
+  type LineQuote,
+  type PageLine,
+} from './linePage';
 import type { TenderStatus } from './evaluateList';
 
 // Judging quotes on the line page (spec/procurement/evaluation EV2), from the
@@ -597,5 +603,25 @@ describe('OMS-REG-PRCM-EVL-04.21 a saved quote stays where the page shows it', (
     expect(
       inShownOrder([{ id: 'n' }, { id: 'a' }], ['a']).map(q => q.id)
     ).toEqual(['a', 'n']);
+  });
+});
+
+// ui-surface EV2 › Quotes: the row fits without scrolling sideways while price
+// blind. The table's space at 1440 wide, app menu open, panel closed, is 1180px
+// (73.75rem at 16px).
+describe('EV2 the price-blind row fits at 1440 wide with the app menu open', () => {
+  const priceBlindRem = (sourcing: 'COMPETITIVE' | 'DIRECT_CONTRACTING') =>
+    Object.values(QUOTE_WIDTH_REM).reduce((sum, width) => sum + width, 0) +
+    decisionWidthRem(sourcing);
+
+  it('holds the price-blind columns, with the Decision column, within 73.75rem', () => {
+    expect(priceBlindRem('COMPETITIVE')).toBeLessThanOrEqual(73.75);
+  });
+
+  it('sizes the Decision column to what it holds: narrower when only Acceptable is offered', () => {
+    expect(decisionWidthRem('DIRECT_CONTRACTING')).toBeLessThan(
+      decisionWidthRem('COMPETITIVE')
+    );
+    expect(priceBlindRem('DIRECT_CONTRACTING')).toBeLessThanOrEqual(73.75);
   });
 });

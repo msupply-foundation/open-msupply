@@ -98,6 +98,17 @@ export const decisionOptions = (
     : ['DISQUALIFIED', 'ACCEPTABLE', 'PREFERRED'];
 
 /**
+ * The Decision column's width (rem), sized to what it holds: Disqualified,
+ * Acceptable and the star; Acceptable alone on a direct-contracting tender.
+ */
+export const decisionWidthRem = (sourcingType: SourcingType): number =>
+  decisionSelectOptions(sourcingType).some(
+    option => option.value === 'PREFERRED'
+  )
+    ? 19.5
+    : 10.5;
+
+/**
  * Whether a decision control is lit. A preferred quote is acceptable, so it
  * shows both Acceptable and the star lit.
  */

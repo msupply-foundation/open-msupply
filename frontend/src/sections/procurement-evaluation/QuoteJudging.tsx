@@ -150,6 +150,7 @@ export const QuoteDecision = (props: QuoteDecisionProps) => {
               <For each={toggles()}>
                 {option => (
                   <CheckboxButton
+                    class={styles.toggle}
                     data-testid={`quote-decision-${option.toLowerCase()}`}
                     checked={isLit(props.quote, option)}
                     disabled={disabled()}

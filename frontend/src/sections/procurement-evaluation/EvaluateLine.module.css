@@ -113,6 +113,14 @@
   }
 }
 
+/* The decision badge under the supplier's name, on its own line (ui-surface
+   EV2 › Decision), as the supplier reference is. */
+.nameWithBadge {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
 /* A cell's two facts: the second muted beneath. */
 .cell {
   display: flex;
@@ -159,6 +167,13 @@
 .decisionToggles {
   display: inline-flex;
   gap: 0;
+}
+
+/* The toggles' own padding is the library's 1rem each side; a row of
+   Disqualified, Acceptable and the star needs the room (ui-surface EV2 ›
+   Quotes: the row fits without scrolling sideways). */
+.decisionToggles .toggle {
+  padding-inline: var(--space-2);
 }
 
 /* The star lit: the brand colour, as a ticked toggle's box. */

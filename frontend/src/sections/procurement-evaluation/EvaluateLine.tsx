@@ -55,6 +55,7 @@ import {
 import {
   commentChange,
   decisionBadgeText,
+  decisionWidthRem,
   decisionBadgeTone,
   evaluationMode,
   evaluationOpensNotice,
@@ -94,6 +95,7 @@ import {
   productText,
   quantityText,
   QUOTE_COLUMN,
+  QUOTE_WIDTH_REM,
   QUOTE_SORT_KEY,
   quoteAccent,
   quoteColumnVisibility,
@@ -452,13 +454,14 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
         sortKey: QUOTE_SORT_KEY.supplier,
         header: () => t('label.supplier'),
         ...getTextCell(),
-        size: remToPx(13),
+        size: remToPx(QUOTE_WIDTH_REM.supplier),
+        maxSize: remToPx(QUOTE_WIDTH_REM.supplier),
         cell: info => {
           const quote = info.row.original;
           return (
             <TwoLines
               first={
-                <span class={styles.marks}>
+                <span class={styles.nameWithBadge}>
                   {quote.supplierName}
                   <Show
                     when={decisionBadgeText(
@@ -503,7 +506,8 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
         sortKey: QUOTE_SORT_KEY.product,
         header: () => t('tender.evaluation.product'),
         ...getTextCell(),
-        size: remToPx(15),
+        size: remToPx(QUOTE_WIDTH_REM.product),
+        maxSize: remToPx(QUOTE_WIDTH_REM.product),
         cell: info => (
           <TwoLines
             first={productText(info.row.original)}
@@ -518,7 +522,8 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
         sortKey: QUOTE_SORT_KEY.quantity,
         header: () => t('label.quantity'),
         ...getTextCell(),
-        size: remToPx(14),
+        size: remToPx(QUOTE_WIDTH_REM.quantity),
+        maxSize: remToPx(QUOTE_WIDTH_REM.quantity),
         cell: info => {
           const quote = info.row.original;
           const current = pageLine();
@@ -561,7 +566,8 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
         sortKey: QUOTE_SORT_KEY.supplierComment,
         header: () => t('label.supplier-comment'),
         ...getTextCell({ wrapLines: 2 }),
-        size: remToPx(14),
+        size: remToPx(QUOTE_WIDTH_REM.supplierComment),
+        maxSize: remToPx(QUOTE_WIDTH_REM.supplierComment),
       },
       {
         id: QUOTE_COLUMN.unitCost,
@@ -636,7 +642,8 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
         sortKey: QUOTE_SORT_KEY.evaluatorComment,
         header: () => t('tender.evaluation.evaluator-comment'),
         ...getTextCell({ wrapLines: 4 }),
-        size: remToPx(16),
+        size: remToPx(QUOTE_WIDTH_REM.evaluatorComment),
+        maxSize: remToPx(QUOTE_WIDTH_REM.evaluatorComment),
         cell: info => (
           <QuoteComment
             quote={info.row.original}
@@ -652,7 +659,8 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
         sortKey: QUOTE_SORT_KEY.decision,
         header: () => t('tender.evaluation.decision'),
         ...getTextCell(),
-        size: remToPx(21),
+        size: remToPx(decisionWidthRem(props.sourcingType)),
+        maxSize: remToPx(decisionWidthRem(props.sourcingType)),
         cell: info => (
           <QuoteDecision
             quote={info.row.original}
