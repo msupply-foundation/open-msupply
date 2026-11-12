@@ -5,7 +5,6 @@ import { quotedAmount } from '../procurement-evaluation/quotedAmount';
 import { windowTabs } from './supplierDetails';
 import {
   quoteColumns,
-  quotesShown,
   returnedTemplateCaption,
   returnedTemplateRows,
   supplierDocumentCount,
@@ -62,11 +61,6 @@ const document = (
 ): SupplierDocument => ({ id, purpose, versions });
 
 describe('OMS-REG-PRCM-05.18 a user with "view suppliers\' quotes" can see a tender\'s quotes', () => {
-  it("reads and shows the supplier's quotes only with the ability", () => {
-    expect(quotesShown(true)).toBe(true);
-    expect(quotesShown(false)).toBe(false);
-  });
-
   it('shows the Quotes and Documents tabs only with the ability', () => {
     expect(windowTabs(2, true, 1).map(tab => tab.value)).toEqual([
       'details',

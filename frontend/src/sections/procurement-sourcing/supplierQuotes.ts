@@ -105,13 +105,6 @@ export const quoteColumns = (): QuoteColumn[] => [
   },
 ];
 
-/**
- * Whether the supplier's quotes are read and shown: only with the "view
- * suppliers' quotes" ability, since what suppliers offered is commercially
- * sensitive.
- */
-export const quotesShown = (canViewQuotes: boolean): boolean => canViewQuotes;
-
 // ── The Documents tab ───────────────────────────────────────────────────────
 
 type DocumentConnector = Extract<
