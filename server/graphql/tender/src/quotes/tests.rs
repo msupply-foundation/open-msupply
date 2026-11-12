@@ -1,10 +1,13 @@
+use std::sync::Arc;
+
 use graphql_core::test_helpers::{
     TestGraphqlSettings, run_test_gql_query, setup_graphql_test_with_data,
 };
 use repository::{
     PermissionType, TenderLineRow, TenderLineRowRepository, TenderQuoteEvaluationOutcome,
     TenderQuoteRow, TenderQuoteRowRepository, TenderRow, TenderRowRepository, TenderStatus,
-    TenderSupplierRow, TenderSupplierRowRepository, UserAccountRow,
+    TenderSupplierRow, TenderSupplierRowRepository, UserAccountRow, UserAccountRowRepository,
+    UserPermissionRow, UserPermissionRowRepository,
     mock::{
         MockData, MockDataInserts, currency_b, mock_item_a, mock_item_b, mock_name_a, mock_name_b,
         mock_store_a, mock_store_b,
@@ -207,14 +210,86 @@ impl AuthServiceTrait for WithoutViewQuotes {
     }
 }
 
+/// A user with only "view tenders" and "view suppliers' quotes" in store A.
+const VIEWER: &str = "quote_viewer";
+
+/// The server's own permission check, with access control on, for [`VIEWER`].
+struct AsViewer(AuthService);
+impl AuthServiceTrait for AsViewer {
+    fn validate(
+        &self,
+        ctx: &ServiceContext,
+        _: &AuthData,
+        auth_token: &Option<String>,
+        _: &Option<String>,
+        resource_request: &ResourceAccessRequest,
+    ) -> Result<ValidatedUser, AuthError> {
+        let auth_data = AuthData {
+            session_store: Arc::new(Default::default()),
+            cookie_suffix: "test".to_string(),
+            no_ssl: true,
+            debug_no_access_control: false,
+        };
+        self.0.validate(
+            ctx,
+            &auth_data,
+            auth_token,
+            &Some(VIEWER.to_string()),
+            resource_request,
+        )
+    }
+}
+
+/// Adds [`VIEWER`], granted only "view tenders" and "view suppliers' quotes" in store A.
+fn add_viewer(settings: &TestGraphqlSettings<TenderQueries, TenderMutations>) {
+    let connection = settings.connection_manager.connection().unwrap();
+    UserAccountRowRepository::new(&connection)
+        .upsert_one(&UserAccountRow {
+            id: VIEWER.to_string(),
+            username: VIEWER.to_string(),
+            ..Default::default()
+        })
+        .unwrap();
+    for permission in [
+        PermissionType::TenderQuery,
+        PermissionType::TenderQuoteQuery,
+    ] {
+        UserPermissionRowRepository::new(&connection)
+            .upsert_one(&UserPermissionRow {
+                id: format!("{VIEWER}_{permission:?}"),
+                user_id: VIEWER.to_string(),
+                store_id: Some(mock_store_a().id),
+                permission,
+                context_id: None,
+            })
+            .unwrap();
+    }
+}
+
+fn as_viewer(settings: &TestGraphqlSettings<TenderQueries, TenderMutations>) -> ServiceProvider {
+    let mut service_provider = ServiceProvider::new(settings.connection_manager.clone());
+    service_provider.validation_service = Box::new(AsViewer(AuthService::new()));
+    service_provider
+}
+
 #[actix_rt::test]
 async fn graphql_tender_quotes_by_supplier_and_by_line() {
     let settings = setup("graphql_tender_quotes_read").await;
+    add_viewer(&settings);
     let store_a = mock_store_a().id;
+    // Access control on: "view suppliers' quotes" is enough to see them.
     let run = |filter: Value| {
         let settings = &settings;
         let store_a = store_a.clone();
-        async move { run_test_gql_query(settings, QUOTES, &variables(&store_a, filter), None).await }
+        async move {
+            run_test_gql_query(
+                settings,
+                QUOTES,
+                &variables(&store_a, filter),
+                Some(as_viewer(settings)),
+            )
+            .await
+        }
     };
 
     // covers: OMS-REG-PRCM-05.18
