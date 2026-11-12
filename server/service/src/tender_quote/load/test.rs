@@ -165,7 +165,7 @@ impl Fixture {
             )
     }
 
-    /// Loads the file as the route does: checked, then stored, then loaded.
+    /// Loads the file as the route does: checked, then stored, then loaded straight after.
     fn load(
         &self,
         tender_supplier_id: &str,
@@ -186,12 +186,35 @@ impl Fixture {
             file_name: file_name.to_string(),
             ..file(tender_supplier_id, bytes)
         };
-        let document_id = self
+        // A file the check refuses is loaded as if checked against the supplier as it is, so
+        // the load gives the refusal.
+        let prepared = self
             .service_provider
             .tender_quote_service
             .prepare_tender_quotes_load(&self.context(), &mock_store_a().id, &file)
-            .map(|prepared| prepared.document_id)
-            .unwrap_or_else(|_| uuid());
+            .unwrap_or_else(|_| PreparedTenderQuotesLoad {
+                check: TenderQuotesFileCheck {
+                    file_name: file.file_name.clone(),
+                    quotes: Vec::new(),
+                    refused_rows: Vec::new(),
+                    replaced_quote_count: 0,
+                    quotes_loaded_datetime: TenderSupplierRowRepository::new(&self.connection)
+                        .find_one_by_id(tender_supplier_id)
+                        .unwrap()
+                        .and_then(|supplier| supplier.quotes_loaded_datetime),
+                },
+                document_id: uuid(),
+            });
+        self.load_checked(file, prepared, reason)
+    }
+
+    /// Loads the file after the check `prepared`, which may be out of date.
+    fn load_checked(
+        &self,
+        file: TenderQuotesFile,
+        prepared: PreparedTenderQuotesLoad,
+        reason: Option<&str>,
+    ) -> Result<LoadedTenderQuotes, LoadTenderQuotesError> {
         self.service_provider
             .tender_quote_service
             .load_tender_quotes(
@@ -200,7 +223,8 @@ impl Fixture {
                 LoadTenderQuotesInput {
                     file,
                     reason: reason.map(str::to_string),
-                    document_id,
+                    checked_quotes_loaded_datetime: prepared.check.quotes_loaded_datetime,
+                    document_id: prepared.document_id,
                     stored_file: StoredTenderDocumentFile {
                         id: uuid(),
                         total_bytes: 4096,
@@ -1366,4 +1390,118 @@ async fn a_later_load_adds_a_rate_for_a_new_currency() {
             .iter()
             .all(|(id, _, _)| *id != currency_a().id)
     );
+}
+
+#[actix_rt::test]
+async fn a_load_is_refused_when_quotes_were_loaded_since_its_check() {
+    let fixture = setup("tender_quotes_load_since_check", TenderStatus::Advertised).await;
+    let mut first = fixture.template(SUPPLIER_A);
+    fill(&mut first, LINE_1_ROW, &offer());
+    fill(&mut first, LINE_2_ROW, &with(offer(), PricePerPack, "7"));
+    fixture.load(SUPPLIER_A, xlsx(&first), None).unwrap();
+
+    // File A is checked against the supplier's two quotes.
+    let mut file_a = fixture.template(SUPPLIER_A);
+    fill(&mut file_a, LINE_1_ROW, &with(offer(), PricePerPack, "5"));
+    let checked_a = fixture.prepare(SUPPLIER_A, xlsx(&file_a)).unwrap();
+    assert_eq!(checked_a.check.replaced_quote_count, 2);
+    let loaded_at = fixture.supplier(SUPPLIER_A).quotes_loaded_datetime;
+    assert!(loaded_at.is_some());
+    assert_eq!(checked_a.check.quotes_loaded_datetime, loaded_at);
+
+    // Another load replaces them.
+    let mut file_b = fixture.template(SUPPLIER_A);
+    fill(&mut file_b, LINE_2_ROW, &with(offer(), PricePerPack, "6"));
+    fixture
+        .load_named(
+            SUPPLIER_A,
+            "other.xlsx",
+            xlsx(&file_b),
+            Some("Another user's corrections"),
+        )
+        .unwrap();
+    let quotes = fixture.quotes(SUPPLIER_A);
+    let supplier = fixture.supplier(SUPPLIER_A);
+    let templates = fixture.returned_templates(SUPPLIER_A);
+    let replaced_logs = tender_logs(
+        &fixture.connection,
+        TENDER,
+        ActivityLogType::TenderQuotesReplaced,
+    )
+    .len();
+
+    // Loading file A with a reason, after the check that saw the first two quotes, replaces
+    // nothing and keeps nothing.
+    assert_eq!(
+        fixture
+            .load_checked(
+                file(SUPPLIER_A, xlsx(&file_a)),
+                checked_a,
+                Some("Corrected prices"),
+            )
+            .unwrap_err(),
+        LoadTenderQuotesError::QuotesChangedSinceCheck
+    );
+    assert_eq!(fixture.quotes(SUPPLIER_A), quotes);
+    assert_eq!(fixture.supplier(SUPPLIER_A), supplier);
+    assert_eq!(fixture.returned_templates(SUPPLIER_A), templates);
+    let versions = crate::tender_document::tender_document_versions(
+        &fixture.connection,
+        vec![templates[0].id.clone()],
+    )
+    .unwrap();
+    assert_eq!(versions.len(), 2);
+    assert_eq!(
+        tender_logs(
+            &fixture.connection,
+            TENDER,
+            ActivityLogType::TenderQuotesReplaced
+        )
+        .len(),
+        replaced_logs
+    );
+
+    // Checked again, it loads.
+    fixture
+        .load(SUPPLIER_A, xlsx(&file_a), Some("Corrected prices"))
+        .unwrap();
+    assert_eq!(fixture.quotes(SUPPLIER_A)[0].price_per_pack, 5.0);
+}
+
+#[actix_rt::test]
+async fn of_two_first_loads_checked_together_the_second_is_refused() {
+    let fixture = setup(
+        "tender_quotes_load_two_first_loads",
+        TenderStatus::Advertised,
+    )
+    .await;
+    let mut first = fixture.template(SUPPLIER_A);
+    fill(&mut first, LINE_1_ROW, &offer());
+    let mut second = fixture.template(SUPPLIER_A);
+    fill(&mut second, LINE_2_ROW, &with(offer(), PricePerPack, "7"));
+
+    // Both are checked before either loads: neither sees quotes, and each names a new returned
+    // quote template.
+    let checked_first = fixture.prepare(SUPPLIER_A, xlsx(&first)).unwrap();
+    let checked_second = fixture.prepare(SUPPLIER_A, xlsx(&second)).unwrap();
+    assert_eq!(checked_first.check.quotes_loaded_datetime, None);
+    assert_eq!(checked_second.check.quotes_loaded_datetime, None);
+    assert_ne!(checked_first.document_id, checked_second.document_id);
+
+    fixture
+        .load_checked(file(SUPPLIER_A, xlsx(&first)), checked_first, None)
+        .unwrap();
+    let quotes = fixture.quotes(SUPPLIER_A);
+    assert_eq!(quotes.len(), 1);
+
+    // The second is refused before its file is recorded, though the template it names was
+    // never started.
+    assert_eq!(
+        fixture
+            .load_checked(file(SUPPLIER_A, xlsx(&second)), checked_second, None)
+            .unwrap_err(),
+        LoadTenderQuotesError::QuotesChangedSinceCheck
+    );
+    assert_eq!(fixture.quotes(SUPPLIER_A), quotes);
+    assert_eq!(fixture.returned_templates(SUPPLIER_A).len(), 1);
 }

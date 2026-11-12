@@ -60,14 +60,22 @@ export const loadQuotesUrl = (
 };
 
 /**
- * The request's body: the file, and the reason when the load replaces the
- * supplier's quotes. Nothing else is sent: the date responded, the file's name
- * and time and the log entry are the server's.
+ * The request's body: the file, the reason when the load replaces the
+ * supplier's quotes, and the check's `quotesLoadedDatetime` when the check
+ * found quotes loaded, so the route refuses the load if quotes were loaded
+ * since. Nothing else is sent: the date responded, the file's name and time and
+ * the log entry are the server's.
  */
-export const loadQuotesBody = (file: File, reason?: string): FormData => {
+export const loadQuotesBody = (
+  file: File,
+  reason?: string,
+  quotesLoadedDatetime?: string | null
+): FormData => {
   const body = new FormData();
   body.append('file', file, file.name);
   if (reason?.trim()) body.append('reason', reason.trim());
+  if (quotesLoadedDatetime)
+    body.append('quotesLoadedDatetime', quotesLoadedDatetime);
   return body;
 };
 
@@ -123,6 +131,9 @@ export type QuotesFileCheck = {
   quotes: QuoteFromFile[];
   refusedRows: RefusedQuoteRow[];
   replacedQuoteCount: number;
+  /** When the supplier's quotes were last loaded, as the check found it:
+   * null when they never have been. Sent back as it is with the load. */
+  quotesLoadedDatetime: string | null;
 };
 
 /** Why the route refuses a file or a load. */
@@ -136,6 +147,7 @@ export type LoadRefusalCode =
   | 'NO_LOADABLE_ROWS'
   | 'QUOTES_ALREADY_EVALUATED'
   | 'REPLACE_REASON_REQUIRED'
+  | 'QUOTES_CHANGED_SINCE_CHECK'
   | 'FILE_TOO_LARGE'
   | 'FORBIDDEN'
   | 'TENDER_SUPPLIER_NOT_FOUND';
@@ -150,6 +162,7 @@ const REFUSAL_CODES: readonly string[] = [
   'NO_LOADABLE_ROWS',
   'QUOTES_ALREADY_EVALUATED',
   'REPLACE_REASON_REQUIRED',
+  'QUOTES_CHANGED_SINCE_CHECK',
   'FILE_TOO_LARGE',
   'FORBIDDEN',
   'TENDER_SUPPLIER_NOT_FOUND',
@@ -174,7 +187,9 @@ const isCheck = (value: Record<string, unknown>): boolean =>
   typeof value.fileName === 'string' &&
   Array.isArray(value.quotes) &&
   Array.isArray(value.refusedRows) &&
-  typeof value.replacedQuoteCount === 'number';
+  typeof value.replacedQuoteCount === 'number' &&
+  (value.quotesLoadedDatetime === null ||
+    typeof value.quotesLoadedDatetime === 'string');
 
 /**
  * What the route's answer means. A refusal is `{ error: CODE }`, with the
@@ -431,6 +446,9 @@ export const loadRefusal = (
       return error(t('tender.sourcing.quotes-before-sent'));
     case 'TENDER_IS_FINALISED':
       return error(t('tender.sourcing.load-refused-finalised'));
+    // A load whose check found no quotes to replace, refused for want of a
+    // reason, also means quotes were loaded since the check.
+    case 'QUOTES_CHANGED_SINCE_CHECK':
     case 'REPLACE_REASON_REQUIRED':
       return error(t('tender.sourcing.load-refused-quotes-changed', file));
     case 'TENDER_SUPPLIER_NOT_FOUND':

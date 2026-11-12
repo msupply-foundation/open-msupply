@@ -82,6 +82,7 @@ const check = (extra: Partial<QuotesFileCheck> = {}): QuotesFileCheck => ({
   quotes: [quote()],
   refusedRows: [],
   replacedQuoteCount: 0,
+  quotesLoadedDatetime: null,
   ...extra,
 });
 
@@ -616,6 +617,25 @@ describe("replacing a supplier's quotes asks for a reason and is refused once an
     expect(body.get('reason')).toBe('Corrected');
   });
 
+  it('sends back when the check found the quotes loaded, as it found it', () => {
+    const at = '2027-03-10T09:30:00.123456789';
+    const body = loadQuotesBody(new File(['x'], 'a.xlsx'), 'Corrected', at);
+    expect(body.get('quotesLoadedDatetime')).toBe(at);
+    expect(
+      loadQuotesBody(new File(['x'], 'a.xlsx'), undefined, null).has(
+        'quotesLoadedDatetime'
+      )
+    ).toBe(false);
+  });
+
+  it('reads when the check found the quotes loaded', () => {
+    const at = '2027-03-10T09:30:00.123456789';
+    const answer = loadAnswer(true, 200, check({ quotesLoadedDatetime: at }));
+    expect(answer.kind === 'checked' && answer.check.quotesLoadedDatetime).toBe(
+      at
+    );
+  });
+
   it('says evaluated quotes cannot be replaced, offering only Cancel', () => {
     expect(refusal('QUOTES_ALREADY_EVALUATED')).toEqual({
       severity: 'warning',
@@ -652,6 +672,11 @@ describe('a load that fails keeps the check and the reason, to try again', () =>
     expect(
       keepsCheck(loadAnswer(false, 400, { error: 'REPLACE_REASON_REQUIRED' }))
     ).toBe(false);
+    expect(
+      keepsCheck(
+        loadAnswer(false, 400, { error: 'QUOTES_CHANGED_SINCE_CHECK' })
+      )
+    ).toBe(false);
     expect(keepsCheck(loadAnswer(true, 200, check()))).toBe(false);
   });
 });
@@ -677,9 +702,13 @@ describe('every refusal the route answers is said in words', () => {
   });
 
   it('says quotes were loaded since the check, naming the file and supplier', () => {
-    expect(refusal('REPLACE_REASON_REQUIRED').message).toBe(
-      'tender.sourcing.load-refused-quotes-changed(file.xlsx|Acme Pharma)'
-    );
+    for (const code of [
+      'QUOTES_CHANGED_SINCE_CHECK',
+      'REPLACE_REASON_REQUIRED',
+    ])
+      expect(refusal(code).message).toBe(
+        'tender.sourcing.load-refused-quotes-changed(file.xlsx|Acme Pharma)'
+      );
   });
 
   it('says the supplier is no longer invited', () => {
@@ -703,6 +732,7 @@ describe('every refusal the route answers is said in words', () => {
   it('leaves no route code raw', () => {
     for (const code of [
       'TENDER_IS_FINALISED',
+      'QUOTES_CHANGED_SINCE_CHECK',
       'REPLACE_REASON_REQUIRED',
       'TENDER_SUPPLIER_NOT_FOUND',
       'FORBIDDEN',
