@@ -1,6 +1,8 @@
 import {
+  createEffect,
   createResource,
   createSignal,
+  on,
   For,
   Show,
   Suspense,
@@ -37,6 +39,7 @@ import {
   type TenderPage as TenderPageApi,
 } from './TenderPageContext';
 import { evaluateListPath } from '../../procurement-evaluation/linePage';
+import { INITIAL_PRICE_BLIND } from '../../procurement-evaluation/priceBlind';
 import { STAGE_TABS } from './stageTabs';
 import { stepDef, visibleFlag } from './stepFlags';
 import {
@@ -69,6 +72,17 @@ const TenderPageView: Component = () => {
   const { stepFlags, setStepFlag } = createStepFlags();
   const { setNextAction, nextAction } = createNextActions();
   const [lineCrumb, setLineCrumb] = createSignal<string>();
+  // The Evaluate line page's Show prices choice: held here, not in the tab,
+  // so it lasts until the user leaves the tender (a different tender starts
+  // afresh).
+  const [priceBlind, setPriceBlind] = createSignal(INITIAL_PRICE_BLIND);
+  createEffect(
+    on(
+      () => params.id,
+      () => setPriceBlind(INITIAL_PRICE_BLIND),
+      { defer: true }
+    )
+  );
 
   const [data, { refetch }] = createResource(
     () => ({ storeId: params.storeId, id: params.id }),
@@ -98,6 +112,8 @@ const TenderPageView: Component = () => {
     stepFlags,
     setNextAction,
     setLineCrumb,
+    priceBlind,
+    setPriceBlind: update => setPriceBlind(update),
   };
 
   const listPath = () => `/${params.storeId}/replenishment/procurement`;

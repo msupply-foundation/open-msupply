@@ -4,6 +4,7 @@ import {
   createResource,
   createSignal,
   on,
+  onCleanup,
   Show,
   type Component,
 } from 'solid-js';
@@ -83,7 +84,6 @@ import { EvaluateLine } from './EvaluateLine';
 import {
   arriveAtLine,
   DEFAULT_PRICE_BLIND_METHODS,
-  INITIAL_PRICE_BLIND,
   pricesShown,
   ratesWindowClosed,
   setShowPrices,
@@ -220,7 +220,14 @@ export const EvaluateTab: Component = () => {
         )
       : true;
   };
-  const [priceBlind, setPriceBlind] = createSignal(INITIAL_PRICE_BLIND);
+  // Kept by the tender page, so the choice outlasts this tab (R2-2).
+  const { priceBlind, setPriceBlind } = page;
+  // The Exchange rates window is this tab's: leaving the tab closes it.
+  onCleanup(() =>
+    setPriceBlind(state =>
+      state.awaitingRates ? { ...state, awaitingRates: false } : state
+    )
+  );
   const showPrices = () =>
     pricesShown(priceBlind(), startsBlind(), confirmed());
   const onShowPrices = (on: boolean) =>

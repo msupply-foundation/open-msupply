@@ -5,6 +5,7 @@ import {
   type Accessor,
   type JSX,
 } from 'solid-js';
+import type { PriceBlindState } from '../../procurement-evaluation/priceBlind';
 import type { TenderFrameFragment } from '../tender.generated';
 import type { StepKey, TabKey } from './tenderSteps';
 
@@ -41,6 +42,9 @@ export type NextAction = { label: string; testId: string; onPress: () => void };
  * - `setLineCrumb(label | undefined)`: while the Evaluate tab's line page is
  *   open, its "Line n" crumb, after the tender's; the tender's crumb then
  *   returns to the Evaluate list. The line page clears it when it closes.
+ * - `priceBlind()`, `setPriceBlind(update)`: the Evaluate line page's Show
+ *   prices choice, kept here so it lasts until the user leaves the tender,
+ *   across tab switches (rules § price blind evaluation).
  */
 export interface TenderPage {
   storeId: string;
@@ -51,6 +55,8 @@ export interface TenderPage {
   stepFlags: Accessor<Partial<Record<StepKey, StepFlag>>>;
   setNextAction: (step: StepKey, action: NextAction | undefined) => void;
   setLineCrumb: (label: string | undefined) => void;
+  priceBlind: Accessor<PriceBlindState>;
+  setPriceBlind: (update: (state: PriceBlindState) => PriceBlindState) => void;
 }
 
 const TenderPageContext = createContext<TenderPage>();
