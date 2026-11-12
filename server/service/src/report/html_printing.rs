@@ -68,7 +68,8 @@ pub fn html_to_pdf(
     })?;
 
     // With a port given, headless_chrome starts Chrome once; without one it
-    // retries up to 11 times.
+    // retries up to 11 times. If another process takes the port before Chrome
+    // does, the export fails rather than retrying.
     let port = TcpListener::bind(("127.0.0.1", 0))?.local_addr()?.port();
 
     // create a new browser and a tab in that browser using headless-chrome
