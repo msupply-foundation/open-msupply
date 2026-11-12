@@ -304,7 +304,9 @@ export const SupplierWindow = (props: {
       }
       headerAlign="start"
       width="wide"
-      minBodyHeightRem={26}
+      // Holds one height across the tabs (SR3 layout): the editable Details
+      // tab, the tallest, measures about 43.5rem at 1440 wide.
+      minBodyHeightRem={44}
       testId="supplier-window"
       dismissable={!saving()}
       actions={
