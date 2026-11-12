@@ -53,6 +53,14 @@ export const lineCrumb = (lineNumber: number): string =>
 export const lineTitle = (line: PageLine): string =>
   line.itemName ?? line.item.name;
 
+/**
+ * Whether the read line has a page to show: a line with no quotes can't be
+ * opened (it has no place among the lines with quotes), so a link to one
+ * returns to the list.
+ */
+export const opensLinePage = (page: LinePage): boolean =>
+  page.position !== null;
+
 /** "n quotes", muted after the title. */
 export const quoteCountText = (line: PageLine): string =>
   tPlural('tender.quote.n-quotes', line.quoteCount);
@@ -258,6 +266,12 @@ export const packDiffers = (line: PageLine, quote: LineQuote): boolean =>
 /** The quote offers less than the line's requested total quantity. */
 export const isShort = (line: PageLine, quote: LineQuote): boolean =>
   line.totalQuantity !== null && quote.offeredQuantity < line.totalQuantity;
+
+/** The Documents button's words: "Documents (n)". */
+export const documentsButtonText = (quote: LineQuote): string =>
+  t('tender.evaluation.documents-count', {
+    count: formatNumber(documentCount(quote)),
+  });
 
 /** How many documents the quote and its supplier have; 0 shows nothing. */
 export const documentCount = (quote: LineQuote): number =>

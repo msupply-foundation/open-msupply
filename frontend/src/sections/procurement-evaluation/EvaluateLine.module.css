@@ -44,32 +44,16 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-6);
-  margin: 0;
   padding: 0 var(--space-4) var(--space-3);
-}
-
-.requestedValue {
-  display: flex;
-  gap: var(--space-2);
-  min-inline-size: 0;
-  margin: 0;
-}
-
-.requestedValue dt {
-  color: var(--text-secondary);
-}
-
-.requestedValue dd {
-  margin: 0;
 }
 
 /* The specification, cut to one line; in full on hover. */
 .specification {
   flex: 1 1 12rem;
-  min-inline-size: 0;
 }
 
-.specification dd {
+.specificationText {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -98,8 +82,11 @@
 }
 
 /* Below 1024px the panel stacks under the table, full width, and the page
-   scrolls as one. */
-@media (max-width: 64rem) {
+   scrolls as one. The width is 63.99rem so that exactly 1024px keeps the
+   panel beside the table. The panel goes full width by setting the library's
+   --side-panel-width token on its column: SidePanel has no prop for a stacked
+   layout (reported as a library gap). */
+@media (max-width: 63.99rem) {
   .panel {
     --side-panel-width: 100%;
   }

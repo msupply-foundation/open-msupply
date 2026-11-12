@@ -10,12 +10,14 @@ import {
   decisionText,
   detailText,
   documentCount,
+  documentsButtonText,
   evaluateListPath,
   evaluationEditable,
   isShort,
   lineCrumb,
   linePath,
   openQuote,
+  opensLinePage,
   packDiffers,
   pagerTargets,
   pagerText,
@@ -129,10 +131,9 @@ const EDITABLE_STATUSES: TenderStatus[] = [
 
 describe('OMS-REG-PRCM-EVL-02.1 a quote’s price per pack in the store’s currency', () => {
   it('is shown as the quote’s unit cost with its price per pack as quoted beneath', () => {
-    // The server works out price per pack × rate (11 USD); the page shows
-    // the unit cost it gives and the price per pack in the currency quoted.
+    // The server works out price per pack × rate (its tests cover the rule);
+    // the page shows the price per pack in the currency quoted.
     const q = quote();
-    expect(q.pricePerPackInStoreCurrency).toBe(q.pricePerPack * q.rate!);
     expect(pricePerPackText(q)).toBe(`${formatCurrency(10, 'EUR', 6)} / pack`);
   });
 });
@@ -174,11 +175,9 @@ describe('OMS-REG-PRCM-EVL-02.5 a quote’s offered quantity', () => {
 
 describe('OMS-REG-PRCM-EVL-02.12 a quote’s total in its own currency', () => {
   it('is the price per pack times the packs, beneath the unit cost as "/ pack"', () => {
-    const q = quote();
-    expect(q.totalInQuoteCurrency).toBe(
-      q.pricePerPack * q.offeredNumberOfPacks
-    );
-    expect(pricePerPackText(q)).toContain(formatCurrency(10, 'EUR', 6));
+    // The server works out the total in the quote's currency (its tests cover
+    // the rule); the page shows the price per pack beneath the unit cost.
+    expect(pricePerPackText(quote())).toContain(formatCurrency(10, 'EUR', 6));
   });
 });
 
@@ -332,6 +331,29 @@ describe('OMS-REG-PRCM-EVL-08.4 Next line passes over lines with no quotes', () 
     const first = pagerTargets(page({ previousLineId: null }));
     expect(last.next).toBeUndefined();
     expect(first.previous).toBeUndefined();
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-08.1 a line with no quotes has no page', () => {
+  it('opens for a line with quotes, which has a place among them', () => {
+    expect(opensLinePage(page())).toBe(true);
+  });
+  it('does not open for a line the server gives no place, one with no quotes', () => {
+    expect(
+      opensLinePage(
+        page({ position: null, previousLineId: null, nextLineId: null })
+      )
+    ).toBe(false);
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-08.9 the Documents button counts both lists', () => {
+  it('reads "Documents (n)" with the quote’s and its supplier’s documents', () => {
+    expect(
+      documentsButtonText(
+        quote({ documentsCount: 1, supplierDocumentsCount: 2 })
+      )
+    ).toBe('Documents (3)');
   });
 });
 

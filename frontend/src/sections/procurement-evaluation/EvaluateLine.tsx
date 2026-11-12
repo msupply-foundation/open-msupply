@@ -13,18 +13,21 @@ import {
 import { useSearchParams } from '@solidjs/router';
 import { homeCurrency, t } from '@/intl';
 import { graphqlFetch } from '@/api/graphql';
-import { gated } from '@/api/gated';
+import { gated, notFound } from '@/api/gated';
 import { createTableConfig } from '@/api/createTableConfig';
 import { hasPermission } from '@/store/storeContext';
 import { Button } from '@/ui/elements/buttons/Button';
 import { IconButton } from '@/ui/elements/buttons/IconButton';
 import { Badge } from '@/ui/elements/feedback/Badge';
+import { NotFoundNotice } from '@/ui/elements/feedback/NotFoundNotice';
+import { StatusBadge } from '@/ui/elements/feedback/StatusBadge';
 import { Spinner } from '@/ui/elements/feedback/Spinner';
 import { DocumentUploadPanel } from '@/ui/elements/display/DocumentUploadPanel';
 import { FieldRow } from '@/ui/elements/inputs/FieldRow';
 import { ToggleSwitch } from '@/ui/elements/inputs/ToggleSwitch';
 import { DataTable, type Column } from '@/ui/elements/table/DataTable';
 import { getTextCell } from '@/ui/elements/table/tableHelpers';
+import { LabelledValue } from '@/ui/elements/typography/LabelledValue';
 import { Text } from '@/ui/elements/typography/Text';
 import {
   SidePanel,
@@ -49,12 +52,14 @@ import {
   decisionText,
   detailText,
   documentCount,
+  documentsButtonText,
   isShort,
   leadTimeShortText,
   leadTimeText,
   lineCrumb,
   lineTitle,
   openQuote,
+  opensLinePage,
   packDiffers,
   pagerText,
   pricePerPackText,
@@ -155,14 +160,16 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     async serialised => {
       const { rates: _rates, ...variables } = JSON.parse(serialised);
       const result = await graphqlFetch(TenderEvaluationLine, variables);
-      return result.kind === 'success' &&
-        result.data.tenderEvaluationLine.__typename ===
-          'TenderEvaluationLineDetailNode'
+      if (result.kind !== 'success') return undefined;
+      // `null`: the server answered the id as no line of this tender, as
+      // against `undefined`, a failed read (api/gated.ts › notFound).
+      return result.data.tenderEvaluationLine.__typename ===
+        'TenderEvaluationLineDetailNode'
         ? result.data.tenderEvaluationLine
-        : undefined;
+        : null;
     }
   );
-  const detail = () => gated(data);
+  const detail = () => gated(data) ?? undefined;
   const line = (): PageLine | undefined => detail()?.line;
   const quotes = createMemo((): LineQuote[] => quoteRows(detail()));
 
@@ -172,6 +179,14 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     page.setLineCrumb(current ? lineCrumb(current.lineNumber) : undefined);
   });
   onCleanup(() => page.setLineCrumb(undefined));
+
+  // A line with no quotes has no page (EV2): a link to one returns to the
+  // list, as does the not-found notice's OK.
+  const toList = () => setParams({ line: undefined }, { replace: true });
+  createEffect(() => {
+    const current = detail();
+    if (current && !opensLinePage(current)) toList();
+  });
 
   const status = () => page.tender()?.status ?? 'FINALISED';
   // Who may judge, rank, adjust and comment (linePage.evaluationEditable)
@@ -261,7 +276,7 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
                         openQuoteDetails(quote);
                       }}
                     >
-                      {`${t('label.documents')} (${documentCount(quote)})`}
+                      {documentsButtonText(quote)}
                     </Button>
                   </Show>
                 </>
@@ -303,20 +318,18 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
                   second={
                     <span class={styles.marks}>
                       <Show when={packDiffers(l(), quote)}>
-                        <span data-testid="quote-flag-pack-differs">
-                          <Badge
-                            tone="warning"
-                            label={t('tender.evaluation.pack-differs')}
-                          />
-                        </span>
+                        <StatusBadge
+                          tone="warning"
+                          testId="quote-flag-pack-differs"
+                          label={t('tender.evaluation.pack-differs')}
+                        />
                       </Show>
                       <Show when={isShort(l(), quote)}>
-                        <span data-testid="quote-flag-short">
-                          <Badge
-                            tone="warning"
-                            label={t('tender.evaluation.short')}
-                          />
-                        </span>
+                        <StatusBadge
+                          tone="warning"
+                          testId="quote-flag-short"
+                          label={t('tender.evaluation.short')}
+                        />
                       </Show>
                       {shelfLifeText(quote)}
                     </span>
@@ -430,7 +443,19 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
 
   return (
     <div class={styles.page} data-testid="tender-evaluate-line">
-      <Show when={line()} fallback={<Spinner center />}>
+      <Show
+        when={line()}
+        fallback={
+          <Show when={notFound(data)} fallback={<Spinner center />}>
+            <NotFoundNotice
+              testId="tender-evaluate-line-not-found-notice"
+              title={t('tender.evaluation.line-not-found')}
+              description={t('tender.evaluation.line-not-found-description')}
+              onClose={toList}
+            />
+          </Show>
+        }
+      >
         {current => (
           <>
             <div class={styles.titleRow}>
@@ -500,26 +525,27 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
                 </Show>
               </div>
             </div>
-            <dl
+            <div
               class={styles.requested}
               data-testid="tender-evaluate-requested"
             >
-              <div class={styles.requestedValue}>
-                <dt>{t('label.code')}</dt>
-                <dd>{current().item.code}</dd>
-              </div>
-              <div class={styles.requestedValue}>
-                <dt>{t('label.requested')}</dt>
-                <dd>{requestedText(current())}</dd>
-              </div>
-              <div
-                class={`${styles.requestedValue} ${styles.specification}`}
+              <LabelledValue layout="inline" label={t('label.code')}>
+                {current().item.code}
+              </LabelledValue>
+              <LabelledValue layout="inline" label={t('label.requested')}>
+                {requestedText(current())}
+              </LabelledValue>
+              <LabelledValue
+                layout="inline"
+                class={styles.specification}
+                label={t('tender.evaluation.specification')}
                 title={current().productSpecifications ?? undefined}
               >
-                <dt>{t('tender.evaluation.specification')}</dt>
-                <dd>{specificationText(current())}</dd>
-              </div>
-            </dl>
+                <span class={styles.specificationText}>
+                  {specificationText(current())}
+                </span>
+              </LabelledValue>
+            </div>
             <div class={styles.body}>
               <div class={styles.table}>
                 <DataTable
