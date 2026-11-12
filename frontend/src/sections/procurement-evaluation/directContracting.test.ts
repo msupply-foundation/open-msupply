@@ -20,6 +20,8 @@ import {
   rejectionText,
 } from './judging';
 import { quoteColumnVisibility, type LineQuote } from './linePage';
+import { rankCell, rankChange, rankOptions } from './ranking';
+import { adjustmentChange, adjustmentEditable } from './adjustment';
 import {
   arriveAtLine,
   INITIAL_PRICE_BLIND,
@@ -178,5 +180,42 @@ describe('OMS-REG-PRCM-EVL-09.7 two acceptable direct-contracting quotes are ran
     const shown = quoteColumnVisibility(true, quotes);
     expect(shown.rank).toBe(true);
     expect(shown.priceAdjustmentPercent).toBe(true);
+  });
+  it('ranks the two acceptable quotes and lets them take a price adjustment', () => {
+    // A direct-contracting line opens with prices (never price blind), and
+    // its two acceptable quotes are ranked by hand and adjusted as a
+    // competitive line's are: the rank select offers 1 and 2, a pick sends
+    // the rank, and the +/- % input sends the adjustment.
+    const showPrices = !startsPriceBlind('DIRECT_CONTRACTING', 'RFQ', [
+      'RFQ',
+      'RFT',
+    ]);
+    expect(showPrices).toBe(true);
+    const first = {
+      id: 'dc1',
+      evaluationOutcome: 'ACCEPTABLE',
+      rank: 1,
+      priceAdjustmentPercent: 0,
+    } as LineQuote;
+    const second = {
+      id: 'dc2',
+      evaluationOutcome: 'ACCEPTABLE',
+      rank: 2,
+      priceAdjustmentPercent: 0,
+    } as LineQuote;
+    const line = { quotes: [first, second] };
+    expect(rankCell(line, second, showPrices, 'edit')).toBe('select');
+    expect(rankOptions(line).map(option => option.value)).toEqual(['1', '2']);
+    expect(rankChange('t1', line, second, '1')).toEqual({
+      tenderId: 't1',
+      id: 'dc2',
+      rank: 1,
+    });
+    expect(adjustmentEditable(showPrices, 'edit')).toBe(true);
+    expect(adjustmentChange('t1', first, 10)).toEqual({
+      tenderId: 't1',
+      id: 'dc1',
+      priceAdjustmentPercent: 10,
+    });
   });
 });

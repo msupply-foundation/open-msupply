@@ -65,6 +65,27 @@ export const opensLinePage = (page: LinePage): boolean =>
 export const quoteCountText = (line: PageLine): string =>
   tPlural('tender.quote.n-quotes', line.quoteCount);
 
+/**
+ * What the line page reads the line by, serialised so an equal read never
+ * refetches. The time the rates were last confirmed is part of it: the
+ * server works out every figure and rank from the rates, so a change of rate
+ * re-reads the line, and the page shows the ranks it answers with.
+ */
+export const lineReadKey = (read: {
+  storeId: string;
+  tenderId: string;
+  tenderLineId: string;
+  sort: QuoteSort;
+  ratesConfirmedAt: string | null | undefined;
+}): string =>
+  JSON.stringify({
+    storeId: read.storeId,
+    tenderId: read.tenderId,
+    tenderLineId: read.tenderLineId,
+    sort: read.sort,
+    rates: read.ratesConfirmedAt ?? null,
+  });
+
 /** The quotes table's rows: one per quote, in the order the server read
  *  them. */
 export const quoteRows = (page: LinePage | undefined): LineQuote[] =>

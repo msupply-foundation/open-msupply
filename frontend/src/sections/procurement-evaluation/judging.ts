@@ -336,6 +336,8 @@ export type EvaluationRejection = {
   __typename: string;
   description: string;
   responseDeadlineDatetime?: string;
+  /** TenderQuoteRankOutOfRange: the highest rank the line's quotes can take. */
+  acceptableQuoteCount?: number;
 };
 
 const REJECTION_KEY: Record<string, LocaleKey | undefined> = {
@@ -345,6 +347,9 @@ const REJECTION_KEY: Record<string, LocaleKey | undefined> = {
     'tender.evaluation.direct-contracting-acceptable-only',
   PreferredQuoteMustBeAcceptable:
     'tender.evaluation.preferred-must-be-acceptable',
+  RankedQuoteMustBeAcceptable:
+    'tender.evaluation.ranked-quote-must-be-acceptable',
+  PriceAdjustmentTooLow: 'tender.evaluation.price-adjustment-too-low',
   RecordNotFound: 'messages.record-not-found',
 };
 
@@ -357,6 +362,13 @@ export const rejectionText = (error: EvaluationRejection): string => {
   )
     return t('tender.evaluation.quotes-close-notice', {
       datetime: localisedDateTime(error.responseDeadlineDatetime),
+    });
+  if (
+    error.__typename === 'TenderQuoteRankOutOfRange' &&
+    error.acceptableQuoteCount !== undefined
+  )
+    return t('tender.evaluation.rank-out-of-range', {
+      max: error.acceptableQuoteCount,
     });
   const key = REJECTION_KEY[error.__typename];
   return key ? t(key) : error.description;

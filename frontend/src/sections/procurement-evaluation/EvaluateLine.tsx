@@ -23,6 +23,7 @@ import { Button } from '@/ui/elements/buttons/Button';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { IconButton } from '@/ui/elements/buttons/IconButton';
 import { Badge } from '@/ui/elements/feedback/Badge';
+import { InfoTooltip } from '@/ui/elements/feedback/InfoTooltip';
 import { NotFoundNotice } from '@/ui/elements/feedback/NotFoundNotice';
 import { StatusBadge } from '@/ui/elements/feedback/StatusBadge';
 import { Spinner } from '@/ui/elements/feedback/Spinner';
@@ -71,8 +72,17 @@ import {
   type EvaluateQuoteInput,
   type EvaluationMode,
   type EvaluationRejection,
+  type LineEvaluationInput,
 } from './judging';
 import { QuoteComment, QuoteDecision } from './QuoteJudging';
+import { QuoteAdjustment, QuoteRank } from './QuoteRanking';
+import {
+  ADJUSTMENT_WIDTH_REM,
+  RANK_WIDTH_REM,
+  rankChange,
+  returnToCostOrder,
+} from './ranking';
+import { adjustmentChange } from './adjustment';
 import { createSaveQueue } from './saveQueue';
 import {
   adjustedUnitCostHeader,
@@ -87,6 +97,7 @@ import {
   leadTimeShortText,
   leadTimeText,
   lineCrumb,
+  lineReadKey,
   lineTitle,
   openQuote,
   opensLinePage,
@@ -111,6 +122,7 @@ import {
   requestedText,
   shelfLifeText,
   showsLowest,
+  showsRankCheapestFirst,
   specificationText,
   supplierDocumentRows,
   totalHeader,
@@ -157,6 +169,17 @@ const TwoLines = (props: {
   </span>
 );
 
+/** A column header with its hint: the header text, then an info mark whose
+ *  bubble explains the column. Pressing the mark doesn't sort. */
+const HintedHeader = (props: { text: string; hint: string }) => (
+  <span class={styles.hintedHeader}>
+    {props.text}
+    <span onClick={event => event.stopPropagation()}>
+      <InfoTooltip text={props.hint} placement="bottom" />
+    </span>
+  </span>
+);
+
 /**
  * The line page (spec/procurement/evaluation ui-surface EV2), in the tab's
  * body in place of the list: the title row with Show prices and the pager,
@@ -167,8 +190,10 @@ const TwoLines = (props: {
  * interaction): the line re-reads as the user sorts, pages through the lines
  * or the rates change, and the previous line stays on screen until the next
  * one lands. The decisions, comments and note are saved as they are made,
- * by whoever may judge once evaluation is open (judging.ts); the ranks and
- * adjustments show as read-only values.
+ * by whoever may judge once evaluation is open (judging.ts), as are the
+ * ranks and price adjustments (ranking.ts, adjustment.ts). The ranks shown
+ * are always the server's: a rank given by hand, an adjustment or Rank
+ * cheapest first answers with the line, re-ranked.
  */
 export const EvaluateLine: Component<EvaluateLineProps> = props => {
   const page = useTenderPage();
@@ -182,12 +207,12 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
   // Keyed by the serialised variables, so an equal read never refetches.
   const [data] = createResource(
     () =>
-      JSON.stringify({
+      lineReadKey({
         storeId: page.storeId,
         tenderId: page.tenderId,
         tenderLineId: props.lineId,
         sort: sort(),
-        rates: props.ratesConfirmedAt ?? null,
+        ratesConfirmedAt: props.ratesConfirmedAt,
       }),
     async serialised => {
       const { rates: _rates, ...variables } = JSON.parse(serialised);
@@ -333,9 +358,18 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     evaluate(quote, current => selectDecision(tenderId(), current, value));
   const saveComment = (quote: LineQuote, text: string) =>
     void evaluate(quote, current => commentChange(tenderId(), current, text));
-  const saveNote = async (text: string) => {
-    const current = line();
-    const input = current && noteChange(tenderId(), current, text);
+  // A rank given by hand: the server swaps it with the quote that held the
+  // place, and the line answers with every rank as it now stands.
+  const rankQuote = (quote: LineQuote, value: string) =>
+    void evaluate(quote, current => {
+      // The line as the queue reaches this save: its count of acceptable
+      // quotes bounds the rank.
+      const now = untrack(line);
+      return now ? rankChange(tenderId(), now, current, value) : undefined;
+    });
+  const adjustQuote = (quote: LineQuote, value: number | undefined) =>
+    evaluate(quote, current => adjustmentChange(tenderId(), current, value));
+  const sendLineEvaluation = async (input: LineEvaluationInput | undefined) => {
     if (!input) return;
     setSaveError(undefined);
     const result = await graphqlFetch(UpdateTenderLineEvaluation, {
@@ -347,6 +381,16 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
       return;
     }
     saved(result.data.updateTenderLineEvaluation);
+  };
+  const saveNote = (text: string) => {
+    const current = line();
+    return sendLineEvaluation(current && noteChange(tenderId(), current, text));
+  };
+  const rankCheapestFirst = () => {
+    const current = line();
+    return sendLineEvaluation(
+      current && returnToCostOrder(tenderId(), current)
+    );
   };
 
   // The decision badge under the supplier's name shows while the Decision
@@ -602,9 +646,23 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
           accessor: adjustmentText,
         },
         sortKey: QUOTE_SORT_KEY.priceAdjustmentPercent,
-        header: () => t('tender.evaluation.adjustment'),
+        header: () => (
+          <HintedHeader
+            text={t('tender.evaluation.adjustment')}
+            hint={t('tender.evaluation.adjustment-hint')}
+          />
+        ),
         ...getTextCell({ align: 'right' }),
-        size: remToPx(6),
+        size: remToPx(ADJUSTMENT_WIDTH_REM),
+        // Read from the row, so an adjustment a save changes shows in place.
+        cell: info => (
+          <QuoteAdjustment
+            quote={info.row.original}
+            showPrices={props.showPrices}
+            mode={mode()}
+            onSave={value => adjustQuote(info.row.original, value)}
+          />
+        ),
       },
       {
         id: QUOTE_COLUMN.adjustedUnitCost,
@@ -630,11 +688,28 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
         id: QUOTE_COLUMN.rank,
         c: { id: QUOTE_COLUMN.rank, accessor: rankText },
         sortKey: QUOTE_SORT_KEY.rank,
-        header: () => t('tender.evaluation.rank'),
+        header: () => (
+          <HintedHeader
+            text={t('tender.evaluation.rank')}
+            hint={t('tender.evaluation.rank-hint')}
+          />
+        ),
         ...getTextCell({ align: 'right' }),
+        size: remToPx(RANK_WIDTH_REM),
         // Read from the row, so a rank a save moves shows in place.
-        cell: info => rankText(info.row.original),
-        size: remToPx(5),
+        cell: info => (
+          <Show when={pageLine()}>
+            {l => (
+              <QuoteRank
+                line={l()}
+                quote={info.row.original}
+                showPrices={props.showPrices}
+                mode={mode()}
+                onRank={value => rankQuote(info.row.original, value)}
+              />
+            )}
+          </Show>
+        ),
       },
       {
         id: QUOTE_COLUMN.evaluatorComment,
@@ -808,6 +883,24 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
             <div class={styles.body}>
               <div class={styles.table}>
                 <DataTable
+                  filters={
+                    <Show
+                      when={showsRankCheapestFirst(
+                        current(),
+                        props.showPrices,
+                        mode() === 'edit'
+                      )}
+                    >
+                      <Button
+                        variant="secondary"
+                        size="small"
+                        data-testid="tender-evaluate-rank-cheapest-first"
+                        onClick={() => void rankCheapestFirst()}
+                      >
+                        {t('tender.evaluation.rank-cheapest-first')}
+                      </Button>
+                    </Show>
+                  }
                   columns={columns()}
                   rows={quotes()}
                   rowKey={quote => quote.id}

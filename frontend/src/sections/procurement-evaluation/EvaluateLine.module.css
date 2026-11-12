@@ -227,3 +227,18 @@
   flex-direction: column;
   align-items: stretch;
 }
+
+/* A header with its hint: the text, then the info mark beside it. */
+.hintedHeader {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* The rank select and the +/- % input fill their cells (ui-surface EV2 ›
+   quotes). The cells' own clicks don't open the row. */
+.rank,
+.adjustment {
+  display: block;
+  inline-size: 100%;
+}
