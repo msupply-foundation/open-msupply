@@ -96,6 +96,7 @@ describe('S1 header details: the popover and the stage detail', () => {
     method: null,
     reference: null,
     plannedAdvertisementDatetime: null,
+    advertisedDatetime: null,
     responseDeadlineDatetime: null,
     term: null,
     contractPeriodYears: null,
@@ -205,5 +206,30 @@ describe('S1 header details: the popover and the stage detail', () => {
     expect(
       stageFact(tender({ status: 'CONFIRMED', method: 'RFT' }), now)
     ).toBeUndefined();
+  });
+
+  it('treats a tender finalised before it was advertised as never asking for quotes', () => {
+    const neverSent = tender({
+      status: 'FINALISED',
+      plannedAdvertisementDatetime: at(-20),
+      responseDeadlineDatetime: at(-5),
+    });
+    expect(stageFact(neverSent, now)).toBeUndefined();
+    expect(deadline(neverSent)?.label).toBe('tender.plan.quote-deadline');
+    expect(tenderFacts(neverSent, now)[0]?.label).toBe(
+      'tender.details.advertising-from'
+    );
+
+    const sent = tender({
+      status: 'FINALISED',
+      plannedAdvertisementDatetime: at(-20),
+      advertisedDatetime: at(-20),
+      responseDeadlineDatetime: at(-5),
+    });
+    expect(stageFact(sent, now)).toMatchObject({
+      kind: 'deadline',
+      label: 'tender.details.quotes-closed',
+    });
+    expect(tenderFacts(sent, now)[0]?.label).toBe('tender.details.advertised');
   });
 });

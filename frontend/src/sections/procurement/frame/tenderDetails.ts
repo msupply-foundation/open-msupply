@@ -97,6 +97,16 @@ const reached = (
 ): boolean =>
   TENDER_STATUSES.indexOf(status) >= TENDER_STATUSES.indexOf(milestone);
 
+/**
+ * Whether the tender went out to suppliers. Every status from Advertised on
+ * says so, except Finalised: a tender can be finalised before it is ever
+ * advertised, and only its advertised date tells.
+ */
+const advertised = (tender: FactsTender): boolean =>
+  tender.status === 'FINALISED'
+    ? tender.advertisedDatetime != null
+    : reached(tender.status, 'ADVERTISED');
+
 /** Calendar days from `now` to `due`, in the browser's time zone. */
 export const calendarDaysUntil = (due: Date, now: Date): number => {
   const day = (d: Date) =>
@@ -117,6 +127,7 @@ export type FactsTender = Pick<
   | 'method'
   | 'reference'
   | 'plannedAdvertisementDatetime'
+  | 'advertisedDatetime'
   | 'responseDeadlineDatetime'
   | 'term'
   | 'contractPeriodYears'
@@ -128,7 +139,7 @@ export type FactsTender = Pick<
 /** A deadline still to come, with "(in 3 days)" once it is advertised. */
 const deadlineValue = (tender: FactsTender, due: Date, now: Date): string => {
   const datetime = localisedDateTime(due);
-  if (!reached(tender.status, 'ADVERTISED')) return datetime;
+  if (!advertised(tender)) return datetime;
   const days = calendarDaysUntil(due, now);
   if (days === 0) return t('tender.details.due-today', { datetime });
   if (days === 1) return t('tender.details.due-tomorrow', { datetime });
@@ -158,7 +169,7 @@ export const tenderFacts = (tender: FactsTender, now: Date): TenderFact[] => {
     facts.push({
       kind: 'advertisement',
       label:
-        reached(tender.status, 'ADVERTISED') && from <= now
+        advertised(tender) && from <= now
           ? t('tender.details.advertised')
           : t('tender.details.advertising-from'),
       value: localisedDate(from),
@@ -175,7 +186,11 @@ export const tenderFacts = (tender: FactsTender, now: Date): TenderFact[] => {
           }
         : {
             kind: 'deadline',
-            label: t('tender.details.quotes-closed'),
+            // Only an advertised tender's quotes closed; one never sent out
+            // just had a deadline.
+            label: advertised(tender)
+              ? t('tender.details.quotes-closed')
+              : t('tender.plan.quote-deadline'),
             value: localisedDate(due),
           }
     );
@@ -188,13 +203,15 @@ export const tenderFacts = (tender: FactsTender, now: Date): TenderFact[] => {
 /**
  * The one detail beside the status chip, the one that matters at this stage:
  * none while planning, the advertisement date once confirmed, then the
- * deadline.
+ * deadline. None for a tender finalised before it was advertised: it never
+ * asked for quotes.
  */
 export const stageFact = (
   tender: FactsTender,
   now: Date
 ): TenderFact | undefined => {
   if (tender.status === 'PLANNING') return undefined;
+  if (tender.status === 'FINALISED' && !advertised(tender)) return undefined;
   const kind = tender.status === 'CONFIRMED' ? 'advertisement' : 'deadline';
   return tenderFacts(tender, now).find(fact => fact.kind === kind);
 };
