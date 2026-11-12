@@ -3,7 +3,7 @@ import { createResource, createSignal, For, Show } from 'solid-js';
 import type { Component } from 'solid-js';
 import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
-import { formatFileSize, t } from '@/intl';
+import { t } from '@/intl';
 import { generateUUID } from '@/uuid';
 import { Dialog } from '@/ui/elements/feedback/Dialog';
 import { CancelButton, OkButton } from '@/ui/elements/buttons/StandardButtons';
@@ -23,8 +23,8 @@ import { uploadSyncFiles } from '@/domain/syncFiles';
 import {
   ACCEPT,
   batchTooLarge,
+  batchTooLargeMessage,
   describeRejections,
-  MAX_BATCH_BYTES,
   MAX_FILE_BYTES,
 } from '@/domain/syncFiles';
 import { ASSET_STATUSES, statusLabelKey, type AssetStatus } from '../equipment';
@@ -98,11 +98,7 @@ export const UpdateStatusModal: Component<UpdateStatusModalProps> = props => {
     setFileError(undefined);
     const next = [...form().files, ...picked];
     if (batchTooLarge(next)) {
-      setFileError(
-        t('error.upload-too-large', {
-          maxSize: formatFileSize(MAX_BATCH_BYTES),
-        })
-      );
+      setFileError(batchTooLargeMessage());
       return;
     }
     setForm({ ...form(), files: next });

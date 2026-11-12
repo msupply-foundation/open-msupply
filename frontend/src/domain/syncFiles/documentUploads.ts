@@ -1,4 +1,5 @@
-import { formatFileSize, t } from '@/intl';
+import { t } from '@/intl';
+import { sizeCapLabel } from '@/ui/elements/display/documentUploadHint';
 import type { FileRejection } from '@/ui/elements/inputs/uploadFiles';
 
 /*
@@ -19,7 +20,8 @@ export const MAX_BATCH_BYTES = 100 * 1024 * 1024; // 100MB per request
  * Per-file rejections as one message: each unacceptable file named with its
  * own reason, because "some of these are wrong" leaves the user guessing which.
  * Acceptable files in the same drop still upload — UploadZone hands those on
- * separately.
+ * separately. The cap is written as the line under the upload zone writes it
+ * ("50MB"), so the two never state the same limit two ways.
  */
 export const describeRejections = (rejections: FileRejection<File>[]): string =>
   rejections
@@ -27,7 +29,7 @@ export const describeRejections = (rejections: FileRejection<File>[]): string =>
       rejection.reason === 'size'
         ? t('error.file-exceeds-size-limit', {
             filename: rejection.file.name,
-            maxSize: formatFileSize(MAX_FILE_BYTES),
+            maxSize: sizeCapLabel(MAX_FILE_BYTES),
           })
         : t('error.file-type-not-supported', {
             filename: rejection.file.name,
@@ -38,3 +40,10 @@ export const describeRejections = (rejections: FileRejection<File>[]): string =>
 /** A batch at or over the per-request cap is refused whole, before anything is sent. */
 export const batchTooLarge = (files: File[]): boolean =>
   files.reduce((sum, file) => sum + file.size, 0) >= MAX_BATCH_BYTES;
+
+/**
+ * Why an over-large batch was refused, its cap written as the per-file one
+ * is ("100MB").
+ */
+export const batchTooLargeMessage = (): string =>
+  t('error.upload-too-large', { maxSize: sizeCapLabel(MAX_BATCH_BYTES) });

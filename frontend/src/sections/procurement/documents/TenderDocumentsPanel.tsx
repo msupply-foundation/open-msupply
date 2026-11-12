@@ -1,12 +1,12 @@
 import { createResource, createSignal, Show, type Component } from 'solid-js';
-import { formatFileSize, t } from '@/intl';
+import { t } from '@/intl';
 import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
 import {
   ACCEPT,
   batchTooLarge,
+  batchTooLargeMessage,
   describeRejections,
-  MAX_BATCH_BYTES,
   MAX_FILE_BYTES,
 } from '@/domain/syncFiles/documentUploads';
 import { DocumentUploadPanel } from '@/ui/elements/display/DocumentUploadPanel';
@@ -77,11 +77,7 @@ export const TenderDocumentsPanel: Component<
   const onUpload = async (files: File[]) => {
     setErrorMessage(undefined);
     if (batchTooLarge(files)) {
-      setErrorMessage(
-        t('error.upload-too-large', {
-          maxSize: formatFileSize(MAX_BATCH_BYTES),
-        })
-      );
+      setErrorMessage(batchTooLargeMessage());
       return;
     }
     const result = await uploadTenderDocuments(
