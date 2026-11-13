@@ -1,6 +1,5 @@
 import { mergeProps, Show, type Component } from 'solid-js';
 import { formatNumber, t } from '@/intl';
-import { ItemSearch } from '@/domain/item';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { Dialog } from '@/ui/elements/feedback/Dialog';
 import { Checkbox } from '@/ui/elements/inputs/Checkbox';
@@ -29,10 +28,8 @@ import {
   type LineWindowOptions,
   type OpeningField,
 } from './lineWindow';
+import { EMPTY, LineItem } from './LineItem';
 import { TenderLineFooter } from './TenderLineFooter';
-
-// What a read-only value with nothing in it reads as.
-const EMPTY = '—';
 
 /**
  * The line window (spec/procurement/items ui-surface I2): adds an item, or
@@ -118,29 +115,10 @@ export const TenderLineWindow: Component<
             </HStack>
           }
         >
-          <ItemSearch
-            label={t('label.item')}
+          <LineItem
             storeId={props.storeId}
-            width="full"
-            placeholder={t('tender.items.item-search-placeholder')}
             focusTarget={focus.item}
-            clearable={false}
-            disabled={state.busy()}
-            error={state.refusals.item}
-            value={state.item()?.id}
-            selectedItem={state.item()}
-            onSelect={item =>
-              state.pickItem(
-                item
-                  ? {
-                      id: item.id,
-                      code: item.code,
-                      name: item.name,
-                      unitName: item.unitName,
-                    }
-                  : undefined
-              )
-            }
+            state={state}
           />
         </Show>
 

@@ -57,6 +57,7 @@ describe('OMS-REG-PRCM-08.6 a finalised tender’s lines, invited suppliers, quo
     expect(showsAddItem('FINALISED', true)).toBe(false);
     expect(selectionEnabled('FINALISED', true)).toBe(false);
     expect(lineFieldStates('FINALISED', true)).toEqual({
+      item: false,
       quantity: false,
       supplyConditions: false,
       estimatedPrice: false,
