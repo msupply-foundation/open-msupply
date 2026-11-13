@@ -18,7 +18,7 @@ export const TENDER_STATUSES: readonly TenderStatus[] = [
 
 const STATUS_KEY: Record<TenderStatus, LocaleKey> = {
   PLANNING: 'label.planning',
-  CONFIRMED: 'label.confirmed',
+  CONFIRMED: 'status.confirmed',
   ADVERTISED: 'label.advertised',
   RESPONSES_RECEIVED: 'label.responses-received',
   EVALUATION: 'label.evaluation',

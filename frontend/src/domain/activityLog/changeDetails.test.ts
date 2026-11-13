@@ -393,3 +393,28 @@ describe('covers OMS-REG-PRCM-06.2: a log entry shows a nested value as its labe
     expect(valueLines('preferred', true)).toEqual(['Yes']);
   });
 });
+
+describe('covers OMS-REG-PRCM-06.2: a tender document entry reads as words, without its document id', () => {
+  const entry = JSON.stringify({
+    'document-id': '01a1d6bc-650a-73b3-a36e-4266bb5a2b31',
+    purpose: 'INTERNAL',
+    'file-name': 'budget-approval.pdf',
+    version: 2,
+  });
+
+  it('shows the purpose, file name and version of an uploaded version', () => {
+    expect(describeChange(null, entry)?.map(line => line.key)).toEqual([
+      'purpose',
+      'file-name',
+      'version',
+    ]);
+  });
+
+  it('shows the same of a removed version, from the entry it was removed from', () => {
+    expect(describeChange(entry, null)?.map(line => line.key)).toEqual([
+      'purpose',
+      'file-name',
+      'version',
+    ]);
+  });
+});

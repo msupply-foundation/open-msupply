@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { localisedDateTime } from '@/intl';
 import {
   documentRows,
   tenderDocumentUploadUrl,
@@ -83,6 +84,26 @@ describe('OMS-REG-PRCM-07.4 each version shows its file name, upload time and up
       createdDatetime: '2026-03-01T09:00Z',
       uploadedBy: 'ann',
     });
+  });
+
+  it("reads each version's upload as a date and a time, not the date alone", () => {
+    const [row] = documentRows(
+      [
+        {
+          ...TERMS,
+          versions: [
+            version('v1', 'terms.pdf', '2026-03-01T09:00:00Z'),
+            version('v2', 'terms.pdf', '2026-03-01T09:00:02Z'),
+          ],
+        },
+      ],
+      { canRemove: true }
+    );
+    expect(row?.caption).toBe(localisedDateTime('2026-03-01T09:00:02Z'));
+    expect(row?.previousVersions?.[0]?.caption).toBe(
+      localisedDateTime('2026-03-01T09:00:00Z')
+    );
+    expect(row?.caption).toMatch(/\d{1,2}:\d{2}/);
   });
 });
 

@@ -8,6 +8,7 @@ import { ChevronDownIcon, ChevronsUpIcon } from '@/ui/icons';
 import type { TenderFrameFragment } from '../tender.generated';
 import {
   dateText,
+  detailText,
   methodText,
   sourcingTypeText,
   termText,
@@ -25,22 +26,22 @@ export const TenderDetailsRow: Component<{
     <HeaderToolbar>
       <Show when={expanded()}>
         <LabelledValue label={t('label.method')} variant="field">
-          {methodText(props.tender)}
+          {detailText(methodText(props.tender))}
         </LabelledValue>
         <LabelledValue label={t('label.sourcing-type')} variant="field">
-          {sourcingTypeText(props.tender)}
+          {detailText(sourcingTypeText(props.tender))}
         </LabelledValue>
         <LabelledValue label={t('label.our-reference')} variant="field">
-          {props.tender.reference ?? ''}
+          {detailText(props.tender.reference)}
         </LabelledValue>
         <LabelledValue label={t('label.advertisement-date')} variant="field">
-          {dateText(props.tender.plannedAdvertisementDatetime)}
+          {detailText(dateText(props.tender.plannedAdvertisementDatetime))}
         </LabelledValue>
         <LabelledValue label={t('label.response-deadline')} variant="field">
-          {dateText(props.tender.responseDeadlineDatetime)}
+          {detailText(dateText(props.tender.responseDeadlineDatetime))}
         </LabelledValue>
         <LabelledValue label={t('label.term')} variant="field">
-          {termText(props.tender)}
+          {detailText(termText(props.tender))}
         </LabelledValue>
       </Show>
       <FormRowItem weight={0} minWidth="2.5rem">

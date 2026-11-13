@@ -32,6 +32,7 @@ import {
   loadQuotesBody,
   loadQuotesUrl,
   loadRefusal,
+  rereadsQuotes,
   loadReview,
   pickRefusal,
   QUOTE_FILE_ACCEPT,
@@ -222,6 +223,10 @@ export const SupplierQuotesTab = (props: {
       // A load that can be tried again keeps the check and the reason typed.
       if (!keepsCheck(answer)) reset();
       refuse(answer, current.file.name);
+      if (rereadsQuotes(answer)) {
+        setRereading(true);
+        props.onLoaded();
+      }
     }
     moveFocus();
   };

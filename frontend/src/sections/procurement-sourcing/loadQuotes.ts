@@ -386,6 +386,15 @@ export const keepsCheck = (answer: LoadAnswer): boolean =>
   answer.kind === 'failed' || answer.kind === 'signedOut';
 
 /**
+ * Whether a load's answer means the supplier's quotes changed while the file
+ * was being checked (quotes loaded from another window), so the window reads
+ * them, and the tender, again: the user then sees what choosing the file
+ * again will replace.
+ */
+export const rereadsQuotes = (answer: LoadAnswer): boolean =>
+  answer.kind === 'refused' && answer.code === 'QUOTES_CHANGED_SINCE_CHECK';
+
+/**
  * Load _n_ quotes is enabled once there is a quote to load, and, when the
  * load replaces the supplier's quotes, a reason; never while loading.
  */

@@ -20,6 +20,7 @@ import {
   quotesLocked,
   quotesTabFocus,
   refusedRowText,
+  rereadsQuotes,
   sendQuotesFile,
   type QuoteFromFile,
   type QuotesFileCheck,
@@ -818,5 +819,29 @@ describe('each step of loading leaves keyboard focus on the next step', () => {
   it("names the check's Cancel apart from the window's", () => {
     expect(en['tender.sourcing.cancel-loading']).toBe('Cancel loading');
     expect(en['tender.sourcing.cancel-loading']).not.toBe(en['button.cancel']);
+  });
+});
+
+// A load refused because quotes were loaded since the file was checked (from
+// another window) reads the supplier's quotes again, so the window shows what
+// choosing the file again will replace.
+describe('OMS-REG-PRCM-SRC-07.29 a load refused as loaded since the check reads the quotes again', () => {
+  it('reads the quotes again after the loaded-since-check refusal', () => {
+    expect(
+      rereadsQuotes(
+        loadAnswer(false, 400, { error: 'QUOTES_CHANGED_SINCE_CHECK' })
+      )
+    ).toBe(true);
+  });
+
+  it('leaves the quotes as read after any other answer', () => {
+    expect(
+      rereadsQuotes(
+        loadAnswer(false, 400, { error: 'QUOTES_ALREADY_EVALUATED' })
+      )
+    ).toBe(false);
+    expect(rereadsQuotes({ kind: 'failed', message: 'Failed to fetch' })).toBe(
+      false
+    );
   });
 });

@@ -338,6 +338,10 @@ export const ItemsTab: Component = () => {
     },
   });
 
+  // Each size is a floor the column keeps, so they are held to what the
+  // values need: at 1440 px with the menu open, every column up to Product
+  // specifications shows whole, and the two notes columns after it are a
+  // scroll away.
   const columns: Column<TenderLine, never>[] = [
     {
       c: { key: 'lineNumber' },
@@ -425,25 +429,25 @@ export const ItemsTab: Component = () => {
           </HStack>
         );
       },
-      size: remToPx(22),
+      size: remToPx(15),
     },
     {
       c: { key: 'numberOfPacks' },
       header: () => t('tender.items.packs'),
       ...getNumberCell(),
-      size: remToPx(7),
+      size: remToPx(5.5),
     },
     {
       c: { key: 'packSize' },
       header: () => t('label.pack-size'),
       ...getNumberCell(),
-      size: remToPx(7),
+      size: remToPx(5.5),
     },
     {
       c: { key: 'totalQuantity' },
       header: () => t('label.total-units'),
       ...getNumberCell(),
-      size: remToPx(8),
+      size: remToPx(6.5),
     },
     {
       c: {
@@ -452,7 +456,7 @@ export const ItemsTab: Component = () => {
       },
       header: () => t('label.unit'),
       ...getTextCell(),
-      size: remToPx(7),
+      size: remToPx(5.5),
     },
     {
       c: {
@@ -461,7 +465,7 @@ export const ItemsTab: Component = () => {
       },
       header: () => t('tender.items.product-specifications'),
       ...noteCell('productSpecifications'),
-      size: remToPx(14),
+      size: remToPx(11),
     },
     {
       c: {
@@ -470,7 +474,7 @@ export const ItemsTab: Component = () => {
       },
       header: () => t('tender.items.supply-conditions'),
       ...noteCell('supplyConditions'),
-      size: remToPx(14),
+      size: remToPx(11),
     },
     {
       c: {
@@ -479,7 +483,7 @@ export const ItemsTab: Component = () => {
       },
       header: () => t('tender.items.internal-comment'),
       ...noteCell('internalComment'),
-      size: remToPx(14),
+      size: remToPx(11),
     },
   ];
 

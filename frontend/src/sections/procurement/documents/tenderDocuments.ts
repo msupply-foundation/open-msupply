@@ -1,4 +1,5 @@
 import { postFiles } from '@/api/postFiles';
+import { localisedDateTime } from '@/intl';
 import { syncFileUrl } from '@/domain/syncFiles';
 import type { DocumentFile } from '@/ui/elements/display/DocumentUploadPanel';
 import type {
@@ -114,6 +115,10 @@ const versionRow = (
   totalBytes: version.totalBytes,
   uploadedBy: version.user?.username,
   version: number,
+  // The upload's date and time, so versions uploaded on the same day can be
+  // told apart (rules § documents, OMS-REG-PRCM-07.4).
+  caption: localisedDateTime(version.createdDatetime),
+
   url: tenderDocumentUrl(document.id, version.id),
   canDelete: options.canRemove,
 });
