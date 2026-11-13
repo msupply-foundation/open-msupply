@@ -2,6 +2,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setDictionaries, setLocale } from '@/intl/intl';
 import { formatCurrency } from '@/intl';
 import commonEn from '@/intl/locales/en/common.json';
+import {
+  linePriceDetails,
+  quotedPricePerPackText,
+  quotedPriceText,
+} from './evaluateLineCurrency';
 import { tenderDocumentUrl } from '../procurement/documents/tenderDocuments';
 import {
   adjustedUnitCostText,
@@ -21,9 +26,6 @@ import {
   packDiffers,
   pagerTargets,
   pagerText,
-  pricePerPackText,
-  pricePerPackValue,
-  quotePriceDetails,
   quantityText,
   QUOTE_COLUMN,
   QUOTE_SORT_KEY,
@@ -136,17 +138,19 @@ describe('OMS-REG-PRCM-EVL-02.1 a quote’s price per pack in the store’s curr
     // The server works out price per pack × rate (its tests cover the rule);
     // the page shows the price per pack in the currency quoted.
     const q = quote();
-    expect(pricePerPackText(q)).toBe(`${formatCurrency(10, 'EUR', 6)} / pack`);
+    expect(quotedPricePerPackText(q, HOME)).toBe(
+      `${formatCurrency(10, 'EUR', 6)} EUR / pack`
+    );
   });
   it('shows the price per pack as a plain number for a currency with no code, rather than failing', () => {
     // Some sites' currencies have an empty code, which Intl can't format money
     // in (it throws a RangeError, which took the page down).
     const q = quote({ currencyCode: '', pricePerPack: 12.5 });
     expect(() => formatCurrency(12.5, '', 6)).toThrow(RangeError);
-    expect(pricePerPackText(q)).toBe('12.50 / pack');
-    expect(pricePerPackValue(q)).toBe('12.50');
+    expect(quotedPricePerPackText(q, HOME)).toBe('12.50 / pack');
+    expect(quotedPriceText(q, HOME)).toBe('12.50');
     expect(
-      quotePriceDetails(q, true, 'USD').find(
+      linePriceDetails(q, true, HOME).find(
         detail => detail.label === 'Price per pack'
       )?.value
     ).toBe('12.50');
@@ -192,7 +196,9 @@ describe('OMS-REG-PRCM-EVL-02.12 a quote’s total in its own currency', () => {
   it('is the price per pack times the packs, beneath the unit cost as "/ pack"', () => {
     // The server works out the total in the quote's currency (its tests cover
     // the rule); the page shows the price per pack beneath the unit cost.
-    expect(pricePerPackText(quote())).toContain(formatCurrency(10, 'EUR', 6));
+    expect(quotedPricePerPackText(quote(), HOME)).toContain(
+      formatCurrency(10, 'EUR', 6)
+    );
   });
 });
 

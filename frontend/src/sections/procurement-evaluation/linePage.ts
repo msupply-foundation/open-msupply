@@ -5,7 +5,6 @@ import {
   tPlural,
   type LocaleKey,
 } from '@/intl';
-import { quotedAmount } from './quotedAmount';
 import type { DocumentFile } from '@/ui/elements/display/DocumentUploadPanel';
 import { documentRows } from '../procurement/documents/tenderDocuments';
 import type {
@@ -320,16 +319,6 @@ export const documentCount = (quote: LineQuote): number =>
 export const unitCostText = (quote: LineQuote, home: string): string =>
   quote.unitCost === null ? DASH : formatCurrency(quote.unitCost, home, 6);
 
-/** The price per pack in the currency quoted: "amount / pack". */
-export const pricePerPackText = (quote: LineQuote): string =>
-  t('tender.evaluation.amount-per-pack', {
-    amount: quotedAmount(quote.pricePerPack, quote.currencyCode, 6),
-  });
-
-/** The price per pack in the currency quoted, on its own. */
-export const pricePerPackValue = (quote: LineQuote): string =>
-  quotedAmount(quote.pricePerPack, quote.currencyCode, 6);
-
 /** The total in the store's currency. */
 export const totalText = (quote: LineQuote, home: string): string =>
   quote.totalInStoreCurrency === null
@@ -446,24 +435,6 @@ export const showsRankCheapestFirst = (
 // ── The details panel ───────────────────────────────────────────────────────
 
 export type PriceDetail = { label: string; value: string };
-
-/** A quote's prices in the details panel: price per pack in the currency
- *  quoted, unit cost and total; none price blind. */
-export const quotePriceDetails = (
-  quote: LineQuote,
-  showPrices: boolean,
-  home: string
-): PriceDetail[] =>
-  showPrices
-    ? [
-        { label: t('label.price-per-pack'), value: pricePerPackValue(quote) },
-        {
-          label: t('tender.evaluation.unit-cost'),
-          value: unitCostText(quote, home),
-        },
-        { label: t('label.total'), value: totalText(quote, home) },
-      ]
-    : [];
 
 /** A line detail's text, or a dash. */
 export const detailText = (value: string | null | undefined): string =>
