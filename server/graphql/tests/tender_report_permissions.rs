@@ -34,9 +34,11 @@ const VIEWER: &str = "tender_viewer";
 /// "view tenders" and "view suppliers' quotes"
 const QUOTE_VIEWER: &str = "tender_quote_viewer";
 
+/// Asks for HTML: the permission is checked when the report's data is fetched, before any
+/// format is rendered, and HTML renders without the headless Chrome a PDF needs.
 const GENERATE_REPORT: &str = r#"
     query generate($storeId: String!, $reportId: String!, $dataId: String) {
-        generateReport(storeId: $storeId, reportId: $reportId, dataId: $dataId) {
+        generateReport(storeId: $storeId, reportId: $reportId, dataId: $dataId, format: HTML) {
             __typename
             ... on PrintReportNode { fileId }
             ... on PrintReportError {
