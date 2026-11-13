@@ -446,8 +446,11 @@ export const loadRefusal = (
       return error(t('tender.sourcing.quotes-before-sent'));
     case 'TENDER_IS_FINALISED':
       return error(t('tender.sourcing.load-refused-finalised'));
-    // A load whose check found no quotes to replace, refused for want of a
-    // reason, also means quotes were loaded since the check.
+    // The server refuses a load whose check is out of date with
+    // QUOTES_CHANGED_SINCE_CHECK before it looks at the reason, so
+    // REPLACE_REASON_REQUIRED only comes back for a load sent without the
+    // reason its check asked for, which the Load button doesn't allow. It
+    // shares the out-of-date message as a fallback.
     case 'QUOTES_CHANGED_SINCE_CHECK':
     case 'REPLACE_REASON_REQUIRED':
       return error(t('tender.sourcing.load-refused-quotes-changed', file));
