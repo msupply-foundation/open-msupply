@@ -110,6 +110,12 @@ export const lineFieldStates = (
   };
 };
 
+/** The picked item as the item search labels it: its code and name. */
+export const itemText = (
+  item: Pick<PickedItem, 'code' | 'name'> | undefined,
+  empty: string
+): string => (item ? `${item.code} - ${item.name}` : empty);
+
 /**
  * The item search is for a new line only. A line's item never changes, so an
  * existing line shows its item as the window's title.
