@@ -14,6 +14,7 @@ import type {
   TenderEvaluationLineVariables,
 } from './evaluation.generated';
 import type { TenderStatus } from './evaluateList';
+import { isDirectContracting, type SourcingType } from './priceBlind';
 
 /*
  * The line page (spec/procurement/evaluation ui-surface EV2, rules § comparing
@@ -417,15 +418,40 @@ export const evaluationEditable = (
 
 /**
  * Change quote shows to a user with the "change suppliers' quotes" ability
- * while changing quotes is available (sourcing rules § editing by status),
- * and only with prices shown: its window shows the price per pack, which a
- * price-blind line hides (rules § price blind evaluation).
+ * while changing quotes is available (sourcing rules § editing by status).
  */
 export const canChangeQuote = (
   status: TenderStatus,
-  canMutateQuotes: boolean,
-  showPrices: boolean
-): boolean => showPrices && canMutateQuotes && EVALUATION_OPEN.includes(status);
+  canMutateQuotes: boolean
+): boolean => canMutateQuotes && EVALUATION_OPEN.includes(status);
+
+export type ChangeQuoteAction = {
+  shown: boolean;
+  /** Why it is disabled; undefined while it is enabled. */
+  disabledReason?: string;
+};
+
+/**
+ * Change quote in a quote's details. Its window shows the price per pack, so
+ * while the line's prices aren't shown it is disabled, with the reason beside
+ * it (rules § price blind evaluation, ui-standards § blocked affordances): the
+ * user can confirm a direct-contracting tender's rates, or turn on Show
+ * prices, on the same page.
+ */
+export const changeQuoteAction = (props: {
+  status: TenderStatus;
+  canMutateQuotes: boolean;
+  showPrices: boolean;
+  sourcingType: SourcingType;
+  ratesConfirmed: boolean;
+}): ChangeQuoteAction => ({
+  shown: canChangeQuote(props.status, props.canMutateQuotes),
+  disabledReason: props.showPrices
+    ? undefined
+    : isDirectContracting(props.sourcingType) && !props.ratesConfirmed
+      ? t('tender.evaluation.change-quote-rates-unconfirmed')
+      : t('tender.evaluation.change-quote-price-blind'),
+});
 
 /** Rank cheapest first: on a line ranked by hand, with prices, while the
  *  ranks can be changed. */

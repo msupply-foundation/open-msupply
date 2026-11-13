@@ -94,7 +94,7 @@ import {
   adjustedUnitCostHeader,
   adjustedUnitCostText,
   adjustmentText,
-  canChangeQuote,
+  changeQuoteAction,
   decisionText,
   detailText,
   documentCount,
@@ -133,6 +133,7 @@ import {
   totalText,
   unitCostHeader,
   unitCostText,
+  type ChangeQuoteAction,
   type LineQuote,
   type PageLine,
   type QuoteSort,
@@ -144,6 +145,8 @@ import {
   type SourcingType,
 } from './priceBlind';
 import styles from './EvaluateLine.module.css';
+
+const CHANGE_QUOTE_REASON_ID = 'tender-evaluate-change-quote-reason';
 
 export interface EvaluateLineProps {
   lineId: string;
@@ -284,12 +287,14 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
 
   const status = () => page.tender()?.status ?? 'FINALISED';
   const deadline = () => page.tender()?.responseDeadlineDatetime ?? null;
-  const changeQuoteShown = () =>
-    canChangeQuote(
-      status(),
-      hasPermission('TENDER_QUOTE_MUTATE'),
-      props.showPrices
-    );
+  const changeQuote = () =>
+    changeQuoteAction({
+      status: status(),
+      canMutateQuotes: hasPermission('TENDER_QUOTE_MUTATE'),
+      showPrices: props.showPrices,
+      sourcingType: props.sourcingType,
+      ratesConfirmed: props.ratesConfirmed,
+    });
 
   // Who may judge and comment, and when (rules § editing by status,
   // § abilities). Before the response deadline the page says when
@@ -492,7 +497,7 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
   // Change quote opens Source's Change quote window (sourcing ui-surface SR5)
   // for the quote in the panel; a save re-reads the line.
   const [changingQuoteId, setChangingQuoteId] = createSignal<string>();
-  const changeQuote = () => setChangingQuoteId(panelQuote()?.id);
+  const openChangeQuote = () => setChangingQuoteId(panelQuote()?.id);
 
   const tableConfig = createTableConfig({
     tableId: 'tender-evaluate-quotes',
@@ -967,11 +972,11 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
                           quote={quote()}
                           showPrices={props.showPrices}
                           documents={gated(documents)}
-                          changeQuoteShown={changeQuoteShown()}
+                          changeQuote={changeQuote()}
                           commentEditable={mode() === 'edit'}
                           onSaveComment={text => saveComment(quote(), text)}
                           onBack={() => setQuoteId(undefined)}
-                          onChangeQuote={changeQuote}
+                          onChangeQuote={openChangeQuote}
                         />
                       )}
                     </Show>
@@ -1058,7 +1063,7 @@ const QuoteDetails = (props: {
   quote: LineQuote;
   showPrices: boolean;
   documents: Parameters<typeof quoteDocumentRows>[0];
-  changeQuoteShown: boolean;
+  changeQuote: ChangeQuoteAction;
   commentEditable: boolean;
   onSaveComment: (text: string) => void;
   onBack: () => void;
@@ -1167,16 +1172,34 @@ const QuoteDetails = (props: {
         emptyText={t('tender.evaluation.no-documents')}
       />
     </SidePanelSection>
-    <Show when={props.changeQuoteShown}>
+    <Show when={props.changeQuote.shown}>
       <SidePanelSection value="actions" title={t('heading.actions')}>
         <SidePanelActions>
           <Button
             variant="secondary"
             data-testid="tender-evaluate-change-quote"
+            disabled={!!props.changeQuote.disabledReason}
+            aria-describedby={
+              props.changeQuote.disabledReason
+                ? CHANGE_QUOTE_REASON_ID
+                : undefined
+            }
             onClick={() => props.onChangeQuote()}
           >
             {t('tender.sourcing.change-quote')}
           </Button>
+          {/* A disabled button can't show a tooltip or take focus, so its
+              reason sits beside it as text. */}
+          <Show when={props.changeQuote.disabledReason}>
+            <Text
+              as="span"
+              variant="bodySmall"
+              id={CHANGE_QUOTE_REASON_ID}
+              data-testid="tender-evaluate-change-quote-reason"
+            >
+              {props.changeQuote.disabledReason}
+            </Text>
+          </Show>
         </SidePanelActions>
       </SidePanelSection>
     </Show>

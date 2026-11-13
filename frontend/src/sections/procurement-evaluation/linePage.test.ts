@@ -12,6 +12,7 @@ import {
   adjustedUnitCostText,
   adjustmentText,
   canChangeQuote,
+  changeQuoteAction,
   decisionText,
   detailText,
   documentCount,
@@ -460,26 +461,70 @@ describe('OMS-REG-PRCM-EVL-08.10 Change quote shows to a user who can change quo
   it.each(['RESPONSES_RECEIVED', ...EDITABLE_STATUSES] as TenderStatus[])(
     'shows at %s with the ability',
     status => {
-      expect(canChangeQuote(status, true, true)).toBe(true);
+      expect(canChangeQuote(status, true)).toBe(true);
     }
   );
   it('does not show without the ability', () => {
-    expect(canChangeQuote('EVALUATION', false, true)).toBe(false);
+    expect(canChangeQuote('EVALUATION', false)).toBe(false);
   });
   it('does not show once Finalised', () => {
-    expect(canChangeQuote('FINALISED', true, true)).toBe(false);
+    expect(canChangeQuote('FINALISED', true)).toBe(false);
   });
 });
 
-describe('OMS-REG-PRCM-EVL-03.11 price blind, a quote opened in the details panel offers no Change quote, whose window shows the price', () => {
+describe('OMS-REG-PRCM-EVL-08.14 Change quote is shown disabled, with its reason beside it, while the line’s prices aren’t shown', () => {
+  const action = (
+    over: Partial<Parameters<typeof changeQuoteAction>[0]> = {}
+  ) =>
+    changeQuoteAction({
+      status: 'EVALUATION',
+      canMutateQuotes: true,
+      showPrices: true,
+      sourcingType: 'COMPETITIVE',
+      ratesConfirmed: true,
+      ...over,
+    });
+  it('is enabled, with no reason, while prices are shown', () => {
+    expect(action()).toEqual({ shown: true, disabledReason: undefined });
+  });
   it.each(['RESPONSES_RECEIVED', ...EDITABLE_STATUSES] as TenderStatus[])(
-    'hides Change quote at %s while the line is price blind',
+    'stays shown at %s, disabled, while the line is price blind',
     status => {
-      expect(canChangeQuote(status, true, false)).toBe(false);
+      expect(action({ status, showPrices: false })).toEqual({
+        shown: true,
+        disabledReason: 'Show prices to change this quote',
+      });
     }
   );
-  it('offers it again once prices are shown', () => {
-    expect(canChangeQuote('EVALUATION', true, true)).toBe(true);
+  it('asks for prices on a competitive tender whose rates aren’t confirmed: Show prices opens the rates window', () => {
+    expect(
+      action({ showPrices: false, ratesConfirmed: false }).disabledReason
+    ).toBe('Show prices to change this quote');
+  });
+  it('asks for the rates on a direct-contracting tender whose rates aren’t confirmed', () => {
+    expect(
+      action({
+        showPrices: false,
+        sourcingType: 'DIRECT_CONTRACTING',
+        ratesConfirmed: false,
+      })
+    ).toEqual({
+      shown: true,
+      disabledReason: 'Confirm the exchange rates to change this quote',
+    });
+  });
+  it('is enabled on a direct-contracting tender once its rates are confirmed', () => {
+    expect(
+      action({ sourcingType: 'DIRECT_CONTRACTING' }).disabledReason
+    ).toBeUndefined();
+  });
+  it('is still not shown without the ability or once Finalised, prices or not', () => {
+    expect(action({ canMutateQuotes: false, showPrices: false }).shown).toBe(
+      false
+    );
+    expect(action({ status: 'FINALISED', showPrices: false }).shown).toBe(
+      false
+    );
   });
 });
 

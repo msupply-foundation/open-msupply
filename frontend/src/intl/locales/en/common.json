@@ -4281,6 +4281,8 @@
   "tender.evaluation.adjustment-hint": "Add or take off a percentage for costs or savings the price leaves out, such as freight or a discount. Quotes rank on the adjusted unit cost.",
   "tender.evaluation.adjustment-too-low": "Must be more than −100%",
   "tender.evaluation.amount-per-pack": "{{amount}} / pack",
+  "tender.evaluation.change-quote-price-blind": "Show prices to change this quote",
+  "tender.evaluation.change-quote-rates-unconfirmed": "Confirm the exchange rates to change this quote",
   "tender.evaluation.comment-placeholder": "Add a comment",
   "tender.evaluation.common-incomplete-quote": "Incomplete quote: follow up with supplier",
   "tender.evaluation.common-lead-time-long": "Lead time too long",
