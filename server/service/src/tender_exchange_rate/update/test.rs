@@ -457,3 +457,31 @@ async fn when_rates_can_change() {
         Err(Error::TenderDoesNotExist)
     );
 }
+
+#[actix_rt::test]
+async fn confirming_rates_writes_back_only_the_confirmation() {
+    let setup = setup("confirming_tender_rates_writes_back_only_the_confirmation").await;
+    let connection = &setup.connection;
+    tender_with_rates(connection, "tender", 1, TenderStatus::Evaluation);
+    let tender_repository = TenderRowRepository::new(connection);
+    let before = tender_repository.find_one_by_id("tender").unwrap().unwrap();
+
+    // The tender is read under its row's lock and written back as read, so a status another
+    // writer set (a first evaluation outcome moving it to Evaluation) is kept: everything but
+    // the confirmation is unchanged.
+    setup
+        .update(input(
+            "tender",
+            vec![change(&nzd().id, 0.7, Utc::now().date_naive())],
+        ))
+        .unwrap();
+    let after = tender_repository.find_one_by_id("tender").unwrap().unwrap();
+    assert!(after.exchange_rates_confirmed_datetime.is_some());
+    assert_eq!(
+        after,
+        repository::TenderRow {
+            exchange_rates_confirmed_datetime: after.exchange_rates_confirmed_datetime,
+            ..before
+        }
+    );
+}
