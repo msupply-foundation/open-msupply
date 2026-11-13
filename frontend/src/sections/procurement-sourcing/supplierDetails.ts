@@ -31,13 +31,14 @@ export const openingTab = (
   canViewQuotes && quoteCount > 0 ? 'quotes' : 'details';
 
 /**
- * The tabs, in order: Details always; Quotes, with its count, and Documents
- * only with the "view suppliers' quotes" ability. `testId` is the shared
- * `tab-<value>` id.
+ * The tabs, in order: Details always; Quotes, with its count, and Documents,
+ * with the number of the supplier's documents once read, only with the "view
+ * suppliers' quotes" ability. `testId` is the shared `tab-<value>` id.
  */
 export const windowTabs = (
   quoteCount: number,
-  canViewQuotes: boolean
+  canViewQuotes: boolean,
+  documentCount?: number
 ): { value: SupplierWindowTab; label: string; testId: string }[] => [
   { value: 'details', label: t('label.details'), testId: 'tab-details' },
   ...(canViewQuotes
@@ -49,7 +50,12 @@ export const windowTabs = (
         },
         {
           value: 'documents' as const,
-          label: t('label.documents'),
+          label:
+            documentCount === undefined
+              ? t('label.documents')
+              : t('tender.evaluation.documents-count', {
+                  count: documentCount,
+                }),
           testId: 'tab-documents',
         },
       ]
@@ -136,6 +142,25 @@ export const changedFields = (
   DRAFT_FIELDS.filter(
     field => blankToNull(draft[field]) !== blankToNull(saved[field])
   );
+
+/**
+ * What a re-read of the supplier changes in an open draft: each field the
+ * user hasn't changed takes its newly saved value, and every field the user
+ * has changed keeps what they typed. Loading quotes gives a supplier with no
+ * date responded today's date, and the draft follows it, so Save neither
+ * offers to clear it nor counts it as the user's change.
+ */
+export const followSaved = (
+  draft: SupplierDraft,
+  previous: SupplierDraft,
+  next: SupplierDraft
+): Partial<SupplierDraft> => {
+  const edited = new Set(changedFields(draft, previous));
+  const values: Partial<SupplierDraft> = {};
+  for (const field of changedFields(next, previous))
+    if (!edited.has(field)) Object.assign(values, { [field]: next[field] });
+  return values;
+};
 
 const addDays = (
   date: CalendarDate,

@@ -1,8 +1,10 @@
 # The Source tab's reads and writes (spec/procurement/sourcing ui-surface SR1,
-# SR2, SR3, SR6): the invited suppliers with their counts and response details,
-# the suppliers that can still be invited, whether the server is connected to
-# HSH, the tender's line count, the quote template's preview, and the route,
-# invite, remove and response-details mutations.
+# SR2, SR3, SR6): the invited suppliers with their counts, response details and
+# the file their quotes were loaded from, the suppliers that can still be
+# invited, whether the server is connected to HSH, the tender's line count, the
+# quote template's preview, a supplier's quotes and documents, and the route,
+# invite, remove and response-details mutations. Quotes are loaded through the
+# `/tender_returned_quote_template` route, not GraphQL.
 #
 # `timezoneOffset` is the browser's offset in hours: a supplier invited after
 # the tender is Advertised gets the user's today as its date sent, and a
@@ -17,6 +19,8 @@ fragment TenderSupplierRow on TenderSupplierNode {
   validUntilDate
   supplierComment
   notes
+  quotesFileName
+  quotesLoadedDatetime
   canBeRemoved
   supplier {
     id
@@ -97,6 +101,68 @@ query tenderQuoteTemplatePreview($storeId: String!, $tenderId: String!) {
         numberOfPacks
         totalQuantity
         supplyConditions
+      }
+    }
+  }
+}
+
+# The supplier window's Quotes tab: the supplier's quotes, in line-number order.
+query tenderSupplierQuotes(
+  $storeId: String!
+  $tenderId: String!
+  $tenderSupplierId: String!
+) {
+  tenderQuotes(
+    storeId: $storeId
+    tenderId: $tenderId
+    filter: { tenderSupplierId: $tenderSupplierId }
+  ) {
+    __typename
+    ... on TenderQuoteConnector {
+      totalCount
+      nodes {
+        id
+        lineNumber
+        itemName
+        offeredNumberOfPacks
+        offeredPackSize
+        pricePerPack
+        currencyCode
+        manufacturer
+        shelfLife
+        evaluationOutcome
+        documentCount
+      }
+    }
+  }
+}
+
+# The supplier window's Documents tab: every document of the invited supplier,
+# whatever its purpose, each with its versions oldest first.
+query tenderSupplierDocumentList(
+  $storeId: String!
+  $tenderId: String!
+  $tenderSupplierId: String!
+) {
+  tenderSupplierDocuments(
+    storeId: $storeId
+    tenderId: $tenderId
+    tenderSupplierId: $tenderSupplierId
+  ) {
+    __typename
+    ... on TenderDocumentConnector {
+      nodes {
+        id
+        purpose
+        versions {
+          id
+          fileName
+          createdDatetime
+          totalBytes
+          user {
+            username
+          }
+        }
       }
     }
   }

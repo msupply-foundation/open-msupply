@@ -1,10 +1,21 @@
-import { createSignal, Show, untrack, type JSX } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  on,
+  Show,
+  untrack,
+  type JSX,
+} from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { localisedDate, t } from '@/intl';
 import { todayCalendarDate } from '@/intl/calendarDate';
+import { gated } from '@/api/gated';
 import { graphqlFetch } from '@/api/graphql';
 import { hasPermission } from '@/store/storeContext';
 import { Button } from '@/ui/elements/buttons/Button';
+import { DocumentUploadPanel } from '@/ui/elements/display/DocumentUploadPanel';
 import {
   CancelButton,
   DialogCloseButton,
@@ -36,6 +47,7 @@ import {
   dateLimits,
   detailsReadOnly,
   draftFrom,
+  followSaved,
   openingTab,
   saveOutcome,
   supplierLine,
@@ -46,7 +58,18 @@ import {
   type SupplierDraft,
   type SupplierWindowTab,
 } from './supplierDetails';
-import { UpdateTenderSupplier } from './tenderSuppliers.generated';
+import {
+  returnedTemplateRows,
+  supplierDocumentCount,
+  supplierDocumentsFrom,
+  supplierQuotesFrom,
+} from './supplierQuotes';
+import { SupplierQuotesTab } from './SupplierQuotesTab';
+import {
+  TenderSupplierDocumentList,
+  TenderSupplierQuotes,
+  UpdateTenderSupplier,
+} from './tenderSuppliers.generated';
 import styles from './SupplierWindow.module.css';
 
 const TEMPLATE_REASON_ID = 'supplier-window-quote-template-reason';
@@ -54,22 +77,27 @@ const TEMPLATE_REASON_ID = 'supplier-window-quote-template-reason';
 /**
  * The supplier window (spec/procurement/sourcing ui-surface SR3): one invited
  * supplier's header (code, contact details, usual currency, Open supplier,
- * Quote template) and its Details tab, kept by Save. The Quotes and Documents
- * tabs are shown with the "view suppliers' quotes" ability; their bodies are
- * wp22's.
+ * Quote template), its Details tab, kept by Save, and, with the "view
+ * suppliers' quotes" ability, its Quotes tab, where quotes are loaded, and its
+ * Documents tab.
  */
 export const SupplierWindow = (props: {
   supplier: InvitedSupplier;
   storeId: string;
+  tenderId: string;
   status: TenderStatus;
   tenderNumber: number | undefined;
   /** The tender's lines, once read; undefined while not known. */
   lineCount: number | undefined;
   onClose: () => void;
   onSaved: () => void;
+  /** Called once the supplier's quotes are loaded: the supplier and the
+   * tender (its status, on the first load) are re-read. */
+  onQuotesLoaded: () => void;
 }) => {
   const canMutate = () => hasPermission('TENDER_MUTATE');
   const canViewQuotes = () => hasPermission('TENDER_QUOTE_QUERY');
+  const canChangeQuotes = () => hasPermission('TENDER_QUOTE_MUTATE');
   const readOnly = () => detailsReadOnly(props.status, canMutate());
 
   // "Today" is the user's day while the window is open.
@@ -77,6 +105,13 @@ export const SupplierWindow = (props: {
   const saved = (): SupplierDraft => draftFrom(props.supplier);
   // The draft is a store written by field, so typing never rebuilds an input.
   const [draft, setDraft] = createStore<SupplierDraft>(untrack(saved));
+  // A re-read of the supplier (after loading quotes fills in its date
+  // responded) carries into each field the user hasn't changed.
+  createEffect(
+    on(saved, (next, previous) => {
+      if (previous) setDraft(followSaved(draft, previous, next));
+    })
+  );
   const [tab, setTab] = createSignal<SupplierWindowTab>(
     untrack(() => openingTab(props.supplier.counts.quotes, canViewQuotes()))
   );
@@ -105,6 +140,66 @@ export const SupplierWindow = (props: {
     !serverError()?.field;
 
   const template = () => quoteTemplateAction(props.lineCount, 1);
+
+  // The supplier's quotes and documents, read only with the "view suppliers'
+  // quotes" ability. First read on opening the window, under the open Source
+  // tab, so read without suspending.
+  const readKey = () =>
+    canViewQuotes()
+      ? JSON.stringify([props.storeId, props.tenderId, props.supplier.id])
+      : false;
+  const [quotesData, { refetch: refetchQuotes }] = createResource(
+    readKey,
+    async key => {
+      const [storeId, tenderId, tenderSupplierId] = JSON.parse(key) as [
+        string,
+        string,
+        string,
+      ];
+      const result = await graphqlFetch(TenderSupplierQuotes, {
+        storeId,
+        tenderId,
+        tenderSupplierId,
+      });
+      return result.kind === 'success'
+        ? supplierQuotesFrom(result.data.tenderQuotes)
+        : undefined;
+    }
+  );
+  const [documentsData, { refetch: refetchDocuments }] = createResource(
+    readKey,
+    async key => {
+      const [storeId, tenderId, tenderSupplierId] = JSON.parse(key) as [
+        string,
+        string,
+        string,
+      ];
+      const result = await graphqlFetch(TenderSupplierDocumentList, {
+        storeId,
+        tenderId,
+        tenderSupplierId,
+      });
+      return result.kind === 'success'
+        ? supplierDocumentsFrom(result.data.tenderSupplierDocuments)
+        : undefined;
+    }
+  );
+  const quotes = () => gated(quotesData);
+  const documentCount = () => {
+    const documents = gated(documentsData);
+    return documents ? supplierDocumentCount(documents) : undefined;
+  };
+  // Built once per read of the documents, so the panel is handed the same
+  // rows until they are read again.
+  const returnedTemplates = createMemo(() =>
+    returnedTemplateRows(gated(documentsData) ?? [])
+  );
+
+  const quotesLoaded = () => {
+    void refetchQuotes();
+    void refetchDocuments();
+    props.onQuotesLoaded();
+  };
 
   const save = async () => {
     if (!saveEnabled()) return;
@@ -209,7 +304,9 @@ export const SupplierWindow = (props: {
       }
       headerAlign="start"
       width="wide"
-      minBodyHeightRem={26}
+      // Holds one height across the tabs (SR3 layout): the editable Details
+      // tab, the tallest, measures about 43.5rem at 1440 wide.
+      minBodyHeightRem={44}
       testId="supplier-window"
       dismissable={!saving()}
       actions={
@@ -245,7 +342,11 @@ export const SupplierWindow = (props: {
           onValueChange={value => setTab(value as SupplierWindowTab)}
         >
           <TabList
-            tabs={windowTabs(props.supplier.counts.quotes, canViewQuotes())}
+            tabs={windowTabs(
+              props.supplier.counts.quotes,
+              canViewQuotes(),
+              documentCount()
+            )}
           />
           <TabPanel value="details">
             <FormSection title={t('label.details')} headingLevel="h3">
@@ -355,10 +456,34 @@ export const SupplierWindow = (props: {
               </Show>
             </FormSection>
           </TabPanel>
-          {/* TO-DO (wp22): the Quotes tab's upload area, check and quotes
-              table, and the Documents tab's two panels. */}
-          <TabPanel value="quotes">{null}</TabPanel>
-          <TabPanel value="documents">{null}</TabPanel>
+          <TabPanel value="quotes">
+            <SupplierQuotesTab
+              supplier={props.supplier}
+              storeId={props.storeId}
+              status={props.status}
+              quotes={quotes()}
+              canMutate={canMutate()}
+              canChangeQuotes={canChangeQuotes()}
+              onLoaded={quotesLoaded}
+            />
+          </TabPanel>
+          <TabPanel value="documents">
+            <Stack>
+              {/* TO-DO: the supplier's own documents panel
+                  (`supplier-window-documents`) goes above the returned
+                  quote templates. */}
+              <Show when={returnedTemplates().length > 0}>
+                <Stack data-testid="supplier-window-returned-templates">
+                  <DocumentUploadPanel
+                    documents={returnedTemplates()}
+                    versioned
+                    canUpload={false}
+                    listHeading={t('tender.sourcing.returned-templates')}
+                  />
+                </Stack>
+              </Show>
+            </Stack>
+          </TabPanel>
         </Tabs>
       </Stack>
     </Dialog>

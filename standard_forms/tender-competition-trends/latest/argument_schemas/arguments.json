@@ -1,0 +1,22 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "CompetitionTrendsOptions": {
+      "properties": {
+        "earlierTenders": {
+          "description": "How many earlier tenders to show",
+          "type": "integer",
+          "minimum": 1,
+          "default": 5
+        }
+      },
+      "required": ["earlierTenders"]
+    }
+  },
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "#/definitions/CompetitionTrendsOptions"
+    }
+  ]
+}
