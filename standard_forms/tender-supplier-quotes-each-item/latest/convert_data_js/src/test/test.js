@@ -50,7 +50,9 @@ const lines = () => [
     }),
     quote('q-1a', 'Alpha Medical', 0.08),
     quote('q-1b', 'Beta Supplies', 0.04, { evaluationOutcome: 'DISQUALIFIED' }),
+    // Disqualified, so it can't stop the cheapest of the others being marked
     quote('q-1c', 'Cardinal', null, {
+      evaluationOutcome: 'DISQUALIFIED',
       currencyCode: 'GBP',
       pricePerPackInStoreCurrency: null,
       totalInStoreCurrency: null,
@@ -206,6 +208,19 @@ describe('OMS-REG-PRCM-EVL-10.15: the cheapest quote not disqualified is marked 
     ];
     const rows = convert_data(near).data.supplierQuotes.groups[0].quotes;
     expect(rows.map(q => q.isCheapestAsQuoted)).toEqual([true, true, false]);
+  });
+
+  it('marks none when a quote that is not disqualified has no unit cost, as the server marks no lowest', () => {
+    const uncosted = response();
+    uncosted.data.tenderEvaluationLines.lines = [
+      line('line-1', 1, 'AMX500', 'Amoxicillin', 10, [
+        quote('q-a', 'Alpha Medical', 0.05),
+        quote('q-b', 'Beta Supplies', null),
+        quote('q-c', 'Cardinal', 0.07),
+      ]),
+    ];
+    const rows = convert_data(uncosted).data.supplierQuotes.groups[0].quotes;
+    expect(rows.some(q => q.isCheapestAsQuoted)).toBe(false);
   });
 
   it('marks every quote that ties for the cheapest', () => {

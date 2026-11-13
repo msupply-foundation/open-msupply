@@ -112,13 +112,12 @@ function cheapestAsQuoted(quotes) {
     quote => quote.evaluationOutcome !== 'DISQUALIFIED'
   );
   if (candidates.length < 2) return new Set();
-  const costs = candidates.map(quote => quote.unitCost).filter(isNumber);
-  if (costs.length === 0) return new Set();
-  const cheapest = Math.min(...costs);
+  // With a quote that can't be costed in the running, the cheapest can't be
+  // told, so none is marked (as the server's lowest is)
+  if (!candidates.every(quote => isNumber(quote.unitCost))) return new Set();
+  const cheapest = Math.min(...candidates.map(quote => quote.unitCost));
   return new Set(
-    candidates
-      .filter(quote => isNumber(quote.unitCost) && costsEqual(quote.unitCost, cheapest))
-      .map(quote => quote.id)
+    candidates.filter(quote => costsEqual(quote.unitCost, cheapest)).map(quote => quote.id)
   );
 }
 
