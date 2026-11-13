@@ -160,24 +160,31 @@ export const QuoteWindow = (props: {
           <FormSection
             title={t('tender.sourcing.section-offer')}
             headingLevel="h3"
+            heading="group"
           >
             {rows(sections().offer)}
           </FormSection>
           <FormSection
             title={t('tender.sourcing.section-product')}
             headingLevel="h3"
+            heading="group"
           >
             {rows(sections().product)}
           </FormSection>
           <FormSection
             title={t('tender.sourcing.section-logistics')}
             headingLevel="h3"
+            heading="group"
           >
             {rows(sections().logistics)}
           </FormSection>
           {value(sections().supplierComment)}
           <Show when={changes().length > 0}>
-            <FormSection title={t('tender.sourcing.changes')} headingLevel="h3">
+            <FormSection
+              title={t('tender.sourcing.changes')}
+              headingLevel="h3"
+              heading="group"
+            >
               <Timeline testId="quote-window-changes">
                 <For each={changes()}>
                   {change => (
