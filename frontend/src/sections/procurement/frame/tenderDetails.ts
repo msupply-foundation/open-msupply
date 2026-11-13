@@ -101,7 +101,9 @@ export const tenderCrumbLabel = (
 /**
  * The tender the page shows: the one read, when it belongs to the route's
  * store. A tender belongs to the store it was created in, so another store's
- * reads as not found.
+ * reads as not found. The server already answers a tender of another store
+ * with a not-found error; this holds the page to the same rule should a read
+ * ever return one.
  */
 export const tenderOfStore = <T extends Pick<Tender, 'storeId'>>(
   tender: T | undefined,

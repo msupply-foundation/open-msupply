@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GraphqlResult } from '@/api/graphql';
+import type { FinaliseTenderResult } from '../tender.generated';
 import {
   canFinalise,
   canSubmitFinalise,
@@ -13,7 +14,7 @@ import {
 } from './finalise';
 
 // The finaliseTender mutation's answer, as the server gives it.
-let answer: GraphqlResult<unknown> | undefined;
+let answer: GraphqlResult<FinaliseTenderResult> | undefined;
 const sent: unknown[] = [];
 vi.mock('@/api/graphql', async importOriginal => {
   const actual = await importOriginal<typeof import('@/api/graphql')>();
@@ -147,7 +148,11 @@ describe('OMS-REG-PRCM-08.2 finalising with a reason moves the tender to Finalis
     answer = {
       kind: 'success',
       data: {
-        finaliseTender: { __typename: 'TenderNode', id: 't1', status: 'FINALISED' },
+        finaliseTender: {
+          __typename: 'TenderNode',
+          id: 't1',
+          status: 'FINALISED',
+        },
       },
     };
     const result = await finaliseTender(
@@ -172,8 +177,8 @@ describe('OMS-REG-PRCM-03.2 taking an action that is disabled at the tender stat
         finaliseTender: {
           __typename: 'FinaliseTenderError',
           error: {
-            __typename: 'TenderIsFinalised',
-            description: 'The tender is finalised',
+            __typename: 'TenderAlreadyFinalised',
+            description: 'The tender is already finalised',
           },
         },
       },
@@ -183,7 +188,7 @@ describe('OMS-REG-PRCM-03.2 taking an action that is disabled at the tender stat
         'store-1',
         finaliseInput('t1', { reason: 'OTHER', explanation: 'Again' })
       )
-    ).toEqual({ kind: 'rejected', message: 'The tender is finalised' });
+    ).toEqual({ kind: 'rejected', message: 'The tender is already finalised' });
   });
 });
 
@@ -225,5 +230,11 @@ describe('OMS-REG-PRCM-08.13 a tender finalised with Other shows its explanation
 
   it('shows no explanation for a reason without one', () => {
     expect(finalisedSummary(FINALISED)).not.toHaveProperty('explanation');
+  });
+
+  it('shows no explanation for a reason other than Other, even if a comment is held', () => {
+    expect(
+      finalisedSummary({ ...FINALISED, finaliseComment: 'A stray comment' })
+    ).not.toHaveProperty('explanation');
   });
 });

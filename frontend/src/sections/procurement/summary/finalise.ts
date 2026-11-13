@@ -76,7 +76,7 @@ export const finalisedSummary = (
     reason: tender.finaliseReason
       ? finaliseReasonLabel(tender.finaliseReason)
       : '',
-    ...(tender.finaliseComment
+    ...(tender.finaliseReason === 'OTHER' && tender.finaliseComment
       ? { explanation: tender.finaliseComment }
       : {}),
     ...(tender.finalisedDatetime

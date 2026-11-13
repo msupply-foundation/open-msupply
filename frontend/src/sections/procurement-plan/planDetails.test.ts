@@ -198,7 +198,7 @@ describe('OMS-REG-PRCM-03.3 changing a value that is editable at the tender stat
   });
 });
 
-describe('OMS-REG-PRCM-04.8 changing a tender\'s sourcing type during Planning succeeds', () => {
+describe("OMS-REG-PRCM-04.8 changing a tender's sourcing type during Planning succeeds", () => {
   it('offers the sourcing type in Planning and sends the change', () => {
     expect(fieldState('sourcingType', 'PLANNING', true)).toBe('editable');
     expect(

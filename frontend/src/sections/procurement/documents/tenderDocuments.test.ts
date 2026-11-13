@@ -32,10 +32,10 @@ describe('OMS-REG-PRCM-07.1 uploading a document creates it with version 1', () 
 });
 
 const THREE_VERSIONS = {
-    ...TERMS,
-    versions: [
-      version('v1', 'terms.pdf', '2026-03-01T09:00Z', 'ann'),
-      version('v2', 'terms.pdf', '2026-03-02T09:00Z', 'bob'),
+  ...TERMS,
+  versions: [
+    version('v1', 'terms.pdf', '2026-03-01T09:00Z', 'ann'),
+    version('v2', 'terms.pdf', '2026-03-02T09:00Z', 'bob'),
     version('v3', 'terms.pdf', '2026-03-03T09:00Z', 'cat'),
   ],
 };
@@ -47,7 +47,6 @@ describe('OMS-REG-PRCM-07.2 a same-named upload adds the next version of that do
     expect(row?.version).toBe(3);
     expect(row?.uploadedBy).toBe('cat');
   });
-
 });
 
 describe("OMS-REG-PRCM-07.3 a document's earlier versions are still listed after a new version", () => {
@@ -111,7 +110,7 @@ describe('OMS-REG-PRCM-07.5 any version can be downloaded', () => {
   });
 });
 
-describe('OMS-REG-PRCM-07.10 a removed version isn\'t shown and isn\'t counted in the version numbers', () => {
+describe("OMS-REG-PRCM-07.10 a removed version isn't shown and isn't counted in the version numbers", () => {
   it('numbers by position in what the server still lists', () => {
     // v2 removed: the server's list holds v1 and v3, so v3 is version 2.
     const [row] = documentRows(
@@ -129,9 +128,10 @@ describe('OMS-REG-PRCM-07.10 a removed version isn\'t shown and isn\'t counted i
     expect(row?.id).toBe('v3');
     expect(row?.version).toBe(2);
     expect(row?.previousVersions?.map(v => v.version)).toEqual([1]);
-    expect(
-      [row?.id, ...(row?.previousVersions ?? []).map(v => v.id)]
-    ).not.toContain('v2');
+    expect([
+      row?.id,
+      ...(row?.previousVersions ?? []).map(v => v.id),
+    ]).not.toContain('v2');
   });
 });
 
@@ -178,7 +178,6 @@ describe("OMS-REG-PRCM-07.8 removing a document's only version removes the docum
       documentRows([{ ...TERMS, versions: [] }], { canRemove: true })
     ).toEqual([]);
   });
-
 });
 
 describe('documents in one panel', () => {
