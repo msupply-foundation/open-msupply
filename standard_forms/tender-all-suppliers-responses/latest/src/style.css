@@ -11,6 +11,10 @@
   }
 }
 
+.paging {
+  width: 100%;
+}
+
 body,
 th,
 td {
@@ -86,6 +90,11 @@ td {
 
 .lines .text {
   width: 10%;
+}
+
+/* A code split at its hyphens reads as three codes */
+.lines .nowrap {
+  white-space: nowrap;
 }
 
 .lines .number {

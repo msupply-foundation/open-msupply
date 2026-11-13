@@ -11,6 +11,10 @@
   }
 }
 
+.paging {
+  width: 100%;
+}
+
 body,
 th,
 td {

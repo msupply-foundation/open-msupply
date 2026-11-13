@@ -18,7 +18,7 @@
       <th class="line-column">{{ t(k="report.lines-quoted", f="Lines quoted") }}</th>
       <th class="line-column">{{ t(k="report.quotes", f="Quotes") }}</th>
       <th class="number">{{ t(k="label.line-number", f="Line") }}</th>
-      <th>{{ t(k="label.code", f="Code") }}</th>
+      <th class="nowrap">{{ t(k="label.code", f="Code") }}</th>
       <th>{{ t(k="label.item-name", f="Item name") }}</th>
       <th>{{ t(k="label.supplier-reference", f="Supplier reference") }}</th>
       <th class="number">{{ t(k="report.offered-packs", f="Offered packs") }}</th>
@@ -73,7 +73,7 @@
       <td class="line-column">{{ supplier.linesQuoted }}</td>
       <td class="line-column">{{ supplier.quoteCount }}</td>
       <td class="number">{{ quote.lineNumber }}</td>
-      <td>{{ quote.itemCode }}</td>
+      <td class="nowrap">{{ quote.itemCode }}</td>
       <td>{{ quote.itemName }}</td>
       <td>{{ quote.supplierReference }}</td>
       <td class="number">{{ quote.offeredNumberOfPacksText }}</td>

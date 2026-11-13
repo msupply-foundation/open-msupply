@@ -11,6 +11,10 @@
   }
 }
 
+.paging {
+  width: 100%;
+}
+
 body,
 th,
 td {
@@ -101,7 +105,7 @@ td {
   padding-top: 0;
 }
 
-.lines .mark {
+.lines td.mark {
   font-weight: bold;
 }
 
