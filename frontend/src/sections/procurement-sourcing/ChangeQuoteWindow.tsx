@@ -213,7 +213,14 @@ const ChangeQuoteForm = (props: {
   ): value is QuoteDraft['deliveryMethod'] =>
     value === 'SEA' || value === 'AIR' || value === 'ROAD';
 
-  const hint = (text: string): JSX.Element => <InfoTooltip text={text} />;
+  // Named after its field, so the hint buttons are told apart by tab order and
+  // by a screen reader's button list.
+  const hint = (text: string, field: string): JSX.Element => (
+    <InfoTooltip
+      text={text}
+      label={t('label.more-information-about', { name: field })}
+    />
+  );
 
   return (
     <Dialog
@@ -253,7 +260,10 @@ const ChangeQuoteForm = (props: {
         <FormRow>
           <TextField
             label={t('label.supplier-reference')}
-            labelInfo={hint(t('tender.quote.hint-supplier-reference'))}
+            labelInfo={hint(
+              t('tender.quote.hint-supplier-reference'),
+              t('label.supplier-reference')
+            )}
             width="full"
             value={draft.supplierReference}
             onInput={event =>
@@ -263,7 +273,10 @@ const ChangeQuoteForm = (props: {
           />
           <NumberField
             label={t('tender.quote.offered-packs')}
-            labelInfo={hint(t('tender.quote.hint-offered-packs'))}
+            labelInfo={hint(
+              t('tender.quote.hint-offered-packs'),
+              t('tender.quote.offered-packs')
+            )}
             width="full"
             required
             decimalLimit={2}
@@ -276,7 +289,10 @@ const ChangeQuoteForm = (props: {
         <FormRow>
           <NumberField
             label={t('tender.quote.offered-pack-size')}
-            labelInfo={hint(t('tender.quote.hint-offered-pack-size'))}
+            labelInfo={hint(
+              t('tender.quote.hint-offered-pack-size'),
+              t('tender.quote.offered-pack-size')
+            )}
             width="full"
             required
             decimalLimit={2}
@@ -287,7 +303,10 @@ const ChangeQuoteForm = (props: {
           />
           <NumberField
             label={t('label.price-per-pack')}
-            labelInfo={hint(t('tender.quote.hint-price-per-pack'))}
+            labelInfo={hint(
+              t('tender.quote.hint-price-per-pack'),
+              t('label.price-per-pack')
+            )}
             width="full"
             required
             decimalLimit={2}
@@ -300,7 +319,10 @@ const ChangeQuoteForm = (props: {
         <FormRow>
           <Select
             label={t('label.currency')}
-            labelInfo={hint(t('tender.quote.hint-currency'))}
+            labelInfo={hint(
+              t('tender.quote.hint-currency'),
+              t('label.currency')
+            )}
             width="full"
             required
             options={currencyOptions()}
@@ -311,7 +333,10 @@ const ChangeQuoteForm = (props: {
           />
           <TextField
             label={t('label.manufacturer')}
-            labelInfo={hint(t('tender.quote.hint-manufacturer'))}
+            labelInfo={hint(
+              t('tender.quote.hint-manufacturer'),
+              t('label.manufacturer')
+            )}
             width="full"
             required
             value={draft.manufacturer}
@@ -323,7 +348,10 @@ const ChangeQuoteForm = (props: {
         <FormRow>
           <TextField
             label={t('tender.quote.brand')}
-            labelInfo={hint(t('tender.quote.hint-brand'))}
+            labelInfo={hint(
+              t('tender.quote.hint-brand'),
+              t('tender.quote.brand')
+            )}
             width="full"
             value={draft.brandName}
             onInput={event => edit('brandName', event.currentTarget.value)}
@@ -331,7 +359,10 @@ const ChangeQuoteForm = (props: {
           />
           <TextField
             label={t('tender.quote.country-of-origin')}
-            labelInfo={hint(t('tender.quote.hint-country-of-origin'))}
+            labelInfo={hint(
+              t('tender.quote.hint-country-of-origin'),
+              t('tender.quote.country-of-origin')
+            )}
             width="full"
             value={draft.countryOfOrigin}
             onInput={event =>
@@ -343,7 +374,10 @@ const ChangeQuoteForm = (props: {
         <FormRow>
           <TextField
             label={t('tender.quote.shelf-life-or-expiry')}
-            labelInfo={hint(t('tender.quote.hint-shelf-life-or-expiry'))}
+            labelInfo={hint(
+              t('tender.quote.hint-shelf-life-or-expiry'),
+              t('tender.quote.shelf-life-or-expiry')
+            )}
             width="full"
             required
             value={draft.shelfLife}
@@ -353,7 +387,10 @@ const ChangeQuoteForm = (props: {
           />
           <NumberField
             label={t('tender.quote.manufacturer-lead-time')}
-            labelInfo={hint(t('tender.quote.hint-manufacturer-lead-time'))}
+            labelInfo={hint(
+              t('tender.quote.hint-manufacturer-lead-time'),
+              t('tender.quote.manufacturer-lead-time')
+            )}
             width="full"
             required
             value={draft.manufacturerLeadTimeWeeks}
@@ -365,7 +402,10 @@ const ChangeQuoteForm = (props: {
         <FormRow>
           <NumberField
             label={t('tender.quote.delivery-time')}
-            labelInfo={hint(t('tender.quote.hint-delivery-time'))}
+            labelInfo={hint(
+              t('tender.quote.hint-delivery-time'),
+              t('tender.quote.delivery-time')
+            )}
             width="full"
             required
             value={draft.deliveryTimeWeeks}
@@ -375,7 +415,10 @@ const ChangeQuoteForm = (props: {
           />
           <Select
             label={t('tender.quote.delivery-method')}
-            labelInfo={hint(t('tender.quote.hint-delivery-method'))}
+            labelInfo={hint(
+              t('tender.quote.hint-delivery-method'),
+              t('tender.quote.delivery-method')
+            )}
             width="full"
             required
             options={deliveryOptions()}
@@ -388,7 +431,10 @@ const ChangeQuoteForm = (props: {
         </FormRow>
         <TextArea
           label={t('tender.quote.lead-time-comment')}
-          labelInfo={hint(t('tender.quote.hint-lead-time-comment'))}
+          labelInfo={hint(
+            t('tender.quote.hint-lead-time-comment'),
+            t('tender.quote.lead-time-comment')
+          )}
           width="full"
           rows={2}
           value={draft.leadTimeComment}
@@ -397,7 +443,10 @@ const ChangeQuoteForm = (props: {
         />
         <TextArea
           label={t('label.supplier-comment')}
-          labelInfo={hint(t('tender.quote.hint-supplier-comment'))}
+          labelInfo={hint(
+            t('tender.quote.hint-supplier-comment'),
+            t('label.supplier-comment')
+          )}
           width="full"
           rows={2}
           value={draft.supplierComment}
