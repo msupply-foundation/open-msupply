@@ -131,22 +131,22 @@ describe('OMS-REG-PRCM-EVL-09.3 the list shows acceptable quotes in place of a p
   });
   it('its summary counts the lines with an acceptable quote, as the server counts them', () => {
     const summary: EvaluationSummary = {
-      lineCount: 3,
+      lineCount: 5,
       linesWithNoQuotes: 1,
-      linesWithQuotes: 2,
-      evaluatedLines: 1,
+      linesWithQuotes: 4,
+      evaluatedLines: 2,
       linesWithPreferredQuote: 0,
-      linesWithAcceptableQuote: 2,
+      linesWithAcceptableQuote: 3,
     };
-    expect(summaryAcceptableLines(DC, summary)).toBe(2);
+    expect(summaryAcceptableLines(DC, summary)).toBe(3);
     expect(summaryText(summary, summaryAcceptableLines(DC, summary))).toBe(
-      '3 lines · 1 with no quotes · 1 of 2 evaluated · 2 with an acceptable quote'
+      '5 lines · 1 with no quotes · 2 of 4 evaluated · 3 with an acceptable quote'
     );
     expect(summaryAcceptableLines('COMPETITIVE', summary)).toBeUndefined();
     expect(
       summaryText(summary, summaryAcceptableLines('COMPETITIVE', summary))
     ).toBe(
-      '3 lines · 1 with no quotes · 1 of 2 evaluated · 0 with a preferred quote'
+      '5 lines · 1 with no quotes · 2 of 4 evaluated · 0 with a preferred quote'
     );
   });
 });
