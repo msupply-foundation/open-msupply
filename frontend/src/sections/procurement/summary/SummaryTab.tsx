@@ -63,17 +63,26 @@ export const SummaryTab: Component = () => {
                       align="start"
                       control={
                         <Stack gap="md">
-                          <LabelledValue label={t('label.reason')}>
+                          <LabelledValue
+                            label={t('label.reason')}
+                            data-testid="tender-finalised-reason"
+                          >
                             {summary().reason}
                           </LabelledValue>
                           <Show when={summary().explanation}>
                             {explanation => (
-                              <LabelledValue label={t('label.explanation')}>
+                              <LabelledValue
+                                label={t('label.explanation')}
+                                data-testid="tender-finalised-explanation"
+                              >
                                 {explanation()}
                               </LabelledValue>
                             )}
                           </Show>
-                          <LabelledValue label={t('label.date-finalised')}>
+                          <LabelledValue
+                            label={t('label.date-finalised')}
+                            data-testid="tender-finalised-date"
+                          >
                             {summary().finalisedDatetime
                               ? localisedDateTime(summary().finalisedDatetime!)
                               : ''}
