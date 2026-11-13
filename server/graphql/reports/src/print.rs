@@ -475,3 +475,55 @@ fn map_error(error: ReportError) -> Result<PrintReportErrorInterface> {
 
     Err(graphql_error.extend())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn error(message: &str) -> serde_json::Value {
+        serde_json::json!({ "message": message, "path": ["tenderQuotes"] })
+    }
+
+    fn forbidden() -> serde_json::Value {
+        error(&StandardGraphqlError::Forbidden(String::new()).to_string())
+    }
+
+    #[test]
+    fn fetch_error_with_only_a_forbidden_error_is_a_permission_refusal() {
+        let error = fetch_error(serde_json::json!([forbidden()]));
+        assert!(matches!(
+            error,
+            PrintReportErrorInterface::NoPermissionForReportData(_)
+        ));
+    }
+
+    #[test]
+    fn fetch_error_without_a_forbidden_error_is_a_failed_fetch() {
+        let error = fetch_error(serde_json::json!([
+            error("Variable \"$dataId\" is not defined."),
+            error("Internal error"),
+        ]));
+        assert!(matches!(
+            error,
+            PrintReportErrorInterface::FailedToFetchReportData(_)
+        ));
+    }
+
+    #[test]
+    fn fetch_error_with_a_forbidden_among_other_errors_is_a_permission_refusal() {
+        let error = fetch_error(serde_json::json!([error("Internal error"), forbidden()]));
+        assert!(matches!(
+            error,
+            PrintReportErrorInterface::NoPermissionForReportData(_)
+        ));
+    }
+
+    #[test]
+    fn fetch_error_that_is_not_a_list_of_errors_is_a_failed_fetch() {
+        let error = fetch_error(serde_json::json!({ "message": "Forbidden" }));
+        assert!(matches!(
+            error,
+            PrintReportErrorInterface::FailedToFetchReportData(_)
+        ));
+    }
+}
