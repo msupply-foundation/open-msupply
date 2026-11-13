@@ -88,3 +88,22 @@ export const termText = (
 
 export const dateText = (value: string | null | undefined): string =>
   value ? localisedDate(value) : '';
+
+/**
+ * The tender's crumb, the page title: its number, then its description when it
+ * has one (S1 § header).
+ */
+export const tenderCrumbLabel = (
+  tender: Pick<Tender, 'number' | 'description'>
+): string =>
+  [String(tender.number), tender.description].filter(Boolean).join(' ');
+
+/**
+ * The tender the page shows: the one read, when it belongs to the route's
+ * store. A tender belongs to the store it was created in, so another store's
+ * reads as not found.
+ */
+export const tenderOfStore = <T extends Pick<Tender, 'storeId'>>(
+  tender: T | undefined,
+  storeId: string
+): T | undefined => (tender?.storeId === storeId ? tender : undefined);

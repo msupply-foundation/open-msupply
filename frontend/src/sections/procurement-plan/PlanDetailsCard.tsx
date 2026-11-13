@@ -48,6 +48,7 @@ import {
   showsRequiredMark,
   termLabel,
   termOptions,
+  typeLabel,
   typeShowsDisabledSelect,
   workflowLabel,
   workflowOptions,
@@ -224,7 +225,7 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
                 </>
               }
             >
-              {t('tender.plan.type-supplies')}
+              {typeLabel(props.plan.type)}
             </LabelledValue>
           }
         >
@@ -235,9 +236,9 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
               required={marked('type')}
               disabled
               options={[
-                { value: 'SUPPLIES', label: t('tender.plan.type-supplies') },
+                { value: props.plan.type, label: typeLabel(props.plan.type) },
               ]}
-              value="SUPPLIES"
+              value={props.plan.type}
               testId="tender-plan-type"
             />
             <Text variant="bodySmall" class={styles.helper}>

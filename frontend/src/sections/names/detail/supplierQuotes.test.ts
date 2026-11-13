@@ -118,6 +118,31 @@ describe("OMS-REG-PRCM-SRC-11.1 a supplier's Quotes tab lists the supplier's quo
     expect(row?.tender).toBe('7');
   });
 
+  it('joins the number and description as tender.supplier-quotes.tender-label words them', () => {
+    // A catalogue with its own joiner: the cell follows the key, not a
+    // literal dash.
+    setDictionaries({
+      en: {
+        ...commonEn,
+        'tender.supplier-quotes.tender-label':
+          '{{description}} (n° {{number}})',
+      },
+    });
+    try {
+      const [described, bare] = supplierQuoteRows(
+        [
+          node(),
+          node({ tenderDescription: null }, { id: 'q2', lineNumber: 2 }),
+        ],
+        'USD'
+      );
+      expect(described?.tender).toBe('Antibiotics 2027 (n° 7)');
+      expect(bare?.tender).toBe('7');
+    } finally {
+      setDictionaries({ en: commonEn });
+    }
+  });
+
   it('words the evaluation: acceptable, disqualified, preferred', () => {
     const rows = supplierQuoteRows(
       [
