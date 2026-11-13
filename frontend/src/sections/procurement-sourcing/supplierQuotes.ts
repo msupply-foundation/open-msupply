@@ -27,7 +27,7 @@ export const supplierQuotesFrom = (
 
 /**
  * What a row of the quotes table reads: a kept quote, or a row of a checked
- * file still to be loaded, which has no documents yet.
+ * file still to be loaded, which has no id or documents yet.
  */
 export type QuoteTableRow = Pick<
   SupplierQuote,
@@ -39,7 +39,7 @@ export type QuoteTableRow = Pick<
   | 'currencyCode'
   | 'manufacturer'
   | 'shelfLife'
-> & { documentCount?: number };
+> & { id?: string; documentCount?: number };
 
 export type QuoteColumn = {
   id: string;
@@ -119,30 +119,50 @@ export const supplierDocumentsFrom = (
 ): SupplierDocument[] =>
   response.__typename === 'TenderDocumentConnector' ? response.nodes : [];
 
+/** The purposes the Documents tab lists: the supplier's own documents and
+ * its returned quote templates. A quote's photos and attachments belong to
+ * the quote, in its quote window, though the supplier's read lists them too. */
+const DOCUMENTS_TAB_PURPOSES: readonly SupplierDocument['purpose'][] = [
+  'FROM_SUPPLIER',
+  'RETURNED_QUOTE_TEMPLATE',
+];
+
 /**
- * The number the Documents tab's label shows: every document of the supplier
- * that has a version, whatever its purpose, so the returned quote templates
- * count as well as the supplier's own documents.
+ * The number the Documents tab's label shows: the tab's own documents that
+ * have a version, the returned quote templates as well as the supplier's own.
  */
 export const supplierDocumentCount = (
   documents: readonly SupplierDocument[]
-): number => documents.filter(document => document.versions.length > 0).length;
+): number =>
+  documents.filter(
+    document =>
+      DOCUMENTS_TAB_PURPOSES.includes(document.purpose) &&
+      document.versions.length > 0
+  ).length;
 
 /**
  * The Returned quote templates panel's rows: the documents the supplier's
  * quotes were loaded from, newest version first under each, with no remove
- * action (a returned template is kept as the record of what was loaded).
- * None while the supplier has none, and the panel is then not shown.
+ * action (a returned template is kept as the record of what was loaded). Each
+ * version reads "Quotes loaded from this file _date and time_" in place of its
+ * upload date. None while the supplier has none, and the panel is then not
+ * shown.
  */
 export const returnedTemplateRows = (
   documents: readonly SupplierDocument[]
-): DocumentFile[] =>
-  documentRows(
+): DocumentFile[] => {
+  const captioned = (row: DocumentFile): DocumentFile => ({
+    ...row,
+    caption: returnedTemplateCaption(row),
+    previousVersions: row.previousVersions?.map(captioned),
+  });
+  return documentRows(
     documents.filter(
       document => document.purpose === 'RETURNED_QUOTE_TEMPLATE'
     ),
     { canRemove: false }
-  );
+  ).map(captioned);
+};
 
 /**
  * What each returned template's version reads: "Quotes loaded from this file

@@ -47,6 +47,7 @@ import { ALT_M } from '@/ui/utils/shortcuts';
 import { remToPx } from '@/ui/utils/rem';
 import { useIsCompact } from '@/ui/utils/createMediaQuery';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
+import { ChangeQuoteWindow } from '../procurement-sourcing/ChangeQuoteWindow';
 import {
   EvaluateTenderQuote,
   TenderEvaluationDocuments,
@@ -84,6 +85,10 @@ import {
   returnToCostOrder,
 } from './ranking';
 import { adjustmentChange } from './adjustment';
+import {
+  linePriceDetails,
+  quotedPricePerPackText,
+} from './evaluateLineCurrency';
 import { createSaveQueue } from './saveQueue';
 import {
   adjustedUnitCostHeader,
@@ -104,7 +109,6 @@ import {
   opensLinePage,
   packDiffers,
   pagerText,
-  pricePerPackText,
   productText,
   quantityText,
   QUOTE_COLUMN,
@@ -114,7 +118,6 @@ import {
   quoteColumnVisibility,
   quoteCountText,
   quoteDocumentRows,
-  quotePriceDetails,
   quoteRows,
   pagerTargets,
   quoteSort,
@@ -482,10 +485,10 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
   const goToLine = (lineId: string | null | undefined) => {
     if (lineId) setParams({ line: lineId });
   };
-  // Change quote opens Source's Change quote window (sourcing ui-surface SR5).
-  // TO-DO(wp23): that window isn't built yet, so Change quote opens the Source
-  // tab until it is.
-  const changeQuote = () => setParams({ tab: 'source', line: undefined });
+  // Change quote opens Source's Change quote window (sourcing ui-surface SR5)
+  // for the quote in the panel; a save re-reads the line.
+  const [changingQuoteId, setChangingQuoteId] = createSignal<string>();
+  const changeQuote = () => setChangingQuoteId(panelQuote()?.id);
 
   const tableConfig = createTableConfig({
     tableId: 'tender-evaluate-quotes',
@@ -645,7 +648,7 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
         cell: info => (
           <TwoLines
             first={unitCostText(info.row.original, home())}
-            second={pricePerPackText(info.row.original)}
+            second={quotedPricePerPackText(info.row.original, home())}
           />
         ),
       },
@@ -975,6 +978,18 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
           </>
         )}
       </Show>
+      <Show when={changingQuoteId()}>
+        {quoteId => (
+          <ChangeQuoteWindow
+            storeId={page.storeId}
+            tenderId={page.tenderId}
+            quoteId={quoteId()}
+            tenderLineId={props.lineId}
+            onClose={() => setChangingQuoteId(undefined)}
+            onSaved={() => void rereadLine()}
+          />
+        )}
+      </Show>
     </div>
   );
 };
@@ -1077,7 +1092,7 @@ const QuoteDetails = (props: {
         {detailText(props.quote.shelfLife)}
       </FieldRow>
       <For
-        each={quotePriceDetails(props.quote, props.showPrices, homeCurrency())}
+        each={linePriceDetails(props.quote, props.showPrices, homeCurrency())}
       >
         {price => (
           <FieldRow label={price.label} readOnly>

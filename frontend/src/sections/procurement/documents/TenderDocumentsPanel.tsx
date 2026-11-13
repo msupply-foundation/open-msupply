@@ -18,49 +18,76 @@ import {
 } from '../tender.generated';
 import {
   documentRows,
+  ownedDocuments,
   uploadTenderDocuments,
+  type TenderDocumentOwner,
   type TenderDocumentPurpose,
 } from './tenderDocuments';
+import { TenderOwnedDocuments } from './tenderOwnedDocuments.generated';
 
 export interface TenderDocumentsPanelProps {
   storeId: string;
   tenderId: string;
   purpose: TenderDocumentPurpose;
+  /** The invited supplier or quote whose documents these are, for a purpose
+   * that belongs to one; omitted for the tender's own. */
+  owner?: TenderDocumentOwner;
   /** The upload area is shown (the stage's field state, and the ability). */
   canUpload: boolean;
   /** Each version's remove action is shown (same terms as the upload area). */
   canRemove: boolean;
   /** The list heading, already translated. */
   heading?: string;
-  /** Shown when the tender has no documents for this purpose. */
+  /** Shown when the tender (or the owner) has no documents for this
+   * purpose. */
   emptyText?: string;
+  /** `data-testid` on the panel's wrapper (e2e/TESTIDS.md). */
+  testId?: string;
   /** Called after an upload or a removal has landed and the list re-read. */
   onChanged?: () => void;
 }
 
 /**
  * The shared record-documents panel in its versioned mode, for one tender and
- * one purpose (spec/procurement ui-surface S4). It reads the documents itself
- * (oldest version first from the server; the newest is the row, the earlier
- * ones unfold beneath it), uploads through the tender document route, and
- * removes a version through `removeTenderDocumentVersion`.
+ * one purpose (spec/procurement ui-surface S4), or one invited supplier's or
+ * quote's documents for a purpose that belongs to one (sourcing ui-surface
+ * SR3, SR4). It reads the documents itself (oldest version first from the
+ * server; the newest is the row, the earlier ones unfold beneath it), uploads
+ * through the tender document route, and removes a version through
+ * `removeTenderDocumentVersion`.
  */
 export const TenderDocumentsPanel: Component<
   TenderDocumentsPanelProps
 > = props => {
   const [errorMessage, setErrorMessage] = createSignal<string>();
 
+  // Keyed by value, so a re-render handing the same owner never re-reads.
   const [documents, { refetch }] = createResource(
-    () => ({
-      storeId: props.storeId,
-      id: props.tenderId,
-      purpose: props.purpose,
-    }),
-    async variables => {
-      const result = await graphqlFetch(TenderDocuments, variables);
+    () =>
+      JSON.stringify({
+        storeId: props.storeId,
+        id: props.tenderId,
+        purpose: props.purpose,
+        owner: props.owner ?? null,
+      }),
+    async key => {
+      const { owner, ...variables } = JSON.parse(key) as {
+        storeId: string;
+        id: string;
+        purpose: TenderDocumentPurpose;
+        owner: TenderDocumentOwner | null;
+      };
+      if (!owner) {
+        const result = await graphqlFetch(TenderDocuments, variables);
+        return result.kind === 'success' &&
+          result.data.tender.__typename === 'TenderNode'
+          ? result.data.tender.documents
+          : [];
+      }
+      const result = await graphqlFetch(TenderOwnedDocuments, variables);
       return result.kind === 'success' &&
         result.data.tender.__typename === 'TenderNode'
-        ? result.data.tender.documents
+        ? ownedDocuments(result.data.tender.documents, owner)
         : [];
     }
   );
@@ -88,7 +115,8 @@ export const TenderDocumentsPanel: Component<
       props.storeId,
       props.tenderId,
       props.purpose,
-      files
+      files,
+      props.owner
     );
     if (result.ok) await changed();
     else showFailure(result.message);
@@ -111,7 +139,7 @@ export const TenderDocumentsPanel: Component<
     setErrorMessage(describeRejections(rejections));
 
   return (
-    <>
+    <div data-testid={props.testId}>
       <Show when={errorMessage()}>
         {message => (
           <Alert severity="error" testId="tender-document-error">
@@ -131,6 +159,6 @@ export const TenderDocumentsPanel: Component<
         onDelete={version => void onRemove(version)}
         onRejected={onRejected}
       />
-    </>
+    </div>
   );
 };

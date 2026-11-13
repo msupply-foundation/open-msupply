@@ -74,9 +74,9 @@ pub fn remove_tender_document_version(
                 Some(tender.id.clone()),
                 Some(
                     json!({
-                        "document_id": document.id,
+                        "document-id": document.id,
                         "purpose": document.purpose.as_ref(),
-                        "file_name": version.file_name,
+                        "file-name": version.file_name,
                         "version": version_number,
                     })
                     .to_string(),

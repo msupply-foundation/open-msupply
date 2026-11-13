@@ -189,7 +189,10 @@ async fn tender_document_versions() {
     );
     assert_eq!(uploaded.len(), 1);
     let to: Value = serde_json::from_str(uploaded[0].changed_to.as_deref().unwrap()).unwrap();
-    assert_eq!(to["file_name"], json!("plan.pdf"));
+    // The detail keys are kebab-case, as every other tender entry's are.
+    assert_eq!(to["file-name"], json!("plan.pdf"));
+    assert!(to["document-id"].is_string());
+    assert!(to.get("file_name").is_none() && to.get("document_id").is_none());
     assert_eq!(to["purpose"], json!("INTERNAL"));
     assert_eq!(to["version"], json!(1));
 
@@ -289,7 +292,9 @@ async fn tender_document_remove_versions() {
     assert_eq!(logs.len(), 1);
     let from: Value = serde_json::from_str(logs[0].changed_from.as_deref().unwrap()).unwrap();
     assert_eq!(from["version"], json!(2));
-    assert_eq!(from["file_name"], json!("plan.pdf"));
+    assert_eq!(from["file-name"], json!("plan.pdf"));
+    assert!(from["document-id"].is_string());
+    assert!(from.get("file_name").is_none() && from.get("document_id").is_none());
     assert_eq!(logs[0].user_id, Some(mock_user_account_a().id));
 
     // covers: OMS-REG-PRCM-07.6
@@ -940,7 +945,7 @@ async fn returned_quote_template_is_kept_only_when_quotes_are_loaded() {
     );
     let to: Value = serde_json::from_str(uploaded[1].changed_to.as_deref().unwrap()).unwrap();
     assert_eq!(to["purpose"], json!("RETURNED_QUOTE_TEMPLATE"));
-    assert_eq!(to["file_name"], json!("template.xlsx"));
+    assert_eq!(to["file-name"], json!("template.xlsx"));
     assert_eq!(to["version"], json!(2));
 
     // A version of it can be removed like any other.

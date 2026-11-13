@@ -33,15 +33,29 @@ const nodeError = <T>(): T =>
 
 const quote = (extra: Partial<SupplierQuote> = {}): SupplierQuote => ({
   id: 'q-1',
+  tenderSupplierId: 'ts-1',
+  supplierName: 'Acme Pharma',
+  tenderLineId: 'line-3',
   lineNumber: 3,
+  itemCode: 'AMOX500',
   itemName: 'Amoxicillin 500mg',
+  supplierReference: null,
   offeredNumberOfPacks: 1200,
   offeredPackSize: 10,
   pricePerPack: 2.5,
+  currencyId: 'usd',
   currencyCode: 'USD',
-  manufacturer: 'Acme',
   shelfLife: '24 months',
+  manufacturer: 'Acme',
+  brandName: null,
+  countryOfOrigin: null,
+  manufacturerLeadTimeWeeks: 6,
+  deliveryTimeWeeks: 2,
+  deliveryMethod: 'SEA',
+  leadTimeComment: null,
+  supplierComment: null,
   evaluationOutcome: 'NOT_EVALUATED',
+  changeReason: null,
   documentCount: 2,
   ...extra,
 });
@@ -155,7 +169,7 @@ describe("OMS-REG-PRCM-SRC-07.20 the loaded file is kept among the supplier's re
     expect(returnedTemplateRows([documents[0]!])).toEqual([]);
   });
 
-  it('counts every document of the supplier on the Documents tab', () => {
+  it("counts the supplier's documents and returned templates on the Documents tab", () => {
     expect(supplierDocumentCount(documents)).toBe(2);
     expect(
       supplierDocumentCount([
@@ -200,6 +214,23 @@ describe('OMS-REG-PRCM-SRC-07.26 each returned quote template reads "Quotes load
     );
     expect(en['tender.sourcing.returned-template-version']).toBe(
       'Quotes loaded from this file {{datetime}}'
+    );
+  });
+
+  it('shows that in place of the upload date on every version', () => {
+    const first = '2027-03-02T10:00:00Z';
+    const second = '2027-03-05T10:00:00Z';
+    const [row] = returnedTemplateRows([
+      document('d-2', 'RETURNED_QUOTE_TEMPLATE', [
+        version('v-2', first),
+        version('v-3', second),
+      ]),
+    ]);
+    expect(row?.caption).toBe(
+      `tender.sourcing.returned-template-version(${localisedDateTime(second)})`
+    );
+    expect(row?.previousVersions?.[0]?.caption).toBe(
+      `tender.sourcing.returned-template-version(${localisedDateTime(first)})`
     );
   });
 });

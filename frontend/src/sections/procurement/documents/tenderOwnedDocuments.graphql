@@ -1,0 +1,31 @@
+# The documents of a part of the tender (spec/procurement/sourcing rules §
+# documents on the Source tab): the tender's documents for a purpose that
+# belongs to an invited supplier (FROM_SUPPLIER) or a quote (ITEM_SPECIFIC),
+# each naming its owner, so the panel keeps to one supplier's or one quote's.
+# Read only with the "view suppliers' quotes" ability.
+query tenderOwnedDocuments(
+  $storeId: String!
+  $id: String!
+  $purpose: TenderDocumentPurpose!
+) {
+  tender(storeId: $storeId, id: $id) {
+    __typename
+    ... on TenderNode {
+      id
+      documents(purpose: $purpose) {
+        id
+        tenderSupplierId
+        tenderQuoteId
+        versions {
+          id
+          fileName
+          createdDatetime
+          totalBytes
+          user {
+            username
+          }
+        }
+      }
+    }
+  }
+}

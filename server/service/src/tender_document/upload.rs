@@ -270,9 +270,9 @@ fn record(
                 None,
                 Some(
                     json!({
-                        "document_id": document_id,
+                        "document-id": document_id,
                         "purpose": upload.purpose.as_ref(),
-                        "file_name": upload.file_name,
+                        "file-name": upload.file_name,
                         "version": version_number,
                     })
                     .to_string(),

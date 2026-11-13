@@ -10,7 +10,22 @@ import type {
 // documents). The server lists a document's versions oldest first, and a
 // version's number is its place in that list.
 
-export type TenderDocumentPurpose = 'INTERNAL' | 'FOR_SUPPLIERS' | 'APPROVAL';
+export type TenderDocumentPurpose =
+  'INTERNAL' | 'FOR_SUPPLIERS' | 'APPROVAL' | 'FROM_SUPPLIER' | 'ITEM_SPECIFIC';
+
+/**
+ * Whose documents a panel holds, for a purpose that belongs to a part of the
+ * tender rather than the tender itself (spec/procurement/sourcing rules §
+ * documents on the Source tab): an invited supplier's own documents
+ * (FROM_SUPPLIER), or a quote's photos and attachments (ITEM_SPECIFIC). The
+ * tender's own purposes have no owner.
+ */
+export type TenderDocumentOwner =
+  | { kind: 'supplier'; tenderSupplierId: string }
+  | { kind: 'quote'; tenderQuoteId: string };
+
+const ownerId = (owner: TenderDocumentOwner): string =>
+  owner.kind === 'supplier' ? owner.tenderSupplierId : owner.tenderQuoteId;
 
 type Node = Extract<
   TenderDocumentsResult['tender'],
@@ -28,24 +43,54 @@ export const tenderDocumentUrl = (
   versionId: string
 ): string => syncFileUrl(TENDER_DOCUMENT_TABLE, documentId, versionId);
 
-/** The upload route: `/tender_documents/{store}/{tender}/{purpose}`. */
+/**
+ * The upload route: `/tender_documents/{store}/{tender}/{purpose}`, with
+ * `?ownerId=` naming the invited supplier or quote the documents belong to.
+ */
 export const tenderDocumentUploadUrl = (
   storeId: string,
   tenderId: string,
-  purpose: TenderDocumentPurpose
-): string => `/tender_documents/${storeId}/${tenderId}/${purpose}`;
+  purpose: TenderDocumentPurpose,
+  owner?: TenderDocumentOwner
+): string => {
+  const path = `/tender_documents/${storeId}/${tenderId}/${purpose}`;
+  return owner
+    ? `${path}?${new URLSearchParams({ ownerId: ownerId(owner) }).toString()}`
+    : path;
+};
+
+/**
+ * The documents a panel lists: the tender's documents for its purpose, kept
+ * to the owner's when it has one. The server lists a purpose's documents for
+ * every supplier or quote of the tender, each naming its owner.
+ */
+export const ownedDocuments = <
+  T extends { tenderSupplierId?: string | null; tenderQuoteId?: string | null },
+>(
+  documents: readonly T[],
+  owner: TenderDocumentOwner | undefined
+): T[] =>
+  owner
+    ? documents.filter(document =>
+        owner.kind === 'supplier'
+          ? document.tenderSupplierId === owner.tenderSupplierId
+          : document.tenderQuoteId === owner.tenderQuoteId
+      )
+    : [...documents];
 
 export type UploadResult = { ok: boolean; message?: string };
 
-/** Uploads files as versions of the tender's documents for one purpose. */
+/** Uploads files as versions of the tender's documents for one purpose, or
+ * of its invited supplier's or quote's when an owner is given. */
 export const uploadTenderDocuments = async (
   storeId: string,
   tenderId: string,
   purpose: TenderDocumentPurpose,
-  files: File[]
+  files: File[],
+  owner?: TenderDocumentOwner
 ): Promise<UploadResult> => {
   const sent = await postFiles(
-    tenderDocumentUploadUrl(storeId, tenderId, purpose),
+    tenderDocumentUploadUrl(storeId, tenderId, purpose, owner),
     files
   );
   if (sent.kind === 'unreachable') return { ok: false, message: sent.message };

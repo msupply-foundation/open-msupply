@@ -2,8 +2,9 @@
 # SR2, SR3, SR6): the invited suppliers with their counts, response details and
 # the file their quotes were loaded from, the suppliers that can still be
 # invited, whether the server is connected to HSH, the tender's line count, the
-# quote template's preview, a supplier's quotes and documents, and the route,
-# invite, remove and response-details mutations. Quotes are loaded through the
+# quote template's preview, a supplier's quotes in full and documents, a
+# quote's changes, and the route, invite, remove, response-details and quote
+# change and delete mutations. Quotes are loaded through the
 # `/tender_returned_quote_template` route, not GraphQL.
 #
 # `timezoneOffset` is the browser's offset in hours: a supplier invited after
@@ -106,7 +107,39 @@ query tenderQuoteTemplatePreview($storeId: String!, $tenderId: String!) {
   }
 }
 
-# The supplier window's Quotes tab: the supplier's quotes, in line-number order.
+# A quote in full, as the quote window shows it and the Change quote window
+# changes it (ui-surface SR4, SR5): the supplier and tender line it is for,
+# every detail the supplier offered, and how many photos and attachments it has.
+fragment TenderQuoteDetail on TenderQuoteNode {
+  id
+  tenderSupplierId
+  supplierName
+  tenderLineId
+  lineNumber
+  itemCode
+  itemName
+  supplierReference
+  offeredNumberOfPacks
+  offeredPackSize
+  pricePerPack
+  currencyId
+  currencyCode
+  shelfLife
+  manufacturer
+  brandName
+  countryOfOrigin
+  manufacturerLeadTimeWeeks
+  deliveryTimeWeeks
+  deliveryMethod
+  leadTimeComment
+  supplierComment
+  evaluationOutcome
+  changeReason
+  documentCount
+}
+
+# The supplier window's Quotes tab: the supplier's quotes, in line-number
+# order, each in full for its quote window.
 query tenderSupplierQuotes(
   $storeId: String!
   $tenderId: String!
@@ -121,18 +154,106 @@ query tenderSupplierQuotes(
     ... on TenderQuoteConnector {
       totalCount
       nodes {
-        id
-        lineNumber
-        itemName
-        offeredNumberOfPacks
-        offeredPackSize
-        pricePerPack
-        currencyCode
-        manufacturer
-        shelfLife
-        evaluationOutcome
-        documentCount
+        ...TenderQuoteDetail
       }
+    }
+  }
+}
+
+# The Change quote window's quote, read by its tender line: `tenderQuotes`
+# filters by line or supplier, not by id, so the window keeps the one it was
+# opened for.
+query tenderLineQuotes(
+  $storeId: String!
+  $tenderId: String!
+  $tenderLineId: String!
+) {
+  tenderQuotes(
+    storeId: $storeId
+    tenderId: $tenderId
+    filter: { tenderLineId: $tenderLineId }
+  ) {
+    __typename
+    ... on TenderQuoteConnector {
+      nodes {
+        ...TenderQuoteDetail
+      }
+    }
+  }
+}
+
+# The changes to one quote, for its quote window (ui-surface SR4 › Changes):
+# a quote change is logged against the quote's id as well as the tender's.
+# Read only with the "view the log" ability. The server lists oldest first.
+query tenderQuoteChanges($storeId: String!, $quoteId: String!) {
+  activityLogs(
+    storeId: $storeId
+    filter: {
+      recordId: { equalTo: $quoteId }
+      type: { equalTo: TENDER_QUOTE_CHANGED }
+    }
+    page: { first: 1000 }
+  ) {
+    __typename
+    ... on ActivityLogConnector {
+      nodes {
+        id
+        datetime
+        from
+        to
+        user {
+          username
+        }
+      }
+    }
+  }
+}
+
+# Changing a quote (ui-surface SR5): only the details that changed, with the
+# reason. A rejected detail names its field.
+mutation updateTenderQuote($storeId: String!, $input: UpdateTenderQuoteInput!) {
+  updateTenderQuote(storeId: $storeId, input: $input) {
+    __typename
+    ... on UpdateTenderQuoteError {
+      error {
+        __typename
+        description
+        ... on TenderQuoteDetailNotMoreThanZero {
+          field
+        }
+        ... on TenderQuoteDetailRequired {
+          field
+        }
+        ... on TenderQuoteWeeksNegative {
+          field
+        }
+        # Selected so each is its own member of the generated union.
+        ... on TenderQuoteChangeReasonRequired {
+          description
+        }
+        ... on TenderQuoteCurrencyNotFound {
+          description
+        }
+      }
+    }
+    ... on TenderQuoteNode {
+      ...TenderQuoteDetail
+    }
+  }
+}
+
+# Deleting a quote with a reason (ui-surface SR4 › Delete quote).
+mutation deleteTenderQuote($storeId: String!, $input: DeleteTenderQuoteInput!) {
+  deleteTenderQuote(storeId: $storeId, input: $input) {
+    __typename
+    ... on DeleteTenderQuoteError {
+      error {
+        __typename
+        description
+      }
+    }
+    ... on DeleteResponse {
+      id
     }
   }
 }
