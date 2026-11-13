@@ -1,7 +1,7 @@
-import { formatNumber, localisedDateTime, t } from '@/intl';
+import { formatNumber, homeCurrency, localisedDateTime, t } from '@/intl';
 import type { DocumentFile } from '@/ui/elements/display/DocumentUploadPanel';
 import { documentRows } from '../procurement/documents/tenderDocuments';
-import { quotedAmount } from '../procurement-evaluation/quotedAmount';
+import { quotedPriceText } from '@/sections/procurement/quotePrice';
 import type {
   TenderSupplierDocumentListResult,
   TenderSupplierQuotesResult,
@@ -50,10 +50,11 @@ export type QuoteColumn = {
 
 /**
  * The quotes table's columns, in order: Line, Item, Number of packs, Pack
- * size, Price per pack in the quote's currency, Manufacturer, Shelf life and
- * Documents, how many the quote has.
+ * size, Price per pack in the quote's currency (its code when that isn't the
+ * store's, `home`), Manufacturer, Shelf life and Documents, how many the
+ * quote has.
  */
-export const quoteColumns = (): QuoteColumn[] => [
+export const quoteColumns = (home: string = homeCurrency()): QuoteColumn[] => [
   {
     id: 'lineNumber',
     header: t('label.line-number'),
@@ -82,7 +83,7 @@ export const quoteColumns = (): QuoteColumn[] => [
     id: 'pricePerPack',
     header: t('label.price-per-pack'),
     numeric: true,
-    value: row => quotedAmount(row.pricePerPack, row.currencyCode),
+    value: row => quotedPriceText(row, home),
   },
   {
     id: 'manufacturer',

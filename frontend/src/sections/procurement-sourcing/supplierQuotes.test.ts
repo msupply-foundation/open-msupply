@@ -120,13 +120,23 @@ describe("the Quotes tab lists the supplier's quotes with every detail", () => {
     expect(values).toMatchObject({
       lineNumber: '3',
       itemName: 'Amoxicillin 500mg',
-      pricePerPack: quotedAmount(2.5, 'USD'),
+      pricePerPack: quotedAmount(2.5, 'USD', 6),
       manufacturer: 'Acme',
       shelfLife: '24 months',
       documentCount: '2',
     });
     expect(values.numberOfPacks).toMatch(/1.?200/);
     expect(values.packSize).toBe('10');
+  });
+
+  it("tells an AUD and a USD quote apart, and keeps a price's places", () => {
+    const price = (pricePerPack: number, currencyCode: string) =>
+      quoteColumns('USD')
+        .find(column => column.id === 'pricePerPack')
+        ?.value(quote({ pricePerPack, currencyCode }));
+    expect(price(2.2, 'AUD')).toBe(`${quotedAmount(2.2, 'AUD', 6)} AUD`);
+    expect(price(2.2, 'USD')).toBe(quotedAmount(2.2, 'USD', 6));
+    expect(price(0.0045, 'USD')).toContain('0.0045');
   });
 
   it('leaves Documents blank for a row still to be loaded', () => {
