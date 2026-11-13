@@ -20,26 +20,38 @@ use crate::{
     static_files::{StaticFileCategory, StaticFileService},
 };
 
+mod all_suppliers_responses;
 mod competition_trends;
 mod estimated_costs;
+mod evaluation_report;
 mod items_schedule;
 mod lines_with_supplier_quote;
 mod market_competition;
 mod report_list;
+mod supplier_quotes_adjusted_price;
+mod supplier_quotes_each_item;
 
 const ITEMS_SCHEDULE: &str = "tender-items-schedule";
 const ESTIMATED_COSTS: &str = "tender-estimated-costs";
 const LINES_WITH_SUPPLIER_QUOTE: &str = "tender-lines-with-supplier-quote";
 const MARKET_COMPETITION: &str = "tender-market-competition";
 const COMPETITION_TRENDS: &str = "tender-competition-trends";
+const ALL_SUPPLIERS_RESPONSES: &str = "tender-all-suppliers-responses";
+const SUPPLIER_QUOTES_EACH_ITEM: &str = "tender-supplier-quotes-each-item";
+const SUPPLIER_QUOTES_ADJUSTED_PRICE: &str = "tender-supplier-quotes-adjusted-price";
+const EVALUATION_REPORT: &str = "tender-evaluation-report";
 
 /// Every tender report's code
-const TENDER_REPORTS: [&str; 5] = [
+const TENDER_REPORTS: [&str; 9] = [
     ITEMS_SCHEDULE,
     ESTIMATED_COSTS,
     LINES_WITH_SUPPLIER_QUOTE,
     MARKET_COMPETITION,
     COMPETITION_TRENDS,
+    ALL_SUPPLIERS_RESPONSES,
+    SUPPLIER_QUOTES_EACH_ITEM,
+    SUPPLIER_QUOTES_ADJUSTED_PRICE,
+    EVALUATION_REPORT,
 ];
 
 const TENDER_STATUSES: [&str; 7] = [
