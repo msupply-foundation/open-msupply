@@ -195,11 +195,11 @@ describe('OMS-REG-PRCM-PLN-02.16 and PLN-05.10 required marks', () => {
     );
     expect(marked).toEqual([
       'description',
-      'method',
-      'type',
-      'incoterm',
       'advertiseDate',
       'quoteDeadline',
+      'incoterm',
+      'type',
+      'method',
       'term',
     ]);
   });
@@ -229,7 +229,7 @@ describe('OMS-REG-PRCM-PLN-02.8, .9, .19 gaps, note and count', () => {
   const gaps: ConfirmGap[] = ['TERM', 'INCOTERM', 'RESPONSE_DEADLINE'];
   it('lists the missing details in field order (.8)', () => {
     expect(gapNotes(gaps)).toEqual(['tender.plan.gaps-note']);
-    expect(firstGapField(gaps)).toBe('incoterm');
+    expect(firstGapField(gaps)).toBe('quoteDeadline');
   });
   it('words a deadline before the advertise date as its own line (.8)', () => {
     expect(gapNotes(['RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'])).toEqual([

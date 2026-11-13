@@ -26,16 +26,16 @@ export type ConfirmGap = TenderPlan['confirmGaps'][number];
 
 /** The detail fields the tab edits, in the order the card lays them out. */
 export const PLAN_FIELDS = [
-  'reference',
   'description',
-  'sourcingType',
-  'method',
-  'type',
+  'reference',
+  'advertiseDate',
+  'quoteDeadline',
   'incoterm',
   'workflow',
   'category',
-  'advertiseDate',
-  'quoteDeadline',
+  'sourcingType',
+  'type',
+  'method',
   'term',
   'contractPeriod',
   'contractEndDate',
@@ -93,11 +93,11 @@ export const typeShowsDisabledSelect = (
 
 const REQUIRED_TO_CONFIRM: readonly PlanField[] = [
   'description',
-  'method',
-  'type',
-  'incoterm',
   'advertiseDate',
   'quoteDeadline',
+  'incoterm',
+  'type',
+  'method',
   'term',
 ];
 
@@ -165,10 +165,10 @@ type PlanGap = Exclude<
 
 const GAP_ORDER: readonly ConfirmGap[] = [
   'DESCRIPTION',
-  'METHOD',
-  'INCOTERM',
   'ADVERTISEMENT_DATE',
   'RESPONSE_DEADLINE',
+  'INCOTERM',
+  'METHOD',
   'TERM',
   'CONTRACT_PERIOD_LENGTH',
   'CONTRACT_END_DATE',

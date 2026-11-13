@@ -1,15 +1,32 @@
+/* The card's fields as row groups (spec/procurement/plan ui-surface §
+   Layout): Description at the full width, the core details four across, the
+   refining details three across, then the term and the fields that follow it
+   at the full width again. Each group is its own auto-fit grid, so it collapses
+   to fewer columns and then one as the card narrows. */
 .grid {
+  display: grid;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.core {
   display: grid;
   grid-template-columns: repeat(
     auto-fit,
-    minmax(min(100%, max(14rem, calc(50% - var(--space-4)))), 1fr)
+    minmax(min(100%, max(11rem, calc((100% - 3 * var(--space-4)) / 4))), 1fr)
   );
   gap: var(--space-4);
   align-items: start;
 }
 
-.full {
-  grid-column: 1 / -1;
+.refine {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(14rem, calc((100% - 2 * var(--space-4)) / 3))), 1fr)
+  );
+  gap: var(--space-4);
+  align-items: start;
 }
 
 .periodParts {

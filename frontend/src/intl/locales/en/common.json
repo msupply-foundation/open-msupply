@@ -4485,7 +4485,7 @@
   "tender.overview.sourcing-direct-description": "Ask one supplier for a quote.",
   "tender.overview.sourcing-direct-option": "Direct (one supplier)",
   "tender.overview.sourcing-label": "Sourcing",
-  "tender.plan.advertise-date": "Advertise date",
+  "tender.plan.advertise-date": "Advertisement date",
   "tender.plan.advertise-date-hint": "The date and time the tender is meant to become available to suppliers.",
   "tender.plan.category-hint": "A custom field set by your organisation.",
   "tender.plan.confirmed-notice": "Confirmed by {{user}} on {{datetime}}. Details and supplier documents are locked; notes and internal documents can still change.",
