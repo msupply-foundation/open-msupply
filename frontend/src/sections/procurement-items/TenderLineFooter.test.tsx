@@ -18,6 +18,7 @@ interface Shown {
   label: string;
   variant?: string;
   confirms?: string;
+  noConfirm?: boolean;
   disabled?: boolean;
   loading?: boolean;
   onClick?: () => void;
@@ -38,6 +39,7 @@ vi.mock('@/ui/elements/buttons/Button', () => ({
     'data-testid'?: string;
     variant?: string;
     confirms?: string;
+    'data-no-confirm'?: string;
     disabled?: boolean;
     loading?: boolean;
     onClick?: () => void;
@@ -47,6 +49,7 @@ vi.mock('@/ui/elements/buttons/Button', () => ({
     label: flat(props.children).join(''),
     variant: props.variant,
     confirms: props.confirms,
+    noConfirm: props['data-no-confirm'] !== undefined,
     disabled: props.disabled,
     loading: props.loading,
     onClick: props.onClick,
@@ -161,5 +164,20 @@ describe('OMS-REG-PRCM-ITM-03.14 Save & next saves the line and opens the next a
         .filter(button => button.confirms === 'continuing')
         .map(b => b.testId)
     ).toEqual(['dialog-button-next-and-ok']);
+  });
+
+  // Every footer button declares its part in Enter: a confirm role, or, for
+  // Save & previous, that it has none on purpose, so the dialog doesn't take
+  // it for a confirm left without one (browser matrix: "1 of 4 footer
+  // buttons declare no confirm role").
+  it('has every footer button declare a confirm role or none on purpose', () => {
+    const undeclared = footer()
+      .filter(button => !button.confirms && !button.noConfirm)
+      .map(button => button.testId);
+    expect(undeclared).toEqual([]);
+    expect(
+      footer().find(button => button.testId === 'tender-line-previous')
+        ?.noConfirm
+    ).toBe(true);
   });
 });

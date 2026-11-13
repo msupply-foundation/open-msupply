@@ -222,6 +222,13 @@ export interface ComboboxProps<T> {
    */
   onOpenChange?: (open: boolean) => void;
   /**
+   * `false`: focusing the field leaves the listbox closed — a dialog's
+   * initial focus landing on its only picker, where an open listbox would
+   * cover the dialog's own body and buttons. A click, typing, the arrow keys
+   * or the chevron still open it. Default `true` (opens on focus).
+   */
+  openOnFocus?: boolean;
+  /**
    * Visually hide the label (kept for a11y) — for use inside a FieldRow that
    * shows it.
    */
@@ -329,6 +336,13 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
   // Whether the mouseup now in flight is the one that focused the input — see
   // the Input's onMouseDown/onMouseUp.
   let selectOnMouseUp = false;
+  // `openOnFocus={false}`: the listbox's open state, held here so a focus
+  // nobody pressed for can be refused, and whether a press on the input is in
+  // flight (a press focuses the field and then clicks it, both of which ask
+  // Kobalte to open in its "focus" mode).
+  const [listOpen, setListOpen] = createSignal(false);
+  let pressed = false;
+  const opensOnFocus = () => props.openOnFocus ?? true;
 
   // Server mode: the caller drives filtering via onInputChange (it refetches
   // `items`), so we disable Kobalte's client-side filter and let it show every
@@ -662,7 +676,15 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
       value={selected()}
       onChange={handleChange}
       onInputChange={handleInputChange}
-      onOpenChange={open => props.onOpenChange?.(open)}
+      open={opensOnFocus() ? undefined : listOpen()}
+      onOpenChange={(open, mode) => {
+        if (!opensOnFocus()) {
+          if (open && mode === 'focus' && !pressed) return;
+          pressed = false;
+          setListOpen(open);
+        }
+        props.onOpenChange?.(open);
+      }}
       // Grouped mode ONLY: the key that marks a node as a SECTION rather than
       // an option, plus the heading it renders as. It must stay undefined for
       // a flat list — set, Kobalte reads the key off EVERY top-level node
@@ -770,6 +792,11 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
           onMouseDown={() => {
             selectOnMouseUp = document.activeElement !== inputEl;
           }}
+          onPointerDown={() => {
+            pressed = true;
+          }}
+          // The press ends after its click has had its say.
+          onPointerUp={() => setTimeout(() => (pressed = false))}
           onMouseUp={(
             event: MouseEvent & { currentTarget: HTMLInputElement }
           ) => {

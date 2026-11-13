@@ -573,8 +573,11 @@ export const Dialog = (props: DialogProps) => {
         // Direct children only: a composite control (a SplitButton's pair) is
         // nested in its own wrapper and is not a footer action, so it is not
         // counted and cannot raise a false alarm.
+        // A button marked `data-no-confirm` declares that it is deliberately
+        // no confirm (a line window's Save & previous: a step back is never
+        // Enter's, KB-E2), so it isn't counted either.
         const buttons = dialog.querySelectorAll(
-          `.${styles.actionsButtons ?? ''} > button`
+          `.${styles.actionsButtons ?? ''} > button:not([data-no-confirm])`
         ).length;
         if (buttons <= claims.size) return;
         warned = true;
