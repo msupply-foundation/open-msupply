@@ -387,6 +387,7 @@ describe('Total: in the store’s currency once the rates are confirmed (ui-surf
       linesWithQuotes: 2,
       evaluatedLines: 1,
       linesWithPreferredQuote: 0,
+      linesWithAcceptableQuote: 0,
     };
     expect(showsTotalColumn(summary)).toBe(false);
     expect(showsTotalColumn({ ...summary, linesWithPreferredQuote: 1 })).toBe(
@@ -405,6 +406,7 @@ describe('OMS-REG-PRCM-EVL-07.9 the tab’s summary', () => {
         linesWithQuotes: 4,
         evaluatedLines: 2,
         linesWithPreferredQuote: 1,
+        linesWithAcceptableQuote: 1,
       })
     ).toBe(
       '5 lines · 1 with no quotes · 2 of 4 evaluated · 1 with a preferred quote'
@@ -419,6 +421,7 @@ describe('OMS-REG-PRCM-EVL-07.9 the tab’s summary', () => {
         linesWithQuotes: 1,
         evaluatedLines: 1,
         linesWithPreferredQuote: 1,
+        linesWithAcceptableQuote: 1,
       })
     ).toMatch(/^1 line · /);
   });

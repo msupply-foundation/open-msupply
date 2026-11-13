@@ -69,6 +69,7 @@ query tenderEvaluationLines(
         linesWithQuotes
         evaluatedLines
         linesWithPreferredQuote
+        linesWithAcceptableQuote
       }
       lines {
         ...TenderEvaluationListLine
@@ -323,21 +324,6 @@ mutation updateTenderLineEvaluation(
     }
     ... on TenderEvaluationLineNode {
       ...TenderEvaluationPageLine
-    }
-  }
-}
-
-# A direct-contracting tender's summary counts the lines with an acceptable
-# quote (ui-surface EV1 › summary), over every line whatever the view and
-# search, as the server's summary counts the rest.
-query tenderEvaluationAcceptableCounts($storeId: String!, $tenderId: String!) {
-  tenderEvaluationLines(storeId: $storeId, tenderId: $tenderId) {
-    __typename
-    ... on TenderEvaluationLinesNode {
-      lines {
-        id
-        acceptableCount
-      }
     }
   }
 }

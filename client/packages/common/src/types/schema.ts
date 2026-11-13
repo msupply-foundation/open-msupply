@@ -14143,6 +14143,11 @@ export type TenderEvaluationSummaryNode = {
   /** The lines with quotes whose every quote is acceptable or disqualified */
   evaluatedLines: Scalars['Int']['output'];
   lineCount: Scalars['Int']['output'];
+  /**
+   * The lines with at least one acceptable quote: a direct-contracting tender's summary
+   * counts these in place of the lines with a preferred quote
+   */
+  linesWithAcceptableQuote: Scalars['Int']['output'];
   linesWithNoQuotes: Scalars['Int']['output'];
   linesWithPreferredQuote: Scalars['Int']['output'];
   linesWithQuotes: Scalars['Int']['output'];

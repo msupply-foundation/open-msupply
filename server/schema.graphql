@@ -12038,6 +12038,11 @@ type TenderEvaluationSummaryNode {
 	"""
 	evaluatedLines: Int!
 	linesWithPreferredQuote: Int!
+	"""
+	The lines with at least one acceptable quote: a direct-contracting tender's summary
+	counts these in place of the lines with a preferred quote
+	"""
+	linesWithAcceptableQuote: Int!
 }
 
 input TenderExchangeRateInput {

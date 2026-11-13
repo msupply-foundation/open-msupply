@@ -1,3 +1,4 @@
+import type { EvaluationSummary } from './evaluateList';
 import { isDirectContracting, type SourcingType } from './priceBlind';
 
 /*
@@ -25,21 +26,16 @@ export const acceptablePlace = (
 ): 'preferredQuote' | 'end' =>
   isDirectContracting(sourcingType) ? 'preferredQuote' : 'end';
 
-/** How many of the tender's lines have an acceptable quote, over every line
- *  whatever the view and search. */
-export const linesWithAcceptableQuote = (
-  lines: readonly { acceptableCount: number }[]
-): number => lines.filter(line => line.acceptableCount > 0).length;
-
 /**
  * The summary's last part counts the lines with an acceptable quote on a
- * direct-contracting tender (undefined on a competitive one, whose last part
- * counts the lines with a preferred quote), once the counts have been read.
+ * direct-contracting tender, as the server's summary counts them over every
+ * line whatever the view and search (undefined on a competitive one, whose
+ * last part counts the lines with a preferred quote).
  */
 export const summaryAcceptableLines = (
   sourcingType: SourcingType,
-  lines: readonly { acceptableCount: number }[] | undefined
+  summary: Pick<EvaluationSummary, 'linesWithAcceptableQuote'>
 ): number | undefined =>
-  isDirectContracting(sourcingType) && lines
-    ? linesWithAcceptableQuote(lines)
+  isDirectContracting(sourcingType)
+    ? summary.linesWithAcceptableQuote
     : undefined;
