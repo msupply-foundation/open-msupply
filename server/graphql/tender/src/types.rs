@@ -18,7 +18,10 @@ use service::{
         TENDER_CUSTOM_FIELD_SCOPE, TenderEstimatedCosts, TenderLineEstimatedCost,
         finalise_reasons_for_status, tender_attention, tender_confirm_gaps, today_in_time_zone,
     },
-    tender_document::{TenderDocumentOwnerKind, TenderDocumentWithVersions, purpose_owner_kind},
+    tender_document::{
+        TenderDocumentOwnerKind, TenderDocumentWithVersions, TenderDocumentsFilter,
+        purpose_owner_kind,
+    },
 };
 
 #[derive(Enum, Copy, Clone, PartialEq, Eq, Debug)]
@@ -431,12 +434,16 @@ impl TenderNode {
     }
 
     /// The documents of the tender and its parts with at least one version that hasn't been
-    /// removed, in the order they were first uploaded. Contract records' documents are left out
-    /// for a user who can't see commercially sensitive contracts
+    /// removed, in the order they were first uploaded: of the purpose, the invited supplier and
+    /// the quote, each when given. An invited supplier's and a quote's documents are left out
+    /// for a user who can't view suppliers' quotes, and contract records' for one who can't see
+    /// commercially sensitive contracts
     pub async fn documents(
         &self,
         ctx: &Context<'_>,
         purpose: Option<TenderDocumentPurpose>,
+        tender_supplier_id: Option<String>,
+        tender_quote_id: Option<String>,
     ) -> Result<Vec<TenderDocumentNode>> {
         let user = validate_auth(
             ctx,
@@ -451,11 +458,15 @@ impl TenderNode {
             service_provider.context(self.row().store_id.clone(), user.user_id)?;
         let documents = service_provider
             .tender_document_service
-            .get_tender_documents(
+            .get_filtered_tender_documents(
                 &service_context,
                 &self.row().store_id,
                 &self.row().id,
-                purpose.map(repository::TenderDocumentPurpose::from),
+                TenderDocumentsFilter {
+                    purpose: purpose.map(repository::TenderDocumentPurpose::from),
+                    tender_supplier_id,
+                    tender_quote_id,
+                },
             )
             .map_err(|error| StandardGraphqlError::InternalError(format!("{error:?}")).extend())?;
 

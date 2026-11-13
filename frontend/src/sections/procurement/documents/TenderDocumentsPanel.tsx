@@ -18,7 +18,7 @@ import {
 } from '../tender.generated';
 import {
   documentRows,
-  ownedDocuments,
+  ownedDocumentsVariables,
   uploadTenderDocuments,
   type TenderDocumentOwner,
   type TenderDocumentPurpose,
@@ -84,10 +84,18 @@ export const TenderDocumentsPanel: Component<
           ? result.data.tender.documents
           : [];
       }
-      const result = await graphqlFetch(TenderOwnedDocuments, variables);
+      const result = await graphqlFetch(
+        TenderOwnedDocuments,
+        ownedDocumentsVariables(
+          variables.storeId,
+          variables.id,
+          variables.purpose,
+          owner
+        )
+      );
       return result.kind === 'success' &&
         result.data.tender.__typename === 'TenderNode'
-        ? ownedDocuments(result.data.tender.documents, owner)
+        ? result.data.tender.documents
         : [];
     }
   );

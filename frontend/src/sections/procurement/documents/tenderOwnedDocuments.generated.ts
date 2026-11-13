@@ -6,6 +6,8 @@ export type TenderOwnedDocumentsVariables = {
   storeId: string;
   id: string;
   purpose: "INTERNAL" | "FOR_SUPPLIERS" | "APPROVAL" | "FROM_SUPPLIER" | "RETURNED_QUOTE_TEMPLATE" | "ITEM_SPECIFIC" | "NEGOTIATION" | "SIGNED_AGREEMENT" | "CONTRACT_REVIEW";
+  tenderSupplierId?: string | null;
+  tenderQuoteId?: string | null;
 };
 
 export type TenderOwnedDocumentsResult = {
@@ -15,8 +17,6 @@ export type TenderOwnedDocumentsResult = {
   id: string;
   documents: Array<{
   id: string;
-  tenderSupplierId: string | null;
-  tenderQuoteId: string | null;
   versions: Array<{
   id: string;
   fileName: string;
@@ -31,5 +31,5 @@ export type TenderOwnedDocumentsResult = {
 };
 
 export const TenderOwnedDocuments = {
-  query: "query tenderOwnedDocuments($storeId: String!, $id: String!, $purpose: TenderDocumentPurpose!) {\n  tender(storeId: $storeId, id: $id) {\n    __typename\n    ... on TenderNode {\n      id\n      documents(purpose: $purpose) {\n        id\n        tenderSupplierId\n        tenderQuoteId\n        versions {\n          id\n          fileName\n          createdDatetime\n          totalBytes\n          user {\n            username\n          }\n        }\n      }\n    }\n  }\n}",
+  query: "query tenderOwnedDocuments($storeId: String!, $id: String!, $purpose: TenderDocumentPurpose!, $tenderSupplierId: String, $tenderQuoteId: String) {\n  tender(storeId: $storeId, id: $id) {\n    __typename\n    ... on TenderNode {\n      id\n      documents(\n        purpose: $purpose\n        tenderSupplierId: $tenderSupplierId\n        tenderQuoteId: $tenderQuoteId\n      ) {\n        id\n        versions {\n          id\n          fileName\n          createdDatetime\n          totalBytes\n          user {\n            username\n          }\n        }\n      }\n    }\n  }\n}",
 } as TypedDocument<TenderOwnedDocumentsResult, TenderOwnedDocumentsVariables>;

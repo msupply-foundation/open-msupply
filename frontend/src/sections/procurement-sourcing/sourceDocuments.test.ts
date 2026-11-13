@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import commonEn from '@/intl/locales/en/common.json';
 import {
   documentRows,
-  ownedDocuments,
+  ownedDocumentsVariables,
   tenderDocumentUploadUrl,
 } from '../procurement/documents/tenderDocuments';
 import type { TenderStatus } from './invitedSuppliers';
@@ -43,17 +43,8 @@ const version = (id: string, fileName = 'letter.pdf') => ({
   user: { username: 'officer' },
 });
 
-// The tender's documents for a purpose, as `tenderOwnedDocuments` reads them:
-// every supplier's or quote's, each naming its owner.
-const owned = (
-  id: string,
-  owner: { tenderSupplierId?: string; tenderQuoteId?: string }
-) => ({
-  id,
-  tenderSupplierId: owner.tenderSupplierId ?? null,
-  tenderQuoteId: owner.tenderQuoteId ?? null,
-  versions: [version(`${id}-v1`)],
-});
+// One owner's documents for a purpose, as `tenderOwnedDocuments` reads them.
+const owned = (id: string) => ({ id, versions: [version(`${id}-v1`)] });
 
 describe('OMS-REG-PRCM-SRC-09.1 uploading a document to an invited supplier during Evaluation succeeds', () => {
   it('offers the upload area on the Documents tab during Evaluation', () => {
@@ -147,23 +138,36 @@ describe('OMS-REG-PRCM-SRC-09.9 uploading a photo or attachment to a quote of a 
 });
 
 describe("OMS-REG-PRCM-SRC-09.6 a supplier's documents are listed on its supplier window's Documents tab", () => {
-  const documents = [
-    owned('letter', { tenderSupplierId: 'ts-1' }),
-    owned('brochure', { tenderSupplierId: 'ts-2' }),
-    owned('catalogue', { tenderSupplierId: 'ts-1' }),
-  ];
-
-  it("lists the supplier's own documents, not another supplier's", () => {
+  it("reads only the supplier's documents, not every supplier's", () => {
     expect(
-      ownedDocuments(documents, {
+      ownedDocumentsVariables('store-1', 'tender-1', 'FROM_SUPPLIER', {
         kind: 'supplier',
         tenderSupplierId: 'ts-1',
-      }).map(document => document.id)
-    ).toEqual(['letter', 'catalogue']);
+      })
+    ).toEqual({
+      storeId: 'store-1',
+      id: 'tender-1',
+      purpose: 'FROM_SUPPLIER',
+      tenderSupplierId: 'ts-1',
+    });
   });
 
-  it("lists every document for the tender's own purposes, as before", () => {
-    expect(ownedDocuments(documents, undefined)).toEqual(documents);
+  it('lists one row per document the server returns, newest version first', () => {
+    const letter = {
+      id: 'letter',
+      versions: [version('letter-v1'), version('letter-v2')],
+    };
+    const rows = documentRows([letter, owned('catalogue')], {
+      canRemove: true,
+    });
+    expect(rows.map(row => [row.id, row.version])).toEqual([
+      ['letter-v2', 2],
+      ['catalogue-v1', 1],
+    ]);
+    const earlier = rows[0]?.previousVersions ?? [];
+    expect(earlier.map(row => [row.id, row.version])).toEqual([
+      ['letter-v1', 1],
+    ]);
   });
 
   it('says what goes there when there are none', () => {
@@ -191,18 +195,26 @@ describe("OMS-REG-PRCM-SRC-09.6 a supplier's documents are listed on its supplie
 });
 
 describe("OMS-REG-PRCM-SRC-09.7 a quote's photos and attachments are listed in its quote window", () => {
-  const documents = [
-    owned('coa', { tenderQuoteId: 'q-1' }),
-    owned('photo', { tenderQuoteId: 'q-2' }),
-    owned('sds', { tenderQuoteId: 'q-1' }),
-  ];
-
-  it("lists the quote's own documents, not another quote's", () => {
+  it("reads only the quote's photos and attachments, not every quote's", () => {
     expect(
-      ownedDocuments(documents, { kind: 'quote', tenderQuoteId: 'q-1' }).map(
-        document => document.id
+      ownedDocumentsVariables('store-1', 'tender-1', 'ITEM_SPECIFIC', {
+        kind: 'quote',
+        tenderQuoteId: 'q-1',
+      })
+    ).toEqual({
+      storeId: 'store-1',
+      id: 'tender-1',
+      purpose: 'ITEM_SPECIFIC',
+      tenderQuoteId: 'q-1',
+    });
+  });
+
+  it('lists one row per document the server returns', () => {
+    expect(
+      documentRows([owned('coa'), owned('sds')], { canRemove: false }).map(
+        row => row.id
       )
-    ).toEqual(['coa', 'sds']);
+    ).toEqual(['coa-v1', 'sds-v1']);
   });
 
   it('heads them "Photos and attachments", saying what goes there', () => {

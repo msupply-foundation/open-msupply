@@ -5,6 +5,7 @@ import type {
   TenderDocumentVersionFragment,
   TenderDocumentsResult,
 } from '../tender.generated';
+import type { TenderOwnedDocumentsVariables } from './tenderOwnedDocuments.generated';
 
 // The tender document panel's logic (spec/procurement ui-surface S4, rules §
 // documents). The server lists a document's versions oldest first, and a
@@ -60,23 +61,23 @@ export const tenderDocumentUploadUrl = (
 };
 
 /**
- * The documents a panel lists: the tender's documents for its purpose, kept
- * to the owner's when it has one. The server lists a purpose's documents for
- * every supplier or quote of the tender, each naming its owner.
+ * The variables of an owner's documents read: the server returns only that
+ * invited supplier's or that quote's documents of the purpose, never every
+ * owner's of the tender.
  */
-export const ownedDocuments = <
-  T extends { tenderSupplierId?: string | null; tenderQuoteId?: string | null },
->(
-  documents: readonly T[],
-  owner: TenderDocumentOwner | undefined
-): T[] =>
-  owner
-    ? documents.filter(document =>
-        owner.kind === 'supplier'
-          ? document.tenderSupplierId === owner.tenderSupplierId
-          : document.tenderQuoteId === owner.tenderQuoteId
-      )
-    : [...documents];
+export const ownedDocumentsVariables = (
+  storeId: string,
+  tenderId: string,
+  purpose: TenderDocumentPurpose,
+  owner: TenderDocumentOwner
+): TenderOwnedDocumentsVariables => ({
+  storeId,
+  id: tenderId,
+  purpose,
+  ...(owner.kind === 'supplier'
+    ? { tenderSupplierId: owner.tenderSupplierId }
+    : { tenderQuoteId: owner.tenderQuoteId }),
+});
 
 export type UploadResult = { ok: boolean; message?: string };
 
