@@ -153,12 +153,20 @@ describe("OMS-REG-PRCM-SRC-09.6 a supplier's documents are listed on its supplie
   });
 
   it('lists one row per document the server returns, newest version first', () => {
-    const rows = documentRows([owned('letter'), owned('catalogue')], {
+    const letter = {
+      id: 'letter',
+      versions: [version('letter-v1'), version('letter-v2')],
+    };
+    const rows = documentRows([letter, owned('catalogue')], {
       canRemove: true,
     });
     expect(rows.map(row => [row.id, row.version])).toEqual([
-      ['letter-v1', 1],
+      ['letter-v2', 2],
       ['catalogue-v1', 1],
+    ]);
+    const earlier = rows[0]?.previousVersions ?? [];
+    expect(earlier.map(row => [row.id, row.version])).toEqual([
+      ['letter-v1', 1],
     ]);
   });
 
