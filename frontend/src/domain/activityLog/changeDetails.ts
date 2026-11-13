@@ -1,4 +1,6 @@
-import { t } from '@/intl';
+import { hasTranslation, t, type LocaleKey } from '@/intl';
+import { isCalendarDate } from '@/intl/calendarDate';
+import { localisedDate, localisedDateTime } from '@/intl/formatDateTime';
 
 // The Details column's lines from an entry's `from`/`to`; null when neither
 // side is a JSON object. A `moved` line is one line of a "Tender lines moved"
@@ -105,3 +107,98 @@ export const movedLineText = (
   label: line.itemCode,
   text: t('log.line-moved', { from: line.before, to: line.after }),
 });
+
+/** A detail's label: `label.<key>` where the catalogue has it, else the key. */
+export const fieldLabel = (key: string): string => {
+  const localeKey = `label.${key}` as LocaleKey;
+  return hasTranslation(localeKey) ? t(localeKey) : key;
+};
+
+// The words for the coded values a tender's entries hold, by the detail's key:
+// the keys the tender screens show the same values with (the status chip, the
+// Finalise reason select, the document panels' titles). A value with no entry
+// here reads as given. The purposes with no title on any screen (approval,
+// the supplier's own documents and a contract's) are absent for that reason.
+const VALUE_KEY: Record<string, Partial<Record<string, LocaleKey>>> = {
+  status: {
+    PLANNING: 'label.planning',
+    CONFIRMED: 'label.confirmed',
+    ADVERTISED: 'label.advertised',
+    RESPONSES_RECEIVED: 'label.responses-received',
+    EVALUATION: 'label.evaluation',
+    NEGOTIATION_AND_AWARD: 'label.negotiation-and-award',
+    FINALISED: 'label.finalised',
+  },
+  'finalise-reason': {
+    DID_NOT_PROGRESS: 'label.finalise-reason-did-not-progress',
+    WITHDRAWN: 'label.finalise-reason-withdrawn',
+    NO_QUOTES_RECEIVED: 'label.finalise-reason-no-quotes-received',
+    NO_ACCEPTABLE_QUOTES_RECEIVED:
+      'label.finalise-reason-no-acceptable-quotes-received',
+    NO_FURTHER_ORDERS_TO_BE_MADE:
+      'label.finalise-reason-no-further-orders-to-be-made',
+    SUPPLY_TERM_ENDED: 'label.finalise-reason-supply-term-ended',
+    OTHER: 'label.other',
+  },
+  purpose: {
+    INTERNAL: 'tender.plan.internal-title',
+    FOR_SUPPLIERS: 'tender.plan.suppliers-title',
+    RETURNED_QUOTE_TEMPLATE: 'tender.sourcing.returned-templates',
+    ITEM_SPECIFIC: 'tender.sourcing.photos-and-attachments',
+  },
+};
+
+const valueWord = (key: string, value: string): string | undefined => {
+  const words = Object.hasOwn(VALUE_KEY, key) ? VALUE_KEY[key] : undefined;
+  const localeKey =
+    words && Object.hasOwn(words, value) ? words[value] : undefined;
+  return localeKey ? t(localeKey) : undefined;
+};
+
+// A date and time as the server writes it into an entry: ISO 8601, with or
+// without a zone. One without a zone is UTC, as the server stores every
+// timestamp, so it is read as UTC rather than as the device's own time.
+const DATETIME =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/;
+const HAS_ZONE = /(Z|[+-]\d{2}:?\d{2})$/;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * A detail's value as words: a tender's coded value by its word, a date or a
+ * date and time in the reader's format, a record as each of its labelled
+ * values in turn, and anything else as given. Empty values inside a record are
+ * left out, as they are from the entry's own lines.
+ */
+export const valueText = (key: string, value: unknown): string => {
+  if (typeof value === 'string') {
+    const word = valueWord(key, value);
+    if (word) return word;
+    if (isCalendarDate(value)) return localisedDate(value);
+    if (DATETIME.test(value))
+      return localisedDateTime(HAS_ZONE.test(value) ? value : `${value}Z`);
+    return value;
+  }
+  if (Array.isArray(value))
+    return value.map(entry => valueText(key, entry)).join('; ');
+  if (isRecord(value))
+    return Object.entries(value)
+      .filter(([, nested]) => nested != null)
+      .map(([nestedKey, nested]) => {
+        const text = valueText(nestedKey, nested);
+        return `${fieldLabel(nestedKey)}: ${text}`;
+      })
+      .join(', ');
+  return String(value);
+};
+
+/**
+ * A detail's value as the lines it reads on: one per record when the value is
+ * a list of records (the quotes a "Supplier's quotes replaced" entry holds),
+ * else one.
+ */
+export const valueLines = (key: string, value: unknown): string[] =>
+  Array.isArray(value) && value.length > 0 && value.every(isRecord)
+    ? value.map(entry => valueText(key, entry))
+    : [valueText(key, value)];
