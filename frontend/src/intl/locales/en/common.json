@@ -4581,7 +4581,7 @@
   "tender.quote.shelf-life-or-expiry": "Shelf life or expiry",
   "tender.quote.weeks_one": "1 week",
   "tender.quote.weeks_other": "{{count}} weeks",
-  "tender.quote.zero-or-more": "Must be 0 or more",
+  "tender.quote.zero-or-more": "Must be zero or more",
   "tender.sourcing.add-n-suppliers_one": "Add 1 supplier",
   "tender.sourcing.add-n-suppliers_other": "Add {{count}} suppliers",
   "tender.sourcing.add-supplier": "Add supplier",
