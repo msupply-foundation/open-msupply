@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRoot, createSignal } from 'solid-js';
+import { setDictionaries, setLocale } from '@/intl/intl';
+import commonEn from '@/intl/locales/en/common.json';
 import {
   confirmedNotice,
   fieldState,
@@ -26,6 +28,7 @@ import {
   suppliersDocumentsPanel,
   suppliersLockedText,
   termOptions,
+  typeLabel,
   typeShowsDisabledSelect,
   updateInput,
   visibleGapNotes,
@@ -50,24 +53,110 @@ const STATUSES: TenderStatus[] = [
 const AFTER_PLANNING = STATUSES.slice(1);
 const EDITABLE_AT_PLANNING = PLAN_FIELDS.filter(f => f !== 'type');
 
-describe('OMS-REG-PRCM-PLN-02.10-.12, .14, .15, .17 field states by status', () => {
-  it('every detail but the type and the notes is editable in Planning only (.15)', () => {
-    for (const field of EDITABLE_AT_PLANNING.filter(f => f !== 'notes'))
-      expect(fieldState(field, 'PLANNING', true)).toBe('editable');
-  });
+// Every detail locked at confirmation: all but the type (never editable) and
+// the notes (editable until Finalised).
+const LOCKED_AT_CONFIRMATION = EDITABLE_AT_PLANNING.filter(f => f !== 'notes');
 
-  it('locks them from Confirmed to Finalised (.10, .11, .17)', () => {
+describe('OMS-REG-PRCM-PLN-02.10 after confirmation, the reference, description, method, Incoterm, workflow, category, dates and term are read only', () => {
+  it('shows each as a read-only value from Confirmed to Finalised', () => {
+    const fields: PlanField[] = [
+      'reference',
+      'description',
+      'method',
+      'incoterm',
+      'workflow',
+      'category',
+      'advertiseDate',
+      'quoteDeadline',
+      'term',
+      'contractPeriod',
+      'contractEndDate',
+    ];
     for (const status of AFTER_PLANNING)
-      for (const field of EDITABLE_AT_PLANNING.filter(f => f !== 'notes'))
+      for (const field of fields)
         expect(fieldState(field, status, true)).toBe('readOnly');
   });
+});
 
-  it('keeps the notes editable until Finalised (.12, .14)', () => {
-    for (const status of STATUSES.filter(s => s !== 'FINALISED'))
+describe('OMS-REG-PRCM-PLN-02.11 after confirmation, the sourcing type is read only', () => {
+  it('shows the sourcing type as a read-only value from Confirmed on', () => {
+    for (const status of AFTER_PLANNING)
+      expect(fieldState('sourcingType', status, true)).toBe('readOnly');
+  });
+
+  it('shows the method of a direct-contracting tender as Direct contracting, never a choice', () => {
+    for (const status of AFTER_PLANNING)
+      expect(methodControl('DIRECT_CONTRACTING', status, true)).toBe(
+        'directContracting'
+      );
+  });
+});
+
+describe('OMS-REG-PRCM-PLN-02.12 after confirmation and until the tender is finalised, the notes can be changed', () => {
+  it('keeps the notes an input from Confirmed to Negotiation & Award', () => {
+    for (const status of AFTER_PLANNING.filter(s => s !== 'FINALISED'))
       expect(fieldState('notes', status, true)).toBe('editable');
+  });
+
+  it('sends a notes change on its own', () => {
+    expect(updateInput('t1', { field: 'notes', value: 'Call back' })).toEqual({
+      id: 't1',
+      notes: { value: 'Call back' },
+    });
+  });
+});
+
+describe('OMS-REG-PRCM-PLN-02.14 at Finalised, changing the notes is rejected', () => {
+  it('shows the notes as a read-only value at Finalised', () => {
     expect(fieldState('notes', 'FINALISED', true)).toBe('readOnly');
   });
 
+  it("shows the server's refusal at the notes", () => {
+    expect(
+      rejectionField(
+        { __typename: 'TenderIsFinalised', description: 'Finalised' },
+        'notes'
+      )
+    ).toBe('notes');
+  });
+});
+
+describe('OMS-REG-PRCM-PLN-02.15 after the tender is returned to Planning, the details locked at confirmation can be changed again', () => {
+  it('makes every detail but the type an input again in Planning', () => {
+    for (const field of EDITABLE_AT_PLANNING)
+      expect(fieldState(field, 'PLANNING', true)).toBe('editable');
+    expect(methodControl('COMPETITIVE', 'PLANNING', true)).toBe('select');
+  });
+});
+
+describe('OMS-REG-PRCM-PLN-02.17 after confirmation, the locked details are read-only values, with a notice saying what can still change', () => {
+  it('shows every locked detail as a read-only value', () => {
+    for (const status of AFTER_PLANNING)
+      for (const field of LOCKED_AT_CONFIRMATION)
+        expect(fieldState(field, status, true)).toBe('readOnly');
+  });
+
+  it('shows the notice from Confirmed to Negotiation & Award, not in Planning or at Finalised', () => {
+    expect(showsConfirmedNotice('PLANNING')).toBe(false);
+    expect(showsConfirmedNotice('FINALISED')).toBe(false);
+    for (const status of STATUSES.slice(1, 6))
+      expect(showsConfirmedNotice(status)).toBe(true);
+  });
+
+  it('says what can still change', () => {
+    setDictionaries({ en: commonEn });
+    setLocale('en');
+    try {
+      expect(confirmedNotice('ann', '1 Mar 2026')).toContain(
+        'notes and internal documents can still change'
+      );
+    } finally {
+      setDictionaries({});
+    }
+  });
+});
+
+describe('type and abilities', () => {
   it('never lets the type be edited', () => {
     for (const status of STATUSES)
       expect(fieldState('type', status, true)).toBe('readOnly');
@@ -77,6 +166,58 @@ describe('OMS-REG-PRCM-PLN-02.10-.12, .14, .15, .17 field states by status', () 
     for (const status of STATUSES)
       for (const field of PLAN_FIELDS)
         expect(fieldState(field, status, false)).toBe('readOnly');
+  });
+});
+
+describe('OMS-REG-PRCM-03.1 changing a value that is read only at the tender status is rejected', () => {
+  it('offers no input for a read-only value', () => {
+    expect(fieldState('incoterm', 'CONFIRMED', true)).toBe('readOnly');
+  });
+
+  it("shows the server's read-only refusal at the field it names", () => {
+    expect(
+      rejectionField(
+        {
+          __typename: 'TenderFieldReadOnly',
+          description: 'Read only',
+          field: 'INCOTERM',
+        },
+        'description'
+      )
+    ).toBe('incoterm');
+  });
+});
+
+describe('OMS-REG-PRCM-03.3 changing a value that is editable at the tender status succeeds', () => {
+  it('offers the input and sends the change', () => {
+    expect(fieldState('incoterm', 'PLANNING', true)).toBe('editable');
+    expect(updateInput('t1', { field: 'incoterm', value: 'FOB' })).toEqual({
+      id: 't1',
+      incoterm: { value: 'FOB' },
+    });
+  });
+});
+
+describe("OMS-REG-PRCM-04.8 changing a tender's sourcing type during Planning succeeds", () => {
+  it('offers the sourcing type in Planning and sends the change', () => {
+    expect(fieldState('sourcingType', 'PLANNING', true)).toBe('editable');
+    expect(
+      updateInput('t1', { field: 'sourcingType', value: 'DIRECT_CONTRACTING' })
+    ).toEqual({ id: 't1', sourcingType: 'DIRECT_CONTRACTING' });
+  });
+});
+
+describe('OMS-REG-PRCM-04.9 changing a tender to direct contracting while more than one supplier is invited is rejected', () => {
+  it("shows the server's refusal at the sourcing type", () => {
+    expect(
+      rejectionField(
+        {
+          __typename: 'TooManySuppliersForDirectContracting',
+          description: 'More than one supplier is invited',
+        },
+        'sourcingType'
+      )
+    ).toBe('sourcingType');
   });
 });
 
@@ -126,11 +267,28 @@ describe('OMS-REG-PRCM-PLN-01.4 Incoterm options', () => {
   });
 });
 
-describe('OMS-REG-PRCM-PLN-01.14 type', () => {
+describe("OMS-REG-PRCM-PLN-01.14 the type shows Supplies and can't be changed", () => {
   it('is a disabled select while planning, a plain value after', () => {
     expect(typeShowsDisabledSelect('PLANNING', true)).toBe(true);
     expect(typeShowsDisabledSelect('CONFIRMED', true)).toBe(false);
     expect(typeShowsDisabledSelect('PLANNING', false)).toBe(false);
+  });
+
+  it('is never an input', () => {
+    for (const status of STATUSES)
+      expect(fieldState('type', status, true)).toBe('readOnly');
+  });
+});
+
+describe("OMS-REG-PRCM-01.5 a new tender's type is Supplies", () => {
+  it("shows the node's type, Supplies, in words", () => {
+    setDictionaries({ en: commonEn });
+    setLocale('en');
+    try {
+      expect(typeLabel('SUPPLIES')).toBe('Supplies');
+    } finally {
+      setDictionaries({});
+    }
   });
 });
 
@@ -187,7 +345,7 @@ describe('OMS-REG-PRCM-PLN-01.8, .12 contract period input', () => {
   });
 });
 
-describe('OMS-REG-PRCM-PLN-02.16 and PLN-05.10 required marks', () => {
+describe('OMS-REG-PRCM-PLN-02.16 a field required to confirm is marked as required', () => {
   const planning = { status: 'PLANNING', sourcingType: 'COMPETITIVE' } as const;
   it('marks the fields needed to confirm while planning', () => {
     const marked = PLAN_FIELDS.filter(f =>
@@ -218,7 +376,10 @@ describe('OMS-REG-PRCM-PLN-02.16 and PLN-05.10 required marks', () => {
       ).toBe(false);
     }
   });
-  it('shows the required-mark line in Planning only (PLN-05.10)', () => {
+});
+
+describe('OMS-REG-PRCM-PLN-05.10 after confirmation, the line about the required mark is not shown', () => {
+  it('shows the required-mark line in Planning only', () => {
     expect(showsRequiredLine('PLANNING')).toBe(true);
     for (const status of AFTER_PLANNING)
       expect(showsRequiredLine(status)).toBe(false);
@@ -286,53 +447,96 @@ describe('Next: Items two-press behaviour', () => {
   });
 });
 
-describe('OMS-REG-PRCM-PLN-02.17 confirmed notice', () => {
-  it('runs from Confirmed to Negotiation & Award', () => {
-    expect(showsConfirmedNotice('PLANNING')).toBe(false);
-    expect(showsConfirmedNotice('FINALISED')).toBe(false);
-    for (const status of STATUSES.slice(1, 6))
-      expect(showsConfirmedNotice(status)).toBe(true);
-    expect(confirmedNotice('ann', 'now')).toBe('tender.plan.confirmed-notice');
+const BEFORE_FINALISED = STATUSES.filter(s => s !== 'FINALISED');
+
+describe('OMS-REG-PRCM-PLN-03.3 after confirmation, uploading a document or version to Documents for suppliers is rejected', () => {
+  it('offers no upload area for suppliers from Confirmed on', () => {
+    for (const status of AFTER_PLANNING)
+      expect(suppliersDocumentsPanel(status, true).canUpload).toBe(false);
   });
 });
 
-describe('OMS-REG-PRCM-PLN-03.3-.9, .11, .12 document panels', () => {
-  it('uploads internal documents until Finalised (.5, .6, .8)', () => {
-    for (const status of STATUSES)
-      expect(internalDocumentsPanel(status, true).canUpload).toBe(
-        status !== 'FINALISED'
-      );
+describe('OMS-REG-PRCM-PLN-03.4 after confirmation, removing a version of a document for suppliers is rejected', () => {
+  it('offers no remove on a document for suppliers from Confirmed on', () => {
+    for (const status of AFTER_PLANNING)
+      expect(suppliersDocumentsPanel(status, true).canRemove).toBe(false);
   });
-  it('uploads documents for suppliers in Planning only (.3, .4, .9)', () => {
-    for (const status of STATUSES) {
-      const panel = suppliersDocumentsPanel(status, true);
-      expect(panel.canUpload).toBe(status === 'PLANNING');
-      expect(panel.canRemove).toBe(status === 'PLANNING');
-    }
+});
+
+describe('OMS-REG-PRCM-PLN-03.5 after confirmation and until the tender is finalised, an internal document can be uploaded', () => {
+  it('offers the internal upload area at every status before Finalised', () => {
+    for (const status of BEFORE_FINALISED)
+      expect(internalDocumentsPanel(status, true).canUpload).toBe(true);
   });
-  it('offers no upload to a view-only user (.12)', () => {
-    for (const status of STATUSES) {
-      expect(internalDocumentsPanel(status, false).canUpload).toBe(false);
-      expect(suppliersDocumentsPanel(status, false).canUpload).toBe(false);
-    }
+});
+
+describe('OMS-REG-PRCM-PLN-03.8 after confirmation and until the tender is finalised, a version of an internal document can be removed', () => {
+  it('offers remove on an internal document at every status before Finalised', () => {
+    for (const status of BEFORE_FINALISED)
+      expect(internalDocumentsPanel(status, true).canRemove).toBe(true);
   });
-  it('shows the locked line once the tender has been confirmed (.11)', () => {
-    expect(
-      suppliersDocumentsLocked({
-        status: 'CONFIRMED',
-        confirmedDatetime: '2026-01-01T00:00:00Z',
-      })
-    ).toBe(true);
+});
+
+describe('OMS-REG-PRCM-PLN-03.6 at Finalised, uploading an internal document is rejected', () => {
+  it('offers no internal upload area, nor remove, at Finalised', () => {
+    expect(internalDocumentsPanel('FINALISED', true)).toEqual({
+      canUpload: false,
+      canRemove: false,
+    });
+  });
+});
+
+describe('OMS-REG-PRCM-PLN-03.9 after the tender is returned to Planning, a document for suppliers can be uploaded again', () => {
+  it('offers the suppliers upload area and remove in Planning, with no locked line', () => {
+    expect(suppliersDocumentsPanel('PLANNING', true)).toEqual({
+      canUpload: true,
+      canRemove: true,
+    });
+    // Returned to Planning: the confirmation is cleared, so no lock shows.
     expect(
       suppliersDocumentsLocked({ status: 'PLANNING', confirmedDatetime: null })
     ).toBe(false);
+  });
+});
+
+describe('OMS-REG-PRCM-PLN-03.11 after confirmation, Documents for suppliers shows no upload area, with a note that the documents are locked', () => {
+  it('shows the locked line once the tender has been confirmed', () => {
+    for (const status of AFTER_PLANNING.filter(s => s !== 'FINALISED'))
+      expect(
+        suppliersDocumentsLocked({
+          status,
+          confirmedDatetime: '2026-01-01T00:00:00Z',
+        })
+      ).toBe(true);
+    expect(
+      suppliersDocumentsLocked({ status: 'PLANNING', confirmedDatetime: null })
+    ).toBe(false);
+  });
+
+  it('shows no locked line for a tender finalised from Planning, never sent', () => {
     expect(
       suppliersDocumentsLocked({ status: 'FINALISED', confirmedDatetime: null })
     ).toBe(false);
   });
+
   it('words the lock for Health Supply Hub when advertised through it', () => {
     expect(suppliersLockedText('HSH')).toBe('tender.plan.suppliers-locked-hsh');
     expect(suppliersLockedText('OTHER')).toBe('tender.plan.suppliers-locked');
+  });
+});
+
+describe('OMS-REG-PRCM-PLN-03.12 a user with only "view tenders" sees no upload area', () => {
+  it('offers no upload or remove to a view-only user', () => {
+    for (const status of STATUSES) {
+      expect(internalDocumentsPanel(status, false)).toEqual({
+        canUpload: false,
+        canRemove: false,
+      });
+      expect(suppliersDocumentsPanel(status, false)).toEqual({
+        canUpload: false,
+        canRemove: false,
+      });
+    }
   });
 });
 

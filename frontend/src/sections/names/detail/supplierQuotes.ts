@@ -101,11 +101,17 @@ export const QUOTE_COLUMNS = [
   'evaluation',
 ] as const satisfies readonly (keyof SupplierQuoteRow)[];
 
-/** The tender as its number and, when it has one, its description. */
+/**
+ * The tender as its number and, when it has one, its description, joined as
+ * the catalogue words it, so a language can order or punctuate the two.
+ */
 export const tenderText = (
   number: number,
   description: string | null
-): string => (description ? `${number} – ${description}` : String(number));
+): string =>
+  description
+    ? t('tender.supplier-quotes.tender-label', { number, description })
+    : String(number);
 
 type Decision = 'PREFERRED' | 'ACCEPTABLE' | 'DISQUALIFIED' | 'NOT_EVALUATED';
 

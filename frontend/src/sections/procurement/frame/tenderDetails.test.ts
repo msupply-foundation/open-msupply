@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { contractPeriodParts, methodText, termText } from './tenderDetails';
+import { navDestinations } from '@/nav/navConfig';
+import {
+  contractPeriodParts,
+  methodText,
+  sourcingTypeText,
+  tenderCrumbLabel,
+  tenderOfStore,
+  termText,
+} from './tenderDetails';
 
 // The details row shows what the tenders list's default columns show. The
 // wording comes from the catalogue (a test without one reads the key), so these
@@ -66,5 +74,61 @@ describe('S1 details row: term, as the tenders list shows it', () => {
   it('is empty with no term, or an end-date term with no date', () => {
     expect(termText({ ...none, term: null })).toBe('');
     expect(termText({ ...none, term: 'CONTRACT_END_DATE' })).toBe('');
+  });
+});
+
+describe('OMS-REG-PRCM-01.1 a new tender belongs to the store it was created in', () => {
+  const tender = { id: 't1', storeId: 'store-a', number: 4 };
+
+  it("shows the tender on its own store's page", () => {
+    expect(tenderOfStore(tender, 'store-a')).toBe(tender);
+  });
+
+  it("reads another store's tender as not found", () => {
+    expect(tenderOfStore(tender, 'store-b')).toBeUndefined();
+  });
+
+  it('reads nothing as not found', () => {
+    expect(tenderOfStore(undefined, 'store-a')).toBeUndefined();
+  });
+});
+
+describe('OMS-REG-PRCM-01.2 a new tender gets the next number in its store', () => {
+  it('titles the page with the number the server gave it, then its description', () => {
+    expect(tenderCrumbLabel({ number: 12, description: 'Antibiotics' })).toBe(
+      '12 Antibiotics'
+    );
+  });
+
+  it('titles a tender with no description by its number alone', () => {
+    expect(tenderCrumbLabel({ number: 13, description: null })).toBe('13');
+    expect(tenderCrumbLabel({ number: 13, description: '' })).toBe('13');
+  });
+});
+
+describe('OMS-REG-PRCM-04.1 a tender created as direct contracting has the direct-contracting sourcing type', () => {
+  it('shows Direct as its sourcing type in the details row', () => {
+    expect(sourcingTypeText({ sourcingType: 'DIRECT_CONTRACTING' })).toBe(
+      'label.direct'
+    );
+    expect(sourcingTypeText({ sourcingType: 'COMPETITIVE' })).toBe(
+      'label.competitive'
+    );
+  });
+
+  it('shows Direct contracting as its method, whatever method is held', () => {
+    expect(
+      methodText({ sourcingType: 'DIRECT_CONTRACTING', method: 'RFQ' })
+    ).toBe('label.direct-contracting');
+  });
+});
+
+describe('OMS-REG-PRCM-05.2 a user with the "view tenders" ability can see its tenders', () => {
+  it('opens the tenders on the central server to a user with the ability', () => {
+    const entry = navDestinations.find(
+      item => item.path === 'replenishment/procurement'
+    );
+    expect(entry?.permission).toBe('TENDER_QUERY');
+    expect(entry?.gate).toBe('central');
   });
 });

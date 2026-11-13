@@ -10,7 +10,7 @@ import { Stack } from '@/ui/layout/Stack/Stack';
 import { ContentContainer } from '@/ui/layout/ContentContainer/ContentContainer';
 import { useTenderPage } from '../frame/TenderPageContext';
 import { FinaliseWindow } from './FinaliseWindow';
-import { canFinalise, finaliseReasonLabel } from './finalise';
+import { canFinalise, finalisedSummary } from './finalise';
 
 // The Summary tab (spec/procurement ui-surface S2): how the tender stands, and
 // closing it by finalising.
@@ -31,8 +31,32 @@ export const SummaryTab: Component = () => {
             <DetailCard surface="panel" title={t('heading.finalise')}>
               <DetailSection>
                 <Show
-                  when={tender().status !== 'FINALISED'}
+                  when={finalisedSummary(tender())}
                   fallback={
+                    <Show
+                      when={canFinalise(
+                        tender().status,
+                        hasPermission('TENDER_MUTATE')
+                      )}
+                    >
+                      <DetailRow
+                        full
+                        label=""
+                        align="start"
+                        control={
+                          <Button
+                            variant="secondary"
+                            data-testid="finalise-tender-button"
+                            onClick={() => setFinalising(true)}
+                          >
+                            {t('button.finalise')}
+                          </Button>
+                        }
+                      />
+                    </Show>
+                  }
+                >
+                  {summary => (
                     <DetailRow
                       full
                       label=""
@@ -40,48 +64,24 @@ export const SummaryTab: Component = () => {
                       control={
                         <Stack gap="md">
                           <LabelledValue label={t('label.reason')}>
-                            {tender().finaliseReason
-                              ? finaliseReasonLabel(tender().finaliseReason!)
-                              : ''}
+                            {summary().reason}
                           </LabelledValue>
-                          <Show when={tender().finaliseComment}>
-                            {comment => (
+                          <Show when={summary().explanation}>
+                            {explanation => (
                               <LabelledValue label={t('label.explanation')}>
-                                {comment()}
+                                {explanation()}
                               </LabelledValue>
                             )}
                           </Show>
                           <LabelledValue label={t('label.date-finalised')}>
-                            {tender().finalisedDatetime
-                              ? localisedDateTime(tender().finalisedDatetime!)
+                            {summary().finalisedDatetime
+                              ? localisedDateTime(summary().finalisedDatetime!)
                               : ''}
                           </LabelledValue>
                         </Stack>
                       }
                     />
-                  }
-                >
-                  <Show
-                    when={canFinalise(
-                      tender().status,
-                      hasPermission('TENDER_MUTATE')
-                    )}
-                  >
-                    <DetailRow
-                      full
-                      label=""
-                      align="start"
-                      control={
-                        <Button
-                          variant="secondary"
-                          data-testid="finalise-tender-button"
-                          onClick={() => setFinalising(true)}
-                        >
-                          {t('button.finalise')}
-                        </Button>
-                      }
-                    />
-                  </Show>
+                  )}
                 </Show>
               </DetailSection>
             </DetailCard>

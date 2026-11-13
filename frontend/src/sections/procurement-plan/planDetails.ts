@@ -83,6 +83,15 @@ export const methodControl = (
     : 'readOnly';
 };
 
+export type TenderType = TenderPlan['type'];
+
+const TYPE_LABEL: Record<TenderType, LocaleKey> = {
+  SUPPLIES: 'tender.plan.type-supplies',
+};
+
+/** The tender's type as the node holds it: every tender's is Supplies. */
+export const typeLabel = (type: TenderType): string => t(TYPE_LABEL[type]);
+
 /** The type is a disabled single-select while planning, then a plain value. */
 export const typeShowsDisabledSelect = (
   status: TenderStatus,
