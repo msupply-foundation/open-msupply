@@ -11,12 +11,14 @@ use serde_json::{Value, json};
 
 use crate::{
     service_provider::{ServiceContext, ServiceProvider},
-    tender::test_util::{log_confirmed, seed_tender_parts, tender_logs, tender_row},
+    tender::test_util::{
+        log_confirmed, seed_tender_parts, tender_logs, tender_quote_row, tender_row,
+    },
     tender_document::{
         GetTenderDocumentsError, RecordReturnedQuoteTemplateInput, RecordTenderDocumentUploadInput,
         RemoveTenderDocumentVersionError, RemoveTenderDocumentVersionInput,
         StoredTenderDocumentFile, TenderDocumentOwner, TenderDocumentServiceTrait,
-        UploadTenderDocumentError, UploadTenderDocumentInput,
+        TenderDocumentsFilter, UploadTenderDocumentError, UploadTenderDocumentInput,
     },
 };
 
@@ -708,6 +710,111 @@ async fn tender_supplier_and_quote_document_versions() {
             &other_parts.supplier_id,
         ),
         Err(GetTenderDocumentsError::TenderSupplierDoesNotExist)
+    );
+}
+
+#[actix_rt::test]
+async fn tender_documents_of_one_supplier_or_one_quote() {
+    let (connection, documents) = setup("tender_documents_of_one_owner").await;
+    seed(
+        &connection,
+        tender_row("tender", 1, TenderStatus::Evaluation),
+    );
+    seed(
+        &connection,
+        tender_row("other", 2, TenderStatus::Evaluation),
+    );
+    let parts = seed_tender_parts(&connection, "tender");
+    let other_parts = seed_tender_parts(&connection, "other");
+    // A second quote of the supplier, on the tender's second line.
+    repository::TenderQuoteRowRepository::new(&connection)
+        .upsert_one(&tender_quote_row(
+            "second_quote",
+            &parts.supplier_id,
+            &parts.line_ids[1],
+        ))
+        .unwrap();
+    for (tender_id, quote_id, file_id) in [
+        ("tender", &parts.quote_id, "coa"),
+        ("tender", &"second_quote".to_string(), "photo"),
+        ("other", &other_parts.quote_id, "other_coa"),
+    ] {
+        documents
+            .upload_to(
+                tender_id,
+                TenderDocumentOwner::Quote(quote_id.clone()),
+                ItemSpecific,
+                "doc.pdf",
+                file_id,
+            )
+            .unwrap();
+    }
+    let read = |tender_id: &str, filter: TenderDocumentsFilter| -> Vec<Vec<String>> {
+        documents
+            .service
+            .get_filtered_tender_documents(
+                &documents.context,
+                &mock_store_a().id,
+                tender_id,
+                filter,
+            )
+            .unwrap()
+            .into_iter()
+            .map(|document| {
+                document
+                    .versions
+                    .into_iter()
+                    .map(|version| version.id)
+                    .collect()
+            })
+            .collect()
+    };
+    let quote = |id: &str| TenderDocumentsFilter {
+        purpose: Some(ItemSpecific),
+        tender_quote_id: Some(id.to_string()),
+        ..Default::default()
+    };
+
+    // Every quote's, without an owner.
+    assert_eq!(
+        read(
+            "tender",
+            TenderDocumentsFilter {
+                purpose: Some(ItemSpecific),
+                ..Default::default()
+            }
+        ),
+        vec![vec!["coa".to_string()], vec!["photo".to_string()]]
+    );
+    // One quote's, with it.
+    assert_eq!(read("tender", quote(&parts.quote_id)), vec![vec!["coa"]]);
+    assert_eq!(read("tender", quote("second_quote")), vec![vec!["photo"]]);
+    // A quote of another tender has none on this one.
+    assert_eq!(
+        read("tender", quote(&other_parts.quote_id)),
+        Vec::<Vec<String>>::new()
+    );
+    // The supplier's own documents of the purpose, not its quotes'.
+    assert_eq!(
+        read(
+            "tender",
+            TenderDocumentsFilter {
+                purpose: Some(FromSupplier),
+                tender_supplier_id: Some(parts.supplier_id.clone()),
+                ..Default::default()
+            }
+        ),
+        vec![vec![parts.file_reference_ids[2].clone()]]
+    );
+    assert_eq!(
+        read(
+            "tender",
+            TenderDocumentsFilter {
+                tender_supplier_id: Some(other_parts.supplier_id.clone()),
+                ..Default::default()
+            }
+        ),
+        Vec::<Vec<String>>::new()
     );
 }
 

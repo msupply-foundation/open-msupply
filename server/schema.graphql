@@ -12464,10 +12464,12 @@ type TenderNode {
 	statusHistory: [TenderStatusHistoryNode!]!
 	"""
 	The documents of the tender and its parts with at least one version that hasn't been
-	removed, in the order they were first uploaded. Contract records' documents are left out
-	for a user who can't see commercially sensitive contracts
+	removed, in the order they were first uploaded: of the purpose, the invited supplier and
+	the quote, each when given. An invited supplier's and a quote's documents are left out
+	for a user who can't view suppliers' quotes, and contract records' for one who can't see
+	commercially sensitive contracts
 	"""
-	documents(purpose: TenderDocumentPurpose): [TenderDocumentNode!]!
+	documents(purpose: TenderDocumentPurpose, tenderSupplierId: String, tenderQuoteId: String): [TenderDocumentNode!]!
 }
 
 enum TenderNodeStatus {

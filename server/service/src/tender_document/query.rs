@@ -27,6 +27,18 @@ pub enum GetTenderDocumentsError {
     DatabaseError(RepositoryError),
 }
 
+/// Which of a tender's documents a read keeps: those of the purpose, of the invited supplier and
+/// of the quote, each when given. A panel that shows one supplier's or one quote's documents
+/// reads only those, not every owner's of the purpose.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TenderDocumentsFilter {
+    pub purpose: Option<TenderDocumentPurpose>,
+    /// A `tender_supplier` id.
+    pub tender_supplier_id: Option<String>,
+    /// A `tender_quote` id.
+    pub tender_quote_id: Option<String>,
+}
+
 /// The tender's documents, of one purpose when given, in the order they were first uploaded.
 /// An invited supplier's and a quote's documents are left out for a user who can't view
 /// suppliers' quotes in the store.
@@ -36,12 +48,41 @@ pub fn get_tender_documents(
     tender_id: &str,
     purpose: Option<TenderDocumentPurpose>,
 ) -> Result<Vec<TenderDocumentWithVersions>, GetTenderDocumentsError> {
+    get_filtered_tender_documents(
+        ctx,
+        store_id,
+        tender_id,
+        TenderDocumentsFilter {
+            purpose,
+            ..Default::default()
+        },
+    )
+}
+
+/// The tender's documents the filter keeps, in the order they were first uploaded, with the
+/// same permission as `get_tender_documents`. An owner that isn't the tender's has none.
+pub fn get_filtered_tender_documents(
+    ctx: &ServiceContext,
+    store_id: &str,
+    tender_id: &str,
+    TenderDocumentsFilter {
+        purpose,
+        tender_supplier_id,
+        tender_quote_id,
+    }: TenderDocumentsFilter,
+) -> Result<Vec<TenderDocumentWithVersions>, GetTenderDocumentsError> {
     find_store_tender(&ctx.connection, store_id, tender_id)?;
 
     let mut filter =
         TenderDocumentFilter::new().tender_id(EqualFilter::equal_to(tender_id.to_string()));
     if let Some(purpose) = purpose {
         filter = filter.purpose(EqualFilter::equal_to(purpose));
+    }
+    if let Some(tender_supplier_id) = tender_supplier_id {
+        filter = filter.tender_supplier_id(EqualFilter::equal_to(tender_supplier_id));
+    }
+    if let Some(tender_quote_id) = tender_quote_id {
+        filter = filter.tender_quote_id(EqualFilter::equal_to(tender_quote_id));
     }
     shown_documents(ctx, store_id, filter)
 }
