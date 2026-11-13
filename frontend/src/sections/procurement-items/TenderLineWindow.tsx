@@ -125,7 +125,7 @@ export const TenderLineWindow: Component<
             placeholder={t('tender.items.item-search-placeholder')}
             focusTarget={focus.item}
             clearable={false}
-            disabled={state.busy()}
+            disabled={state.busy() || !state.fields().item}
             error={state.refusals.item}
             value={state.item()?.id}
             selectedItem={state.item()}

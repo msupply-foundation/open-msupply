@@ -81,6 +81,8 @@ export type LineDraft = {
 
 /** Which of the line's values can be changed at the tender's status. */
 export type LineFieldStates = {
+  /** A new line's item, picked in the item search. */
+  item: boolean;
   quantity: boolean;
   supplyConditions: boolean;
   estimatedPrice: boolean;
@@ -91,6 +93,8 @@ export type LineFieldStates = {
  * The fields the window opens as inputs (rules § editing by status): every
  * one in Planning, only the internal comment from Confirmed until Finalised,
  * and none once finalised or without the "create and edit tenders" ability.
+ * A new line's item is locked with the quantity: once the tender has left
+ * Planning the server refuses every new line (OMS-REG-PRCM-ITM-02.6).
  */
 export const lineFieldStates = (
   status: TenderStatus,
@@ -98,6 +102,7 @@ export const lineFieldStates = (
 ): LineFieldStates => {
   const planning = canChangeLines(status, canMutate);
   return {
+    item: planning,
     quantity: planning,
     supplyConditions: planning,
     estimatedPrice: planning,
@@ -126,7 +131,7 @@ export const openingField = (
   fields: LineFieldStates,
   totalOnly: boolean
 ): OpeningField | undefined => {
-  if (isNew) return 'item';
+  if (isNew) return fields.item ? 'item' : undefined;
   if (fields.quantity) return totalOnly ? 'total' : 'packSize';
   if (fields.internalComment) return 'internalComment';
   return undefined;
