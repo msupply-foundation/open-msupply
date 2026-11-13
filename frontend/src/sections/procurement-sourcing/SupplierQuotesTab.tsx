@@ -23,6 +23,7 @@ import { Stack } from '@/ui/layout/Stack/Stack';
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
 import type { InvitedSupplier, TenderStatus } from './invitedSuppliers';
 import { QuoteWindow } from './QuoteWindow';
+import styles from './SupplierWindow.module.css';
 import {
   canConfirmLoad,
   canLoadQuotes,
@@ -362,6 +363,7 @@ export const SupplierQuotesTab = (props: {
                               {id => (
                                 <button
                                   type="button"
+                                  class={styles.quoteOpen}
                                   data-row-link
                                   onClick={() => setOpenQuoteId(id())}
                                 >
