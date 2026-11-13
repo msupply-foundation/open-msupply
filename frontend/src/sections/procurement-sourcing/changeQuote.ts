@@ -50,6 +50,14 @@ export const quoteDraft = (quote: QuoteDetail): QuoteDraft => ({
   supplierComment: quote.supplierComment ?? '',
 });
 
+/**
+ * The places the price per pack takes. A loaded quote keeps its price as the
+ * supplier gave it (server tender_quote load), and the quote window shows it
+ * to 6 places, so the window opens a price such as 0.0045 as it is, and it
+ * can be corrected at that precision.
+ */
+export const PRICE_DECIMAL_PLACES = 6;
+
 // ── Checking the draft ──────────────────────────────────────────────────────
 
 const MORE_THAN_ZERO = [

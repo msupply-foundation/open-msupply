@@ -1,30 +1,16 @@
 import { t } from '@/intl';
+import { quotedPriceText } from '@/sections/procurement/quotePrice';
 import {
   totalText,
   unitCostText,
   type LineQuote,
   type PriceDetail,
 } from './linePage';
-import { quotedAmount } from './quotedAmount';
 
 // The Evaluate line page's prices in the currency quoted (evaluation
-// ui-surface EV2): a currency's narrow symbol doesn't tell one dollar from
-// another, so a price quoted in a currency other than the store's carries the
-// currency's code beside it ("$2.50 AUD"). A price in the store's own
-// currency reads as it always has.
-
-/** Whether a quote's currency is other than the store's. */
-export const isForeignCurrency = (code: string, home: string): boolean =>
-  code !== '' && code.toUpperCase() !== home.toUpperCase();
-
-/** The price per pack in the currency quoted, with the currency's code when
- *  that isn't the store's. */
-export const quotedPriceText = (quote: LineQuote, home: string): string => {
-  const amount = quotedAmount(quote.pricePerPack, quote.currencyCode, 6);
-  return isForeignCurrency(quote.currencyCode, home)
-    ? `${amount} ${quote.currencyCode}`
-    : amount;
-};
+// ui-surface EV2): the price per pack reads as it does wherever quotes are
+// listed (quotePrice.ts), with the currency's code only when it isn't the
+// store's; the unit cost and total are in the store's currency.
 
 /** The quotes table's price per pack under the unit cost: "amount / pack". */
 export const quotedPricePerPackText = (

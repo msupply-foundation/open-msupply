@@ -1,9 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { quotedPriceText } from '@/sections/procurement/quotePrice';
 import {
-  isForeignCurrency,
   linePriceDetails,
   quotedPricePerPackText,
-  quotedPriceText,
 } from './evaluateLineCurrency';
 import type { LineQuote } from './linePage';
 import { quotedAmount } from './quotedAmount';
@@ -44,12 +43,6 @@ describe('a price quoted in a foreign currency shows its currency code', () => {
     expect(quotedPriceText(quote('AUD'), 'NZD')).not.toBe(
       quotedPriceText(quote('USD'), 'NZD')
     );
-  });
-
-  it('compares codes whatever their case, and treats a missing code as none', () => {
-    expect(isForeignCurrency('nzd', 'NZD')).toBe(false);
-    expect(isForeignCurrency('', 'NZD')).toBe(false);
-    expect(isForeignCurrency('USD', 'NZD')).toBe(true);
   });
 
   it('shows the code under the unit cost in the quotes table', () => {

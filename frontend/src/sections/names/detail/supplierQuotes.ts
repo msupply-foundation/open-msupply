@@ -1,10 +1,10 @@
 import { t, type LocaleKey } from '@/intl';
-// The tender status words and the quoted-currency amount are procurement's,
-// not this screen's: the Quotes tab only lists that vertical's records
+// The tender status words and a quote's price text are procurement's, not
+// this screen's: the Quotes tab only lists that vertical's records
 // (spec/names ui-surface S4 — named, not owned).
 import { tenderStatusLabel } from '@/sections/procurement/frame/tenderStatus';
 import type { TenderStatus } from '@/sections/procurement/frame/tenderSteps';
-import { quotedAmount } from '@/sections/procurement-evaluation/quotedAmount';
+import { quotedPriceText } from '@/sections/procurement/quotePrice';
 import type { SupplierTenderQuotesResult } from '../names.generated';
 
 // The supplier detail page's tabs and its Quotes tab (spec/names ui-surface
@@ -130,9 +130,12 @@ export const evaluationText = (
  * The rows, one per quote, in the order the server gives them: already the
  * newest tender's first and each tender's in line order, at every status and
  * of every kind of tender (OMS-REG-PRCM-SRC-11.1/.2/.3/.10). Not re-sorted.
+ * A price carries its currency's code when that isn't the store's (`home`),
+ * as on the Evaluate line page, so an AUD and a USD quote read apart.
  */
 export const supplierQuoteRows = (
-  nodes: readonly SupplierQuoteNode[]
+  nodes: readonly SupplierQuoteNode[],
+  home: string
 ): SupplierQuoteRow[] =>
   nodes.map(node => ({
     id: node.quote.id,
@@ -146,11 +149,7 @@ export const supplierQuoteRows = (
     packSize: node.quote.offeredPackSize,
     numberOfPacks: node.quote.offeredNumberOfPacks,
     // In the currency the supplier quoted in.
-    pricePerPack: quotedAmount(
-      node.quote.pricePerPack,
-      node.quote.currencyCode,
-      6
-    ),
+    pricePerPack: quotedPriceText(node.quote, home),
     manufacturer: node.quote.manufacturer,
     dateResponded: node.dateResponded,
     evaluation: evaluationText(node.quote),

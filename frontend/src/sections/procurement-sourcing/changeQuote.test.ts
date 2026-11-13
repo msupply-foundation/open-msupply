@@ -2,7 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import commonEn from '@/intl/locales/en/common.json';
 import { describeChange } from '@/domain/activityLog/changeDetails';
 import {
+  displayString,
+  editString,
+  processInput,
+  type NumberFieldConstraints,
+} from '@/ui/elements/inputs/numberFieldLogic';
+import {
   canSaveQuote,
+  PRICE_DECIMAL_PLACES,
   quoteChange,
   quoteDraft,
   quoteFieldErrors,
@@ -184,6 +191,47 @@ describe("OMS-REG-PRCM-SRC-08.2 changing a quote's details leaves its evaluation
     expect(outcome.kind === 'saved' && outcome.quote.evaluationOutcome).toBe(
       'ACCEPTABLE'
     );
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-08.17 a price quoted to more than 2 places opens unrounded and can be changed at that precision', () => {
+  // The price field's limits as the window sets them (ui-surface SR5).
+  const price: NumberFieldConstraints = {
+    min: 0,
+    max: Number.MAX_SAFE_INTEGER,
+    decimalLimit: PRICE_DECIMAL_PLACES,
+  };
+
+  it.each([0.125, 0.0045, 1.234567])('opens %s as it was loaded', loaded => {
+    const opened = quoteDraft(quote({ pricePerPack: loaded })).pricePerPack;
+    expect(displayString(opened, price, 'en')).toBe(String(loaded));
+    expect(editString(opened, price, 'en')).toBe(String(loaded));
+  });
+
+  it('holds a price under one cent as more than 0, so it is valid', () => {
+    const loaded = quoteDraft(quote({ pricePerPack: 0.0045 }));
+    expect(quoteFieldErrors(loaded).pricePerPack).toBeUndefined();
+    expect(displayString(loaded.pricePerPack, price, 'en')).not.toBe('0');
+  });
+
+  it('takes a third and a fourth decimal place as typed', () => {
+    const typed = processInput('0.0046', price, 'en', '0.004');
+    expect(typed).toEqual({
+      accepted: true,
+      text: '0.0046',
+      commit: { value: 0.0046 },
+    });
+  });
+
+  it('saves the corrected price as typed', () => {
+    const loaded = quote({ pricePerPack: 0.0045 });
+    const corrected = { ...quoteDraft(loaded), pricePerPack: 0.0046 };
+    expect(quoteChange(loaded, corrected, 'Typo')).toEqual({
+      id: 'q-1',
+      reason: 'Typo',
+      pricePerPack: 0.0046,
+    });
+    expect(canSaveQuote(loaded, corrected, 'Typo', false)).toBe(true);
   });
 });
 

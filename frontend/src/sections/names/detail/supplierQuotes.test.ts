@@ -58,10 +58,13 @@ const node = (
 
 describe("OMS-REG-PRCM-SRC-11.1 a supplier's Quotes tab lists the supplier's quotes", () => {
   it('lists one row per quote the server returns, with S4 columns in order', () => {
-    const rows = supplierQuoteRows([
-      node({}, { id: 'q1', lineNumber: 1 }),
-      node({}, { id: 'q2', lineNumber: 2, itemCode: 'PCM' }),
-    ]);
+    const rows = supplierQuoteRows(
+      [
+        node({}, { id: 'q1', lineNumber: 1 }),
+        node({}, { id: 'q2', lineNumber: 2, itemCode: 'PCM' }),
+      ],
+      'USD'
+    );
     expect(rows.map(r => r.id)).toEqual(['q1', 'q2']);
     expect(QUOTE_COLUMNS).toEqual([
       'tender',
@@ -79,7 +82,7 @@ describe("OMS-REG-PRCM-SRC-11.1 a supplier's Quotes tab lists the supplier's quo
   });
 
   it('shows each column of the quote', () => {
-    const [row] = supplierQuoteRows([node()]);
+    const [row] = supplierQuoteRows([node()], 'USD');
     expect(row).toMatchObject({
       tender: '7 – Antibiotics 2027',
       tenderStatus: 'Evaluation',
@@ -97,17 +100,36 @@ describe("OMS-REG-PRCM-SRC-11.1 a supplier's Quotes tab lists the supplier's quo
     expect(row?.pricePerPack).toMatch(/\$|USD/);
   });
 
+  it("tells an AUD and a USD quote apart: the code shows when the currency isn't the store's", () => {
+    const rows = supplierQuoteRows(
+      [
+        node({}, { id: 'aud', pricePerPack: 2.2, currencyCode: 'AUD' }),
+        node({}, { id: 'usd', pricePerPack: 2.2, currencyCode: 'USD' }),
+      ],
+      'USD'
+    );
+    expect(rows[0]?.pricePerPack).toMatch(/ AUD$/);
+    expect(rows[1]?.pricePerPack).not.toContain('USD');
+    expect(rows[0]?.pricePerPack).not.toBe(rows[1]?.pricePerPack);
+  });
+
   it('shows the tender number alone when it has no description', () => {
-    const [row] = supplierQuoteRows([node({ tenderDescription: null })]);
+    const [row] = supplierQuoteRows([node({ tenderDescription: null })], 'USD');
     expect(row?.tender).toBe('7');
   });
 
   it('words the evaluation: acceptable, disqualified, preferred', () => {
-    const rows = supplierQuoteRows([
-      node({}, { id: 'a', evaluationOutcome: 'ACCEPTABLE' }),
-      node({}, { id: 'd', evaluationOutcome: 'DISQUALIFIED' }),
-      node({}, { id: 'p', evaluationOutcome: 'ACCEPTABLE', isPreferred: true }),
-    ]);
+    const rows = supplierQuoteRows(
+      [
+        node({}, { id: 'a', evaluationOutcome: 'ACCEPTABLE' }),
+        node({}, { id: 'd', evaluationOutcome: 'DISQUALIFIED' }),
+        node(
+          {},
+          { id: 'p', evaluationOutcome: 'ACCEPTABLE', isPreferred: true }
+        ),
+      ],
+      'USD'
+    );
     expect(rows.map(r => r.evaluation)).toEqual([
       'Acceptable',
       'Disqualified',
@@ -130,7 +152,8 @@ describe('OMS-REG-PRCM-SRC-11.2 the Quotes tab lists quotes from tenders at ever
     const rows = supplierQuoteRows(
       statuses.map((tenderStatus, i) =>
         node({ tenderId: `t${i}`, tenderStatus }, { id: `q${i}` })
-      )
+      ),
+      'USD'
     );
     expect(rows).toHaveLength(statuses.length);
     expect(rows.at(-1)?.tenderStatus).toBe('Finalised');
@@ -139,27 +162,39 @@ describe('OMS-REG-PRCM-SRC-11.2 the Quotes tab lists quotes from tenders at ever
 
 describe("OMS-REG-PRCM-SRC-11.3 the Quotes tab lists the newest tender's quotes first", () => {
   it("keeps the server's order (newest tender first, then line) rather than re-sorting", () => {
-    const rows = supplierQuoteRows([
-      node({ tenderId: 'new', tenderNumber: 12 }, { id: 'n1', lineNumber: 1 }),
-      node({ tenderId: 'new', tenderNumber: 12 }, { id: 'n2', lineNumber: 2 }),
-      node({ tenderId: 'old', tenderNumber: 3 }, { id: 'o1', lineNumber: 1 }),
-    ]);
+    const rows = supplierQuoteRows(
+      [
+        node(
+          { tenderId: 'new', tenderNumber: 12 },
+          { id: 'n1', lineNumber: 1 }
+        ),
+        node(
+          { tenderId: 'new', tenderNumber: 12 },
+          { id: 'n2', lineNumber: 2 }
+        ),
+        node({ tenderId: 'old', tenderNumber: 3 }, { id: 'o1', lineNumber: 1 }),
+      ],
+      'USD'
+    );
     expect(rows.map(r => r.id)).toEqual(['n1', 'n2', 'o1']);
   });
 });
 
 describe('OMS-REG-PRCM-SRC-11.10 the quotes of a direct-contracting tender are listed', () => {
   it('lists a price list tender’s quotes alongside the others, unfiltered', () => {
-    const rows = supplierQuoteRows([
-      node(
-        { tenderId: 'price-list', tenderDescription: 'Price list 2027' },
-        { id: 'pl1' }
-      ),
-      node(
-        { tenderId: 'competitive', tenderStatus: 'FINALISED' },
-        { id: 'c1' }
-      ),
-    ]);
+    const rows = supplierQuoteRows(
+      [
+        node(
+          { tenderId: 'price-list', tenderDescription: 'Price list 2027' },
+          { id: 'pl1' }
+        ),
+        node(
+          { tenderId: 'competitive', tenderStatus: 'FINALISED' },
+          { id: 'c1' }
+        ),
+      ],
+      'USD'
+    );
     expect(rows.map(r => r.tenderId)).toEqual(['price-list', 'competitive']);
   });
 });
@@ -238,7 +273,7 @@ describe('OMS-REG-PRCM-SRC-11.7 nothing on the Quotes tab can be changed', () =>
 
 describe('OMS-REG-PRCM-SRC-11.8 selecting a quote opens its tender', () => {
   it('goes to the tender in the procurement area', () => {
-    const [row] = supplierQuoteRows([node({ tenderId: 'tender-42' })]);
+    const [row] = supplierQuoteRows([node({ tenderId: 'tender-42' })], 'USD');
     expect(tenderPath('store-1', row!.tenderId)).toBe(
       '/store-1/replenishment/procurement/tender-42'
     );

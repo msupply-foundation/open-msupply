@@ -3,7 +3,7 @@ import type { Component } from 'solid-js';
 import { useNavigate, useParams } from '@solidjs/router';
 import { graphqlFetch } from '../../../api/graphql';
 import { gated } from '../../../api/gated';
-import { t } from '../../../intl';
+import { homeCurrency, t } from '../../../intl';
 import { createTableConfig } from '../../../api/createTableConfig';
 import { DataTable, type Column } from '../../../ui/elements/table/DataTable';
 import { StatusChip } from '../../../ui/elements/feedback/StatusChip';
@@ -50,7 +50,8 @@ export const SupplierQuotesTab: Component<{ supplierId: string }> = props => {
   );
 
   // Non-suspending read (opened on interaction — the tab mounts when picked).
-  const rows = (): SupplierQuoteRow[] => supplierQuoteRows(gated(data) ?? []);
+  const rows = (): SupplierQuoteRow[] =>
+    supplierQuoteRows(gated(data) ?? [], homeCurrency());
 
   // No sort keys: the server's order (newest tender first, then line order)
   // is the order the tab shows (OMS-REG-PRCM-SRC-11.3).

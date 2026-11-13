@@ -417,12 +417,15 @@ export const evaluationEditable = (
 
 /**
  * Change quote shows to a user with the "change suppliers' quotes" ability
- * while changing quotes is available (sourcing rules § editing by status).
+ * while changing quotes is available (sourcing rules § editing by status),
+ * and only with prices shown: its window shows the price per pack, which a
+ * price-blind line hides (rules § price blind evaluation).
  */
 export const canChangeQuote = (
   status: TenderStatus,
-  canMutateQuotes: boolean
-): boolean => canMutateQuotes && EVALUATION_OPEN.includes(status);
+  canMutateQuotes: boolean,
+  showPrices: boolean
+): boolean => showPrices && canMutateQuotes && EVALUATION_OPEN.includes(status);
 
 /** Rank cheapest first: on a line ranked by hand, with prices, while the
  *  ranks can be changed. */

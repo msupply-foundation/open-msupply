@@ -26,6 +26,7 @@ import { FormRow } from '@/ui/layout/Form/FormRow';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import {
   canSaveQuote,
+  PRICE_DECIMAL_PLACES,
   quoteChange,
   quoteDraft,
   quoteFieldErrors,
@@ -309,7 +310,7 @@ const ChangeQuoteForm = (props: {
             )}
             width="full"
             required
-            decimalLimit={2}
+            decimalLimit={PRICE_DECIMAL_PLACES}
             value={draft.pricePerPack}
             error={fieldError('pricePerPack')}
             onChange={value => edit('pricePerPack', value)}

@@ -285,7 +285,11 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
   const status = () => page.tender()?.status ?? 'FINALISED';
   const deadline = () => page.tender()?.responseDeadlineDatetime ?? null;
   const changeQuoteShown = () =>
-    canChangeQuote(status(), hasPermission('TENDER_QUOTE_MUTATE'));
+    canChangeQuote(
+      status(),
+      hasPermission('TENDER_QUOTE_MUTATE'),
+      props.showPrices
+    );
 
   // Who may judge and comment, and when (rules § editing by status,
   // § abilities). Before the response deadline the page says when

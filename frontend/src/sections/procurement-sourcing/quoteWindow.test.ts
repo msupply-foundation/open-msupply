@@ -4,7 +4,6 @@ import commonEn from '@/intl/locales/en/common.json';
 import { describeChange } from '@/domain/activityLog/changeDetails';
 import { quotedAmount } from '../procurement-evaluation/quotedAmount';
 import {
-  priceWithCurrency,
   quoteActionsShown,
   quoteChangeLogsFrom,
   quoteChanges,
@@ -104,7 +103,7 @@ describe('the quote window shows the quote in full', () => {
   });
 
   it('shows every detail under Offer, Product and Logistics, then the comment', () => {
-    const sections = quoteSections(quote());
+    const sections = quoteSections(quote(), 'NZD');
     expect(sections.offer.map(value => [value.field, value.value])).toEqual([
       ['offeredNumberOfPacks', expect.stringMatching(/1.?200/)],
       ['offeredPackSize', '10'],
@@ -159,10 +158,12 @@ describe('the quote window shows the quote in full', () => {
     expect(sections.supplierComment.value).toBe('');
   });
 
-  it("puts the quote's currency code beside its price", () => {
-    expect(priceWithCurrency({ pricePerPack: 3, currencyCode: 'AUD' })).toBe(
-      `${quotedAmount(3, 'AUD', 6)} AUD`
-    );
+  it("puts the currency code beside a price only when it isn't the store's", () => {
+    const price = (home: string) =>
+      quoteSections(quote({ pricePerPack: 3, currencyCode: 'AUD' }), home)
+        .offer[2]?.value;
+    expect(price('NZD')).toBe(`${quotedAmount(3, 'AUD', 6)} AUD`);
+    expect(price('AUD')).toBe(quotedAmount(3, 'AUD', 6));
   });
 });
 

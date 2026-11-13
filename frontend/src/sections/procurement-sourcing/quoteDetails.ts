@@ -1,5 +1,11 @@
-import { formatNumber, localisedDateTime, t, tPlural } from '@/intl';
-import { quotedAmount } from '../procurement-evaluation/quotedAmount';
+import {
+  formatNumber,
+  homeCurrency,
+  localisedDateTime,
+  t,
+  tPlural,
+} from '@/intl';
+import { quotedPriceText } from '@/sections/procurement/quotePrice';
 import type { TenderStatus } from './invitedSuppliers';
 import type {
   DeleteTenderQuoteResult,
@@ -60,9 +66,13 @@ export const deliveryMethodText = (
 /**
  * Every detail of the quote, as read-only values labelled as the Change quote
  * window labels them (SR5): Offer, Product and Logistics, then the supplier's
- * comment. Optional text the supplier didn't give reads as nothing.
+ * comment. Optional text the supplier didn't give reads as nothing. The price
+ * per pack carries its currency's code when that isn't the store's (`home`).
  */
-export const quoteSections = (quote: QuoteDetail): QuoteSections => ({
+export const quoteSections = (
+  quote: QuoteDetail,
+  home: string = homeCurrency()
+): QuoteSections => ({
   offer: [
     {
       field: 'offeredNumberOfPacks',
@@ -77,7 +87,7 @@ export const quoteSections = (quote: QuoteDetail): QuoteSections => ({
     {
       field: 'pricePerPack',
       label: t('label.price-per-pack'),
-      value: priceWithCurrency(quote),
+      value: quotedPriceText(quote, home),
     },
     {
       field: 'supplierReference',
@@ -135,18 +145,6 @@ export const quoteSections = (quote: QuoteDetail): QuoteSections => ({
     value: quote.supplierComment ?? '',
   },
 });
-
-/**
- * The price per pack in the quote's currency, with the currency's code
- * beside it, since two currencies can share a symbol ("$2.50 USD").
- */
-export const priceWithCurrency = (quote: {
-  pricePerPack: number;
-  currencyCode: string;
-}): string =>
-  quote.currencyCode
-    ? `${quotedAmount(quote.pricePerPack, quote.currencyCode, 6)} ${quote.currencyCode}`
-    : quotedAmount(quote.pricePerPack, quote.currencyCode, 6);
 
 // ── The actions ─────────────────────────────────────────────────────────────
 

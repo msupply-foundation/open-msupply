@@ -2,10 +2,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setDictionaries, setLocale } from '@/intl/intl';
 import { formatCurrency } from '@/intl';
 import commonEn from '@/intl/locales/en/common.json';
+import { quotedPriceText } from '@/sections/procurement/quotePrice';
 import {
   linePriceDetails,
   quotedPricePerPackText,
-  quotedPriceText,
 } from './evaluateLineCurrency';
 import { tenderDocumentUrl } from '../procurement/documents/tenderDocuments';
 import {
@@ -460,14 +460,26 @@ describe('OMS-REG-PRCM-EVL-08.10 Change quote shows to a user who can change quo
   it.each(['RESPONSES_RECEIVED', ...EDITABLE_STATUSES] as TenderStatus[])(
     'shows at %s with the ability',
     status => {
-      expect(canChangeQuote(status, true)).toBe(true);
+      expect(canChangeQuote(status, true, true)).toBe(true);
     }
   );
   it('does not show without the ability', () => {
-    expect(canChangeQuote('EVALUATION', false)).toBe(false);
+    expect(canChangeQuote('EVALUATION', false, true)).toBe(false);
   });
   it('does not show once Finalised', () => {
-    expect(canChangeQuote('FINALISED', true)).toBe(false);
+    expect(canChangeQuote('FINALISED', true, true)).toBe(false);
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-03.11 price blind, a quote opened in the details panel offers no Change quote, whose window shows the price', () => {
+  it.each(['RESPONSES_RECEIVED', ...EDITABLE_STATUSES] as TenderStatus[])(
+    'hides Change quote at %s while the line is price blind',
+    status => {
+      expect(canChangeQuote(status, true, false)).toBe(false);
+    }
+  );
+  it('offers it again once prices are shown', () => {
+    expect(canChangeQuote('EVALUATION', true, true)).toBe(true);
   });
 });
 
