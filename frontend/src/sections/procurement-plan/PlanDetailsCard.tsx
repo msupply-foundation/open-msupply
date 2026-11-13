@@ -126,7 +126,11 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
             when={editable('description')}
             fallback={
               <LabelledValue label={t('label.description')}>
-                {props.plan.description || EMPTY_FIELD_VALUE}
+                {/* The tender's name reads larger here too, as its input
+                    does while planning. */}
+                <span class={styles.headline}>
+                  {props.plan.description || EMPTY_FIELD_VALUE}
+                </span>
               </LabelledValue>
             }
           >

@@ -1,8 +1,10 @@
 /* The card's fields as row groups (spec/procurement/plan ui-surface §
    Layout): Description at the full width, the core details four across, the
    refining details three across, then the term and the fields that follow it
-   at the full width again. Each group is its own auto-fit grid, so it collapses
-   to fewer columns and then one as the card narrows. */
+   at the full width again. Each group is its own grid, so it collapses to fewer
+   columns and then one as the card narrows. The refining rows keep three equal
+   columns (auto-fill) even when a row has fewer fields — Category is hidden
+   where the deployment defines none — so their columns line up. */
 .grid {
   display: grid;
   gap: var(--space-4);
@@ -22,11 +24,16 @@
 .refine {
   display: grid;
   grid-template-columns: repeat(
-    auto-fit,
+    auto-fill,
     minmax(min(100%, max(14rem, calc((100% - 2 * var(--space-4)) / 3))), 1fr)
   );
   gap: var(--space-4);
   align-items: start;
+}
+
+/* The read-only description, at the size its large input uses. */
+.headline {
+  font-size: var(--text-md);
 }
 
 .periodParts {
