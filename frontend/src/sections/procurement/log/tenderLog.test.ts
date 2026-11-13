@@ -176,3 +176,79 @@ describe('every tender event the server writes is named on the Log tab', () => {
     expect(catalogue[eventKey(type)]).toBeTruthy();
   });
 });
+
+describe('every detail key the server writes into a tender entry is labelled on the Log tab', () => {
+  // The Log tab labels each `from`/`to` key through `label.<key>`, and prints
+  // the bare key when there is none. Each list is the kebab-case keys of one
+  // server log struct (`server/service/src/tender*/`), so a key added there
+  // without a label goes red here.
+  const DETAIL_KEYS: Record<string, string[]> = {
+    TenderDetailsLog: [
+      'sourcing-type',
+      'reference',
+      'description',
+      'method',
+      'incoterm',
+      'workflow',
+      'custom-fields',
+      'advertisement-date',
+      'response-deadline',
+      'term',
+      'contract-period-years',
+      'contract-period-months',
+      'contract-period-days',
+      'contract-end-date',
+      'notes',
+    ],
+    TenderSupplierLog: [
+      'supplier',
+      'date-sent',
+      'date-responded',
+      'supplier-reference',
+      'valid-until',
+      'supplier-comment',
+      'notes',
+    ],
+    AdvertisingRouteLog: ['advertising-route'],
+    LineIdentity: ['line-number', 'item-code', 'item-name'],
+    QuoteLog: [
+      'supplier',
+      'change-reason',
+      'supplier-reference',
+      'offered-number-of-packs',
+      'offered-pack-size',
+      'price-per-pack',
+      'currency',
+      'shelf-life',
+      'manufacturer',
+      'brand-name',
+      'country-of-origin',
+      'manufacturer-lead-time-weeks',
+      'delivery-time-weeks',
+      'delivery-method',
+      'lead-time-comment',
+      'supplier-comment',
+      'evaluation-outcome',
+      'preferred',
+      'rank',
+      'price-adjustment-percent',
+      'evaluator-comment',
+    ],
+    DeletedQuoteLog: ['document-count'],
+    QuoteDeletedLog: ['reason'],
+    QuotesLoadedLog: ['supplier', 'file-name', 'quote-count'],
+    QuotesReplacedLog: ['supplier', 'file-name', 'quote-count', 'reason'],
+    ReplacedQuotesLog: ['quotes'],
+    LineEvaluationLog: ['evaluation-note', 'is-ranked-by-hand'],
+    StatusLog: ['status'],
+    FinaliseLog: ['status', 'finalise-reason', 'finalise-comment'],
+  };
+
+  const cases = Object.entries(DETAIL_KEYS).flatMap(([log, keys]) =>
+    keys.map(key => [log, key] as const)
+  );
+
+  it.each(cases)('%s labels %s', (_log, key) => {
+    expect(catalogue[`label.${key}`]).toBeTruthy();
+  });
+});
