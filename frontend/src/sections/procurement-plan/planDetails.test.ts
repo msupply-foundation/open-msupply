@@ -231,7 +231,7 @@ describe('OMS-REG-PRCM-PLN-02.8, .9, .19 gaps, note and count', () => {
     expect(gapNotes(gaps)).toEqual(['tender.plan.gaps-note']);
     expect(firstGapField(gaps)).toBe('quoteDeadline');
   });
-  it('words a deadline before the advertise date as its own line (.8)', () => {
+  it('words a deadline before the advertisement date as its own line (.8)', () => {
     expect(gapNotes(['RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'])).toEqual([
       'tender.plan.deadline-before-advertise',
     ]);
@@ -406,7 +406,7 @@ describe('OMS-REG-PRCM-PLN-01.3, .6, .7, .17 building the updateTender input', (
       })
     ).toEqual({ id: 't', customFields: { [KEY]: null } });
   });
-  it('requires the deadline to offer no time before the advertise date', () => {
+  it('requires the deadline to offer no time before the advertisement date', () => {
     expect(quoteDeadlineMin('2026-03-01T09:30:00.000Z')).toBe(
       '2026-03-01T09:30:00.000Z'
     );
