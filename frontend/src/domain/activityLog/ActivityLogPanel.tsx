@@ -74,7 +74,9 @@ const showValue = (key: string, value: unknown): JSX.Element => {
   if (lines.length === 1) return lines[0];
   return (
     <For each={lines}>
-      {line => <div style={{ 'padding-inline-start': '1rem' }}>{line}</div>}
+      {line => (
+        <div style={{ 'padding-inline-start': 'var(--space-4)' }}>{line}</div>
+      )}
     </For>
   );
 };
