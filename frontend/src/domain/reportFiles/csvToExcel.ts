@@ -34,12 +34,14 @@ export type { CsvToExcelVariables };
 //   `message` is the description. Both wrappers opt into handling their own
 //   GraphQL errors (`returnGraphqlErrors`, the opt-in kdd/state-management
 //   sanctions), so nothing global has shown it: the caller MUST show it at the
-// control the user clicked (spec/reports S5, OMS-REG-RPT-09.10) — never the
-// global modal, whose Reload just re-runs the same failing generation. -
-// `failed` — the call could not be made at all (a connection failure or an
-// unusable response), which stays an unexpected error on the app's global
-// surface by default; the caller stays silent — same convention as the
-// stocktakes wrappers.
+//   control the user clicked (spec/reports S5, OMS-REG-RPT-09.10) — never the
+//   global modal, whose Reload just re-runs the same failing generation.
+// - `failed` — nothing for the caller to show: either the call could not be
+//   made at all (a connection failure or an unusable response), which stays an
+//   unexpected error on the app's global surface by default, or the data query
+//   was refused for a permission (NoPermissionForReportData), which the global
+//   permission-denied modal has already shown. The caller stays silent — same
+//   convention as the stocktakes wrappers.
 export type GenerateResult =
   | { kind: 'fileId'; fileId: string }
   | { kind: 'dataError'; errors: unknown }
