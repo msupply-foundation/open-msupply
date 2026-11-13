@@ -398,12 +398,12 @@ describe('OMS-REG-PRCM-PLN-02.4 confirming is rejected while there is no term', 
 });
 
 describe('OMS-REG-PRCM-PLN-02.5 confirming is rejected while the response deadline is earlier than the advertisement date', () => {
-  it('says the quote deadline is before the advertise date', () => {
+  it('says the quote deadline is before the advertisement date', () => {
     expect(
       confirmGapLines(['RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'], COMPLETE)
     ).toEqual([{ step: 'plan', key: 'tender.sourcing.gap-plan-deadline' }]);
     expect(en['tender.sourcing.gap-plan-deadline']).toBe(
-      'Plan: Quote deadline is before the advertise date'
+      'Plan: Quote deadline is before the advertisement date'
     );
   });
 });

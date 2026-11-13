@@ -1,6 +1,5 @@
 import { t, type LocaleKey } from '@/intl';
 import type { SelectOption } from '@/ui/elements/selectors/Select';
-import type { RadioOption } from '@/ui/elements/inputs/RadioGroup';
 import type {
   NextAction,
   StepFlag,
@@ -21,24 +20,20 @@ export type SourcingType = TenderPlan['sourcingType'];
 export type Incoterm = NonNullable<TenderPlan['incoterm']>;
 export type TenderMethod = NonNullable<TenderPlan['method']>;
 export type TenderTerm = NonNullable<TenderPlan['term']>;
-export type TenderWorkflow = TenderPlan['workflow'];
 export type ConfirmGap = TenderPlan['confirmGaps'][number];
 
 /** The detail fields the tab edits, in the order the card lays them out. */
 export const PLAN_FIELDS = [
-  'reference',
   'description',
-  'sourcingType',
   'method',
-  'type',
-  'incoterm',
-  'workflow',
-  'category',
-  'advertiseDate',
-  'quoteDeadline',
   'term',
   'contractPeriod',
   'contractEndDate',
+  'advertiseDate',
+  'quoteDeadline',
+  'incoterm',
+  'reference',
+  'category',
   'notes',
 ] as const;
 export type PlanField = (typeof PLAN_FIELDS)[number];
@@ -50,64 +45,50 @@ export type FieldState = 'editable' | 'readOnly';
 /**
  * Whether a detail's input is shown or its read-only value. Every detail is
  * editable in Planning only, except the notes, which stay editable until
- * Finalised, and the type, which never is. Without the create-and-edit
- * ability every field is read only.
+ * Finalised. Without the create-and-edit ability every field is read only.
  */
 export const fieldState = (
   field: PlanField,
   status: TenderStatus,
   canMutate: boolean
 ): FieldState => {
-  if (!canMutate || field === 'type') return 'readOnly';
+  if (!canMutate) return 'readOnly';
   if (field === 'notes')
     return status === 'FINALISED' ? 'readOnly' : 'editable';
   return status === 'PLANNING' ? 'editable' : 'readOnly';
 };
 
-/** What shows in the Method slot. */
-export type MethodControl = 'select' | 'readOnly' | 'directContracting';
-
 /**
- * A direct-contracting tender has no method: it reads Direct contracting
- * whatever the status. A competitive tender's method is a single-select while
- * the field is editable.
+ * The Method field's choice: RFQ, RFT or Direct contracting, one list. The
+ * tender keeps the sourcing type and the method apart; a direct-contracting
+ * tender has no method.
  */
-export const methodControl = (
-  sourcingType: SourcingType,
-  status: TenderStatus,
-  canMutate: boolean
-): MethodControl => {
-  if (sourcingType === 'DIRECT_CONTRACTING') return 'directContracting';
-  return fieldState('method', status, canMutate) === 'editable'
-    ? 'select'
-    : 'readOnly';
-};
+export type MethodChoice = TenderMethod | 'DIRECT_CONTRACTING';
 
-/** The type is a disabled single-select while planning, then a plain value. */
-export const typeShowsDisabledSelect = (
-  status: TenderStatus,
-  canMutate: boolean
-): boolean => status === 'PLANNING' && canMutate;
+export const methodChoice = (
+  tender: Pick<TenderPlan, 'sourcingType' | 'method'>
+): MethodChoice | null =>
+  tender.sourcingType === 'DIRECT_CONTRACTING'
+    ? 'DIRECT_CONTRACTING'
+    : tender.method;
 
 // ── Required marks ──────────────────────────────────────────────────────────
 
 const REQUIRED_TO_CONFIRM: readonly PlanField[] = [
   'description',
   'method',
-  'type',
-  'incoterm',
+  'term',
   'advertiseDate',
   'quoteDeadline',
-  'term',
+  'incoterm',
 ];
 
-/** A field needed to confirm. A direct-contracting tender needs no method. */
-export const isRequiredToConfirm = (
-  field: PlanField,
-  sourcingType: SourcingType
-): boolean =>
-  REQUIRED_TO_CONFIRM.includes(field) &&
-  !(field === 'method' && sourcingType === 'DIRECT_CONTRACTING');
+/**
+ * A field needed to confirm. Method is one of them for a direct-contracting
+ * tender too: Direct contracting is its choice.
+ */
+export const isRequiredToConfirm = (field: PlanField): boolean =>
+  REQUIRED_TO_CONFIRM.includes(field);
 
 /**
  * The required mark shows on a field's input while the tender is planned by a
@@ -115,12 +96,10 @@ export const isRequiredToConfirm = (
  */
 export const showsRequiredMark = (
   field: PlanField,
-  tender: Pick<TenderPlan, 'status' | 'sourcingType'>,
+  tender: Pick<TenderPlan, 'status'>,
   canMutate: boolean
 ): boolean =>
-  canMutate &&
-  tender.status === 'PLANNING' &&
-  isRequiredToConfirm(field, tender.sourcingType);
+  canMutate && tender.status === 'PLANNING' && isRequiredToConfirm(field);
 
 /** The line under the card title saying what the mark means: Planning only. */
 export const showsRequiredLine = (status: TenderStatus): boolean =>
@@ -181,12 +160,12 @@ type PlanGap = Exclude<
 const GAP_ORDER: readonly ConfirmGap[] = [
   'DESCRIPTION',
   'METHOD',
-  'INCOTERM',
-  'ADVERTISEMENT_DATE',
-  'RESPONSE_DEADLINE',
   'TERM',
   'CONTRACT_PERIOD_LENGTH',
   'CONTRACT_END_DATE',
+  'ADVERTISEMENT_DATE',
+  'RESPONSE_DEADLINE',
+  'INCOTERM',
   'RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT',
 ];
 
@@ -416,25 +395,24 @@ const METHOD_LABEL: Record<TenderMethod, LocaleKey> = {
 export const methodLabel = (method: TenderMethod): string =>
   t(METHOD_LABEL[method]);
 
-export const methodOptions = (): SelectOption[] =>
-  (['RFQ', 'RFT'] as const).map(value => ({
+/** RFQ, RFT, then Direct contracting with what it means beneath. */
+export const methodOptions = (): SelectOption[] => [
+  ...(['RFQ', 'RFT'] as const).map(value => ({
     value,
     label: methodLabel(value),
-  }));
+  })),
+  {
+    value: 'DIRECT_CONTRACTING',
+    label: t('label.direct-contracting'),
+    description: t('tender.plan.direct-contracting-helper'),
+  },
+];
 
-const WORKFLOW_LABEL: Record<TenderWorkflow, LocaleKey> = {
-  STANDARD: 'label.standard',
-  GOVERNANCE: 'tender.plan.workflow-governance',
-};
-
-export const workflowLabel = (workflow: TenderWorkflow): string =>
-  t(WORKFLOW_LABEL[workflow]);
-
-export const workflowOptions = (): SelectOption[] =>
-  (['STANDARD', 'GOVERNANCE'] as const).map(value => ({
-    value,
-    label: workflowLabel(value),
-  }));
+/** The Method field's read-only value. */
+export const methodChoiceLabel = (choice: MethodChoice): string =>
+  choice === 'DIRECT_CONTRACTING'
+    ? t('label.direct-contracting')
+    : methodLabel(choice);
 
 const TERM_LABEL: Record<TenderTerm, LocaleKey> = {
   ONE_OFF: 'label.one-off-purchase',
@@ -445,7 +423,7 @@ const TERM_LABEL: Record<TenderTerm, LocaleKey> = {
 export const termLabel = (term: TenderTerm): string => t(TERM_LABEL[term]);
 
 /** The three mutually exclusive terms. */
-export const termOptions = (): RadioOption[] =>
+export const termOptions = (): SelectOption[] =>
   (['ONE_OFF', 'CONTRACT_PERIOD', 'CONTRACT_END_DATE'] as const).map(value => ({
     value,
     label: termLabel(value),
@@ -460,10 +438,8 @@ export const quoteDeadlineMin = (
 
 export type PlanChange =
   | { field: 'reference' | 'description' | 'notes'; value: string }
-  | { field: 'sourcingType'; value: SourcingType }
-  | { field: 'method'; value: TenderMethod | null }
+  | { field: 'method'; value: MethodChoice }
   | { field: 'incoterm'; value: Incoterm | null }
-  | { field: 'workflow'; value: TenderWorkflow }
   | { field: 'category'; key: string; value: string | null }
   | { field: 'advertiseDate' | 'quoteDeadline'; value: string | null }
   | { field: 'term'; value: TenderTerm }
@@ -488,14 +464,18 @@ export const updateInput = (
       return { id, description: { value: textValue(change.value) } };
     case 'notes':
       return { id, notes: { value: textValue(change.value) } };
-    case 'sourcingType':
-      return { id, sourcingType: change.value };
+    // Direct contracting is a sourcing type, and the server clears the
+    // method with it; RFQ or RFT makes the tender competitive again.
     case 'method':
-      return { id, method: { value: change.value } };
+      return change.value === 'DIRECT_CONTRACTING'
+        ? { id, sourcingType: 'DIRECT_CONTRACTING' }
+        : {
+            id,
+            sourcingType: 'COMPETITIVE',
+            method: { value: change.value },
+          };
     case 'incoterm':
       return { id, incoterm: { value: change.value } };
-    case 'workflow':
-      return { id, workflow: change.value };
     case 'category':
       return { id, customFields: { [change.key]: change.value } };
     case 'advertiseDate':
@@ -525,12 +505,11 @@ export type UpdateRejection = {
 };
 
 const READ_ONLY_FIELD: Record<string, PlanField> = {
-  SOURCING_TYPE: 'sourcingType',
+  SOURCING_TYPE: 'method',
   REFERENCE: 'reference',
   DESCRIPTION: 'description',
   METHOD: 'method',
   INCOTERM: 'incoterm',
-  WORKFLOW: 'workflow',
   CUSTOM_FIELDS: 'category',
   PLANNED_ADVERTISEMENT_DATETIME: 'advertiseDate',
   RESPONSE_DEADLINE_DATETIME: 'quoteDeadline',

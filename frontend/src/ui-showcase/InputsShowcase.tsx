@@ -437,17 +437,21 @@ export const InputsShowcase = () => {
           </div>
         </DashboardCard>
 
-        <DashboardCard title="Size variations — default & small">
+        <DashboardCard title="Size variations — default, small & large">
           <Lead>
-            Two sizes (ui-standards "Text Fields — Size Variations"):{' '}
+            Three sizes (ui-standards "Text Fields — Size Variations"):{' '}
             <strong>default</strong> (2.5rem / 40px, 14px text) for standalone
             form fields, modals and drawers; <code>size="small"</code> (2.25rem
             / 36px, <strong>13px</strong> text <em>and</em> label) for dense
-            contexts — table inline editing, filter bars, toolbars, sidebars.
-            Small shrinks the height <em>and</em> the type. The one{' '}
-            <code>size</code> prop flows to <code>NumberField</code>,{' '}
-            <code>CurrencyField</code> and the date fields — compare each pair
-            below.
+            contexts — table inline editing, filter bars, toolbars, sidebars;
+            and <code>size="large"</code> — the default frame with its text
+            raised to <strong>16px</strong>, for an emphasized field whose value
+            is the record's name (a tender's description). Small shrinks the
+            height <em>and</em> the type; large changes the input text only, and
+            is TextField's alone. The default and small sizes come from the one{' '}
+            <code>size</code> prop that <code>NumberField</code>,{' '}
+            <code>CurrencyField</code> and the date fields share — compare each
+            pair below.
           </Lead>
           <div class={styles.grid}>
             <Field caption="Default — 40px · 14px">
@@ -457,6 +461,13 @@ export const InputsShowcase = () => {
               <TextField
                 label="Item Name"
                 size="small"
+                value="Amoxicillin 500mg"
+              />
+            </Field>
+            <Field caption="Large — 40px · 16px text">
+              <TextField
+                label="Item Name"
+                size="large"
                 value="Amoxicillin 500mg"
               />
             </Field>

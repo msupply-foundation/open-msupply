@@ -17,18 +17,15 @@ import {
   customFieldValue,
   type OrderedOption,
 } from '@/domain/customFields';
-import { Checkbox } from '@/ui/elements/inputs/Checkbox';
 import { DateField } from '@/ui/elements/inputs/DateField';
 import { DateTimeField } from '@/ui/elements/inputs/DateTimeField';
 import { NumberField } from '@/ui/elements/inputs/NumberField';
-import { RadioGroup } from '@/ui/elements/inputs/RadioGroup';
 import { TextArea } from '@/ui/elements/inputs/TextArea';
 import { TextField } from '@/ui/elements/inputs/TextField';
 import { InfoTooltip } from '@/ui/elements/feedback/InfoTooltip';
 import { Combobox } from '@/ui/elements/selectors/Combobox';
 import { Select } from '@/ui/elements/selectors/Select';
 import { LabelledValue } from '@/ui/elements/typography/LabelledValue';
-import { Text } from '@/ui/elements/typography/Text';
 import { DetailCard } from '@/ui/layout/Detail/DetailCard';
 import type { FocusTarget } from '@/ui/utils/createFocusTarget';
 import { dateText } from '../procurement/frame/tenderDetails';
@@ -37,8 +34,8 @@ import {
   fieldState,
   incotermLabel,
   incotermOptions,
-  methodControl,
-  methodLabel,
+  methodChoice,
+  methodChoiceLabel,
   methodOptions,
   periodOf,
   quoteDeadlineMin,
@@ -49,9 +46,7 @@ import {
   splitAtMark,
   termLabel,
   termOptions,
-  typeShowsDisabledSelect,
-  workflowLabel,
-  workflowOptions,
+  type MethodChoice,
   type PeriodDraft,
   type PlanChange,
   type PlanField,
@@ -77,10 +72,12 @@ export interface PlanDetailsCardProps {
 }
 
 /**
- * The Tender details card (spec/procurement/plan ui-surface P1): the fields in
- * the table's order, each an input while its status makes it editable and a
- * read-only labelled value otherwise. Each change is reported as it is made;
- * text fields report on commit.
+ * The Tender details card (spec/procurement/plan ui-surface P1): Description at
+ * the full width, then three rows grouped by what the fields are about — how
+ * you are buying, what suppliers are sent, your own records — then Notes. Each
+ * field is an input while its status makes it editable and a read-only
+ * labelled value otherwise. Each change is reported as it is made; text fields
+ * report on commit.
  */
 export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
   const status = () => props.plan.status;
@@ -129,56 +126,29 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
       testId="tender-plan-details"
     >
       <div class={styles.grid}>
-        <LabelledValue
-          label={
-            <>
-              {t('tender.plan.tender-id')} {hint('tender.plan.tender-id-hint')}
-            </>
-          }
-        >
-          {props.plan.number}
-        </LabelledValue>
-
-        <Show
-          when={editable('reference')}
-          fallback={
-            <LabelledValue
-              label={
-                <>
-                  {t('label.reference')} {hint('tender.plan.reference-hint')}
-                </>
-              }
-            >
-              {props.plan.reference || EMPTY_FIELD_VALUE}
-            </LabelledValue>
-          }
-        >
-          <TextField
-            label={t('label.reference')}
-            labelInfo={hint('tender.plan.reference-hint')}
-            value={reference.draft()}
-            error={props.errors.reference}
-            data-testid="tender-plan-reference"
-            onInput={e => reference.onInput(e.currentTarget.value)}
-            onFocus={reference.onFocus}
-            onBlur={reference.onBlur}
-            onKeyDown={e => e.key === 'Enter' && reference.onEnter()}
-          />
-        </Show>
-
-        <div class={styles.full}>
+        <div class={styles.description}>
           <Show
             when={editable('description')}
             fallback={
               <LabelledValue label={t('label.description')}>
-                {props.plan.description || EMPTY_FIELD_VALUE}
+                {/* The tender's name reads larger here too, as its input
+                    does while planning. */}
+                <span class={styles.headline}>
+                  {props.plan.description || EMPTY_FIELD_VALUE}
+                </span>
               </LabelledValue>
             }
           >
             <TextField
               label={t('label.description')}
+              // Beside the label, not under the field.
+              labelInfo={
+                <span class={styles.labelNote}>
+                  {t('tender.plan.description-helper')}
+                </span>
+              }
               required={marked('description')}
-              helperText={t('tender.plan.description-helper')}
+              size="large"
               value={description.draft()}
               error={props.errors.description}
               ref={el => props.focus.description?.ref(el)}
@@ -191,204 +161,10 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
           </Show>
         </div>
 
-        <div>
-          <Show
-            when={editable('sourcingType')}
-            fallback={
-              <LabelledValue label={t('label.direct-contracting')}>
-                {props.plan.sourcingType === 'DIRECT_CONTRACTING'
-                  ? t('common.yes')
-                  : t('common.no')}
-              </LabelledValue>
-            }
-          >
-            <Checkbox
-              label={t('label.direct-contracting')}
-              checked={props.plan.sourcingType === 'DIRECT_CONTRACTING'}
-              error={props.errors.sourcingType}
-              testId="tender-plan-direct-contracting"
-              onChange={checked =>
-                props.onChange({
-                  field: 'sourcingType',
-                  value: checked ? 'DIRECT_CONTRACTING' : 'COMPETITIVE',
-                })
-              }
-            />
-          </Show>
-          <Text variant="bodySmall" class={styles.helper}>
-            {t('tender.plan.direct-contracting-helper')}
-          </Text>
-        </div>
+        {/* How you are buying: the method, the term and its contract field. */}
+        <div class={styles.row}>
+          <MethodField {...props} marked={marked('method')} />
 
-        <MethodField {...props} marked={marked('method')} />
-
-        <Show
-          when={typeShowsDisabledSelect(status(), props.canMutate)}
-          fallback={
-            <LabelledValue
-              label={
-                <>
-                  {t('label.type')} {hint('tender.plan.type-hint')}
-                </>
-              }
-            >
-              {t('tender.plan.type-supplies')}
-            </LabelledValue>
-          }
-        >
-          <div>
-            <Select
-              label={t('label.type')}
-              labelInfo={hint('tender.plan.type-hint')}
-              required={marked('type')}
-              disabled
-              options={[
-                { value: 'SUPPLIES', label: t('tender.plan.type-supplies') },
-              ]}
-              value="SUPPLIES"
-              testId="tender-plan-type"
-            />
-            <Text variant="bodySmall" class={styles.helper}>
-              {t('tender.plan.type-helper')}
-            </Text>
-          </div>
-        </Show>
-
-        <Show
-          when={editable('incoterm')}
-          fallback={
-            <LabelledValue
-              label={
-                <>
-                  {t('tender.plan.incoterm')}{' '}
-                  {hint('tender.plan.incoterm-hint')}
-                </>
-              }
-            >
-              {props.plan.incoterm
-                ? incotermLabel(props.plan.incoterm)
-                : EMPTY_FIELD_VALUE}
-            </LabelledValue>
-          }
-        >
-          <Select
-            label={t('tender.plan.incoterm')}
-            labelInfo={hint('tender.plan.incoterm-hint')}
-            required={marked('incoterm')}
-            options={incotermOptions()}
-            value={props.plan.incoterm ?? undefined}
-            placeholder={t('tender.plan.incoterm-placeholder')}
-            error={props.errors.incoterm}
-            focusTarget={props.focus.incoterm}
-            testId="tender-plan-incoterm"
-            onValueChange={value =>
-              props.onChange({
-                field: 'incoterm',
-                value: value as NonNullable<TenderPlan['incoterm']>,
-              })
-            }
-          />
-        </Show>
-
-        <Show
-          when={editable('workflow')}
-          fallback={
-            <LabelledValue
-              label={
-                <>
-                  {t('tender.plan.workflow')}{' '}
-                  {hint('tender.plan.workflow-hint')}
-                </>
-              }
-            >
-              {workflowLabel(props.plan.workflow)}
-            </LabelledValue>
-          }
-        >
-          <Select
-            label={t('tender.plan.workflow')}
-            labelInfo={hint('tender.plan.workflow-hint')}
-            options={workflowOptions()}
-            value={props.plan.workflow}
-            error={props.errors.workflow}
-            testId="tender-plan-workflow"
-            onValueChange={value =>
-              props.onChange({
-                field: 'workflow',
-                value: value as TenderPlan['workflow'],
-              })
-            }
-          />
-        </Show>
-
-        <CategoryField {...props} editable={editable('category')} />
-
-        <Show
-          when={editable('advertiseDate')}
-          fallback={
-            <LabelledValue
-              label={
-                <>
-                  {t('tender.plan.advertise-date')}{' '}
-                  {hint('tender.plan.advertise-date-hint')}
-                </>
-              }
-            >
-              {props.plan.plannedAdvertisementDatetime
-                ? localisedDateTime(props.plan.plannedAdvertisementDatetime)
-                : EMPTY_FIELD_VALUE}
-            </LabelledValue>
-          }
-        >
-          <DateTimeField
-            label={t('tender.plan.advertise-date')}
-            labelInfo={hint('tender.plan.advertise-date-hint')}
-            required={marked('advertiseDate')}
-            value={props.plan.plannedAdvertisementDatetime}
-            error={props.errors.advertiseDate}
-            focusTarget={props.focus.advertiseDate}
-            testId="tender-plan-advertise-date"
-            onChange={value => {
-              if (value !== props.plan.plannedAdvertisementDatetime)
-                props.onChange({ field: 'advertiseDate', value });
-            }}
-          />
-        </Show>
-
-        <Show
-          when={editable('quoteDeadline')}
-          fallback={
-            <LabelledValue
-              label={
-                <>
-                  {t('tender.plan.quote-deadline')}{' '}
-                  {hint('tender.plan.quote-deadline-hint')}
-                </>
-              }
-            >
-              {props.plan.responseDeadlineDatetime
-                ? localisedDateTime(props.plan.responseDeadlineDatetime)
-                : EMPTY_FIELD_VALUE}
-            </LabelledValue>
-          }
-        >
-          <DateTimeField
-            label={t('tender.plan.quote-deadline')}
-            labelInfo={hint('tender.plan.quote-deadline-hint')}
-            required={marked('quoteDeadline')}
-            value={props.plan.responseDeadlineDatetime}
-            min={quoteDeadlineMin(props.plan.plannedAdvertisementDatetime)}
-            error={props.errors.quoteDeadline}
-            focusTarget={props.focus.quoteDeadline}
-            testId="tender-plan-quote-deadline"
-            onChange={value => {
-              if (value !== props.plan.responseDeadlineDatetime)
-                props.onChange({ field: 'quoteDeadline', value });
-            }}
-          />
-        </Show>
-
-        <div class={styles.full}>
           <Show
             when={editable('term')}
             fallback={
@@ -405,15 +181,16 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
               </LabelledValue>
             }
           >
-            <RadioGroup
+            <Select
               label={t('label.term')}
-              required={marked('term')}
               labelInfo={hint('tender.plan.term-hint')}
+              required={marked('term')}
               options={termOptions()}
               value={props.plan.term ?? undefined}
-              orientation="horizontal"
+              placeholder={t('tender.plan.term-placeholder')}
               error={props.errors.term}
-              onChange={value =>
+              testId="tender-plan-term"
+              onValueChange={value =>
                 props.onChange({
                   field: 'term',
                   value: value as NonNullable<TenderPlan['term']>,
@@ -421,10 +198,8 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
               }
             />
           </Show>
-        </div>
 
-        <Show when={showsContractPeriod(props.plan.term)}>
-          <div class={styles.full}>
+          <Show when={showsContractPeriod(props.plan.term)}>
             <ContractPeriod
               plan={props.plan}
               editable={editable('contractPeriod')}
@@ -434,11 +209,9 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
                 props.onChange({ field: 'contractPeriod', value: period })
               }
             />
-          </div>
-        </Show>
+          </Show>
 
-        <Show when={showsContractEndDate(props.plan.term)}>
-          <div>
+          <Show when={showsContractEndDate(props.plan.term)}>
             <Show
               when={editable('contractEndDate')}
               fallback={
@@ -458,10 +231,147 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
                 }}
               />
             </Show>
-          </div>
-        </Show>
+          </Show>
+        </div>
 
-        <div class={styles.full}>
+        {/* What suppliers are sent: the two dates and the Incoterm. */}
+        <div class={styles.row}>
+          <Show
+            when={editable('advertiseDate')}
+            fallback={
+              <LabelledValue
+                label={
+                  <>
+                    {t('tender.plan.advertise-date')}{' '}
+                    {hint('tender.plan.advertise-date-hint')}
+                  </>
+                }
+              >
+                {props.plan.plannedAdvertisementDatetime
+                  ? localisedDateTime(props.plan.plannedAdvertisementDatetime)
+                  : EMPTY_FIELD_VALUE}
+              </LabelledValue>
+            }
+          >
+            <DateTimeField
+              label={t('tender.plan.advertise-date')}
+              labelInfo={hint('tender.plan.advertise-date-hint')}
+              required={marked('advertiseDate')}
+              value={props.plan.plannedAdvertisementDatetime}
+              error={props.errors.advertiseDate}
+              focusTarget={props.focus.advertiseDate}
+              testId="tender-plan-advertise-date"
+              onChange={value => {
+                if (value !== props.plan.plannedAdvertisementDatetime)
+                  props.onChange({ field: 'advertiseDate', value });
+              }}
+            />
+          </Show>
+
+          <Show
+            when={editable('quoteDeadline')}
+            fallback={
+              <LabelledValue
+                label={
+                  <>
+                    {t('tender.plan.quote-deadline')}{' '}
+                    {hint('tender.plan.quote-deadline-hint')}
+                  </>
+                }
+              >
+                {props.plan.responseDeadlineDatetime
+                  ? localisedDateTime(props.plan.responseDeadlineDatetime)
+                  : EMPTY_FIELD_VALUE}
+              </LabelledValue>
+            }
+          >
+            <DateTimeField
+              label={t('tender.plan.quote-deadline')}
+              labelInfo={hint('tender.plan.quote-deadline-hint')}
+              required={marked('quoteDeadline')}
+              value={props.plan.responseDeadlineDatetime}
+              min={quoteDeadlineMin(props.plan.plannedAdvertisementDatetime)}
+              error={props.errors.quoteDeadline}
+              focusTarget={props.focus.quoteDeadline}
+              testId="tender-plan-quote-deadline"
+              onChange={value => {
+                if (value !== props.plan.responseDeadlineDatetime)
+                  props.onChange({ field: 'quoteDeadline', value });
+              }}
+            />
+          </Show>
+
+          <Show
+            when={editable('incoterm')}
+            fallback={
+              <LabelledValue
+                label={
+                  <>
+                    {t('tender.plan.incoterm')}{' '}
+                    {hint('tender.plan.incoterm-hint')}
+                  </>
+                }
+              >
+                {props.plan.incoterm
+                  ? incotermLabel(props.plan.incoterm)
+                  : EMPTY_FIELD_VALUE}
+              </LabelledValue>
+            }
+          >
+            <Select
+              label={t('tender.plan.incoterm')}
+              labelInfo={hint('tender.plan.incoterm-hint')}
+              required={marked('incoterm')}
+              options={incotermOptions()}
+              value={props.plan.incoterm ?? undefined}
+              placeholder={t('tender.plan.incoterm-placeholder')}
+              error={props.errors.incoterm}
+              focusTarget={props.focus.incoterm}
+              testId="tender-plan-incoterm"
+              onValueChange={value =>
+                props.onChange({
+                  field: 'incoterm',
+                  value: value as NonNullable<TenderPlan['incoterm']>,
+                })
+              }
+            />
+          </Show>
+        </div>
+
+        {/* Your own records, which suppliers don't see. */}
+        <div class={styles.row}>
+          <Show
+            when={editable('reference')}
+            fallback={
+              <LabelledValue
+                label={
+                  <>
+                    {t('label.our-reference')}{' '}
+                    {hint('tender.plan.reference-hint')}
+                  </>
+                }
+              >
+                {props.plan.reference || EMPTY_FIELD_VALUE}
+              </LabelledValue>
+            }
+          >
+            <TextField
+              label={t('label.our-reference')}
+              labelInfo={hint('tender.plan.reference-hint')}
+              value={reference.draft()}
+              error={props.errors.reference}
+              data-testid="tender-plan-reference"
+              onInput={e => reference.onInput(e.currentTarget.value)}
+              onFocus={reference.onFocus}
+              onBlur={reference.onBlur}
+              onKeyDown={e => e.key === 'Enter' && reference.onEnter()}
+            />
+          </Show>
+
+          <CategoryField {...props} editable={editable('category')} />
+        </div>
+
+        <div>
           <Show
             when={editable('notes')}
             fallback={
@@ -488,27 +398,29 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
   );
 };
 
-/** Method: a select for a competitive tender, else a read-only value. */
+/**
+ * Method: RFQ, RFT or Direct contracting, one select while planning, else the
+ * read-only value. Direct contracting needs one invited supplier or none; the
+ * server refuses it with more, and its message shows under the field.
+ */
 const MethodField = (
   props: PlanDetailsCardProps & { marked: boolean }
 ): JSX.Element => {
-  const control = () =>
-    methodControl(props.plan.sourcingType, props.plan.status, props.canMutate);
-  const label = () => (
-    <>
-      {t('label.method')} {hint('tender.plan.method-hint')}
-    </>
-  );
+  const choice = () => methodChoice(props.plan);
   return (
     <Show
-      when={control() === 'select'}
+      when={
+        fieldState('method', props.plan.status, props.canMutate) === 'editable'
+      }
       fallback={
-        <LabelledValue label={label()}>
-          {control() === 'directContracting'
-            ? t('label.direct-contracting')
-            : props.plan.method
-              ? methodLabel(props.plan.method)
-              : EMPTY_FIELD_VALUE}
+        <LabelledValue
+          label={
+            <>
+              {t('label.method')} {hint('tender.plan.method-hint')}
+            </>
+          }
+        >
+          {choice() ? methodChoiceLabel(choice()!) : EMPTY_FIELD_VALUE}
         </LabelledValue>
       }
     >
@@ -517,16 +429,13 @@ const MethodField = (
         labelInfo={hint('tender.plan.method-hint')}
         required={props.marked}
         options={methodOptions()}
-        value={props.plan.method ?? undefined}
+        value={choice() ?? undefined}
         placeholder={t('tender.plan.method-placeholder')}
         error={props.errors.method}
         focusTarget={props.focus.method}
         testId="tender-plan-method"
         onValueChange={value =>
-          props.onChange({
-            field: 'method',
-            value: value as NonNullable<TenderPlan['method']>,
-          })
+          props.onChange({ field: 'method', value: value as MethodChoice })
         }
       />
     </Show>
@@ -610,7 +519,8 @@ const CategoryField = (
 };
 
 /**
- * The contract period: years, months and days side by side, each with its unit.
+ * The contract period: years, months and days side by side, each labelled with
+ * its unit, sharing the column beside the term.
  * The parts are buffered and saved together when focus leaves the group; a part
  * left empty counts as 0.
  */
@@ -685,11 +595,9 @@ const ContractPeriod = (props: {
       >
         <NumberField
           label={t('tender.plan.years')}
-          endAdornment={t('tender.plan.years')}
           value={years()}
           min={0}
           decimalLimit={0}
-          width="compact"
           ref={el => props.focus?.ref(el)}
           error={props.error}
           data-testid="tender-plan-period-years"
@@ -697,21 +605,17 @@ const ContractPeriod = (props: {
         />
         <NumberField
           label={t('label.months')}
-          endAdornment={t('label.months')}
           value={months()}
           min={0}
           decimalLimit={0}
-          width="compact"
           data-testid="tender-plan-period-months"
           onChange={setMonths}
         />
         <NumberField
           label={t('label.days')}
-          endAdornment={t('label.days')}
           value={days()}
           min={0}
           decimalLimit={0}
-          width="compact"
           data-testid="tender-plan-period-days"
           onChange={setDays}
         />
