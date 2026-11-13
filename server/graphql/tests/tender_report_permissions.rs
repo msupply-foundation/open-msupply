@@ -44,7 +44,9 @@ const GENERATE_REPORT: &str = r#"
             ... on PrintReportError {
                 error {
                     __typename
+                    description
                     ... on FailedToFetchReportData { errors }
+                    ... on NoPermissionForReportData { errors }
                 }
             }
         }
@@ -177,17 +179,24 @@ async fn printing_needs_view_suppliers_quotes() {
         response["data"]["generateReport"].clone()
     };
 
-    // With "view tenders" alone, the report's quotes are refused and nothing is printed
+    // With "view tenders" alone, the report's quotes are refused and nothing is printed. The
+    // refusal is the typed permission error, naming the missing permission, so the front end
+    // shows it as a permission message rather than a failed report.
     let refused = print_as(VIEWER).await;
     assert_eq!(refused["__typename"], "PrintReportError", "{refused:#}");
     assert_eq!(
-        refused["error"]["__typename"], "FailedToFetchReportData",
+        refused["error"]["__typename"], "NoPermissionForReportData",
         "{refused:#}"
     );
     let errors = refused["error"]["errors"].as_array().unwrap();
     assert_eq!(errors.len(), 1, "{refused:#}");
     assert_eq!(errors[0]["message"], "Forbidden", "{refused:#}");
     assert_eq!(errors[0]["path"], json!(["tenderQuotes"]), "{refused:#}");
+    let details = errors[0]["extensions"]["details"].as_str().unwrap();
+    assert!(
+        details.contains("HasPermission(TenderQuoteQuery)"),
+        "{refused:#}"
+    );
 
     // With "view suppliers' quotes" too, the report is printed
     let printed = print_as(QUOTE_VIEWER).await;

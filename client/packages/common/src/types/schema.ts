@@ -8621,6 +8621,12 @@ export type NameStoreJoinNode = {
 
 export type NamesResponse = NameConnector;
 
+export type NoPermissionForReportData = PrintReportErrorInterface & {
+  __typename: 'NoPermissionForReportData';
+  description: Scalars['String']['output'];
+  errors: Scalars['JSON']['output'];
+};
+
 export type NoPermissionForThisStore = InsertAssetErrorInterface &
   InsertDemographicIndicatorErrorInterface &
   InsertDemographicProjectionErrorInterface &

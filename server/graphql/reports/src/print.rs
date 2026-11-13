@@ -26,10 +26,43 @@ impl FailedToFetchReportData {
     }
 }
 
+/// The report's data query was refused because the user lacks a permission the data needs:
+/// a report is no way to see data the user couldn't query directly. `errors` are the query's
+/// GraphQL errors, whose `extensions.details` name the missing permissions.
+pub struct NoPermissionForReportData {
+    errors: serde_json::Value,
+}
+#[Object]
+impl NoPermissionForReportData {
+    pub async fn description(&self) -> &str {
+        "You don't have permission to see the data this report needs"
+    }
+
+    pub async fn errors(&self) -> &serde_json::Value {
+        &self.errors
+    }
+}
+
 #[derive(Interface)]
 #[graphql(field(name = "description", ty = "String"))]
 pub enum PrintReportErrorInterface {
     FailedToFetchReportData(FailedToFetchReportData),
+    NoPermissionForReportData(NoPermissionForReportData),
+}
+
+/// A failed data query is a permission refusal when any of its errors is a `Forbidden`: the
+/// report can't be printed for this user whatever else went wrong.
+fn fetch_error(errors: serde_json::Value) -> PrintReportErrorInterface {
+    let forbidden = errors.as_array().is_some_and(|errors| {
+        errors.iter().any(|error| {
+            error["message"] == StandardGraphqlError::Forbidden(String::new()).to_string()
+        })
+    });
+    if forbidden {
+        PrintReportErrorInterface::NoPermissionForReportData(NoPermissionForReportData { errors })
+    } else {
+        PrintReportErrorInterface::FailedToFetchReportData(FailedToFetchReportData { errors })
+    }
 }
 
 #[derive(SimpleObject)]
@@ -109,9 +142,7 @@ pub async fn generate_report(
         FetchResult::Data(data) => data,
         FetchResult::Error(errors) => {
             return Ok(PrintReportResponse::Error(PrintReportError {
-                error: PrintReportErrorInterface::FailedToFetchReportData(
-                    FailedToFetchReportData { errors },
-                ),
+                error: fetch_error(errors),
             }));
         }
     };
@@ -218,9 +249,7 @@ pub async fn generate_report_definition(
         FetchResult::Data(data) => data,
         FetchResult::Error(errors) => {
             return Ok(PrintReportResponse::Error(PrintReportError {
-                error: PrintReportErrorInterface::FailedToFetchReportData(
-                    FailedToFetchReportData { errors },
-                ),
+                error: fetch_error(errors),
             }));
         }
     };

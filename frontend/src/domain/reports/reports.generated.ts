@@ -100,10 +100,16 @@ export type GenerateReportResult = {
   errors: unknown;
 } & {
   description: string;
+}) | ({
+  __typename: "NoPermissionForReportData";
+} & {
+  errors: unknown;
+} & {
+  description: string;
 });
 });
 };
 
 export const GenerateReport = {
-  query: "query generateReport($storeId: String!, $reportId: String!, $dataId: String, $arguments: JSON, $format: PrintFormat, $sort: PrintReportSortInput, $currentLanguage: String) {\n  generateReport(\n    storeId: $storeId\n    reportId: $reportId\n    dataId: $dataId\n    arguments: $arguments\n    format: $format\n    sort: $sort\n    currentLanguage: $currentLanguage\n  ) {\n    ... on PrintReportNode {\n      __typename\n      fileId\n    }\n    ... on PrintReportError {\n      __typename\n      error {\n        __typename\n        description\n        ... on FailedToFetchReportData {\n          errors\n        }\n      }\n    }\n  }\n}",
+  query: "query generateReport($storeId: String!, $reportId: String!, $dataId: String, $arguments: JSON, $format: PrintFormat, $sort: PrintReportSortInput, $currentLanguage: String) {\n  generateReport(\n    storeId: $storeId\n    reportId: $reportId\n    dataId: $dataId\n    arguments: $arguments\n    format: $format\n    sort: $sort\n    currentLanguage: $currentLanguage\n  ) {\n    ... on PrintReportNode {\n      __typename\n      fileId\n    }\n    ... on PrintReportError {\n      __typename\n      error {\n        __typename\n        description\n        ... on FailedToFetchReportData {\n          errors\n        }\n        ... on NoPermissionForReportData {\n          errors\n        }\n      }\n    }\n  }\n}",
 } as TypedDocument<GenerateReportResult, GenerateReportVariables>;
