@@ -1394,6 +1394,7 @@ async fn a_later_load_adds_a_rate_for_a_new_currency() {
 
 #[actix_rt::test]
 async fn a_load_is_refused_when_quotes_were_loaded_since_its_check() {
+    // covers: OMS-REG-PRCM-SRC-07.29
     let fixture = setup("tender_quotes_load_since_check", TenderStatus::Advertised).await;
     let mut first = fixture.template(SUPPLIER_A);
     fill(&mut first, LINE_1_ROW, &offer());
@@ -1470,6 +1471,7 @@ async fn a_load_is_refused_when_quotes_were_loaded_since_its_check() {
 
 #[actix_rt::test]
 async fn of_two_first_loads_checked_together_the_second_is_refused() {
+    // covers: OMS-REG-PRCM-SRC-07.29
     let fixture = setup(
         "tender_quotes_load_two_first_loads",
         TenderStatus::Advertised,
