@@ -194,7 +194,7 @@ describe("OMS-REG-PRCM-SRC-08.2 changing a quote's details leaves its evaluation
   });
 });
 
-describe('OMS-REG-PRCM-SRC-08.17 a price quoted to more than 2 places opens unrounded and can be changed at that precision', () => {
+describe('Change quote window (sourcing ui-surface SR5): the price per pack takes up to 6 decimal places, so a price quoted to more than 2 opens unrounded and can be changed at that precision', () => {
   // The price field's limits as the window sets them (ui-surface SR5).
   const price: NumberFieldConstraints = {
     min: 0,
