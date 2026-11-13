@@ -66,6 +66,7 @@ const revised = (): QuotesFileCheck => ({
   quotes: [fromFile(1), fromFile(2)],
   refusedRows: [],
   replacedQuoteCount: 3,
+  quotesLoadedDatetime: null,
 });
 
 describe('OMS-REG-PRCM-SRC-08.8 loading a template for an invited supplier with quotes replaces all of its quotes', () => {
