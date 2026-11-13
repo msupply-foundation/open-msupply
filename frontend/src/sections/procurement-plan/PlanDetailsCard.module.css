@@ -23,7 +23,7 @@
   color: var(--text-secondary);
 }
 
-.requiredLine {
-  margin: 0 0 var(--space-4);
-  color: var(--text-secondary);
+/* The fields' own required-mark red (TextField's asterisk). */
+.requiredMark {
+  color: var(--error-main);
 }

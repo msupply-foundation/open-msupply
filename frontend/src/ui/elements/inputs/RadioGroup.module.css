@@ -29,6 +29,13 @@
   font-weight: var(--field-label-font-weight);
 }
 
+/* The required asterisk — TextField's marker, so a group reads like the
+   fields beside it. */
+.required {
+  margin-inline-start: 0.125em;
+  color: var(--error-main);
+}
+
 .items {
   display: flex;
   flex-direction: column;

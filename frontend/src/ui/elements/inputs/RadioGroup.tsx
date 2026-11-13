@@ -39,6 +39,14 @@ export interface RadioGroupProps {
    * icon's own name would be concatenated into the group's. As TextField.
    */
   labelInfo?: JSX.Element;
+  /**
+   * Marks the group required: the red asterisk after the label (TextField's
+   * marker, so a group reads like the fields around it) plus `required` on
+   * each radio, which is how the browser tells assistive tech a radio group
+   * needs a choice. The asterisk sits outside the label text, so the group's
+   * accessible name stays the label alone.
+   */
+  required?: boolean;
   options: RadioOption[];
   value?: string;
   onChange?: (value: string) => void;
@@ -123,6 +131,11 @@ export const RadioGroup = (props: RadioGroupProps): JSX.Element => {
       <Show when={showLabel()}>
         <legend class={styles.groupLabel}>
           <span id={labelId}>{props.label}</span>
+          <Show when={props.required}>
+            <span class={styles.required} aria-hidden="true">
+              *
+            </span>
+          </Show>
           {props.labelInfo}
         </legend>
       </Show>
@@ -159,6 +172,7 @@ export const RadioGroup = (props: RadioGroupProps): JSX.Element => {
                 value={option.value}
                 checked={props.value === option.value}
                 disabled={props.disabled || option.disabled}
+                required={props.required}
                 aria-invalid={props.error ? 'true' : undefined}
                 onChange={() => props.onChange?.(option.value)}
               />

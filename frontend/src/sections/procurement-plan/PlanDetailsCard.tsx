@@ -46,6 +46,7 @@ import {
   showsContractPeriod,
   showsRequiredLine,
   showsRequiredMark,
+  splitAtMark,
   termLabel,
   termOptions,
   typeShowsDisabledSelect,
@@ -88,6 +89,7 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
   const editable = (field: PlanField) => state(field) === 'editable';
   const marked = (field: PlanField) =>
     showsRequiredMark(field, props.plan, props.canMutate);
+  const requiredLine = () => t('tender.plan.required-line');
 
   const reference = createCommitDraft(
     () => props.plan.reference ?? '',
@@ -108,18 +110,24 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
     <DetailCard
       surface="panel"
       title={t('tender.plan.details-title')}
+      subtitle={
+        <Show when={showsRequiredLine(status())}>
+          <span data-testid="tender-plan-required-line">
+            <Show when={splitAtMark(requiredLine())} fallback={requiredLine()}>
+              {parts => (
+                <>
+                  {parts().before}
+                  <span class={styles.requiredMark}>*</span>
+                  {parts().after}
+                </>
+              )}
+            </Show>
+          </span>
+        </Show>
+      }
       actions={hint('tender.plan.details-hint')}
       testId="tender-plan-details"
     >
-      <Show when={showsRequiredLine(status())}>
-        <Text
-          variant="bodySmall"
-          class={styles.requiredLine}
-          data-testid="tender-plan-required-line"
-        >
-          {t('tender.plan.required-line')}
-        </Text>
-      </Show>
       <div class={styles.grid}>
         <LabelledValue
           label={
@@ -398,7 +406,8 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
             }
           >
             <RadioGroup
-              label={`${t('label.term')}${marked('term') ? ' *' : ''}`}
+              label={t('label.term')}
+              required={marked('term')}
               labelInfo={hint('tender.plan.term-hint')}
               options={termOptions()}
               value={props.plan.term ?? undefined}

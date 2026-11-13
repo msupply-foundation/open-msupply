@@ -271,10 +271,21 @@ export const DetailViewsShowcase = () => (
           body keeps its own white. Only the tender page uses it so far; it
           becomes the default for every page once approved (#2172).
         </Lead>
+        <Lead>
+          A <code>subtitle</code> is one short line under the title, in
+          secondary text at body size. It sits closer to the title than the body
+          does, so it reads as the title's own line (the tender page's "Fields
+          marked * are needed to confirm the tender."). Any card surface takes
+          one.
+        </Lead>
         <PageFrame>
           <Page shaded>
             <Stack gap="lg">
-              <DetailCard surface="panel" title="Tender details">
+              <DetailCard
+                surface="panel"
+                title="Tender details"
+                subtitle="Fields marked * are needed to confirm the tender."
+              >
                 <DetailSection>
                   <DetailRow label="Tender ID" value="19" />
                   <DetailRow

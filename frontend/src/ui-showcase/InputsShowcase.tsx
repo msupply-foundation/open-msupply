@@ -1016,9 +1016,11 @@ export const InputsShowcase = () => {
             </div>
             {/* The error state: nothing chosen yet on a form whose save
                 needs a choice. The message sits under the options, joined to
-                the group's description, and the unchosen rims go red. */}
+                the group's description, and the unchosen rims go red. Marked
+                `required`, so the label carries TextField's red asterisk. */}
             <RadioGroup
-              label="Vaccination (error)"
+              label="Vaccination (required, error)"
+              required
               orientation="horizontal"
               options={[
                 { value: 'given', label: 'Vaccine given' },

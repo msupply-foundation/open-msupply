@@ -126,6 +126,21 @@ export const showsRequiredMark = (
 export const showsRequiredLine = (status: TenderStatus): boolean =>
   status === 'PLANNING';
 
+/**
+ * The required line either side of its "*", so the mark can take the fields'
+ * red. The mark is found in the translated sentence rather than passed in as a
+ * placeholder, so every catalog keeps its own wording; a sentence without one
+ * gives undefined and reads as plain text.
+ */
+export const splitAtMark = (
+  text: string
+): { before: string; after: string } | undefined => {
+  const at = text.indexOf('*');
+  return at < 0
+    ? undefined
+    : { before: text.slice(0, at), after: text.slice(at + 1) };
+};
+
 // ── Term ────────────────────────────────────────────────────────────────────
 
 export const showsContractPeriod = (term: TenderTerm | null): boolean =>
