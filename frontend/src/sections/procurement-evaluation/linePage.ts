@@ -438,17 +438,17 @@ export type ChangeQuoteAction = {
  * user can confirm a direct-contracting tender's rates, or turn on Show
  * prices, on the same page.
  */
-export const changeQuoteAction = (props: {
+export const changeQuoteAction = (line: {
   status: TenderStatus;
   canMutateQuotes: boolean;
   showPrices: boolean;
   sourcingType: SourcingType;
   ratesConfirmed: boolean;
 }): ChangeQuoteAction => ({
-  shown: canChangeQuote(props.status, props.canMutateQuotes),
-  disabledReason: props.showPrices
+  shown: canChangeQuote(line.status, line.canMutateQuotes),
+  disabledReason: line.showPrices
     ? undefined
-    : isDirectContracting(props.sourcingType) && !props.ratesConfirmed
+    : isDirectContracting(line.sourcingType) && !line.ratesConfirmed
       ? t('tender.evaluation.change-quote-rates-unconfirmed')
       : t('tender.evaluation.change-quote-price-blind'),
 });
