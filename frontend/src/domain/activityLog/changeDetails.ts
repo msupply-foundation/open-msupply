@@ -108,17 +108,44 @@ export const movedLineText = (
   text: t('log.line-moved', { from: line.before, to: line.after }),
 });
 
-/** A detail's label: `label.<key>` where the catalogue has it, else the key. */
+// The labels of the keys a nested record holds (an exchange rate's, a replaced
+// quote's) that the tender screens already label under another key.
+const LABEL_KEY: Record<string, LocaleKey> = {
+  rate: 'heading.rate',
+  'rate-date': 'tender.evaluation.rate-date',
+  'is-preferred': 'label.preferred',
+  'currency-code': 'label.currency',
+};
+
+/**
+ * A detail's label: `label.<key>` where the catalogue has it, the label the
+ * screens give a nested key, else the key.
+ */
 export const fieldLabel = (key: string): string => {
   const localeKey = `label.${key}` as LocaleKey;
-  return hasTranslation(localeKey) ? t(localeKey) : key;
+  if (hasTranslation(localeKey)) return t(localeKey);
+  return Object.hasOwn(LABEL_KEY, key) ? t(LABEL_KEY[key]!) : key;
 };
 
 // The words for the coded values a tender's entries hold, by the detail's key:
 // the keys the tender screens show the same values with (the status chip, the
-// Finalise reason select, the document panels' titles). A value with no entry
-// here reads as given. The purposes with no title on any screen (approval,
-// the supplier's own documents and a contract's) are absent for that reason.
+// Finalise reason select, the plan's selects, the quote's outcome and delivery
+// method, the document panels' titles). A value with no entry here reads as
+// given.
+const INCOTERMS = [
+  'CFR',
+  'CIF',
+  'CIP',
+  'CPT',
+  'DAP',
+  'DDP',
+  'DPU',
+  'EXW',
+  'FAS',
+  'FCA',
+  'FOB',
+] as const;
+
 const VALUE_KEY: Record<string, Partial<Record<string, LocaleKey>>> = {
   status: {
     PLANNING: 'label.planning',
@@ -145,6 +172,44 @@ const VALUE_KEY: Record<string, Partial<Record<string, LocaleKey>>> = {
     FOR_SUPPLIERS: 'tender.plan.suppliers-title',
     RETURNED_QUOTE_TEMPLATE: 'tender.sourcing.returned-templates',
     ITEM_SPECIFIC: 'tender.sourcing.photos-and-attachments',
+    APPROVAL: 'label.document-purpose-approval',
+    CONTRACT_REVIEW: 'label.document-purpose-contract-review',
+    FROM_SUPPLIER: 'label.document-purpose-from-supplier',
+    NEGOTIATION: 'label.document-purpose-negotiation',
+    SIGNED_AGREEMENT: 'label.document-purpose-signed-agreement',
+  },
+  method: {
+    RFQ: 'tender.plan.method-rfq',
+    RFT: 'tender.plan.method-rft',
+  },
+  'sourcing-type': {
+    COMPETITIVE: 'label.competitive',
+    DIRECT_CONTRACTING: 'label.direct-contracting',
+  },
+  workflow: {
+    STANDARD: 'label.standard',
+    GOVERNANCE: 'tender.plan.workflow-governance',
+  },
+  term: {
+    ONE_OFF: 'label.one-off-purchase',
+    CONTRACT_PERIOD: 'tender.plan.term-contract-period',
+    CONTRACT_END_DATE: 'tender.plan.term-contract-end-date',
+  },
+  incoterm: Object.fromEntries(
+    INCOTERMS.map(code => [
+      code,
+      `tender.plan.incoterm-${code.toLowerCase()}` as LocaleKey,
+    ])
+  ),
+  'evaluation-outcome': {
+    NOT_EVALUATED: 'tender.quote.not-evaluated',
+    ACCEPTABLE: 'tender.quote.acceptable',
+    DISQUALIFIED: 'tender.quote.disqualified',
+  },
+  'delivery-method': {
+    SEA: 'tender.quote.delivery-method-sea',
+    AIR: 'tender.quote.delivery-method-air',
+    ROAD: 'tender.quote.delivery-method-road',
   },
 };
 
@@ -165,11 +230,18 @@ const HAS_ZONE = /(Z|[+-]\d{2}:?\d{2})$/;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+// What an empty value reads as, so a side of a change is never blank.
+const EMPTY = '–';
+
+// The keys a nested record holds that say nothing to a reader: a record's id.
+const HIDDEN_NESTED_KEYS = new Set(['id']);
+
 /**
- * A detail's value as words: a tender's coded value by its word, a date or a
- * date and time in the reader's format, a record as each of its labelled
- * values in turn, and anything else as given. Empty values inside a record are
- * left out, as they are from the entry's own lines.
+ * A detail's value as words: a tender's coded value by its word, a yes or no,
+ * a date or a date and time in the reader's format, a record as each of its
+ * labelled values in turn, and anything else as given. Empty values inside a
+ * record, and a record's id, are left out, as they are from the entry's own
+ * lines; a value with nothing left reads as a dash.
  */
 export const valueText = (key: string, value: unknown): string => {
   if (typeof value === 'string') {
@@ -180,16 +252,22 @@ export const valueText = (key: string, value: unknown): string => {
       return localisedDateTime(HAS_ZONE.test(value) ? value : `${value}Z`);
     return value;
   }
+  if (typeof value === 'boolean') return t(value ? 'common.yes' : 'common.no');
   if (Array.isArray(value))
-    return value.map(entry => valueText(key, entry)).join('; ');
+    return value.map(entry => valueText(key, entry)).join('; ') || EMPTY;
   if (isRecord(value))
-    return Object.entries(value)
-      .filter(([, nested]) => nested != null)
-      .map(([nestedKey, nested]) => {
-        const text = valueText(nestedKey, nested);
-        return `${fieldLabel(nestedKey)}: ${text}`;
-      })
-      .join(', ');
+    return (
+      Object.entries(value)
+        .filter(
+          ([nestedKey, nested]) =>
+            nested != null && !HIDDEN_NESTED_KEYS.has(nestedKey)
+        )
+        .map(
+          ([nestedKey, nested]) =>
+            `${fieldLabel(nestedKey)}: ${valueText(nestedKey, nested)}`
+        )
+        .join(', ') || EMPTY
+    );
   return String(value);
 };
 

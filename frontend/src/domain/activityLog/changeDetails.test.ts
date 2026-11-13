@@ -210,14 +210,83 @@ describe('covers OMS-REG-PRCM-06.2: a tender log entry shows its coded values as
     ['FOR_SUPPLIERS', 'Documents for suppliers'],
     ['RETURNED_QUOTE_TEMPLATE', 'Returned quote templates'],
     ['ITEM_SPECIFIC', 'Photos and attachments'],
+    ['FROM_SUPPLIER', 'Supplier documents'],
+    ['APPROVAL', 'Approval documents'],
+    ['NEGOTIATION', 'Negotiation documents'],
+    ['SIGNED_AGREEMENT', 'Signed agreements'],
+    ['CONTRACT_REVIEW', 'Contract review documents'],
   ])('reads the document purpose %s as %s', (purpose, word) => {
     expect(valueText('purpose', purpose)).toBe(word);
+  });
+
+  it.each([
+    ['method', 'RFQ', 'RFQ: request for quotes'],
+    ['method', 'RFT', 'RFT: request for tenders'],
+    ['sourcing-type', 'COMPETITIVE', 'Competitive'],
+    ['sourcing-type', 'DIRECT_CONTRACTING', 'Direct contracting'],
+    ['workflow', 'STANDARD', 'Standard'],
+    ['workflow', 'GOVERNANCE', 'Governance'],
+    ['term', 'ONE_OFF', 'One-off purchase'],
+    ['term', 'CONTRACT_PERIOD', 'Contract period'],
+    ['term', 'CONTRACT_END_DATE', 'Contract end date'],
+    ['incoterm', 'EXW', 'EXW (Ex Works)'],
+    ['incoterm', 'CIF', 'CIF (Cost, Insurance and Freight)'],
+    ['evaluation-outcome', 'NOT_EVALUATED', 'Not evaluated'],
+    ['evaluation-outcome', 'ACCEPTABLE', 'Acceptable'],
+    ['evaluation-outcome', 'DISQUALIFIED', 'Disqualified'],
+    ['delivery-method', 'SEA', 'Sea'],
+    ['delivery-method', 'AIR', 'Air'],
+    ['delivery-method', 'ROAD', 'Road'],
+  ])('reads %s %s as %s', (key, value, word) => {
+    expect(valueText(key, value)).toBe(word);
+  });
+
+  it('reads every Incoterm the server writes as its word', () => {
+    for (const code of [
+      'CFR',
+      'CIF',
+      'CIP',
+      'CPT',
+      'DAP',
+      'DDP',
+      'DPU',
+      'EXW',
+      'FAS',
+      'FCA',
+      'FOB',
+    ])
+      expect(valueText('incoterm', code)).toMatch(new RegExp(`^${code} \\(`));
+  });
+
+  it('reads a true or false as Yes or No, whichever key holds it', () => {
+    expect(valueText('preferred', true)).toBe('Yes');
+    expect(valueText('preferred', false)).toBe('No');
+    expect(valueText('is-ranked-by-hand', true)).toBe('Yes');
+    expect(valueText('is-preferred', false)).toBe('No');
+  });
+
+  it('reads a quote evaluation as words', () => {
+    const lines = describeChange(
+      '{"evaluation-outcome":"NOT_EVALUATED","preferred":false}',
+      '{"evaluation-outcome":"ACCEPTABLE","preferred":true}'
+    ) as Extract<ChangeLine, { kind: 'changed' }>[];
+    expect(
+      lines.map(line => [
+        line.key,
+        valueText(line.key, line.before),
+        valueText(line.key, line.after),
+      ])
+    ).toEqual([
+      ['evaluation-outcome', 'Not evaluated', 'Acceptable'],
+      ['preferred', 'No', 'Yes'],
+    ]);
   });
 
   it('shows a value it has no word for as given', () => {
     expect(valueText('status', 'ON_HOLD')).toBe('ON_HOLD');
     expect(valueText('finalise-reason', 'LOST_IN_POST')).toBe('LOST_IN_POST');
-    expect(valueText('purpose', 'FROM_SUPPLIER')).toBe('FROM_SUPPLIER');
+    expect(valueText('purpose', 'FUTURE_PURPOSE')).toBe('FUTURE_PURPOSE');
+    expect(valueText('delivery-method', 'RAIL')).toBe('RAIL');
     expect(valueText('purpose', 'constructor')).toBe('constructor');
   });
 
@@ -237,10 +306,7 @@ describe("covers OMS-REG-PRCM-06.2: a log entry shows dates and times in the rea
   });
 
   it('reads a date and time with no zone as UTC, localised', () => {
-    const shown = valueText(
-      'response-deadline-datetime',
-      '2026-11-20T00:00:00'
-    );
+    const shown = valueText('response-deadline', '2026-11-20T00:00:00');
     expect(shown).toBe(localisedDateTime('2026-11-20T00:00:00Z'));
     expect(shown).not.toContain('T00');
   });
@@ -274,10 +340,10 @@ describe('covers OMS-REG-PRCM-06.2: a log entry shows a nested value as its labe
     ]);
     const [line] = lines as Extract<ChangeLine, { kind: 'changed' }>[];
     expect(valueText(line.key, line.before)).toBe(
-      'rate: 1.25, rate-date: 01/11/2026'
+      'Rate: 1.25, Rate date: 01/11/2026'
     );
     expect(valueText(line.key, line.after)).toBe(
-      'rate: 1.3, rate-date: 14/11/2026'
+      'Rate: 1.3, Rate date: 14/11/2026'
     );
   });
 
@@ -288,21 +354,42 @@ describe('covers OMS-REG-PRCM-06.2: a log entry shows a nested value as its labe
         'item-code': 'PARA500',
         'price-per-pack': 2.5,
         'brand-name': null,
-        'evaluation-outcome': 'ACCEPTED',
+        'evaluation-outcome': 'ACCEPTABLE',
       },
       { 'line-number': 2, 'item-code': 'AMOX250', 'price-per-pack': 4 },
     ];
     const lines = valueLines('quotes', quotes);
     expect(lines).toEqual([
-      `${commonEn['label.line-number']}: 1, ${commonEn['label.item-code']}: PARA500, ${commonEn['label.price-per-pack']}: 2.5, ${commonEn['label.evaluation-outcome']}: ACCEPTED`,
+      `${commonEn['label.line-number']}: 1, ${commonEn['label.item-code']}: PARA500, ${commonEn['label.price-per-pack']}: 2.5, ${commonEn['label.evaluation-outcome']}: ${commonEn['tender.quote.acceptable']}`,
       `${commonEn['label.line-number']}: 2, ${commonEn['label.item-code']}: AMOX250, ${commonEn['label.price-per-pack']}: 4`,
     ]);
     for (const line of lines) expect(line).not.toMatch(/[{}"]/);
   });
 
+  it("reads a replaced quote's own keys by their labels and leaves its id out", () => {
+    const [line] = valueLines('quotes', [
+      {
+        id: '01a1d4e4-1dda-4b0e-9f6c-000000000000',
+        'item-code': 'PARA500',
+        'currency-code': 'USD',
+        'is-preferred': false,
+        'delivery-method': 'SEA',
+      },
+    ]);
+    expect(line).toBe(
+      'Item code: PARA500, Currency: USD, Preferred: No, Delivery method: Sea'
+    );
+  });
+
+  it('reads an empty record or list as a dash, never as blank or JSON', () => {
+    expect(valueText('custom-fields', {})).toBe('–');
+    expect(valueText('custom-fields', { a: null })).toBe('–');
+    expect(valueText('quotes', [])).toBe('–');
+  });
+
   it('reads any other value on one line', () => {
     expect(valueLines('quote-count', 3)).toEqual(['3']);
     expect(valueLines('lines', [1, 2])).toEqual(['1; 2']);
-    expect(valueLines('preferred', true)).toEqual(['true']);
+    expect(valueLines('preferred', true)).toEqual(['Yes']);
   });
 });
