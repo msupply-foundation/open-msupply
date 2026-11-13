@@ -445,13 +445,13 @@ export const InputsShowcase = () => {
             / 36px, <strong>13px</strong> text <em>and</em> label) for dense
             contexts — table inline editing, filter bars, toolbars, sidebars;
             and <code>size="large"</code> — the default frame with its text
-            raised to <strong>16px</strong>, for an emphasized field whose
-            value is the record's name (a tender's description). Small shrinks
-            the height <em>and</em> the type; large changes the input text
-            only, and is TextField's alone. The default and small sizes come
-            from the one <code>size</code> prop that{' '}
-            <code>NumberField</code>, <code>CurrencyField</code> and the date
-            fields share — compare each pair below.
+            raised to <strong>16px</strong>, for an emphasized field whose value
+            is the record's name (a tender's description). Small shrinks the
+            height <em>and</em> the type; large changes the input text only, and
+            is TextField's alone. The default and small sizes come from the one{' '}
+            <code>size</code> prop that <code>NumberField</code>,{' '}
+            <code>CurrencyField</code> and the date fields share — compare each
+            pair below.
           </Lead>
           <div class={styles.grid}>
             <Field caption="Default — 40px · 14px">

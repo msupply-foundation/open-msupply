@@ -183,7 +183,8 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
           <LabelledValue
             label={
               <>
-                {t('tender.plan.tender-id')} {hint('tender.plan.tender-id-hint')}
+                {t('tender.plan.tender-id')}{' '}
+                {hint('tender.plan.tender-id-hint')}
               </>
             }
           >
