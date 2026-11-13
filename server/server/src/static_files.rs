@@ -643,12 +643,8 @@ async fn download_sync_file(
     // For now, we just check that the user is authenticated
     // In future we might want to check that the user has access to the record
     // Access to the file UUID should normally only be exposed to users with access from the frontend
-    validate_cookie_auth(req.clone(), &auth_data).map_err(|_err| {
-        InternalError::new(
-            "You need to be logged in",
-            StatusCode::INTERNAL_SERVER_ERROR,
-        )
-    })?;
+    validate_cookie_auth(req.clone(), &auth_data)
+        .map_err(|_err| InternalError::new("You need to be logged in", StatusCode::UNAUTHORIZED))?;
 
     let (table_name, record_id, file_id) = path.into_inner();
     if table_name == TENDER_DOCUMENT_TABLE_NAME {
@@ -1238,8 +1234,6 @@ mod test {
             // Viewing tenders in another store isn't enough.
             let (status, _) = download(Some("elsewhere"), INTERNAL_DOC, &first).await;
             assert_eq!(status, StatusCode::FORBIDDEN);
-            let (status, _) = download(None, INTERNAL_DOC, &first).await;
-            assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
 
             // covers: OMS-REG-PRCM-07.17
             let (status, _) = download(Some("viewer"), CONTRACT_DOC, &contract).await;
@@ -1271,6 +1265,27 @@ mod test {
                     );
                 }
             }
+        }
+
+        /// A download without a session is refused as unauthenticated, like `/files`: a 500
+        /// would read as a fault on this server.
+        #[actix_rt::test]
+        async fn an_unauthenticated_tender_document_download_answers_401() {
+            // covers: OMS-REG-PRCM-07.16
+            let harness = harness("tender_document_download_unauthenticated").await;
+            let version = harness.store_version(INTERNAL_DOC, "plan.pdf", b"plan");
+            let app = app!(harness);
+
+            let request = test::TestRequest::get()
+                .uri(&format!(
+                    "/sync_files/tender_document/{INTERNAL_DOC}/{version}"
+                ))
+                .to_request();
+            let response = test::call_service(&app, request).await;
+
+            assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+            let body = test::read_body(response).await;
+            assert_eq!(body.as_ref(), b"You need to be logged in");
         }
 
         #[actix_rt::test]
