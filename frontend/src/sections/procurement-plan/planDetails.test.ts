@@ -8,7 +8,8 @@ import {
   incotermOptions,
   internalDocumentsPanel,
   isRequiredToConfirm,
-  methodControl,
+  methodChoice,
+  methodChoiceLabel,
   methodOptions,
   nextItemsAction,
   periodPartValue,
@@ -26,7 +27,6 @@ import {
   suppliersDocumentsPanel,
   suppliersLockedText,
   termOptions,
-  typeShowsDisabledSelect,
   updateInput,
   visibleGapNotes,
   PLAN_FIELDS,
@@ -47,17 +47,16 @@ const STATUSES: TenderStatus[] = [
   'FINALISED',
 ];
 const AFTER_PLANNING = STATUSES.slice(1);
-const EDITABLE_AT_PLANNING = PLAN_FIELDS.filter(f => f !== 'type');
 
 describe('OMS-REG-PRCM-PLN-02.10-.12, .14, .15, .17 field states by status', () => {
-  it('every detail but the type and the notes is editable in Planning only (.15)', () => {
-    for (const field of EDITABLE_AT_PLANNING.filter(f => f !== 'notes'))
+  it('every detail but the notes is editable in Planning only (.15)', () => {
+    for (const field of PLAN_FIELDS.filter(f => f !== 'notes'))
       expect(fieldState(field, 'PLANNING', true)).toBe('editable');
   });
 
   it('locks them from Confirmed to Finalised (.10, .11, .17)', () => {
     for (const status of AFTER_PLANNING)
-      for (const field of EDITABLE_AT_PLANNING.filter(f => f !== 'notes'))
+      for (const field of PLAN_FIELDS.filter(f => f !== 'notes'))
         expect(fieldState(field, status, true)).toBe('readOnly');
   });
 
@@ -67,11 +66,6 @@ describe('OMS-REG-PRCM-PLN-02.10-.12, .14, .15, .17 field states by status', () 
     expect(fieldState('notes', 'FINALISED', true)).toBe('readOnly');
   });
 
-  it('never lets the type be edited', () => {
-    for (const status of STATUSES)
-      expect(fieldState('type', status, true)).toBe('readOnly');
-  });
-
   it('makes every field read only without the create-and-edit ability', () => {
     for (const status of STATUSES)
       for (const field of PLAN_FIELDS)
@@ -79,30 +73,56 @@ describe('OMS-REG-PRCM-PLN-02.10-.12, .14, .15, .17 field states by status', () 
   });
 });
 
-describe('OMS-REG-PRCM-PLN-01.5, .21, .22 method control', () => {
-  it('is a select for a competitive tender in Planning', () => {
-    expect(methodControl('COMPETITIVE', 'PLANNING', true)).toBe('select');
+describe('OMS-REG-PRCM-PLN-01.5, .21, .22 method, with Direct contracting as a choice', () => {
+  it('offers RFQ, RFT and Direct contracting, which says what it means (.5)', () => {
+    expect(methodOptions().map(o => o.value)).toEqual([
+      'RFQ',
+      'RFT',
+      'DIRECT_CONTRACTING',
+    ]);
+    expect(methodOptions()[2]).toMatchObject({
+      label: 'label.direct-contracting',
+      description: 'tender.plan.direct-contracting-helper',
+    });
   });
-  it('reads Direct contracting for a direct-contracting tender at every status', () => {
-    for (const status of STATUSES)
-      expect(methodControl('DIRECT_CONTRACTING', status, true)).toBe(
-        'directContracting'
-      );
-  });
-  it('is a read-only value once locked or without the ability', () => {
-    expect(methodControl('COMPETITIVE', 'CONFIRMED', true)).toBe('readOnly');
-    expect(methodControl('COMPETITIVE', 'PLANNING', false)).toBe('readOnly');
-  });
-  it('offers RFQ and RFT (.5)', () => {
-    expect(methodOptions().map(o => o.value)).toEqual(['RFQ', 'RFT']);
-  });
-  it('sends the sourcing type change alone; the server clears or keeps the method (.21, .22)', () => {
+  it('shows Direct contracting for a direct-contracting tender, else its method', () => {
     expect(
-      updateInput('t1', { field: 'sourcingType', value: 'DIRECT_CONTRACTING' })
+      methodChoice({ sourcingType: 'DIRECT_CONTRACTING', method: null })
+    ).toBe('DIRECT_CONTRACTING');
+    expect(methodChoice({ sourcingType: 'COMPETITIVE', method: 'RFT' })).toBe(
+      'RFT'
+    );
+    expect(methodChoice({ sourcingType: 'COMPETITIVE', method: null })).toBe(
+      null
+    );
+    expect(methodChoiceLabel('DIRECT_CONTRACTING')).toBe(
+      'label.direct-contracting'
+    );
+    expect(methodChoiceLabel('RFQ')).toBe('tender.plan.method-rfq');
+  });
+  it('sends Direct contracting as the sourcing type alone; the server clears the method (.21)', () => {
+    expect(
+      updateInput('t1', { field: 'method', value: 'DIRECT_CONTRACTING' })
     ).toEqual({ id: 't1', sourcingType: 'DIRECT_CONTRACTING' });
+  });
+  it('sends RFQ or RFT with a competitive sourcing type (.22)', () => {
+    expect(updateInput('t1', { field: 'method', value: 'RFQ' })).toEqual({
+      id: 't1',
+      sourcingType: 'COMPETITIVE',
+      method: { value: 'RFQ' },
+    });
+  });
+  it('shows a refused sourcing change at the Method field', () => {
     expect(
-      updateInput('t1', { field: 'sourcingType', value: 'COMPETITIVE' })
-    ).toEqual({ id: 't1', sourcingType: 'COMPETITIVE' });
+      rejectionField(
+        {
+          __typename: 'TenderFieldReadOnly',
+          description: 'x',
+          field: 'SOURCING_TYPE',
+        },
+        'method'
+      )
+    ).toBe('method');
   });
 });
 
@@ -122,14 +142,6 @@ describe('OMS-REG-PRCM-PLN-01.4 Incoterm options', () => {
       'CIF',
     ]);
     expect(incotermOptions()[0].label).toBe('tender.plan.incoterm-exw');
-  });
-});
-
-describe('OMS-REG-PRCM-PLN-01.14 type', () => {
-  it('is a disabled select while planning, a plain value after', () => {
-    expect(typeShowsDisabledSelect('PLANNING', true)).toBe(true);
-    expect(typeShowsDisabledSelect('CONFIRMED', true)).toBe(false);
-    expect(typeShowsDisabledSelect('PLANNING', false)).toBe(false);
   });
 });
 
@@ -187,34 +199,27 @@ describe('OMS-REG-PRCM-PLN-01.8, .12 contract period input', () => {
 });
 
 describe('OMS-REG-PRCM-PLN-02.16 and PLN-05.10 required marks', () => {
-  const planning = { status: 'PLANNING', sourcingType: 'COMPETITIVE' } as const;
+  const planning = { status: 'PLANNING' } as const;
   it('marks the fields needed to confirm while planning', () => {
     const marked = PLAN_FIELDS.filter(f =>
       showsRequiredMark(f, planning, true)
     );
     expect(marked).toEqual([
       'description',
+      'method',
+      'term',
       'advertiseDate',
       'quoteDeadline',
       'incoterm',
-      'type',
-      'method',
-      'term',
     ]);
   });
-  it('needs no method for direct contracting', () => {
-    expect(isRequiredToConfirm('method', 'DIRECT_CONTRACTING')).toBe(false);
+  it('marks the method for direct contracting too: it is the choice', () => {
+    expect(isRequiredToConfirm('method')).toBe(true);
   });
   it('marks nothing without the ability or after Planning', () => {
     for (const f of PLAN_FIELDS) {
       expect(showsRequiredMark(f, planning, false)).toBe(false);
-      expect(
-        showsRequiredMark(
-          f,
-          { status: 'CONFIRMED', sourcingType: 'COMPETITIVE' },
-          true
-        )
-      ).toBe(false);
+      expect(showsRequiredMark(f, { status: 'CONFIRMED' }, true)).toBe(false);
     }
   });
   it('shows the required-mark line in Planning only (PLN-05.10)', () => {
@@ -228,7 +233,7 @@ describe('OMS-REG-PRCM-PLN-02.8, .9, .19 gaps, note and count', () => {
   const gaps: ConfirmGap[] = ['TERM', 'INCOTERM', 'RESPONSE_DEADLINE'];
   it('lists the missing details in field order (.8)', () => {
     expect(gapNotes(gaps)).toEqual(['tender.plan.gaps-note']);
-    expect(firstGapField(gaps)).toBe('quoteDeadline');
+    expect(firstGapField(gaps)).toBe('term');
   });
   it('words a deadline before the advertisement date as its own line (.8)', () => {
     expect(gapNotes(['RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'])).toEqual([
@@ -371,6 +376,7 @@ describe('OMS-REG-PRCM-PLN-01.3, .6, .7, .17 building the updateTender input', (
     });
     expect(updateInput('t', { field: 'method', value: 'RFT' })).toEqual({
       id: 't',
+      sourcingType: 'COMPETITIVE',
       method: { value: 'RFT' },
     });
     expect(
@@ -413,9 +419,10 @@ describe('a rejected change shows at its field (validation)', () => {
     );
   });
   it('maps typed errors to their field, others to the changed one', () => {
-    expect(at('MethodNotAllowedForDirectContracting', 'sourcingType')).toBe(
+    expect(at('MethodNotAllowedForDirectContracting', 'description')).toBe(
       'method'
     );
+    expect(at('TooManySuppliersForDirectContracting', 'method')).toBe('method');
     expect(at('TenderUnknownCustomFieldOption', 'category')).toBe('category');
     expect(at('TenderIsFinalised', 'notes')).toBe('notes');
     expect(at('RecordNotFound', 'reference')).toBe('reference');
