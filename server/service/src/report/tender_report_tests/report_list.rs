@@ -50,7 +50,7 @@ fn estimated_costs_data() -> serde_json::Value {
 
 #[actix_rt::test]
 async fn tender_report_list_holds_the_tender_reports() {
-    // covers: OMS-REG-PRCM-09.1
+    // covers: OMS-REG-PRCM-09.1, OMS-REG-PRCM-EVL-10.1
     let fixture = Fixture::new("tender_report_list_holds_the_tender_reports").await;
 
     let reports = fixture.reports_for(ContextType::Tender);
@@ -68,6 +68,10 @@ async fn tender_report_list_holds_the_tender_reports() {
             "Tender Lines with Supplier Quote",
             "Market Competition",
             "Competition Trends",
+            "All Suppliers' Responses",
+            "Supplier Quotes for Each Item",
+            "Supplier Quotes with Adjusted Price",
+            "Evaluation Report",
         ])
     );
 }
