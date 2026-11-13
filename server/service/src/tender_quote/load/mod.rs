@@ -5,7 +5,8 @@
 //! The file is checked by [`prepare_tender_quotes_load`], which writes nothing: it is the dry
 //! run, and it names the returned quote template document the file is kept under. The caller
 //! stores the file under that document, then [`load_tender_quotes`] checks it again and keeps
-//! the quotes, all in one transaction. The abilities are checked by the caller: loading needs
+//! the quotes, all in one transaction. The load is refused when the supplier's quotes have been
+//! loaded since the check, so it never replaces quotes the user wasn't shown. The abilities are checked by the caller: loading needs
 //! "create and edit tenders" and "view suppliers' quotes", and replacing also "change suppliers'
 //! quotes".
 
@@ -66,6 +67,10 @@ pub struct TenderQuotesFileCheck {
     pub refused_rows: Vec<RefusedQuoteRow>,
     /// The supplier's quotes the load replaces: none on its first load.
     pub replaced_quote_count: usize,
+    /// When the supplier's quotes were last loaded, as the check found it: none when they never
+    /// have been. Sent back with the load as
+    /// [`LoadTenderQuotesInput::checked_quotes_loaded_datetime`].
+    pub quotes_loaded_datetime: Option<NaiveDateTime>,
 }
 
 /// The dry run, with the returned quote template document the file is kept under.
@@ -81,6 +86,9 @@ pub struct LoadTenderQuotesInput {
     pub file: TenderQuotesFile,
     /// Why the supplier's quotes are replaced; needed when it has quotes.
     pub reason: Option<String>,
+    /// [`TenderQuotesFileCheck::quotes_loaded_datetime`] from the check the user saw: the load
+    /// is refused when the supplier's quotes have been loaded since.
+    pub checked_quotes_loaded_datetime: Option<NaiveDateTime>,
     /// From [`PreparedTenderQuotesLoad::document_id`].
     pub document_id: String,
     /// The stored file.
@@ -114,6 +122,9 @@ pub enum LoadTenderQuotesError {
     QuotesAlreadyEvaluated,
     /// Replacing the supplier's quotes needs a reason.
     ReplaceReasonRequired,
+    /// The supplier's quotes were loaded after the file was checked, so the check no longer
+    /// says what the load replaces.
+    QuotesChangedSinceCheck,
     /// The returned quote template couldn't be kept.
     ReturnedQuoteTemplate(UploadTenderDocumentError),
     DatabaseError(RepositoryError),
@@ -151,14 +162,22 @@ pub fn load_tender_quotes(
 ) -> Result<LoadedTenderQuotes, LoadTenderQuotesError> {
     ctx.connection
         .transaction_sync(|connection| {
-            let supplier = invited_supplier(connection, &input.file.tender_supplier_id)?;
+            let tender_id = invited_supplier(connection, &input.file.tender_supplier_id)?.tender_id;
             // Locked until the transaction ends, so two loads on one tender run one after the
-            // other: only the first makes the move to Responses Received.
+            // other: only the first makes the move to Responses Received, and the second sees
+            // the quotes the first kept.
             let tender = TenderRowRepository::new(connection)
-                .find_one_by_id_for_update(&supplier.tender_id)?
+                .find_one_by_id_for_update(&tender_id)?
                 .ok_or(LoadTenderQuotesError::TenderSupplierDoesNotExist)?;
             if tender.store_id != store_id {
                 return Err(LoadTenderQuotesError::NotThisStoreTender);
+            }
+            // Read under the lock, so a load that finished while this one waited is seen.
+            let supplier = invited_supplier(connection, &input.file.tender_supplier_id)?;
+            // Before anything is written or the file is recorded as the next version of the
+            // supplier's returned quote template.
+            if supplier.quotes_loaded_datetime != input.checked_quotes_loaded_datetime {
+                return Err(LoadTenderQuotesError::QuotesChangedSinceCheck);
             }
             let (check, existing) = check_file(connection, &tender, &supplier, &input.file)?;
 
@@ -317,6 +336,7 @@ fn check_file(
             quotes,
             refused_rows,
             replaced_quote_count: existing.len(),
+            quotes_loaded_datetime: supplier.quotes_loaded_datetime,
         },
         existing,
     ))

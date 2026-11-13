@@ -172,7 +172,8 @@ export interface DialogProps {
   /**
    * Minimum body height, in rem — reserve space so a dialog whose content
    * changes size (e.g. a form switching modes) doesn't jump. Same
-   * custom-property mechanism as widthRem.
+   * custom-property mechanism as widthRem. Never more than the screen's
+   * height allows: on a shorter screen the body scrolls instead.
    */
   minBodyHeightRem?: number;
   /**

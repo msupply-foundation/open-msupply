@@ -211,7 +211,7 @@ export const SupplierQuotesTab = (props: {
     setRefusal(undefined);
     const answer = await sendQuotesFile(
       url(false),
-      loadQuotesBody(current.file, reason())
+      loadQuotesBody(current.file, reason(), current.check.quotesLoadedDatetime)
     );
     setLoading(false);
     if (answer.kind === 'loaded' || answer.kind === 'checked') {
