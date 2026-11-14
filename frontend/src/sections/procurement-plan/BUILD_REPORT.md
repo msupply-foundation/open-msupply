@@ -98,6 +98,7 @@ Every behaviour in `spec/procurement/plan/cases/`, built by grepping the integra
 ## Not covered, and why
 
 - **No test at any layer (7):** PLN-05.2 to .8, the hints on the Incoterm, method, term, the two document panels, the workflow and the category, and reading a hint by keyboard. Each is front end only and is rendering (an `InfoTooltip` beside each label or in each card's header), which no logic test reaches; the exploratory run didn't walk them.
+- **No automated test, exploratory only:** PLN-05.1 (the required-fields line) and PLN-05.9 (the description and notes hints). Both are front end only and rendering, with no unit or e2e test; only the exploratory run confirmed them.
 - **No unit test, server test only:** PLN-01.1, .2, .16, .20, .23 to .25 (defaults, duplicating, the log entry, the term RFQ sets), PLN-02.1 (an incomplete save is kept), PLN-03.1, .2, .7, .10 (which panel a file belongs to, downloads) and PLN-04.* (the Estimated Costs report's prices, worked out on the server; the report is printed through the shared report selector).
 - **e2e:** the suite covers 15 Plan behaviours on the hermetic stack. The Estimated Costs report and the hints have no e2e test.
 
@@ -123,7 +124,7 @@ The rows of the block's review that touch Plan; the whole table is in the [core 
 - **next block:** plan ui-surface P1 Type row becomes a read-only 'Supplies' value (note kept); front end follows (Q3).
 - **next block:** PLN-03.11 and ui-surface S5 say the Documents for suppliers panel drops its lock note under the page's finalised notice; front end follows (Q4).
 - **next block:** core ui-surface S5 allows a tab's notice to be neutral with a lock icon (as plan P1 and the build have it); spec only (Q11).
-- Unit-test the hints (PLN-05.2 to .8) once the repo has a DOM test environment, or cover them in the e2e suite.
+- Unit-test the hints (PLN-05.1 to .9) once the repo has a DOM test environment, or cover them in the e2e suite.
 
 ## Exploratory run
 
