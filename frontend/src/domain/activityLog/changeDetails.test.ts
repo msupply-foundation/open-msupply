@@ -449,7 +449,7 @@ describe("covers OMS-REG-PRCM-06.2: only a tender entry's coded values read as t
     expect(valueLines(line.key, line.value, 'INVOICE_CREATED')).toEqual([
       'CONFIRMED',
     ]);
-    expect(valueText(line.key, line.value)).toBe('CONFIRMED');
+    expect(valueText(line.key, line.value, undefined)).toBe('CONFIRMED');
   });
 
   it('shows a coded value nested in a non-tender entry as written', () => {

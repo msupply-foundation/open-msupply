@@ -263,16 +263,17 @@ const HIDDEN_NESTED_KEYS = new Set(['id']);
 
 /**
  * A detail's value as words: a tender entry's coded value by its word (`type`
- * is the entry's event type; any other entry's coded values read as given), a
- * yes or no, a date or a date and time in the reader's format, a record as
- * each of its labelled values in turn, and anything else as given. Empty
- * values inside a record, and a record's id, are left out, as they are from
+ * is the entry's event type, required so a caller can't drop it; `undefined`
+ * or any other entry's type leaves coded values as given), a yes or no, a date
+ * or a date and time in the reader's format, a record as each of its labelled
+ * values in turn, and anything else as given. Empty values inside a record,
+ * and a record's id, are left out, as they are from
  * the entry's own lines; a value with nothing left reads as a dash.
  */
 export const valueText = (
   key: string,
   value: unknown,
-  type?: LogType
+  type: LogType | undefined
 ): string => {
   if (typeof value === 'string') {
     const word = valueWord(type, key, value);
@@ -309,7 +310,7 @@ export const valueText = (
 export const valueLines = (
   key: string,
   value: unknown,
-  type?: LogType
+  type: LogType | undefined
 ): string[] =>
   Array.isArray(value) && value.length > 0 && value.every(isRecord)
     ? value.map(entry => valueText(key, entry, type))
