@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { navDestinations } from '@/nav/navConfig';
 import {
   contractPeriodParts,
+  dateText,
+  detailText,
   methodText,
   sourcingTypeText,
   tenderCrumbLabel,
@@ -130,5 +132,31 @@ describe('OMS-REG-PRCM-05.2 a user with the "view tenders" ability can see its t
     );
     expect(entry?.permission).toBe('TENDER_QUERY');
     expect(entry?.gate).toBe('central');
+  });
+});
+
+// The details row is a set of read-only labelled values, so an empty one shows
+// a dash (spec/ui-standards/detail-views), unlike the tenders list's cells.
+describe('S1 details row: an empty value shows a dash', () => {
+  const blank = {
+    reference: null,
+    plannedAdvertisementDatetime: null,
+    responseDeadlineDatetime: null,
+    term: null,
+    contractPeriodYears: null,
+    contractPeriodMonths: null,
+    contractPeriodDays: null,
+    contractEndDate: null,
+  } as const;
+
+  it('reads a missing reference, dates and term as a dash', () => {
+    expect(detailText(blank.reference)).toBe('—');
+    expect(detailText(dateText(blank.plannedAdvertisementDatetime))).toBe('—');
+    expect(detailText(dateText(blank.responseDeadlineDatetime))).toBe('—');
+    expect(detailText(termText(blank))).toBe('—');
+  });
+
+  it('reads a value as given', () => {
+    expect(detailText('REF-12')).toBe('REF-12');
   });
 });

@@ -274,6 +274,9 @@ export const SelectReportModal: Component<SelectReportModalProps> = props => {
               label={t('title.select-a-form')}
               hideLabel
               focusTarget={picker}
+              // The dialog opens on the picker; its listbox waits for the
+              // user, so it doesn't cover the dialog's buttons on arrival.
+              openOnFocus={false}
               inputTestId="report-select-input"
               items={options()}
               itemToString={reportLabel}

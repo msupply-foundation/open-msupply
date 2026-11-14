@@ -354,7 +354,10 @@ export const EvaluateTab: Component = () => {
     {
       c: { id: 'itemCode', accessor: line => line.item.code },
       header: () => t('label.code'),
-      ...getCellDefinition('itemCode'),
+      // As wide as the Items tab's Code column, so the same codes read in
+      // full here: the code is how an evaluator matches a line to a template.
+      ...getTextCell({ mono: true }),
+      size: remToPx(8),
     },
     {
       c: { id: 'itemName', accessor: lineItemName },

@@ -71,6 +71,11 @@ const tryParseObject = (
   }
 };
 
+// The keys an entry holds for support rather than for a reader: a tender
+// document entry's document id, which its file name, purpose and version
+// already say in words.
+const HIDDEN_KEYS = new Set(['document-id']);
+
 export const describeChange = (
   from: string | null,
   to: string | null
@@ -84,6 +89,8 @@ export const describeChange = (
   const keys = new Set([...Object.keys(toObj), ...Object.keys(fromObj ?? {})]);
   const lines: ChangeLine[] = [];
   for (const key of keys) {
+    if (HIDDEN_KEYS.has(key)) continue;
+
     const before = fromObj?.[key];
     const after = toObj[key];
     if (JSON.stringify(before) === JSON.stringify(after)) continue;
@@ -149,7 +156,7 @@ const INCOTERMS = [
 const VALUE_KEY: Record<string, Partial<Record<string, LocaleKey>>> = {
   status: {
     PLANNING: 'label.planning',
-    CONFIRMED: 'label.confirmed',
+    CONFIRMED: 'status.confirmed',
     ADVERTISED: 'label.advertised',
     RESPONSES_RECEIVED: 'label.responses-received',
     EVALUATION: 'label.evaluation',

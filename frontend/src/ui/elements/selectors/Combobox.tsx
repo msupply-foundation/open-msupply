@@ -20,6 +20,7 @@ import type { FocusTarget } from '../../utils/createFocusTarget';
 import { keepPopupOpenOnInsideContent } from './dismissInsideGuard';
 import { HighlightFirstMatch } from './HighlightFirstMatch';
 import {
+  createFocusOpenGate,
   sectionOptions,
   skipsHighlight,
   typedQuery,
@@ -222,6 +223,13 @@ export interface ComboboxProps<T> {
    */
   onOpenChange?: (open: boolean) => void;
   /**
+   * `false`: focusing the field leaves the listbox closed — a dialog's
+   * initial focus landing on its only picker, where an open listbox would
+   * cover the dialog's own body and buttons. A click, typing, the arrow keys
+   * or the chevron still open it. Default `true` (opens on focus).
+   */
+  openOnFocus?: boolean;
+  /**
    * Visually hide the label (kept for a11y) — for use inside a FieldRow that
    * shows it.
    */
@@ -329,6 +337,11 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
   // Whether the mouseup now in flight is the one that focused the input — see
   // the Input's onMouseDown/onMouseUp.
   let selectOnMouseUp = false;
+  // `openOnFocus={false}`: the listbox's open state, held here so the open
+  // a focus event asks for can be refused (createFocusOpenGate).
+  const [listOpen, setListOpen] = createSignal(false);
+  const focusGate = createFocusOpenGate();
+  const opensOnFocus = () => props.openOnFocus ?? true;
 
   // Server mode: the caller drives filtering via onInputChange (it refetches
   // `items`), so we disable Kobalte's client-side filter and let it show every
@@ -662,7 +675,14 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
       value={selected()}
       onChange={handleChange}
       onInputChange={handleInputChange}
-      onOpenChange={open => props.onOpenChange?.(open)}
+      open={opensOnFocus() ? undefined : listOpen()}
+      onOpenChange={(open, mode) => {
+        if (!opensOnFocus()) {
+          if (!focusGate.accepts(open, mode)) return;
+          setListOpen(open);
+        }
+        props.onOpenChange?.(open);
+      }}
       // Grouped mode ONLY: the key that marks a node as a SECTION rather than
       // an option, plus the heading it renders as. It must stay undefined for
       // a flat list — set, Kobalte reads the key off EVERY top-level node
@@ -760,6 +780,7 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
             event: FocusEvent & { currentTarget: HTMLInputElement }
           ) => {
             if (selected() !== null) event.currentTarget.select();
+            if (!opensOnFocus()) focusGate.focused();
           }}
           // The FOCUSING click needs the same treatment: a mouse press lands
           // its own caret after focus runs, collapsing the selection the

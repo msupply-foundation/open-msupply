@@ -1,4 +1,5 @@
 import { localisedDate, t, tPlural } from '@/intl';
+import { EMPTY_FIELD_VALUE } from '@/domain/customFields/display';
 import type { TenderFrameFragment } from '../tender.generated';
 
 // The details row's values (spec/procurement ui-surface S1 § header): the same
@@ -88,6 +89,14 @@ export const termText = (
 
 export const dateText = (value: string | null | undefined): string =>
   value ? localisedDate(value) : '';
+
+/**
+ * A details-row value as read: the value, or a dash when it is empty, since a
+ * blank beside a label reads as a rendering fault (spec/ui-standards
+ * detail-views). The tenders list's cells stay blank, as table cells do.
+ */
+export const detailText = (value: string | null | undefined): string =>
+  value || EMPTY_FIELD_VALUE;
 
 /**
  * The tender's crumb, the page title: its number, then its description when it

@@ -207,10 +207,12 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
                 })
               }
             />
+            {/* The helper explains the checkbox; beside the read-only Yes or
+                No it would read as a description of the value. */}
+            <Text variant="bodySmall" class={styles.helper}>
+              {t('tender.plan.direct-contracting-helper')}
+            </Text>
           </Show>
-          <Text variant="bodySmall" class={styles.helper}>
-            {t('tender.plan.direct-contracting-helper')}
-          </Text>
         </div>
 
         <MethodField {...props} marked={marked('method')} />

@@ -55,12 +55,15 @@ export const SupplierQuotesTab: Component<{ supplierId: string }> = props => {
 
   // No sort keys: the server's order (newest tender first, then line order)
   // is the order the tab shows (OMS-REG-PRCM-SRC-11.3).
+  // Each size is a floor the column keeps, so they are held to what the
+  // values need and the longer texts wrap to two lines: the eleven columns
+  // then fit 1440 px with the menu collapsed.
   const columns = (): Column<SupplierQuoteRow, never>[] => [
     {
       c: { key: 'tender' },
       header: () => t('tender.supplier-quotes.tender'),
-      ...getTextCell(),
-      size: remToPx(14),
+      ...getTextCell({ wrapLines: 2 }),
+      size: remToPx(9),
     },
     {
       c: { key: 'tenderStatus' },
@@ -73,13 +76,13 @@ export const SupplierQuotesTab: Component<{ supplierId: string }> = props => {
         />
       ),
       meta: { headerPosition: 'badge' },
-      size: remToPx(10),
+      size: remToPx(8.5),
     },
     {
       c: { key: 'lineNumber' },
       header: () => t('label.line-number'),
       ...getNumberCell(),
-      size: remToPx(4.5),
+      size: remToPx(3.5),
     },
     {
       c: { key: 'itemCode' },
@@ -89,7 +92,8 @@ export const SupplierQuotesTab: Component<{ supplierId: string }> = props => {
     {
       c: { key: 'itemName' },
       header: () => t('label.item-name'),
-      ...getCellDefinition('itemName'),
+      ...getCellDefinition('itemName', { wrapLines: 2 }),
+      size: remToPx(10),
     },
     {
       c: { key: 'packSize' },
@@ -107,24 +111,24 @@ export const SupplierQuotesTab: Component<{ supplierId: string }> = props => {
       c: { key: 'pricePerPack' },
       header: () => t('label.price-per-pack'),
       ...getNumberCell(),
-      size: remToPx(9),
+      size: remToPx(7.5),
     },
     {
       c: { key: 'manufacturer' },
       header: () => t('label.manufacturer'),
-      ...getCellDefinition('manufacturer'),
+      ...getCellDefinition('manufacturer', { wrapLines: 2 }),
+      size: remToPx(8),
     },
     {
       c: { key: 'dateResponded' },
       header: () => t('tender.sourcing.date-responded'),
       ...getDateCell(),
-      size: remToPx(9),
     },
     {
       c: { key: 'evaluation' },
       header: () => t('label.evaluation'),
-      ...getTextCell(),
-      size: remToPx(9),
+      ...getTextCell({ wrapLines: 2 }),
+      size: remToPx(8),
     },
   ];
 
