@@ -27,12 +27,10 @@ import styles from './SupplierWindow.module.css';
 import {
   canConfirmLoad,
   canLoadQuotes,
-  keepsCheck,
   loadedFromLine,
   loadQuotesBody,
   loadQuotesUrl,
   loadRefusal,
-  rereadsQuotes,
   loadReview,
   pickRefusal,
   QUOTE_FILE_ACCEPT,
@@ -40,6 +38,7 @@ import {
   quotesLocked,
   quotesTabFocus,
   sendQuotesFile,
+  settleLoad,
   type LoadAnswer,
   type LoadRefusal,
   type QuotesFileCheck,
@@ -215,19 +214,14 @@ export const SupplierQuotesTab = (props: {
       loadQuotesBody(current.file, reason(), current.check.quotesLoadedDatetime)
     );
     setLoading(false);
-    if (answer.kind === 'loaded' || answer.kind === 'checked') {
-      reset();
-      setRereading(true);
-      props.onLoaded();
-    } else {
-      // A load that can be tried again keeps the check and the reason typed.
-      if (!keepsCheck(answer)) reset();
-      refuse(answer, current.file.name);
-      if (rereadsQuotes(answer)) {
+    settleLoad(answer, current.file.name, {
+      reset,
+      refuse,
+      reread: () => {
         setRereading(true);
         props.onLoaded();
-      }
-    }
+      },
+    });
     moveFocus();
   };
 

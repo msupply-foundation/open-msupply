@@ -22,6 +22,7 @@ import {
   refusedRowText,
   rereadsQuotes,
   sendQuotesFile,
+  settleLoad,
   type QuoteFromFile,
   type QuotesFileCheck,
   type RefusedQuoteRow,
@@ -843,5 +844,35 @@ describe('OMS-REG-PRCM-SRC-07.29 a load refused as loaded since the check reads 
     expect(rereadsQuotes({ kind: 'failed', message: 'Failed to fetch' })).toBe(
       false
     );
+  });
+
+  // The window's own steps after a load, recorded in order.
+  const settled = (answer: ReturnType<typeof loadAnswer>) => {
+    const steps: string[] = [];
+    settleLoad(answer, 'quotes.xlsx', {
+      reset: () => steps.push('reset'),
+      refuse: (_, fileName) => steps.push(`refuse ${fileName}`),
+      reread: () => steps.push('reread'),
+    });
+    return steps;
+  };
+
+  it('the window shows the refusal and reads the quotes again', () => {
+    expect(
+      settled(loadAnswer(false, 400, { error: 'QUOTES_CHANGED_SINCE_CHECK' }))
+    ).toEqual(['reset', 'refuse quotes.xlsx', 'reread']);
+  });
+
+  it('the window reads the quotes again after a load, and not after another refusal or a failure', () => {
+    expect(settled(loadAnswer(true, 200, check()))).toEqual([
+      'reset',
+      'reread',
+    ]);
+    expect(
+      settled(loadAnswer(false, 400, { error: 'QUOTES_ALREADY_EVALUATED' }))
+    ).toEqual(['reset', 'refuse quotes.xlsx']);
+    expect(settled({ kind: 'failed', message: 'Failed to fetch' })).toEqual([
+      'refuse quotes.xlsx',
+    ]);
   });
 });
