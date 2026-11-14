@@ -69,8 +69,12 @@ const eventLabel = (type: Log['type']): string => {
 // A detail's value in words (changeDetails.ts `valueLines`): a list of
 // records, such as the quotes a replacement removed, reads one record a line,
 // set in under the detail's label.
-const showValue = (key: string, value: unknown): JSX.Element => {
-  const lines = valueLines(key, value);
+const showValue = (
+  key: string,
+  value: unknown,
+  type: Log['type']
+): JSX.Element => {
+  const lines = valueLines(key, value, type);
   if (lines.length === 1) return lines[0];
   return (
     <For each={lines}>
@@ -84,7 +88,11 @@ const showValue = (key: string, value: unknown): JSX.Element => {
 // A change's before/after detail (`from`/`to`): one line per field when either
 // side is a JSON object (changeDetails.ts), else the scalar "[from] to [to]"
 // form. (Ported from OMS's formatChangeDetails.)
-const changeDetails = (from: string | null, to: string | null): JSX.Element => {
+const changeDetails = (
+  from: string | null,
+  to: string | null,
+  type: Log['type']
+): JSX.Element => {
   const lines = describeChange(from, to);
 
   if (lines) {
@@ -111,22 +119,22 @@ const changeDetails = (from: string | null, to: string | null): JSX.Element => {
               case 'changed':
                 return (
                   <div>
-                    {label} {showValue(line.key, line.before)}{' '}
+                    {label} {showValue(line.key, line.before, type)}{' '}
                     <strong>{t('log.changed-to')}</strong>{' '}
-                    {showValue(line.key, line.after)}
+                    {showValue(line.key, line.after, type)}
                   </div>
                 );
               case 'removed':
                 return (
                   <div>
                     {label} {t('log.removed')}{' '}
-                    {showValue(line.key, line.before)}
+                    {showValue(line.key, line.before, type)}
                   </div>
                 );
               case 'value':
                 return (
                   <div>
-                    {label} {showValue(line.key, line.value)}
+                    {label} {showValue(line.key, line.value, type)}
                   </div>
                 );
             }
@@ -316,7 +324,12 @@ export const ActivityLogPanel: Component<{
       header: () => t('label.details'),
       ...getTextCell({ wrapLines: 3 }),
       size: remToPx(20),
-      cell: info => changeDetails(info.row.original.from, info.row.original.to),
+      cell: info =>
+        changeDetails(
+          info.row.original.from,
+          info.row.original.to,
+          info.row.original.type
+        ),
     },
   ];
 

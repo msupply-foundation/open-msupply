@@ -1,6 +1,10 @@
 import { hasTranslation, t, type LocaleKey } from '@/intl';
 import { isCalendarDate } from '@/intl/calendarDate';
 import { localisedDate, localisedDateTime } from '@/intl/formatDateTime';
+import type { ActivityLogFragment } from './activityLog.generated';
+
+// An entry's event type: which record's log it belongs to.
+export type LogType = ActivityLogFragment['type'];
 
 // The Details column's lines from an entry's `from`/`to`; null when neither
 // side is a JSON object. A `moved` line is one line of a "Tender lines moved"
@@ -137,8 +141,8 @@ export const fieldLabel = (key: string): string => {
 // The words for the coded values a tender's entries hold, by the detail's key:
 // the keys the tender screens show the same values with (the status chip, the
 // Finalise reason select, the plan's selects, the quote's outcome and delivery
-// method, the document panels' titles). A value with no entry here reads as
-// given.
+// method, the document panels' titles). Only a tender's entries read through
+// it (`valueWord`); a value with no entry here reads as given.
 const INCOTERMS = [
   'CFR',
   'CIF',
@@ -153,7 +157,7 @@ const INCOTERMS = [
   'FOB',
 ] as const;
 
-const VALUE_KEY: Record<string, Partial<Record<string, LocaleKey>>> = {
+const TENDER_VALUE_KEY: Record<string, Partial<Record<string, LocaleKey>>> = {
   status: {
     PLANNING: 'label.planning',
     CONFIRMED: 'status.confirmed',
@@ -220,8 +224,22 @@ const VALUE_KEY: Record<string, Partial<Record<string, LocaleKey>>> = {
   },
 };
 
-const valueWord = (key: string, value: string): string | undefined => {
-  const words = Object.hasOwn(VALUE_KEY, key) ? VALUE_KEY[key] : undefined;
+// The Log tab is shared by every record screen, and another record's entries
+// may hold the same keys (`status`, `method`) with values of their own, so the
+// tender's words apply to tender entries only; every other entry's values read
+// as written.
+const isTenderEntry = (type: LogType | undefined): boolean =>
+  type?.startsWith('TENDER_') ?? false;
+
+const valueWord = (
+  type: LogType | undefined,
+  key: string,
+  value: string
+): string | undefined => {
+  if (!isTenderEntry(type)) return undefined;
+  const words = Object.hasOwn(TENDER_VALUE_KEY, key)
+    ? TENDER_VALUE_KEY[key]
+    : undefined;
   const localeKey =
     words && Object.hasOwn(words, value) ? words[value] : undefined;
   return localeKey ? t(localeKey) : undefined;
@@ -244,15 +262,20 @@ const EMPTY = '–';
 const HIDDEN_NESTED_KEYS = new Set(['id']);
 
 /**
- * A detail's value as words: a tender's coded value by its word, a yes or no,
- * a date or a date and time in the reader's format, a record as each of its
- * labelled values in turn, and anything else as given. Empty values inside a
- * record, and a record's id, are left out, as they are from the entry's own
- * lines; a value with nothing left reads as a dash.
+ * A detail's value as words: a tender entry's coded value by its word (`type`
+ * is the entry's event type; any other entry's coded values read as given), a
+ * yes or no, a date or a date and time in the reader's format, a record as
+ * each of its labelled values in turn, and anything else as given. Empty
+ * values inside a record, and a record's id, are left out, as they are from
+ * the entry's own lines; a value with nothing left reads as a dash.
  */
-export const valueText = (key: string, value: unknown): string => {
+export const valueText = (
+  key: string,
+  value: unknown,
+  type?: LogType
+): string => {
   if (typeof value === 'string') {
-    const word = valueWord(key, value);
+    const word = valueWord(type, key, value);
     if (word) return word;
     if (isCalendarDate(value)) return localisedDate(value);
     if (DATETIME.test(value))
@@ -261,7 +284,7 @@ export const valueText = (key: string, value: unknown): string => {
   }
   if (typeof value === 'boolean') return t(value ? 'common.yes' : 'common.no');
   if (Array.isArray(value))
-    return value.map(entry => valueText(key, entry)).join('; ') || EMPTY;
+    return value.map(entry => valueText(key, entry, type)).join('; ') || EMPTY;
   if (isRecord(value))
     return (
       Object.entries(value)
@@ -271,7 +294,7 @@ export const valueText = (key: string, value: unknown): string => {
         )
         .map(
           ([nestedKey, nested]) =>
-            `${fieldLabel(nestedKey)}: ${valueText(nestedKey, nested)}`
+            `${fieldLabel(nestedKey)}: ${valueText(nestedKey, nested, type)}`
         )
         .join(', ') || EMPTY
     );
@@ -283,7 +306,11 @@ export const valueText = (key: string, value: unknown): string => {
  * a list of records (the quotes a "Supplier's quotes replaced" entry holds),
  * else one.
  */
-export const valueLines = (key: string, value: unknown): string[] =>
+export const valueLines = (
+  key: string,
+  value: unknown,
+  type?: LogType
+): string[] =>
   Array.isArray(value) && value.length > 0 && value.every(isRecord)
-    ? value.map(entry => valueText(key, entry))
-    : [valueText(key, value)];
+    ? value.map(entry => valueText(key, entry, type))
+    : [valueText(key, value, type)];

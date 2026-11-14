@@ -7,11 +7,15 @@ import {
   valueLines,
   valueText,
   type ChangeLine,
+  type LogType,
 } from './changeDetails';
 import { localisedDate, localisedDateTime } from '@/intl/formatDateTime';
 
 setDictionaries({ en: commonEn });
 setLocale('en');
+
+// The entry type the tender's words apply under; any TENDER_ type reads alike.
+const TENDER: LogType = 'TENDER_DETAILS_CHANGED';
 
 describe('describeChange', () => {
   it('falls back to the scalar form when neither side is a JSON object', () => {
@@ -169,8 +173,8 @@ describe('covers OMS-REG-PRCM-06.2: a tender log entry shows its coded values as
         after: 'ADVERTISED',
       },
     ]);
-    expect(valueText('status', 'CONFIRMED')).toBe('Confirmed');
-    expect(valueText('status', 'ADVERTISED')).toBe('Advertised');
+    expect(valueText('status', 'CONFIRMED', TENDER)).toBe('Confirmed');
+    expect(valueText('status', 'ADVERTISED', TENDER)).toBe('Advertised');
   });
 
   it.each([
@@ -180,7 +184,7 @@ describe('covers OMS-REG-PRCM-06.2: a tender log entry shows its coded values as
     ['NEGOTIATION_AND_AWARD', 'Negotiation & award'],
     ['FINALISED', 'Finalised'],
   ])('reads the status %s as %s', (status, word) => {
-    expect(valueText('status', status)).toBe(word);
+    expect(valueText('status', status, TENDER)).toBe(word);
   });
 
   it.each([
@@ -202,7 +206,7 @@ describe('covers OMS-REG-PRCM-06.2: a tender log entry shows its coded values as
     ['SUPPLY_TERM_ENDED', commonEn['label.finalise-reason-supply-term-ended']],
   ])('reads the finalise reason %s as its word', (reason, word) => {
     expect(word).toBeTruthy();
-    expect(valueText('finalise-reason', reason)).toBe(word);
+    expect(valueText('finalise-reason', reason, TENDER)).toBe(word);
   });
 
   it.each([
@@ -216,7 +220,7 @@ describe('covers OMS-REG-PRCM-06.2: a tender log entry shows its coded values as
     ['SIGNED_AGREEMENT', 'Signed agreements'],
     ['CONTRACT_REVIEW', 'Contract review documents'],
   ])('reads the document purpose %s as %s', (purpose, word) => {
-    expect(valueText('purpose', purpose)).toBe(word);
+    expect(valueText('purpose', purpose, TENDER)).toBe(word);
   });
 
   it.each([
@@ -238,7 +242,7 @@ describe('covers OMS-REG-PRCM-06.2: a tender log entry shows its coded values as
     ['delivery-method', 'AIR', 'Air'],
     ['delivery-method', 'ROAD', 'Road'],
   ])('reads %s %s as %s', (key, value, word) => {
-    expect(valueText(key, value)).toBe(word);
+    expect(valueText(key, value, TENDER)).toBe(word);
   });
 
   it('reads every Incoterm the server writes as its word', () => {
@@ -255,14 +259,16 @@ describe('covers OMS-REG-PRCM-06.2: a tender log entry shows its coded values as
       'FCA',
       'FOB',
     ])
-      expect(valueText('incoterm', code)).toMatch(new RegExp(`^${code} \\(`));
+      expect(valueText('incoterm', code, TENDER)).toMatch(
+        new RegExp(`^${code} \\(`)
+      );
   });
 
   it('reads a true or false as Yes or No, whichever key holds it', () => {
-    expect(valueText('preferred', true)).toBe('Yes');
-    expect(valueText('preferred', false)).toBe('No');
-    expect(valueText('is-ranked-by-hand', true)).toBe('Yes');
-    expect(valueText('is-preferred', false)).toBe('No');
+    expect(valueText('preferred', true, TENDER)).toBe('Yes');
+    expect(valueText('preferred', false, TENDER)).toBe('No');
+    expect(valueText('is-ranked-by-hand', true, TENDER)).toBe('Yes');
+    expect(valueText('is-preferred', false, TENDER)).toBe('No');
   });
 
   it('reads a quote evaluation as words', () => {
@@ -273,8 +279,8 @@ describe('covers OMS-REG-PRCM-06.2: a tender log entry shows its coded values as
     expect(
       lines.map(line => [
         line.key,
-        valueText(line.key, line.before),
-        valueText(line.key, line.after),
+        valueText(line.key, line.before, TENDER),
+        valueText(line.key, line.after, TENDER),
       ])
     ).toEqual([
       ['evaluation-outcome', 'Not evaluated', 'Acceptable'],
@@ -283,42 +289,46 @@ describe('covers OMS-REG-PRCM-06.2: a tender log entry shows its coded values as
   });
 
   it('shows a value it has no word for as given', () => {
-    expect(valueText('status', 'ON_HOLD')).toBe('ON_HOLD');
-    expect(valueText('finalise-reason', 'LOST_IN_POST')).toBe('LOST_IN_POST');
-    expect(valueText('purpose', 'FUTURE_PURPOSE')).toBe('FUTURE_PURPOSE');
-    expect(valueText('delivery-method', 'RAIL')).toBe('RAIL');
-    expect(valueText('purpose', 'constructor')).toBe('constructor');
+    expect(valueText('status', 'ON_HOLD', TENDER)).toBe('ON_HOLD');
+    expect(valueText('finalise-reason', 'LOST_IN_POST', TENDER)).toBe(
+      'LOST_IN_POST'
+    );
+    expect(valueText('purpose', 'FUTURE_PURPOSE', TENDER)).toBe(
+      'FUTURE_PURPOSE'
+    );
+    expect(valueText('delivery-method', 'RAIL', TENDER)).toBe('RAIL');
+    expect(valueText('purpose', 'constructor', TENDER)).toBe('constructor');
   });
 
   it('reads a coded value as a word only under its own key', () => {
-    expect(valueText('item-name', 'CONFIRMED')).toBe('CONFIRMED');
-    expect(valueText('reason', 'OTHER')).toBe('OTHER');
-    expect(valueText('file-name', 'INTERNAL')).toBe('INTERNAL');
+    expect(valueText('item-name', 'CONFIRMED', TENDER)).toBe('CONFIRMED');
+    expect(valueText('reason', 'OTHER', TENDER)).toBe('OTHER');
+    expect(valueText('file-name', 'INTERNAL', TENDER)).toBe('INTERNAL');
   });
 });
 
 describe("covers OMS-REG-PRCM-06.2: a log entry shows dates and times in the reader's format", () => {
   it('reads a date as a localised date', () => {
-    expect(valueText('rate-date', '2026-11-20')).toBe(
+    expect(valueText('rate-date', '2026-11-20', TENDER)).toBe(
       localisedDate('2026-11-20')
     );
-    expect(valueText('rate-date', '2026-11-20')).toBe('20/11/2026');
+    expect(valueText('rate-date', '2026-11-20', TENDER)).toBe('20/11/2026');
   });
 
   it('reads a date and time with no zone as UTC, localised', () => {
-    const shown = valueText('response-deadline', '2026-11-20T00:00:00');
+    const shown = valueText('response-deadline', '2026-11-20T00:00:00', TENDER);
     expect(shown).toBe(localisedDateTime('2026-11-20T00:00:00Z'));
     expect(shown).not.toContain('T00');
   });
 
   it('reads a date and time with a zone at that instant', () => {
-    expect(valueText('closed', '2026-11-20T09:30:00+13:00')).toBe(
+    expect(valueText('closed', '2026-11-20T09:30:00+13:00', TENDER)).toBe(
       localisedDateTime('2026-11-20T09:30:00+13:00')
     );
   });
 
   it('leaves text that only starts like a date as given', () => {
-    expect(valueText('file-name', '2026-11-20 tender.pdf')).toBe(
+    expect(valueText('file-name', '2026-11-20 tender.pdf', TENDER)).toBe(
       '2026-11-20 tender.pdf'
     );
   });
@@ -339,10 +349,10 @@ describe('covers OMS-REG-PRCM-06.2: a log entry shows a nested value as its labe
       },
     ]);
     const [line] = lines as Extract<ChangeLine, { kind: 'changed' }>[];
-    expect(valueText(line.key, line.before)).toBe(
+    expect(valueText(line.key, line.before, TENDER)).toBe(
       'Rate: 1.25, Rate date: 01/11/2026'
     );
-    expect(valueText(line.key, line.after)).toBe(
+    expect(valueText(line.key, line.after, TENDER)).toBe(
       'Rate: 1.3, Rate date: 14/11/2026'
     );
   });
@@ -358,7 +368,7 @@ describe('covers OMS-REG-PRCM-06.2: a log entry shows a nested value as its labe
       },
       { 'line-number': 2, 'item-code': 'AMOX250', 'price-per-pack': 4 },
     ];
-    const lines = valueLines('quotes', quotes);
+    const lines = valueLines('quotes', quotes, TENDER);
     expect(lines).toEqual([
       `${commonEn['label.line-number']}: 1, ${commonEn['label.item-code']}: PARA500, ${commonEn['label.price-per-pack']}: 2.5, ${commonEn['label.evaluation-outcome']}: ${commonEn['tender.quote.acceptable']}`,
       `${commonEn['label.line-number']}: 2, ${commonEn['label.item-code']}: AMOX250, ${commonEn['label.price-per-pack']}: 4`,
@@ -367,30 +377,34 @@ describe('covers OMS-REG-PRCM-06.2: a log entry shows a nested value as its labe
   });
 
   it("reads a replaced quote's own keys by their labels and leaves its id out", () => {
-    const [line] = valueLines('quotes', [
-      {
-        id: '01a1d4e4-1dda-4b0e-9f6c-000000000000',
-        'item-code': 'PARA500',
-        'currency-code': 'USD',
-        'is-preferred': false,
-        'delivery-method': 'SEA',
-      },
-    ]);
+    const [line] = valueLines(
+      'quotes',
+      [
+        {
+          id: '01a1d4e4-1dda-4b0e-9f6c-000000000000',
+          'item-code': 'PARA500',
+          'currency-code': 'USD',
+          'is-preferred': false,
+          'delivery-method': 'SEA',
+        },
+      ],
+      TENDER
+    );
     expect(line).toBe(
       'Item code: PARA500, Currency: USD, Preferred: No, Delivery method: Sea'
     );
   });
 
   it('reads an empty record or list as a dash, never as blank or JSON', () => {
-    expect(valueText('custom-fields', {})).toBe('–');
-    expect(valueText('custom-fields', { a: null })).toBe('–');
-    expect(valueText('quotes', [])).toBe('–');
+    expect(valueText('custom-fields', {}, TENDER)).toBe('–');
+    expect(valueText('custom-fields', { a: null }, TENDER)).toBe('–');
+    expect(valueText('quotes', [], TENDER)).toBe('–');
   });
 
   it('reads any other value on one line', () => {
-    expect(valueLines('quote-count', 3)).toEqual(['3']);
-    expect(valueLines('lines', [1, 2])).toEqual(['1; 2']);
-    expect(valueLines('preferred', true)).toEqual(['Yes']);
+    expect(valueLines('quote-count', 3, TENDER)).toEqual(['3']);
+    expect(valueLines('lines', [1, 2], TENDER)).toEqual(['1; 2']);
+    expect(valueLines('preferred', true, TENDER)).toEqual(['Yes']);
   });
 });
 
@@ -415,6 +429,41 @@ describe('covers OMS-REG-PRCM-06.2: a tender document entry reads as words, with
       'purpose',
       'file-name',
       'version',
+    ]);
+  });
+});
+
+// The Log tab is shared by every record screen: another record's entries may
+// hold the tender's keys with values of their own, so only a tender entry's
+// values read as the tender's words.
+describe("covers OMS-REG-PRCM-06.2: only a tender entry's coded values read as the tender's words", () => {
+  it("shows a non-tender entry's status as written", () => {
+    const lines = describeChange(null, '{"status":"CONFIRMED"}') ?? [];
+    expect(lines).toEqual([
+      { key: 'status', kind: 'value', value: 'CONFIRMED' },
+    ]);
+    const [line] = lines as Extract<ChangeLine, { kind: 'value' }>[];
+    expect(valueText(line.key, line.value, 'PURCHASE_ORDER_CONFIRMED')).toBe(
+      'CONFIRMED'
+    );
+    expect(valueLines(line.key, line.value, 'INVOICE_CREATED')).toEqual([
+      'CONFIRMED',
+    ]);
+    expect(valueText(line.key, line.value)).toBe('CONFIRMED');
+  });
+
+  it('shows a coded value nested in a non-tender entry as written', () => {
+    expect(
+      valueText('quote', { method: 'RFQ', status: 'CONFIRMED' }, 'REPACK')
+    ).toBe('Method: RFQ, Status: CONFIRMED');
+  });
+
+  it("reads the same tender entry's status as its word", () => {
+    expect(valueText('status', 'CONFIRMED', 'TENDER_CONFIRMED')).toBe(
+      'Confirmed'
+    );
+    expect(valueLines('status', 'CONFIRMED', 'TENDER_CONFIRMED')).toEqual([
+      'Confirmed',
     ]);
   });
 });
