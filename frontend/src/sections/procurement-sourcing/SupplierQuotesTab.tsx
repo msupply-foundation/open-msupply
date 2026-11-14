@@ -346,10 +346,13 @@ export const SupplierQuotesTab = (props: {
               <tbody>
                 <For each={rows()}>
                   {row => (
-                    <tr>
+                    <tr data-testid="table-row">
                       <For each={columns()}>
                         {column => (
-                          <td data-numeric={column.numeric ? '' : undefined}>
+                          <td
+                            data-numeric={column.numeric ? '' : undefined}
+                            data-testid={`cell-${column.id}`}
+                          >
                             {/* A kept quote opens its quote window from its
                                 item name; a row still to be loaded has no
                                 window. */}
