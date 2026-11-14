@@ -1067,3 +1067,72 @@ async fn returned_quote_template_is_kept_only_when_quotes_are_loaded() {
         Err(UploadTenderDocumentError::OwnerDoesNotExist)
     );
 }
+
+/// Two uploads of one file name to one tender, handled at once as two requests are: each finds
+/// the document its file belongs to before either has recorded its file.
+#[actix_rt::test]
+async fn overlapping_uploads_of_one_name_make_one_document() {
+    let (connection, documents) = setup("overlapping_uploads_of_one_name").await;
+    seed(&connection, tender_row("tender", 1, TenderStatus::Planning));
+    let service_provider = ServiceProvider::new(documents.connection_manager.clone());
+    let upload = UploadTenderDocumentInput {
+        tender_id: "tender".to_string(),
+        owner: TenderDocumentOwner::Tender,
+        purpose: Internal,
+        file_name: "plan.pdf".to_string(),
+    };
+
+    // covers: OMS-REG-PRCM-07.2
+    // Each upload runs on its own connection and thread: both find their document, then both
+    // record.
+    let both_found = std::sync::Barrier::new(2);
+    std::thread::scope(|scope| {
+        for file_id in ["first", "second"] {
+            let (service_provider, upload, both_found) = (&service_provider, &upload, &both_found);
+            scope.spawn(move || {
+                let context = service_provider
+                    .context(mock_store_a().id, mock_user_account_a().id)
+                    .unwrap();
+                let service = &service_provider.tender_document_service;
+                let target = service
+                    .prepare_tender_document_upload(&context, &mock_store_a().id, upload)
+                    .unwrap();
+                both_found.wait();
+                service
+                    .record_tender_document_upload(
+                        &context,
+                        &mock_store_a().id,
+                        RecordTenderDocumentUploadInput {
+                            upload: upload.clone(),
+                            document_id: target.document_id,
+                            file: StoredTenderDocumentFile {
+                                id: file_id.to_string(),
+                                total_bytes: 1024,
+                                mime_type: Some("application/pdf".to_string()),
+                            },
+                        },
+                    )
+                    .unwrap();
+            });
+        }
+    });
+
+    let listed = documents.listed("tender", Internal);
+    assert_eq!(listed.len(), 1, "one document, not two: {listed:?}");
+    let mut versions = listed[0].clone();
+    versions.sort();
+    assert_eq!(versions, vec!["first", "second"]);
+    let mut numbers: Vec<Value> = tender_logs(
+        &connection,
+        "tender",
+        ActivityLogType::TenderDocumentVersionUploaded,
+    )
+    .iter()
+    .map(|log| {
+        let to: Value = serde_json::from_str(log.changed_to.as_deref().unwrap()).unwrap();
+        to["version"].clone()
+    })
+    .collect();
+    numbers.sort_by_key(|number| number.as_i64());
+    assert_eq!(numbers, vec![json!(1), json!(2)]);
+}
