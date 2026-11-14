@@ -20,6 +20,7 @@ import type { FocusTarget } from '../../utils/createFocusTarget';
 import { keepPopupOpenOnInsideContent } from './dismissInsideGuard';
 import { HighlightFirstMatch } from './HighlightFirstMatch';
 import {
+  createFocusOpenGate,
   sectionOptions,
   skipsHighlight,
   typedQuery,
@@ -336,12 +337,10 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
   // Whether the mouseup now in flight is the one that focused the input — see
   // the Input's onMouseDown/onMouseUp.
   let selectOnMouseUp = false;
-  // `openOnFocus={false}`: the listbox's open state, held here so a focus
-  // nobody pressed for can be refused, and whether a press on the input is in
-  // flight (a press focuses the field and then clicks it, both of which ask
-  // Kobalte to open in its "focus" mode).
+  // `openOnFocus={false}`: the listbox's open state, held here so the open
+  // a focus event asks for can be refused (createFocusOpenGate).
   const [listOpen, setListOpen] = createSignal(false);
-  let pressed = false;
+  const focusGate = createFocusOpenGate();
   const opensOnFocus = () => props.openOnFocus ?? true;
 
   // Server mode: the caller drives filtering via onInputChange (it refetches
@@ -679,8 +678,7 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
       open={opensOnFocus() ? undefined : listOpen()}
       onOpenChange={(open, mode) => {
         if (!opensOnFocus()) {
-          if (open && mode === 'focus' && !pressed) return;
-          pressed = false;
+          if (!focusGate.accepts(open, mode)) return;
           setListOpen(open);
         }
         props.onOpenChange?.(open);
@@ -782,6 +780,7 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
             event: FocusEvent & { currentTarget: HTMLInputElement }
           ) => {
             if (selected() !== null) event.currentTarget.select();
+            if (!opensOnFocus()) focusGate.focused();
           }}
           // The FOCUSING click needs the same treatment: a mouse press lands
           // its own caret after focus runs, collapsing the selection the
@@ -792,11 +791,6 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
           onMouseDown={() => {
             selectOnMouseUp = document.activeElement !== inputEl;
           }}
-          onPointerDown={() => {
-            pressed = true;
-          }}
-          // The press ends after its click has had its say.
-          onPointerUp={() => setTimeout(() => (pressed = false))}
           onMouseUp={(
             event: MouseEvent & { currentTarget: HTMLInputElement }
           ) => {
