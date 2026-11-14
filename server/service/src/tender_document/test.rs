@@ -1068,27 +1068,22 @@ async fn returned_quote_template_is_kept_only_when_quotes_are_loaded() {
     );
 }
 
-/// Two uploads of one file name to one tender, handled at once as two requests are: each finds
-/// the document its file belongs to before either has recorded its file.
-#[actix_rt::test]
-async fn overlapping_uploads_of_one_name_make_one_document() {
-    let (connection, documents) = setup("overlapping_uploads_of_one_name").await;
-    seed(&connection, tender_row("tender", 1, TenderStatus::Planning));
+/// Uploads of one file name to one tender, each handled at once with the others as separate
+/// requests are: every upload finds the document its file belongs to before any has recorded
+/// its file. Returns the logged version numbers in ascending order.
+fn overlapping_uploads(
+    connection: &StorageConnection,
+    documents: &Documents,
+    upload: &UploadTenderDocumentInput,
+    file_ids: &[&str],
+) -> Vec<Value> {
     let service_provider = ServiceProvider::new(documents.connection_manager.clone());
-    let upload = UploadTenderDocumentInput {
-        tender_id: "tender".to_string(),
-        owner: TenderDocumentOwner::Tender,
-        purpose: Internal,
-        file_name: "plan.pdf".to_string(),
-    };
-
-    // covers: OMS-REG-PRCM-07.2
-    // Each upload runs on its own connection and thread: both find their document, then both
+    // Each upload runs on its own connection and thread: all find their document, then all
     // record.
-    let both_found = std::sync::Barrier::new(2);
+    let all_found = std::sync::Barrier::new(file_ids.len());
     std::thread::scope(|scope| {
-        for file_id in ["first", "second"] {
-            let (service_provider, upload, both_found) = (&service_provider, &upload, &both_found);
+        for file_id in file_ids {
+            let (service_provider, all_found) = (&service_provider, &all_found);
             scope.spawn(move || {
                 let context = service_provider
                     .context(mock_store_a().id, mock_user_account_a().id)
@@ -1097,7 +1092,7 @@ async fn overlapping_uploads_of_one_name_make_one_document() {
                 let target = service
                     .prepare_tender_document_upload(&context, &mock_store_a().id, upload)
                     .unwrap();
-                both_found.wait();
+                all_found.wait();
                 service
                     .record_tender_document_upload(
                         &context,
@@ -1117,14 +1112,9 @@ async fn overlapping_uploads_of_one_name_make_one_document() {
         }
     });
 
-    let listed = documents.listed("tender", Internal);
-    assert_eq!(listed.len(), 1, "one document, not two: {listed:?}");
-    let mut versions = listed[0].clone();
-    versions.sort();
-    assert_eq!(versions, vec!["first", "second"]);
     let mut numbers: Vec<Value> = tender_logs(
-        &connection,
-        "tender",
+        connection,
+        &upload.tender_id,
         ActivityLogType::TenderDocumentVersionUploaded,
     )
     .iter()
@@ -1134,5 +1124,64 @@ async fn overlapping_uploads_of_one_name_make_one_document() {
     })
     .collect();
     numbers.sort_by_key(|number| number.as_i64());
+    numbers
+}
+
+fn plan_upload() -> UploadTenderDocumentInput {
+    UploadTenderDocumentInput {
+        tender_id: "tender".to_string(),
+        owner: TenderDocumentOwner::Tender,
+        purpose: Internal,
+        file_name: "plan.pdf".to_string(),
+    }
+}
+
+/// Two uploads of one file name to one tender, handled at once as two requests are: each finds
+/// the document its file belongs to before either has recorded its file.
+#[actix_rt::test]
+async fn overlapping_uploads_of_one_name_make_one_document() {
+    let (connection, documents) = setup("overlapping_uploads_of_one_name").await;
+    seed(&connection, tender_row("tender", 1, TenderStatus::Planning));
+
+    // covers: OMS-REG-PRCM-07.2
+    let numbers = overlapping_uploads(
+        &connection,
+        &documents,
+        &plan_upload(),
+        &["first", "second"],
+    );
+
+    let listed = documents.listed("tender", Internal);
+    assert_eq!(listed.len(), 1, "one document, not two: {listed:?}");
+    let mut versions = listed[0].clone();
+    versions.sort();
+    assert_eq!(versions, vec!["first", "second"]);
     assert_eq!(numbers, vec![json!(1), json!(2)]);
+}
+
+/// Two uploads handled at once to a document that already has a version are the next two
+/// versions, 2 and 3, and not both version 2. On Postgres this relies on the second upload
+/// waiting for the first to commit; SQLite runs one write transaction at a time.
+#[actix_rt::test]
+async fn overlapping_uploads_to_an_existing_document_take_the_next_versions() {
+    let (connection, documents) = setup("overlapping_uploads_to_an_existing_document").await;
+    seed(&connection, tender_row("tender", 1, TenderStatus::Planning));
+    documents
+        .upload("tender", Internal, "plan.pdf", "original")
+        .unwrap();
+
+    // covers: OMS-REG-PRCM-07.2
+    let numbers = overlapping_uploads(
+        &connection,
+        &documents,
+        &plan_upload(),
+        &["first", "second"],
+    );
+
+    let listed = documents.listed("tender", Internal);
+    assert_eq!(listed.len(), 1, "one document, not two: {listed:?}");
+    assert_eq!(listed[0].len(), 3, "three versions: {listed:?}");
+    assert_eq!(listed[0][0], "original");
+    // The log holds each number once: 1 for the original, then 2 and 3.
+    assert_eq!(numbers, vec![json!(1), json!(2), json!(3)]);
 }
