@@ -118,7 +118,6 @@ const versionRow = (
   // The upload's date and time, so versions uploaded on the same day can be
   // told apart (rules § documents, OMS-REG-PRCM-07.4).
   caption: localisedDateTime(version.createdDatetime),
-
   url: tenderDocumentUrl(document.id, version.id),
   canDelete: options.canRemove,
 });

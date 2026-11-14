@@ -465,9 +465,8 @@ export const showsRankCheapestFirst = (
 
 export type PriceDetail = { label: string; value: string };
 
-/** A line detail's text, or a dash. */
-export const detailText = (value: string | null | undefined): string =>
-  value || DASH;
+/** A line detail's text, or a dash: the same rule as the tender's details row. */
+export { detailText } from '../procurement/frame/tenderDetails';
 
 /** The quote's own documents: its photos and attachments for this line. */
 export const quoteDocumentRows = (
