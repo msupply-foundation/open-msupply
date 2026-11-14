@@ -105,11 +105,13 @@ export const FinaliseWindow: Component<{
             setReason(offered().find(offeredReason => offeredReason === value))
           }
           focusTarget={reasonField}
+          testId="finalise-tender-reason"
         />
         <Show when={needsExplanation(reason())}>
           <TextArea
             label={t('label.explanation')}
             required
+            data-testid="finalise-tender-explanation"
             value={explanation()}
             onInput={event => setExplanation(event.currentTarget.value)}
           />

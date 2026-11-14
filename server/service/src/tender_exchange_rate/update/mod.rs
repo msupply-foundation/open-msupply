@@ -72,7 +72,15 @@ pub(super) fn update_tender_exchange_rates(
 ) -> Result<TenderExchangeRates, UpdateTenderExchangeRatesError> {
     ctx.connection
         .transaction_sync(|connection| {
-            let tender = find_store_tender(connection, store_id, &input.tender_id)?;
+            find_store_tender(connection, store_id, &input.tender_id)?;
+            // Read under the tender row's lock, so the status and every column but the
+            // confirmation are written back as they are: a first evaluation outcome moving the
+            // tender to Evaluation waits for this change, or this one for it. The re-ranking
+            // below runs under the same lock.
+            let tender_repository = TenderRowRepository::new(connection);
+            let tender = tender_repository
+                .find_one_by_id_for_update(&input.tender_id)?
+                .ok_or(UpdateTenderExchangeRatesError::TenderDoesNotExist)?;
             let rate_repository = TenderExchangeRateRowRepository::new(connection);
             let rates = rate_repository.find_many_by_tender_id(&tender.id)?;
             let changed = validate(&tender, &rates, &input.rates, today_in_time_zone(time_zone))?;
@@ -86,7 +94,6 @@ pub(super) fn update_tender_exchange_rates(
                 exchange_rates_confirmed_datetime: Some(Utc::now().naive_utc()),
                 ..tender
             };
-            let tender_repository = TenderRowRepository::new(connection);
             tender_repository.upsert_one(&confirmed)?;
 
             let (changed_from, changed_to) = log.to_json();

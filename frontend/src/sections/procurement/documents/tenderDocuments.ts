@@ -1,16 +1,33 @@
 import { postFiles } from '@/api/postFiles';
+import { localisedDateTime } from '@/intl';
 import { syncFileUrl } from '@/domain/syncFiles';
 import type { DocumentFile } from '@/ui/elements/display/DocumentUploadPanel';
 import type {
   TenderDocumentVersionFragment,
   TenderDocumentsResult,
 } from '../tender.generated';
+import type { TenderOwnedDocumentsVariables } from './tenderOwnedDocuments.generated';
 
 // The tender document panel's logic (spec/procurement ui-surface S4, rules §
 // documents). The server lists a document's versions oldest first, and a
 // version's number is its place in that list.
 
-export type TenderDocumentPurpose = 'INTERNAL' | 'FOR_SUPPLIERS' | 'APPROVAL';
+export type TenderDocumentPurpose =
+  'INTERNAL' | 'FOR_SUPPLIERS' | 'APPROVAL' | 'FROM_SUPPLIER' | 'ITEM_SPECIFIC';
+
+/**
+ * Whose documents a panel holds, for a purpose that belongs to a part of the
+ * tender rather than the tender itself (spec/procurement/sourcing rules §
+ * documents on the Source tab): an invited supplier's own documents
+ * (FROM_SUPPLIER), or a quote's photos and attachments (ITEM_SPECIFIC). The
+ * tender's own purposes have no owner.
+ */
+export type TenderDocumentOwner =
+  | { kind: 'supplier'; tenderSupplierId: string }
+  | { kind: 'quote'; tenderQuoteId: string };
+
+const ownerId = (owner: TenderDocumentOwner): string =>
+  owner.kind === 'supplier' ? owner.tenderSupplierId : owner.tenderQuoteId;
 
 type Node = Extract<
   TenderDocumentsResult['tender'],
@@ -28,24 +45,54 @@ export const tenderDocumentUrl = (
   versionId: string
 ): string => syncFileUrl(TENDER_DOCUMENT_TABLE, documentId, versionId);
 
-/** The upload route: `/tender_documents/{store}/{tender}/{purpose}`. */
+/**
+ * The upload route: `/tender_documents/{store}/{tender}/{purpose}`, with
+ * `?ownerId=` naming the invited supplier or quote the documents belong to.
+ */
 export const tenderDocumentUploadUrl = (
   storeId: string,
   tenderId: string,
-  purpose: TenderDocumentPurpose
-): string => `/tender_documents/${storeId}/${tenderId}/${purpose}`;
+  purpose: TenderDocumentPurpose,
+  owner?: TenderDocumentOwner
+): string => {
+  const path = `/tender_documents/${storeId}/${tenderId}/${purpose}`;
+  return owner
+    ? `${path}?${new URLSearchParams({ ownerId: ownerId(owner) }).toString()}`
+    : path;
+};
+
+/**
+ * The variables of an owner's documents read: the server returns only that
+ * invited supplier's or that quote's documents of the purpose, never every
+ * owner's of the tender.
+ */
+export const ownedDocumentsVariables = (
+  storeId: string,
+  tenderId: string,
+  purpose: TenderDocumentPurpose,
+  owner: TenderDocumentOwner
+): TenderOwnedDocumentsVariables => ({
+  storeId,
+  id: tenderId,
+  purpose,
+  ...(owner.kind === 'supplier'
+    ? { tenderSupplierId: owner.tenderSupplierId }
+    : { tenderQuoteId: owner.tenderQuoteId }),
+});
 
 export type UploadResult = { ok: boolean; message?: string };
 
-/** Uploads files as versions of the tender's documents for one purpose. */
+/** Uploads files as versions of the tender's documents for one purpose, or
+ * of its invited supplier's or quote's when an owner is given. */
 export const uploadTenderDocuments = async (
   storeId: string,
   tenderId: string,
   purpose: TenderDocumentPurpose,
-  files: File[]
+  files: File[],
+  owner?: TenderDocumentOwner
 ): Promise<UploadResult> => {
   const sent = await postFiles(
-    tenderDocumentUploadUrl(storeId, tenderId, purpose),
+    tenderDocumentUploadUrl(storeId, tenderId, purpose, owner),
     files
   );
   if (sent.kind === 'unreachable') return { ok: false, message: sent.message };
@@ -68,6 +115,9 @@ const versionRow = (
   totalBytes: version.totalBytes,
   uploadedBy: version.user?.username,
   version: number,
+  // The upload's date and time, so versions uploaded on the same day can be
+  // told apart (rules § documents, OMS-REG-PRCM-07.4).
+  caption: localisedDateTime(version.createdDatetime),
   url: tenderDocumentUrl(document.id, version.id),
   canDelete: options.canRemove,
 });

@@ -81,6 +81,9 @@ query generateReport(
         ... on FailedToFetchReportData {
           errors
         }
+        ... on NoPermissionForReportData {
+          errors
+        }
       }
     }
   }

@@ -1,0 +1,98 @@
+<style>
+  {% include "style.css" %}
+</style>
+
+{% set report = data.evaluation %}
+{% set prices = report.includePrices %}
+{% if report.storeCurrencyCode %}{% set store = " (" ~ report.storeCurrencyCode ~ ")" %}{% else %}{% set store = "" %}{% endif %}
+{% if prices %}{% set columns = 11 %}{% else %}{% set columns = 8 %}{% endif %}
+
+<table class="lines">
+  <thead>
+    <tr>
+      {# The first eight columns hold each row's tender line. They are for the Excel export, which places a row's cells by position and ignores colspan; the printed report hides them and shows the line as a heading row instead #}
+      <th class="line-column">{{ t(k="label.line-number", f="Line") }}</th>
+      <th class="line-column">{{ t(k="label.code", f="Code") }}</th>
+      <th class="line-column">{{ t(k="label.item-name", f="Item name") }}</th>
+      <th class="line-column">{{ t(k="label.pack-size", f="Pack size") }}</th>
+      <th class="line-column">{{ t(k="report.packs", f="Packs") }}</th>
+      <th class="line-column">{{ t(k="report.requested-total", f="Requested total") }}</th>
+      <th class="line-column">{{ t(k="report.supply-conditions", f="Supply conditions") }}</th>
+      <th class="line-column">{{ t(k="report.evaluation-note", f="Evaluation note") }}</th>
+      <th>{{ t(k="label.supplier", f="Supplier") }}</th>
+      <th>{{ t(k="label.manufacturer", f="Manufacturer") }}</th>
+      <th class="number">{{ t(k="report.pack-size-times-packs", f="Pack size × packs") }}</th>
+      <th class="number">{{ t(k="label.quantity", f="Quantity") }}</th>
+      <th>{{ t(k="report.shelf-life", f="Shelf life") }}</th>
+      <th class="number">{{ t(k="report.lead-and-delivery-weeks", f="Lead + delivery (weeks)") }}</th>
+      {% if prices -%}
+      <th class="number">{{ t(k="label.price-per-pack", f="Price per pack") }}</th>
+      <th class="number">{{ t(k="label.total", f="Total") }}{{ store }}</th>
+      {%- endif %}
+      <th>{{ t(k="report.evaluation", f="Evaluation") }}</th>
+      {% if prices -%}
+      <th class="number">{{ t(k="report.rank", f="Rank") }}</th>
+      {%- endif %}
+      <th class="text">{{ t(k="report.evaluator-comment", f="Evaluator comment") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for group in report.groups -%}
+    {# The tender line's heading row. The Excel export reads its first eight cells (td) as the line's own row, so a line with no quote is listed; the heading printed after them (th) is not exported #}
+    <tr class="group">
+      <td class="line-column">{{ group.lineNumber }}</td>
+      <td class="line-column">{{ group.itemCode }}</td>
+      <td class="line-column">{{ group.itemName }}</td>
+      <td class="line-column">{{ group.packSizeText }}</td>
+      <td class="line-column">{{ group.numberOfPacksText }}</td>
+      <td class="line-column">{{ group.requestedTotalText }}</td>
+      <td class="line-column">{{ group.supplyConditions }}</td>
+      <td class="line-column">{{ group.evaluationNote }}</td>
+      <th colspan="{{ columns }}">
+        <div class="line-title">{{ t(k="label.line-number", f="Line") }} {{ group.lineNumber }} &nbsp; {{ group.itemCode }} &nbsp; {{ group.itemName }}</div>
+        <div class="line-requested">{{ group.requestedText }}</div>
+        {% if group.supplyConditions -%}
+        <div class="line-conditions">{{ t(k="report.supply-conditions", f="Supply conditions") }}: {{ group.supplyConditions }}</div>
+        {%- endif %}
+        {% if group.evaluationNote -%}
+        <div class="line-note">{{ t(k="report.evaluation-note", f="Evaluation note") }}: {{ group.evaluationNote }}</div>
+        {%- endif %}
+        {% if group.quotes | length == 0 -%}
+        <div class="no-quotes">{{ t(k="report.no-quotes-received", f="No quotes received") }}</div>
+        {%- endif %}
+      </th>
+    </tr>
+    {% for quote in group.quotes -%}
+    <tr class="quote{% if quote.isPreferred %} preferred{% endif %}">
+      <td class="line-column">{{ group.lineNumber }}</td>
+      <td class="line-column">{{ group.itemCode }}</td>
+      <td class="line-column">{{ group.itemName }}</td>
+      <td class="line-column">{{ group.packSizeText }}</td>
+      <td class="line-column">{{ group.numberOfPacksText }}</td>
+      <td class="line-column">{{ group.requestedTotalText }}</td>
+      <td class="line-column">{{ group.supplyConditions }}</td>
+      <td class="line-column">{{ group.evaluationNote }}</td>
+      <td class="supplier">{{ quote.supplierName }}{% if quote.isPreferred %} ({{ t(k="report.preferred", f="preferred") }}){% endif %}</td>
+      <td>{{ quote.manufacturer }}</td>
+      <td class="number">{{ quote.packsText }}</td>
+      <td class="number">{{ quote.offeredQuantityText }}</td>
+      <td>{{ quote.shelfLife }}</td>
+      <td class="number">{{ quote.leadAndDeliveryText }}</td>
+      {% if prices -%}
+      <td class="number">{{ quote.pricePerPackText }}</td>
+      <td class="number">{{ quote.totalInStoreCurrencyText }}</td>
+      {%- endif %}
+      <td class="outcome">
+        {%- if quote.evaluationOutcome == "ACCEPTABLE" -%}{{ t(k="report.outcome-acceptable", f="Acceptable") }}
+        {%- elif quote.evaluationOutcome == "DISQUALIFIED" -%}{{ t(k="report.outcome-disqualified", f="Disqualified") }}
+        {%- else -%}{{ t(k="report.outcome-not-evaluated", f="Not evaluated") }}{%- endif -%}
+      </td>
+      {% if prices -%}
+      <td class="number">{{ quote.rank }}</td>
+      {%- endif %}
+      <td class="text">{{ quote.evaluatorComment }}</td>
+    </tr>
+    {%- endfor %}
+    {%- endfor %}
+  </tbody>
+</table>

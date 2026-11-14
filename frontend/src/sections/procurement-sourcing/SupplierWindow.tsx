@@ -34,6 +34,7 @@ import { FormRow } from '@/ui/layout/Form/FormRow';
 import { FormSection } from '@/ui/layout/Form/FormSection';
 import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
+import { TenderDocumentsPanel } from '../procurement/documents/TenderDocumentsPanel';
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
 import {
   quoteTemplateAction,
@@ -64,6 +65,7 @@ import {
   supplierDocumentsFrom,
   supplierQuotesFrom,
 } from './supplierQuotes';
+import { supplierDocumentAccess } from './sourceDocuments';
 import { SupplierQuotesTab } from './SupplierQuotesTab';
 import {
   TenderSupplierDocumentList,
@@ -98,6 +100,7 @@ export const SupplierWindow = (props: {
   const canMutate = () => hasPermission('TENDER_MUTATE');
   const canViewQuotes = () => hasPermission('TENDER_QUOTE_QUERY');
   const canChangeQuotes = () => hasPermission('TENDER_QUOTE_MUTATE');
+  const canViewLog = () => hasPermission('LOG_QUERY');
   const readOnly = () => detailsReadOnly(props.status, canMutate());
 
   // "Today" is the user's day while the window is open.
@@ -195,6 +198,11 @@ export const SupplierWindow = (props: {
     returnedTemplateRows(gated(documentsData) ?? [])
   );
 
+  const supplierDocuments = () =>
+    supplierDocumentAccess(props.status, canMutate());
+
+  /** After quotes are loaded, changed or deleted: the supplier's quotes and
+   * documents, and the Source tab's counts, are read again. */
   const quotesLoaded = () => {
     void refetchQuotes();
     void refetchDocuments();
@@ -460,18 +468,32 @@ export const SupplierWindow = (props: {
             <SupplierQuotesTab
               supplier={props.supplier}
               storeId={props.storeId}
+              tenderId={props.tenderId}
               status={props.status}
               quotes={quotes()}
               canMutate={canMutate()}
               canChangeQuotes={canChangeQuotes()}
+              canViewLog={canViewLog()}
               onLoaded={quotesLoaded}
+              onQuoteChanged={quotesLoaded}
             />
           </TabPanel>
           <TabPanel value="documents">
             <Stack>
-              {/* TO-DO: the supplier's own documents panel
-                  (`supplier-window-documents`) goes above the returned
-                  quote templates. */}
+              <TenderDocumentsPanel
+                storeId={props.storeId}
+                tenderId={props.tenderId}
+                purpose="FROM_SUPPLIER"
+                owner={{
+                  kind: 'supplier',
+                  tenderSupplierId: props.supplier.id,
+                }}
+                canUpload={supplierDocuments().canUpload}
+                canRemove={supplierDocuments().canRemove}
+                emptyText={t('tender.sourcing.supplier-documents-empty')}
+                onChanged={() => void refetchDocuments()}
+                testId="supplier-window-documents"
+              />
               <Show when={returnedTemplates().length > 0}>
                 <Stack data-testid="supplier-window-returned-templates">
                   <DocumentUploadPanel

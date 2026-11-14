@@ -439,3 +439,106 @@ async fn supplier_and_quote_documents_need_view_quotes_to_read_or_remove() {
         "{response:#}"
     );
 }
+
+#[actix_rt::test]
+async fn tender_documents_keep_to_one_supplier_or_one_quote() {
+    let (connection, settings) = setup(
+        "graphql_tender_documents_of_one_owner",
+        TenderStatus::Evaluation,
+        true,
+    )
+    .await;
+    // A quote of the other supplier, with a photo, so each owner has a document of the purpose.
+    TenderQuoteRowRepository::new(&connection)
+        .upsert_one(&TenderQuoteRow {
+            id: "other_quote".to_string(),
+            tender_supplier_id: "other".to_string(),
+            tender_line_id: "line".to_string(),
+            currency_id: currency_a().id,
+            ..Default::default()
+        })
+        .unwrap();
+    TenderDocumentRowRepository::new(&connection)
+        .upsert_one(&TenderDocumentRow {
+            id: "photo".to_string(),
+            tender_id: "tender".to_string(),
+            tender_quote_id: Some("other_quote".to_string()),
+            purpose: TenderDocumentPurpose::ItemSpecific,
+            ..Default::default()
+        })
+        .unwrap();
+    SyncFileReferenceRowRepository::new(&connection)
+        .upsert_one(&SyncFileReferenceRow {
+            id: "photo_v1".to_string(),
+            table_name: TENDER_DOCUMENT_TABLE_NAME.to_string(),
+            record_id: "photo".to_string(),
+            file_name: "photo.jpg".to_string(),
+            created_datetime: Utc::now().naive_utc() - Duration::minutes(1),
+            user_id: Some(TEST_USER.to_string()),
+            ..Default::default()
+        })
+        .unwrap();
+
+    let query = r#"query tender($storeId: String!, $id: String!, $purpose: TenderDocumentPurpose, $tenderSupplierId: String, $tenderQuoteId: String) {
+        tender(storeId: $storeId, id: $id) {
+            ... on TenderNode {
+                documents(purpose: $purpose, tenderSupplierId: $tenderSupplierId, tenderQuoteId: $tenderQuoteId) {
+                    id
+                    versions { id }
+                }
+            }
+        }
+    }"#;
+    let read = |variables: Value| {
+        let settings = &settings;
+        async move {
+            let mut variables = variables;
+            variables["storeId"] = json!(mock_store_a().id);
+            variables["id"] = json!("tender");
+            run(settings, query, variables).await["tender"]["documents"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|document| document["id"].as_str().unwrap().to_string())
+                .collect::<Vec<String>>()
+        }
+    };
+
+    // Without an owner, every supplier's or quote's documents of the purpose.
+    assert_eq!(
+        read(json!({ "purpose": "FROM_SUPPLIER" })).await,
+        vec!["letter", "brochure"]
+    );
+    assert_eq!(
+        read(json!({ "purpose": "ITEM_SPECIFIC" })).await,
+        vec!["coa", "photo"]
+    );
+    // With one, only that supplier's or that quote's.
+    assert_eq!(
+        read(json!({ "purpose": "FROM_SUPPLIER", "tenderSupplierId": "supplier" })).await,
+        vec!["letter"]
+    );
+    assert_eq!(
+        read(json!({ "purpose": "FROM_SUPPLIER", "tenderSupplierId": "other" })).await,
+        vec!["brochure"]
+    );
+    assert_eq!(
+        read(json!({ "purpose": "ITEM_SPECIFIC", "tenderQuoteId": "quote" })).await,
+        vec!["coa"]
+    );
+    assert_eq!(
+        read(json!({ "purpose": "ITEM_SPECIFIC", "tenderQuoteId": "other_quote" })).await,
+        vec!["photo"]
+    );
+    // The supplier's own documents, not its quotes'.
+    assert_eq!(
+        read(json!({ "tenderSupplierId": "supplier" })).await,
+        vec!["letter"]
+    );
+    // An owner that isn't the tender's has none.
+    assert!(
+        read(json!({ "purpose": "ITEM_SPECIFIC", "tenderQuoteId": "missing" }))
+            .await
+            .is_empty()
+    );
+}

@@ -814,6 +814,7 @@ mod test {
         assert_eq!(json["error"], "REPLACE_REASON_REQUIRED");
         assert_eq!(harness.stored_files(), 1);
         // A load whose check found no quotes loaded is refused once they are.
+        // covers: OMS-REG-PRCM-SRC-07.29
         let (status, json) = upload(
             Some("changer"),
             &store_a,
@@ -842,6 +843,7 @@ mod test {
 
         // A load whose check is older than the last load is refused, even with a reason, and
         // keeps nothing.
+        // covers: OMS-REG-PRCM-SRC-07.29
         let (status, json) = upload(
             Some("changer"),
             &store_a,

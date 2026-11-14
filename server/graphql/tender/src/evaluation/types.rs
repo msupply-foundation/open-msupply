@@ -103,6 +103,12 @@ impl TenderEvaluationSummaryNode {
     pub async fn lines_with_preferred_quote(&self) -> u32 {
         self.summary.lines_with_preferred_quote
     }
+
+    /// The lines with at least one acceptable quote: a direct-contracting tender's summary
+    /// counts these in place of the lines with a preferred quote
+    pub async fn lines_with_acceptable_quote(&self) -> u32 {
+        self.summary.lines_with_acceptable_quote
+    }
 }
 
 pub struct TenderEvaluationLineDetailNode {

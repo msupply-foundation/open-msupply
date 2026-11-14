@@ -386,6 +386,46 @@ export const keepsCheck = (answer: LoadAnswer): boolean =>
   answer.kind === 'failed' || answer.kind === 'signedOut';
 
 /**
+ * Whether a load's answer means the supplier's quotes changed while the file
+ * was being checked (quotes loaded from another window), so the window reads
+ * them, and the tender, again: the user then sees what choosing the file
+ * again will replace.
+ */
+export const rereadsQuotes = (answer: LoadAnswer): boolean =>
+  answer.kind === 'refused' && answer.code === 'QUOTES_CHANGED_SINCE_CHECK';
+
+/** What the quotes window does after a load's answer. */
+export type LoadSettlement = {
+  /** Drop the check, the refusal and the reason typed. */
+  reset: () => void;
+  /** Show a refused or failed answer (or ask the user to sign in again). */
+  refuse: (answer: LoadAnswer, fileName: string) => void;
+  /** Read the supplier's quotes, and the tender, again. */
+  reread: () => void;
+};
+
+/**
+ * Settles a load: kept quotes clear the window and are read again; any other
+ * answer is shown, keeping the check only when the load can be tried again,
+ * and the loaded-since-check refusal reads the quotes again too, so the window
+ * stops showing the quotes as they were before another window loaded them.
+ */
+export const settleLoad = (
+  answer: LoadAnswer,
+  fileName: string,
+  settle: LoadSettlement
+): void => {
+  if (answer.kind === 'loaded' || answer.kind === 'checked') {
+    settle.reset();
+    settle.reread();
+    return;
+  }
+  if (!keepsCheck(answer)) settle.reset();
+  settle.refuse(answer, fileName);
+  if (rereadsQuotes(answer)) settle.reread();
+};
+
+/**
  * Load _n_ quotes is enabled once there is a quote to load, and, when the
  * load replaces the supplier's quotes, a reason; never while loading.
  */

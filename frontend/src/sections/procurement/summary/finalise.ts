@@ -52,6 +52,39 @@ export const canFinalise = (
   canMutate: boolean
 ): boolean => canMutate && status !== 'FINALISED';
 
+export type FinalisedSummary = {
+  /** The reason it was finalised with, in words. */
+  reason: string;
+  /** The explanation given with Other; absent for any other reason. */
+  explanation?: string;
+  /** When it was finalised, as the wire gives it. */
+  finalisedDatetime?: string;
+};
+
+/**
+ * What the Summary tab shows in place of the Finalise action once the tender
+ * is finalised: the reason, any explanation, and when. Nothing before then.
+ */
+export const finalisedSummary = (
+  tender: Pick<
+    TenderFrameFragment,
+    'status' | 'finaliseReason' | 'finaliseComment' | 'finalisedDatetime'
+  >
+): FinalisedSummary | undefined => {
+  if (tender.status !== 'FINALISED') return undefined;
+  return {
+    reason: tender.finaliseReason
+      ? finaliseReasonLabel(tender.finaliseReason)
+      : '',
+    ...(tender.finaliseReason === 'OTHER' && tender.finaliseComment
+      ? { explanation: tender.finaliseComment }
+      : {}),
+    ...(tender.finalisedDatetime
+      ? { finalisedDatetime: tender.finalisedDatetime }
+      : {}),
+  };
+};
+
 export type FinaliseDraft = {
   reason: FinaliseReason | undefined;
   explanation: string;

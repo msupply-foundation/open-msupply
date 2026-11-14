@@ -1,8 +1,13 @@
 use chrono::{Duration, FixedOffset, NaiveDate, Utc};
 use repository::{
-    ActivityLogType, StorageConnection, TenderExchangeRateRow, TenderExchangeRateRowRepository,
-    TenderRowRepository, TenderStatus,
-    mock::{MockDataInserts, currency_b, mock_store_a, mock_store_b, mock_user_account_a},
+    ActivityLogType, RepositoryError, StorageConnection, TenderExchangeRateRow,
+    TenderExchangeRateRowRepository, TenderLineRowRepository, TenderQuoteEvaluationOutcome,
+    TenderQuoteRowRepository, TenderRowRepository, TenderStatus, TenderSupplierAddedBy,
+    TenderSupplierRowRepository,
+    mock::{
+        MockDataInserts, currency_b, mock_item_a, mock_name_a, mock_store_a, mock_store_b,
+        mock_user_account_a,
+    },
     test_db::setup_all,
 };
 use serde_json::{Value, json};
@@ -10,9 +15,13 @@ use serde_json::{Value, json};
 use crate::{
     service_provider::{ServiceContext, ServiceProvider},
     tender::{
-        test_util::{tender_at_status, tender_exchange_rate_row, tender_logs},
+        test_util::{
+            LineQuantity, tender_at_status, tender_exchange_rate_row, tender_line_row, tender_logs,
+            tender_quote_row, tender_supplier_row,
+        },
         today_in_time_zone,
     },
+    tender_evaluation::{EvaluateTenderQuoteInput, evaluate_quote::evaluate_tender_quote},
     tender_exchange_rate::{
         TenderExchangeRateChange, TenderExchangeRates, UpdateTenderExchangeRatesError as Error,
         UpdateTenderExchangeRatesInput,
@@ -455,5 +464,149 @@ async fn when_rates_can_change() {
     assert_eq!(
         setup.update(bump("missing")),
         Err(Error::TenderDoesNotExist)
+    );
+}
+
+#[actix_rt::test]
+async fn confirming_rates_writes_back_only_the_confirmation() {
+    let setup = setup("confirming_tender_rates_writes_back_only_the_confirmation").await;
+    let connection = &setup.connection;
+    tender_with_rates(connection, "tender", 1, TenderStatus::Evaluation);
+    let tender_repository = TenderRowRepository::new(connection);
+    let before = tender_repository.find_one_by_id("tender").unwrap().unwrap();
+
+    // The tender is read under its row's lock and written back as read, so a status another
+    // writer set (a first evaluation outcome moving it to Evaluation) is kept: everything but
+    // the confirmation is unchanged.
+    setup
+        .update(input(
+            "tender",
+            vec![change(&nzd().id, 0.7, Utc::now().date_naive())],
+        ))
+        .unwrap();
+    let after = tender_repository.find_one_by_id("tender").unwrap().unwrap();
+    assert!(after.exchange_rates_confirmed_datetime.is_some());
+    assert_eq!(
+        after,
+        repository::TenderRow {
+            exchange_rates_confirmed_datetime: after.exchange_rates_confirmed_datetime,
+            ..before
+        }
+    );
+}
+
+/// A rates confirmation and the first evaluation outcome on a tender in Responses Received,
+/// handled at once as two requests are. Another transaction holds the tender row while the
+/// outcome and then the confirmation start, so on Postgres both wait for it, in that order. The
+/// confirmation's own reads come first: without the tender lock in the rates update it reads the
+/// tender before the outcome moves it to Evaluation, and writing back that read puts the status
+/// back to Responses Received. With the lock it reads the tender only once the outcome has
+/// committed. SQLite runs one write transaction at a time, so there each runs whole.
+#[actix_rt::test]
+async fn confirming_rates_while_a_first_outcome_moves_the_tender_keeps_both() {
+    let setup = setup("confirming_tender_rates_while_a_first_outcome_moves_it").await;
+    let connection = &setup.connection;
+    tender_with_rates(connection, "tender", 1, TenderStatus::ResponsesReceived);
+    TenderSupplierRowRepository::new(connection)
+        .upsert_one(&tender_supplier_row(
+            "supplier",
+            "tender",
+            &mock_name_a().id,
+            TenderSupplierAddedBy::User,
+            None,
+        ))
+        .unwrap();
+    TenderLineRowRepository::new(connection)
+        .upsert_one(&tender_line_row(
+            "line",
+            "tender",
+            1,
+            &mock_item_a().id,
+            LineQuantity::Packs {
+                pack_size: 20.0,
+                number_of_packs: 10,
+            },
+        ))
+        .unwrap();
+    TenderQuoteRowRepository::new(connection)
+        .upsert_one(&tender_quote_row("quote", "supplier", "line"))
+        .unwrap();
+
+    // How long a request is given to reach the tender row and wait on it.
+    const QUEUE_TIME: std::time::Duration = std::time::Duration::from_millis(500);
+    let service_provider = &setup.service_provider;
+    let context = || {
+        service_provider
+            .context(mock_store_a().id, mock_user_account_a().id)
+            .unwrap()
+    };
+    let held = std::sync::Barrier::new(2);
+    let today = Utc::now().date_naive();
+    std::thread::scope(|scope| {
+        let holder = scope.spawn(|| {
+            context()
+                .connection
+                .transaction_sync(|connection| {
+                    TenderRowRepository::new(connection).find_one_by_id_for_update("tender")?;
+                    held.wait();
+                    std::thread::sleep(QUEUE_TIME * 2);
+                    Ok::<_, RepositoryError>(())
+                })
+                .unwrap();
+        });
+        held.wait();
+        let outcome = scope.spawn(|| {
+            let context = context();
+            evaluate_tender_quote(
+                &context,
+                &mock_store_a().id,
+                EvaluateTenderQuoteInput {
+                    tender_id: "tender".to_string(),
+                    id: "quote".to_string(),
+                    evaluation_outcome: Some(TenderQuoteEvaluationOutcome::Acceptable),
+                    ..Default::default()
+                },
+            )
+        });
+        std::thread::sleep(QUEUE_TIME);
+        let confirmation = scope.spawn(|| {
+            service_provider
+                .tender_exchange_rate_service
+                .update_tender_exchange_rates(
+                    &context(),
+                    &mock_store_a().id,
+                    input("tender", vec![change(&nzd().id, 0.7, today)]),
+                    &utc(),
+                )
+        });
+        holder.join().unwrap();
+        outcome.join().unwrap().unwrap();
+        confirmation.join().unwrap().unwrap();
+    });
+
+    // The status the outcome set and the confirmation both stand.
+    let tender = TenderRowRepository::new(connection)
+        .find_one_by_id("tender")
+        .unwrap()
+        .unwrap();
+    assert_eq!(tender.status, TenderStatus::Evaluation);
+    assert!(tender.evaluation_datetime.is_some());
+    assert!(tender.exchange_rates_confirmed_datetime.is_some());
+    assert_eq!(
+        stored_rates(connection, "tender")[1],
+        (nzd().id, 0.7, today)
+    );
+    assert_eq!(
+        tender_logs(connection, "tender", ActivityLogType::TenderEvaluation).len(),
+        1
+    );
+    assert_eq!(
+        tender_logs(
+            connection,
+            "tender",
+            ActivityLogType::TenderExchangeRatesConfirmed
+        )
+        .len(),
+        1
     );
 }

@@ -3,7 +3,6 @@ import { setDictionaries, setLocale } from '@/intl/intl';
 import commonEn from '@/intl/locales/en/common.json';
 import {
   acceptablePlace,
-  linesWithAcceptableQuote,
   showsPreferredColumns,
   summaryAcceptableLines,
 } from './directContracting';
@@ -130,26 +129,24 @@ describe('OMS-REG-PRCM-EVL-09.3 the list shows acceptable quotes in place of a p
     expect(showsPreferredColumns('COMPETITIVE')).toBe(true);
     expect(acceptablePlace('COMPETITIVE')).toBe('end');
   });
-  it('its summary counts the lines with an acceptable quote', () => {
-    const counts = [
-      { acceptableCount: 1 },
-      { acceptableCount: 0 },
-      { acceptableCount: 2 },
-    ];
-    expect(linesWithAcceptableQuote(counts)).toBe(2);
+  it('its summary counts the lines with an acceptable quote, as the server counts them', () => {
     const summary: EvaluationSummary = {
-      lineCount: 3,
+      lineCount: 5,
       linesWithNoQuotes: 1,
-      linesWithQuotes: 2,
-      evaluatedLines: 1,
+      linesWithQuotes: 4,
+      evaluatedLines: 2,
       linesWithPreferredQuote: 0,
+      linesWithAcceptableQuote: 3,
     };
-    expect(summaryText(summary, summaryAcceptableLines(DC, counts))).toBe(
-      '3 lines · 1 with no quotes · 1 of 2 evaluated · 2 with an acceptable quote'
+    expect(summaryAcceptableLines(DC, summary)).toBe(3);
+    expect(summaryText(summary, summaryAcceptableLines(DC, summary))).toBe(
+      '5 lines · 1 with no quotes · 2 of 4 evaluated · 3 with an acceptable quote'
     );
-    expect(summaryAcceptableLines('COMPETITIVE', counts)).toBeUndefined();
-    expect(summaryText(summary)).toBe(
-      '3 lines · 1 with no quotes · 1 of 2 evaluated · 0 with a preferred quote'
+    expect(summaryAcceptableLines('COMPETITIVE', summary)).toBeUndefined();
+    expect(
+      summaryText(summary, summaryAcceptableLines('COMPETITIVE', summary))
+    ).toBe(
+      '5 lines · 1 with no quotes · 2 of 4 evaluated · 0 with a preferred quote'
     );
   });
 });

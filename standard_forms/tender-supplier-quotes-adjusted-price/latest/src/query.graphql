@@ -1,0 +1,69 @@
+# The quotes come from tenderEvaluationLines, which needs the "view suppliers'
+# quotes" permission: printing this report without it is refused. Each quote's
+# figures in the store's currency are the ones the Evaluate tab shows, worked
+# out by the server from the tender's exchange rates.
+query TenderSupplierQuotesAdjustedPrice($dataId: String!, $storeId: String!) {
+  tender(storeId: $storeId, id: $dataId) {
+    ... on TenderNode {
+      id
+      number
+      description
+      responseDeadlineDatetime
+    }
+  }
+  tenderExchangeRates(storeId: $storeId, tenderId: $dataId) {
+    ... on TenderExchangeRatesNode {
+      exchangeRatesConfirmedDatetime
+      nodes {
+        rate
+        rateDate
+        quoteCount
+        currency {
+          code
+        }
+      }
+    }
+  }
+  tenderEvaluationLines(storeId: $storeId, tenderId: $dataId) {
+    ... on TenderEvaluationLinesNode {
+      lines {
+        id
+        lineNumber
+        item {
+          code
+          name
+        }
+        itemName
+        totalQuantity
+        quotes {
+          id
+          supplierName
+          evaluationOutcome
+          manufacturer
+          brandName
+          offeredPackSize
+          offeredNumberOfPacks
+          offeredQuantity
+          pricePerPack
+          currencyCode
+          pricePerPackInStoreCurrency
+          unitCost
+          priceAdjustmentPercent
+          adjustedUnitCost
+          isLowest
+          totalInStoreCurrency
+          manufacturerLeadTimeWeeks
+          deliveryTimeWeeks
+          shelfLife
+        }
+      }
+    }
+  }
+  currencies(filter: { isActive: true, isHomeCurrency: true }) {
+    ... on CurrencyConnector {
+      nodes {
+        code
+      }
+    }
+  }
+}

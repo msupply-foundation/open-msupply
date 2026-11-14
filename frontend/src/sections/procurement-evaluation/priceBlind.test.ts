@@ -17,11 +17,11 @@ import {
 import {
   QUOTE_COLUMN,
   quoteColumnVisibility,
-  quotePriceDetails,
   quoteSort,
   showsLowest,
   type LineQuote,
 } from './linePage';
+import { linePriceDetails } from './evaluateLineCurrency';
 import {
   lineTotal,
   showsTotalColumn,
@@ -135,10 +135,10 @@ describe('OMS-REG-PRCM-EVL-03.11 price blind, a quote in the details panel shows
     totalInStoreCurrency: 550,
   } as LineQuote;
   it('lists no price, unit cost or total', () => {
-    expect(quotePriceDetails(quote, false, HOME)).toEqual([]);
+    expect(linePriceDetails(quote, false, HOME)).toEqual([]);
   });
   it('lists them with prices', () => {
-    expect(quotePriceDetails(quote, true, HOME).map(d => d.label)).toEqual([
+    expect(linePriceDetails(quote, true, HOME).map(d => d.label)).toEqual([
       'Price per pack',
       'Unit cost',
       'Total',

@@ -16,7 +16,7 @@ use repository::{
     TenderQuoteRowRepository, TenderRow, TenderSupplierRowRepository, TransactionError,
 };
 use serde_json::json;
-use util::uuid::uuid;
+use util::uuid::{Uuid, deterministic_uuid, uuid};
 
 use super::{
     DocumentLock, TENDER_DOCUMENT_TABLE_NAME, TenderDocumentOwner, document_lock,
@@ -195,10 +195,42 @@ fn prepare(
             is_new_document: false,
         },
         None => TenderDocumentUploadTarget {
-            document_id: uuid(),
+            document_id: match source {
+                UploadSource::Upload => named_document_id(input),
+                UploadSource::LoadedQuotes => uuid(),
+            },
             is_new_document: true,
         },
     })
+}
+
+/// The id of the document an upload starts when the owner has no document for the purpose with
+/// a version of the file's name. Uploads of one name to one owner and purpose get the same id,
+/// so when two overlap, each finding no document before the other has recorded its file, both
+/// files are recorded as versions of one document rather than each starting its own. A
+/// document whose versions were all removed isn't found by name, so an upload that takes its
+/// id starts it again at version 1.
+///
+/// A returned quote template isn't named this way: two loads checked together are refused by
+/// the load itself (`QuotesChangedSinceCheck`).
+fn named_document_id(input: &UploadTenderDocumentInput) -> String {
+    const NAMESPACE: Uuid = Uuid::from_u128(0xfe81cc25_7a1e_4571_9786_eb2da83c933c);
+    let owner_id = match &input.owner {
+        TenderDocumentOwner::Tender => "",
+        TenderDocumentOwner::Supplier(id)
+        | TenderDocumentOwner::Quote(id)
+        | TenderDocumentOwner::Contract(id) => id,
+    };
+    deterministic_uuid(
+        &NAMESPACE,
+        &format!(
+            "{}:{}:{}:{}",
+            input.tender_id,
+            owner_id,
+            input.purpose.as_ref(),
+            input.file_name
+        ),
+    )
 }
 
 fn record(
@@ -234,9 +266,13 @@ fn record(
                     {
                         return Err(UploadTenderDocumentError::DocumentDoesNotMatchUpload);
                     }
-                    document_repository.upsert_one(&new_document(document_id, upload))?
                 }
             }
+            // Written even when the document exists: on Postgres the write holds the document's
+            // row until the transaction ends, so an overlapping upload to the same document
+            // waits here, and its version is created, and numbered, after this one. SQLite runs
+            // one write transaction at a time.
+            document_repository.upsert_one(&new_document(document_id, upload))?;
 
             let file_repository = SyncFileReferenceRowRepository::new(connection);
             if file_repository.find_one_by_id(&file.id)?.is_some() {
@@ -270,9 +306,9 @@ fn record(
                 None,
                 Some(
                     json!({
-                        "document_id": document_id,
+                        "document-id": document_id,
                         "purpose": upload.purpose.as_ref(),
-                        "file_name": upload.file_name,
+                        "file-name": upload.file_name,
                         "version": version_number,
                     })
                     .to_string(),

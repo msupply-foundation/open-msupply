@@ -34,7 +34,6 @@ import { Text } from '@/ui/elements/typography/Text';
 import { remToPx } from '@/ui/utils/rem';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import {
-  TenderEvaluationAcceptableCounts,
   TenderEvaluationLines,
   TenderExchangeRates,
   TenderPriceBlindPreference,
@@ -190,33 +189,6 @@ export const EvaluateTab: Component = () => {
   );
   const summary = () => gated(lines)?.summary;
 
-  // A direct-contracting tender's summary counts the lines with an acceptable
-  // quote, over every line (rules § direct contracting).
-  const [acceptableCounts, { refetch: refetchCounts }] = createResource(
-    () =>
-      beforeQuotes() || !canSeeQuotes() || !directContracting()
-        ? false
-        : page.tenderId,
-    async tenderId => {
-      const result = await graphqlFetch(TenderEvaluationAcceptableCounts, {
-        storeId: page.storeId,
-        tenderId,
-      });
-      return result.kind === 'success' &&
-        result.data.tenderEvaluationLines.__typename ===
-          'TenderEvaluationLinesNode'
-        ? result.data.tenderEvaluationLines.lines
-        : undefined;
-    }
-  );
-  const acceptableLines = () =>
-    summaryAcceptableLines(sourcingType(), gated(acceptableCounts));
-  // Shown once what it counts has been read.
-  const summaryShown = () =>
-    directContracting() && acceptableLines() === undefined
-      ? undefined
-      : summary();
-
   // Back from a line page, the list re-reads what the evaluators changed
   // there.
   createEffect(
@@ -225,7 +197,6 @@ export const EvaluateTab: Component = () => {
       (line, previous) => {
         if (previous && !line) {
           void refetchLines();
-          if (directContracting()) void refetchCounts();
         }
       },
       { defer: true }
@@ -383,7 +354,10 @@ export const EvaluateTab: Component = () => {
     {
       c: { id: 'itemCode', accessor: line => line.item.code },
       header: () => t('label.code'),
-      ...getCellDefinition('itemCode'),
+      // As wide as the Items tab's Code column, so the same codes read in
+      // full here: the code is how an evaluator matches a line to a template.
+      ...getTextCell({ mono: true }),
+      size: remToPx(8),
     },
     {
       c: { id: 'itemName', accessor: lineItemName },
@@ -574,14 +548,17 @@ export const EvaluateTab: Component = () => {
                 </Alert>
               )}
             </Show>
-            <Show when={summaryShown()}>
+            <Show when={summary()}>
               {node => (
                 <Text
                   variant="body"
                   class={styles.summary}
                   data-testid="tender-evaluate-summary"
                 >
-                  {summaryText(node(), acceptableLines())}
+                  {summaryText(
+                    node(),
+                    summaryAcceptableLines(sourcingType(), node())
+                  )}
                 </Text>
               )}
             </Show>

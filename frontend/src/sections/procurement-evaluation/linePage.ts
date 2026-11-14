@@ -5,8 +5,8 @@ import {
   tPlural,
   type LocaleKey,
 } from '@/intl';
-import { quotedAmount } from './quotedAmount';
 import type { DocumentFile } from '@/ui/elements/display/DocumentUploadPanel';
+import { EMPTY_FIELD_VALUE } from '@/domain/customFields/display';
 import { documentRows } from '../procurement/documents/tenderDocuments';
 import type {
   TenderEvaluationDocumentsResult,
@@ -15,6 +15,7 @@ import type {
   TenderEvaluationLineVariables,
 } from './evaluation.generated';
 import type { TenderStatus } from './evaluateList';
+import { isDirectContracting, type SourcingType } from './priceBlind';
 
 /*
  * The line page (spec/procurement/evaluation ui-surface EV2, rules § comparing
@@ -320,16 +321,6 @@ export const documentCount = (quote: LineQuote): number =>
 export const unitCostText = (quote: LineQuote, home: string): string =>
   quote.unitCost === null ? DASH : formatCurrency(quote.unitCost, home, 6);
 
-/** The price per pack in the currency quoted: "amount / pack". */
-export const pricePerPackText = (quote: LineQuote): string =>
-  t('tender.evaluation.amount-per-pack', {
-    amount: quotedAmount(quote.pricePerPack, quote.currencyCode, 6),
-  });
-
-/** The price per pack in the currency quoted, on its own. */
-export const pricePerPackValue = (quote: LineQuote): string =>
-  quotedAmount(quote.pricePerPack, quote.currencyCode, 6);
-
 /** The total in the store's currency. */
 export const totalText = (quote: LineQuote, home: string): string =>
   quote.totalInStoreCurrency === null
@@ -435,6 +426,34 @@ export const canChangeQuote = (
   canMutateQuotes: boolean
 ): boolean => canMutateQuotes && EVALUATION_OPEN.includes(status);
 
+export type ChangeQuoteAction = {
+  shown: boolean;
+  /** Why it is disabled; undefined while it is enabled. */
+  disabledReason?: string;
+};
+
+/**
+ * Change quote in a quote's details. Its window shows the price per pack, so
+ * while the line's prices aren't shown it is disabled, with the reason beside
+ * it (rules § price blind evaluation, ui-standards § blocked affordances): the
+ * user can confirm a direct-contracting tender's rates, or turn on Show
+ * prices, on the same page.
+ */
+export const changeQuoteAction = (line: {
+  status: TenderStatus;
+  canMutateQuotes: boolean;
+  showPrices: boolean;
+  sourcingType: SourcingType;
+  ratesConfirmed: boolean;
+}): ChangeQuoteAction => ({
+  shown: canChangeQuote(line.status, line.canMutateQuotes),
+  disabledReason: line.showPrices
+    ? undefined
+    : isDirectContracting(line.sourcingType) && !line.ratesConfirmed
+      ? t('tender.evaluation.change-quote-rates-unconfirmed')
+      : t('tender.evaluation.change-quote-price-blind'),
+});
+
 /** Rank cheapest first: on a line ranked by hand, with prices, while the
  *  ranks can be changed. */
 export const showsRankCheapestFirst = (
@@ -447,27 +466,12 @@ export const showsRankCheapestFirst = (
 
 export type PriceDetail = { label: string; value: string };
 
-/** A quote's prices in the details panel: price per pack in the currency
- *  quoted, unit cost and total; none price blind. */
-export const quotePriceDetails = (
-  quote: LineQuote,
-  showPrices: boolean,
-  home: string
-): PriceDetail[] =>
-  showPrices
-    ? [
-        { label: t('label.price-per-pack'), value: pricePerPackValue(quote) },
-        {
-          label: t('tender.evaluation.unit-cost'),
-          value: unitCostText(quote, home),
-        },
-        { label: t('label.total'), value: totalText(quote, home) },
-      ]
-    : [];
-
-/** A line detail's text, or a dash. */
+/**
+ * A line detail's text, or a dash when it is empty, since a blank beside a
+ * label reads as a rendering fault (spec/ui-standards detail-views).
+ */
 export const detailText = (value: string | null | undefined): string =>
-  value || DASH;
+  value || EMPTY_FIELD_VALUE;
 
 /** The quote's own documents: its photos and attachments for this line. */
 export const quoteDocumentRows = (

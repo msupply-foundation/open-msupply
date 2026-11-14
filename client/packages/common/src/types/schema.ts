@@ -8621,6 +8621,12 @@ export type NameStoreJoinNode = {
 
 export type NamesResponse = NameConnector;
 
+export type NoPermissionForReportData = PrintReportErrorInterface & {
+  __typename: 'NoPermissionForReportData';
+  description: Scalars['String']['output'];
+  errors: Scalars['JSON']['output'];
+};
+
 export type NoPermissionForThisStore = InsertAssetErrorInterface &
   InsertDemographicIndicatorErrorInterface &
   InsertDemographicProjectionErrorInterface &
@@ -14143,6 +14149,11 @@ export type TenderEvaluationSummaryNode = {
   /** The lines with quotes whose every quote is acceptable or disqualified */
   evaluatedLines: Scalars['Int']['output'];
   lineCount: Scalars['Int']['output'];
+  /**
+   * The lines with at least one acceptable quote: a direct-contracting tender's summary
+   * counts these in place of the lines with a preferred quote
+   */
+  linesWithAcceptableQuote: Scalars['Int']['output'];
   linesWithNoQuotes: Scalars['Int']['output'];
   linesWithPreferredQuote: Scalars['Int']['output'];
   linesWithQuotes: Scalars['Int']['output'];
@@ -14470,8 +14481,10 @@ export type TenderNode = {
   description?: Maybe<Scalars['String']['output']>;
   /**
    * The documents of the tender and its parts with at least one version that hasn't been
-   * removed, in the order they were first uploaded. Contract records' documents are left out
-   * for a user who can't see commercially sensitive contracts
+   * removed, in the order they were first uploaded: of the purpose, the invited supplier and
+   * the quote, each when given. An invited supplier's and a quote's documents are left out
+   * for a user who can't view suppliers' quotes, and contract records' for one who can't see
+   * commercially sensitive contracts
    */
   documents: Array<TenderDocumentNode>;
   evaluationDatetime?: Maybe<Scalars['DateTime']['output']>;
@@ -14514,6 +14527,8 @@ export type TenderNode = {
 
 export type TenderNodeDocumentsArgs = {
   purpose?: InputMaybe<TenderDocumentPurpose>;
+  tenderQuoteId?: InputMaybe<Scalars['String']['input']>;
+  tenderSupplierId?: InputMaybe<Scalars['String']['input']>;
 };
 
 export enum TenderNodeStatus {

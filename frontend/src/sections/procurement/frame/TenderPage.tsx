@@ -33,6 +33,7 @@ import { SummaryTab } from '../summary/SummaryTab';
 import { TenderLogTab } from '../log/TenderLogTab';
 import { browserTimezoneOffsetHours } from '../../procurement-overview/tenderOverview';
 import { TenderTermLine, TenderTitleStatus } from './TenderHeader';
+import { tenderCrumbLabel, tenderOfStore } from './tenderDetails';
 import { MarkAsSentReminder } from './MarkAsSentReminder';
 import { TenderPageFooter } from './TenderPageFooter';
 import {
@@ -102,7 +103,8 @@ const TenderPageView: Component = () => {
         : undefined;
     }
   );
-  const tender = (): TenderFrameFragment | undefined => gated(data);
+  const tender = (): TenderFrameFragment | undefined =>
+    tenderOfStore(gated(data), params.storeId);
 
   const page: TenderPageApi = {
     get storeId() {
@@ -185,9 +187,7 @@ const TenderPageView: Component = () => {
                       crumbs={[
                         { label: t('label.tenders'), to: listPath() },
                         {
-                          label: [String(node().number), node().description]
-                            .filter(Boolean)
-                            .join(' '),
+                          label: tenderCrumbLabel(node()),
                           // While a line page is open, back to the Evaluate
                           // list (evaluation ui-surface EV2 › title row).
                           to: lineCrumb()

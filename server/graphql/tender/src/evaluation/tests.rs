@@ -151,7 +151,7 @@ query lines($storeId: String!, $tenderId: String!, $filter: TenderEvaluationLine
     tenderEvaluationLines(storeId: $storeId, tenderId: $tenderId, filter: $filter) {
         __typename
         ... on TenderEvaluationLinesNode {
-            summary { lineCount linesWithNoQuotes linesWithQuotes evaluatedLines linesWithPreferredQuote }
+            summary { lineCount linesWithNoQuotes linesWithQuotes evaluatedLines linesWithPreferredQuote linesWithAcceptableQuote }
             lines {
                 id lineNumber item { code name }
                 quoteCount supplierCount evaluatedCount acceptableCount disqualifiedCount isEvaluated
@@ -183,7 +183,8 @@ async fn graphql_tender_evaluation_lines() {
             "linesWithNoQuotes": 1,
             "linesWithQuotes": 2,
             "evaluatedLines": 0,
-            "linesWithPreferredQuote": 1
+            "linesWithPreferredQuote": 1,
+            "linesWithAcceptableQuote": 1
         })
     );
     let lines = result["lines"].as_array().unwrap();

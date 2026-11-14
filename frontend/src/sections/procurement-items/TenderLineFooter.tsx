@@ -33,7 +33,9 @@ export interface TenderLineFooterProps {
  * the line before or after it in the list as shown.
  *
  * Save & previous is a plain secondary Button: the library has no standard
- * button for it, and it claims no confirm role, so Enter never steps back.
+ * button for it, and it claims no confirm role, so Enter never steps back
+ * (spec/keyboard KB-E2). `data-no-confirm` tells the Dialog that is
+ * deliberate.
  */
 export const TenderLineFooter: Component<TenderLineFooterProps> = props => (
   <>
@@ -52,6 +54,7 @@ export const TenderLineFooter: Component<TenderLineFooterProps> = props => (
       <Button
         variant="secondary"
         data-testid="tender-line-previous"
+        data-no-confirm=""
         disabled={!props.canStep('previous')}
         loading={props.running === 'previous'}
         onClick={() => props.step('previous')}

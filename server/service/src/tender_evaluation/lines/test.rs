@@ -122,6 +122,9 @@ async fn tender_evaluation_lines_states_and_counts() {
     assert_eq!(lines[4].supplier_count, 2);
 
     // covers: OMS-REG-PRCM-EVL-07.9
+    // covers: OMS-REG-PRCM-EVL-09.3
+    // A direct-contracting tender's summary counts the lines with at least one acceptable
+    // quote (lines 3, 4 and 5; line 2's quotes are not evaluated), over every line.
     assert_eq!(
         result.summary,
         TenderEvaluationSummary {
@@ -130,6 +133,7 @@ async fn tender_evaluation_lines_states_and_counts() {
             lines_with_quotes: 4,
             evaluated_lines: 1,
             lines_with_preferred_quote: 2,
+            lines_with_acceptable_quote: 3,
         }
     );
 }

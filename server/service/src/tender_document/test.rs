@@ -11,12 +11,14 @@ use serde_json::{Value, json};
 
 use crate::{
     service_provider::{ServiceContext, ServiceProvider},
-    tender::test_util::{log_confirmed, seed_tender_parts, tender_logs, tender_row},
+    tender::test_util::{
+        log_confirmed, seed_tender_parts, tender_logs, tender_quote_row, tender_row,
+    },
     tender_document::{
         GetTenderDocumentsError, RecordReturnedQuoteTemplateInput, RecordTenderDocumentUploadInput,
         RemoveTenderDocumentVersionError, RemoveTenderDocumentVersionInput,
         StoredTenderDocumentFile, TenderDocumentOwner, TenderDocumentServiceTrait,
-        UploadTenderDocumentError, UploadTenderDocumentInput,
+        TenderDocumentsFilter, UploadTenderDocumentError, UploadTenderDocumentInput,
     },
 };
 
@@ -189,7 +191,10 @@ async fn tender_document_versions() {
     );
     assert_eq!(uploaded.len(), 1);
     let to: Value = serde_json::from_str(uploaded[0].changed_to.as_deref().unwrap()).unwrap();
-    assert_eq!(to["file_name"], json!("plan.pdf"));
+    // The detail keys are kebab-case, as every other tender entry's are.
+    assert_eq!(to["file-name"], json!("plan.pdf"));
+    assert!(to["document-id"].is_string());
+    assert!(to.get("file_name").is_none() && to.get("document_id").is_none());
     assert_eq!(to["purpose"], json!("INTERNAL"));
     assert_eq!(to["version"], json!(1));
 
@@ -289,7 +294,9 @@ async fn tender_document_remove_versions() {
     assert_eq!(logs.len(), 1);
     let from: Value = serde_json::from_str(logs[0].changed_from.as_deref().unwrap()).unwrap();
     assert_eq!(from["version"], json!(2));
-    assert_eq!(from["file_name"], json!("plan.pdf"));
+    assert_eq!(from["file-name"], json!("plan.pdf"));
+    assert!(from["document-id"].is_string());
+    assert!(from.get("file_name").is_none() && from.get("document_id").is_none());
     assert_eq!(logs[0].user_id, Some(mock_user_account_a().id));
 
     // covers: OMS-REG-PRCM-07.6
@@ -707,6 +714,111 @@ async fn tender_supplier_and_quote_document_versions() {
 }
 
 #[actix_rt::test]
+async fn tender_documents_of_one_supplier_or_one_quote() {
+    let (connection, documents) = setup("tender_documents_of_one_owner").await;
+    seed(
+        &connection,
+        tender_row("tender", 1, TenderStatus::Evaluation),
+    );
+    seed(
+        &connection,
+        tender_row("other", 2, TenderStatus::Evaluation),
+    );
+    let parts = seed_tender_parts(&connection, "tender");
+    let other_parts = seed_tender_parts(&connection, "other");
+    // A second quote of the supplier, on the tender's second line.
+    repository::TenderQuoteRowRepository::new(&connection)
+        .upsert_one(&tender_quote_row(
+            "second_quote",
+            &parts.supplier_id,
+            &parts.line_ids[1],
+        ))
+        .unwrap();
+    for (tender_id, quote_id, file_id) in [
+        ("tender", &parts.quote_id, "coa"),
+        ("tender", &"second_quote".to_string(), "photo"),
+        ("other", &other_parts.quote_id, "other_coa"),
+    ] {
+        documents
+            .upload_to(
+                tender_id,
+                TenderDocumentOwner::Quote(quote_id.clone()),
+                ItemSpecific,
+                "doc.pdf",
+                file_id,
+            )
+            .unwrap();
+    }
+    let read = |tender_id: &str, filter: TenderDocumentsFilter| -> Vec<Vec<String>> {
+        documents
+            .service
+            .get_filtered_tender_documents(
+                &documents.context,
+                &mock_store_a().id,
+                tender_id,
+                filter,
+            )
+            .unwrap()
+            .into_iter()
+            .map(|document| {
+                document
+                    .versions
+                    .into_iter()
+                    .map(|version| version.id)
+                    .collect()
+            })
+            .collect()
+    };
+    let quote = |id: &str| TenderDocumentsFilter {
+        purpose: Some(ItemSpecific),
+        tender_quote_id: Some(id.to_string()),
+        ..Default::default()
+    };
+
+    // Every quote's, without an owner.
+    assert_eq!(
+        read(
+            "tender",
+            TenderDocumentsFilter {
+                purpose: Some(ItemSpecific),
+                ..Default::default()
+            }
+        ),
+        vec![vec!["coa".to_string()], vec!["photo".to_string()]]
+    );
+    // One quote's, with it.
+    assert_eq!(read("tender", quote(&parts.quote_id)), vec![vec!["coa"]]);
+    assert_eq!(read("tender", quote("second_quote")), vec![vec!["photo"]]);
+    // A quote of another tender has none on this one.
+    assert_eq!(
+        read("tender", quote(&other_parts.quote_id)),
+        Vec::<Vec<String>>::new()
+    );
+    // The supplier's own documents of the purpose, not its quotes'.
+    assert_eq!(
+        read(
+            "tender",
+            TenderDocumentsFilter {
+                purpose: Some(FromSupplier),
+                tender_supplier_id: Some(parts.supplier_id.clone()),
+                ..Default::default()
+            }
+        ),
+        vec![vec![parts.file_reference_ids[2].clone()]]
+    );
+    assert_eq!(
+        read(
+            "tender",
+            TenderDocumentsFilter {
+                tender_supplier_id: Some(other_parts.supplier_id.clone()),
+                ..Default::default()
+            }
+        ),
+        Vec::<Vec<String>>::new()
+    );
+}
+
+#[actix_rt::test]
 async fn tender_supplier_and_quote_documents_by_status() {
     let (connection, documents) = setup("tender_supplier_and_quote_documents_by_status").await;
     seed(&connection, tender_row("tender", 1, TenderStatus::Planning));
@@ -940,7 +1052,7 @@ async fn returned_quote_template_is_kept_only_when_quotes_are_loaded() {
     );
     let to: Value = serde_json::from_str(uploaded[1].changed_to.as_deref().unwrap()).unwrap();
     assert_eq!(to["purpose"], json!("RETURNED_QUOTE_TEMPLATE"));
-    assert_eq!(to["file_name"], json!("template.xlsx"));
+    assert_eq!(to["file-name"], json!("template.xlsx"));
     assert_eq!(to["version"], json!(2));
 
     // A version of it can be removed like any other.
@@ -954,4 +1066,122 @@ async fn returned_quote_template_is_kept_only_when_quotes_are_loaded() {
         documents.record_returned("missing", "template.xlsx", "template_4"),
         Err(UploadTenderDocumentError::OwnerDoesNotExist)
     );
+}
+
+/// Uploads of one file name to one tender, each handled at once with the others as separate
+/// requests are: every upload finds the document its file belongs to before any has recorded
+/// its file. Returns the logged version numbers in ascending order.
+fn overlapping_uploads(
+    connection: &StorageConnection,
+    documents: &Documents,
+    upload: &UploadTenderDocumentInput,
+    file_ids: &[&str],
+) -> Vec<Value> {
+    let service_provider = ServiceProvider::new(documents.connection_manager.clone());
+    // Each upload runs on its own connection and thread: all find their document, then all
+    // record.
+    let all_found = std::sync::Barrier::new(file_ids.len());
+    std::thread::scope(|scope| {
+        for file_id in file_ids {
+            let (service_provider, all_found) = (&service_provider, &all_found);
+            scope.spawn(move || {
+                let context = service_provider
+                    .context(mock_store_a().id, mock_user_account_a().id)
+                    .unwrap();
+                let service = &service_provider.tender_document_service;
+                let target = service
+                    .prepare_tender_document_upload(&context, &mock_store_a().id, upload)
+                    .unwrap();
+                all_found.wait();
+                service
+                    .record_tender_document_upload(
+                        &context,
+                        &mock_store_a().id,
+                        RecordTenderDocumentUploadInput {
+                            upload: upload.clone(),
+                            document_id: target.document_id,
+                            file: StoredTenderDocumentFile {
+                                id: file_id.to_string(),
+                                total_bytes: 1024,
+                                mime_type: Some("application/pdf".to_string()),
+                            },
+                        },
+                    )
+                    .unwrap();
+            });
+        }
+    });
+
+    let mut numbers: Vec<Value> = tender_logs(
+        connection,
+        &upload.tender_id,
+        ActivityLogType::TenderDocumentVersionUploaded,
+    )
+    .iter()
+    .map(|log| {
+        let to: Value = serde_json::from_str(log.changed_to.as_deref().unwrap()).unwrap();
+        to["version"].clone()
+    })
+    .collect();
+    numbers.sort_by_key(|number| number.as_i64());
+    numbers
+}
+
+fn plan_upload() -> UploadTenderDocumentInput {
+    UploadTenderDocumentInput {
+        tender_id: "tender".to_string(),
+        owner: TenderDocumentOwner::Tender,
+        purpose: Internal,
+        file_name: "plan.pdf".to_string(),
+    }
+}
+
+/// Two uploads of one file name to one tender, handled at once as two requests are: each finds
+/// the document its file belongs to before either has recorded its file.
+#[actix_rt::test]
+async fn overlapping_uploads_of_one_name_make_one_document() {
+    let (connection, documents) = setup("overlapping_uploads_of_one_name").await;
+    seed(&connection, tender_row("tender", 1, TenderStatus::Planning));
+
+    // covers: OMS-REG-PRCM-07.2
+    let numbers = overlapping_uploads(
+        &connection,
+        &documents,
+        &plan_upload(),
+        &["first", "second"],
+    );
+
+    let listed = documents.listed("tender", Internal);
+    assert_eq!(listed.len(), 1, "one document, not two: {listed:?}");
+    let mut versions = listed[0].clone();
+    versions.sort();
+    assert_eq!(versions, vec!["first", "second"]);
+    assert_eq!(numbers, vec![json!(1), json!(2)]);
+}
+
+/// Two uploads handled at once to a document that already has a version are the next two
+/// versions, 2 and 3, and not both version 2. On Postgres this relies on the second upload
+/// waiting for the first to commit; SQLite runs one write transaction at a time.
+#[actix_rt::test]
+async fn overlapping_uploads_to_an_existing_document_take_the_next_versions() {
+    let (connection, documents) = setup("overlapping_uploads_to_an_existing_document").await;
+    seed(&connection, tender_row("tender", 1, TenderStatus::Planning));
+    documents
+        .upload("tender", Internal, "plan.pdf", "original")
+        .unwrap();
+
+    // covers: OMS-REG-PRCM-07.2
+    let numbers = overlapping_uploads(
+        &connection,
+        &documents,
+        &plan_upload(),
+        &["first", "second"],
+    );
+
+    let listed = documents.listed("tender", Internal);
+    assert_eq!(listed.len(), 1, "one document, not two: {listed:?}");
+    assert_eq!(listed[0].len(), 3, "three versions: {listed:?}");
+    assert_eq!(listed[0][0], "original");
+    // The log holds each number once: 1 for the original, then 2 and 3.
+    assert_eq!(numbers, vec![json!(1), json!(2), json!(3)]);
 }

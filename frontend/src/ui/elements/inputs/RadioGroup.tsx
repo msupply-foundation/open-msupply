@@ -145,7 +145,7 @@ export const RadioGroup = (props: RadioGroupProps): JSX.Element => {
         data-appearance={appearance()}
       >
         <For each={props.options}>
-          {option => (
+          {(option, index) => (
             <label
               class={
                 appearance() === 'segmented'
@@ -174,12 +174,26 @@ export const RadioGroup = (props: RadioGroupProps): JSX.Element => {
                 disabled={props.disabled || option.disabled}
                 required={props.required}
                 aria-invalid={props.error ? 'true' : undefined}
+                // The label wraps the description too, so the radio is named
+                // by its label text alone and described by the line under it;
+                // otherwise the two run together as one name.
+                aria-labelledby={
+                  option.description ? `${name}-${index()}-label` : undefined
+                }
+                aria-describedby={
+                  option.description
+                    ? `${name}-${index()}-description`
+                    : undefined
+                }
                 onChange={() => props.onChange?.(option.value)}
               />
               <div class={styles.text}>
-                <span class={styles.label}>{option.label}</span>
+                <span class={styles.label} id={`${name}-${index()}-label`}>
+                  {option.label}
+                </span>
                 <Show when={option.description}>
                   <span
+                    id={`${name}-${index()}-description`}
                     class={styles.description}
                     data-testid={option.descriptionTestId}
                   >

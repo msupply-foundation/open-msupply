@@ -18,7 +18,7 @@ pub mod upload;
 #[cfg(test)]
 mod test;
 
-pub use query::{GetTenderDocumentsError, TenderDocumentWithVersions};
+pub use query::{GetTenderDocumentsError, TenderDocumentWithVersions, TenderDocumentsFilter};
 pub use remove_version::{RemoveTenderDocumentVersionError, RemoveTenderDocumentVersionInput};
 pub use upload::{
     RecordReturnedQuoteTemplateInput, RecordTenderDocumentUploadInput, StoredTenderDocumentFile,
@@ -182,6 +182,16 @@ pub trait TenderDocumentServiceTrait: Sync + Send {
         purpose: Option<TenderDocumentPurpose>,
     ) -> Result<Vec<TenderDocumentWithVersions>, GetTenderDocumentsError> {
         query::get_tender_documents(ctx, store_id, tender_id, purpose)
+    }
+
+    fn get_filtered_tender_documents(
+        &self,
+        ctx: &ServiceContext,
+        store_id: &str,
+        tender_id: &str,
+        filter: TenderDocumentsFilter,
+    ) -> Result<Vec<TenderDocumentWithVersions>, GetTenderDocumentsError> {
+        query::get_filtered_tender_documents(ctx, store_id, tender_id, filter)
     }
 
     fn get_tender_supplier_documents(

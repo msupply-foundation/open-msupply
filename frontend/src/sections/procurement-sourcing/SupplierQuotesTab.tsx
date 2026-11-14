@@ -22,10 +22,11 @@ import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
 import type { InvitedSupplier, TenderStatus } from './invitedSuppliers';
+import { QuoteWindow } from './QuoteWindow';
+import styles from './SupplierWindow.module.css';
 import {
   canConfirmLoad,
   canLoadQuotes,
-  keepsCheck,
   loadedFromLine,
   loadQuotesBody,
   loadQuotesUrl,
@@ -37,6 +38,7 @@ import {
   quotesLocked,
   quotesTabFocus,
   sendQuotesFile,
+  settleLoad,
   type LoadAnswer,
   type LoadRefusal,
   type QuotesFileCheck,
@@ -58,15 +60,25 @@ import {
 export const SupplierQuotesTab = (props: {
   supplier: InvitedSupplier;
   storeId: string;
+  tenderId: string;
   status: TenderStatus;
   /** The supplier's quotes, once read; undefined until the read lands. */
   quotes: readonly SupplierQuote[] | undefined;
   canMutate: boolean;
   canChangeQuotes: boolean;
+  canViewLog: boolean;
   /** Called once quotes have been kept: the first load on an advertised
    * tender moves it to Responses Received, so the tender is re-read too. */
   onLoaded: () => void;
+  /** Called once a quote has been changed or deleted, or its documents
+   * have: the supplier's quotes, documents and counts are read again. */
+  onQuoteChanged: () => void;
 }) => {
+  // The quote whose window is open, by id, so it follows a re-read of the
+  // quotes and closes once the quote is gone.
+  const [openQuoteId, setOpenQuoteId] = createSignal<string>();
+  const openQuote = () =>
+    props.quotes?.find(quote => quote.id === openQuoteId());
   // The file being checked, and its check, until loaded or cancelled.
   const [review, setReview] = createSignal<{
     file: File;
@@ -202,15 +214,14 @@ export const SupplierQuotesTab = (props: {
       loadQuotesBody(current.file, reason(), current.check.quotesLoadedDatetime)
     );
     setLoading(false);
-    if (answer.kind === 'loaded' || answer.kind === 'checked') {
-      reset();
-      setRereading(true);
-      props.onLoaded();
-    } else {
-      // A load that can be tried again keeps the check and the reason typed.
-      if (!keepsCheck(answer)) reset();
-      refuse(answer, current.file.name);
-    }
+    settleLoad(answer, current.file.name, {
+      reset,
+      refuse,
+      reread: () => {
+        setRereading(true);
+        props.onLoaded();
+      },
+    });
     moveFocus();
   };
 
@@ -335,11 +346,33 @@ export const SupplierQuotesTab = (props: {
               <tbody>
                 <For each={rows()}>
                   {row => (
-                    <tr>
+                    <tr data-testid="table-row">
                       <For each={columns()}>
                         {column => (
-                          <td data-numeric={column.numeric ? '' : undefined}>
-                            {column.value(row)}
+                          <td
+                            data-numeric={column.numeric ? '' : undefined}
+                            data-testid={`cell-${column.id}`}
+                          >
+                            {/* A kept quote opens its quote window from its
+                                item name; a row still to be loaded has no
+                                window. */}
+                            <Show
+                              when={
+                                column.id === 'itemName' && !shown() && row.id
+                              }
+                              fallback={column.value(row)}
+                            >
+                              {id => (
+                                <button
+                                  type="button"
+                                  class={styles.quoteOpen}
+                                  data-row-link
+                                  onClick={() => setOpenQuoteId(id())}
+                                >
+                                  {column.value(row)}
+                                </button>
+                              )}
+                            </Show>
                           </td>
                         )}
                       </For>
@@ -351,6 +384,21 @@ export const SupplierQuotesTab = (props: {
           </Show>
         </Stack>
       </div>
+      <Show when={openQuote()}>
+        {quote => (
+          <QuoteWindow
+            quote={quote()}
+            storeId={props.storeId}
+            tenderId={props.tenderId}
+            status={props.status}
+            canMutate={props.canMutate}
+            canChangeQuotes={props.canChangeQuotes}
+            canViewLog={props.canViewLog}
+            onClose={() => setOpenQuoteId(undefined)}
+            onChanged={props.onQuoteChanged}
+          />
+        )}
+      </Show>
     </Show>
   );
 };

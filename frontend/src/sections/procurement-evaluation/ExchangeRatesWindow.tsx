@@ -24,6 +24,7 @@ import {
 import {
   canConfirm,
   confirmedText,
+  confirmRatesVariables,
   currentRatesPatch,
   dateEdit,
   dateError,
@@ -41,11 +42,6 @@ import {
   type DraftRate,
   type ExchangeRate,
 } from './exchangeRates';
-
-// The browser's offset from UTC in hours (east positive): the server counts
-// "today" in it when it checks a changed rate's date.
-const timezoneOffsetHours = (): number =>
-  Math.round(-new Date().getTimezoneOffset() / 60);
 
 type Rejection = ReturnType<typeof rejection>;
 
@@ -117,11 +113,13 @@ export const ExchangeRatesWindow = (props: {
     if (confirmDisabled()) return;
     setSaving(true);
     setRejected(undefined);
-    const result = await graphqlFetch(UpdateTenderExchangeRates, {
-      storeId: props.storeId,
-      input: ratesInput(props.tenderId, editing() ? draft.rows : [], ordered()),
-      timezoneOffset: timezoneOffsetHours(),
-    });
+    const result = await graphqlFetch(
+      UpdateTenderExchangeRates,
+      confirmRatesVariables(
+        props.storeId,
+        ratesInput(props.tenderId, editing() ? draft.rows : [], ordered())
+      )
+    );
     setSaving(false);
     if (result.kind !== 'success') return;
     const response = result.data.updateTenderExchangeRates;

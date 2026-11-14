@@ -65,6 +65,9 @@ pub struct TenderEvaluationSummary {
     /// The lines with quotes whose every quote is acceptable or disqualified.
     pub evaluated_lines: u32,
     pub lines_with_preferred_quote: u32,
+    /// The lines with at least one acceptable quote: a direct-contracting tender's summary
+    /// counts these in place of the lines with a preferred quote.
+    pub lines_with_acceptable_quote: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -125,5 +128,6 @@ fn summary(lines: &[EvaluationLine]) -> TenderEvaluationSummary {
         lines_with_preferred_quote: count(|line| {
             line.preferred_quote_state == PreferredQuoteState::Preferred
         }),
+        lines_with_acceptable_quote: count(|line| line.acceptable_count > 0),
     }
 }

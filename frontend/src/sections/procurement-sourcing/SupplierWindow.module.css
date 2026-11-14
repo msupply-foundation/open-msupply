@@ -4,3 +4,11 @@
 .subtitle {
   color: var(--text-secondary);
 }
+
+/* The quotes table's row-opening button (ui-surface SR3 › the quotes table).
+   DataTable.module.css turns pointer events off on every [data-row-link] (its
+   own cells' link overlay), which also catches the Table shell's row button;
+   this takes them back for ours. */
+.quoteOpen[data-row-link] {
+  pointer-events: auto;
+}

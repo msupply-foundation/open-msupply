@@ -26,9 +26,41 @@
   padding-inline: var(--space-5);
   overflow-x: auto;
   scrollbar-width: thin;
-  /* A tab scrolled into view stops clear of the edge, not flush with it. */
-  scroll-padding-inline: var(--space-5);
+  /* A tab scrolled into view stops clear of the edge, and of the scroll
+     cue's fade, not flush with it. */
+  scroll-padding-inline: max(var(--space-5), var(--tabs-cue-size));
   box-shadow: inset 0 -1px 0 var(--header-border);
+  /* The scroll cue: an edge the strip runs on past fades out, so a strip
+     wider than its box (a tender's steps on a phone) shows there are more
+     tabs to scroll to. A mask, not an overlay, so it fades to whatever the
+     strip sits on. Any opaque colour keeps; only the mask's alpha counts. */
+  --tabs-cue-size: 2.5rem;
+  --tabs-cue-direction: to right;
+  --tabs-cue-start: var(--text-body);
+  --tabs-cue-end: var(--text-body);
+}
+
+[dir='rtl'] .list {
+  --tabs-cue-direction: to left;
+}
+
+.list[data-more-start] {
+  --tabs-cue-start: transparent;
+}
+
+.list[data-more-end] {
+  --tabs-cue-end: transparent;
+}
+
+.list[data-more-start],
+.list[data-more-end] {
+  mask-image: linear-gradient(
+    var(--tabs-cue-direction),
+    var(--tabs-cue-start),
+    var(--text-body) var(--tabs-cue-size),
+    var(--text-body) calc(100% - var(--tabs-cue-size)),
+    var(--tabs-cue-end)
+  );
 }
 
 .trigger {

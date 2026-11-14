@@ -240,3 +240,38 @@ export type ContactsResult = {
 export const Contacts = {
   query: "query contacts($storeId: String!, $nameId: String!) {\n  contacts(storeId: $storeId, nameId: $nameId) {\n    ... on ContactConnector {\n      __typename\n      nodes {\n        id\n        firstName\n        lastName\n        position\n        email\n        phone\n        category1\n        category2\n        category3\n        address1\n        address2\n        country\n        comment\n      }\n    }\n  }\n}",
 } as TypedDocument<ContactsResult, ContactsVariables>;
+
+export type SupplierTenderQuotesVariables = {
+  storeId: string;
+  supplierId: string;
+};
+
+export type SupplierTenderQuotesResult = {
+  supplierTenderQuotes: {
+  totalCount: number;
+  nodes: Array<{
+  tenderId: string;
+  tenderNumber: number;
+  tenderDescription: string | null;
+  tenderStatus: "PLANNING" | "CONFIRMED" | "ADVERTISED" | "RESPONSES_RECEIVED" | "EVALUATION" | "NEGOTIATION_AND_AWARD" | "FINALISED";
+  dateResponded: string | null;
+  quote: {
+  id: string;
+  lineNumber: number;
+  itemCode: string;
+  itemName: string;
+  offeredPackSize: number;
+  offeredNumberOfPacks: number;
+  pricePerPack: number;
+  currencyCode: string;
+  manufacturer: string;
+  evaluationOutcome: "NOT_EVALUATED" | "ACCEPTABLE" | "DISQUALIFIED";
+  isPreferred: boolean;
+};
+}>;
+};
+};
+
+export const SupplierTenderQuotes = {
+  query: "query supplierTenderQuotes($storeId: String!, $supplierId: String!) {\n  supplierTenderQuotes(storeId: $storeId, supplierId: $supplierId) {\n    totalCount\n    nodes {\n      tenderId\n      tenderNumber\n      tenderDescription\n      tenderStatus\n      dateResponded\n      quote {\n        id\n        lineNumber\n        itemCode\n        itemName\n        offeredPackSize\n        offeredNumberOfPacks\n        pricePerPack\n        currencyCode\n        manufacturer\n        evaluationOutcome\n        isPreferred\n      }\n    }\n  }\n}",
+} as TypedDocument<SupplierTenderQuotesResult, SupplierTenderQuotesVariables>;

@@ -274,3 +274,23 @@ export const termLine = (
   const reference = tender.reference ?? '';
   return term || reference ? { term, reference } : undefined;
 };
+/**
+ * The tender's crumb, the page title: its number, then its description when it
+ * has one (S1 § header).
+ */
+export const tenderCrumbLabel = (
+  tender: Pick<Tender, 'number' | 'description'>
+): string =>
+  [String(tender.number), tender.description].filter(Boolean).join(' ');
+
+/**
+ * The tender the page shows: the one read, when it belongs to the route's
+ * store. A tender belongs to the store it was created in, so another store's
+ * reads as not found. The server already answers a tender of another store
+ * with a not-found error; this holds the page to the same rule should a read
+ * ever return one.
+ */
+export const tenderOfStore = <T extends Pick<Tender, 'storeId'>>(
+  tender: T | undefined,
+  storeId: string
+): T | undefined => (tender?.storeId === storeId ? tender : undefined);

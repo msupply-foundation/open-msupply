@@ -2,11 +2,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setDictionaries, setLocale } from '@/intl/intl';
 import { formatCurrency } from '@/intl';
 import commonEn from '@/intl/locales/en/common.json';
+import { quotedPricePerPackText } from './evaluateLineCurrency';
 import { inShownOrder, rejectionText } from './judging';
 import {
   adjustedUnitCostText,
   adjustmentText,
-  pricePerPackText,
   showsLowest,
   totalText,
   unitCostText,
@@ -169,7 +169,9 @@ describe('OMS-REG-PRCM-EVL-06.5 an adjustment leaves the price per pack unchange
     expect(input).not.toHaveProperty('pricePerPack');
     const before = quote();
     const answer = quote({ priceAdjustmentPercent: 10, adjustedUnitCost: 2.2 });
-    expect(pricePerPackText(answer)).toBe(pricePerPackText(before));
+    expect(quotedPricePerPackText(answer, HOME)).toBe(
+      quotedPricePerPackText(before, HOME)
+    );
     expect(unitCostText(answer, HOME)).toBe(unitCostText(before, HOME));
   });
 });
