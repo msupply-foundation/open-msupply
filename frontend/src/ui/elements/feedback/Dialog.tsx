@@ -582,7 +582,7 @@ export const Dialog = (props: DialogProps) => {
         if (buttons <= claims.size) return;
         warned = true;
         console.warn(
-          `Dialog: ${buttons - claims.size} of ${buttons} footer button(s) declare no confirm role, so Enter cannot reach them. Use a StandardButton, or pass \`confirms="plain"\` on a bespoke confirm — or \`enterConfirms={false}\` if this dialog deliberately has no submit key (spec/keyboard KB-E2).`
+          `Dialog: ${buttons - claims.size} of ${buttons} footer button(s) declare no confirm role, so Enter cannot reach them. Use a StandardButton, or pass \`confirms="plain"\` on a bespoke confirm — or \`data-no-confirm\` on a footer button that is deliberately no confirm (a step back, like Save & previous), or \`enterConfirms={false}\` if this dialog deliberately has no submit key (spec/keyboard KB-E2).`
         );
       });
     });
