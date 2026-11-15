@@ -30,6 +30,19 @@ const fits = (header: HTMLElement, actions: HTMLElement): boolean => {
     actions.getBoundingClientRect().top >= trail.getBoundingClientRect().bottom
   )
     return false;
+  // Under the trail's `wrapStatus`, a status part wrapped under the record's
+  // name. The name isn't cut short until it has a line to itself, so the
+  // check below misses this — and the labels go before the parts wrap. An
+  // open popover (the status badge's) sits below the line but isn't a part.
+  const leaf = header.querySelector(':scope > nav[data-wrap-status] h1');
+  if (leaf) {
+    const line = leaf.getBoundingClientRect().bottom;
+    const parts = header.querySelectorAll(
+      ':scope > nav [data-trail-status] > :not([popover])'
+    );
+    if ([...parts].some(p => p.getBoundingClientRect().top >= line))
+      return false;
+  }
   // Something on the line is truncated (the single-row header squeezes
   // rather than wraps) — the trail's crumbs, or the actions' own labels.
   const clipped = (e: Element) => e.scrollWidth > e.clientWidth + 1;
@@ -66,7 +79,8 @@ export const Header = (props: HeaderProps) => {
    * shed them to icons (data-actions-collapsed → Button/SplitButton CSS) only
    * when they don't — so a tablet with room keeps "New shipment", while a
    * 320px scanner gets the icon. "Fit" = every action on the title's line,
-   * the cluster on one line itself, and no crumb or label truncated.
+   * the cluster on one line itself, no crumb or label truncated, and (under
+   * the trail's `wrapStatus`) no status part wrapped under the name.
    *
    * Try-then-check, synchronously: drop the flag, read the labelled layout,
    * set the flag again if it doesn't fit. Both run before the next paint, so

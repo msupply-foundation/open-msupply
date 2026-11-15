@@ -75,7 +75,8 @@ export interface BreadcrumbProps {
    * For a status slot that carries more than a chip (the tender page's: the
    * status, its stage detail and tags): each of the slot's top-level elements
    * wraps on its own, so when the title's line can't hold them all they drop
-   * under the record's name, the last first, rather than squeezing it. The
+   * under the record's name, the last first, rather than squeezing it — once
+   * the header's actions have dropped their labels (Header's `fits`). The
    * name truncates only once it has a line to itself, at any width.
    */
   wrapStatus?: boolean;
@@ -174,7 +175,9 @@ export const Breadcrumb = (props: BreadcrumbProps) => {
           </For>
         </ol>
         <Show when={status()}>
-          <span class={styles.status}>{status()}</span>
+          <span class={styles.status} data-trail-status>
+            {status()}
+          </span>
         </Show>
       </div>
     </nav>
