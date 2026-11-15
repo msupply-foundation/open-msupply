@@ -3140,7 +3140,6 @@
   "tender.details.due-today": "{{datetime}} (hoje)",
   "tender.details.due-tomorrow": "{{datetime}} (amanhã)",
   "tender.details.our-reference": "Nossa referência: {{reference}}",
-  "tender.details.quote-deadline-date": "Prazo das cotações: {{date}}",
   "tender.details.quotes-closed": "Cotações encerradas",
   "tender.details.quotes-closed-date": "Cotações encerradas em {{date}}",
   "tender.details.quotes-due": "Cotações até",

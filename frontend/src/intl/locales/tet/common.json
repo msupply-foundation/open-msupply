@@ -776,7 +776,6 @@
   "tender.details.due-today": "{{datetime}} (ohin)",
   "tender.details.due-tomorrow": "{{datetime}} (aban)",
   "tender.details.our-reference": "Ita nia referensia: {{reference}}",
-  "tender.details.quote-deadline-date": "Prazu kotasaun {{date}}",
   "tender.details.quotes-closed": "Kotasaun taka ona",
   "tender.details.quotes-closed-date": "Kotasaun taka ona iha {{date}}",
   "tender.details.quotes-due": "Prazu kotasaun",

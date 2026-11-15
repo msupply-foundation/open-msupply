@@ -4331,7 +4331,6 @@
   "tender.details.due-today": "{{datetime}} (نن)",
   "tender.details.due-tomorrow": "{{datetime}} (سبا)",
   "tender.details.our-reference": "زموږ حواله: {{reference}}",
-  "tender.details.quote-deadline-date": "د نرخ وړاندیزونو وروستۍ نیټه {{date}}",
   "tender.details.quotes-closed": "د نرخ وړاندیزونه تړل شوي",
   "tender.details.quotes-closed-date": "د نرخ وړاندیزونه په {{date}} تړل شوي",
   "tender.details.quotes-due": "د نرخ وړاندیزونو وروستۍ نیټه",

@@ -2384,7 +2384,6 @@
   "tender.details.due-today": "{{datetime}} (اليوم)",
   "tender.details.due-tomorrow": "{{datetime}} (غدًا)",
   "tender.details.our-reference": "مرجعنا: {{reference}}",
-  "tender.details.quote-deadline-date": "الموعد النهائي لعروض الأسعار {{date}}",
   "tender.details.quotes-closed": "أُغلق تلقي عروض الأسعار",
   "tender.details.quotes-closed-date": "أُغلق تلقي عروض الأسعار في {{date}}",
   "tender.details.quotes-due": "عروض الأسعار حتى",

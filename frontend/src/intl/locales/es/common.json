@@ -1964,7 +1964,6 @@
   "tender.details.due-today": "{{datetime}} (hoy)",
   "tender.details.due-tomorrow": "{{datetime}} (mañana)",
   "tender.details.our-reference": "Nuestra referencia: {{reference}}",
-  "tender.details.quote-deadline-date": "Fecha límite de cotización: {{date}}",
   "tender.details.quotes-closed": "Cotizaciones cerradas",
   "tender.details.quotes-closed-date": "Cotizaciones cerradas el {{date}}",
   "tender.details.quotes-due": "Cotizaciones hasta",

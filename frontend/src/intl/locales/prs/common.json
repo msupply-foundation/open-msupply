@@ -4331,7 +4331,6 @@
   "tender.details.due-today": "{{datetime}} (امروز)",
   "tender.details.due-tomorrow": "{{datetime}} (فردا)",
   "tender.details.our-reference": "مرجع ما: {{reference}}",
-  "tender.details.quote-deadline-date": "مهلت ارائه آفر {{date}}",
   "tender.details.quotes-closed": "ارائه آفر بسته شد",
   "tender.details.quotes-closed-date": "ارائه آفر در {{date}} بسته شد",
   "tender.details.quotes-due": "مهلت ارائه آفر",

@@ -4501,7 +4501,6 @@
   "tender.details.due-today": "{{datetime}} (aujourd'hui)",
   "tender.details.due-tomorrow": "{{datetime}} (demain)",
   "tender.details.our-reference": "Notre référence : {{reference}}",
-  "tender.details.quote-deadline-date": "Date limite des offres : {{date}}",
   "tender.details.quotes-closed": "Offres closes",
   "tender.details.quotes-closed-date": "Offres closes le {{date}}",
   "tender.details.quotes-due": "Offres attendues",

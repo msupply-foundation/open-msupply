@@ -150,11 +150,13 @@ const deadlineValue = (tender: FactsTender, due: Date, now: Date): string => {
 
 /**
  * A detail that can also stand beside the status, where its label and value
- * read as one phrase from one key, so each language chooses the order.
+ * read as one phrase from one key, so each language chooses the order. A
+ * detail that never stands there (a deadline that passed before the tender
+ * went out) has no phrase.
  */
 type StageDetail = TenderFact & {
   kind: 'advertisement' | 'deadline';
-  text: string;
+  text?: string;
 };
 
 // The day it went out, as the status history and the tenders list show it;
@@ -210,7 +212,6 @@ const deadlineDetail = (
         kind: 'deadline',
         label: t('tender.plan.quote-deadline'),
         value: date,
-        text: t('tender.details.quote-deadline-date', { date }),
       };
 };
 
@@ -261,7 +262,7 @@ export const stageFact = (
     tender.status === 'CONFIRMED'
       ? advertisementDetail(tender)
       : deadlineDetail(tender, now);
-  return detail && { kind: detail.kind, text: detail.text };
+  return detail?.text ? { kind: detail.kind, text: detail.text } : undefined;
 };
 
 export type TenderTag = { kind: 'method' | 'sourcing' | 'term'; label: string };

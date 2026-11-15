@@ -2562,7 +2562,6 @@
   "tender.details.due-today": "{{datetime}} (сегодня)",
   "tender.details.due-tomorrow": "{{datetime}} (завтра)",
   "tender.details.our-reference": "Наш номер: {{reference}}",
-  "tender.details.quote-deadline-date": "Срок подачи предложений: {{date}}",
   "tender.details.quotes-closed": "Приём предложений закрыт",
   "tender.details.quotes-closed-date": "Приём предложений закрыт {{date}}",
   "tender.details.quotes-due": "Предложения до",

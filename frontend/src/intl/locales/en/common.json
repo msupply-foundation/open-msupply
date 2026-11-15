@@ -4325,7 +4325,6 @@
   "tender.details.due-today": "{{datetime}} (today)",
   "tender.details.due-tomorrow": "{{datetime}} (tomorrow)",
   "tender.details.our-reference": "Our reference {{reference}}",
-  "tender.details.quote-deadline-date": "Quote deadline {{date}}",
   "tender.details.quotes-closed": "Quotes closed",
   "tender.details.quotes-closed-date": "Quotes closed {{date}}",
   "tender.details.quotes-due": "Quotes due",

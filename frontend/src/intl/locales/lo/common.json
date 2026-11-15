@@ -4163,7 +4163,6 @@
   "tender.details.due-today": "{{datetime}} (ວັນນີ້)",
   "tender.details.due-tomorrow": "{{datetime}} (ມື້ອື່ນ)",
   "tender.details.our-reference": "ເອກະສານອ້າງອີງຂອງພວກເຮົາ {{reference}}",
-  "tender.details.quote-deadline-date": "ກຳນົດເວລາສົ່ງໃບສະເໜີລາຄາ {{date}}",
   "tender.details.quotes-closed": "ປິດຮັບໃບສະເໜີລາຄາແລ້ວ",
   "tender.details.quotes-closed-date": "ປິດຮັບໃບສະເໜີລາຄາເມື່ອ {{date}}",
   "tender.details.quotes-due": "ສົ່ງໃບສະເໜີລາຄາພາຍໃນ",
