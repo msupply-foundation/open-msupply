@@ -548,6 +548,10 @@ export const NOT_THEMABLE: Record<string, string> = {
   '--shadow-drawer': 'no shadow role — use `tokens`',
   '--shadow-frozen-col': 'no shadow role — use `tokens`',
   '--overlay-scrim': 'no shadow role — use `tokens`',
+  // Tag tints: no tag role yet, reachable via `tokens`.
+  '--tag-violet': 'no tag role — use `tokens`',
+  '--tag-teal': 'no tag role — use `tokens`',
+  '--tag-neutral': 'no tag role — use `tokens`',
 };
 
 /** Every token a `tokens` entry may name. */

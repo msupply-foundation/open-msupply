@@ -4,10 +4,9 @@ export interface TagProps {
   /** The kind, as a word — "RFT", "Competitive". Already translated. */
   label: string;
   /**
-   * Any CSS colour — in practice always a token (colour literals live only in
-   * tokens.css), tinted via `color-mix` into the background. One per kind of
-   * tag, so the kind is learned, and none a colour the record's statuses use,
-   * so no tag reads as a second status.
+   * A `--tag-*` token (`var(--tag-violet)`), tinted via `color-mix` into the
+   * background — never a `--status-*` token, so no tag reads as a second
+   * status. One per kind of tag, so the kind is learned.
    */
   colour: string;
   class?: string;

@@ -135,15 +135,15 @@ export const FeedbackShowcase = () => {
           <Lead>
             A status chip's pill without the dot, beside a record's status to
             say what kind of record it is (a tender's method and sourcing), so
-            only the status reads as a status. One <code>colour</code> token per
-            kind, so the kind is learned, and none a colour the record's
-            statuses use; the label keeps the normal text colour.
+            only the status reads as a status. One <code>--tag-*</code> token
+            per kind, so the kind is learned, and never a{' '}
+            <code>--status-*</code> one; the label keeps the normal text colour.
           </Lead>
           <Row gap="sm">
             <StatusChip label="Advertised" colour="var(--status-allocated)" />
-            <Tag label="RFT" colour="var(--status-delivered)" />
-            <Tag label="Competitive" colour="var(--status-shipped)" />
-            <Tag label="Contract for 3 years" colour="var(--outline-main)" />
+            <Tag label="RFT" colour="var(--tag-violet)" />
+            <Tag label="Competitive" colour="var(--tag-teal)" />
+            <Tag label="Contract for 3 years" colour="var(--tag-neutral)" />
           </Row>
         </DashboardCard>
 

@@ -7,12 +7,11 @@ import { TenderStatusBadge } from './StatusHistory';
 import { kindTags, stageFact, termLine, type TenderTag } from './tenderDetails';
 import styles from './TenderHeader.module.css';
 
-// A colour per kind of tag, so the kind is learned, and none a tender
-// status's colour, so no tag reads as a second status.
+// A tag colour per kind of tag, so the kind is learned.
 const TAG_COLOUR: Record<TenderTag['kind'], string> = {
-  method: 'var(--status-delivered)',
-  sourcing: 'var(--status-shipped)',
-  term: 'var(--outline-main)',
+  method: 'var(--tag-violet)',
+  sourcing: 'var(--tag-teal)',
+  term: 'var(--tag-neutral)',
 };
 
 // The breadcrumb's status slot (spec S1 § header): the status badge, the one
