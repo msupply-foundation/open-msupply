@@ -17,6 +17,7 @@ import { ToggleSwitch } from '../ui/elements/inputs/ToggleSwitch';
 import { LabelledValue } from '../ui/elements/typography/LabelledValue';
 import { Alert } from '../ui/elements/feedback/Alert';
 import { StatusChip } from '../ui/elements/feedback/StatusChip';
+import { Tag } from '../ui/elements/feedback/Tag';
 import { Button } from '../ui/elements/buttons/Button';
 import { SplitButton } from '../ui/elements/buttons/SplitButton';
 import {
@@ -24,6 +25,7 @@ import {
   TruckIcon,
   PlusCircleIcon,
   DownloadIcon,
+  HelpIcon,
   PrinterIcon,
   UserIcon,
 } from '../ui/icons';
@@ -162,6 +164,11 @@ export const headerMetadata: PageMetadata = {
       id: 'header-breadcrumb',
       title: 'Trail links',
       searchTerms: ['breadcrumb', 'crumbs', 'navigation'],
+    },
+    {
+      id: 'header-wrap-status',
+      title: 'Status, stage detail and tags',
+      searchTerms: ['wrapStatus', 'status', 'tag', 'stage', 'tender', 'wrap'],
     },
   ],
 };
@@ -685,6 +692,70 @@ export const HeaderShowcase = () => {
                   options={EXPORT_OPTIONS}
                   menuLabel="Export options"
                 />
+              </HeaderButtons>
+            </Header>
+            <PageBody />
+          </PageFrame>
+        </DashboardCard>
+
+        <DashboardCard
+          id="header-wrap-status"
+          title="Status, stage detail and tags — wrapStatus"
+        >
+          <Lead>
+            The tender page's title line: after the status, the one detail that
+            matters at the record's stage and the record's kind as{' '}
+            <code>&lt;Tag&gt;</code>s, all in the trail's <code>status</code>{' '}
+            slot. <code>wrapStatus</code> lets each part of the slot wrap on its
+            own, so a part that doesn't fit beside the record's name drops under
+            it whole, the last first, and the name truncates only once it has a
+            line to itself. Squeeze the window: the buttons drop their labels to
+            icons first, and only then do the parts wrap. Turn it on when the
+            slot carries more than the status; a lone chip or status menu leaves
+            it off.
+          </Lead>
+          <PageFrame>
+            <Header>
+              <Breadcrumb
+                crumbs={[
+                  { label: 'Tenders', to: '#/header' },
+                  { label: '42 Essential medicines for district hospitals' },
+                ]}
+                status={
+                  <>
+                    <StatusChip
+                      label="Advertised"
+                      colour="var(--status-allocated)"
+                    />
+                    <span
+                      style={{
+                        color: 'var(--text-secondary)',
+                        'font-size': 'var(--text-sm)',
+                      }}
+                    >
+                      Quotes due 12/12/2026 10:00 (in 3 days)
+                    </span>
+                    <span
+                      style={{ display: 'inline-flex', gap: 'var(--space-2)' }}
+                    >
+                      <Tag label="RFT" colour="var(--tag-violet)" />
+                      <Tag label="Competitive" colour="var(--tag-teal)" />
+                    </span>
+                  </>
+                }
+                wrapStatus
+              />
+              <HeaderButtons>
+                <Button variant="secondary" icon={<PrinterIcon />}>
+                  Export/Print
+                </Button>
+                <Button
+                  variant="secondary"
+                  icon={<HelpIcon />}
+                  collapsible="narrow"
+                >
+                  Help
+                </Button>
               </HeaderButtons>
             </Header>
             <PageBody />
