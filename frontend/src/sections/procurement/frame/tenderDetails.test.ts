@@ -165,7 +165,11 @@ describe('S1 header details: the popover and the stage detail', () => {
       value: localisedDate(at(-2)),
     };
     expect(advertisement(confirmed)).toEqual(expected);
-    expect(stageFact(confirmed, now)).toEqual(expected);
+    // Beside the status, label and value are one phrase from one key.
+    expect(stageFact(confirmed, now)).toEqual({
+      kind: 'advertisement',
+      text: 'tender.details.advertising-from-date',
+    });
   });
 
   it('counts down to a deadline only once the tender is advertised, and from 14 days out', () => {
@@ -230,6 +234,21 @@ describe('S1 header details: the popover and the stage detail', () => {
     ).toBeUndefined();
   });
 
+  it('says the deadline beside the status as one phrase, due or closed', () => {
+    expect(
+      stageFact(
+        tender({ status: 'ADVERTISED', responseDeadlineDatetime: at(20) }),
+        now
+      )
+    ).toEqual({ kind: 'deadline', text: 'tender.details.quotes-due-datetime' });
+    expect(
+      stageFact(
+        tender({ status: 'EVALUATION', responseDeadlineDatetime: at(-1) }),
+        now
+      )
+    ).toEqual({ kind: 'deadline', text: 'tender.details.quotes-closed-date' });
+  });
+
   it('treats a tender finalised before it was advertised as never asking for quotes', () => {
     const neverSent = tender({
       status: 'FINALISED',
@@ -248,9 +267,9 @@ describe('S1 header details: the popover and the stage detail', () => {
       advertisedDatetime: at(-20),
       responseDeadlineDatetime: at(-5),
     });
-    expect(stageFact(sent, now)).toMatchObject({
+    expect(stageFact(sent, now)).toEqual({
       kind: 'deadline',
-      label: 'tender.details.quotes-closed',
+      text: 'tender.details.quotes-closed-date',
     });
     expect(tenderFacts(sent, now)[0]?.label).toBe('tender.details.advertised');
   });

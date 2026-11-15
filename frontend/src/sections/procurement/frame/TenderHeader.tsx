@@ -26,7 +26,7 @@ export const TenderTitleStatus: Component<{
     <Show when={stageFact(props.tender, new Date())}>
       {fact => (
         <span class={styles.detail} data-testid="tender-stage-detail">
-          {fact().label} {fact().value}
+          {fact().text}
         </span>
       )}
     </Show>
@@ -61,7 +61,9 @@ export const TenderTermLine: Component<{
         </Show>
         <Show when={line().reference}>
           <span class={styles.detail} data-testid="tender-reference">
-            {t('label.our-reference')} {line().reference}
+            {t('tender.details.our-reference', {
+              reference: line().reference,
+            })}
           </span>
         </Show>
       </Toolbar>
