@@ -2662,7 +2662,6 @@
   "tender.plan.confirmed-notice": "تم التأكيد بواسطة {{user}} في {{datetime}}. التفاصيل ومستندات الموردين مقفلة؛ ولا يزال بالإمكان تغيير الملاحظات والمستندات الداخلية.",
   "tender.plan.deadline-before-advertise": "الموعد النهائي لعروض الأسعار يسبق تاريخ الإعلان.",
   "tender.plan.description-helper": "الاسم الذي يراه الموردون.",
-  "tender.plan.details-hint": "التفاصيل الأساسية اللازمة لتحديد المناقصة.",
   "tender.plan.details-title": "تفاصيل المناقصة",
   "tender.plan.direct-contracting-helper": "اطلب عروض أسعار من مورّد واحد فقط.",
   "tender.plan.gaps-note": "لتأكيد هذه المناقصة: لم يتم ملء {{missing}}.",

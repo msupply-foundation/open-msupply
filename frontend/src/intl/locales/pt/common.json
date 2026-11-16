@@ -3376,7 +3376,6 @@
   "tender.plan.confirmed-notice": "Confirmado por {{user}} em {{datetime}}. Os detalhes e os documentos para fornecedores estão bloqueados; as notas e os documentos internos ainda podem ser alterados.",
   "tender.plan.deadline-before-advertise": "O prazo das cotações é anterior à data de publicação.",
   "tender.plan.description-helper": "O nome que os fornecedores veem.",
-  "tender.plan.details-hint": "Detalhes essenciais para definir o concurso.",
   "tender.plan.details-title": "Detalhes do concurso",
   "tender.plan.direct-contracting-helper": "Solicitar cotações a um único fornecedor.",
   "tender.plan.gaps-note": "Para confirmar este concurso, preencha: {{missing}}.",

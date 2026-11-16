@@ -122,7 +122,6 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
           </span>
         </Show>
       }
-      actions={hint('tender.plan.details-hint')}
       testId="tender-plan-details"
     >
       <div class={styles.grid}>

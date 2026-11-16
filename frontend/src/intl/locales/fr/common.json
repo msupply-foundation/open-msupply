@@ -4737,7 +4737,6 @@
   "tender.plan.confirmed-notice": "Confirmé par {{user}} le {{datetime}}. Les détails et les documents pour les fournisseurs sont verrouillés ; les notes et les documents internes peuvent encore être modifiés.",
   "tender.plan.deadline-before-advertise": "La date limite des offres est antérieure à la date de publication.",
   "tender.plan.description-helper": "Le nom que voient les fournisseurs.",
-  "tender.plan.details-hint": "Informations clés nécessaires pour définir l'appel d'offres.",
   "tender.plan.details-title": "Détails de l'appel d'offres",
   "tender.plan.direct-contracting-helper": "Solliciter des offres auprès d'un seul fournisseur.",
   "tender.plan.gaps-note": "Pour confirmer cet appel d'offres : {{missing}} à renseigner.",

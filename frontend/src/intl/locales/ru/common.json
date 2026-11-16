@@ -2812,7 +2812,6 @@
   "tender.plan.confirmed-notice": "Подтверждено: {{user}}, {{datetime}}. Детали и документы для поставщиков заблокированы; заметки и внутренние документы по-прежнему можно изменять.",
   "tender.plan.deadline-before-advertise": "Срок подачи предложений раньше даты объявления.",
   "tender.plan.description-helper": "Наименование, которое видят поставщики.",
-  "tender.plan.details-hint": "Ключевые детали, необходимые для описания тендера.",
   "tender.plan.details-title": "Детали тендера",
   "tender.plan.direct-contracting-helper": "Предложения запрашиваются только у одного поставщика.",
   "tender.plan.gaps-note": "Для подтверждения тендера заполните: {{missing}}.",

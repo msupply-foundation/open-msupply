@@ -4553,7 +4553,6 @@
   "tender.plan.confirmed-notice": "توسط {{user}} در {{datetime}} تأیید شد. جزئیات و اسناد تمویل‌کنندگان قفل شده‌اند؛ یادداشت‌ها و اسناد داخلی هنوز قابل تغییر هستند.",
   "tender.plan.deadline-before-advertise": "مهلت ارائه آفر قبل از تاریخ اعلان است.",
   "tender.plan.description-helper": "نامی که تمویل‌کنندگان می‌بینند.",
-  "tender.plan.details-hint": "جزئیات کلیدی لازم برای تعریف داوطلبی.",
   "tender.plan.details-title": "جزئیات داوطلبی",
   "tender.plan.direct-contracting-helper": "فقط از یک تمویل‌کننده آفر بخواهید.",
   "tender.plan.gaps-note": "برای تأیید این داوطلبی: {{missing}} تکمیل نشده است.",

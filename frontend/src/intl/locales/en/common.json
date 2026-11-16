@@ -4546,7 +4546,6 @@
   "tender.plan.confirmed-notice": "Confirmed by {{user}} on {{datetime}}. Details and supplier documents are locked; notes and internal documents can still change.",
   "tender.plan.deadline-before-advertise": "Quote deadline is before the advertisement date.",
   "tender.plan.description-helper": "The name suppliers see.",
-  "tender.plan.details-hint": "Key details needed to define the tender.",
   "tender.plan.details-title": "Tender details",
   "tender.plan.direct-contracting-helper": "Seek quotes from one supplier only.",
   "tender.plan.gaps-note": "To confirm this tender: {{missing}} not filled in.",
