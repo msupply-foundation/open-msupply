@@ -4371,7 +4371,6 @@
   "tender.plan.confirmed-notice": "ຢືນຢັນໂດຍ {{user}} ເມື່ອ {{datetime}}. ລາຍລະອຽດ ແລະ ເອກະສານສຳລັບຜູ້ສະໜອງຖືກລ໋ອກແລ້ວ; ບັນທຶກຫຍໍ້ ແລະ ເອກະສານພາຍໃນຍັງສາມາດປ່ຽນແປງໄດ້.",
   "tender.plan.deadline-before-advertise": "ກຳນົດເວລາສົ່ງໃບສະເໜີລາຄາຢູ່ກ່ອນວັນທີປະກາດ.",
   "tender.plan.description-helper": "ຊື່ທີ່ຜູ້ສະໜອງເຫັນ.",
-  "tender.plan.details-hint": "ລາຍລະອຽດສຳຄັນທີ່ຈຳເປັນເພື່ອກຳນົດການປະມູນ.",
   "tender.plan.details-title": "ລາຍລະອຽດການປະມູນ",
   "tender.plan.direct-contracting-helper": "ຂໍໃບສະເໜີລາຄາຈາກຜູ້ສະໜອງລາຍດຽວເທົ່ານັ້ນ.",
   "tender.plan.gaps-note": "ເພື່ອຢືນຢັນການປະມູນນີ້: ຍັງບໍ່ໄດ້ໃສ່ {{missing}}.",

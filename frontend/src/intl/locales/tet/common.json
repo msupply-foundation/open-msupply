@@ -998,7 +998,6 @@
   "tender.plan.confirmed-notice": "Konfirma husi {{user}} iha {{datetime}}. Detalius no dokumentus ba distribuidór taka metin ona; notas no dokumentus internu sei bele muda.",
   "tender.plan.deadline-before-advertise": "Prazu kotasaun mak molok data anunsiu.",
   "tender.plan.description-helper": "Naran ne'ebe distribuidór sira hare.",
-  "tender.plan.details-hint": "Detalius prinsipal ne'ebe presiza atu define tender.",
   "tender.plan.details-title": "Detalius Tender",
   "tender.plan.direct-contracting-helper": "Buka kotasaun husi distribuidór ida deit.",
   "tender.plan.gaps-note": "Atu konfirma tender ida ne'e: {{missing}} seidauk prenche.",

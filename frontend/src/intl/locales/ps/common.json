@@ -4553,7 +4553,6 @@
   "tender.plan.confirmed-notice": "د {{user}} لخوا په {{datetime}} تایید شوه. جزیات او د عرضه کوونکو اسناد تړل شوي دي؛ یادښتونه او داخلي اسناد لا هم بدلیدی شي.",
   "tender.plan.deadline-before-advertise": "د نرخ وړاندیزونو وروستۍ نیټه د اعلان له نیټې مخکې ده.",
   "tender.plan.description-helper": "هغه نوم چې عرضه کوونکي یې ویني.",
-  "tender.plan.details-hint": "د داوطلبۍ د تعریف لپاره اړین مهم جزیات.",
   "tender.plan.details-title": "د داوطلبۍ جزیات",
   "tender.plan.direct-contracting-helper": "یوازې له یوه عرضه کوونکي د نرخ وړاندیز وغواړئ.",
   "tender.plan.gaps-note": "د دې داوطلبۍ د تاییدولو لپاره: {{missing}} نه دي ډک شوي.",

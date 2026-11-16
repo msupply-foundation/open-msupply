@@ -2200,7 +2200,6 @@
   "tender.plan.confirmed-notice": "Confirmada por {{user}} el {{datetime}}. Los detalles y los documentos para proveedores están bloqueados; las notas y los documentos internos aún se pueden cambiar.",
   "tender.plan.deadline-before-advertise": "La fecha límite de cotización es anterior a la fecha de publicación.",
   "tender.plan.description-helper": "El nombre que ven los proveedores.",
-  "tender.plan.details-hint": "Detalles clave necesarios para definir la licitación.",
   "tender.plan.details-title": "Detalles de la licitación",
   "tender.plan.direct-contracting-helper": "Solicita cotizaciones a un solo proveedor.",
   "tender.plan.gaps-note": "Para confirmar esta licitación: falta completar {{missing}}.",
