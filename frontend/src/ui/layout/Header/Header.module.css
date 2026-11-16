@@ -97,9 +97,10 @@
     padding-inline: var(--space-3);
   }
 
-  .header:has(> [data-header-buttons] > [data-variant]):not(
-      :has(> [data-tab-bar], > [data-toolbar])
-    ) {
+  .header:has(
+      > [data-header-buttons] > [data-variant],
+      > [data-header-buttons] > [data-reason-control] > [data-variant]
+    ):not(:has(> [data-tab-bar], > [data-toolbar])) {
     flex-wrap: nowrap;
   }
 
