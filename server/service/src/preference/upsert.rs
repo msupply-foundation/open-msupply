@@ -2,7 +2,10 @@ use std::collections::BTreeMap;
 
 use super::{Preference, PreferenceProvider, UpsertPreferenceError, get_preference_provider};
 use crate::{
-    preference::{BackdatingData, CustomTranslationsV2Value, WarnWhenMissingRecentStocktakeData},
+    preference::{
+        BackdatingData, CommonMedicine, CustomTranslationsV2Value,
+        WarnWhenMissingRecentStocktakeData,
+    },
     service_provider::ServiceContext,
 };
 use repository::{GenderType, InvoiceStatus, StorageConnection, TenderMethod, TransactionError};
@@ -81,6 +84,7 @@ pub struct UpsertPreferences {
     pub do_not_print_placeholder_line_labels: Option<Vec<StorePrefUpdate<bool>>>,
     pub prompt_for_batch_and_expiry_on_inbound_shipments: Option<Vec<StorePrefUpdate<bool>>>,
     pub can_confirm_own_tender: Option<Vec<StorePrefUpdate<bool>>>,
+    pub common_medicines: Option<Vec<StorePrefUpdate<Vec<CommonMedicine>>>>,
 }
 
 pub fn upsert_preferences(
@@ -147,6 +151,7 @@ pub fn upsert_preferences(
         prompt_for_batch_and_expiry_on_inbound_shipments:
             prompt_for_batch_and_expiry_on_inbound_shipments_input,
         can_confirm_own_tender: can_confirm_own_tender_input,
+        common_medicines: common_medicines_input,
     }: UpsertPreferences,
 ) -> Result<(), UpsertPreferenceError> {
     let PreferenceProvider {
@@ -201,6 +206,7 @@ pub fn upsert_preferences(
         do_not_print_placeholder_line_labels,
         prompt_for_batch_and_expiry_on_inbound_shipments,
         can_confirm_own_tender,
+        common_medicines,
     }: PreferenceProvider = get_preference_provider();
 
     ctx.connection
@@ -435,6 +441,10 @@ pub fn upsert_preferences(
 
             if let Some(input) = can_confirm_own_tender_input {
                 upsert_store_input(connection, can_confirm_own_tender, input)?;
+            }
+
+            if let Some(input) = common_medicines_input {
+                upsert_store_input(connection, common_medicines, input)?;
             }
 
             Ok(())

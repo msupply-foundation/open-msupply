@@ -1558,6 +1558,25 @@ type CodeRequired implements UpsertSiteErrorInterface {
 	description: String!
 }
 
+input CommonMedicineInput {
+	itemId: String!
+	amounts: [Float!]!
+}
+
+type CommonMedicineNode {
+	itemId: String!
+	"""
+	The one-press amounts, in the item's own unit. Empty when the card asks
+	for the amount instead.
+	"""
+	amounts: [Float!]!
+}
+
+input CommonMedicinesInput {
+	storeId: String!
+	value: [CommonMedicineInput!]!
+}
+
 union ConfigureNamePropertiesResponse = Success
 
 input ConfigureNamePropertyInput {
@@ -5845,6 +5864,11 @@ input ItemFilterInput {
 	"""
 	notInRecord: ItemNotInRecordFilterInput
 	"""
+	Items with no counted line in a finalised stocktake of this store since the given
+	datetime, including items never counted in this store
+	"""
+	notCountedSince: DateTime
+	"""
 	Dynamic filter condition AST, currently supporting property conditions
 	on keys visible for the "item" table scope, e.g.
 	`{"And": [{"CustomField": {"key": "k", "filter": {"Text": {"Like": "abc"}}}}]}`
@@ -7731,6 +7755,7 @@ enum PreferenceKey {
 	doNotPrintPlaceholderLineLabels
 	promptForBatchAndExpiryOnInboundShipments
 	canConfirmOwnTender
+	commonMedicines
 }
 
 type PreferenceMutations {
@@ -7765,6 +7790,7 @@ enum PreferenceValueNodeType {
 	STRING
 	COLOUR
 	IMAGE
+	COMMON_MEDICINES
 }
 
 type PreferencesNode {
@@ -7823,6 +7849,10 @@ type PreferencesNode {
 	doNotPrintPlaceholderLineLabels: Boolean!
 	promptForBatchAndExpiryOnInboundShipments: Boolean!
 	canConfirmOwnTender: Boolean!
+	"""
+	The medicines shown as cards on the Simple dispensing screen, in order.
+	"""
+	commonMedicines: [CommonMedicineNode!]!
 }
 
 type PreferredQuoteMustBeAcceptable implements EvaluateTenderQuoteErrorInterface {
@@ -14373,6 +14403,7 @@ input UpsertPreferencesInput {
 	doNotPrintPlaceholderLineLabels: [BoolStorePrefInput!]
 	promptForBatchAndExpiryOnInboundShipments: [BoolStorePrefInput!]
 	canConfirmOwnTender: [BoolStorePrefInput!]
+	commonMedicines: [CommonMedicinesInput!]
 }
 
 input UpsertPrescriptionRequestLineInput {

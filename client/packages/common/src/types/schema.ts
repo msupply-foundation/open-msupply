@@ -1957,6 +1957,26 @@ export type CodeRequired = UpsertSiteErrorInterface & {
   description: Scalars['String']['output'];
 };
 
+export type CommonMedicineInput = {
+  amounts: Array<Scalars['Float']['input']>;
+  itemId: Scalars['String']['input'];
+};
+
+export type CommonMedicineNode = {
+  __typename: 'CommonMedicineNode';
+  /**
+   * The one-press amounts, in the item's own unit. Empty when the card asks
+   * for the amount instead.
+   */
+  amounts: Array<Scalars['Float']['output']>;
+  itemId: Scalars['String']['output'];
+};
+
+export type CommonMedicinesInput = {
+  storeId: Scalars['String']['input'];
+  value: Array<CommonMedicineInput>;
+};
+
 export type ConfigureNamePropertiesResponse = Success;
 
 export type ConfigureNamePropertyInput = {
@@ -6511,6 +6531,11 @@ export type ItemFilterInput = {
   maxMonthsOfStock?: InputMaybe<Scalars['Float']['input']>;
   minMonthsOfStock?: InputMaybe<Scalars['Float']['input']>;
   name?: InputMaybe<StringFilterInput>;
+  /**
+   * Items with no counted line in a finalised stocktake of this store since the given
+   * datetime, including items never counted in this store
+   */
+  notCountedSince?: InputMaybe<Scalars['DateTime']['input']>;
   /** Excludes items already present as a line on the given record */
   notInRecord?: InputMaybe<ItemNotInRecordFilterInput>;
   productsAtRiskOfBeingOutOfStock?: InputMaybe<Scalars['Boolean']['input']>;
@@ -9305,6 +9330,7 @@ export enum PreferenceKey {
   CanChangeTargetMonthsOfStock = 'canChangeTargetMonthsOfStock',
   CanConfirmOwnTender = 'canConfirmOwnTender',
   CanCreateInternalOrderFromARequisition = 'canCreateInternalOrderFromARequisition',
+  CommonMedicines = 'commonMedicines',
   CustomTranslations = 'customTranslations',
   CustomTranslationsV2 = 'customTranslationsV2',
   DaysInMonth = 'daysInMonth',
@@ -9386,6 +9412,7 @@ export enum PreferenceValueNodeType {
   BackdatingData = 'BACKDATING_DATA',
   Boolean = 'BOOLEAN',
   Colour = 'COLOUR',
+  CommonMedicines = 'COMMON_MEDICINES',
   CustomTranslations = 'CUSTOM_TRANSLATIONS',
   CustomTranslationsV2 = 'CUSTOM_TRANSLATIONS_V2',
   Float = 'FLOAT',
@@ -9406,6 +9433,8 @@ export type PreferencesNode = {
   canChangeTargetMonthsOfStock: Scalars['Boolean']['output'];
   canConfirmOwnTender: Scalars['Boolean']['output'];
   canCreateInternalOrderFromARequisition: Scalars['Boolean']['output'];
+  /** The medicines shown as cards on the Simple dispensing screen, in order. */
+  commonMedicines: Array<CommonMedicineNode>;
   customTranslations: Scalars['JSONObject']['output'];
   customTranslationsV2: Scalars['JSON']['output'];
   daysInMonth: Scalars['Float']['output'];
@@ -16454,6 +16483,7 @@ export type UpsertPreferencesInput = {
   canCreateInternalOrderFromARequisition?: InputMaybe<
     Array<BoolStorePrefInput>
   >;
+  commonMedicines?: InputMaybe<Array<CommonMedicinesInput>>;
   customTranslations?: InputMaybe<Scalars['JSONObject']['input']>;
   /**
    * v2 custom translations, shape: `language -> namespace -> key -> value`.
