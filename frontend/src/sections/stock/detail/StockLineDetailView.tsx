@@ -306,7 +306,13 @@ const StockLineDetailView: Component = () => {
     void refetchLocations();
   };
 
-  const canAdjust = () => hasPermission('INVENTORY_ADJUSTMENT_MUTATE');
+  // Adjust is disabled with the reason beside it, never hidden, without the
+  // inventory-adjustment permission (ui-standards/validation § permission
+  // gating, OMS-REG-SMV-02.42).
+  const adjustReason = () =>
+    hasPermission('INVENTORY_ADJUSTMENT_MUTATE')
+      ? undefined
+      : t('messages.adjust-stock-not-allowed');
 
   // The VVM tab exists only for a vaccine item with manageVvmStatusForStock on.
   const showVvmTab = () =>
@@ -324,9 +330,9 @@ const StockLineDetailView: Component = () => {
    * everywhere else.
    *
    * Disabled — and so unlisted in the palette — unless the VVM tab is both offered
-   * and showing, with the permission the control itself requires. KB-R2's
-   * "unclaimed only where the thing is absent": on the Details, Log and Ledger tabs
-   * this screen has no add action.
+   * and showing. KB-R2's "unclaimed only where the thing is absent": on the
+   * Details, Log and Ledger tabs this screen has no add action. Without the VVM
+   * permission it is listed as unavailable with the control's reason (KB-R3).
    *
    * Gated on `.state` rather than through `showVvmTab()`, which reads
    * `data.latest` and suspends on the first pending read — the palette evaluates
@@ -341,10 +347,13 @@ const StockLineDetailView: Component = () => {
       return (
         activeTab() !== 'vvm' ||
         !node?.item.isVaccine ||
-        !prefs().manageVvmStatusForStock ||
-        !hasPermission('VIEW_AND_EDIT_VVM_STATUS')
+        !prefs().manageVvmStatusForStock
       );
     },
+    disabledReason: () =>
+      hasPermission('VIEW_AND_EDIT_VVM_STATUS')
+        ? undefined
+        : t('messages.vvm-status-not-allowed'),
   });
 
   /*
@@ -424,15 +433,14 @@ const StockLineDetailView: Component = () => {
                     >
                       {t('button.repack')}
                     </Button>
-                    <Show when={canAdjust()}>
-                      <Button
-                        icon={<BarIcon />}
-                        data-testid="adjust-button"
-                        onClick={() => setAdjustOpen(true)}
-                      >
-                        {t('button.adjust')}
-                      </Button>
-                    </Show>
+                    <Button
+                      icon={<BarIcon />}
+                      data-testid="adjust-button"
+                      disabledReason={adjustReason()}
+                      onClick={() => setAdjustOpen(true)}
+                    >
+                      {t('button.adjust')}
+                    </Button>
                   </HeaderButtons>
                   <TabList tabs={tabs()} />
                 </Header>

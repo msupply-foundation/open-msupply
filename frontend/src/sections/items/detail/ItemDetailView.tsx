@@ -115,7 +115,9 @@ const ItemDetailView: Component = () => {
   // elsewhere any of the four stock-handling permissions lets them add one, as
   // a proposal (barcode-scanning rules § Permissions). Making a barcode-only
   // variant a real one is variant editing, central's like the Variants tab.
-  // The server is the guard; this only hides the affordances.
+  // The server is the guard; without the permission the affordances are
+  // disabled with the reason beside them, never hidden (ui-standards/validation
+  // § permission gating).
   const canManageItemBarcodes = () =>
     canManageBarcodes(hasPermission, isCentralServer());
   const canMakeVariant = () =>
@@ -242,8 +244,8 @@ const ItemDetailView: Component = () => {
                   {/* ONE page-action cluster (ui-surface S2) — the header has a
                       single inline-end region, so the per-tab actions live
                       inside it rather than each bringing its own. Ancillary
-                      and Variants are central-server only; Add barcode is
-                      permission-gated at every site. Only one tab is ever
+                      and Variants are central-server only; Add barcode shows
+                      at every site, disabled without a barcode permission. Only one tab is ever
                       active, so at most one button shows. */}
                   <HeaderButtons>
                     <Show
@@ -271,14 +273,15 @@ const ItemDetailView: Component = () => {
                         {t('label.add-variant')}
                       </Button>
                     </Show>
-                    <Show
-                      when={
-                        activeTab() === 'barcodes' && canManageItemBarcodes()
-                      }
-                    >
+                    <Show when={activeTab() === 'barcodes'}>
                       <Button
                         icon={<PlusCircleIcon />}
                         data-testid="add-barcode-button"
+                        disabledReason={
+                          canManageItemBarcodes()
+                            ? undefined
+                            : t('messages.change-barcodes-not-allowed')
+                        }
                         onClick={() => setBarcodeEditor({ mode: 'add' })}
                       >
                         {t('label.add-barcode')}

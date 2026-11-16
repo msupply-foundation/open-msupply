@@ -37,7 +37,6 @@ import {
 import { clampPageOffset, settledTotal } from '@/list/clampPageOffset';
 import { stripEmpty } from '@/typeHelpers';
 import { hasPermission } from '@/store/storeContext';
-import { reportPermissionDenied } from '@/api/graphql';
 import { InsertStockMovement } from './insertStockMovement.generated';
 import { StockMovements } from './stockMovements.generated';
 import type {
@@ -110,13 +109,15 @@ const StockMovementsList: Component = () => {
   // disables while in flight; a failure surfaces through graphqlFetch's
   // global error path (a duplicate client uuid is not a real-world case) and
   // simply re-enables the button. Mutating requires the stock-edit
-  // permission (rules § permissions).
+  // permission (rules § permissions): without it both create controls are
+  // disabled with the reason beside them, and Alt+N is listed as unavailable
+  // (ui-standards/validation § permission gating).
+  const editReason = () =>
+    hasPermission('STOCK_LINE_MUTATE')
+      ? undefined
+      : t('messages.edit-stock-not-allowed');
   const create = async () => {
     if (creating()) return;
-    if (!hasPermission('STOCK_LINE_MUTATE')) {
-      reportPermissionDenied(['StockLineMutate']);
-      return;
-    }
     setCreating(true);
     const id = generateUUID();
     const result = await graphqlFetch(InsertStockMovement, {
@@ -133,6 +134,7 @@ const StockMovementsList: Component = () => {
   createAddAction({
     name: 'label.new-stock-movement',
     run: () => void create(),
+    disabledReason: editReason,
   });
 
   const tableConfig = createTableConfig({
@@ -264,6 +266,7 @@ const StockMovementsList: Component = () => {
               shortcut={ALT_N}
               data-testid="new-stock-movement-button"
               loading={creating()}
+              disabledReason={editReason()}
               onClick={() => void create()}
             >
               {t('label.new-stock-movement')}
@@ -278,6 +281,7 @@ const StockMovementsList: Component = () => {
               {selectedIds().length} {t('label.selected')}
             </strong>
             <DeleteStockMovementsAction
+              disabledReason={editReason()}
               storeId={params.storeId}
               selectedIds={selectedIds}
               onDeleted={onDeleted}
@@ -317,6 +321,7 @@ const StockMovementsList: Component = () => {
             variant="ghost"
             shortcut={ALT_N}
             data-testid="nothing-here-create-button"
+            disabledReason={editReason()}
             onClick={() => void create()}
           >
             {t('label.new-stock-movement')}

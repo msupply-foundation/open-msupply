@@ -148,6 +148,17 @@ export const ItemBarcodesPanel: Component<{
     else onSaved();
   };
 
+  // Without the permission the actions stay, disabled with the reason beside
+  // them (ui-standards/validation § permission gating). Which actions a row
+  // offers depends only on the site and the row; the permission decides
+  // whether they're enabled.
+  const barcodeReason = () =>
+    props.canManage ? undefined : t('messages.change-barcodes-not-allowed');
+  const variantReason = () =>
+    props.canMakeVariant
+      ? undefined
+      : t('messages.edit-item-variants-not-allowed');
+
   // createMemo: TanStack memoizes on the array's reference
   // (kdd/solid-reactivity-pitfalls §14). Re-derives when the permission gate
   // or the language changes.
@@ -205,99 +216,88 @@ export const ItemBarcodesPanel: Component<{
         ...getTextCell(),
       },
     ];
-    if (props.canManage || props.canMakeVariant) {
-      cols.push({
-        // A structural actions column — never a cell preset
-        // (docs/CELL_TYPES.md § Not cell types).
-        c: { id: 'actions' },
-        header: () => '',
-        enableSorting: false,
-        cell: info => {
-          const row = info.row.original;
-          const removeButton = () => (
-            <Button
-              variant="ghost"
-              size="small"
-              data-testid="barcode-remove-button"
-              disabled={acting()}
-              onClick={e => {
-                e.stopPropagation();
-                setRemoving(row);
-              }}
-            >
-              {t('button.remove-barcode')}
-            </Button>
-          );
-          // Confirmed: central removes it, and makes a barcode-only one's
-          // variant a real one. Proposed: central confirms it, and this site
-          // may withdraw its own (canWithdraw) — on central only its own
-          // stores' proposals.
-          return (
-            <Switch>
-              <Match when={row.status === 'confirmed' && props.isCentral}>
-                <HStack gap="sm">
-                  <Show when={props.canManage}>{removeButton()}</Show>
-                  <Show
-                    when={
-                      props.canMakeVariant &&
-                      row.status === 'confirmed' &&
-                      row.barcode.isAutoCreated
-                    }
-                  >
-                    <Button
-                      variant="ghost"
-                      size="small"
-                      data-testid="barcode-promote-button"
-                      disabled={acting()}
-                      onClick={e => {
-                        e.stopPropagation();
-                        setPromoting(row);
-                      }}
-                    >
-                      {t('button.make-variant')}
-                    </Button>
-                  </Show>
-                </HStack>
-              </Match>
-              <Match
-                when={
-                  props.canManage &&
-                  row.status === 'proposed' &&
-                  props.isCentral
-                }
-              >
-                <HStack gap="sm">
+    cols.push({
+      // A structural actions column — never a cell preset
+      // (docs/CELL_TYPES.md § Not cell types).
+      c: { id: 'actions' },
+      header: () => '',
+      enableSorting: false,
+      cell: info => {
+        const row = info.row.original;
+        const removeButton = () => (
+          <Button
+            variant="ghost"
+            size="small"
+            data-testid="barcode-remove-button"
+            disabled={acting()}
+            disabledReason={barcodeReason()}
+            onClick={e => {
+              e.stopPropagation();
+              setRemoving(row);
+            }}
+          >
+            {t('button.remove-barcode')}
+          </Button>
+        );
+        // Confirmed: central removes it, and makes a barcode-only one's
+        // variant a real one. Proposed: central confirms it, and this site
+        // may withdraw its own (canWithdraw) — on central only its own
+        // stores' proposals.
+        return (
+          <Switch>
+            <Match when={row.status === 'confirmed' && props.isCentral}>
+              <HStack gap="sm">
+                {removeButton()}
+                <Show
+                  when={row.status === 'confirmed' && row.barcode.isAutoCreated}
+                >
                   <Button
                     variant="ghost"
                     size="small"
-                    data-testid="barcode-confirm-button"
+                    data-testid="barcode-promote-button"
                     disabled={acting()}
+                    disabledReason={variantReason()}
                     onClick={e => {
                       e.stopPropagation();
-                      if (row.status === 'proposed')
-                        props.onEditorChange({
-                          mode: 'confirm',
-                          row: row.barcode,
-                        });
+                      setPromoting(row);
                     }}
                   >
-                    {t('button.confirm-barcode')}
+                    {t('button.make-variant')}
                   </Button>
-                  <Show when={canWithdraw(row, true, siteId())}>
-                    {removeButton()}
-                  </Show>
-                </HStack>
-              </Match>
-              <Match
-                when={props.canManage && canWithdraw(row, false, siteId())}
-              >
-                {removeButton()}
-              </Match>
-            </Switch>
-          );
-        },
-      });
-    }
+                </Show>
+              </HStack>
+            </Match>
+            <Match when={row.status === 'proposed' && props.isCentral}>
+              <HStack gap="sm">
+                <Button
+                  variant="ghost"
+                  size="small"
+                  data-testid="barcode-confirm-button"
+                  disabled={acting()}
+                  disabledReason={barcodeReason()}
+                  onClick={e => {
+                    e.stopPropagation();
+                    if (row.status === 'proposed')
+                      props.onEditorChange({
+                        mode: 'confirm',
+                        row: row.barcode,
+                      });
+                  }}
+                >
+                  {t('button.confirm-barcode')}
+                </Button>
+                <Show when={canWithdraw(row, true, siteId())}>
+                  {removeButton()}
+                </Show>
+              </HStack>
+            </Match>
+            <Match when={canWithdraw(row, false, siteId())}>
+              {removeButton()}
+            </Match>
+          </Switch>
+        );
+      },
+    });
     return cols;
   });
 
@@ -327,14 +327,13 @@ export const ItemBarcodesPanel: Component<{
             : undefined
         }
         empty={
-          <Show when={props.canManage}>
-            <Button
-              variant="ghost"
-              onClick={() => props.onEditorChange({ mode: 'add' })}
-            >
-              {t('label.add-barcode')}
-            </Button>
-          </Show>
+          <Button
+            variant="ghost"
+            disabledReason={barcodeReason()}
+            onClick={() => props.onEditorChange({ mode: 'add' })}
+          >
+            {t('label.add-barcode')}
+          </Button>
         }
       />
 
