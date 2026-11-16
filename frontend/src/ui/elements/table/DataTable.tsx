@@ -929,13 +929,16 @@ export function DataTable<T, K extends string, G extends string = never>(
    * list screens, and one that every page must remember is one that a new page
    * silently lacks — which is the state issue #1006 reports.
    *
-   * Three things it yields to, each a case where the keyboard is already
+   * Four things it yields to, each a case where the keyboard is already
    * claimed: a text field mid-word (the spec's own carve-out, which covers the
    * command palette's search since the palette is still up while the route
    * commits), anything inside a table (a second table on the same screen, or
-   * this table's own filter bar), and a table inside a dialog — there the
-   * dialog's `initialFocus` decides where the keyboard lands, and the surface
-   * context is how a component knows it is in one.
+   * this table's own filter bar), a tab reached by the keyboard (the user
+   * arrowing through a tab strip mounts each tab's table as they pass it, and
+   * the tabs pattern keeps focus on the tab; a tab clicked with the mouse
+   * still hands the keyboard to its table), and a table inside a dialog —
+   * there the dialog's `initialFocus` decides where the keyboard lands, and
+   * the surface context is how a component knows it is in one.
    */
   const inDialogSurface = useSurfaceActive() !== undefined;
   let seeded = false;
@@ -953,6 +956,11 @@ export function DataTable<T, K extends string, G extends string = never>(
     const active = document.activeElement;
     if (isTextEntry(active)) return;
     if (active?.closest('[data-datatable]')) return;
+    if (
+      active?.getAttribute('role') === 'tab' &&
+      active.matches(':focus-visible')
+    )
+      return;
     setFocusSeeded(true);
     tableEl?.focus({ preventScroll: true });
   };

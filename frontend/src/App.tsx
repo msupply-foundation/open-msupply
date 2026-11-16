@@ -9,6 +9,7 @@ import {
   Switch,
 } from 'solid-js';
 import type { Component, JSX } from 'solid-js';
+import { I18nProvider } from '@kobalte/core/i18n';
 import {
   Navigate,
   Route,
@@ -266,7 +267,11 @@ export const App: Component = () => {
   });
 
   return (
-    <>
+    // Kobalte's parts (tabs, menus, selects, comboboxes) take their reading
+    // direction and their search matching from this provider. Without it they
+    // follow the browser's language, so in Arabic, Dari or Pashto on an
+    // English browser their arrow keys run against the page's direction.
+    <I18nProvider locale={locale()}>
       <Switch>
         <Match when={phase() === 'loading'}>
           <div class={styles.page}>
@@ -414,6 +419,6 @@ export const App: Component = () => {
       {/* On top of everything, including other modals. */}
       <UnexpectedErrorModal />
       <StaleBundleModal />
-    </>
+    </I18nProvider>
   );
 };
