@@ -34,8 +34,10 @@ export interface TextFieldProps extends Omit<
   /** `data-testid` for the warning message (e2e/TESTIDS.md). */
   warningTestId?: string;
   required?: boolean;
-  /** Spec: 2.5rem (40px) default, 2.25rem (36px) small. */
-  size?: 'default' | 'small';
+  /** Spec: 2.5rem (40px) default, 2.25rem (36px) small. `large` keeps the
+   * default height and raises the input text to 16px (`--text-md`) — the
+   * emphasis variant for a record's headline field (a tender's description). */
+  size?: 'default' | 'small' | 'large';
   /**
    * Max-width CAP — opt-in. The default is `full` (fill the container), which
    * is what a field in a form column, a dialog, a header cluster or a table

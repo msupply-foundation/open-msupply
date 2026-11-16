@@ -325,6 +325,31 @@ describe('OMS-REG-PRCM-ITM-02.6 Add line is disabled once the tender has left Pl
   });
 });
 
+describe('OMS-REG-PRCM-ITM-02.6 a new line’s item picker is disabled once the tender has left Planning', () => {
+  it('is open in Planning only', () => {
+    expect(lineFieldStates('PLANNING', true).item).toBe(true);
+    for (const status of STATUSES.slice(1))
+      expect(lineFieldStates(status, true).item).toBe(false);
+    expect(lineFieldStates('PLANNING', false).item).toBe(false);
+  });
+
+  it('locks with the rest of the window once the refusal has moved the tender on', async () => {
+    const { state } = openThenConfirm();
+    state.pickItem(amoxicillin);
+    expect(state.fields().item).toBe(true);
+    await state.ok();
+    expect(state.fields().item).toBe(false);
+    expect(state.fields().quantity).toBe(false);
+    expect(state.item()).toEqual(amoxicillin);
+  });
+
+  it('is not where a locked new line’s window opens', () => {
+    expect(
+      openingField(true, lineFieldStates('CONFIRMED', true), false)
+    ).toBeUndefined();
+  });
+});
+
 describe('OMS-REG-PRCM-ITM-02.7 Add item is not shown once the tender is confirmed', () => {
   it('is shown in Planning only', () => {
     expect(showsAddItem('PLANNING', true)).toBe(true);
@@ -746,6 +771,7 @@ describe('OMS-REG-PRCM-ITM-04.5 the internal comment changes after confirmation,
 describe('OMS-REG-PRCM-ITM-04.6 the internal comment is locked once finalised', () => {
   it('closes every field when finalised', () => {
     expect(lineFieldStates('FINALISED', true)).toEqual({
+      item: false,
       quantity: false,
       supplyConditions: false,
       estimatedPrice: false,

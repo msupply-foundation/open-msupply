@@ -1,0 +1,75 @@
+<style>
+  {% include "style.css" %}
+</style>
+
+{% set report = data.linesWithQuotes %}
+
+<table class="lines">
+  <thead>
+    <tr>
+      {# The first four columns hold each row's tender line. They are for the Excel export, which places a row's cells by position and ignores colspan; the printed report hides them and shows the line as a heading row instead #}
+      <th class="line-column">{{ t(k="label.line-number", f="Line") }}</th>
+      <th class="line-column">{{ t(k="label.code", f="Code") }}</th>
+      <th class="line-column">{{ t(k="label.item-name", f="Item name") }}</th>
+      <th class="line-column">{{ t(k="report.requested-total", f="Requested total") }}</th>
+      <th>{{ t(k="label.supplier", f="Supplier") }}</th>
+      <th>{{ t(k="label.supplier-reference", f="Supplier reference") }}</th>
+      <th class="number">{{ t(k="report.offered-packs", f="Offered packs") }}</th>
+      <th class="number">{{ t(k="report.offered-pack-size", f="Offered pack size") }}</th>
+      <th class="number">{{ t(k="label.price-per-pack", f="Price per pack") }}</th>
+      <th>{{ t(k="label.currency", f="Currency") }}</th>
+      <th>{{ t(k="label.manufacturer", f="Manufacturer") }}</th>
+      <th>{{ t(k="report.brand-or-trade-name", f="Brand or trade name") }}</th>
+      <th>{{ t(k="report.country-of-origin", f="Country of origin") }}</th>
+      <th>{{ t(k="report.shelf-life-or-expiry", f="Shelf life or expiry") }}</th>
+      <th class="number">{{ t(k="report.manufacturer-lead-time-weeks", f="Manufacturer lead time (weeks)") }}</th>
+      <th class="number">{{ t(k="report.delivery-time-weeks", f="Delivery time (weeks)") }}</th>
+      <th>{{ t(k="report.method-of-delivery", f="Method of delivery") }}</th>
+      <th class="text">{{ t(k="report.lead-time-comment", f="Lead time comment") }}</th>
+      <th class="text">{{ t(k="label.supplier-comment", f="Supplier comment") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for group in report.groups -%}
+    {# The tender line's heading row: its line, code, item name and requested total. The Excel export reads its first four cells (td) as the line's own row, so a line with no quote is listed; the headings printed after them (th) are not exported #}
+    <tr class="group">
+      <td class="line-column">{{ group.lineNumber }}</td>
+      <td class="line-column">{{ group.itemCode }}</td>
+      <td class="line-column">{{ group.itemName }}</td>
+      <td class="line-column">{{ group.requestedTotalText }}</td>
+      <th>{{ t(k="label.line-number", f="Line") }} {{ group.lineNumber }}</th>
+      <th>{{ group.itemCode }}</th>
+      <th colspan="11">{{ group.itemName }}</th>
+      <th colspan="2">{{ t(k="report.requested-total", f="Requested total") }}: {{ group.requestedTotalText }}</th>
+    </tr>
+    {% for quote in group.quotes -%}
+    <tr class="quote">
+      <td class="line-column">{{ group.lineNumber }}</td>
+      <td class="line-column">{{ group.itemCode }}</td>
+      <td class="line-column">{{ group.itemName }}</td>
+      <td class="line-column">{{ group.requestedTotalText }}</td>
+      <td>{{ quote.supplierName }}</td>
+      <td>{{ quote.supplierReference }}</td>
+      <td class="number">{{ quote.offeredNumberOfPacksText }}</td>
+      <td class="number">{{ quote.offeredPackSizeText }}</td>
+      <td class="number">{{ quote.pricePerPackText }}</td>
+      <td>{{ quote.currencyCode }}</td>
+      <td>{{ quote.manufacturer }}</td>
+      <td>{{ quote.brandName }}</td>
+      <td>{{ quote.countryOfOrigin }}</td>
+      <td>{{ quote.shelfLife }}</td>
+      <td class="number">{{ quote.manufacturerLeadTimeWeeks }}</td>
+      <td class="number">{{ quote.deliveryTimeWeeks }}</td>
+      <td>
+        {%- if quote.deliveryMethod == "SEA" -%}{{ t(k="report.delivery-method-sea", f="Sea") }}
+        {%- elif quote.deliveryMethod == "AIR" -%}{{ t(k="report.delivery-method-air", f="Air") }}
+        {%- elif quote.deliveryMethod == "ROAD" -%}{{ t(k="report.delivery-method-road", f="Road") }}
+        {%- else -%}{{ quote.deliveryMethod }}{%- endif -%}
+      </td>
+      <td class="text">{{ quote.leadTimeComment }}</td>
+      <td class="text">{{ quote.supplierComment }}</td>
+    </tr>
+    {%- endfor %}
+    {%- endfor %}
+  </tbody>
+</table>

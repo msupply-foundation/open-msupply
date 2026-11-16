@@ -1,0 +1,9 @@
+/* The Confirm window's gaps (spec/procurement/sourcing ui-surface SR7 ›
+   Layout): one link per line under the banner's heading. */
+.gaps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  padding-inline-start: var(--space-4);
+}

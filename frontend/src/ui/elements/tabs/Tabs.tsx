@@ -130,6 +130,21 @@ export const TabList = (props: {
 
   const { values, view } = createTabViews(() => props.tabs);
 
+  // Whether the strip runs on past its start or end edge, so the edge fades
+  // to say there are more tabs to scroll to. Measured along the reading
+  // direction: scrollLeft runs negative right to left.
+  const [more, setMore] = createSignal({ start: false, end: false });
+  const measureOverflow = () => {
+    if (!listEl?.isConnected) return;
+    const max = listEl.scrollWidth - listEl.clientWidth;
+    const along = Math.abs(listEl.scrollLeft);
+    const start = along > 1;
+    const end = along < max - 1;
+    setMore(now =>
+      now.start === start && now.end === end ? now : { start, end }
+    );
+  };
+
   // Query the DOM rather than trusting context.selectedTab(): if the tabs
   // array is swapped the context can briefly hold a detached element.
   const measure = () => {
@@ -138,6 +153,7 @@ export const TabList = (props: {
       "[role='tab'][data-selected]"
     );
     if (active) setPos({ left: active.offsetLeft, width: active.offsetWidth });
+    measureOverflow();
   };
 
   // Bring the selected tab into view when the strip overflows, scrolling the
@@ -192,7 +208,10 @@ export const TabList = (props: {
       ref={listEl}
       class={styles.list}
       data-tab-bar=""
+      data-more-start={more().start ? '' : undefined}
+      data-more-end={more().end ? '' : undefined}
       aria-label={props.label}
+      onScroll={measureOverflow}
     >
       <For each={values()}>
         {value => {

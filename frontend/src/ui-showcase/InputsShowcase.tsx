@@ -182,6 +182,7 @@ export const InputsShowcase = () => {
   const [expiringBefore, setExpiringBefore] = createSignal<string | null>(null);
   const [manufacture, setManufacture] = createSignal<string | null>(null);
   const [countDate, setCountDate] = createSignal<string | null>(null);
+  const [reportMonth, setReportMonth] = createSignal<string | null>(null);
   const [cutoff, setCutoff] = createSignal<string | null>('17:30');
   const [appointment, setAppointment] = createSignal<string | null>(
     '2026-07-17T02:30:00.000Z'
@@ -437,17 +438,21 @@ export const InputsShowcase = () => {
           </div>
         </DashboardCard>
 
-        <DashboardCard title="Size variations — default & small">
+        <DashboardCard title="Size variations — default, small & large">
           <Lead>
-            Two sizes (ui-standards "Text Fields — Size Variations"):{' '}
+            Three sizes (ui-standards "Text Fields — Size Variations"):{' '}
             <strong>default</strong> (2.5rem / 40px, 14px text) for standalone
             form fields, modals and drawers; <code>size="small"</code> (2.25rem
             / 36px, <strong>13px</strong> text <em>and</em> label) for dense
-            contexts — table inline editing, filter bars, toolbars, sidebars.
-            Small shrinks the height <em>and</em> the type. The one{' '}
-            <code>size</code> prop flows to <code>NumberField</code>,{' '}
-            <code>CurrencyField</code> and the date fields — compare each pair
-            below.
+            contexts — table inline editing, filter bars, toolbars, sidebars;
+            and <code>size="large"</code> — the default frame with its text
+            raised to <strong>16px</strong>, for an emphasized field whose value
+            is the record's name (a tender's description). Small shrinks the
+            height <em>and</em> the type; large changes the input text only, and
+            is TextField's alone. The default and small sizes come from the one{' '}
+            <code>size</code> prop that <code>NumberField</code>,{' '}
+            <code>CurrencyField</code> and the date fields share — compare each
+            pair below.
           </Lead>
           <div class={styles.grid}>
             <Field caption="Default — 40px · 14px">
@@ -457,6 +462,13 @@ export const InputsShowcase = () => {
               <TextField
                 label="Item Name"
                 size="small"
+                value="Amoxicillin 500mg"
+              />
+            </Field>
+            <Field caption="Large — 40px · 16px text">
+              <TextField
+                label="Item Name"
+                size="large"
                 value="Amoxicillin 500mg"
               />
             </Field>
@@ -802,6 +814,17 @@ export const InputsShowcase = () => {
                 }`}
               />
             </Field>
+            <Field caption="Month — pick a whole month">
+              <DateField
+                label="Report month"
+                monthOnly
+                value={reportMonth()}
+                onChange={setReportMonth}
+                helperText={`Type e.g. Oct 2026. Stored: ${
+                  reportMonth() ?? '(empty)'
+                }`}
+              />
+            </Field>
             <Field caption="Time — 12h am/pm (Kobalte)">
               <TimeField
                 label="Cut-off time"
@@ -1016,9 +1039,11 @@ export const InputsShowcase = () => {
             </div>
             {/* The error state: nothing chosen yet on a form whose save
                 needs a choice. The message sits under the options, joined to
-                the group's description, and the unchosen rims go red. */}
+                the group's description, and the unchosen rims go red. Marked
+                `required`, so the label carries TextField's red asterisk. */}
             <RadioGroup
-              label="Vaccination (error)"
+              label="Vaccination (required, error)"
+              required
               orientation="horizontal"
               options={[
                 { value: 'given', label: 'Vaccine given' },

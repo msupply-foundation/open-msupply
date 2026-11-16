@@ -12,8 +12,6 @@ import { gated } from '../../api/gated';
 import { createTableConfig } from '../../api/createTableConfig';
 import { hasTranslation, t } from '../../intl';
 import type { LocaleKey } from '../../intl/locales';
-import { localisedDate } from '../../intl/formatDateTime';
-import { isCalendarDate } from '../../intl/calendarDate';
 import { DataTable, type Column } from '../../ui/elements/table/DataTable';
 import {
   getCellDefinition,
@@ -32,7 +30,12 @@ import {
   type ActivityLogFragment,
   type ActivityLogVariables,
 } from './activityLog.generated';
-import { describeChange, movedLineText } from './changeDetails';
+import {
+  describeChange,
+  fieldLabel,
+  movedLineText,
+  valueLines,
+} from './changeDetails';
 import { eventsInLog, filterLogRows, type LogFilter } from './logFilters';
 
 // The shared "Log" tab surface: the activity-log entries recorded against ONE
@@ -63,22 +66,33 @@ const eventLabel = (type: Log['type']): string => {
   return hasTranslation(key) ? t(key) : type;
 };
 
-const fieldLabel = (key: string): string => {
-  const localeKey = `label.${key}` as LocaleKey;
-  return hasTranslation(localeKey) ? t(localeKey) : key;
-};
-
-// A calendar date on the wire is localised; any other string reads bare.
-const showValue = (value: unknown): string => {
-  if (typeof value === 'string')
-    return isCalendarDate(value) ? localisedDate(value) : value;
-  return JSON.stringify(value);
+// A detail's value in words (changeDetails.ts `valueLines`): a list of
+// records, such as the quotes a replacement removed, reads one record a line,
+// set in under the detail's label.
+const showValue = (
+  key: string,
+  value: unknown,
+  type: Log['type']
+): JSX.Element => {
+  const lines = valueLines(key, value, type);
+  if (lines.length === 1) return lines[0];
+  return (
+    <For each={lines}>
+      {line => (
+        <div style={{ 'padding-inline-start': 'var(--space-4)' }}>{line}</div>
+      )}
+    </For>
+  );
 };
 
 // A change's before/after detail (`from`/`to`): one line per field when either
 // side is a JSON object (changeDetails.ts), else the scalar "[from] to [to]"
 // form. (Ported from OMS's formatChangeDetails.)
-const changeDetails = (from: string | null, to: string | null): JSX.Element => {
+const changeDetails = (
+  from: string | null,
+  to: string | null,
+  type: Log['type']
+): JSX.Element => {
   const lines = describeChange(from, to);
 
   if (lines) {
@@ -105,21 +119,22 @@ const changeDetails = (from: string | null, to: string | null): JSX.Element => {
               case 'changed':
                 return (
                   <div>
-                    {label} {showValue(line.before)}{' '}
+                    {label} {showValue(line.key, line.before, type)}{' '}
                     <strong>{t('log.changed-to')}</strong>{' '}
-                    {showValue(line.after)}
+                    {showValue(line.key, line.after, type)}
                   </div>
                 );
               case 'removed':
                 return (
                   <div>
-                    {label} {t('log.removed')} {showValue(line.before)}
+                    {label} {t('log.removed')}{' '}
+                    {showValue(line.key, line.before, type)}
                   </div>
                 );
               case 'value':
                 return (
                   <div>
-                    {label} {showValue(line.value)}
+                    {label} {showValue(line.key, line.value, type)}
                   </div>
                 );
             }
@@ -309,7 +324,12 @@ export const ActivityLogPanel: Component<{
       header: () => t('label.details'),
       ...getTextCell({ wrapLines: 3 }),
       size: remToPx(20),
-      cell: info => changeDetails(info.row.original.from, info.row.original.to),
+      cell: info =>
+        changeDetails(
+          info.row.original.from,
+          info.row.original.to,
+          info.row.original.type
+        ),
     },
   ];
 

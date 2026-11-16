@@ -172,7 +172,8 @@ export interface DialogProps {
   /**
    * Minimum body height, in rem — reserve space so a dialog whose content
    * changes size (e.g. a form switching modes) doesn't jump. Same
-   * custom-property mechanism as widthRem.
+   * custom-property mechanism as widthRem. Never more than the screen's
+   * height allows: on a shorter screen the body scrolls instead.
    */
   minBodyHeightRem?: number;
   /**
@@ -572,13 +573,16 @@ export const Dialog = (props: DialogProps) => {
         // Direct children only: a composite control (a SplitButton's pair) is
         // nested in its own wrapper and is not a footer action, so it is not
         // counted and cannot raise a false alarm.
+        // A button marked `data-no-confirm` declares that it is deliberately
+        // no confirm (a line window's Save & previous: a step back is never
+        // Enter's, KB-E2), so it isn't counted either.
         const buttons = dialog.querySelectorAll(
-          `.${styles.actionsButtons ?? ''} > button`
+          `.${styles.actionsButtons ?? ''} > button:not([data-no-confirm])`
         ).length;
         if (buttons <= claims.size) return;
         warned = true;
         console.warn(
-          `Dialog: ${buttons - claims.size} of ${buttons} footer button(s) declare no confirm role, so Enter cannot reach them. Use a StandardButton, or pass \`confirms="plain"\` on a bespoke confirm — or \`enterConfirms={false}\` if this dialog deliberately has no submit key (spec/keyboard KB-E2).`
+          `Dialog: ${buttons - claims.size} of ${buttons} footer button(s) declare no confirm role, so Enter cannot reach them. Use a StandardButton, or pass \`confirms="plain"\` on a bespoke confirm — or \`data-no-confirm\` on a footer button that is deliberately no confirm (a step back, like Save & previous), or \`enterConfirms={false}\` if this dialog deliberately has no submit key (spec/keyboard KB-E2).`
         );
       });
     });

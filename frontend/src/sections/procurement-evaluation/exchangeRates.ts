@@ -3,6 +3,7 @@ import type {
   TenderExchangeRatesFragment,
   UpdateTenderExchangeRatesVariables,
 } from './evaluation.generated';
+import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
 
 /*
  * The Exchange rates window (spec/procurement/evaluation ui-surface EV3,
@@ -171,6 +172,20 @@ export const ratesInput = (
       { currencyId: row.currencyId, rate: row.rate, rateDate: row.rateDate },
     ];
   }),
+});
+
+/**
+ * Confirm rates' variables. The offset is the browser's, in whole hours: the
+ * server counts "today" in it when it checks a changed rate's date.
+ */
+export const confirmRatesVariables = (
+  storeId: string,
+  input: RatesInput,
+  now: Date = new Date()
+): UpdateTenderExchangeRatesVariables => ({
+  storeId,
+  input,
+  timezoneOffset: browserTimezoneOffsetHours(now),
 });
 
 /** A rejection as the server sends it. The generated union lists only the

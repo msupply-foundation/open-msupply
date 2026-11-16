@@ -1,29 +1,53 @@
+/* The card's fields (spec/procurement/plan ui-surface § Layout): Description
+   at the full width, then three rows grouped by what the fields are about,
+   then Notes. Each row is its own grid of three equal columns that starts a
+   new line and fills from the left, so a hidden field (Category where the
+   deployment defines none, the contract field for a one-off purchase) leaves
+   the end of its row empty rather than pulling a field up from the next. As
+   the card narrows a row folds to two columns, then one. */
 .grid {
   display: grid;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.row {
+  display: grid;
   grid-template-columns: repeat(
-    auto-fit,
-    minmax(min(100%, max(14rem, calc(50% - var(--space-4)))), 1fr)
+    auto-fill,
+    minmax(min(100%, max(14rem, calc((100% - 2 * var(--space-4)) / 3))), 1fr)
   );
   gap: var(--space-4);
   align-items: start;
 }
 
-.full {
-  grid-column: 1 / -1;
+/* The tender's name: larger and semi-bold, as what suppliers see. */
+.description input,
+.headline {
+  font-weight: var(--weight-semibold);
 }
 
+/* The read-only description, at the size its large input uses. */
+.headline {
+  font-size: var(--text-md);
+}
+
+/* "The name suppliers see." beside the Description label. */
+.labelNote {
+  margin-inline-start: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  color: var(--text-secondary);
+}
+
+/* Years, months and days share the contract field's column. */
 .periodParts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
 }
 
-.helper {
-  margin: 0;
-  color: var(--text-secondary);
-}
-
-.requiredLine {
-  margin: 0 0 var(--space-4);
-  color: var(--text-secondary);
+/* The fields' own required-mark red (TextField's asterisk). */
+.requiredMark {
+  color: var(--error-main);
 }

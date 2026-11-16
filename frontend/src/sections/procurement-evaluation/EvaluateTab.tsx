@@ -1,7 +1,10 @@
 import {
+  createEffect,
   createMemo,
   createResource,
   createSignal,
+  on,
+  onCleanup,
   Show,
   type Component,
 } from 'solid-js';
@@ -28,12 +31,12 @@ import {
   type Filter,
 } from '@/ui/elements/selectors/FilterBar';
 import { Text } from '@/ui/elements/typography/Text';
-import { ChevronLeftIcon } from '@/ui/icons';
 import { remToPx } from '@/ui/utils/rem';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import {
   TenderEvaluationLines,
   TenderExchangeRates,
+  TenderPriceBlindPreference,
   type TenderExchangeRatesFragment,
 } from './evaluation.generated';
 import {
@@ -76,7 +79,22 @@ import {
   type EvaluationLine,
   type ShowFilter,
 } from './evaluateList';
+import {
+  acceptablePlace,
+  showsPreferredColumns,
+  summaryAcceptableLines,
+} from './directContracting';
 import { ExchangeRatesWindow } from './ExchangeRatesWindow';
+import { EvaluateLine } from './EvaluateLine';
+import {
+  arriveAtLine,
+  DEFAULT_PRICE_BLIND_METHODS,
+  isDirectContracting,
+  pricesShown,
+  ratesWindowClosed,
+  setShowPrices,
+  startsPriceBlind,
+} from './priceBlind';
 import styles from './EvaluateTab.module.css';
 
 const NO_LINES: EvaluationLine[] = [];
@@ -94,7 +112,9 @@ const Words = (props: { cell: CellText | undefined }) => (
  * disabled under it; then the notice, the summary and the tender's lines,
  * with the free-text search, Show and Exchange rates. A row with quotes
  * opens its line page in place of the list (`?line=<id>`); a row with none
- * can't be opened.
+ * can't be opened. Whether the line page shows prices is kept here, for as
+ * long as the tender is open, so it holds as the user moves between lines
+ * (rules § price blind evaluation).
  *
  * Both reads are non-suspending: they first fetch when the tab opens, inside
  * the tender page's boundary, and refetch after the rates are confirmed while
@@ -131,6 +151,9 @@ export const EvaluateTab: Component = () => {
   const confirmed = () =>
     ratesConfirmed(gated(rates)?.exchangeRatesConfirmedDatetime);
 
+  const sourcingType = () => tender()?.sourcingType ?? 'COMPETITIVE';
+  const directContracting = () => isDirectContracting(sourcingType());
+
   const [show, setShow] = createSignal<ShowFilter>(DEFAULT_SHOW);
   const [search, setSearch] = createSignal('');
 
@@ -142,7 +165,12 @@ export const EvaluateTab: Component = () => {
         : JSON.stringify({
             storeId: page.storeId,
             tenderId: page.tenderId,
-            filter: linesFilter(show(), search(), confirmed()),
+            filter: linesFilter(
+              show(),
+              search(),
+              confirmed(),
+              directContracting()
+            ),
           }),
     async serialised => {
       const result = await graphqlFetch(
@@ -160,6 +188,20 @@ export const EvaluateTab: Component = () => {
     inLineNumberOrder(gated(lines)?.lines ?? NO_LINES)
   );
   const summary = () => gated(lines)?.summary;
+
+  // Back from a line page, the list re-reads what the evaluators changed
+  // there.
+  createEffect(
+    on(
+      () => params.line,
+      (line, previous) => {
+        if (previous && !line) {
+          void refetchLines();
+        }
+      },
+      { defer: true }
+    )
+  );
 
   const notice = () => {
     const node = tender();
@@ -180,6 +222,63 @@ export const EvaluateTab: Component = () => {
   const onConfirmed = (confirmedRates: TenderExchangeRatesFragment) => {
     setRates(confirmedRates);
     void refetchLines();
+  };
+
+  // Price blind (rules § price blind evaluation): the preference lists the
+  // methods whose line pages start price blind. Read once a line opens; while
+  // it can't be read, its default.
+  const [blindPreference] = createResource(
+    () => (params.line ? page.storeId : false),
+    async storeId => {
+      const result = await graphqlFetch(TenderPriceBlindPreference, {
+        storeId,
+      });
+      return result.kind === 'success'
+        ? result.data.preferences.tenderPriceBlindMethods
+        : DEFAULT_PRICE_BLIND_METHODS;
+    }
+  );
+  const startsBlind = () => {
+    const node = tender();
+    return node
+      ? startsPriceBlind(
+          node.sourcingType,
+          node.method,
+          gated(blindPreference) ?? DEFAULT_PRICE_BLIND_METHODS
+        )
+      : true;
+  };
+  // Kept by the tender page, so the choice outlasts this tab (R2-2).
+  const { priceBlind, setPriceBlind } = page;
+  // The Exchange rates window is this tab's: leaving the tab closes it.
+  onCleanup(() =>
+    setPriceBlind(state =>
+      state.awaitingRates ? { ...state, awaitingRates: false } : state
+    )
+  );
+  const showPrices = () =>
+    pricesShown(priceBlind(), startsBlind(), confirmed());
+  const onShowPrices = (on: boolean) =>
+    setPriceBlind(state => setShowPrices(state, on, confirmed()));
+  // A line that starts with prices while the rates aren't confirmed opens the
+  // window as it opens, once the rates and the preference have been read.
+  const startKnown = () =>
+    rates.state === 'ready' &&
+    (blindPreference.state === 'ready' || blindPreference.state === 'errored');
+  createEffect(
+    on(
+      () => [params.line, startKnown()] as const,
+      ([line, known]) => {
+        if (line && known)
+          setPriceBlind(state =>
+            arriveAtLine(state, startsBlind(), confirmed())
+          );
+      }
+    )
+  );
+  const closeRates = () => {
+    setRatesOpen(false);
+    setPriceBlind(state => ratesWindowClosed(state, confirmed()));
   };
 
   const linePath = (line: EvaluationLine) =>
@@ -208,15 +307,43 @@ export const EvaluateTab: Component = () => {
               ? ''
               : (props.filter().show ?? '')
           }
-          options={viewOptions(confirmed())}
+          options={viewOptions(confirmed(), directContracting())}
           onChange={value => props.setPartialFilter({ show: value || null })}
         />
       ),
     },
   });
 
+  const acceptableColumn: Column<EvaluationLine, never> = {
+    c: { id: 'acceptable', accessor: line => line.acceptableCount },
+    header: () => t('tender.quote.acceptable'),
+    ...getNumberCell(),
+  };
+  const preferredQuoteColumn: Column<EvaluationLine, never> = {
+    c: {
+      id: 'preferredQuote',
+      accessor: line => preferredQuoteText(line).text,
+    },
+    header: () => t('tender.evaluation.preferred-quote'),
+    ...getTextCell(),
+    size: remToPx(15),
+    cell: info => (
+      <span class={styles.supplier}>
+        <Words cell={preferredQuoteText(info.row.original)} />
+        <Show when={showsNotCheapest(info.row.original, confirmed())}>
+          <span data-testid="tender-evaluate-not-cheapest">
+            <Badge
+              tone="warning"
+              label={t('tender.evaluation.not-the-cheapest')}
+            />
+          </span>
+        </Show>
+      </span>
+    ),
+  };
+
   // Columns are an accessor: their headers come from t() and the Total column
-  // follows the rates and the summary.
+  // follows the rates, the summary and how the tender is sourced.
   const columns = (): Column<EvaluationLine, never>[] => [
     {
       c: { key: 'lineNumber' },
@@ -227,7 +354,10 @@ export const EvaluateTab: Component = () => {
     {
       c: { id: 'itemCode', accessor: line => line.item.code },
       header: () => t('label.code'),
-      ...getCellDefinition('itemCode'),
+      // As wide as the Items tab's Code column, so the same codes read in
+      // full here: the code is how an evaluator matches a line to a template.
+      ...getTextCell({ mono: true }),
+      size: remToPx(8),
     },
     {
       c: { id: 'itemName', accessor: lineItemName },
@@ -245,28 +375,13 @@ export const EvaluateTab: Component = () => {
       ...getTextCell(),
       cell: info => <Words cell={evaluatedText(info.row.original)} />,
     },
-    {
-      c: {
-        id: 'preferredQuote',
-        accessor: line => preferredQuoteText(line).text,
-      },
-      header: () => t('tender.evaluation.preferred-quote'),
-      ...getTextCell(),
-      size: remToPx(15),
-      cell: info => (
-        <span class={styles.supplier}>
-          <Words cell={preferredQuoteText(info.row.original)} />
-          <Show when={showsNotCheapest(info.row.original, confirmed())}>
-            <span data-testid="tender-evaluate-not-cheapest">
-              <Badge
-                tone="warning"
-                label={t('tender.evaluation.not-the-cheapest')}
-              />
-            </span>
-          </Show>
-        </span>
-      ),
-    },
+    // On a direct-contracting tender, Acceptable takes the Preferred quote
+    // column's place, and there is no Total (rules § direct contracting).
+    ...(showsPreferredColumns(sourcingType())
+      ? [preferredQuoteColumn]
+      : acceptablePlace(sourcingType()) === 'preferredQuote'
+        ? [acceptableColumn]
+        : []),
     {
       c: {
         id: 'manufacturer',
@@ -304,7 +419,7 @@ export const EvaluateTab: Component = () => {
       header: () => t('label.unit'),
       ...getCellDefinition('unitName'),
     },
-    ...(showsTotalColumn(summary())
+    ...(showsPreferredColumns(sourcingType()) && showsTotalColumn(summary())
       ? [
           {
             c: {
@@ -317,11 +432,7 @@ export const EvaluateTab: Component = () => {
           },
         ]
       : []),
-    {
-      c: { id: 'acceptable', accessor: line => line.acceptableCount },
-      header: () => t('tender.quote.acceptable'),
-      ...getNumberCell(),
-    },
+    ...(acceptablePlace(sourcingType()) === 'end' ? [acceptableColumn] : []),
     // The columns that can be added from the column settings.
     {
       c: {
@@ -444,7 +555,10 @@ export const EvaluateTab: Component = () => {
                   class={styles.summary}
                   data-testid="tender-evaluate-summary"
                 >
-                  {summaryText(node())}
+                  {summaryText(
+                    node(),
+                    summaryAcceptableLines(sourcingType(), node())
+                  )}
                 </Text>
               )}
             </Show>
@@ -517,25 +631,24 @@ export const EvaluateTab: Component = () => {
           </>
         }
       >
-        {/* The line page (EV2) takes the list's place; it is built in its
-            own work package. */}
-        <div data-testid="tender-evaluate-line">
-          <Button
-            variant="ghost"
-            icon={<ChevronLeftIcon />}
-            onClick={() => setParams({ line: undefined })}
-          >
-            {t('label.all-lines')}
-          </Button>
-        </div>
+        {lineId => (
+          <EvaluateLine
+            lineId={lineId()}
+            showPrices={showPrices()}
+            sourcingType={sourcingType()}
+            ratesConfirmed={confirmed()}
+            ratesConfirmedAt={gated(rates)?.exchangeRatesConfirmedDatetime}
+            onShowPrices={onShowPrices}
+          />
+        )}
       </Show>
-      <Show when={ratesOpen()}>
+      <Show when={ratesOpen() || priceBlind().awaitingRates}>
         <ExchangeRatesWindow
           storeId={page.storeId}
           tenderId={page.tenderId}
           rates={gated(rates)}
           readOnly={ratesReadOnly(tender()?.status ?? 'FINALISED', canMutate())}
-          onClose={() => setRatesOpen(false)}
+          onClose={closeRates}
           onConfirmed={onConfirmed}
         />
       </Show>

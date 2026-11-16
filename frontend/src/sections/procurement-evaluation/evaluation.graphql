@@ -69,6 +69,7 @@ query tenderEvaluationLines(
         linesWithQuotes
         evaluatedLines
         linesWithPreferredQuote
+        linesWithAcceptableQuote
       }
       lines {
         ...TenderEvaluationListLine
@@ -129,6 +130,200 @@ mutation updateTenderExchangeRates(
     }
     ... on TenderExchangeRatesNode {
       ...TenderExchangeRates
+    }
+  }
+}
+
+# The line page (spec/procurement/evaluation ui-surface EV2): one line with its
+# quotes in the order asked for, its place among the lines with quotes and its
+# neighbours. The server sorts (`sort`); the supplier-name order without one.
+
+fragment TenderEvaluationLineQuote on TenderEvaluationQuoteNode {
+  id
+  tenderLineId
+  tenderSupplierId
+  supplierName
+  supplierReference
+  evaluationOutcome
+  isPreferred
+  rank
+  isLowest
+  evaluatorComment
+  offeredNumberOfPacks
+  offeredPackSize
+  offeredQuantity
+  pricePerPack
+  currencyCode
+  rate
+  pricePerPackInStoreCurrency
+  unitCost
+  priceAdjustmentPercent
+  adjustedUnitCost
+  totalInQuoteCurrency
+  totalInStoreCurrency
+  shelfLife
+  manufacturer
+  brandName
+  countryOfOrigin
+  manufacturerLeadTimeWeeks
+  deliveryTimeWeeks
+  deliveryMethod
+  leadTimeComment
+  supplierComment
+  documentsCount
+  supplierDocumentsCount
+}
+
+# The line as the page shows it: its details and every quote. The two
+# evaluation mutations answer with it too, so a mark the server moved (the
+# preferred quote another one lost) shows at once.
+fragment TenderEvaluationPageLine on TenderEvaluationLineNode {
+  id
+  lineNumber
+  item {
+    id
+    code
+    name
+  }
+  itemName
+  unitName
+  productSpecifications
+  packSize
+  numberOfPacks
+  totalQuantity
+  supplyConditions
+  internalComment
+  evaluationNote
+  isRankedByHand
+  quoteCount
+  quotes {
+    ...TenderEvaluationLineQuote
+  }
+}
+
+fragment TenderEvaluationLinePage on TenderEvaluationLineDetailNode {
+  position
+  linesWithQuotes
+  previousLineId
+  nextLineId
+  line {
+    ...TenderEvaluationPageLine
+  }
+}
+
+query tenderEvaluationLine(
+  $storeId: String!
+  $tenderId: String!
+  $tenderLineId: String!
+  $sort: TenderEvaluationQuoteSortInput
+) {
+  tenderEvaluationLine(
+    storeId: $storeId
+    tenderId: $tenderId
+    tenderLineId: $tenderLineId
+    sort: $sort
+  ) {
+    __typename
+    ... on TenderEvaluationLineDetailNode {
+      ...TenderEvaluationLinePage
+    }
+  }
+}
+
+# A quote's documents and its supplier's (ui-surface EV2 › quote details): the
+# tender's documents for the two purposes, filtered to the quote and its
+# invited supplier on the page. Each version downloads from
+# `/sync_files/tender_document/{document id}/{version id}`.
+query tenderEvaluationDocuments($storeId: String!, $tenderId: String!) {
+  tender(storeId: $storeId, id: $tenderId) {
+    __typename
+    ... on TenderNode {
+      id
+      itemSpecific: documents(purpose: ITEM_SPECIFIC) {
+        id
+        tenderQuoteId
+        versions {
+          id
+          fileName
+          createdDatetime
+          totalBytes
+          user {
+            username
+          }
+        }
+      }
+      fromSupplier: documents(purpose: FROM_SUPPLIER) {
+        id
+        tenderSupplierId
+        versions {
+          id
+          fileName
+          createdDatetime
+          totalBytes
+          user {
+            username
+          }
+        }
+      }
+    }
+  }
+}
+
+# The price-blind preference (rules § price blind evaluation): the tender
+# methods whose line pages open price blind.
+query tenderPriceBlindPreference($storeId: String!) {
+  preferences(storeId: $storeId) {
+    tenderPriceBlindMethods
+  }
+}
+
+# Judging a quote (rules § judging a quote, § comments and notes, § ranking
+# quotes, § adjusted price): its outcome, preferred mark, evaluator comment,
+# rank given by hand and price adjustment. A field left out is not changed.
+# The first outcome on a tender in Responses Received moves it to Evaluation.
+mutation evaluateTenderQuote(
+  $storeId: String!
+  $input: EvaluateTenderQuoteInput!
+) {
+  evaluateTenderQuote(storeId: $storeId, input: $input) {
+    __typename
+    ... on EvaluateTenderQuoteError {
+      error {
+        __typename
+        description
+        ... on TenderResponseDeadlineNotPassed {
+          responseDeadlineDatetime
+        }
+        ... on TenderQuoteRankOutOfRange {
+          acceptableQuoteCount
+        }
+      }
+    }
+    ... on TenderEvaluationLineNode {
+      ...TenderEvaluationPageLine
+    }
+  }
+}
+
+# A tender line's evaluation note (rules § comments and notes), and returning
+# it to cost order (rules § ranking quotes).
+mutation updateTenderLineEvaluation(
+  $storeId: String!
+  $input: UpdateTenderLineEvaluationInput!
+) {
+  updateTenderLineEvaluation(storeId: $storeId, input: $input) {
+    __typename
+    ... on UpdateTenderLineEvaluationError {
+      error {
+        __typename
+        description
+        ... on TenderResponseDeadlineNotPassed {
+          responseDeadlineDatetime
+        }
+      }
+    }
+    ... on TenderEvaluationLineNode {
+      ...TenderEvaluationPageLine
     }
   }
 }

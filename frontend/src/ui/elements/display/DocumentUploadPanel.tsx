@@ -40,6 +40,11 @@ export interface DocumentFile {
   uploadedBy?: string | null;
   /** Versioned list: this row's version number (1 = the first upload). */
   version?: number;
+  /** Versioned list: what this version's Uploaded cell reads in place of its
+   * upload date, already translated — a caller's own words for when and how
+   * the version arrived (a returned quote template's "Quotes loaded from this
+   * file _date and time_"). Unset, the cell shows the upload date. */
+  caption?: string;
   /** Versioned list: the earlier versions of this document, newest first,
    * each reachable from the row. */
   previousVersions?: DocumentFile[];
@@ -100,6 +105,11 @@ const FileTypeIcon = (props: { fileName: string }): JSX.Element => (
 
 const date = (value: string | null | undefined): string =>
   value ? localisedDate(value) : '';
+
+// A versioned row's Uploaded cell: the caller's caption for the version where
+// it gives one, else the upload date.
+const uploadedText = (document: DocumentFile): string =>
+  document.caption ?? date(document.createdDatetime);
 
 // The column name a cell carries for the narrow layout, where the header row
 // is gone and each value has to say what it is (rendered by CSS from the
@@ -193,6 +203,15 @@ export const DocumentUploadPanel = (
   const uploadHint = () =>
     documentUploadHint({ accept: local.accept, maxSize: local.maxSize });
   const uploadHintId = createUniqueId();
+  // Whether any version carries a caption: the Uploaded track then widens.
+  const hasCaption = () =>
+    local.documents.some(
+      document =>
+        document.caption !== undefined ||
+        (document.previousVersions ?? []).some(
+          version => version.caption !== undefined
+        )
+    );
   const [openError, setOpenError] = createSignal<string>();
   // The row whose file is being fetched/handed to the OS — its name shows a
   // small spinner (a large document takes seconds to download on Android),
@@ -305,9 +324,9 @@ export const DocumentUploadPanel = (
         </span>
         <span
           class={styles.date}
-          data-label={label('label.uploaded', row.document.createdDatetime)}
+          data-label={label('label.uploaded', uploadedText(row.document))}
         >
-          {date(row.document.createdDatetime)}
+          {uploadedText(row.document)}
         </span>
         <span
           class={styles.version}
@@ -354,7 +373,11 @@ export const DocumentUploadPanel = (
         </section>
       </Show>
 
-      <div class={styles.list} data-versioned={local.versioned || undefined}>
+      <div
+        class={styles.list}
+        data-versioned={local.versioned || undefined}
+        data-captioned={(local.versioned && hasCaption()) || undefined}
+      >
         <Text variant="heading" level={3} class={styles.heading}>
           {local.listHeading ?? t('heading.uploaded-documents')}
         </Text>
@@ -429,10 +452,10 @@ export const DocumentUploadPanel = (
                             class={styles.date}
                             data-label={label(
                               'label.uploaded',
-                              document.createdDatetime
+                              uploadedText(document)
                             )}
                           >
-                            {date(document.createdDatetime)}
+                            {uploadedText(document)}
                           </span>
                           <span
                             class={styles.version}

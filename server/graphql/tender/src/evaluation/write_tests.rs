@@ -1,5 +1,5 @@
-//! Evaluation's writes over the API: judging a quote and a line's evaluation note, their typed
-//! errors, and the abilities they need.
+//! Evaluation's writes over the API: judging, ranking and adjusting a quote, a line's evaluation
+//! note and returning it to cost order, their typed errors, and the abilities they need.
 
 use std::sync::Arc;
 
@@ -582,11 +582,49 @@ async fn graphql_evaluation_write_abilities() {
         "{result:#}"
     );
 
-    // Without either one, each write is refused.
+    // Ranking and adjusting need the same two.
+    let rank = || evaluate_input(&store_id, json!({ "id": "quote_b", "rank": 1 }));
+    let adjust = || {
+        evaluate_input(
+            &store_id,
+            json!({ "id": "quote_b", "priceAdjustmentPercent": 10.0 }),
+        )
+    };
+    let return_to_cost_order = || {
+        evaluate_input(
+            &store_id,
+            json!({ "id": "line", "returnToCostOrder": true }),
+        )
+    };
+    for (query, variables) in [
+        (EVALUATE, rank()),
+        (EVALUATE, adjust()),
+        (UPDATE_LINE, return_to_cost_order()),
+    ] {
+        let result = run(&settings, query, variables, Some(evaluator())).await;
+        let response = result["data"].as_object().unwrap().values().next().unwrap();
+        assert_eq!(
+            response["__typename"], "TenderEvaluationLineNode",
+            "{result:#}"
+        );
+    }
+    let saved = quote_row(&connection, "quote_b");
+    assert_eq!(saved.price_adjustment_percent, 10.0);
+
+    // Without either one, each write is refused: judging, ranking and adjusting a quote also
+    // need "view suppliers' quotes".
+    // covers: OMS-REG-PRCM-EVL-04.28
     let judge = || {
         evaluate_input(
             &store_id,
             json!({ "id": "quote_b", "evaluationOutcome": "DISQUALIFIED" }),
+        )
+    };
+    let rank = || evaluate_input(&store_id, json!({ "id": "quote_a", "rank": 1 }));
+    let adjust = || {
+        evaluate_input(
+            &store_id,
+            json!({ "id": "quote_b", "priceAdjustmentPercent": 25.0 }),
         )
     };
     for missing in [TenderMutate, TenderQuoteQuery] {
@@ -594,7 +632,13 @@ async fn graphql_evaluation_write_abilities() {
             .into_iter()
             .filter(|permission| *permission != missing)
             .collect();
-        for (query, variables) in [(EVALUATE, judge()), (UPDATE_LINE, note())] {
+        for (query, variables) in [
+            (EVALUATE, judge()),
+            (EVALUATE, rank()),
+            (EVALUATE, adjust()),
+            (UPDATE_LINE, note()),
+            (UPDATE_LINE, return_to_cost_order()),
+        ] {
             let service_provider = evaluator_with(&connection, &connection_manager, &granted);
             let result = run(&settings, query, variables, Some(service_provider)).await;
             assert_eq!(
@@ -604,8 +648,194 @@ async fn graphql_evaluation_write_abilities() {
         }
     }
     // A refused change changes nothing.
+    let unchanged = quote_row(&connection, "quote_b");
     assert_eq!(
-        quote_row(&connection, "quote_b").evaluation_outcome,
+        unchanged.evaluation_outcome,
         TenderQuoteEvaluationOutcome::Acceptable
     );
+    assert_eq!(unchanged.price_adjustment_percent, 10.0);
+    assert_eq!(unchanged.rank, saved.rank);
+}
+
+const RANK: &str = r#"
+mutation evaluate($storeId: String!, $input: EvaluateTenderQuoteInput!) {
+    evaluateTenderQuote(storeId: $storeId, input: $input) {
+        __typename
+        ... on TenderEvaluationLineNode {
+            isRankedByHand
+            quotes { id rank priceAdjustmentPercent unitCost adjustedUnitCost pricePerPack totalInStoreCurrency }
+        }
+        ... on EvaluateTenderQuoteError {
+            error {
+                __typename
+                description
+                ... on TenderQuoteRankOutOfRange { acceptableQuoteCount }
+            }
+        }
+    }
+}"#;
+
+const RETURN_TO_COST_ORDER: &str = r#"
+mutation updateLine($storeId: String!, $input: UpdateTenderLineEvaluationInput!) {
+    updateTenderLineEvaluation(storeId: $storeId, input: $input) {
+        __typename
+        ... on TenderEvaluationLineNode { isRankedByHand quotes { id rank } }
+        ... on UpdateTenderLineEvaluationError { error { __typename description } }
+    }
+}"#;
+
+/// Each quote's id and rank, as the returned line holds them.
+fn returned_ranks(result: &Value) -> Vec<(Value, Value)> {
+    result["quotes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|quote| (quote["id"].clone(), quote["rank"].clone()))
+        .collect()
+}
+
+#[actix_rt::test]
+async fn graphql_rank_and_adjust_tender_quotes() {
+    let (connection, _, settings) = setup("graphql_rank_and_adjust_tender_quotes").await;
+    seed(
+        &connection,
+        TenderStatus::Evaluation,
+        TenderSourcingType::Competitive,
+        a_minute_ago(),
+    );
+    let store_id = mock_store_a().id;
+    let error = |result: &Value| result["error"]["__typename"].clone();
+
+    // Both quotes cost 0.225 a unit: by supplier name, name_a's first.
+    // covers: OMS-REG-PRCM-EVL-05.2
+    let result = data(
+        &settings,
+        RANK,
+        evaluate_input(
+            &store_id,
+            json!({ "id": "quote_b", "evaluationOutcome": "ACCEPTABLE" }),
+        ),
+    )
+    .await;
+    assert_eq!(
+        returned_ranks(&result),
+        vec![(json!("quote_a"), json!(1)), (json!("quote_b"), json!(2))]
+    );
+    assert_eq!(result["isRankedByHand"], false);
+
+    // name_b's put first by hand: the two swap, and the line is ranked by hand.
+    // covers: OMS-REG-PRCM-EVL-05.5
+    // covers: OMS-REG-PRCM-EVL-05.6
+    let result = data(
+        &settings,
+        RANK,
+        evaluate_input(&store_id, json!({ "id": "quote_b", "rank": 1 })),
+    )
+    .await;
+    assert_eq!(
+        returned_ranks(&result),
+        vec![(json!("quote_a"), json!(2)), (json!("quote_b"), json!(1))]
+    );
+    assert_eq!(result["isRankedByHand"], true);
+
+    // covers: OMS-REG-PRCM-EVL-05.8
+    for out_of_range in [0, 3] {
+        let result = data(
+            &settings,
+            RANK,
+            evaluate_input(&store_id, json!({ "id": "quote_a", "rank": out_of_range })),
+        )
+        .await;
+        assert_eq!(result["__typename"], "EvaluateTenderQuoteError");
+        assert_eq!(error(&result), "TenderQuoteRankOutOfRange");
+        assert_eq!(result["error"]["acceptableQuoteCount"], 2);
+    }
+    let result = data(
+        &settings,
+        RANK,
+        evaluate_input(
+            &store_id,
+            json!({ "id": "quote_b", "evaluationOutcome": "DISQUALIFIED", "rank": 1 }),
+        ),
+    )
+    .await;
+    assert_eq!(error(&result), "RankedQuoteMustBeAcceptable");
+
+    // covers: OMS-REG-PRCM-EVL-06.4
+    let result = data(
+        &settings,
+        RANK,
+        evaluate_input(
+            &store_id,
+            json!({ "id": "quote_a", "priceAdjustmentPercent": -100.0 }),
+        ),
+    )
+    .await;
+    assert_eq!(error(&result), "PriceAdjustmentTooLow");
+
+    // Half off name_a's: its adjusted unit cost halves, its price and total don't. The line,
+    // ranked by hand, keeps its order.
+    // covers: OMS-REG-PRCM-EVL-06.3
+    let result = data(
+        &settings,
+        RANK,
+        evaluate_input(
+            &store_id,
+            json!({ "id": "quote_a", "priceAdjustmentPercent": -50.0 }),
+        ),
+    )
+    .await;
+    let quote_a = &result["quotes"][0];
+    assert_eq!(quote_a["priceAdjustmentPercent"], -50.0);
+    assert_eq!(quote_a["unitCost"], 0.225);
+    assert_eq!(quote_a["adjustedUnitCost"], 0.1125);
+    assert_eq!(quote_a["pricePerPack"], 4.5);
+    assert_eq!(quote_a["totalInStoreCurrency"], 45.0);
+    assert_eq!(
+        returned_ranks(&result),
+        vec![(json!("quote_a"), json!(2)), (json!("quote_b"), json!(1))]
+    );
+
+    // Back to cost order: name_a's, now the cheaper, first.
+    // covers: OMS-REG-PRCM-EVL-05.15
+    let result = data(
+        &settings,
+        RETURN_TO_COST_ORDER,
+        evaluate_input(
+            &store_id,
+            json!({ "id": "line", "returnToCostOrder": true }),
+        ),
+    )
+    .await;
+    assert_eq!(result["isRankedByHand"], false);
+    assert_eq!(
+        returned_ranks(&result),
+        vec![(json!("quote_a"), json!(1)), (json!("quote_b"), json!(2))]
+    );
+
+    // Before the response deadline, ranking, adjusting and returning to cost order wait.
+    // covers: OMS-REG-PRCM-EVL-04.27
+    seed(
+        &connection,
+        TenderStatus::ResponsesReceived,
+        TenderSourcingType::Competitive,
+        Utc::now().naive_utc().trunc_subsecs(0) + Duration::hours(1),
+    );
+    for input in [
+        json!({ "id": "quote_a", "rank": 1 }),
+        json!({ "id": "quote_a", "priceAdjustmentPercent": 5.0 }),
+    ] {
+        let result = data(&settings, RANK, evaluate_input(&store_id, input)).await;
+        assert_eq!(error(&result), "TenderResponseDeadlineNotPassed");
+    }
+    let result = data(
+        &settings,
+        RETURN_TO_COST_ORDER,
+        evaluate_input(
+            &store_id,
+            json!({ "id": "line", "returnToCostOrder": true }),
+        ),
+    )
+    .await;
+    assert_eq!(error(&result), "TenderResponseDeadlineNotPassed");
 }

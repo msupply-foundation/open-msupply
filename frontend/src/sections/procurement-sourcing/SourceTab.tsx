@@ -4,7 +4,9 @@ import {
   createResource,
   createSignal,
   on,
+  onCleanup,
   Show,
+  untrack,
   type Component,
 } from 'solid-js';
 import { useSearchParams } from '@solidjs/router';
@@ -34,6 +36,16 @@ import { PlusCircleIcon, TrashIcon } from '@/ui/icons';
 import { remToPx } from '@/ui/utils/rem';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { AddSuppliersWindow } from './AddSuppliersWindow';
+import { ConfirmTenderWindow } from './ConfirmTenderWindow';
+import { QuoteTemplateWindow } from './QuoteTemplateWindow';
+import { SupplierWindow } from './SupplierWindow';
+import { ReturnToPlanningWindow } from './StatusMoveWindows';
+import {
+  showsSourceStepNote,
+  sourceGapStillListed,
+  sourceStepFlag,
+} from './confirmWindow';
+import { confirmTenderAction, showsReturnToPlanning } from './statusMoves';
 import {
   addSuppliersAction,
   canChangeSuppliers,
@@ -41,6 +53,8 @@ import {
   deadlinePassed,
   DEFAULT_SORT,
   keptSelection,
+  lineCountFrom,
+  nextEvaluateAction,
   openedSupplier,
   quoteTemplateAction,
   removeBlocked,
@@ -52,7 +66,6 @@ import {
   sentLine,
   showsCounts,
   showsEmptyState,
-  showsNextEvaluate,
   shownSuppliers,
   type InvitedSupplier,
   type SupplierColumn,
@@ -72,19 +85,26 @@ const TEMPLATE_REASON_ID = 'tender-suppliers-quote-template-reason';
 
 /**
  * The Source tab of the tender page (spec/procurement/sourcing ui-surface
- * SR1): the route row, the invited suppliers list with its search, counts,
- * Add suppliers, Quote template and Remove, and the moving-on row. Confirm
- * tender, Return to Planning and the notices they raise are wp20's; the
- * supplier window and the Quote template window are wp21's.
+ * SR1): the route row with Return to Planning at Confirmed, the step note, the
+ * invited suppliers list with its search, counts, Add suppliers, Quote
+ * template and Remove, and Confirm tender or Next: Evaluate in the page's
+ * footer. A row opens the supplier window (SR3); Quote template opens its
+ * window (SR6).
  */
 export const SourceTab: Component = () => {
   const page = useTenderPage();
-  const [, setSearchParams] = useSearchParams<{ tab?: string }>();
+  const [searchParams, setSearchParams] = useSearchParams<{
+    tab?: string;
+    gaps?: string;
+  }>();
   const canMutate = () => hasPermission('TENDER_MUTATE');
+  const canConfirm = () => hasPermission('TENDER_CONFIRM');
   const status = () => page.tender()?.status ?? 'PLANNING';
 
-  // Whether the server is connected to HSH, and who confirmed the tender.
-  // Re-read on a status move. Read without suspending: the tab is open.
+  // Whether the server is connected to HSH, who confirmed the tender, and
+  // how many lines it has. Re-read on a status move; the tab mounts each time
+  // it is opened, so a line added on the Items tab is counted. Read without
+  // suspending: the tab is open.
   // Keyed by the serialised key, so a frame re-read at the same status doesn't
   // re-read it.
   const [setup] = createResource(
@@ -100,17 +120,25 @@ export const SourceTab: Component = () => {
         result.data.tender.__typename === 'TenderNode'
           ? result.data.tender
           : undefined;
-      return { hshConnected: result.data.tenderHshConnected, tender };
+      return {
+        hshConnected: result.data.tenderHshConnected,
+        tender,
+        lineCount: lineCountFrom(result.data.tenderLines),
+      };
     }
   );
 
   // The invited suppliers, read whole: search and sort run on what is loaded.
   // Read without suspending: inviting and removing re-read it under the open
-  // tab.
+  // tab, and so does a status move (marking as sent fills in dates sent).
   const [suppliersData, { refetch: refetchSuppliers }] = createResource(
-    () => ({ storeId: page.storeId, tenderId: page.tenderId }),
-    async variables => {
-      const result = await graphqlFetch(TenderSuppliers, variables);
+    () => JSON.stringify([page.storeId, page.tenderId, status()]),
+    async key => {
+      const [storeId, tenderId] = JSON.parse(key) as [string, string];
+      const result = await graphqlFetch(TenderSuppliers, {
+        storeId,
+        tenderId,
+      });
       return result.kind === 'success' &&
         result.data.tenderSuppliers.__typename === 'TenderSupplierConnector'
         ? result.data.tenderSuppliers.nodes
@@ -138,6 +166,63 @@ export const SourceTab: Component = () => {
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string>();
 
+  // The Source step note: the gap is listed once the Confirm window lists it,
+  // on arriving from its link (`?gaps=1`), or when the step's flag is still
+  // set from before the tab last closed, and stays until a supplier is
+  // invited. The tab alone writes the Source step's flag.
+  const [listed, setListed] = createSignal(
+    searchParams.gaps === '1' ||
+      untrack(() => page.stepFlags().source) !== undefined
+  );
+  createEffect(
+    on(
+      () => (loaded() ? suppliers().length : undefined),
+      (count, previous) => {
+        if (count === undefined) return;
+        setListed(was => sourceGapStillListed(was, previous, count));
+      }
+    )
+  );
+  createEffect(() => {
+    if (!loaded()) return;
+    page.setStepFlag(
+      'source',
+      sourceStepFlag(
+        listed(),
+        status() === 'PLANNING' && suppliers().length === 0
+      )
+    );
+  });
+  const showsStepNote = () =>
+    loaded() && showsSourceStepNote(listed(), status(), suppliers().length);
+
+  // Confirm tender is the page footer's main action while planning, and
+  // Next: Evaluate from Responses Received; the bulk-action bar takes the
+  // footer's place while rows are selected.
+  const [confirmOpen, setConfirmOpen] = createSignal(false);
+  // One function each for the tab's life, so an equal action changes nothing.
+  const openConfirm = () => setConfirmOpen(true);
+  const openEvaluate = () => setSearchParams({ tab: 'evaluate' });
+  createEffect(() =>
+    page.setNextAction(
+      'source',
+      confirmTenderAction(
+        page.tender()?.status,
+        { mutate: canMutate(), confirm: canConfirm() },
+        selectedIds().length > 0,
+        openConfirm
+      ) ??
+        nextEvaluateAction(
+          page.tender()?.status,
+          selectedIds().length > 0,
+          openEvaluate
+        )
+    )
+  );
+  onCleanup(() => page.setNextAction('source', undefined));
+
+  const [returnOpen, setReturnOpen] = createSignal(false);
+
   const changeSuppliers = () => canChangeSuppliers(status(), canMutate());
   const direct = () => page.tender()?.sourcingType === 'DIRECT_CONTRACTING';
   const addAction = () =>
@@ -147,10 +232,9 @@ export const SourceTab: Component = () => {
       suppliers().length,
       canMutate()
     );
-  // The tender's line count isn't read by any operation yet, so only the
-  // no-supplier reason applies.
+  const lineCount = () => gated(setup)?.lineCount;
   const templateAction = () =>
-    quoteTemplateAction(undefined, suppliers().length);
+    quoteTemplateAction(lineCount(), suppliers().length);
 
   const route = () => {
     const node = page.tender();
@@ -202,12 +286,12 @@ export const SourceTab: Component = () => {
     void refetchSuppliers();
   };
 
-  // The supplier whose window a row opened; the window is wp21's.
+  // The supplier whose window a row opened.
   const [openedId, setOpenedId] = createSignal<string>();
   const openedRow = () => openedSupplier(suppliers(), openedId());
   const openSupplier = (row: InvitedSupplier) => setOpenedId(row.id);
-  // TO-DO (wp21): Quote template opens the Quote template window (SR6).
-  const openQuoteTemplate = () => {};
+  const [templateOpen, setTemplateOpen] = createSignal(false);
+  const openQuoteTemplate = () => setTemplateOpen(true);
 
   const currentSort = (): SortState<SupplierColumn> => sort();
   const onSort = (key: SupplierColumn, desc: boolean) => setSort({ key, desc });
@@ -339,7 +423,15 @@ export const SourceTab: Component = () => {
                       : ''
                   )}
                 </Text>
-                {/* TO-DO (wp20): Return to Planning at the line's end. */}
+                <Show when={showsReturnToPlanning(status(), canMutate())}>
+                  <Button
+                    variant="secondary"
+                    data-testid="tender-source-return-to-planning"
+                    onClick={() => setReturnOpen(true)}
+                  >
+                    {t('tender.sourcing.return-to-planning')}
+                  </Button>
+                </Show>
               </Show>
               <Show when={row().kind === 'sent'}>
                 <span data-testid="tender-source-sent" class={styles.sent}>
@@ -368,8 +460,18 @@ export const SourceTab: Component = () => {
             </>
           )}
         </Show>
-        {/* TO-DO (wp20): the step note and the confirmed / sent success
-            banners. */}
+        {/* The step note; the success messages after confirming and marking
+            as sent are at the top of the page body, as Mark as sent is
+            pressed on any tab. */}
+        <Show when={showsStepNote()}>
+          <Alert
+            severity="error"
+            class={styles.note}
+            testId="tender-source-step-note"
+          >
+            {t('tender.sourcing.step-note')}
+          </Alert>
+        </Show>
         <Show when={error()}>
           <Alert severity="error">{error()}</Alert>
         </Show>
@@ -486,19 +588,6 @@ export const SourceTab: Component = () => {
         }
       />
 
-      <div class={`${styles.band} ${styles.movingOn}`}>
-        {/* TO-DO (wp20): Confirm tender, while planning. */}
-        <Show when={showsNextEvaluate(status())}>
-          <Button
-            variant="primary"
-            data-testid="tender-source-next-evaluate"
-            onClick={() => setSearchParams({ tab: 'evaluate' })}
-          >
-            {t('tender.sourcing.next-evaluate')}
-          </Button>
-        </Show>
-      </div>
-
       <Show when={removeOpen()}>
         <ConfirmDialog
           open
@@ -512,9 +601,49 @@ export const SourceTab: Component = () => {
         />
       </Show>
 
-      {/* TO-DO (wp21): the supplier window (SR3) for this supplier, closed
-          with setOpenedId(undefined). */}
-      <Show when={openedRow()}>{null}</Show>
+      {/* Unkeyed: a re-read of the opened supplier keeps the open window and
+          its draft, and the window closes once the supplier is gone. */}
+      <Show when={openedRow()}>
+        {row => (
+          <SupplierWindow
+            supplier={row()}
+            storeId={page.storeId}
+            tenderId={page.tenderId}
+            status={status()}
+            tenderNumber={page.tender()?.number}
+            lineCount={lineCount()}
+            onClose={() => setOpenedId(undefined)}
+            onSaved={() => void refetchSuppliers()}
+            onQuotesLoaded={() => {
+              void refetchSuppliers();
+              page.refetch();
+            }}
+          />
+        )}
+      </Show>
+      <Show when={templateOpen()}>
+        <QuoteTemplateWindow
+          suppliers={suppliers()}
+          storeId={page.storeId}
+          tenderId={page.tenderId}
+          status={status()}
+          onClose={() => setTemplateOpen(false)}
+        />
+      </Show>
+
+      <Show when={confirmOpen()}>
+        <ConfirmTenderWindow
+          onClose={() => setConfirmOpen(false)}
+          onSourceGapListed={() => setListed(true)}
+          onRejected={() => void refetchSuppliers()}
+        />
+      </Show>
+      <Show when={returnOpen()}>
+        <ReturnToPlanningWindow
+          page={page}
+          onClose={() => setReturnOpen(false)}
+        />
+      </Show>
 
       <AddSuppliersWindow
         open={addOpen()}

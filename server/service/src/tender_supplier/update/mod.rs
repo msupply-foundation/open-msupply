@@ -149,8 +149,11 @@ fn generate(supplier: &TenderSupplierRow, input: UpdateTenderSupplierInput) -> T
     updated
 }
 
-/// The date rules hold for the details as they are after the change. A date is checked against
-/// today only when it changes, so a date that was today when it was entered stays valid.
+/// The date rules are checked only for the dates a save changes, so an untouched saved date never
+/// blocks a save: a date that was today when it was entered stays valid, and a supplier whose
+/// saved dates are already out of order can still have its other details changed. A rule that
+/// compares two dates runs when either of them changes, against the other as it is after the
+/// change.
 fn validate_dates(
     current: &TenderSupplierRow,
     updated: &TenderSupplierRow,
@@ -158,22 +161,27 @@ fn validate_dates(
 ) -> Result<(), UpdateTenderSupplierError> {
     use UpdateTenderSupplierError as Error;
 
-    let changed_after_today = |old: Option<NaiveDate>, new: Option<NaiveDate>| {
-        old != new && new.is_some_and(|d| d > today)
-    };
-    if changed_after_today(current.date_sent, updated.date_sent) {
+    let sent_changed = current.date_sent != updated.date_sent;
+    let responded_changed = current.date_responded != updated.date_responded;
+    let after_today = |date: Option<NaiveDate>| date.is_some_and(|d| d > today);
+    if sent_changed && after_today(updated.date_sent) {
         return Err(Error::DateSentInFuture);
     }
-    if changed_after_today(current.date_responded, updated.date_responded) {
+    if responded_changed && after_today(updated.date_responded) {
         return Err(Error::DateRespondedInFuture);
     }
-    if let (Some(sent), Some(responded)) = (updated.date_sent, updated.date_responded)
+    if (sent_changed || responded_changed)
+        && let (Some(sent), Some(responded)) = (updated.date_sent, updated.date_responded)
         && responded < sent
     {
         return Err(Error::DateRespondedBeforeDateSent);
     }
-    let response = updated.date_responded.or(updated.date_sent);
-    if let (Some(valid_until), Some(response)) = (updated.valid_until_date, response)
+    // The valid-until date is compared with the date responded, or the date sent when there is
+    // no date responded.
+    let response = |row: &TenderSupplierRow| row.date_responded.or(row.date_sent);
+    let valid_until_changed = current.valid_until_date != updated.valid_until_date;
+    if (valid_until_changed || response(current) != response(updated))
+        && let (Some(valid_until), Some(response)) = (updated.valid_until_date, response(updated))
         && valid_until <= response
     {
         return Err(Error::ValidUntilDateNotAfterResponse);

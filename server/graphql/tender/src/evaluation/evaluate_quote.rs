@@ -14,7 +14,8 @@ use service::{
 use super::{
     errors::{
         OutcomeNotAllowedForDirectContracting, PreferredQuoteMustBeAcceptable,
-        TenderEvaluationNotStarted, TenderResponseDeadlineNotPassed,
+        PriceAdjustmentTooLow, RankedQuoteMustBeAcceptable, TenderEvaluationNotStarted,
+        TenderQuoteRankOutOfRange, TenderResponseDeadlineNotPassed,
     },
     evaluation_write_context,
     types::{TenderEvaluationLineNode, TenderQuoteEvaluationOutcome},
@@ -33,6 +34,14 @@ pub struct EvaluateTenderQuoteInput {
     pub is_preferred: Option<bool>,
     /// A missing `value`, or blank text, clears the comment
     pub evaluator_comment: Option<NullableUpdateInput<String>>,
+    /// A rank given by hand, from 1 to the number of the line's acceptable quotes: the quote
+    /// takes the place and the quote that held it takes the quote's old one. The line is then
+    /// ranked by hand until it is returned to cost order. The quote must be acceptable after
+    /// the change
+    pub rank: Option<i32>,
+    /// A percentage added to the quote's unit cost, or taken off it, for comparing quotes. It
+    /// must be more than -100. The price and totals stay as quoted
+    pub price_adjustment_percent: Option<f64>,
 }
 
 impl EvaluateTenderQuoteInput {
@@ -43,6 +52,8 @@ impl EvaluateTenderQuoteInput {
             evaluation_outcome,
             is_preferred,
             evaluator_comment,
+            rank,
+            price_adjustment_percent,
         } = self;
         ServiceInput {
             tender_id,
@@ -52,6 +63,8 @@ impl EvaluateTenderQuoteInput {
             evaluator_comment: evaluator_comment.map(|update| NullableUpdate {
                 value: update.value,
             }),
+            rank,
+            price_adjustment_percent,
         }
     }
 }
@@ -66,6 +79,9 @@ pub enum EvaluateTenderQuoteErrorInterface {
     TenderIsFinalised(TenderIsFinalised),
     OutcomeNotAllowedForDirectContracting(OutcomeNotAllowedForDirectContracting),
     PreferredQuoteMustBeAcceptable(PreferredQuoteMustBeAcceptable),
+    RankedQuoteMustBeAcceptable(RankedQuoteMustBeAcceptable),
+    TenderQuoteRankOutOfRange(TenderQuoteRankOutOfRange),
+    PriceAdjustmentTooLow(PriceAdjustmentTooLow),
 }
 
 #[derive(SimpleObject)]
@@ -76,7 +92,8 @@ pub struct EvaluateTenderQuoteError {
 #[derive(Union)]
 pub enum EvaluateTenderQuoteResponse {
     Error(EvaluateTenderQuoteError),
-    /// The quote's line with all its quotes, so marks the server moved are returned too
+    /// The quote's line with all its quotes, so marks and ranks the server moved are returned
+    /// too
     Response(TenderEvaluationLineNode),
 }
 
@@ -129,6 +146,17 @@ fn map_error(error: ServiceError) -> Result<EvaluateTenderQuoteErrorInterface> {
         }
         ServiceError::PreferredMustBeAcceptable => {
             Interface::PreferredQuoteMustBeAcceptable(PreferredQuoteMustBeAcceptable)
+        }
+        ServiceError::RankedQuoteMustBeAcceptable => {
+            Interface::RankedQuoteMustBeAcceptable(RankedQuoteMustBeAcceptable)
+        }
+        ServiceError::RankOutOfRange {
+            acceptable_quote_count,
+        } => Interface::TenderQuoteRankOutOfRange(TenderQuoteRankOutOfRange {
+            acceptable_quote_count,
+        }),
+        ServiceError::PriceAdjustmentTooLow => {
+            Interface::PriceAdjustmentTooLow(PriceAdjustmentTooLow)
         }
         ServiceError::DatabaseError(_) => return Err(InternalError(formatted_error).extend()),
     };

@@ -212,6 +212,18 @@ input ActivityLogSortInput {
 	desc: Boolean
 }
 
+"""
+A line whose month already has real consumption for its item: the estimate is
+added on top of it
+"""
+type ActualConsumptionOverlapNode {
+	"""
+	Index into the input lines
+	"""
+	line: Int!
+	actualQuantity: Float!
+}
+
 type AddFromMasterListError {
 	error: AddFromMasterListErrorInterface!
 }
@@ -1546,6 +1558,25 @@ type CodeRequired implements UpsertSiteErrorInterface {
 	description: String!
 }
 
+input CommonMedicineInput {
+	itemId: String!
+	amounts: [Float!]!
+}
+
+type CommonMedicineNode {
+	itemId: String!
+	"""
+	The one-press amounts, in the item's own unit. Empty when the card asks
+	for the amount instead.
+	"""
+	amounts: [Float!]!
+}
+
+input CommonMedicinesInput {
+	storeId: String!
+	value: [CommonMedicineInput!]!
+}
+
 union ConfigureNamePropertiesResponse = Success
 
 input ConfigureNamePropertyInput {
@@ -1578,6 +1609,91 @@ union ConfirmTenderResponse = ConfirmTenderError | TenderNode
 
 type ConnectionError implements CentralPatientSearchErrorInterface & LinkPatientPatientToStoreErrorInterface {
 	description: String!
+}
+
+type ConsumptionEstimateLineErrorNode {
+	"""
+	Index into the input lines
+	"""
+	line: Int!
+	problem: ConsumptionEstimateLineProblem!
+	"""
+	For `REPEATED_MONTH`: the earlier line with the same item and month
+	"""
+	otherLine: Int
+}
+
+input ConsumptionEstimateLineInput {
+	itemIdOrCode: String!
+	"""
+	Any day in the month: the estimate is for the whole calendar month
+	"""
+	month: NaiveDate!
+	"""
+	In units
+	"""
+	quantity: Float!
+}
+
+enum ConsumptionEstimateLineProblem {
+	ITEM_NOT_FOUND
+	"""
+	This month or later: only finished months can have an estimate
+	"""
+	MONTH_NOT_FINISHED
+	INVALID_QUANTITY
+	"""
+	The same item and month as an earlier line
+	"""
+	REPEATED_MONTH
+}
+
+"""
+Nothing is saved when any line has a problem
+"""
+type ConsumptionEstimateLinesError {
+	errors: [ConsumptionEstimateLineErrorNode!]!
+	"""
+	As on a successful response: the cleared items whose estimates would be
+	removed once the lines are fixed
+	"""
+	removedItems: [Int!]!
+}
+
+type ConsumptionEstimateNode {
+	itemId: String!
+	item: ItemNode!
+	"""
+	The first day of the month the estimate is for
+	"""
+	month: NaiveDate!
+	"""
+	In units
+	"""
+	quantity: Float!
+}
+
+type ConsumptionEstimateTemplateItemNode {
+	code: String!
+	name: String!
+}
+
+type ConsumptionEstimatesNode {
+	estimates: [ConsumptionEstimateNode!]!
+	"""
+	The store's AMC look-back period: how many months of estimates count
+	"""
+	amcLookBackMonths: Float!
+	"""
+	The active stock items visible in the store, by name: the rows of a blank
+	upload template. Only resolved when asked for, as there can be thousands.
+	"""
+	templateItems: [ConsumptionEstimateTemplateItemNode!]!
+	"""
+	The store is on another site that has been set up and syncs over v5/v6,
+	which estimates (synced over v7 only) don't reach
+	"""
+	siteSyncsOverV5V6: Boolean!
 }
 
 type ConsumptionHistoryConnector {
@@ -2530,6 +2646,24 @@ type DeleteTenderLineResponseWithId {
 	response: DeleteTenderLineResponse!
 }
 
+type DeleteTenderQuoteError {
+	error: DeleteTenderQuoteErrorInterface!
+}
+
+interface DeleteTenderQuoteErrorInterface {
+	description: String!
+}
+
+input DeleteTenderQuoteInput {
+	id: String!
+	"""
+	Why the quote is deleted: kept in the log
+	"""
+	reason: String!
+}
+
+union DeleteTenderQuoteResponse = DeleteTenderQuoteError | DeleteResponse
+
 union DeleteTenderResponse = DeleteTenderError | DeleteResponse
 
 """
@@ -3283,6 +3417,18 @@ input EvaluateTenderQuoteInput {
 	A missing `value`, or blank text, clears the comment
 	"""
 	evaluatorComment: NullableStringUpdate
+	"""
+	A rank given by hand, from 1 to the number of the line's acceptable quotes: the quote
+	takes the place and the quote that held it takes the quote's old one. The line is then
+	ranked by hand until it is returned to cost order. The quote must be acceptable after
+	the change
+	"""
+	rank: Int
+	"""
+	A percentage added to the quote's unit cost, or taken off it, for comparing quotes. It
+	must be more than -100. The price and totals stay as quoted
+	"""
+	priceAdjustmentPercent: Float
 }
 
 union EvaluateTenderQuoteResponse = EvaluateTenderQuoteError | TenderEvaluationLineNode
@@ -5718,6 +5864,11 @@ input ItemFilterInput {
 	"""
 	notInRecord: ItemNotInRecordFilterInput
 	"""
+	Items with no counted line in a finalised stocktake of this store since the given
+	datetime, including items never counted in this store
+	"""
+	notCountedSince: DateTime
+	"""
 	Dynamic filter condition AST, currently supporting property conditions
 	on keys visible for the "item" table scope, e.g.
 	`{"And": [{"CustomField": {"key": "k", "filter": {"Text": {"Like": "abc"}}}}]}`
@@ -6716,14 +6867,26 @@ type Mutations {
 		timezoneOffset: Int
 	): UpdateTenderExchangeRatesResponse!
 	"""
-	Judges a quote: its outcome, preferred mark and evaluator comment. Returns the quote's
-	line with all its quotes, so a preferred mark the server moved is returned too
+	Judges a quote: its outcome, preferred mark, rank, price adjustment and evaluator
+	comment. Returns the quote's line with all its quotes, so a preferred mark or ranks the
+	server moved are returned too
 	"""
 	evaluateTenderQuote(storeId: String!, input: EvaluateTenderQuoteInput!): EvaluateTenderQuoteResponse!
 	"""
-	Changes a tender line's evaluation note. Returns the line with its quotes
+	Changes a tender line's evaluation note, or returns its ranks to cost order. Returns the
+	line with all its quotes
 	"""
 	updateTenderLineEvaluation(storeId: String!, input: UpdateTenderLineEvaluationInput!): UpdateTenderLineEvaluationResponse!
+	"""
+	Changes one quote's details, with a reason, keeping how it was judged. Needs the "change
+	suppliers' quotes" and "view suppliers' quotes" permissions
+	"""
+	updateTenderQuote(storeId: String!, input: UpdateTenderQuoteInput!): UpdateTenderQuoteResponse!
+	"""
+	Deletes one quote with its documents, with a reason. Its line's ranks close up. Needs the
+	"change suppliers' quotes" and "view suppliers' quotes" permissions
+	"""
+	deleteTenderQuote(storeId: String!, input: DeleteTenderQuoteInput!): DeleteTenderQuoteResponse!
 	insertSyncMessage(storeId: String!, input: InsertSyncMessageInput!): InsertSyncMessageResponse!
 }
 
@@ -6920,6 +7083,11 @@ type NameStoreJoinNode {
 }
 
 union NamesResponse = NameConnector
+
+type NoPermissionForReportData implements PrintReportErrorInterface {
+	description: String!
+	errors: JSON!
+}
 
 type NoPermissionForThisStore implements InsertDemographicIndicatorErrorInterface & InsertDemographicProjectionErrorInterface & UpdateDemographicIndicatorErrorInterface & UpdateDemographicProjectionErrorInterface & InsertAssetErrorInterface {
 	description: String!
@@ -7587,10 +7755,22 @@ enum PreferenceKey {
 	doNotPrintPlaceholderLineLabels
 	promptForBatchAndExpiryOnInboundShipments
 	canConfirmOwnTender
+	commonMedicines
 }
 
 type PreferenceMutations {
 	upsertPreferences(storeId: String!, input: UpsertPreferencesInput!): OkResponse!
+	"""
+	Replaces the estimated consumption of the items named: each ends up with
+	exactly the months given, and unchanged months aren't rewritten. Items not
+	named are left alone. Nothing is saved if any line has a problem; `dryRun`
+	checks the lines without saving.
+	"""
+	replaceConsumptionEstimates(storeId: String!, input: ReplaceConsumptionEstimatesInput!): ReplaceConsumptionEstimatesResponse!
+	"""
+	Removes all of a store's estimated consumption
+	"""
+	clearConsumptionEstimates(storeId: String!, forStoreId: String!): OkResponse!
 }
 
 enum PreferenceNodeType {
@@ -7610,6 +7790,7 @@ enum PreferenceValueNodeType {
 	STRING
 	COLOUR
 	IMAGE
+	COMMON_MEDICINES
 }
 
 type PreferencesNode {
@@ -7668,6 +7849,10 @@ type PreferencesNode {
 	doNotPrintPlaceholderLineLabels: Boolean!
 	promptForBatchAndExpiryOnInboundShipments: Boolean!
 	canConfirmOwnTender: Boolean!
+	"""
+	The medicines shown as cards on the Simple dispensing screen, in order.
+	"""
+	commonMedicines: [CommonMedicineNode!]!
 }
 
 type PreferredQuoteMustBeAcceptable implements EvaluateTenderQuoteErrorInterface {
@@ -7800,6 +7985,10 @@ input PrescriptionRequestSortInput {
 }
 
 union PrescriptionRequestsResponse = PrescriptionRequestConnector
+
+type PriceAdjustmentTooLow implements EvaluateTenderQuoteErrorInterface {
+	description: String!
+}
 
 type PricingNode {
 	totalBeforeTax: Float!
@@ -9126,6 +9315,11 @@ type Queries {
 	The list of preferences and their current values (used for the admin/edit page)
 	"""
 	preferenceDescriptions(storeId: String!, prefType: PreferenceNodeType!, prefContext: PreferenceDescriptionContext!): [PreferenceDescriptionNode!]!
+	"""
+	The store's estimated consumption, entered for a store without consumption
+	history of its own and added on top of real consumption when calculating AMC
+	"""
+	consumptionEstimates(storeId: String!, forStoreId: String!): ConsumptionEstimatesNode!
 	centralServer: CentralServerQueryNode!
 	activeVvmStatuses(storeId: String!): VvmstatusesResponse!
 	getVvmStatusLogByStockLine(storeId: String!, stockLineId: String!): VvmstatusLogResponse!
@@ -9203,6 +9397,23 @@ type Queries {
 		"""
 		sort: TenderEvaluationQuoteSortInput
 	): TenderEvaluationLineResponse!
+	"""
+	The tender's quotes, in line-number then supplier-name order: every quote, an invited
+	supplier's, a line's, or one supplier's for one line. Needs the "view suppliers' quotes"
+	permission
+	"""
+	tenderQuotes(storeId: String!, tenderId: String!, filter: TenderQuoteFilterInput): TenderQuotesResponse!
+	"""
+	The supplier's quotes on the store's tenders at every status, the newest tender's first
+	and each tender's in line-number order: the supplier's Quotes tab. Empty except on the
+	central server. Needs the "view tenders" and "view suppliers' quotes" permissions
+	"""
+	supplierTenderQuotes(		storeId: String!,
+		"""
+		The supplier's name id
+		"""
+		supplierId: String!
+	): SupplierTenderQuoteConnector!
 	helpDocuments(page: PaginationInput, filter: HelpDocumentFilterInput): HelpDocumentsResponse!
 }
 
@@ -9219,6 +9430,10 @@ type QueryReportsError {
 }
 
 interface QueryReportsErrorInterface {
+	description: String!
+}
+
+type RankedQuoteMustBeAcceptable implements EvaluateTenderQuoteErrorInterface {
 	description: String!
 }
 
@@ -9277,7 +9492,7 @@ type RecordBelongsToAnotherStore implements UpdateLocationErrorInterface & Delet
 	description: String!
 }
 
-type RecordNotFound implements NodeErrorInterface & RequisitionLineChartErrorInterface & RequisitionLineForecastPreviewErrorInterface & RequisitionLineStatsErrorInterface & QueryReportErrorInterface & ScannedDataParseErrorInterface & UpdateErrorInterface & UpdateNameErrorInterface & DeleteErrorInterface & UpdateInboundShipmentErrorInterface & DeleteInboundShipmentErrorInterface & AddToOutboundShipmentFromMasterListErrorInterface & AddToInboundShipmentFromMasterListErrorInterface & UpdatePrescriptionErrorInterface & DeletePrescriptionErrorInterface & UpdateReturnOtherPartyErrorInterface & DeleteSupplierReturnErrorInterface & DeleteCustomerReturnErrorInterface & UpdateOutboundShipmentLineErrorInterface & DeleteOutboundShipmentLineErrorInterface & UpdateOutboundShipmentServiceLineErrorInterface & DeleteOutboundShipmentServiceLineErrorInterface & UpdateOutboundShipmentUnallocatedLineErrorInterface & DeleteOutboundShipmentUnallocatedLineErrorInterface & AllocateOutboundShipmentUnallocatedLineErrorInterface & UpdateInboundShipmentLineErrorInterface & DeleteInboundShipmentLineErrorInterface & UpdateInboundShipmentServiceLineErrorInterface & DeleteInboundShipmentServiceLineErrorInterface & UpdatePrescriptionLineErrorInterface & DeletePrescriptionLineErrorInterface & UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateRequestRequisitionLineErrorInterface & DeleteRequestRequisitionLineErrorInterface & UpdateRequestRequisitionErrorInterface & DeleteRequestRequisitionErrorInterface & DeleteResponseRequisitionLineErrorInterface & DeleteResponseRequisitionErrorInterface & UseSuggestedQuantityErrorInterface & AddFromMasterListErrorInterface & UpdateResponseRequisitionErrorInterface & SupplyRequestedQuantityErrorInterface & CreateRequisitionShipmentErrorInterface & UpdateIndicatorValueErrorInterface & UpdateResponseRequisitionLineErrorInterface & UpdateStockLineErrorInterface & UpdateNamePropertiesErrorInterface & UpdateSensorErrorInterface & DeleteAssetCatalogueItemErrorInterface & DeleteAssetLogReasonErrorInterface & DeleteCampaignErrorInterface & DeleteHelpDocumentErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & AddToPurchaseOrderFromMasterListErrorInterface & DeletePurchaseOrderErrorInterface & DeletePurchaseOrderLineInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & InsertTenderLineErrorInterface & UpdateTenderLineErrorInterface & DeleteTenderLineErrorInterface & MoveTenderLinesErrorInterface & ImportTenderLinesErrorInterface & ConfirmTenderErrorInterface & ReturnTenderToPlanningErrorInterface & MarkTenderAsSentErrorInterface & UpdateTenderAdvertisingRouteErrorInterface & InsertTenderSuppliersErrorInterface & DeleteTenderSupplierErrorInterface & UpdateTenderSupplierErrorInterface & UpdateTenderExchangeRatesErrorInterface & EvaluateTenderQuoteErrorInterface & UpdateTenderLineEvaluationErrorInterface {
+type RecordNotFound implements NodeErrorInterface & RequisitionLineChartErrorInterface & RequisitionLineForecastPreviewErrorInterface & RequisitionLineStatsErrorInterface & QueryReportErrorInterface & ScannedDataParseErrorInterface & UpdateErrorInterface & UpdateNameErrorInterface & DeleteErrorInterface & UpdateInboundShipmentErrorInterface & DeleteInboundShipmentErrorInterface & AddToOutboundShipmentFromMasterListErrorInterface & AddToInboundShipmentFromMasterListErrorInterface & UpdatePrescriptionErrorInterface & DeletePrescriptionErrorInterface & UpdateReturnOtherPartyErrorInterface & DeleteSupplierReturnErrorInterface & DeleteCustomerReturnErrorInterface & UpdateOutboundShipmentLineErrorInterface & DeleteOutboundShipmentLineErrorInterface & UpdateOutboundShipmentServiceLineErrorInterface & DeleteOutboundShipmentServiceLineErrorInterface & UpdateOutboundShipmentUnallocatedLineErrorInterface & DeleteOutboundShipmentUnallocatedLineErrorInterface & AllocateOutboundShipmentUnallocatedLineErrorInterface & UpdateInboundShipmentLineErrorInterface & DeleteInboundShipmentLineErrorInterface & UpdateInboundShipmentServiceLineErrorInterface & DeleteInboundShipmentServiceLineErrorInterface & UpdatePrescriptionLineErrorInterface & DeletePrescriptionLineErrorInterface & UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateRequestRequisitionLineErrorInterface & DeleteRequestRequisitionLineErrorInterface & UpdateRequestRequisitionErrorInterface & DeleteRequestRequisitionErrorInterface & DeleteResponseRequisitionLineErrorInterface & DeleteResponseRequisitionErrorInterface & UseSuggestedQuantityErrorInterface & AddFromMasterListErrorInterface & UpdateResponseRequisitionErrorInterface & SupplyRequestedQuantityErrorInterface & CreateRequisitionShipmentErrorInterface & UpdateIndicatorValueErrorInterface & UpdateResponseRequisitionLineErrorInterface & UpdateStockLineErrorInterface & UpdateNamePropertiesErrorInterface & UpdateSensorErrorInterface & DeleteAssetCatalogueItemErrorInterface & DeleteAssetLogReasonErrorInterface & DeleteCampaignErrorInterface & DeleteHelpDocumentErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & AddToPurchaseOrderFromMasterListErrorInterface & DeletePurchaseOrderErrorInterface & DeletePurchaseOrderLineInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & InsertTenderLineErrorInterface & UpdateTenderLineErrorInterface & DeleteTenderLineErrorInterface & MoveTenderLinesErrorInterface & ImportTenderLinesErrorInterface & ConfirmTenderErrorInterface & ReturnTenderToPlanningErrorInterface & MarkTenderAsSentErrorInterface & UpdateTenderAdvertisingRouteErrorInterface & InsertTenderSuppliersErrorInterface & DeleteTenderSupplierErrorInterface & UpdateTenderSupplierErrorInterface & UpdateTenderExchangeRatesErrorInterface & EvaluateTenderQuoteErrorInterface & UpdateTenderLineEvaluationErrorInterface & UpdateTenderQuoteErrorInterface & DeleteTenderQuoteErrorInterface {
 	description: String!
 }
 
@@ -9394,6 +9609,39 @@ type RepackStockLineNode {
 	location: LocationNode
 	stockLine: StockLineNode
 }
+
+input ReplaceConsumptionEstimatesInput {
+	"""
+	The store whose estimates these are
+	"""
+	forStoreId: String!
+	"""
+	Each item named ends up with exactly these months; items not named are
+	left alone
+	"""
+	lines: [ConsumptionEstimateLineInput!]!
+	"""
+	Items (by id or code) named with no months, e.g. a blank row in the
+	file: their estimates are removed. One with no estimates, or that matches
+	no item, is ignored.
+	"""
+	clearedItems: [String!]
+	"""
+	Check the lines and report what would be saved, without saving
+	"""
+	dryRun: Boolean
+}
+
+type ReplaceConsumptionEstimatesNode {
+	estimates: [ConsumptionEstimateNode!]!
+	overlaps: [ActualConsumptionOverlapNode!]!
+	"""
+	Indexes into `clearedItems` of the items whose estimates are removed
+	"""
+	removedItems: [Int!]!
+}
+
+union ReplaceConsumptionEstimatesResponse = ReplaceConsumptionEstimatesNode | ConsumptionEstimateLinesError
 
 type ReportConnector {
 	totalCount: Int!
@@ -10948,6 +11196,26 @@ type SupplierReturnLineNode {
 	reasonOption: ReasonOptionNode
 }
 
+type SupplierTenderQuoteConnector {
+	totalCount: Int!
+	nodes: [SupplierTenderQuoteNode!]!
+}
+
+type SupplierTenderQuoteNode {
+	tenderId: String!
+	tenderNumber: Int!
+	tenderDescription: String
+	tenderStatus: TenderNodeStatus!
+	"""
+	When the supplier responded to the tender
+	"""
+	dateResponded: NaiveDate
+	"""
+	The quote, with its line, item, offer and evaluation
+	"""
+	quote: TenderQuoteNode!
+}
+
 type SupplyIntervalAndBufferNode {
 	supplyIntervalMonths: Float!
 	"""
@@ -11805,6 +12073,11 @@ type TenderEvaluationSummaryNode {
 	"""
 	evaluatedLines: Int!
 	linesWithPreferredQuote: Int!
+	"""
+	The lines with at least one acceptable quote: a direct-contracting tender's summary
+	counts these in place of the lines with a preferred quote
+	"""
+	linesWithAcceptableQuote: Int!
 }
 
 input TenderExchangeRateInput {
@@ -11947,7 +12220,7 @@ input TenderInvitableSupplierFilterInput {
 
 union TenderInvitableSuppliersResponse = NodeError | TenderInvitableSupplierConnector
 
-type TenderIsFinalised implements UpdateTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & UpdateTenderLineErrorInterface & InsertTenderSuppliersErrorInterface & DeleteTenderSupplierErrorInterface & UpdateTenderSupplierErrorInterface & UpdateTenderExchangeRatesErrorInterface & EvaluateTenderQuoteErrorInterface & UpdateTenderLineEvaluationErrorInterface {
+type TenderIsFinalised implements UpdateTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & UpdateTenderLineErrorInterface & InsertTenderSuppliersErrorInterface & DeleteTenderSupplierErrorInterface & UpdateTenderSupplierErrorInterface & UpdateTenderExchangeRatesErrorInterface & EvaluateTenderQuoteErrorInterface & UpdateTenderLineEvaluationErrorInterface & UpdateTenderQuoteErrorInterface & DeleteTenderQuoteErrorInterface {
 	description: String!
 }
 
@@ -12231,10 +12504,12 @@ type TenderNode {
 	statusHistory: [TenderStatusHistoryNode!]!
 	"""
 	The documents of the tender and its parts with at least one version that hasn't been
-	removed, in the order they were first uploaded. Contract records' documents are left out
-	for a user who can't see commercially sensitive contracts
+	removed, in the order they were first uploaded: of the purpose, the invited supplier and
+	the quote, each when given. An invited supplier's and a quote's documents are left out
+	for a user who can't view suppliers' quotes, and contract records' for one who can't see
+	commercially sensitive contracts
 	"""
-	documents(purpose: TenderDocumentPurpose): [TenderDocumentNode!]!
+	documents(purpose: TenderDocumentPurpose, tenderSupplierId: String, tenderQuoteId: String): [TenderDocumentNode!]!
 }
 
 enum TenderNodeStatus {
@@ -12287,11 +12562,123 @@ enum TenderPreferredQuoteState {
 	NOT_EVALUATED
 }
 
+type TenderQuoteChangeReasonRequired implements UpdateTenderQuoteErrorInterface & DeleteTenderQuoteErrorInterface {
+	description: String!
+}
+
+type TenderQuoteConnector {
+	totalCount: Int!
+	nodes: [TenderQuoteNode!]!
+}
+
+type TenderQuoteCurrencyNotFound implements UpdateTenderQuoteErrorInterface {
+	description: String!
+}
+
+"""
+A detail of a quote a change can be rejected for
+"""
+enum TenderQuoteDetailField {
+	OFFERED_NUMBER_OF_PACKS
+	OFFERED_PACK_SIZE
+	PRICE_PER_PACK
+	SHELF_LIFE
+	MANUFACTURER
+	MANUFACTURER_LEAD_TIME_WEEKS
+	DELIVERY_TIME_WEEKS
+}
+
+type TenderQuoteDetailNotMoreThanZero implements UpdateTenderQuoteErrorInterface {
+	description: String!
+	field: TenderQuoteDetailField!
+}
+
+type TenderQuoteDetailRequired implements UpdateTenderQuoteErrorInterface {
+	description: String!
+	field: TenderQuoteDetailField!
+}
+
 enum TenderQuoteEvaluationOutcome {
 	NOT_EVALUATED
 	ACCEPTABLE
 	DISQUALIFIED
 }
+
+"""
+Which of the tender's quotes to read: both given is one supplier's quotes for one line
+"""
+input TenderQuoteFilterInput {
+	tenderSupplierId: String
+	tenderLineId: String
+}
+
+type TenderQuoteNode {
+	id: String!
+	tenderSupplierId: String!
+	supplierNameId: String!
+	supplierName: String!
+	supplierCode: String!
+	tenderLineId: String!
+	lineNumber: Int!
+	itemId: String!
+	itemCode: String!
+	"""
+	The item name the line shows: the one kept at confirmation, or the item's own before
+	then
+	"""
+	itemName: String!
+	supplierReference: String
+	offeredNumberOfPacks: Float!
+	offeredPackSize: Float!
+	"""
+	In the quote's currency, on the tender's Incoterm
+	"""
+	pricePerPack: Float!
+	currencyId: String!
+	currencyCode: String!
+	shelfLife: String!
+	manufacturer: String!
+	brandName: String
+	countryOfOrigin: String
+	manufacturerLeadTimeWeeks: Int!
+	deliveryTimeWeeks: Int!
+	deliveryMethod: TenderDeliveryMethod!
+	leadTimeComment: String
+	supplierComment: String
+	evaluationOutcome: TenderQuoteEvaluationOutcome!
+	isPreferred: Boolean!
+	"""
+	Among the line's acceptable quotes, from 1
+	"""
+	rank: Int
+	"""
+	The reason given for the quote's latest change
+	"""
+	changeReason: String
+	"""
+	The quote's photos and attachments with a version not removed
+	"""
+	documentCount: Int!
+}
+
+type TenderQuoteRankOutOfRange implements EvaluateTenderQuoteErrorInterface {
+	description: String!
+	"""
+	The highest rank the line's quotes can be given
+	"""
+	acceptableQuoteCount: Int!
+}
+
+type TenderQuoteWeeksNegative implements UpdateTenderQuoteErrorInterface {
+	description: String!
+	field: TenderQuoteDetailField!
+}
+
+type TenderQuotesNotReceived implements UpdateTenderQuoteErrorInterface & DeleteTenderQuoteErrorInterface {
+	description: String!
+}
+
+union TenderQuotesResponse = NodeError | TenderQuoteConnector
 
 union TenderResponse = NodeError | TenderNode
 
@@ -13701,6 +14088,11 @@ input UpdateTenderLineEvaluationInput {
 	A missing `value`, or blank text, clears the note
 	"""
 	evaluationNote: NullableStringUpdate
+	"""
+	`true` ranks the line's acceptable quotes by cost again, and the line follows cost from
+	then on
+	"""
+	returnToCostOrder: Boolean
 }
 
 union UpdateTenderLineEvaluationResponse = UpdateTenderLineEvaluationError | TenderEvaluationLineNode
@@ -13724,6 +14116,45 @@ input UpdateTenderLineInput {
 }
 
 union UpdateTenderLineResponse = UpdateTenderLineError | TenderLineNode
+
+type UpdateTenderQuoteError {
+	error: UpdateTenderQuoteErrorInterface!
+}
+
+interface UpdateTenderQuoteErrorInterface {
+	description: String!
+}
+
+"""
+A change to one quote's details, with the reason for it. A detail left out is not changed;
+a nullable update with no value, or blank text, clears an optional detail
+"""
+input UpdateTenderQuoteInput {
+	id: String!
+	supplierReference: NullableStringUpdate
+	offeredNumberOfPacks: Float
+	offeredPackSize: Float
+	"""
+	In the quote's currency
+	"""
+	pricePerPack: Float
+	currencyId: String
+	shelfLife: String
+	manufacturer: String
+	brandName: NullableStringUpdate
+	countryOfOrigin: NullableStringUpdate
+	manufacturerLeadTimeWeeks: Int
+	deliveryTimeWeeks: Int
+	deliveryMethod: TenderDeliveryMethod
+	leadTimeComment: NullableStringUpdate
+	supplierComment: NullableStringUpdate
+	"""
+	Why the quote is changed: kept on the quote and in the log
+	"""
+	reason: String!
+}
+
+union UpdateTenderQuoteResponse = UpdateTenderQuoteError | TenderQuoteNode
 
 union UpdateTenderResponse = UpdateTenderError | TenderNode
 
@@ -13972,6 +14403,7 @@ input UpsertPreferencesInput {
 	doNotPrintPlaceholderLineLabels: [BoolStorePrefInput!]
 	promptForBatchAndExpiryOnInboundShipments: [BoolStorePrefInput!]
 	canConfirmOwnTender: [BoolStorePrefInput!]
+	commonMedicines: [CommonMedicinesInput!]
 }
 
 input UpsertPrescriptionRequestLineInput {

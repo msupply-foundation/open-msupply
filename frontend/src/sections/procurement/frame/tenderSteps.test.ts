@@ -6,6 +6,7 @@ import {
   resolveTab,
   showsLogTab,
   stepMark,
+  tabSearch,
   type StepKey,
   type TenderStatus,
 } from './tenderSteps';
@@ -115,15 +116,44 @@ describe('S1 the open tab is kept in the address, and every tab can be opened', 
   });
 });
 
-describe('OMS-REG-PRCM-05 the Log tab is shown only with the view-the-log ability', () => {
-  it('gates the tab on the permission', () => {
-    expect(showsLogTab(true)).toBe(true);
+describe('OMS-REG-PRCM-SRC-04.4 only a gap link opens a tab with its gaps listed', () => {
+  it('drops the gap link\'s ?gaps=1 when a tab is picked on the stepper', () => {
+    expect(tabSearch('items')).toEqual({ tab: 'items', gaps: undefined });
+    expect('gaps' in tabSearch('plan')).toBe(true);
+  });
+});
+
+describe('OMS-REG-PRCM-05.8 a user without the "view the log" ability can\'t see a tender\'s log', () => {
+  it('gives the user no Log tab', () => {
     expect(showsLogTab(false)).toBe(false);
   });
 
-  it('does not open Log by address for a user without the ability', () => {
-    expect(resolveTab('log', 'PLANNING', true)).toBe('log');
+  it('does not open Log by address, opening the tender on its usual tab', () => {
     expect(resolveTab('log', 'PLANNING', false)).toBe('plan');
+    expect(resolveTab('log', 'EVALUATION', false)).toBe('evaluate');
     expect(resolveTab('log', 'FINALISED', false)).toBe('summary');
+  });
+});
+
+describe('OMS-REG-PRCM-05.15 a user with the "view the log" ability can see a tender\'s log', () => {
+  it('gives the user the Log tab, and opens it by address', () => {
+    expect(showsLogTab(true)).toBe(true);
+    for (const status of STATUSES)
+      expect(resolveTab('log', status, true)).toBe('log');
+  });
+});
+
+describe('OMS-REG-PRCM-08.8 a finalised tender can still be opened and viewed', () => {
+  it('opens on Summary', () => {
+    expect(resolveTab(undefined, 'FINALISED', true)).toBe('summary');
+  });
+
+  it('opens every tab by address, the steps all marked done', () => {
+    for (const step of STEP_KEYS)
+      expect(resolveTab(step, 'FINALISED', false)).toBe(step);
+    expect(resolveTab('log', 'FINALISED', true)).toBe('log');
+    expect(Object.values(marks('FINALISED'))).toEqual(
+      STEP_KEYS.map(() => 'done')
+    );
   });
 });

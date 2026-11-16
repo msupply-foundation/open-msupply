@@ -1,0 +1,76 @@
+# The quotes come from tenderQuotes, which needs the "view suppliers' quotes"
+# permission: printing this report without it is refused. Amounts are in each
+# quote's own currency, so the report reads no exchange rates.
+# names reads the chosen supplier's name, so the report can name a supplier that
+# isn't invited. It is asked for even when no supplier is chosen (supplierId is
+# then not sent), and its one row is then ignored.
+query TenderAllSuppliersResponses(
+  $dataId: String!
+  $storeId: String!
+  $supplierId: String
+) {
+  tender(storeId: $storeId, id: $dataId) {
+    ... on TenderNode {
+      id
+      number
+      description
+      responseDeadlineDatetime
+    }
+  }
+  names(
+    storeId: $storeId
+    filter: { id: { equalTo: $supplierId } }
+    page: { first: 1 }
+  ) {
+    ... on NameConnector {
+      nodes {
+        id
+        name
+      }
+    }
+  }
+  tenderSuppliers(storeId: $storeId, tenderId: $dataId) {
+    ... on TenderSupplierConnector {
+      nodes {
+        id
+        supplier {
+          id
+          name
+        }
+        dateSent
+        dateResponded
+        supplierReference
+        validUntilDate
+        counts {
+          linesBid
+          quotes
+        }
+      }
+    }
+  }
+  tenderQuotes(storeId: $storeId, tenderId: $dataId) {
+    ... on TenderQuoteConnector {
+      nodes {
+        id
+        tenderSupplierId
+        lineNumber
+        itemCode
+        itemName
+        supplierReference
+        offeredNumberOfPacks
+        offeredPackSize
+        pricePerPack
+        currencyCode
+        shelfLife
+        manufacturer
+        brandName
+        countryOfOrigin
+        manufacturerLeadTimeWeeks
+        deliveryTimeWeeks
+        deliveryMethod
+        leadTimeComment
+        supplierComment
+      }
+    }
+  }
+}

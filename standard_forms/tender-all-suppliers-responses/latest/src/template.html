@@ -1,0 +1,101 @@
+<style>
+  {% include "style.css" %}
+</style>
+
+{% macro day(value) %}{% if value %}{{ value | date(format="%-d %b %Y") }}{% endif %}{% endmacro day %}
+
+{% set report = data.supplierResponses %}
+
+<table class="lines">
+  <thead>
+    <tr>
+      {# The first seven columns hold each row's supplier and its response. They are for the Excel export, which places a row's cells by position and ignores colspan; the printed report hides them and shows the supplier as a heading row instead #}
+      <th class="line-column">{{ t(k="label.supplier", f="Supplier") }}</th>
+      <th class="line-column">{{ t(k="report.date-sent", f="Date sent") }}</th>
+      <th class="line-column">{{ t(k="report.date-responded", f="Date responded") }}</th>
+      <th class="line-column">{{ t(k="report.response-reference", f="Response reference") }}</th>
+      <th class="line-column">{{ t(k="report.valid-until", f="Valid until") }}</th>
+      <th class="line-column">{{ t(k="report.lines-quoted", f="Lines quoted") }}</th>
+      <th class="line-column">{{ t(k="report.quotes", f="Quotes") }}</th>
+      <th class="number">{{ t(k="label.line-number", f="Line") }}</th>
+      <th class="nowrap">{{ t(k="label.code", f="Code") }}</th>
+      <th>{{ t(k="label.item-name", f="Item name") }}</th>
+      <th>{{ t(k="label.supplier-reference", f="Supplier reference") }}</th>
+      <th class="number">{{ t(k="report.offered-packs", f="Offered packs") }}</th>
+      <th class="number">{{ t(k="report.offered-pack-size", f="Offered pack size") }}</th>
+      <th class="number">{{ t(k="label.price-per-pack", f="Price per pack") }}</th>
+      <th>{{ t(k="label.currency", f="Currency") }}</th>
+      <th>{{ t(k="label.manufacturer", f="Manufacturer") }}</th>
+      <th>{{ t(k="report.brand-or-trade-name", f="Brand or trade name") }}</th>
+      <th>{{ t(k="report.country-of-origin", f="Country of origin") }}</th>
+      <th>{{ t(k="report.shelf-life-or-expiry", f="Shelf life or expiry") }}</th>
+      <th class="number">{{ t(k="report.manufacturer-lead-time-weeks", f="Manufacturer lead time (weeks)") }}</th>
+      <th class="number">{{ t(k="report.delivery-time-weeks", f="Delivery time (weeks)") }}</th>
+      <th>{{ t(k="report.method-of-delivery", f="Method of delivery") }}</th>
+      <th class="text">{{ t(k="report.lead-time-comment", f="Lead time comment") }}</th>
+      <th class="text">{{ t(k="label.supplier-comment", f="Supplier comment") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for supplier in report.suppliers -%}
+    {% set date_sent = self::day(value=supplier.dateSent) %}
+    {% set date_responded = self::day(value=supplier.dateResponded) %}
+    {% set valid_until = self::day(value=supplier.validUntilDate) %}
+    {# The supplier's heading row: its name and response details. The Excel export reads its first seven cells (td) as the supplier's own row, so a supplier with no quotes is listed; the headings printed after them (th) are not exported #}
+    <tr class="group">
+      <td class="line-column">{{ supplier.supplierName }}</td>
+      <td class="line-column">{{ date_sent }}</td>
+      <td class="line-column">{{ date_responded }}</td>
+      <td class="line-column">{{ supplier.supplierReference }}</td>
+      <td class="line-column">{{ valid_until }}</td>
+      <td class="line-column">{{ supplier.linesQuoted }}</td>
+      <td class="line-column">{{ supplier.quoteCount }}</td>
+      <th colspan="3">{{ supplier.supplierName }}</th>
+      <th colspan="2">{{ t(k="report.date-sent", f="Date sent") }}: {{ date_sent }}</th>
+      <th colspan="3">{{ t(k="report.date-responded", f="Date responded") }}: {{ date_responded }}</th>
+      <th colspan="3">{{ t(k="report.reference", f="Reference") }}: {{ supplier.supplierReference }}</th>
+      <th colspan="3">{{ t(k="report.valid-until", f="Valid until") }}: {{ valid_until }}</th>
+      <th class="counts" colspan="3">
+        {%- if supplier.quoteCount == 0 -%}
+        {{ t(k="report.no-quotes", f="No quotes") }}
+        {%- else -%}
+        {{ supplier.linesQuoted }} {% if supplier.linesQuoted == 1 %}{{ t(k="report.count-line", f="line") }}{% else %}{{ t(k="report.count-lines", f="lines") }}{% endif %}, {{ supplier.quoteCount }} {% if supplier.quoteCount == 1 %}{{ t(k="report.count-quote", f="quote") }}{% else %}{{ t(k="report.count-quotes", f="quotes") }}{% endif %}
+        {%- endif -%}
+      </th>
+    </tr>
+    {% for quote in supplier.quotes -%}
+    <tr class="quote">
+      <td class="line-column">{{ supplier.supplierName }}</td>
+      <td class="line-column">{{ date_sent }}</td>
+      <td class="line-column">{{ date_responded }}</td>
+      <td class="line-column">{{ supplier.supplierReference }}</td>
+      <td class="line-column">{{ valid_until }}</td>
+      <td class="line-column">{{ supplier.linesQuoted }}</td>
+      <td class="line-column">{{ supplier.quoteCount }}</td>
+      <td class="number">{{ quote.lineNumber }}</td>
+      <td class="nowrap">{{ quote.itemCode }}</td>
+      <td>{{ quote.itemName }}</td>
+      <td>{{ quote.supplierReference }}</td>
+      <td class="number">{{ quote.offeredNumberOfPacksText }}</td>
+      <td class="number">{{ quote.offeredPackSizeText }}</td>
+      <td class="number">{{ quote.pricePerPackText }}</td>
+      <td>{{ quote.currencyCode }}</td>
+      <td>{{ quote.manufacturer }}</td>
+      <td>{{ quote.brandName }}</td>
+      <td>{{ quote.countryOfOrigin }}</td>
+      <td>{{ quote.shelfLife }}</td>
+      <td class="number">{{ quote.manufacturerLeadTimeWeeks }}</td>
+      <td class="number">{{ quote.deliveryTimeWeeks }}</td>
+      <td>
+        {%- if quote.deliveryMethod == "SEA" -%}{{ t(k="report.delivery-method-sea", f="Sea") }}
+        {%- elif quote.deliveryMethod == "AIR" -%}{{ t(k="report.delivery-method-air", f="Air") }}
+        {%- elif quote.deliveryMethod == "ROAD" -%}{{ t(k="report.delivery-method-road", f="Road") }}
+        {%- else -%}{{ quote.deliveryMethod }}{%- endif -%}
+      </td>
+      <td class="text">{{ quote.leadTimeComment }}</td>
+      <td class="text">{{ quote.supplierComment }}</td>
+    </tr>
+    {%- endfor %}
+    {%- endfor %}
+  </tbody>
+</table>

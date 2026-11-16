@@ -84,6 +84,8 @@ pub mod prompt_for_batch_and_expiry_on_inbound_shipments;
 pub use prompt_for_batch_and_expiry_on_inbound_shipments::*;
 pub mod can_confirm_own_tender;
 pub use can_confirm_own_tender::*;
+pub mod common_medicines;
+pub use common_medicines::*;
 pub mod blind_stocktake;
 pub use blind_stocktake::*;
 pub mod global_logo;
@@ -150,6 +152,7 @@ pub struct PreferenceProvider {
     pub do_not_print_placeholder_line_labels: DoNotPrintPlaceholderLineLabels,
     pub prompt_for_batch_and_expiry_on_inbound_shipments: PromptForBatchAndExpiryOnInboundShipments,
     pub can_confirm_own_tender: CanConfirmOwnTender,
+    pub common_medicines: CommonMedicines,
 }
 
 pub fn get_preference_provider() -> PreferenceProvider {
@@ -210,5 +213,6 @@ pub fn get_preference_provider() -> PreferenceProvider {
         do_not_print_placeholder_line_labels: DoNotPrintPlaceholderLineLabels,
         prompt_for_batch_and_expiry_on_inbound_shipments: PromptForBatchAndExpiryOnInboundShipments,
         can_confirm_own_tender: CanConfirmOwnTender,
+        common_medicines: CommonMedicines,
     }
 }

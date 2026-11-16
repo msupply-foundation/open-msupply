@@ -9,11 +9,20 @@ export type TenderSupplierRowFragment = {
   dateResponded: string | null;
   supplierReference: string | null;
   validUntilDate: string | null;
+  supplierComment: string | null;
+  notes: string | null;
+  quotesFileName: string | null;
+  quotesLoadedDatetime: string | null;
   canBeRemoved: boolean;
   supplier: {
   id: string;
   code: string;
   name: string;
+  email: string | null;
+  phone: string | null;
+  currency: {
+  code: string;
+} | null;
 };
   counts: {
   linesBid: number;
@@ -22,6 +31,34 @@ export type TenderSupplierRowFragment = {
   acceptable: number;
   disqualified: number;
 };
+};
+
+export type TenderQuoteDetailFragment = {
+  id: string;
+  tenderSupplierId: string;
+  supplierName: string;
+  tenderLineId: string;
+  lineNumber: number;
+  itemCode: string;
+  itemName: string;
+  supplierReference: string | null;
+  offeredNumberOfPacks: number;
+  offeredPackSize: number;
+  pricePerPack: number;
+  currencyId: string;
+  currencyCode: string;
+  shelfLife: string;
+  manufacturer: string;
+  brandName: string | null;
+  countryOfOrigin: string | null;
+  manufacturerLeadTimeWeeks: number;
+  deliveryTimeWeeks: number;
+  deliveryMethod: "SEA" | "AIR" | "ROAD";
+  leadTimeComment: string | null;
+  supplierComment: string | null;
+  evaluationOutcome: "NOT_EVALUATED" | "ACCEPTABLE" | "DISQUALIFIED";
+  changeReason: string | null;
+  documentCount: number;
 };
 
 export type InvitableSupplierRowFragment = {
@@ -49,7 +86,7 @@ export type TenderSuppliersResult = {
 };
 
 export const TenderSuppliers = {
-  query: "query tenderSuppliers($storeId: String!, $tenderId: String!) {\n  tenderSuppliers(storeId: $storeId, tenderId: $tenderId) {\n    __typename\n    ... on TenderSupplierConnector {\n      totalCount\n      nodes {\n        ...TenderSupplierRow\n      }\n    }\n  }\n}\n\nfragment TenderSupplierRow on TenderSupplierNode {\n  id\n  addedBy\n  dateSent\n  dateResponded\n  supplierReference\n  validUntilDate\n  canBeRemoved\n  supplier {\n    id\n    code\n    name\n  }\n  counts {\n    linesBid\n    quotes\n    preferred\n    acceptable\n    disqualified\n  }\n}",
+  query: "query tenderSuppliers($storeId: String!, $tenderId: String!) {\n  tenderSuppliers(storeId: $storeId, tenderId: $tenderId) {\n    __typename\n    ... on TenderSupplierConnector {\n      totalCount\n      nodes {\n        ...TenderSupplierRow\n      }\n    }\n  }\n}\n\nfragment TenderSupplierRow on TenderSupplierNode {\n  id\n  addedBy\n  dateSent\n  dateResponded\n  supplierReference\n  validUntilDate\n  supplierComment\n  notes\n  quotesFileName\n  quotesLoadedDatetime\n  canBeRemoved\n  supplier {\n    id\n    code\n    name\n    email\n    phone\n    currency {\n      code\n    }\n  }\n  counts {\n    linesBid\n    quotes\n    preferred\n    acceptable\n    disqualified\n  }\n}",
 } as TypedDocument<TenderSuppliersResult, TenderSuppliersVariables>;
 
 export type TenderSourceSetupVariables = {
@@ -68,11 +105,248 @@ export type TenderSourceSetupResult = {
   username: string;
 } | null;
 });
+  tenderLines: ({
+  __typename: "TenderLineConnector";
+} & {
+  totalCount: number;
+});
 };
 
 export const TenderSourceSetup = {
-  query: "query tenderSourceSetup($storeId: String!, $tenderId: String!) {\n  tenderHshConnected(storeId: $storeId)\n  tender(storeId: $storeId, id: $tenderId) {\n    __typename\n    ... on TenderNode {\n      id\n      confirmedDatetime\n      confirmedBy {\n        username\n      }\n    }\n  }\n}",
+  query: "query tenderSourceSetup($storeId: String!, $tenderId: String!) {\n  tenderHshConnected(storeId: $storeId)\n  tender(storeId: $storeId, id: $tenderId) {\n    __typename\n    ... on TenderNode {\n      id\n      confirmedDatetime\n      confirmedBy {\n        username\n      }\n    }\n  }\n  tenderLines(storeId: $storeId, tenderId: $tenderId) {\n    __typename\n    ... on TenderLineConnector {\n      totalCount\n    }\n  }\n}",
 } as TypedDocument<TenderSourceSetupResult, TenderSourceSetupVariables>;
+
+export type TenderQuoteTemplatePreviewVariables = {
+  storeId: string;
+  tenderId: string;
+};
+
+export type TenderQuoteTemplatePreviewResult = {
+  tender: ({
+  __typename: "TenderNode";
+} & {
+  id: string;
+  number: number;
+  description: string | null;
+  incoterm: "EXW" | "FCA" | "CPT" | "CIP" | "DAP" | "DPU" | "DDP" | "FAS" | "FOB" | "CFR" | "CIF" | null;
+  responseDeadlineDatetime: string | null;
+});
+  tenderLines: ({
+  __typename: "TenderLineConnector";
+} & {
+  nodes: Array<{
+  id: string;
+  lineNumber: number;
+  itemCode: string;
+  itemName: string;
+  productSpecifications: string | null;
+  unitName: string | null;
+  packSize: number | null;
+  numberOfPacks: number | null;
+  totalQuantity: number | null;
+  supplyConditions: string | null;
+}>;
+});
+};
+
+export const TenderQuoteTemplatePreview = {
+  query: "query tenderQuoteTemplatePreview($storeId: String!, $tenderId: String!) {\n  tender(storeId: $storeId, id: $tenderId) {\n    __typename\n    ... on TenderNode {\n      id\n      number\n      description\n      incoterm\n      responseDeadlineDatetime\n    }\n  }\n  tenderLines(storeId: $storeId, tenderId: $tenderId) {\n    __typename\n    ... on TenderLineConnector {\n      nodes {\n        id\n        lineNumber\n        itemCode\n        itemName\n        productSpecifications\n        unitName\n        packSize\n        numberOfPacks\n        totalQuantity\n        supplyConditions\n      }\n    }\n  }\n}",
+} as TypedDocument<TenderQuoteTemplatePreviewResult, TenderQuoteTemplatePreviewVariables>;
+
+export type TenderSupplierQuotesVariables = {
+  storeId: string;
+  tenderId: string;
+  tenderSupplierId: string;
+};
+
+export type TenderSupplierQuotesResult = {
+  tenderQuotes: ({
+  __typename: "TenderQuoteConnector";
+} & {
+  totalCount: number;
+  nodes: Array<TenderQuoteDetailFragment>;
+});
+};
+
+export const TenderSupplierQuotes = {
+  query: "query tenderSupplierQuotes($storeId: String!, $tenderId: String!, $tenderSupplierId: String!) {\n  tenderQuotes(\n    storeId: $storeId\n    tenderId: $tenderId\n    filter: {tenderSupplierId: $tenderSupplierId}\n  ) {\n    __typename\n    ... on TenderQuoteConnector {\n      totalCount\n      nodes {\n        ...TenderQuoteDetail\n      }\n    }\n  }\n}\n\nfragment TenderQuoteDetail on TenderQuoteNode {\n  id\n  tenderSupplierId\n  supplierName\n  tenderLineId\n  lineNumber\n  itemCode\n  itemName\n  supplierReference\n  offeredNumberOfPacks\n  offeredPackSize\n  pricePerPack\n  currencyId\n  currencyCode\n  shelfLife\n  manufacturer\n  brandName\n  countryOfOrigin\n  manufacturerLeadTimeWeeks\n  deliveryTimeWeeks\n  deliveryMethod\n  leadTimeComment\n  supplierComment\n  evaluationOutcome\n  changeReason\n  documentCount\n}",
+} as TypedDocument<TenderSupplierQuotesResult, TenderSupplierQuotesVariables>;
+
+export type TenderLineQuotesVariables = {
+  storeId: string;
+  tenderId: string;
+  tenderLineId: string;
+};
+
+export type TenderLineQuotesResult = {
+  tenderQuotes: ({
+  __typename: "TenderQuoteConnector";
+} & {
+  nodes: Array<TenderQuoteDetailFragment>;
+});
+};
+
+export const TenderLineQuotes = {
+  query: "query tenderLineQuotes($storeId: String!, $tenderId: String!, $tenderLineId: String!) {\n  tenderQuotes(\n    storeId: $storeId\n    tenderId: $tenderId\n    filter: {tenderLineId: $tenderLineId}\n  ) {\n    __typename\n    ... on TenderQuoteConnector {\n      nodes {\n        ...TenderQuoteDetail\n      }\n    }\n  }\n}\n\nfragment TenderQuoteDetail on TenderQuoteNode {\n  id\n  tenderSupplierId\n  supplierName\n  tenderLineId\n  lineNumber\n  itemCode\n  itemName\n  supplierReference\n  offeredNumberOfPacks\n  offeredPackSize\n  pricePerPack\n  currencyId\n  currencyCode\n  shelfLife\n  manufacturer\n  brandName\n  countryOfOrigin\n  manufacturerLeadTimeWeeks\n  deliveryTimeWeeks\n  deliveryMethod\n  leadTimeComment\n  supplierComment\n  evaluationOutcome\n  changeReason\n  documentCount\n}",
+} as TypedDocument<TenderLineQuotesResult, TenderLineQuotesVariables>;
+
+export type TenderQuoteChangesVariables = {
+  storeId: string;
+  quoteId: string;
+};
+
+export type TenderQuoteChangesResult = {
+  activityLogs: ({
+  __typename: "ActivityLogConnector";
+} & {
+  nodes: Array<{
+  id: string;
+  datetime: string;
+  from: string | null;
+  to: string | null;
+  user: {
+  username: string;
+} | null;
+}>;
+});
+};
+
+export const TenderQuoteChanges = {
+  query: "query tenderQuoteChanges($storeId: String!, $quoteId: String!) {\n  activityLogs(\n    storeId: $storeId\n    filter: {recordId: {equalTo: $quoteId}, type: {equalTo: TENDER_QUOTE_CHANGED}}\n    page: {first: 1000}\n  ) {\n    __typename\n    ... on ActivityLogConnector {\n      nodes {\n        id\n        datetime\n        from\n        to\n        user {\n          username\n        }\n      }\n    }\n  }\n}",
+} as TypedDocument<TenderQuoteChangesResult, TenderQuoteChangesVariables>;
+
+export type UpdateTenderQuoteVariables = {
+  storeId: string;
+  input: {
+    id: string;
+    supplierReference?: {
+    value?: string | null;
+  } | null;
+    offeredNumberOfPacks?: number | null;
+    offeredPackSize?: number | null;
+    pricePerPack?: number | null;
+    currencyId?: string | null;
+    shelfLife?: string | null;
+    manufacturer?: string | null;
+    brandName?: {
+    value?: string | null;
+  } | null;
+    countryOfOrigin?: {
+    value?: string | null;
+  } | null;
+    manufacturerLeadTimeWeeks?: number | null;
+    deliveryTimeWeeks?: number | null;
+    deliveryMethod?: "SEA" | "AIR" | "ROAD" | null;
+    leadTimeComment?: {
+    value?: string | null;
+  } | null;
+    supplierComment?: {
+    value?: string | null;
+  } | null;
+    reason: string;
+  };
+};
+
+export type UpdateTenderQuoteResult = {
+  updateTenderQuote: ({
+  __typename: "UpdateTenderQuoteError";
+} & {
+  error: ({
+  __typename: "TenderQuoteDetailNotMoreThanZero";
+} & {
+  field: "OFFERED_NUMBER_OF_PACKS" | "OFFERED_PACK_SIZE" | "PRICE_PER_PACK" | "SHELF_LIFE" | "MANUFACTURER" | "MANUFACTURER_LEAD_TIME_WEEKS" | "DELIVERY_TIME_WEEKS";
+} & {
+  description: string;
+}) | ({
+  __typename: "TenderQuoteDetailRequired";
+} & {
+  field: "OFFERED_NUMBER_OF_PACKS" | "OFFERED_PACK_SIZE" | "PRICE_PER_PACK" | "SHELF_LIFE" | "MANUFACTURER" | "MANUFACTURER_LEAD_TIME_WEEKS" | "DELIVERY_TIME_WEEKS";
+} & {
+  description: string;
+}) | ({
+  __typename: "TenderQuoteWeeksNegative";
+} & {
+  field: "OFFERED_NUMBER_OF_PACKS" | "OFFERED_PACK_SIZE" | "PRICE_PER_PACK" | "SHELF_LIFE" | "MANUFACTURER" | "MANUFACTURER_LEAD_TIME_WEEKS" | "DELIVERY_TIME_WEEKS";
+} & {
+  description: string;
+}) | ({
+  __typename: "TenderQuoteChangeReasonRequired";
+} & {
+  description: string;
+} & {
+  description: string;
+}) | ({
+  __typename: "TenderQuoteCurrencyNotFound";
+} & {
+  description: string;
+} & {
+  description: string;
+});
+}) | ({
+  __typename: "TenderQuoteNode";
+} & TenderQuoteDetailFragment);
+};
+
+export const UpdateTenderQuote = {
+  query: "mutation updateTenderQuote($storeId: String!, $input: UpdateTenderQuoteInput!) {\n  updateTenderQuote(storeId: $storeId, input: $input) {\n    __typename\n    ... on UpdateTenderQuoteError {\n      error {\n        __typename\n        description\n        ... on TenderQuoteDetailNotMoreThanZero {\n          field\n        }\n        ... on TenderQuoteDetailRequired {\n          field\n        }\n        ... on TenderQuoteWeeksNegative {\n          field\n        }\n        ... on TenderQuoteChangeReasonRequired {\n          description\n        }\n        ... on TenderQuoteCurrencyNotFound {\n          description\n        }\n      }\n    }\n    ... on TenderQuoteNode {\n      ...TenderQuoteDetail\n    }\n  }\n}\n\nfragment TenderQuoteDetail on TenderQuoteNode {\n  id\n  tenderSupplierId\n  supplierName\n  tenderLineId\n  lineNumber\n  itemCode\n  itemName\n  supplierReference\n  offeredNumberOfPacks\n  offeredPackSize\n  pricePerPack\n  currencyId\n  currencyCode\n  shelfLife\n  manufacturer\n  brandName\n  countryOfOrigin\n  manufacturerLeadTimeWeeks\n  deliveryTimeWeeks\n  deliveryMethod\n  leadTimeComment\n  supplierComment\n  evaluationOutcome\n  changeReason\n  documentCount\n}",
+} as TypedDocument<UpdateTenderQuoteResult, UpdateTenderQuoteVariables>;
+
+export type DeleteTenderQuoteVariables = {
+  storeId: string;
+  input: {
+    id: string;
+    reason: string;
+  };
+};
+
+export type DeleteTenderQuoteResult = {
+  deleteTenderQuote: ({
+  __typename: "DeleteTenderQuoteError";
+} & {
+  error: {
+  __typename: "RecordNotFound" | "TenderIsFinalised" | "TenderQuoteChangeReasonRequired" | "TenderQuotesNotReceived";
+  description: string;
+};
+}) | ({
+  __typename: "DeleteResponse";
+} & {
+  id: string;
+});
+};
+
+export const DeleteTenderQuote = {
+  query: "mutation deleteTenderQuote($storeId: String!, $input: DeleteTenderQuoteInput!) {\n  deleteTenderQuote(storeId: $storeId, input: $input) {\n    __typename\n    ... on DeleteTenderQuoteError {\n      error {\n        __typename\n        description\n      }\n    }\n    ... on DeleteResponse {\n      id\n    }\n  }\n}",
+} as TypedDocument<DeleteTenderQuoteResult, DeleteTenderQuoteVariables>;
+
+export type TenderSupplierDocumentListVariables = {
+  storeId: string;
+  tenderId: string;
+  tenderSupplierId: string;
+};
+
+export type TenderSupplierDocumentListResult = {
+  tenderSupplierDocuments: ({
+  __typename: "TenderDocumentConnector";
+} & {
+  nodes: Array<{
+  id: string;
+  purpose: "INTERNAL" | "FOR_SUPPLIERS" | "APPROVAL" | "FROM_SUPPLIER" | "RETURNED_QUOTE_TEMPLATE" | "ITEM_SPECIFIC" | "NEGOTIATION" | "SIGNED_AGREEMENT" | "CONTRACT_REVIEW";
+  versions: Array<{
+  id: string;
+  fileName: string;
+  createdDatetime: string;
+  totalBytes: number;
+  user: {
+  username: string;
+} | null;
+}>;
+}>;
+});
+};
+
+export const TenderSupplierDocumentList = {
+  query: "query tenderSupplierDocumentList($storeId: String!, $tenderId: String!, $tenderSupplierId: String!) {\n  tenderSupplierDocuments(\n    storeId: $storeId\n    tenderId: $tenderId\n    tenderSupplierId: $tenderSupplierId\n  ) {\n    __typename\n    ... on TenderDocumentConnector {\n      nodes {\n        id\n        purpose\n        versions {\n          id\n          fileName\n          createdDatetime\n          totalBytes\n          user {\n            username\n          }\n        }\n      }\n    }\n  }\n}",
+} as TypedDocument<TenderSupplierDocumentListResult, TenderSupplierDocumentListVariables>;
 
 export type TenderInvitableSuppliersVariables = {
   storeId: string;
@@ -184,3 +458,46 @@ export type DeleteTenderSuppliersResult = {
 export const DeleteTenderSuppliers = {
   query: "mutation deleteTenderSuppliers($storeId: String!, $ids: [String!]!) {\n  deleteTenderSuppliers(storeId: $storeId, ids: $ids) {\n    id\n    response {\n      __typename\n      ... on DeleteTenderSupplierError {\n        error {\n          __typename\n          description\n        }\n      }\n      ... on DeleteResponse {\n        id\n      }\n    }\n  }\n}",
 } as TypedDocument<DeleteTenderSuppliersResult, DeleteTenderSuppliersVariables>;
+
+export type UpdateTenderSupplierVariables = {
+  storeId: string;
+  input: {
+    id: string;
+    dateSent?: {
+    value?: string | null;
+  } | null;
+    dateResponded?: {
+    value?: string | null;
+  } | null;
+    supplierReference?: {
+    value?: string | null;
+  } | null;
+    validUntilDate?: {
+    value?: string | null;
+  } | null;
+    supplierComment?: {
+    value?: string | null;
+  } | null;
+    notes?: {
+    value?: string | null;
+  } | null;
+  };
+  timezoneOffset?: number | null;
+};
+
+export type UpdateTenderSupplierResult = {
+  updateTenderSupplier: ({
+  __typename: "UpdateTenderSupplierError";
+} & {
+  error: {
+  __typename: "DateRespondedBeforeDateSent" | "DateRespondedInFuture" | "DateSentInFuture" | "RecordBelongsToAnotherStore" | "RecordNotFound" | "TenderIsFinalised" | "ValidUntilDateNotAfterResponse";
+  description: string;
+};
+}) | ({
+  __typename: "TenderSupplierNode";
+} & TenderSupplierRowFragment);
+};
+
+export const UpdateTenderSupplier = {
+  query: "mutation updateTenderSupplier($storeId: String!, $input: UpdateTenderSupplierInput!, $timezoneOffset: Int) {\n  updateTenderSupplier(\n    storeId: $storeId\n    input: $input\n    timezoneOffset: $timezoneOffset\n  ) {\n    __typename\n    ... on UpdateTenderSupplierError {\n      error {\n        __typename\n        description\n      }\n    }\n    ... on TenderSupplierNode {\n      ...TenderSupplierRow\n    }\n  }\n}\n\nfragment TenderSupplierRow on TenderSupplierNode {\n  id\n  addedBy\n  dateSent\n  dateResponded\n  supplierReference\n  validUntilDate\n  supplierComment\n  notes\n  quotesFileName\n  quotesLoadedDatetime\n  canBeRemoved\n  supplier {\n    id\n    code\n    name\n    email\n    phone\n    currency {\n      code\n    }\n  }\n  counts {\n    linesBid\n    quotes\n    preferred\n    acceptable\n    disqualified\n  }\n}",
+} as TypedDocument<UpdateTenderSupplierResult, UpdateTenderSupplierVariables>;

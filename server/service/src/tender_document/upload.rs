@@ -4,7 +4,8 @@
 //!
 //! A quote template a supplier returned is kept the same way, but only when its quotes are
 //! loaded from it: through [`prepare_returned_quote_template`] and
-//! [`record_returned_quote_template`], never as an ordinary upload.
+//! [`record_returned_quote_template`], never as an ordinary upload. Each file is the next version
+//! of the supplier's one returned quote template, whatever its name.
 
 use chrono::Utc;
 use repository::{
@@ -15,7 +16,7 @@ use repository::{
     TenderQuoteRowRepository, TenderRow, TenderSupplierRowRepository, TransactionError,
 };
 use serde_json::json;
-use util::uuid::uuid;
+use util::uuid::{Uuid, deterministic_uuid, uuid};
 
 use super::{
     DocumentLock, TENDER_DOCUMENT_TABLE_NAME, TenderDocumentOwner, document_lock,
@@ -120,9 +121,9 @@ pub fn record_tender_document_upload(
     record(ctx, store_id, input, UploadSource::Upload)
 }
 
-/// Finds the invited supplier's returned quote template the file belongs to: a file of the
-/// same name as one it returned before is its next version. Nothing is written. Called when
-/// the supplier's quotes are loaded from the file.
+/// Finds the invited supplier's returned quote template the file belongs to: every file the
+/// supplier returns is the next version of its one returned quote template, whatever the file
+/// is named. Nothing is written. Called when the supplier's quotes are loaded from the file.
 pub fn prepare_returned_quote_template(
     ctx: &ServiceContext,
     store_id: &str,
@@ -184,16 +185,52 @@ fn prepare(
 ) -> Result<TenderDocumentUploadTarget, UploadTenderDocumentError> {
     let connection = &ctx.connection;
     let tender = validate(connection, store_id, input, source)?;
-    Ok(match find_document_by_name(connection, &tender, input)? {
+    let existing = match source {
+        UploadSource::Upload => find_document_by_name(connection, &tender, input)?,
+        UploadSource::LoadedQuotes => find_owner_document(connection, &tender, input)?,
+    };
+    Ok(match existing {
         Some(document) => TenderDocumentUploadTarget {
             document_id: document.id,
             is_new_document: false,
         },
         None => TenderDocumentUploadTarget {
-            document_id: uuid(),
+            document_id: match source {
+                UploadSource::Upload => named_document_id(input),
+                UploadSource::LoadedQuotes => uuid(),
+            },
             is_new_document: true,
         },
     })
+}
+
+/// The id of the document an upload starts when the owner has no document for the purpose with
+/// a version of the file's name. Uploads of one name to one owner and purpose get the same id,
+/// so when two overlap, each finding no document before the other has recorded its file, both
+/// files are recorded as versions of one document rather than each starting its own. A
+/// document whose versions were all removed isn't found by name, so an upload that takes its
+/// id starts it again at version 1.
+///
+/// A returned quote template isn't named this way: two loads checked together are refused by
+/// the load itself (`QuotesChangedSinceCheck`).
+fn named_document_id(input: &UploadTenderDocumentInput) -> String {
+    const NAMESPACE: Uuid = Uuid::from_u128(0xfe81cc25_7a1e_4571_9786_eb2da83c933c);
+    let owner_id = match &input.owner {
+        TenderDocumentOwner::Tender => "",
+        TenderDocumentOwner::Supplier(id)
+        | TenderDocumentOwner::Quote(id)
+        | TenderDocumentOwner::Contract(id) => id,
+    };
+    deterministic_uuid(
+        &NAMESPACE,
+        &format!(
+            "{}:{}:{}:{}",
+            input.tender_id,
+            owner_id,
+            input.purpose.as_ref(),
+            input.file_name
+        ),
+    )
 }
 
 fn record(
@@ -221,8 +258,21 @@ fn record(
                         return Err(UploadTenderDocumentError::DocumentDoesNotMatchUpload);
                     }
                 }
-                None => document_repository.upsert_one(&new_document(document_id, upload))?,
+                None => {
+                    // A supplier has one returned quote template, so a second one isn't
+                    // started beside it.
+                    if source == UploadSource::LoadedQuotes
+                        && find_owner_document(connection, &tender, upload)?.is_some()
+                    {
+                        return Err(UploadTenderDocumentError::DocumentDoesNotMatchUpload);
+                    }
+                }
             }
+            // Written even when the document exists: on Postgres the write holds the document's
+            // row until the transaction ends, so an overlapping upload to the same document
+            // waits here, and its version is created, and numbered, after this one. SQLite runs
+            // one write transaction at a time.
+            document_repository.upsert_one(&new_document(document_id, upload))?;
 
             let file_repository = SyncFileReferenceRowRepository::new(connection);
             if file_repository.find_one_by_id(&file.id)?.is_some() {
@@ -256,9 +306,9 @@ fn record(
                 None,
                 Some(
                     json!({
-                        "document_id": document_id,
+                        "document-id": document_id,
                         "purpose": upload.purpose.as_ref(),
-                        "file_name": upload.file_name,
+                        "file-name": upload.file_name,
                         "version": version_number,
                     })
                     .to_string(),
@@ -337,11 +387,42 @@ fn find_document_by_name(
     tender: &TenderRow,
     input: &UploadTenderDocumentInput,
 ) -> Result<Option<TenderDocumentRow>, RepositoryError> {
+    for document in TenderDocumentRepository::new(connection)
+        .query_by_filter(owner_documents_filter(tender, input))?
+    {
+        let has_name = tender_document_versions(connection, vec![document.id.clone()])?
+            .iter()
+            .any(|version| version.file_name == input.file_name);
+        if has_name {
+            return Ok(Some(document));
+        }
+    }
+    Ok(None)
+}
+
+/// The owner's document for the purpose, whatever its versions are named, for a purpose the
+/// owner has one document of.
+fn find_owner_document(
+    connection: &StorageConnection,
+    tender: &TenderRow,
+    input: &UploadTenderDocumentInput,
+) -> Result<Option<TenderDocumentRow>, RepositoryError> {
+    Ok(TenderDocumentRepository::new(connection)
+        .query_by_filter(owner_documents_filter(tender, input))?
+        .into_iter()
+        .next())
+}
+
+/// The owner's documents for the purpose.
+fn owner_documents_filter(
+    tender: &TenderRow,
+    input: &UploadTenderDocumentInput,
+) -> TenderDocumentFilter {
     let no_part = || EqualFilter::is_null(true);
-    let mut filter = TenderDocumentFilter::new()
+    let filter = TenderDocumentFilter::new()
         .tender_id(EqualFilter::equal_to(tender.id.clone()))
         .purpose(EqualFilter::equal_to(input.purpose));
-    filter = match &input.owner {
+    match &input.owner {
         TenderDocumentOwner::Tender => filter
             .tender_supplier_id(no_part())
             .tender_quote_id(no_part())
@@ -353,17 +434,7 @@ fn find_document_by_name(
         TenderDocumentOwner::Contract(id) => {
             filter.tender_contract_id(EqualFilter::equal_to(id.clone()))
         }
-    };
-
-    for document in TenderDocumentRepository::new(connection).query_by_filter(filter)? {
-        let has_name = tender_document_versions(connection, vec![document.id.clone()])?
-            .iter()
-            .any(|version| version.file_name == input.file_name);
-        if has_name {
-            return Ok(Some(document));
-        }
     }
-    Ok(None)
 }
 
 fn new_document(id: &str, upload: &UploadTenderDocumentInput) -> TenderDocumentRow {

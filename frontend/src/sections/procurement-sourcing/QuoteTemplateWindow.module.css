@@ -1,0 +1,8 @@
+/* The Quote template window's preview (spec/procurement/sourcing ui-surface
+   SR6): each column's hint sits under its heading, inside the same header
+   cell, in the secondary text colour. */
+.hint {
+  display: block;
+  color: var(--text-secondary);
+  font-weight: var(--weight-regular);
+}

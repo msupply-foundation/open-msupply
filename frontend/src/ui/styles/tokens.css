@@ -233,6 +233,16 @@
      verified hue. */
   --status-finalised: #38a169;
 
+  /* Tag colours (Tag's tint) — what KIND of record it is, beside its status
+     (a tender's method, its sourcing). Their own tokens, never a --status-*
+     one, so a tag never reads as a second status and a status colour can
+     change without moving the tags. A page gives each kind of tag one of
+     these. The two hues match the first tender tags' look; neutral follows
+     the strong border grey. */
+  --tag-violet: #7c5cff;
+  --tag-teal: #1fb6b6;
+  --tag-neutral: var(--outline-main);
+
   /* Feedback severities (Alert). Error is --error-main above. Info is the
      action blue by definition (theme.ts palette.info = #3e7bfa). Warning and
      success are MUI's defaults — the current app's theme doesn't override
@@ -696,6 +706,12 @@
   --status-cancelled: var(--error-main);
   --status-overdue: var(--error-main);
   --status-finalised: #48c78e;
+
+  /* Tag colours — the same lift as the status hues; neutral tracks the dark
+     border grey (re-declared to satisfy the contract check). */
+  --tag-violet: #9678ff;
+  --tag-teal: #2ecbcb;
+  --tag-neutral: var(--outline-main);
 
   /* Feedback severities — same lift as the rest of the dark palette */
   --info-main: var(--secondary-main);

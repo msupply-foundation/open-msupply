@@ -1,0 +1,254 @@
+import { describe, expect, it } from 'vitest';
+import commonEn from '@/intl/locales/en/common.json';
+import {
+  ActivityLog,
+  type ActivityLogFragment,
+} from '@/domain/activityLog/activityLog.generated';
+import { filterLogRows } from '@/domain/activityLog/logFilters';
+import { TENDER_STATUSES } from '../frame/tenderStatus';
+
+// The Log tab (spec/procurement ui-surface S3) is the shared activity-log list
+// against the tender. It lists what the server writes: each entry's event by
+// name (`log.<event>` in the catalogue, else the bare enum), its user, its date
+// and time, and a high-risk mark. These check that the tender's events are
+// named, that the list asks the server for what each row shows, and that the
+// high-risk mark and filters follow the entry.
+
+type LogType = ActivityLogFragment['type'];
+
+const catalogue: Record<string, string> = commonEn;
+
+/** The catalogue key the Log tab names an event with. */
+const eventKey = (type: LogType): string =>
+  `log.${type.toLowerCase().replace(/_/g, '-')}`;
+
+const entry = (
+  type: LogType,
+  isHighRisk = false
+): Pick<ActivityLogFragment, 'type' | 'isHighRisk'> & { id: string } => ({
+  id: type,
+  type,
+  isHighRisk,
+});
+
+/** The fields the Log tab's query selects, in order, whitespace-free. */
+const selected = ActivityLog.query.replace(/\s+/g, ' ');
+
+describe('OMS-REG-PRCM-06.1 creating a tender adds a "tender created" entry to its log', () => {
+  it('names the entry Tender created', () => {
+    expect(catalogue[eventKey('TENDER_CREATED')]).toBe('Tender created');
+  });
+
+  it("reads the tender's own entries: the list is filtered by the tender's id", () => {
+    expect(selected).toContain('filter: {recordId: {equalTo: $recordId}}');
+  });
+});
+
+describe('OMS-REG-PRCM-06.2 reaching each status after Planning adds an entry for that status', () => {
+  // The event the server writes as the tender reaches each status.
+  const STATUS_EVENT: Record<
+    Exclude<(typeof TENDER_STATUSES)[number], 'PLANNING'>,
+    LogType
+  > = {
+    CONFIRMED: 'TENDER_CONFIRMED',
+    ADVERTISED: 'TENDER_ADVERTISED',
+    RESPONSES_RECEIVED: 'TENDER_RESPONSES_RECEIVED',
+    EVALUATION: 'TENDER_EVALUATION',
+    NEGOTIATION_AND_AWARD: 'TENDER_NEGOTIATION_AND_AWARD',
+    FINALISED: 'TENDER_FINALISED',
+  };
+
+  it.each(Object.entries(STATUS_EVENT))(
+    'names the entry for %s',
+    (_status, type) => {
+      expect(catalogue[eventKey(type)]).toBeTruthy();
+    }
+  );
+
+  it('has one status event for each status after Planning', () => {
+    expect(Object.keys(STATUS_EVENT)).toEqual(TENDER_STATUSES.slice(1));
+  });
+});
+
+describe('OMS-REG-PRCM-06.3 an entry records the user who did the action', () => {
+  it("asks the server for each entry's user", () => {
+    expect(selected).toMatch(/user \{ username \}/);
+  });
+});
+
+describe('OMS-REG-PRCM-06.4 an entry records the date and time of the action', () => {
+  it("asks the server for each entry's date and time", () => {
+    expect(selected).toMatch(
+      /fragment ActivityLog on ActivityLogNode \{ id datetime/
+    );
+  });
+});
+
+describe('OMS-REG-PRCM-06.12 a quote-change entry is high risk', () => {
+  it('asks the server whether each entry is high risk', () => {
+    expect(selected).toContain('isHighRisk');
+  });
+
+  it('keeps a quote change, and drops other entries, under High risk only', () => {
+    const rows = [
+      entry('TENDER_CREATED'),
+      entry('TENDER_QUOTE_CHANGED', true),
+      entry('TENDER_CONFIRMED'),
+    ];
+    expect(
+      filterLogRows(rows, { highRisk: true }).map(row => row.type)
+    ).toEqual(['TENDER_QUOTE_CHANGED']);
+  });
+
+  it('names the entry', () => {
+    expect(catalogue[eventKey('TENDER_QUOTE_CHANGED')]).toBeTruthy();
+  });
+});
+
+describe('OMS-REG-PRCM-07.20 uploading a document or a version adds a "document version uploaded" log entry', () => {
+  it('names the entry, and finds it by event', () => {
+    expect(catalogue[eventKey('TENDER_DOCUMENT_VERSION_UPLOADED')]).toBe(
+      'Tender document version uploaded'
+    );
+    const rows = [
+      entry('TENDER_CREATED'),
+      entry('TENDER_DOCUMENT_VERSION_UPLOADED'),
+    ];
+    expect(
+      filterLogRows(rows, {
+        events: ['TENDER_DOCUMENT_VERSION_UPLOADED'],
+      }).map(row => row.type)
+    ).toEqual(['TENDER_DOCUMENT_VERSION_UPLOADED']);
+  });
+});
+
+describe('OMS-REG-PRCM-07.14 removing a version adds a "document version removed" log entry', () => {
+  it('names the entry, and finds it by event', () => {
+    expect(catalogue[eventKey('TENDER_DOCUMENT_VERSION_REMOVED')]).toBe(
+      'Tender document version removed'
+    );
+    const rows = [
+      entry('TENDER_DOCUMENT_VERSION_UPLOADED'),
+      entry('TENDER_DOCUMENT_VERSION_REMOVED'),
+    ];
+    expect(
+      filterLogRows(rows, {
+        events: ['TENDER_DOCUMENT_VERSION_REMOVED'],
+      }).map(row => row.type)
+    ).toEqual(['TENDER_DOCUMENT_VERSION_REMOVED']);
+  });
+});
+
+describe('every tender event the server writes is named on the Log tab', () => {
+  // Every TENDER_* event in the schema's ActivityLogNodeType.
+  const TENDER_EVENTS: LogType[] = [
+    'TENDER_CREATED',
+    'TENDER_DELETED',
+    'TENDER_CONFIRMED',
+    'TENDER_RETURNED_TO_PLANNING',
+    'TENDER_ADVERTISED',
+    'TENDER_RESPONSES_RECEIVED',
+    'TENDER_EVALUATION',
+    'TENDER_NEGOTIATION_AND_AWARD',
+    'TENDER_FINALISED',
+    'TENDER_QUOTE_CHANGED',
+    'TENDER_DOCUMENT_VERSION_UPLOADED',
+    'TENDER_DOCUMENT_VERSION_REMOVED',
+    'TENDER_DETAILS_CHANGED',
+    'TENDER_LINE_ADDED',
+    'TENDER_LINES_IMPORTED',
+    'TENDER_LINE_CHANGED',
+    'TENDER_LINE_DELETED',
+    'TENDER_LINES_MOVED',
+    'TENDER_ADVERTISING_ROUTE_CHANGED',
+    'TENDER_SUPPLIER_ADDED',
+    'TENDER_SUPPLIER_REMOVED',
+    'TENDER_SUPPLIER_UPDATED',
+    'TENDER_QUOTES_LOADED',
+    'TENDER_QUOTES_REPLACED',
+    'TENDER_QUOTE_DELETED',
+    'TENDER_EXCHANGE_RATES_CONFIRMED',
+    'TENDER_QUOTE_EVALUATED',
+    'TENDER_LINE_EVALUATION_CHANGED',
+  ];
+
+  it.each(TENDER_EVENTS)('names %s', type => {
+    expect(catalogue[eventKey(type)]).toBeTruthy();
+  });
+});
+
+describe('every detail key the server writes into a tender entry is labelled on the Log tab', () => {
+  // The Log tab labels each `from`/`to` key through `label.<key>`, and prints
+  // the bare key when there is none. Each list is the kebab-case keys of one
+  // server log struct (`server/service/src/tender*/`), so a key added there
+  // without a label goes red here.
+  const DETAIL_KEYS: Record<string, string[]> = {
+    TenderDetailsLog: [
+      'sourcing-type',
+      'reference',
+      'description',
+      'method',
+      'incoterm',
+      'workflow',
+      'custom-fields',
+      'advertisement-date',
+      'response-deadline',
+      'term',
+      'contract-period-years',
+      'contract-period-months',
+      'contract-period-days',
+      'contract-end-date',
+      'notes',
+    ],
+    TenderSupplierLog: [
+      'supplier',
+      'date-sent',
+      'date-responded',
+      'supplier-reference',
+      'valid-until',
+      'supplier-comment',
+      'notes',
+    ],
+    AdvertisingRouteLog: ['advertising-route'],
+    LineIdentity: ['line-number', 'item-code', 'item-name'],
+    QuoteLog: [
+      'supplier',
+      'change-reason',
+      'supplier-reference',
+      'offered-number-of-packs',
+      'offered-pack-size',
+      'price-per-pack',
+      'currency',
+      'shelf-life',
+      'manufacturer',
+      'brand-name',
+      'country-of-origin',
+      'manufacturer-lead-time-weeks',
+      'delivery-time-weeks',
+      'delivery-method',
+      'lead-time-comment',
+      'supplier-comment',
+      'evaluation-outcome',
+      'preferred',
+      'rank',
+      'price-adjustment-percent',
+      'evaluator-comment',
+    ],
+    DeletedQuoteLog: ['document-count'],
+    QuoteDeletedLog: ['reason'],
+    QuotesLoadedLog: ['supplier', 'file-name', 'quote-count'],
+    QuotesReplacedLog: ['supplier', 'file-name', 'quote-count', 'reason'],
+    ReplacedQuotesLog: ['quotes'],
+    LineEvaluationLog: ['evaluation-note', 'is-ranked-by-hand'],
+    StatusLog: ['status'],
+    FinaliseLog: ['status', 'finalise-reason', 'finalise-comment'],
+  };
+
+  const cases = Object.entries(DETAIL_KEYS).flatMap(([log, keys]) =>
+    keys.map(key => [log, key] as const)
+  );
+
+  it.each(cases)('%s labels %s', (_log, key) => {
+    expect(catalogue[`label.${key}`]).toBeTruthy();
+  });
+});

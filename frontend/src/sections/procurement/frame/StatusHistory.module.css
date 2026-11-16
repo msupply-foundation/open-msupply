@@ -1,6 +1,6 @@
-/* The status history in the status badge's popover, laid out as the tenders
-   prototype has it: a bold title over a list of every status, the status at
-   the start and when it was reached at the end. */
+/* The tender's details and status history in the status badge's popover,
+   laid out as the tenders prototype has it: each under a bold title, a label
+   or status at the start and its value or when it was reached at the end. */
 .history {
   display: grid;
   gap: var(--space-2);
@@ -34,6 +34,15 @@
 
 .when {
   color: var(--text-secondary);
+  text-align: end;
+}
+
+/* A detail's label, muted, and its value at the end. */
+.label {
+  color: var(--text-secondary);
+}
+
+.value {
   text-align: end;
 }
 

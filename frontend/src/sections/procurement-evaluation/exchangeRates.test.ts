@@ -5,6 +5,7 @@ import commonEn from '@/intl/locales/en/common.json';
 import {
   canConfirm,
   confirmedText,
+  confirmRatesVariables,
   currentRatesPatch,
   dateEdit,
   dateError,
@@ -20,6 +21,7 @@ import {
   type DraftRate,
   type ExchangeRate,
 } from './exchangeRates';
+import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
 
 // The Exchange rates window, from the behaviours' briefs
 // (spec/procurement/evaluation cases EVL-01; ui-surface EV3).
@@ -207,6 +209,25 @@ describe('OMS-REG-PRCM-EVL-01.7 a rate dated later than today is rejected', () =
     const moved = apply(rows[0]!, dateEdit('2026-11-13'));
     expect(dateError(moved, aud, TODAY)).toBe('Cannot be in the future');
     expect(canConfirm([moved, gbpChanged], [aud, gbp], TODAY)).toBe(false);
+  });
+
+  it('sends the browser’s offset, so the server counts today in the user’s zone', () => {
+    const at = (offsetMinutes: number) =>
+      Object.assign(new Date('2026-11-11T12:00:00Z'), {
+        getTimezoneOffset: () => offsetMinutes,
+      });
+    const input = { tenderId: 't1', rates: [] };
+    for (const offset of [-780, 300, 0]) {
+      expect(confirmRatesVariables('s1', input, at(offset))).toEqual({
+        storeId: 's1',
+        input,
+        timezoneOffset: browserTimezoneOffsetHours(at(offset)),
+      });
+    }
+    expect(confirmRatesVariables('s1', input, at(-780)).timezoneOffset).toBe(
+      13
+    );
+    expect(confirmRatesVariables('s1', input, at(300)).timezoneOffset).toBe(-5);
   });
 
   it('requires a date, even on a row left alone', () => {

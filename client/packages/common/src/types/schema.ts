@@ -267,6 +267,17 @@ export type ActivityLogSortInput = {
   key: ActivityLogSortFieldInput;
 };
 
+/**
+ * A line whose month already has real consumption for its item: the estimate is
+ * added on top of it
+ */
+export type ActualConsumptionOverlapNode = {
+  __typename: 'ActualConsumptionOverlapNode';
+  actualQuantity: Scalars['Float']['output'];
+  /** Index into the input lines */
+  line: Scalars['Int']['output'];
+};
+
 export type AddFromMasterListError = {
   __typename: 'AddFromMasterListError';
   error: AddFromMasterListErrorInterface;
@@ -1946,6 +1957,26 @@ export type CodeRequired = UpsertSiteErrorInterface & {
   description: Scalars['String']['output'];
 };
 
+export type CommonMedicineInput = {
+  amounts: Array<Scalars['Float']['input']>;
+  itemId: Scalars['String']['input'];
+};
+
+export type CommonMedicineNode = {
+  __typename: 'CommonMedicineNode';
+  /**
+   * The one-press amounts, in the item's own unit. Empty when the card asks
+   * for the amount instead.
+   */
+  amounts: Array<Scalars['Float']['output']>;
+  itemId: Scalars['String']['output'];
+};
+
+export type CommonMedicinesInput = {
+  storeId: Scalars['String']['input'];
+  value: Array<CommonMedicineInput>;
+};
+
 export type ConfigureNamePropertiesResponse = Success;
 
 export type ConfigureNamePropertyInput = {
@@ -1983,6 +2014,76 @@ export type ConnectionError = CentralPatientSearchErrorInterface &
     __typename: 'ConnectionError';
     description: Scalars['String']['output'];
   };
+
+export type ConsumptionEstimateLineErrorNode = {
+  __typename: 'ConsumptionEstimateLineErrorNode';
+  /** Index into the input lines */
+  line: Scalars['Int']['output'];
+  /** For `REPEATED_MONTH`: the earlier line with the same item and month */
+  otherLine?: Maybe<Scalars['Int']['output']>;
+  problem: ConsumptionEstimateLineProblem;
+};
+
+export type ConsumptionEstimateLineInput = {
+  itemIdOrCode: Scalars['String']['input'];
+  /** Any day in the month: the estimate is for the whole calendar month */
+  month: Scalars['NaiveDate']['input'];
+  /** In units */
+  quantity: Scalars['Float']['input'];
+};
+
+export enum ConsumptionEstimateLineProblem {
+  InvalidQuantity = 'INVALID_QUANTITY',
+  ItemNotFound = 'ITEM_NOT_FOUND',
+  /** This month or later: only finished months can have an estimate */
+  MonthNotFinished = 'MONTH_NOT_FINISHED',
+  /** The same item and month as an earlier line */
+  RepeatedMonth = 'REPEATED_MONTH',
+}
+
+/** Nothing is saved when any line has a problem */
+export type ConsumptionEstimateLinesError = {
+  __typename: 'ConsumptionEstimateLinesError';
+  errors: Array<ConsumptionEstimateLineErrorNode>;
+  /**
+   * As on a successful response: the cleared items whose estimates would be
+   * removed once the lines are fixed
+   */
+  removedItems: Array<Scalars['Int']['output']>;
+};
+
+export type ConsumptionEstimateNode = {
+  __typename: 'ConsumptionEstimateNode';
+  item: ItemNode;
+  itemId: Scalars['String']['output'];
+  /** The first day of the month the estimate is for */
+  month: Scalars['NaiveDate']['output'];
+  /** In units */
+  quantity: Scalars['Float']['output'];
+};
+
+export type ConsumptionEstimateTemplateItemNode = {
+  __typename: 'ConsumptionEstimateTemplateItemNode';
+  code: Scalars['String']['output'];
+  name: Scalars['String']['output'];
+};
+
+export type ConsumptionEstimatesNode = {
+  __typename: 'ConsumptionEstimatesNode';
+  /** The store's AMC look-back period: how many months of estimates count */
+  amcLookBackMonths: Scalars['Float']['output'];
+  estimates: Array<ConsumptionEstimateNode>;
+  /**
+   * The store is on another site that has been set up and syncs over v5/v6,
+   * which estimates (synced over v7 only) don't reach
+   */
+  siteSyncsOverV5V6: Scalars['Boolean']['output'];
+  /**
+   * The active stock items visible in the store, by name: the rows of a blank
+   * upload template. Only resolved when asked for, as there can be thousands.
+   */
+  templateItems: Array<ConsumptionEstimateTemplateItemNode>;
+};
 
 export type ConsumptionHistoryConnector = {
   __typename: 'ConsumptionHistoryConnector';
@@ -3065,6 +3166,23 @@ export type DeleteTenderLineResponseWithId = {
   response: DeleteTenderLineResponse;
 };
 
+export type DeleteTenderQuoteError = {
+  __typename: 'DeleteTenderQuoteError';
+  error: DeleteTenderQuoteErrorInterface;
+};
+
+export type DeleteTenderQuoteErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type DeleteTenderQuoteInput = {
+  id: Scalars['String']['input'];
+  /** Why the quote is deleted: kept in the log */
+  reason: Scalars['String']['input'];
+};
+
+export type DeleteTenderQuoteResponse = DeleteResponse | DeleteTenderQuoteError;
+
 export type DeleteTenderResponse = DeleteResponse | DeleteTenderError;
 
 /** One tender's result in a batch, each tender done on its own. */
@@ -3872,6 +3990,18 @@ export type EvaluateTenderQuoteInput = {
    * other preferred quote
    */
   isPreferred?: InputMaybe<Scalars['Boolean']['input']>;
+  /**
+   * A percentage added to the quote's unit cost, or taken off it, for comparing quotes. It
+   * must be more than -100. The price and totals stay as quoted
+   */
+  priceAdjustmentPercent?: InputMaybe<Scalars['Float']['input']>;
+  /**
+   * A rank given by hand, from 1 to the number of the line's acceptable quotes: the quote
+   * takes the place and the quote that held it takes the quote's old one. The line is then
+   * ranked by hand until it is returned to cost order. The quote must be acceptable after
+   * the change
+   */
+  rank?: InputMaybe<Scalars['Int']['input']>;
   tenderId: Scalars['String']['input'];
 };
 
@@ -6401,6 +6531,11 @@ export type ItemFilterInput = {
   maxMonthsOfStock?: InputMaybe<Scalars['Float']['input']>;
   minMonthsOfStock?: InputMaybe<Scalars['Float']['input']>;
   name?: InputMaybe<StringFilterInput>;
+  /**
+   * Items with no counted line in a finalised stocktake of this store since the given
+   * datetime, including items never counted in this store
+   */
+  notCountedSince?: InputMaybe<Scalars['DateTime']['input']>;
   /** Excludes items already present as a line on the given record */
   notInRecord?: InputMaybe<ItemNotInRecordFilterInput>;
   productsAtRiskOfBeingOutOfStock?: InputMaybe<Scalars['Boolean']['input']>;
@@ -7221,6 +7356,11 @@ export type Mutations = {
   deleteSupplierReturn: DeleteSupplierReturnResponse;
   /** One result per id */
   deleteTenderLines: Array<DeleteTenderLineResponseWithId>;
+  /**
+   * Deletes one quote with its documents, with a reason. Its line's ranks close up. Needs the
+   * "change suppliers' quotes" and "view suppliers' quotes" permissions
+   */
+  deleteTenderQuote: DeleteTenderQuoteResponse;
   /** One result per invited supplier */
   deleteTenderSuppliers: Array<DeleteTenderSupplierResponseWithId>;
   /** One result per id */
@@ -7230,8 +7370,9 @@ export type Mutations = {
   /** One copy per id */
   duplicateTenders: Array<DuplicateTenderResponseWithId>;
   /**
-   * Judges a quote: its outcome, preferred mark and evaluator comment. Returns the quote's
-   * line with all its quotes, so a preferred mark the server moved is returned too
+   * Judges a quote: its outcome, preferred mark, rank, price adjustment and evaluator
+   * comment. Returns the quote's line with all its quotes, so a preferred mark or ranks the
+   * server moved are returned too
    */
   evaluateTenderQuote: EvaluateTenderQuoteResponse;
   finaliseRnrForm: FinaliseRnRFormResponse;
@@ -7400,8 +7541,16 @@ export type Mutations = {
   updateTenderExchangeRates: UpdateTenderExchangeRatesResponse;
   /** Changes one line's quantity, notes or estimated price */
   updateTenderLine: UpdateTenderLineResponse;
-  /** Changes a tender line's evaluation note. Returns the line with its quotes */
+  /**
+   * Changes a tender line's evaluation note, or returns its ranks to cost order. Returns the
+   * line with all its quotes
+   */
   updateTenderLineEvaluation: UpdateTenderLineEvaluationResponse;
+  /**
+   * Changes one quote's details, with a reason, keeping how it was judged. Needs the "change
+   * suppliers' quotes" and "view suppliers' quotes" permissions
+   */
+  updateTenderQuote: UpdateTenderQuoteResponse;
   /** Changes an invited supplier's response details */
   updateTenderSupplier: UpdateTenderSupplierResponse;
   updateVaccination: UpdateVaccinationResponse;
@@ -7662,6 +7811,11 @@ export type MutationsDeleteSupplierReturnArgs = {
 
 export type MutationsDeleteTenderLinesArgs = {
   ids: Array<Scalars['String']['input']>;
+  storeId: Scalars['String']['input'];
+};
+
+export type MutationsDeleteTenderQuoteArgs = {
+  input: DeleteTenderQuoteInput;
   storeId: Scalars['String']['input'];
 };
 
@@ -8307,6 +8461,11 @@ export type MutationsUpdateTenderLineEvaluationArgs = {
   storeId: Scalars['String']['input'];
 };
 
+export type MutationsUpdateTenderQuoteArgs = {
+  input: UpdateTenderQuoteInput;
+  storeId: Scalars['String']['input'];
+};
+
 export type MutationsUpdateTenderSupplierArgs = {
   input: UpdateTenderSupplierInput;
   storeId: Scalars['String']['input'];
@@ -8486,6 +8645,12 @@ export type NameStoreJoinNode = {
 };
 
 export type NamesResponse = NameConnector;
+
+export type NoPermissionForReportData = PrintReportErrorInterface & {
+  __typename: 'NoPermissionForReportData';
+  description: Scalars['String']['output'];
+  errors: Scalars['JSON']['output'];
+};
 
 export type NoPermissionForThisStore = InsertAssetErrorInterface &
   InsertDemographicIndicatorErrorInterface &
@@ -9165,6 +9330,7 @@ export enum PreferenceKey {
   CanChangeTargetMonthsOfStock = 'canChangeTargetMonthsOfStock',
   CanConfirmOwnTender = 'canConfirmOwnTender',
   CanCreateInternalOrderFromARequisition = 'canCreateInternalOrderFromARequisition',
+  CommonMedicines = 'commonMedicines',
   CustomTranslations = 'customTranslations',
   CustomTranslationsV2 = 'customTranslationsV2',
   DaysInMonth = 'daysInMonth',
@@ -9210,7 +9376,26 @@ export enum PreferenceKey {
 
 export type PreferenceMutations = {
   __typename: 'PreferenceMutations';
+  /** Removes all of a store's estimated consumption */
+  clearConsumptionEstimates: OkResponse;
+  /**
+   * Replaces the estimated consumption of the items named: each ends up with
+   * exactly the months given, and unchanged months aren't rewritten. Items not
+   * named are left alone. Nothing is saved if any line has a problem; `dryRun`
+   * checks the lines without saving.
+   */
+  replaceConsumptionEstimates: ReplaceConsumptionEstimatesResponse;
   upsertPreferences: OkResponse;
+};
+
+export type PreferenceMutationsClearConsumptionEstimatesArgs = {
+  forStoreId: Scalars['String']['input'];
+  storeId: Scalars['String']['input'];
+};
+
+export type PreferenceMutationsReplaceConsumptionEstimatesArgs = {
+  input: ReplaceConsumptionEstimatesInput;
+  storeId: Scalars['String']['input'];
 };
 
 export type PreferenceMutationsUpsertPreferencesArgs = {
@@ -9227,6 +9412,7 @@ export enum PreferenceValueNodeType {
   BackdatingData = 'BACKDATING_DATA',
   Boolean = 'BOOLEAN',
   Colour = 'COLOUR',
+  CommonMedicines = 'COMMON_MEDICINES',
   CustomTranslations = 'CUSTOM_TRANSLATIONS',
   CustomTranslationsV2 = 'CUSTOM_TRANSLATIONS_V2',
   Float = 'FLOAT',
@@ -9247,6 +9433,8 @@ export type PreferencesNode = {
   canChangeTargetMonthsOfStock: Scalars['Boolean']['output'];
   canConfirmOwnTender: Scalars['Boolean']['output'];
   canCreateInternalOrderFromARequisition: Scalars['Boolean']['output'];
+  /** The medicines shown as cards on the Simple dispensing screen, in order. */
+  commonMedicines: Array<CommonMedicineNode>;
   customTranslations: Scalars['JSONObject']['output'];
   customTranslationsV2: Scalars['JSON']['output'];
   daysInMonth: Scalars['Float']['output'];
@@ -9424,6 +9612,11 @@ export type PrescriptionRequestSortInput = {
 };
 
 export type PrescriptionRequestsResponse = PrescriptionRequestConnector;
+
+export type PriceAdjustmentTooLow = EvaluateTenderQuoteErrorInterface & {
+  __typename: 'PriceAdjustmentTooLow';
+  description: Scalars['String']['output'];
+};
 
 export type PricingNode = {
   __typename: 'PricingNode';
@@ -10032,6 +10225,11 @@ export type Queries = {
   centralPatientSearch: CentralPatientSearchResponse;
   centralServer: CentralServerQueryNode;
   clinicians: CliniciansResponse;
+  /**
+   * The store's estimated consumption, entered for a store without consumption
+   * history of its own and added on top of real consumption when calculating AMC
+   */
+  consumptionEstimates: ConsumptionEstimatesNode;
   contactTraces: ContactTraceResponse;
   contacts: ContactsResponse;
   csvToExcel: PrintReportResponse;
@@ -10244,6 +10442,12 @@ export type Queries = {
   storePreferences: StorePreferenceNode;
   stores: StoresResponse;
   supplierProgramRequisitionSettings: Array<SupplierProgramRequisitionSettingNode>;
+  /**
+   * The supplier's quotes on the store's tenders at every status, the newest tender's first
+   * and each tender's in line-number order: the supplier's Quotes tab. Empty except on the
+   * central server. Needs the "view tenders" and "view suppliers' quotes" permissions
+   */
+  supplierTenderQuotes: SupplierTenderQuoteConnector;
   syncSettings?: Maybe<SyncSettingsNode>;
   /** Query omSupply "temperature_breach" entries */
   temperatureBreaches: TemperatureBreachesResponse;
@@ -10283,6 +10487,12 @@ export type Queries = {
   tenderInvitableSuppliers: TenderInvitableSuppliersResponse;
   /** The tender's lines in line-number order, each with its incomplete and duplicate marks */
   tenderLines: TenderLinesResponse;
+  /**
+   * The tender's quotes, in line-number then supplier-name order: every quote, an invited
+   * supplier's, a line's, or one supplier's for one line. Needs the "view suppliers' quotes"
+   * permission
+   */
+  tenderQuotes: TenderQuotesResponse;
   /**
    * The invited supplier's documents and its quotes' photos and attachments, with at least
    * one version that hasn't been removed, in the order they were first uploaded. Needs the
@@ -10436,6 +10646,11 @@ export type QueriesCliniciansArgs = {
   filter?: InputMaybe<ClinicianFilterInput>;
   page?: InputMaybe<PaginationInput>;
   sort?: InputMaybe<Array<ClinicianSortInput>>;
+  storeId: Scalars['String']['input'];
+};
+
+export type QueriesConsumptionEstimatesArgs = {
+  forStoreId: Scalars['String']['input'];
   storeId: Scalars['String']['input'];
 };
 
@@ -11072,6 +11287,11 @@ export type QueriesSupplierProgramRequisitionSettingsArgs = {
   storeId: Scalars['String']['input'];
 };
 
+export type QueriesSupplierTenderQuotesArgs = {
+  storeId: Scalars['String']['input'];
+  supplierId: Scalars['String']['input'];
+};
+
 export type QueriesTemperatureBreachesArgs = {
   filter?: InputMaybe<TemperatureBreachFilterInput>;
   page?: InputMaybe<PaginationInput>;
@@ -11142,6 +11362,12 @@ export type QueriesTenderLinesArgs = {
   tenderId: Scalars['String']['input'];
 };
 
+export type QueriesTenderQuotesArgs = {
+  filter?: InputMaybe<TenderQuoteFilterInput>;
+  storeId: Scalars['String']['input'];
+  tenderId: Scalars['String']['input'];
+};
+
 export type QueriesTenderSupplierDocumentsArgs = {
   storeId: Scalars['String']['input'];
   tenderId: Scalars['String']['input'];
@@ -11206,6 +11432,11 @@ export type QueryReportsError = {
 };
 
 export type QueryReportsErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type RankedQuoteMustBeAcceptable = EvaluateTenderQuoteErrorInterface & {
+  __typename: 'RankedQuoteMustBeAcceptable';
   description: Scalars['String']['output'];
 };
 
@@ -11334,6 +11565,7 @@ export type RecordNotFound = AddFromMasterListErrorInterface &
   DeleteSupplierReturnErrorInterface &
   DeleteTenderErrorInterface &
   DeleteTenderLineErrorInterface &
+  DeleteTenderQuoteErrorInterface &
   DeleteTenderSupplierErrorInterface &
   DuplicateTenderErrorInterface &
   EvaluateTenderQuoteErrorInterface &
@@ -11378,6 +11610,7 @@ export type RecordNotFound = AddFromMasterListErrorInterface &
   UpdateTenderExchangeRatesErrorInterface &
   UpdateTenderLineErrorInterface &
   UpdateTenderLineEvaluationErrorInterface &
+  UpdateTenderQuoteErrorInterface &
   UpdateTenderSupplierErrorInterface &
   UseSuggestedQuantityErrorInterface & {
     __typename: 'RecordNotFound';
@@ -11502,6 +11735,36 @@ export type RepackStockLineNode = {
   packSize: Scalars['Float']['output'];
   stockLine?: Maybe<StockLineNode>;
 };
+
+export type ReplaceConsumptionEstimatesInput = {
+  /**
+   * Items (by id or code) named with no months, e.g. a blank row in the
+   * file: their estimates are removed. One with no estimates, or that matches
+   * no item, is ignored.
+   */
+  clearedItems?: InputMaybe<Array<Scalars['String']['input']>>;
+  /** Check the lines and report what would be saved, without saving */
+  dryRun?: InputMaybe<Scalars['Boolean']['input']>;
+  /** The store whose estimates these are */
+  forStoreId: Scalars['String']['input'];
+  /**
+   * Each item named ends up with exactly these months; items not named are
+   * left alone
+   */
+  lines: Array<ConsumptionEstimateLineInput>;
+};
+
+export type ReplaceConsumptionEstimatesNode = {
+  __typename: 'ReplaceConsumptionEstimatesNode';
+  estimates: Array<ConsumptionEstimateNode>;
+  overlaps: Array<ActualConsumptionOverlapNode>;
+  /** Indexes into `clearedItems` of the items whose estimates are removed */
+  removedItems: Array<Scalars['Int']['output']>;
+};
+
+export type ReplaceConsumptionEstimatesResponse =
+  | ConsumptionEstimateLinesError
+  | ReplaceConsumptionEstimatesNode;
 
 export type ReportConnector = {
   __typename: 'ReportConnector';
@@ -13108,6 +13371,24 @@ export type SupplierReturnLineNode = {
   stockLineId: Scalars['String']['output'];
 };
 
+export type SupplierTenderQuoteConnector = {
+  __typename: 'SupplierTenderQuoteConnector';
+  nodes: Array<SupplierTenderQuoteNode>;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type SupplierTenderQuoteNode = {
+  __typename: 'SupplierTenderQuoteNode';
+  /** When the supplier responded to the tender */
+  dateResponded?: Maybe<Scalars['NaiveDate']['output']>;
+  /** The quote, with its line, item, offer and evaluation */
+  quote: TenderQuoteNode;
+  tenderDescription?: Maybe<Scalars['String']['output']>;
+  tenderId: Scalars['String']['output'];
+  tenderNumber: Scalars['Int']['output'];
+  tenderStatus: TenderNodeStatus;
+};
+
 export type SupplyIntervalAndBufferNode = {
   __typename: 'SupplyIntervalAndBufferNode';
   /** How long an order takes to arrive: the store preference `monthsLeadTime`, zero when unset */
@@ -13897,6 +14178,11 @@ export type TenderEvaluationSummaryNode = {
   /** The lines with quotes whose every quote is acceptable or disqualified */
   evaluatedLines: Scalars['Int']['output'];
   lineCount: Scalars['Int']['output'];
+  /**
+   * The lines with at least one acceptable quote: a direct-contracting tender's summary
+   * counts these in place of the lines with a preferred quote
+   */
+  linesWithAcceptableQuote: Scalars['Int']['output'];
   linesWithNoQuotes: Scalars['Int']['output'];
   linesWithPreferredQuote: Scalars['Int']['output'];
   linesWithQuotes: Scalars['Int']['output'];
@@ -14026,7 +14312,8 @@ export type TenderInvitableSuppliersResponse =
   | NodeError
   | TenderInvitableSupplierConnector;
 
-export type TenderIsFinalised = DeleteTenderSupplierErrorInterface &
+export type TenderIsFinalised = DeleteTenderQuoteErrorInterface &
+  DeleteTenderSupplierErrorInterface &
   EvaluateTenderQuoteErrorInterface &
   InsertTenderSuppliersErrorInterface &
   RemoveTenderDocumentVersionErrorInterface &
@@ -14034,6 +14321,7 @@ export type TenderIsFinalised = DeleteTenderSupplierErrorInterface &
   UpdateTenderExchangeRatesErrorInterface &
   UpdateTenderLineErrorInterface &
   UpdateTenderLineEvaluationErrorInterface &
+  UpdateTenderQuoteErrorInterface &
   UpdateTenderSupplierErrorInterface & {
     __typename: 'TenderIsFinalised';
     description: Scalars['String']['output'];
@@ -14222,8 +14510,10 @@ export type TenderNode = {
   description?: Maybe<Scalars['String']['output']>;
   /**
    * The documents of the tender and its parts with at least one version that hasn't been
-   * removed, in the order they were first uploaded. Contract records' documents are left out
-   * for a user who can't see commercially sensitive contracts
+   * removed, in the order they were first uploaded: of the purpose, the invited supplier and
+   * the quote, each when given. An invited supplier's and a quote's documents are left out
+   * for a user who can't view suppliers' quotes, and contract records' for one who can't see
+   * commercially sensitive contracts
    */
   documents: Array<TenderDocumentNode>;
   evaluationDatetime?: Maybe<Scalars['DateTime']['output']>;
@@ -14266,6 +14556,8 @@ export type TenderNode = {
 
 export type TenderNodeDocumentsArgs = {
   purpose?: InputMaybe<TenderDocumentPurpose>;
+  tenderQuoteId?: InputMaybe<Scalars['String']['input']>;
+  tenderSupplierId?: InputMaybe<Scalars['String']['input']>;
 };
 
 export enum TenderNodeStatus {
@@ -14313,11 +14605,121 @@ export enum TenderPreferredQuoteState {
   Preferred = 'PREFERRED',
 }
 
+export type TenderQuoteChangeReasonRequired = DeleteTenderQuoteErrorInterface &
+  UpdateTenderQuoteErrorInterface & {
+    __typename: 'TenderQuoteChangeReasonRequired';
+    description: Scalars['String']['output'];
+  };
+
+export type TenderQuoteConnector = {
+  __typename: 'TenderQuoteConnector';
+  nodes: Array<TenderQuoteNode>;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type TenderQuoteCurrencyNotFound = UpdateTenderQuoteErrorInterface & {
+  __typename: 'TenderQuoteCurrencyNotFound';
+  description: Scalars['String']['output'];
+};
+
+/** A detail of a quote a change can be rejected for */
+export enum TenderQuoteDetailField {
+  DeliveryTimeWeeks = 'DELIVERY_TIME_WEEKS',
+  Manufacturer = 'MANUFACTURER',
+  ManufacturerLeadTimeWeeks = 'MANUFACTURER_LEAD_TIME_WEEKS',
+  OfferedNumberOfPacks = 'OFFERED_NUMBER_OF_PACKS',
+  OfferedPackSize = 'OFFERED_PACK_SIZE',
+  PricePerPack = 'PRICE_PER_PACK',
+  ShelfLife = 'SHELF_LIFE',
+}
+
+export type TenderQuoteDetailNotMoreThanZero =
+  UpdateTenderQuoteErrorInterface & {
+    __typename: 'TenderQuoteDetailNotMoreThanZero';
+    description: Scalars['String']['output'];
+    field: TenderQuoteDetailField;
+  };
+
+export type TenderQuoteDetailRequired = UpdateTenderQuoteErrorInterface & {
+  __typename: 'TenderQuoteDetailRequired';
+  description: Scalars['String']['output'];
+  field: TenderQuoteDetailField;
+};
+
 export enum TenderQuoteEvaluationOutcome {
   Acceptable = 'ACCEPTABLE',
   Disqualified = 'DISQUALIFIED',
   NotEvaluated = 'NOT_EVALUATED',
 }
+
+/** Which of the tender's quotes to read: both given is one supplier's quotes for one line */
+export type TenderQuoteFilterInput = {
+  tenderLineId?: InputMaybe<Scalars['String']['input']>;
+  tenderSupplierId?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type TenderQuoteNode = {
+  __typename: 'TenderQuoteNode';
+  brandName?: Maybe<Scalars['String']['output']>;
+  /** The reason given for the quote's latest change */
+  changeReason?: Maybe<Scalars['String']['output']>;
+  countryOfOrigin?: Maybe<Scalars['String']['output']>;
+  currencyCode: Scalars['String']['output'];
+  currencyId: Scalars['String']['output'];
+  deliveryMethod: TenderDeliveryMethod;
+  deliveryTimeWeeks: Scalars['Int']['output'];
+  /** The quote's photos and attachments with a version not removed */
+  documentCount: Scalars['Int']['output'];
+  evaluationOutcome: TenderQuoteEvaluationOutcome;
+  id: Scalars['String']['output'];
+  isPreferred: Scalars['Boolean']['output'];
+  itemCode: Scalars['String']['output'];
+  itemId: Scalars['String']['output'];
+  /**
+   * The item name the line shows: the one kept at confirmation, or the item's own before
+   * then
+   */
+  itemName: Scalars['String']['output'];
+  leadTimeComment?: Maybe<Scalars['String']['output']>;
+  lineNumber: Scalars['Int']['output'];
+  manufacturer: Scalars['String']['output'];
+  manufacturerLeadTimeWeeks: Scalars['Int']['output'];
+  offeredNumberOfPacks: Scalars['Float']['output'];
+  offeredPackSize: Scalars['Float']['output'];
+  /** In the quote's currency, on the tender's Incoterm */
+  pricePerPack: Scalars['Float']['output'];
+  /** Among the line's acceptable quotes, from 1 */
+  rank?: Maybe<Scalars['Int']['output']>;
+  shelfLife: Scalars['String']['output'];
+  supplierCode: Scalars['String']['output'];
+  supplierComment?: Maybe<Scalars['String']['output']>;
+  supplierName: Scalars['String']['output'];
+  supplierNameId: Scalars['String']['output'];
+  supplierReference?: Maybe<Scalars['String']['output']>;
+  tenderLineId: Scalars['String']['output'];
+  tenderSupplierId: Scalars['String']['output'];
+};
+
+export type TenderQuoteRankOutOfRange = EvaluateTenderQuoteErrorInterface & {
+  __typename: 'TenderQuoteRankOutOfRange';
+  /** The highest rank the line's quotes can be given */
+  acceptableQuoteCount: Scalars['Int']['output'];
+  description: Scalars['String']['output'];
+};
+
+export type TenderQuoteWeeksNegative = UpdateTenderQuoteErrorInterface & {
+  __typename: 'TenderQuoteWeeksNegative';
+  description: Scalars['String']['output'];
+  field: TenderQuoteDetailField;
+};
+
+export type TenderQuotesNotReceived = DeleteTenderQuoteErrorInterface &
+  UpdateTenderQuoteErrorInterface & {
+    __typename: 'TenderQuotesNotReceived';
+    description: Scalars['String']['output'];
+  };
+
+export type TenderQuotesResponse = NodeError | TenderQuoteConnector;
 
 export type TenderResponse = NodeError | TenderNode;
 
@@ -15794,6 +16196,11 @@ export type UpdateTenderLineEvaluationInput = {
   evaluationNote?: InputMaybe<NullableStringUpdate>;
   /** The tender line's id */
   id: Scalars['String']['input'];
+  /**
+   * `true` ranks the line's acceptable quotes by cost again, and the line follows cost from
+   * then on
+   */
+  returnToCostOrder?: InputMaybe<Scalars['Boolean']['input']>;
   tenderId: Scalars['String']['input'];
 };
 
@@ -15816,6 +16223,44 @@ export type UpdateTenderLineInput = {
 };
 
 export type UpdateTenderLineResponse = TenderLineNode | UpdateTenderLineError;
+
+export type UpdateTenderQuoteError = {
+  __typename: 'UpdateTenderQuoteError';
+  error: UpdateTenderQuoteErrorInterface;
+};
+
+export type UpdateTenderQuoteErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+/**
+ * A change to one quote's details, with the reason for it. A detail left out is not changed;
+ * a nullable update with no value, or blank text, clears an optional detail
+ */
+export type UpdateTenderQuoteInput = {
+  brandName?: InputMaybe<NullableStringUpdate>;
+  countryOfOrigin?: InputMaybe<NullableStringUpdate>;
+  currencyId?: InputMaybe<Scalars['String']['input']>;
+  deliveryMethod?: InputMaybe<TenderDeliveryMethod>;
+  deliveryTimeWeeks?: InputMaybe<Scalars['Int']['input']>;
+  id: Scalars['String']['input'];
+  leadTimeComment?: InputMaybe<NullableStringUpdate>;
+  manufacturer?: InputMaybe<Scalars['String']['input']>;
+  manufacturerLeadTimeWeeks?: InputMaybe<Scalars['Int']['input']>;
+  offeredNumberOfPacks?: InputMaybe<Scalars['Float']['input']>;
+  offeredPackSize?: InputMaybe<Scalars['Float']['input']>;
+  /** In the quote's currency */
+  pricePerPack?: InputMaybe<Scalars['Float']['input']>;
+  /** Why the quote is changed: kept on the quote and in the log */
+  reason: Scalars['String']['input'];
+  shelfLife?: InputMaybe<Scalars['String']['input']>;
+  supplierComment?: InputMaybe<NullableStringUpdate>;
+  supplierReference?: InputMaybe<NullableStringUpdate>;
+};
+
+export type UpdateTenderQuoteResponse =
+  | TenderQuoteNode
+  | UpdateTenderQuoteError;
 
 export type UpdateTenderResponse = TenderNode | UpdateTenderError;
 
@@ -16038,6 +16483,7 @@ export type UpsertPreferencesInput = {
   canCreateInternalOrderFromARequisition?: InputMaybe<
     Array<BoolStorePrefInput>
   >;
+  commonMedicines?: InputMaybe<Array<CommonMedicinesInput>>;
   customTranslations?: InputMaybe<Scalars['JSONObject']['input']>;
   /**
    * v2 custom translations, shape: `language -> namespace -> key -> value`.

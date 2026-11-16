@@ -13,7 +13,6 @@ fragment TenderPlanFields on TenderNode {
   description
   method
   incoterm
-  workflow
   customFields
   plannedAdvertisementDatetime
   responseDeadlineDatetime
