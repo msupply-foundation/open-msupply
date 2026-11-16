@@ -45,7 +45,14 @@ pub fn finalise_tender(
 ) -> Result<TenderRow, FinaliseTenderError> {
     ctx.connection
         .transaction_sync(|connection| {
-            let tender = find_store_tender(connection, store_id, &input.id)?;
+            find_store_tender(connection, store_id, &input.id)?;
+            // Read under the tender row's lock, so every column but the finalisation is written
+            // back as it is: a rates confirmation in flight waits for this change, or this one
+            // for it, and neither undoes the other.
+            let repository = TenderRowRepository::new(connection);
+            let tender = repository
+                .find_one_by_id_for_update(&input.id)?
+                .ok_or(FinaliseTenderError::TenderDoesNotExist)?;
             let reason = validate(&tender, &input)?;
 
             let finalised = TenderRow {
@@ -58,7 +65,6 @@ pub fn finalise_tender(
                     .filter(|comment| !comment.trim().is_empty()),
                 ..tender.clone()
             };
-            let repository = TenderRowRepository::new(connection);
             repository.upsert_one(&finalised)?;
 
             activity_log_entry_with_diff(
