@@ -141,6 +141,25 @@ async fn tender_reports_print_and_export_at_every_status() {
 }
 
 #[actix_rt::test]
+async fn tender_reports_print_in_the_users_language() {
+    // covers: OMS-REG-PRCM-09.5
+    let fixture = Fixture::new("tender_reports_print_in_the_users_language").await;
+
+    let costs_arguments = json!({ "timezone": "UTC", "basis": "LAST_PURCHASE" });
+    let sheet = fixture.excel_in(
+        ESTIMATED_COSTS,
+        estimated_costs_data(),
+        costs_arguments,
+        "fr",
+    );
+    assert!(sheet.value("A1").starts_with("Coûts estimés:"));
+    assert_eq!(sheet.values(["A2", "A5"]), vec!["Appel d'offres", "Ligne"]);
+
+    let sheet = fixture.excel_in(ITEMS_SCHEDULE, schedule_data("PLANNING"), arguments(), "fr");
+    assert_eq!(sheet.value("A2"), "Appel d'offres");
+}
+
+#[actix_rt::test]
 async fn tender_items_schedule_asks_for_no_options() {
     // covers: OMS-REG-PRCM-ITM-09.1
     let fixture = Fixture::new("tender_items_schedule_asks_for_no_options").await;
