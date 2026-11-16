@@ -87,7 +87,16 @@ export const VvmHistoryPanel: Component<{
         gap: 'var(--space-3)',
       }}
     >
-      <div style={{ display: 'flex', 'justify-content': 'flex-end' }}>
+      {/* Inset like the page header's actions, so the button (and the info
+          mark beside it when withheld) doesn't sit against the edge. */}
+      <div
+        style={{
+          display: 'flex',
+          'justify-content': 'flex-end',
+          'padding-block-start': 'var(--space-3)',
+          'padding-inline': 'var(--space-5)',
+        }}
+      >
         <Button
           icon={<PlusCircleIcon />}
           // The stock-line detail declares Alt+N for this action; this control
