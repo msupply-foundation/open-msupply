@@ -1,5 +1,6 @@
 import { createUniqueId, Show, splitProps, type JSX } from 'solid-js';
 import { DisabledReason } from '../feedback/DisabledReason';
+import reasonStyles from '../feedback/DisabledReason.module.css';
 import { ShortcutBadge } from '../keyboard/ShortcutBadge';
 import { ariaKeyshortcuts, type Shortcut } from '../../utils/shortcuts';
 import styles from './IconButton.module.css';
@@ -96,55 +97,59 @@ export const IconButton = (props: IconButtonProps): JSX.Element => {
     [local['aria-describedby'], reason() ? reasonId : undefined]
       .filter(Boolean)
       .join(' ') || undefined;
-  // A fragment, not a wrapper, so the <button> stays the same node whether or
-  // not a reason is showing (see Button).
-  return (
-    <>
-      <button
-        type={local.type ?? 'button'}
-        class={
-          local.class
-            ? `${styles.iconButton} ${local.class}`
-            : styles.iconButton
-        }
-        data-variant={local.variant ?? 'neutral'}
-        data-bordered={local.bordered ? '' : undefined}
-        data-size={local.size ?? 'medium'}
-        aria-label={local.label}
-        title={local.label}
-        disabled={local.disabled || reason() !== undefined}
-        aria-describedby={describedBy()}
-        // The ARIA grammar, not the platform spelling — the badge renders the
-        // human form from the same value (KB-M1, OMS-REG-KBD-01.26).
-        aria-keyshortcuts={
-          local.shortcut ? ariaKeyshortcuts(local.shortcut) : undefined
-        }
-        {...rest}
-      >
-        {local.icon}
-        <Show when={local.shortcut}>
-          {shortcut => (
-            // Placed BELOW the box rather than inside its corner: a key legend
-            // is wider than a 2rem icon button, so the badge would cover the
-            // icon it is annotating. Nothing here clips overflow (no ripple to
-            // contain), so outside is available — see IconButton.module.css.
-            <ShortcutBadge shortcut={shortcut()} class={styles.shortcutBadge} />
-          )}
-        </Show>
-      </button>
-      <Show when={reason()}>
-        {text => (
-          <DisabledReason
-            id={reasonId}
-            text={text()}
-            testId={
-              props['data-testid']
-                ? `${props['data-testid']}-disabled-reason`
-                : undefined
-            }
-          />
+  // Wrapped only when the caller passes `disabledReason` at all (see Button).
+  const button = (
+    <button
+      type={local.type ?? 'button'}
+      class={
+        local.class ? `${styles.iconButton} ${local.class}` : styles.iconButton
+      }
+      data-variant={local.variant ?? 'neutral'}
+      data-bordered={local.bordered ? '' : undefined}
+      data-size={local.size ?? 'medium'}
+      aria-label={local.label}
+      title={local.label}
+      disabled={local.disabled || reason() !== undefined}
+      aria-describedby={describedBy()}
+      // The ARIA grammar, not the platform spelling — the badge renders the
+      // human form from the same value (KB-M1, OMS-REG-KBD-01.26).
+      aria-keyshortcuts={
+        local.shortcut ? ariaKeyshortcuts(local.shortcut) : undefined
+      }
+      {...rest}
+    >
+      {local.icon}
+      <Show when={local.shortcut}>
+        {shortcut => (
+          // Placed BELOW the box rather than inside its corner: a key legend
+          // is wider than a 2rem icon button, so the badge would cover the
+          // icon it is annotating. Nothing here clips overflow (no ripple to
+          // contain), so outside is available — see IconButton.module.css.
+          <ShortcutBadge shortcut={shortcut()} class={styles.shortcutBadge} />
         )}
       </Show>
-    </>
+    </button>
+  );
+  // Read once on purpose: the wrapper must never come or go (see above).
+  const wrapped = 'disabledReason' in props;
+  return (
+    <Show when={wrapped} fallback={button}>
+      <span class={reasonStyles.control} data-reason-control>
+        {button}
+        <Show when={reason()}>
+          {text => (
+            <DisabledReason
+              id={reasonId}
+              text={text()}
+              testId={
+                props['data-testid']
+                  ? `${props['data-testid']}-disabled-reason`
+                  : undefined
+              }
+            />
+          )}
+        </Show>
+      </span>
+    </Show>
   );
 };

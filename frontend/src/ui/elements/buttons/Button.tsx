@@ -1,6 +1,7 @@
 import { children, createUniqueId, Show, splitProps, type JSX } from 'solid-js';
 import { createRipple } from '../../utils/createRipple';
 import { DisabledReason } from '../feedback/DisabledReason';
+import reasonStyles from '../feedback/DisabledReason.module.css';
 import { Ripple } from './Ripple';
 import { ShortcutBadge } from '../keyboard/ShortcutBadge';
 import {
@@ -179,78 +180,90 @@ export const Button = (props: ButtonProps) => {
       .filter(Boolean)
       .join(' ') || undefined;
 
-  // A fragment, not a wrapper, so the <button> stays the same node whether
-  // or not a reason is showing: toggling a wrapper would remount it and drop
-  // focus.
-  return (
-    <>
-      <button
-        ref={el => {
-          confirmClaim.ref(el);
-          if (typeof local.ref === 'function')
-            (local.ref as (e: HTMLButtonElement) => void)(el);
-        }}
-        type={local.type ?? 'button'}
-        class={local.class ? `${styles.button} ${local.class}` : styles.button}
-        data-variant={local.variant ?? 'primary'}
-        data-size={local.size ?? 'medium'}
-        data-icon-position={local.iconPosition ?? 'start'}
-        // '' = the phone tier, 'narrow' = the whole narrow-viewport range; the
-        // CSS matches the bare attribute for the first and the value for the
-        // second, so 'narrow' collapses at both widths.
-        data-collapsible={collapseTier(local.collapsible)}
-        disabled={local.disabled || local.loading || reason() !== undefined}
-        aria-busy={local.loading || undefined}
-        aria-describedby={describedBy()}
-        // The ARIA grammar, not the platform spelling — the badge renders the
-        // human form from the same value (KB-M1, OMS-REG-KBD-01.26).
-        aria-keyshortcuts={
-          shortcut() ? ariaKeyshortcuts(shortcut()!) : undefined
+  /*
+   * A caller that passes `disabledReason` at all — even as undefined, while
+   * the permission is held — gets the button and its info mark wrapped as one
+   * item, so the mark sits beside the button in a column (the side panel's
+   * record actions) and a page header doesn't measure it as a wrapped action.
+   * Decided once at setup, not by the reason's current value: the wrapper
+   * never comes or goes, so the <button> stays the same node and keeps focus
+   * when the reason toggles. A caller that never passes it gets the bare
+   * button, and its layout is unchanged.
+   */
+  const button = (
+    <button
+      ref={el => {
+        confirmClaim.ref(el);
+        if (typeof local.ref === 'function')
+          (local.ref as (e: HTMLButtonElement) => void)(el);
+      }}
+      type={local.type ?? 'button'}
+      class={local.class ? `${styles.button} ${local.class}` : styles.button}
+      data-variant={local.variant ?? 'primary'}
+      data-size={local.size ?? 'medium'}
+      data-icon-position={local.iconPosition ?? 'start'}
+      // '' = the phone tier, 'narrow' = the whole narrow-viewport range; the
+      // CSS matches the bare attribute for the first and the value for the
+      // second, so 'narrow' collapses at both widths.
+      data-collapsible={collapseTier(local.collapsible)}
+      disabled={local.disabled || local.loading || reason() !== undefined}
+      aria-busy={local.loading || undefined}
+      aria-describedby={describedBy()}
+      // The ARIA grammar, not the platform spelling — the badge renders the
+      // human form from the same value (KB-M1, OMS-REG-KBD-01.26).
+      aria-keyshortcuts={shortcut() ? ariaKeyshortcuts(shortcut()!) : undefined}
+      // The badge positions itself against this button; `.button` is already
+      // `position: relative` for the ripple, so it is already the positioning
+      // context. It is also `overflow: hidden` for the same reason, which is
+      // why the badge sits just INSIDE the corner rather than outside it.
+      onPointerDown={event => {
+        if (local.loading) return;
+        ripple.onPointerDown(event);
+        if (typeof local.onPointerDown === 'function')
+          local.onPointerDown(event);
+      }}
+      {...rest}
+    >
+      {/* Spinner replaces the icon while loading. */}
+      <Show
+        when={local.loading}
+        fallback={
+          <Show when={icon()}>
+            <span class={styles.icon}>{icon()}</span>
+          </Show>
         }
-        // The badge positions itself against this button; `.button` is already
-        // `position: relative` for the ripple, so it is already the positioning
-        // context. It is also `overflow: hidden` for the same reason, which is
-        // why the badge sits just INSIDE the corner rather than outside it.
-        onPointerDown={event => {
-          if (local.loading) return;
-          ripple.onPointerDown(event);
-          if (typeof local.onPointerDown === 'function')
-            local.onPointerDown(event);
-        }}
-        {...rest}
       >
-        {/* Spinner replaces the icon while loading. */}
-        <Show
-          when={local.loading}
-          fallback={
-            <Show when={icon()}>
-              <span class={styles.icon}>{icon()}</span>
-            </Show>
-          }
-        >
-          <span class={styles.spinner} aria-hidden="true" />
-        </Show>
-        <Show when={label()}>
-          <span class={styles.label}>{label()}</span>
-        </Show>
-        <Show when={shortcut()}>
-          {shortcut => <ShortcutBadge shortcut={shortcut()} />}
-        </Show>
-        <Ripple ripples={ripple.ripples()} onDone={ripple.dismiss} />
-      </button>
-      <Show when={reason()}>
-        {text => (
-          <DisabledReason
-            id={reasonId}
-            text={text()}
-            testId={
-              props['data-testid']
-                ? `${props['data-testid']}-disabled-reason`
-                : undefined
-            }
-          />
-        )}
+        <span class={styles.spinner} aria-hidden="true" />
       </Show>
-    </>
+      <Show when={label()}>
+        <span class={styles.label}>{label()}</span>
+      </Show>
+      <Show when={shortcut()}>
+        {shortcut => <ShortcutBadge shortcut={shortcut()} />}
+      </Show>
+      <Ripple ripples={ripple.ripples()} onDone={ripple.dismiss} />
+    </button>
+  );
+  // Read once on purpose: the wrapper must never come or go (see above).
+  const wrapped = 'disabledReason' in props;
+  return (
+    <Show when={wrapped} fallback={button}>
+      <span class={reasonStyles.control} data-reason-control>
+        {button}
+        <Show when={reason()}>
+          {text => (
+            <DisabledReason
+              id={reasonId}
+              text={text()}
+              testId={
+                props['data-testid']
+                  ? `${props['data-testid']}-disabled-reason`
+                  : undefined
+              }
+            />
+          )}
+        </Show>
+      </span>
+    </Show>
   );
 };

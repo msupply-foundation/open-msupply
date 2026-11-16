@@ -1,0 +1,10 @@
+/* Holds a button and its reason's info mark together as ONE item, so the
+   mark sits beside the button in any parent: a column (the side panel's
+   record actions) would otherwise give the mark its own row, and a page
+   header would measure it as a wrapped action. The mark's own wrapper
+   already carries the gap. */
+.control {
+  display: inline-flex;
+  align-items: center;
+  max-inline-size: 100%;
+}
