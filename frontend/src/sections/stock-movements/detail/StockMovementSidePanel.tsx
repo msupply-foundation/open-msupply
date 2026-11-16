@@ -34,6 +34,8 @@ export interface StockMovementSidePanelProps {
   node: StockMovementInfoFragment;
   /** FINALISED — every edit affordance disables (rules § editability). */
   disabled: boolean;
+  /** Set when the user can't change the movement: Delete shows it beside. */
+  deleteReason?: string | undefined;
   /** The shared edit buffer — this panel reads/writes comment. */
   edit: MovementFieldEdit;
   /**
@@ -134,6 +136,7 @@ export const StockMovementSidePanel: Component<
             icon={<TrashIcon />}
             data-testid="delete-stock-movement-button"
             disabled={props.disabled}
+            disabledReason={props.deleteReason}
             onClick={() => setDeleteConfirm(true)}
           >
             {t('button.delete')}

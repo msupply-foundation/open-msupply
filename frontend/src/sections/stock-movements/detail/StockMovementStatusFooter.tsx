@@ -30,6 +30,8 @@ export interface StockMovementStatusFooterProps {
   node: StockMovementInfoFragment;
   /** A status advance succeeded — merge the returned info over the node. */
   onAdvanced: (node: StockMovementInfoFragment) => void;
+  /** Set when the user can't change the movement: the advance is withheld. */
+  disabledReason?: string | undefined;
 }
 
 export const StockMovementStatusFooter: Component<
@@ -53,6 +55,7 @@ export const StockMovementStatusFooter: Component<
       <ContentFooterActions>
         <Show when={!isFinalised(props.node.status)}>
           <StatusChangeAction
+            disabledReason={props.disabledReason}
             storeId={props.storeId}
             node={props.node}
             onApplied={onApplied}

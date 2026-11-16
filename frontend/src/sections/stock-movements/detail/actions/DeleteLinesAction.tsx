@@ -21,6 +21,8 @@ export interface DeleteLinesActionProps {
   selectedLineIds: () => string[];
   /** Deletion succeeded — the view clears the selection and refetches. */
   onDeleted: () => void;
+  /** Set when the user can't change the movement: shown beside the button. */
+  disabledReason?: string | undefined;
 }
 
 // Bulk line delete from the selection footer (spec/stock-movements/
@@ -52,6 +54,7 @@ export const DeleteLinesAction: Component<DeleteLinesActionProps> = props => {
         variant="danger"
         icon={<TrashIcon />}
         data-testid="delete-lines-button"
+        disabledReason={props.disabledReason}
         onClick={() => setOpen(true)}
       >
         {t('button.delete-lines')}
