@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { createResource, createRoot } from 'solid-js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { gated } from '../../../api/gated';
+import type { GraphqlResult } from '../../../api/graphql';
 import {
   buildHshInput,
   hshErrorKey,
@@ -6,7 +9,9 @@ import {
   initialHshForm,
   keepsSavedPassword,
   passwordHint,
+  savedHshSettings,
 } from './hshForm';
+import type { HshSettingsResult } from './hshSettings.generated';
 
 const saved = {
   isEnabled: true,
@@ -110,4 +115,51 @@ describe('HSH connection form (spec/procurement/hsh/rules.md § Connecting to HS
       hshErrorKey({ __typename: 'HshUserHasNoOrganisation', description: '' })
     ).toBe('error.hsh-no-organisation');
   });
+});
+
+/*
+ * The section shows its fields, Save and Test connection only once the saved
+ * connection has loaded (HshSection reads it as `gated(resource)`). While the
+ * read is in flight, or after it failed, there is nothing to edit, so a blank
+ * form can never be saved over the real connection.
+ */
+describe('HSH saved connection read', () => {
+  let dispose: (() => void) | undefined;
+  afterEach(() => {
+    dispose?.();
+    dispose = undefined;
+  });
+
+  const read = (fetch: () => Promise<GraphqlResult<HshSettingsResult>>) =>
+    createRoot(d => {
+      dispose = d;
+      const [resource] = createResource(async () =>
+        savedHshSettings(await fetch())
+      );
+      return resource;
+    });
+
+  it('has the saved connection once the read succeeds', async () => {
+    const resource = read(async () => ({
+      kind: 'success',
+      data: { centralServer: { hsh: { settings: saved } } },
+    }));
+    await vi.waitFor(() => expect(resource.state).toBe('ready'));
+    expect(gated(resource)).toEqual(saved);
+  });
+
+  it('has nothing to edit while the read is in flight', () => {
+    const resource = read(() => new Promise(() => {}));
+    expect(resource.state).toBe('pending');
+    expect(gated(resource)).toBeUndefined();
+  });
+
+  it.each(['unexpectedError', 'forbidden', 'unauthenticated'] as const)(
+    'has nothing to edit after the read fails (%s)',
+    async kind => {
+      const resource = read(async () => ({ kind }));
+      await vi.waitFor(() => expect(resource.state).toBe('ready'));
+      expect(gated(resource)).toBeUndefined();
+    }
+  );
 });

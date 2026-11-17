@@ -4,6 +4,7 @@
 // Save and Test connection check on click, the input sent (a blank password
 // keeps the saved one), and the message each refusal shows.
 
+import type { GraphqlResult } from '../../../api/graphql';
 import { t, type LocaleKey } from '../../../intl';
 import type { FieldError } from '../../../ui/layout/Form/formValidation';
 import type {
@@ -14,6 +15,20 @@ import type {
 } from './hshSettings.generated';
 
 export type HshSettings = HshSettingsResult['centralServer']['hsh']['settings'];
+
+/*
+ * The saved connection the form edits, or undefined when the read failed.
+ * graphqlFetch has already shown the failure in the global unexpected-error
+ * (or permission-denied) dialog, so the section keeps its spinner rather than
+ * showing a blank form: a blank form saved over the real one would turn the
+ * connection off and drop the saved password.
+ */
+export const savedHshSettings = (
+  result: GraphqlResult<HshSettingsResult>
+): HshSettings | undefined =>
+  result.kind === 'success'
+    ? result.data.centralServer.hsh.settings
+    : undefined;
 
 export type HshFormState = {
   isEnabled: boolean;
