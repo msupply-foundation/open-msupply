@@ -372,3 +372,29 @@ export type ImportTenderLinesResult = {
 export const ImportTenderLines = {
   query: "mutation importTenderLines($storeId: String!, $input: ImportTenderLinesInput!) {\n  importTenderLines(storeId: $storeId, input: $input) {\n    __typename\n    ... on ImportTenderLinesError {\n      error {\n        __typename\n        description\n        ... on ImportTenderLineRejected {\n          index\n          id\n          error {\n            __typename\n            description\n            ... on TenderLineInvalidQuantity {\n              problem\n            }\n            ... on TenderLineItemNotVisible {\n              description\n            }\n            ... on TenderLineNegativeEstimatedPrice {\n              description\n            }\n            ... on TenderNotInPlanning {\n              description\n            }\n            ... on RecordBelongsToAnotherStore {\n              description\n            }\n            ... on RecordAlreadyExist {\n              description\n            }\n            ... on RecordNotFound {\n              description\n            }\n          }\n        }\n        ... on TenderNotInPlanning {\n          description\n        }\n        ... on RecordBelongsToAnotherStore {\n          description\n        }\n        ... on RecordNotFound {\n          description\n        }\n      }\n    }\n    ... on TenderLineConnector {\n      totalCount\n      nodes {\n        ...TenderLineRow\n      }\n    }\n  }\n}\n\nfragment TenderLineRow on TenderLineNode {\n  id\n  tenderId\n  lineNumber\n  itemId\n  itemCode\n  itemName\n  unitName\n  productSpecifications\n  packSize\n  numberOfPacks\n  totalQuantity\n  supplyConditions\n  internalComment\n  estimatedPricePerUnit\n  isIncomplete\n  isDuplicate\n  duplicateLineNumbers\n}",
 } as TypedDocument<ImportTenderLinesResult, ImportTenderLinesVariables>;
+
+export type TenderMasterListItemsVariables = {
+  storeId: string;
+  masterListId: string;
+};
+
+export type TenderMasterListItemsResult = {
+  masterListLines: ({
+  __typename: "MasterListLineConnector";
+} & {
+  totalCount: number;
+  nodes: Array<{
+  id: string;
+  item: {
+  id: string;
+  code: string;
+  name: string;
+  type: "SERVICE" | "STOCK" | "NON_STOCK";
+};
+}>;
+});
+};
+
+export const TenderMasterListItems = {
+  query: "query tenderMasterListItems($storeId: String!, $masterListId: String!) {\n  masterListLines(\n    storeId: $storeId\n    masterListId: $masterListId\n    sort: {key: name}\n  ) {\n    __typename\n    ... on MasterListLineConnector {\n      totalCount\n      nodes {\n        id\n        item {\n          id\n          code\n          name\n          type\n        }\n      }\n    }\n  }\n}",
+} as TypedDocument<TenderMasterListItemsResult, TenderMasterListItemsVariables>;

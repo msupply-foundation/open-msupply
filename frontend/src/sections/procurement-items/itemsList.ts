@@ -102,7 +102,7 @@ export const showsGrip = canChangeLines;
 export const showsAddItems = (canMutate: boolean): boolean => canMutate;
 
 /** A way to add items, as Add items' menu offers it. */
-export type AddChoice = 'spreadsheet' | 'one';
+export type AddChoice = 'spreadsheet' | 'master-list' | 'one';
 
 /**
  * The empty page, the ways to add items in place of the table: while a

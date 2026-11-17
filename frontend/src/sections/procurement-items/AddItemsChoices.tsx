@@ -146,6 +146,15 @@ export const AddItemsChoices: Component<AddItemsChoicesProps> = props => {
           </DetailCard>
           <DetailCard
             surface="panel"
+            title={t('tender.items.add-from-master-list')}
+            testId="tender-items-choice-master-list"
+          >
+            <Text class={styles.text}>
+              {t('tender.items.add-from-master-list-text')}
+            </Text>
+          </DetailCard>
+          <DetailCard
+            surface="panel"
             title={t('tender.items.add-one-at-a-time')}
             testId="tender-items-choice-one"
           >

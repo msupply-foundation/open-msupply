@@ -225,3 +225,28 @@ mutation importTenderLines($storeId: String!, $input: ImportTenderLinesInput!) {
     }
   }
 }
+
+# Add items from a master list (ui-surface I5): the chosen list's items, by
+# name. Only stock items are offered, as the line window's item search offers
+# them.
+query tenderMasterListItems($storeId: String!, $masterListId: String!) {
+  masterListLines(
+    storeId: $storeId
+    masterListId: $masterListId
+    sort: { key: name }
+  ) {
+    __typename
+    ... on MasterListLineConnector {
+      totalCount
+      nodes {
+        id
+        item {
+          id
+          code
+          name
+          type
+        }
+      }
+    }
+  }
+}

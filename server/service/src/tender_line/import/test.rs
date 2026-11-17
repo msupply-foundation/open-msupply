@@ -226,3 +226,53 @@ async fn import_tender_lines_logs_one_entry() {
     // The lines added from the file aren't each logged.
     assert!(test.logs(ActivityLogType::TenderLineAdded).is_empty());
 }
+
+/// A master list's items are added without quantities, so each line is incomplete until a
+/// quantity is entered. The log names the list where a file's name would be.
+#[actix_rt::test]
+async fn import_tender_lines_without_quantities() {
+    let test = setup(
+        "import_tender_lines_without_quantities",
+        TenderStatus::Planning,
+    )
+    .await;
+    let service = &test.service_provider.tender_line_service;
+    seed_existing(&test);
+
+    // covers: OMS-REG-PRCM-ITM-12.5
+    let added = service
+        .import_tender_lines(
+            &test.context,
+            &test.store_id,
+            ImportTenderLinesInput {
+                file_name: "Dental clinic standard list".to_string(),
+                ..import(vec![
+                    row("row_1", &mock_item_b().id, TenderLineQuantityInput::default()),
+                    row("row_2", &mock_item_a().id, TenderLineQuantityInput::default()),
+                ])
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        added
+            .iter()
+            .map(|line| (line.id.as_str(), line.line_number))
+            .collect::<Vec<_>>(),
+        [("row_1", 3), ("row_2", 4)]
+    );
+    assert_eq!(
+        added
+            .iter()
+            .map(|line| (line.pack_size, line.number_of_packs, line.total_quantity))
+            .collect::<Vec<_>>(),
+        [(None, None, None), (None, None, None)]
+    );
+
+    // covers: OMS-REG-PRCM-ITM-12.6
+    let logs = test.logs(ActivityLogType::TenderLinesImported);
+    assert_eq!(logs.len(), 1);
+    assert_eq!(
+        json(&logs[0].changed_to),
+        json!({ "file-name": "Dental clinic standard list", "number-of-lines": 2 })
+    );
+}

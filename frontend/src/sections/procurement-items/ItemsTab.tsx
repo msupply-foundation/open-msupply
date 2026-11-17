@@ -30,6 +30,7 @@ import { Text } from '@/ui/elements/typography/Text';
 import {
   MenuLinesIcon,
   PlusCircleIcon,
+  CatalogueIcon,
   TrashIcon,
   UploadIcon,
 } from '@/ui/icons';
@@ -44,6 +45,7 @@ import { AddItemsChoices } from './AddItemsChoices';
 import { DeleteLinesWindow } from './DeleteLinesWindow';
 import { ImportItemsWindow } from './ImportItemsWindow';
 import { importedMessage, templateCsv, type Added } from './importItems';
+import { MasterListWindow } from './MasterListWindow';
 import { MoveLinesWindow } from './MoveLinesWindow';
 import { createItemsNextSource } from './itemsNextSource';
 import { itemsFilterFields } from './itemsFilters';
@@ -197,16 +199,27 @@ export const ItemsTab: Component = () => {
     setImportWindow({ file });
   };
 
+  // The From a master list window (I5).
+  const [masterListWindow, setMasterListWindow] = createSignal(false);
+
   // Add items' menu: each way to add, in the empty page's order.
   const addChoice = (choice: AddChoice) => {
     if (choice === 'spreadsheet') openImport();
-    else openLine();
+    else if (choice === 'master-list') {
+      setImported(undefined);
+      setMasterListWindow(true);
+    } else openLine();
   };
   const addOptions = (): MenuButtonOption<AddChoice>[] => [
     {
       value: 'spreadsheet',
       label: t('tender.items.add-from-spreadsheet'),
       icon: <UploadIcon />,
+    },
+    {
+      value: 'master-list',
+      label: t('tender.items.add-from-master-list'),
+      icon: <CatalogueIcon />,
     },
     {
       value: 'one',
@@ -229,6 +242,7 @@ export const ItemsTab: Component = () => {
   // their numbers and marks among the rest.
   const onImported = async (added: Added) => {
     setImportWindow(undefined);
+    setMasterListWindow(false);
     setImported(importedMessage(added));
     await refetch();
     // The new lines are shown, whatever the list was narrowed to.
@@ -710,6 +724,17 @@ export const ItemsTab: Component = () => {
             onClose={() => setImportWindow(undefined)}
           />
         )}
+      </Show>
+      <Show when={masterListWindow()}>
+        <MasterListWindow
+          storeId={page.storeId}
+          tenderId={page.tenderId}
+          lines={lines}
+          onAdded={added => void onImported(added)}
+          refetch={refetch}
+          refetchTender={page.refetch}
+          onClose={() => setMasterListWindow(false)}
+        />
       </Show>
       <Show when={deleteWindow()}>
         {deletingLines => (
