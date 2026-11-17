@@ -2096,6 +2096,7 @@
   "tender.items.delete-title_other": "¿Eliminar {{count}} artículos?",
   "tender.items.download-list": "Descargar la lista de artículos",
   "tender.items.download-list-hint": "Los artículos de la licitación en las columnas de la plantilla de importación, como archivo CSV para editar e importar en otra licitación.",
+  "tender.items.download-list-unread": "No se pudieron leer los artículos de la licitación. Cierra esta ventana y vuelve a abrirla para intentarlo de nuevo.",
   "tender.items.download-the-template": "Descargar la plantilla",
   "tender.items.drop-file": "Suelta el archivo para agregar sus artículos",
   "tender.items.empty": "Aún no hay artículos",

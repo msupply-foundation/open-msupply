@@ -4459,6 +4459,7 @@
   "tender.items.delete-title_other": "{{count}} توکي ړنګ کړئ؟",
   "tender.items.download-list": "د توکو لیست ډاونلوډ کړئ",
   "tender.items.download-list-hint": "د داوطلبۍ توکي د واردولو ټیمپلیټ په کالمونو کې، د CSV فایل په توګه چې سمون یې کړئ او بلې داوطلبۍ ته یې وارد کړئ.",
+  "tender.items.download-list-unread": "د داوطلبۍ توکي ونه لوستل شول. د بیا هڅې لپاره دا کړکۍ وتړئ او بیا یې خلاص کړئ.",
   "tender.items.download-the-template": "ټیمپلیټ ډاونلوډ کړئ",
   "tender.items.drop-file": "دوتنه ډراپ کړئ ترڅو توکي یې اضافه شي",
   "tender.items.empty": "تر اوسه هیڅ توکي نشته",

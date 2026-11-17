@@ -2528,6 +2528,7 @@
   "tender.items.delete-title_zero": "حذف {{count}} عنصر؟",
   "tender.items.download-list": "تنزيل قائمة العناصر",
   "tender.items.download-list-hint": "عناصر المناقصة في أعمدة نموذج الاستيراد، كملف CSV لتعديله واستيراده إلى مناقصة أخرى.",
+  "tender.items.download-list-unread": "تعذّرت قراءة عناصر المناقصة. أغلق هذه النافذة ثم افتحها مجددًا لإعادة المحاولة.",
   "tender.items.download-the-template": "تنزيل النموذج",
   "tender.items.drop-file": "أفلِت الملف لإضافة عناصره",
   "tender.items.empty": "لا توجد عناصر بعد",

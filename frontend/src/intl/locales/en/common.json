@@ -4502,6 +4502,7 @@
   "tender.items.delete-title_other": "Delete {{count}} items?",
   "tender.items.download-list": "Download items list",
   "tender.items.download-list-hint": "The tender's items in the import template's columns, as a CSV file to edit and import into another tender.",
+  "tender.items.download-list-unread": "The tender's items could not be read. Close this window and open it again to try again.",
   "tender.items.download-the-template": "Download the template",
   "tender.items.drop-file": "Drop the file to add its items",
   "tender.items.empty": "No items yet",

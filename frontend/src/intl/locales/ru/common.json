@@ -2698,6 +2698,7 @@
   "tender.items.delete-title_other": "Удалить {{count}} товара?",
   "tender.items.download-list": "Скачать список товаров",
   "tender.items.download-list-hint": "Товары тендера в столбцах шаблона импорта — CSV-файл, который можно отредактировать и импортировать в другой тендер.",
+  "tender.items.download-list-unread": "Не удалось прочитать товары тендера. Закройте это окно и откройте его снова, чтобы повторить попытку.",
   "tender.items.download-the-template": "Скачать шаблон",
   "tender.items.drop-file": "Отпустите файл, чтобы добавить товары из него",
   "tender.items.empty": "Товаров пока нет",

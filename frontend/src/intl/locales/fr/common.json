@@ -4633,6 +4633,7 @@
   "tender.items.delete-title_other": "Supprimer {{count}} articles ?",
   "tender.items.download-list": "Télécharger la liste des articles",
   "tender.items.download-list-hint": "Les articles de l'appel d'offres dans les colonnes du modèle d'import, sous forme de fichier CSV à modifier et à importer dans un autre appel d'offres.",
+  "tender.items.download-list-unread": "Lecture des articles de l'appel d'offres impossible. Fermez cette fenêtre et rouvrez-la pour réessayer.",
   "tender.items.download-the-template": "Télécharger le modèle",
   "tender.items.drop-file": "Déposez le fichier pour ajouter ses articles",
   "tender.items.empty": "Aucun article pour l'instant",
