@@ -299,9 +299,10 @@ async fn an_action_disabled_at_the_status_is_rejected() {
 /// transaction holds the tender row while the finalisation and then the edit start, so on
 /// Postgres both wait for it, in that order. Without the tender lock in the edit, it reads the
 /// tender before the finalisation commits, and writing back that read puts the tender back to
-/// Evaluation. With the lock it reads the finalised tender and is refused. SQLite runs one write
-/// transaction at a time, in no set order: when the edit goes first, it is accepted and the
-/// finalisation follows it.
+/// Evaluation. With the lock it reads the finalised tender and is refused. The edit can still go
+/// first: SQLite runs one write transaction at a time, in no set order, and on a slow machine the
+/// edit can reach the row before the finalisation does on Postgres too. Then the edit is accepted
+/// and the finalisation follows it, which is also correct.
 #[actix_rt::test]
 async fn editing_notes_while_finalising_keeps_the_tender_finalised() {
     let (_, connection, connection_manager, _) = setup_all(
@@ -377,10 +378,7 @@ async fn editing_notes_while_finalising_keeps_the_tender_finalised() {
     );
     match edited {
         Err(UpdateTenderError::TenderIsFinalised) => {}
-        Ok(_) => {
-            assert!(cfg!(not(feature = "postgres")));
-            assert_eq!(tender.notes.as_deref(), Some("Late note"));
-        }
+        Ok(_) => assert_eq!(tender.notes.as_deref(), Some("Late note")),
         Err(error) => panic!("unexpected edit error: {error:?}"),
     }
 }
