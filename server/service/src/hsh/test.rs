@@ -5,7 +5,9 @@ use serde_json::json;
 use super::{
     HshClient, HshConnection, HshError, HshSettings, HshSettingsInput, TestHshConnectionError,
     UpdateHshSettingsError, get_hsh_connection, hsh_settings_to_test,
-    is_central_server_connected_to_hsh, types::HshTenderRequestStatus, update_hsh_settings,
+    is_central_server_connected_to_hsh,
+    types::{HshTenderRequest, HshTenderRequestStatus, HshUpdateTenderRequest, HshWorkflowType},
+    update_hsh_settings,
 };
 use crate::sync::test_util_set_is_central_server;
 
@@ -460,4 +462,57 @@ async fn hsh_client_against_real_hsh() {
     assert!(client.quote_summaries(&id).await.unwrap().is_empty());
     let suppliers = client.search_suppliers(None, 10, 0).await.unwrap();
     assert!(suppliers.total_count > 0);
+}
+
+#[test]
+fn hsh_reads_a_workflow_type_it_does_not_know() {
+    let tender_request = |workflow_type: &str| -> HshTenderRequest {
+        serde_json::from_value(json!({
+            "id": "tender_a",
+            "description": "Tender A",
+            "status": "OPEN",
+            "createdDatetime": "2026-11-01T00:00:00Z",
+            "modifiedDatetime": "2026-11-01T00:00:00Z",
+            "publishedDatetime": null,
+            "closingDatetime": "2026-12-01T00:00:00Z",
+            "organisationId": "org_a",
+            "lineCount": 2,
+            "incoterm": null,
+            "workflowType": workflow_type,
+            "quotesDownloadable": true,
+        }))
+        .unwrap()
+    };
+    assert_eq!(
+        tender_request("GOVERNANCE").workflow_type,
+        HshWorkflowType::Governance
+    );
+    // A type HSH adds later still reads, as other HSH values do
+    assert_eq!(
+        tender_request("FRAMEWORK").workflow_type,
+        HshWorkflowType::Unknown
+    );
+
+    // ...and is never sent back to HSH
+    let update = |workflow_type| HshUpdateTenderRequest {
+        id: "tender_a".to_string(),
+        workflow_type: Some(workflow_type),
+        ..Default::default()
+    };
+    assert_eq!(
+        serde_json::to_value(update(HshWorkflowType::Standard)).unwrap()["workflowType"],
+        "STANDARD"
+    );
+    assert!(serde_json::to_value(update(HshWorkflowType::Unknown)).is_err());
+}
+
+#[test]
+fn hsh_password_left_out_of_debug() {
+    let printed = format!("{:?}", settings("https://hsh.example.org"));
+    assert!(printed.contains("integration"));
+    assert!(!printed.contains("secret"));
+
+    let printed = format!("{:?}", input(true, Some("secret")));
+    assert!(printed.contains("integration"));
+    assert!(!printed.contains("secret"));
 }

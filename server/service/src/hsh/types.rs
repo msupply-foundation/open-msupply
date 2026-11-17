@@ -82,6 +82,10 @@ pub enum HshTenderRequestStatus {
 pub enum HshWorkflowType {
     Standard,
     Governance,
+    /// A workflow type HSH added after this was written, so reading a tender request still
+    /// works. Never sent back: serialising it is an error rather than a value HSH would refuse.
+    #[serde(other, skip_serializing)]
+    Unknown,
 }
 
 #[derive(Deserialize, Debug, Clone, PartialEq)]

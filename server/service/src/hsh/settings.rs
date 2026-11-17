@@ -1,12 +1,14 @@
 //! The central server's Health Supply Hub connection settings (spec/procurement/hsh/rules.md,
 //! "Connecting to HSH"). Kept in the key value store, which never leaves this server.
 
+use std::fmt;
+
 use repository::{KeyType, KeyValueStoreRepository, RepositoryError, StorageConnection};
 use serde::{Deserialize, Serialize};
 
 use crate::sync::CentralServerConfig;
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Default)]
 pub struct HshSettings {
     /// Whether tenders may use HSH. Off keeps the details so the connection can be turned
     /// back on without entering them again.
@@ -16,6 +18,21 @@ pub struct HshSettings {
     pub username: String,
     pub password: String,
 }
+
+/// Hand-written so the password never reaches a log through `{:?}`
+impl fmt::Debug for HshSettings {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HshSettings")
+            .field("is_enabled", &self.is_enabled)
+            .field("url", &self.url)
+            .field("username", &self.username)
+            .field("password", &REDACTED)
+            .finish()
+    }
+}
+
+/// What `{:?}` shows in place of a password
+pub(crate) const REDACTED: &str = "***";
 
 impl HshSettings {
     /// Every detail needed to sign in is filled in

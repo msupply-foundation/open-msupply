@@ -1,9 +1,12 @@
 //! Health Supply Hub (HSH): the central server's connection to it, and a client for its API
 //! (spec/procurement/hsh/).
 
+use std::fmt;
+
 use repository::{RepositoryError, StorageConnection};
 
 use crate::sync::CentralServerConfig;
+use settings::REDACTED;
 
 pub mod client;
 pub mod settings;
@@ -40,12 +43,24 @@ pub fn get_hsh_connection(
 }
 
 /// The details a user enters on the set-up page. No password keeps the saved one.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Clone, PartialEq, Default)]
 pub struct HshSettingsInput {
     pub is_enabled: bool,
     pub url: String,
     pub username: String,
     pub password: Option<String>,
+}
+
+/// Hand-written so the password never reaches a log through `{:?}`
+impl fmt::Debug for HshSettingsInput {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HshSettingsInput")
+            .field("is_enabled", &self.is_enabled)
+            .field("url", &self.url)
+            .field("username", &self.username)
+            .field("password", &self.password.as_ref().map(|_| REDACTED))
+            .finish()
+    }
 }
 
 #[derive(Debug, PartialEq)]
