@@ -1,8 +1,6 @@
-import { createSignal, Match, Show, Switch, type Component } from 'solid-js';
+import { Match, Show, Switch, type Component } from 'solid-js';
 import { t, tPlural } from '@/intl';
-import { graphqlFetch } from '@/api/graphql';
-import { generateUUID } from '@/uuid';
-import { masterListsResource, MasterListSelect } from '@/domain/masterList';
+import { MasterListSelect } from '@/domain/masterList';
 import { Button } from '@/ui/elements/buttons/Button';
 import { CancelButton } from '@/ui/elements/buttons/StandardButtons';
 import { Alert } from '@/ui/elements/feedback/Alert';
@@ -14,129 +12,30 @@ import { Text } from '@/ui/elements/typography/Text';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { createFocusTarget } from '@/ui/utils/createFocusTarget';
 import { remToPx } from '@/ui/utils/rem';
-import { importOutcome, type Added } from './importItems';
-import type { TenderLine } from './itemsList';
-import { refusalKey } from './lineWindow';
+import type { MasterListItem } from './masterListAdd';
 import {
-  masterListInput,
-  splitMasterList,
-  type MasterListItem,
-} from './masterListAdd';
-import {
-  ImportTenderLines,
-  TenderMasterListItems,
-} from './tenderItems.generated';
+  createMasterListWindow,
+  type MasterListWindowOptions,
+} from './masterListWindowState';
 
-export interface MasterListWindowProps {
-  storeId: string;
-  tenderId: string;
-  /** The tender's lines, for the items already on it. */
-  lines: () => readonly Pick<TenderLine, 'itemId'>[];
-  /** The lines were added. */
-  onAdded: (added: Added) => void;
-  /** An earlier attempt did add the lines, so the list is re-read. */
-  refetch: () => unknown;
-  /** The tender left Planning while the window was open. */
-  refetchTender: () => unknown;
+export interface MasterListWindowProps extends MasterListWindowOptions {
   onClose: () => void;
 }
 
 /** A row of the window's table: an item, and whether it is skipped. */
 type Row = { item: MasterListItem; skipped: boolean };
 
-/** The chosen list's items, once read. */
-type Chosen =
-  | { kind: 'reading' }
-  | { kind: 'failed' }
-  | {
-      kind: 'read';
-      name: string;
-      /** The items to add, each with the new line's id. */
-      adding: { id: string; item: MasterListItem }[];
-      skipping: MasterListItem[];
-    };
-
 /**
  * Add items from a master list (spec/procurement/items ui-surface I5): pick
  * one of the store's master lists, see how many items it adds and which it
  * skips because they are already on the tender, and add the rest as lines
- * without quantities, all or none.
+ * without quantities, all or none. The window's state is
+ * masterListWindowState.ts's.
  */
 export const MasterListWindow: Component<MasterListWindowProps> = props => {
-  const [listId, setListId] = createSignal<string>();
-  const [chosen, setChosen] = createSignal<Chosen>();
-  const [busy, setBusy] = createSignal(false);
-  const [refusal, setRefusal] = createSignal<string>();
+  const state = createMasterListWindow(props);
+  const { listId, chosen, read, count, busy, refusal, choose, add } = state;
   const picker = createFocusTarget();
-
-  // Each pick reads its list; a reply for a list no longer chosen is dropped.
-  const choose = async (id: string | undefined) => {
-    setListId(id);
-    setRefusal(undefined);
-    if (!id) return setChosen(undefined);
-    setChosen({ kind: 'reading' });
-    const result = await graphqlFetch(TenderMasterListItems, {
-      storeId: props.storeId,
-      masterListId: id,
-    });
-    if (listId() !== id) return;
-    if (result.kind !== 'success') return setChosen({ kind: 'failed' });
-    const split = splitMasterList(
-      result.data.masterListLines.nodes.map(node => node.item),
-      props.lines()
-    );
-    const name =
-      masterListsResource.noSuspense().find(list => list.id === id)?.name ?? '';
-    setChosen({
-      kind: 'read',
-      name,
-      adding: split.adding.map(item => ({ id: generateUUID(), item })),
-      skipping: split.skipping,
-    });
-  };
-
-  const read = () => {
-    const current = chosen();
-    return current?.kind === 'read' ? current : undefined;
-  };
-  const count = () => read()?.adding.length ?? 0;
-
-  const add = async () => {
-    const list = read();
-    if (!list || busy() || count() === 0) return;
-    setBusy(true);
-    setRefusal(undefined);
-    const input = masterListInput(
-      props.tenderId,
-      list.name,
-      list.adding.map(({ id, item }) => ({ id, itemId: item.id }))
-    );
-    const result = await graphqlFetch(ImportTenderLines, {
-      storeId: props.storeId,
-      input,
-    });
-    setBusy(false);
-    const outcome = importOutcome(
-      result.kind === 'success' ? result.data.importTenderLines : undefined,
-      input.lines.map(line => line.id)
-    );
-    switch (outcome.kind) {
-      case 'added':
-        props.onAdded(outcome);
-        return;
-      case 'rejected':
-        setRefusal(t(refusalKey(outcome.refused.error)));
-        if (outcome.refused.error.__typename === 'RecordAlreadyExist')
-          void props.refetch();
-        return;
-      case 'refused':
-        setRefusal(t(outcome.key));
-        if (outcome.leftPlanning) void props.refetchTender();
-        return;
-      case 'failed':
-        setRefusal(t('messages.unknown-error'));
-    }
-  };
 
   const rows = (): Row[] => {
     const list = read();
