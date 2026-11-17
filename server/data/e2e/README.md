@@ -104,6 +104,12 @@ cold-chain equipment register without being able to write to it. Grant it
 `AssetMutate` and the equipment suite's permission-gate tests stop being
 observable.
 
+**`limited` gained `CustomerReturnQuery` and `SupplierReturnQuery`** for the
+same reason: both returns lists disable New return and Delete without the
+matching mutate permission, which only a user who can open the list but not
+change it can see. Grant it either mutate and those tests stop being
+observable.
+
 **`StockViewer`** holds `StoreAccess`, `StockLineQuery`, `StockLineMutate` and
 `LogQuery`. What it _lacks_ is the point: no `InventoryAdjustmentMutate`, no
 `CreateRepack`, no `ViewAndEditVvmStatus`. Grant it more and the gated

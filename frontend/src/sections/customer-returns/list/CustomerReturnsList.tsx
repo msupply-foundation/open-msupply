@@ -1,7 +1,7 @@
 import { createMemo, createResource, createSignal, Show } from 'solid-js';
 import type { Component } from 'solid-js';
 import { useNavigate, useParams } from '@solidjs/router';
-import { graphqlFetch, reportPermissionDenied } from '../../../api/graphql';
+import { graphqlFetch } from '../../../api/graphql';
 import { gated } from '../../../api/gated';
 import { hasPermission } from '../../../store/storeContext';
 import { t } from '../../../intl';
@@ -230,21 +230,19 @@ const CustomerReturnsList: Component = () => {
     () => loadedPrefs()?.invoiceStatusOptions ?? []
   );
 
+  // Creating and deleting both need CUSTOMER_RETURN_MUTATE. Without it the
+  // controls are disabled with this reason beside them (ui-standards/
+  // validation § permission gating). The server enforces the same resource.
+  const editReason = () =>
+    hasPermission('CUSTOMER_RETURN_MUTATE')
+      ? undefined
+      : t('messages.edit-customer-returns-not-allowed');
+
   const onNewReturn = () => {
-    // Preference gate first (rules § preference & permission gates): with
-    // manual returns disabled the notice shows even to a user lacking the
-    // permission.
+    // The preference gate (rules § preference & permission gates). The
+    // permission gate never reaches here: without it the control is disabled.
     if (manualReturnsDisabled()) {
       setDisabledNoticeOpen(true);
-      return;
-    }
-    // Then the standing permission mirror (validation § permission gating):
-    // creating requires CUSTOMER_RETURN_MUTATE. Lacking it, the global
-    // permission-denied modal shows at once — never a toast, and no customer
-    // picker opens. The server enforces the same resource on the write
-    // regardless.
-    if (!hasPermission('CUSTOMER_RETURN_MUTATE')) {
-      reportPermissionDenied(['CustomerReturnMutate']);
       return;
     }
     setCreateOpen(true);
@@ -255,14 +253,13 @@ const CustomerReturnsList: Component = () => {
   // that trigger it (the header button and the ghost button in the table's
   // empty slot); each carries `shortcut={ALT_N}` for its badge.
   //
-  // Never disabled, because the control never is: `onNewReturn` owns the
-  // preference and permission gates and reports each in its own way (a notice,
-  // or the global permission-denied modal). The key reaching the same handler
-  // is the point — a shortcut that silently did nothing where the button
-  // explains itself would be a worse answer than no shortcut.
+  // Withheld with the controls when the permission is missing: the palette
+  // lists it as unavailable with the same reason. The preference gate stays
+  // in `onNewReturn`, which explains itself with a notice.
   createAddAction({
     name: 'button.new-return',
     run: onNewReturn,
+    disabledReason: editReason,
   });
 
   const currentSort = (): SortState<SortKey> | undefined => {
@@ -414,6 +411,7 @@ const CustomerReturnsList: Component = () => {
               icon={<PlusCircleIcon />}
               shortcut={ALT_N}
               data-testid="new-return-button"
+              disabledReason={editReason()}
               onClick={onNewReturn}
             >
               {t('button.new-return')}
@@ -445,6 +443,7 @@ const CustomerReturnsList: Component = () => {
                 reserved, counted in a stocktake or arrived by transfer (rules
                 § deletion rules). So it is warned about, not blocked. */}
             <DeleteReturnsAction
+              disabledReason={editReason()}
               storeId={params.storeId}
               selectedIds={selectedIds}
               deleteOne={deleteReturn}
@@ -503,6 +502,7 @@ const CustomerReturnsList: Component = () => {
             variant="ghost"
             shortcut={ALT_N}
             data-testid="nothing-here-create-button"
+            disabledReason={editReason()}
             onClick={onNewReturn}
           >
             {t('button.create-a-new-one')}

@@ -108319,6 +108319,58 @@
    "patient_id": null,
    "reference_id": null,
    "is_integrated": false
+  },
+  {
+   "cursor": 3273,
+   "record_id": "e2e_perm_limited_CustomerReturnQuery",
+   "received_datetime": "2026-07-09T00:00:00",
+   "integration_started_datetime": null,
+   "integration_datetime": null,
+   "integration_error": null,
+   "integration_result": null,
+   "table_name": "user_permission",
+   "action": "Upsert",
+   "data": {
+    "id": "e2e_perm_limited_CustomerReturnQuery",
+    "user_id": "e2e_user_limited",
+    "store_id": "80004C94067A4CE5A34FC343EB1B4306",
+    "permission": "CustomerReturnQuery",
+    "context_id": null
+   },
+   "sync_version": "V7",
+   "app_version": null,
+   "source_site_id": 6,
+   "store_id": "80004C94067A4CE5A34FC343EB1B4306",
+   "transfer_store_id": null,
+   "patient_id": null,
+   "reference_id": null,
+   "is_integrated": false
+  },
+  {
+   "cursor": 3274,
+   "record_id": "e2e_perm_limited_SupplierReturnQuery",
+   "received_datetime": "2026-07-09T00:00:00",
+   "integration_started_datetime": null,
+   "integration_datetime": null,
+   "integration_error": null,
+   "integration_result": null,
+   "table_name": "user_permission",
+   "action": "Upsert",
+   "data": {
+    "id": "e2e_perm_limited_SupplierReturnQuery",
+    "user_id": "e2e_user_limited",
+    "store_id": "80004C94067A4CE5A34FC343EB1B4306",
+    "permission": "SupplierReturnQuery",
+    "context_id": null
+   },
+   "sync_version": "V7",
+   "app_version": null,
+   "source_site_id": 6,
+   "store_id": "80004C94067A4CE5A34FC343EB1B4306",
+   "transfer_store_id": null,
+   "patient_id": null,
+   "reference_id": null,
+   "is_integrated": false
   }
  ],
  "users": [],
