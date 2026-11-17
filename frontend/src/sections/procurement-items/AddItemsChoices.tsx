@@ -98,6 +98,7 @@ export const AddItemsChoices: Component<AddItemsChoicesProps> = props => {
           class={`${styles.arrow} ${styles.arrowLong}`}
           viewBox="0 0 160 120"
           aria-hidden="true"
+          data-testid="tender-items-add-arrow-long"
         >
           <path class={styles.arrowLine} d="M8 112 C 60 108, 129 82, 141 8" />
           <path class={styles.arrowHead} d="M132.3 17.7 L141 8 L145.9 20" />
@@ -106,6 +107,7 @@ export const AddItemsChoices: Component<AddItemsChoicesProps> = props => {
           class={`${styles.arrow} ${styles.arrowShort}`}
           viewBox="0 0 48 64"
           aria-hidden="true"
+          data-testid="tender-items-add-arrow-short"
         >
           <path class={styles.arrowLine} d="M14 60 C 10 40, 19 21, 31 7" />
           <path class={styles.arrowHead} d="M21.5 10 L31 7 L29.5 16.9" />
@@ -166,7 +168,11 @@ export const AddItemsChoices: Component<AddItemsChoicesProps> = props => {
       </Stack>
 
       <Show when={fileOver()}>
-        <div class={styles.dropHint} aria-hidden="true">
+        <div
+          class={styles.dropHint}
+          aria-hidden="true"
+          data-testid="tender-items-drop-hint"
+        >
           {t('tender.items.drop-file')}
         </div>
       </Show>
