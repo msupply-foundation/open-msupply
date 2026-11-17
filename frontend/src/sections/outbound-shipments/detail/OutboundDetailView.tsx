@@ -81,7 +81,10 @@ import { createNextItemWalk } from './nextItemWalk';
 import { OutboundLineFilters } from './OutboundLineFilters';
 import type { StatusPreflight } from './actions/StatusChangeAction';
 import { isEditable, canReturnLines } from '../outboundStatus';
-import { outboundShipmentPreferences } from '@/store/storeContext';
+import {
+  hasPermission,
+  outboundShipmentPreferences,
+} from '@/store/storeContext';
 import { OutboundDetailToolbar } from './OutboundDetailToolbar';
 import { OutboundStatusFooter } from './OutboundStatusFooter';
 import { OutboundTotalsStrip } from './OutboundTotalsStrip';
@@ -469,6 +472,20 @@ const OutboundDetailView: Component = () => {
     const current = node();
     return current ? isEditable(current.status) : false;
   };
+  // Without the edit permission the server refuses every write. The status
+  // rule above hides the actions; the permission leaves them shown, disabled
+  // with this reason beside them (ui-standards/validation § permission
+  // gating), and the fields read-only (`canEdit`).
+  const editReason = () =>
+    hasPermission('OUTBOUND_SHIPMENT_MUTATE')
+      ? undefined
+      : t('messages.copy-outbound-shipment-not-allowed');
+  const canEdit = () => editable() && editReason() === undefined;
+  // Returning lines creates a customer return, its own permission.
+  const returnReason = () =>
+    hasPermission('CUSTOMER_RETURN_MUTATE')
+      ? undefined
+      : t('messages.edit-customer-returns-not-allowed');
 
   // The Activity the originating requisition asked each item be supplied FOR
   // (issue 595), by item id. Its OWN read, keyed on the requisition: a shipment
@@ -692,6 +709,7 @@ const OutboundDetailView: Component = () => {
       const current = data.latest;
       return !current || !isEditable(current.status);
     },
+    disabledReason: editReason,
   });
 
   // Issuing by scanning (spec/barcode-scanning rules § Issuing by scanning;
@@ -704,7 +722,9 @@ const OutboundDetailView: Component = () => {
   const scanDisabled = () => {
     if (data.state !== 'ready' && data.state !== 'refreshing') return true;
     const current = data.latest;
-    return !current || !isEditable(current.status);
+    return (
+      !current || !isEditable(current.status) || editReason() !== undefined
+    );
   };
   // The shared issuing host (domain/barcode createIssueScanHost): one scan
   // at a time, scans into an editor still waiting for an item, and the
@@ -1113,7 +1133,8 @@ const OutboundDetailView: Component = () => {
                 <OutboundSidePanel
                   node={current()}
                   storeId={params.storeId}
-                  disabled={!editable()}
+                  disabled={!canEdit()}
+                  editReason={editReason()}
                   foreignCurrencyAllowed={
                     outboundShipmentPreferences().issueInForeignCurrency
                   }
@@ -1149,6 +1170,7 @@ const OutboundDetailView: Component = () => {
                         collapsible="narrow"
                         title={t('label.add-charge')}
                         disabled={serviceConfigured() !== true}
+                        disabledReason={editReason()}
                         onClick={() => setServiceEditor('add')}
                       >
                         {t('label.add-charge')}
@@ -1161,6 +1183,7 @@ const OutboundDetailView: Component = () => {
                         collapsible="narrow"
                         title={t('button.add-item')}
                         data-testid="add-item-button"
+                        disabledReason={editReason()}
                         onClick={openAdd}
                       >
                         {t('button.add-item')}
@@ -1171,6 +1194,7 @@ const OutboundDetailView: Component = () => {
                       shipmentId={current().id}
                       customerNameId={current().otherParty.id}
                       visible={current().status === 'NEW'}
+                      disabledReason={editReason()}
                       onCommitted={onLineOpsCommitted}
                     />
                     {/* Add from scanner (S3 page-action matrix): a camera's
@@ -1219,7 +1243,7 @@ const OutboundDetailView: Component = () => {
                     <OutboundDetailToolbar
                       storeId={params.storeId}
                       node={current()}
-                      disabled={!editable()}
+                      disabled={!canEdit()}
                       edit={edit}
                       customerError={customerError()}
                       onChangeCustomer={customerId =>
@@ -1271,6 +1295,7 @@ const OutboundDetailView: Component = () => {
                       <OutboundStatusFooter
                         storeId={params.storeId}
                         node={current()}
+                        disabledReason={editReason()}
                         pagination={linePagination()}
                         preflight={preflight}
                         onSetHold={setHold}
@@ -1299,6 +1324,7 @@ const OutboundDetailView: Component = () => {
                           storeId={params.storeId}
                           selectedLines={selectedLines}
                           disabled={false}
+                          disabledReason={editReason()}
                           onCommitted={onLineOpsCommitted}
                         />
                       </Show>
@@ -1309,6 +1335,7 @@ const OutboundDetailView: Component = () => {
                           storeId={params.storeId}
                           selectedLines={selectedLines}
                           disabled={false}
+                          disabledReason={editReason()}
                           onCommitted={onLineOpsCommitted}
                         />
                       </Show>
@@ -1321,6 +1348,7 @@ const OutboundDetailView: Component = () => {
                       <Button
                         variant="secondary"
                         data-testid="return-lines-button"
+                        disabledReason={returnReason()}
                         onClick={() =>
                           canReturnLines(current().status)
                             ? setReturnModalOpen(true)
@@ -1386,6 +1414,7 @@ const OutboundDetailView: Component = () => {
                         variant="ghost"
                         shortcut={ALT_N}
                         data-testid="nothing-here-create-button"
+                        disabledReason={editReason()}
                         onClick={openAdd}
                       >
                         {t('button.add-item')}
@@ -1415,7 +1444,7 @@ const OutboundDetailView: Component = () => {
                 <OutboundServiceChargesPanel
                   storeId={params.storeId}
                   invoiceId={current().id}
-                  disabled={!editable()}
+                  disabled={!canEdit()}
                   serviceItems={gated(serviceItems)}
                   editor={serviceEditor()}
                   onEditorChange={setServiceEditor}
@@ -1429,7 +1458,7 @@ const OutboundDetailView: Component = () => {
                 <CustomFieldsEditTab
                   scope="outbound_shipment"
                   promoteToToolbar
-                  disabled={!editable()}
+                  disabled={!canEdit()}
                   values={current().customFields}
                   onSave={saveCustomFields}
                 />
@@ -1467,7 +1496,7 @@ const OutboundDetailView: Component = () => {
                 // 595) — the editor warns, without blocking, when the stock
                 // issued is held for something else.
                 requestedActivity={requestedActivity}
-                editable={editable()}
+                editable={canEdit()}
                 currencyCode={current().currency?.code}
                 currencyRate={current().currencyRate}
                 initialItem={editState()?.item}

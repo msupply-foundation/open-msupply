@@ -25,6 +25,8 @@ export interface DuplicateInboundShipmentActionProps {
    * itself, not a wrapper element.
    */
   title?: string;
+  /** Why the user may not copy — the create permission they lack. */
+  disabledReason?: string | undefined;
 }
 
 // "Make a copy" (spec OMS-REG-REPL-01.23–.25, rules → duplicating a shipment).
@@ -45,6 +47,7 @@ export const DuplicateInboundShipmentAction: Component<
         variant="secondary"
         icon={<CopyIcon />}
         disabled={props.disabled}
+        disabledReason={props.disabledReason}
         title={props.title}
         data-testid="duplicate-shipment-button"
         onClick={() => setOpen(true)}

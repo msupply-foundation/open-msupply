@@ -1,6 +1,7 @@
 import { createSignal, lazy, Show, Suspense, type Component } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import { t } from '../../../../intl';
+import { hasPermission } from '../../../../store/storeContext';
 import { Button } from '../../../../ui/elements/buttons/Button';
 import { OkButton } from '../../../../ui/elements/buttons/StandardButtons';
 import { Dialog } from '../../../../ui/elements/feedback/Dialog';
@@ -47,6 +48,13 @@ export const ReturnFromInboundAction: Component<
   const [noticeOpen, setNoticeOpen] = createSignal(false);
 
   const returnable = () => RETURNABLE.includes(props.status);
+  // The return it creates needs the supplier-return edit permission; without
+  // it the button is disabled with the reason beside it (ui-standards/
+  // validation § permission gating).
+  const editReason = () =>
+    hasPermission('SUPPLIER_RETURN_MUTATE')
+      ? undefined
+      : t('messages.edit-supplier-returns-not-allowed');
 
   return (
     <>
@@ -56,6 +64,7 @@ export const ReturnFromInboundAction: Component<
       <Button
         variant="secondary"
         data-testid="return-lines-button"
+        disabledReason={editReason()}
         onClick={() =>
           returnable() ? setModalOpen(true) : setNoticeOpen(true)
         }

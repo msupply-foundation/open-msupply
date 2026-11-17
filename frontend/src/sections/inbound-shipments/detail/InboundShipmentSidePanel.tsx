@@ -47,6 +47,13 @@ export interface InboundShipmentSidePanelProps {
    * server still deletes (rules § deletion).
    */
   deleteDisabled: boolean;
+  /** Why the user may not delete — the edit permission they lack. */
+  editReason?: string | undefined;
+  /**
+   * Why the user may not copy — a copy is a new plain inbound shipment, so it
+   * takes that scope's create permission whatever this shipment's scope.
+   */
+  copyReason?: string | undefined;
   /**
    * Whether the shipment holds any stock-bearing lines — only those carry
    * stock, so this and the status together decide the delete confirmation's
@@ -374,12 +381,14 @@ export const InboundShipmentSidePanel: Component<
               deleteRemovesStock(props.node.status) && props.hasLines
             }
             disabled={props.deleteDisabled}
+            disabledReason={props.editReason}
             onDeleted={props.onDeleted}
           />
           <DuplicateInboundShipmentAction
             invoiceId={props.node.id}
             number={() => props.node.invoiceNumber}
             supplierName={() => props.node.otherPartyName}
+            disabledReason={props.copyReason}
           />
           {/* Copy to clipboard — the shared control (controls § copy to
               clipboard): it owns the JSON serialisation and the in-place

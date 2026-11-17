@@ -47,6 +47,12 @@ export interface InboundShipmentStatusFooterProps {
    * read-only for edits but must still advance to Delivered.
    */
   disabled: boolean;
+  /**
+   * Why the user may not change the status — the edit permission they lack.
+   * The status button stays shown, disabled with this beside it; Hold, a
+   * field, is just disabled.
+   */
+  disabledReason?: string | undefined;
   /** Which update twin the advance writes through — the route's scope. */
   isExternal: boolean;
   onSetHold: (hold: boolean) => void;
@@ -142,7 +148,7 @@ export const InboundShipmentStatusFooter: Component<
           prompts a confirmation. */}
       <CheckboxButton
         checked={props.node.onHold}
-        disabled={props.disabled}
+        disabled={props.disabled || props.disabledReason !== undefined}
         data-testid="on-hold-button"
         onChange={() => setHoldConfirm(true)}
       >
@@ -185,6 +191,7 @@ export const InboundShipmentStatusFooter: Component<
             value={reachable()[0]}
             testId="status-change-button"
             menuLabel={t('label.status')}
+            disabledReason={props.disabledReason}
             onAction={status => void advance(status)}
           />
         </Show>

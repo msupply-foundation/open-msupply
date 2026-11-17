@@ -69,7 +69,10 @@ import {
   fetchLocationsWithVolume,
   type LocationWithVolume,
 } from '../../../domain/location';
-import { inboundShipmentPreferences } from '../../../store/storeContext';
+import {
+  hasPermission,
+  inboundShipmentPreferences,
+} from '../../../store/storeContext';
 import {
   InboundShipment,
   InboundShipmentLines,
@@ -446,18 +449,32 @@ const InboundShipmentDetailView: Component = () => {
   // included — the server checks both before it reads the request. Mirrored so
   // a control the server would refuse reads as disabled, rather than taking the
   // edit and discarding it in silence (rules → editability).
-  const writeBlocked = () => {
+  //
+  // The permission half also gives its reason (ui-standards/validation §
+  // permission gating): a control closed only by it stays shown, disabled with
+  // `editReason()` beside it, where the store and status locks hide it.
+  const editReason = () =>
+    canMutateInboundScope(scope())
+      ? undefined
+      : t('messages.edit-inbound-shipments-not-allowed');
+  // A copy is a new plain-scope shipment, whatever this one's scope.
+  const copyReason = () =>
+    hasPermission('INBOUND_SHIPMENT_MUTATE')
+      ? undefined
+      : t('messages.edit-inbound-shipments-not-allowed');
+  const storeBlocked = () => {
     const node = current();
     if (!node) return true;
-    return (
-      (node.otherParty.store?.isDisabled ?? false) ||
-      !canMutateInboundScope(scope())
-    );
+    return node.otherParty.store?.isDisabled ?? false;
   };
+  const writeBlocked = () => storeBlocked() || editReason() !== undefined;
   const isExternal = () => isExternalScope(scope());
   // Edit surfaces add the status rule: read-only at Picked, Shipped, Verified.
   const isDisabled = () =>
     writeBlocked() || !isEditable(current()?.status ?? '');
+  // The add actions are hidden by the store and status locks only.
+  const addHidden = () =>
+    storeBlocked() || !isEditable(current()?.status ?? '');
   // Delete keeps the server's own window, which still admits Shipped.
   const deleteDisabled = () =>
     writeBlocked() || !isDeletable(current()?.status ?? '');
@@ -468,7 +485,7 @@ const InboundShipmentDetailView: Component = () => {
   // The status footer keeps its own, looser status rule — an advance has to
   // stay reachable at Shipped, which the edit gate closes.
   const statusLocked = () =>
-    writeBlocked() || !canChangeStatus(current()?.status ?? '');
+    storeBlocked() || !canChangeStatus(current()?.status ?? '');
   // Whether the shipment carries a source link — see hasSourceLink's own
   // comment for the rule and why the PO half comes from the scope.
   const sourceLinked = () =>
@@ -582,7 +599,8 @@ const InboundShipmentDetailView: Component = () => {
   createAddAction({
     name: 'button.add-item',
     run: openAdd,
-    disabled: () => !current() || isDisabled(),
+    disabled: () => !current() || addHidden(),
+    disabledReason: editReason,
   });
 
   // Receiving by scanning (spec/barcode-scanning rules § Receiving by
@@ -1172,6 +1190,8 @@ const InboundShipmentDetailView: Component = () => {
                   node={node()}
                   disabled={isDisabled()}
                   deleteDisabled={deleteDisabled()}
+                  editReason={editReason()}
+                  copyReason={copyReason()}
                   hasLines={hasLines()}
                   scope={scope()}
                   edit={edit}
@@ -1199,19 +1219,20 @@ const InboundShipmentDetailView: Component = () => {
                       it is nothing but its icon. */}
                   <HeaderButtons>
                     <Show
-                      when={activeTab() === 'service-charges' && !isDisabled()}
+                      when={activeTab() === 'service-charges' && !addHidden()}
                     >
                       <Button
                         data-testid="add-service-charge-button"
                         icon={<PlusCircleIcon />}
                         collapsible="narrow"
                         disabled={serviceConfigured() !== true}
+                        disabledReason={editReason()}
                         onClick={() => setServiceEditor('add')}
                       >
                         {t('label.add-charge')}
                       </Button>
                     </Show>
-                    <Show when={!isDisabled()}>
+                    <Show when={!addHidden()}>
                       <SplitButton
                         icon={<PlusCircleIcon />}
                         collapsible="narrow"
@@ -1220,6 +1241,7 @@ const InboundShipmentDetailView: Component = () => {
                         testId="add-item-button"
                         menuLabel={t('button.add-item')}
                         shortcut={ALT_N}
+                        disabledReason={editReason()}
                         onAction={onAddAction}
                       />
                     </Show>
@@ -1322,6 +1344,7 @@ const InboundShipmentDetailView: Component = () => {
                       storeId={params.storeId}
                       node={node()}
                       disabled={statusLocked()}
+                      disabledReason={editReason()}
                       isExternal={isExternal()}
                       onSetHold={setHold}
                       onAdvanced={onAdvanced}
@@ -1338,6 +1361,7 @@ const InboundShipmentDetailView: Component = () => {
                       isExternal={isExternal()}
                       selectedIds={selectedIds}
                       disabled={bulkLocked()}
+                      disabledReason={editReason()}
                       onChanged={onLinesChanged}
                       onError={stampErrors}
                     />
@@ -1346,6 +1370,7 @@ const InboundShipmentDetailView: Component = () => {
                       isExternal={isExternal()}
                       selectedIds={selectedIds}
                       disabled={bulkLocked()}
+                      disabledReason={editReason()}
                       onChanged={onLinesChanged}
                       onError={stampErrors}
                     />
@@ -1354,6 +1379,7 @@ const InboundShipmentDetailView: Component = () => {
                       isExternal={isExternal()}
                       selectedIds={selectedIds}
                       disabled={bulkLocked()}
+                      disabledReason={editReason()}
                       locations={locations()}
                       locationsLoading={locationsData.loading}
                       requiredVolume={selectedVolume}
@@ -1366,6 +1392,7 @@ const InboundShipmentDetailView: Component = () => {
                       selectedIds={selectedIds}
                       selectedItemIds={selectedItemIds}
                       disabled={bulkLocked()}
+                      disabledReason={editReason()}
                       onChanged={onLinesChanged}
                       onError={stampErrors}
                     />
@@ -1381,6 +1408,7 @@ const InboundShipmentDetailView: Component = () => {
                         isExternal={isExternal()}
                         selectedIds={selectedIds}
                         disabled={bulkLocked()}
+                        disabledReason={editReason()}
                         onChanged={onLinesChanged}
                         onError={stampErrors}
                       />
@@ -1460,10 +1488,11 @@ const InboundShipmentDetailView: Component = () => {
                     // Add-item split button's prefix (it generates
                     // add-item-button-main / -dropdown, so re-stamping it here
                     // collided with them).
-                    isDisabled() ? undefined : (
+                    addHidden() ? undefined : (
                       <Button
                         variant="ghost"
                         shortcut={ALT_N}
+                        disabledReason={editReason()}
                         data-testid="nothing-here-create-button"
                         onClick={openAdd}
                       >

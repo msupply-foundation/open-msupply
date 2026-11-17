@@ -43,6 +43,7 @@ export const ChangeCampaignProgramAction: Component<
         variant="secondary"
         icon={<EditIcon />}
         disabled={props.disabled}
+        disabledReason={props.disabledReason}
         data-testid="change-campaign-button"
         onClick={() => setOpen(true)}
       >

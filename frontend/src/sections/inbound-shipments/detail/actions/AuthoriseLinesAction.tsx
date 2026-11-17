@@ -35,6 +35,7 @@ export const AuthoriseLinesAction: Component<LineActionProps> = props => {
         variant="secondary"
         icon={<CheckCircleIcon />}
         disabled={props.disabled}
+        disabledReason={props.disabledReason}
         loading={busy()}
         data-testid="approve-lines-button"
         onClick={() => void run('PASSED')}
@@ -45,6 +46,7 @@ export const AuthoriseLinesAction: Component<LineActionProps> = props => {
         variant="secondary"
         icon={<XCircleIcon />}
         disabled={props.disabled}
+        disabledReason={props.disabledReason}
         loading={busy()}
         data-testid="reject-lines-button"
         onClick={() => void run('REJECTED')}
@@ -55,6 +57,7 @@ export const AuthoriseLinesAction: Component<LineActionProps> = props => {
         variant="secondary"
         icon={<ClockIcon />}
         disabled={props.disabled}
+        disabledReason={props.disabledReason}
         loading={busy()}
         data-testid="pending-lines-button"
         onClick={() => void run('PENDING')}
