@@ -1,4 +1,4 @@
-import { For, Match, Show, Switch, type Component } from 'solid-js';
+import { For, Match, onMount, Show, Switch, type Component } from 'solid-js';
 import { t, tPlural } from '@/intl';
 import { saveBlob } from '@/platform/openDocument';
 import { Button } from '@/ui/elements/buttons/Button';
@@ -28,6 +28,8 @@ import styles from './ImportItemsWindow.module.css';
 export interface ImportItemsWindowProps extends ImportWindowOptions {
   /** Downloads the blank template. */
   downloadTemplate: () => void;
+  /** A file dropped on the empty Items page: read as the window opens. */
+  file?: File;
   onClose: () => void;
 }
 
@@ -40,6 +42,9 @@ export interface ImportItemsWindowProps extends ImportWindowOptions {
 export const ImportItemsWindow: Component<ImportItemsWindowProps> = props => {
   const state = createImportWindow(props);
   const { step, rows, summary, refusalOf } = state;
+  onMount(() => {
+    if (props.file) void state.upload(props.file);
+  });
 
   const refusal = () => {
     const notice = state.notice();

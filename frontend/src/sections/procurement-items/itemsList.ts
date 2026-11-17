@@ -94,12 +94,30 @@ export const selectionEnabled = canChangeLines;
 /** The drag grip in the Line cell. */
 export const showsGrip = canChangeLines;
 
-/** Add item and Import from CSV, in the toolbar and the empty state. */
-export const showsAddItem = canChangeLines;
+/**
+ * Add items, in the toolbar at every status for a user who can edit tenders,
+ * so it stays where it is once the tender is confirmed. It is enabled in
+ * Planning only ({@link canChangeLines}).
+ */
+export const showsAddItems = (canMutate: boolean): boolean => canMutate;
 
-/** Export is offered at every status, and only once there is a line. */
-export const exportDisabled = (lines: readonly TenderLine[]): boolean =>
-  lines.length === 0;
+/** A way to add items, as Add items' menu offers it. */
+export type AddChoice = 'spreadsheet' | 'one';
+
+/**
+ * The empty page, the ways to add items in place of the table: while a
+ * planning tender has no lines and the user can add them.
+ */
+export const showsAddChoices = (
+  lines: readonly TenderLine[],
+  status: TenderStatus,
+  canMutate: boolean
+): boolean => lines.length === 0 && canChangeLines(status, canMutate);
+
+/** A drag carrying files from outside the page, not a row being dragged. */
+export const carriesFiles = (
+  transfer: Pick<DataTransfer, 'types'> | null
+): boolean => !!transfer && transfer.types.includes('Files');
 
 const LOCKED_STATUSES: readonly TenderStatus[] = [
   'CONFIRMED',
