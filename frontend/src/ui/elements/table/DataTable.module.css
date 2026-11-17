@@ -101,9 +101,6 @@
   color: var(--text-secondary);
 }
 
-/* The scroll box is borderless — the frame on .root encloses it, the
-   toolbar's hairline sits above it and the footer's hairline below it
-   (single seams; unit 10). */
 /* The page shown in place of the table while there are no rows (DataTable's
    emptyPage): it takes the table's room and scrolls on its own. */
 .emptyPage {
@@ -119,6 +116,9 @@
   display: none;
 }
 
+/* The scroll box is borderless — the frame on .root encloses it, the
+   toolbar's hairline sits above it and the footer's hairline below it
+   (single seams; unit 10). */
 .tableScroll {
   flex: 1;
   min-block-size: 0;
