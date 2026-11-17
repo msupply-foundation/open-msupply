@@ -47,6 +47,7 @@ import {
 import { evaluateListPath } from '../../procurement-evaluation/linePage';
 import { INITIAL_PRICE_BLIND } from '../../procurement-evaluation/priceBlind';
 import { STAGE_TABS } from './stageTabs';
+import { TenderItemsDownload } from '../../procurement-items/TenderItemsDownload';
 import styles from './TenderPage.module.css';
 import { stepDef, visibleFlag } from './stepFlags';
 import {
@@ -200,7 +201,16 @@ const TenderPageView: Component = () => {
                       wrapStatus
                     />
                     <HeaderButtons>
-                      <ExportPrintButton context="TENDER" dataId={node().id} />
+                      <ExportPrintButton
+                        context="TENDER"
+                        dataId={node().id}
+                        extra={
+                          <TenderItemsDownload
+                            storeId={params.storeId}
+                            tenderId={node().id}
+                          />
+                        }
+                      />
                       <Button
                         variant="secondary"
                         icon={<HelpIcon />}

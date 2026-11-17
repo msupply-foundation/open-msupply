@@ -4458,6 +4458,8 @@
   "tender.items.delete-title_one": "۱ قلم حذف شود؟",
   "tender.items.delete-title_other": "{{count}} قلم حذف شود؟",
   "tender.items.download-import-template": "دانلود الگوی وارد کردن",
+  "tender.items.download-list": "دانلود فهرست اقلام",
+  "tender.items.download-list-hint": "اقلام داوطلبی در ستون‌های الگوی وارد کردن، به صورت فایل CSV برای ویرایش و وارد کردن در داوطلبی دیگر.",
   "tender.items.download-the-template": "دانلود الگو",
   "tender.items.drop-file": "فایل را رها کنید تا اقلام آن اضافه شوند",
   "tender.items.empty": "هنوز هیچ قلمی وجود ندارد",

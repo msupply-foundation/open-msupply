@@ -903,6 +903,8 @@
   "tender.items.delete-title_one": "Hamos item 1?",
   "tender.items.delete-title_other": "Hamos items {{count}}?",
   "tender.items.download-import-template": "Download formatu importasaun",
+  "tender.items.download-list": "Download lista items",
+  "tender.items.download-list-hint": "Tender nia items iha formatu importasaun nia koluna sira, nudar arkivu CSV atu hadia no importa ba tender seluk.",
   "tender.items.download-the-template": "Download formatu",
   "tender.items.drop-file": "Hatuun arkivu atu aumenta nia items",
   "tender.items.empty": "Seidauk iha items",

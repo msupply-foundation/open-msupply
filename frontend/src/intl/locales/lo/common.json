@@ -4286,6 +4286,8 @@
   "tender.items.delete-line": "ແຖວ {{line}}: {{name}}",
   "tender.items.delete-title_other": "ລຶບ {{count}} ລາຍການບໍ?",
   "tender.items.download-import-template": "ດາວໂຫຼດແບບຟອມນຳເຂົ້າ",
+  "tender.items.download-list": "ດາວໂຫຼດບັນຊີລາຍການ",
+  "tender.items.download-list-hint": "ລາຍການຂອງການປະມູນ ໃນຖັນຂອງແບບຟອມນຳເຂົ້າ, ເປັນໄຟລ໌ CSV ເພື່ອແກ້ໄຂ ແລະ ນຳເຂົ້າໄປໃນການປະມູນອື່ນ.",
   "tender.items.download-the-template": "ດາວໂຫຼດແບບຟອມ",
   "tender.items.drop-file": "ວາງໄຟລ໌ເພື່ອເພີ່ມລາຍການໃນໄຟລ໌",
   "tender.items.empty": "ຍັງບໍ່ມີລາຍການ",

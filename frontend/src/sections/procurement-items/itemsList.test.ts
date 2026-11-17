@@ -16,6 +16,7 @@ import {
   duplicateBadge,
   carriesFiles,
   emptyState,
+  itemsDownloadDisabled,
   gapLines,
   incompleteBadge,
   inLineOrder,
@@ -866,6 +867,18 @@ describe('OMS-REG-PRCM-ITM-10.2 each export row has the line values', () => {
         'Ask finance',
       ],
     ]);
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-10.3 Download items list is available at every status, disabled with no lines', () => {
+  it('is disabled only while there are no lines, whatever the status', () => {
+    expect(itemsDownloadDisabled([])).toBe(true);
+    expect(itemsDownloadDisabled([amoxicillin])).toBe(false);
+    expect(itemsToCsv([])).toBeNull();
+    // Nothing about the download depends on the status.
+    for (const _status of STATUSES)
+      expect(itemsToCsv([amoxicillin])).not.toBeNull();
+    expect(commonEn['tender.items.download-list']).toBe('Download items list');
   });
 });
 

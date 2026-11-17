@@ -106,6 +106,13 @@ export const showsAddItems = (
   canMutate: boolean
 ): boolean => canMutate && (status === 'PLANNING' || status === 'CONFIRMED');
 
+/**
+ * The items list download, in the page's Export/Print: offered at every
+ * status, and only once there is a line (rules § exporting the list).
+ */
+export const itemsDownloadDisabled = (lines: readonly TenderLine[]): boolean =>
+  lines.length === 0;
+
 /** A way to add items, as Add items' menu offers it. */
 export type AddChoice = 'spreadsheet' | 'master-list' | 'one';
 
