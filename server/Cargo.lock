@@ -5071,6 +5071,7 @@ dependencies = [
  "chrono",
  "graphql_core",
  "graphql_types",
+ "httpmock",
  "repository",
  "serde",
  "serde_json",
