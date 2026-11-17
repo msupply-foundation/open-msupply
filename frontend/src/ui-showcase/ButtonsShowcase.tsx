@@ -6,6 +6,7 @@ import { Button } from '../ui/elements/buttons/Button';
 import { CheckboxButton } from '../ui/elements/buttons/CheckboxButton';
 import { IconButton } from '../ui/elements/buttons/IconButton';
 import { SplitButton } from '../ui/elements/buttons/SplitButton';
+import { MenuButton } from '../ui/elements/buttons/MenuButton';
 import { DisclosureToggle } from '../ui/elements/buttons/DisclosureToggle';
 import { NumberField } from '../ui/elements/inputs/NumberField';
 import {
@@ -24,6 +25,8 @@ import {
   CopyIcon,
   SettingsIcon,
   MaximiseIcon,
+  UploadIcon,
+  CatalogueIcon,
 } from '../ui/icons';
 import { Lead, Note, Row, SectionTOC } from './common';
 import type { PageMetadata } from './metadata';
@@ -94,6 +97,11 @@ export const buttonsMetadata: PageMetadata = {
       ],
     },
     {
+      id: 'buttons-menu',
+      title: 'Menu button',
+      searchTerms: ['menu', 'dropdown', 'choices', 'add items'],
+    },
+    {
       id: 'buttons-checkbox',
       title: 'Checkbox button',
       searchTerms: ['checkbox', 'toggle', 'pill'],
@@ -108,6 +116,7 @@ export const buttonsMetadata: PageMetadata = {
 
 export const ButtonsShowcase = () => {
   const [lastExport, setLastExport] = createSignal<string | null>(null);
+  const [lastMenuPick, setLastMenuPick] = createSignal<string | null>(null);
   const [pendingStatus, setPendingStatus] = createSignal('allocated');
   const [confirmedStatus, setConfirmedStatus] = createSignal<string | null>(
     null
@@ -619,6 +628,49 @@ export const ButtonsShowcase = () => {
               Working… both halves are inert until it settles.
             </Show>
           </Note>
+        </DashboardCard>
+
+        <DashboardCard id="buttons-menu" title="Menu button">
+          <Lead>
+            One button whose menu names every way in, none of them the
+            button's own action — for choices equally likely, where a split
+            button would hide all but one behind its caret. The library{' '}
+            <code>&lt;Button&gt;</code> is the trigger of a Kobalte{' '}
+            <code>DropdownMenu</code>; the menu is the split button's.
+          </Lead>
+          <Row>
+            <MenuButton
+              label="Add items"
+              icon={<PlusCircleIcon />}
+              options={[
+                {
+                  value: 'spreadsheet',
+                  label: 'From a spreadsheet',
+                  icon: <UploadIcon />,
+                },
+                {
+                  value: 'master-list',
+                  label: 'From a master list',
+                  icon: <CatalogueIcon />,
+                },
+                {
+                  value: 'one',
+                  label: 'One at a time',
+                  icon: <PlusCircleIcon />,
+                },
+              ]}
+              onSelect={value => setLastMenuPick(value)}
+            />
+            <MenuButton
+              label="Add items"
+              icon={<PlusCircleIcon />}
+              options={[]}
+              onSelect={() => undefined}
+              disabled
+              disabledTitle="Items are locked once the tender is confirmed."
+            />
+          </Row>
+          <Note>Last pick: {lastMenuPick() ?? '—'}</Note>
         </DashboardCard>
 
         <DashboardCard
