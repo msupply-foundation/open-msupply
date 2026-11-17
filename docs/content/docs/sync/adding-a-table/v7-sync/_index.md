@@ -306,10 +306,27 @@ pub mod widget_row;      // alphabetical with the other `pub mod *_row;`
 pub use widget_row::*;   // alphabetical with the other re-exports
 ```
 
-> **Hard vs soft delete.** The example above is a hard delete. Many central tables (e.g.
-> `campaign`) instead carry a `deleted_datetime` column and "delete" by upserting with that
-> set (`mark_deleted`). If you go soft-delete, you don't implement `Delete` — you just
-> upsert. Pick based on how the table behaves elsewhere.
+### Hard vs soft delete
+
+The example above is a hard delete: the row is removed and a delete syncs. A soft delete
+keeps the row and marks it, with `deleted_datetime` or `is_active`, and syncs as an upsert.
+Choose using these rules. They cover any delete applied on OMS sites, whether it's made on
+OMS central or comes from legacy mSupply.
+
+- **Rule** — hard delete only if the site making the delete is the only site that can edit
+  the row, or create records that refer to it (by foreign key or stored id). Otherwise,
+  soft delete.
+- **Soft-delete column** — `is_active` if inactive rows should still be listable (an
+  optional filter), `deleted_datetime` if deleted rows should be hidden from every query.
+- **Legacy mSupply** — if the table pushes its changes to legacy mSupply, the soft-delete
+  marker has to map to legacy mSupply's own field.
+
+Why: another site may have changed something before the delete reaches it. When the two
+meet:
+
+- records referring to the row by foreign key are refused, and the delete fails on that site
+- records that only store the row's id point at nothing
+- an edit to the row brings it back
 
 ---
 
