@@ -65,21 +65,26 @@ impl From<RepositoryError> for UpdateHshSettingsError {
     }
 }
 
-/// The input, with the saved password in place of a missing one
+/// The input, with the saved password in place of a missing one. The saved password stands in
+/// only while the address and user name are the saved ones, so it is never sent to another
+/// address or tried for another user; changing either needs the password again.
 fn settings_from_input(
     connection: &StorageConnection,
     input: HshSettingsInput,
 ) -> Result<HshSettings, RepositoryError> {
+    let url = input.url.trim().trim_end_matches('/').to_string();
+    let username = input.username.trim().to_string();
     let password = match input.password {
         Some(password) => password,
         None => get_hsh_settings(connection)?
+            .filter(|saved| saved.url == url && saved.username == username)
             .map(|saved| saved.password)
             .unwrap_or_default(),
     };
     Ok(HshSettings {
         is_enabled: input.is_enabled,
-        url: input.url.trim().trim_end_matches('/').to_string(),
-        username: input.username.trim().to_string(),
+        url,
+        username,
         password,
     })
 }

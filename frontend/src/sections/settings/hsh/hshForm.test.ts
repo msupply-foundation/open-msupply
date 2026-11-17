@@ -4,6 +4,7 @@ import {
   hshErrorKey,
   hshFieldErrors,
   initialHshForm,
+  keepsSavedPassword,
 } from './hshForm';
 
 const saved = {
@@ -62,6 +63,26 @@ describe('HSH connection form (spec/procurement/hsh/rules.md § Connecting to HS
         )
       )
     ).toEqual([]);
+  });
+
+  // OMS-REG-PRCM-HSH-01.10, -02.8 — a blank password keeps the saved one only
+  // while the address and user name are the saved ones
+  it('keeps the saved password only for the saved address and user', () => {
+    const form = initialHshForm(saved);
+    expect(keepsSavedPassword(form, saved)).toBe(true);
+    expect(
+      keepsSavedPassword({ ...form, url: ' https://hsh.example.org/ ' }, saved)
+    ).toBe(true);
+    expect(
+      keepsSavedPassword({ ...form, url: 'https://other.example.org' }, saved)
+    ).toBe(false);
+    expect(keepsSavedPassword({ ...form, username: 'someone' }, saved)).toBe(
+      false
+    );
+    expect(keepsSavedPassword(form, { ...saved, hasPassword: false })).toBe(
+      false
+    );
+    expect(keepsSavedPassword(form, null)).toBe(false);
   });
 
   it('gives each refusal its own message', () => {

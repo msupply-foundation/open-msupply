@@ -18,6 +18,7 @@ import {
   hshErrorKey,
   hshFieldErrors,
   initialHshForm,
+  keepsSavedPassword,
   type HshFormState,
 } from './hshForm';
 import {
@@ -61,12 +62,12 @@ export const HshSection = () => {
     if (settings && !touched) setForm(initialHshForm(settings));
   });
 
-  const hasSavedPassword = () => saved()?.hasPassword ?? false;
+  const keepsPassword = () => keepsSavedPassword(form(), saved());
   // Save needs the details only when the connection is on; Test always does.
   const [checkingAll, setCheckingAll] = createSignal(false);
   const validation = createFormValidation(() =>
     form().isEnabled || checkingAll()
-      ? hshFieldErrors(form(), hasSavedPassword())
+      ? hshFieldErrors(form(), keepsPassword())
       : []
   );
 
@@ -203,7 +204,7 @@ export const HshSection = () => {
           autocomplete="off"
           value={form().password}
           helperText={
-            hasSavedPassword() ? t('label.hsh-password-saved') : undefined
+            keepsPassword() ? t('label.hsh-password-saved') : undefined
           }
           error={validation.errorFor('password')}
           onInput={e => edit({ password: e.currentTarget.value })}

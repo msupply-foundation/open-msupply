@@ -99,6 +99,34 @@ async fn hsh_settings_saved_and_connected() {
         "secret"
     );
 
+    // covers: OMS-REG-PRCM-HSH-01.10
+    // Changing the address or the user name needs the password again, so the saved one is
+    // never sent to another address or tried for another user
+    assert_eq!(
+        update_hsh_settings(
+            &connection,
+            HshSettingsInput {
+                url: "https://other-hsh.example.org".to_string(),
+                ..input(true, None)
+            }
+        ),
+        Err(UpdateHshSettingsError::MissingDetails)
+    );
+    assert_eq!(
+        update_hsh_settings(
+            &connection,
+            HshSettingsInput {
+                username: "someone_else".to_string(),
+                ..input(true, None)
+            }
+        ),
+        Err(UpdateHshSettingsError::MissingDetails)
+    );
+    assert_eq!(
+        super::get_hsh_settings(&connection).unwrap().unwrap().url,
+        "https://hsh.example.org"
+    );
+
     // covers: OMS-REG-PRCM-HSH-01.5
     // Turned off, the details are kept but the server isn't connected
     let off = update_hsh_settings(&connection, input(false, None)).unwrap();
@@ -131,6 +159,29 @@ async fn hsh_settings_to_test_uses_saved_password() {
     let to_test = hsh_settings_to_test(&connection, input(true, None)).unwrap();
     assert_eq!(to_test.password, "secret");
     assert_eq!(to_test.url, "https://hsh.example.org");
+
+    // covers: OMS-REG-PRCM-HSH-02.8
+    // Testing another address, or another user, never uses the saved password
+    assert_eq!(
+        hsh_settings_to_test(
+            &connection,
+            HshSettingsInput {
+                url: "https://other-hsh.example.org".to_string(),
+                ..input(true, None)
+            }
+        ),
+        Err(TestHshConnectionError::MissingDetails)
+    );
+    assert_eq!(
+        hsh_settings_to_test(
+            &connection,
+            HshSettingsInput {
+                username: "someone_else".to_string(),
+                ..input(true, None)
+            }
+        ),
+        Err(TestHshConnectionError::MissingDetails)
+    );
 }
 
 #[actix_rt::test]

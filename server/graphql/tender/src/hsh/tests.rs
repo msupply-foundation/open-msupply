@@ -85,14 +85,32 @@ async fn hsh_settings_graphql() {
         run_test_gql_query(&settings, r#"query { settings { password } }"#, &None, None).await;
     assert!(response.get("errors").is_some());
 
+    // covers: OMS-REG-PRCM-HSH-02.8
+    // Another address with the password left out is refused, and nothing is sent to it
+    let other = MockServer::start();
+    let other_calls = other.mock(|when, then| {
+        when.method(POST).path("/graphql");
+        then.status(200)
+            .json_body(json!({ "data": { "authToken": { "token": "t1" } } }));
+    });
+    let data = run(
+        TEST,
+        json!({ "input": { "isEnabled": true, "url": other.base_url(), "username": "oms" } }),
+    )
+    .await;
+    assert_eq!(
+        data["testConnection"]["error"]["__typename"],
+        "HshMissingDetails"
+    );
+    other_calls.assert_calls(0);
+
     // covers: OMS-REG-PRCM-HSH-02.1
     let hsh = MockServer::start();
     hsh.mock(|when, then| {
         when.method(POST)
             .path("/graphql")
             .body_includes("authToken")
-            // The saved password, as the input leaves it out
-            .body_includes("\"password\":\"secret\"");
+            .body_includes("\"password\":\"typed\"");
         then.status(200)
             .json_body(json!({ "data": { "authToken": { "token": "t1" } } }));
     });
@@ -105,7 +123,9 @@ async fn hsh_settings_graphql() {
     });
     let data = run(
         TEST,
-        json!({ "input": { "isEnabled": true, "url": hsh.base_url(), "username": "oms" } }),
+        json!({ "input": {
+            "isEnabled": true, "url": hsh.base_url(), "username": "oms", "password": "typed"
+        } }),
     )
     .await;
     assert_eq!(
@@ -120,7 +140,9 @@ async fn hsh_settings_graphql() {
     // covers: OMS-REG-PRCM-HSH-02.3
     let data = run(
         TEST,
-        json!({ "input": { "isEnabled": true, "url": "http://127.0.0.1:9", "username": "oms" } }),
+        json!({ "input": {
+            "isEnabled": true, "url": "http://127.0.0.1:9", "username": "oms", "password": "typed"
+        } }),
     )
     .await;
     assert_eq!(

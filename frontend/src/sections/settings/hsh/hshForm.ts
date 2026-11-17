@@ -30,14 +30,31 @@ export const initialHshForm = (saved: HshSettings | null): HshFormState => ({
   password: '',
 });
 
+// The address as the server saves it: trimmed, with no trailing slash.
+const normaliseUrl = (url: string) => url.trim().replace(/\/+$/, '');
+
+/*
+ * Whether a blank password keeps the saved one: only while the address and
+ * user name are the saved ones, as the server decides. Changing either needs
+ * the password again, so the saved password is never sent to another address
+ * or tried for another user (OMS-REG-PRCM-HSH-01.10, -02.8).
+ */
+export const keepsSavedPassword = (
+  form: HshFormState,
+  saved: HshSettings | null
+): boolean =>
+  !!saved?.hasPassword &&
+  normaliseUrl(form.url) === saved.url &&
+  form.username.trim() === saved.username;
+
 /*
  * The details needed to sign in. Save checks them only when the connection is
  * turned on (OMS-REG-PRCM-HSH-01.3); Test connection always does. The
- * password is needed only when none is saved.
+ * password is needed unless a blank one keeps the saved one.
  */
 export const hshFieldErrors = (
   form: HshFormState,
-  hasSavedPassword: boolean
+  keepsPassword: boolean
 ): FieldError[] => [
   {
     id: 'url',
@@ -52,7 +69,7 @@ export const hshFieldErrors = (
   {
     id: 'password',
     label: t('label.hsh-password'),
-    failed: form.password === '' && !hasSavedPassword,
+    failed: form.password === '' && !keepsPassword,
   },
 ];
 
