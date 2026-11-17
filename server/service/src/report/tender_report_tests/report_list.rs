@@ -159,6 +159,54 @@ async fn tender_reports_print_in_the_users_language() {
     assert_eq!(sheet.value("A2"), "Appel d'offres");
 }
 
+/// A string missing from a language prints in English in that language's report, so every
+/// string a tender report asks for (in its templates and its style sheet, which numbers the
+/// pages) is in every language's catalog. A dialect such as `fr-DJ` only overrides its base
+/// language, so it isn't checked.
+#[actix_rt::test]
+async fn every_tender_report_string_is_in_every_language() {
+    // covers: OMS-REG-PRCM-09.5
+    let fixture = Fixture::new("every_tender_report_string_is_in_every_language").await;
+    let key = regex::Regex::new(r#"\bt\(\s*k\s*=\s*["']([a-z0-9._-]+)["']"#).unwrap();
+
+    let mut keys = BTreeSet::new();
+    for code in TENDER_REPORTS {
+        let report = fixture.resolve(code);
+        let sources = report
+            .templates
+            .values()
+            .map(|template| template.template.clone())
+            .chain(report.resources.values().map(|resource| match resource {
+                serde_json::Value::String(text) => text.clone(),
+                other => other.to_string(),
+            }));
+        for source in sources {
+            keys.extend(key.captures_iter(&source).map(|found| found[1].to_string()));
+        }
+    }
+    assert!(
+        keys.contains("report.packs"),
+        "the reports' strings are found"
+    );
+
+    let translations = &fixture.localisations.translations;
+    let mut missing = Vec::new();
+    for (language, namespaces) in translations {
+        if language == "en" || language.contains('-') {
+            continue;
+        }
+        let common = &namespaces["common.json"];
+        missing.extend(
+            keys.iter()
+                .filter(|key| !common.contains_key(*key))
+                .map(|key| format!("{language}: {key}")),
+        );
+    }
+    missing.sort();
+    assert!(translations.len() > 2, "the languages are loaded");
+    assert_eq!(missing, Vec::<String>::new());
+}
+
 #[actix_rt::test]
 async fn tender_items_schedule_asks_for_no_options() {
     // covers: OMS-REG-PRCM-ITM-09.1
