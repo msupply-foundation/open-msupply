@@ -1,0 +1,61 @@
+//! The central server's Health Supply Hub connection settings (spec/procurement/hsh/rules.md,
+//! "Connecting to HSH"). Kept in the key value store, which never leaves this server.
+
+use repository::{KeyType, KeyValueStoreRepository, RepositoryError, StorageConnection};
+use serde::{Deserialize, Serialize};
+
+use crate::sync::CentralServerConfig;
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct HshSettings {
+    /// Whether tenders may use HSH. Off keeps the details so the connection can be turned
+    /// back on without entering them again.
+    pub is_enabled: bool,
+    /// HSH's address, without the `/graphql` path
+    pub url: String,
+    pub username: String,
+    pub password: String,
+}
+
+impl HshSettings {
+    /// Every detail needed to sign in is filled in
+    pub fn is_complete(&self) -> bool {
+        !self.url.trim().is_empty() && !self.username.is_empty() && !self.password.is_empty()
+    }
+
+    /// The address of HSH's GraphQL API
+    pub fn graphql_url(&self) -> String {
+        format!("{}/graphql", self.url.trim().trim_end_matches('/'))
+    }
+}
+
+pub fn get_hsh_settings(
+    connection: &StorageConnection,
+) -> Result<Option<HshSettings>, RepositoryError> {
+    let stored = KeyValueStoreRepository::new(connection).get_string(KeyType::SettingsHsh)?;
+    // A value that no longer reads back is treated as no settings, so the page can save new ones
+    Ok(stored.and_then(|value| serde_json::from_str(&value).ok()))
+}
+
+pub fn set_hsh_settings(
+    connection: &StorageConnection,
+    settings: &HshSettings,
+) -> Result<(), RepositoryError> {
+    let value = serde_json::to_string(settings)
+        .map_err(|error| RepositoryError::as_db_error(&error.to_string(), ""))?;
+    KeyValueStoreRepository::new(connection).set_string(KeyType::SettingsHsh, Some(value))
+}
+
+/// Whether the central server is connected to Health Supply Hub: it is the central server, and
+/// the connection is turned on with every detail filled in. Reads only what is saved, so it
+/// never waits on HSH; "Test connection" is how a user checks HSH accepts the details.
+pub fn is_central_server_connected_to_hsh(
+    connection: &StorageConnection,
+) -> Result<bool, RepositoryError> {
+    if !CentralServerConfig::is_central_server() {
+        return Ok(false);
+    }
+    Ok(get_hsh_settings(connection)?
+        .map(|settings| settings.is_enabled && settings.is_complete())
+        .unwrap_or(false))
+}

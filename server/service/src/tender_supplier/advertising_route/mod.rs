@@ -32,13 +32,9 @@ pub enum UpdateTenderAdvertisingRouteError {
 }
 
 /// Whether the central server is connected to Health Supply Hub. A new tender's route is HSH
-/// when it is, and choosing HSH is rejected when it isn't.
-// TO-DO: answer from the HSH connection once spec/procurement/hsh/ defines it; nothing does yet,
-// so the server is never connected. `tender/insert` then calls this to give a new tender the HSH
-// route, in place of always Other.
-pub fn is_central_server_connected_to_hsh() -> bool {
-    false
-}
+/// when it is, and choosing HSH is rejected when it isn't. How it is connected is
+/// spec/procurement/hsh/'s.
+pub use crate::hsh::is_central_server_connected_to_hsh;
 
 /// The route as a "advertising route changed" log entry holds it, keyed by the kebab-case name
 /// of its `label.*` translation key, as the plan details' entries are.
@@ -73,7 +69,7 @@ pub fn update_tender_advertising_route(
                 return Ok(tender);
             }
             if input.advertising_route == TenderAdvertisingRoute::Hsh
-                && !is_central_server_connected_to_hsh()
+                && !is_central_server_connected_to_hsh(connection)?
             {
                 return Err(UpdateTenderAdvertisingRouteError::NotConnectedToHsh);
             }

@@ -1,0 +1,408 @@
+use httpmock::{Method::POST, MockServer};
+use repository::{mock::MockDataInserts, test_db::setup_all};
+use serde_json::json;
+
+use super::{
+    HshClient, HshConnection, HshError, HshSettings, HshSettingsInput, TestHshConnectionError,
+    UpdateHshSettingsError, get_hsh_connection, hsh_settings_to_test,
+    is_central_server_connected_to_hsh, types::HshTenderRequestStatus, update_hsh_settings,
+};
+use crate::sync::test_util_set_is_central_server;
+
+fn settings(url: &str) -> HshSettings {
+    HshSettings {
+        is_enabled: true,
+        url: url.to_string(),
+        username: "integration".to_string(),
+        password: "secret".to_string(),
+    }
+}
+
+fn input(is_enabled: bool, password: Option<&str>) -> HshSettingsInput {
+    HshSettingsInput {
+        is_enabled,
+        url: "https://hsh.example.org/".to_string(),
+        username: " integration ".to_string(),
+        password: password.map(str::to_string),
+    }
+}
+
+fn me_body() -> serde_json::Value {
+    json!({ "data": { "me": {
+        "id": "user", "username": "integration", "displayName": "Integration",
+        "organisation": { "id": "org", "code": "MOH", "name": "Ministry of Health" }
+    } } })
+}
+
+fn token_body(token: &str) -> serde_json::Value {
+    json!({ "data": { "authToken": { "__typename": "AuthToken", "token": token } } })
+}
+
+#[actix_rt::test]
+async fn hsh_settings_saved_and_connected() {
+    let (_, connection, _, _) =
+        setup_all("hsh_settings_saved_and_connected", MockDataInserts::none()).await;
+
+    // covers: OMS-REG-PRCM-HSH-01.1
+    test_util_set_is_central_server(false);
+    assert_eq!(
+        update_hsh_settings(&connection, input(true, Some("secret"))),
+        Err(UpdateHshSettingsError::NotACentralServer)
+    );
+
+    test_util_set_is_central_server(true);
+    assert_eq!(
+        get_hsh_connection(&connection).unwrap(),
+        HshConnection::default()
+    );
+    assert!(!is_central_server_connected_to_hsh(&connection).unwrap());
+
+    // covers: OMS-REG-PRCM-HSH-01.3
+    assert_eq!(
+        update_hsh_settings(&connection, input(true, None)),
+        Err(UpdateHshSettingsError::MissingDetails)
+    );
+    assert_eq!(
+        update_hsh_settings(
+            &connection,
+            HshSettingsInput {
+                url: "hsh.example.org".to_string(),
+                ..input(false, None)
+            }
+        ),
+        Err(UpdateHshSettingsError::InvalidUrl)
+    );
+
+    // covers: OMS-REG-PRCM-HSH-01.2
+    let saved = update_hsh_settings(&connection, input(true, Some("secret"))).unwrap();
+    assert_eq!(
+        saved,
+        HshConnection {
+            is_enabled: true,
+            url: "https://hsh.example.org".to_string(),
+            username: "integration".to_string(),
+            has_password: true,
+            is_connected: true,
+        }
+    );
+    assert!(is_central_server_connected_to_hsh(&connection).unwrap());
+
+    // covers: OMS-REG-PRCM-HSH-01.4
+    // Saving without a password keeps the saved one
+    update_hsh_settings(&connection, input(true, None)).unwrap();
+    assert_eq!(
+        super::get_hsh_settings(&connection)
+            .unwrap()
+            .unwrap()
+            .password,
+        "secret"
+    );
+
+    // covers: OMS-REG-PRCM-HSH-01.5
+    // Turned off, the details are kept but the server isn't connected
+    let off = update_hsh_settings(&connection, input(false, None)).unwrap();
+    assert!(!off.is_connected);
+    assert!(off.has_password);
+    assert!(!is_central_server_connected_to_hsh(&connection).unwrap());
+
+    // A remote site is never connected, even with settings saved
+    update_hsh_settings(&connection, input(true, None)).unwrap();
+    test_util_set_is_central_server(false);
+    assert!(!is_central_server_connected_to_hsh(&connection).unwrap());
+}
+
+#[actix_rt::test]
+async fn hsh_settings_to_test_uses_saved_password() {
+    let (_, connection, _, _) = setup_all(
+        "hsh_settings_to_test_uses_saved_password",
+        MockDataInserts::none(),
+    )
+    .await;
+    test_util_set_is_central_server(true);
+
+    assert_eq!(
+        hsh_settings_to_test(&connection, input(true, None)),
+        Err(TestHshConnectionError::MissingDetails)
+    );
+    update_hsh_settings(&connection, input(false, Some("secret"))).unwrap();
+    let to_test = hsh_settings_to_test(&connection, input(true, None)).unwrap();
+    assert_eq!(to_test.password, "secret");
+    assert_eq!(to_test.url, "https://hsh.example.org");
+}
+
+#[actix_rt::test]
+async fn hsh_client_test_connection() {
+    let server = MockServer::start();
+    let auth = server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("authToken")
+            .body_includes("\"username\":\"integration\"");
+        then.status(200).json_body(token_body("t1"));
+    });
+    let me = server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .header("authorization", "Bearer t1")
+            .body_includes("query Me");
+        then.status(200).json_body(me_body());
+    });
+
+    // covers: OMS-REG-PRCM-HSH-02.1
+    let client = HshClient::new(settings(&server.base_url())).unwrap();
+    let user = client.test_connection().await.unwrap();
+    assert_eq!(user.organisation.name, "Ministry of Health");
+    auth.assert();
+    me.assert();
+}
+
+#[actix_rt::test]
+async fn hsh_client_refused_and_unreachable() {
+    let server = MockServer::start();
+    server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("authToken");
+        then.status(200).json_body(json!({ "data": { "authToken": {
+            "__typename": "AuthTokenError",
+            "error": { "__typename": "InvalidCredentials", "description": "Invalid credentials" }
+        } } }));
+    });
+
+    // covers: OMS-REG-PRCM-HSH-02.2
+    let client = HshClient::new(settings(&server.base_url())).unwrap();
+    assert_eq!(
+        client.test_connection().await,
+        Err(HshError::InvalidCredentials(
+            "Invalid credentials".to_string()
+        ))
+    );
+
+    // covers: OMS-REG-PRCM-HSH-02.3
+    let client = HshClient::new(settings("http://127.0.0.1:9")).unwrap();
+    assert!(matches!(
+        client.test_connection().await,
+        Err(HshError::CannotReach(_))
+    ));
+
+    // A server that isn't HSH's API
+    let not_hsh = MockServer::start();
+    not_hsh.mock(|when, then| {
+        when.method(POST).path("/graphql");
+        then.status(404).body("not found");
+    });
+    let client = HshClient::new(settings(&not_hsh.base_url())).unwrap();
+    assert!(matches!(
+        client.test_connection().await,
+        Err(HshError::CannotReach(_))
+    ));
+}
+
+#[actix_rt::test]
+async fn hsh_client_user_without_organisation() {
+    let server = MockServer::start();
+    server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("authToken");
+        then.status(200).json_body(token_body("t1"));
+    });
+    server.mock(|when, then| {
+        when.method(POST).path("/graphql").body_includes("query Me");
+        then.status(200).json_body(json!({ "data": { "me": {
+            "id": "admin", "username": "admin", "displayName": "", "organisation": null
+        } } }));
+    });
+
+    // covers: OMS-REG-PRCM-HSH-02.4
+    let client = HshClient::new(settings(&server.base_url())).unwrap();
+    assert_eq!(
+        client.test_connection().await,
+        Err(HshError::NoOrganisation)
+    );
+}
+
+#[actix_rt::test]
+async fn hsh_client_signs_in_again_when_token_expires() {
+    let server = MockServer::start();
+    let mut first_auth = server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("authToken");
+        then.status(200).json_body(token_body("old"));
+    });
+    let client = HshClient::new(settings(&server.base_url())).unwrap();
+    client.authenticate().await.unwrap();
+    first_auth.delete();
+
+    let expired = server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .header("authorization", "Bearer old");
+        then.status(200).json_body(json!({
+            "data": null,
+            "errors": [{ "message": "Unauthenticated", "extensions": { "details": "No Auth Context" } }]
+        }));
+    });
+    let second_auth = server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("authToken");
+        then.status(200).json_body(token_body("new"));
+    });
+    let me = server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .header("authorization", "Bearer new");
+        then.status(200).json_body(me_body());
+    });
+
+    let user = client.me().await.unwrap();
+    assert_eq!(user.username, "integration");
+    expired.assert_calls(1);
+    second_auth.assert_calls(1);
+    me.assert_calls(1);
+}
+
+#[actix_rt::test]
+async fn hsh_client_reads_refusal_details() {
+    let server = MockServer::start();
+    server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("authToken");
+        then.status(200).json_body(token_body("t1"));
+    });
+    server.mock(|when, then| {
+        when.method(POST).path("/graphql").body_includes("insertTenderRequest");
+        then.status(200).json_body(json!({
+            "data": null,
+            "errors": [{ "message": "Bad user input", "extensions": { "details": "TenderRequestAlreadyExists" } }]
+        }));
+    });
+
+    let client = HshClient::new(settings(&server.base_url())).unwrap();
+    let error = client
+        .insert_tender_request(&super::types::HshInsertTenderRequest {
+            id: "tender".to_string(),
+            organisation_id: "org".to_string(),
+            description: "Tender".to_string(),
+            closing_datetime: chrono::Utc::now(),
+            incoterm: None,
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(error.details(), Some("TenderRequestAlreadyExists"));
+}
+
+#[actix_rt::test]
+async fn hsh_client_pages_through_quotes() {
+    let server = MockServer::start();
+    server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("authToken");
+        then.status(200).json_body(token_body("t1"));
+    });
+    let quote = |id: &str| {
+        json!({
+            "id": id, "tenderRequestId": "tender", "organisationId": "supplier",
+            "organisation": { "id": "supplier", "code": "S", "name": "Supplier" },
+            "status": "CONFIRMED", "lineCount": 1, "currency": "USD", "freightType": "",
+            "supplierNotes": null, "createdDatetime": "2026-11-01T00:00:00+00:00",
+            "modifiedDatetime": "2026-11-01T00:00:00+00:00", "finalisedDatetime": null
+        })
+    };
+    let first_page = server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("query Quotes")
+            .body_includes("\"offset\":0");
+        then.status(200).json_body(json!({ "data": { "quotes": {
+            "totalCount": 3, "nodes": [quote("q1"), quote("q2")]
+        } } }));
+    });
+    let second_page = server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("query Quotes")
+            .body_includes("\"offset\":2");
+        then.status(200).json_body(json!({ "data": { "quotes": {
+            "totalCount": 3, "nodes": [quote("q3")]
+        } } }));
+    });
+
+    let client = HshClient::new(settings(&server.base_url())).unwrap();
+    let quotes = client.all_quotes("org", "tender").await.unwrap();
+    assert_eq!(
+        quotes
+            .iter()
+            .map(|quote| quote.id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["q1", "q2", "q3"]
+    );
+    first_page.assert_calls(1);
+    second_page.assert_calls(1);
+}
+
+/// Runs the whole purchaser round trip against a real HSH, when one is named in
+/// `HSH_TEST_URL` (with `HSH_TEST_USERNAME` and `HSH_TEST_PASSWORD` for its purchaser user).
+/// See scripts/hsh/README.md for running HSH locally with sample data.
+#[actix_rt::test]
+async fn hsh_client_against_real_hsh() {
+    let (Ok(url), Ok(username), Ok(password)) = (
+        std::env::var("HSH_TEST_URL"),
+        std::env::var("HSH_TEST_USERNAME"),
+        std::env::var("HSH_TEST_PASSWORD"),
+    ) else {
+        return;
+    };
+    let client = HshClient::new(HshSettings {
+        is_enabled: true,
+        url,
+        username,
+        password,
+    })
+    .unwrap();
+    let user = client.test_connection().await.unwrap();
+    let organisation = user.organisation;
+
+    let id = format!("oms_test_{}", util::uuid::uuid());
+    let request = client
+        .insert_tender_request(&super::types::HshInsertTenderRequest {
+            id: id.clone(),
+            organisation_id: organisation.id.clone(),
+            description: "open mSupply client test".to_string(),
+            closing_datetime: chrono::Utc::now() + chrono::Duration::days(7),
+            incoterm: Some("CIF".to_string()),
+        })
+        .await
+        .unwrap();
+    assert_eq!(request.status, HshTenderRequestStatus::Draft);
+
+    // Uploading the same tender again is refused with HSH's own code, which upload relies on
+    let again = client
+        .insert_tender_request(&super::types::HshInsertTenderRequest {
+            id: id.clone(),
+            organisation_id: organisation.id.clone(),
+            description: "open mSupply client test".to_string(),
+            closing_datetime: chrono::Utc::now() + chrono::Duration::days(7),
+            incoterm: None,
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(again.details(), Some("TenderRequestAlreadyExists"));
+
+    let found = client.tender_request(&organisation.id, &id).await.unwrap();
+    assert_eq!(found.map(|request| request.id), Some(id.clone()));
+    assert!(
+        client
+            .all_quotes(&organisation.id, &id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(client.quote_summaries(&id).await.unwrap().is_empty());
+    let suppliers = client.search_suppliers(None, 10, 0).await.unwrap();
+    assert!(suppliers.total_count > 0);
+}

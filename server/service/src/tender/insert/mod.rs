@@ -6,8 +6,8 @@ use repository::{
 };
 
 use crate::{
-    activity_log::activity_log_entry, number::next_number, service_provider::ServiceContext,
-    tender::common::can_create_tenders_in_store,
+    activity_log::activity_log_entry, hsh::is_central_server_connected_to_hsh, number::next_number,
+    service_provider::ServiceContext, tender::common::can_create_tenders_in_store,
 };
 
 #[cfg(test)]
@@ -107,10 +107,13 @@ fn generate(
         tender_number: next_number(connection, &NumberRowType::Tender, store_id)?,
         status: TenderStatus::Planning,
         sourcing_type,
-        // The column is NOT NULL, so a new tender is not advertised through HSH until the
-        // Source tab says otherwise. Whether it may be blank instead is an open question in
-        // spec/procurement/data.md.
-        advertising_route: TenderAdvertisingRoute::Other,
+        // HSH where the central server is connected to it, Other where it isn't
+        // (spec/procurement/sourcing/rules.md, "Advertising route").
+        advertising_route: if is_central_server_connected_to_hsh(connection)? {
+            TenderAdvertisingRoute::Hsh
+        } else {
+            TenderAdvertisingRoute::Other
+        },
         description: description.filter(|description| !description.is_empty()),
         method,
         term,
