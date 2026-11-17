@@ -79,6 +79,7 @@ async fn hsh_settings_graphql() {
             "isConnected": true,
         })
     );
+    // covers: OMS-REG-PRCM-HSH-01.7
     // The password is never sent back
     let response =
         run_test_gql_query(&settings, r#"query { settings { password } }"#, &None, None).await;

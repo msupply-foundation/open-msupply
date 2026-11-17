@@ -62,6 +62,7 @@ async fn hsh_settings_saved_and_connected() {
         update_hsh_settings(&connection, input(true, None)),
         Err(UpdateHshSettingsError::MissingDetails)
     );
+    // covers: OMS-REG-PRCM-HSH-01.8
     assert_eq!(
         update_hsh_settings(
             &connection,
@@ -105,6 +106,7 @@ async fn hsh_settings_saved_and_connected() {
     assert!(off.has_password);
     assert!(!is_central_server_connected_to_hsh(&connection).unwrap());
 
+    // covers: OMS-REG-PRCM-HSH-01.9
     // A remote site is never connected, even with settings saved
     update_hsh_settings(&connection, input(true, None)).unwrap();
     test_util_set_is_central_server(false);
@@ -113,6 +115,7 @@ async fn hsh_settings_saved_and_connected() {
 
 #[actix_rt::test]
 async fn hsh_settings_to_test_uses_saved_password() {
+    // covers: OMS-REG-PRCM-HSH-02.6
     let (_, connection, _, _) = setup_all(
         "hsh_settings_to_test_uses_saved_password",
         MockDataInserts::none(),
@@ -224,6 +227,7 @@ async fn hsh_client_user_without_organisation() {
 
 #[actix_rt::test]
 async fn hsh_client_signs_in_again_when_token_expires() {
+    // covers: OMS-REG-PRCM-HSH-02.7
     let server = MockServer::start();
     let mut first_auth = server.mock(|when, then| {
         when.method(POST)
