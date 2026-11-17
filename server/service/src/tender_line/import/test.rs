@@ -26,6 +26,7 @@ fn import(rows: Vec<ImportTenderLineInput>) -> ImportTenderLinesInput {
     ImportTenderLinesInput {
         tender_id: "tender".to_string(),
         file_name: "items.csv".to_string(),
+        master_list_name: None,
         lines: rows,
     }
 }
@@ -228,7 +229,7 @@ async fn import_tender_lines_logs_one_entry() {
 }
 
 /// A master list's items are added without quantities, so each line is incomplete until a
-/// quantity is entered. The log names the list where a file's name would be.
+/// quantity is entered. The log names the list under its own key, not as a file.
 #[actix_rt::test]
 async fn import_tender_lines_without_quantities() {
     let test = setup(
@@ -246,9 +247,18 @@ async fn import_tender_lines_without_quantities() {
             &test.store_id,
             ImportTenderLinesInput {
                 file_name: "Dental clinic standard list".to_string(),
+                master_list_name: Some("Dental clinic standard list".to_string()),
                 ..import(vec![
-                    row("row_1", &mock_item_b().id, TenderLineQuantityInput::default()),
-                    row("row_2", &mock_item_a().id, TenderLineQuantityInput::default()),
+                    row(
+                        "row_1",
+                        &mock_item_b().id,
+                        TenderLineQuantityInput::default(),
+                    ),
+                    row(
+                        "row_2",
+                        &mock_item_a().id,
+                        TenderLineQuantityInput::default(),
+                    ),
                 ])
             },
         )
@@ -273,6 +283,6 @@ async fn import_tender_lines_without_quantities() {
     assert_eq!(logs.len(), 1);
     assert_eq!(
         json(&logs[0].changed_to),
-        json!({ "file-name": "Dental clinic standard list", "number-of-lines": 2 })
+        json!({ "master-list": "Dental clinic standard list", "number-of-lines": 2 })
     );
 }

@@ -274,6 +274,7 @@ export type ImportTenderLinesVariables = {
   input: {
     tenderId: string;
     fileName: string;
+    masterListName?: string | null;
     lines: Array<{
     id: string;
     itemId: string;

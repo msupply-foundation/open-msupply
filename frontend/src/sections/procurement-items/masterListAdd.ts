@@ -40,7 +40,8 @@ export const splitMasterList = (
 /**
  * The import that adds a master list's items: one line per item, without a
  * quantity, its id given so a retry after a lost reply is the same import.
- * The list's name stands in the tender's log where a file's name would.
+ * The tender's log names the list under its own key (`masterListName`); the
+ * import still takes a file name, so the list's name fills that too.
  */
 export const masterListInput = (
   tenderId: string,
@@ -49,5 +50,6 @@ export const masterListInput = (
 ): ImportTenderLinesVariables['input'] => ({
   tenderId,
   fileName: listName,
+  masterListName: listName,
   lines: adding.map(line => ({ id: line.id, itemId: line.itemId })),
 });

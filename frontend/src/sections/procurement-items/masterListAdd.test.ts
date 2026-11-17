@@ -62,6 +62,7 @@ describe('OMS-REG-PRCM-ITM-12.5 the list adds one line per item, without a quant
     ).toEqual({
       tenderId: 'tender-1',
       fileName: 'Dental clinic standard list',
+      masterListName: 'Dental clinic standard list',
       lines: [
         { id: 'line-1', itemId: 'a' },
         { id: 'line-2', itemId: 'c' },

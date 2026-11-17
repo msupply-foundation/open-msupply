@@ -3924,6 +3924,11 @@ input ImportTenderLinesInput {
 	"""
 	fileName: String!
 	"""
+	The name of the master list the rows came from, when they did: the tender's log names
+	it in place of the file name
+	"""
+	masterListName: String
+	"""
 	In the file's row order
 	"""
 	lines: [ImportTenderLineInput!]!
