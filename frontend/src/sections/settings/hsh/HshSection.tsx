@@ -19,6 +19,7 @@ import {
   hshFieldErrors,
   initialHshForm,
   keepsSavedPassword,
+  passwordHint,
   type HshFormState,
 } from './hshForm';
 import {
@@ -203,9 +204,10 @@ export const HshSection = () => {
           label={t('label.hsh-password')}
           autocomplete="off"
           value={form().password}
-          helperText={
-            keepsPassword() ? t('label.hsh-password-saved') : undefined
-          }
+          helperText={(() => {
+            const hint = passwordHint(form(), saved());
+            return hint ? t(hint) : undefined;
+          })()}
           error={validation.errorFor('password')}
           onInput={e => edit({ password: e.currentTarget.value })}
           disabled={busy() !== undefined}

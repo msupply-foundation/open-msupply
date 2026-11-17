@@ -1721,6 +1721,7 @@
   "label.hsh-name": "HSH name",
   "label.hsh-not-connected": "Not connected. Tenders can't be advertised through Health Supply Hub.",
   "label.hsh-password": "Health Supply Hub password",
+  "label.hsh-password-needed-again": "Enter the password again to use a different address or user name.",
   "label.hsh-password-saved": "A password is saved. Leave this blank to keep it.",
   "label.hsh-url": "Health Supply Hub URL",
   "label.hsh-use": "Use Health Supply Hub",

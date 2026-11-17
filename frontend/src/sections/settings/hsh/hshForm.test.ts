@@ -5,6 +5,7 @@ import {
   hshFieldErrors,
   initialHshForm,
   keepsSavedPassword,
+  passwordHint,
 } from './hshForm';
 
 const saved = {
@@ -83,6 +84,22 @@ describe('HSH connection form (spec/procurement/hsh/rules.md § Connecting to HS
       false
     );
     expect(keepsSavedPassword(form, null)).toBe(false);
+  });
+
+  // OMS-REG-PRCM-HSH-01.11 — the note says when the password is needed again
+  it('notes when the password must be entered again', () => {
+    const form = initialHshForm(saved);
+    expect(passwordHint(form, saved)).toBe('label.hsh-password-saved');
+    expect(
+      passwordHint({ ...form, url: 'https://other.example.org' }, saved)
+    ).toBe('label.hsh-password-needed-again');
+    expect(passwordHint({ ...form, username: 'someone' }, saved)).toBe(
+      'label.hsh-password-needed-again'
+    );
+    expect(
+      passwordHint(form, { ...saved, hasPassword: false })
+    ).toBeUndefined();
+    expect(passwordHint(initialHshForm(null), null)).toBeUndefined();
   });
 
   it('gives each refusal its own message', () => {

@@ -48,6 +48,22 @@ export const keepsSavedPassword = (
   form.username.trim() === saved.username;
 
 /*
+ * The note under the password field: blank keeps the saved password; or, once
+ * the address or user name differs from the saved ones, that the password is
+ * needed again. A neutral note shown while editing, ahead of the required
+ * error Save and Test connection give (OMS-REG-PRCM-HSH-01.11).
+ */
+export const passwordHint = (
+  form: HshFormState,
+  saved: HshSettings | null
+): LocaleKey | undefined => {
+  if (!saved?.hasPassword) return undefined;
+  return keepsSavedPassword(form, saved)
+    ? 'label.hsh-password-saved'
+    : 'label.hsh-password-needed-again';
+};
+
+/*
  * The details needed to sign in. Save checks them only when the connection is
  * turned on (OMS-REG-PRCM-HSH-01.3); Test connection always does. The
  * password is needed unless a blank one keeps the saved one.
