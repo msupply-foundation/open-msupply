@@ -95,11 +95,16 @@ export const selectionEnabled = canChangeLines;
 export const showsGrip = canChangeLines;
 
 /**
- * Add items, in the toolbar at every status for a user who can edit tenders,
- * so it stays where it is once the tender is confirmed. It is enabled in
- * Planning only ({@link canChangeLines}).
+ * Add items, in the toolbar for a user who can edit tenders, while items can
+ * be added or the tender can still be returned to Planning to add them
+ * (core ui-surface S5): enabled in Planning ({@link canChangeLines}), disabled
+ * with its reason at Confirmed, and not shown once the tender is marked as
+ * sent.
  */
-export const showsAddItems = (canMutate: boolean): boolean => canMutate;
+export const showsAddItems = (
+  status: TenderStatus,
+  canMutate: boolean
+): boolean => canMutate && (status === 'PLANNING' || status === 'CONFIRMED');
 
 /** A way to add items, as Add items' menu offers it. */
 export type AddChoice = 'spreadsheet' | 'master-list' | 'one';

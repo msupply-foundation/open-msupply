@@ -350,12 +350,12 @@ describe('OMS-REG-PRCM-ITM-02.6 a new line’s item picker is disabled once the 
   });
 });
 
-describe('OMS-REG-PRCM-ITM-02.7 Add items is disabled once the tender is confirmed', () => {
-  it('is shown at every status, and enabled in Planning only', () => {
+describe('OMS-REG-PRCM-ITM-02.7 Add items is disabled at Confirmed and not shown once the tender is marked as sent', () => {
+  it('is enabled in Planning only, shown disabled at Confirmed, and gone after', () => {
     expect(canChangeLines('PLANNING', true)).toBe(true);
     for (const status of STATUSES.slice(1)) {
-      expect(showsAddItems(true)).toBe(true);
       expect(canChangeLines(status, true)).toBe(false);
+      expect(showsAddItems(status, true)).toBe(status === 'CONFIRMED');
     }
   });
 });

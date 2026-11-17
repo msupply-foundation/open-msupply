@@ -31,6 +31,11 @@ export interface MenuButtonProps<V extends string = string> {
   /** Native tooltip while `disabled`: why the action is unavailable. */
   disabledTitle?: string;
   /**
+   * The id of text beside the button that it is described by: the reason a
+   * disabled button gives in place, which the button can't carry itself.
+   */
+  describedBy?: string;
+  /**
    * Test-hook prefix (e2e/TESTIDS.md): `<testId>` on the button and
    * `<testId>-option-<value>` on each menu item, the shape SplitButton's
    * items share.
@@ -69,6 +74,7 @@ export const MenuButton = <V extends string>(
         icon={props.icon}
         disabled={props.disabled}
         title={props.disabled ? props.disabledTitle : undefined}
+        aria-describedby={props.describedBy}
         data-testid={props.testId}
       >
         {props.label}
