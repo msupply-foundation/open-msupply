@@ -33,6 +33,7 @@ export const DisabledReason = (props: DisabledReasonProps) => (
       text={props.text}
       label={props.text}
       triggerTestId={props.testId}
+      triggerClass={styles.mark}
     />
   </>
 );
