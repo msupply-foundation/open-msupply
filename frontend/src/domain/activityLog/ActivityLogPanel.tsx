@@ -468,7 +468,7 @@ const ActivityLogList: Component<{
             <For each={props.rows}>
               {log => (
                 <li class={styles.entry} data-testid="log-entry">
-                  <span class={styles.when}>
+                  <span class={styles.when} data-testid="log-when">
                     {localisedDateTime(log.datetime)}
                     <Show when={log.user?.username}>
                       {username => ` · ${username()}`}
