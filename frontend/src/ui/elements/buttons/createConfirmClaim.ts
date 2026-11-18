@@ -18,6 +18,7 @@ import {
 export interface ConfirmClaimProps {
   disabled?: boolean;
   loading?: boolean;
+  disabledReason?: string | undefined;
 }
 
 /**
@@ -54,10 +55,15 @@ export const createConfirmClaim = (
   // empty.
   const claim: ConfirmClaim = {
     activate: () => element?.click(),
-    // Button collapses `disabled || loading` onto the element, so the claim has
-    // to read both or Enter re-fires an in-flight confirm
-    // (OMS-REG-KBD-02.14/.15).
-    disabled: () => props.disabled === true || props.loading === true,
+    // Button collapses `disabled || loading || disabledReason` onto the
+    // element, so the claim has to read all three, or Enter re-fires an
+    // in-flight confirm (OMS-REG-KBD-02.14/.15) and a withheld Save counts as
+    // available.
+    disabled: () =>
+      props.disabled === true ||
+      props.loading === true ||
+      claim.reason() !== undefined,
+    reason: () => props.disabledReason || undefined,
   };
 
   const claimed = slots !== undefined && declared !== undefined;
