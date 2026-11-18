@@ -24,6 +24,7 @@ import {
   linePosition,
   offersLastPackSize,
   priceReferences,
+  showsClosedPrice,
   usageChange,
   usageShown,
   windowGrown,
@@ -1302,5 +1303,13 @@ describe('OMS-REG-PRCM-ITM-11.13 Usage history says when the history is loading 
     failFirst(undefined);
     await settle();
     expect(usageShown(state.historyRead(), state.history())).toBe('history');
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-04.11 the closed Estimated price card shows the price once one is set', () => {
+  it('shows any price set, 0 included', () => {
+    expect(showsClosedPrice(0)).toBe(true);
+    expect(showsClosedPrice(0.29)).toBe(true);
+    expect(showsClosedPrice(undefined)).toBe(false);
   });
 });

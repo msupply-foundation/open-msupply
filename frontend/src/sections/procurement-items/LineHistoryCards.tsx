@@ -13,6 +13,7 @@ import {
   ESTIMATED_PRICE_FIELD,
   estimatedPriceText,
   priceReferences,
+  showsClosedPrice,
   usageChange,
   usageShown,
   type createLineWindow,
@@ -86,20 +87,18 @@ export const LineHistoryCards: Component<{
         <AccordionTrigger class={styles.foldTrigger}>
           <span class={styles.foldTitle}>
             {t('tender.items.estimated-price-title')}
-            <Show when={state.draft.estimatedPrice}>
-              {value => (
-                <span
-                  class={styles.foldValue}
-                  data-testid="tender-line-estimated-price-value"
-                >
-                  {unit()
-                    ? t('tender.items.price-per-unit-value', {
-                        price: price(value()),
-                        unit: unit()!,
-                      })
-                    : price(value())}
-                </span>
-              )}
+            <Show when={showsClosedPrice(state.draft.estimatedPrice)}>
+              <span
+                class={styles.foldValue}
+                data-testid="tender-line-estimated-price-value"
+              >
+                {unit()
+                  ? t('tender.items.price-per-unit-value', {
+                      price: price(state.draft.estimatedPrice!),
+                      unit: unit()!,
+                    })
+                  : price(state.draft.estimatedPrice!)}
+              </span>
             </Show>
           </span>
         </AccordionTrigger>

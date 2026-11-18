@@ -237,6 +237,13 @@ export const usageShown = (
   return hasUsageHistory(history) ? 'history' : 'none';
 };
 
+/**
+ * Whether the closed Estimated price card shows the price: once one is set,
+ * a price of 0 included (OMS-REG-PRCM-ITM-04.11).
+ */
+export const showsClosedPrice = (price: number | undefined): price is number =>
+  price !== undefined;
+
 export const draftFromLine = (line: TenderLine): LineDraft => ({
   quantity: quantityFromLine(line),
   supplyConditions: line.supplyConditions ?? '',
