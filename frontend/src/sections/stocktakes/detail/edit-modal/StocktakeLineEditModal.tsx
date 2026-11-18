@@ -1779,7 +1779,16 @@ const StocktakeLineEditContent = (
             itemIds={[line.item.id]}
             disabled={!line.countThisLine}
             programId={line.program?.id}
-            onChange={program => update(line.id, 'program', program)}
+            // A copy, not the picker's own option: the store merges a later
+            // choice into the object it holds, which would change the option
+            // list and every batch holding the same option.
+            onChange={program =>
+              update(
+                line.id,
+                'program',
+                program ? { id: program.id, name: program.name } : null
+              )
+            }
           />
         );
       },
@@ -1798,7 +1807,14 @@ const StocktakeLineEditContent = (
             disabled={!line.countThisLine}
             campaignId={line.campaign?.id}
             campaign={line.campaign}
-            onChange={campaign => update(line.id, 'campaign', campaign)}
+            // A copy, as for Program above.
+            onChange={campaign =>
+              update(
+                line.id,
+                'campaign',
+                campaign ? { id: campaign.id, name: campaign.name } : null
+              )
+            }
           />
         );
       },
