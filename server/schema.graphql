@@ -7116,6 +7116,10 @@ type NameNode {
 	customFields: JSON
 	hshCode: String
 	hshName: String
+	"""
+	The HSH organisation this name is linked to, set in legacy mSupply
+	"""
+	hshId: String
 	margin: Float
 	freightFactor: Float
 	currency: CurrencyNode
