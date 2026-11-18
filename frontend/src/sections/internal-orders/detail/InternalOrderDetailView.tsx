@@ -13,6 +13,7 @@ import { useNavigate, useParams } from '@solidjs/router';
 import { graphqlFetch } from '../../../api/graphql';
 import { gated } from '../../../api/gated';
 import { t } from '../../../intl';
+import { hasPermission } from '../../../store/storeContext';
 import { Num } from '../../../ui/elements/typography/Num';
 import { Page } from '../../../ui/layout/Page/Page';
 import { Header } from '../../../ui/layout/Header/Header';
@@ -416,6 +417,16 @@ const InternalOrderDetailView: Component = () => {
     const node = info();
     return node ? isOrderEditable(node) : false;
   };
+  // Without the edit permission the order's fields close, and each action the
+  // order's state still allows stays on screen, disabled with this reason
+  // (ui-standards/validation.md § permission gating). An action the state
+  // closes is disabled or hidden as before, without one.
+  const editReason = () =>
+    hasPermission('REQUISITION_MUTATE')
+      ? undefined
+      : t('messages.edit-internal-orders-not-allowed');
+  const canChange = () => editable() && editReason() === undefined;
+  const reasonWhen = (allowed: boolean) => (allowed ? editReason() : undefined);
   // A placeholder (requested 0) on an order that can still change: a Sent
   // order may keep its zero lines, and those need no more work.
   const isOpenPlaceholder = (line: Line) =>
@@ -475,6 +486,7 @@ const InternalOrderDetailView: Component = () => {
       const node = data.latest;
       return !node || !isOrderEditable(node) || !!node.program;
     },
+    disabledReason: () => reasonWhen(canAddLines()),
   });
 
   // The confirmed master-list bulk add (OMS-REG-REPL-04.26/.27/.67): add, then
@@ -1125,7 +1137,8 @@ const InternalOrderDetailView: Component = () => {
                 <InternalOrderSidePanel
                   storeId={params.storeId}
                   node={node()}
-                  editable={editable()}
+                  editable={canChange()}
+                  deleteReason={reasonWhen(editable())}
                   isProgram={isProgram()}
                   showApproval={showApproval()}
                   showPricing={showPricing()}
@@ -1163,6 +1176,7 @@ const InternalOrderDetailView: Component = () => {
                       collapsible="narrow"
                       testId="add-item-button"
                       disabled={!canAddLines()}
+                      disabledReason={reasonWhen(canAddLines())}
                       disabledTitle={t('error.cannot-add-items-to-requisition')}
                       value={addChoice()}
                       onValueChange={setAddChoice}
@@ -1184,6 +1198,7 @@ const InternalOrderDetailView: Component = () => {
                       storeId={params.storeId}
                       orderId={node().id}
                       disabled={!editable()}
+                      disabledReason={reasonWhen(editable())}
                       onApplied={() => void refetch()}
                     />
                     {/* Export/Print — a read, offered on every status (OMS-REG-REPL-04.82). */}
@@ -1247,7 +1262,7 @@ const InternalOrderDetailView: Component = () => {
                     <InternalOrderToolbar
                       storeId={params.storeId}
                       node={node()}
-                      editable={editable()}
+                      editable={canChange()}
                       isProgram={isProgram()}
                       showDestination={showDestination()}
                       canChangeTargetMonths={
@@ -1267,14 +1282,14 @@ const InternalOrderDetailView: Component = () => {
                     alert chip slot is not documented for — its final home is
                     the one open operator decision (ui-migration-report.md). */}
                   <Show
-                    when={editable() && node().ancillaryState.state !== 'NONE'}
+                    when={canChange() && node().ancillaryState.state !== 'NONE'}
                   >
                     <Toolbar>
                       <InternalOrderAncillaryBanner
                         storeId={params.storeId}
                         requisitionId={node().id}
                         ancillary={node().ancillaryState}
-                        editable={editable()}
+                        editable={canChange()}
                         onRefreshed={() => void refetch()}
                       />
                     </Toolbar>
@@ -1299,6 +1314,7 @@ const InternalOrderDetailView: Component = () => {
                       storeId={params.storeId}
                       node={node()}
                       editable={editable()}
+                      editReason={editReason()}
                       requiresAuthorisation={requiresAuth()}
                       keepZeroLines={keepZeroLines()}
                       onSent={onSent}
@@ -1320,6 +1336,7 @@ const InternalOrderDetailView: Component = () => {
                       storeId={params.storeId}
                       selectedIds={selectedIds}
                       canDelete={editable}
+                      disabledReason={reasonWhen(editable())}
                       onDeleted={() => {
                         setSelectedIds([]);
                         void refetch();
@@ -1385,6 +1402,7 @@ const InternalOrderDetailView: Component = () => {
                       <Button
                         variant="ghost"
                         shortcut={ALT_N}
+                        disabledReason={editReason()}
                         data-testid="add-item-button"
                         onClick={() => setEditorLine({ mode: 'add' })}
                       >
@@ -1440,7 +1458,7 @@ const InternalOrderDetailView: Component = () => {
                   <ProgramIndicatorsTab
                     storeId={params.storeId}
                     nodes={indicatorNodes()}
-                    editable={editable()}
+                    editable={canChange()}
                     showCustomerBreakdown={showCustomerBreakdown()}
                     onSaved={onIndicatorSaved}
                   />
@@ -1457,7 +1475,7 @@ const InternalOrderDetailView: Component = () => {
                 minMonths={node().minMonthsOfStock}
                 maxMonths={node().maxMonthsOfStock}
                 targetIntervalAndBuffer={intervalAndBufferBehindTarget(node())}
-                editable={editable()}
+                editable={canChange()}
                 canAdd={canAddLines()}
                 showDoses={showDoses()}
                 showPricing={showPricing()}
@@ -1470,7 +1488,7 @@ const InternalOrderDetailView: Component = () => {
                 // The info-panel slot's other half (§ S8 › editor region): the
                 // order as the SDK's published view. A prop getter, so a header
                 // save or a status change reaches an open panel in place.
-                order={toInternalOrderView(node(), editable())}
+                order={toInternalOrderView(node(), canChange())}
                 infoPanelContributions={infoPanelContributions}
                 onCommitted={() => {
                   // A line edit may have supplied a missing reason — drop the
