@@ -16,6 +16,7 @@ import {
   duplicateBadge,
   carriesFiles,
   emptyState,
+  itemsDownload,
   itemsDownloadDisabled,
   gapLines,
   incompleteBadge,
@@ -879,6 +880,35 @@ describe('OMS-REG-PRCM-ITM-10.3 Download items list is available at every status
     for (const _status of STATUSES)
       expect(itemsToCsv([amoxicillin])).not.toBeNull();
     expect(commonEn['tender.items.download-list']).toBe('Download items list');
+  });
+});
+
+describe("OMS-REG-PRCM-ITM-10.5 a failed read of the tender's lines says so", () => {
+  it('is disabled with the unread line, unlike a tender with no lines', () => {
+    expect(itemsDownload(null)).toEqual({
+      lines: [],
+      disabled: true,
+      unread: true,
+    });
+    // No lines, or a read still pending: disabled, with nothing to explain.
+    expect(itemsDownload([])).toEqual({
+      lines: [],
+      disabled: true,
+      unread: false,
+    });
+    expect(itemsDownload(undefined)).toEqual({
+      lines: [],
+      disabled: true,
+      unread: false,
+    });
+    expect(itemsDownload([amoxicillin])).toEqual({
+      lines: [amoxicillin],
+      disabled: false,
+      unread: false,
+    });
+    expect(commonEn['tender.items.download-list-unread']).toBe(
+      "The tender's items could not be read. Close this window and open it again to try again."
+    );
   });
 });
 

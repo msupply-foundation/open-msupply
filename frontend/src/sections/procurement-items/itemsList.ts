@@ -113,6 +113,23 @@ export const showsAddItems = (
 export const itemsDownloadDisabled = (lines: readonly TenderLine[]): boolean =>
   lines.length === 0;
 
+/**
+ * The items list download from the read of the tender's lines: `undefined`
+ * while it is pending, `null` when it failed. A failed read leaves the
+ * download disabled, as with no lines, and is the one that says so
+ * (items ui-surface › exporting the list).
+ */
+export const itemsDownload = (
+  read: readonly TenderLine[] | null | undefined
+): { lines: readonly TenderLine[]; disabled: boolean; unread: boolean } => {
+  const lines = read ?? [];
+  return {
+    lines,
+    disabled: itemsDownloadDisabled(lines),
+    unread: read === null,
+  };
+};
+
 /** A way to add items, as Add items' menu offers it. */
 export type AddChoice = 'spreadsheet' | 'master-list' | 'one';
 

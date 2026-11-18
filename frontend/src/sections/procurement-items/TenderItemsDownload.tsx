@@ -8,7 +8,7 @@ import { Alert } from '@/ui/elements/feedback/Alert';
 import { Text } from '@/ui/elements/typography/Text';
 import { DownloadIcon } from '@/ui/icons';
 import { Stack } from '@/ui/layout/Stack/Stack';
-import { itemsDownloadDisabled, type TenderLine } from './itemsList';
+import { itemsDownload, type TenderLine } from './itemsList';
 import { itemsToCsv } from './itemsToCsv';
 import { TenderLines } from './tenderItems.generated';
 
@@ -37,11 +37,10 @@ export const TenderItemsDownload: Component<
       return result.kind === 'success' ? result.data.tenderLines.nodes : null;
     }
   );
-  const lines = (): TenderLine[] => gated(data) ?? [];
-  const unread = () => gated(data) === null;
+  const state = () => itemsDownload(gated(data));
 
   const download = () => {
-    const csv = itemsToCsv(lines());
+    const csv = itemsToCsv(state().lines);
     if (csv === null) return;
     void saveBlob(
       new Blob([csv], { type: 'text/csv;charset=utf-8;' }),
@@ -58,13 +57,13 @@ export const TenderItemsDownload: Component<
           icon={<DownloadIcon />}
           data-testid="tender-items-download"
           loading={data.loading}
-          disabled={itemsDownloadDisabled(lines())}
+          disabled={state().disabled}
           onClick={download}
         >
           {t('tender.items.download-list')}
         </Button>
       </div>
-      <Show when={unread()}>
+      <Show when={state().unread}>
         <Alert severity="error" compact testId="tender-items-download-error">
           {t('tender.items.download-list-unread')}
         </Alert>
