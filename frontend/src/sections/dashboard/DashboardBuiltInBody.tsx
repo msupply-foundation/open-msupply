@@ -316,7 +316,7 @@ export const DashboardBuiltInBody: Component = () => {
   const outboundReason = () =>
     hasPermission('OUTBOUND_SHIPMENT_MUTATE')
       ? undefined
-      : t('messages.copy-outbound-shipment-not-allowed');
+      : t('messages.edit-outbound-shipments-not-allowed');
   const prescriptionReason = () =>
     hasPermission('PRESCRIPTION_REQUEST_MUTATE')
       ? undefined

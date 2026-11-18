@@ -479,7 +479,7 @@ const OutboundDetailView: Component = () => {
   const editReason = () =>
     hasPermission('OUTBOUND_SHIPMENT_MUTATE')
       ? undefined
-      : t('messages.copy-outbound-shipment-not-allowed');
+      : t('messages.edit-outbound-shipments-not-allowed');
   const canEdit = () => editable() && editReason() === undefined;
   // Returning lines creates a customer return, its own permission.
   const returnReason = () =>
