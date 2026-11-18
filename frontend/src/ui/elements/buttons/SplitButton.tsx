@@ -9,8 +9,7 @@ import {
 import * as DropdownMenu from '@kobalte/core/dropdown-menu';
 import { ChevronDownIcon } from '../../icons';
 import { createRipple } from '../../utils/createRipple';
-import { DisabledReason } from '../feedback/DisabledReason';
-import reasonStyles from '../feedback/DisabledReason.module.css';
+import { WithDisabledReason } from '../feedback/DisabledReason';
 import { Ripple } from './Ripple';
 import { ShortcutBadge } from '../keyboard/ShortcutBadge';
 import { ariaKeyshortcuts, type Shortcut } from '../../utils/shortcuts';
@@ -290,25 +289,15 @@ export const SplitButton = (props: SplitButtonProps) => {
       </DropdownMenu.Root>
     </div>
   );
-  // Wrapped with its reason's mark only when the caller passes
-  // `disabledReason` at all, decided once (see Button).
+  // Wrapped with its reason's mark by WithDisabledReason (see there).
   const wrapped = 'disabledReason' in props;
   return (
-    <Show when={wrapped} fallback={control}>
-      <span class={reasonStyles.control} data-reason-control>
-        {control}
-        <Show when={reason()}>
-          {text => (
-            <DisabledReason
-              id={reasonId}
-              text={text()}
-              testId={
-                props.testId ? `${props.testId}-disabled-reason` : undefined
-              }
-            />
-          )}
-        </Show>
-      </span>
-    </Show>
+    <WithDisabledReason
+      wrapped={wrapped}
+      id={reasonId}
+      reason={reason()}
+      testId={props.testId}
+      control={control}
+    />
   );
 };
