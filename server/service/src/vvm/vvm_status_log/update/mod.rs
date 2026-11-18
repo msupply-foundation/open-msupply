@@ -14,6 +14,7 @@ mod test;
 #[derive(PartialEq, Debug)]
 pub enum UpdateVVMStatusLogError {
     VVMStatusLogDoesNotExist,
+    VVMStatusLogDoesNotBelongToStore,
     UpdatedRecordNotFound,
     DatabaseError(RepositoryError),
 }
@@ -31,7 +32,7 @@ pub fn update_vvm_status_log(
     let vvm_status_log = ctx
         .connection
         .transaction_sync(|connection| {
-            let vvm_status_log = validate(&input, connection)?;
+            let vvm_status_log = validate(&input, &ctx.store_id, connection)?;
             let updated_vvm_status_log = generate(vvm_status_log, input.comment);
 
             let vvm_status_log_repository = VVMStatusLogRowRepository::new(connection);

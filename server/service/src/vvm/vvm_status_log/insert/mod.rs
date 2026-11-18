@@ -16,6 +16,7 @@ pub enum InsertVVMStatusLogError {
     VVMStatusLogAlreadyExists,
     VVMStatusDoesNotExist,
     StockLineDoesNotExist,
+    StockLineDoesNotBelongToStore,
     DatabaseError(RepositoryError),
 }
 
@@ -35,7 +36,7 @@ pub fn insert_vvm_status_log(
     let vvm_status_log = ctx
         .connection
         .transaction_sync(|connection| {
-            validate(&input, connection)?;
+            validate(&input, store_id, connection)?;
             let vvm_status_log = generate(store_id, &ctx.user_id, input.clone());
             VVMStatusLogRowRepository::new(connection).upsert_one(&vvm_status_log)?;
 
