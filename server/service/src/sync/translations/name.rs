@@ -299,6 +299,12 @@ pub struct LegacyNameRow {
     #[serde(deserialize_with = "empty_str_as_option_string")]
     pub hsh_name: Option<String>,
 
+    /// The HSH organisation the name is linked to
+    #[serde(default)]
+    #[serde(rename = "HSH_ID")]
+    #[serde(deserialize_with = "empty_str_as_option_string")]
+    pub hsh_id: Option<String>,
+
     #[serde(default)]
     pub margin: Option<f64>,
 
@@ -429,17 +435,21 @@ impl SyncTranslation for NameTranslation {
             category6_id: _,
             hsh_code,
             hsh_name,
+            hsh_id,
             margin,
             freight_factor,
             currency_id,
             is_deleted,
         } = legacy;
 
-        // Patients only; other names ignore `is_deleted`. A deletion stays unless
-        // A remote may push a patient edit via v6 before it pulls the deletion, so the
-        // remote's `is_deleted: false` doesn't override central's `deleted_datetime`
+        // Patients and suppliers; other names ignore `is_deleted`. Legacy mSupply deletes a
+        // supplier when merging it into another, and only it sends suppliers, so its flag
+        // stands. A patient's deletion stays unless legacy mSupply clears it: a remote may
+        // push a patient edit via v6 before it pulls the deletion, so the remote's
+        // `is_deleted: false` doesn't override central's `deleted_datetime`
         let deleted_datetime = if legacy_type != LegacyNameRowType::Patient {
-            None
+            (is_supplier && is_deleted)
+                .then(|| existing_deleted_datetime.unwrap_or_else(|| Utc::now().naive_utc()))
         } else if is_deleted {
             existing_deleted_datetime.or_else(|| Some(Utc::now().naive_utc()))
         } else if is_from_legacy_central(connection, sync_record)? {
@@ -505,6 +515,7 @@ impl SyncTranslation for NameTranslation {
             custom_data_string,
             hsh_code,
             hsh_name,
+            hsh_id,
             margin,
             freight_factor,
             currency_id,
@@ -572,6 +583,7 @@ impl SyncTranslation for NameTranslation {
             deleted_datetime,
             hsh_code,
             hsh_name,
+            hsh_id,
             margin,
             freight_factor,
             currency_id,
@@ -625,6 +637,7 @@ impl SyncTranslation for NameTranslation {
             date_of_death,
             hsh_code,
             hsh_name,
+            hsh_id,
             margin,
             freight_factor,
             currency_id,
@@ -741,6 +754,7 @@ mod tests {
             category5_id: None,
             category6_id: None,
             hsh_code: None,
+            hsh_id: None,
             hsh_name: None,
             margin: None,
             freight_factor: None,
@@ -1066,9 +1080,9 @@ mod tests {
         }
     }
 
-    /// OG's `is_deleted` sets a patient's `deleted_datetime`. A deletion stays
-    /// unless OG says the patient isn't deleted: `false` from another site keeps
-    /// it. Other names don't read the flag
+    /// OG's `is_deleted` sets a patient's or a supplier's `deleted_datetime`. A
+    /// patient's deletion stays unless OG says the patient isn't deleted: `false`
+    /// from another site keeps it. Other names don't read the flag
     #[actix_rt::test]
     async fn name_pull_is_deleted() {
         use crate::sync::synchroniser::integrate_and_translate_sync_buffer;
@@ -1090,13 +1104,15 @@ mod tests {
         // Integrates a name record from `source_site_id`, returning the stored
         // deleted_datetime
         let integrate = |id: &str, r#type: &str, source_site_id: i32, is_deleted: bool| {
+            let is_supplier = r#type == "supplier";
+            let r#type = if is_supplier { "facility" } else { r#type };
             let data = json!({
                 "ID": id,
                 "name": id,
                 "code": id,
                 "type": r#type,
                 "customer": true,
-                "supplier": false,
+                "supplier": is_supplier,
                 "supplying_store_id": "",
                 "first": "",
                 "last": "",
@@ -1165,8 +1181,101 @@ mod tests {
         // `false` from OG clears it
         assert_eq!(integrate("testId", "patient", OG_SITE_ID, false), None);
 
+        // A supplier merged away in OG is deleted, keeping the first time it was
+        // received, and comes back if OG says it isn't deleted
+        let supplier_deleted_at = integrate("supplier_a", "supplier", OG_SITE_ID, true);
+        assert!(supplier_deleted_at.is_some());
+        assert_eq!(
+            integrate("supplier_a", "supplier", OG_SITE_ID, true),
+            supplier_deleted_at
+        );
+        assert_eq!(integrate("supplier_a", "supplier", OG_SITE_ID, false), None);
+
         // Other names don't read the flag
         assert_eq!(integrate("name_a", "facility", OG_SITE_ID, true), None);
+    }
+
+    /// A name's HSH organisation id is read from OG, and sent back with the name
+    #[actix_rt::test]
+    async fn name_hsh_id_both_ways() {
+        let (_, connection, _, _) =
+            setup_all("name_hsh_id_both_ways", MockDataInserts::none()).await;
+        let translator = NameTranslation {};
+
+        // The upserted row, as its debug output
+        let pulled = |hsh_id: &str| {
+            let sync_record = SyncBufferRow {
+                table_name: "name".to_string(),
+                record_id: "supplier".to_string(),
+                data: SyncRecordData(json!({
+                    "ID": "supplier",
+                    "name": "Supplier",
+                    "code": "SUP",
+                    "type": "facility",
+                    "customer": false,
+                    "supplier": true,
+                    "supplying_store_id": "",
+                    "first": "",
+                    "last": "",
+                    "female": false,
+                    "date_of_birth": "0000-00-00",
+                    "phone": "",
+                    "charge code": "",
+                    "comment": "",
+                    "country": "",
+                    "bill_address1": "",
+                    "bill_address2": "",
+                    "email": "",
+                    "url": "",
+                    "manufacturer": false,
+                    "donor": false,
+                    "hold": false,
+                    "NEXT_OF_KIN_ID": "",
+                    "next_of_kin_relative": "",
+                    "created_date": "0000-00-00",
+                    "national_health_number": "",
+                    "isDeceased": false,
+                    "om_created_datetime": "",
+                    "om_gender": "",
+                    "HSH_ID": hsh_id
+                })),
+                action: SyncAction::Upsert,
+                ..Default::default()
+            };
+            let result = translator
+                .try_translate_from_upsert_sync_record(
+                    &connection,
+                    &crate::sync::translations::FkChecker::new(),
+                    &sync_record,
+                )
+                .unwrap();
+            format!("{result:?}")
+        };
+        assert!(pulled("HSH_ORG_1").contains(r#"hsh_id: Some("HSH_ORG_1")"#));
+        // OG sends a blank id for a name not linked to HSH
+        assert!(pulled("").contains("hsh_id: None"));
+
+        let patient = NameRow {
+            id: "patient".to_string(),
+            r#type: NameRowType::Patient,
+            hsh_id: Some("HSH_ORG_1".to_string()),
+            ..Default::default()
+        };
+        let PushTranslateResult::PushRecord(pushed) = translator
+            .try_translate_to_upsert_sync_record(
+                &connection,
+                &ChangelogRow {
+                    table_name: ChangelogTableName::Name,
+                    record_id: patient.id.clone(),
+                    ..Default::default()
+                },
+                Row::Name(patient),
+            )
+            .unwrap()
+        else {
+            panic!("expected a push record")
+        };
+        assert_eq!(pushed[0].record.record_data["HSH_ID"], json!("HSH_ORG_1"));
     }
 
     /// A deleted patient's record is pushed with `is_deleted: true`

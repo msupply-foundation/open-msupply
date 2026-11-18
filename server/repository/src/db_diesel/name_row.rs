@@ -52,6 +52,7 @@ table! {
         deleted_datetime -> Nullable<Timestamp>,
         hsh_code -> Nullable<Text>,
         hsh_name -> Nullable<Text>,
+        hsh_id -> Nullable<Text>,
         margin -> Nullable<Double>,
         freight_factor -> Nullable<Double>,
         currency_id -> Nullable<Text>,
@@ -199,6 +200,8 @@ pub struct NameRow {
 
     pub hsh_code: Option<String>,
     pub hsh_name: Option<String>,
+    /// The HSH organisation this name is linked to, set in legacy mSupply
+    pub hsh_id: Option<String>,
     pub margin: Option<f64>,
     pub freight_factor: Option<f64>,
     pub currency_id: Option<String>,
