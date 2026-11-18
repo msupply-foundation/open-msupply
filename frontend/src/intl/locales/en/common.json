@@ -4503,6 +4503,7 @@
   "tender.items.gap-missing-quantity_other": "{{count}} items are missing a total quantity",
   "tender.items.gap-none-added": "none added",
   "tender.items.gaps-heading": "To confirm this tender:",
+  "tender.items.history-not-loaded": "The item's history couldn't be loaded.",
   "tender.items.import-check": "Check",
   "tender.items.import-count-no-item-code": "{{count}} with no item code",
   "tender.items.import-count-no-item-found": "{{count}} with no item found",

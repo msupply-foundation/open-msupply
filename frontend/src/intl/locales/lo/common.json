@@ -4286,6 +4286,7 @@
   "tender.items.gap-missing-quantity_other": "{{count}} ລາຍການບໍ່ມີຈຳນວນລວມ",
   "tender.items.gap-none-added": "ຍັງບໍ່ໄດ້ເພີ່ມ",
   "tender.items.gaps-heading": "ເພື່ອຢືນຢັນການປະມູນນີ້:",
+  "tender.items.history-not-loaded": "ໂຫຼດປະຫວັດຂອງລາຍການບໍ່ໄດ້.",
   "tender.items.import-check": "ກວດສອບ",
   "tender.items.import-count-no-item-code": "{{count}} ແຖວບໍ່ມີລະຫັດລາຍການ",
   "tender.items.import-count-no-item-found": "{{count}} ແຖວບໍ່ພົບລາຍການ",

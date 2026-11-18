@@ -1,4 +1,4 @@
-import { For, Show, type Component } from 'solid-js';
+import { For, Match, Show, Switch, type Component } from 'solid-js';
 import { customDate, formatNumber, roundedText, t, tPlural } from '@/intl';
 import {
   Accordion,
@@ -12,9 +12,9 @@ import { Stack } from '@/ui/layout/Stack/Stack';
 import {
   ESTIMATED_PRICE_FIELD,
   estimatedPriceText,
-  hasUsageHistory,
   priceReferences,
   usageChange,
+  usageShown,
   type createLineWindow,
   type PriceReference,
 } from './lineWindow';
@@ -63,6 +63,8 @@ export const LineHistoryCards: Component<{
           count: formatNumber(Math.round(count)),
         })
       : t('tender.items.no-days');
+
+  const usage = () => usageShown(state.historyRead(), state.history());
 
   const change = () => {
     const history = state.history();
@@ -175,102 +177,119 @@ export const LineHistoryCards: Component<{
           {t('tender.items.usage-history')}
         </AccordionTrigger>
         <AccordionContent>
-          <Show
-            when={hasUsageHistory(state.history()) && state.history()}
-            fallback={
+          <Switch>
+            <Match when={usage() === 'loading'}>
+              <p
+                class={styles.hintText}
+                data-testid="tender-line-usage-loading"
+              >
+                {t('loading')}
+              </p>
+            </Match>
+            <Match when={usage() === 'failed'}>
+              <p class={styles.hintText} data-testid="tender-line-usage-failed">
+                {t('tender.items.history-not-loaded')}
+              </p>
+            </Match>
+            <Match when={usage() === 'none'}>
               <p class={styles.hintText} data-testid="tender-line-no-usage">
                 {t('tender.items.no-usage')}
               </p>
-            }
-          >
-            {history => (
-              <Stack gap="sm" data-testid="tender-line-usage-history">
-                <Show when={history().averageMonthlyConsumption || change()}>
-                  <p class={styles.hintText}>
-                    <Show when={history().averageMonthlyConsumption}>
-                      {amc => (
-                        <strong class={styles.hintStrong}>
-                          {t('tender.items.average-a-month', {
-                            quantity: roundedText(amc()),
-                            unit: unit() ?? t('label.units'),
-                          })}
-                        </strong>
-                      )}
-                    </Show>
-                    <Show
-                      when={history().averageMonthlyConsumption && change()}
-                    >
-                      <span aria-hidden="true"> · </span>
-                    </Show>
-                    {change()}
-                  </p>
-                </Show>
-                <table class={styles.usageTable}>
-                  <thead>
-                    <tr>
-                      <td />
-                      <th scope="col">
-                        {monthRange(history().last12MonthsStart)}
-                      </th>
-                      <th scope="col">
-                        {monthRange(history().prior12MonthsStart)}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <th scope="row">{t('tender.items.used')}</th>
-                      <td>
-                        {history().usedLast12Months == null
-                          ? EMPTY
-                          : quantity(history().usedLast12Months!)}
-                      </td>
-                      <td>
-                        {history().usedPrior12Months == null
-                          ? EMPTY
-                          : quantity(history().usedPrior12Months!)}
-                      </td>
-                    </tr>
-                    <tr>
-                      <th scope="row">{t('label.days-out-of-stock')}</th>
-                      <td
-                        data-problem={
-                          history().daysOutOfStockLast12Months ? '' : undefined
-                        }
+            </Match>
+            <Match when={usage() === 'history' && state.history()}>
+              {history => (
+                <Stack gap="sm" data-testid="tender-line-usage-history">
+                  <Show when={history().averageMonthlyConsumption || change()}>
+                    <p class={styles.hintText}>
+                      <Show when={history().averageMonthlyConsumption}>
+                        {amc => (
+                          <strong class={styles.hintStrong}>
+                            {t('tender.items.average-a-month', {
+                              quantity: roundedText(amc()),
+                              unit: unit() ?? t('label.units'),
+                            })}
+                          </strong>
+                        )}
+                      </Show>
+                      <Show
+                        when={history().averageMonthlyConsumption && change()}
                       >
-                        {history().daysOutOfStockLast12Months == null
-                          ? EMPTY
-                          : days(history().daysOutOfStockLast12Months)}
-                      </td>
-                      <td
-                        data-problem={
-                          history().daysOutOfStockPrior12Months ? '' : undefined
-                        }
-                      >
-                        {history().daysOutOfStockPrior12Months == null
-                          ? EMPTY
-                          : days(history().daysOutOfStockPrior12Months)}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-                <Show when={history().daysOutOfStockLast12Months}>
-                  {count => (
-                    <p
-                      class={styles.hintStrong}
-                      data-testid="tender-line-out-of-stock-note"
-                    >
-                      {tPlural(
-                        'tender.items.out-of-stock-note',
-                        Math.round(count()),
-                        { count: formatNumber(Math.round(count())) }
-                      )}
+                        <span aria-hidden="true"> · </span>
+                      </Show>
+                      {change()}
                     </p>
-                  )}
-                </Show>
-              </Stack>
-            )}
-          </Show>
+                  </Show>
+                  <table class={styles.usageTable}>
+                    <thead>
+                      <tr>
+                        <td />
+                        <th scope="col">
+                          {monthRange(history().last12MonthsStart)}
+                        </th>
+                        <th scope="col">
+                          {monthRange(history().prior12MonthsStart)}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <th scope="row">{t('tender.items.used')}</th>
+                        <td>
+                          {history().usedLast12Months == null
+                            ? EMPTY
+                            : quantity(history().usedLast12Months!)}
+                        </td>
+                        <td>
+                          {history().usedPrior12Months == null
+                            ? EMPTY
+                            : quantity(history().usedPrior12Months!)}
+                        </td>
+                      </tr>
+                      <tr>
+                        <th scope="row">{t('label.days-out-of-stock')}</th>
+                        <td
+                          data-problem={
+                            history().daysOutOfStockLast12Months
+                              ? ''
+                              : undefined
+                          }
+                        >
+                          {history().daysOutOfStockLast12Months == null
+                            ? EMPTY
+                            : days(history().daysOutOfStockLast12Months)}
+                        </td>
+                        <td
+                          data-problem={
+                            history().daysOutOfStockPrior12Months
+                              ? ''
+                              : undefined
+                          }
+                        >
+                          {history().daysOutOfStockPrior12Months == null
+                            ? EMPTY
+                            : days(history().daysOutOfStockPrior12Months)}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <Show when={history().daysOutOfStockLast12Months}>
+                    {count => (
+                      <p
+                        class={styles.hintStrong}
+                        data-testid="tender-line-out-of-stock-note"
+                      >
+                        {tPlural(
+                          'tender.items.out-of-stock-note',
+                          Math.round(count()),
+                          { count: formatNumber(Math.round(count())) }
+                        )}
+                      </p>
+                    )}
+                  </Show>
+                </Stack>
+              )}
+            </Match>
+          </Switch>
         </AccordionContent>
       </AccordionItem>
     </Accordion>

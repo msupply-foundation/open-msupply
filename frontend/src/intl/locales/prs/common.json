@@ -4460,6 +4460,7 @@
   "tender.items.gap-missing-quantity_other": "{{count}} قلم مقدار مجموعی ندارند",
   "tender.items.gap-none-added": "هیچ‌کدام اضافه نشده",
   "tender.items.gaps-heading": "برای تأیید این داوطلبی:",
+  "tender.items.history-not-loaded": "بارگذاری تاریخچه جنس ممکن نشد.",
   "tender.items.import-check": "بررسی",
   "tender.items.import-count-no-item-code": "{{count}} بدون کد جنس",
   "tender.items.import-count-no-item-found": "{{count}} که هیچ جنسی برای آن یافت نشد",

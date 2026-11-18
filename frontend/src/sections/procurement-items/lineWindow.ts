@@ -221,6 +221,22 @@ export const hasUsageHistory = (history: ItemHistory | undefined): boolean =>
     history.usedLast12Months != null ||
     history.usedPrior12Months != null);
 
+/** Where the read of the item's history stands. */
+export type HistoryRead = 'loading' | 'failed' | 'read';
+
+/**
+ * What Usage history shows: that the history is loading or couldn't be read,
+ * rather than that no use is recorded (OMS-REG-PRCM-ITM-11.13); the figures;
+ * or, with no record of use, that none is recorded (OMS-REG-PRCM-ITM-11.9).
+ */
+export const usageShown = (
+  read: HistoryRead | undefined,
+  history: ItemHistory | undefined
+): 'loading' | 'failed' | 'none' | 'history' => {
+  if (read === 'loading' || read === 'failed') return read;
+  return hasUsageHistory(history) ? 'history' : 'none';
+};
+
 export const draftFromLine = (line: TenderLine): LineDraft => ({
   quantity: quantityFromLine(line),
   supplyConditions: line.supplyConditions ?? '',
@@ -468,6 +484,10 @@ export const createLineWindow = (options: LineWindowOptions) => {
   const [item, setItem] = createSignal<PickedItem | undefined>();
   // The history of the item the window is on, once read.
   const [history, setHistory] = createSignal<ItemHistory>();
+  const [historyRead, setHistoryRead] = createSignal<HistoryRead>();
+  // True while the quantity is only the pack size filled in from the picked
+  // item's history, so picking another item replaces it.
+  let packSizeFilled = false;
   const [draft, setDraft] = createStore<LineDraft>(
     options.line ? draftFromLine(options.line) : newLineDraft()
   );
@@ -499,39 +519,60 @@ export const createLineWindow = (options: LineWindowOptions) => {
   // kept, so a slow answer for an earlier item never lands on a later one.
   const loadHistory = (itemId: string, then?: (h: ItemHistory) => void) => {
     setHistory(undefined);
+    setHistoryRead('loading');
     // eslint-disable-next-line solid/reactivity -- reads once, as it lands
     void options.loadHistory(itemId).then(loaded => {
       const current = line()?.itemId ?? item()?.id;
-      if (!loaded || current !== itemId) return;
+      if (current !== itemId) return;
+      setHistoryRead(loaded ? 'read' : 'failed');
+      if (!loaded) return;
       setHistory(loaded);
       then?.(loaded);
     });
+  };
+  const clearHistory = () => {
+    setHistory(undefined);
+    setHistoryRead(undefined);
   };
   if (options.line) loadHistory(options.line.itemId);
 
   /**
    * Picking an item fills in the pack size it was last bought in, when there
    * is one and no quantity has been entered yet (OMS-REG-PRCM-ITM-02.13).
+   * Picking another item replaces a pack size filled in that way while the
+   * quantity hasn't been changed (OMS-REG-PRCM-ITM-02.16).
    */
   const pickItem = (picked: PickedItem | undefined) => {
     setItem(picked);
     clearRefusal('item');
-    if (!picked) return setHistory(undefined);
+    if (packSizeFilled) {
+      packSizeFilled = false;
+      setQuantity(emptyQuantity(), 'packSize');
+    }
+    if (!picked) return clearHistory();
     // eslint-disable-next-line solid/reactivity -- reads once, as it lands
     loadHistory(picked.id, loaded => {
       const quantity = draft.quantity;
       const untouched =
         quantity.packSize === undefined && quantity.totalQuantity === undefined;
-      if (loaded.lastPackSize != null && untouched)
-        setPackSize(loaded.lastPackSize);
+      if (loaded.lastPackSize == null || !untouched) return;
+      setQuantity(packSizeEntered(quantity, loaded.lastPackSize), 'packSize');
+      packSizeFilled = true;
     });
   };
-  const setPackSize = (value: number | undefined) =>
+  // The user's own changes to the quantity: from then on it is theirs.
+  const setPackSize = (value: number | undefined) => {
+    packSizeFilled = false;
     setQuantity(packSizeEntered(draft.quantity, value), 'packSize');
-  const setPacks = (value: number | undefined) =>
+  };
+  const setPacks = (value: number | undefined) => {
+    packSizeFilled = false;
     setQuantity(packsEntered(draft.quantity, value), 'packs');
-  const setTotal = (value: number | undefined) =>
+  };
+  const setTotal = (value: number | undefined) => {
+    packSizeFilled = false;
     setQuantity(totalEntered(draft.quantity, value), 'total');
+  };
   const setSupplyConditions = (text: string) =>
     setDraft('supplyConditions', text);
   const setInternalComment = (text: string) =>
@@ -630,7 +671,8 @@ export const createLineWindow = (options: LineWindowOptions) => {
     if (!(await submit('next'))) return;
     newLineId = options.createLineId();
     setItem(undefined);
-    setHistory(undefined);
+    clearHistory();
+    packSizeFilled = false;
     setSaved(newLineDraft());
     setDraft(newLineDraft());
     options.onStepped?.(undefined);
@@ -665,6 +707,7 @@ export const createLineWindow = (options: LineWindowOptions) => {
     fields,
     unitName,
     history,
+    historyRead,
     position: () => linePosition(line(), options.lineCount()),
     canAdd,
     hasNeighbour,

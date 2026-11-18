@@ -4460,6 +4460,7 @@
   "tender.items.gap-missing-quantity_other": "{{count}} توکي ټول مقدار نه لري",
   "tender.items.gap-none-added": "هیڅ نه دي اضافه شوي",
   "tender.items.gaps-heading": "د دې داوطلبۍ د تاییدولو لپاره:",
+  "tender.items.history-not-loaded": "د توکي تاریخ نشي پورته کیدی.",
   "tender.items.import-check": "کتنه",
   "tender.items.import-count-no-item-code": "{{count}} د توکي کوډ پرته",
   "tender.items.import-count-no-item-found": "{{count}} چې توکی یې ونه موندل شو",

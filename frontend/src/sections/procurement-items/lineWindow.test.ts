@@ -25,6 +25,7 @@ import {
   offersLastPackSize,
   priceReferences,
   usageChange,
+  usageShown,
   windowGrown,
   type ItemHistory,
   type LineError,
@@ -1096,6 +1097,54 @@ describe('OMS-REG-PRCM-ITM-02.13 picking an item fills in the pack size it was l
   });
 });
 
+describe('OMS-REG-PRCM-ITM-02.16 picking another item replaces the pack size filled in from the first', () => {
+  const paracetamol: PickedItem = { ...amoxicillin, id: 'item-2' };
+  const lastPackSizes: Record<string, number | null> = {
+    'item-1': 100,
+    'item-2': 20,
+    'item-3': null,
+  };
+  const byItem = (itemId: string) =>
+    Promise.resolve(history({ lastPackSize: lastPackSizes[itemId] ?? null }));
+
+  it('fills in the second item’s last pack size', async () => {
+    const { state } = openWindow({ loadHistory: byItem });
+    state.pickItem(amoxicillin);
+    await settle();
+    state.pickItem(paracetamol);
+    await settle();
+    expect(state.draft.quantity.packSize).toBe(20);
+  });
+
+  it('clears it when the second item was never bought', async () => {
+    const { state } = openWindow({ loadHistory: byItem });
+    state.pickItem(amoxicillin);
+    await settle();
+    state.pickItem({ ...amoxicillin, id: 'item-3' });
+    await settle();
+    expect(state.draft.quantity.packSize).toBeUndefined();
+  });
+
+  it('keeps a quantity the user changed', async () => {
+    const { state } = openWindow({ loadHistory: byItem });
+    state.pickItem(amoxicillin);
+    await settle();
+    state.setPackSize(50);
+    state.pickItem(paracetamol);
+    await settle();
+    expect(state.draft.quantity.packSize).toBe(50);
+
+    const second = openWindow({ loadHistory: byItem }).state;
+    second.pickItem(amoxicillin);
+    await settle();
+    second.setTotal(300);
+    second.pickItem(paracetamol);
+    await settle();
+    expect(second.draft.quantity.packSize).toBe(100);
+    expect(second.draft.quantity.totalQuantity).toBe(300);
+  });
+});
+
 describe('OMS-REG-PRCM-ITM-02.14 Save & next on a new line adds it and clears the window for the next', () => {
   it('adds the line, then clears the item and values under a new id', async () => {
     let issued = 0;
@@ -1205,5 +1254,53 @@ describe('OMS-REG-PRCM-ITM-11.9 a usage value with no data is left out', () => {
     expect(hasUsageHistory(history({ averageMonthlyConsumption: 650 }))).toBe(
       true
     );
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-11.13 Usage history says when the history is loading or couldn’t be read', () => {
+  it('shows loading or failed rather than no use recorded', () => {
+    expect(usageShown('loading', undefined)).toBe('loading');
+    expect(usageShown('failed', undefined)).toBe('failed');
+    expect(usageShown('read', history())).toBe('none');
+    expect(usageShown('read', history({ usedLast12Months: 10 }))).toBe(
+      'history'
+    );
+  });
+
+  it('is loading until the read lands, then read', async () => {
+    let land: (h: ItemHistory) => void = () => {};
+    const { state } = openWindow({
+      loadHistory: () => new Promise(resolve => (land = resolve)),
+    });
+    state.pickItem(amoxicillin);
+    expect(usageShown(state.historyRead(), state.history())).toBe('loading');
+    land(history({ usedLast12Months: 10 }));
+    await settle();
+    expect(usageShown(state.historyRead(), state.history())).toBe('history');
+  });
+
+  it('is failed when the read fails', async () => {
+    const { state } = openWindow({
+      loadHistory: () => Promise.resolve(undefined),
+    });
+    state.pickItem(amoxicillin);
+    await settle();
+    expect(usageShown(state.historyRead(), state.history())).toBe('failed');
+  });
+
+  it('ignores a failed read for an item no longer picked', async () => {
+    let failFirst: (h: undefined) => void = () => {};
+    const { state } = openWindow({
+      loadHistory: itemId =>
+        itemId === 'item-1'
+          ? new Promise(resolve => (failFirst = resolve))
+          : Promise.resolve(history({ usedLast12Months: 10 })),
+    });
+    state.pickItem(amoxicillin);
+    state.pickItem({ ...amoxicillin, id: 'item-2' });
+    await settle();
+    failFirst(undefined);
+    await settle();
+    expect(usageShown(state.historyRead(), state.history())).toBe('history');
   });
 });

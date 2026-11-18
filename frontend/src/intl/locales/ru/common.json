@@ -2703,6 +2703,7 @@
   "tender.items.gap-missing-quantity_other": "{{count}} товара без общего количества",
   "tender.items.gap-none-added": "не добавлено ни одного товара",
   "tender.items.gaps-heading": "Для подтверждения тендера:",
+  "tender.items.history-not-loaded": "Не удалось загрузить историю товара.",
   "tender.items.import-check": "Проверка",
   "tender.items.import-count-no-item-code": "Без кода товара: {{count}}",
   "tender.items.import-count-no-item-found": "Товар не найден: {{count}}",

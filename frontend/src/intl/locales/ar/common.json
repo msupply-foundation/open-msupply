@@ -2537,6 +2537,7 @@
   "tender.items.gap-missing-quantity_zero": "لا توجد عناصر بدون كمية إجمالية",
   "tender.items.gap-none-added": "لم تتم إضافة أي عناصر",
   "tender.items.gaps-heading": "لتأكيد هذه المناقصة:",
+  "tender.items.history-not-loaded": "تعذّر تحميل سجل العنصر.",
   "tender.items.import-check": "التحقق",
   "tender.items.import-count-no-item-code": "{{count}} بدون رمز عنصر",
   "tender.items.import-count-no-item-found": "{{count}} لم يتم العثور على عنصر لها",

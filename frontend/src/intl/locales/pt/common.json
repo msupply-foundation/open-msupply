@@ -3275,6 +3275,7 @@
   "tender.items.gap-missing-quantity_other": "{{count}} itens não têm quantidade total",
   "tender.items.gap-none-added": "nenhum adicionado",
   "tender.items.gaps-heading": "Para confirmar este concurso:",
+  "tender.items.history-not-loaded": "Não foi possível carregar o histórico do item.",
   "tender.items.import-check": "Verificação",
   "tender.items.import-count-no-item-code": "{{count}} sem código do item",
   "tender.items.import-count-no-item-found": "{{count}} sem item correspondente",

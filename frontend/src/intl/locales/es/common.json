@@ -2099,6 +2099,7 @@
   "tender.items.gap-missing-quantity_other": "{{count}} artículos no tienen cantidad total",
   "tender.items.gap-none-added": "ninguno agregado",
   "tender.items.gaps-heading": "Para confirmar esta licitación:",
+  "tender.items.history-not-loaded": "No se pudo cargar el historial del artículo.",
   "tender.items.import-check": "Verificación",
   "tender.items.import-count-no-item-code": "{{count}} sin código de artículo",
   "tender.items.import-count-no-item-found": "{{count}} sin artículo encontrado",

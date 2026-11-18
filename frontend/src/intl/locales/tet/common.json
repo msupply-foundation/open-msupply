@@ -905,6 +905,7 @@
   "tender.items.gap-missing-quantity_other": "Item hamutuk {{count}} la iha Total Kuantidade",
   "tender.items.gap-none-added": "seidauk aumenta ida",
   "tender.items.gaps-heading": "Atu konfirma tender ida ne'e:",
+  "tender.items.history-not-loaded": "La konsege karrega istoria item nian.",
   "tender.items.import-check": "Verifika",
   "tender.items.import-count-no-item-code": "{{count}} laiha item nia kodigu",
   "tender.items.import-count-no-item-found": "{{count}} la hetan item",
