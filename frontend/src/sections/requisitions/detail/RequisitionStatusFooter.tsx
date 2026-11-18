@@ -33,9 +33,12 @@ import type { RequisitionInfoFragment } from './requisitionDetail.generated';
 //
 // Each option needs its own permission (the server's checks): Create shipment
 // needs create-outbound-shipment-from-requisition, Confirm Finalised the edit
-// permission. An option the user lacks is greyed in the menu with the reason,
-// and the preselection skips it; lacking both, the whole button is disabled
-// with the reason beside it (ui-standards/validation.md § permission gating).
+// permission. An option the user lacks is greyed in the menu with the reason;
+// selected, it disables the main half with the reason beside it, and the menu
+// stays open to the other option. The preselection still follows the supply
+// state, so a user who can't raise shipments isn't steered to finalising
+// early. Lacking both, the whole button is disabled with the reason
+// (ui-standards/validation.md § permission gating).
 //
 // Create shipment: nothing remaining → a blocking alert distinguishing "no supply quantities
 // yet" from "all lines fulfilled", no call; otherwise a confirmation, then
@@ -117,15 +120,8 @@ export const RequisitionStatusFooter: Component<
     optionReason('finalised') !== undefined
       ? optionReason('finalised')
       : undefined;
-  const supplyChoice = () =>
+  const defaultChoice = () =>
     remainingCount() > 0 || noSupplyYet() ? 'shipment' : 'finalised';
-  // The supply state's pick, unless the user can't use it and can the other.
-  const defaultChoice = () => {
-    const pick = supplyChoice();
-    if (optionReason(pick) === undefined) return pick;
-    const other = pick === 'shipment' ? 'finalised' : 'shipment';
-    return optionReason(other) === undefined ? other : pick;
-  };
   const selected = () => choice() ?? defaultChoice();
 
   // Forward statuses only (ui-standards › controls § split button, D40): the
@@ -140,12 +136,10 @@ export const RequisitionStatusFooter: Component<
           status: t('status.finalised'),
         }),
       },
-    ].map(option => {
-      const reason = optionReason(option.value);
-      return reason === undefined
-        ? option
-        : { ...option, disabled: true, title: reason };
-    });
+    ].map(option => ({
+      ...option,
+      disabledReason: optionReason(option.value),
+    }));
 
   // --- Create shipment (rules › raising a shipment) -------------------------
 

@@ -31,6 +31,16 @@ export interface SplitButtonOption {
    * hiding an unavailable option; ui-surface cross-cutting).
    */
   title?: string;
+  /**
+   * Why this option is withheld for a missing permission. The option shows
+   * greyed, with the reason as its title, like `disabled`. While it is the
+   * selected option, the MAIN half is disabled and the reason shows beside the
+   * control behind the same info mark as `disabledReason`; the caret stays
+   * live, so another option can still be picked (ui-standards/validation §
+   * permission gating). Pass `disabledReason` (even `undefined`) on the button
+   * too, so the mark has its wrapper from the start.
+   */
+  disabledReason?: string | undefined;
 }
 
 interface SplitButtonProps {
@@ -166,10 +176,19 @@ export const SplitButton = (props: SplitButtonProps) => {
   // Busy is inertness on top of any caller-set disabled — one accessor so both
   // halves and the ripples agree.
   // An empty string withholds nothing, as on Button.
-  const reason = () => props.disabledReason || undefined;
-  const reasonId = createUniqueId();
+  const controlReason = () => props.disabledReason || undefined;
   const inert = () =>
-    props.disabled === true || props.loading === true || reason() !== undefined;
+    props.disabled === true ||
+    props.loading === true ||
+    controlReason() !== undefined;
+  // The control's reason, else the selected option's: that one stops the main
+  // half alone, so the caret can still pick another option.
+  const reason = () =>
+    controlReason() ??
+    (props.disabled ? undefined : selectedOption()?.disabledReason) ??
+    undefined;
+  const mainInert = () => inert() || reason() !== undefined;
+  const reasonId = createUniqueId();
   // JSX-element props are lazy getters, and `icon` is read twice below (the
   // <Show> test + the insertion) — raw reads would create the passed element
   // twice per evaluation. Resolve once, as <Button> does
@@ -199,7 +218,7 @@ export const SplitButton = (props: SplitButtonProps) => {
         // CSS matches the bare attribute for the first and the value for the
         // second, so 'narrow' collapses at both widths (see ./collapsible).
         data-collapsible={collapseTier(props.collapsible)}
-        disabled={inert()}
+        disabled={mainInert()}
         aria-busy={props.loading || undefined}
         aria-describedby={reason() ? reasonId : undefined}
         aria-live="polite"
@@ -210,12 +229,12 @@ export const SplitButton = (props: SplitButtonProps) => {
         }
         title={mainTitle()}
         onClick={() => {
-          if (!inert()) props.onAction?.(selectedValue());
+          if (!mainInert()) props.onAction?.(selectedValue());
         }}
         onPointerDown={event => {
           // Guarded INSIDE the handler: event props aren't reactive, so a
           // handler chosen at JSX time would go stale when `loading` flips.
-          if (!inert()) mainRipple.onPointerDown(event);
+          if (!mainInert()) mainRipple.onPointerDown(event);
         }}
       >
         {/* Spinner replaces the icon while loading (the <Button> contract). */}
@@ -248,8 +267,10 @@ export const SplitButton = (props: SplitButtonProps) => {
           data-testid={props.testId ? `${props.testId}-dropdown` : undefined}
           aria-label={props.menuLabel ?? 'More options'}
           disabled={inert()}
-          aria-describedby={reason() ? reasonId : undefined}
-          title={props.disabled && !reason() ? props.disabledTitle : undefined}
+          aria-describedby={controlReason() ? reasonId : undefined}
+          title={
+            props.disabled && !controlReason() ? props.disabledTitle : undefined
+          }
           onPointerDown={event => {
             if (!inert()) caretRipple.onPointerDown(event);
           }}
@@ -274,10 +295,14 @@ export const SplitButton = (props: SplitButtonProps) => {
                   data-current={
                     option.value === selectedValue() ? 'true' : undefined
                   }
-                  disabled={option.disabled}
-                  title={option.disabled ? option.title : undefined}
+                  disabled={option.disabled || !!option.disabledReason}
+                  title={
+                    option.disabledReason ??
+                    (option.disabled ? option.title : undefined)
+                  }
                   onSelect={() => {
-                    if (!option.disabled) pick(option.value);
+                    if (!option.disabled && !option.disabledReason)
+                      pick(option.value);
                   }}
                 >
                   {option.label}
