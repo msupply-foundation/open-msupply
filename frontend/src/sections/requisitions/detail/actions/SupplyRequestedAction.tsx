@@ -29,6 +29,8 @@ export const SupplyRequestedAction: Component<{
   toApproved: boolean;
   /** The shared editability gate — disables the button when read-only. */
   disabled: boolean;
+  /** Why the action is withheld (a missing permission), shown beside it. */
+  disabledReason?: string | undefined;
   /** Applied — the view refetches the line table (the new quantities). */
   onApplied: () => void;
 }> = props => {
@@ -78,6 +80,7 @@ export const SupplyRequestedAction: Component<{
             : t('button.supply-to-requested')
         }
         disabled={props.disabled}
+        disabledReason={props.disabledReason}
         data-testid="supply-to-requested-button"
         onClick={() => setOpen(true)}
       >

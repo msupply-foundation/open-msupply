@@ -27,6 +27,8 @@ export interface DeleteRequisitionLinesActionProps {
    * (OMS-REG-DIST-06.37).
    */
   blocked: () => DeleteLinesBlock | undefined;
+  /** Why the action is withheld (a missing permission), shown beside it. */
+  disabledReason?: string | undefined;
   /**
    * Deletion succeeded — the detail clears its selection and refetches so the
    * removed rows disappear (OMS-REG-DIST-06.36).
@@ -67,6 +69,7 @@ export const DeleteRequisitionLinesAction: Component<
       <Button
         variant="danger"
         icon={<TrashIcon />}
+        disabledReason={props.disabledReason}
         data-testid="delete-lines-button"
         onClick={() => setOpen(true)}
       >
@@ -104,8 +107,7 @@ const Body = (
       return;
     }
     const items =
-      result.data.batchResponseRequisition.deleteResponseRequisitionLines ??
-      [];
+      result.data.batchResponseRequisition.deleteResponseRequisitionLines ?? [];
     // Judge the batch by whether ANY member errored — a validating member
     // still reports DeleteResponse on a rolled-back batch (contract › deletion
     // wire trap), so a per-member "success" is not proof.

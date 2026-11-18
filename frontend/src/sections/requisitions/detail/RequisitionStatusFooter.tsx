@@ -31,8 +31,13 @@ import type { RequisitionInfoFragment } from './requisitionDetail.generated';
 // blocks editing, in which case it shows disabled (rules › raising a
 // shipment).
 //
-// Create shipment: missing permission → an explanatory notice, no call;
-// nothing remaining → a blocking alert distinguishing "no supply quantities
+// Each option needs its own permission (the server's checks): Create shipment
+// needs create-outbound-shipment-from-requisition, Confirm Finalised the edit
+// permission. An option the user lacks is greyed in the menu with the reason,
+// and the preselection skips it; lacking both, the whole button is disabled
+// with the reason beside it (ui-standards/validation.md § permission gating).
+//
+// Create shipment: nothing remaining → a blocking alert distinguishing "no supply quantities
 // yet" from "all lines fulfilled", no call; otherwise a confirmation, then
 // creation and navigation to the new shipment. Confirm Finalised: always a
 // confirmation — warning (with the not-fully-supplied count and the
@@ -46,10 +51,10 @@ import type { RequisitionInfoFragment } from './requisitionDetail.generated';
 // feedback). Create shipment needs no flash: it navigates to the new
 // shipment, which is the result.
 
-// The finalise dialog's phases; the raise dialog's cover its three
-// client-side refusals too.
+// The finalise dialog's phases; the raise dialog's cover its client-side
+// refusal too.
 type FinalisePhase = 'confirm' | 'saving' | 'error';
-type RaisePhase = 'permission' | 'blocked' | 'confirm' | 'creating' | 'error';
+type RaisePhase = 'blocked' | 'confirm' | 'creating' | 'error';
 
 export interface RequisitionStatusFooterProps {
   storeId: string;
@@ -61,6 +66,8 @@ export interface RequisitionStatusFooterProps {
    * hiding (spec S2 § footer).
    */
   approvalBlocked: boolean;
+  /** Why the user can't change the requisition (no edit permission). */
+  editReason?: string | undefined;
   /** A finalise succeeded — splice the returned node back (no refetch). */
   onSaved: (node: RequisitionInfoFragment) => void;
   /**
@@ -97,33 +104,56 @@ export const RequisitionStatusFooter: Component<
   // The preselected primary action (spec S2 § footer): Create shipment while
   // any line remains unsupplied (or none has a supply quantity); Confirm
   // Finalised once every line is fully supplied.
-  const defaultChoice = () =>
+  // Why each option is withheld, or undefined when the user may use it.
+  const optionReason = (value: string) =>
+    value === 'shipment'
+      ? hasPermission('REQUISITION_CREATE_OUTBOUND_SHIPMENT')
+        ? undefined
+        : t('messages.create-shipment-from-requisition-not-allowed')
+      : props.editReason;
+  // Lacking both, the whole button is withheld with the edit reason.
+  const buttonReason = () =>
+    optionReason('shipment') !== undefined &&
+    optionReason('finalised') !== undefined
+      ? optionReason('finalised')
+      : undefined;
+  const supplyChoice = () =>
     remainingCount() > 0 || noSupplyYet() ? 'shipment' : 'finalised';
+  // The supply state's pick, unless the user can't use it and can the other.
+  const defaultChoice = () => {
+    const pick = supplyChoice();
+    if (optionReason(pick) === undefined) return pick;
+    const other = pick === 'shipment' ? 'finalised' : 'shipment';
+    return optionReason(other) === undefined ? other : pick;
+  };
   const selected = () => choice() ?? defaultChoice();
 
   // Forward statuses only (ui-standards › controls § split button, D40): the
   // current status is never offered, so a New requisition's menu holds Create
   // shipment and Confirm Finalised.
-  const options = () => [
-    { value: 'shipment', label: t('button.create-shipment') },
-    {
-      value: 'finalised',
-      label: t('button.save-and-confirm-status', {
-        status: t('status.finalised'),
-      }),
-    },
-  ];
+  const options = () =>
+    [
+      { value: 'shipment', label: t('button.create-shipment') },
+      {
+        value: 'finalised',
+        label: t('button.save-and-confirm-status', {
+          status: t('status.finalised'),
+        }),
+      },
+    ].map(option => {
+      const reason = optionReason(option.value);
+      return reason === undefined
+        ? option
+        : { ...option, disabled: true, title: reason };
+    });
 
   // --- Create shipment (rules › raising a shipment) -------------------------
 
   const openRaise = () => {
     setErrorMessage(undefined);
-    // The two client-side refusals, in the reference's order: permission
-    // first (its own permission, distinct from requisition-mutate), then the
-    // nothing-remaining explanation — no server call for either.
-    if (!hasPermission('REQUISITION_CREATE_OUTBOUND_SHIPMENT'))
-      setRaisePhase('permission');
-    else if (remainingCount() === 0) setRaisePhase('blocked');
+    // The client-side refusal: nothing remaining — no server call. The
+    // permission is checked before this, on the button.
+    if (remainingCount() === 0) setRaisePhase('blocked');
     else setRaisePhase('confirm');
     setRaiseOpen(true);
   };
@@ -224,14 +254,15 @@ export const RequisitionStatusFooter: Component<
               status: t('status.finalised'),
             })}
             disabled={props.approvalBlocked}
+            disabledReason={props.approvalBlocked ? undefined : buttonReason()}
             disabledTitle={t('error.cannot-edit-requisition')}
             testId="status-change-button"
           />
         </Show>
       </ContentFooterActions>
 
-      {/* Create shipment — the confirmation, or one of the two client-side
-          refusals (permission / nothing remaining), or the inline failure. */}
+      {/* Create shipment — the confirmation, or the client-side refusal
+          (nothing remaining), or the inline failure. */}
       <Show when={raiseOpen()}>
         <Dialog
           open
@@ -245,11 +276,6 @@ export const RequisitionStatusFooter: Component<
           }
           description={
             <Switch fallback={t('messages.create-outbound-from-requisition')}>
-              <Match when={raisePhase() === 'permission'}>
-                <Alert severity="warning">
-                  {t('error.no-create-outbound-shipment-permission')}
-                </Alert>
-              </Match>
               <Match when={raisePhase() === 'blocked'}>
                 {/* Distinguishes "no supply quantities yet" from "all lines
                     fulfilled" (rules › raising a shipment). */}
@@ -288,11 +314,7 @@ export const RequisitionStatusFooter: Component<
               {/* The refusals and the failure have nothing to submit — a
                   single Close. */}
               <Match
-                when={
-                  raisePhase() === 'permission' ||
-                  raisePhase() === 'blocked' ||
-                  raisePhase() === 'error'
-                }
+                when={raisePhase() === 'blocked' || raisePhase() === 'error'}
               >
                 <Button
                   variant="secondary"
