@@ -12,6 +12,7 @@ import { ContentFooterActions } from '../../../ui/layout/ContentFooter/ContentFo
 import { HStack } from '../../../ui/layout/Stack/HStack';
 import { Button } from '../../../ui/elements/buttons/Button';
 import { createAddAction } from '../../../ui/utils/keyActions';
+import { hasPermission } from '../../../store/storeContext';
 import { ALT_N } from '../../../ui/utils/shortcuts';
 import {
   DataTable,
@@ -107,9 +108,17 @@ const OutboundShipmentsList: Component = () => {
   // that trigger it (the header button and the ghost button in the table's
   // empty slot); each carries `shortcut={ALT_N}` for its badge, neither owns
   // the action.
+  // Without the permission, New shipment and Delete stay on screen, disabled,
+  // with the reason (spec/ui-standards/validation.md § permission gating).
+  const editReason = () =>
+    hasPermission('OUTBOUND_SHIPMENT_MUTATE')
+      ? undefined
+      : t('messages.edit-outbound-shipments-not-allowed');
+
   createAddAction({
     name: 'button.new-shipment',
     run: () => setCreateOpen(true),
+    disabledReason: editReason,
   });
 
   // Column config per breakpoint (kdd/table-state). Narrow viewports default
@@ -329,6 +338,7 @@ const OutboundShipmentsList: Component = () => {
               icon={<PlusCircleIcon />}
               shortcut={ALT_N}
               data-testid="new-shipment-button"
+              disabledReason={editReason()}
               onClick={() => setCreateOpen(true)}
             >
               {t('button.new-shipment')}
@@ -355,6 +365,7 @@ const OutboundShipmentsList: Component = () => {
               storeId={params.storeId}
               selectedIds={selectedIds}
               onDeleted={onDeleted}
+              disabledReason={editReason()}
             />
             {/* Make a copy — single selection only (spec S1 bulk actions). */}
             <Show when={selectedIds().length === 1}>
@@ -417,6 +428,7 @@ const OutboundShipmentsList: Component = () => {
             variant="ghost"
             shortcut={ALT_N}
             data-testid="nothing-here-create-button"
+            disabledReason={editReason()}
             onClick={() => setCreateOpen(true)}
           >
             {t('button.create-a-new-one')}

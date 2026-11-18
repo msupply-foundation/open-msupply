@@ -37,7 +37,10 @@ import {
   rememberPageSize,
 } from '../../../list/pageSize';
 import { clampPageOffset, settledTotal } from '@/list/clampPageOffset';
-import { hasPermission } from '../../../store/storeContext';
+import {
+  hasPermission,
+  type UserPermission,
+} from '../../../store/storeContext';
 import {
   InboundShipments,
   type InboundRowFragment,
@@ -65,6 +68,7 @@ import {
 import {
   heldInboundQueryScopes,
   inboundShipmentHref,
+  mutatePermissionFor,
   scopeOf,
 } from '../inboundShipmentScope';
 import type { InboundSelection } from './deleteInboundShipments';
@@ -132,9 +136,28 @@ const InboundShipmentsList: Component = () => {
   // `run` is the manual create, which is the plain button's action and the
   // split button's default option. The from-a-purchase-order route keeps its
   // own control.
+  // Without the permission each create stays on screen, disabled, with its
+  // reason (spec/ui-standards/validation.md § permission gating). The two
+  // routes are separate permissions: a manual shipment is the plain scope, one
+  // from a purchase order the external scope.
+  const notAllowed = (permission: UserPermission) =>
+    hasPermission(permission)
+      ? undefined
+      : t('messages.edit-inbound-shipments-not-allowed');
+  const manualReason = () => notAllowed('INBOUND_SHIPMENT_MUTATE');
+  const fromOrderReason = () => notAllowed('INBOUND_SHIPMENT_EXTERNAL_MUTATE');
+  // The split button is disabled only when neither route is allowed; when
+  // one is, the other is disabled in its menu and the allowed one is the
+  // default.
+  const createReason = () =>
+    manualReason() !== undefined && fromOrderReason() !== undefined
+      ? manualReason()
+      : undefined;
+
   createAddAction({
     name: 'button.new-shipment',
     run: () => setCreateMode('manual'),
+    disabledReason: manualReason,
   });
 
   const tableConfig = createTableConfig({
@@ -238,6 +261,11 @@ const InboundShipmentsList: Component = () => {
     );
   };
   const clearSelection = () => setSelection([]);
+  // Delete needs the edit permission of every scope in the selection.
+  const deleteReason = () =>
+    selection()
+      .map(s => notAllowed(mutatePermissionFor(s.scope)))
+      .find(reason => reason !== undefined);
 
   // A bulk delete of the last page's rows leaves the offset past the new end
   // (src/list/clampPageOffset.ts, issue #1117).
@@ -446,6 +474,7 @@ const InboundShipmentsList: Component = () => {
                   icon={<PlusCircleIcon />}
                   shortcut={ALT_N}
                   data-testid="new-shipment-button"
+                  disabledReason={manualReason()}
                   onClick={() => setCreateMode('manual')}
                 >
                   {t('button.new-shipment')}
@@ -457,11 +486,22 @@ const InboundShipmentsList: Component = () => {
                 testId="new-shipment-button"
                 menuLabel={t('button.new-shipment')}
                 shortcut={ALT_N}
+                disabledReason={createReason()}
+                defaultValue={
+                  manualReason() === undefined ? 'manual' : 'fromPurchaseOrder'
+                }
                 options={[
-                  { value: 'manual', label: t('button.new-shipment') },
+                  {
+                    value: 'manual',
+                    label: t('button.new-shipment'),
+                    disabled: manualReason() !== undefined,
+                    title: manualReason(),
+                  },
                   {
                     value: 'fromPurchaseOrder',
                     label: t('button.new-external-shipment'),
+                    disabled: fromOrderReason() !== undefined,
+                    title: fromOrderReason(),
                   },
                 ]}
                 onAction={value =>
@@ -506,6 +546,7 @@ const InboundShipmentsList: Component = () => {
             variant="ghost"
             shortcut={ALT_N}
             data-testid="nothing-here-create-button"
+            disabledReason={manualReason()}
             onClick={() => setCreateMode('manual')}
           >
             {t('button.create-a-new-one')}
@@ -528,6 +569,7 @@ const InboundShipmentsList: Component = () => {
               storeId={params.storeId}
               selection={selection}
               removesStock={selectionRemovesStock}
+              disabledReason={deleteReason()}
               refetchList={() => void refetch()}
               clearSelection={clearSelection}
             />
@@ -545,6 +587,7 @@ const InboundShipmentsList: Component = () => {
                 ''
               }
               disabled={!singleSelectedId()}
+              disabledReason={manualReason()}
               title={
                 singleSelectedId() ? undefined : t('messages.copy-single-only')
               }
