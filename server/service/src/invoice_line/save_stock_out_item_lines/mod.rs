@@ -300,6 +300,11 @@ mod test {
             MockData {
                 invoices: vec![wrong_store(), verified_shipment()],
                 invoice_lines: vec![wrong_store_shipment_line()],
+                // Moved into mock_outbound_shipment_a's store, for LineInsertError
+                stock_lines: vec![StockLineRow {
+                    store_id: mock_store_b().id,
+                    ..mock_stock_line_vaccine_item_a()
+                }],
                 ..Default::default()
             },
         )
@@ -405,7 +410,7 @@ mod test {
         fn outbound_to_edit() -> InvoiceRow {
             InvoiceRow {
                 id: "outbound_to_edit".to_string(),
-                store_id: mock_store_b().id,
+                store_id: mock_store_a().id,
                 name_id: mock_name_store_b().id,
                 r#type: InvoiceType::OutboundShipment,
                 status: InvoiceStatus::New,
@@ -445,7 +450,7 @@ mod test {
 
         let service_provider = ServiceProvider::new(connection_manager);
         let context = service_provider
-            .context(mock_store_b().id, mock_user_account_a().id)
+            .context(mock_store_a().id, mock_user_account_a().id)
             .unwrap();
 
         service_provider
@@ -519,7 +524,7 @@ mod test {
         fn outbound() -> InvoiceRow {
             InvoiceRow {
                 id: "outbound_variance".to_string(),
-                store_id: mock_store_b().id,
+                store_id: mock_store_a().id,
                 name_id: mock_name_store_b().id,
                 r#type: InvoiceType::OutboundShipment,
                 status: InvoiceStatus::New,
@@ -539,7 +544,7 @@ mod test {
 
         let service_provider = ServiceProvider::new(connection_manager);
         let context = service_provider
-            .context(mock_store_b().id, mock_user_account_a().id)
+            .context(mock_store_a().id, mock_user_account_a().id)
             .unwrap();
 
         service_provider
@@ -584,7 +589,7 @@ mod test {
         fn outbound() -> InvoiceRow {
             InvoiceRow {
                 id: "outbound_transfer_comment".to_string(),
-                store_id: mock_store_b().id,
+                store_id: mock_store_a().id,
                 name_id: mock_name_store_b().id,
                 r#type: InvoiceType::OutboundShipment,
                 status: InvoiceStatus::New,
@@ -604,7 +609,7 @@ mod test {
 
         let service_provider = ServiceProvider::new(connection_manager);
         let context = service_provider
-            .context(mock_store_b().id, mock_user_account_a().id)
+            .context(mock_store_a().id, mock_user_account_a().id)
             .unwrap();
 
         let save = |lines: Vec<SaveStockOutInvoiceLine>| SaveStockOutItemLines {

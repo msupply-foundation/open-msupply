@@ -23,7 +23,11 @@ pub fn check_batch_exists(
 ) -> Result<Option<StockLine>, RepositoryError> {
     Ok(StockLineRepository::new(connection)
         .query_by_filter(
-            StockLineFilter::new().id(EqualFilter::equal_to(batch_id.to_string())),
+            // The store_id argument below only scopes the item search, so
+            // filter on the stock line's own store too
+            StockLineFilter::new()
+                .id(EqualFilter::equal_to(batch_id.to_string()))
+                .store_id(EqualFilter::equal_to(store_id.to_string())),
             Some(store_id.to_string()),
         )?
         .pop())
