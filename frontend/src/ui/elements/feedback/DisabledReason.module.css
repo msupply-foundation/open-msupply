@@ -8,3 +8,18 @@
   align-items: center;
   max-inline-size: 100%;
 }
+
+/* On a touch screen the mark is the only way to read the reason, so its tap
+   area grows to the touch target that icon-only buttons get
+   (ui-standards/accessibility § touch targets). The extra width runs away
+   from the control, so the glyph stays beside it and the area never covers
+   it; the negative block margins keep the row's height as it was. */
+@media (pointer: coarse) {
+  .mark {
+    justify-content: flex-start;
+    align-items: center;
+    min-inline-size: var(--touch-target);
+    min-block-size: var(--touch-target);
+    margin-block: calc((1rem - var(--touch-target)) / 2);
+  }
+}

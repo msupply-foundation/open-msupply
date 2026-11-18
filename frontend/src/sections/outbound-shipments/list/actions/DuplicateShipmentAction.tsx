@@ -102,7 +102,7 @@ export const DuplicateShipmentAction: Component<
         disabledReason={
           canMutate()
             ? undefined
-            : t('messages.copy-outbound-shipment-not-allowed')
+            : t('messages.edit-outbound-shipments-not-allowed')
         }
         onClick={openConfirm}
       >

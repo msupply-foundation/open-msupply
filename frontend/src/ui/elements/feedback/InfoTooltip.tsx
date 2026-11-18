@@ -22,6 +22,8 @@ export interface InfoTooltipProps {
   placement?: PopoverPlacement;
   /** `data-testid` stamped on the trigger button (e2e/TESTIDS.md). */
   triggerTestId?: string;
+  /** Extra class on the trigger button, for a caller's sizing (DisabledReason). */
+  triggerClass?: string;
 }
 
 /*
@@ -42,7 +44,11 @@ export const InfoTooltip = (props: InfoTooltipProps) => (
       placement={props.placement ?? 'top'}
       trigger={<InfoIcon />}
       triggerLabel={props.label ?? t('label.more-information')}
-      triggerClass={styles.trigger}
+      triggerClass={
+        props.triggerClass
+          ? `${styles.trigger} ${props.triggerClass}`
+          : styles.trigger
+      }
       triggerTestId={props.triggerTestId}
       class={styles.panel}
     >

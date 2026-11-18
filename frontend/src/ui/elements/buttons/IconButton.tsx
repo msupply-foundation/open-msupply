@@ -1,6 +1,5 @@
 import { createUniqueId, Show, splitProps, type JSX } from 'solid-js';
-import { DisabledReason } from '../feedback/DisabledReason';
-import reasonStyles from '../feedback/DisabledReason.module.css';
+import { WithDisabledReason } from '../feedback/DisabledReason';
 import { ShortcutBadge } from '../keyboard/ShortcutBadge';
 import { ariaKeyshortcuts, type Shortcut } from '../../utils/shortcuts';
 import styles from './IconButton.module.css';
@@ -97,7 +96,7 @@ export const IconButton = (props: IconButtonProps): JSX.Element => {
     [local['aria-describedby'], reason() ? reasonId : undefined]
       .filter(Boolean)
       .join(' ') || undefined;
-  // Wrapped only when the caller passes `disabledReason` at all (see Button).
+  // Wrapped with its reason's mark by WithDisabledReason (see there).
   const button = (
     <button
       type={local.type ?? 'button'}
@@ -133,23 +132,12 @@ export const IconButton = (props: IconButtonProps): JSX.Element => {
   // Read once on purpose: the wrapper must never come or go (see above).
   const wrapped = 'disabledReason' in props;
   return (
-    <Show when={wrapped} fallback={button}>
-      <span class={reasonStyles.control} data-reason-control>
-        {button}
-        <Show when={reason()}>
-          {text => (
-            <DisabledReason
-              id={reasonId}
-              text={text()}
-              testId={
-                props['data-testid']
-                  ? `${props['data-testid']}-disabled-reason`
-                  : undefined
-              }
-            />
-          )}
-        </Show>
-      </span>
-    </Show>
+    <WithDisabledReason
+      wrapped={wrapped}
+      id={reasonId}
+      reason={reason()}
+      testId={props['data-testid']}
+      control={button}
+    />
   );
 };
