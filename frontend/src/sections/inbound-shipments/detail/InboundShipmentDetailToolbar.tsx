@@ -28,6 +28,8 @@ export interface InboundShipmentDetailToolbarProps {
   node: InboundInfoFragment;
   /** The shipment's edit lock (rules § editability). */
   disabled: boolean;
+  /** Why the user can't edit at all (the permission), when that's the lock. */
+  editReason?: string | undefined;
   edit: InboundFieldEdit;
   /** Store backdating gate + window (from inboundShipmentPreferences). */
   backdatingEnabled: boolean;
@@ -119,6 +121,7 @@ export const InboundShipmentDetailToolbar: Component<
     !props.disabled &&
     !windowEmpty();
   const receivedDateReason = () => {
+    if (props.editReason !== undefined) return props.editReason;
     if (props.disabled) return t('error.inbound-shipment-not-editable');
     if (!isReceived()) return t('messages.can-only-backdate-received');
     if (!props.backdatingEnabled) return t('messages.backdating-not-enabled');

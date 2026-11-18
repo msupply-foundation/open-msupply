@@ -745,8 +745,10 @@ const InboundShipmentDetailView: Component = () => {
           ? t('messages.internal-order-add-needs-order')
           : node.linkedShipment
             ? t('messages.internal-order-add-not-on-transfer')
-            : isDisabled()
-              ? t('error.inbound-shipment-not-editable')
+            : editReason() !== undefined
+              ? editReason()
+              : isDisabled()
+                ? t('error.inbound-shipment-not-editable')
               : undefined;
       opts.push({
         value: 'internalOrder',
@@ -1314,6 +1316,7 @@ const InboundShipmentDetailView: Component = () => {
                       storeId={params.storeId}
                       node={node()}
                       disabled={isDisabled()}
+                      editReason={editReason()}
                       edit={edit}
                       backdatingEnabled={prefs().backdatingEnabled}
                       backdatingMaxDays={prefs().backdatingMaxDays}
