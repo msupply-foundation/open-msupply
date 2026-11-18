@@ -176,7 +176,10 @@ export const TenderLineWindow: Component<
 
         {/* What the item is, read from the catalogue: plain text under the
             title (under the search on a new line), not a card, so it reads
-            as the item's and not as something to edit here. */}
+            as the item's and not as something to edit here. Specifications
+            come only from a line confirmed with them: the item record holds
+            none yet, so a line in Planning, saved or new, has none
+            (spec/procurement/data.md, `item`). */}
         <Show when={shownItem()}>
           <dl class={styles.facts}>
             <dt>{t('tender.items.specifications')}</dt>
