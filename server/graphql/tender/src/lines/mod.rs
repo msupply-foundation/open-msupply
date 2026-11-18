@@ -16,6 +16,7 @@ pub mod delete;
 pub mod errors;
 pub mod import;
 pub mod insert;
+pub mod item_history;
 pub mod move_lines;
 pub mod types;
 pub mod update;
@@ -26,6 +27,7 @@ mod tests;
 use delete::{DeleteResponseWithId, delete_tender_lines};
 use import::{ImportResponse, ImportTenderLinesInput, import_tender_lines};
 use insert::{InsertResponse, InsertTenderLineInput, insert_tender_line};
+use item_history::{TenderItemHistoryNode, tender_item_history};
 use move_lines::{MoveResponse, MoveTenderLinesInput, move_tender_lines};
 use types::{TenderLineConnector, TenderLineNode};
 use update::{UpdateResponse, UpdateTenderLineInput, update_tender_line};
@@ -97,6 +99,17 @@ impl TenderLineQueries {
                 Err(StandardGraphqlError::InternalError(format!("{error:?}")).extend())
             }
         }
+    }
+
+    /// The item's history in the store, for the tender line window: what the store last paid,
+    /// its average price, AMC, use and days out of stock in the last two 12-month periods
+    pub async fn tender_item_history(
+        &self,
+        ctx: &Context<'_>,
+        store_id: String,
+        item_id: String,
+    ) -> Result<TenderItemHistoryNode> {
+        tender_item_history(ctx, &store_id, &item_id)
     }
 }
 

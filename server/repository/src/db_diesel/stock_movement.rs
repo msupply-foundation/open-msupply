@@ -93,6 +93,30 @@ impl<'a> StockMovementRepository<'a> {
 
         Ok(query.load::<StockMovementRow>(self.connection.lock().connection())?)
     }
+
+    /// When the earliest matching movement happened, or None when nothing matches.
+    pub fn earliest_datetime(
+        &self,
+        filter: StockMovementFilter,
+    ) -> Result<Option<NaiveDateTime>, RepositoryError> {
+        let mut query = stock_movement::table
+            .select(diesel::dsl::min(stock_movement::datetime))
+            .into_boxed();
+
+        let StockMovementFilter {
+            item_id,
+            datetime,
+            store_id,
+            stock_line_id,
+        } = filter;
+
+        apply_equal_filter!(query, item_id, stock_movement::item_id);
+        apply_equal_filter!(query, store_id, stock_movement::store_id);
+        apply_equal_filter!(query, stock_line_id, stock_movement::stock_line_id);
+        apply_date_time_filter!(query, datetime, stock_movement::datetime);
+
+        Ok(query.first::<Option<NaiveDateTime>>(self.connection.lock().connection())?)
+    }
 }
 
 impl StockMovementFilter {
@@ -373,6 +397,34 @@ mod test {
                     stock_line_id: None,
                 },
             ]
+        );
+
+        // The earliest counted movement, from the same rows.
+        let item_a_in_store = || {
+            StockMovementFilter::new()
+                .store_id(EqualFilter::equal_to(store().id))
+                .item_id(EqualFilter::equal_to(mock_item_a().id))
+        };
+        assert_eq!(
+            stock_movement_repo
+                .earliest_datetime(item_a_in_store())
+                .unwrap(),
+            NaiveDate::from_ymd_opt(2020, 11, 2)
+                .unwrap()
+                .and_hms_opt(0, 0, 0)
+        );
+        assert_eq!(
+            stock_movement_repo
+                .earliest_datetime(
+                    item_a_in_store().datetime(DatetimeFilter::before_or_equal_to(
+                        NaiveDate::from_ymd_opt(2020, 11, 1)
+                            .unwrap()
+                            .and_hms_opt(0, 0, 0)
+                            .unwrap()
+                    ))
+                )
+                .unwrap(),
+            None
         );
 
         // Merge items

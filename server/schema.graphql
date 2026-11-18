@@ -9354,6 +9354,11 @@ type Queries {
 	"""
 	tenderLines(storeId: String!, tenderId: String!, filter: TenderLineFilterInput): TenderLinesResponse!
 	"""
+	The item's history in the store, for the tender line window: what the store last paid,
+	its average price, AMC, use and days out of stock in the last two 12-month periods
+	"""
+	tenderItemHistory(storeId: String!, itemId: String!): TenderItemHistoryNode!
+	"""
 	Whether the user can confirm the tender and, if not, why: the "confirm tenders" ability,
 	or the store's "confirm own tender" preference. Gaps in the tender are its `confirmGaps`
 	"""
@@ -12222,6 +12227,54 @@ union TenderInvitableSuppliersResponse = NodeError | TenderInvitableSupplierConn
 
 type TenderIsFinalised implements UpdateTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & UpdateTenderLineErrorInterface & InsertTenderSuppliersErrorInterface & DeleteTenderSupplierErrorInterface & UpdateTenderSupplierErrorInterface & UpdateTenderExchangeRatesErrorInterface & EvaluateTenderQuoteErrorInterface & UpdateTenderLineEvaluationErrorInterface & UpdateTenderQuoteErrorInterface & DeleteTenderQuoteErrorInterface {
 	description: String!
+}
+
+type TenderItemHistoryNode {
+	"""
+	Pack size of the item's most recent purchase, or null with none
+	"""
+	lastPackSize: Float
+	"""
+	Price per unit of the most recent purchase, in the store's currency, or null
+	"""
+	lastPurchasePricePerUnit: Float
+	"""
+	Average price per unit over purchases received in the last 12 months, or null
+	"""
+	averagePricePerUnit12Months: Float
+	"""
+	Average monthly consumption, as the item's stats give it for the store, or null when
+	the item has no consumption recorded in the last 24 months
+	"""
+	averageMonthlyConsumption: Float
+	"""
+	Units used in the 12 whole months to the end of last month, or null when the store has
+	no record of the item in that period: no consumption in it and no stock movement of the
+	item up to its end. 0 when the store had held the item and used none
+	"""
+	usedLast12Months: Float
+	"""
+	Units used in the 12 months before those, or null likewise
+	"""
+	usedPrior12Months: Float
+	"""
+	Whole days out of stock in the later period, or null when the store had no stock
+	movement of the item up to its end (it never held the item). 0 when it was in stock
+	every day. Days before the store first held the item aren't counted
+	"""
+	daysOutOfStockLast12Months: Float
+	"""
+	Whole days out of stock in the earlier period, or null likewise
+	"""
+	daysOutOfStockPrior12Months: Float
+	"""
+	First day of the later period, so the window can label it (e.g. Nov 2025 – Oct 2026)
+	"""
+	last12MonthsStart: NaiveDate!
+	"""
+	First day of the earlier period
+	"""
+	prior12MonthsStart: NaiveDate!
 }
 
 type TenderLineConnector {

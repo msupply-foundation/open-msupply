@@ -2,18 +2,17 @@
 //! report"): each tender line's price per unit, from what the store has paid before or the
 //! line's estimated price, and the cost it predicts for the line's quantity.
 
-use std::collections::HashMap;
-
 use chrono::{Months, NaiveDateTime, Utc};
 use repository::{
-    EqualFilter, InvoiceLine, InvoiceLineFilter, InvoiceLineRepository, InvoiceLineType,
-    InvoiceStatus, InvoiceType, RepositoryError, StorageConnection, TenderLineFilter,
-    TenderLineRepository, TenderLineRow,
+    EqualFilter, RepositoryError, TenderLineFilter, TenderLineRepository, TenderLineRow,
 };
 
 use crate::{
     service_provider::ServiceContext,
-    tender::common::{TenderLookupError, find_store_tender},
+    tender::{
+        common::{TenderLookupError, find_store_tender},
+        purchases::{average_price_per_unit, last_purchase, purchases_by_item},
+    },
 };
 
 #[cfg(test)]
@@ -119,11 +118,9 @@ pub fn tender_estimated_costs(
                 .unwrap_or_default();
             let (price_per_unit, last_purchase) = match input.basis {
                 TenderEstimatedCostBasis::LastPurchase => {
-                    let last = item_purchases
-                        .iter()
-                        .max_by_key(|purchase| purchase.received_datetime);
+                    let last = last_purchase(item_purchases);
                     (
-                        last.map(|purchase| purchase.cost_price_per_pack / purchase.pack_size),
+                        last.map(|purchase| purchase.price_per_unit()),
                         last.map(|purchase| TenderLinePurchase {
                             received_datetime: purchase.received_datetime,
                             pack_size: purchase.pack_size,
@@ -186,75 +183,6 @@ fn predicted_cost(line: &TenderLineRow, price_per_unit: Option<f64>) -> (Option<
             line.total_quantity.map(|total| price_per_unit * total),
         ),
     }
-}
-
-/// A received purchase of an item: one stock line of an inbound shipment.
-#[derive(Clone)]
-struct Purchase {
-    received_datetime: NaiveDateTime,
-    pack_size: f64,
-    cost_price_per_pack: f64,
-    number_of_packs: f64,
-}
-
-/// The total cost of the purchases received since `since`, over the total units they brought
-/// in, so each purchase counts by how much was bought.
-fn average_price_per_unit(purchases: &[Purchase], since: NaiveDateTime) -> Option<f64> {
-    let (cost, units) = purchases
-        .iter()
-        .filter(|purchase| purchase.received_datetime >= since)
-        .fold((0.0, 0.0), |(cost, units), purchase| {
-            (
-                cost + purchase.cost_price_per_pack * purchase.number_of_packs,
-                units + purchase.number_of_packs * purchase.pack_size,
-            )
-        });
-    (units > 0.0).then(|| cost / units)
-}
-
-/// Stock the store received from an outside supplier on an inbound shipment that has been
-/// received or verified, by item. A transfer from another store isn't a purchase.
-fn purchases_by_item(
-    connection: &StorageConnection,
-    store_id: &str,
-    item_ids: Vec<String>,
-) -> Result<HashMap<String, Vec<Purchase>>, RepositoryError> {
-    let lines = InvoiceLineRepository::new(connection).query_by_filter(
-        InvoiceLineFilter::new()
-            .store_id(EqualFilter::equal_to(store_id.to_string()))
-            .item_id(EqualFilter::equal_any(item_ids))
-            .r#type(InvoiceLineType::StockIn.equal_to())
-            .invoice_type(InvoiceType::InboundShipment.equal_to())
-            .invoice_status(EqualFilter::equal_any(vec![
-                InvoiceStatus::Received,
-                InvoiceStatus::Verified,
-            ])),
-    )?;
-
-    let mut purchases: HashMap<String, Vec<Purchase>> = HashMap::new();
-    for InvoiceLine {
-        invoice_line_row: line,
-        invoice_row: invoice,
-        item_row: item,
-        ..
-    } in lines
-    {
-        let is_transfer = invoice.linked_invoice_id.is_some() || invoice.name_store_id.is_some();
-        let Some(received_datetime) = invoice.received_datetime.or(invoice.verified_datetime)
-        else {
-            continue;
-        };
-        if is_transfer || line.pack_size <= 0.0 {
-            continue;
-        }
-        purchases.entry(item.id).or_default().push(Purchase {
-            received_datetime,
-            pack_size: line.pack_size,
-            cost_price_per_pack: line.cost_price_per_pack,
-            number_of_packs: line.number_of_packs,
-        });
-    }
-    Ok(purchases)
 }
 
 impl From<RepositoryError> for TenderEstimatedCostsError {

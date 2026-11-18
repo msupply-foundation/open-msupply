@@ -16,6 +16,7 @@ pub mod estimated_costs;
 pub mod finalise;
 pub mod insert;
 pub mod mark_as_sent;
+pub(crate) mod purchases;
 pub mod query;
 pub mod return_to_planning;
 pub mod update;

@@ -95,24 +95,8 @@ fn get_item_stats_inner(
         Duration::days((number_of_days).neg() as i64),
     );
 
-    let consumption_filter = ConsumptionFilter {
-        item_id: Some(EqualFilter::equal_any(item_ids.clone())),
-        store_id: Some(EqualFilter::equal_to(store_id.to_string())),
-        date: Some(DateFilter::date_range(&start_date, &end_date)),
-        ..Default::default()
-    };
-
-    let consumption = get_consumption::Input {
-        store_id: store_id.to_string(),
-        item_ids: item_ids.clone(),
-        start_date: start_date.to_string(),
-        end_date: end_date.to_string(),
-    };
-
-    let consumption_map = match PluginInstance::get_one(PluginType::GetConsumption) {
-        Some(plugin) => get_consumption::Trait::call(&(*plugin), consumption)?,
-        None => get_consumption_map(connection, consumption_filter)?,
-    };
+    let consumption_map =
+        consumption_by_item(connection, store_id, &item_ids, start_date, end_date)?;
 
     let adjust_for_days_out_of_stock = AdjustForNumberOfDaysOutOfStock
         .load(connection, None)
@@ -215,6 +199,35 @@ impl amc::Trait for DefaultAmc {
             })
             .collect())
     }
+}
+
+/// Each item's total consumption in the store over the dates, inclusive, from the consumption
+/// plugin when there is one. An item with no consumption recorded has no entry.
+pub(crate) fn consumption_by_item(
+    connection: &StorageConnection,
+    store_id: &str,
+    item_ids: &[String],
+    start_date: NaiveDate,
+    end_date: NaiveDate,
+) -> Result<HashMap<String /* item_id */, f64 /* total consumption */>, PluginOrRepositoryError> {
+    let consumption_filter = ConsumptionFilter {
+        item_id: Some(EqualFilter::equal_any(item_ids.to_vec())),
+        store_id: Some(EqualFilter::equal_to(store_id.to_string())),
+        date: Some(DateFilter::date_range(&start_date, &end_date)),
+        ..Default::default()
+    };
+
+    let consumption = get_consumption::Input {
+        store_id: store_id.to_string(),
+        item_ids: item_ids.to_vec(),
+        start_date: start_date.to_string(),
+        end_date: end_date.to_string(),
+    };
+
+    Ok(match PluginInstance::get_one(PluginType::GetConsumption) {
+        Some(plugin) => get_consumption::Trait::call(&(*plugin), consumption)?,
+        None => get_consumption_map(connection, consumption_filter)?,
+    })
 }
 
 fn get_consumption_map(
