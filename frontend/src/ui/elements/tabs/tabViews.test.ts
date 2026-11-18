@@ -83,6 +83,23 @@ describe('describeTabs', () => {
     expect(describeTabs(tabs).get('source')?.connector).toBeUndefined();
   });
 
+  it('ticks a done step, and a step finished ahead of its mark, but keeps its e2e mark and connector', () => {
+    const tabs = tenderTabs([
+      'current',
+      'notStarted',
+      'notStarted',
+      'notStarted',
+    ]);
+    tabs[2] = { ...tabs[2], step: { mark: 'notStarted', finished: true } };
+    const views = describeTabs(tabs);
+    expect(views.get('plan')?.ticked).toBe(false);
+    expect(views.get('items')?.ticked).toBe(true);
+    expect(views.get('items')?.stepMark).toBe('not-started');
+    expect(views.get('items')?.connector).toEqual({ reached: false });
+    expect(views.get('items')?.ariaLabel).toBe('Items, Done');
+    expect(describeTabs(tenderTabs(ADVERTISED)).get('plan')?.ticked).toBe(true);
+  });
+
   it('names a step by label, mark and any attention note; a plain tab by its label', () => {
     const named = describeTabs(
       tenderTabs(ADVERTISED, { source: 'Incoterm not filled in' })

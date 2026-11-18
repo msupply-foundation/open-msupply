@@ -9,7 +9,7 @@ import {
   type JSX,
 } from 'solid-js';
 import * as KTabs from '@kobalte/core/tabs';
-import { AlertTriangleIcon, CheckIcon } from '../../icons';
+import { CheckIcon } from '../../icons';
 import type { StepMark } from './stepTabName';
 import { createTabViews } from './tabViews';
 import styles from './Tabs.module.css';
@@ -33,14 +33,23 @@ export interface TabDef {
   testId?: string;
   /**
    * Make the tab a step in a record's fixed sequence (a tender's Plan → Items
-   * → Source …): it shows a numbered marker for its mark, worked out by the
-   * consumer from the record's status, and an optional attention note — a
-   * short line saying what must be fixed before the record can move on. The
-   * step is still an ordinary tab: it can be opened whatever its mark, and
-   * the open tab keeps its own look, apart from the current step's marker.
-   * Tabs without `step` (a Summary, a Log) sit before and after the steps.
+   * → Source …). `mark` is how far the record has got, worked out by the
+   * consumer from its status: it sets aria-current and the connectors.
+   * The marker shows a tick once the step's work is done — when it is
+   * `done`, or `finished` ahead of the status (a planned tender's Plan with
+   * every required field filled in) — and its number otherwise. The open
+   * step is ringed. `attention` says what must be fixed before the record
+   * can move on: in the tab's accessible name and hover title in full, and
+   * on the strip as `attentionLabel` (a short word, "incomplete") after the
+   * label. The step is still an ordinary tab: it can be opened whatever its
+   * mark. Tabs without `step` (a Summary) sit before the steps, set apart.
    */
-  step?: { mark: StepMark; attention?: string };
+  step?: {
+    mark: StepMark;
+    finished?: boolean;
+    attention?: string;
+    attentionLabel?: string;
+  };
 }
 
 interface TabsProps {
@@ -239,6 +248,7 @@ export const TabList = (props: {
                   `tab-${value.toLowerCase().replace(/\s+/g, '-')}`
                 }
                 data-step-mark={view(value).stepMark}
+                data-step-ticked={view(value).ticked ? '' : undefined}
                 data-attention={tab().step?.attention ? '' : undefined}
                 aria-current={view(value).ariaCurrent}
                 aria-label={view(value).ariaLabel}
@@ -255,29 +265,26 @@ export const TabList = (props: {
                     <span class={styles.step}>
                       <span class={styles.marker} aria-hidden="true">
                         <Show
-                          when={step().mark === 'done'}
+                          when={view(value).ticked}
                           fallback={view(value).number}
                         >
                           <CheckIcon />
                         </Show>
-                        <Show when={step().attention}>
-                          <span class={styles.attentionBadge}>
-                            <AlertTriangleIcon />
+                      </span>
+                      <span class={styles.label} data-text={tab().label}>
+                        {tab().label}
+                      </span>
+                      <Show when={step().attention}>
+                        {note => (
+                          <span
+                            class={styles.note}
+                            title={note()}
+                            aria-hidden="true"
+                          >
+                            {`· ${step().attentionLabel ?? note()}`}
                           </span>
-                        </Show>
-                      </span>
-                      <span class={styles.stepText}>
-                        <span class={styles.label} data-text={tab().label}>
-                          {tab().label}
-                        </span>
-                        <Show when={step().attention}>
-                          {note => (
-                            <span class={styles.note} title={note()}>
-                              {note()}
-                            </span>
-                          )}
-                        </Show>
-                      </span>
+                        )}
+                      </Show>
                     </span>
                   )}
                 </Show>

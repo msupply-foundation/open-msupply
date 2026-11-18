@@ -381,10 +381,25 @@ export const itemsStepFlag = (
   gaps: readonly ItemsGap[]
 ): StepFlag | undefined => {
   const count = gapCount(gaps);
-  return listed && count > 0
-    ? { count, note: t('tender.plan.step-to-fix', { count }) }
-    : undefined;
+  return listed && count > 0 ? { count, note: itemsStepNote(gaps) } : undefined;
 };
+
+/** The Items step's note: no items, or how many are missing a quantity. */
+export const itemsStepNote = (gaps: readonly ItemsGap[]): string =>
+  gaps
+    .map(gap =>
+      gap.kind === 'noLines'
+        ? t('tender.steps.no-items')
+        : tPlural('tender.items.gap-missing-quantity', gap.count)
+    )
+    .join('; ');
+
+/**
+ * The Items step's work is done: at least one item, and no line missing
+ * anything.
+ */
+export const itemsDone = (gaps: readonly ItemsGap[]): boolean =>
+  gaps.length === 0;
 
 /** The gaps stay listed until they have all been fixed. */
 export const gapsStillListed = (

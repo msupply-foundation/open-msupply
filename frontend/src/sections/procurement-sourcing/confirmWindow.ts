@@ -124,7 +124,7 @@ export const sourceStepFlag = (
   hasGap: boolean
 ): StepFlag | undefined =>
   listed && hasGap
-    ? { count: 1, note: t('tender.plan.step-to-fix', { count: 1 }) }
+    ? { count: 1, note: t('tender.steps.no-suppliers') }
     : undefined;
 
 /**

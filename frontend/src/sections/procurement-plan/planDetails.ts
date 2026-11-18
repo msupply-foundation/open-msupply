@@ -253,10 +253,33 @@ export const planStepFlag = (
   gaps: readonly ConfirmGap[]
 ): StepFlag | undefined => {
   const count = planGaps(gaps).length;
-  return listed && count > 0
-    ? { count, note: t('tender.plan.step-to-fix', { count }) }
-    : undefined;
+  return listed && count > 0 ? { count, note: planStepNote(gaps) } : undefined;
 };
+
+/**
+ * The Plan step's note: the fields not filled in, by their labels in field
+ * order, then the deadline order ("Incoterm not filled in").
+ */
+export const planStepNote = (gaps: readonly ConfirmGap[]): string => {
+  const ordered = planGaps(gaps);
+  const missing = ordered.filter(
+    (gap): gap is keyof typeof GAP_LABEL => gap in GAP_LABEL
+  );
+  const notes: string[] = [];
+  if (missing.length > 0)
+    notes.push(
+      t('tender.steps.missing-fields', {
+        fields: missing.map(gap => t(GAP_LABEL[gap])).join(', '),
+      })
+    );
+  if (ordered.includes('RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'))
+    notes.push(t('tender.steps.deadline-order'));
+  return notes.join('; ');
+};
+
+/** The Plan step's work is done: nothing on it is left to fill in. */
+export const planDone = (gaps: readonly ConfirmGap[]): boolean =>
+  planGaps(gaps).length === 0;
 
 /** The gaps stay listed until the plan's have all been fixed. */
 export const gapsStillListed = (

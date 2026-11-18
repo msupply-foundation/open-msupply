@@ -39,8 +39,9 @@ const KEYBOARD_TABS: TabDef[] = [
 /*
  * The step-tabs demo: a tender's page tabs (spec/procurement/ui-surface.md
  * S1). The marks are worked out from the status here, as the tender page
- * will; at Negotiation & Award the spec has yet to say whether Award or
- * Purchase is current, so the demo marks Award.
+ * does; at Negotiation & Award the spec has yet to say whether Award or
+ * Purchase is current, so the demo marks Award. While planning, Plan's work
+ * is done ahead of confirmation, so it is ticked.
  */
 const TENDER_STEPS = [
   { value: 'plan', label: 'Plan' },
@@ -71,20 +72,24 @@ const markFor = (index: number, current: number): StepMark =>
 
 const tenderTabs = (
   current: number,
-  notes: Record<string, string> = {}
+  notes: Record<string, string> = {},
+  finished: readonly string[] = []
 ): TabDef[] => [
   { value: 'summary', label: 'Summary' },
   ...TENDER_STEPS.map((step, index) => ({
     ...step,
-    step: { mark: markFor(index, current), attention: notes[step.value] },
+    step: {
+      mark: markFor(index, current),
+      finished: finished.includes(step.value),
+      attention: notes[step.value],
+      attentionLabel: notes[step.value] ? 'incomplete' : undefined,
+    },
   })),
-  { value: 'log', label: 'Log' },
 ];
 
 const PLAIN_TENDER_TABS: TabDef[] = [
   { value: 'summary', label: 'Summary' },
   ...TENDER_STEPS,
-  { value: 'log', label: 'Log' },
 ];
 
 const StepTabsDemo = () => {
@@ -100,7 +105,11 @@ const StepTabsDemo = () => {
     const notes: Record<string, string> =
       status() === 'planning' ? { ...PLANNING_NOTES } : {};
     if (flagSource()) notes.source = 'Incoterm not filled in';
-    return tenderTabs(statusDef().current, notes);
+    return tenderTabs(
+      statusDef().current,
+      notes,
+      status() === 'planning' ? ['plan'] : []
+    );
   });
 
   return (

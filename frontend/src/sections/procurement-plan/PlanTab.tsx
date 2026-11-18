@@ -31,6 +31,7 @@ import {
   gapsStillListed,
   internalDocumentsPanel,
   nextItemsAction,
+  planDone,
   planStepFlag,
   pressNextItems,
   rejectionField,
@@ -111,6 +112,7 @@ export const PlanTab: Component = () => {
     if (!plan()) return;
     if (listed() && !gapsStillListed(listed(), gaps())) setListed(false);
     page.setStepFlag('plan', planStepFlag(listed(), gaps()));
+    page.setStepDone('plan', planDone(gaps()));
   });
 
   const focus = {

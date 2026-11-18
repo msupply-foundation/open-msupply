@@ -20,6 +20,7 @@ import {
   incompleteBadge,
   inLineOrder,
   itemsGaps,
+  itemsDone,
   itemsStepFlag,
   lineColumnValue,
   moveHint,
@@ -418,17 +419,28 @@ describe('OMS-REG-PRCM-ITM-01.14 the first Next: Source with gaps stays and list
     );
   });
 
-  it('flags the Items step once listed, with how many are left', () => {
+  it('flags the Items step once listed, with how many are left and what they are', () => {
     const gaps = itemsGaps([
       line({ isIncomplete: true }),
       line({ isIncomplete: true }),
     ]);
     expect(itemsStepFlag(false, gaps)).toBeUndefined();
-    expect(itemsStepFlag(true, gaps)).toEqual({ count: 2, note: '2 to fix' });
+    expect(itemsStepFlag(true, gaps)).toEqual({
+      count: 2,
+      note: '2 items are missing a total quantity',
+    });
     expect(itemsStepFlag(true, itemsGaps([]))).toEqual({
       count: 1,
-      note: '1 to fix',
+      note: 'No items added',
     });
+  });
+
+  it('is done with at least one item and none missing anything', () => {
+    expect(itemsDone(itemsGaps([line()]))).toBe(true);
+    expect(itemsDone(itemsGaps([]))).toBe(false);
+    expect(itemsDone(itemsGaps([line(), line({ isIncomplete: true })]))).toBe(
+      false
+    );
   });
 
   it('shows Next: Source only while planning', () => {

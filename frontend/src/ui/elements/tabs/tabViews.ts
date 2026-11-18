@@ -14,6 +14,8 @@ export interface TabView {
   connector?: { reached: boolean };
   /** The trigger's locale-stable e2e hook (e2e/TESTIDS.md). */
   stepMark?: 'done' | 'current' | 'not-started';
+  /** The marker shows a tick: the step is done, or finished ahead of it. */
+  ticked?: boolean;
   ariaCurrent?: 'step';
   ariaLabel?: string;
 }
@@ -28,6 +30,7 @@ export const describeTabs = (tabs: TabDef[]): Map<string, TabView> => {
       return;
     }
     steps += 1;
+    const ticked = step.mark === 'done' || step.finished === true;
     views.set(tab.value, {
       tab,
       number: steps,
@@ -35,8 +38,14 @@ export const describeTabs = (tabs: TabDef[]): Map<string, TabView> => {
         ? { reached: step.mark !== 'notStarted' }
         : undefined,
       stepMark: step.mark === 'notStarted' ? 'not-started' : step.mark,
+      ticked,
       ariaCurrent: step.mark === 'current' ? 'step' : undefined,
-      ariaLabel: stepTabName(tab.label, step.mark, step.attention),
+      // A finished step reads as done, as its tick shows.
+      ariaLabel: stepTabName(
+        tab.label,
+        ticked ? 'done' : step.mark,
+        step.attention
+      ),
     });
   });
   return views;

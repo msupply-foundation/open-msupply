@@ -15,7 +15,9 @@ import {
   methodOptions,
   nextItemsAction,
   periodPartValue,
+  planDone,
   planStepFlag,
+  planStepNote,
   pressNextItems,
   quoteDeadlineMin,
   rejectionField,
@@ -427,6 +429,30 @@ describe('OMS-REG-PRCM-PLN-02.8, .9, .19 gaps, note and count', () => {
     expect(planStepFlag(false, gaps)).toBeUndefined();
     expect(planStepFlag(true, gaps)?.count).toBe(3);
     expect(planStepFlag(true, [])).toBeUndefined();
+  });
+  it('words the step note as what is missing, then the deadline order', () => {
+    setDictionaries({ en: commonEn });
+    setLocale('en');
+    try {
+      expect(planStepNote(['INCOTERM'])).toBe('Incoterm not filled in');
+      expect(
+        planStepNote([
+          'RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT',
+          'METHOD',
+          'DESCRIPTION',
+          'NO_LINES',
+        ])
+      ).toBe(
+        'Description, Method not filled in; Quote deadline is before the advertisement date'
+      );
+    } finally {
+      setDictionaries({});
+    }
+  });
+  it("is done once none of the plan's own gaps is left (S1 ticks)", () => {
+    expect(planDone([])).toBe(true);
+    expect(planDone(['NO_LINES', 'NO_INVITED_SUPPLIER'])).toBe(true);
+    expect(planDone(['INCOTERM'])).toBe(false);
   });
   it('sends the cursor to the first gap (.18)', () => {
     expect(firstGapField([])).toBeUndefined();

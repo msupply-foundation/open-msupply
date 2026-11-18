@@ -40,6 +40,7 @@ import {
   TenderPageProvider,
   createNextActions,
   createStepFlags,
+  createStepsDone,
   visibleNotice,
   type PageNotice,
   type TenderPage as TenderPageApi,
@@ -48,7 +49,7 @@ import { evaluateListPath } from '../../procurement-evaluation/linePage';
 import { INITIAL_PRICE_BLIND } from '../../procurement-evaluation/priceBlind';
 import { STAGE_TABS } from './stageTabs';
 import styles from './TenderPage.module.css';
-import { stepDef, visibleFlag } from './stepFlags';
+import { finishedStep, stepDef, visibleFlag } from './stepFlags';
 import {
   STEP_KEYS,
   STEP_LABEL_KEY,
@@ -75,6 +76,7 @@ const TenderPageView: Component = () => {
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams<{ tab?: string }>();
   const { stepFlags, setStepFlag } = createStepFlags();
+  const { stepsDone, setStepDone, clearStepsDone } = createStepsDone();
   const { setNextAction, nextAction } = createNextActions();
   const [lineCrumb, setLineCrumb] = createSignal<string>();
   // The Evaluate line page's Show prices choice: held here, not in the tab,
@@ -95,7 +97,10 @@ const TenderPageView: Component = () => {
   createEffect(
     on(
       () => params.id,
-      () => setLogOpen(false),
+      () => {
+        setLogOpen(false);
+        clearStepsDone();
+      },
       { defer: true }
     )
   );
@@ -127,6 +132,8 @@ const TenderPageView: Component = () => {
     refetch: () => void refetch(),
     setStepFlag,
     stepFlags,
+    setStepDone,
+    stepsDone,
     setNextAction,
     setLineCrumb,
     priceBlind,
@@ -147,7 +154,8 @@ const TenderPageView: Component = () => {
       label: t(STEP_LABEL_KEY[step]),
       step: stepDef(
         stepMark(step, node.status),
-        visibleFlag(stepFlags()[step], node.status)
+        visibleFlag(stepFlags()[step], node.status),
+        finishedStep(stepsDone()[step], node.status)
       ),
     })),
   ];

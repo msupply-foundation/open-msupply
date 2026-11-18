@@ -168,14 +168,14 @@ describe('OMS-REG-PRCM-SRC-04.4 following the Source gap opens the Source tab wi
   });
 });
 
-describe('OMS-REG-PRCM-SRC-04.5 once the Confirm window has listed the Source gap, the Source step shows 1 to fix', () => {
-  it('lists the Source gap on opening, which sets the Source step’s flag to 1 to fix', () => {
+describe('OMS-REG-PRCM-SRC-04.5 once the Confirm window has listed the Source gap, the Source step is flagged', () => {
+  it('lists the Source gap on opening, which flags the Source step with what is missing', () => {
     expect(listsSourceGap(['NO_INVITED_SUPPLIER'])).toBe(true);
     expect(sourceStepFlag(true, true)).toEqual({
       count: 1,
-      note: 'tender.plan.step-to-fix',
+      note: 'tender.steps.no-suppliers',
     });
-    expect(en['tender.plan.step-to-fix']).toBe('{{count}} to fix');
+    expect(en['tender.steps.no-suppliers']).toBe('No suppliers invited');
   });
 
   it('sets no flag before the gap is listed, nor once a supplier is invited', () => {
@@ -354,7 +354,10 @@ describe('OMS-REG-PRCM-PLN-02.18 following the Plan gap opens the Plan tab with 
 
   it('sets the Plan step’s flag, which the tab takes as its gaps being listed', () => {
     const flags = openingStepFlags(['INCOTERM', 'NO_INVITED_SUPPLIER'], []);
-    expect(flags.plan).toEqual({ count: 1, note: 'tender.plan.step-to-fix' });
+    expect(flags.plan).toEqual({
+      count: 1,
+      note: 'tender.steps.missing-fields',
+    });
     expect(firstGapField(['INCOTERM'])).toBe('incoterm');
   });
 
