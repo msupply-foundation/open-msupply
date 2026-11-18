@@ -33,6 +33,8 @@ export interface SupplierReturnStatusFooterProps {
   node: SupplierReturnInfoFragment;
   /** The standing editability gate (rules § editability). */
   disabled: boolean;
+  /** Why the user can't change the return (a missing permission). */
+  disabledReason?: string | undefined;
   /** ≥1 line (gates the advance). */
   hasLines: boolean;
   /** The invoice-status-options preference (empty = no restriction). */
@@ -68,6 +70,7 @@ export const SupplierReturnStatusFooter: Component<
       <Show when={!props.disabled}>
         <CheckboxButton
           checked={holding()}
+          disabled={props.disabledReason !== undefined}
           data-testid="on-hold-button"
           onChange={() => setHoldConfirm(true)}
         >
@@ -92,6 +95,7 @@ export const SupplierReturnStatusFooter: Component<
           node={props.node}
           hasLines={props.hasLines}
           statusOptions={props.statusOptions}
+          disabledReason={props.disabledReason}
           onApplied={onApplied}
         />
       </ContentFooterActions>
