@@ -1,7 +1,6 @@
 import { children, createUniqueId, Show, splitProps, type JSX } from 'solid-js';
 import { createRipple } from '../../utils/createRipple';
-import { DisabledReason } from '../feedback/DisabledReason';
-import reasonStyles from '../feedback/DisabledReason.module.css';
+import { WithDisabledReason } from '../feedback/DisabledReason';
 import { Ripple } from './Ripple';
 import { ShortcutBadge } from '../keyboard/ShortcutBadge';
 import {
@@ -180,16 +179,7 @@ export const Button = (props: ButtonProps) => {
       .filter(Boolean)
       .join(' ') || undefined;
 
-  /*
-   * A caller that passes `disabledReason` at all — even as undefined, while
-   * the permission is held — gets the button and its info mark wrapped as one
-   * item, so the mark sits beside the button in a column (the side panel's
-   * record actions) and a page header doesn't measure it as a wrapped action.
-   * Decided once at setup, not by the reason's current value: the wrapper
-   * never comes or goes, so the <button> stays the same node and keeps focus
-   * when the reason toggles. A caller that never passes it gets the bare
-   * button, and its layout is unchanged.
-   */
+  // Wrapped with its reason's mark by WithDisabledReason (see there).
   const button = (
     <button
       ref={el => {
@@ -247,23 +237,12 @@ export const Button = (props: ButtonProps) => {
   // Read once on purpose: the wrapper must never come or go (see above).
   const wrapped = 'disabledReason' in props;
   return (
-    <Show when={wrapped} fallback={button}>
-      <span class={reasonStyles.control} data-reason-control>
-        {button}
-        <Show when={reason()}>
-          {text => (
-            <DisabledReason
-              id={reasonId}
-              text={text()}
-              testId={
-                props['data-testid']
-                  ? `${props['data-testid']}-disabled-reason`
-                  : undefined
-              }
-            />
-          )}
-        </Show>
-      </span>
-    </Show>
+    <WithDisabledReason
+      wrapped={wrapped}
+      id={reasonId}
+      reason={reason()}
+      testId={props['data-testid']}
+      control={button}
+    />
   );
 };
