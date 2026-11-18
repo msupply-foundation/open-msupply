@@ -10,7 +10,7 @@ import {
 import { graphqlFetch } from '../../api/graphql';
 import { gated } from '../../api/gated';
 import { createTableConfig } from '../../api/createTableConfig';
-import { hasTranslation, t } from '../../intl';
+import { hasTranslation, localisedDateTime, t } from '../../intl';
 import type { LocaleKey } from '../../intl/locales';
 import { DataTable, type Column } from '../../ui/elements/table/DataTable';
 import {
@@ -23,6 +23,10 @@ import {
   FilterMultiSelect,
   constructFilters,
 } from '../../ui/elements/selectors/FilterBar';
+import { MultiSelect } from '../../ui/elements/selectors/MultiSelect';
+import { ToggleSwitch } from '../../ui/elements/inputs/ToggleSwitch';
+import { Badge } from '../../ui/elements/feedback/Badge';
+import { Spinner } from '../../ui/elements/feedback/Spinner';
 import { AlertTriangleIcon } from '../../ui/icons';
 import { remToPx } from '../../ui/utils/rem';
 import {
@@ -37,6 +41,7 @@ import {
   valueLines,
 } from './changeDetails';
 import { eventsInLog, filterLogRows, type LogFilter } from './logFilters';
+import styles from './ActivityLogPanel.module.css';
 
 // The shared "Log" tab surface: the activity-log entries recorded against ONE
 // record, scoped by recordId. A read-only, non-paginated table — Date · Time ·
@@ -172,6 +177,21 @@ export const ActivityLogPanel: Component<{
    * page the panel holds, which is the record's whole log.
    */
   filterable?: boolean;
+  /**
+   * `table` (the default) for a Log tab. `list` for a side panel: one entry a
+   * row, stacked (when and who, the event, then its details), so the log
+   * reads at the panel's width, with the filters above it as a switch for
+   * high-risk entries and an Event select.
+   */
+  layout?: 'table' | 'list';
+  /**
+   * The list layout's words for its high-risk entries, where the record has
+   * a name for them (a tender's are its quote corrections): the switch's
+   * label, the tag on each entry, and what shows when the switch is on and
+   * there are none. Default: High risk only, High risk, and the log's empty
+   * message.
+   */
+  highRiskWords?: { filter: string; tag: string; none: string };
 }> = props => {
   const [filter, setFilter] = createSignal<LogFilter>(EMPTY_FILTER);
   // Column config (order/sizing/pinning/visibility/density), resolved default →
@@ -333,7 +353,7 @@ export const ActivityLogPanel: Component<{
     },
   ];
 
-  return (
+  const table = () => (
     <DataTable
       columns={columns()}
       rows={rows()}
@@ -356,5 +376,128 @@ export const ActivityLogPanel: Component<{
           : undefined
       }
     />
+  );
+
+  return (
+    <Show when={props.layout === 'list'} fallback={table()}>
+      <ActivityLogList
+        rows={rows()}
+        loading={logData.loading}
+        filterable={!!props.filterable}
+        filter={filter()}
+        setFilter={setFilter}
+        eventOptions={eventOptions()}
+        highRiskWords={props.highRiskWords}
+      />
+    </Show>
+  );
+};
+
+type EventOption = { value: Log['type']; label: string };
+
+// The list layout (`layout="list"`): the log in a side panel. Each entry is
+// when and who in secondary text, the event, with its high-risk tag in words,
+// then the details, as the table's Details column has them.
+const ActivityLogList: Component<{
+  rows: Log[];
+  loading: boolean;
+  filterable: boolean;
+  filter: LogFilter;
+  setFilter: (filter: LogFilter) => void;
+  eventOptions: EventOption[];
+  highRiskWords?: { filter: string; tag: string; none: string };
+}> = props => {
+  const selectedEvents = () =>
+    props.eventOptions.filter(option =>
+      (props.filter.events ?? []).includes(option.value)
+    );
+  const emptyMessage = () =>
+    props.filter.highRisk && props.highRiskWords
+      ? props.highRiskWords.none
+      : t('messages.no-log-entries');
+  return (
+    <div class={styles.list}>
+      <Show when={props.filterable}>
+        <div class={styles.filters}>
+          <ToggleSwitch
+            label={props.highRiskWords?.filter ?? t('label.high-risk-only')}
+            checked={props.filter.highRisk === true}
+            onChange={checked =>
+              props.setFilter({
+                ...props.filter,
+                highRisk: checked ? true : null,
+              })
+            }
+            testId="log-high-risk-filter"
+          />
+          <MultiSelect
+            label={t('label.event')}
+            size="small"
+            placeholder={t('label.any')}
+            items={props.eventOptions}
+            itemToString={option => option.label}
+            itemToValue={option => option.value}
+            renderItem={option => (
+              <span data-testid={`filter-option-${option.value}`}>
+                {option.label}
+              </span>
+            )}
+            selectedItems={selectedEvents()}
+            onChange={options =>
+              props.setFilter({
+                ...props.filter,
+                events: options.length
+                  ? options.map(option => option.value)
+                  : null,
+              })
+            }
+            inputTestId="filter-input-events"
+          />
+        </div>
+      </Show>
+      <Show when={!props.loading} fallback={<Spinner center />}>
+        <Show
+          when={props.rows.length}
+          fallback={
+            <p class={styles.empty} data-testid="log-empty">
+              {emptyMessage()}
+            </p>
+          }
+        >
+          <ol class={styles.entries}>
+            <For each={props.rows}>
+              {log => (
+                <li class={styles.entry} data-testid="log-entry">
+                  <span class={styles.when}>
+                    {localisedDateTime(log.datetime)}
+                    <Show when={log.user?.username}>
+                      {username => ` · ${username()}`}
+                    </Show>
+                  </span>
+                  <span class={styles.event}>
+                    <span data-testid="log-event">{eventLabel(log.type)}</span>
+                    <Show when={log.isHighRisk}>
+                      <span data-testid="log-high-risk">
+                        <Badge
+                          tone="warning"
+                          label={
+                            props.highRiskWords?.tag ?? t('label.high-risk')
+                          }
+                        />
+                      </span>
+                    </Show>
+                  </span>
+                  <Show when={log.from || log.to}>
+                    <span class={styles.details}>
+                      {changeDetails(log.from, log.to, log.type)}
+                    </span>
+                  </Show>
+                </li>
+              )}
+            </For>
+          </ol>
+        </Show>
+      </Show>
+    </div>
   );
 };

@@ -59,6 +59,10 @@ export type PageNotice = {
  *   across tab switches (rules § price blind evaluation).
  * - `setNotice(notice | undefined)`: sets or clears the success message at the
  *   top of the page body, after a status move.
+ * - `logOpen()`, `closeLog()`: whether the log is open in the page's side
+ *   panel, and closing it. A tab with a side panel of its own hides it while
+ *   the log is open, so the log takes the panel over and closing it returns to
+ *   the tab's (S3). Opening the tab's own panel closes the log.
  */
 export interface TenderPage {
   storeId: string;
@@ -72,6 +76,8 @@ export interface TenderPage {
   priceBlind: Accessor<PriceBlindState>;
   setPriceBlind: (update: (state: PriceBlindState) => PriceBlindState) => void;
   setNotice: (notice: PageNotice | undefined) => void;
+  logOpen: Accessor<boolean>;
+  closeLog: () => void;
 }
 
 const TenderPageContext = createContext<TenderPage>();
@@ -125,7 +131,7 @@ export const createNextActions = () => {
     setActions(action ? { ...rest, [step]: action } : rest);
   };
   const nextAction = (tab: TabKey): NextAction | undefined =>
-    tab === 'summary' || tab === 'log' ? undefined : actions()[tab];
+    tab === 'summary' ? undefined : actions()[tab];
   return { setNextAction, nextAction };
 };
 

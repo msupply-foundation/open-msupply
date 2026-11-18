@@ -472,6 +472,8 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     )
   );
   const openQuoteDetails = (quote: LineQuote) => {
+    // A quote's details take the panel back from the log.
+    page.closeLog();
     setQuoteId(quote.id);
     setPanelOpen(true);
   };
@@ -873,7 +875,7 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
                     onClick={() => goToLine(pagerTargets(detail()!).next)}
                   />
                 </span>
-                <Show when={!panelOpen()}>
+                <Show when={!panelOpen() && !page.logOpen()}>
                   <Button
                     variant="secondary"
                     icon={<SidebarIcon />}
@@ -947,7 +949,9 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
                   setConfig={tableConfig.setConfig}
                 />
               </div>
-              <Show when={panelOpen()}>
+              {/* The log, while open, takes the panel over (spec
+                  ui-surface S3); closing it brings this one back. */}
+              <Show when={panelOpen() && !page.logOpen()}>
                 <div class={styles.panel}>
                   <SidePanel
                     label={

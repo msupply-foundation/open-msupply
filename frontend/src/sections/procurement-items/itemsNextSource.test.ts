@@ -74,7 +74,7 @@ describe("Next: Source is the page footer's action on the Items tab", () => {
 
   it('is not in the footer of another tab', () => {
     const tab = itemsTab();
-    const others: TabKey[] = ['summary', 'plan', 'source', 'evaluate', 'log'];
+    const others: TabKey[] = ['summary', 'plan', 'source', 'evaluate'];
     for (const other of others) expect(tab.nextAction(other)).toBeUndefined();
     tab.dispose();
   });

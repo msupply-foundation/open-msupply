@@ -1,6 +1,7 @@
 import { createMemo, For, Show, type Component } from 'solid-js';
 import { localisedDateTime, t } from '@/intl';
 import { EMPTY_FIELD_VALUE } from '@/domain/customFields';
+import { Button } from '@/ui/elements/buttons/Button';
 import { Popover } from '@/ui/elements/feedback/Popover';
 import { StatusChip } from '@/ui/elements/feedback/StatusChip';
 import type { TenderFrameFragment } from '../tender.generated';
@@ -15,11 +16,15 @@ import styles from './StatusHistory.module.css';
 // The tender's status beside its title (spec S1 § header): a status badge
 // whose popover lists the tender's details, then every status in lifecycle
 // order with when the tender reached it, a dash for those not reached, the
-// status now in bold, and for Confirmed the user who confirmed it.
+// status now in bold, and for Confirmed the user who confirmed it. Under the
+// history, for a user who can view the log, View the full log opens it (S3).
 export const TenderStatusBadge: Component<{
   tender: TenderFrameFragment;
+  onViewLog?: () => void;
 }> = props => (
   <Popover
+    // Picking View the full log closes the popover; the rest of it is text.
+    closeOnClickInside
     placement="bottom-start"
     triggerLabel={t('label.tender-details-and-status-for', {
       status: tenderStatusLabel(props.tender.status),
@@ -34,6 +39,20 @@ export const TenderStatusBadge: Component<{
   >
     <TenderDetails tender={props.tender} />
     <StatusHistory tender={props.tender} />
+    <Show when={props.onViewLog}>
+      {onViewLog => (
+        <div class={styles.more}>
+          <Button
+            variant="ghost"
+            size="small"
+            data-testid="tender-view-full-log"
+            onClick={() => onViewLog()()}
+          >
+            {t('tender.log.view-full-log')}
+          </Button>
+        </div>
+      )}
+    </Show>
   </Popover>
 );
 

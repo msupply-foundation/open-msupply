@@ -23,14 +23,14 @@ import { Button } from '@/ui/elements/buttons/Button';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { ConfirmDialog } from '@/ui/elements/feedback/ConfirmDialog';
 import { Spinner } from '@/ui/elements/feedback/Spinner';
-import { HelpIcon } from '@/ui/icons';
+import { ClockIcon, HelpIcon } from '@/ui/icons';
 import { ContentContainer } from '@/ui/layout/ContentContainer/ContentContainer';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { ExportPrintButton } from '@/domain/reports';
 import { userGuideUrl } from '@/sections/help/helpLogic';
 import { TenderFrame, type TenderFrameFragment } from '../tender.generated';
 import { SummaryTab } from '../summary/SummaryTab';
-import { TenderLogTab } from '../log/TenderLogTab';
+import { TenderLog } from '../log/TenderLog';
 import { browserTimezoneOffsetHours } from '../../procurement-overview/tenderOverview';
 import { TenderTermLine, TenderTitleStatus } from './TenderHeader';
 import { tenderCrumbLabel, tenderOfStore } from './tenderDetails';
@@ -53,7 +53,7 @@ import {
   STEP_KEYS,
   STEP_LABEL_KEY,
   resolveTab,
-  showsLogTab,
+  showsLog,
   stepMark,
   tabSearch,
 } from './tenderSteps';
@@ -62,9 +62,9 @@ import {
 // notice and mark-as-sent reminder): the app bar with the breadcrumb, status,
 // tags and page actions and the term line under them, the reminder at
 // Confirmed, the page-level stepper, the open tab's body under any status
-// move's success message, and the pinned footer with the open tab's Next
-// action. Every stage's tab is rendered inside it and reads the page through
-// `useTenderPage()`.
+// move's success message, the pinned footer with the open tab's Next action,
+// and the log in the side panel (S3). Every stage's tab is rendered inside
+// it and reads the page through `useTenderPage()`.
 //
 // The tender is read NON-SUSPENDING: a change a tab makes re-reads it while a
 // window may be open, and a suspend would detach that window. The initial-load
@@ -89,6 +89,16 @@ const TenderPageView: Component = () => {
     )
   );
   const [notice, setNotice] = createSignal<PageNotice>();
+  // The log in the side panel, opened from the header's Log button or the
+  // status popover. It closes when the user moves to another tender.
+  const [logOpen, setLogOpen] = createSignal(false);
+  createEffect(
+    on(
+      () => params.id,
+      () => setLogOpen(false),
+      { defer: true }
+    )
+  );
 
   const [data, { refetch }] = createResource(
     () => ({ storeId: params.storeId, id: params.id }),
@@ -122,6 +132,8 @@ const TenderPageView: Component = () => {
     priceBlind,
     setPriceBlind: update => setPriceBlind(update),
     setNotice,
+    logOpen,
+    closeLog: () => setLogOpen(false),
   };
 
   const listPath = () => `/${params.storeId}/replenishment/procurement`;
@@ -138,9 +150,6 @@ const TenderPageView: Component = () => {
         visibleFlag(stepFlags()[step], node.status)
       ),
     })),
-    ...(showsLogTab(canViewLog())
-      ? [{ value: 'log', label: t('label.log') }]
-      : []),
   ];
 
   return (
@@ -164,7 +173,7 @@ const TenderPageView: Component = () => {
         >
           {node => (
             <Tabs
-              value={resolveTab(search.tab, node().status, canViewLog())}
+              value={resolveTab(search.tab, node().status)}
               onValueChange={tab => setSearch(tabSearch(tab))}
             >
               {/* TO-DO: `shaded` (and the Plan tab's panel cards) trials the
@@ -176,11 +185,15 @@ const TenderPageView: Component = () => {
                 shaded
                 contentFooter={
                   <TenderPageFooter
-                    action={nextAction(
-                      resolveTab(search.tab, node().status, canViewLog())
-                    )}
+                    action={nextAction(resolveTab(search.tab, node().status))}
                   />
                 }
+                // The log, while it is open. Mounted only then, so it is
+                // read afresh each time it opens.
+                sidePanelOpen={logOpen()}
+                sidePanelTitle={t('label.log')}
+                sidePanelContent={logOpen() ? <TenderLog /> : undefined}
+                onSidePanelClose={() => setLogOpen(false)}
                 header={
                   <Header>
                     <Breadcrumb
@@ -196,11 +209,34 @@ const TenderPageView: Component = () => {
                         },
                         ...(lineCrumb() ? [{ label: lineCrumb()! }] : []),
                       ]}
-                      status={<TenderTitleStatus tender={node()} />}
+                      status={
+                        <TenderTitleStatus
+                          tender={node()}
+                          onViewLog={
+                            showsLog(canViewLog())
+                              ? () => setLogOpen(true)
+                              : undefined
+                          }
+                        />
+                      }
                       wrapStatus
                     />
                     <HeaderButtons>
                       <ExportPrintButton context="TENDER" dataId={node().id} />
+                      {/* The log: a reference opened now and then, like the
+                          reports, not a step. Hidden while it is open. */}
+                      <Show when={showsLog(canViewLog()) && !logOpen()}>
+                        <Button
+                          variant="secondary"
+                          icon={<ClockIcon />}
+                          collapsible="narrow"
+                          title={t('label.log')}
+                          data-testid="tender-log-button"
+                          onClick={() => setLogOpen(true)}
+                        >
+                          {t('label.log')}
+                        </Button>
+                      </Show>
                       <Button
                         variant="secondary"
                         icon={<HelpIcon />}
@@ -270,11 +306,6 @@ const TenderPageView: Component = () => {
                     </TabPanel>
                   )}
                 </For>
-                <Show when={showsLogTab(canViewLog())}>
-                  <TabPanel value="log">
-                    <TenderLogTab />
-                  </TabPanel>
-                </Show>
               </Page>
             </Tabs>
           )}
