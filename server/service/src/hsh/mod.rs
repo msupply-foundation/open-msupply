@@ -10,6 +10,7 @@ use settings::REDACTED;
 
 pub mod client;
 pub mod settings;
+pub mod suppliers;
 pub mod types;
 
 #[cfg(test)]
@@ -17,6 +18,7 @@ mod test;
 
 pub use client::{HshClient, HshError};
 pub use settings::{HshSettings, get_hsh_settings, is_central_server_connected_to_hsh};
+pub use suppliers::suppliers_by_hsh_id;
 
 /// The saved connection as the set-up page shows it. The password is never sent back.
 #[derive(Debug, Clone, PartialEq, Default)]

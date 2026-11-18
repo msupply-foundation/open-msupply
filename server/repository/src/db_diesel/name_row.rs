@@ -315,6 +315,25 @@ impl<'a> NameRowRepository<'a> {
         Ok(result)
     }
 
+    /// The live suppliers linked to any of the given HSH organisations. A supplier merged
+    /// away doesn't count: its link points at the supplier it was merged into, or legacy
+    /// mSupply has deleted it.
+    pub fn find_live_suppliers_by_hsh_ids(
+        &self,
+        hsh_ids: &[String],
+    ) -> Result<Vec<NameRow>, RepositoryError> {
+        let result = name::table
+            .inner_join(name_link::table.on(name_link::id.eq(name::id)))
+            .filter(name::hsh_id.eq_any(hsh_ids))
+            .filter(name::is_supplier.eq(true))
+            .filter(name::deleted_datetime.is_null())
+            .filter(name_link::name_id.eq(name::id))
+            .select(name::all_columns)
+            .order(name::id)
+            .load(self.connection.lock().connection())?;
+        Ok(result)
+    }
+
     pub fn find_one_oms_fields_by_id(
         &self,
         name_id: &str,
