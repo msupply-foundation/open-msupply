@@ -14,6 +14,7 @@ import {
   isOpenToChange,
   ladderFor,
   moveConfirmation,
+  movePermissionReason,
   moveRefusal,
   nextStatus,
   statusMoment,
@@ -190,14 +191,8 @@ describe('what may be changed, and when', () => {
   });
 });
 
-describe('the two refusals that never reach a dialog', () => {
-  const gates = {
-    target: 'CONFIRMED' as const,
-    authorisationRequired: false,
-    canAuthorise: true,
-    lineCount: 3,
-    emptyLineCount: 0,
-  };
+describe('the refusal that never reaches a dialog', () => {
+  const gates = { lineCount: 3, emptyLineCount: 0 };
 
   it('lets a move through when nothing blocks it', () => {
     expect(moveRefusal(gates)).toBeUndefined();
@@ -210,10 +205,26 @@ describe('the two refusals that never reach a dialog', () => {
   it('declines an order carrying a line with no quantity', () => {
     expect(moveRefusal({ ...gates, emptyLineCount: 1 })).toBeTruthy();
   });
+});
 
-  it('declines Approved without the authorise permission', () => {
+describe('the permission a move needs', () => {
+  const gates = {
+    target: 'CONFIRMED' as const,
+    authorisationRequired: false,
+    canAuthorise: true,
+    canFinalise: true,
+  };
+
+  it('needs nothing more when the user has both permissions', () => {
+    expect(movePermissionReason(gates)).toBeUndefined();
     expect(
-      moveRefusal({
+      movePermissionReason({ ...gates, target: 'FINALISED' })
+    ).toBeUndefined();
+  });
+
+  it('withholds Approved without the authorise permission', () => {
+    expect(
+      movePermissionReason({
         ...gates,
         authorisationRequired: true,
         canAuthorise: false,
@@ -221,10 +232,16 @@ describe('the two refusals that never reach a dialog', () => {
     ).toBeTruthy();
   });
 
+  it('needs no authorise permission when the store does not require it', () => {
+    expect(
+      movePermissionReason({ ...gates, canAuthorise: false })
+    ).toBeUndefined();
+  });
+
   // The permission gates ENTERING Approved, not every move.
   it('does not apply the authorise gate to another move', () => {
     expect(
-      moveRefusal({
+      movePermissionReason({
         ...gates,
         target: 'SENT',
         authorisationRequired: true,
@@ -233,14 +250,14 @@ describe('the two refusals that never reach a dialog', () => {
     ).toBeUndefined();
   });
 
-  it('reports the empty-line refusal even where the permission is missing too', () => {
-    const both = moveRefusal({
-      ...gates,
-      lineCount: 0,
-      authorisationRequired: true,
-      canAuthorise: false,
-    });
-    expect(both).toBe(moveRefusal({ ...gates, lineCount: 0 }));
+  it('withholds Finalised without the finalise permission', () => {
+    expect(
+      movePermissionReason({
+        ...gates,
+        target: 'FINALISED',
+        canFinalise: false,
+      })
+    ).toBeTruthy();
   });
 });
 

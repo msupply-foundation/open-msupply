@@ -32,6 +32,7 @@ import {
   currentStep,
   ladderFor,
   moveConfirmation,
+  movePermissionReason,
   moveRefusal,
   nextStatus,
   statusMoment,
@@ -58,6 +59,8 @@ export interface PurchaseOrderStatusFooterProps {
   /** The order's totals, folded into this bar where the band above it has no
    *  room (see PurchaseOrderTotalsStrip's `inline`). */
   totals?: JSX.Element;
+  /** Why the user can't change the order at all (no change permission). */
+  editReason?: string | undefined;
   /** Commit the move; resolves to the server's verdict. */
   onMove: (status: PurchaseOrderStatus) => Promise<{
     ok: boolean;
@@ -103,15 +106,25 @@ export const PurchaseOrderStatusFooter: Component<
       date: statusMoment(props.node, rung),
     }));
 
+  // A missing permission disables the move, with the reason beside it
+  // (ui-standards/validation.md § permission gating): the change permission
+  // for any move, plus authorise for entering Approved when the store requires
+  // authorisation, and finalise for Finalised (the server's own checks).
+  const permissionReason = (to: PurchaseOrderStatus) =>
+    props.editReason ??
+    movePermissionReason({
+      target: to,
+      authorisationRequired: props.authorisationRequired,
+      canAuthorise: hasPermission('PURCHASE_ORDER_AUTHORISE'),
+      canFinalise: hasPermission('PURCHASE_ORDER_FINALISE'),
+    });
+
   // Why the move is declined before it is attempted, or undefined. Read at
   // CLICK time, not as a disabled predicate: a refusal that names its reason
   // is more use than a button that cannot be pressed
   // (ui-standards/validation.md § actions).
-  const refusal = (to: PurchaseOrderStatus) =>
+  const refusal = () =>
     moveRefusal({
-      target: to,
-      authorisationRequired: props.authorisationRequired,
-      canAuthorise: hasPermission('PURCHASE_ORDER_AUTHORISE'),
       lineCount: props.lineCount,
       emptyLineCount: props.emptyLineCount,
     });
@@ -119,7 +132,7 @@ export const PurchaseOrderStatusFooter: Component<
   const start = (to: PurchaseOrderStatus) => {
     setErrorMessage(undefined);
     saved.clear();
-    const declined = refusal(to);
+    const declined = refusal();
     if (declined) {
       setErrorMessage(declined);
       return;
@@ -177,6 +190,7 @@ export const PurchaseOrderStatusFooter: Component<
               variant="primary"
               icon={<ArrowRightIcon />}
               disabled={busy()}
+              disabledReason={permissionReason(to())}
               data-testid="status-change-button"
               onClick={() => start(to())}
             >

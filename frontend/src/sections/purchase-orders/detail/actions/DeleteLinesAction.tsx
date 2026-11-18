@@ -10,6 +10,8 @@ export interface DeleteLinesActionProps {
   selectedIds: () => string[];
   /** True unless the order is New or Ready for approval. */
   disabled: boolean;
+  /** Why the action is withheld (a missing permission), shown beside it. */
+  disabledReason?: string | undefined;
   /** Lines went — clear the selection and re-read the page and the gates. */
   onChanged: () => void;
 }
@@ -26,6 +28,7 @@ export const DeleteLinesAction: Component<DeleteLinesActionProps> = props => {
         variant="danger"
         icon={<TrashIcon />}
         disabled={props.disabled}
+        disabledReason={props.disabledReason}
         data-testid="delete-lines-button"
         onClick={() => setOpen(true)}
       >

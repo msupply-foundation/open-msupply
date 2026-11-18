@@ -47,6 +47,8 @@ export interface PurchaseOrderSidePanelProps {
   /** The user lacks the change permission: every field closes, the comment
    *  and the three dates included. */
   readOnly: boolean;
+  /** Why Delete is withheld when the user lacks the change permission. */
+  editReason?: string | undefined;
   edit: PurchaseOrderFieldEdit;
   /** Resolves with the verdict, so a refusal can be reported at the field. */
   onSaveField: (patch: PurchaseOrderPatch) => Promise<SaveFieldResult>;
@@ -347,6 +349,7 @@ export const PurchaseOrderSidePanel: Component<
             orderId={props.node.id}
             orderNumber={props.node.number}
             disabled={!canDelete(status())}
+            disabledReason={canDelete(status()) ? props.editReason : undefined}
             onDeleted={props.onDeleted}
           />
           {/* Present on a Sent order alone: before Sent an order is deleted
