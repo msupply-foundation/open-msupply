@@ -68,7 +68,7 @@ export const LineQuantityCard: Component<{
                 =
               </span>
               <LabelledValue
-                label={t('label.total')}
+                label={t('tender.items.total')}
                 variant="field"
                 data-testid="tender-line-total"
               >
@@ -114,7 +114,7 @@ export const LineQuantityCard: Component<{
               =
             </span>
             <NumberField
-              label={t('label.total')}
+              label={t('tender.items.total')}
               {...QUANTITY_FIELD}
               width="full"
               endAdornment={unit()}
