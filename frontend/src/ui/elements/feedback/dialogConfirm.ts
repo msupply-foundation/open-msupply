@@ -51,9 +51,16 @@ export interface ConfirmClaim {
    * Whether the button is currently inert. An ACCESSOR, read at keypress time,
    * so there is no subscription and no remount risk — and it must fold in
    * `loading`, because Button collapses `disabled || loading` and Enter would
-   * otherwise re-fire a pending confirm (OMS-REG-KBD-02.14/.15).
+   * otherwise re-fire a pending confirm (OMS-REG-KBD-02.14/.15). A button
+   * withheld for a permission (`disabledReason`) is inert too.
    */
   disabled: () => boolean;
+  /**
+   * Why the button is withheld, when it is (`Button`'s `disabledReason`). The
+   * dialog's palette Save carries it, so the palette lists Save as unavailable
+   * with the same reason the button shows (KB-P6).
+   */
+  reason: () => string | undefined;
 }
 
 export interface DialogConfirmSlots {
@@ -64,6 +71,36 @@ export interface DialogConfirmSlots {
 }
 
 export const DialogConfirmContext = createContext<DialogConfirmSlots>();
+
+type ClaimLookup = (role: ConfirmRole) => ConfirmClaim | undefined;
+
+const available = (claim: ConfirmClaim | undefined) =>
+  claim && !claim.disabled() ? claim : undefined;
+
+/**
+ * KB-E2's choice for Enter: the continuing confirm when it is present and
+ * enabled, otherwise the plain one. A disabled action — a withheld one
+ * included — is never activated, and Enter then does nothing
+ * (OMS-REG-KBD-02.9/.10, OMS-REG-KBD-02.11).
+ */
+export const enterTarget = (get: ClaimLookup): ConfirmClaim | undefined =>
+  available(get('continuing')) ?? available(get('plain'));
+
+/** Alt+S and the palette's Save run the plain confirm only (see Dialog). */
+export const saveTarget = (get: ClaimLookup): ConfirmClaim | undefined =>
+  available(get('plain'));
+
+/**
+ * Whether the palette leaves Save out. A Save withheld for a permission stays
+ * listed, as unavailable with its reason (KB-P6); one that is merely disabled
+ * (a form not ready, a save in flight) or absent is left out (KB-R1).
+ */
+export const saveUnlisted = (get: ClaimLookup): boolean => {
+  const plain = get('plain');
+  return (
+    plain === undefined || (plain.disabled() && plain.reason() === undefined)
+  );
+};
 
 /**
  * The claim surface for a footer button. `undefined` outside a `<Dialog>` — a
