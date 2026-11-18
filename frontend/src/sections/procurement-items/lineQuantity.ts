@@ -12,8 +12,8 @@ export type TenderLineQuantityInput = NonNullable<
 >;
 
 /**
- * The quantity being edited. `totalOnly` is the "Total quantity only, any pack
- * size" checkbox. `roundedTo` is set when rounding up to whole packs changed
+ * The quantity being edited. With no pack size the line asks for a total only,
+ * at any pack size. `roundedTo` is set when rounding up to whole packs changed
  * the total the user entered, and is the total it became.
  *
  * `enteredTotal` is the total as the user last gave it, by the total or by the
@@ -28,7 +28,6 @@ export type QuantityDraft = {
   numberOfPacks: number | undefined;
   totalQuantity: number | undefined;
   enteredTotal: number | undefined;
-  totalOnly: boolean;
   roundedTo: number | undefined;
 };
 
@@ -65,11 +64,7 @@ export const packsTotal = (packSize: number, packs: number): number =>
 const sameTotal = (a: number, b: number): boolean =>
   Math.abs(a - b) <= TOLERANCE * Math.max(Math.abs(a), Math.abs(b), 1);
 
-/**
- * A line's quantity as the window opens it. Total quantity only is ticked on
- * a line with a total and no pack size, and not on a line with no quantity
- * (OMS-REG-PRCM-ITM-03.22).
- */
+/** A line's quantity as the window opens it. */
 export const quantityFromLine = (
   line: Pick<TenderLine, 'packSize' | 'numberOfPacks' | 'totalQuantity'>
 ): QuantityDraft => ({
@@ -77,7 +72,6 @@ export const quantityFromLine = (
   numberOfPacks: line.numberOfPacks ?? undefined,
   totalQuantity: line.totalQuantity ?? undefined,
   enteredTotal: line.totalQuantity ?? undefined,
-  totalOnly: line.totalQuantity != null && line.packSize == null,
   roundedTo: undefined,
 });
 
@@ -87,7 +81,6 @@ export const emptyQuantity = (): QuantityDraft => ({
   numberOfPacks: undefined,
   totalQuantity: undefined,
   enteredTotal: undefined,
-  totalOnly: false,
   roundedTo: undefined,
 });
 
@@ -154,7 +147,7 @@ export const totalEntered = (
       enteredTotal: undefined,
       roundedTo: undefined,
     };
-  if (draft.totalOnly || draft.packSize === undefined)
+  if (draft.packSize === undefined)
     return {
       ...draft,
       totalQuantity: total,
@@ -168,7 +161,8 @@ export const totalEntered = (
  * Changing the pack size works the packs out again from the total as the user
  * entered it (`enteredTotal`), so a pack size typed one key at a time gives
  * the same packs as one typed at once. Clearing it clears the packs, since a
- * line with no pack size has none.
+ * line with no pack size has none, and leaves the total as entered: with no
+ * pack size there is nothing to round it to (OMS-REG-PRCM-ITM-03.3).
  */
 export const packSizeEntered = (
   draft: QuantityDraft,
@@ -179,6 +173,7 @@ export const packSizeEntered = (
       ...draft,
       packSize: undefined,
       numberOfPacks: undefined,
+      totalQuantity: draft.enteredTotal ?? draft.totalQuantity,
       roundedTo: undefined,
     };
   const total = draft.enteredTotal ?? draft.totalQuantity;
@@ -186,23 +181,34 @@ export const packSizeEntered = (
   return fromTotal(draft, packSize, total);
 };
 
+/** What the rounding note under the quantity says. */
+export type RoundingNote = {
+  /** The total as the user typed it. */
+  from: number;
+  /** The total it was rounded up to, which the Total box shows. */
+  to: number;
+  packs: number;
+  packSize: number;
+};
+
 /**
- * Ticking Total quantity only clears the pack size and the number of packs
- * and keeps the total (OMS-REG-PRCM-ITM-03.3).
+ * The rounding note, when rounding up to whole packs changed the total typed
+ * (OMS-REG-PRCM-ITM-03.6): "Rounded up from 2,001 to 2,100, to make 21 full
+ * packs of 100."
  */
-export const totalOnlyToggled = (
-  draft: QuantityDraft,
-  totalOnly: boolean
-): QuantityDraft =>
-  totalOnly
-    ? {
-        ...draft,
-        totalOnly,
-        packSize: undefined,
-        numberOfPacks: undefined,
-        roundedTo: undefined,
-      }
-    : { ...draft, totalOnly };
+export const roundingNote = (
+  draft: QuantityDraft
+): RoundingNote | undefined => {
+  const { roundedTo, enteredTotal, numberOfPacks, packSize } = draft;
+  if (
+    roundedTo === undefined ||
+    enteredTotal === undefined ||
+    numberOfPacks === undefined ||
+    packSize === undefined
+  )
+    return undefined;
+  return { from: enteredTotal, to: roundedTo, packs: numberOfPacks, packSize };
+};
 
 /**
  * The number of packs can't be entered until there is a pack size
@@ -218,7 +224,6 @@ export const packsEnabled = (draft: QuantityDraft): boolean =>
 export const quantityInput = (
   draft: QuantityDraft
 ): TenderLineQuantityInput => {
-  if (draft.totalOnly) return { totalQuantity: draft.totalQuantity ?? null };
   const { packSize, totalQuantity } = draft;
   const numberOfPacks =
     draft.numberOfPacks ??

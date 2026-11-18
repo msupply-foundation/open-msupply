@@ -58,6 +58,7 @@ vi.mock('@/ui/elements/buttons/Button', () => ({
 
 import {
   TenderLineFooter,
+  TenderLineFooterLead,
   type TenderLineFooterProps,
 } from './TenderLineFooter';
 
@@ -66,20 +67,28 @@ beforeAll(() => {
   setLocale('en');
 });
 
-const footer = (overrides: Partial<TenderLineFooterProps> = {}): Shown[] =>
+type FooterOptions = Partial<TenderLineFooterProps> & { hasPrevious?: boolean };
+
+/** The footer as shown: Save & previous at the start, then the main row. */
+const footer = ({
+  hasPrevious = true,
+  ...overrides
+}: FooterOptions = {}): Shown[] =>
   createRoot(dispose => {
-    const shown = flat(
-      TenderLineFooter({
-        isNew: false,
-        running: undefined,
-        canAdd: true,
-        canStep: () => true,
-        step: () => undefined,
-        ok: () => undefined,
-        cancel: () => undefined,
-        ...overrides,
-      })
-    ) as Shown[];
+    const props: TenderLineFooterProps = {
+      isNew: false,
+      running: undefined,
+      canAdd: true,
+      canStep: () => true,
+      step: () => undefined,
+      ok: () => undefined,
+      cancel: () => undefined,
+      ...overrides,
+    };
+    const shown = flat([
+      TenderLineFooterLead({ ...props, hasPrevious }),
+      TenderLineFooter(props),
+    ]) as Shown[];
     dispose();
     return shown;
   });
@@ -88,29 +97,22 @@ const labels = (shown: Shown[]) =>
   shown.map(button => [button.label, button.testId]);
 
 describe('OMS-REG-PRCM-ITM-03.14 Save & next saves the line and opens the next as shown', () => {
-  it('shows Cancel, Save & previous, Save & next and Save for an existing line', () => {
+  it('shows Save & previous at the start, then Cancel, Save and Save & next, for an existing line', () => {
     expect(labels(footer())).toEqual([
-      ['Cancel', 'dialog-button-cancel'],
       ['Save & previous', 'tender-line-previous'],
-      ['Save & next', 'dialog-button-next-and-ok'],
-      ['Save', 'dialog-button-ok'],
-    ]);
-  });
-
-  it('shows Cancel and Add line for a new line, with no stepping', () => {
-    expect(labels(footer({ isNew: true }))).toEqual([
       ['Cancel', 'dialog-button-cancel'],
-      ['Add line', 'dialog-button-ok'],
+      ['Save', 'dialog-button-ok'],
+      ['Save & next', 'dialog-button-next-and-ok'],
     ]);
   });
 
-  it('never labels a save OK', () => {
-    const all = [...footer(), ...footer({ isNew: true })];
-    expect(all.map(button => button.label)).not.toContain('OK');
+  it('never labels a save OK or Add line', () => {
+    const all = [...footer(), ...footer({ isNew: true, hasPrevious: false })];
     expect(all.some(button => button.label.startsWith('OK'))).toBe(false);
+    expect(all.map(button => button.label)).not.toContain('Add line');
   });
 
-  it('disables each step at the end of the list it would move past', () => {
+  it('disables Save & next at the end of the list', () => {
     const shown = footer({ canStep: direction => direction === 'previous' });
     const byId = (id: string) => shown.find(button => button.testId === id);
     expect(byId('tender-line-previous')?.disabled).toBe(false);
@@ -147,12 +149,6 @@ describe('OMS-REG-PRCM-ITM-03.14 Save & next saves the line and opens the next a
     }
   });
 
-  it('shows the spinner on Add line while a new line is saving', () => {
-    const shown = footer({ isNew: true, running: 'ok' });
-    const add = shown.find(button => button.testId === 'dialog-button-ok');
-    expect(add?.loading).toBe(true);
-  });
-
   it('lets Enter run Save & next and never Save & previous', () => {
     const shown = footer();
     const byId = (id: string) => shown.find(button => button.testId === id);
@@ -179,5 +175,45 @@ describe('OMS-REG-PRCM-ITM-03.14 Save & next saves the line and opens the next a
       footer().find(button => button.testId === 'tender-line-previous')
         ?.noConfirm
     ).toBe(true);
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-03.29 Save & previous is offered only on a line with a line before it', () => {
+  it('is hidden, not disabled, on the first line', () => {
+    expect(labels(footer({ hasPrevious: false }))).toEqual([
+      ['Cancel', 'dialog-button-cancel'],
+      ['Save', 'dialog-button-ok'],
+      ['Save & next', 'dialog-button-next-and-ok'],
+    ]);
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-02.14 Save & next on a new line adds it and clears the window for the next', () => {
+  it('shows Cancel, Save and Save & next for a new line', () => {
+    expect(labels(footer({ isNew: true, hasPrevious: false }))).toEqual([
+      ['Cancel', 'dialog-button-cancel'],
+      ['Save', 'dialog-button-ok'],
+      ['Save & next', 'dialog-button-next-and-ok'],
+    ]);
+  });
+
+  it('shows the spinner on Save & next while the new line is saving', () => {
+    const shown = footer({ isNew: true, hasPrevious: false, running: 'next' });
+    const next = shown.find(b => b.testId === 'dialog-button-next-and-ok');
+    expect(next?.loading).toBe(true);
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-02.10 Save and Save & next are disabled until an item is chosen', () => {
+  it('disables Save on a new line with no item', () => {
+    const shown = footer({
+      isNew: true,
+      hasPrevious: false,
+      canAdd: false,
+      canStep: () => false,
+    });
+    const byId = (id: string) => shown.find(button => button.testId === id);
+    expect(byId('dialog-button-ok')?.disabled).toBe(true);
+    expect(byId('dialog-button-next-and-ok')?.disabled).toBe(true);
   });
 });
