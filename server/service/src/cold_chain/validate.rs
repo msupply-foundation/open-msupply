@@ -1,7 +1,8 @@
 use repository::{
-    EqualFilter, RepositoryError, StorageConnection, TemperatureBreachFilter,
-    TemperatureBreachRepository, TemperatureBreachRow, TemperatureBreachRowRepository,
-    TemperatureLogFilter, TemperatureLogRepository, TemperatureLogRow, TemperatureLogRowRepository,
+    EqualFilter, RepositoryError, SensorFilter, SensorRepository, StorageConnection,
+    TemperatureBreachFilter, TemperatureBreachRepository, TemperatureBreachRow,
+    TemperatureBreachRowRepository, TemperatureLogFilter, TemperatureLogRepository,
+    TemperatureLogRow, TemperatureLogRowRepository,
 };
 
 pub fn check_temperature_log_does_not_exist(
@@ -37,4 +38,17 @@ pub fn check_temperature_breach_exists(
     connection: &StorageConnection,
 ) -> Result<Option<TemperatureBreachRow>, RepositoryError> {
     TemperatureBreachRowRepository::new(connection).find_one_by_id(id)
+}
+
+pub fn check_sensor_belongs_to_store(
+    sensor_id: &str,
+    store_id: &str,
+    connection: &StorageConnection,
+) -> Result<bool, RepositoryError> {
+    let count = SensorRepository::new(connection).count(Some(
+        SensorFilter::new()
+            .id(EqualFilter::equal_to(sensor_id.to_string()))
+            .store_id(EqualFilter::equal_to(store_id.to_string())),
+    ))?;
+    Ok(count > 0)
 }

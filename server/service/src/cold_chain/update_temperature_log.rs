@@ -1,5 +1,8 @@
-use super::{query_temperature_log::get_temperature_log, validate::check_temperature_log_exists};
-use crate::{SingleRecordError, service_provider::ServiceContext};
+use super::{
+    query_temperature_log::get_temperature_log,
+    validate::{check_sensor_belongs_to_store, check_temperature_log_exists},
+};
+use crate::{SingleRecordError, check_location_exists, service_provider::ServiceContext};
 use chrono::NaiveDateTime;
 use repository::{
     RepositoryError, StorageConnection, TemperatureLogRow, TemperatureLogRowRepository,
@@ -10,6 +13,8 @@ use repository::{
 pub enum UpdateTemperatureLogError {
     TemperatureLogDoesNotExist,
     TemperatureLogDoesNotBelongToCurrentStore,
+    SensorDoesNotExist,
+    LocationDoesNotExist,
     UpdatedRecordNotFound,
     LocationIsOnHold,
     DatabaseError(RepositoryError),
@@ -54,6 +59,15 @@ pub fn validate(
     };
     if temperature_log_row.store_id != *store_id {
         return Err(UpdateTemperatureLogError::TemperatureLogDoesNotBelongToCurrentStore);
+    }
+    // The sensor and location must be the store's own
+    if !check_sensor_belongs_to_store(&input.sensor_id, store_id, connection)? {
+        return Err(UpdateTemperatureLogError::SensorDoesNotExist);
+    }
+    if let Some(location_id) = &input.location_id
+        && !check_location_exists(connection, store_id, location_id)?
+    {
+        return Err(UpdateTemperatureLogError::LocationDoesNotExist);
     }
 
     Ok(temperature_log_row)

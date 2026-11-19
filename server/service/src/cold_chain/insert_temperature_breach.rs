@@ -1,6 +1,6 @@
 use super::query_temperature_breach::get_temperature_breach;
-use super::validate::check_temperature_breach_does_not_exist;
-use crate::{SingleRecordError, service_provider::ServiceContext};
+use super::validate::{check_sensor_belongs_to_store, check_temperature_breach_does_not_exist};
+use crate::{SingleRecordError, check_location_exists, service_provider::ServiceContext};
 use chrono::NaiveDateTime;
 use repository::{
     RepositoryError, StorageConnection, TemperatureBreach, TemperatureBreachRow,
@@ -10,6 +10,8 @@ use repository::{
 #[derive(PartialEq, Debug)]
 pub enum InsertTemperatureBreachError {
     TemperatureBreachAlreadyExists,
+    SensorDoesNotExist,
+    LocationDoesNotExist,
     CreatedRecordNotFound,
     DatabaseError(RepositoryError),
 }
@@ -36,7 +38,7 @@ pub fn insert_temperature_breach(
     let temperature_breach = ctx
         .connection
         .transaction_sync(|connection| {
-            validate(&input, connection)?;
+            validate(&input, &ctx.store_id, connection)?;
             let new_temperature_breach = generate(&ctx.store_id, input);
             TemperatureBreachRowRepository::new(connection).upsert_one(&new_temperature_breach)?;
 
@@ -49,10 +51,20 @@ pub fn insert_temperature_breach(
 
 pub fn validate(
     input: &InsertTemperatureBreach,
+    store_id: &str,
     connection: &StorageConnection,
 ) -> Result<(), InsertTemperatureBreachError> {
     if !check_temperature_breach_does_not_exist(&input.id, connection)? {
         return Err(InsertTemperatureBreachError::TemperatureBreachAlreadyExists);
+    }
+    // The sensor and location must be the store's own
+    if !check_sensor_belongs_to_store(&input.sensor_id, store_id, connection)? {
+        return Err(InsertTemperatureBreachError::SensorDoesNotExist);
+    }
+    if let Some(location_id) = &input.location_id
+        && !check_location_exists(connection, store_id, location_id)?
+    {
+        return Err(InsertTemperatureBreachError::LocationDoesNotExist);
     }
 
     Ok(())

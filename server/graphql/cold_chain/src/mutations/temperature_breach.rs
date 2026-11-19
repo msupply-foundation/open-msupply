@@ -84,6 +84,8 @@ fn map_error(error: ServiceError) -> Result<UpdateResponse> {
         ServiceError::TemperatureBreachDoesNotExist => BadUserInput(formatted_error),
         ServiceError::TemperatureBreachDoesNotBelongToCurrentStore => BadUserInput(formatted_error),
         ServiceError::LocationIsOnHold => BadUserInput(formatted_error),
+        ServiceError::SensorDoesNotExist => BadUserInput(formatted_error),
+        ServiceError::LocationDoesNotExist => BadUserInput(formatted_error),
         ServiceError::UpdatedRecordNotFound => InternalError(formatted_error),
         ServiceError::DatabaseError(_) => InternalError(formatted_error),
         ServiceError::CommentNotProvided => BadUserInput(formatted_error),

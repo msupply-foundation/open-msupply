@@ -1,6 +1,6 @@
 use super::query_temperature_log::get_temperature_log;
-use super::validate::check_temperature_log_does_not_exist;
-use crate::{SingleRecordError, service_provider::ServiceContext};
+use super::validate::{check_sensor_belongs_to_store, check_temperature_log_does_not_exist};
+use crate::{SingleRecordError, check_location_exists, service_provider::ServiceContext};
 use chrono::NaiveDateTime;
 use repository::{
     RepositoryError, StorageConnection, TemperatureLog, TemperatureLogRow,
@@ -10,6 +10,8 @@ use repository::{
 #[derive(PartialEq, Debug)]
 pub enum InsertTemperatureLogError {
     TemperatureLogAlreadyExists,
+    SensorDoesNotExist,
+    LocationDoesNotExist,
     CreatedRecordNotFound,
     DatabaseError(RepositoryError),
 }
@@ -30,7 +32,7 @@ pub fn insert_temperature_log(
     let temperature_log = ctx
         .connection
         .transaction_sync(|connection| {
-            validate(&input, connection)?;
+            validate(&input, &ctx.store_id, connection)?;
             let new_temperature_log = generate(&ctx.store_id, input);
             TemperatureLogRowRepository::new(connection).upsert_one(&new_temperature_log)?;
 
@@ -43,10 +45,20 @@ pub fn insert_temperature_log(
 
 pub fn validate(
     input: &InsertTemperatureLog,
+    store_id: &str,
     connection: &StorageConnection,
 ) -> Result<(), InsertTemperatureLogError> {
     if !check_temperature_log_does_not_exist(&input.id, connection)? {
         return Err(InsertTemperatureLogError::TemperatureLogAlreadyExists);
+    }
+    // The sensor and location must be the store's own
+    if !check_sensor_belongs_to_store(&input.sensor_id, store_id, connection)? {
+        return Err(InsertTemperatureLogError::SensorDoesNotExist);
+    }
+    if let Some(location_id) = &input.location_id
+        && !check_location_exists(connection, store_id, location_id)?
+    {
+        return Err(InsertTemperatureLogError::LocationDoesNotExist);
     }
 
     Ok(())
