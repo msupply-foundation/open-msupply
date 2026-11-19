@@ -82,6 +82,12 @@ pub trait PreferenceServiceTrait: Sync + Send {
             can_confirm_own_tender,
             // Hidden from the preferences edit UI until it has an editor (#2188)
             common_medicines: _,
+
+            // Dispensing (#2188)
+            dispensing_screen,
+            use_unnamed_patient,
+            start_with_unnamed_patient,
+            ask_for_patient_type,
         } = self.get_preference_provider();
 
         let input = AppendIfTypeInputs {
@@ -177,6 +183,13 @@ pub trait PreferenceServiceTrait: Sync + Send {
             &input,
         )?;
         append_if_type(can_confirm_own_tender, &mut prefs, &input)?;
+
+        // Dispensing (#2188): global preferences a store may override. Last,
+        // so every earlier row keeps its place in both listings.
+        append_if_type(dispensing_screen, &mut prefs, &input)?;
+        append_if_type(use_unnamed_patient, &mut prefs, &input)?;
+        append_if_type(start_with_unnamed_patient, &mut prefs, &input)?;
+        append_if_type(ask_for_patient_type, &mut prefs, &input)?;
 
         Ok(prefs)
     }

@@ -189,8 +189,10 @@
   --field-row-label: min(10rem, 40%);
   /* Reserve a minimum height (Dialog's minBodyHeightRem) so a dialog whose content changes
      size doesn't jump; inherits the default (0) or the caller's inline override from .dialog.
-     Clamped to the viewport cap, so on a short screen the body fits and its .scroll region
-     scrolls rather than the reservation running off the screen. */
+     Clamped to the viewport cap, as holdHeight's floor is: min-block-size beats
+     max-block-size, so on a short screen (or with an on-screen keyboard shrinking the
+     viewport) an unclamped reservation would spill past the dialog with the actions out of
+     reach (#1383). Clamped, the body fits and its .scroll region scrolls. */
   min-block-size: min(
     var(--dialog-min-body-height),
     var(--dialog-viewport-cap)
