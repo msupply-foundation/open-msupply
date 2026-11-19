@@ -38,6 +38,33 @@ pub(crate) fn validate_resource_access(
     auth_data: &AuthData,
     resource: Resource,
 ) -> Result<ValidatedUser, AuthError> {
+    validate_access(request, service_provider, auth_data, resource, None)
+}
+
+/// Validates that a request comes from a signed-in user with access to a resource in a store.
+pub(crate) fn validate_store_resource_access(
+    request: &HttpRequest,
+    service_provider: &ServiceProvider,
+    auth_data: &AuthData,
+    resource: Resource,
+    store_id: &str,
+) -> Result<ValidatedUser, AuthError> {
+    validate_access(
+        request,
+        service_provider,
+        auth_data,
+        resource,
+        Some(store_id.to_string()),
+    )
+}
+
+fn validate_access(
+    request: &HttpRequest,
+    service_provider: &ServiceProvider,
+    auth_data: &AuthData,
+    resource: Resource,
+    store_id: Option<String>,
+) -> Result<ValidatedUser, AuthError> {
     let service_context = service_provider.basic_context()?;
     service_provider.validation_service.validate(
         &service_context,
@@ -46,7 +73,7 @@ pub(crate) fn validate_resource_access(
         &None,
         &ResourceAccessRequest {
             resource,
-            store_id: None,
+            store_id,
             require_central_standalone: false,
         },
     )
