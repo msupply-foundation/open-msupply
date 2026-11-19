@@ -1,6 +1,9 @@
 use super::{
     query_temperature_log::get_temperature_log,
-    validate::{check_sensor_belongs_to_store, check_temperature_log_exists},
+    validate::{
+        check_sensor_belongs_to_store, check_temperature_breach_exists,
+        check_temperature_log_exists,
+    },
 };
 use crate::{SingleRecordError, check_location_exists, service_provider::ServiceContext};
 use chrono::NaiveDateTime;
@@ -15,6 +18,8 @@ pub enum UpdateTemperatureLogError {
     TemperatureLogDoesNotBelongToCurrentStore,
     SensorDoesNotExist,
     LocationDoesNotExist,
+    TemperatureBreachDoesNotExist,
+    TemperatureBreachDoesNotBelongToCurrentStore,
     UpdatedRecordNotFound,
     LocationIsOnHold,
     DatabaseError(RepositoryError),
@@ -60,7 +65,7 @@ pub fn validate(
     if temperature_log_row.store_id != *store_id {
         return Err(UpdateTemperatureLogError::TemperatureLogDoesNotBelongToCurrentStore);
     }
-    // The sensor and location must be the store's own
+    // The sensor, location and breach must be the store's own
     if !check_sensor_belongs_to_store(&input.sensor_id, store_id, connection)? {
         return Err(UpdateTemperatureLogError::SensorDoesNotExist);
     }
@@ -68,6 +73,17 @@ pub fn validate(
         && !check_location_exists(connection, store_id, location_id)?
     {
         return Err(UpdateTemperatureLogError::LocationDoesNotExist);
+    }
+    if let Some(breach_id) = &input.temperature_breach_id {
+        match check_temperature_breach_exists(breach_id, connection)? {
+            None => return Err(UpdateTemperatureLogError::TemperatureBreachDoesNotExist),
+            Some(breach) if breach.store_id != store_id => {
+                return Err(
+                    UpdateTemperatureLogError::TemperatureBreachDoesNotBelongToCurrentStore,
+                );
+            }
+            Some(_) => {}
+        }
     }
 
     Ok(temperature_log_row)

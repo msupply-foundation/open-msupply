@@ -1,5 +1,8 @@
 use super::query_temperature_log::get_temperature_log;
-use super::validate::{check_sensor_belongs_to_store, check_temperature_log_does_not_exist};
+use super::validate::{
+    check_sensor_belongs_to_store, check_temperature_breach_exists,
+    check_temperature_log_does_not_exist,
+};
 use crate::{SingleRecordError, check_location_exists, service_provider::ServiceContext};
 use chrono::NaiveDateTime;
 use repository::{
@@ -12,6 +15,8 @@ pub enum InsertTemperatureLogError {
     TemperatureLogAlreadyExists,
     SensorDoesNotExist,
     LocationDoesNotExist,
+    TemperatureBreachDoesNotExist,
+    TemperatureBreachDoesNotBelongToCurrentStore,
     CreatedRecordNotFound,
     DatabaseError(RepositoryError),
 }
@@ -51,7 +56,7 @@ pub fn validate(
     if !check_temperature_log_does_not_exist(&input.id, connection)? {
         return Err(InsertTemperatureLogError::TemperatureLogAlreadyExists);
     }
-    // The sensor and location must be the store's own
+    // The sensor, location and breach must be the store's own
     if !check_sensor_belongs_to_store(&input.sensor_id, store_id, connection)? {
         return Err(InsertTemperatureLogError::SensorDoesNotExist);
     }
@@ -59,6 +64,17 @@ pub fn validate(
         && !check_location_exists(connection, store_id, location_id)?
     {
         return Err(InsertTemperatureLogError::LocationDoesNotExist);
+    }
+    if let Some(breach_id) = &input.temperature_breach_id {
+        match check_temperature_breach_exists(breach_id, connection)? {
+            None => return Err(InsertTemperatureLogError::TemperatureBreachDoesNotExist),
+            Some(breach) if breach.store_id != store_id => {
+                return Err(
+                    InsertTemperatureLogError::TemperatureBreachDoesNotBelongToCurrentStore,
+                );
+            }
+            Some(_) => {}
+        }
     }
 
     Ok(())

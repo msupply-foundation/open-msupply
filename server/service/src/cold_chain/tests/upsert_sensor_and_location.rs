@@ -7,7 +7,7 @@ mod test {
         mock::{
             MockDataInserts, mock_location_1, mock_location_in_another_store, mock_sensor_1,
             mock_sensor_in_another_store, mock_store_a, mock_temperature_breach_1,
-            mock_temperature_log_1a,
+            mock_temperature_breach_2, mock_temperature_log_1a,
         },
         temperature_breach::{TemperatureBreachFilter, TemperatureBreachRepository},
         temperature_log::{TemperatureLogFilter, TemperatureLogRepository},
@@ -140,6 +140,87 @@ mod test {
                     .unwrap()
                     .location_id,
                 location_id
+            );
+        }
+    }
+
+    #[actix_rt::test]
+    async fn temperature_log_breach_belongs_to_store() {
+        let (_, connection, connection_manager, _) = setup_all(
+            "temperature_log_breach_belongs_to_store",
+            MockDataInserts::all(),
+        )
+        .await;
+        let service_provider = ServiceProvider::new(connection_manager);
+        let ctx = service_provider
+            .context(mock_store_a().id, "".to_string())
+            .unwrap();
+        let service = &service_provider.cold_chain_service;
+        let all_logs = || {
+            TemperatureLogRepository::new(&connection)
+                .query_by_filter(TemperatureLogFilter::new())
+                .unwrap()
+        };
+        let all_breaches = || {
+            TemperatureBreachRepository::new(&connection)
+                .query_by_filter(TemperatureBreachFilter::new())
+                .unwrap()
+        };
+        let logs_before = all_logs();
+        let breaches_before = all_breaches();
+        let insert = |id: &str, temperature_breach_id: Option<String>| InsertTemperatureLog {
+            id: id.to_string(),
+            temperature: 9.0,
+            sensor_id: mock_sensor_1().id,
+            location_id: None,
+            datetime: datetime(),
+            temperature_breach_id,
+        };
+        let update = |temperature_breach_id: Option<String>| UpdateTemperatureLog {
+            id: mock_temperature_log_1a().id,
+            temperature: 9.0,
+            sensor_id: mock_sensor_1().id,
+            location_id: None,
+            datetime: datetime(),
+            temperature_breach_id,
+        };
+
+        // Store B's breach
+        let store_b_breach = Some(mock_temperature_breach_2().id);
+        assert_eq!(
+            service.insert_temperature_log(&ctx, insert("new_log", store_b_breach.clone())),
+            Err(InsertTemperatureLogError::TemperatureBreachDoesNotBelongToCurrentStore)
+        );
+        assert_eq!(
+            service.update_temperature_log(&ctx, update(store_b_breach)),
+            Err(UpdateTemperatureLogError::TemperatureBreachDoesNotBelongToCurrentStore)
+        );
+
+        // Nothing added or changed
+        assert_eq!(all_logs(), logs_before);
+        assert_eq!(all_breaches(), breaches_before);
+
+        // The store's own breach, or no breach, are fine
+        for temperature_breach_id in [Some(mock_temperature_breach_1().id), None] {
+            service
+                .insert_temperature_log(
+                    &ctx,
+                    insert(
+                        &format!("new_log_{}", temperature_breach_id.is_some()),
+                        temperature_breach_id.clone(),
+                    ),
+                )
+                .unwrap();
+            service
+                .update_temperature_log(&ctx, update(temperature_breach_id.clone()))
+                .unwrap();
+            assert_eq!(
+                TemperatureLogRowRepository::new(&connection)
+                    .find_one_by_id(&mock_temperature_log_1a().id)
+                    .unwrap()
+                    .unwrap()
+                    .temperature_breach_id,
+                temperature_breach_id
             );
         }
     }
