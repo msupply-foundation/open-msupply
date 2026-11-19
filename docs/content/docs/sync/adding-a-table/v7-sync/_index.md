@@ -306,27 +306,52 @@ pub mod widget_row;      // alphabetical with the other `pub mod *_row;`
 pub use widget_row::*;   // alphabetical with the other re-exports
 ```
 
-### Hard vs soft delete
+### Soft vs hard delete
 
-The example above is a hard delete: the row is removed and a delete syncs. A soft delete
-keeps the row and marks it, with `deleted_datetime` or `is_active`, and syncs as an upsert.
-Choose using these rules. They cover any delete applied on OMS sites, whether it's made on
-OMS central or comes from legacy mSupply.
+The example above is a hard delete: the row is removed and a delete syncs. For most tables,
+use a soft delete instead: the row is kept and marked as deleted, and syncs as an upsert.
+Only use a hard delete where it's safe, and check that case by case. This applies to any
+delete, whichever site it's made on, including deletes that come from legacy mSupply.
 
-- **Rule** — hard delete only if the site making the delete is the only site that can edit
-  the row, or create records that refer to it (by foreign key or stored id). Otherwise,
-  soft delete.
-- **Soft-delete column** — `is_active` if inactive rows should still be listable (an
-  optional filter), `deleted_datetime` if deleted rows should be hidden from every query.
-- **Legacy mSupply** — if the table pushes its changes to legacy mSupply, the soft-delete
-  marker has to map to legacy mSupply's own field.
+- **How to soft delete** — use `deleted_datetime` when the row is removed and shouldn't be
+  used any more. It can be restored, but only as an occasional fix. Use a flag, such as
+  `visible`, when it's a setting that gets switched off and on, like a join controlled by a
+  checkbox, or a user who can't log in. A table can need both, if it has an off state and can
+  also be deleted. For example, `user_account` has `is_active` for a user who can't log in and
+  `deleted_datetime` for a deleted user.
 
-Why: another site may have changed something before the delete reaches it. When the two
-meet:
+  In code, the delete sets `deleted_datetime` and writes an Upsert changelog row instead of a
+  Delete one. See `mark_deleted` in `category_row.rs`. Soft delete any rows that belong to it
+  too, as vaccine course does with its doses. Queries may need to check for the deletion,
+  depending on the case. To restore a row, set `deleted_datetime` back to `None`. Diesel
+  skips `None` on update by default, so add `#[diesel(treat_none_as_null = true)]` to the row
+  struct or the restore won't save.
+- **When a hard delete is safe** — only when the site making the delete is the only site that
+  can edit the row, or create records that refer to it (by foreign key or stored id).
+- **Legacy mSupply** — if the table pushes its changes to legacy mSupply, its translator needs
+  to send the soft delete as the field legacy mSupply uses for it, or legacy mSupply will show
+  the row as not deleted. The name translator (`sync/translations/name.rs`) does this for
+  patients, sending `deleted_datetime` as `is_deleted`. If legacy mSupply doesn't have a field
+  for it, one needs adding there.
+- **If OMS itself deletes** — if OMS deletes rows that another site also sends (legacy
+  mSupply, or a remote site that can edit the row), the translator has to keep
+  `deleted_datetime` when that site's copy arrives, or the delete is undone. See the name and
+  user translators (`sync/translations/name.rs` and `sync/translations/user.rs`).
 
-- records referring to the row by foreign key are refused, and the delete fails on that site
-- records that only store the row's id point at nothing
-- an edit to the row brings it back
+Why this affects sync: sites sync at different frequencies, so a row hard deleted on one site
+can still be in use on another. That causes sync integration errors and leaves sites with
+incorrect data. There are a few ways this shows up, depending on what the other site did first:
+
+- **Created a record that refers to the row by foreign key** — integration errors on both
+  sites. The record fails to integrate on the site that deleted the row, and the delete fails
+  to integrate on the site that made the record. Neither is retried, so one site is missing
+  the record and the other still has the row.
+- **Created a record that only stores the row's id** — no integration error, but the record
+  points at a row that no longer exists.
+- **Edited the row** — no integration error, but the edit re-creates the deleted row and it
+  syncs back out to every site.
+
+A soft delete avoids these because the row is never removed.
 
 ---
 
