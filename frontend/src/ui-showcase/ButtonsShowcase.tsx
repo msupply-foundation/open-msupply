@@ -369,6 +369,13 @@ export const ButtonsShowcase = () => {
               bordered
               disabledReason="You don't have permission to delete barcodes"
             />
+            <SplitButton
+              icon={<DownloadIcon />}
+              options={EXPORT_OPTIONS}
+              menuLabel="Export options"
+              onAction={value => setLastExport(value)}
+              disabledReason="You don't have permission to export"
+            />
           </Row>
         </DashboardCard>
 
