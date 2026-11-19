@@ -15,12 +15,11 @@ import { createFormValidation } from '../../../ui/layout/Form/formValidation';
 import { t } from '../../../intl';
 import {
   buildHshInput,
-  HSH_FALLBACK_ERROR,
+  HSH_SAVE_FAILED,
+  HSH_TEST_FAILED,
   hshErrorKey,
   hshFieldErrors,
   initialHshForm,
-  keepsSavedPassword,
-  passwordHint,
   savedHshSettings,
   type HshFormState,
 } from './hshForm';
@@ -39,10 +38,10 @@ type Outcome =
  * — central server + Server Admin only (gated by the page; the server
  * enforces both). Save stores the details without signing in to HSH; Test
  * connection signs in with what the form holds, saved or not, and saves
- * nothing. The password always starts blank: blank keeps the saved one
- * (OMS-REG-PRCM-HSH-01.4). Nothing can be edited, saved or tested until the
- * saved connection has loaded: a blank form saved over it would turn it off
- * and drop the saved password.
+ * nothing. The password always starts blank and is entered for every save and
+ * test, as in the Synchronisation section (OMS-REG-PRCM-HSH-01.12). Nothing
+ * can be edited, saved or tested until the saved connection has loaded: a
+ * blank form saved over it would turn the connection off.
  */
 export const HshSection = () => {
   // Non-suspending read — this section lives inside an already-open page
@@ -65,13 +64,11 @@ export const HshSection = () => {
     if (settings && !touched) setForm(initialHshForm(settings));
   });
 
-  const keepsPassword = () => keepsSavedPassword(form(), saved() ?? null);
-  // Save needs the details only when the connection is on; Test always does.
+  // Save needs the address and user name only when the connection is on;
+  // Test always does. Both need the password.
   const [checkingAll, setCheckingAll] = createSignal(false);
   const validation = createFormValidation(() =>
-    form().isEnabled || checkingAll()
-      ? hshFieldErrors(form(), keepsPassword())
-      : []
+    hshFieldErrors(form(), form().isEnabled || checkingAll())
   );
 
   const edit = (patch: Partial<HshFormState>) => {
@@ -80,10 +77,8 @@ export const HshSection = () => {
     setForm({ ...form(), ...patch });
   };
 
-  const failed = (kind: string): Outcome | undefined =>
-    kind === 'unauthenticated'
-      ? undefined
-      : { severity: 'error', message: t(HSH_FALLBACK_ERROR) };
+  const failed = (kind: string, message: string): Outcome | undefined =>
+    kind === 'unauthenticated' ? undefined : { severity: 'error', message };
 
   const save = async () => {
     if (busy() || !saved()) return;
@@ -115,7 +110,7 @@ export const HshSection = () => {
         });
       }
     } else {
-      setOutcome(failed(result.kind));
+      setOutcome(failed(result.kind, t(HSH_SAVE_FAILED)));
     }
     setBusy(undefined);
   };
@@ -150,7 +145,7 @@ export const HshSection = () => {
         });
       }
     } else {
-      setOutcome(failed(result.kind));
+      setOutcome(failed(result.kind, t(HSH_TEST_FAILED)));
     }
     setBusy(undefined);
   };
@@ -205,12 +200,10 @@ export const HshSection = () => {
             />
             <PasswordField
               label={t('label.hsh-password')}
-              autocomplete="off"
+              // Not "off", which Chrome ignores on a form with a user name and
+              // password, filling in the signed-in admin's own login
+              autocomplete="new-password"
               value={form().password}
-              helperText={(() => {
-                const hint = passwordHint(form(), settings());
-                return hint ? t(hint) : undefined;
-              })()}
               error={validation.errorFor('password')}
               onInput={e => edit({ password: e.currentTarget.value })}
               disabled={busy() !== undefined}

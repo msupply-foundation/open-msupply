@@ -928,8 +928,6 @@
   "label.hsh-connected": "متصل. يتم الإعلان عن المناقصات الجديدة عبر Health Supply Hub.",
   "label.hsh-not-connected": "غير متصل. لا يمكن الإعلان عن المناقصات عبر Health Supply Hub.",
   "label.hsh-password": "كلمة مرور Health Supply Hub",
-  "label.hsh-password-needed-again": "أدخل كلمة المرور مرة أخرى لاستخدام عنوان أو اسم مستخدم مختلف.",
-  "label.hsh-password-saved": "توجد كلمة مرور محفوظة. اترك هذا الحقل فارغًا للاحتفاظ بها.",
   "label.hsh-url": "عنوان URL لـ Health Supply Hub",
   "label.hsh-use": "استخدام Health Supply Hub",
   "label.hsh-username": "اسم مستخدم Health Supply Hub",

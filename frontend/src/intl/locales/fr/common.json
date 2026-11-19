@@ -1744,8 +1744,6 @@
   "label.hsh-name": "Nom HSH",
   "label.hsh-not-connected": "Non connecté. Les appels d'offres ne peuvent pas être publiés via Health Supply Hub.",
   "label.hsh-password": "Mot de passe Health Supply Hub",
-  "label.hsh-password-needed-again": "Veuillez saisir à nouveau le mot de passe pour utiliser une autre URL ou un autre nom d'utilisateur.",
-  "label.hsh-password-saved": "Un mot de passe est sauvegardé. Laissez ce champ vide pour le conserver.",
   "label.hsh-url": "URL Health Supply Hub",
   "label.hsh-use": "Utiliser Health Supply Hub",
   "label.hsh-username": "Nom d'utilisateur Health Supply Hub",

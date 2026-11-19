@@ -907,8 +907,6 @@
   "label.hsh-connected": "Conectado. Las nuevas licitaciones se publican a través de Health Supply Hub.",
   "label.hsh-not-connected": "No conectado. No se pueden publicar licitaciones a través de Health Supply Hub.",
   "label.hsh-password": "Contraseña de Health Supply Hub",
-  "label.hsh-password-needed-again": "Ingresa la contraseña de nuevo para usar otra dirección u otro nombre de usuario.",
-  "label.hsh-password-saved": "Hay una contraseña guardada. Deja este campo en blanco para conservarla.",
   "label.hsh-url": "URL de Health Supply Hub",
   "label.hsh-use": "Usar Health Supply Hub",
   "label.hsh-username": "Nombre de usuario de Health Supply Hub",

@@ -1671,8 +1671,6 @@
   "label.hsh-name": "ຊື່ HSH",
   "label.hsh-not-connected": "ບໍ່ໄດ້ເຊື່ອມຕໍ່. ບໍ່ສາມາດປະກາດການປະມູນຜ່ານ Health Supply Hub ໄດ້.",
   "label.hsh-password": "ລະຫັດຜ່ານຂອງ Health Supply Hub",
-  "label.hsh-password-needed-again": "ໃສ່ລະຫັດຜ່ານອີກຄັ້ງ ເພື່ອໃຊ້ທີ່ຢູ່ເວັບ ຫຼື ຊື່ຜູ້ໃຊ້ອື່ນ.",
-  "label.hsh-password-saved": "ມີລະຫັດຜ່ານບັນທຶກໄວ້ແລ້ວ. ປ່ອຍຊ່ອງນີ້ວ່າງໄວ້ ເພື່ອໃຊ້ລະຫັດຜ່ານເດີມ.",
   "label.hsh-url": "URL ຂອງ Health Supply Hub",
   "label.hsh-use": "ໃຊ້ Health Supply Hub",
   "label.hsh-username": "ຊື່ຜູ້ໃຊ້ຂອງ Health Supply Hub",

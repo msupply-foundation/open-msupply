@@ -1711,8 +1711,6 @@
   "label.hsh-name": "نام HSH",
   "label.hsh-not-connected": "متصل نیست. داوطلبی‌ها نمی‌توانند از طریق Health Supply Hub اعلان شوند.",
   "label.hsh-password": "رمز عبور Health Supply Hub",
-  "label.hsh-password-needed-again": "برای استفاده از آدرس یا نام کاربری دیگر، رمز عبور را دوباره وارد کنید.",
-  "label.hsh-password-saved": "یک رمز عبور ذخیره شده است. برای حفظ آن، این ساحه را خالی بگذارید.",
   "label.hsh-url": "URL Health Supply Hub",
   "label.hsh-use": "استفاده از Health Supply Hub",
   "label.hsh-username": "نام کاربری Health Supply Hub",

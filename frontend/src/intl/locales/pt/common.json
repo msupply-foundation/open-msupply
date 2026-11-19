@@ -1330,8 +1330,6 @@
   "label.hsh-name": "Nome HSH",
   "label.hsh-not-connected": "Desconectado. Não é possível publicar concursos através do Health Supply Hub.",
   "label.hsh-password": "Senha do Health Supply Hub",
-  "label.hsh-password-needed-again": "Insira a senha novamente para usar outro endereço ou nome de usuário.",
-  "label.hsh-password-saved": "Há uma senha salva. Deixe este campo em branco para mantê-la.",
   "label.hsh-url": "URL do Health Supply Hub",
   "label.hsh-use": "Usar o Health Supply Hub",
   "label.hsh-username": "Nome de usuário do Health Supply Hub",

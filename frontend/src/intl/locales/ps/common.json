@@ -1711,8 +1711,6 @@
   "label.hsh-name": "د HSH نوم",
   "label.hsh-not-connected": "وصل نه دی. داوطلبۍ د Health Supply Hub له لارې نشي اعلان کیدی.",
   "label.hsh-password": "د Health Supply Hub پټنوم",
-  "label.hsh-password-needed-again": "د بلې پتې یا کارن نوم کارولو لپاره پټنوم بیا دننه کړئ.",
-  "label.hsh-password-saved": "یو پټنوم خوندي شوی دی. د ساتلو لپاره یې خالي پریږدئ.",
   "label.hsh-url": "د Health Supply Hub URL",
   "label.hsh-use": "Health Supply Hub وکاروئ",
   "label.hsh-username": "د Health Supply Hub کارن نوم",
