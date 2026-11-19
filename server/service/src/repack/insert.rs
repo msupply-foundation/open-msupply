@@ -24,6 +24,7 @@ pub enum InsertRepackError {
     StockLineDoesNotExist,
     NotThisStoreStockLine,
     CannotHaveFractionalPack,
+    LocationDoesNotExist,
     NewlyCreatedInvoiceDoesNotExist,
     StockLineReducedBelowZero(StockLine),
     DatabaseError(RepositoryError),
@@ -125,15 +126,17 @@ impl From<RepositoryError> for InsertRepackError {
 mod test {
     use crate::service_provider::ServiceProvider;
     use repository::{
-        ActivityLogRow, ActivityLogType, EqualFilter, InvoiceLineFilter, InvoiceLineRepository,
-        InvoiceLineRow, InvoiceLineType, InvoiceRowRepository, LocationMovementRow,
-        StockLineFilter, StockLineRepository, StockLineRow, StorageConnection,
+        ActivityLogRow, ActivityLogType, EqualFilter, InvoiceFilter, InvoiceLineFilter,
+        InvoiceLineRepository, InvoiceLineRow, InvoiceLineType, InvoiceRepository,
+        InvoiceRowRepository, InvoiceType, LocationMovementRow, StockLineFilter,
+        StockLineRepository, StockLineRow, StorageConnection,
         activity_log::{ActivityLog, ActivityLogFilter, ActivityLogRepository},
         location_movement::{LocationMovement, LocationMovementFilter, LocationMovementRepository},
         mock::{
             MockData, MockDataInserts, mock_campaign_a, mock_item_b_lines, mock_location_1,
-            mock_stock_line_a, mock_stock_line_b, mock_stock_line_ci_c, mock_stock_line_si_d,
-            mock_store_a, mock_store_c, mock_user_account_a, stock_line_with_volume,
+            mock_location_in_another_store, mock_stock_line_a, mock_stock_line_b,
+            mock_stock_line_ci_c, mock_stock_line_si_d, mock_store_a, mock_store_c,
+            mock_user_account_a, stock_line_with_volume,
         },
         test_db::{setup_all, setup_all_with_data},
     };
@@ -211,6 +214,68 @@ mod test {
             ),
             Err(ServiceError::StockLineReducedBelowZero(stock_line))
         );
+    }
+
+    #[actix_rt::test]
+    async fn insert_repack_into_another_store_location() {
+        let (_, connection, connection_manager, _) = setup_all(
+            "insert_repack_into_another_store_location",
+            MockDataInserts::all(),
+        )
+        .await;
+
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_a().id, mock_user_account_a().id.to_string())
+            .unwrap();
+        let repack_count = || {
+            InvoiceRepository::new(&connection)
+                .count(Some(
+                    InvoiceFilter::new()
+                        .store_id(EqualFilter::equal_to(mock_store_a().id))
+                        .r#type(InvoiceType::Repack.equal_to()),
+                ))
+                .unwrap()
+        };
+        let repacks_before = repack_count();
+        let store_stock_lines = || {
+            StockLineRepository::new(&connection)
+                .query_by_filter(
+                    StockLineFilter::new().store_id(EqualFilter::equal_to(mock_store_a().id)),
+                    None,
+                )
+                .unwrap()
+        };
+        let stock_lines_before = store_stock_lines();
+
+        // LocationDoesNotExist: store B's location
+        assert_eq!(
+            service_provider.repack_service.insert_repack(
+                &context,
+                InsertRepack {
+                    stock_line_id: mock_stock_line_a().id,
+                    number_of_packs: 2.0,
+                    new_pack_size: 2.0,
+                    new_location_id: Some(mock_location_in_another_store().id),
+                    ..Default::default()
+                }
+            ),
+            Err(ServiceError::LocationDoesNotExist)
+        );
+
+        // No stock was moved or added
+        assert_eq!(store_stock_lines(), stock_lines_before);
+        assert!(
+            StockLineRepository::new(&connection)
+                .query_by_filter(
+                    StockLineFilter::new()
+                        .location_id(EqualFilter::equal_to(mock_location_in_another_store().id)),
+                    None,
+                )
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(repack_count(), repacks_before);
     }
 
     #[actix_rt::test]
