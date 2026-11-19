@@ -134,6 +134,7 @@ fn map_error(error: ServiceError) -> Result<InsertErrorInterface> {
         | ServiceError::InternalOrderDoesNotBelongToStore
         | ServiceError::OtherPartyDoesNotExist
         | ServiceError::PurchaseOrderDoesNotExist
+        | ServiceError::PurchaseOrderDoesNotBelongToStore
         | ServiceError::AddLinesFromPurchaseOrderWithoutPurchaseOrder
         | ServiceError::WrongInboundShipmentType => BadUserInput(formatted_error),
         ServiceError::DatabaseError(_) => InternalError(formatted_error),

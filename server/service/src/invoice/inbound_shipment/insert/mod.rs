@@ -76,6 +76,7 @@ pub enum InsertInboundShipmentError {
     InvoiceAlreadyExists,
     WrongInboundShipmentType,
     PurchaseOrderDoesNotExist,
+    PurchaseOrderDoesNotBelongToStore,
     AddLinesFromPurchaseOrderWithoutPurchaseOrder,
     // Name validation
     OtherPartyDoesNotExist,
@@ -118,8 +119,8 @@ mod test {
         mock::{
             MockData, MockDataInserts, currency_a, currency_b, mock_donor_a,
             mock_inbound_shipment_c, mock_item_a, mock_item_service_item, mock_name_a,
-            mock_name_linked_to_store_join, mock_name_not_linked_to_store, mock_store_a,
-            mock_store_linked_to_name, mock_user_account_a,
+            mock_name_linked_to_store_join, mock_name_not_linked_to_store, mock_purchase_order_d,
+            mock_store_a, mock_store_linked_to_name, mock_user_account_a,
         },
         test_db::setup_all_with_data,
     };
@@ -227,6 +228,28 @@ mod test {
                 InboundShipmentType::InboundShipment,
             ),
             Err(ServiceError::OtherPartyNotASupplier)
+        );
+        // PurchaseOrderDoesNotBelongToStore: store B's order, as store A
+        assert_eq!(
+            service.insert_inbound_shipment(
+                &context,
+                InsertInboundShipment {
+                    id: "new_id".to_string(),
+                    other_party_id: mock_name_a().id,
+                    purchase_order_id: Some(mock_purchase_order_d().id),
+                    insert_lines_from_purchase_order: true,
+                    ..Default::default()
+                },
+                InboundShipmentType::InboundShipmentExternal,
+            ),
+            Err(ServiceError::PurchaseOrderDoesNotBelongToStore)
+        );
+        // No shipment was created
+        assert_eq!(
+            InvoiceRowRepository::new(&context.connection)
+                .find_one_by_id("new_id")
+                .unwrap(),
+            None
         );
 
         // NewlyCreatedInvoiceDoesNotExist

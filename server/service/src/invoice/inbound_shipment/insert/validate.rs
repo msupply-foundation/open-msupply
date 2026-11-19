@@ -26,10 +26,13 @@ pub fn validate(
         return Err(InvoiceAlreadyExists);
     }
 
-    if let Some(purchase_order_id) = &input.purchase_order_id
-        && check_purchase_order_exists(purchase_order_id, connection)?.is_none()
-    {
-        return Err(PurchaseOrderDoesNotExist);
+    if let Some(purchase_order_id) = &input.purchase_order_id {
+        let purchase_order = check_purchase_order_exists(purchase_order_id, connection)?
+            .ok_or(PurchaseOrderDoesNotExist)?;
+
+        if purchase_order.store_id != store_id {
+            return Err(PurchaseOrderDoesNotBelongToStore);
+        }
     }
 
     let store_pref = get_store_preferences(connection, store_id)?;
