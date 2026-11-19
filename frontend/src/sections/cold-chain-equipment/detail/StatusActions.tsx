@@ -1,7 +1,6 @@
 import { createSignal, Show } from 'solid-js';
 import type { Component } from 'solid-js';
 import { t } from '@/intl';
-import { reportPermissionDenied } from '@/api/graphql';
 import { hasPermission } from '@/store/storeContext';
 import { Button } from '@/ui/elements/buttons/Button';
 import { SplitButton } from '@/ui/elements/buttons/SplitButton';
@@ -20,7 +19,10 @@ import { TemperatureMappingModal } from './TemperatureMappingModal';
 // is a client-side concept: `insertAssetLog` itself asks only for the first, so
 // a user holding only ASSET_STATUS_MUTATE is offered the dialog and then
 // refused by the server — captured as-is from the reference app (contract ›
-// permissions).
+// permissions). Holding neither, the action stays on screen, disabled with the
+// reason beside it (ui-standards/validation § permission gating,
+// OMS-REG-CCE-06.49) — the split button's caret too: both of its options
+// record a status entry.
 
 type Action = 'update-status' | 'record-mapping';
 
@@ -34,17 +36,12 @@ export interface StatusActionsProps {
 export const StatusActions: Component<StatusActionsProps> = props => {
   const [open, setOpen] = createSignal<Action | null>(null);
 
-  const permitted = () =>
-    hasPermission('ASSET_MUTATE') || hasPermission('ASSET_STATUS_MUTATE');
+  const reason = () =>
+    hasPermission('ASSET_MUTATE') || hasPermission('ASSET_STATUS_MUTATE')
+      ? undefined
+      : t('messages.update-equipment-status-not-allowed');
 
-  const trigger = (action: Action) => {
-    // Told, not shown a dead control (OMS-REG-CCE-06.49).
-    if (!permitted()) {
-      reportPermissionDenied(['AssetMutate', 'AssetStatusMutate']);
-      return;
-    }
-    setOpen(action);
-  };
+  const trigger = (action: Action) => setOpen(action);
 
   return (
     <>
@@ -55,6 +52,7 @@ export const StatusActions: Component<StatusActionsProps> = props => {
             variant="primary"
             icon={<PlusCircleIcon />}
             data-testid="update-status-button"
+            disabledReason={reason()}
             onClick={() => trigger('update-status')}
           >
             {t('button.update-status')}
@@ -65,6 +63,7 @@ export const StatusActions: Component<StatusActionsProps> = props => {
           variant="primary"
           icon={<PlusCircleIcon />}
           testId="status-split-button"
+          disabledReason={reason()}
           defaultValue="update-status"
           options={[
             { value: 'update-status', label: t('button.update-status') },
