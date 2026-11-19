@@ -63,6 +63,7 @@ pub fn patients(
     page: Option<PaginationInput>,
     filter: Option<PatientFilterInput>,
     sort: Option<Vec<PatientSortInput>>,
+    count_limit: Option<u32>,
 ) -> Result<PatientResponse> {
     let user = validate_auth(
         ctx,
@@ -88,20 +89,27 @@ pub fn patients(
                     &condition.custom_field_conditions(),
                 )?;
             }
+            let is_visible = filter.is_visible;
             let mut filter = PatientFilter::from(filter);
             filter.dynamic_filter = dynamic_filter;
+            if let Some(is_visible) = is_visible {
+                filter = filter.visible_in_store(&store_id, is_visible);
+            }
             Ok(filter)
         })
         .transpose()?;
 
-    let patients = service_provider.patient_service.get_patients(
-        &context,
-        page.map(PaginationOption::from),
-        filter,
-        sort.and_then(|mut sort_list| sort_list.pop())
-            .map(|sort| sort.to_domain()),
-        Some(allowed_ctx),
-    )?;
+    let patients = service_provider
+        .patient_service
+        .get_patients_with_count_limit(
+            &context,
+            page.map(PaginationOption::from),
+            filter,
+            sort.and_then(|mut sort_list| sort_list.pop())
+                .map(|sort| sort.to_domain()),
+            Some(allowed_ctx),
+            count_limit,
+        )?;
     let nodes: Vec<PatientNode> = patients
         .rows
         .into_iter()

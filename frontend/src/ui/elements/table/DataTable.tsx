@@ -308,6 +308,13 @@ export type DataTableProps<T, K extends string, G extends string = never> = {
    */
   empty?: JSX.Element;
   /**
+   * Show the empty state's illustration and "Nothing here" heading. Default
+   * true. Pass false for a table that sits among other content — a dialog's
+   * search results — where the full empty state would dwarf it; the message
+   * (and `empty`) still show, under the column headers.
+   */
+  emptyGraphic?: boolean;
+  /**
    * Show the full-screen toggle in the control bar. Default true. Pass false
    * where full
    *  screen makes no sense — e.g. a table inside a modal (the shell it would
@@ -928,13 +935,16 @@ export function DataTable<T, K extends string, G extends string = never>(
    * list screens, and one that every page must remember is one that a new page
    * silently lacks — which is the state issue #1006 reports.
    *
-   * Three things it yields to, each a case where the keyboard is already
+   * Four things it yields to, each a case where the keyboard is already
    * claimed: a text field mid-word (the spec's own carve-out, which covers the
    * command palette's search since the palette is still up while the route
    * commits), anything inside a table (a second table on the same screen, or
-   * this table's own filter bar), and a table inside a dialog — there the
-   * dialog's `initialFocus` decides where the keyboard lands, and the surface
-   * context is how a component knows it is in one.
+   * this table's own filter bar), a tab reached by the keyboard (the user
+   * arrowing through a tab strip mounts each tab's table as they pass it, and
+   * the tabs pattern keeps focus on the tab; a tab clicked with the mouse
+   * still hands the keyboard to its table), and a table inside a dialog —
+   * there the dialog's `initialFocus` decides where the keyboard lands, and
+   * the surface context is how a component knows it is in one.
    */
   const inDialogSurface = useSurfaceActive() !== undefined;
   let seeded = false;
@@ -952,6 +962,11 @@ export function DataTable<T, K extends string, G extends string = never>(
     const active = document.activeElement;
     if (isTextEntry(active)) return;
     if (active?.closest('[data-datatable]')) return;
+    if (
+      active?.getAttribute('role') === 'tab' &&
+      active.matches(':focus-visible')
+    )
+      return;
     setFocusSeeded(true);
     tableEl?.focus({ preventScroll: true });
   };
@@ -1440,7 +1455,8 @@ export function DataTable<T, K extends string, G extends string = never>(
   // instead (see .root[data-no-toolbar] in the CSS).
   const toolbarInputs = (): ToolbarInputs => ({
     hasFilters: !!filters(),
-    hasPagination: !!props.pagination,
+    // The toolbar carries the row count, which a pager with no total hasn't got.
+    hasPagination: props.pagination?.total !== undefined,
     controlsLifted: !!props.controlsMount,
     hasControls: hasControls(),
   });
@@ -1701,12 +1717,10 @@ export function DataTable<T, K extends string, G extends string = never>(
               data does, and it sits beside the filters that change the number.
               Read from `pagination.total`, so any paginated table shows it
               without the host passing anything extra. */}
-          <Show when={props.pagination}>
-            {pagination => (
-              <span class={styles.toolbarCount} data-testid="table-row-count">
-                {tPlural('pagination.rows-total', pagination().total)}
-              </span>
-            )}
+          <Show when={props.pagination?.total !== undefined}>
+            <span class={styles.toolbarCount} data-testid="table-row-count">
+              {tPlural('pagination.rows-total', props.pagination?.total ?? 0)}
+            </span>
           </Show>
           <Show when={!props.controlsMount}>{controls()}</Show>
         </div>
@@ -2052,13 +2066,17 @@ export function DataTable<T, K extends string, G extends string = never>(
                 Loading with no rows shows the spinner; a settled empty list shows
                 the "nothing here" empty state. */}
           <Show when={table.getRowModel().rows.length === 0}>
-            <div class={styles.emptyBody}>
+            <div
+              class={styles.emptyBody}
+              data-plain={props.emptyGraphic === false ? '' : undefined}
+            >
               <Show
                 when={props.loading}
                 fallback={
                   <EmptyState
                     data-testid="nothing-here"
                     title={props.emptyTitle}
+                    graphic={props.emptyGraphic !== false}
                     message={props.emptyMessage ?? t('table.no-results')}
                   >
                     {props.empty}

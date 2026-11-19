@@ -2,9 +2,10 @@
 // refused file with its reason, and what the zone takes — the accepted file
 // types and the per-file size cap — built from the same `accept`/`maxSize` the
 // zone filters with, so it can't drift from what the zone actually refuses.
-import { formatList, t } from '../../../intl';
+import { formatFileSize, formatList, t } from '../../../intl';
 import {
   parseAccept,
+  tooLargeMessage,
   type FileLike,
   type FileRejection,
   type PartitionOptions,
@@ -78,39 +79,22 @@ export const acceptedTypeNames = (accept?: string): string[] => {
   return names;
 };
 
-const KB = 1024;
-const MB = 1024 * KB;
-
-/**
- * The size cap the way the logo editor writes its own ("250KB"): whole
- * megabytes where the cap is a whole number of them, else whole kilobytes,
- * rounded down so it never promises a file the zone would refuse.
- */
-export const sizeCapLabel = (bytes: number): string => {
-  if (bytes >= MB && bytes % MB === 0) return `${bytes / MB}MB`;
-  if (bytes >= KB) return `${Math.floor(bytes / KB)}KB`;
-  return `${bytes}B`;
-};
-
 /**
  * Why one file was refused, naming it: not an accepted type, or over the cap
- * (written as `sizeCapLabel` writes it, "50MB"). A size refusal only arises
- * where there is a cap; without one it falls back to the file's own size.
+ * (the app's shared `tooLargeMessage`). A size refusal only arises where there
+ * is a cap; without one it falls back to the file's own size.
  */
 export const refusalReason = (
   rejection: FileRejection<FileLike>,
   maxSize?: number
 ): string =>
   rejection.reason === 'size'
-    ? t('error.file-exceeds-size-limit', {
-        filename: rejection.file.name,
-        maxSize: sizeCapLabel(maxSize ?? rejection.file.size),
-      })
+    ? tooLargeMessage(rejection.file.name, maxSize ?? rejection.file.size)
     : t('error.file-type-not-supported', { filename: rejection.file.name });
 
 /**
  * What the zone takes, as one sentence, e.g. "You can upload PDF, Word or
- * Excel files, up to 50MB each." The types need a list that can be named in
+ * Excel files, up to 50.0 MB each." The types need a list that can be named in
  * full (`acceptedTypeNames`); without one only the cap is given, and with
  * neither there is nothing to say (undefined).
  */
@@ -120,7 +104,7 @@ export const acceptedFilesText = ({
 }: PartitionOptions): string | undefined => {
   const names = acceptedTypeNames(accept);
   const types = names.length > 0 ? formatList(names, 'disjunction') : undefined;
-  const size = maxSize === undefined ? undefined : sizeCapLabel(maxSize);
+  const size = maxSize === undefined ? undefined : formatFileSize(maxSize);
   if (types && size)
     return t('messages.document-upload-accepts-types-and-size', {
       types,

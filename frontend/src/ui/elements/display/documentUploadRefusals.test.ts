@@ -5,7 +5,6 @@ import {
   acceptedFilesText,
   acceptedTypeNames,
   refusalReason,
-  sizeCapLabel,
 } from './documentUploadRefusals';
 
 setDictionaries({ en: commonEn });
@@ -70,22 +69,6 @@ describe('acceptedTypeNames', () => {
   });
 });
 
-describe('sizeCapLabel', () => {
-  it('writes the cap as the logo editor does, with no space or decimal', () => {
-    expect(sizeCapLabel(50 * 1024 * 1024)).toBe('50MB');
-    expect(sizeCapLabel(250 * 1024)).toBe('250KB');
-  });
-
-  it('falls back to whole kilobytes, rounded down, for a part megabyte', () => {
-    expect(sizeCapLabel(1.5 * 1024 * 1024)).toBe('1536KB');
-    expect(sizeCapLabel(1024 * 1024 + 1)).toBe('1024KB');
-  });
-
-  it('gives bytes under a kilobyte', () => {
-    expect(sizeCapLabel(500)).toBe('500B');
-  });
-});
-
 describe('acceptedFilesText', () => {
   const MB50 = 50 * 1024 * 1024;
 
@@ -96,7 +79,7 @@ describe('acceptedFilesText', () => {
         maxSize: MB50,
       })
     ).toBe(
-      'You can upload PDF, Word, Excel, CSV, TXT, OpenDocument, JPEG, PNG or WebP files, up to 50MB each.'
+      'You can upload PDF, Word, Excel, CSV, TXT, OpenDocument, JPEG, PNG or WebP files, up to 50.0 MB each.'
     );
   });
 
@@ -122,7 +105,7 @@ describe('acceptedFilesText', () => {
     const extensions =
       '.pdf,.doc,.docx,.docm,.xls,.xlsx,.xlsm,.csv,.txt,.odt,.ods,.jpeg,.jpg,.png,.webp';
     const sentence =
-      'You can upload PDF, Word, Excel, CSV, TXT, OpenDocument, JPEG, PNG or WebP files, up to 50MB each.';
+      'You can upload PDF, Word, Excel, CSV, TXT, OpenDocument, JPEG, PNG or WebP files, up to 50.0 MB each.';
     expect(
       acceptedFilesText({ accept: `${extensions},${mimeTypes}`, maxSize: MB50 })
     ).toBe(sentence);
@@ -142,10 +125,10 @@ describe('acceptedFilesText', () => {
 
   it('gives the cap alone when the types cannot be named', () => {
     expect(acceptedFilesText({ maxSize: MB50 })).toBe(
-      'Each file can be up to 50MB.'
+      'Each file can be up to 50.0 MB.'
     );
     expect(acceptedFilesText({ accept: 'image/*', maxSize: 250 * 1024 })).toBe(
-      'Each file can be up to 250KB.'
+      'Each file can be up to 250 KB.'
     );
   });
 
@@ -179,6 +162,6 @@ describe('refusalReason', () => {
         { file: file('huge.pdf', 51 * 1024 * 1024), reason: 'size' },
         50 * 1024 * 1024
       )
-    ).toBe("'huge.pdf' exceeds the maximum file size of 50MB");
+    ).toBe("'huge.pdf' exceeds the maximum file size of 50.0 MB");
   });
 });

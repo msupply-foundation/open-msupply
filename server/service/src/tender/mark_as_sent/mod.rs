@@ -9,7 +9,7 @@ use crate::{
     activity_log::activity_log_entry_with_diff,
     service_provider::ServiceContext,
     tender::{
-        common::{TenderLookupError, find_store_tender},
+        common::{TenderLookupError, find_store_tender_for_update},
         confirm::StatusLog,
     },
 };
@@ -47,7 +47,7 @@ pub fn mark_tender_as_sent(
 ) -> Result<TenderRow, MarkTenderAsSentError> {
     ctx.connection
         .transaction_sync(|connection| {
-            let tender = find_store_tender(connection, store_id, &input.id)?;
+            let tender = find_store_tender_for_update(connection, store_id, &input.id)?;
             let suppliers = validate(connection, &tender)?;
 
             let advertised = TenderRow {

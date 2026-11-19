@@ -197,6 +197,19 @@ impl Fixture {
     /// Generates the report in the format, as printing it does, and returns the stored file's
     /// path
     fn generate(&self, code: &str, data: Value, arguments: Value, format: PrintFormat) -> String {
+        self.generate_in(code, data, arguments, format, "en")
+    }
+
+    /// Generates the report in the format and the user's language, as printing it does, and
+    /// returns the stored file's path
+    fn generate_in(
+        &self,
+        code: &str,
+        data: Value,
+        arguments: Value,
+        format: PrintFormat,
+        language: &str,
+    ) -> String {
         let report = self.resolve(code);
         let file_id = self
             .service_provider
@@ -208,7 +221,7 @@ impl Fixture {
                 Some(arguments),
                 Some(format),
                 &self.localisations,
-                Some("en".to_string()),
+                Some(language.to_string()),
                 Some("STA"),
             )
             .unwrap_or_else(|err| panic!("{code} generates: {err:?}"));
@@ -228,7 +241,12 @@ impl Fixture {
 
     /// The report exported as Excel
     fn excel(&self, code: &str, data: Value, arguments: Value) -> Sheet {
-        let path = self.generate(code, data, arguments, PrintFormat::Excel);
+        self.excel_in(code, data, arguments, "en")
+    }
+
+    /// The report exported as Excel in the user's language
+    fn excel_in(&self, code: &str, data: Value, arguments: Value, language: &str) -> Sheet {
+        let path = self.generate_in(code, data, arguments, PrintFormat::Excel, language);
         Sheet(umya_spreadsheet::reader::xlsx::read(std::path::Path::new(&path)).unwrap())
     }
 }

@@ -338,10 +338,15 @@ export const suppliersDocumentsPanel = (
 /**
  * The locked line replaces the suppliers' upload area once the tender has been
  * confirmed (a tender finalised from Planning was never sent to suppliers).
+ * At Finalised the page's finalised notice already says the tender is locked,
+ * so the panel doesn't say it again (spec/procurement/plan ui-surface P1).
  */
 export const suppliersDocumentsLocked = (
   tender: Pick<TenderPlan, 'status' | 'confirmedDatetime'>
-): boolean => tender.status !== 'PLANNING' && tender.confirmedDatetime != null;
+): boolean =>
+  tender.status !== 'PLANNING' &&
+  tender.status !== 'FINALISED' &&
+  tender.confirmedDatetime != null;
 
 export const suppliersLockedText = (
   advertisingRoute: TenderPlan['advertisingRoute']

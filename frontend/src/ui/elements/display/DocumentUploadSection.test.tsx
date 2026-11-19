@@ -173,7 +173,7 @@ describe('DocumentUploadSection refused-file dialog', () => {
       "'tool.exe' is not a supported file type",
     ]);
     expect(shownDialog.accepts).toEqual([
-      'You can upload PDF, Word, Excel, CSV, TXT, OpenDocument, JPEG, PNG or WebP files, up to 50MB each.',
+      'You can upload PDF, Word, Excel, CSV, TXT, OpenDocument, JPEG, PNG or WebP files, up to 50.0 MB each.',
     ]);
     expect(onUpload).not.toHaveBeenCalled();
     // The caller still hears of it.
@@ -189,7 +189,7 @@ describe('DocumentUploadSection refused-file dialog', () => {
     expect(shownDialog.title).toBe("Some files can't be uploaded");
     expect(shownDialog.files).toEqual([
       "'tool.exe' is not a supported file type",
-      "'huge.pdf' exceeds the maximum file size of 50MB",
+      "'huge.pdf' exceeds the maximum file size of 50.0 MB",
     ]);
   });
 
@@ -214,6 +214,6 @@ describe('DocumentUploadSection refused-file dialog', () => {
   it('gives only the size limit when the accept list cannot be named', () => {
     const { pick } = mount('.pdf,image/*');
     pick([file('tool.exe')]);
-    expect(dialog().accepts).toEqual(['Each file can be up to 50MB.']);
+    expect(dialog().accepts).toEqual(['Each file can be up to 50.0 MB.']);
   });
 });

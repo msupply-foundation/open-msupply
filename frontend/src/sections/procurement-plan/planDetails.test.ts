@@ -519,7 +519,7 @@ describe('OMS-REG-PRCM-PLN-03.9 after the tender is returned to Planning, a docu
   });
 });
 
-describe('OMS-REG-PRCM-PLN-03.11 after confirmation, Documents for suppliers shows no upload area, with a note that the documents are locked', () => {
+describe('OMS-REG-PRCM-PLN-03.11 after confirmation and until the tender is finalised, Documents for suppliers shows no upload area, with a note that the documents are locked', () => {
   it('shows the locked line once the tender has been confirmed', () => {
     for (const status of AFTER_PLANNING.filter(s => s !== 'FINALISED'))
       expect(
@@ -542,6 +542,17 @@ describe('OMS-REG-PRCM-PLN-03.11 after confirmation, Documents for suppliers sho
   it('words the lock for Health Supply Hub when advertised through it', () => {
     expect(suppliersLockedText('HSH')).toBe('tender.plan.suppliers-locked-hsh');
     expect(suppliersLockedText('OTHER')).toBe('tender.plan.suppliers-locked');
+  });
+});
+
+describe('OMS-REG-PRCM-PLN-03.13 at Finalised, Documents for suppliers shows no lock note of its own', () => {
+  it('leaves the lock to the page notice once a confirmed tender is finalised', () => {
+    expect(
+      suppliersDocumentsLocked({
+        status: 'FINALISED',
+        confirmedDatetime: '2026-01-01T00:00:00Z',
+      })
+    ).toBe(false);
   });
 });
 

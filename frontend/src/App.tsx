@@ -9,6 +9,7 @@ import {
   Switch,
 } from 'solid-js';
 import type { Component, JSX } from 'solid-js';
+import { I18nProvider } from '@kobalte/core/i18n';
 import {
   Navigate,
   Route,
@@ -67,6 +68,7 @@ import { manageReportsRoutes } from './sections/manage-reports';
 import { reportsRoutes } from './sections/reports';
 import { settingsRoutes } from './sections/settings';
 import { sitesRoutes } from './sections/sites';
+import { centralDataRoutes } from './sections/central-data';
 import { helpRoutes, helpDocumentsRoutes } from './sections/help';
 import { globalPreferencesRoutes } from './sections/global-preferences';
 import { customFieldsRoutes } from './sections/custom-fields';
@@ -146,6 +148,7 @@ const sectionRoutes: Record<string, () => JSX.Element> = {
   reports: reportsRoutes,
   settings: settingsRoutes,
   'manage/sites': sitesRoutes,
+  'manage/central-data': centralDataRoutes,
   'manage/global-preferences': globalPreferencesRoutes,
   help: helpRoutes,
   'manage/campaigns': campaignsRoutes,
@@ -266,7 +269,11 @@ export const App: Component = () => {
   });
 
   return (
-    <>
+    // Kobalte's parts (tabs, menus, selects, comboboxes) take their reading
+    // direction and their search matching from this provider. Without it they
+    // follow the browser's language, so in Arabic, Dari or Pashto on an
+    // English browser their arrow keys run against the page's direction.
+    <I18nProvider locale={locale()}>
       <Switch>
         <Match when={phase() === 'loading'}>
           <div class={styles.page}>
@@ -414,6 +421,6 @@ export const App: Component = () => {
       {/* On top of everything, including other modals. */}
       <UnexpectedErrorModal />
       <StaleBundleModal />
-    </>
+    </I18nProvider>
   );
 };

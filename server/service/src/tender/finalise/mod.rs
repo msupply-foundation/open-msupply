@@ -8,7 +8,7 @@ use serde::Serialize;
 use crate::{
     activity_log::activity_log_entry_with_diff,
     service_provider::ServiceContext,
-    tender::common::{TenderLookupError, enum_text, find_store_tender},
+    tender::common::{TenderLookupError, enum_text, find_store_tender_for_update},
 };
 
 #[cfg(test)]
@@ -45,7 +45,9 @@ pub fn finalise_tender(
 ) -> Result<TenderRow, FinaliseTenderError> {
     ctx.connection
         .transaction_sync(|connection| {
-            let tender = find_store_tender(connection, store_id, &input.id)?;
+            // Read under the tender row's lock, so every column but the finalisation is written
+            // back as it is: a change in flight waits for this one, or this one for it.
+            let tender = find_store_tender_for_update(connection, store_id, &input.id)?;
             let reason = validate(&tender, &input)?;
 
             let finalised = TenderRow {
