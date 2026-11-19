@@ -1,9 +1,14 @@
-// The line under the documents panel's upload zone that says what it takes —
-// the accepted file types and the per-file size cap — built from the same
-// `accept`/`maxSize` the zone filters with, so it can't drift from what the
-// zone actually refuses.
+// What the documents panel says when its upload zone refuses a file: each
+// refused file with its reason, and what the zone takes — the accepted file
+// types and the per-file size cap — built from the same `accept`/`maxSize` the
+// zone filters with, so it can't drift from what the zone actually refuses.
 import { formatList, t } from '../../../intl';
-import { parseAccept, type PartitionOptions } from '../inputs/uploadFiles';
+import {
+  parseAccept,
+  type FileLike,
+  type FileRejection,
+  type PartitionOptions,
+} from '../inputs/uploadFiles';
 
 const WORD = 'Word';
 const EXCEL = 'Excel';
@@ -79,7 +84,7 @@ const MB = 1024 * KB;
 /**
  * The size cap the way the logo editor writes its own ("250KB"): whole
  * megabytes where the cap is a whole number of them, else whole kilobytes,
- * rounded down so the line never promises a file the zone would refuse.
+ * rounded down so it never promises a file the zone would refuse.
  */
 export const sizeCapLabel = (bytes: number): string => {
   if (bytes >= MB && bytes % MB === 0) return `${bytes / MB}MB`;
@@ -88,21 +93,41 @@ export const sizeCapLabel = (bytes: number): string => {
 };
 
 /**
- * The line, e.g. "PDF, Word or Excel, up to 50MB". It needs a type list it can
- * name; the cap is added where there is one. Without a nameable list there is
- * no line (undefined).
+ * Why one file was refused, naming it: not an accepted type, or over the cap
+ * (written as `sizeCapLabel` writes it, "50MB"). A size refusal only arises
+ * where there is a cap; without one it falls back to the file's own size.
  */
-export const documentUploadHint = ({
+export const refusalReason = (
+  rejection: FileRejection<FileLike>,
+  maxSize?: number
+): string =>
+  rejection.reason === 'size'
+    ? t('error.file-exceeds-size-limit', {
+        filename: rejection.file.name,
+        maxSize: sizeCapLabel(maxSize ?? rejection.file.size),
+      })
+    : t('error.file-type-not-supported', { filename: rejection.file.name });
+
+/**
+ * What the zone takes, as one sentence, e.g. "You can upload PDF, Word or
+ * Excel files, up to 50MB each." The types need a list that can be named in
+ * full (`acceptedTypeNames`); without one only the cap is given, and with
+ * neither there is nothing to say (undefined).
+ */
+export const acceptedFilesText = ({
   accept,
   maxSize,
 }: PartitionOptions): string | undefined => {
   const names = acceptedTypeNames(accept);
-  if (names.length === 0) return undefined;
-  const types = formatList(names, 'disjunction');
-  return maxSize === undefined
-    ? types
-    : t('messages.document-upload-helper', {
-        types,
-        maxSize: sizeCapLabel(maxSize),
-      });
+  const types = names.length > 0 ? formatList(names, 'disjunction') : undefined;
+  const size = maxSize === undefined ? undefined : sizeCapLabel(maxSize);
+  if (types && size)
+    return t('messages.document-upload-accepts-types-and-size', {
+      types,
+      maxSize: size,
+    });
+  if (types) return t('messages.document-upload-accepts-types', { types });
+  if (size)
+    return t('messages.document-upload-accepts-size', { maxSize: size });
+  return undefined;
 };

@@ -5,14 +5,12 @@ import {
   type DocumentFile,
 } from '@/ui/elements/display/DocumentUploadPanel';
 import { Alert } from '@/ui/elements/feedback/Alert';
-import type { FileRejection } from '@/ui/elements/inputs/uploadFiles';
 import { deleteSyncFile, syncFileUrl, uploadSyncFiles } from './syncFiles';
 import { groupDocumentVersions } from './documentVersions';
 import {
   ACCEPT,
   batchTooLarge,
   batchTooLargeMessage,
-  describeRejections,
   MAX_FILE_BYTES,
 } from './documentUploads';
 
@@ -105,9 +103,6 @@ export const RecordDocumentsTab = <T extends RecordDocument>(
     else showFailure(result.message);
   };
 
-  const onRejected = (rejections: FileRejection<File>[]) =>
-    setErrorMessage(describeRejections(rejections));
-
   const toFile = (document: T): DocumentFile => ({
     id: document.id,
     fileName: document.fileName,
@@ -152,7 +147,6 @@ export const RecordDocumentsTab = <T extends RecordDocument>(
         canUpload={props.canUpload !== false}
         onUpload={files => void onUpload(files)}
         onDelete={document => void onDelete(document)}
-        onRejected={onRejected}
       />
     </>
   );

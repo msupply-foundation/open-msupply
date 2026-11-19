@@ -685,7 +685,6 @@
   "messages.deleted-shipments_other": "Hamos ona {{count}} Remessas",
   "messages.deleted-stocktakes_one": "Hamos tiha ona stocktake {{count}}",
   "messages.deleted-stocktakes_other": "Hamos tiha ona stocktakes {{count}}",
-  "messages.document-upload-helper": "{{types}}, to'o {{maxSize}}",
   "messages.edit-service-charges": "Hadia cobrancas ba serbisu",
   "messages.error-deleting-locations_one": "Lokalizasaun {{count}} la konsege hamos",
   "messages.error-deleting-locations_other": "Lokalizasaun sira {{count}} la konsege hamos",

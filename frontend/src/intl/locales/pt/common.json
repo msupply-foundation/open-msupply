@@ -2463,7 +2463,6 @@
   "messages.detect-scanner": "Para identificar o escaneador, tente escanear o código de barras acima",
   "messages.device": "Dispositivo:",
   "messages.do-not-use-variant": "Não utilize a variante como modelo",
-  "messages.document-upload-helper": "{{types}}, até {{maxSize}}",
   "messages.download-first-warning": "Por favor, descarregue primeiro as suas traduções atuais para garantir que não as perde.",
   "messages.edit-service-charges": "Editar o custo dos serviços",
   "messages.empty-unallocated-lines_many": "{{count}} linhas de marcador selecionadas têm a quantidade de 0. A alocação automática removerá estas linhas. Queres continuar?",

@@ -16,9 +16,8 @@ import { ConfirmDialog } from '../feedback/ConfirmDialog';
 import { Spinner } from '../feedback/Spinner';
 import { IconButton } from '../buttons/IconButton';
 import { Text } from '../typography/Text';
-import { UploadZone } from '../inputs/UploadZone';
 import type { FileRejection } from '../inputs/uploadFiles';
-import { documentUploadHint } from './documentUploadHint';
+import { DocumentUploadSection } from './DocumentUploadSection';
 import styles from './DocumentUploadPanel.module.css';
 
 /** A record document as shown in the list. Shapes to the generated GraphQL
@@ -56,12 +55,17 @@ export interface DocumentUploadPanelProps {
    * */
   onUpload?: (files: File[]) => void;
   onDelete?: (document: DocumentFile) => void;
+  /**
+   * Told of the files a pick or drop refused, after the panel has opened its
+   * own dialog naming them — so a caller need not, and should not, report
+   * them again. Accepted files from the same pick still reach `onUpload`.
+   */
   onRejected?: (rejections: FileRejection<File>[]) => void;
   /** Hide the upload zone even when `onUpload` is given (e.g. read-only
    * status). */
   canUpload?: boolean;
   /** Accept list + per-file size limit, forwarded to the upload zone and
-   * named in the line beneath it. */
+   * named in the dialog that reports a refused file. */
   accept?: string;
   maxSize?: number;
   /**
@@ -152,9 +156,8 @@ export const confirmDeleteMessage = (
 
 /*
  * DocumentUploadPanel — the whole "Documents" surface: an optional drag & drop
- * upload zone, with a line naming the types and size it takes, above a plain
- * file list (file-type icon, name link, date uploaded, size, per-row delete).
- * Not a DataTable — a semantic <ul> laid out
+ * upload zone above a plain file list (file-type icon, name link, date
+ * uploaded, size, per-row delete). Not a DataTable — a semantic <ul> laid out
  * on a shared grid so headers and rows align. The caller owns the
  * upload/delete transport and refresh (they're record-specific), but NOT the
  * "are you sure?" that precedes a delete: removing a file is the same question
@@ -162,6 +165,10 @@ export const confirmDeleteMessage = (
  * confirmed removals. A consumer cannot forget the guard on a destructive
  * action. Opening is fully determined by the row's url + fileName, so the panel
  * owns that too.
+ *
+ * A file the zone refuses (not an accepted type, or over `maxSize`) is
+ * reported by the panel too, in a dialog naming each refused file and what
+ * the zone does take (DocumentUploadSection).
  *
  * `versioned` adds the document-versions columns — who uploaded the row's
  * version and when, and the version number — and lets a row unfold its
@@ -197,12 +204,6 @@ export const DocumentUploadPanel = (
   ]);
 
   const showUpload = () => local.canUpload !== false && !!local.onUpload;
-  // What the zone takes, read from the same accept list and cap; absent when
-  // the panel has no list it can name. The zone's Browse button is described
-  // by it, so a screen reader hears the types on reaching the control.
-  const uploadHint = () =>
-    documentUploadHint({ accept: local.accept, maxSize: local.maxSize });
-  const uploadHintId = createUniqueId();
   // Whether any version carries a caption: the Uploaded track then widens.
   const hasCaption = () =>
     local.documents.some(
@@ -347,29 +348,12 @@ export const DocumentUploadPanel = (
     <div class={styles.panel} data-versioned={local.versioned || undefined}>
       <Show when={showUpload()}>
         <section>
-          <Text variant="heading" level={3} class={styles.heading}>
-            {t('heading.upload-documents')}
-          </Text>
-          <UploadZone
-            onFiles={files => local.onUpload?.(files)}
+          <DocumentUploadSection
+            onUpload={files => local.onUpload?.(files)}
             onRejected={local.onRejected}
             accept={local.accept}
             maxSize={local.maxSize}
-            multiple
-            inputTestId="document-upload-input"
-            describedBy={uploadHint() ? uploadHintId : undefined}
           />
-          <Show when={uploadHint()}>
-            {hint => (
-              <Text
-                variant="bodySmall"
-                class={styles.uploadHint}
-                id={uploadHintId}
-              >
-                {hint()}
-              </Text>
-            )}
-          </Show>
         </section>
       </Show>
 

@@ -2,10 +2,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { setDictionaries, setLocale } from '@/intl/intl';
 import commonEn from '@/intl/locales/en/common.json';
 import {
+  acceptedFilesText,
   acceptedTypeNames,
-  documentUploadHint,
+  refusalReason,
   sizeCapLabel,
-} from './documentUploadHint';
+} from './documentUploadRefusals';
 
 setDictionaries({ en: commonEn });
 setLocale('en');
@@ -85,21 +86,23 @@ describe('sizeCapLabel', () => {
   });
 });
 
-describe('documentUploadHint', () => {
+describe('acceptedFilesText', () => {
+  const MB50 = 50 * 1024 * 1024;
+
   it('names the types and the per-file cap', () => {
     expect(
-      documentUploadHint({
+      acceptedFilesText({
         accept: '.pdf,.docx,.xlsx,.csv,.txt,.odt,.ods,.jpeg,.jpg,.png,.webp',
-        maxSize: 50 * 1024 * 1024,
+        maxSize: MB50,
       })
     ).toBe(
-      'PDF, Word, Excel, CSV, TXT, OpenDocument, JPEG, PNG or WebP, up to 50MB'
+      'You can upload PDF, Word, Excel, CSV, TXT, OpenDocument, JPEG, PNG or WebP files, up to 50MB each.'
     );
   });
 
   it('reads the same once the MIME types join the extensions', () => {
     // Every MIME type the documents accept list may carry beside its
-    // extensions: one without a name would drop the whole line.
+    // extensions: one without a name would drop the types from the sentence.
     const mimeTypes = [
       'application/pdf',
       'application/msword',
@@ -118,36 +121,64 @@ describe('documentUploadHint', () => {
     ].join(',');
     const extensions =
       '.pdf,.doc,.docx,.docm,.xls,.xlsx,.xlsm,.csv,.txt,.odt,.ods,.jpeg,.jpg,.png,.webp';
-    const line =
-      'PDF, Word, Excel, CSV, TXT, OpenDocument, JPEG, PNG or WebP, up to 50MB';
+    const sentence =
+      'You can upload PDF, Word, Excel, CSV, TXT, OpenDocument, JPEG, PNG or WebP files, up to 50MB each.';
     expect(
-      documentUploadHint({
-        accept: `${extensions},${mimeTypes}`,
-        maxSize: 50 * 1024 * 1024,
-      })
-    ).toBe(line);
-    expect(
-      documentUploadHint({ accept: mimeTypes, maxSize: 50 * 1024 * 1024 })
-    ).toBe(line);
+      acceptedFilesText({ accept: `${extensions},${mimeTypes}`, maxSize: MB50 })
+    ).toBe(sentence);
+    expect(acceptedFilesText({ accept: mimeTypes, maxSize: MB50 })).toBe(
+      sentence
+    );
   });
 
   it('gives the types alone without a cap', () => {
-    expect(documentUploadHint({ accept: '.csv,text/csv' })).toBe('CSV');
-    expect(documentUploadHint({ accept: '.csv,.xlsx' })).toBe('CSV or Excel');
+    expect(acceptedFilesText({ accept: '.csv,text/csv' })).toBe(
+      'You can upload CSV files.'
+    );
+    expect(acceptedFilesText({ accept: '.csv,.xlsx' })).toBe(
+      'You can upload CSV or Excel files.'
+    );
   });
 
-  it('gives no line without a type list it can name', () => {
-    expect(documentUploadHint({})).toBeUndefined();
-    expect(documentUploadHint({ maxSize: 50 * 1024 * 1024 })).toBeUndefined();
-    expect(
-      documentUploadHint({ accept: 'image/*', maxSize: 1024 })
-    ).toBeUndefined();
+  it('gives the cap alone when the types cannot be named', () => {
+    expect(acceptedFilesText({ maxSize: MB50 })).toBe(
+      'Each file can be up to 50MB.'
+    );
+    expect(acceptedFilesText({ accept: 'image/*', maxSize: 250 * 1024 })).toBe(
+      'Each file can be up to 250KB.'
+    );
+  });
+
+  it('says nothing with neither a nameable type list nor a cap', () => {
+    expect(acceptedFilesText({})).toBeUndefined();
+    expect(acceptedFilesText({ accept: 'image/*' })).toBeUndefined();
   });
 
   it("joins the list the way the user's language does", () => {
     setLocale('fr');
-    expect(documentUploadHint({ accept: '.pdf,.docx,.xlsx' })).toBe(
-      'PDF, Word ou Excel'
+    // Only the English catalogue is loaded here, so the sentence falls back
+    // to it; the list inside it is still joined as French joins one.
+    expect(acceptedFilesText({ accept: '.pdf,.docx,.xlsx' })).toBe(
+      'You can upload PDF, Word ou Excel files.'
     );
+  });
+});
+
+describe('refusalReason', () => {
+  const file = (name: string, size = 10) => ({ name, type: '', size });
+
+  it('names a file of a type the zone does not take', () => {
+    expect(refusalReason({ file: file('tool.exe'), reason: 'type' })).toBe(
+      "'tool.exe' is not a supported file type"
+    );
+  });
+
+  it('names an over-size file with the cap, written as the cap is', () => {
+    expect(
+      refusalReason(
+        { file: file('huge.pdf', 51 * 1024 * 1024), reason: 'size' },
+        50 * 1024 * 1024
+      )
+    ).toBe("'huge.pdf' exceeds the maximum file size of 50MB");
   });
 });

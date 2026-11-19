@@ -2050,7 +2050,6 @@
   "messages.deleted-vaccine-courses_one": "Удалён 1 курс вакцинации",
   "messages.detect-scanner": "Чтобы найти ваш сканер, попробуйте отсканировать штрих-код выше",
   "messages.device": "Устройство:",
-  "messages.document-upload-helper": "{{types}}, до {{maxSize}}",
   "messages.edit-service-charges": "Редактировать платы за обслуживание",
   "messages.empty-unallocated-lines_few": "У {{count}} резервных строк количество равно 0. При автоматическом распределении эти строки будут удалены. Хотите продолжить?",
   "messages.empty-unallocated-lines_many": "У {{count}} резервных строк количество равно 0. При автоматическом распределении эти строки будут удалены. Хотите продолжить?",

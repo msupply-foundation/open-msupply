@@ -1,5 +1,8 @@
 import { t } from '@/intl';
-import { sizeCapLabel } from '@/ui/elements/display/documentUploadHint';
+import {
+  refusalReason,
+  sizeCapLabel,
+} from '@/ui/elements/display/documentUploadRefusals';
 import type { FileRejection } from '@/ui/elements/inputs/uploadFiles';
 
 /*
@@ -20,21 +23,13 @@ export const MAX_BATCH_BYTES = 100 * 1024 * 1024; // 100MB per request
  * Per-file rejections as one message: each unacceptable file named with its
  * own reason, because "some of these are wrong" leaves the user guessing which.
  * Acceptable files in the same drop still upload — UploadZone hands those on
- * separately. The cap is written as the line under the upload zone writes it
- * ("50MB"), so the two never state the same limit two ways.
+ * separately. For a host of a bare UploadZone (a status entry's evidence); the
+ * documents panel reports its own refusals, in a dialog, with the same
+ * per-file wording.
  */
 export const describeRejections = (rejections: FileRejection<File>[]): string =>
   rejections
-    .map(rejection =>
-      rejection.reason === 'size'
-        ? t('error.file-exceeds-size-limit', {
-            filename: rejection.file.name,
-            maxSize: sizeCapLabel(MAX_FILE_BYTES),
-          })
-        : t('error.file-type-not-supported', {
-            filename: rejection.file.name,
-          })
-    )
+    .map(rejection => refusalReason(rejection, MAX_FILE_BYTES))
     .join('\n');
 
 /** A batch at or over the per-request cap is refused whole, before anything is sent. */

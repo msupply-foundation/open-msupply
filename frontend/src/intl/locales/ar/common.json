@@ -1723,7 +1723,6 @@
   "messages.deleted-vaccine-courses_zero": "تم حذف {{count}} دورات لقاح",
   "messages.detect-scanner": "للتعرف على الماسح الضوئي الخاص بك، حاول مسح الرمز الشريطي أعلاه",
   "messages.device": "الجهاز:",
-  "messages.document-upload-helper": "{{types}}، حتى {{maxSize}}",
   "messages.edit-service-charges": "تحرير رسوم الخدمة",
   "messages.error-deleting-locations_few": "تعذّر حذف {{count}} مواقع",
   "messages.error-deleting-locations_many": "تعذّر حذف {{count}} مواقع",

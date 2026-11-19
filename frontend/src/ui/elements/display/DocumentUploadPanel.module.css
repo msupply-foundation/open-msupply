@@ -30,11 +30,6 @@
   color: var(--text-body);
 }
 
-/* The accepted types and size cap, directly under the upload zone. */
-.uploadHint {
-  margin-block-start: var(--space-2);
-}
-
 .list {
   --doc-grid: 1.75rem minmax(0, 1fr) 9rem 6rem 2rem;
 
@@ -368,4 +363,23 @@
   padding: 1rem 0;
   margin: 0;
   color: var(--text-secondary);
+}
+
+/* The refused-files dialog: the title icon in the caution tone (the refusal
+   is the user's to fix, as ErrorDialog's self-explanatory conditions are),
+   over the Dialog icon slot's action-blue default. */
+.refusedIcon {
+  display: inline-flex;
+  color: var(--color-warning);
+}
+
+/* One refused file per line, each naming the file and why; the type style is
+   Text's body, as the accepted-files sentence beneath it is. A long unbroken
+   file name wraps rather than widening the dialog. */
+.refusedFiles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-inline-start: var(--space-5);
+  overflow-wrap: anywhere;
 }

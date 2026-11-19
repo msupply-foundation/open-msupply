@@ -6,12 +6,10 @@ import {
   ACCEPT,
   batchTooLarge,
   batchTooLargeMessage,
-  describeRejections,
   MAX_FILE_BYTES,
 } from '@/domain/syncFiles/documentUploads';
 import { DocumentUploadPanel } from '@/ui/elements/display/DocumentUploadPanel';
 import { Alert } from '@/ui/elements/feedback/Alert';
-import type { FileRejection } from '@/ui/elements/inputs/uploadFiles';
 import {
   RemoveTenderDocumentVersion,
   TenderDocuments,
@@ -139,9 +137,6 @@ export const TenderDocumentsPanel: Component<
     else await changed();
   };
 
-  const onRejected = (rejections: FileRejection<File>[]) =>
-    setErrorMessage(describeRejections(rejections));
-
   return (
     <div data-testid={props.testId}>
       <Show when={errorMessage()}>
@@ -161,7 +156,6 @@ export const TenderDocumentsPanel: Component<
         canUpload={props.canUpload}
         onUpload={files => void onUpload(files)}
         onDelete={version => void onRemove(version)}
-        onRejected={onRejected}
       />
     </div>
   );

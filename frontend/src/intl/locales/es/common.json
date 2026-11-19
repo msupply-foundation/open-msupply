@@ -1599,7 +1599,6 @@
   "messages.deleted-vaccine-courses_other": "Se eliminaron {{count}} esquemas de vacunación",
   "messages.detect-scanner": "Para identificar tu escáner, intenta escanear el código de barras de arriba",
   "messages.device": "Dispositivo:",
-  "messages.document-upload-helper": "{{types}}, hasta {{maxSize}}",
   "messages.edit-service-charges": "Editar cobros de servicio",
   "messages.empty-unallocated-lines_many": "{{count}} de las limes de marcador seleccionadas tiene una cantidad de 0. La asignación automática removerá esta línea. ¿Quieres continuar?",
   "messages.empty-unallocated-lines_one": "{{count}} de las limes de marcador seleccionadas tiene una cantidad de 0. La asignación automática removerá esta línea. ¿Quieres continuar?",

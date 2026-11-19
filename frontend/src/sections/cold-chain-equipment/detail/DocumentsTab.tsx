@@ -6,7 +6,6 @@ import { Stack } from '@/ui/layout/Stack/Stack';
 import { ContentContainer } from '@/ui/layout/ContentContainer/ContentContainer';
 import { FormColumns } from '@/ui/layout/Form/FormColumns';
 import { FormColumn } from '@/ui/layout/Form/FormColumn';
-import type { FileRejection } from '@/ui/elements/inputs/uploadFiles';
 import {
   deleteSyncFile,
   syncFileUrl,
@@ -17,7 +16,6 @@ import {
   ACCEPT,
   batchTooLarge,
   batchTooLargeMessage,
-  describeRejections,
   MAX_FILE_BYTES,
 } from '@/domain/syncFiles';
 import styles from './DocumentsTab.module.css';
@@ -65,9 +63,6 @@ export const DocumentsTab: Component<{
     else setErrorMessage(result.message);
   };
 
-  const onRejected = (rejections: FileRejection<File>[]) =>
-    setErrorMessage(describeRejections(rejections));
-
   return (
     // The page is fillBody for its table tabs, so this content brings the
     // body padding it would otherwise inherit.
@@ -99,7 +94,6 @@ export const DocumentsTab: Component<{
                 maxSize={MAX_FILE_BYTES}
                 onUpload={files => void onUpload(files)}
                 onDelete={document => void onDelete(document)}
-                onRejected={onRejected}
               />
             </FormColumn>
           </FormColumns>

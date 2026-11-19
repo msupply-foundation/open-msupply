@@ -3195,7 +3195,6 @@
   "messages.document-form-out-of-step": "Ce formulaire est en cours de mise à jour, et la mise à jour n'a pas encore entièrement atteint ce site. D'ici là, les enregistrements de ce type peuvent être consultés ici, mais pas modifiés ni créés.",
   "messages.document-form-unavailable": "Enregistré avec une version antérieure de ce formulaire, et le formulaire permettant de l'ouvrir n'est pas disponible ici. Il est affiché tel qu'enregistré et ne peut pas être modifié.",
   "messages.document-unknown-version": "Enregistré dans une version plus récente de ce formulaire. Consultation uniquement.",
-  "messages.document-upload-helper": "{{types}}, jusqu'à {{maxSize}}",
   "messages.dose-catch-up": "Cette dose a dépassé le délai prévu ; vous pouvez l'enregistrer comme une dose de rattrapage.",
   "messages.dose-date-not-future": "Une dose ne peut pas être enregistrée dans le futur.",
   "messages.dose-due-at": "Échéance : {{age}}.",
