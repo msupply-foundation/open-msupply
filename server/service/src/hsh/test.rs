@@ -6,7 +6,10 @@ use super::{
     HshClient, HshConnection, HshError, HshSettings, HshSettingsInput, TestHshConnectionError,
     UpdateHshSettingsError, get_hsh_connection, hsh_settings_to_test,
     is_central_server_connected_to_hsh,
-    types::{HshTenderRequest, HshTenderRequestStatus, HshUpdateTenderRequest, HshWorkflowType},
+    types::{
+        HshTenderRequest, HshTenderRequestStatus, HshUpdateTenderRequest, HshWorkflowType,
+        HshWorkflowTypeInput,
+    },
     update_hsh_settings,
 };
 use crate::sync::test_util_set_is_central_server;
@@ -20,12 +23,12 @@ fn settings(url: &str) -> HshSettings {
     }
 }
 
-fn input(is_enabled: bool, password: Option<&str>) -> HshSettingsInput {
+fn input(is_enabled: bool, password: &str) -> HshSettingsInput {
     HshSettingsInput {
         is_enabled,
         url: "https://hsh.example.org/".to_string(),
         username: " integration ".to_string(),
-        password: password.map(str::to_string),
+        password: password.to_string(),
     }
 }
 
@@ -44,11 +47,16 @@ fn token_body(token: &str) -> serde_json::Value {
 async fn hsh_settings_saved_and_connected() {
     let (_, connection, _, _) =
         setup_all("hsh_settings_saved_and_connected", MockDataInserts::none()).await;
+    let saved_password = || {
+        super::get_hsh_settings(&connection)
+            .unwrap()
+            .map(|settings| settings.password)
+    };
 
     // covers: OMS-REG-PRCM-HSH-01.1
     test_util_set_is_central_server(false);
     assert_eq!(
-        update_hsh_settings(&connection, input(true, Some("secret"))),
+        update_hsh_settings(&connection, input(true, "secret")),
         Err(UpdateHshSettingsError::NotACentralServer)
     );
 
@@ -60,129 +68,134 @@ async fn hsh_settings_saved_and_connected() {
     assert!(!is_central_server_connected_to_hsh(&connection).unwrap());
 
     // covers: OMS-REG-PRCM-HSH-01.3
-    assert_eq!(
-        update_hsh_settings(&connection, input(true, None)),
-        Err(UpdateHshSettingsError::MissingDetails)
-    );
+    for missing in [
+        HshSettingsInput {
+            url: "".to_string(),
+            ..input(true, "secret")
+        },
+        HshSettingsInput {
+            username: " ".to_string(),
+            ..input(true, "secret")
+        },
+    ] {
+        assert_eq!(
+            update_hsh_settings(&connection, missing),
+            Err(UpdateHshSettingsError::MissingDetails)
+        );
+    }
+
     // covers: OMS-REG-PRCM-HSH-01.8
-    assert_eq!(
-        update_hsh_settings(
-            &connection,
-            HshSettingsInput {
-                url: "hsh.example.org".to_string(),
-                ..input(false, None)
-            }
-        ),
-        Err(UpdateHshSettingsError::InvalidUrl)
-    );
+    for url in [
+        "hsh.example.org",
+        "ftp://hsh.example.org",
+        // Plain http only for an HSH on the same computer
+        "http://hsh.example.org",
+        "https://hsh.example.org?site=1",
+        "https://hsh.example.org/#top",
+        "https://admin:secret@hsh.example.org",
+    ] {
+        assert_eq!(
+            update_hsh_settings(
+                &connection,
+                HshSettingsInput {
+                    url: url.to_string(),
+                    ..input(false, "secret")
+                }
+            ),
+            Err(UpdateHshSettingsError::InvalidUrl),
+            "{url}"
+        );
+    }
+    for url in [
+        "http://localhost:8006",
+        "http://127.0.0.1:8006",
+        "http://[::1]:8006",
+    ] {
+        assert!(
+            update_hsh_settings(
+                &connection,
+                HshSettingsInput {
+                    url: url.to_string(),
+                    ..input(false, "secret")
+                }
+            )
+            .is_ok(),
+            "{url}"
+        );
+    }
 
     // covers: OMS-REG-PRCM-HSH-01.2
-    let saved = update_hsh_settings(&connection, input(true, Some("secret"))).unwrap();
+    let saved = update_hsh_settings(&connection, input(true, "secret")).unwrap();
     assert_eq!(
         saved,
         HshConnection {
             is_enabled: true,
             url: "https://hsh.example.org".to_string(),
             username: "integration".to_string(),
-            has_password: true,
             is_connected: true,
         }
     );
     assert!(is_central_server_connected_to_hsh(&connection).unwrap());
 
-    // covers: OMS-REG-PRCM-HSH-01.4
-    // Saving without a password keeps the saved one
-    update_hsh_settings(&connection, input(true, None)).unwrap();
-    assert_eq!(
-        super::get_hsh_settings(&connection)
-            .unwrap()
-            .unwrap()
-            .password,
-        "secret"
-    );
-
-    // covers: OMS-REG-PRCM-HSH-01.10
-    // Changing the address or the user name needs the password again, so the saved one is
-    // never sent to another address or tried for another user
-    assert_eq!(
-        update_hsh_settings(
-            &connection,
-            HshSettingsInput {
-                url: "https://other-hsh.example.org".to_string(),
-                ..input(true, None)
-            }
-        ),
-        Err(UpdateHshSettingsError::MissingDetails)
-    );
-    assert_eq!(
-        update_hsh_settings(
-            &connection,
-            HshSettingsInput {
-                username: "someone_else".to_string(),
-                ..input(true, None)
-            }
-        ),
-        Err(UpdateHshSettingsError::MissingDetails)
-    );
-    assert_eq!(
-        super::get_hsh_settings(&connection).unwrap().unwrap().url,
-        "https://hsh.example.org"
-    );
+    // covers: OMS-REG-PRCM-HSH-01.12
+    // Every save needs the password, whether the connection is on or off, so a saved one is
+    // never kept for another address or user, or dropped by a save that leaves it out
+    for without_password in [
+        input(true, ""),
+        input(false, ""),
+        HshSettingsInput {
+            url: "https://other-hsh.example.org".to_string(),
+            ..input(false, "")
+        },
+    ] {
+        assert_eq!(
+            update_hsh_settings(&connection, without_password),
+            Err(UpdateHshSettingsError::MissingDetails)
+        );
+    }
+    assert_eq!(saved_password(), Some("secret".to_string()));
 
     // covers: OMS-REG-PRCM-HSH-01.5
     // Turned off, the details are kept but the server isn't connected
-    let off = update_hsh_settings(&connection, input(false, None)).unwrap();
+    let off = update_hsh_settings(&connection, input(false, "secret")).unwrap();
     assert!(!off.is_connected);
-    assert!(off.has_password);
+    assert_eq!(off.url, "https://hsh.example.org");
+    assert_eq!(saved_password(), Some("secret".to_string()));
     assert!(!is_central_server_connected_to_hsh(&connection).unwrap());
 
     // covers: OMS-REG-PRCM-HSH-01.9
     // A remote site is never connected, even with settings saved
-    update_hsh_settings(&connection, input(true, None)).unwrap();
+    update_hsh_settings(&connection, input(true, "secret")).unwrap();
     test_util_set_is_central_server(false);
     assert!(!is_central_server_connected_to_hsh(&connection).unwrap());
 }
 
 #[actix_rt::test]
-async fn hsh_settings_to_test_uses_saved_password() {
-    // covers: OMS-REG-PRCM-HSH-02.6
+async fn hsh_settings_to_test_need_the_password() {
     let (_, connection, _, _) = setup_all(
-        "hsh_settings_to_test_uses_saved_password",
+        "hsh_settings_to_test_need_the_password",
         MockDataInserts::none(),
     )
     .await;
     test_util_set_is_central_server(true);
 
-    assert_eq!(
-        hsh_settings_to_test(&connection, input(true, None)),
-        Err(TestHshConnectionError::MissingDetails)
-    );
-    update_hsh_settings(&connection, input(false, Some("secret"))).unwrap();
-    let to_test = hsh_settings_to_test(&connection, input(true, None)).unwrap();
+    let to_test = hsh_settings_to_test(input(true, "secret")).unwrap();
     assert_eq!(to_test.password, "secret");
     assert_eq!(to_test.url, "https://hsh.example.org");
 
-    // covers: OMS-REG-PRCM-HSH-02.8
-    // Testing another address, or another user, never uses the saved password
+    // covers: OMS-REG-PRCM-HSH-02.9
+    // A blank password is refused, even with one saved: the saved password is never sent
+    update_hsh_settings(&connection, input(false, "secret")).unwrap();
     assert_eq!(
-        hsh_settings_to_test(
-            &connection,
-            HshSettingsInput {
-                url: "https://other-hsh.example.org".to_string(),
-                ..input(true, None)
-            }
-        ),
+        hsh_settings_to_test(input(true, "")),
         Err(TestHshConnectionError::MissingDetails)
     );
     assert_eq!(
-        hsh_settings_to_test(
-            &connection,
-            HshSettingsInput {
-                username: "someone_else".to_string(),
-                ..input(true, None)
-            }
-        ),
-        Err(TestHshConnectionError::MissingDetails)
+        hsh_settings_to_test(HshSettingsInput {
+            url: "http://hsh.example.org".to_string(),
+            ..input(true, "secret")
+        }),
+        Err(TestHshConnectionError::InvalidUrl)
     );
 }
 
@@ -464,6 +477,47 @@ async fn hsh_client_against_real_hsh() {
     assert!(suppliers.total_count > 0);
 }
 
+#[actix_rt::test]
+async fn hsh_client_follows_no_redirect() {
+    // covers: OMS-REG-PRCM-HSH-02.10
+    // An address that redirects elsewhere is refused, so the sign-in, with its password, is
+    // never sent on
+    let elsewhere = MockServer::start();
+    let sign_in_elsewhere = elsewhere.mock(|when, then| {
+        when.method(POST).path("/graphql");
+        then.status(200).json_body(token_body("token"));
+    });
+    let server = MockServer::start();
+    server.mock(|when, then| {
+        when.method(POST).path("/graphql");
+        then.status(307)
+            .header("Location", elsewhere.url("/graphql"));
+    });
+
+    let client = HshClient::new(settings(&server.base_url())).unwrap();
+    assert!(matches!(
+        client.test_connection().await,
+        Err(HshError::CannotReach(_))
+    ));
+    sign_in_elsewhere.assert_calls(0);
+}
+
+#[actix_rt::test]
+async fn hsh_client_reports_an_unexpected_response() {
+    // covers: OMS-REG-PRCM-HSH-02.11
+    // A GraphQL API that isn't HSH's answers, but not with HSH's fields
+    let server = MockServer::start();
+    server.mock(|when, then| {
+        when.method(POST).path("/graphql");
+        then.status(200).json_body(json!({ "data": {} }));
+    });
+    let client = HshClient::new(settings(&server.base_url())).unwrap();
+    assert!(matches!(
+        client.test_connection().await,
+        Err(HshError::UnexpectedResponse(_))
+    ));
+}
+
 #[test]
 fn hsh_reads_a_workflow_type_it_does_not_know() {
     let tender_request = |workflow_type: &str| -> HshTenderRequest {
@@ -493,17 +547,16 @@ fn hsh_reads_a_workflow_type_it_does_not_know() {
         HshWorkflowType::Unknown
     );
 
-    // ...and is never sent back to HSH
-    let update = |workflow_type| HshUpdateTenderRequest {
+    // An update can only send a type HSH knows
+    let update = HshUpdateTenderRequest {
         id: "tender_a".to_string(),
-        workflow_type: Some(workflow_type),
+        workflow_type: Some(HshWorkflowTypeInput::Governance),
         ..Default::default()
     };
     assert_eq!(
-        serde_json::to_value(update(HshWorkflowType::Standard)).unwrap()["workflowType"],
-        "STANDARD"
+        serde_json::to_value(update).unwrap()["workflowType"],
+        "GOVERNANCE"
     );
-    assert!(serde_json::to_value(update(HshWorkflowType::Unknown)).is_err());
 }
 
 #[test]
@@ -512,7 +565,7 @@ fn hsh_password_left_out_of_debug() {
     assert!(printed.contains("integration"));
     assert!(!printed.contains("secret"));
 
-    let printed = format!("{:?}", input(true, Some("secret")));
+    let printed = format!("{:?}", input(true, "secret"));
     assert!(printed.contains("integration"));
     assert!(!printed.contains("secret"));
 }

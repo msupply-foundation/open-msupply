@@ -65,7 +65,7 @@ pub struct HshTenderOrganisations {
     pub manufacturers: HshConnector<HshOrganisation>,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum HshTenderRequestStatus {
     Draft,
@@ -77,15 +77,36 @@ pub enum HshTenderRequestStatus {
     Unknown,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum HshWorkflowType {
     Standard,
     Governance,
     /// A workflow type HSH added after this was written, so reading a tender request still
-    /// works. Never sent back: serialising it is an error rather than a value HSH would refuse.
-    #[serde(other, skip_serializing)]
+    /// works
+    #[serde(other)]
     Unknown,
+}
+
+/// A status to set on a tender request. Separate from `HshTenderRequestStatus`, which can be
+/// `Unknown`, so only a status HSH knows can be sent.
+#[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum HshTenderRequestStatusInput {
+    Draft,
+    Open,
+    Closed,
+    Cancelled,
+    Withdrawn,
+}
+
+/// A workflow type to set on a tender request. Separate from `HshWorkflowType`, which can be
+/// `Unknown`, so only a type HSH knows can be sent.
+#[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum HshWorkflowTypeInput {
+    Standard,
+    Governance,
 }
 
 #[derive(Deserialize, Debug, Clone, PartialEq)]
@@ -144,13 +165,13 @@ pub struct HshUpdateTenderRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub status: Option<HshTenderRequestStatus>,
+    pub status: Option<HshTenderRequestStatusInput>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub closing_datetime: Option<DateTime<Utc>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub workflow_type: Option<HshWorkflowType>,
+    pub workflow_type: Option<HshWorkflowTypeInput>,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]

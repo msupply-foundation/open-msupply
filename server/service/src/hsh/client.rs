@@ -14,6 +14,8 @@ use super::{settings::HshSettings, types::*};
 /// The most rows HSH is asked for in one page, as 4D asks
 pub const HSH_PAGE_SIZE: u32 = 256;
 const TIMEOUT: Duration = Duration::from_secs(60);
+/// So an address nothing answers at fails quickly, rather than after the full timeout
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 const TENDER_REQUEST_FRAGMENT: &str = include_str!("operations/tender_request_fragment.graphql");
 const ORGANISATION_FRAGMENT: &str = include_str!("operations/organisation_fragment.graphql");
@@ -122,8 +124,12 @@ pub struct HshClient {
 
 impl HshClient {
     pub fn new(settings: HshSettings) -> Result<Self, HshError> {
-        let http = reqwest::Client::builder()
+        // Redirects aren't followed: on a 307 or 308 the sign-in, with its password, would be
+        // sent again to wherever HSH's address points
+        let http = util::https_client_builder()
+            .connect_timeout(CONNECT_TIMEOUT)
             .timeout(TIMEOUT)
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|error| HshError::CannotReach(error.to_string()))?;
         Ok(HshClient {
@@ -305,7 +311,7 @@ impl HshClient {
     pub async fn publish_tender_request(&self, id: &str) -> Result<HshTenderRequest, HshError> {
         self.update_tender_request(&HshUpdateTenderRequest {
             id: id.to_string(),
-            status: Some(HshTenderRequestStatus::Open),
+            status: Some(HshTenderRequestStatusInput::Open),
             ..Default::default()
         })
         .await
