@@ -4464,7 +4464,7 @@ export type HshCentralMutations = {
   __typename: 'HshCentralMutations';
   /**
    * Signs in to HSH with the given details, which needn't be saved, and reports who HSH
-   * says the user is. A missing password tests the saved one. Saves nothing.
+   * says the user is. Saves nothing.
    */
   testConnection: TestHshConnectionResponse;
   /** Saves the HSH connection. Doesn't sign in to HSH: `testConnection` does. */
@@ -4519,8 +4519,8 @@ export type HshRejected = TestHshConnectionErrorInterface & {
 
 export type HshSettingsInputNode = {
   isEnabled: Scalars['Boolean']['input'];
-  /** Leave out to keep the saved password */
-  password?: InputMaybe<Scalars['String']['input']>;
+  /** Entered every time: the saved password is never sent back, so it can't stand in */
+  password: Scalars['String']['input'];
   url: Scalars['String']['input'];
   username: Scalars['String']['input'];
 };
@@ -4528,14 +4528,17 @@ export type HshSettingsInputNode = {
 /** The saved HSH connection */
 export type HshSettingsNode = {
   __typename: 'HshSettingsNode';
-  /** Whether a password is saved. The password itself is never sent. */
-  hasPassword: Scalars['Boolean']['output'];
   /** Whether tenders can be advertised through HSH: turned on, with every detail filled in */
   isConnected: Scalars['Boolean']['output'];
   /** Whether tenders may use HSH */
   isEnabled: Scalars['Boolean']['output'];
   url: Scalars['String']['output'];
   username: Scalars['String']['output'];
+};
+
+export type HshUnexpectedResponse = TestHshConnectionErrorInterface & {
+  __typename: 'HshUnexpectedResponse';
+  description: Scalars['String']['output'];
 };
 
 export type HshUserHasNoOrganisation = TestHshConnectionErrorInterface & {

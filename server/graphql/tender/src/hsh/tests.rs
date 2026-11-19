@@ -1,17 +1,28 @@
+use std::sync::Arc;
+
 use graphql_core::test_helpers::{run_test_gql_query, setup_graphql_test};
 use httpmock::{Method::POST, MockServer};
-use repository::mock::MockDataInserts;
+use repository::{
+    PermissionType, StorageConnection, StorageConnectionManager, UserAccountRow,
+    UserAccountRowRepository, UserPermissionRow, UserPermissionRowRepository,
+    mock::{MockDataInserts, mock_store_a},
+};
 use serde_json::{Value, json};
-use service::sync::test_util_set_is_central_server;
+use service::{
+    auth::{AuthError, AuthService, AuthServiceTrait, ResourceAccessRequest, ValidatedUser},
+    auth_data::AuthData,
+    service_provider::{ServiceContext, ServiceProvider},
+    sync::test_util_set_is_central_server,
+};
 
 use super::{HshCentralMutations, HshCentralQueries};
 
-const SETTINGS: &str = r#"query { settings { isEnabled url username hasPassword isConnected } }"#;
+const SETTINGS: &str = r#"query { settings { isEnabled url username isConnected } }"#;
 
 const UPDATE: &str = r#"mutation update($input: HshSettingsInputNode!) {
     updateSettings(input: $input) {
         __typename
-        ... on HshSettingsNode { isEnabled url username hasPassword isConnected }
+        ... on HshSettingsNode { isEnabled url username isConnected }
         ... on UpdateHshSettingsError { error { __typename } }
     }
 }"#;
@@ -47,12 +58,13 @@ async fn hsh_settings_graphql() {
 
     let data = run(SETTINGS, json!({})).await;
     assert_eq!(data["settings"]["isConnected"], false);
-    assert_eq!(data["settings"]["hasPassword"], false);
 
     // covers: OMS-REG-PRCM-HSH-01.3
     let data = run(
         UPDATE,
-        json!({ "input": { "isEnabled": true, "url": "https://hsh.example.org", "username": "oms" } }),
+        json!({ "input": {
+            "isEnabled": true, "url": "https://hsh.example.org", "username": "", "password": "secret"
+        } }),
     )
     .await;
     assert_eq!(
@@ -75,7 +87,6 @@ async fn hsh_settings_graphql() {
             "isEnabled": true,
             "url": "https://hsh.example.org",
             "username": "oms",
-            "hasPassword": true,
             "isConnected": true,
         })
     );
@@ -85,8 +96,8 @@ async fn hsh_settings_graphql() {
         run_test_gql_query(&settings, r#"query { settings { password } }"#, &None, None).await;
     assert!(response.get("errors").is_some());
 
-    // covers: OMS-REG-PRCM-HSH-02.8
-    // Another address with the password left out is refused, and nothing is sent to it
+    // covers: OMS-REG-PRCM-HSH-02.9
+    // A blank password is refused, even with one saved, and nothing is sent to HSH
     let other = MockServer::start();
     let other_calls = other.mock(|when, then| {
         when.method(POST).path("/graphql");
@@ -95,7 +106,9 @@ async fn hsh_settings_graphql() {
     });
     let data = run(
         TEST,
-        json!({ "input": { "isEnabled": true, "url": other.base_url(), "username": "oms" } }),
+        json!({ "input": {
+            "isEnabled": true, "url": other.base_url(), "username": "oms", "password": ""
+        } }),
     )
     .await;
     assert_eq!(
@@ -149,4 +162,116 @@ async fn hsh_settings_graphql() {
         data["testConnection"]["error"]["__typename"],
         "HshCannotReach"
     );
+}
+
+const SERVER_ADMIN: &str = "server_admin";
+const NOT_ADMIN: &str = "not_admin";
+
+/// The server's own permission check, with access control on, for one user
+struct CheckedAuth {
+    auth: AuthService,
+    auth_data: AuthData,
+    user_id: &'static str,
+}
+
+impl AuthServiceTrait for CheckedAuth {
+    fn validate(
+        &self,
+        context: &ServiceContext,
+        _: &AuthData,
+        auth_token: &Option<String>,
+        _: &Option<String>,
+        resource_request: &ResourceAccessRequest,
+    ) -> Result<ValidatedUser, AuthError> {
+        self.auth.validate(
+            context,
+            &self.auth_data,
+            auth_token,
+            &Some(self.user_id.to_string()),
+            resource_request,
+        )
+    }
+}
+
+fn checked_as(
+    connection_manager: &StorageConnectionManager,
+    user_id: &'static str,
+) -> ServiceProvider {
+    let mut service_provider = ServiceProvider::new(connection_manager.clone());
+    service_provider.validation_service = Box::new(CheckedAuth {
+        auth: AuthService::new(),
+        auth_data: AuthData {
+            session_store: Arc::new(Default::default()),
+            cookie_suffix: "test".to_string(),
+            no_ssl: true,
+            debug_no_access_control: false,
+        },
+        user_id,
+    });
+    service_provider
+}
+
+fn add_user(connection: &StorageConnection, user_id: &str, permissions: &[PermissionType]) {
+    UserAccountRowRepository::new(connection)
+        .upsert_one(&UserAccountRow {
+            id: user_id.to_string(),
+            username: user_id.to_string(),
+            ..Default::default()
+        })
+        .unwrap();
+    for permission in permissions {
+        UserPermissionRowRepository::new(connection)
+            .upsert_one(&UserPermissionRow {
+                id: format!("{user_id}_{permission:?}"),
+                user_id: user_id.to_string(),
+                store_id: Some(mock_store_a().id),
+                permission: permission.clone(),
+                context_id: None,
+            })
+            .unwrap();
+    }
+}
+
+#[actix_rt::test]
+async fn hsh_settings_need_server_admin() {
+    // covers: OMS-REG-PRCM-HSH-01.13
+    let (_, connection, connection_manager, settings) = setup_graphql_test(
+        HshCentralQueries,
+        HshCentralMutations,
+        "hsh_settings_need_server_admin",
+        MockDataInserts::none().names().stores(),
+    )
+    .await;
+    test_util_set_is_central_server(true);
+    add_user(&connection, SERVER_ADMIN, &[PermissionType::ServerAdmin]);
+    add_user(&connection, NOT_ADMIN, &[PermissionType::StoreAccess]);
+
+    let input = json!({ "input": {
+        "isEnabled": false, "url": "https://hsh.example.org", "username": "oms", "password": "secret"
+    } });
+    for (query, variables) in [
+        (SETTINGS, json!({})),
+        (UPDATE, input.clone()),
+        (TEST, input.clone()),
+    ] {
+        let refused = run_test_gql_query(
+            &settings,
+            query,
+            &Some(variables.clone()),
+            Some(checked_as(&connection_manager, NOT_ADMIN)),
+        )
+        .await;
+        assert_eq!(refused["errors"][0]["message"], "Forbidden", "{refused:#}");
+    }
+
+    // A Server Admin is let through
+    let allowed = run_test_gql_query(
+        &settings,
+        SETTINGS,
+        &None,
+        Some(checked_as(&connection_manager, SERVER_ADMIN)),
+    )
+    .await;
+    assert!(allowed.get("errors").is_none(), "{allowed:#}");
+    assert_eq!(allowed["data"]["settings"]["isConnected"], false);
 }

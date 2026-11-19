@@ -1,8 +1,9 @@
 // Health Supply Hub connection form logic (spec/procurement/hsh/rules.md
 // § Connecting to HSH), pure for the unit tests: the seed from the saved
-// connection (the password always starts blank), the required-field rules
-// Save and Test connection check on click, the input sent (a blank password
-// keeps the saved one), and the message each refusal shows.
+// connection (the password always starts blank, and is entered for every save
+// and test, as the Synchronisation section's is), the required-field rules
+// Save and Test connection check on click, the input sent, and the message
+// each refusal shows.
 
 import type { GraphqlResult } from '../../../api/graphql';
 import { t, type LocaleKey } from '../../../intl';
@@ -34,7 +35,6 @@ export type HshFormState = {
   isEnabled: boolean;
   url: string;
   username: string;
-  /** Blank keeps the saved password. */
   password: string;
 };
 
@@ -45,62 +45,29 @@ export const initialHshForm = (saved: HshSettings | null): HshFormState => ({
   password: '',
 });
 
-// The address as the server saves it: trimmed, with no trailing slash.
-const normaliseUrl = (url: string) => url.trim().replace(/\/+$/, '');
-
 /*
- * Whether a blank password keeps the saved one: only while the address and
- * user name are the saved ones, as the server decides. Changing either needs
- * the password again, so the saved password is never sent to another address
- * or tried for another user (OMS-REG-PRCM-HSH-01.10, -02.8).
- */
-export const keepsSavedPassword = (
-  form: HshFormState,
-  saved: HshSettings | null
-): boolean =>
-  !!saved?.hasPassword &&
-  normaliseUrl(form.url) === saved.url &&
-  form.username.trim() === saved.username;
-
-/*
- * The note under the password field: blank keeps the saved password; or, once
- * the address or user name differs from the saved ones, that the password is
- * needed again. A neutral note shown while editing, ahead of the required
- * error Save and Test connection give (OMS-REG-PRCM-HSH-01.11).
- */
-export const passwordHint = (
-  form: HshFormState,
-  saved: HshSettings | null
-): LocaleKey | undefined => {
-  if (!saved?.hasPassword) return undefined;
-  return keepsSavedPassword(form, saved)
-    ? 'label.hsh-password-saved'
-    : 'label.hsh-password-needed-again';
-};
-
-/*
- * The details needed to sign in. Save checks them only when the connection is
- * turned on (OMS-REG-PRCM-HSH-01.3); Test connection always does. The
- * password is needed unless a blank one keeps the saved one.
+ * The fields each button needs. The password is needed for every save and
+ * test (OMS-REG-PRCM-HSH-01.12, -02.9); the address and user name for a save
+ * with the connection turned on (OMS-REG-PRCM-HSH-01.3) and for every test.
  */
 export const hshFieldErrors = (
   form: HshFormState,
-  keepsPassword: boolean
+  needsAddress: boolean
 ): FieldError[] => [
   {
     id: 'url',
     label: t('label.hsh-url'),
-    failed: form.url.trim() === '',
+    failed: needsAddress && form.url.trim() === '',
   },
   {
     id: 'username',
     label: t('label.hsh-username'),
-    failed: form.username.trim() === '',
+    failed: needsAddress && form.username.trim() === '',
   },
   {
     id: 'password',
     label: t('label.hsh-password'),
-    failed: form.password === '' && !keepsPassword,
+    failed: form.password === '',
   },
 ];
 
@@ -110,8 +77,7 @@ export const buildHshInput = (
   isEnabled: form.isEnabled,
   url: form.url.trim(),
   username: form.username.trim(),
-  // Left out, the server keeps the saved password (OMS-REG-PRCM-HSH-01.4)
-  password: form.password === '' ? undefined : form.password,
+  password: form.password,
 });
 
 type UpdateError = Extract<
@@ -131,6 +97,7 @@ const ERROR_KEYS: Record<
   HshInvalidUrl: 'error.hsh-invalid-url',
   HshMissingDetails: 'error.hsh-missing-details',
   HshCannotReach: 'error.hsh-cannot-reach',
+  HshUnexpectedResponse: 'error.hsh-unexpected-response',
   HshInvalidCredentials: 'error.hsh-invalid-credentials',
   HshUserHasNoOrganisation: 'error.hsh-no-organisation',
   HshRejected: 'error.hsh-rejected',
@@ -139,4 +106,6 @@ const ERROR_KEYS: Record<
 export const hshErrorKey = (error: UpdateError | TestError): LocaleKey =>
   ERROR_KEYS[error.__typename];
 
-export const HSH_FALLBACK_ERROR: LocaleKey = 'error.unable-to-save-settings';
+// When the request doesn't reach this server, so there's no reason to give
+export const HSH_SAVE_FAILED: LocaleKey = 'error.unable-to-save-settings';
+export const HSH_TEST_FAILED: LocaleKey = 'error.connection-error';

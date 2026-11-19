@@ -38,8 +38,6 @@ pub struct HshSettingsNode {
     pub is_enabled: bool,
     pub url: String,
     pub username: String,
-    /// Whether a password is saved. The password itself is never sent.
-    pub has_password: bool,
     /// Whether tenders can be advertised through HSH: turned on, with every detail filled in
     pub is_connected: bool,
 }
@@ -50,14 +48,12 @@ impl From<HshConnection> for HshSettingsNode {
             is_enabled,
             url,
             username,
-            has_password,
             is_connected,
         } = connection;
         HshSettingsNode {
             is_enabled,
             url,
             username,
-            has_password,
             is_connected,
         }
     }
@@ -68,8 +64,8 @@ pub struct HshSettingsInputNode {
     pub is_enabled: bool,
     pub url: String,
     pub username: String,
-    /// Leave out to keep the saved password
-    pub password: Option<String>,
+    /// Entered every time: the saved password is never sent back, so it can't stand in
+    pub password: String,
 }
 
 impl From<HshSettingsInputNode> for HshSettingsInput {
@@ -93,7 +89,7 @@ pub struct HshInvalidUrl;
 #[Object]
 impl HshInvalidUrl {
     pub async fn description(&self) -> &str {
-        "The address must be an http or https web address"
+        "The address must be an https web address with nothing after the path (http only for localhost)"
     }
 }
 
@@ -101,7 +97,7 @@ pub struct HshMissingDetails;
 #[Object]
 impl HshMissingDetails {
     pub async fn description(&self) -> &str {
-        "The address, user name and password are all needed"
+        "The password is needed, and so are the address and user name to connect"
     }
 }
 
@@ -127,6 +123,15 @@ pub struct HshUserHasNoOrganisation;
 impl HshUserHasNoOrganisation {
     pub async fn description(&self) -> &str {
         "The Health Supply Hub user belongs to no organisation, so it can't advertise tenders"
+    }
+}
+
+/// Something answered at the address, but not as HSH's API does
+pub struct HshUnexpectedResponse(pub String);
+#[Object]
+impl HshUnexpectedResponse {
+    pub async fn description(&self) -> &str {
+        &self.0
     }
 }
 
@@ -173,6 +178,7 @@ pub enum TestHshConnectionErrorInterface {
     HshInvalidUrl(HshInvalidUrl),
     HshMissingDetails(HshMissingDetails),
     HshCannotReach(HshCannotReach),
+    HshUnexpectedResponse(HshUnexpectedResponse),
     HshInvalidCredentials(HshInvalidCredentials),
     HshUserHasNoOrganisation(HshUserHasNoOrganisation),
     HshRejected(HshRejected),
@@ -240,19 +246,14 @@ impl HshCentralMutations {
     }
 
     /// Signs in to HSH with the given details, which needn't be saved, and reports who HSH
-    /// says the user is. A missing password tests the saved one. Saves nothing.
+    /// says the user is. Saves nothing.
     pub async fn test_connection(
         &self,
         ctx: &Context<'_>,
         input: HshSettingsInputNode,
     ) -> Result<TestHshConnectionResponse> {
         server_admin(ctx)?;
-        // Read what's needed, then let go of the database before waiting on HSH
-        let settings = {
-            let service_context = ctx.service_provider().basic_context()?;
-            hsh_settings_to_test(&service_context.connection, input.into())
-        };
-        let result = match settings {
+        let result = match hsh_settings_to_test(input.into()) {
             Ok(settings) => test_hsh_connection(settings).await,
             Err(error) => Err(error),
         };
@@ -275,8 +276,9 @@ impl HshCentralMutations {
             ServiceTestError::Hsh(error) => {
                 let description = error.to_string();
                 match error {
-                    HshError::CannotReach(_) | HshError::UnexpectedResponse(_) => {
-                        Error::HshCannotReach(HshCannotReach(description))
+                    HshError::CannotReach(_) => Error::HshCannotReach(HshCannotReach(description)),
+                    HshError::UnexpectedResponse(_) => {
+                        Error::HshUnexpectedResponse(HshUnexpectedResponse(description))
                     }
                     HshError::InvalidCredentials(_) => {
                         Error::HshInvalidCredentials(HshInvalidCredentials(description))

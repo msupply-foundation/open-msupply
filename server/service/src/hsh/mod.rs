@@ -26,7 +26,6 @@ pub struct HshConnection {
     pub is_enabled: bool,
     pub url: String,
     pub username: String,
-    pub has_password: bool,
     /// Whether tenders can use HSH (see `is_central_server_connected_to_hsh`)
     pub is_connected: bool,
 }
@@ -39,18 +38,18 @@ pub fn get_hsh_connection(
         is_enabled: settings.is_enabled,
         url: settings.url.clone(),
         username: settings.username.clone(),
-        has_password: !settings.password.is_empty(),
         is_connected: is_central_server_connected_to_hsh(connection)?,
     })
 }
 
-/// The details a user enters on the set-up page. No password keeps the saved one.
+/// The details a user enters on the set-up page. The password is entered every time, as the
+/// sync settings' is: the saved one is never sent back, so it can't stand in.
 #[derive(Clone, PartialEq, Default)]
 pub struct HshSettingsInput {
     pub is_enabled: bool,
     pub url: String,
     pub username: String,
-    pub password: Option<String>,
+    pub password: String,
 }
 
 /// Hand-written so the password never reaches a log through `{:?}`
@@ -60,7 +59,7 @@ impl fmt::Debug for HshSettingsInput {
             .field("is_enabled", &self.is_enabled)
             .field("url", &self.url)
             .field("username", &self.username)
-            .field("password", &self.password.as_ref().map(|_| REDACTED))
+            .field("password", &REDACTED)
             .finish()
     }
 }
@@ -69,9 +68,10 @@ impl fmt::Debug for HshSettingsInput {
 pub enum UpdateHshSettingsError {
     /// HSH is set up on the central server only, where tenders are run
     NotACentralServer,
-    /// The address isn't an http or https web address
+    /// The address isn't a plain https web address (http only for this computer)
     InvalidUrl,
-    /// Turning the connection on needs the address, user name and password
+    /// Saving needs the password, and turning the connection on also needs the address and
+    /// user name
     MissingDetails,
     DatabaseError(RepositoryError),
 }
@@ -82,34 +82,38 @@ impl From<RepositoryError> for UpdateHshSettingsError {
     }
 }
 
-/// The input, with the saved password in place of a missing one. The saved password stands in
-/// only while the address and user name are the saved ones, so it is never sent to another
-/// address or tried for another user; changing either needs the password again.
-fn settings_from_input(
-    connection: &StorageConnection,
-    input: HshSettingsInput,
-) -> Result<HshSettings, RepositoryError> {
-    let url = input.url.trim().trim_end_matches('/').to_string();
-    let username = input.username.trim().to_string();
-    let password = match input.password {
-        Some(password) => password,
-        None => get_hsh_settings(connection)?
-            .filter(|saved| saved.url == url && saved.username == username)
-            .map(|saved| saved.password)
-            .unwrap_or_default(),
-    };
-    Ok(HshSettings {
+fn settings_from_input(input: HshSettingsInput) -> HshSettings {
+    HshSettings {
         is_enabled: input.is_enabled,
-        url,
-        username,
-        password,
-    })
+        url: input.url.trim().trim_end_matches('/').to_string(),
+        username: input.username.trim().to_string(),
+        password: input.password,
+    }
 }
 
+/// An http or https address with a host and nothing after the path. Plain http sends the
+/// password unencrypted, so it is only for an HSH on this computer.
 fn is_valid_url(url: &str) -> bool {
-    url::Url::parse(url)
-        .map(|url| matches!(url.scheme(), "http" | "https") && url.host().is_some())
-        .unwrap_or(false)
+    let Ok(url) = url::Url::parse(url) else {
+        return false;
+    };
+    let is_local = matches!(
+        url.host(),
+        Some(url::Host::Domain("localhost"))
+            | Some(url::Host::Ipv4(std::net::Ipv4Addr::LOCALHOST))
+            | Some(url::Host::Ipv6(std::net::Ipv6Addr::LOCALHOST))
+    );
+    let is_secure = match url.scheme() {
+        "https" => true,
+        "http" => is_local,
+        _ => false,
+    };
+    is_secure
+        && url.host().is_some()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.query().is_none()
+        && url.fragment().is_none()
 }
 
 /// Saves the connection. It doesn't sign in to HSH: "Test connection" does that.
@@ -120,11 +124,11 @@ pub fn update_hsh_settings(
     if !CentralServerConfig::is_central_server() {
         return Err(UpdateHshSettingsError::NotACentralServer);
     }
-    let settings = settings_from_input(connection, input)?;
+    let settings = settings_from_input(input);
     if !settings.url.is_empty() && !is_valid_url(&settings.url) {
         return Err(UpdateHshSettingsError::InvalidUrl);
     }
-    if settings.is_enabled && !settings.is_complete() {
+    if settings.password.is_empty() || (settings.is_enabled && !settings.is_complete()) {
         return Err(UpdateHshSettingsError::MissingDetails);
     }
     settings::set_hsh_settings(connection, &settings)?;
@@ -147,17 +151,15 @@ impl From<RepositoryError> for TestHshConnectionError {
     }
 }
 
-/// The details to test: the input, with the saved password in place of a missing one. Read
-/// before the test, so no database connection is held while HSH answers.
+/// The details to test, checked. Testing needs the address, user name and password.
 pub fn hsh_settings_to_test(
-    connection: &StorageConnection,
     input: HshSettingsInput,
 ) -> Result<HshSettings, TestHshConnectionError> {
     if !CentralServerConfig::is_central_server() {
         return Err(TestHshConnectionError::NotACentralServer);
     }
-    let settings = settings_from_input(connection, input)?;
-    if settings.url.is_empty() || settings.username.is_empty() || settings.password.is_empty() {
+    let settings = settings_from_input(input);
+    if !settings.is_complete() {
         return Err(TestHshConnectionError::MissingDetails);
     }
     if !is_valid_url(&settings.url) {
@@ -166,7 +168,7 @@ pub fn hsh_settings_to_test(
     Ok(settings)
 }
 
-/// Signs in to HSH with the given details, saved or not, and returns the HSH user and its
+/// Signs in to HSH with the given details, and returns the HSH user and its
 /// organisation. Saves nothing.
 pub async fn test_hsh_connection(
     settings: HshSettings,

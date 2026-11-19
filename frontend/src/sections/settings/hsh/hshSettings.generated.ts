@@ -11,7 +11,6 @@ export type HshSettingsResult = {
   isEnabled: boolean;
   url: string;
   username: string;
-  hasPassword: boolean;
   isConnected: boolean;
 };
 };
@@ -19,7 +18,7 @@ export type HshSettingsResult = {
 };
 
 export const HshSettings = {
-  query: "query hshSettings {\n  centralServer {\n    hsh {\n      settings {\n        isEnabled\n        url\n        username\n        hasPassword\n        isConnected\n      }\n    }\n  }\n}",
+  query: "query hshSettings {\n  centralServer {\n    hsh {\n      settings {\n        isEnabled\n        url\n        username\n        isConnected\n      }\n    }\n  }\n}",
 } as TypedDocument<HshSettingsResult, HshSettingsVariables>;
 
 export type UpdateHshSettingsVariables = {
@@ -27,7 +26,7 @@ export type UpdateHshSettingsVariables = {
     isEnabled: boolean;
     url: string;
     username: string;
-    password?: string | null;
+    password: string;
   };
 };
 
@@ -40,7 +39,6 @@ export type UpdateHshSettingsResult = {
   isEnabled: boolean;
   url: string;
   username: string;
-  hasPassword: boolean;
   isConnected: boolean;
 }) | ({
   __typename: "UpdateHshSettingsError";
@@ -55,7 +53,7 @@ export type UpdateHshSettingsResult = {
 };
 
 export const UpdateHshSettings = {
-  query: "mutation updateHshSettings($input: HshSettingsInputNode!) {\n  centralServer {\n    hsh {\n      updateSettings(input: $input) {\n        __typename\n        ... on HshSettingsNode {\n          isEnabled\n          url\n          username\n          hasPassword\n          isConnected\n        }\n        ... on UpdateHshSettingsError {\n          error {\n            __typename\n            description\n          }\n        }\n      }\n    }\n  }\n}",
+  query: "mutation updateHshSettings($input: HshSettingsInputNode!) {\n  centralServer {\n    hsh {\n      updateSettings(input: $input) {\n        __typename\n        ... on HshSettingsNode {\n          isEnabled\n          url\n          username\n          isConnected\n        }\n        ... on UpdateHshSettingsError {\n          error {\n            __typename\n            description\n          }\n        }\n      }\n    }\n  }\n}",
 } as TypedDocument<UpdateHshSettingsResult, UpdateHshSettingsVariables>;
 
 export type TestHshConnectionVariables = {
@@ -63,7 +61,7 @@ export type TestHshConnectionVariables = {
     isEnabled: boolean;
     url: string;
     username: string;
-    password?: string | null;
+    password: string;
   };
 };
 
@@ -80,7 +78,7 @@ export type TestHshConnectionResult = {
   __typename: "TestHshConnectionError";
 } & {
   error: {
-  __typename: "HshCannotReach" | "HshInvalidCredentials" | "HshInvalidUrl" | "HshMissingDetails" | "HshRejected" | "HshUserHasNoOrganisation";
+  __typename: "HshCannotReach" | "HshInvalidCredentials" | "HshInvalidUrl" | "HshMissingDetails" | "HshRejected" | "HshUnexpectedResponse" | "HshUserHasNoOrganisation";
   description: string;
 };
 });

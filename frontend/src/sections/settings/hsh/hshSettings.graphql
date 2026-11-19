@@ -1,6 +1,6 @@
 # The central server's Health Supply Hub connection (spec/procurement/hsh/rules.md
 # § Connecting to HSH). Central server and Server Admin only, both enforced by the
-# server. The saved password is never returned: hasPassword says whether one is saved.
+# server. The saved password is never returned.
 query hshSettings {
   centralServer {
     hsh {
@@ -8,7 +8,6 @@ query hshSettings {
         isEnabled
         url
         username
-        hasPassword
         isConnected
       }
     }
@@ -24,7 +23,6 @@ mutation updateHshSettings($input: HshSettingsInputNode!) {
           isEnabled
           url
           username
-          hasPassword
           isConnected
         }
         ... on UpdateHshSettingsError {
@@ -38,7 +36,7 @@ mutation updateHshSettings($input: HshSettingsInputNode!) {
   }
 }
 
-# Signs in with the form's details, saved or not; a blank password tests the saved one.
+# Signs in with the form's details, saved or not. Saves nothing.
 mutation testHshConnection($input: HshSettingsInputNode!) {
   centralServer {
     hsh {

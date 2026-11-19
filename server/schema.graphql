@@ -3888,7 +3888,7 @@ type HshCentralMutations {
 	updateSettings(input: HshSettingsInputNode!): UpdateHshSettingsResponse!
 	"""
 	Signs in to HSH with the given details, which needn't be saved, and reports who HSH
-	says the user is. A missing password tests the saved one. Saves nothing.
+	says the user is. Saves nothing.
 	"""
 	testConnection(input: HshSettingsInputNode!): TestHshConnectionResponse!
 }
@@ -3932,9 +3932,9 @@ input HshSettingsInputNode {
 	url: String!
 	username: String!
 	"""
-	Leave out to keep the saved password
+	Entered every time: the saved password is never sent back, so it can't stand in
 	"""
-	password: String
+	password: String!
 }
 
 """
@@ -3948,13 +3948,13 @@ type HshSettingsNode {
 	url: String!
 	username: String!
 	"""
-	Whether a password is saved. The password itself is never sent.
-	"""
-	hasPassword: Boolean!
-	"""
 	Whether tenders can be advertised through HSH: turned on, with every detail filled in
 	"""
 	isConnected: Boolean!
+}
+
+type HshUnexpectedResponse implements TestHshConnectionErrorInterface {
+	description: String!
 }
 
 type HshUserHasNoOrganisation implements TestHshConnectionErrorInterface {
