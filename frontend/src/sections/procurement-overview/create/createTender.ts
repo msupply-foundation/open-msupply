@@ -1,44 +1,25 @@
+import {
+  sourcingAndMethod,
+  type MethodChoice,
+  type TenderBasics,
+} from '../../procurement/basics/tenderBasics';
 import type { InsertTenderVariables } from './createTender.generated';
 
-// Pure logic behind the New tender window (spec/procurement/overview S2).
-
-export type TenderSourcing = InsertTenderVariables['input']['sourcingType'];
-export type TenderMethodChoice = 'RFQ' | 'RFT';
-
-export type CreateTenderForm = {
-  description: string;
-  sourcing: TenderSourcing;
-  /** Empty until chosen: a competitive tender starts with no method. */
-  method: TenderMethodChoice | '';
-};
-
-/** The window opens empty, Competitive chosen and no method. */
-export const EMPTY_CREATE_FORM: CreateTenderForm = {
-  description: '',
-  sourcing: 'COMPETITIVE',
-  method: '',
-};
+// Pure logic behind creating a tender from the New tender window
+// (spec/procurement/overview S2).
 
 /**
- * Create is open once there is a description and, for a competitive tender, a
- * method. A direct-contracting tender has no method to choose.
- */
-export const canCreateTender = (form: CreateTenderForm): boolean =>
-  form.description.trim() !== '' &&
-  (form.sourcing === 'DIRECT_CONTRACTING' || form.method !== '');
-
-/**
- * The mutation input. A direct-contracting tender is sent with no method even
- * if one was chosen before switching, since the server rejects one.
+ * The mutation input. The Method choice sets the sourcing type and method
+ * together: a direct-contracting tender is sent with no method, since the
+ * server rejects one. The window only saves once a method is chosen.
  */
 export const createTenderInput = (
   id: string,
-  form: CreateTenderForm
+  form: TenderBasics & { method: MethodChoice }
 ): InsertTenderVariables['input'] => ({
   id,
   description: form.description.trim(),
-  sourcingType: form.sourcing,
-  method: form.sourcing === 'COMPETITIVE' && form.method ? form.method : null,
+  ...sourcingAndMethod(form.method),
 });
 
 /** Where a new tender opens: its Plan step. */

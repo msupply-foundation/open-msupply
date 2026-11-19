@@ -14153,7 +14153,6 @@ export enum TenderConfirmGap {
   NoLines = 'NO_LINES',
   ResponseDeadline = 'RESPONSE_DEADLINE',
   ResponseDeadlineBeforeAdvertisement = 'RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT',
-  Term = 'TERM',
 }
 
 export type TenderConfirmPermissionNode = {

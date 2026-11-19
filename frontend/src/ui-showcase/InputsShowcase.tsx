@@ -10,6 +10,7 @@ import { NumberField } from '../ui/elements/inputs/NumberField';
 import { CurrencyField } from '../ui/elements/inputs/CurrencyField';
 import { FieldRow } from '../ui/elements/inputs/FieldRow';
 import { RadioGroup } from '../ui/elements/inputs/RadioGroup';
+import { FormRow } from '../ui/layout/Form/FormRow';
 import { Checkbox } from '../ui/elements/inputs/Checkbox';
 import { ReorderableList } from '../ui/elements/inputs/ReorderableList';
 import { BareCheckbox } from '../ui/elements/inputs/BareCheckbox';
@@ -936,12 +937,16 @@ export const InputsShowcase = () => {
             the label — with an optional muted description — beside it. Options
             can be individually <code>disabled</code>;{' '}
             <code>orientation="horizontal"</code> lays them in a row that{' '}
-            <em>wraps</em>, so a long pair still fits a narrow control column;
-            and <code>indentRem</code> lines a sub-group up under a sibling
-            control's text, past a leading icon. The <em>Which items</em> group
-            below is <code>indentRem</code>'s only remaining use — the
-            create-stocktake modal it was built for now labels that choice{' '}
-            <em>Include</em> and gives it a row of its own (#837).
+            <em>wraps</em>, so a long pair still fits a narrow control column;{' '}
+            <code>fieldLayout</code> makes a row of options one field in a row
+            of form fields — a field's label, the options centred at an input's
+            height — so the row lines up with the inputs beside it and a field
+            shown beside it moves nothing below; and <code>indentRem</code>{' '}
+            lines a sub-group up under a sibling control's text, past a leading
+            icon. The <em>Which items</em> group below is <code>indentRem</code>
+            's only remaining use — the create-stocktake modal it was built for
+            now labels that choice <em>Include</em> and gives it a row of its
+            own (#837).
           </Lead>
           <Lead>
             <code>appearance="card"</code> is the same group drawn as selectable
@@ -1051,6 +1056,22 @@ export const InputsShowcase = () => {
               ]}
               error="This field is required"
             />
+            {/* `fieldLayout`: the group as one field in a row of fields, its
+                options centred on the input beside it (the tender Plan tab's
+                Term row). */}
+            <FormRow>
+              <RadioGroup
+                label="Term (field layout)"
+                fieldLayout
+                orientation="horizontal"
+                options={[
+                  { value: 'none', label: 'No term' },
+                  { value: 'endDate', label: 'Contract end date' },
+                ]}
+                value="endDate"
+              />
+              <TextField label="Contract end date" value="31/12/2027" />
+            </FormRow>
           </FormPreview>
         </DashboardCard>
 

@@ -233,7 +233,6 @@ async fn insert_update_and_read_a_tender() {
             "INCOTERM",
             "ADVERTISEMENT_DATE",
             "RESPONSE_DEADLINE",
-            "TERM",
             "NO_LINES",
             "NO_INVITED_SUPPLIER"
         ])

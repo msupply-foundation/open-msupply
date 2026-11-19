@@ -1,17 +1,12 @@
-/* The card's fields (spec/procurement/plan ui-surface § Layout): Description
-   at the full width, then three rows grouped by what the fields are about,
-   then Notes. Each row is its own grid of three equal columns that starts a
-   new line and fills from the left, so a hidden field (Category where the
-   deployment defines none, the contract field for a one-off purchase) leaves
-   the end of its row empty rather than pulling a field up from the next. As
-   the card narrows a row folds to two columns, then one. */
+/* The card's fields (spec/procurement/plan ui-surface § Layout): one grid of
+   three equal columns, each field taking the next free column, so a hidden
+   field (Category where the deployment hides it, the contract field with no
+   term or a one-off purchase) moves the fields after it up. The grid has
+   three columns whenever the card is wide enough for three 14rem fields, and
+   folds to two, then one, as the card narrows. It is the container the Term
+   row measures. */
 .grid {
-  display: grid;
-  gap: var(--space-4);
-  align-items: start;
-}
-
-.row {
+  container-type: inline-size;
   display: grid;
   grid-template-columns: repeat(
     auto-fill,
@@ -21,23 +16,29 @@
   align-items: start;
 }
 
-/* The tender's name: larger and semi-bold, as what suppliers see. */
-.description input,
-.headline {
-  font-weight: var(--weight-semibold);
+/* The description and Notes take the card's full width. */
+.fullRow {
+  grid-column: 1 / -1;
 }
 
-/* The read-only description, at the size its large input uses. */
+/* Term starts its own row at the full width, its contract field under it. */
+.termChoice {
+  grid-column: 1 / -1;
+}
+
+/* With three columns (three 14rem fields and their two 1rem gaps), Term spans
+   the first two and its contract field takes the third. */
+@container (min-width: 44rem) {
+  .termChoice {
+    grid-column: 1 / span 2;
+  }
+}
+
+/* The tender's name: semi-bold, a step above the fields' text and no larger
+   than the page title. */
 .headline {
   font-size: var(--text-md);
-}
-
-/* "The name suppliers see." beside the Description label. */
-.labelNote {
-  margin-inline-start: var(--space-2);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-regular);
-  color: var(--text-secondary);
+  font-weight: var(--weight-semibold);
 }
 
 /* Years, months and days share the contract field's column. */

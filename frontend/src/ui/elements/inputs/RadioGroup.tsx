@@ -67,6 +67,14 @@ export interface RadioGroupProps {
   /** Lay the options out in a row instead of the default column. */
   orientation?: 'vertical' | 'horizontal';
   /**
+   * Lay the group out as one field in a row of form fields: the label as a
+   * field's label (the labelInfo adding no height), the field's gap under it,
+   * and a horizontal row of options an input's height tall, centred in it. A
+   * row of fields then lines up, and a field shown or hidden beside the group
+   * doesn't change the row's height.
+   */
+  fieldLayout?: boolean;
+  /**
    * How each option is drawn. `plain` (default) is the bare radio beside its
    * label. `card` gives every option its own bordered box — the whole box is
    * the click target, the label goes bold with its description running inline
@@ -122,6 +130,7 @@ export const RadioGroup = (props: RadioGroupProps): JSX.Element => {
       aria-label={props.hideLabel ? props.label : undefined}
       aria-describedby={props.error ? errorId : undefined}
       data-error={props.error ? '' : undefined}
+      data-field-layout={props.fieldLayout ? '' : undefined}
       style={
         props.indentRem
           ? { 'padding-inline-start': `${props.indentRem}rem` }
@@ -136,7 +145,9 @@ export const RadioGroup = (props: RadioGroupProps): JSX.Element => {
               *
             </span>
           </Show>
-          {props.labelInfo}
+          <Show when={props.labelInfo}>
+            <span class={styles.labelInfo}>{props.labelInfo}</span>
+          </Show>
         </legend>
       </Show>
       <div

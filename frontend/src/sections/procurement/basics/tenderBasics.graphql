@@ -1,0 +1,10 @@
+# How many suppliers a tender has invited: the Edit tender window offers Direct
+# contracting only while there is one at most (spec/procurement/overview S2).
+query tenderInvitedSupplierCount($storeId: String!, $tenderId: String!) {
+  tenderSuppliers(storeId: $storeId, tenderId: $tenderId) {
+    __typename
+    ... on TenderSupplierConnector {
+      totalCount
+    }
+  }
+}
