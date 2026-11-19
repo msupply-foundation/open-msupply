@@ -3,6 +3,7 @@ import {
   createResource,
   createSignal,
   on,
+  onCleanup,
   For,
   Show,
   Suspense,
@@ -10,7 +11,7 @@ import {
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { useNavigate, useParams, useSearchParams } from '@solidjs/router';
-import { locale, t } from '@/intl';
+import { locale, setWordingContext, t } from '@/intl';
 import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
 import { hasPermission } from '@/store/storeContext';
@@ -33,7 +34,11 @@ import { SummaryTab } from '../summary/SummaryTab';
 import { TenderLog } from '../log/TenderLog';
 import { browserTimezoneOffsetHours } from '../../procurement-overview/tenderOverview';
 import { TenderTermLine, TenderTitleStatus } from './TenderHeader';
-import { tenderCrumbLabel, tenderOfStore } from './tenderDetails';
+import {
+  responseWording,
+  tenderCrumbLabel,
+  tenderOfStore,
+} from './tenderDetails';
 import { MarkAsSentReminder } from './MarkAsSentReminder';
 import { TenderPageFooter } from './TenderPageFooter';
 import {
@@ -120,6 +125,15 @@ const TenderPageView: Component = () => {
   );
   const tender = (): TenderFrameFragment | undefined =>
     tenderOfStore(gated(data), params.storeId);
+
+  // A bid on an RFT, a quote otherwise: every tender string with a `_bid`
+  // variant follows the open tender's method, and reads as usual once the
+  // page closes.
+  createEffect(() => {
+    const node = tender();
+    setWordingContext(node ? responseWording(node) : undefined);
+  });
+  onCleanup(() => setWordingContext(undefined));
 
   const page: TenderPageApi = {
     get storeId() {

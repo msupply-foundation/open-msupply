@@ -17,6 +17,19 @@ export const methodText = (
   return tender.method ?? '';
 };
 
+/**
+ * The word for what a supplier sends back: a bid on a competitive RFT, a
+ * quote on an RFQ or a direct-contracting tender. The tender page sets it as
+ * the wording context (`setWordingContext`), so every tender string with a
+ * `_bid` variant says "bid" on an RFT.
+ */
+export const responseWording = (
+  tender: Pick<Tender, 'sourcingType' | 'method'>
+): 'bid' | undefined =>
+  tender.sourcingType === 'COMPETITIVE' && tender.method === 'RFT'
+    ? 'bid'
+    : undefined;
+
 export const sourcingTypeText = (
   tender: Pick<Tender, 'sourcingType'>
 ): string =>
