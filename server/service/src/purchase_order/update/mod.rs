@@ -31,6 +31,7 @@ pub const PURCHASE_ORDER_CUSTOM_FIELD_SCOPE: &str = "purchase_order";
 pub enum UpdatePurchaseOrderError {
     SupplierDoesNotExist,
     PurchaseOrderDoesNotExist,
+    NotThisStorePurchaseOrder,
     UpdatedRecordNotFound,
     NotASupplier,
     DonorDoesNotExist,

@@ -7,7 +7,7 @@ mod update {
         PurchaseOrderLineStatus, PurchaseOrderRowRepository, PurchaseOrderStatus,
         mock::{
             MockDataInserts, mock_item_a, mock_item_b, mock_name_a, mock_name_store_b,
-            mock_store_a, mock_user_account_a,
+            mock_purchase_order_d, mock_store_a, mock_user_account_a,
         },
         test_db::setup_all,
     };
@@ -251,6 +251,30 @@ mod update {
                 },
             ),
             Err(UpdatePurchaseOrderError::DonorDoesNotExist)
+        );
+
+        // NotThisStorePurchaseOrder: store B's order, edited as store A
+        let other_store_order = mock_purchase_order_d();
+        assert_eq!(
+            service.update_purchase_order(
+                &context,
+                store_id,
+                UpdatePurchaseOrderInput {
+                    id: other_store_order.id.clone(),
+                    status: Some(PurchaseOrderStatus::Confirmed),
+                    comment: Some("changed by store A".to_string()),
+                    ..Default::default()
+                },
+            ),
+            Err(UpdatePurchaseOrderError::NotThisStorePurchaseOrder)
+        );
+        // Store B's order is unchanged
+        assert_eq!(
+            PurchaseOrderRowRepository::new(&context.connection)
+                .find_one_by_id(&other_store_order.id)
+                .unwrap()
+                .unwrap(),
+            other_store_order
         );
     }
 

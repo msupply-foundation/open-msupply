@@ -27,6 +27,10 @@ pub fn validate(
         .pop()
         .ok_or(UpdatePurchaseOrderError::PurchaseOrderDoesNotExist)?;
 
+    if purchase_order.purchase_order_row.store_id != store_id {
+        return Err(UpdatePurchaseOrderError::NotThisStorePurchaseOrder);
+    }
+
     let current_status = &purchase_order.purchase_order_row.status;
     if matches!(
         current_status,
