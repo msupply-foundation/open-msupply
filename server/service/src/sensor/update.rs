@@ -3,7 +3,7 @@ use super::{
     validate::check_sensor_exists,
 };
 use crate::{
-    NullableUpdate, SingleRecordError, activity_log::activity_log_entry,
+    NullableUpdate, SingleRecordError, activity_log::activity_log_entry, check_location_exists,
     service_provider::ServiceContext,
 };
 
@@ -18,6 +18,7 @@ pub enum UpdateSensorError {
     SensorDoesNotExist,
     SensorDoesNotBelongToCurrentStore,
     UpdatedRecordNotFound,
+    LocationDoesNotExist,
     LocationIsOnHold,
     DatabaseError(RepositoryError),
 }
@@ -78,6 +79,14 @@ pub fn validate(
     };
     if sensor_row.store_id != *store_id {
         return Err(UpdateSensorError::SensorDoesNotBelongToCurrentStore);
+    }
+    // A null location unassigns the sensor
+    if let Some(NullableUpdate {
+        value: Some(location_id),
+    }) = &input.location_id
+        && !check_location_exists(connection, store_id, location_id)?
+    {
+        return Err(UpdateSensorError::LocationDoesNotExist);
     }
 
     Ok(sensor_row)

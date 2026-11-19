@@ -103,9 +103,10 @@ fn map_error(error: ServiceError) -> Result<UpdateSensorErrorInterface> {
 
     let graphql_error = match error {
         // Standard Graphql Errors
-        SensorDoesNotExist | LocationIsOnHold | SensorDoesNotBelongToCurrentStore => {
-            StandardGraphqlError::BadUserInput(formatted_error)
-        }
+        SensorDoesNotExist
+        | LocationDoesNotExist
+        | LocationIsOnHold
+        | SensorDoesNotBelongToCurrentStore => StandardGraphqlError::BadUserInput(formatted_error),
         ServiceError::UpdatedRecordNotFound => StandardGraphqlError::InternalError(formatted_error),
         ServiceError::DatabaseError(_) => StandardGraphqlError::InternalError(formatted_error),
     };
