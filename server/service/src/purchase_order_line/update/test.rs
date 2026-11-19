@@ -6,7 +6,7 @@ mod update {
         PurchaseOrderLineRowRepository, PurchaseOrderLineStatus,
         mock::{
             MockDataInserts, mock_item_a, mock_item_b, mock_item_d, mock_purchase_order_a,
-            mock_store_a,
+            mock_store_a, mock_store_b,
         },
         test_db::setup_all,
     };
@@ -30,6 +30,9 @@ mod update {
         let service_provider = ServiceProvider::new(connection_manager);
         let context = service_provider
             .context(mock_store_a().id.clone(), "".to_string())
+            .unwrap();
+        let store_b_context = service_provider
+            .context(mock_store_b().id, "".to_string())
             .unwrap();
         let service = service_provider.purchase_order_line_service;
         let purchase_order_service = service_provider.purchase_order_service;
@@ -63,6 +66,35 @@ mod update {
                 },
             ),
             Err(UpdatePurchaseOrderLineInputError::PurchaseOrderLineNotFound)
+        );
+
+        // IncorrectStoreId: store A's line, edited as store B
+        let line_before = PurchaseOrderLineRowRepository::new(&context.connection)
+            .find_one_by_id("purchase_order_line_id_1")
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            service.update_purchase_order_line(
+                &store_b_context,
+                &mock_store_b().id,
+                UpdatePurchaseOrderLineInput {
+                    id: "purchase_order_line_id_1".to_string(),
+                    requested_number_of_units: Some(50.0),
+                    comment: Some(NullableUpdate {
+                        value: Some("changed by store B".to_string()),
+                    }),
+                    ..Default::default()
+                },
+            ),
+            Err(UpdatePurchaseOrderLineInputError::IncorrectStoreId)
+        );
+        // The line is unchanged
+        assert_eq!(
+            PurchaseOrderLineRowRepository::new(&context.connection)
+                .find_one_by_id("purchase_order_line_id_1")
+                .unwrap()
+                .unwrap(),
+            line_before
         );
 
         // Cannot update to the same item and pack size combination

@@ -16,6 +16,7 @@ use repository::{
 
 pub fn validate(
     input: &UpdatePurchaseOrderLineInput,
+    store_id: &str,
     connection: &StorageConnection,
 ) -> Result<(PurchaseOrderLineRow, ItemRow), UpdatePurchaseOrderLineInputError> {
     let purchase_order_line = PurchaseOrderLineRepository::new(connection)
@@ -29,6 +30,10 @@ pub fn validate(
     let purchase_order = PurchaseOrderRowRepository::new(connection)
         .find_one_by_id(&line.purchase_order_id)?
         .ok_or(UpdatePurchaseOrderLineInputError::PurchaseOrderDoesNotExist)?;
+
+    if purchase_order.store_id != store_id {
+        return Err(UpdatePurchaseOrderLineInputError::IncorrectStoreId);
+    }
 
     // A cancelled order is closed to every line change
     if purchase_order.status == PurchaseOrderStatus::Cancelled {
