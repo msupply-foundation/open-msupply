@@ -160,8 +160,8 @@ mod test {
             mock_item_restricted_location_type_b, mock_location_with_restricted_location_type_a,
             mock_name_customer_a, mock_name_store_b, mock_outbound_shipment_e,
             mock_purchase_order_a, mock_purchase_order_a_line_1, mock_purchase_order_b_line_1,
-            mock_shipment_variance_reason_option, mock_store_a, mock_store_b, mock_user_account_a,
-            mock_vaccine_item_a, mock_vvm_status_a,
+            mock_purchase_order_d, mock_shipment_variance_reason_option, mock_store_a,
+            mock_store_b, mock_user_account_a, mock_vaccine_item_a, mock_vvm_status_a,
         },
         test_db::{setup_all, setup_all_with_data},
         vvm_status::{
@@ -712,6 +712,90 @@ mod test {
             None,
         )
         .unwrap();
+    }
+
+    #[actix_rt::test]
+    async fn insert_stock_in_line_purchase_order_line_without_linked_order() {
+        fn inbound_without_order() -> InvoiceRow {
+            InvoiceRow {
+                id: "inbound_without_order".to_string(),
+                store_id: mock_store_a().id,
+                name_id: mock_name_store_b().id,
+                r#type: InvoiceType::InboundShipment,
+                status: InvoiceStatus::New,
+                purchase_order_id: None,
+                ..Default::default()
+            }
+        }
+        // A line on store B's order
+        fn other_store_order_line() -> PurchaseOrderLineRow {
+            PurchaseOrderLineRow {
+                id: "other_store_order_line".to_string(),
+                purchase_order_id: mock_purchase_order_d().id,
+                store_id: mock_store_b().id,
+                line_number: 1,
+                item_id: mock_item_a().id,
+                requested_number_of_units: 10.0,
+                ..Default::default()
+            }
+        }
+
+        let (_, connection, connection_manager, _) = setup_all_with_data(
+            "insert_stock_in_line_purchase_order_line_without_linked_order",
+            MockDataInserts::all(),
+            MockData {
+                invoices: vec![inbound_without_order()],
+                purchase_order_line: vec![other_store_order_line()],
+                ..Default::default()
+            },
+        )
+        .await;
+
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_a().id, mock_user_account_a().id)
+            .unwrap();
+
+        // An order line is refused on a shipment with no purchase order
+        assert_eq!(
+            insert_stock_in_line(
+                &context,
+                InsertStockInLine {
+                    id: "line_with_order_line".to_string(),
+                    invoice_id: inbound_without_order().id,
+                    item_id: mock_item_a().id,
+                    pack_size: 1.0,
+                    number_of_packs: 5.0,
+                    r#type: StockInType::InboundShipment,
+                    purchase_order_line_id: Some(other_store_order_line().id),
+                    ..Default::default()
+                },
+                None
+            ),
+            Err(ServiceError::PurchaseOrderLineNotFromLinkedOrder)
+        );
+        // No line was added, so nothing is received against store B's order line
+        assert_eq!(
+            InvoiceLineRowRepository::new(&connection)
+                .find_one_by_id("line_with_order_line")
+                .unwrap(),
+            None
+        );
+        assert!(
+            InvoiceLineRepository::new(&connection)
+                .query_by_filter(
+                    InvoiceLineFilter::new()
+                        .purchase_order_line_id(EqualFilter::equal_to(other_store_order_line().id))
+                )
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            PurchaseOrderLineRowRepository::new(&connection)
+                .find_one_by_id(&other_store_order_line().id)
+                .unwrap(),
+            Some(other_store_order_line())
+        );
     }
 
     #[actix_rt::test]

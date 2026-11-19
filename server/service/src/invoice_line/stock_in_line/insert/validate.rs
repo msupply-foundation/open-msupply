@@ -157,6 +157,9 @@ pub fn validate(
         if &pol.purchase_order_id != purchase_order_id {
             return Err(PurchaseOrderLineNotFromLinkedOrder);
         }
+    } else if input.purchase_order_line_id.is_some() {
+        // With no linked order, any order line would be another order's, maybe another store's
+        return Err(PurchaseOrderLineNotFromLinkedOrder);
     }
 
     // TODO: LocationDoesNotBelongToCurrentStore
