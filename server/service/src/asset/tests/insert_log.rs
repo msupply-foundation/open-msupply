@@ -9,10 +9,17 @@ mod query {
     };
     use chrono::{Duration, Utc};
     use repository::{
+        EqualFilter,
         asset_log_row::{AssetLogStatus, AssetLogType},
-        assets::asset_row::AssetRowRepository,
-        mock::{MockDataInserts, mock_asset_a, mock_store_a, mock_user_account_a},
-        test_db::setup_all,
+        assets::{
+            asset_log::{AssetLogFilter, AssetLogRepository},
+            asset_row::{AssetRow, AssetRowRepository},
+        },
+        mock::{
+            MockData, MockDataInserts, mock_asset_a, mock_asset_b, mock_store_a, mock_store_b,
+            mock_user_account_a,
+        },
+        test_db::{setup_all, setup_all_with_data},
     };
 
     #[actix_rt::test]
@@ -493,5 +500,91 @@ mod query {
             properties.get("most_recent_mapping_date").unwrap(),
             &serde_json::Value::String(expected_later)
         );
+    }
+
+    #[actix_rt::test]
+    async fn asset_log_another_store_asset() {
+        let store_b_asset = AssetRow {
+            id: "store_b_asset".to_string(),
+            store_id: Some(mock_store_b().id),
+            properties: Some(r#"{"initial_mapping_date":"2020-01-01"}"#.to_string()),
+            ..Default::default()
+        };
+        let (_, connection, connection_manager, _) = setup_all_with_data(
+            "asset_log_another_store_asset",
+            MockDataInserts::none()
+                .names()
+                .stores()
+                .user_accounts()
+                .assets(),
+            MockData {
+                assets: vec![store_b_asset.clone()],
+                ..Default::default()
+            },
+        )
+        .await;
+
+        let service_provider = ServiceProvider::new(connection_manager);
+        let ctx = service_provider
+            .context(mock_store_a().id, mock_user_account_a().id)
+            .unwrap();
+        let service = service_provider.asset_service;
+        let asset_logs = |asset_id: &str| {
+            AssetLogRepository::new(&connection)
+                .query_by_filter(
+                    AssetLogFilter::new().asset_id(EqualFilter::equal_to(asset_id.to_string())),
+                )
+                .unwrap()
+        };
+        let asset_before = AssetRowRepository::new(&connection)
+            .find_one_by_id(&store_b_asset.id)
+            .unwrap();
+
+        // Store B's asset, from store A
+        for r#type in [None, Some(AssetLogType::TemperatureMapping)] {
+            assert_eq!(
+                service.insert_asset_log(
+                    &ctx,
+                    InsertAssetLog {
+                        id: "store_b_asset_log".to_string(),
+                        asset_id: store_b_asset.id.clone(),
+                        status: Some(AssetLogStatus::Functioning),
+                        comment: None,
+                        r#type,
+                        reason_id: None,
+                        log_datetime: Some(Utc::now() - Duration::days(1)),
+                    },
+                ),
+                Err(InsertAssetLogError::AssetDoesNotBelongToCurrentStore)
+            );
+        }
+
+        // No log was added and the asset's mapping dates are untouched
+        assert!(asset_logs(&store_b_asset.id).is_empty());
+        assert_eq!(
+            AssetRowRepository::new(&connection)
+                .find_one_by_id(&store_b_asset.id)
+                .unwrap(),
+            asset_before
+        );
+
+        // The store's own asset, and an asset with no store, still take logs
+        for asset_id in [mock_asset_b().id, mock_asset_a().id] {
+            service
+                .insert_asset_log(
+                    &ctx,
+                    InsertAssetLog {
+                        id: format!("{asset_id}_log"),
+                        asset_id: asset_id.clone(),
+                        status: Some(AssetLogStatus::Functioning),
+                        comment: None,
+                        r#type: None,
+                        reason_id: None,
+                        log_datetime: None,
+                    },
+                )
+                .unwrap();
+            assert_eq!(asset_logs(&asset_id).len(), 1);
+        }
     }
 }

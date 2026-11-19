@@ -106,6 +106,7 @@ fn map_error(error: ServiceError) -> Result<InsertAssetLogErrorInterface> {
     let graphql_error = match error {
         ServiceError::AssetLogAlreadyExists
         | ServiceError::AssetDoesNotExist
+        | ServiceError::AssetDoesNotBelongToCurrentStore
         | ServiceError::InsufficientPermission
         | ServiceError::ReasonInvalidForStatus
         | ServiceError::ReasonDoesNotExist

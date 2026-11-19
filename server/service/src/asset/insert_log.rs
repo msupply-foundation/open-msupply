@@ -1,11 +1,9 @@
-use std::ops::Not;
-
 use super::{
     insert::InsertAssetError,
     query_log::get_asset_log,
     validate::{
-        check_asset_exists, check_asset_log_exists, check_comment_required_for_reason,
-        check_reason_matches_status,
+        check_asset_belongs_to_store, check_asset_exists, check_asset_log_exists,
+        check_comment_required_for_reason, check_reason_matches_status,
     },
 };
 use crate::{
@@ -30,6 +28,7 @@ pub const IMPORTED_FROM_CSV_COMMENT: &str = "Imported from CSV";
 pub enum InsertAssetLogError {
     AssetLogAlreadyExists,
     AssetDoesNotExist,
+    AssetDoesNotBelongToCurrentStore,
     StatusNotProvided,
     CreatedRecordNotFound,
     ReasonDoesNotExist,
@@ -57,7 +56,7 @@ pub fn insert_asset_log(
     let asset_log = ctx
         .connection
         .transaction_sync(|connection| {
-            validate(&input, connection)?;
+            validate(&input, &ctx.store_id, connection)?;
             let new_asset_log = generate(ctx, input);
             AssetLogRowRepository::new(connection).upsert_one(&new_asset_log)?;
 
@@ -84,6 +83,7 @@ pub fn insert_asset_log(
 /// ### Arguments
 ///
 /// * `input` - The asset log data to validate
+/// * `store_id` - The store the request is for
 /// * `connection` - Database connection for checking constraints
 ///
 /// ### Returns
@@ -96,10 +96,11 @@ pub fn insert_asset_log(
 /// * Asset log ID must not already exist
 /// * Status must be provided
 /// * If reason is provided, it must match the status
-/// * Asset must exist
+/// * Asset must exist and belong to the store (or to no store)
 /// * If reason has `comments_required` flag, comment must be non-empty
 pub fn validate(
     input: &InsertAssetLog,
+    store_id: &str,
     connection: &StorageConnection,
 ) -> Result<(), InsertAssetLogError> {
     if check_asset_log_exists(&input.id, connection)?.is_some() {
@@ -117,11 +118,11 @@ pub fn validate(
         return Err(InsertAssetLogError::ReasonInvalidForStatus);
     }
 
-    if check_asset_exists(&input.asset_id, connection)?
-        .is_some()
-        .not()
-    {
+    let Some(asset_row) = check_asset_exists(&input.asset_id, connection)? else {
         return Err(InsertAssetLogError::AssetDoesNotExist);
+    };
+    if !check_asset_belongs_to_store(&asset_row, store_id) {
+        return Err(InsertAssetLogError::AssetDoesNotBelongToCurrentStore);
     }
 
     if !check_comment_required_for_reason(&input.reason_id, &input.comment, connection) {

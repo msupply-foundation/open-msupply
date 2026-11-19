@@ -14,12 +14,24 @@ use repository::{
 };
 
 use super::update::UpdateAssetError;
+use crate::sync::CentralServerConfig;
 
 pub fn check_asset_exists(
     id: &str,
     connection: &StorageConnection,
 ) -> Result<Option<AssetRow>, RepositoryError> {
     AssetRowRepository::new(connection).find_one_by_id(id)
+}
+
+/// An asset with no store can be used from any store, and a central server can
+/// manage every store's assets.
+pub fn check_asset_belongs_to_store(asset_row: &AssetRow, store_id: &str) -> bool {
+    match &asset_row.store_id {
+        Some(asset_store_id) => {
+            asset_store_id == store_id || CentralServerConfig::is_central_server()
+        }
+        None => true,
+    }
 }
 
 pub fn check_asset_property_exists(

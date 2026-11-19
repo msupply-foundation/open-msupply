@@ -1,5 +1,4 @@
-use super::validate::check_asset_exists;
-use crate::sync::CentralServerConfig;
+use super::validate::{check_asset_belongs_to_store, check_asset_exists};
 use crate::{activity_log::activity_log_entry, service_provider::ServiceContext};
 use repository::assets::asset_internal_location_row::AssetInternalLocationRowRepository;
 use repository::{
@@ -55,10 +54,7 @@ pub fn validate(
         None => return Err(DeleteAssetError::AssetDoesNotExist),
     };
 
-    if let Some(store_id) = &asset_row.store_id
-        && ctx_store_id != store_id
-        && !CentralServerConfig::is_central_server()
-    {
+    if !check_asset_belongs_to_store(&asset_row, ctx_store_id) {
         return Err(DeleteAssetError::AssetDoesNotBelongToCurrentStore);
     }
 
