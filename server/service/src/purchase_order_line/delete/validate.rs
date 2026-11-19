@@ -10,6 +10,7 @@ use crate::{
 
 pub fn validate(
     id: &str,
+    store_id: &str,
     connection: &StorageConnection,
 ) -> Result<PurchaseOrderLineRow, DeletePurchaseOrderLineError> {
     let purchase_order_line = PurchaseOrderLineRowRepository::new(connection).find_one_by_id(id)?;
@@ -24,6 +25,10 @@ pub fn validate(
         Some(po) => po,
         None => return Err(DeletePurchaseOrderLineError::PurchaseOrderDoesNotExist),
     };
+
+    if purchase_order.store_id != store_id {
+        return Err(DeletePurchaseOrderLineError::IncorrectStoreId);
+    }
 
     if !purchase_order_is_editable(&purchase_order) {
         return Err(DeletePurchaseOrderLineError::CannotEditPurchaseOrder);
