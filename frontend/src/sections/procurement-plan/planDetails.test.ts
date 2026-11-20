@@ -3,6 +3,7 @@ import { createRoot, createSignal } from 'solid-js';
 import { setDictionaries, setLocale } from '@/intl/intl';
 import commonEn from '@/intl/locales/en/common.json';
 import {
+  contractPeriodHelp,
   confirmedNotice,
   fieldState,
   firstGapField,
@@ -13,7 +14,6 @@ import {
   basicsUpdateInput,
   gapOpensBasicsWindow,
   nextItemsAction,
-  periodPartValue,
   planStepFlag,
   pressNextItems,
   quoteDeadlineMin,
@@ -347,22 +347,35 @@ describe('OMS-REG-PRCM-PLN-01.9-.11, .30 term', () => {
 });
 
 describe('OMS-REG-PRCM-PLN-01.8, .12 contract period input', () => {
-  it('counts an empty part as 0', () => {
-    expect(periodPartValue(undefined)).toBe(0);
-    expect(periodPartValue(3)).toBe(3);
+  it('sends the period in months, clearing any years or days saved before', () => {
+    expect(updateInput('t1', { field: 'contractPeriod', value: 30 })).toEqual({
+      id: 't1',
+      contractPeriodYears: { value: null },
+      contractPeriodMonths: { value: 30 },
+      contractPeriodDays: { value: null },
+    });
   });
-  it('sends all three parts as entered, empty ones as 0', () => {
+  it('clears the period when the box is emptied', () => {
     expect(
-      updateInput('t1', {
-        field: 'contractPeriod',
-        value: { years: 1, months: undefined, days: undefined },
-      })
+      updateInput('t1', { field: 'contractPeriod', value: undefined })
     ).toEqual({
       id: 't1',
-      contractPeriodYears: { value: 1 },
-      contractPeriodMonths: { value: 0 },
-      contractPeriodDays: { value: 0 },
+      contractPeriodYears: { value: null },
+      contractPeriodMonths: { value: null },
+      contractPeriodDays: { value: null },
     });
+  });
+  it('helps with the entry under a year, then shows years and months', () => {
+    setDictionaries({ en: commonEn });
+    setLocale('en');
+    try {
+      expect(contractPeriodHelp(undefined)).toBe('e.g. 24 for 2 years');
+      expect(contractPeriodHelp(11)).toBe('e.g. 24 for 2 years');
+      expect(contractPeriodHelp(12)).toBe('1 year');
+      expect(contractPeriodHelp(30)).toBe('2 years 6 months');
+    } finally {
+      setDictionaries({});
+    }
   });
   it('shows a rejected period at the period field (.12)', () => {
     expect(

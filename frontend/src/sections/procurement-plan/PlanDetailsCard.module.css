@@ -40,10 +40,3 @@
   font-size: var(--text-md);
   font-weight: var(--weight-semibold);
 }
-
-/* Years, months and days share the contract field's column. */
-.periodParts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-2);
-}

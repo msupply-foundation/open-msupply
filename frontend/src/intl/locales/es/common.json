@@ -2286,6 +2286,7 @@
   "tender.plan.advertise-date-hint": "La fecha y hora en que la licitación debe quedar disponible para los proveedores.",
   "tender.plan.category-hint": "Un campo personalizado definido por tu organización.",
   "tender.plan.confirmed-notice": "Confirmada por {{user}} el {{datetime}}. Los detalles y los documentos para proveedores están bloqueados; las notas y los documentos internos aún se pueden cambiar.",
+  "tender.plan.contract-period-help": "p. ej. 24 para 2 años",
   "tender.plan.deadline-before-advertise": "La fecha límite de cotización es anterior a la fecha de publicación.",
   "tender.plan.description-helper": "El nombre que ven los proveedores.",
   "tender.plan.details-title": "Detalles de la licitación",

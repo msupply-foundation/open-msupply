@@ -1077,6 +1077,7 @@
   "tender.plan.advertise-date-hint": "Data no oras ne'ebe tender sei sai disponivel ba distribuidór sira.",
   "tender.plan.category-hint": "Kampu personalizadu ne'ebe ita nia organizasaun define.",
   "tender.plan.confirmed-notice": "Konfirma husi {{user}} iha {{datetime}}. Detalius no dokumentus ba distribuidór taka metin ona; notas no dokumentus internu sei bele muda.",
+  "tender.plan.contract-period-help": "ex. 24 ba tinan 2",
   "tender.plan.deadline-before-advertise": "Prazu kotasaun mak molok data anunsiu.",
   "tender.plan.description-helper": "Naran ne'ebe distribuidór sira hare.",
   "tender.plan.details-title": "Detalius Tender",

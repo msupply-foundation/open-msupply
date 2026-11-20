@@ -24,41 +24,52 @@ export const sourcingTypeText = (
     ? t('label.direct')
     : t('label.competitive');
 
-export type PeriodPart = { unit: 'years' | 'months' | 'days'; count: number };
+type PeriodFields = Pick<
+  Tender,
+  'contractPeriodYears' | 'contractPeriodMonths'
+>;
 
-/** The parts of the contract period it has, largest unit first. */
-export const contractPeriodParts = (
-  tender: Pick<
-    Tender,
-    'contractPeriodYears' | 'contractPeriodMonths' | 'contractPeriodDays'
-  >
-): PeriodPart[] => {
+/**
+ * The contract period in whole months, or undefined while it has none. It is
+ * entered in months only; a tender saved while the period also took years
+ * counts each year as 12 months. Days, which that older entry also took, can't
+ * be held exactly in months and are left out.
+ */
+export const contractPeriodMonths = (
+  tender: PeriodFields
+): number | undefined => {
+  const months =
+    (tender.contractPeriodYears ?? 0) * 12 + (tender.contractPeriodMonths ?? 0);
+  return months > 0 ? months : undefined;
+};
+
+export type PeriodPart = { unit: 'years' | 'months'; count: number };
+
+/** A number of months as years and months, leaving out a part that is 0. */
+export const periodParts = (months: number): PeriodPart[] => {
   const parts: PeriodPart[] = [];
-  if (tender.contractPeriodYears)
-    parts.push({ unit: 'years', count: tender.contractPeriodYears });
-  if (tender.contractPeriodMonths)
-    parts.push({ unit: 'months', count: tender.contractPeriodMonths });
-  if (tender.contractPeriodDays)
-    parts.push({ unit: 'days', count: tender.contractPeriodDays });
+  const years = Math.floor(months / 12);
+  if (years > 0) parts.push({ unit: 'years', count: years });
+  if (months % 12 > 0) parts.push({ unit: 'months', count: months % 12 });
   return parts;
 };
 
 const PERIOD_KEY = {
   years: 'label.contract-years',
   months: 'label.contract-months',
-  days: 'label.contract-days',
 } as const;
 
-/** The contract period as "2 years 6 months", the parts it has. */
-export const contractPeriodText = (
-  tender: Pick<
-    Tender,
-    'contractPeriodYears' | 'contractPeriodMonths' | 'contractPeriodDays'
-  >
-): string =>
-  contractPeriodParts(tender)
+/** A number of months as "2 years 6 months", "1 year" or "8 months". */
+export const periodText = (months: number): string =>
+  periodParts(months)
     .map(part => tPlural(PERIOD_KEY[part.unit], part.count))
     .join(' ');
+
+/** The tender's contract period as years and months; empty while it has none. */
+export const contractPeriodText = (tender: PeriodFields): string => {
+  const months = contractPeriodMonths(tender);
+  return months ? periodText(months) : '';
+};
 
 /**
  * "One-off purchase", the contract period ("2 years"), or "Until" and the end
@@ -67,11 +78,7 @@ export const contractPeriodText = (
 export const termText = (
   tender: Pick<
     Tender,
-    | 'term'
-    | 'contractPeriodYears'
-    | 'contractPeriodMonths'
-    | 'contractPeriodDays'
-    | 'contractEndDate'
+    'term' | 'contractPeriodYears' | 'contractPeriodMonths' | 'contractEndDate'
   >
 ): string => {
   switch (tender.term) {

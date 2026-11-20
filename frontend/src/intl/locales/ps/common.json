@@ -4629,6 +4629,7 @@
   "tender.plan.advertise-date-hint": "هغه نیټه او وخت چې داوطلبي باید عرضه کوونکو ته د لاسرسي وړ شي.",
   "tender.plan.category-hint": "یوه دودیزه ساحه چې ستاسو سازمان ټاکلې ده.",
   "tender.plan.confirmed-notice": "د {{user}} لخوا په {{datetime}} تایید شوه. جزیات او د عرضه کوونکو اسناد تړل شوي دي؛ یادښتونه او داخلي اسناد لا هم بدلیدی شي.",
+  "tender.plan.contract-period-help": "د بېلګې په توګه 24 د 2 کلونو لپاره",
   "tender.plan.deadline-before-advertise": "د نرخ وړاندیزونو وروستۍ نیټه د اعلان له نیټې مخکې ده.",
   "tender.plan.description-helper": "هغه نوم چې عرضه کوونکي یې ویني.",
   "tender.plan.details-title": "د داوطلبۍ جزیات",

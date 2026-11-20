@@ -178,29 +178,33 @@ describe('OMS-REG-PRCM-OVW-01 — row text', () => {
     );
   });
 
-  it('Term reads one-off, the period as entered, or Until the end date', () => {
+  it('Term reads one-off, the period as years and months, or Until the end date', () => {
     expect(tenderTermLabel(row({ term: 'ONE_OFF' }))).toBe('One-off purchase');
     expect(
-      tenderTermLabel(row({ term: 'CONTRACT_PERIOD', contractPeriodYears: 2 }))
+      tenderTermLabel(
+        row({ term: 'CONTRACT_PERIOD', contractPeriodMonths: 24 })
+      )
     ).toBe('2 years');
+    expect(
+      tenderTermLabel(
+        row({ term: 'CONTRACT_PERIOD', contractPeriodMonths: 18 })
+      )
+    ).toBe('1 year 6 months');
+    expect(
+      tenderTermLabel(row({ term: 'CONTRACT_PERIOD', contractPeriodMonths: 8 }))
+    ).toBe('8 months');
+    // A period saved before it was entered in months only: years count as 12
+    // months each, and days are left out.
     expect(
       tenderTermLabel(
         row({
           term: 'CONTRACT_PERIOD',
           contractPeriodYears: 1,
-          contractPeriodMonths: 6,
-        })
-      )
-    ).toBe('1 year 6 months');
-    expect(
-      tenderTermLabel(
-        row({
-          term: 'CONTRACT_PERIOD',
-          contractPeriodMonths: 1,
+          contractPeriodMonths: 36,
           contractPeriodDays: 10,
         })
       )
-    ).toBe('1 month 10 days');
+    ).toBe('4 years');
     expect(
       tenderTermLabel(
         row({ term: 'CONTRACT_END_DATE', contractEndDate: '2027-03-31' })

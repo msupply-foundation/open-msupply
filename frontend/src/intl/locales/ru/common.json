@@ -2908,6 +2908,7 @@
   "tender.plan.advertise-date-hint": "Дата и время, когда тендер должен стать доступен поставщикам.",
   "tender.plan.category-hint": "Пользовательское поле, заданное вашей организацией.",
   "tender.plan.confirmed-notice": "Подтверждено: {{user}}, {{datetime}}. Детали и документы для поставщиков заблокированы; заметки и внутренние документы по-прежнему можно изменять.",
+  "tender.plan.contract-period-help": "например, 24 на 2 года",
   "tender.plan.deadline-before-advertise": "Срок подачи предложений раньше даты объявления.",
   "tender.plan.description-helper": "Наименование, которое видят поставщики.",
   "tender.plan.details-title": "Детали тендера",
