@@ -108,14 +108,14 @@ pub fn plan_gaps(tender: &TenderRow) -> Vec<TenderConfirmGap> {
     match tender.term {
         None | Some(TenderTerm::OneOff) => {}
         Some(TenderTerm::ContractPeriod) => {
-            let has_length = [
-                tender.contract_period_years,
-                tender.contract_period_months,
-                tender.contract_period_days,
-            ]
-            .iter()
-            .any(|part| part.unwrap_or(0) > 0);
-            if !has_length {
+            // A tender saved before the period was entered in months only may also hold years,
+            // 12 months each; days alone aren't a length in months.
+            let months = tender
+                .contract_period_years
+                .unwrap_or(0)
+                .saturating_mul(12)
+                .saturating_add(tender.contract_period_months.unwrap_or(0));
+            if months < 1 {
                 gaps.push(TenderConfirmGap::ContractPeriodLength);
             }
         }
@@ -210,10 +210,22 @@ mod test {
         };
         assert_eq!(plan_gaps(&no_length), vec![Gap::ContractPeriodLength]);
         let with_length = TenderRow {
-            contract_period_days: Some(1),
-            ..no_length
+            contract_period_months: Some(1),
+            ..no_length.clone()
         };
         assert_eq!(plan_gaps(&with_length), vec![]);
+        // A period saved in years before it was entered in months only still has a length; days
+        // alone don't make one in months.
+        let in_years = TenderRow {
+            contract_period_years: Some(1),
+            ..no_length.clone()
+        };
+        assert_eq!(plan_gaps(&in_years), vec![]);
+        let days_only = TenderRow {
+            contract_period_days: Some(45),
+            ..no_length
+        };
+        assert_eq!(plan_gaps(&days_only), vec![Gap::ContractPeriodLength]);
 
         let no_end_date = TenderRow {
             term: Some(TenderTerm::ContractEndDate),

@@ -87,21 +87,20 @@ pub(super) fn validate_change(
         return Err(UpdateTenderError::TooManySuppliersForDirectContracting);
     }
 
-    let gives_period = gives_value(&input.contract_period_years)
-        || gives_value(&input.contract_period_months)
-        || gives_value(&input.contract_period_days);
-    if gives_period {
+    // The contract period is a whole number of months. The years and days columns hold only
+    // what tenders saved before that still have, so they can be cleared but not given.
+    let gives_years_or_days =
+        gives_value(&input.contract_period_years) || gives_value(&input.contract_period_days);
+    let gives_months = gives_value(&input.contract_period_months);
+    if gives_years_or_days || gives_months {
         if updated.term != Some(TenderTerm::ContractPeriod) {
             return Err(UpdateTenderError::ContractPeriodNeedsContractPeriodTerm);
         }
-        let parts = [
-            updated.contract_period_years,
-            updated.contract_period_months,
-            updated.contract_period_days,
-        ];
-        let any_negative = parts.iter().any(|part| part.is_some_and(|part| part < 0));
-        let any_positive = parts.iter().any(|part| part.is_some_and(|part| part > 0));
-        if any_negative || !any_positive {
+        if gives_years_or_days
+            || updated
+                .contract_period_months
+                .is_some_and(|months| months < 1)
+        {
             return Err(UpdateTenderError::InvalidContractPeriod);
         }
     }
