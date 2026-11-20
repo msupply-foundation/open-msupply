@@ -408,14 +408,14 @@ export type UpdateTenderAdvertisingRouteResult = {
   __typename: "UpdateTenderAdvertisingRouteError";
 } & {
   error: {
-  __typename: "AdvertisingRouteLocked" | "NotConnectedToHsh" | "RecordBelongsToAnotherStore" | "RecordNotFound";
+  __typename: "AdvertisingRouteLocked" | "DirectContractingIsSentByUser" | "NotConnectedToHsh" | "OnlyApproverCanLeaveHsh" | "RecordBelongsToAnotherStore" | "RecordNotFound";
   description: string;
 };
 }) | ({
   __typename: "TenderNode";
 } & {
   id: string;
-  advertisingRoute: "HSH" | "OTHER";
+  advertisingRoute: "HSH" | "OTHER" | null;
 });
 };
 

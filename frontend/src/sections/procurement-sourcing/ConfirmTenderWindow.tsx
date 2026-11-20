@@ -20,6 +20,7 @@ import { Text } from '@/ui/elements/typography/Text';
 import { LockIcon } from '@/ui/icons';
 import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
+import { hasPermission } from '@/store/storeContext';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { TenderLines } from '../procurement-items/tenderItems.generated';
 import {
@@ -32,6 +33,8 @@ import {
   listsSourceGap,
   ofTotal,
   openingStepFlags,
+  reviewSourceLink,
+  routeSummary,
 } from './confirmWindow';
 import { confirmTender, confirmedNotice } from './statusMoves';
 import { TenderConfirmWindow } from './tenderStatusMoves.generated';
@@ -212,13 +215,29 @@ export const ConfirmTenderWindow: Component<{
                   </LabelledValue>
                 </HStack>
                 <LabelledValue label={t('tender.sourcing.suppliers')}>
-                  <Stack gap="sm">
-                    <Text variant="bodySmall">
-                      {t('tender.sourcing.sent-the-template')}
-                    </Text>
-                    <For each={read().suppliers}>
-                      {name => <Text>{name}</Text>}
-                    </For>
+                  <Stack gap="sm" data-testid="tender-confirm-source">
+                    <Text variant="bodySmall">{routeSummary(read())}</Text>
+                    <Show when={read().route === 'OTHER'}>
+                      <For each={read().suppliers}>
+                        {name => <Text>{name}</Text>}
+                      </For>
+                    </Show>
+                    <Show
+                      when={reviewSourceLink(
+                        read().route,
+                        hasPermission('TENDER_CONFIRM')
+                      )}
+                    >
+                      {key => (
+                        <RecordLink
+                          href={gapHref('source')}
+                          testId="tender-confirm-review-source"
+                          onClick={() => props.onClose()}
+                        >
+                          {t(key())}
+                        </RecordLink>
+                      )}
+                    </Show>
                   </Stack>
                 </LabelledValue>
                 <LabelledValue label={t('tender.plan.suppliers-title')}>

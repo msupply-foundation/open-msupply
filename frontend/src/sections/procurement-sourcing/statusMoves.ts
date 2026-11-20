@@ -163,21 +163,21 @@ export const markTenderAsSent = async (
 // ── The success messages ────────────────────────────────────────────────────
 
 /**
- * After confirming: send suppliers the quote template, then mark the tender
- * as sent. Shown at the top of the page while the tender is Confirmed.
+ * After confirming, only what changed: the plan and items are locked. Shown
+ * at the top of the page while the tender is Confirmed.
  */
 export const confirmedNotice = (): PageNotice => ({
-  text: t('tender.sourcing.confirmed-success'),
+  text: t('tender.sourcing.confirmed-notice'),
   testId: 'tender-source-confirmed-success',
   atStatus: 'CONFIRMED',
 });
 
 /**
- * After marking as sent: upload each supplier's quotes as they come back.
- * Shown at the top of the page while the tender is Advertised.
+ * After marking as sent, only what changed. Shown at the top of the page
+ * while the tender is Advertised.
  */
 export const sentNotice = (): PageNotice => ({
-  text: t('tender.sourcing.marked-sent-success'),
+  text: t('tender.sourcing.marked-sent-notice'),
   testId: 'tender-source-sent-success',
   atStatus: 'ADVERTISED',
 });

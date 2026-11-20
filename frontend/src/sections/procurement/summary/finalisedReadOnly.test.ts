@@ -71,7 +71,7 @@ describe('OMS-REG-PRCM-08.6 a finalised tender’s lines, invited suppliers, quo
       false
     );
     expect(detailsReadOnly('FINALISED', true)).toBe(true);
-    expect(routeRow('FINALISED', 'OTHER', true, true)).toEqual({
+    expect(routeRow('FINALISED')).toEqual({
       kind: 'none',
     });
   });

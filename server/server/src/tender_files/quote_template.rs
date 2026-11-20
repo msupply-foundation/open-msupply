@@ -362,7 +362,7 @@ mod test {
         assert_eq!(status, StatusCode::NOT_FOUND);
 
         // The generic template, for any supplier, is named for the tender alone.
-        // covers: OMS-REG-PRCM-SRC-06.17
+        // covers: OMS-REG-PRCM-SRC-06.19
         harness.set_status(TenderStatus::Confirmed);
         let generic = format!("generic/{TENDER}");
         let (status, headers, body) = download(Some("viewer"), &store_a, &generic).await;

@@ -1,4 +1,4 @@
-import { t, type LocaleKey } from '@/intl';
+import { t, tPlural, type LocaleKey } from '@/intl';
 import type { StepFlag } from '../procurement/frame/TenderPageContext';
 import type { StepKey } from '../procurement/frame/tenderSteps';
 import { methodChoiceLabel } from '../procurement/basics/tenderBasics';
@@ -96,6 +96,8 @@ export const confirmGapLines = (
         key: 'tender.sourcing.gap-items',
         vars: { gap },
       });
+  if (gaps.includes('NO_ADVERTISING_ROUTE'))
+    result.push({ step: 'source', key: 'tender.sourcing.gap-source-route' });
   if (gaps.includes('NO_INVITED_SUPPLIER'))
     result.push({ step: 'source', key: 'tender.sourcing.gap-source' });
   return result;
@@ -142,9 +144,12 @@ export const openingStepFlags = (
   items: itemsStepFlag(true, itemsGaps(lines)),
 });
 
-/** Whether the window's gaps list the Source gap (no invited supplier). */
+/**
+ * Whether the window's gaps list a Source gap: no route chosen, or no
+ * invited supplier.
+ */
 export const listsSourceGap = (gaps: readonly ConfirmGap[]): boolean =>
-  gaps.includes('NO_INVITED_SUPPLIER');
+  gaps.includes('NO_INVITED_SUPPLIER') || gaps.includes('NO_ADVERTISING_ROUTE');
 
 /**
  * Whether the Source gap stays listed after the tab reads its suppliers
@@ -160,15 +165,33 @@ export const sourceGapStillListed = (
 ): boolean => listed && !(count > 0 && (previous ?? 0) === 0);
 
 /**
- * The Source tab's step note shows while the gap is listed (its flag is set,
- * or the tab was opened from the window's link) and the tender is planned
- * with no invited supplier.
+ * Whether the Source tab holds up confirming: while planning, until the route
+ * is chosen, and, when the user sends it, until a supplier is invited.
  */
-export const showsSourceStepNote = (
+export const hasSourceGap = (
+  status: ConfirmTender['status'],
+  route: 'HSH' | 'OTHER' | null,
+  invitedCount: number
+): boolean =>
+  status === 'PLANNING' &&
+  (route === null || (route === 'OTHER' && invitedCount === 0));
+
+/**
+ * The Source tab's step note shows while the gap is listed (its flag is set,
+ * or the tab was opened from the window's link) and the tab still has it:
+ * choose the route, or invite a supplier.
+ */
+export const sourceStepNote = (
   listed: boolean,
   status: ConfirmTender['status'],
+  route: 'HSH' | 'OTHER' | null,
   invitedCount: number
-): boolean => listed && status === 'PLANNING' && invitedCount === 0;
+): LocaleKey | undefined =>
+  listed && hasSourceGap(status, route, invitedCount)
+    ? route === null
+      ? 'tender.sourcing.step-note-route'
+      : 'tender.sourcing.step-note'
+    : undefined;
 
 // ── Confirm ─────────────────────────────────────────────────────────────────
 
@@ -197,6 +220,8 @@ export type ConfirmSummary = {
     withSupplyConditions: number;
     totalOnly: number;
   };
+  /** How it reaches suppliers: through HSH, or sent by the user. */
+  route: 'HSH' | 'OTHER';
   suppliers: string[];
   /** The documents for suppliers by file name; empty shows "None". */
   documents: string[];
@@ -237,12 +262,42 @@ export const confirmSummary = (
       line => line.totalQuantity != null && line.packSize == null
     ).length,
   },
+  route: tender.advertisingRoute === 'HSH' ? 'HSH' : 'OTHER',
   suppliers: suppliers.map(row => row.supplier.name),
   documents: tender.documents.flatMap(document => {
     const latest = document.versions[document.versions.length - 1];
     return latest ? [latest.fileName] : [];
   }),
 });
+
+/**
+ * The summary's Source section names the route: on HSH, what happens after
+ * confirming; sent by the user, how many suppliers it is sent to.
+ */
+export const routeSummary = (
+  summary: Pick<ConfirmSummary, 'route' | 'suppliers'>
+): string =>
+  summary.route === 'HSH'
+    ? t('tender.sourcing.summary-hsh')
+    : tPlural(
+        'tender.sourcing.summary-sent-yourself',
+        summary.suppliers.length
+      );
+
+/**
+ * The link back to Source: Review suppliers when the user sends it; on HSH,
+ * Review Source only for a user who can confirm tenders, as only they can
+ * change the route back.
+ */
+export const reviewSourceLink = (
+  route: ConfirmSummary['route'],
+  canConfirm: boolean
+): LocaleKey | undefined =>
+  route === 'OTHER'
+    ? 'tender.sourcing.review-suppliers'
+    : canConfirm
+      ? 'tender.sourcing.review-source'
+      : undefined;
 
 /** A count of the summary's items, as "_n_ of _total_". */
 export const ofTotal = (count: number, total: number): string =>

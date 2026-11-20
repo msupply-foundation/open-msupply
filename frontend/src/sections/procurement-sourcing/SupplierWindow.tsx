@@ -37,7 +37,7 @@ import { TenderDocumentsPanel } from '../procurement/documents/TenderDocumentsPa
 import { TeamOnlyTag } from '../procurement/TeamOnlyTag';
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
 import {
-  quoteTemplateAction,
+  supplierTemplateAction,
   type AdvertisingRoute,
   type InvitedSupplier,
   type TenderStatus,
@@ -94,6 +94,8 @@ export const SupplierWindow = (props: {
   status: TenderStatus;
   /** How the tender reaches suppliers; blank until it is chosen. */
   advertisingRoute: AdvertisingRoute | null | undefined;
+  /** The tender's response deadline: quotes are uploaded only after it. */
+  responseDeadline: string | null | undefined;
   tenderNumber: number | undefined;
   /** The tender's lines, once read; undefined while not known. */
   lineCount: number | undefined;
@@ -160,7 +162,7 @@ export const SupplierWindow = (props: {
     canSave(draft, saved(), today, readOnly(), saving()) &&
     !serverError()?.field;
 
-  const template = () => quoteTemplateAction(props.lineCount, 1);
+  const template = () => supplierTemplateAction(props.lineCount);
 
   // The supplier's contact, for the line under its name. First read on
   // opening the window, under the open Source tab, so read without
@@ -325,24 +327,26 @@ export const SupplierWindow = (props: {
           >
             {t('tender.sourcing.open-supplier')}
           </RecordLink>
-          <Button
-            variant="secondary"
-            data-testid="supplier-window-quote-template"
-            disabled={!!template().disabledReason}
-            loading={downloading()}
-            aria-describedby={
-              template().disabledReason ? TEMPLATE_REASON_ID : undefined
-            }
-            onClick={() => void downloadTemplate()}
-          >
-            {template().label}
-          </Button>
-          {/* A disabled button can't carry its reason itself, so it sits
+          <Show when={props.advertisingRoute !== 'HSH'}>
+            <Button
+              variant="secondary"
+              data-testid="supplier-window-quote-template"
+              disabled={!!template().disabledReason}
+              loading={downloading()}
+              aria-describedby={
+                template().disabledReason ? TEMPLATE_REASON_ID : undefined
+              }
+              onClick={() => void downloadTemplate()}
+            >
+              {template().label}
+            </Button>
+            {/* A disabled button can't carry its reason itself, so it sits
               beside the button as text the button is described by. */}
-          <Show when={template().disabledReason}>
-            <Text as="span" variant="bodySmall" id={TEMPLATE_REASON_ID}>
-              {template().disabledReason}
-            </Text>
+            <Show when={template().disabledReason}>
+              <Text as="span" variant="bodySmall" id={TEMPLATE_REASON_ID}>
+                {template().disabledReason}
+              </Text>
+            </Show>
           </Show>
         </HStack>
       }
@@ -522,6 +526,7 @@ export const SupplierWindow = (props: {
               storeId={props.storeId}
               tenderId={props.tenderId}
               status={props.status}
+              responseDeadline={props.responseDeadline}
               quotes={quotes()}
               canMutate={canMutate()}
               canChangeQuotes={canChangeQuotes()}

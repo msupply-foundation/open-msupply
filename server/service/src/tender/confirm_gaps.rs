@@ -164,7 +164,7 @@ mod test {
         }
     }
 
-    // covers: OMS-REG-PRCM-SRC-04.16
+    // covers: OMS-REG-PRCM-SRC-04.15
     #[actix_rt::test]
     async fn a_tender_with_no_route_lists_choosing_one() {
         use repository::{

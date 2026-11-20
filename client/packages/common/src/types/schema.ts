@@ -3582,6 +3582,12 @@ export type DiagnosisNode = {
   id: Scalars['String']['output'];
 };
 
+export type DirectContractingIsSentByUser =
+  UpdateTenderAdvertisingRouteErrorInterface & {
+    __typename: 'DirectContractingIsSentByUser';
+    description: Scalars['String']['output'];
+  };
+
 /** Which screen dispensing opens on (the `dispensingScreen` preference). */
 export enum DispensingScreenNode {
   /** The Simple dispensing screen */
@@ -9105,6 +9111,12 @@ export type OkResponse = {
   ok: Scalars['Boolean']['output'];
 };
 
+export type OnlyApproverCanLeaveHsh =
+  UpdateTenderAdvertisingRouteErrorInterface & {
+    __typename: 'OnlyApproverCanLeaveHsh';
+    description: Scalars['String']['output'];
+  };
+
 export type OrderingTooManyItems = UpdateRequestRequisitionErrorInterface &
   UpdateResponseRequisitionErrorInterface & {
     __typename: 'OrderingTooManyItems';
@@ -14149,6 +14161,7 @@ export enum TenderConfirmGap {
   IncompleteLines = 'INCOMPLETE_LINES',
   Incoterm = 'INCOTERM',
   Method = 'METHOD',
+  NoAdvertisingRoute = 'NO_ADVERTISING_ROUTE',
   NoInvitedSupplier = 'NO_INVITED_SUPPLIER',
   NoLines = 'NO_LINES',
   ResponseDeadline = 'RESPONSE_DEADLINE',
@@ -14766,7 +14779,11 @@ export type TenderNode = {
   __typename: 'TenderNode';
   /** When the tender reached Advertised */
   advertisedDatetime?: Maybe<Scalars['DateTime']['output']>;
-  advertisingRoute: TenderAdvertisingRoute;
+  /**
+   * How the tender reaches suppliers: blank until it is chosen, which only a competitive
+   * tender on a central server connected to HSH starts without
+   */
+  advertisingRoute?: Maybe<TenderAdvertisingRoute>;
   /** Whether the tender needs attention today, in the time zone the query asked for */
   attention?: Maybe<TenderAttention>;
   /** What the tender is missing before it can be confirmed */

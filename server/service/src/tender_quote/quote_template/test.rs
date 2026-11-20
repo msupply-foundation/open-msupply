@@ -305,7 +305,7 @@ async fn tender_quote_template_generic() {
             .generate_generic_quote_template(&context, store_id, tender_id, None)
     };
 
-    // covers: OMS-REG-PRCM-SRC-06.17
+    // covers: OMS-REG-PRCM-SRC-06.19
     // For any supplier: the supplier writes their name in, and the Supplier ID says it is the
     // generic one. The tender's lines are the same as on a supplier's template.
     let file = generate(&mock_store_a().id, TENDER).unwrap();
