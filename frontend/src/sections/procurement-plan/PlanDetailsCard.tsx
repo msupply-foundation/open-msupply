@@ -107,6 +107,7 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
     <DetailCard
       surface="panel"
       title={t('tender.plan.details-title')}
+      titleHidden
       subtitle={
         <Show when={showsRequiredLine(status())}>
           <span data-testid="tender-plan-required-line">
