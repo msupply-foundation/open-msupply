@@ -475,10 +475,14 @@ describe('OMS-REG-PRCM-PLN-02.8, .9, .19 gaps, note and count', () => {
     );
   });
   it('opens the Edit tender window for a missing description or method, else focuses a field (OMS-REG-PRCM-PLN-02.23)', () => {
-    expect(gapOpensBasicsWindow(['INCOTERM', 'DESCRIPTION'])).toBe(true);
-    expect(gapOpensBasicsWindow(['METHOD'])).toBe(true);
-    expect(gapOpensBasicsWindow(['INCOTERM'])).toBe(false);
-    expect(gapOpensBasicsWindow([])).toBe(false);
+    expect(gapOpensBasicsWindow(['INCOTERM', 'DESCRIPTION'], true)).toBe(true);
+    expect(gapOpensBasicsWindow(['METHOD'], true)).toBe(true);
+    expect(gapOpensBasicsWindow(['INCOTERM'], true)).toBe(false);
+    expect(gapOpensBasicsWindow([], true)).toBe(false);
+  });
+  it('leaves the Edit tender window shut for a user who may confirm but not change the tender (OMS-REG-PRCM-PLN-02.24)', () => {
+    expect(gapOpensBasicsWindow(['DESCRIPTION'], false)).toBe(false);
+    expect(gapOpensBasicsWindow(['METHOD', 'INCOTERM'], false)).toBe(false);
   });
 });
 

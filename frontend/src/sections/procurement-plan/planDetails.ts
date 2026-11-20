@@ -229,11 +229,16 @@ export const firstGapField = (
 
 /**
  * Neither the description nor the method is a field on the tab: a gap in
- * either is fixed in the Edit tender window, which then opens over the tab.
+ * either is fixed in the Edit tender window, which then opens over the tab
+ * for a user who may change the tender. A user who may only confirm it gets
+ * the tab's gaps note, as for any other gap.
  */
-export const gapOpensBasicsWindow = (gaps: readonly ConfirmGap[]): boolean => {
+export const gapOpensBasicsWindow = (
+  gaps: readonly ConfirmGap[],
+  canMutate: boolean
+): boolean => {
   const field = firstGapField(gaps);
-  return field === 'description' || field === 'method';
+  return canMutate && (field === 'description' || field === 'method');
 };
 
 /**

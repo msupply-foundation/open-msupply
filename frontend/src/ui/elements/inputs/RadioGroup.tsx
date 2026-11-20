@@ -120,6 +120,16 @@ export const RadioGroup = (props: RadioGroupProps): JSX.Element => {
   const errorId = `${name}-error`;
   const appearance = () => props.appearance ?? 'plain';
   const showLabel = () => Boolean(props.label) && !props.hideLabel;
+  let items!: HTMLDivElement;
+  // The browser checks the clicked radio before `onChange` runs. When the
+  // value prop doesn't follow (a save that fails, or one still in flight),
+  // Solid's `checked` binding never re-runs to undo it, so put every radio
+  // back to what the value prop says: the group shows only what was accepted.
+  const choose = (value: string) => {
+    props.onChange?.(value);
+    for (const input of items.querySelectorAll('input'))
+      input.checked = input.value === props.value;
+  };
   return (
     <fieldset
       class={props.class ? `${styles.root} ${props.class}` : styles.root}
@@ -151,6 +161,7 @@ export const RadioGroup = (props: RadioGroupProps): JSX.Element => {
         </legend>
       </Show>
       <div
+        ref={items}
         class={styles.items}
         data-orientation={props.orientation ?? 'vertical'}
         data-appearance={appearance()}
@@ -196,7 +207,7 @@ export const RadioGroup = (props: RadioGroupProps): JSX.Element => {
                     ? `${name}-${index()}-description`
                     : undefined
                 }
-                onChange={() => props.onChange?.(option.value)}
+                onChange={() => choose(option.value)}
               />
               <div class={styles.text}>
                 <span class={styles.label} id={`${name}-${index()}-label`}>

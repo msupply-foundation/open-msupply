@@ -81,6 +81,9 @@ const Body: Component<TenderBasicsWindowProps> = props => {
         : 0;
     }
   );
+  // Counts as 0 until the count arrives, or if fetching it fails, so Direct
+  // contracting stays open then. The server refuses the change while more
+  // than one supplier is invited, and the window shows its message.
   const invited = () =>
     supplierCount.state === 'ready' || supplierCount.state === 'refreshing'
       ? (supplierCount.latest ?? 0)

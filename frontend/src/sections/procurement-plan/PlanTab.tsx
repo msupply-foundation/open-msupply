@@ -163,7 +163,7 @@ export const PlanTab: Component = () => {
       () => plan() !== undefined,
       loaded => {
         if (!loaded || search.gaps !== '1') return;
-        if (gapOpensBasicsWindow(gaps())) {
+        if (gapOpensBasicsWindow(gaps(), canMutate())) {
           setEditingBasics(true);
           return;
         }
