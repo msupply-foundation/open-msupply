@@ -131,10 +131,19 @@ export const PlanTab: Component = () => {
     page.refetch();
     return { saved: true };
   };
-  const saveBasics = (form: TenderBasics): Promise<BasicsSaveResult> => {
+  // Opened by a description or method gap, the window is one step of working
+  // through the gaps: once it saves, the cursor moves on to the next one.
+  let basicsFromGap = false;
+  const openBasics = (fromGap: boolean) => {
+    basicsFromGap = fromGap;
+    setEditingBasics(true);
+  };
+  const saveBasics = async (form: TenderBasics): Promise<BasicsSaveResult> => {
     const run = saves.then(() => runBasicsSave(form));
     saves = run.then(() => undefined);
-    return run;
+    const result = await run;
+    if (result.saved && basicsFromGap) focusFirstGap();
+    return result;
   };
 
   // The gaps are listed by Next: Items, or on arrival from the Confirm window
@@ -156,6 +165,10 @@ export const PlanTab: Component = () => {
     quoteDeadline: createFocusTarget(),
     contractPeriod: createFocusTarget(),
   };
+  const focusFirstGap = () => {
+    const field = firstGapField(gaps());
+    if (field && field in focus) focus[field as keyof typeof focus].focus();
+  };
   // Arriving with `?gaps=1` puts the cursor in the first missing field, or
   // opens the Edit tender window when the description or method is missing.
   createEffect(
@@ -164,11 +177,10 @@ export const PlanTab: Component = () => {
       loaded => {
         if (!loaded || search.gaps !== '1') return;
         if (gapOpensBasicsWindow(gaps(), canMutate())) {
-          setEditingBasics(true);
+          openBasics(true);
           return;
         }
-        const field = firstGapField(gaps());
-        if (field && field in focus) focus[field as keyof typeof focus].focus();
+        focusFirstGap();
       }
     )
   );
@@ -218,7 +230,7 @@ export const PlanTab: Component = () => {
               canMutate={canMutate()}
               errors={errors}
               onChange={save}
-              onEditBasics={() => setEditingBasics(true)}
+              onEditBasics={() => openBasics(false)}
               focus={focus}
             />
 
