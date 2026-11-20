@@ -725,7 +725,10 @@ const StocktakeLineEditContent = (
       existing.length === 0
     );
     setVariants(itemVariants);
-    setDraft(reconcile(seeded, { key: 'id' }));
+    // Deep-copied, as the store writes edits into the objects it holds and
+    // graphqlFetch reuses an unchanged response: a cancelled edit would
+    // otherwise show on the next open.
+    setDraft(reconcile(structuredClone(seeded), { key: 'id' }));
     // Focus the requested batch, else the first row — the focus effect runs
     // when loadingLines flips false below.
     batchFields.focus(focusLineId ?? seeded[0]?.id ?? '');

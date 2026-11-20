@@ -108344,6 +108344,32 @@
    "patient_id": null,
    "reference_id": null,
    "is_integrated": false
+  },
+  {
+   "cursor": 3274,
+   "record_id": "e2e_nsj_gry_silverfern",
+   "received_datetime": "2026-11-20T00:00:00",
+   "integration_started_datetime": null,
+   "integration_datetime": null,
+   "integration_error": null,
+   "integration_result": null,
+   "table_name": "name_store_join",
+   "action": "Upsert",
+   "data": {
+    "id": "e2e_nsj_gry_silverfern",
+    "name_id": "0DC829604E8E437B8F78E3C48DDB7EB0",
+    "name_is_customer": false,
+    "name_is_supplier": false,
+    "store_id": "80004C94067A4CE5A34FC343EB1B4306"
+   },
+   "sync_version": "V7",
+   "app_version": null,
+   "source_site_id": 6,
+   "store_id": null,
+   "transfer_store_id": null,
+   "patient_id": null,
+   "reference_id": null,
+   "is_integrated": false
   }
  ],
  "users": [],
