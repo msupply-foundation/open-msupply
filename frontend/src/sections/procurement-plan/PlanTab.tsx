@@ -154,7 +154,7 @@ export const PlanTab: Component = () => {
             <Stack gap="sm">
               <For each={visibleGapNotes(listed(), node().status, gaps())}>
                 {note => (
-                  <Alert severity="error" testId="tender-plan-gaps-note">
+                  <Alert severity="warning" testId="tender-plan-gaps-note">
                     {note}
                   </Alert>
                 )}

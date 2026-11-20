@@ -3,14 +3,13 @@ import {
   createMemo,
   createResource,
   createSignal,
-  For,
   on,
   onCleanup,
   Show,
   type Component,
 } from 'solid-js';
 import { useSearchParams } from '@solidjs/router';
-import { t } from '@/intl';
+import { localisedDateTime, t } from '@/intl';
 import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
 import { generateUUID } from '@/uuid';
@@ -24,8 +23,7 @@ import { StatusBadge } from '@/ui/elements/feedback/StatusBadge';
 import { FilterBar } from '@/ui/elements/selectors/FilterBar';
 import { DataTable, type Column } from '@/ui/elements/table/DataTable';
 import { getNumberCell, getTextCell } from '@/ui/elements/table/tableHelpers';
-import { Text } from '@/ui/elements/typography/Text';
-import { MenuLinesIcon, PlusCircleIcon, TrashIcon } from '@/ui/icons';
+import { LockIcon, MenuLinesIcon, PlusCircleIcon, TrashIcon } from '@/ui/icons';
 import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { remToPx } from '@/ui/utils/rem';
@@ -43,18 +41,19 @@ import {
   actedOn,
   arrivalFromConfirm,
   canChangeLines,
+  confirmedNotice,
   deleteRefusals,
   dropLineNumber,
   dropPosition,
   duplicateBadge,
   emptyState,
   exportDisabled,
-  gapLines,
   incompleteBadge,
   itemsGaps,
   lineColumnValue,
   moveInput,
   moveOneTarget,
+  neededNote,
   rowWarning,
   selectionEnabled,
   showsAddItem,
@@ -546,14 +545,22 @@ export const ItemsTab: Component = () => {
         <ContentContainer size="wide" padded align="start">
           <Stack gap="sm">
             <Show when={showsGapsNotice(listed(), status(), gaps())}>
-              <Alert severity="error" testId="tender-items-gaps">
-                <Text>{t('tender.items.gaps-heading')}</Text>
-                <For each={gapLines(gaps())}>{line => <Text>{line}</Text>}</For>
+              <Alert severity="warning" testId="tender-items-gaps">
+                {neededNote(gaps())}
               </Alert>
             </Show>
             <Show when={showsLockedNotice(status())}>
-              <Alert severity="info" testId="tender-items-locked-notice">
-                {t('tender.items.locked-notice')}
+              <Alert
+                severity="neutral"
+                icon={LockIcon}
+                testId="tender-items-locked-notice"
+              >
+                {confirmedNotice(
+                  page.tender()?.confirmedBy?.username ?? '',
+                  page.tender()?.confirmedDatetime
+                    ? localisedDateTime(page.tender()!.confirmedDatetime!)
+                    : ''
+                )}
               </Alert>
             </Show>
           </Stack>

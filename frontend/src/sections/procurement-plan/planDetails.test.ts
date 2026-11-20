@@ -411,7 +411,7 @@ describe('OMS-REG-PRCM-PLN-05.10 after confirmation, the line about the required
 describe('OMS-REG-PRCM-PLN-02.8, .9, .19 gaps, note and count', () => {
   const gaps: ConfirmGap[] = ['TERM', 'INCOTERM', 'RESPONSE_DEADLINE'];
   it('lists the missing details in field order (.8)', () => {
-    expect(gapNotes(gaps)).toEqual(['tender.plan.gaps-note']);
+    expect(gapNotes(gaps)).toEqual(['tender.plan.needed-note']);
     expect(firstGapField(gaps)).toBe('term');
   });
   it('words a deadline before the advertisement date as its own line (.8)', () => {

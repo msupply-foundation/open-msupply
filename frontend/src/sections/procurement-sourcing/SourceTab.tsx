@@ -465,11 +465,11 @@ export const SourceTab: Component = () => {
             pressed on any tab. */}
         <Show when={showsStepNote()}>
           <Alert
-            severity="error"
+            severity="warning"
             class={styles.note}
             testId="tender-source-step-note"
           >
-            {t('tender.sourcing.step-note')}
+            {t('tender.sourcing.needed-note')}
           </Alert>
         </Show>
         <Show when={error()}>

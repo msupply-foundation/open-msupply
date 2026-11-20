@@ -8,6 +8,7 @@ import {
   actedOn,
   arrivalFromConfirm,
   canChangeLines,
+  confirmedNotice,
   deleteListing,
   deleteRefusals,
   deleteTitle,
@@ -29,6 +30,7 @@ import {
   moveOneTarget,
   moveStart,
   moveTitle,
+  neededNote,
   moveToValid,
   pressNextSource,
   rowWarning,
@@ -414,8 +416,11 @@ describe('OMS-REG-PRCM-ITM-01.14 the first Next: Source with gaps stays and list
     expect(pressNextSource(false, gaps)).toEqual({ open: false, listed: true });
     expect(showsGapsNotice(true, 'PLANNING', gaps)).toBe(true);
     expect(showsGapsNotice(false, 'PLANNING', gaps)).toBe(false);
-    expect(commonEn['tender.items.gaps-heading']).toBe(
-      'To confirm this tender:'
+    expect(neededNote(gaps)).toBe(
+      'Needed before you confirm: 1 item is missing a total quantity.'
+    );
+    expect(neededNote(itemsGaps([]))).toBe(
+      'Needed before you confirm: at least one item.'
     );
   });
 
@@ -1014,5 +1019,11 @@ describe('the locked notice (ui-surface I1 § states)', () => {
     expect(showsLockedNotice('FINALISED')).toBe(false);
     for (const status of STATUSES.slice(1, -1))
       expect(showsLockedNotice(status)).toBe(true);
+  });
+
+  it('says who confirmed the tender and when, and what can still change', () => {
+    expect(confirmedNotice('Josefa Ravai', '19/11/2026, 15:08')).toBe(
+      'Confirmed by Josefa Ravai on 19/11/2026, 15:08. Items are locked; internal comments can still change.'
+    );
   });
 });

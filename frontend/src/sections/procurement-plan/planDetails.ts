@@ -194,7 +194,10 @@ export const planGaps = (gaps: readonly ConfirmGap[]): ConfirmGap[] =>
 export const orderedGaps = (gaps: readonly ConfirmGap[]): ConfirmGap[] =>
   [...gaps].sort((a, b) => GAP_ORDER.indexOf(a) - GAP_ORDER.indexOf(b));
 
-/** The notice lines: what is not filled in, then the deadline order. */
+/**
+ * The notice lines: what is needed before the tender can be confirmed ("Needed
+ * before you confirm: Incoterm."), then the deadline order.
+ */
 export const gapNotes = (gaps: readonly ConfirmGap[]): string[] => {
   const ordered = orderedGaps(gaps);
   const missing = ordered.filter(
@@ -203,7 +206,7 @@ export const gapNotes = (gaps: readonly ConfirmGap[]): string[] => {
   const notes: string[] = [];
   if (missing.length > 0)
     notes.push(
-      t('tender.plan.gaps-note', {
+      t('tender.plan.needed-note', {
         missing: missing.map(gap => t(GAP_LABEL[gap])).join(', '),
       })
     );

@@ -116,6 +116,13 @@ const LOCKED_STATUSES: readonly TenderStatus[] = [
 export const showsLockedNotice = (status: TenderStatus): boolean =>
   LOCKED_STATUSES.includes(status);
 
+/**
+ * The locked notice's words: who confirmed the tender and when, and that only
+ * the internal comments can still change, as Plan's notice says it.
+ */
+export const confirmedNotice = (user: string, datetime: string): string =>
+  t('tender.items.confirmed-notice', { user, datetime });
+
 // ── Search and Show (rules § finding gaps and duplicates) ───────────────────
 
 export const SHOW_OPTIONS = ['ALL', 'INCOMPLETE', 'DUPLICATE'] as const;
@@ -357,13 +364,32 @@ export const itemsGaps = (lines: readonly TenderLine[]): ItemsGap[] => {
   return count > 0 ? [{ kind: 'incomplete', count }] : [];
 };
 
-/** The notice's lines under "To confirm this tender:". */
+/**
+ * The lines the Review and confirm window lists under Items: "none added", or
+ * how many lines are missing a total quantity.
+ */
 export const gapLines = (gaps: readonly ItemsGap[]): string[] =>
   gaps.map(gap =>
     gap.kind === 'noLines'
       ? t('tender.items.gap-none-added')
       : tPlural('tender.items.gap-missing-quantity', gap.count)
   );
+
+/**
+ * The notice under the steps, once the gaps have been listed: "Needed before
+ * you confirm: at least one item." or "…: 2 items are missing a total
+ * quantity.", as Plan's notice reads.
+ */
+export const neededNote = (gaps: readonly ItemsGap[]): string =>
+  t('tender.items.needed-note', {
+    gaps: gaps
+      .map(gap =>
+        gap.kind === 'noLines'
+          ? t('tender.items.needed-an-item')
+          : tPlural('tender.items.gap-missing-quantity', gap.count)
+      )
+      .join('; '),
+  });
 
 /** How many things to fix: the lines missing a total, or 1 for no lines. */
 const gapCount = (gaps: readonly ItemsGap[]): number =>
