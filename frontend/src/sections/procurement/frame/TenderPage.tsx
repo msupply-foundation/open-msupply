@@ -169,7 +169,8 @@ const TenderPageView: Component = () => {
       step: stepDef(
         stepMark(step, node.status),
         visibleFlag(stepFlags()[step], node.status),
-        finishedStep(stepsDone()[step], node.status)
+        finishedStep(stepsDone()[step], node.status),
+        resolveTab(search.tab, node.status) === step
       ),
     })),
   ];

@@ -70,10 +70,13 @@ const PLANNING_NOTES: Record<string, string> = {
 const markFor = (index: number, current: number): StepMark =>
   index < current ? 'done' : index === current ? 'current' : 'notStarted';
 
+// A flagged step shows its "!" except while it is the open tab, as on the
+// tender page: the page's notice says what is missing there.
 const tenderTabs = (
   current: number,
   notes: Record<string, string> = {},
-  finished: readonly string[] = []
+  finished: readonly string[] = [],
+  open?: string
 ): TabDef[] => [
   { value: 'summary', label: 'Summary' },
   ...TENDER_STEPS.map((step, index) => ({
@@ -82,7 +85,7 @@ const tenderTabs = (
       mark: markFor(index, current),
       finished: finished.includes(step.value),
       attention: notes[step.value],
-      attentionLabel: notes[step.value] ? 'incomplete' : undefined,
+      flagged: notes[step.value] !== undefined && step.value !== open,
     },
   })),
 ];
@@ -108,7 +111,8 @@ const StepTabsDemo = () => {
     return tenderTabs(
       statusDef().current,
       notes,
-      status() === 'planning' ? ['plan'] : []
+      status() === 'planning' ? ['plan'] : [],
+      openTab()
     );
   });
 

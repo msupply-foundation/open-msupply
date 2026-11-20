@@ -16,6 +16,8 @@ export interface TabView {
   stepMark?: 'done' | 'current' | 'not-started';
   /** The marker shows a tick: the step is done, or finished ahead of it. */
   ticked?: boolean;
+  /** The marker shows the amber "!": flagged, and not ticked. */
+  flagged?: boolean;
   ariaCurrent?: 'step';
   ariaLabel?: string;
 }
@@ -39,6 +41,7 @@ export const describeTabs = (tabs: TabDef[]): Map<string, TabView> => {
         : undefined,
       stepMark: step.mark === 'notStarted' ? 'not-started' : step.mark,
       ticked,
+      flagged: !ticked && step.flagged === true,
       ariaCurrent: step.mark === 'current' ? 'step' : undefined,
       // A finished step reads as done, as its tick shows.
       ariaLabel: stepTabName(

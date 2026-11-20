@@ -1,4 +1,3 @@
-import { t } from '@/intl';
 import type { StepMark } from '@/ui/elements/tabs/Tabs';
 import type { StepFlag } from './TenderPageContext';
 import type { TenderStatus } from './tenderSteps';
@@ -19,25 +18,29 @@ export const finishedStep = (
 ): boolean => status === 'PLANNING' && done === true;
 
 /**
- * The step tab's definition: its mark, whether its work is done, and a
- * flag's words as its note, shown on the strip as "· incomplete".
+ * The step tab's definition: its mark, whether its work is done, and a flag's
+ * words as its note (its hover text and accessible name). A flagged step
+ * shows an amber "!" in place of its number, except while its page is open:
+ * the notice under the steps already says what is missing there, so the open
+ * step keeps its blue ring and number.
  */
 export const stepDef = (
   mark: StepMark,
   flag: StepFlag | undefined,
-  finished = false
+  finished = false,
+  open = false
 ): {
   mark: StepMark;
   finished?: boolean;
   attention?: string;
-  attentionLabel?: string;
+  flagged?: boolean;
 } => ({
   mark,
   ...(finished ? { finished } : {}),
   ...(flag
     ? {
         attention: flag.note ?? String(flag.count),
-        attentionLabel: t('tender.steps.incomplete'),
+        ...(open ? {} : { flagged: true }),
       }
     : {}),
 });

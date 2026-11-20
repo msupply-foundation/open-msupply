@@ -157,12 +157,11 @@
 }
 
 /* --- Step tabs ----------------------------------------------------------
- * A step tab's content: the marker, the label, and any attention word after
- * it on the same line. ONE accent colour, the action blue, carries progress
- * and where you are; everything else is neutral grey (the common stepper
- * pattern: Material, Carbon). The brand orange is the side menu's, and an
- * orange mark here read as three different things. --secondary-dark so the
- * numbers and ticks clear 4.5:1.
+ * A step tab's content: the marker and the label. ONE accent colour, the
+ * action blue, carries progress and where you are; everything else is
+ * neutral grey (the common stepper pattern: Material, Carbon). The brand
+ * orange is the side menu's, and an orange mark here read as three different
+ * things. --secondary-dark so the numbers and ticks clear 4.5:1.
  *
  * - A ticked step (its work is done): a pale blue disc with a blue tick, and
  *   a blue label.
@@ -170,6 +169,8 @@
  *   label, and the blue underline.
  * - Every other step, the one the record has reached included: a grey ring
  *   and number. The record's status says where it is.
+ * - A step with something to fix: an amber "!" in an amber ring, in place of
+ *   its number.
  *
  * The marks differ in shape, not only colour, and each is in the tab's
  * accessible name.
@@ -206,6 +207,20 @@
   color: var(--secondary-dark);
 }
 
+/* Something to fix: an amber "!" in place of the number, in an amber ring on
+   white. Ring and "!" are one darker amber, the warning tone mixed 70% with
+   the body text, so the thin ring and the "!" both stay clear on white. No
+   count and no words, so the step keeps its width as things are fixed; what
+   is missing is in the accessible name and the hover title. Never on a
+   ticked step, and the consumer leaves it off the open one (Tabs.tsx), so
+   the selected rules below never meet it. */
+.trigger[data-flagged] .marker {
+  border: 1px solid
+    color-mix(in srgb, var(--warning-main) 70%, var(--text-body));
+  background: var(--bg-white);
+  color: color-mix(in srgb, var(--warning-main) 70%, var(--text-body));
+}
+
 .trigger[data-step-mark][data-selected] .marker {
   border: 2px solid var(--secondary-dark);
   color: var(--secondary-dark);
@@ -218,17 +233,6 @@
 /* A step's label sits against its marker, so it keeps to the start. */
 .step > .label {
   justify-items: start;
-}
-
-/* What must be fixed, as a word after the label ("· incomplete"), in the
-   warning tone darkened toward body text for contrast (as StatusBadge's
-   warning label). Always the same word, so the step keeps its width as
-   things are fixed; the full note is in the accessible name and the hover
-   title. */
-.note {
-  color: color-mix(in srgb, var(--warning-main) 40%, var(--text-body));
-  font-weight: var(--weight-regular);
-  white-space: nowrap;
 }
 
 /* The line between two adjacent steps, drawn level with the markers: the same

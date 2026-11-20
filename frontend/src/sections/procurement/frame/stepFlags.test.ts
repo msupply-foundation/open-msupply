@@ -24,20 +24,30 @@ describe('S1 a step is flagged during Planning, with a note saying what to fix',
     }
   });
 
-  it('puts the note on the step tab in full, shown on the strip as "incomplete"', () => {
+  it('puts the note on the step tab in full, and the "!" on the strip', () => {
     expect(
       stepDef('current', { count: 1, note: 'Incoterm not filled in' })
     ).toEqual({
       mark: 'current',
       attention: 'Incoterm not filled in',
-      attentionLabel: 'incomplete',
+      flagged: true,
     });
     expect(stepDef('current', { count: 3 })).toEqual({
       mark: 'current',
       attention: '3',
-      attentionLabel: 'incomplete',
+      flagged: true,
     });
     expect(stepDef('done', undefined)).toEqual({ mark: 'done' });
+  });
+
+  it('leaves the "!" off the open step, keeping its note for hover and screen readers', () => {
+    const flag = { count: 1, note: 'Incoterm not filled in' };
+    expect(stepDef('current', flag, false, true)).toEqual({
+      mark: 'current',
+      attention: 'Incoterm not filled in',
+    });
+    // Another page open: the "!" is back.
+    expect(stepDef('current', flag, false, false).flagged).toBe(true);
   });
 });
 

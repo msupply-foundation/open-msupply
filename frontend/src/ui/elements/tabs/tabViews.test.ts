@@ -100,6 +100,29 @@ describe('describeTabs', () => {
     expect(describeTabs(tenderTabs(ADVERTISED)).get('plan')?.ticked).toBe(true);
   });
 
+  it('shows the "!" on a flagged step that is not ticked, and keeps its note either way', () => {
+    const tabs = tenderTabs(
+      ['current', 'notStarted', 'notStarted', 'notStarted'],
+      { plan: 'Incoterm not filled in', items: 'No items added' }
+    );
+    // Plan: flagged. Items: noted but not flagged (its page is open).
+    tabs[1] = { ...tabs[1], step: { ...tabs[1].step!, flagged: true } };
+    // Source: flagged, but its work is done, so the tick wins.
+    tabs[3] = {
+      ...tabs[3],
+      step: { mark: 'notStarted', finished: true, flagged: true },
+    };
+    const views = describeTabs(tabs);
+    expect(views.get('plan')?.flagged).toBe(true);
+    expect(views.get('items')?.flagged).toBe(false);
+    expect(views.get('items')?.ariaLabel).toBe(
+      'Items, Not started. Needs attention: No items added'
+    );
+    expect(views.get('source')?.flagged).toBe(false);
+    expect(views.get('source')?.ticked).toBe(true);
+    expect(views.get('summary')?.flagged).toBeUndefined();
+  });
+
   it('names a step by label, mark and any attention note; a plain tab by its label', () => {
     const named = describeTabs(
       tenderTabs(ADVERTISED, { source: 'Incoterm not filled in' })

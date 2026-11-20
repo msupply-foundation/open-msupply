@@ -1,6 +1,8 @@
 import {
   For,
+  Match,
   Show,
+  Switch,
   createEffect,
   createSignal,
   on,
@@ -39,16 +41,18 @@ export interface TabDef {
    * `done`, or `finished` ahead of the status (a planned tender's Plan with
    * every required field filled in) — and its number otherwise. The open
    * step is ringed. `attention` says what must be fixed before the record
-   * can move on: in the tab's accessible name and hover title in full, and
-   * on the strip as `attentionLabel` (a short word, "incomplete") after the
-   * label. The step is still an ordinary tab: it can be opened whatever its
-   * mark. Tabs without `step` (a Summary) sit before the steps, set apart.
+   * can move on, in the tab's accessible name and hover title. `flagged`
+   * shows it on the strip: an amber "!" in an amber ring in place of the
+   * number (not on a ticked step). The consumer decides when: a tender
+   * leaves it off the open step, whose page already says what is missing.
+   * The step is still an ordinary tab: it can be opened whatever its mark.
+   * Tabs without `step` (a Summary) sit before the steps, set apart.
    */
   step?: {
     mark: StepMark;
     finished?: boolean;
     attention?: string;
-    attentionLabel?: string;
+    flagged?: boolean;
   };
 }
 
@@ -250,8 +254,10 @@ export const TabList = (props: {
                 data-step-mark={view(value).stepMark}
                 data-step-ticked={view(value).ticked ? '' : undefined}
                 data-attention={tab().step?.attention ? '' : undefined}
+                data-flagged={view(value).flagged ? '' : undefined}
                 aria-current={view(value).ariaCurrent}
                 aria-label={view(value).ariaLabel}
+                title={tab().step?.attention}
               >
                 <Show
                   when={tab().step}
@@ -261,32 +267,19 @@ export const TabList = (props: {
                     </span>
                   }
                 >
-                  {step => (
-                    <span class={styles.step}>
-                      <span class={styles.marker} aria-hidden="true">
-                        <Show
-                          when={view(value).ticked}
-                          fallback={view(value).number}
-                        >
+                  <span class={styles.step}>
+                    <span class={styles.marker} aria-hidden="true">
+                      <Switch fallback={view(value).number}>
+                        <Match when={view(value).ticked}>
                           <CheckIcon />
-                        </Show>
-                      </span>
-                      <span class={styles.label} data-text={tab().label}>
-                        {tab().label}
-                      </span>
-                      <Show when={step().attention}>
-                        {note => (
-                          <span
-                            class={styles.note}
-                            title={note()}
-                            aria-hidden="true"
-                          >
-                            {`· ${step().attentionLabel ?? note()}`}
-                          </span>
-                        )}
-                      </Show>
+                        </Match>
+                        <Match when={view(value).flagged}>!</Match>
+                      </Switch>
                     </span>
-                  )}
+                    <span class={styles.label} data-text={tab().label}>
+                      {tab().label}
+                    </span>
+                  </span>
                 </Show>
               </KTabs.Trigger>
             </>
