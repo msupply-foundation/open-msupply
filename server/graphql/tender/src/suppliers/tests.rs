@@ -96,7 +96,7 @@ fn tender(
             tender_number: number,
             status,
             sourcing_type,
-            advertising_route: TenderAdvertisingRoute::Hsh,
+            advertising_route: Some(TenderAdvertisingRoute::Hsh),
             created_datetime: now,
             created_by: mock_user_account_a().id,
             confirmed_datetime: confirmed.then_some(now),

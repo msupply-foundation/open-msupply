@@ -139,6 +139,7 @@ pub enum TenderConfirmGap {
     NoLines,
     IncompleteLines,
     NoInvitedSupplier,
+    NoAdvertisingRoute,
 }
 
 /// A plan detail, named by an error when a change to it is rejected
@@ -230,8 +231,10 @@ impl TenderNode {
         self.row().sourcing_type.into()
     }
 
-    pub async fn advertising_route(&self) -> TenderAdvertisingRoute {
-        self.row().advertising_route.into()
+    /// How the tender reaches suppliers: blank until it is chosen, which only a competitive
+    /// tender on a central server connected to HSH starts without
+    pub async fn advertising_route(&self) -> Option<TenderAdvertisingRoute> {
+        self.row().advertising_route.map(Into::into)
     }
 
     pub async fn description(&self) -> &Option<String> {

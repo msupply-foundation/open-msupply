@@ -8,6 +8,7 @@ use repository::{
 use crate::{
     activity_log::activity_log_entry, number::next_number, service_provider::ServiceContext,
     tender::common::can_create_tenders_in_store,
+    tender_supplier::is_central_server_connected_to_hsh,
 };
 
 #[cfg(test)]
@@ -105,10 +106,7 @@ fn generate(
         tender_number: next_number(connection, &NumberRowType::Tender, store_id)?,
         status: TenderStatus::Planning,
         sourcing_type,
-        // The column is NOT NULL, so a new tender is not advertised through HSH until the
-        // Source tab says otherwise. Whether it may be blank instead is an open question in
-        // spec/procurement/data.md.
-        advertising_route: TenderAdvertisingRoute::Other,
+        advertising_route: new_tender_route(sourcing_type, is_central_server_connected_to_hsh()),
         description: description.filter(|description| !description.is_empty()),
         method,
         term,
@@ -122,5 +120,18 @@ fn generate(
 impl From<RepositoryError> for InsertTenderError {
     fn from(error: RepositoryError) -> Self {
         InsertTenderError::DatabaseError(error)
+    }
+}
+
+/// A new tender's route (spec/procurement/sourcing/rules.md, "Advertising route"): a competitive
+/// tender on a central server connected to HSH has none until the Source tab asks how it will
+/// reach suppliers. Without HSH, and for direct contracting, it is sent by the user.
+pub(crate) fn new_tender_route(
+    sourcing_type: TenderSourcingType,
+    hsh_connected: bool,
+) -> Option<TenderAdvertisingRoute> {
+    match sourcing_type {
+        TenderSourcingType::Competitive if hsh_connected => None,
+        _ => Some(TenderAdvertisingRoute::Other),
     }
 }

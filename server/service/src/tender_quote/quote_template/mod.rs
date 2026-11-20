@@ -8,14 +8,15 @@ use chrono_tz::Tz;
 use repository::{
     CurrencyFilter, CurrencyRepository, EqualFilter, Incoterm, ItemRow, ItemRowRepository,
     NameRowRepository, RepositoryError, StorageConnection, StoreFilter, StoreRepository,
-    TenderLineFilter, TenderLineRepository, TenderLineRow, TenderStatus, TenderSupplierFilter,
-    TenderSupplierRepository, UnitRowRepository,
+    TenderLineFilter, TenderLineRepository, TenderLineRow, TenderRow, TenderStatus,
+    TenderSupplierFilter, TenderSupplierRepository, UnitRowRepository,
 };
 
 use crate::{
     service_provider::ServiceContext,
     tender::common::{TenderLookupError, find_store_tender},
 };
+use layout::{GENERIC_SUPPLIER_ID, GENERIC_SUPPLIER_NAME};
 
 pub mod layout;
 mod workbook;
@@ -33,6 +34,8 @@ pub struct QuoteTemplateFile {
 #[derive(Debug, PartialEq)]
 pub enum GenerateQuoteTemplateError {
     TenderSupplierDoesNotExist,
+    /// The generic template's tender doesn't exist.
+    TenderDoesNotExist,
     NotThisStoreTender,
     /// The invited supplier's name can't be read, because it was deleted. The name id.
     SupplierNameNotFound(String),
@@ -81,6 +84,13 @@ pub(crate) struct QuoteTemplate {
     pub currencies: Vec<String>,
 }
 
+impl QuoteTemplate {
+    /// The generic template, made for no one supplier.
+    pub fn is_generic(&self) -> bool {
+        self.tender_supplier_id == GENERIC_SUPPLIER_ID
+    }
+}
+
 /// What a template row shows of a tender line. The tender's notes, the supplier's notes and the
 /// line's internal comment are for staff only, so they aren't here.
 #[derive(Debug, Clone, PartialEq)]
@@ -108,6 +118,38 @@ pub fn generate_quote_template(
 ) -> Result<QuoteTemplateFile, GenerateQuoteTemplateError> {
     let timezone = timezone.and_then(|name| name.parse::<Tz>().ok());
     let template = quote_template(&ctx.connection, store_id, tender_supplier_id, timezone)?;
+    template_file(template)
+}
+
+/// The tender's generic quote template, for any supplier: the supplier writes their name in,
+/// and a returned one loads for whichever invited supplier it is uploaded on
+/// (spec/procurement/sourcing/rules.md, "The quote template"). It needs no invited supplier.
+pub fn generate_generic_quote_template(
+    ctx: &ServiceContext,
+    store_id: &str,
+    tender_id: &str,
+    timezone: Option<&str>,
+) -> Result<QuoteTemplateFile, GenerateQuoteTemplateError> {
+    let timezone = timezone.and_then(|name| name.parse::<Tz>().ok());
+    let tender =
+        find_store_tender(&ctx.connection, store_id, tender_id).map_err(|error| match error {
+            TenderLookupError::DoesNotExist => GenerateQuoteTemplateError::TenderDoesNotExist,
+            error => error.into(),
+        })?;
+    let template = template_for(
+        &ctx.connection,
+        &tender,
+        TemplateSupplier {
+            tender_supplier_id: GENERIC_SUPPLIER_ID.to_string(),
+            code: String::new(),
+            name: GENERIC_SUPPLIER_NAME.to_string(),
+        },
+        timezone,
+    )?;
+    template_file(template)
+}
+
+fn template_file(template: QuoteTemplate) -> Result<QuoteTemplateFile, GenerateQuoteTemplateError> {
     let bytes = workbook::write(&template).map_err(GenerateQuoteTemplateError::WorkbookError)?;
     Ok(QuoteTemplateFile {
         file_name: file_name(&template),
@@ -127,14 +169,26 @@ pub(crate) fn respond_by(deadline: NaiveDateTime, timezone: Option<Tz>) -> Strin
     local.format("%Y-%m-%d %H:%M (UTC%:z)").to_string()
 }
 
-/// "_tender number_-_supplier code_ quote template.xlsx", with " DRAFT" before ".xlsx" while the
-/// tender is in Planning (spec/procurement/sourcing/ui-surface.md, SR6).
+/// "_tender number_-_supplier code_ quote template.xlsx", or "_tender number_ quote
+/// template.xlsx" for the generic one, with " DRAFT" before ".xlsx" while the tender is in
+/// Planning (spec/procurement/sourcing/ui-surface.md, SR6).
 fn file_name(template: &QuoteTemplate) -> String {
     let draft = if template.is_draft { " DRAFT" } else { "" };
-    format!(
-        "{}-{} quote template{draft}.xlsx",
-        template.tender_number, template.supplier_code
-    )
+    if template.is_generic() {
+        format!("{} quote template{draft}.xlsx", template.tender_number)
+    } else {
+        format!(
+            "{}-{} quote template{draft}.xlsx",
+            template.tender_number, template.supplier_code
+        )
+    }
+}
+
+/// Who the template is for: an invited supplier, or anyone for the generic one.
+struct TemplateSupplier {
+    tender_supplier_id: String,
+    code: String,
+    name: String,
 }
 
 fn quote_template(
@@ -149,17 +203,35 @@ fn quote_template(
         )?
         .ok_or(GenerateQuoteTemplateError::TenderSupplierDoesNotExist)?;
     let tender = find_store_tender(connection, store_id, &supplier.tender_id)?;
+    let supplier_name = NameRowRepository::new(connection)
+        .find_one_by_id(&supplier.supplier_name_id)?
+        .ok_or_else(|| {
+            GenerateQuoteTemplateError::SupplierNameNotFound(supplier.supplier_name_id.clone())
+        })?;
+    template_for(
+        connection,
+        &tender,
+        TemplateSupplier {
+            tender_supplier_id: supplier.id,
+            code: supplier_name.code,
+            name: supplier_name.name,
+        },
+        timezone,
+    )
+}
+
+fn template_for(
+    connection: &StorageConnection,
+    tender: &TenderRow,
+    supplier: TemplateSupplier,
+    timezone: Option<Tz>,
+) -> Result<QuoteTemplate, GenerateQuoteTemplateError> {
     let is_draft = tender.status == TenderStatus::Planning;
 
     let organisation_name = StoreRepository::new(connection)
         .query_one(StoreFilter::new().id(EqualFilter::equal_to(tender.store_id.clone())))?
         .map(|store| store.name_row.name)
         .unwrap_or_default();
-    let supplier_name = NameRowRepository::new(connection)
-        .find_one_by_id(&supplier.supplier_name_id)?
-        .ok_or_else(|| {
-            GenerateQuoteTemplateError::SupplierNameNotFound(supplier.supplier_name_id.clone())
-        })?;
     let lines = template_lines(connection, &tender.id, !is_draft)?;
     let currencies = CurrencyRepository::new(connection)
         .query_by_filter(CurrencyFilter::new().is_active(true))?
@@ -173,9 +245,9 @@ fn quote_template(
         tender_id: tender.id.clone(),
         tender_number: tender.tender_number,
         tender_description: tender.description.clone().unwrap_or_default(),
-        tender_supplier_id: supplier.id,
-        supplier_code: supplier_name.code,
-        supplier_name: supplier_name.name,
+        tender_supplier_id: supplier.tender_supplier_id,
+        supplier_code: supplier.code,
+        supplier_name: supplier.name,
         respond_by: tender
             .response_deadline_datetime
             .map(|deadline| respond_by(deadline, timezone))

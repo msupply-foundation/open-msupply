@@ -44,7 +44,7 @@ async fn duplicate_tenders_copies_what_is_bought_and_how() {
         reference: Some("REF-9".to_string()),
         sourcing_type: TenderSourcingType::Competitive,
         method: Some(TenderMethod::Rft),
-        advertising_route: TenderAdvertisingRoute::Hsh,
+        advertising_route: Some(TenderAdvertisingRoute::Hsh),
         incoterm: Some(Incoterm::Cip),
         workflow: TenderWorkflow::Governance,
         custom_fields: Some(json!({ CATEGORY_KEY: CATEGORY_MEDICINES })),
@@ -136,7 +136,7 @@ async fn duplicate_tenders_copies_what_is_bought_and_how() {
     assert_eq!(copy.incoterm, Some(Incoterm::Cip));
     assert_eq!(copy.term, Some(TenderTerm::ContractPeriod));
     // covers: OMS-REG-PRCM-OVW-03.7
-    assert_eq!(copy.advertising_route, TenderAdvertisingRoute::Hsh);
+    assert_eq!(copy.advertising_route, Some(TenderAdvertisingRoute::Hsh));
     // covers: OMS-REG-PRCM-OVW-03.25
     assert_eq!(
         (

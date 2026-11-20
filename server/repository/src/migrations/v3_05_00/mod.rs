@@ -17,6 +17,7 @@ mod add_unit_lower_trim_name_index;
 mod add_user_deleted_datetime;
 mod add_user_lower_trim_username_index;
 mod drop_unused_name_indexes;
+mod make_tender_advertising_route_optional;
 mod record_standalone_central_admin;
 
 pub(crate) struct V3_05_00;
@@ -49,6 +50,7 @@ impl Migration for V3_05_00 {
             Box::new(add_tender_tables::Migrate),
             Box::new(add_tender_activity_log_types::Migrate),
             Box::new(add_tender_report_context::Migrate),
+            Box::new(make_tender_advertising_route_optional::Migrate),
         ]
     }
 }
@@ -96,6 +98,14 @@ mod test {
             "INSERT INTO tender (id, store_id, tender_number, status, sourcing_type, advertising_route, workflow, created_datetime, created_by) VALUES ('tender_a', 'tender_store', 1, 'PLANNING', 'COMPETITIVE', 'OTHER', 'STANDARD', '2026-01-01 00:00:00', 'tender_user');",
         )
         .unwrap();
+        // A tender's route is blank until it is chosen, and a tender keeps the route it had
+        run("INSERT INTO tender (id, store_id, tender_number, status, sourcing_type, workflow, created_datetime, created_by) VALUES ('tender_no_route', 'tender_store', 2, 'PLANNING', 'COMPETITIVE', 'STANDARD', '2026-01-01 00:00:00', 'tender_user');").unwrap();
+        assert_eq!(
+            run(
+                "UPDATE tender SET description = 'Kept' WHERE id = 'tender_a' AND advertising_route = 'OTHER';"
+            ),
+            Ok(1)
+        );
         run("INSERT INTO tender_supplier (id, tender_id, supplier_name_link_id, added_by) VALUES ('tender_supplier_a', 'tender_a', 'tender_supplier_name', 'USER');").unwrap();
         run("INSERT INTO tender_contract (id, tender_supplier_id) VALUES ('tender_contract_a', 'tender_supplier_a');").unwrap();
 

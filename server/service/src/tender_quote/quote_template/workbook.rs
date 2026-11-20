@@ -70,6 +70,13 @@ fn write_quote_sheet(sheet: &mut Worksheet, template: &QuoteTemplate) {
             .get_cell_mut((TOP_BLOCK_VALUE_COLUMN, row))
             .set_value_string(value);
     }
+    // The generic template is for any supplier, who writes their name in.
+    if template.is_generic() {
+        sheet
+            .get_style_mut((TOP_BLOCK_VALUE_COLUMN, SUPPLIER_ROW))
+            .get_protection_mut()
+            .set_locked(false);
+    }
 
     for column in QuoteTemplateColumn::iter() {
         let number = column.number();
@@ -268,10 +275,10 @@ fn protect(sheet: &mut Worksheet) {
 }
 
 fn join(first: &str, second: &str) -> String {
-    if second.is_empty() {
-        first.to_string()
-    } else {
-        format!("{first} {second}")
+    match (first.is_empty(), second.is_empty()) {
+        (_, true) => first.to_string(),
+        (true, false) => second.to_string(),
+        (false, false) => format!("{first} {second}"),
     }
 }
 
