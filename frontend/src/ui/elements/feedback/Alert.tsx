@@ -43,6 +43,15 @@ export interface AlertProps {
    */
   compact?: boolean;
   /**
+   * `banner` (the default): the pale tinted panel. `line`: no panel at all —
+   * the severity's icon, toned, before body-coloured text, sitting on
+   * whatever the page is — for a notice that should not read as a filled
+   * banner beside other marks in the same tone (a tender page's "Needed
+   * before you confirm" line under the step's amber "!"). Not with
+   * `compact`, which is a chip.
+   */
+  appearance?: 'banner' | 'line';
+  /**
    * Hold a compact chip to ONE line, cutting an over-long message off with an
    * ellipsis instead of wrapping — for a host whose height must not move when
    * the chip appears (the content footer's message slot). With `compact` only.
@@ -79,6 +88,7 @@ export const Alert = (props: AlertProps) => (
         props.compact === true && props.truncate === true,
     }}
     data-severity={props.severity}
+    data-appearance={props.appearance === 'line' ? 'line' : undefined}
     data-compact={props.compact ? '' : undefined}
     data-testid={props.testId}
     role={props.announce === false ? undefined : 'alert'}

@@ -3,6 +3,7 @@
 // Core
 export {
   t,
+  tAround,
   tPlural,
   hasTranslation,
   locale,

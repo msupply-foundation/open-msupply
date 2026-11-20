@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   t,
+  tAround,
   tPlural,
   setLocale,
   setCustomStrings,
@@ -231,3 +232,37 @@ const restore = () => {
     'fr-DJ': commonFrDj,
   });
 };
+
+describe('tAround', () => {
+  it("splits a sentence around a token, in the language's word order", () => {
+    setDictionaries({
+      en: { 'x.needed': 'Needed before you confirm: {{missing}}.' },
+      fr: { 'x.needed': 'Requis avant de confirmer : {{missing}}.' },
+      ar: { 'x.needed': 'مطلوب قبل التأكيد: {{missing}}.' },
+    } as never);
+    try {
+      setLocale('en');
+      expect(tAround('x.needed' as never, 'missing')).toEqual([
+        'Needed before you confirm: ',
+        '.',
+      ]);
+      setLocale('fr');
+      expect(tAround('x.needed' as never, 'missing')).toEqual([
+        'Requis avant de confirmer : ',
+        '.',
+      ]);
+      setLocale('ar');
+      expect(tAround('x.needed' as never, 'missing')[0]).toBe(
+        'مطلوب قبل التأكيد: '
+      );
+      // No such token: the whole sentence before.
+      setLocale('en');
+      expect(tAround('x.needed' as never, 'other')).toEqual([
+        'Needed before you confirm: {{missing}}.',
+        '',
+      ]);
+    } finally {
+      restore();
+    }
+  });
+});

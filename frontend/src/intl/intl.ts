@@ -174,6 +174,24 @@ export const t = (
 };
 
 /**
+ * A translated sentence split around one of its tokens: `[before, after]`,
+ * for a sentence with controls where the token goes (a notice whose missing
+ * fields are links). The token keeps its place in the language's own word
+ * order; `vars` fill the sentence's other tokens. A string without the token
+ * is all `before`.
+ */
+export const tAround = (
+  key: LocaleKey,
+  token: string,
+  vars?: Record<string, string | number>
+): [string, string] => {
+  const mark = '\u0001';
+  const text = t(key, { ...vars, [token]: mark });
+  const at = text.indexOf(mark);
+  return at === -1 ? [text, ''] : [text.slice(0, at), text.slice(at + 1)];
+};
+
+/**
  * Whether a key has a string anywhere on the fallback ladder, as `t()` would
  * resolve it: for a key built from a value at run time (`gender.<value>`),
  * which the caller renders some other way when no catalogue names it.
