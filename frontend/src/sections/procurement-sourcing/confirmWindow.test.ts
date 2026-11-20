@@ -159,7 +159,10 @@ describe('OMS-REG-PRCM-SRC-04.4 following the Source gap opens the Source tab wi
     expect(showsSourceStepNote(true, 'PLANNING', 1)).toBe(false);
     expect(showsSourceStepNote(true, 'CONFIRMED', 0)).toBe(false);
     expect(en['tender.sourcing.needed-note']).toBe(
-      'Needed before you confirm: at least one invited supplier.'
+      'Needed before you confirm: {{gaps}}.'
+    );
+    expect(en['tender.sourcing.needed-supplier']).toBe(
+      'at least one invited supplier'
     );
   });
 

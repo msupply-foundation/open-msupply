@@ -6,7 +6,7 @@ import {
   confirmedNotice,
   fieldState,
   firstGapField,
-  gapNotes,
+  DEADLINE_FIELD,
   incotermOptions,
   internalDocumentsPanel,
   isRequiredToConfirm,
@@ -33,7 +33,8 @@ import {
   suppliersLockedText,
   termOptions,
   updateInput,
-  visibleGapNotes,
+  visiblePlanNotice,
+  planNotice,
   PLAN_FIELDS,
   type ConfirmGap,
   type PlanField,
@@ -410,20 +411,29 @@ describe('OMS-REG-PRCM-PLN-05.10 after confirmation, the line about the required
 
 describe('OMS-REG-PRCM-PLN-02.8, .9, .19 gaps, note and count', () => {
   const gaps: ConfirmGap[] = ['TERM', 'INCOTERM', 'RESPONSE_DEADLINE'];
-  it('lists the missing details in field order (.8)', () => {
-    expect(gapNotes(gaps)).toEqual(['tender.plan.needed-note']);
+  it('lists the missing details in field order, each with its field (.8)', () => {
+    expect(planNotice(gaps)).toEqual({
+      missing: [
+        { field: 'term', label: 'label.term' },
+        { field: 'quoteDeadline', label: 'tender.plan.quote-deadline' },
+        { field: 'incoterm', label: 'tender.plan.incoterm' },
+      ],
+      deadlineOrder: false,
+    });
     expect(firstGapField(gaps)).toBe('term');
   });
-  it('words a deadline before the advertisement date as its own line (.8)', () => {
-    expect(gapNotes(['RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'])).toEqual([
-      'tender.plan.deadline-before-advertise',
-    ]);
+  it('words a deadline before the advertisement date as its own sentence, linked to the deadline (.8)', () => {
+    expect(planNotice(['RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'])).toEqual({
+      missing: [],
+      deadlineOrder: true,
+    });
+    expect(DEADLINE_FIELD).toBe('quoteDeadline');
   });
   it('shows no note until the gaps are listed, and none once fixed (.8, .9)', () => {
-    expect(visibleGapNotes(false, 'PLANNING', gaps)).toEqual([]);
-    expect(visibleGapNotes(true, 'PLANNING', gaps)).toHaveLength(1);
-    expect(visibleGapNotes(true, 'PLANNING', [])).toEqual([]);
-    expect(visibleGapNotes(true, 'CONFIRMED', gaps)).toEqual([]);
+    expect(visiblePlanNotice(false, 'PLANNING', gaps)).toBeUndefined();
+    expect(visiblePlanNotice(true, 'PLANNING', gaps)?.missing).toHaveLength(3);
+    expect(visiblePlanNotice(true, 'PLANNING', [])).toBeUndefined();
+    expect(visiblePlanNotice(true, 'CONFIRMED', gaps)).toBeUndefined();
   });
   it('counts the gaps only once listed (.19)', () => {
     expect(planStepFlag(false, gaps)).toBeUndefined();

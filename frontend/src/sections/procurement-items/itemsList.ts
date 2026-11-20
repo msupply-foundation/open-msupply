@@ -376,20 +376,14 @@ export const gapLines = (gaps: readonly ItemsGap[]): string[] =>
   );
 
 /**
- * The notice under the steps, once the gaps have been listed: "Needed before
- * you confirm: at least one item." or "…: 2 items are missing a total
- * quantity.", as Plan's notice reads.
+ * A gap's words in the notice under the steps, "Needed before you confirm:
+ * _gap_." as Plan's reads: "at least one item", or "2 items are missing a
+ * total quantity". Each is a link in the notice (ItemsGapsNotice).
  */
-export const neededNote = (gaps: readonly ItemsGap[]): string =>
-  t('tender.items.needed-note', {
-    gaps: gaps
-      .map(gap =>
-        gap.kind === 'noLines'
-          ? t('tender.items.needed-an-item')
-          : tPlural('tender.items.gap-missing-quantity', gap.count)
-      )
-      .join('; '),
-  });
+export const neededGapText = (gap: ItemsGap): string =>
+  gap.kind === 'noLines'
+    ? t('tender.items.needed-an-item')
+    : tPlural('tender.items.gap-missing-quantity', gap.count);
 
 /** How many things to fix: the lines missing a total, or 1 for no lines. */
 const gapCount = (gaps: readonly ItemsGap[]): number =>

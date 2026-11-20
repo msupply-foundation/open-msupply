@@ -30,7 +30,7 @@ import {
   moveOneTarget,
   moveStart,
   moveTitle,
-  neededNote,
+  neededGapText,
   moveToValid,
   pressNextSource,
   rowWarning,
@@ -416,12 +416,10 @@ describe('OMS-REG-PRCM-ITM-01.14 the first Next: Source with gaps stays and list
     expect(pressNextSource(false, gaps)).toEqual({ open: false, listed: true });
     expect(showsGapsNotice(true, 'PLANNING', gaps)).toBe(true);
     expect(showsGapsNotice(false, 'PLANNING', gaps)).toBe(false);
-    expect(neededNote(gaps)).toBe(
-      'Needed before you confirm: 1 item is missing a total quantity.'
-    );
-    expect(neededNote(itemsGaps([]))).toBe(
-      'Needed before you confirm: at least one item.'
-    );
+    expect(gaps.map(neededGapText)).toEqual([
+      '1 item is missing a total quantity',
+    ]);
+    expect(itemsGaps([]).map(neededGapText)).toEqual(['at least one item']);
   });
 
   it('flags the Items step once listed, with how many are left and what they are', () => {

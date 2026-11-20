@@ -188,6 +188,7 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
               value={props.plan.term ?? undefined}
               placeholder={t('tender.plan.term-placeholder')}
               error={props.errors.term}
+              focusTarget={props.focus.term}
               testId="tender-plan-term"
               onValueChange={value =>
                 props.onChange({
@@ -223,6 +224,7 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
                 label={t('tender.plan.term-contract-end-date')}
                 value={props.plan.contractEndDate}
                 error={props.errors.contractEndDate}
+                ref={el => props.focus.contractEndDate?.ref(el)}
                 testId="tender-plan-contract-end-date"
                 onChange={value => {
                   if (value !== props.plan.contractEndDate)

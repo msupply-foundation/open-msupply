@@ -194,27 +194,6 @@ export const planGaps = (gaps: readonly ConfirmGap[]): ConfirmGap[] =>
 export const orderedGaps = (gaps: readonly ConfirmGap[]): ConfirmGap[] =>
   [...gaps].sort((a, b) => GAP_ORDER.indexOf(a) - GAP_ORDER.indexOf(b));
 
-/**
- * The notice lines: what is needed before the tender can be confirmed ("Needed
- * before you confirm: Incoterm."), then the deadline order.
- */
-export const gapNotes = (gaps: readonly ConfirmGap[]): string[] => {
-  const ordered = orderedGaps(gaps);
-  const missing = ordered.filter(
-    (gap): gap is keyof typeof GAP_LABEL => gap in GAP_LABEL
-  );
-  const notes: string[] = [];
-  if (missing.length > 0)
-    notes.push(
-      t('tender.plan.needed-note', {
-        missing: missing.map(gap => t(GAP_LABEL[gap])).join(', '),
-      })
-    );
-  if (ordered.includes('RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'))
-    notes.push(t('tender.plan.deadline-before-advertise'));
-  return notes;
-};
-
 /** The field the cursor goes to for a gap. */
 const GAP_FIELD: Record<PlanGap, PlanField> = {
   DESCRIPTION: 'description',
@@ -237,15 +216,46 @@ export const firstGapField = (
   return first ? GAP_FIELD[first] : undefined;
 };
 
+/** A missing detail in the notice: its label, and the field it links to. */
+export type NoticeField = { field: PlanField; label: string };
+
+/**
+ * The notice under the steps: the missing details, by their labels in field
+ * order, each with the field its link puts the cursor in ("Needed before you
+ * confirm: Incoterm."), then whether the deadline is before the
+ * advertisement date (its own sentence, linked to the deadline).
+ */
+export type PlanNotice = { missing: NoticeField[]; deadlineOrder: boolean };
+
+export const planNotice = (gaps: readonly ConfirmGap[]): PlanNotice => {
+  const ordered = orderedGaps(gaps);
+  return {
+    missing: ordered
+      .filter((gap): gap is keyof typeof GAP_LABEL => gap in GAP_LABEL)
+      .map(gap => ({ field: GAP_FIELD[gap], label: t(GAP_LABEL[gap]) })),
+    deadlineOrder: ordered.includes('RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'),
+  };
+};
+
 /**
  * What the notice shows: nothing until the gaps have been listed, then the
- * gaps' lines for as long as the tender is planned and has any.
+ * notice for as long as the tender is planned and has any of the plan's.
  */
-export const visibleGapNotes = (
+export const visiblePlanNotice = (
   listed: boolean,
   status: TenderStatus,
   gaps: readonly ConfirmGap[]
-): string[] => (listed && status === 'PLANNING' ? gapNotes(gaps) : []);
+): PlanNotice | undefined => {
+  if (!listed || status !== 'PLANNING') return undefined;
+  const notice = planNotice(gaps);
+  return notice.missing.length > 0 || notice.deadlineOrder
+    ? notice
+    : undefined;
+};
+
+/** The field the deadline-order sentence links to. */
+export const DEADLINE_FIELD: PlanField =
+  GAP_FIELD.RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT;
 
 /**
  * The Plan step's flag: once the gaps have been listed, how many are left and

@@ -10,12 +10,13 @@ import {
   type Component,
 } from 'solid-js';
 import { useSearchParams } from '@solidjs/router';
-import { localisedDate, localisedDateTime, t } from '@/intl';
+import { localisedDate, localisedDateTime, t, tAround } from '@/intl';
 import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
 import { hasPermission } from '@/store/storeContext';
 import { Button } from '@/ui/elements/buttons/Button';
 import { Alert } from '@/ui/elements/feedback/Alert';
+import { InlineLinkButton } from '@/ui/elements/buttons/InlineLinkButton';
 import { ConfirmDialog } from '@/ui/elements/feedback/ConfirmDialog';
 import { StatusChip } from '@/ui/elements/feedback/StatusChip';
 import { ToggleSwitch } from '@/ui/elements/inputs/ToggleSwitch';
@@ -466,10 +467,26 @@ export const SourceTab: Component = () => {
         <Show when={showsStepNote()}>
           <Alert
             severity="warning"
+            appearance="line"
             class={styles.note}
             testId="tender-source-step-note"
           >
-            {t('tender.sourcing.needed-note')}
+            {/* "Needed before you confirm: at least one invited supplier.",
+                as Plan's and Items' notices read; the gap is a link to Add
+                suppliers while it can be pressed. */}
+            {tAround('tender.sourcing.needed-note', 'gaps')[0]}
+            <Show
+              when={addAction().shown && !addAction().disabledReason}
+              fallback={t('tender.sourcing.needed-supplier')}
+            >
+              <InlineLinkButton
+                onClick={() => setAddOpen(true)}
+                testId="tender-source-gap-link-suppliers"
+              >
+                {t('tender.sourcing.needed-supplier')}
+              </InlineLinkButton>
+            </Show>
+            {tAround('tender.sourcing.needed-note', 'gaps')[1]}
           </Alert>
         </Show>
         <Show when={error()}>

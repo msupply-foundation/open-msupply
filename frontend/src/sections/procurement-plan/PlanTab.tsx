@@ -2,7 +2,6 @@ import {
   createEffect,
   createResource,
   createSignal,
-  For,
   on,
   onCleanup,
   Show,
@@ -25,6 +24,7 @@ import { createFocusTarget } from '@/ui/utils/createFocusTarget';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { TenderDocumentsPanel } from '../procurement/documents/TenderDocumentsPanel';
 import { PlanDetailsCard } from './PlanDetailsCard';
+import { PlanGapsNotice } from './PlanGapsNotice';
 import {
   confirmedNotice,
   firstGapField,
@@ -40,7 +40,7 @@ import {
   suppliersDocumentsPanel,
   suppliersLockedText,
   updateInput,
-  visibleGapNotes,
+  visiblePlanNotice,
   type PlanChange,
   type PlanField,
 } from './planDetails';
@@ -121,7 +121,12 @@ export const PlanTab: Component = () => {
     incoterm: createFocusTarget(),
     advertiseDate: createFocusTarget(),
     quoteDeadline: createFocusTarget(),
+    term: createFocusTarget(),
     contractPeriod: createFocusTarget(),
+    contractEndDate: createFocusTarget(),
+  };
+  const focusField = (field: PlanField) => {
+    if (field in focus) focus[field as keyof typeof focus].focus();
   };
   // Arriving with `?gaps=1` puts the cursor in the first missing field.
   createEffect(
@@ -152,13 +157,13 @@ export const PlanTab: Component = () => {
         <ContentContainer padded>
           <Stack gap="lg">
             <Stack gap="sm">
-              <For each={visibleGapNotes(listed(), node().status, gaps())}>
-                {note => (
-                  <Alert severity="warning" testId="tender-plan-gaps-note">
-                    {note}
-                  </Alert>
+              <Show
+                when={visiblePlanNotice(listed(), node().status, gaps())}
+              >
+                {notice => (
+                  <PlanGapsNotice notice={notice()} onFocus={focusField} />
                 )}
-              </For>
+              </Show>
               <Show when={showsConfirmedNotice(node().status)}>
                 <Alert
                   severity="neutral"

@@ -33,6 +33,7 @@ import { ContentContainer } from '@/ui/layout/ContentContainer/ContentContainer'
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { DeleteLinesWindow } from './DeleteLinesWindow';
 import { ImportItemsWindow } from './ImportItemsWindow';
+import { ItemsGapsNotice } from './ItemsGapsNotice';
 import { importedMessage, templateCsv, type Added } from './importItems';
 import { MoveLinesWindow } from './MoveLinesWindow';
 import { createItemsNextSource } from './itemsNextSource';
@@ -53,7 +54,6 @@ import {
   lineColumnValue,
   moveInput,
   moveOneTarget,
-  neededNote,
   rowWarning,
   selectionEnabled,
   showsAddItem,
@@ -228,6 +228,15 @@ export const ItemsTab: Component = () => {
       }
     )
   );
+
+  // The notice's link to the incomplete lines: shown on their own, and the
+  // line opened when there is one, as arriving from the Confirm window's
+  // Items link does.
+  const showIncomplete = () => {
+    const arrival = arrivalFromConfirm(lines());
+    setFilter(arrival.filter);
+    if (arrival.openLineId) openLine(arrival.openLineId);
+  };
 
   // ── Gaps and Next: Source ────────────────────────────────────────────────
   // Next: Source is the page footer's main action, set while the tab is open.
@@ -545,9 +554,12 @@ export const ItemsTab: Component = () => {
         <ContentContainer size="wide" padded align="start">
           <Stack gap="sm">
             <Show when={showsGapsNotice(listed(), status(), gaps())}>
-              <Alert severity="warning" testId="tender-items-gaps">
-                {neededNote(gaps())}
-              </Alert>
+              <ItemsGapsNotice
+                gaps={gaps()}
+                canAdd={showsAddItem(status(), canMutate())}
+                onShowIncomplete={showIncomplete}
+                onAddItem={() => openLine()}
+              />
             </Show>
             <Show when={showsLockedNotice(status())}>
               <Alert
