@@ -449,7 +449,7 @@ cargo nextest run test_widget_translation   # the legacy translation test
 cargo nextest run integration_order          # V7 FK order / completeness
 cargo nextest run sync                        # broader legacy sync suite
 cargo build --features postgres               # missing enum arms
-cargo nextest run --features postgres migration_3_00_00   # migrations actually run on PG
+cargo nextest run -p repository --features postgres   # repository tests, incl. migrations, on PG
 ```
 
 ## Common mistakes (in addition to the V7 guide's list)

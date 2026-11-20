@@ -662,7 +662,7 @@ cd server
 cargo nextest run integration_order        # FK order / completeness guard
 cargo nextest run sync_v7                   # V7 sync tests
 cargo build --features postgres             # catches missing enum arms
-cargo nextest run --features postgres migration_3_00_00   # migrations actually run on PG
+cargo nextest run -p repository --features postgres   # repository tests, incl. migrations, on PG
 ```
 
 The compiler is your friend here: a missing `Row` / `serialize` / `deserialize` /
@@ -673,8 +673,8 @@ the rest. If those four pass, the table is fully wired for V7.
 
 - **Copying the old `ALTER TYPE changelog_table_name ADD VALUE` from a pre-v3 migration** —
   green on SQLite, and the Postgres *build* is fine too; it fails when migrations actually
-  run, because v3 dropped that type. Caught by `cargo nextest run --features postgres
-  migration_3_00_00`, which is why that test is in the verify list.
+  run, because v3 dropped that type. Caught by `cargo nextest run -p repository --features
+  postgres`, which is why that command is in the verify list.
 - **Wrong `sync_style` transport/distribution** — the table compiles and "syncs" but rows go
   to the wrong sites (or nowhere). Copy from the closest existing table.
 - **Placing the table wrong in `INTEGRATION_ORDER`** — caught by the test, but only against
