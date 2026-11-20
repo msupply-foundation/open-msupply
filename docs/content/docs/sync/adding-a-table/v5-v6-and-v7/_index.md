@@ -50,7 +50,7 @@ Repo layer (same as the V7-only guide — see it for full code):
 | # | File | What you add |
 |---|------|--------------|
 | R1 | `repository/src/migrations/v3_00_00/add_widget_table.rs` *(new)* + `mod.rs` | `CREATE TABLE` (no changelog enum change — v3 made `changelog.table_name` TEXT) |
-| R2 | `repository/src/db_diesel/widget_row.rs` *(new)* + `mod.rs` wiring | row + repository + `Upsert`/`Delete` |
+| R2 | `repository/src/db_diesel/widget_row.rs` *(new)* + `mod.rs` wiring | row + repository + `Upsert`, plus a `Delete` that soft deletes (see Part 1) |
 | R3 | `changelog/changelog.rs` | `Widget` in `ChangelogTableName` |
 | R4 | `changelog/generate_changelog.rs` | `impl WidgetRow { generate_changelog }` |
 | R5 | `changelog/sync_style.rs` | `Widget => SyncStyle { transport: V5 (or V5_V6), .. }` |
@@ -71,7 +71,7 @@ V7 sync bits:
 |---|------|--------------|
 | V1 | `repository/src/syncv7/integration_order.rs` | `Widget` in `INTEGRATION_ORDER` (FK order) |
 | V2 | `service/src/sync_v7/serde.rs` | `serialize` + `deserialize` arms |
-| V3 | `service/src/sync_v7/validate_translate_integrate.rs` | `translate_delete` arm (if deletable) |
+| V3 | `service/src/sync_v7/validate_translate_integrate.rs` | add the table to `translate_delete()` |
 | V4 | `repository/src/migrations/v3_00_00/seed_sync_request_<table>.rs` *(new — only if v7 sites already exist)* | seed a `sync_request` so already-migrated sites re-pull historic rows |
 
 ---
@@ -83,7 +83,7 @@ Identical to steps 1–4 of [Adding a new table (V7 sync)](../v7-sync/): migrati
 `sync_style`, and the `Row` enum + `fetch_rows_for_table`. Don't repeat it here — go do that
 first, then come back.
 
-**One difference: `sync_style.transport`.** Because the table genuinely travels over legacy
+**First difference: `sync_style.transport`.** Because the table genuinely travels over legacy
 sync, set the transport to match how central sends it:
 
 ```rust
@@ -96,6 +96,47 @@ Widget => SyncStyle {
 
 For central-authored reference data (the typical "already syncs in v5/v6 but unprocessed"
 case) this `Central` / `Central` / `V5` shape mirrors `Currency`, `Item`, `LocationType`.
+
+**Second difference: deletes from legacy mSupply.** If OMS receives deletes from legacy mSupply
+for the table, add a `Delete` impl to `widget_row.rs` that soft deletes the row instead of
+removing it (see [Soft vs hard delete](../soft-vs-hard-delete/)), and add `Delete` to its
+imports. It uses the `_mark_deleted` function from the V7 guide's `widget` example:
+
+```rust
+#[derive(Debug, Clone)]
+pub struct WidgetRowDelete(pub String);
+impl Delete for WidgetRowDelete {
+    fn delete_sync(
+        &self,
+        con: &StorageConnection,
+        sync_type: ChangelogSyncType,
+    ) -> Result<(), RepositoryError> {
+        // A soft delete syncs as an upsert, so the changelog row is an Upsert.
+        let changelog = match sync_type {
+            ChangelogSyncType::SyncTypeV5V6 { source_site_id } => WidgetRow::generate_changelog(
+                RowOrId::Id(&self.0),
+                con,
+                RowActionType::Upsert,
+                SourceSiteId::SourceSiteId(source_site_id),
+            )?,
+            ChangelogSyncType::SyncTypeV7 { changelog_row } => changelog_row,
+        };
+        WidgetRowRepository::new(con)._mark_deleted(&self.0)?;
+        ChangelogRepository::new(con).insert(&changelog)?;
+        Ok(())
+    }
+
+    fn assert_deleted(&self, con: &StorageConnection) {
+        assert!(matches!(
+            WidgetRowRepository::new(con).find_one_by_id(&self.0),
+            Ok(Some(WidgetRow {
+                deleted_datetime: Some(_),
+                ..
+            }))
+        ));
+    }
+}
+```
 
 ---
 
@@ -167,12 +208,13 @@ impl SyncTranslation for WidgetTranslation {
             name,
             store_id,
             created_datetime: chrono::Utc::now().naive_utc(),
+            deleted_datetime: None,
         };
 
         Ok(PullTranslateResult::upsert(result))
     }
 
-    // PULL: central delete -> our row delete.
+    // PULL: central delete -> soft delete of our row (`WidgetRowDelete`, Part 1).
     fn try_translate_from_delete_sync_record(
         &self,
         _connection: &StorageConnection,
@@ -224,7 +266,9 @@ Key points:
   the translation is never invoked on push — correct for central-authored reference data. If
   this site _does_ author the data and must push it back to central, return
   `Some(ChangelogTableName::Widget)` and implement `try_translate_to_upsert_sync_record`
-  (and `..._delete`). See `name.rs` / `campaign.rs` for examples.
+  (and `..._delete` only if the table hard deletes). A soft delete is pushed as part of the
+  upsert, in legacy mSupply's own field (see [Soft vs hard delete](../soft-vs-hard-delete/)).
+  See `name.rs` / `campaign.rs` for examples.
 - **`pull_dependencies()`** declares the FK-parent tables that must integrate first, by
   calling the **dependency translation's own `table_name()`** — e.g.
   `vec![StoreTranslation.table_name()]`, not `vec!["store"]`. The two are logically equal but
@@ -344,13 +388,13 @@ ChangelogTableName::Widget => from_value::<WidgetRow>(data),
 
 ### V3. Delete translation
 
-`service/src/sync_v7/validate_translate_integrate.rs` → `translate_delete()`:
+`service/src/sync_v7/validate_translate_integrate.rs` → `translate_delete()`. `widget` soft
+deletes, so OMS sites send each other an upsert, never a delete. Add it to the list under
+`// Tables without a delete translator / do not delete`:
 
 ```rust
-ChangelogTableName::Widget => Box::new(WidgetRowDelete(id)),
+| ChangelogTableName::Widget
 ```
-
-(Skip if the table is soft-delete only.)
 
 ### V4. Re-sync for sites already on V7 (`sync_request` migration)
 
