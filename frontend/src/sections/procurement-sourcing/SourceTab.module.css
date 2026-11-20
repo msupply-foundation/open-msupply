@@ -152,7 +152,7 @@
 .arrow {
   position: absolute;
   inset-block-start: var(--space-2);
-  inset-inline-end: 8rem;
+  inset-inline-end: 14rem;
   inline-size: 3rem;
   block-size: 4rem;
   color: var(--text-secondary);
