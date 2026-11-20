@@ -52,7 +52,7 @@ describe('OMS-REG-PRCM-ITM-03.2 a total with no pack size and no packs is saved'
   });
 });
 
-describe('OMS-REG-PRCM-ITM-03.23 clearing the pack size leaves a total only', () => {
+describe('OMS-REG-PRCM-ITM-03.29 clearing the pack size leaves a total only', () => {
   it('drops the packs and keeps the total as entered', () => {
     const packs = packsEntered(packSizeEntered(draft(), 10), 5);
     const cleared = packSizeEntered(packs, undefined);
@@ -271,7 +271,7 @@ describe('OMS-REG-PRCM-ITM-03.21 a total of 1.1 at a pack size of 0.1 is 11 pack
   });
 });
 
-describe('OMS-REG-PRCM-ITM-03.24 what is saved is the total the box shows', () => {
+describe('OMS-REG-PRCM-ITM-03.30 what is saved is the total the box shows', () => {
   it('sends the rounded total, not the one typed', () => {
     const entered = totalEntered(draft({ packSize: 100 }), 2001);
     expect(entered.totalQuantity).toBe(2100);

@@ -178,7 +178,7 @@ describe('OMS-REG-PRCM-ITM-03.14 Save & next saves the line and opens the next a
   });
 });
 
-describe('OMS-REG-PRCM-ITM-03.29 Save & previous is offered only on a line with a line before it', () => {
+describe('OMS-REG-PRCM-ITM-03.35 Save & previous is offered only on a line with a line before it', () => {
   it('is hidden, not disabled, on the first line', () => {
     expect(labels(footer({ hasPrevious: false }))).toEqual([
       ['Cancel', 'dialog-button-cancel'],

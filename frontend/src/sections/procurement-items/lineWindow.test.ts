@@ -433,7 +433,7 @@ describe('OMS-REG-PRCM-ITM-03.9 a value of zero or less is rejected', () => {
   });
 });
 
-describe('OMS-REG-PRCM-ITM-03.23 clearing the pack size clears the refusals on the packs and pack size', () => {
+describe('OMS-REG-PRCM-ITM-03.29 clearing the pack size clears the refusals on the packs and pack size', () => {
   it('clears a refusal on the pack size when it is cleared', async () => {
     const { state } = openWindow({
       line: line(),
@@ -626,7 +626,7 @@ describe('OMS-REG-PRCM-ITM-03.14 Save & next saves the line and opens the next a
   });
 });
 
-describe('OMS-REG-PRCM-ITM-03.29 Save & previous is offered only on a line with a line before it', () => {
+describe('OMS-REG-PRCM-ITM-03.35 Save & previous is offered only on a line with a line before it', () => {
   const first = line({ id: 'l1', lineNumber: 1 });
   const second = line({ id: 'l2', lineNumber: 2 });
 
@@ -653,7 +653,7 @@ describe('OMS-REG-PRCM-ITM-03.29 Save & previous is offered only on a line with 
   });
 });
 
-describe('OMS-REG-PRCM-ITM-03.25 the title says where the line is in the tender', () => {
+describe('OMS-REG-PRCM-ITM-03.31 the title says where the line is in the tender', () => {
   it('reads "Line n of total" for a line on the tender', () => {
     expect(linePosition({ lineNumber: 5 }, 8)).toEqual({ line: 5, of: 8 });
     const lines = [line({ id: 'l1' }), line({ id: 'l2', lineNumber: 2 })];
@@ -819,7 +819,7 @@ describe('OMS-REG-PRCM-ITM-04.7 the internal comment is marked for the team only
   });
 });
 
-describe('OMS-REG-PRCM-ITM-04.10 the item specifications and supply conditions say suppliers see them', () => {
+describe('OMS-REG-PRCM-ITM-04.17 the item specifications and supply conditions say suppliers see them', () => {
   it('notes it beside their titles', () => {
     expect(commonEn['tender.items.suppliers-see-these']).toBe(
       'Suppliers see these'
@@ -1192,7 +1192,7 @@ describe('OMS-REG-PRCM-ITM-02.15 a new line’s title gives the number it will t
   });
 });
 
-describe('OMS-REG-PRCM-ITM-03.27 the last pack size bought is offered when it isn’t the one entered', () => {
+describe('OMS-REG-PRCM-ITM-03.33 the last pack size bought is offered when it isn’t the one entered', () => {
   it('offers Use when the pack size differs and can change', () => {
     expect(offersLastPackSize(100, undefined, true)).toBe(true);
     expect(offersLastPackSize(100, 50, true)).toBe(true);
@@ -1306,7 +1306,7 @@ describe('OMS-REG-PRCM-ITM-11.13 Usage history says when the history is loading 
   });
 });
 
-describe('OMS-REG-PRCM-ITM-04.11 the closed Estimated price card shows the price once one is set', () => {
+describe('OMS-REG-PRCM-ITM-04.18 the closed Estimated price card shows the price once one is set', () => {
   it('shows any price set, 0 included', () => {
     expect(showsClosedPrice(0)).toBe(true);
     expect(showsClosedPrice(0.29)).toBe(true);

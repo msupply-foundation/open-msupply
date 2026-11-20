@@ -67,6 +67,12 @@ pub enum PrefKey {
     PromptForBatchAndExpiryOnInboundShipments,
     CanConfirmOwnTender,
     CommonMedicines,
+
+    // Dispensing (#2188): global, and a store may have its own value
+    DispensingScreen,
+    UseUnnamedPatient,
+    StartWithUnnamedPatient,
+    AskForPatientType,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -100,6 +106,8 @@ pub enum PreferenceValueType {
     Image,
     // Specific type for the CommonMedicines preference
     CommonMedicines,
+    // Specific type for the DispensingScreen preference: STANDARD or SIMPLE
+    DispensingScreen,
     // MultilineString,
     // Add scalar or custom value types here - mapped to frontend renderers
 }

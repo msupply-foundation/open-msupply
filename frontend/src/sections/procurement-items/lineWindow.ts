@@ -239,7 +239,7 @@ export const usageShown = (
 
 /**
  * Whether the closed Estimated price card shows the price: once one is set,
- * a price of 0 included (OMS-REG-PRCM-ITM-04.11).
+ * a price of 0 included (OMS-REG-PRCM-ITM-04.18).
  */
 export const showsClosedPrice = (price: number | undefined): price is number =>
   price !== undefined;
