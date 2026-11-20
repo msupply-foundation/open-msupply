@@ -1482,7 +1482,7 @@ mod test {
         /// would read as a fault on this server.
         #[actix_rt::test]
         async fn an_unauthenticated_tender_document_download_answers_401() {
-            // covers: OMS-REG-PRCM-07.16
+            // covers: OMS-REG-PRCM-07.21
             let harness = harness("tender_document_download_unauthenticated").await;
             let version = harness.store_version(INTERNAL_DOC, "plan.pdf", b"plan");
             let app = app!(harness);

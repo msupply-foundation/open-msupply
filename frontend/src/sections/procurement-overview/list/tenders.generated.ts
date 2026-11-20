@@ -34,6 +34,7 @@ export type TendersVariables = {
     descriptionOrReference?: {
     equalTo?: string | null;
     like?: string | null;
+    startsWith?: string | null;
   } | null;
     status?: {
     equalTo?: "PLANNING" | "CONFIRMED" | "ADVERTISED" | "RESPONSES_RECEIVED" | "EVALUATION" | "NEGOTIATION_AND_AWARD" | "FINALISED" | null;

@@ -53,14 +53,22 @@ export const canDownload = (
 
 // ── The file ────────────────────────────────────────────────────────────────
 
-/** The download route, `/tender_quote_template/{store}/{invited supplier}`. */
+/** The user's IANA time zone, which the template writes Respond by in. */
+export const userTimeZone = (): string =>
+  Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/**
+ * The download route, `/tender_quote_template/{store}/{invited supplier}`,
+ * with the time zone the template writes Respond by in.
+ */
 export const quoteTemplateUrl = (
   storeId: string,
-  tenderSupplierId: string
+  tenderSupplierId: string,
+  timezone: string = userTimeZone()
 ): string =>
   `/tender_quote_template/${encodeURIComponent(storeId)}/${encodeURIComponent(
     tenderSupplierId
-  )}`;
+  )}?timezone=${encodeURIComponent(timezone)}`;
 
 /**
  * "_tender number_-_supplier code_ quote template.xlsx", with " DRAFT" before
@@ -142,17 +150,34 @@ export const fetchQuoteTemplate = async (
 // ── The preview ─────────────────────────────────────────────────────────────
 
 /**
- * The response deadline as the template writes it: `YYYY-MM-DD HH:MM UTC`,
- * not converted to the user's time.
+ * The response deadline as the template writes it: in `timeZone` (the user's),
+ * with that zone's offset from UTC at the deadline, so a supplier elsewhere
+ * can still read the moment exactly: `YYYY-MM-DD HH:MM (UTC±HH:MM)`.
  */
-export const respondBy = (deadline: string | null | undefined): string => {
+export const respondBy = (
+  deadline: string | null | undefined,
+  timeZone: string = userTimeZone()
+): string => {
   if (!deadline) return '';
   const d = new Date(deadline);
   if (Number.isNaN(d.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(
-    d.getUTCDate()
-  )} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`;
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZoneName: 'longOffset',
+  }).formatToParts(d);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find(p => p.type === type)?.value ?? '';
+  // `longOffset` reads "GMT+13:00", or plain "GMT" at UTC.
+  const offset = part('timeZoneName').replace('GMT', '') || '+00:00';
+  return `${part('year')}-${part('month')}-${part('day')} ${part(
+    'hour'
+  )}:${part('minute')} (UTC${offset})`;
 };
 
 /**

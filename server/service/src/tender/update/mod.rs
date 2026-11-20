@@ -9,7 +9,7 @@ use crate::{
     activity_log::activity_log_entry_with_diff,
     custom_field::CustomFieldPatchProblem,
     service_provider::ServiceContext,
-    tender::common::{TenderLookupError, find_store_tender},
+    tender::common::{TenderLookupError, find_store_tender_for_update},
 };
 
 mod generate;
@@ -104,7 +104,7 @@ pub fn update_tender(
 ) -> Result<TenderRow, UpdateTenderError> {
     ctx.connection
         .transaction_sync(|connection| {
-            let tender = find_store_tender(connection, store_id, &input.id)?;
+            let tender = find_store_tender_for_update(connection, store_id, &input.id)?;
             validate_custom_fields(connection, &input)?;
             let updated = generate(&tender, &input);
             if updated == tender {

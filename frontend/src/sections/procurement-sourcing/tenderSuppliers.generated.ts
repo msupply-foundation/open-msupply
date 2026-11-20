@@ -355,6 +355,7 @@ export type TenderInvitableSuppliersVariables = {
     codeOrName?: {
     equalTo?: string | null;
     like?: string | null;
+    startsWith?: string | null;
   } | null;
     dynamicFilter?: unknown | null;
   } | null;

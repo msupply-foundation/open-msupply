@@ -3,6 +3,8 @@
 
 use std::collections::HashMap;
 
+use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
+use chrono_tz::Tz;
 use repository::{
     CurrencyFilter, CurrencyRepository, EqualFilter, Incoterm, ItemRow, ItemRowRepository,
     NameRowRepository, RepositoryError, StorageConnection, StoreFilter, StoreRepository,
@@ -95,18 +97,34 @@ pub(crate) struct QuoteTemplateLine {
     pub supply_conditions: String,
 }
 
-/// The invited supplier's quote template, at any of the tender's statuses.
+/// The invited supplier's quote template, at any of the tender's statuses. `timezone` is the
+/// downloading user's IANA time zone name, which the response deadline is written in; without
+/// one, or with one chrono-tz doesn't know, it is written in UTC.
 pub fn generate_quote_template(
     ctx: &ServiceContext,
     store_id: &str,
     tender_supplier_id: &str,
+    timezone: Option<&str>,
 ) -> Result<QuoteTemplateFile, GenerateQuoteTemplateError> {
-    let template = quote_template(&ctx.connection, store_id, tender_supplier_id)?;
+    let timezone = timezone.and_then(|name| name.parse::<Tz>().ok());
+    let template = quote_template(&ctx.connection, store_id, tender_supplier_id, timezone)?;
     let bytes = workbook::write(&template).map_err(GenerateQuoteTemplateError::WorkbookError)?;
     Ok(QuoteTemplateFile {
         file_name: file_name(&template),
         bytes,
     })
+}
+
+/// The response deadline as the template's Respond by writes it, in the downloading user's time
+/// zone with that zone's offset from UTC, so a supplier elsewhere can still read the moment
+/// exactly: "2027-04-01 06:00 (UTC+13:00)" (spec/procurement/sourcing/ui-surface.md, SR6).
+pub(crate) fn respond_by(deadline: NaiveDateTime, timezone: Option<Tz>) -> String {
+    let deadline: DateTime<Utc> = Utc.from_utc_datetime(&deadline);
+    let local = match timezone {
+        Some(timezone) => deadline.with_timezone(&timezone).fixed_offset(),
+        None => deadline.fixed_offset(),
+    };
+    local.format("%Y-%m-%d %H:%M (UTC%:z)").to_string()
 }
 
 /// "_tender number_-_supplier code_ quote template.xlsx", with " DRAFT" before ".xlsx" while the
@@ -123,6 +141,7 @@ fn quote_template(
     connection: &StorageConnection,
     store_id: &str,
     tender_supplier_id: &str,
+    timezone: Option<Tz>,
 ) -> Result<QuoteTemplate, GenerateQuoteTemplateError> {
     let supplier = TenderSupplierRepository::new(connection)
         .query_one(
@@ -159,7 +178,7 @@ fn quote_template(
         supplier_name: supplier_name.name,
         respond_by: tender
             .response_deadline_datetime
-            .map(|deadline| format!("{} UTC", deadline.format("%Y-%m-%d %H:%M")))
+            .map(|deadline| respond_by(deadline, timezone))
             .unwrap_or_default(),
         incoterm: tender
             .incoterm

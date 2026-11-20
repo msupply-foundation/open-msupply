@@ -33,14 +33,16 @@ pub use supplier_quotes::SupplierTenderQuote;
 pub use update::{TenderQuoteDetailField, UpdateTenderQuoteError, UpdateTenderQuoteInput};
 
 pub trait TenderQuoteServiceTrait: Sync + Send {
-    /// The invited supplier's quote template, produced at any of the tender's statuses.
+    /// The invited supplier's quote template, produced at any of the tender's statuses, with the
+    /// response deadline in the IANA time zone `timezone` (UTC without a known one).
     fn generate_quote_template(
         &self,
         ctx: &ServiceContext,
         store_id: &str,
         tender_supplier_id: &str,
+        timezone: Option<&str>,
     ) -> Result<QuoteTemplateFile, GenerateQuoteTemplateError> {
-        quote_template::generate_quote_template(ctx, store_id, tender_supplier_id)
+        quote_template::generate_quote_template(ctx, store_id, tender_supplier_id, timezone)
     }
 
     /// Checks a supplier's returned quote template without keeping anything: the dry run.

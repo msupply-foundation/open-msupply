@@ -146,7 +146,12 @@ impl Fixture {
         let file = self
             .service_provider
             .tender_quote_service
-            .generate_quote_template(&self.context(), &mock_store_a().id, tender_supplier_id)
+            .generate_quote_template(
+                &self.context(),
+                &mock_store_a().id,
+                tender_supplier_id,
+                None,
+            )
             .unwrap();
         umya_spreadsheet::reader::xlsx::read_reader(Cursor::new(file.bytes), true).unwrap()
     }

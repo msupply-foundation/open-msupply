@@ -105,7 +105,7 @@ describe('OMS-REG-PRCM-SRC-06.1 a quote template is produced for the invited sup
   it('downloads the chosen supplier’s template, with the session cookie', async () => {
     const fetcher = vi.fn(async () => okResponse(null));
     await fetchQuoteTemplate('store-1', BETA.id, 'fallback.xlsx', fetcher);
-    expect(fetcher).toHaveBeenCalledWith('/tender_quote_template/store-1/b', {
+    expect(fetcher).toHaveBeenCalledWith(quoteTemplateUrl('store-1', 'b'), {
       credentials: 'same-origin',
     });
   });
@@ -131,7 +131,7 @@ describe('OMS-REG-PRCM-SRC-06.1 a quote template is produced for the invited sup
     expect(block.rows).toEqual([
       { label: 'Tender', value: '42 Antimalarials 2027' },
       { label: 'Supplier', value: 'BET02 Beta Medical' },
-      { label: 'Respond by', value: '2027-03-01 09:30 UTC' },
+      { label: 'Respond by', value: respondBy('2027-03-01T09:30:00Z') },
       { label: 'Incoterm', value: 'tender.plan.incoterm-cif' },
       { label: 'Tender ID', value: 'tender-1' },
       { label: 'Supplier ID', value: 'b' },
@@ -141,10 +141,30 @@ describe('OMS-REG-PRCM-SRC-06.1 a quote template is produced for the invited sup
     );
   });
 
-  it('writes Respond by in UTC, as the template does, not the user’s time', () => {
-    // The suite runs in America/Los_Angeles: 09:30 UTC is 01:30 there.
-    expect(respondBy('2027-03-01T09:30:00Z')).toBe('2027-03-01 09:30 UTC');
+  it('OMS-REG-PRCM-SRC-06.18 writes Respond by in the user’s time zone, with its offset from UTC', () => {
+    const LA = 'America/Los_Angeles';
+    // Standard time (UTC-8) on 1 March; daylight time (UTC-7) in summer, when
+    // 03:00 UTC is still the day before.
+    expect(respondBy('2027-03-01T09:30:00Z', LA)).toBe(
+      '2027-03-01 01:30 (UTC-08:00)'
+    );
+    expect(respondBy('2027-08-01T03:00:00Z', LA)).toBe(
+      '2027-07-31 20:00 (UTC-07:00)'
+    );
+    // Auckland's daylight time (UTC+13) runs past 31 March.
+    expect(respondBy('2027-03-31T17:00:00Z', 'Pacific/Auckland')).toBe(
+      '2027-04-01 06:00 (UTC+13:00)'
+    );
+    expect(respondBy('2027-03-31T17:00:00Z', 'UTC')).toBe(
+      '2027-03-31 17:00 (UTC+00:00)'
+    );
     expect(respondBy(null)).toBe('');
+  });
+
+  it('OMS-REG-PRCM-SRC-06.18 sends the user’s time zone with the download', () => {
+    expect(quoteTemplateUrl('store 1', 'z', 'Pacific/Auckland')).toBe(
+      '/tender_quote_template/store%201/z?timezone=Pacific%2FAuckland'
+    );
   });
 
   it('previews one row per tender line, in line-number order', () => {
