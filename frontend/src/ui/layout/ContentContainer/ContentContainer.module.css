@@ -28,6 +28,17 @@
   max-inline-size: var(--measure-prose);
 }
 
+.container[data-size='detail'] {
+  max-inline-size: var(--measure-detail);
+}
+
+/* The detail measure is the width of the content itself, as the prototype it
+   comes from sizes it, so padding is added around it rather than taken from
+   it. */
+.container[data-size='detail'][data-padded] {
+  max-inline-size: calc(var(--measure-detail) + 2 * var(--space-5));
+}
+
 .container[data-size='wide'] {
   max-inline-size: var(--measure-wide);
 }
