@@ -41,6 +41,12 @@ import {
   valueLines,
 } from './changeDetails';
 import { eventsInLog, filterLogRows, type LogFilter } from './logFilters';
+import {
+  highRiskLabels,
+  listEmptyMessage,
+  orderLogRows,
+  type HighRiskWords,
+} from './logList';
 import styles from './ActivityLogPanel.module.css';
 
 // The shared "Log" tab surface: the activity-log entries recorded against ONE
@@ -191,7 +197,7 @@ export const ActivityLogPanel: Component<{
    * there are none. Default: High risk only, High risk, and the log's empty
    * message.
    */
-  highRiskWords?: { filter: string; tag: string; none: string };
+  highRiskWords?: HighRiskWords;
 }> = props => {
   const [filter, setFilter] = createSignal<LogFilter>(EMPTY_FILTER);
   // Column config (order/sizing/pinning/visibility/density), resolved default →
@@ -236,15 +242,9 @@ export const ActivityLogPanel: Component<{
   // non-suspending, or it suspends the already-open detail screen's boundary
   // and remounts it (kdd/solid-reactivity-pitfalls › No remounts on
   // interaction). The table's own `loading` covers the wait.
-  const orderedRows = createMemo((): Log[] => {
-    const nodes = gated(logData)?.nodes ?? [];
-    const direction = props.order === 'oldest-first' ? 1 : -1;
-    return [...nodes].sort((a, b) =>
-      a.datetime === b.datetime
-        ? 0
-        : direction * (a.datetime < b.datetime ? -1 : 1)
-    );
-  });
+  const orderedRows = createMemo((): Log[] =>
+    orderLogRows(gated(logData)?.nodes ?? [], props.order)
+  );
   const rows = (): Log[] =>
     props.filterable ? filterLogRows(orderedRows(), filter()) : orderedRows();
 
@@ -405,22 +405,21 @@ const ActivityLogList: Component<{
   filter: LogFilter;
   setFilter: (filter: LogFilter) => void;
   eventOptions: EventOption[];
-  highRiskWords?: { filter: string; tag: string; none: string };
+  highRiskWords?: HighRiskWords;
 }> = props => {
   const selectedEvents = () =>
     props.eventOptions.filter(option =>
       (props.filter.events ?? []).includes(option.value)
     );
+  const labels = () => highRiskLabels(props.highRiskWords);
   const emptyMessage = () =>
-    props.filter.highRisk && props.highRiskWords
-      ? props.highRiskWords.none
-      : t('messages.no-log-entries');
+    listEmptyMessage(props.filter, props.highRiskWords);
   return (
     <div class={styles.list}>
       <Show when={props.filterable}>
         <div class={styles.filters}>
           <ToggleSwitch
-            label={props.highRiskWords?.filter ?? t('label.high-risk-only')}
+            label={labels().filter}
             checked={props.filter.highRisk === true}
             onChange={checked =>
               props.setFilter({
@@ -478,12 +477,7 @@ const ActivityLogList: Component<{
                     <span data-testid="log-event">{eventLabel(log.type)}</span>
                     <Show when={log.isHighRisk}>
                       <span data-testid="log-high-risk">
-                        <Badge
-                          tone="warning"
-                          label={
-                            props.highRiskWords?.tag ?? t('label.high-risk')
-                          }
-                        />
+                        <Badge tone="warning" label={labels().tag} />
                       </span>
                     </Show>
                   </span>
