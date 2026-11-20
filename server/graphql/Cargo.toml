@@ -52,6 +52,7 @@ graphql_tender = { path = "tender" }
 graphql_contact = { path = "contact" }
 graphql_sync_message = { path = "sync_message" }
 graphql_site = { path = "site" }
+graphql_central_data = { path = "central_data" }
 
 actix-web = { workspace = true }
 async-graphql = { workspace = true }
