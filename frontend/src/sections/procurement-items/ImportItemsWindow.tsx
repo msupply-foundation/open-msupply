@@ -70,7 +70,7 @@ export const ImportItemsWindow: Component<ImportItemsWindowProps> = props => {
         accessor: row => row.item?.name ?? row.fileName,
         id: 'itemName',
       },
-      header: () => t('tender.items.import-name-in-msupply'),
+      header: () => t('label.item-name'),
       ...getTextCell({ headerPosition: 'primary', wrapLines: 2 }),
       cell: info => {
         const row = info.row.original;

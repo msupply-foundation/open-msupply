@@ -361,6 +361,7 @@ async fn confirm_tender_is_rejected_while_a_page_has_a_gap() {
             LineQuantity::PackSizeOnly { pack_size: 10.0 },
         ))
         .unwrap();
+    // covers: OMS-REG-PRCM-ITM-01.12
     assert_eq!(attempt(ready.clone()), gaps(vec![Gap::IncompleteLines]));
     // A line with a total and no pack size is complete.
     lines
@@ -374,6 +375,7 @@ async fn confirm_tender_is_rejected_while_a_page_has_a_gap() {
             },
         ))
         .unwrap();
+    // covers: OMS-REG-PRCM-ITM-01.13
     assert_eq!(
         attempt(ready.clone()).map(|tender| tender.status),
         Ok(TenderStatus::Confirmed)
@@ -383,6 +385,7 @@ async fn confirm_tender_is_rejected_while_a_page_has_a_gap() {
         .unwrap();
     lines.delete("tender_line").unwrap();
     lines.delete("tender_line_2").unwrap();
+    // covers: OMS-REG-PRCM-ITM-01.11
     assert_eq!(attempt(ready.clone()), gaps(vec![Gap::NoLines]));
 
     // Source: no invited supplier.

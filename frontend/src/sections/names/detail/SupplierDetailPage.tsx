@@ -1,6 +1,7 @@
 import { createResource, Show } from 'solid-js';
 import type { Component } from 'solid-js';
-import { useNavigate, useParams, useSearchParams } from '@solidjs/router';
+import { useNavigate, useParams } from '@solidjs/router';
+import { useUrlTab } from '../../../list/urlTab';
 import { graphqlFetch } from '../../../api/graphql';
 import { t, type LocaleKey } from '../../../intl';
 import { Page } from '../../../ui/layout/Page/Page';
@@ -51,9 +52,13 @@ const SupplierDetailPage: Component = () => {
   // detail views ([conventions ›
   // urls](../../../../spec/ui-standards/conventions.md)). The default (Details)
   // carries no param, keeping the base URL clean.
-  const [searchParams, setSearchParams] = useSearchParams<{ tab?: string }>();
-  const setTab = (value: string) =>
-    setSearchParams({ tab: value === 'details' ? undefined : value });
+  const urlTab = useUrlTab([
+    'details',
+    'custom-fields',
+    'purchase-orders',
+    'quotes',
+    'contacts',
+  ]);
 
   const [data] = createResource(
     () => params.nameId,
@@ -90,7 +95,7 @@ const SupplierDetailPage: Component = () => {
     supplierTabs({ isInternal: isInternal(), showsQuotes: showsQuotes() });
   // A link to a tab this page doesn't show (an internal supplier's Purchase
   // orders, a Quotes tab the user can't see) lands on Details.
-  const tab = () => resolveSupplierTab(searchParams.tab, tabs());
+  const tab = () => resolveSupplierTab(urlTab.tab(), tabs());
 
   const backToList = () => navigate(suppliersListPath(params.storeId));
 
@@ -116,7 +121,7 @@ const SupplierDetailPage: Component = () => {
   ];
 
   return (
-    <Tabs value={tab()} onValueChange={setTab}>
+    <Tabs value={tab()} onValueChange={urlTab.setTab}>
       <Page
         // Fill the body (no padding, non-scrolling) so the table tabs (Purchase
         // orders, Quotes, Contacts) go full-bleed like the list views — the

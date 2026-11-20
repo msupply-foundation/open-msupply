@@ -1,9 +1,9 @@
 use chrono::{Duration, FixedOffset, NaiveDate, Utc};
 use repository::{
     ActivityLogType, RepositoryError, StorageConnection, TenderExchangeRateRow,
-    TenderExchangeRateRowRepository, TenderLineRowRepository, TenderQuoteEvaluationOutcome,
-    TenderQuoteRowRepository, TenderRowRepository, TenderStatus, TenderSupplierAddedBy,
-    TenderSupplierRowRepository,
+    TenderExchangeRateRowRepository, TenderFinaliseReason, TenderLineRowRepository,
+    TenderQuoteEvaluationOutcome, TenderQuoteRowRepository, TenderRowRepository, TenderStatus,
+    TenderSupplierAddedBy, TenderSupplierRowRepository,
     mock::{
         MockDataInserts, currency_b, mock_item_a, mock_name_a, mock_store_a, mock_store_b,
         mock_user_account_a,
@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use crate::{
     service_provider::{ServiceContext, ServiceProvider},
     tender::{
+        FinaliseTenderInput,
         test_util::{
             LineQuantity, tender_at_status, tender_exchange_rate_row, tender_line_row, tender_logs,
             tender_quote_row, tender_supplier_row,
@@ -609,4 +610,92 @@ async fn confirming_rates_while_a_first_outcome_moves_the_tender_keeps_both() {
         .len(),
         1
     );
+}
+
+/// Finalising a tender while its rates are being confirmed, handled at once as two requests are.
+/// Another transaction holds the tender row while the confirmation and then the finalisation
+/// start, so on Postgres both wait for it, in that order. Without the tender lock in finalising,
+/// the finalisation reads the tender before the confirmation commits, and writing back that read
+/// clears the confirmation. With the lock it reads the tender only once the confirmation has
+/// committed. The finalisation can still go first: SQLite runs one write transaction at a time,
+/// in no set order, and on a slow machine the finalisation can reach the row before the
+/// confirmation does on Postgres too. Then the confirmation is refused because the tender is
+/// finalised, which is also correct.
+#[actix_rt::test]
+async fn finalising_while_rates_are_confirmed_keeps_both() {
+    let setup = setup("finalising_a_tender_while_its_rates_are_confirmed").await;
+    let connection = &setup.connection;
+    tender_with_rates(connection, "tender", 1, TenderStatus::Evaluation);
+
+    // How long a request is given to reach the tender row and wait on it.
+    const QUEUE_TIME: std::time::Duration = std::time::Duration::from_millis(500);
+    let service_provider = &setup.service_provider;
+    let context = || {
+        service_provider
+            .context(mock_store_a().id, mock_user_account_a().id)
+            .unwrap()
+    };
+    let held = std::sync::Barrier::new(2);
+    let today = Utc::now().date_naive();
+    let confirmed = std::thread::scope(|scope| {
+        let holder = scope.spawn(|| {
+            context()
+                .connection
+                .transaction_sync(|connection| {
+                    TenderRowRepository::new(connection).find_one_by_id_for_update("tender")?;
+                    held.wait();
+                    std::thread::sleep(QUEUE_TIME * 2);
+                    Ok::<_, RepositoryError>(())
+                })
+                .unwrap();
+        });
+        held.wait();
+        let confirmation = scope.spawn(|| {
+            service_provider
+                .tender_exchange_rate_service
+                .update_tender_exchange_rates(
+                    &context(),
+                    &mock_store_a().id,
+                    input("tender", vec![change(&nzd().id, 0.7, today)]),
+                    &utc(),
+                )
+        });
+        std::thread::sleep(QUEUE_TIME);
+        let finalisation = scope.spawn(|| {
+            service_provider.tender_service.finalise_tender(
+                &context(),
+                &mock_store_a().id,
+                FinaliseTenderInput {
+                    id: "tender".to_string(),
+                    reason: Some(TenderFinaliseReason::NoAcceptableQuotesReceived),
+                    comment: None,
+                },
+            )
+        });
+        holder.join().unwrap();
+        finalisation.join().unwrap().unwrap();
+        confirmation.join().unwrap()
+    });
+
+    // The finalisation stands, and so does the confirmation whenever it was accepted.
+    let tender = TenderRowRepository::new(connection)
+        .find_one_by_id("tender")
+        .unwrap()
+        .unwrap();
+    assert_eq!(tender.status, TenderStatus::Finalised);
+    assert_eq!(
+        tender.finalise_reason,
+        Some(TenderFinaliseReason::NoAcceptableQuotesReceived)
+    );
+    match confirmed {
+        Ok(_) => {
+            assert!(tender.exchange_rates_confirmed_datetime.is_some());
+            assert_eq!(
+                stored_rates(connection, "tender")[1],
+                (nzd().id, 0.7, today)
+            );
+        }
+        Err(Error::TenderIsFinalised) => {}
+        Err(error) => panic!("unexpected confirmation error: {error:?}"),
+    }
 }

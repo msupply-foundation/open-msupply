@@ -633,10 +633,10 @@ describe('OMS-REG-PRCM-ITM-03.14 OK & Next saves the line and opens the next as 
 describe('OMS-REG-PRCM-ITM-03.16 the window shows the item’s specifications as set on the item', () => {
   const source = commonEn['tender.items.specifications-source'];
 
-  it('marks the specifications as set on the item in mSupply', () => {
-    expect(source).toBe('(set on the item in mSupply)');
+  it('marks the specifications as set on the item', () => {
+    expect(source).toBe('(set on the item)');
     expect(specificationsText('Blister packed', source)).toBe(
-      'Blister packed (set on the item in mSupply)'
+      'Blister packed (set on the item)'
     );
   });
 

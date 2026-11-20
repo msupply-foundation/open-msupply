@@ -12,7 +12,7 @@ use crate::{
     service_provider::ServiceContext,
     tender::{
         TenderConfirmGap,
-        common::{TenderLookupError, find_store_tender},
+        common::{TenderLookupError, find_store_tender, find_store_tender_for_update},
         confirm_gaps::tender_confirm_gaps,
     },
 };
@@ -50,7 +50,7 @@ pub fn confirm_tender(
 ) -> Result<TenderRow, ConfirmTenderError> {
     ctx.connection
         .transaction_sync(|connection| {
-            let tender = find_store_tender(connection, store_id, &input.id)?;
+            let tender = find_store_tender_for_update(connection, store_id, &input.id)?;
             validate(connection, &tender, &ctx.user_id)?;
 
             let confirmed = TenderRow {

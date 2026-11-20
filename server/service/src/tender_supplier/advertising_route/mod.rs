@@ -7,7 +7,7 @@ use serde::Serialize;
 use crate::{
     activity_log::activity_log_entry_with_diff,
     service_provider::ServiceContext,
-    tender::common::{TenderLookupError, find_store_tender},
+    tender::common::{TenderLookupError, find_store_tender_for_update},
 };
 
 #[cfg(test)]
@@ -61,7 +61,7 @@ pub fn update_tender_advertising_route(
 ) -> Result<TenderRow, UpdateTenderAdvertisingRouteError> {
     ctx.connection
         .transaction_sync(|connection| {
-            let tender = find_store_tender(connection, store_id, &input.tender_id)?;
+            let tender = find_store_tender_for_update(connection, store_id, &input.tender_id)?;
             if tender.status != TenderStatus::Planning {
                 return Err(UpdateTenderAdvertisingRouteError::TenderNotInPlanning);
             }

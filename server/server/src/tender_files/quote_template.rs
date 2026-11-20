@@ -9,6 +9,7 @@ use actix_web::{
     http::header::{ContentDisposition, DispositionParam, DispositionType},
     web::{self, Data},
 };
+use serde::Deserialize;
 use service::{
     auth::{AuthDeniedKind, AuthError, Resource},
     auth_data::AuthData,
@@ -17,6 +18,13 @@ use service::{
 };
 
 use crate::authentication::validate_store_resource;
+
+/// `?timezone=`: the downloading user's IANA time zone, which the template's Respond by is
+/// written in.
+#[derive(Deserialize)]
+struct QuoteTemplateQuery {
+    timezone: Option<String>,
+}
 
 const XLSX_CONTENT_TYPE: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
@@ -30,6 +38,7 @@ pub fn config(cfg: &mut web::ServiceConfig) {
 async fn download_quote_template(
     service_provider: Data<ServiceProvider>,
     path: web::Path<(String, String)>,
+    query: web::Query<QuoteTemplateQuery>,
     request: HttpRequest,
     auth_data: Data<AuthData>,
 ) -> Result<HttpResponse, Error> {
@@ -53,7 +62,12 @@ async fn download_quote_template(
     // store's tender through the store they can view.
     let file = service_provider
         .tender_quote_service
-        .generate_quote_template(&context, &store_id, &tender_supplier_id)
+        .generate_quote_template(
+            &context,
+            &store_id,
+            &tender_supplier_id,
+            query.timezone.as_deref(),
+        )
         .map_err(generate_error_response)?;
 
     Ok(HttpResponse::Ok()

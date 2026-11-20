@@ -37,6 +37,25 @@ pub(crate) fn find_store_tender(
     Ok(tender)
 }
 
+/// The tender, as `find_store_tender` finds it, read under its row's lock (`SELECT … FOR UPDATE`
+/// on Postgres) for the rest of the transaction. Every change that writes the whole tender row
+/// back reads it this way, so two changes at once run one after the other and neither writes back
+/// a row the other has already changed. SQLite runs one write transaction at a time, so there the
+/// lock is a plain read.
+pub(crate) fn find_store_tender_for_update(
+    connection: &StorageConnection,
+    store_id: &str,
+    id: &str,
+) -> Result<TenderRow, TenderLookupError> {
+    let tender = TenderRowRepository::new(connection)
+        .find_one_by_id_for_update(id)?
+        .ok_or(TenderLookupError::DoesNotExist)?;
+    if tender.store_id != store_id {
+        return Err(TenderLookupError::NotThisStore);
+    }
+    Ok(tender)
+}
+
 /// Tenders are run by central stores: a tender can be created only in a store hosted by the
 /// central server.
 pub(crate) fn can_create_tenders_in_store(

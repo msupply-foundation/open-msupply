@@ -187,7 +187,7 @@ impl Harness {
             .unwrap();
         self.service_provider
             .tender_quote_service
-            .generate_quote_template(&context, store_id, tender_supplier_id)
+            .generate_quote_template(&context, store_id, tender_supplier_id, None)
     }
 
     /// The supplier's template, read back.
@@ -388,12 +388,34 @@ async fn tender_quote_template_top_block() {
         [
             ("Tender", "42 Antibiotics 2027"),
             ("Supplier", "PHX Pharmax Ltd"),
-            ("Respond by", "2027-03-31 17:00 UTC"),
+            ("Respond by", "2027-03-31 17:00 (UTC+00:00)"),
             ("Incoterm", "CIF (Cost, Insurance and Freight)"),
             ("Tender ID", TENDER),
             ("Supplier ID", SUPPLIER_ONE),
         ]
         .map(|(label, value)| (label.to_string(), value.to_string()))
+    );
+}
+
+#[test]
+fn tender_quote_template_respond_by_in_the_users_time_zone() {
+    // covers: OMS-REG-PRCM-SRC-06.18
+    let deadline = NaiveDate::from_ymd_opt(2027, 3, 31)
+        .unwrap()
+        .and_hms_opt(17, 0, 0)
+        .unwrap();
+    // Auckland is on daylight time (UTC+13) until 4 April 2027, so the deadline is the next day.
+    assert_eq!(
+        super::respond_by(deadline, Some(chrono_tz::Pacific::Auckland)),
+        "2027-04-01 06:00 (UTC+13:00)"
+    );
+    assert_eq!(
+        super::respond_by(deadline, Some(chrono_tz::America::Los_Angeles)),
+        "2027-03-31 10:00 (UTC-07:00)"
+    );
+    assert_eq!(
+        super::respond_by(deadline, None),
+        "2027-03-31 17:00 (UTC+00:00)"
     );
 }
 
