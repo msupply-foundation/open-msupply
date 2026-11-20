@@ -4544,6 +4544,7 @@
   "tender.sourcing.closes": "ປິດຮັບ",
   "tender.sourcing.confirm-tender": "ຢືນຢັນການປະມູນ",
   "tender.sourcing.confirmed-line": "ຢືນຢັນໂດຍ {{user}} ເມື່ອ {{datetime}}. ສົ່ງແບບຟອມໃບສະເໜີລາຄາໃຫ້ຜູ້ສະໜອງແຕ່ລະລາຍ, ແລ້ວໝາຍການປະມູນວ່າສົ່ງແລ້ວ.",
+  "tender.sourcing.confirmed-line-hsh": "ຢືນຢັນໂດຍ {{user}} ເມື່ອ {{datetime}}.",
   "tender.sourcing.confirmed-notice": "ຢືນຢັນການປະມູນແລ້ວ. ແຜນ ແລະ ລາຍການສິນຄ້າບໍ່ສາມາດປ່ຽນແປງໄດ້ອີກ.",
   "tender.sourcing.confirmed-success": "ຢືນຢັນການປະມູນແລ້ວ. ຕໍ່ໄປ, ສົ່ງແບບຟອມໃບສະເໜີລາຄາໃຫ້ຜູ້ສະໜອງ, ແລ້ວໝາຍການປະມູນວ່າສົ່ງແລ້ວ.",
   "tender.sourcing.countdown-days_other": "ອີກ {{count}} ວັນ",

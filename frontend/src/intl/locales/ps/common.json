@@ -4740,6 +4740,7 @@
   "tender.sourcing.closes": "تړل کیږي",
   "tender.sourcing.confirm-tender": "داوطلبي تایید کړئ",
   "tender.sourcing.confirmed-line": "د {{user}} لخوا په {{datetime}} تایید شوه. هر عرضه کوونکي ته د هغه د نرخ وړاندیز ټیمپلیټ ولیږئ، بیا داوطلبي د لیږل شوې په توګه نښه کړئ.",
+  "tender.sourcing.confirmed-line-hsh": "د {{user}} لخوا په {{datetime}} تایید شوه.",
   "tender.sourcing.confirmed-notice": "داوطلبي تایید شوه. پلان او توکي نور نشي بدلیدی.",
   "tender.sourcing.confirmed-success": "داوطلبي تایید شوه. په بل ګام کې، عرضه کوونکو ته د نرخ وړاندیز ټیمپلیټ ولیږئ، بیا داوطلبي د لیږل شوې په توګه نښه کړئ.",
   "tender.sourcing.countdown-days_one": "{{count}} ورځ وروسته",

@@ -45,8 +45,21 @@ export const routeRow = (status: TenderStatus): RouteRow => {
   return { kind: 'sent' };
 };
 
-export const confirmedLine = (username: string, datetime: string): string =>
-  t('tender.sourcing.confirmed-line', { user: username, datetime });
+/**
+ * "Confirmed by _user_ on _date and time_.", then, when the user sends it,
+ * what to do next. On Health Supply Hub the stage's page says what's next.
+ */
+export const confirmedLine = (
+  username: string,
+  datetime: string,
+  route: AdvertisingRoute | undefined = 'OTHER'
+): string =>
+  t(
+    route === 'HSH'
+      ? 'tender.sourcing.confirmed-line-hsh'
+      : 'tender.sourcing.confirmed-line',
+    { user: username, datetime }
+  );
 
 /**
  * "Sent on _date_ · Upload quotes after _date and time_", or "Sent _date_ ·

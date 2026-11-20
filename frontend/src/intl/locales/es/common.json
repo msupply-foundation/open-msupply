@@ -2401,6 +2401,7 @@
   "tender.sourcing.closes": "Cierre",
   "tender.sourcing.confirm-tender": "Confirmar licitación",
   "tender.sourcing.confirmed-line": "Confirmada por {{user}} el {{datetime}}. Envía a cada proveedor su plantilla de cotización y luego marca la licitación como enviada.",
+  "tender.sourcing.confirmed-line-hsh": "Confirmada por {{user}} el {{datetime}}.",
   "tender.sourcing.confirmed-notice": "Licitación confirmada. El plan y los artículos ya no se pueden modificar.",
   "tender.sourcing.confirmed-success": "Licitación confirmada. Ahora envía a los proveedores la plantilla de cotización y luego marca la licitación como enviada.",
   "tender.sourcing.countdown-days_many": "en {{count}} días",

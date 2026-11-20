@@ -558,7 +558,8 @@ export const SourceTab: Component = () => {
                     confirmedTender()?.confirmedBy?.username ?? '',
                     confirmedTender()?.confirmedDatetime
                       ? localisedDateTime(confirmedTender()!.confirmedDatetime!)
-                      : ''
+                      : '',
+                    sendRoute() ?? undefined
                   )}
                 </Text>
                 <Show when={showsReturnToPlanning(status(), canMutate())}>

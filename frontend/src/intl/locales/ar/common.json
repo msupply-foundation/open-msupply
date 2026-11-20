@@ -2906,6 +2906,7 @@
   "tender.sourcing.closes": "موعد الإغلاق",
   "tender.sourcing.confirm-tender": "تأكيد المناقصة",
   "tender.sourcing.confirmed-line": "تم التأكيد بواسطة {{user}} في {{datetime}}. أرسل إلى كل مورّد نموذج عرض السعر الخاص به، ثم حدّد المناقصة كمُرسلة.",
+  "tender.sourcing.confirmed-line-hsh": "تم التأكيد بواسطة {{user}} في {{datetime}}.",
   "tender.sourcing.confirmed-notice": "تم تأكيد المناقصة. لم يعد بالإمكان تغيير الخطة والعناصر.",
   "tender.sourcing.confirmed-success": "تم تأكيد المناقصة. الخطوة التالية: أرسل نموذج عرض السعر إلى الموردين، ثم حدّد المناقصة كمُرسلة.",
   "tender.sourcing.countdown-days_few": "خلال {{count}} أيام",

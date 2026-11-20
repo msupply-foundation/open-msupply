@@ -3577,6 +3577,7 @@
   "tender.sourcing.closes": "Encerramento",
   "tender.sourcing.confirm-tender": "Confirmar concurso",
   "tender.sourcing.confirmed-line": "Confirmado por {{user}} em {{datetime}}. Envie a cada fornecedor o seu modelo de cotação e depois marque o concurso como enviado.",
+  "tender.sourcing.confirmed-line-hsh": "Confirmado por {{user}} em {{datetime}}.",
   "tender.sourcing.confirmed-notice": "Concurso confirmado. O plano e os itens não podem mais ser alterados.",
   "tender.sourcing.confirmed-success": "Concurso confirmado. A seguir, envie aos fornecedores o modelo de cotação e depois marque o concurso como enviado.",
   "tender.sourcing.countdown-days_many": "em {{count}} dias",

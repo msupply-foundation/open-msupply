@@ -4938,6 +4938,7 @@
   "tender.sourcing.closes": "Clôture",
   "tender.sourcing.confirm-tender": "Confirmer l'appel d'offres",
   "tender.sourcing.confirmed-line": "Confirmé par {{user}} le {{datetime}}. Envoyez à chaque fournisseur son modèle d'offre, puis marquez l'appel d'offres comme envoyé.",
+  "tender.sourcing.confirmed-line-hsh": "Confirmé par {{user}} le {{datetime}}.",
   "tender.sourcing.confirmed-notice": "Appel d'offres confirmé. La planification et les articles ne peuvent plus être modifiés.",
   "tender.sourcing.confirmed-success": "Appel d'offres confirmé. Envoyez ensuite le modèle d'offre aux fournisseurs, puis marquez l'appel d'offres comme envoyé.",
   "tender.sourcing.countdown-days_many": "dans {{count}} jours",

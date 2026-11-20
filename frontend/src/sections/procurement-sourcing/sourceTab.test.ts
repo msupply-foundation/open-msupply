@@ -4,6 +4,7 @@ import type { ActivityLogFragment } from '@/domain/activityLog/activityLog.gener
 import {
   addSuppliersAction,
   canChangeSuppliers,
+  confirmedLine,
   columnValue,
   COUNT_COLUMNS,
   deadlinePassed,
@@ -234,6 +235,20 @@ describe('OMS-REG-PRCM-SRC-01.15 a direct-contracting tender is never asked: it 
     ).toBe(false);
     expect(en['tender.sourcing.yourself-heading-direct']).toBe(
       'Add the supplier'
+    );
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-01.17 on Health Supply Hub, the confirmed line doesn’t say to send the quote template', () => {
+  it('names who confirmed it and when, and nothing to do by hand', () => {
+    expect(confirmedLine('Ann', 'today', 'HSH')).toBe(
+      'tender.sourcing.confirmed-line-hsh'
+    );
+    expect(confirmedLine('Ann', 'today', 'OTHER')).toBe(
+      'tender.sourcing.confirmed-line'
+    );
+    expect(en['tender.sourcing.confirmed-line-hsh']).toBe(
+      'Confirmed by {{user}} on {{datetime}}.'
     );
   });
 });

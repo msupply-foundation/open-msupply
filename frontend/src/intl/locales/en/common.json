@@ -4799,6 +4799,7 @@
   "tender.sourcing.closes": "Closes",
   "tender.sourcing.confirm-tender": "Confirm tender",
   "tender.sourcing.confirmed-line": "Confirmed by {{user}} on {{datetime}}. Send each supplier their quote template, then mark the tender as sent.",
+  "tender.sourcing.confirmed-line-hsh": "Confirmed by {{user}} on {{datetime}}.",
   "tender.sourcing.confirmed-notice": "Tender confirmed. The plan and items can no longer be changed.",
   "tender.sourcing.confirmed-success": "Tender confirmed. Next, send suppliers the quote template, then mark the tender as sent.",
   "tender.sourcing.countdown-days_one": "in {{count}} day",

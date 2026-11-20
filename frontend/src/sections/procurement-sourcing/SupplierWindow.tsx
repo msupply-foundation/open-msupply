@@ -501,7 +501,13 @@ export const SupplierWindow = (props: {
                 />
                 <TextArea
                   label={t('label.notes')}
-                  labelInfo={<TeamOnlyTag />}
+                  // Wrapped: the label row gives its affordance no height, so
+                  // the wrapper takes that and the tag keeps its own.
+                  labelInfo={
+                    <span class={styles.labelTag}>
+                      <TeamOnlyTag />
+                    </span>
+                  }
                   width="full"
                   rows={3}
                   placeholder={t('tender.sourcing.notes-placeholder')}

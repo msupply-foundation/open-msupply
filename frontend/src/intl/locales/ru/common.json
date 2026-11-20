@@ -3027,6 +3027,7 @@
   "tender.sourcing.closes": "Прием предложений до",
   "tender.sourcing.confirm-tender": "Подтвердить тендер",
   "tender.sourcing.confirmed-line": "Подтверждено: {{user}}, {{datetime}}. Отправьте каждому поставщику его шаблон предложения, затем отметьте тендер как отправленный.",
+  "tender.sourcing.confirmed-line-hsh": "Подтверждено: {{user}}, {{datetime}}.",
   "tender.sourcing.confirmed-notice": "Тендер подтвержден. План и товары больше нельзя изменить.",
   "tender.sourcing.confirmed-success": "Тендер подтвержден. Далее отправьте поставщикам шаблон предложения, затем отметьте тендер как отправленный.",
   "tender.sourcing.countdown-days_few": "через {{count}} дня",

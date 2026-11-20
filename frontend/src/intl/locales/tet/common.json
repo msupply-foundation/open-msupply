@@ -1188,6 +1188,7 @@
   "tender.sourcing.closes": "Taka",
   "tender.sourcing.confirm-tender": "Konfirma tender",
   "tender.sourcing.confirmed-line": "Konfirma husi {{user}} iha {{datetime}}. Manda ba kada distribuidór nia formatu kotasaun, depois marka tender nudar manda ona.",
+  "tender.sourcing.confirmed-line-hsh": "Konfirma husi {{user}} iha {{datetime}}.",
   "tender.sourcing.confirmed-notice": "Tender konfirma ona. Planu no items labele muda tan.",
   "tender.sourcing.confirmed-success": "Tender konfirma ona. Tuir mai, manda formatu kotasaun ba distribuidór sira, depois marka tender nudar manda ona.",
   "tender.sourcing.countdown-days_one": "loron {{count}} tan",
