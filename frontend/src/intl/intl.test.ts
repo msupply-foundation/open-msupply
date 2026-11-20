@@ -3,6 +3,7 @@ import {
   t,
   tPlural,
   setLocale,
+  setCustomStrings,
   setDictionaries,
   setWordingContext,
 } from './intl';
@@ -155,14 +156,78 @@ describe('wording context', () => {
       // its variant included.
       expect(tPlural('x.n' as never, 3)).toBe('3 bids');
     } finally {
-      setWordingContext(undefined);
-      setLocale('en');
+      restore();
+    }
+  });
+
+  it("reads a regional variant's base catalogue, variant included", () => {
+    setDictionaries({
+      en: { 'x.quote': 'Quote', 'x.quote_bid': 'Bid', 'x.only': 'Only' },
+      fr: { 'x.quote': 'Devis', 'x.quote_bid': 'Offre', 'x.only': 'Seul' },
+      // fr-DJ restates only what it changes.
+      'fr-DJ': { 'x.only': 'Uniquement' },
+    } as never);
+    setLocale('fr-DJ');
+    setWordingContext('bid');
+    try {
+      // The base's variant, not the English one.
+      expect(t('x.quote' as never)).toBe('Offre');
+      expect(t('x.only' as never)).toBe('Uniquement');
+      // A base without the variant keeps the base's own word.
       setDictionaries({
-        en: commonEn,
-        ar: commonAr,
-        fr: commonFr,
-        'fr-DJ': commonFrDj,
-      });
+        en: { 'x.quote': 'Quote', 'x.quote_bid': 'Bid' },
+        fr: { 'x.quote': 'Devis' },
+        'fr-DJ': {},
+      } as never);
+      expect(t('x.quote' as never)).toBe('Devis');
+    } finally {
+      restore();
+    }
+  });
+
+  it("keeps a site's own wording for the key over the bundled variant", () => {
+    // loadDictionary merges a site's custom translations over the bundled
+    // catalogue, and keeps them apart as well.
+    setDictionaries({
+      en: {
+        'x.quote': 'Closing date',
+        'x.quote_bid': 'Bid deadline',
+        'x.other': 'Quote',
+        'x.other_bid': 'Bid',
+        'x.both': 'Our quote',
+        'x.both_bid': 'Our bid',
+      },
+    } as never);
+    setCustomStrings({
+      en: {
+        'x.quote': 'Closing date',
+        'x.both': 'Our quote',
+        'x.both_bid': 'Our bid',
+      },
+    });
+    setLocale('en');
+    setWordingContext('bid');
+    try {
+      // The site changed the key but not its variant: its wording stays.
+      expect(t('x.quote' as never)).toBe('Closing date');
+      // A key the site didn't change still follows the context.
+      expect(t('x.other' as never)).toBe('Bid');
+      // The site changed both: its variant is read.
+      expect(t('x.both' as never)).toBe('Our bid');
+    } finally {
+      restore();
     }
   });
 });
+
+const restore = () => {
+  setWordingContext(undefined);
+  setLocale('en');
+  setCustomStrings({});
+  setDictionaries({
+    en: commonEn,
+    ar: commonAr,
+    fr: commonFr,
+    'fr-DJ': commonFrDj,
+  });
+};

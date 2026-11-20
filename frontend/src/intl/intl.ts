@@ -118,15 +118,39 @@ const ownString = (key: string): boolean => {
   );
 };
 
+// The site's own wording: the server's custom translations per locale, as
+// loadDictionary merged them over the bundled catalogue. Kept apart as well, so
+// the wording context can tell a site's string from a bundled one. Compared
+// structurally, as `dictionaries` is: a reload with the same strings changes
+// nothing.
+const [customStrings, setCustomStrings] = createSignal<
+  Partial<Record<SupportedLocale, FlatDict>>
+>({}, { equals: sameFetchedValue });
+export { setCustomStrings };
+
+/** Whether the site has its own string for the key (active locale or base). */
+const siteString = (key: string): boolean => {
+  const current = locale();
+  const custom = customStrings();
+  const base = LOCALE_META[current].base;
+  return (
+    custom[current]?.[key] !== undefined ||
+    (base !== undefined && custom[base]?.[key] !== undefined)
+  );
+};
+
 /**
  * The context's variant of `key` (`variantKey`), when it should be read: the
  * active locale has the variant, or has no string for the key either. So a
  * language that has the key but not yet its variant reads all in its own
- * words, rather than mixing in the English variant.
+ * words, rather than mixing in the English variant. Likewise a site that has
+ * its own wording for the key but not for the variant keeps its wording: the
+ * bundled variant never replaces a site's string.
  */
 const contextVariant = (key: string, variantKey: string): string | undefined =>
   activeDict()[variantKey] !== undefined &&
-  (ownString(variantKey) || !ownString(key))
+  (ownString(variantKey) || !ownString(key)) &&
+  (siteString(variantKey) || !siteString(key))
     ? variantKey
     : undefined;
 
