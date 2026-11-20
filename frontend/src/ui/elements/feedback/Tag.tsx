@@ -1,3 +1,4 @@
+import { Show, type JSX } from 'solid-js';
 import styles from './Tag.module.css';
 
 export interface TagProps {
@@ -9,6 +10,11 @@ export interface TagProps {
    * status. One per kind of tag, so the kind is learned.
    */
   colour: string;
+  /**
+   * An icon before the label, backing up what the label says (a lock on
+   * "Your team only"). Decorative: give it `aria-hidden`.
+   */
+  icon?: JSX.Element;
   class?: string;
   /** Test hook (e2e/TESTIDS.md). */
   testId?: string;
@@ -27,6 +33,9 @@ export const Tag = (props: TagProps) => (
     style={{ '--tag-colour': props.colour }}
     data-testid={props.testId}
   >
+    <Show when={props.icon}>
+      <span class={styles.icon}>{props.icon}</span>
+    </Show>
     {props.label}
   </span>
 );

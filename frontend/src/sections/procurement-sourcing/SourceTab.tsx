@@ -610,6 +610,7 @@ export const SourceTab: Component = () => {
             storeId={page.storeId}
             tenderId={page.tenderId}
             status={status()}
+            advertisingRoute={page.tender()?.advertisingRoute}
             tenderNumber={page.tender()?.number}
             lineCount={lineCount()}
             onClose={() => setOpenedId(undefined)}

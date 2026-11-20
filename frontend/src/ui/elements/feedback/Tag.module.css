@@ -6,6 +6,7 @@
 .tag {
   display: inline-flex;
   align-items: center;
+  gap: 0.25rem;
   padding: 0.1rem 0.5rem;
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--tag-colour) 14%, transparent);
@@ -13,4 +14,16 @@
   line-height: 1.4;
   color: var(--text-body);
   white-space: nowrap;
+}
+
+/* The optional icon: text-sized, so it scales with the label. */
+.icon {
+  display: inline-flex;
+  inline-size: 1em;
+  block-size: 1em;
+}
+
+.icon > svg {
+  inline-size: 100%;
+  block-size: 100%;
 }

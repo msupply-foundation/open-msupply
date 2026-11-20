@@ -4,7 +4,11 @@ import {
   dateToCalendarDate,
   type CalendarDate,
 } from '@/intl/calendarDate';
-import type { InvitedSupplier, TenderStatus } from './invitedSuppliers';
+import type {
+  AdvertisingRoute,
+  InvitedSupplier,
+  TenderStatus,
+} from './invitedSuppliers';
 import type {
   UpdateTenderSupplierResult,
   UpdateTenderSupplierVariables,
@@ -31,16 +35,20 @@ export const openingTab = (
   canViewQuotes && quoteCount > 0 ? 'quotes' : 'details';
 
 /**
- * The tabs, in order: Details always; Quotes, with its count, and Documents,
- * with the number of the supplier's documents once read, only with the "view
- * suppliers' quotes" ability. `testId` is the shared `tab-<value>` id.
+ * The tabs, in order: Dates and notes always; Quotes, with its count, and
+ * Documents, with the number of the supplier's documents once read, only with
+ * the "view suppliers' quotes" ability. `testId` is the shared `tab-<value>` id.
  */
 export const windowTabs = (
   quoteCount: number,
   canViewQuotes: boolean,
   documentCount?: number
 ): { value: SupplierWindowTab; label: string; testId: string }[] => [
-  { value: 'details', label: t('label.details'), testId: 'tab-details' },
+  {
+    value: 'details',
+    label: t('tender.sourcing.dates-and-notes'),
+    testId: 'tab-details',
+  },
   ...(canViewQuotes
     ? [
         {
@@ -65,13 +73,18 @@ export const windowTabs = (
 // ── Header ──────────────────────────────────────────────────────────────────
 
 /**
- * The line under the supplier's name: its code, email, phone and the currency
- * it usually quotes in, from its record, such as "SUP01 · orders@example.com ·
- * +679 330 0000 · quotes in USD". A detail the record doesn't have is left out.
+ * The line under the supplier's name: its code, its contact's name, email,
+ * phone and the currency it usually quotes in, from its record, such as
+ * "SUP01 · Hannah Cole · orders@example.com · +679 330 0000 · quotes in USD".
+ * A detail the record doesn't have is left out.
  */
-export const supplierLine = (supplier: InvitedSupplier['supplier']): string =>
+export const supplierLine = (
+  supplier: InvitedSupplier['supplier'],
+  contactName?: string
+): string =>
   [
     supplier.code,
+    contactName,
     supplier.email,
     supplier.phone,
     supplier.currency
@@ -81,11 +94,33 @@ export const supplierLine = (supplier: InvitedSupplier['supplier']): string =>
     .filter((part): part is string => !!part?.trim())
     .join(' · ');
 
+/**
+ * The supplier's contact, as the header names it: the first of its contacts
+ * with a name, "first last". Undefined when it has none.
+ */
+export const contactName = (
+  contacts: readonly { firstName: string; lastName: string }[]
+): string | undefined =>
+  contacts
+    .map(contact => `${contact.firstName.trim()} ${contact.lastName.trim()}`)
+    .map(name => name.trim())
+    .find(name => name !== '');
+
 /** Open supplier's target: the supplier's page under Replenishment. */
 export const supplierPageHref = (storeId: string, nameId: string): string =>
   `/${storeId}/replenishment/suppliers/${nameId}`;
 
 // ── Details ─────────────────────────────────────────────────────────────────
+
+/**
+ * On a tender sent through HSH, a supplier that responded there has its dates,
+ * reference, valid-until date and comment filled in by HSH, so they are read
+ * only. Notes stay the team's own.
+ */
+export const detailsFromHsh = (
+  route: AdvertisingRoute | null | undefined,
+  addedBy: InvitedSupplier['addedBy']
+): boolean => route === 'HSH' && addedBy === 'HSH';
 
 /**
  * The details are read-only values, with Close as the footer, at Finalised

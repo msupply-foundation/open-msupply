@@ -1,4 +1,5 @@
 import {
+  batch,
   createEffect,
   createMemo,
   createResource,
@@ -30,21 +31,23 @@ import { Tabs, TabList, TabPanel } from '@/ui/elements/tabs/Tabs';
 import { LabelledValue } from '@/ui/elements/typography/LabelledValue';
 import { RecordLink } from '@/ui/elements/typography/RecordLink';
 import { Text } from '@/ui/elements/typography/Text';
-import { FormRow } from '@/ui/layout/Form/FormRow';
-import { FormSection } from '@/ui/layout/Form/FormSection';
 import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { TenderDocumentsPanel } from '../procurement/documents/TenderDocumentsPanel';
+import { TeamOnlyTag } from '../procurement/TeamOnlyTag';
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
 import {
   quoteTemplateAction,
+  type AdvertisingRoute,
   type InvitedSupplier,
   type TenderStatus,
 } from './invitedSuppliers';
 import { downloadQuoteTemplate } from './QuoteTemplateWindow';
 import {
   canSave,
+  contactName,
   dateErrors,
+  detailsFromHsh,
   dateLimits,
   detailsReadOnly,
   draftFrom,
@@ -68,6 +71,7 @@ import {
 import { supplierDocumentAccess } from './sourceDocuments';
 import { SupplierQuotesTab } from './SupplierQuotesTab';
 import {
+  TenderSupplierContacts,
   TenderSupplierDocumentList,
   TenderSupplierQuotes,
   UpdateTenderSupplier,
@@ -88,6 +92,8 @@ export const SupplierWindow = (props: {
   storeId: string;
   tenderId: string;
   status: TenderStatus;
+  /** How the tender reaches suppliers; blank until it is chosen. */
+  advertisingRoute: AdvertisingRoute | null | undefined;
   tenderNumber: number | undefined;
   /** The tender's lines, once read; undefined while not known. */
   lineCount: number | undefined;
@@ -102,6 +108,9 @@ export const SupplierWindow = (props: {
   const canChangeQuotes = () => hasPermission('TENDER_QUOTE_MUTATE');
   const canViewLog = () => hasPermission('LOG_QUERY');
   const readOnly = () => detailsReadOnly(props.status, canMutate());
+  // What HSH fills in for a supplier that responded there is read only.
+  const fromHsh = () =>
+    detailsFromHsh(props.advertisingRoute, props.supplier.addedBy);
 
   // "Today" is the user's day while the window is open.
   const today = todayCalendarDate();
@@ -118,6 +127,15 @@ export const SupplierWindow = (props: {
   const [tab, setTab] = createSignal<SupplierWindowTab>(
     untrack(() => openingTab(props.supplier.counts.quotes, canViewQuotes()))
   );
+  // The window opens at its content's height and keeps it from the first
+  // switch of tab on, so it doesn't jump between tabs. Turned on with the
+  // switch, so the height is measured before the new tab replaces the old.
+  const [heightHeld, setHeightHeld] = createSignal(false);
+  const switchTab = (value: SupplierWindowTab) =>
+    batch(() => {
+      setHeightHeld(true);
+      setTab(value);
+    });
   const [saving, setSaving] = createSignal(false);
   const [serverError, setServerError] = createSignal<{
     field?: DraftDateField;
@@ -143,6 +161,24 @@ export const SupplierWindow = (props: {
     !serverError()?.field;
 
   const template = () => quoteTemplateAction(props.lineCount, 1);
+
+  // The supplier's contact, for the line under its name. First read on
+  // opening the window, under the open Source tab, so read without
+  // suspending; the line goes without it until it is read.
+  const [contacts] = createResource(
+    () => JSON.stringify([props.storeId, props.supplier.supplier.id]),
+    async key => {
+      const [storeId, nameId] = JSON.parse(key) as [string, string];
+      const result = await graphqlFetch(TenderSupplierContacts, {
+        storeId,
+        nameId,
+      });
+      return result.kind === 'success' &&
+        result.data.contacts.__typename === 'ContactConnector'
+        ? contactName(result.data.contacts.nodes)
+        : undefined;
+    }
+  );
 
   // The supplier's quotes and documents, read only with the "view suppliers'
   // quotes" ability. First read on opening the window, under the open Source
@@ -234,7 +270,7 @@ export const SupplierWindow = (props: {
       props.onSaved();
       props.onClose();
     } else if (outcome.kind === 'field') {
-      setTab('details');
+      switchTab('details');
       setServerError({ field: outcome.field, message: outcome.message });
     } else setServerError({ message: outcome.message });
   };
@@ -278,7 +314,7 @@ export const SupplierWindow = (props: {
       title={props.supplier.supplier.name}
       description={
         <Text variant="subtitle" as="span" class={styles.subtitle}>
-          {supplierLine(props.supplier.supplier)}
+          {supplierLine(props.supplier.supplier, gated(contacts))}
         </Text>
       }
       headerActions={
@@ -312,9 +348,9 @@ export const SupplierWindow = (props: {
       }
       headerAlign="start"
       width="wide"
-      // Holds one height across the tabs (SR3 layout): the editable Details
-      // tab, the tallest, measures about 43.5rem at 1440 wide.
-      minBodyHeightRem={44}
+      // Sized to its content (SR3 layout), and held from the first switch of
+      // tab on, so it keeps one height across the tabs.
+      holdHeight={heightHeld()}
       testId="supplier-window"
       dismissable={!saving()}
       actions={
@@ -347,7 +383,7 @@ export const SupplierWindow = (props: {
         </Show>
         <Tabs
           value={tab()}
-          onValueChange={value => setTab(value as SupplierWindowTab)}
+          onValueChange={value => switchTab(value as SupplierWindowTab)}
         >
           <TabList
             tabs={windowTabs(
@@ -357,12 +393,12 @@ export const SupplierWindow = (props: {
             )}
           />
           <TabPanel value="details">
-            <FormSection title={t('label.details')} headingLevel="h3">
+            <Stack class={styles.details}>
               <Show
                 when={!readOnly()}
                 fallback={
                   <>
-                    <FormRow>
+                    <div class={styles.dateRow}>
                       {dateValue(
                         t('tender.sourcing.date-sent'),
                         draft.dateSent,
@@ -373,8 +409,6 @@ export const SupplierWindow = (props: {
                         draft.dateResponded,
                         'supplier-window-date-responded'
                       )}
-                    </FormRow>
-                    <FormRow>
                       {textValue(
                         t('tender.sourcing.their-reference'),
                         draft.supplierReference,
@@ -385,27 +419,35 @@ export const SupplierWindow = (props: {
                         draft.validUntilDate,
                         'supplier-window-valid-until'
                       )}
-                    </FormRow>
+                    </div>
                     {textValue(
                       t('label.supplier-comment'),
                       draft.supplierComment,
                       'supplier-window-supplier-comment'
                     )}
-                    {textValue(
-                      t('label.notes'),
-                      draft.notes,
-                      'supplier-window-notes'
-                    )}
+                    <LabelledValue
+                      label={
+                        <span class={styles.taggedLabel}>
+                          {t('label.notes')}
+                          <TeamOnlyTag />
+                        </span>
+                      }
+                      variant="field"
+                      data-testid="supplier-window-notes"
+                    >
+                      {draft.notes ?? ''}
+                    </LabelledValue>
                   </>
                 }
               >
-                <FormRow>
+                <div class={styles.dateRow}>
                   <DateField
                     label={t('tender.sourcing.date-sent')}
                     width="full"
                     value={draft.dateSent}
                     max={limits().dateSent.max}
                     error={fieldError('dateSent')}
+                    disabled={fromHsh()}
                     onChange={value => edit('dateSent', value)}
                     testId="supplier-window-date-sent"
                   />
@@ -416,15 +458,15 @@ export const SupplierWindow = (props: {
                     min={limits().dateResponded.min}
                     max={limits().dateResponded.max}
                     error={fieldError('dateResponded')}
+                    disabled={fromHsh()}
                     onChange={value => edit('dateResponded', value)}
                     testId="supplier-window-date-responded"
                   />
-                </FormRow>
-                <FormRow>
                   <TextField
                     label={t('tender.sourcing.their-reference')}
                     width="full"
                     value={draft.supplierReference ?? ''}
+                    disabled={fromHsh()}
                     onInput={event =>
                       edit('supplierReference', event.currentTarget.value)
                     }
@@ -436,16 +478,18 @@ export const SupplierWindow = (props: {
                     value={draft.validUntilDate}
                     min={limits().validUntilDate.min}
                     error={fieldError('validUntilDate')}
+                    disabled={fromHsh()}
                     onChange={value => edit('validUntilDate', value)}
                     testId="supplier-window-valid-until"
                   />
-                </FormRow>
+                </div>
                 <TextArea
                   label={t('label.supplier-comment')}
                   width="full"
                   rows={3}
                   helperText={t('tender.sourcing.supplier-comment-hint')}
                   value={draft.supplierComment ?? ''}
+                  disabled={fromHsh()}
                   onInput={event =>
                     edit('supplierComment', event.currentTarget.value)
                   }
@@ -453,16 +497,24 @@ export const SupplierWindow = (props: {
                 />
                 <TextArea
                   label={t('label.notes')}
+                  labelInfo={<TeamOnlyTag />}
                   width="full"
                   rows={3}
                   placeholder={t('tender.sourcing.notes-placeholder')}
-                  helperText={t('tender.sourcing.notes-hint')}
                   value={draft.notes ?? ''}
                   onInput={event => edit('notes', event.currentTarget.value)}
                   data-testid="supplier-window-notes"
                 />
               </Show>
-            </FormSection>
+              <Show when={fromHsh()}>
+                <Text
+                  variant="bodySmall"
+                  data-testid="supplier-window-from-hsh"
+                >
+                  {t('tender.sourcing.details-from-hsh')}
+                </Text>
+              </Show>
+            </Stack>
           </TabPanel>
           <TabPanel value="quotes">
             <SupplierQuotesTab

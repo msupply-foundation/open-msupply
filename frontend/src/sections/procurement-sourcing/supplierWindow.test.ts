@@ -12,6 +12,8 @@ import {
   openingTab,
   saveOutcome,
   supplierLine,
+  contactName,
+  detailsFromHsh,
   supplierPageHref,
   updateVariables,
   windowTabs,
@@ -450,8 +452,11 @@ describe('OMS-REG-PRCM-SRC-03.14 without the create and edit ability, the detail
 
 // ── The supplier ────────────────────────────────────────────────────────────
 
-describe('OMS-REG-PRCM-SRC-03.11 the window shows the supplier’s code, email, phone and usual currency', () => {
+describe('OMS-REG-PRCM-SRC-03.11 the window shows the supplier’s code, contact, email, phone and usual currency', () => {
   it('reads them in order under the name', () => {
+    expect(supplierLine(supplier().supplier, 'Hannah Cole')).toBe(
+      'SUP01 · Hannah Cole · orders@example.com · +679 330 0000 · tender.sourcing.quotes-in(USD)'
+    );
     expect(supplierLine(supplier().supplier)).toBe(
       'SUP01 · orders@example.com · +679 330 0000 · tender.sourcing.quotes-in(USD)'
     );
@@ -498,7 +503,11 @@ describe('OMS-REG-PRCM-SRC-03.17 without the view suppliers’ quotes ability, t
 
   it('shows Details, Quotes with its count, then Documents with it', () => {
     expect(windowTabs(4, true)).toEqual([
-      { value: 'details', label: 'label.details', testId: 'tab-details' },
+      {
+        value: 'details',
+        label: 'tender.sourcing.dates-and-notes',
+        testId: 'tab-details',
+      },
       {
         value: 'quotes',
         label: 'tender.quote.quotes-count(4)',
@@ -534,5 +543,49 @@ describe('OMS-REG-PRCM-SRC-07.17 the date responded loading fills in shows in an
       dateResponded: TODAY,
       supplierReference: 'Q-9',
     });
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-03.11 the contact named is the first of the supplier’s contacts with a name', () => {
+  it('joins the first and last name', () => {
+    expect(
+      contactName([
+        { firstName: ' ', lastName: '' },
+        { firstName: 'Hannah', lastName: 'Cole' },
+        { firstName: 'Sam', lastName: 'Lee' },
+      ])
+    ).toBe('Hannah Cole');
+  });
+
+  it('takes a first or last name alone', () => {
+    expect(contactName([{ firstName: '', lastName: 'Cole' }])).toBe('Cole');
+  });
+
+  it('names none when the supplier has no contact', () => {
+    expect(contactName([])).toBeUndefined();
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-03.18 the first tab is Dates and notes', () => {
+  it('reads "Dates and notes"', () => {
+    expect(en['tender.sourcing.dates-and-notes']).toBe('Dates and notes');
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-03.20 what HSH fills in is read only for a supplier that responded there', () => {
+  it('is read only on a tender sent through HSH, for a supplier HSH added', () => {
+    expect(detailsFromHsh('HSH', 'HSH')).toBe(true);
+  });
+
+  it('stays editable for a supplier added by hand, or off HSH', () => {
+    expect(detailsFromHsh('HSH', 'USER')).toBe(false);
+    expect(detailsFromHsh('OTHER', 'USER')).toBe(false);
+    expect(detailsFromHsh(null, 'USER')).toBe(false);
+  });
+
+  it('says where the values come from', () => {
+    expect(en['tender.sourcing.details-from-hsh']).toBe(
+      'Dates and reference come from Health Supply Hub.'
+    );
   });
 });

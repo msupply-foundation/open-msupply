@@ -145,6 +145,11 @@ export const FeedbackShowcase = () => {
             <Tag label="RFT" colour="var(--tag-violet)" />
             <Tag label="Competitive" colour="var(--tag-teal)" />
             <Tag label="Contract for 3 years" colour="var(--tag-neutral)" />
+            <Tag
+              label="Your team only"
+              colour="var(--tag-neutral)"
+              icon={<LockIcon aria-hidden="true" />}
+            />
           </Row>
         </DashboardCard>
 
