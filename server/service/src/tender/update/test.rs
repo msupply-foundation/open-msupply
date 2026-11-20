@@ -280,12 +280,12 @@ async fn update_tender_term_rules() {
 }
 
 #[actix_rt::test]
-async fn update_tender_method_gives_a_one_off_term() {
+async fn update_tender_method_leaves_the_term() {
     let Setup {
         context,
         service,
         repo_connection: connection,
-    } = setup("update_tender_method_gives_a_one_off_term").await;
+    } = setup("update_tender_method_leaves_the_term").await;
     let store_id = mock_store_a().id;
     seed(
         &connection,
@@ -319,7 +319,7 @@ async fn update_tender_method_gives_a_one_off_term() {
         },
     );
 
-    // covers: OMS-REG-PRCM-PLN-01.24
+    // covers: OMS-REG-PRCM-PLN-01.29
     let saved = service
         .update_tender(
             &context,
@@ -330,7 +330,7 @@ async fn update_tender_method_gives_a_one_off_term() {
             },
         )
         .unwrap();
-    assert_eq!(saved.term, Some(TenderTerm::OneOff));
+    assert_eq!(saved.term, None);
 
     // covers: OMS-REG-PRCM-PLN-01.25
     let saved = service
@@ -357,7 +357,7 @@ async fn update_tender_method_gives_a_one_off_term() {
     assert_eq!(saved.term, Some(TenderTerm::ContractPeriod));
     assert_eq!(saved.contract_period_months, Some(6));
 
-    // Becoming direct contracting gives a tender with no term a one-off purchase.
+    // covers: OMS-REG-PRCM-PLN-01.29
     let saved = service
         .update_tender(
             &context,
@@ -368,7 +368,21 @@ async fn update_tender_method_gives_a_one_off_term() {
             },
         )
         .unwrap();
-    assert_eq!(saved.term, Some(TenderTerm::OneOff));
+    assert_eq!(saved.term, None);
+
+    // covers: OMS-REG-PRCM-PLN-01.30
+    let saved = service
+        .update_tender(
+            &context,
+            &store_id,
+            UpdateTenderInput {
+                term: clear(),
+                ..update("direct_with_term")
+            },
+        )
+        .unwrap();
+    assert_eq!(saved.term, None);
+    assert_eq!(saved.contract_period_months, None);
 }
 
 #[actix_rt::test]

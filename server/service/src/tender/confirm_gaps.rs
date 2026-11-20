@@ -18,7 +18,6 @@ pub enum TenderConfirmGap {
     Incoterm,
     AdvertisementDate,
     ResponseDeadline,
-    Term,
     /// The term is a contract period with no length.
     ContractPeriodLength,
     /// The term is a contract end date with no date.
@@ -105,8 +104,9 @@ pub fn plan_gaps(tender: &TenderRow) -> Vec<TenderConfirmGap> {
     if tender.response_deadline_datetime.is_none() {
         gaps.push(TenderConfirmGap::ResponseDeadline);
     }
+    // A term is optional; a contract period or end date needs its length or date.
     match tender.term {
-        None => gaps.push(TenderConfirmGap::Term),
+        None | Some(TenderTerm::OneOff) => {}
         Some(TenderTerm::ContractPeriod) => {
             let has_length = [
                 tender.contract_period_years,
@@ -124,7 +124,6 @@ pub fn plan_gaps(tender: &TenderRow) -> Vec<TenderConfirmGap> {
                 gaps.push(TenderConfirmGap::ContractEndDate);
             }
         }
-        Some(TenderTerm::OneOff) => {}
     }
     if let (Some(advertisement), Some(deadline)) = (
         tender.planned_advertisement_datetime,
@@ -188,7 +187,6 @@ mod test {
                 Gap::Incoterm,
                 Gap::AdvertisementDate,
                 Gap::ResponseDeadline,
-                Gap::Term,
             ]
         );
     }

@@ -138,3 +138,15 @@
 .card[data-layout='inline'] > .body {
   flex: none;
 }
+
+/* titleHidden: the heading stays for screen readers but paints nothing, and
+   takes no room or gap in the card (as Dialog's titleHidden header). */
+.hiddenTitle {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
