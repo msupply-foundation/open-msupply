@@ -4723,7 +4723,6 @@
   "tender.plan.quote-deadline": "Quote deadline",
   "tender.plan.quote-deadline-hint": "The date and time suppliers must submit their quotes by.",
   "tender.plan.reference-hint": "If you have your own reference numbering or coding for tenders, enter it here.",
-  "tender.plan.required-line": "Fields marked * are needed to confirm the tender.",
   "tender.plan.save-failed": "The change could not be saved.",
   "tender.plan.step-to-fix": "{{count}} to fix",
   "tender.plan.suppliers-empty": "The RFx document, supplier guidance, standard terms and conditions, a submission checklist.",

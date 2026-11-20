@@ -42,9 +42,7 @@ import {
   quoteDeadlineMin,
   showsContractEndDate,
   showsContractPeriod,
-  showsRequiredLine,
   showsRequiredMark,
-  splitAtMark,
   TERM_CHOICES,
   termChoice,
   termLabel,
@@ -90,7 +88,6 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
   const editable = (field: PlanField) => state(field) === 'editable';
   const marked = (field: PlanField) =>
     showsRequiredMark(field, props.plan, props.canMutate);
-  const requiredLine = () => t('tender.plan.required-line');
 
   const reference = createCommitDraft(
     () => props.plan.reference ?? '',
@@ -108,21 +105,6 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
       surface="panel"
       title={t('tender.plan.details-title')}
       titleHidden
-      subtitle={
-        <Show when={showsRequiredLine(status())}>
-          <span data-testid="tender-plan-required-line">
-            <Show when={splitAtMark(requiredLine())} fallback={requiredLine()}>
-              {parts => (
-                <>
-                  {parts().before}
-                  <span class={styles.requiredMark}>*</span>
-                  {parts().after}
-                </>
-              )}
-            </Show>
-          </span>
-        </Show>
-      }
       testId="tender-plan-details"
     >
       <div class={styles.grid}>
