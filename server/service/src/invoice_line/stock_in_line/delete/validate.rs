@@ -53,7 +53,7 @@ pub fn validate(
     if !check_line_belongs_to_invoice(&line, &invoice) {
         return Err(NotThisInvoiceLine(line.invoice_id));
     }
-    if !check_line_not_associated_with_stocktake(connection, &line.id, store_id.to_string()) {
+    if !check_line_not_associated_with_stocktake(connection, &line)? {
         return Err(LineUsedInStocktake);
     }
     if check_line_linked(&line) {

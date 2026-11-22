@@ -98,6 +98,7 @@ mod test {
     use repository::{
         EqualFilter, InvoiceLineRow, InvoiceLineRowRepository, InvoiceLineType, InvoiceRow,
         InvoiceStatus, InvoiceType, PreferenceRow, StockLineRow, StockLineRowRepository,
+        StocktakeLineRow, StocktakeRow,
         mock::{
             MockData, MockDataInserts, mock_customer_return_a,
             mock_customer_return_a_invoice_line_a, mock_customer_return_a_invoice_line_b,
@@ -295,6 +296,79 @@ mod test {
                 None
             ),
             Err(ServiceError::CannotDeleteLinesOfAuthorisedReceivedInvoice)
+        );
+    }
+
+    #[actix_rt::test]
+    async fn delete_stock_in_line_counted_in_a_stocktake() {
+        fn stock_line() -> StockLineRow {
+            StockLineRow {
+                id: "counted_stock_line".to_string(),
+                store_id: mock_store_b().id,
+                item_id: mock_item_a().id,
+                ..Default::default()
+            }
+        }
+        fn return_line() -> InvoiceLineRow {
+            InvoiceLineRow {
+                id: "counted_return_line".to_string(),
+                invoice_id: mock_customer_return_a().id,
+                stock_line_id: Some(stock_line().id),
+                item_id: mock_item_a().id,
+                r#type: InvoiceLineType::StockIn,
+                ..Default::default()
+            }
+        }
+        fn stocktake() -> StocktakeRow {
+            StocktakeRow {
+                id: "store_b_stocktake".to_string(),
+                store_id: mock_store_b().id,
+                stocktake_number: 100,
+                ..Default::default()
+            }
+        }
+        let (_, connection, connection_manager, _) = setup_all_with_data(
+            "delete_stock_in_line_counted_in_a_stocktake",
+            MockDataInserts::all(),
+            MockData {
+                stock_lines: vec![stock_line()],
+                invoice_lines: vec![return_line()],
+                stocktakes: vec![stocktake()],
+                stocktake_lines: vec![StocktakeLineRow {
+                    id: "counted_stocktake_line".to_string(),
+                    stocktake_id: stocktake().id,
+                    stock_line_id: Some(stock_line().id),
+                    item_id: mock_item_a().id,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        )
+        .await;
+
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_b().id, mock_user_account_a().id)
+            .unwrap();
+
+        // The stocktake counts the line's stock, so the line is refused with its own
+        // error rather than failing on the stocktake line's reference to the stock
+        assert_eq!(
+            delete_stock_in_line(
+                &context,
+                DeleteStockInLine {
+                    id: return_line().id,
+                    r#type: StockInType::CustomerReturn,
+                },
+                None,
+            ),
+            Err(ServiceError::LineUsedInStocktake)
+        );
+        assert!(
+            InvoiceLineRowRepository::new(&connection)
+                .find_one_by_id(&return_line().id)
+                .unwrap()
+                .is_some()
         );
     }
 
