@@ -2,7 +2,8 @@ use super::{
     location::set_asset_location,
     query::get_asset,
     validate::{
-        check_asset_exists, check_asset_number_exists, check_locations_are_assigned,
+        check_asset_belongs_to_store, check_asset_exists, check_asset_number_exists,
+        check_asset_store_is_allowed, check_locations_are_assigned,
         check_locations_belong_to_store,
     },
 };
@@ -56,7 +57,7 @@ pub fn update_asset(
     let asset = ctx
         .connection
         .transaction_sync(|connection| {
-            let asset_row = validate(connection, &input)?;
+            let asset_row = validate(connection, &ctx.store_id, &input)?;
             let updated_asset_row = generate(&ctx.store_id, input.clone(), asset_row.clone());
             let original_store_id = if updated_asset_row.store_id != asset_row.store_id {
                 asset_row.store_id.clone()
@@ -87,12 +88,27 @@ pub fn update_asset(
 
 pub fn validate(
     connection: &StorageConnection,
+    store_id: &str,
     input: &UpdateAsset,
 ) -> Result<AssetRow, UpdateAssetError> {
     let asset_row = match check_asset_exists(&input.id, connection)? {
         Some(asset_row) => asset_row,
         None => return Err(UpdateAssetError::AssetDoesNotExist),
     };
+
+    // The same rule as deleting equipment: the user's own store's, equipment with no
+    // store, or any store's on the central server. Moving it applies the rule to the
+    // store it moves to as well.
+    if !check_asset_belongs_to_store(&asset_row, store_id) {
+        return Err(UpdateAssetError::AssetDoesNotBelongToCurrentStore);
+    }
+    if let Some(NullableUpdate {
+        value: new_store_id,
+    }) = &input.store_id
+        && !check_asset_store_is_allowed(new_store_id.as_deref(), store_id)
+    {
+        return Err(UpdateAssetError::AssetDoesNotBelongToCurrentStore);
+    }
 
     // Check the serial number is unique only if it's being changed
     // This allows updates to assets with duplicate serial numbers (from CSV import/sync)

@@ -2,8 +2,13 @@
 mod query {
     use repository::{
         asset_internal_location_row::AssetInternalLocationRowRepository,
-        mock::{MockDataInserts, asset::mock_asset_a, mock_store_a},
-        test_db::setup_all,
+        assets::asset_row::{AssetRow, AssetRowRepository},
+        mock::{
+            MockData, MockDataInserts,
+            asset::{mock_asset_a, mock_asset_b},
+            mock_store_a, mock_store_b,
+        },
+        test_db::{setup_all, setup_all_with_data},
     };
 
     use crate::{
@@ -13,6 +18,7 @@ mod query {
             update::{UpdateAsset, UpdateAssetError},
         },
         service_provider::ServiceProvider,
+        sync::test_util_set_is_central_server,
     };
 
     #[actix_rt::test]
@@ -306,5 +312,87 @@ mod query {
             updated_asset_a.serial_number,
             Some("fixed_unique_serial".to_string())
         );
+    }
+
+    #[actix_rt::test]
+    async fn asset_service_update_another_stores_asset() {
+        let store_b_asset = AssetRow {
+            id: "store_b_asset".to_string(),
+            store_id: Some(mock_store_b().id),
+            notes: Some("as it was".to_string()),
+            ..Default::default()
+        };
+        let (_, connection, connection_manager, _) = setup_all_with_data(
+            "asset_service_update_another_stores_asset",
+            MockDataInserts::none().names().stores().assets(),
+            MockData {
+                assets: vec![store_b_asset.clone()],
+                ..Default::default()
+            },
+        )
+        .await;
+
+        let service_provider = ServiceProvider::new(connection_manager);
+        let ctx = service_provider
+            .context(mock_store_a().id, "".to_string())
+            .unwrap();
+        let service = service_provider.asset_service;
+        let notes = |id: &str| UpdateAsset {
+            id: id.to_string(),
+            notes: Some("edited".to_string()),
+            ..Default::default()
+        };
+        let move_to = |id: &str, store_id: Option<String>| UpdateAsset {
+            id: id.to_string(),
+            store_id: Some(NullableUpdate { value: store_id }),
+            ..Default::default()
+        };
+        let stored = |id: &str| {
+            AssetRowRepository::new(&connection)
+                .find_one_by_id(id)
+                .unwrap()
+                .unwrap()
+        };
+
+        test_util_set_is_central_server(false);
+        // Store B's asset can't be edited, nor moved, from store A
+        assert_eq!(
+            service.update_asset(&ctx, notes(&store_b_asset.id)),
+            Err(UpdateAssetError::AssetDoesNotBelongToCurrentStore)
+        );
+        assert_eq!(
+            service.update_asset(&ctx, move_to(&store_b_asset.id, Some(mock_store_a().id))),
+            Err(UpdateAssetError::AssetDoesNotBelongToCurrentStore)
+        );
+        assert_eq!(stored(&store_b_asset.id), store_b_asset);
+        // Nor can store A move its own asset into store B
+        assert_eq!(
+            service.update_asset(&ctx, move_to(&mock_asset_b().id, Some(mock_store_b().id))),
+            Err(UpdateAssetError::AssetDoesNotBelongToCurrentStore)
+        );
+        assert_eq!(stored(&mock_asset_b().id).store_id, Some(mock_store_a().id));
+
+        // Its own asset and an asset with no store can be edited
+        service
+            .update_asset(&ctx, notes(&mock_asset_b().id))
+            .unwrap();
+        service
+            .update_asset(&ctx, notes(&mock_asset_a().id))
+            .unwrap();
+        // and an asset with no store taken into the store
+        service
+            .update_asset(&ctx, move_to(&mock_asset_a().id, Some(mock_store_a().id)))
+            .unwrap();
+
+        // The central server manages every store's equipment
+        test_util_set_is_central_server(true);
+        service
+            .update_asset(&ctx, notes(&store_b_asset.id))
+            .unwrap();
+        service
+            .update_asset(&ctx, move_to(&mock_asset_b().id, Some(mock_store_b().id)))
+            .unwrap();
+        assert_eq!(stored(&store_b_asset.id).notes, Some("edited".to_string()));
+        assert_eq!(stored(&mock_asset_b().id).store_id, Some(mock_store_b().id));
     }
 }

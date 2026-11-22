@@ -26,7 +26,14 @@ pub fn check_asset_exists(
 /// An asset with no store can be used from any store, and a central server can
 /// manage every store's assets.
 pub fn check_asset_belongs_to_store(asset_row: &AssetRow, store_id: &str) -> bool {
-    match &asset_row.store_id {
+    check_asset_store_is_allowed(asset_row.store_id.as_deref(), store_id)
+}
+
+/// Whether a user working in `store_id` may manage equipment held by `asset_store_id`,
+/// or put equipment there: their own store's, equipment with no store, or (on a central
+/// server, which manages equipment for every store) any store's.
+pub fn check_asset_store_is_allowed(asset_store_id: Option<&str>, store_id: &str) -> bool {
+    match asset_store_id {
         Some(asset_store_id) => {
             asset_store_id == store_id || CentralServerConfig::is_central_server()
         }
