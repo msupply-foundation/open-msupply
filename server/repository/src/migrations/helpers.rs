@@ -2,8 +2,7 @@ use diesel::{prelude::*, sql_types::BigInt};
 
 use crate::{
     ChangelogCondition, ChangelogRepository, ChangelogTableName, Description, FilterBuilder,
-    RepositoryError, StorageConnection, SyncRequestFilter,
-    db_diesel::changelog::changelog::changelog_with_links,
+    RepositoryError, StorageConnection, db_diesel::changelog::changelog::changelog_with_links,
 };
 
 /// Highest allocated changelog cursor, read from the sequence so it includes
@@ -85,25 +84,44 @@ pub(crate) fn seed_sync_request_for_table(
     connection: &StorageConnection,
     table_name: ChangelogTableName,
 ) -> anyhow::Result<()> {
+    let pull_filter = ChangelogCondition::table_name::equal(table_name.clone());
+    seed_sync_request(connection, table_name, Some(pull_filter), None)
+}
+
+/// Seed a `sync_request` for `table_name` with the given filters, shown to the user
+/// under the table's name. `None` leaves that direction out of the request. See
+/// [`seed_sync_request_for_table`] for how the request is run.
+pub(crate) fn seed_sync_request(
+    connection: &StorageConnection,
+    table_name: ChangelogTableName,
+    pull_filter: Option<ChangelogCondition::Inner>,
+    push_filter: Option<ChangelogCondition::Inner>,
+) -> anyhow::Result<()> {
     use diesel::sql_query;
 
     let description = Description::TableName {
         table_name: table_name.to_string(),
     };
-    let pull_filter = SyncRequestFilter(ChangelogCondition::table_name::equal(table_name));
     let now = chrono::Utc::now().naive_utc();
 
     sql_query(
         "INSERT INTO sync_request \
          (id, reference_id, description, pull_filter, push_filter, \
           created_datetime, finished_datetime) \
-         VALUES ($1, NULL, $2, $3, NULL, $4, NULL)",
+         VALUES ($1, NULL, $2, $3, $4, $5, NULL)",
     )
     .bind::<diesel::sql_types::Text, _>(util::uuid::uuid())
     .bind::<diesel::sql_types::Text, _>(serde_json::to_string(&description)?)
-    .bind::<diesel::sql_types::Nullable<diesel::sql_types::Text>, _>(Some(serde_json::to_string(
-        &pull_filter.0,
-    )?))
+    .bind::<diesel::sql_types::Nullable<diesel::sql_types::Text>, _>(
+        pull_filter
+            .map(|filter| serde_json::to_string(&filter))
+            .transpose()?,
+    )
+    .bind::<diesel::sql_types::Nullable<diesel::sql_types::Text>, _>(
+        push_filter
+            .map(|filter| serde_json::to_string(&filter))
+            .transpose()?,
+    )
     .bind::<diesel::sql_types::Timestamp, _>(now)
     .execute(connection.lock().connection())?;
 

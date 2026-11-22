@@ -15,6 +15,7 @@ mod add_user_deleted_datetime;
 mod add_user_lower_trim_username_index;
 mod drop_unused_name_indexes;
 mod record_standalone_central_admin;
+mod seed_sync_request_v7_only_tables;
 
 pub(crate) struct V3_05_00;
 
@@ -43,6 +44,7 @@ impl Migration for V3_05_00 {
             Box::new(add_master_list_trim_indexes::Migrate),
             Box::new(add_name_trim_code_index::Migrate),
             Box::new(add_name_reference_indexes::Migrate),
+            Box::new(seed_sync_request_v7_only_tables::Migrate),
         ]
     }
 }
