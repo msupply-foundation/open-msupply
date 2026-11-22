@@ -153,6 +153,7 @@ enum ActivityLogNodeType {
 	BUNDLED_ITEM_UPDATED
 	BUNDLED_ITEM_DELETED
 	INVOICE_RECEIVED_QTY_UPDATED
+	LABEL_PRINTER_SETTINGS_UPDATED
 }
 
 union ActivityLogResponse = ActivityLogConnector

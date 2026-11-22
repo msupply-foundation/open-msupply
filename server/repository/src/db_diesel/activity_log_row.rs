@@ -138,6 +138,7 @@ pub enum ActivityLogType {
     BundledItemCreated,
     BundledItemUpdated,
     BundledItemDeleted,
+    LabelPrinterSettingsUpdated,
 }
 
 #[derive(

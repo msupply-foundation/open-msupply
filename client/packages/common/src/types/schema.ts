@@ -149,6 +149,7 @@ export enum ActivityLogNodeType {
   ItemVariantUpdateLocationType = 'ITEM_VARIANT_UPDATE_LOCATION_TYPE',
   ItemVariantUpdateManufacturer = 'ITEM_VARIANT_UPDATE_MANUFACTURER',
   ItemVariantUpdateVvmType = 'ITEM_VARIANT_UPDATE_VVM_TYPE',
+  LabelPrinterSettingsUpdated = 'LABEL_PRINTER_SETTINGS_UPDATED',
   PackagingVariantCreated = 'PACKAGING_VARIANT_CREATED',
   PackagingVariantDeleted = 'PACKAGING_VARIANT_DELETED',
   PackagingVariantUpdated = 'PACKAGING_VARIANT_UPDATED',

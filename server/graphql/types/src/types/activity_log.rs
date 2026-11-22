@@ -128,6 +128,7 @@ pub enum ActivityLogNodeType {
     BundledItemUpdated,
     BundledItemDeleted,
     InvoiceReceivedQtyUpdated,
+    LabelPrinterSettingsUpdated,
 }
 
 #[Object]

@@ -61,7 +61,7 @@ pub fn update_label_printer_settings(
     ctx: &Context<'_>,
     input: LabelPrinterSettingsInput,
 ) -> Result<UpdateLabelPrinterSettingsResponse> {
-    validate_auth(
+    let user = validate_auth(
         ctx,
         &ResourceAccessRequest {
             resource: Resource::NoPermissionRequired,
@@ -71,7 +71,8 @@ pub fn update_label_printer_settings(
     )?;
 
     let service_provider = ctx.service_provider();
-    let service_context = service_provider.basic_context()?;
+    // With the user, so the activity log records who changed the settings
+    let service_context = service_provider.context(String::new(), user.user_id)?;
     let input = input.to_domain();
     let result = service_provider
         .label_printer_settings_service
