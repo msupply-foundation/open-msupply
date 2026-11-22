@@ -1,5 +1,5 @@
 use super::asset_row::asset::dsl::*;
-use crate::asset_log_row::latest_asset_log;
+use crate::asset_log_row::{asset_log, latest_asset_log};
 use crate::db_diesel::{name_link_row::name_link, store_row::store};
 use crate::{
     ChangelogRepository, ChangelogSyncType, Delete, RepositoryError, RowActionType, SourceSiteId,
@@ -38,6 +38,8 @@ joinable!(asset -> store (store_id));
 allow_tables_to_appear_in_same_query!(latest_asset_log, asset, store);
 // `donor_name_id` is a name link id.
 allow_tables_to_appear_in_same_query!(asset, name_link);
+// Asset logs are filtered by their asset's store
+allow_tables_to_appear_in_same_query!(asset, asset_log);
 
 #[derive(
     Clone, Insertable, Queryable, Debug, PartialEq, AsChangeset, Eq, Default, Serialize, Deserialize,

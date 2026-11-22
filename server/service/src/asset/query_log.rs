@@ -3,16 +3,28 @@ use repository::{EqualFilter, PaginationOption, StorageConnection};
 
 use crate::{
     ListError, ListResult, SingleRecordError, get_pagination_or_default, i64_to_u32,
-    service_provider::ServiceContext,
+    service_provider::ServiceContext, sync::CentralServerConfig,
 };
 
+/// Lists the logs of the equipment a user working in `store_id` can see: see
+/// [`super::query::get_assets`].
 pub fn get_asset_logs(
     connection: &StorageConnection,
+    store_id: &str,
     pagination: Option<PaginationOption>,
     filter: Option<AssetLogFilter>,
     sort: Option<AssetLogSort>,
 ) -> Result<ListResult<AssetLog>, ListError> {
     let pagination = get_pagination_or_default(pagination)?;
+    let filter = if CentralServerConfig::is_central_server() {
+        filter
+    } else {
+        Some(
+            filter
+                .unwrap_or_default()
+                .asset_in_store_or_unassigned(store_id),
+        )
+    };
     let repository = AssetLogRepository::new(connection);
 
     Ok(ListResult {
