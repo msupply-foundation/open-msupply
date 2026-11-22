@@ -28,6 +28,7 @@ use serde::Deserialize;
 
 use repository::sync_file_reference_row::SyncFileReferenceRow;
 
+use service::asset::asset_store_scope;
 use service::auth::{AuthDeniedKind, AuthError, Resource};
 use service::auth_data::AuthData;
 use service::help_document::HELP_DOCUMENT_TABLE;
@@ -222,14 +223,16 @@ enum RecordLookup {
     Found(RecordFileAccess),
 }
 
-/// The same rule for equipment as its GraphQL mutations (`check_asset_belongs_to_store`):
-/// a store's equipment is that store's, unless this is the central server.
+/// The same rule for equipment as its GraphQL calls (`asset_store_scope`): a store's
+/// equipment is that store's, unless this is the central server.
 fn asset_file_access(asset_store_id: Option<String>, resource: Resource) -> RecordFileAccess {
-    match asset_store_id {
-        Some(store_id) if !CentralServerConfig::is_central_server() => {
-            RecordFileAccess::InStore { store_id, resource }
-        }
-        _ => RecordFileAccess::AnySignedInUser,
+    match asset_store_id.as_deref().and_then(asset_store_scope) {
+        Some(store_id) => RecordFileAccess::InStore {
+            store_id: store_id.to_string(),
+            resource,
+        },
+        // Equipment with no store, or the central server
+        None => RecordFileAccess::AnySignedInUser,
     }
 }
 

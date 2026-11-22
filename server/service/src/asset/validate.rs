@@ -33,12 +33,40 @@ pub fn check_asset_belongs_to_store(asset_row: &AssetRow, store_id: &str) -> boo
 /// or put equipment there: their own store's, equipment with no store, or (on a central
 /// server, which manages equipment for every store) any store's.
 pub fn check_asset_store_is_allowed(asset_store_id: Option<&str>, store_id: &str) -> bool {
-    match asset_store_id {
-        Some(asset_store_id) => {
-            asset_store_id == store_id || CentralServerConfig::is_central_server()
-        }
-        None => true,
+    check_asset_store_is_allowed_on(
+        asset_store_id,
+        store_id,
+        CentralServerConfig::is_central_server(),
+    )
+}
+
+/// [`check_asset_store_is_allowed`] with whether this is the central server passed in.
+pub fn check_asset_store_is_allowed_on(
+    asset_store_id: Option<&str>,
+    store_id: &str,
+    is_central_server: bool,
+) -> bool {
+    match (
+        asset_store_id,
+        asset_store_scope_on(store_id, is_central_server),
+    ) {
+        (Some(asset_store_id), Some(scope)) => asset_store_id == scope,
+        // Equipment with no store, or the central server
+        _ => true,
     }
+}
+
+/// The one store whose equipment a user working in `store_id` is limited to (along with
+/// equipment that has no store), or `None` on a central server, which manages equipment
+/// for every store. Lists filter by it, and changes check it through
+/// [`check_asset_store_is_allowed`].
+pub fn asset_store_scope(store_id: &str) -> Option<&str> {
+    asset_store_scope_on(store_id, CentralServerConfig::is_central_server())
+}
+
+/// [`asset_store_scope`] with whether this is the central server passed in.
+pub fn asset_store_scope_on(store_id: &str, is_central_server: bool) -> Option<&str> {
+    (!is_central_server).then_some(store_id)
 }
 
 pub fn check_asset_property_exists(
@@ -183,4 +211,35 @@ pub fn check_asset_log_reason_exists(
     connection: &StorageConnection,
 ) -> Result<Option<AssetLogReasonRow>, RepositoryError> {
     AssetLogReasonRowRepository::new(connection).find_one_by_id(id)
+}
+
+#[cfg(test)]
+mod test {
+    use super::{asset_store_scope_on, check_asset_store_is_allowed_on};
+
+    #[test]
+    fn equipment_store_rule() {
+        // Off central: the signed-in store's equipment, and equipment with no store
+        assert_eq!(asset_store_scope_on("store_a", false), Some("store_a"));
+        assert!(check_asset_store_is_allowed_on(
+            Some("store_a"),
+            "store_a",
+            false
+        ));
+        assert!(check_asset_store_is_allowed_on(None, "store_a", false));
+        assert!(!check_asset_store_is_allowed_on(
+            Some("store_b"),
+            "store_a",
+            false
+        ));
+
+        // The central server manages every store's equipment
+        assert_eq!(asset_store_scope_on("store_a", true), None);
+        assert!(check_asset_store_is_allowed_on(
+            Some("store_b"),
+            "store_a",
+            true
+        ));
+        assert!(check_asset_store_is_allowed_on(None, "store_a", true));
+    }
 }

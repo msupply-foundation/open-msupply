@@ -10,8 +10,8 @@ use graphql_core::{
 use graphql_types::types::*;
 use repository::{EqualFilter, PaginationOption, location::LocationFilter};
 use service::{
+    asset::asset_store_scope,
     auth::{Resource, ResourceAccessRequest},
-    sync::CentralServerConfig,
 };
 
 #[derive(Default, Clone)]
@@ -42,12 +42,17 @@ impl LocationQueries {
         let service_context = service_provider.context(store_id.clone(), user.user_id)?;
 
         // Only the signed-in store's locations. A central server manages equipment for
-        // every store, and its equipment screens show the locations of the store that
-        // holds the equipment, so there the filter may name another store.
+        // every store (the equipment store rule), and its equipment screens show the
+        // locations of the store that holds the equipment, so there the filter may name
+        // another store.
         let mut filter = filter.map(LocationFilter::from).unwrap_or_default();
 
-        if filter.store_id.is_none() || !CentralServerConfig::is_central_server() {
-            filter = filter.store_id(EqualFilter::equal_to(store_id.to_string()));
+        match asset_store_scope(&store_id) {
+            Some(scope) => filter = filter.store_id(EqualFilter::equal_to(scope.to_string())),
+            None if filter.store_id.is_none() => {
+                filter = filter.store_id(EqualFilter::equal_to(store_id.to_string()))
+            }
+            None => {}
         }
 
         let locations = service_provider
