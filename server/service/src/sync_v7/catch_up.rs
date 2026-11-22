@@ -6,6 +6,8 @@
 //   - pull: rows central wrote before the move (e.g. custom fields), and
 //   - push: rows this site wrote while still on v6 (e.g. stock relocations), because the
 //     v6 push cursor moves past every changelog row, not just the v6 tables it sends.
+//     Rare: a site upgrading from 2.x normally moves at the end of its first 3.x sync,
+//     so this only finds anything if legacy central refused the move for a while.
 //
 // One sync_request per table re-sends exactly that gap: from cursor 0 up to the cursor
 // the site moved at. Everything after it is covered by the normal v7 sync. The table

@@ -5,7 +5,7 @@
 // that only travel over v7 were never sent over v6, so their rows behind those cursors
 // were never sent at all: central's rows (e.g. custom fields) never reached the site,
 // and the site's own rows written while on v6 (e.g. stock relocations) never reached
-// central. From 3.5.0 the move queues the same catch-up itself (see
+// central (rare: only if legacy central refused the move for a while). From 3.5.0 the move queues the same catch-up itself (see
 // `service::sync_v7::catch_up`); this covers the sites that moved before that.
 //
 // Only rows at or behind the cursors the site moved at are re-sent: everything after
