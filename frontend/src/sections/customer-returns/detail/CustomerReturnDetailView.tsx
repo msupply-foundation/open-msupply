@@ -807,10 +807,11 @@ const CustomerReturnDetailView: Component = () => {
                     // Central-server admins (EDIT_CENTRAL_DATA) can promote
                     // their layout to the install-wide default.
                     onSaveGlobalDefault={
-                      tableConfig.canSaveGlobalDefault()
+                      tableConfig.offerGlobalDefault()
                         ? tableConfig.saveGlobalTableConfig
                         : undefined
                     }
+                    saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
                     // Server-side paging: the page the table shows is the page
                     // the server returned (spec rules § server-paginated line
                     // table). A page-size change resets to the first page.

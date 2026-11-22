@@ -1,7 +1,7 @@
 import { createMemo, createResource, createSignal, Show } from 'solid-js';
 import type { Component } from 'solid-js';
 import { useParams } from '@solidjs/router';
-import { graphqlFetch, reportPermissionDenied } from '@/api/graphql';
+import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
 import { t } from '@/intl';
 import { Page } from '@/ui/layout/Page/Page';
@@ -21,7 +21,7 @@ import { createTableConfig } from '@/api/createTableConfig';
 import { PlusCircleIcon } from '@/ui/icons';
 import { useUrlQueryState } from '@/list/urlQueryState';
 import { initialPageSize, rememberPageSize } from '@/list/pageSize';
-import { hasPermission } from '@/store/storeContext';
+import { centralDataEditReason } from '@/store/storeContext';
 import { campaignKindLabel, campaignsResource } from '@/domain/campaign';
 import { survivingSelection, wholeRegisterVariables } from './campaignDelete';
 import { Campaigns } from './campaigns.generated';
@@ -72,34 +72,25 @@ const CampaignsList: Component = () => {
   );
 
   // Changing the register needs the central-data edit permission — standing
-  // state the client already holds, so it is mirrored rather than guessed
-  // (ui-standards validation.md § permission gating). Every change here is
-  // fired from a control that opens a DIALOG, which is the case that standard
-  // sanctions refusing UP FRONT: the app's global permission-denied modal at
-  // the click, before the editor or the confirmation opens, instead of walking
-  // the user through a form the server would refuse at the write. The server
-  // enforces the same resource regardless.
-  // One gate for all three entry points (create, edit, delete): true to
-  // proceed, otherwise the denial is reported and the caller stops.
-  const guardEdit = (): boolean => {
-    if (hasPermission('EDIT_CENTRAL_DATA')) return true;
-    // PascalCase, matching the HasPermission(...) names a real Forbidden
-    // carries.
-    reportPermissionDenied(['EditCentralData']);
-    return false;
-  };
+  // state the client already holds, so it is mirrored (ui-standards
+  // validation.md § permission gating). Without it New campaign, the empty
+  // state's create and Delete stay on screen, disabled with this reason beside
+  // them, and Alt+N is listed as unavailable. A row still opens, read-only: the
+  // editor shows the campaign with its fields closed and Save disabled with
+  // the same reason. The server enforces the same resource.
+  const editReason = centralDataEditReason;
 
-  const openCreate = () => {
-    if (guardEdit()) setEditing(null);
-  };
-  const openEdit = (campaign: Campaign) => {
-    if (guardEdit()) setEditing(campaign);
-  };
+  const openCreate = () => setEditing(null);
+  const openEdit = (campaign: Campaign) => setEditing(campaign);
 
   // Alt+N — this screen's add action (spec/keyboard KB-R2). Declared by the
   // SCREEN, once, because two controls trigger it: the header button and the
   // empty state's ghost button. Each carries `shortcut={ALT_N}` for its badge.
-  createAddAction({ name: 'button.new-activity', run: openCreate });
+  createAddAction({
+    name: 'button.new-activity',
+    run: openCreate,
+    disabledReason: editReason,
+  });
 
   const tableConfig = createTableConfig({ tableId: 'campaigns' });
 
@@ -243,6 +234,7 @@ const CampaignsList: Component = () => {
               icon={<PlusCircleIcon />}
               shortcut={ALT_N}
               data-testid="new-campaign-button"
+              disabledReason={editReason()}
               onClick={openCreate}
             >
               {t('button.new-activity')}
@@ -268,6 +260,7 @@ const CampaignsList: Component = () => {
             variant="ghost"
             shortcut={ALT_N}
             data-testid="nothing-here-create-button"
+            disabledReason={editReason()}
             onClick={openCreate}
           >
             {t('button.create-a-new-one')}
@@ -282,7 +275,7 @@ const CampaignsList: Component = () => {
         selectionActions={
           <DeleteCampaignsAction
             selectedIds={selectedIds}
-            guardEdit={guardEdit}
+            disabledReason={editReason()}
             onDeleted={onDeleted}
             onRejected={onRejected}
             onRejectionDismissed={() => void onRejectionDismissed()}
@@ -291,10 +284,11 @@ const CampaignsList: Component = () => {
         config={tableConfig.config()}
         setConfig={tableConfig.setConfig}
         onSaveGlobalDefault={
-          tableConfig.canSaveGlobalDefault()
+          tableConfig.offerGlobalDefault()
             ? tableConfig.saveGlobalTableConfig
             : undefined
         }
+        saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
         pagination={{
           offset: query().offset,
           pageSize: query().first,
@@ -312,6 +306,7 @@ const CampaignsList: Component = () => {
       <Show when={editing() !== undefined}>
         <CampaignEditModal
           campaign={editing() ?? undefined}
+          readOnlyReason={editReason()}
           onClose={() => setEditing(undefined)}
           onSaved={onSaved}
         />

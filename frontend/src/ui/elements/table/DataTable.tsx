@@ -418,6 +418,12 @@ export type DataTableProps<T, K extends string, G extends string = never> = {
   // inline).
   onSaveGlobalDefault?: () => Promise<boolean>;
   /**
+   * Why the offered save-as-global-default can't be used — the user lacks
+   * the permission. Set, the control stays in the Settings popover, disabled,
+   * with this reason beside it.
+   */
+  saveGlobalDefaultReason?: string | undefined;
+  /**
    * The table's layout currently equals its default (no user-layer
    * overrides) — disables the Settings popover's "Reset table to default"
    * (visible but disabled at default, ui-standards § tables → column
@@ -1626,6 +1632,7 @@ export function DataTable<T, K extends string, G extends string = never>(
             anyColumnSized={anyColumnSized()}
             anyColumnPinned={anyColumnPinned()}
             onSaveGlobalDefault={props.onSaveGlobalDefault}
+            saveGlobalDefaultReason={props.saveGlobalDefaultReason}
             // Rows per page lives here now, not in the footer (which is the
             // pager alone). Passed straight through from the page's pagination
             // state — the table owns no page state of its own.

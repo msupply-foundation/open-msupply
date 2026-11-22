@@ -244,10 +244,11 @@ const ItemsList: Component = () => {
         // the install-wide default; everyone else gets no action. The gate is
         // reactive, so the shared DataTable stays agnostic about permissions.
         onSaveGlobalDefault={
-          tableConfig.canSaveGlobalDefault()
+          tableConfig.offerGlobalDefault()
             ? tableConfig.saveGlobalTableConfig
             : undefined
         }
+        saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
         pagination={{
           offset: query().offset,
           pageSize: query().first,

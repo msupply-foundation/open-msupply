@@ -15,7 +15,11 @@ import {
   setUserTableConfig,
   isEmptyLayeredConfig,
 } from '../appData';
-import { currentStoreId, hasPermission } from '../store/storeContext';
+import {
+  centralDataEditReason,
+  currentStoreId,
+  hasPermission,
+} from '../store/storeContext';
 import { currentUserId } from '../auth/authContext';
 import { isCentralServer } from './serverInfo';
 import { createStoreScopedResource } from './storeScopedResource';
@@ -67,10 +71,23 @@ export type TableConfigController = {
    * reference client uses; the server enforces it regardless). REACTIVE: reads
    * the central-server + permission signals, so it flips when either resolves
    * after construction (isCentralServer starts false and is set by an async
-   * startup probe). Drive the action's visibility off this — pass
-   * `saveGlobalTableConfig` to the table only when it returns true.
+   * startup probe). Kept for the plugin SDK, which offers the action only when
+   * this is true; the app's own lists use `offerGlobalDefault` and
+   * `globalDefaultReason` instead.
    */
   canSaveGlobalDefault: () => boolean;
+  /**
+   * Whether to offer the save at all — on the central server only, whoever is
+   * signed in. Pass `saveGlobalTableConfig` to the table when this is true.
+   * Reactive, like `canSaveGlobalDefault`.
+   */
+  offerGlobalDefault: () => boolean;
+  /**
+   * Why the offered save can't be used — the user lacks the central-data
+   * permission — or undefined. Pass as DataTable's `saveGlobalDefaultReason`,
+   * so the control stays in the menu, disabled, with this reason beside it.
+   */
+  globalDefaultReason: () => string | undefined;
   /**
    * Promote this user's current layout (the whole layered user config for this
    * table — all bands) to the store's GLOBAL default, shared install-wide via
@@ -114,6 +131,16 @@ const globalConfigs = (): GlobalTableConfigsMap =>
 // once at module scope.
 const canSaveGlobalDefault = (): boolean =>
   isCentralServer() && hasPermission('EDIT_CENTRAL_DATA');
+
+// Whether the control is offered at all: on the central server only, since a
+// remote site can't hold the shared default whoever is signed in. There,
+// without the permission it stays in the menu, disabled, with
+// `globalDefaultReason` beside it (ui-standards › validation § permission
+// gating) — not hidden. `canSaveGlobalDefault` keeps its meaning for the
+// plugin SDK, which still offers the control only when it can be used.
+const offerGlobalDefault = (): boolean => isCentralServer();
+const globalDefaultReason = (): string | undefined =>
+  isCentralServer() ? centralDataEditReason() : undefined;
 
 export function createTableConfig(options: {
   tableId: string;
@@ -222,6 +249,8 @@ export function createTableConfig(options: {
     setConfig,
     isConfigDefault,
     canSaveGlobalDefault,
+    offerGlobalDefault,
+    globalDefaultReason,
     saveGlobalTableConfig,
   };
 }

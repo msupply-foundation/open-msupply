@@ -1401,10 +1401,11 @@ const InternalOrderDetailView: Component = () => {
                   // controller; undefined for everyone else, so the action
                   // isn't offered.
                   onSaveGlobalDefault={
-                    tableConfig.canSaveGlobalDefault()
+                    tableConfig.offerGlobalDefault()
                       ? tableConfig.saveGlobalTableConfig
                       : undefined
                   }
+                  saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
                   // Row selection for the bulk line delete
                   // (OMS-REG-REPL-04.71). The column always shows; on a
                   // read-only order the delete is refused with an explanation

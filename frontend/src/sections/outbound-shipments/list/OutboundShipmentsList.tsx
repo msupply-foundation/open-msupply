@@ -433,10 +433,11 @@ const OutboundShipmentsList: Component = () => {
         // agnostic). Gate + action both come off the config controller, and the
         // gate is reactive: undefined until central + permitted both hold.
         onSaveGlobalDefault={
-          tableConfig.canSaveGlobalDefault()
+          tableConfig.offerGlobalDefault()
             ? tableConfig.saveGlobalTableConfig
             : undefined
         }
+        saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
         // Pagination renders as an overlay INSIDE the table
         // (bottom-inline-end), matching the stocktakes list (kdd/table-state).
         // State stays page-owned / URL-backed.

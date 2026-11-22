@@ -605,10 +605,11 @@ const ItemDetailView: Component = () => {
                   setConfig={masterListsConfig.setConfig}
                   configIsDefault={masterListsConfig.isConfigDefault()}
                   onSaveGlobalDefault={
-                    masterListsConfig.canSaveGlobalDefault()
+                    masterListsConfig.offerGlobalDefault()
                       ? masterListsConfig.saveGlobalTableConfig
                       : undefined
                   }
+                  saveGlobalDefaultReason={masterListsConfig.globalDefaultReason()}
                 />
               </TabPanel>
 

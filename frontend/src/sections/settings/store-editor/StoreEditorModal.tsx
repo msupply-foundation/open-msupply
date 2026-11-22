@@ -228,6 +228,16 @@ export const StoreEditorModal = (props: {
   // only no-op stays disabled.
   const canEditPrefs = () => prefsEditable() && preferences().length > 0;
   const canEdit = () => canEditProperties() || canEditPrefs();
+  // The reason beside Save, Save and next and the GPS capture when it is the
+  // store-properties permission that leaves them closed (ui-standards ›
+  // validation § permission gating). Closed for another reason — a remote
+  // site where no property is remote-editable, nothing loaded yet — they get
+  // none: that isn't something the user's permissions decide.
+  const propertiesReason = () =>
+    session().canMutate
+      ? undefined
+      : t('messages.edit-store-details-not-allowed');
+  const saveReason = () => (canEdit() ? undefined : propertiesReason());
 
   const fields = () => propertyFields(definitions());
 
@@ -340,6 +350,7 @@ export const StoreEditorModal = (props: {
             // Nothing editable → a Save that could only no-op or fail
             // (ui-standards › blocked affordances, D79).
             disabled={!canEdit()}
+            disabledReason={saveReason()}
             onClick={() => void save(props.onClose)}
             data-testid="dialog-button-save"
           />
@@ -350,6 +361,7 @@ export const StoreEditorModal = (props: {
               <SaveAndNextButton
                 loading={saving()}
                 disabled={!canEdit() || props.hasNext !== true}
+                disabledReason={saveReason()}
                 onClick={() => void save(onSaveAndNext())}
                 data-testid="dialog-button-save-and-next"
               />
@@ -383,6 +395,7 @@ export const StoreEditorModal = (props: {
           // PROPERTIES editability — a preferences-only session must not
           // stage a position it can never save.
           disabled={!canEditProperties()}
+          disabledReason={canEditProperties() ? undefined : propertiesReason()}
           onCapture={(latitude, longitude) => {
             setDraft(current =>
               setProperty(

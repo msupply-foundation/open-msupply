@@ -424,10 +424,11 @@ const StocktakesList: Component = () => {
         // agnostic). Gate + action both come off the config controller, and the
         // gate is reactive: undefined until central + permitted both hold.
         onSaveGlobalDefault={
-          tableConfig.canSaveGlobalDefault()
+          tableConfig.offerGlobalDefault()
             ? tableConfig.saveGlobalTableConfig
             : undefined
         }
+        saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
         // Pagination renders as an overlay INSIDE the table
         // (bottom-inline-end), not in a page footer band — consistent with the
         // stocktake detail view (kdd/table-state). State stays

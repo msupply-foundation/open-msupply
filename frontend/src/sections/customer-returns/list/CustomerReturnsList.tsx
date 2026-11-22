@@ -517,10 +517,11 @@ const CustomerReturnsList: Component = () => {
         // Central-server admins (EDIT_CENTRAL_DATA) can promote their layout to
         // the install-wide default; everyone else gets no action.
         onSaveGlobalDefault={
-          tableConfig.canSaveGlobalDefault()
+          tableConfig.offerGlobalDefault()
             ? tableConfig.saveGlobalTableConfig
             : undefined
         }
+        saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
         // Pagination renders as an overlay INSIDE the table, not in a page
         // footer band — consistent with the stocktakes list (kdd/table-state).
         // State stays page-owned / URL-backed.

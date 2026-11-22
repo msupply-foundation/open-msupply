@@ -114,10 +114,11 @@ export const PurchaseOrdersTab: Component<{ supplierName: string }> = props => {
       setConfig={tableConfig.setConfig}
       configIsDefault={tableConfig.isConfigDefault()}
       onSaveGlobalDefault={
-        tableConfig.canSaveGlobalDefault()
+        tableConfig.offerGlobalDefault()
           ? tableConfig.saveGlobalTableConfig
           : undefined
       }
+      saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
       // Selecting a purchase order opens it in the purchase-order area
       // (OMS-REG-REPL-08.23).
       onRowClick={row =>

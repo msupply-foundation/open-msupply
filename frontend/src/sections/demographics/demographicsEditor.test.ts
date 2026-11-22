@@ -25,13 +25,12 @@ let nextId = 0;
 
 vi.mock('@/store/storeContext', () => ({
   hasPermission: (permission: string) => state.permissions.has(permission),
-  // The shared central-data guard (storeContext), mirrored: true when the
-  // permission is held, else the permission-denied modal and false.
-  guardCentralDataEdit: () => {
-    if (state.permissions.has('EDIT_CENTRAL_DATA')) return true;
-    denied(['EditCentralData']);
-    return false;
-  },
+  // The shared central-data reason (storeContext), mirrored: undefined when
+  // the permission is held, else the reason the page shows.
+  centralDataEditReason: () =>
+    state.permissions.has('EDIT_CENTRAL_DATA')
+      ? undefined
+      : 'messages.edit-central-data-not-allowed',
 }));
 vi.mock('@/api/graphql', () => ({
   reportPermissionDenied: (permissions: string[]) => denied(permissions),
@@ -220,23 +219,26 @@ describe('editing the draft (rules § editing the draft, § the calculation)', (
 });
 
 describe('the permission mirror (rules § access)', () => {
-  it('OMS-REG-MNG-03.13 — New indicator is refused up front without the central-data permission', async () => {
+  it('OMS-REG-MNG-03.13 — without the central-data permission the editor gives the reason, and New indicator adds nothing', async () => {
     state.permissions = new Set(['SERVER_ADMIN']);
     const { editor, dispose } = await open();
+    expect(editor.editReason()).toBe('messages.edit-central-data-not-allowed');
     editor.addIndicator();
-    expect(denied).toHaveBeenCalledWith(['EditCentralData']);
+    expect(denied).not.toHaveBeenCalled();
     expect(editor.draft.indicators).toHaveLength(2);
     expect(editor.dirty()).toBe(false);
     dispose();
   });
 
-  it('OMS-REG-MNG-03.14 — Save is refused up front and nothing is sent', async () => {
+  it('OMS-REG-MNG-03.14 — without the central-data permission Save sends nothing', async () => {
     state.permissions = new Set();
     const { editor, dispose } = await open();
-    editor.setBaseline(5); // the grid stays editable; only the writes refuse
+    // The page closes the cells; driving the editor directly shows the write
+    // still refuses on its own.
+    editor.setBaseline(5);
     expect(editor.dirty()).toBe(true);
     await editor.save();
-    expect(denied).toHaveBeenCalledWith(['EditCentralData']);
+    expect(denied).not.toHaveBeenCalled();
     expect(saves).not.toHaveBeenCalled();
     expect(editor.dirty()).toBe(true);
     dispose();

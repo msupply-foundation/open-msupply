@@ -466,10 +466,11 @@ const StockMovementDetailView: Component = () => {
               // action both off the config controller; undefined for everyone
               // else, so the action isn't offered.
               onSaveGlobalDefault={
-                tableConfig.canSaveGlobalDefault()
+                tableConfig.offerGlobalDefault()
                   ? tableConfig.saveGlobalTableConfig
                   : undefined
               }
+              saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
             />
             {/* Mounted only while open (kdd/action-modal): the candidates
                 resource first fetches inside it. */}

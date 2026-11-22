@@ -1,5 +1,5 @@
 import { isCentralServer } from '@/api/serverInfo';
-import { reportPermissionDenied } from '@/api/graphql';
+import { t } from '@/intl';
 import { hasPermission, type UserPermission } from '@/store/storeContext';
 
 // Who may write the asset catalogue (spec/asset-catalogue › rules § access).
@@ -8,9 +8,10 @@ import { hasPermission, type UserPermission } from '@/store/storeContext';
 // (ui-standards/controls § blocked affordances):
 // • the CENTRAL SERVER — nothing on a remote site can make it central, so the
 //   write affordances are simply not rendered there (`writesOffered`);
-// • the PERMISSIONS — standing state the user holds or not, mirrored at the
-//   click: a write without them raises the permission-denied modal and sends
-//   nothing (`guard*`). The server enforces both regardless.
+// • the PERMISSIONS — standing state the user holds or not, mirrored as a
+//   reason: without them each write stays on screen, disabled, with the
+//   reason beside it (`*WriteReason`; ui-standards/validation § permission
+//   gating). The server enforces both regardless.
 
 /** The permission each write needs, in the store context's spelling and the
  *  PascalCase the permission-denied modal humanises (the wire's
@@ -48,11 +49,17 @@ export const missingFor = (
 /** Whether this server offers the vertical's writes at all. */
 export const writesOffered = (): boolean => isCentralServer();
 
-/** Mirror a write's permissions at the click: true to proceed; otherwise the
- *  permission-denied modal is raised and the caller sends nothing. */
-export const guardWrite = (required: readonly Requirement[]): boolean => {
-  const missing = missingFor(required, hasPermission);
-  if (missing.length === 0) return true;
-  reportPermissionDenied(missing);
-  return false;
-};
+/** Why the user can't add or delete catalogue items, or undefined when they
+ *  can. Named for the catalogue, not a permission, since either of the two
+ *  may be the one missing. */
+export const catalogueWriteReason = (): string | undefined =>
+  missingFor(CATALOGUE_WRITE, hasPermission).length === 0
+    ? undefined
+    : t('messages.edit-equipment-catalogue-not-allowed');
+
+/** Why the user can't create or delete log reasons, or undefined when they
+ *  can. */
+export const reasonWriteReason = (): string | undefined =>
+  missingFor(REASON_WRITE, hasPermission).length === 0
+    ? undefined
+    : t('messages.edit-asset-log-reasons-not-allowed');

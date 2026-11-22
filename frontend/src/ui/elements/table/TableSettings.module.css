@@ -90,6 +90,13 @@
   border-block-start: 1px solid var(--color-divider);
 }
 
+/* The button and, without the permission, its reason's ⓘ on one line. */
+.saveDefaultRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
 .saveStatus {
   padding-inline: var(--space-2);
   font-size: var(--text-xs);

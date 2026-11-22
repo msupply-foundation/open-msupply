@@ -1287,10 +1287,11 @@ const StocktakeDetailView: Component = () => {
                   // Gate + action both off the config controller; undefined for
                   // everyone else, so the action isn't offered.
                   onSaveGlobalDefault={
-                    tableConfig.canSaveGlobalDefault()
+                    tableConfig.offerGlobalDefault()
                       ? tableConfig.saveGlobalTableConfig
                       : undefined
                   }
+                  saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
                 />
               </TabPanel>
               {/* Documents tab: files attached to this stocktake (OMS parity).

@@ -133,10 +133,11 @@ const CliniciansList: Component = () => {
         // agnostic). Gate + action both come off the config controller, and the
         // gate is reactive: undefined until central + permitted both hold.
         onSaveGlobalDefault={
-          tableConfig.canSaveGlobalDefault()
+          tableConfig.offerGlobalDefault()
             ? tableConfig.saveGlobalTableConfig
             : undefined
         }
+        saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
         pagination={{
           offset: query().offset,
           pageSize: query().first,

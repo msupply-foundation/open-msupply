@@ -226,10 +226,11 @@ export const ActivityLogPanel: Component<{
       // Central-server admins (EDIT_CENTRAL_DATA) can promote their layout
       // to the install-wide default; everyone else gets no action.
       onSaveGlobalDefault={
-        tableConfig.canSaveGlobalDefault()
+        tableConfig.offerGlobalDefault()
           ? tableConfig.saveGlobalTableConfig
           : undefined
       }
+      saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
     />
   );
 };

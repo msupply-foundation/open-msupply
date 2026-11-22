@@ -1,4 +1,4 @@
-import { Show, createSignal } from 'solid-js';
+import { Show, createSignal, createUniqueId } from 'solid-js';
 import type { JSX } from 'solid-js';
 import type { Table } from '@tanstack/solid-table';
 import { t } from '../../../intl';
@@ -13,6 +13,7 @@ import {
   TransferHorizontalIcon,
 } from '../../icons';
 import type { Density, TableConfig, TableConfigKey } from './tableConfig';
+import { DisabledReason } from '../feedback/DisabledReason';
 import styles from './TableSettings.module.css';
 
 // The density cycle for the "Toggle density" action (issue #572), matching the
@@ -72,6 +73,9 @@ export function TableSettings<T>(props: {
    * action isn't offered. Resolves true on success, false on failure.
    */
   onSaveGlobalDefault?: () => Promise<boolean>;
+  /** Why the offered save can't be used (a missing permission): the control
+   *  stays, disabled, with this reason beside it. */
+  saveGlobalDefaultReason?: string | undefined;
   /**
    * Rows per page. Table-WIDE state, so it belongs in this panel rather than
    * the footer, which now carries the pager alone: a size selector spent a
@@ -105,6 +109,7 @@ export function TableSettings<T>(props: {
   const [saveStatus, setSaveStatus] = createSignal<
     'idle' | 'saving' | 'saved' | 'error'
   >('idle');
+  const saveReasonId = createUniqueId();
   const saveGlobalDefault = async () => {
     setSaveStatus('saving');
     const ok = await props.onSaveGlobalDefault?.();
@@ -196,20 +201,40 @@ export function TableSettings<T>(props: {
         {t('label.toggle-density')}
       </button>
 
-      {/* Save-as-global-default — central-server admins only (the host gates the
-          callback's presence). Own block + divider; feedback is inline. */}
+      {/* Save-as-global-default — offered on the central server (the host gates
+          the callback's presence); without the permission it stays here,
+          disabled, with its reason beside it. A raw menu button, not the
+          library Button, so the reason is composed by hand. Own block +
+          divider; feedback is inline. */}
       <Show when={props.onSaveGlobalDefault}>
         <div class={styles.saveDefault}>
-          <button
-            type="button"
-            class={styles.popBtn}
-            disabled={saveStatus() === 'saving'}
-            data-testid="table-save-global-default"
-            onClick={saveGlobalDefault}
-          >
-            <SaveIcon class={styles.itemIcon} />
-            {t('table.save-global-default')}
-          </button>
+          <div class={styles.saveDefaultRow}>
+            <button
+              type="button"
+              class={styles.popBtn}
+              disabled={
+                saveStatus() === 'saving' ||
+                props.saveGlobalDefaultReason !== undefined
+              }
+              aria-describedby={
+                props.saveGlobalDefaultReason ? saveReasonId : undefined
+              }
+              data-testid="table-save-global-default"
+              onClick={saveGlobalDefault}
+            >
+              <SaveIcon class={styles.itemIcon} />
+              {t('table.save-global-default')}
+            </button>
+            <Show when={props.saveGlobalDefaultReason}>
+              {reason => (
+                <DisabledReason
+                  id={saveReasonId}
+                  text={reason()}
+                  testId="table-save-global-default-disabled-reason"
+                />
+              )}
+            </Show>
+          </div>
           <Show when={saveStatus() !== 'idle'}>
             <span
               class={styles.saveStatus}

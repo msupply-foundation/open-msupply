@@ -322,10 +322,11 @@ export const ItemBarcodesPanel: Component<{
         setConfig={tableConfig.setConfig}
         configIsDefault={tableConfig.isConfigDefault()}
         onSaveGlobalDefault={
-          tableConfig.canSaveGlobalDefault()
+          tableConfig.offerGlobalDefault()
             ? tableConfig.saveGlobalTableConfig
             : undefined
         }
+        saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
         empty={
           <Show when={props.canManage}>
             <Button

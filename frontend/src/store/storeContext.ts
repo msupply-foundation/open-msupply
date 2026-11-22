@@ -1,10 +1,11 @@
 import { createMemo, createRoot, createSignal, type Accessor } from 'solid-js';
-import { graphqlFetch, reportPermissionDenied } from '../api/graphql';
+import { graphqlFetch } from '../api/graphql';
 import {
   StoreContext,
   type StoreContextResult,
 } from './storeContext.generated';
 import { authUser, type AuthUser } from '../auth/authContext';
+import { t } from '../intl';
 
 // Spec (Store Login, Guard 3): store preferences + permissions as global state.
 // Callers invoke refetchStoreContext directly — on store entry, and from
@@ -366,27 +367,21 @@ const hasPermission = (permission: UserPermission): boolean => {
   );
 };
 
-// The wire's PascalCase spelling of the same permission — the form an actual
-// Forbidden carries as `HasPermission(EditCentralData)`, and the form the
-// permission-denied modal humanises. The SCREAMING_CASE name above is the
-// store context's; the two must stay in step, which is why they sit together.
-const EDIT_CENTRAL_DATA = 'EditCentralData';
-
 /**
- * The central-administration write guard: the standing-capability mirror the
- * central screens share (ui-standards › validation § permission gating).
- * Returns true when the user may write central data; otherwise raises the
- * global permission-denied modal — the same one a server Forbidden routes to
- * — and returns false, so the caller sends nothing.
+ * Why the user can't write central data, or undefined when they can: the
+ * standing-capability mirror the central screens share (ui-standards ›
+ * validation § permission gating). A screen puts it on each write action as
+ * its `disabledReason`, so the action stays on screen, disabled, with this
+ * reason beside it, rather than being refused after the click.
  *
- * Used by Manage › Demographics and Programs › Immunizations, which had a
- * verbatim copy each (PR #749 review, F11). The server stays the real guard.
+ * Used by Manage › Activities (campaigns), Manage › Demographics,
+ * Programs › Immunizations and the tables' Save as default for all stores.
+ * The server stays the real guard.
  */
-const guardCentralDataEdit = (): boolean => {
-  if (hasPermission('EDIT_CENTRAL_DATA')) return true;
-  reportPermissionDenied([EDIT_CENTRAL_DATA]);
-  return false;
-};
+const centralDataEditReason = (): string | undefined =>
+  hasPermission('EDIT_CENTRAL_DATA')
+    ? undefined
+    : t('messages.edit-central-data-not-allowed');
 
 export {
   storeContext,
@@ -407,6 +402,6 @@ export {
   hasProgramModule,
   purchaseOrderPreferences,
   hasPermission,
-  guardCentralDataEdit,
+  centralDataEditReason,
 };
 export type { UserPermission, StoreMode };

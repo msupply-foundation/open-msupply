@@ -380,10 +380,11 @@ const PrescriptionRequestDetailView: Component = () => {
                 config={tableConfig.config()}
                 setConfig={tableConfig.setConfig}
                 onSaveGlobalDefault={
-                  tableConfig.canSaveGlobalDefault()
+                  tableConfig.offerGlobalDefault()
                     ? tableConfig.saveGlobalTableConfig
                     : undefined
                 }
+                saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
               />
             </TabPanel>
             <TabPanel value="custom-fields">

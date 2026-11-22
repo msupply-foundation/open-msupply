@@ -319,10 +319,11 @@ const LocationsList: Component = () => {
         config={tableConfig.config()}
         setConfig={tableConfig.setConfig}
         onSaveGlobalDefault={
-          tableConfig.canSaveGlobalDefault()
+          tableConfig.offerGlobalDefault()
             ? tableConfig.saveGlobalTableConfig
             : undefined
         }
+        saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
         // Server-side pagination; the count reflects the full filtered set
         // (OMS-REG-INV-01.19). State stays page-owned/URL-backed.
         pagination={{
