@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { CATALOGUE_WRITE, REASON_WRITE, missingFor } from './access';
 
 // Anchors: spec/asset-catalogue/cases — OMS-REG-CAT-09.12–.14 and
-// OMS-REG-CAT-03.30–.32, the permission mirror. Each write needs two permissions; the mirror names what is missing,
-// in the spelling the permission-denied modal humanises. (That the affordance
-// then raises the modal and sends nothing is the e2e suite's.)
+// OMS-REG-CAT-03.30–.32, the permission mirror. Each write needs two
+// permissions; the mirror names what is missing, in the wire's spelling. (That
+// the affordance is then disabled with its reason is the e2e suite's.)
 
 const holding =
   (...held: string[]) =>
