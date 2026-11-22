@@ -30,20 +30,14 @@ mod graphql {
             }
         }"#;
 
+        // Only the signed-in store's entries: not log_a, which has no store
         let variables = json!({
-            "storeId": "store_a"
+            "storeId": "store_b"
         });
 
         let expected = json!({
             "activityLogs": {
                 "nodes": [
-                    {
-                        "datetime": "2020-01-01T00:00:00+00:00",
-                        "id": "log_a",
-                        "type": "USER_LOGGED_IN",
-                        "recordId": null,
-                        "storeId": null,
-                    },
                     {
                         "datetime": "2020-01-01T00:00:00+00:00",
                         "id": "log_b",
@@ -62,6 +56,23 @@ mod graphql {
             }
         });
 
+        assert_graphql_query!(&settings, query, &Some(variables), Some(&expected), None);
+
+        // Another store's entries can't be asked for through the filter
+        let query = r#"query activityLogs($storeId: String!, $filter: ActivityLogFilterInput!) {
+            activityLogs(storeId: $storeId, filter: $filter) {
+                ... on ActivityLogConnector {
+                    nodes {
+                        id
+                    }
+                }
+            }
+        }"#;
+        let variables = json!({
+            "storeId": "store_a",
+            "filter": { "storeId": { "equalTo": "store_b" } }
+        });
+        let expected = json!({ "activityLogs": { "nodes": [] } });
         assert_graphql_query!(&settings, query, &Some(variables), Some(&expected), None);
     }
 
@@ -96,7 +107,7 @@ mod graphql {
         }"#;
 
         let variables = json!({
-            "storeId": "store_a",
+            "storeId": "store_b",
             "activityLogFilter": {
                 "type": {
                     "equalTo": "INVOICE_CREATED"

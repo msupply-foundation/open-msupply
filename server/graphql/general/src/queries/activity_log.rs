@@ -69,16 +69,23 @@ pub fn activity_logs(
         ctx,
         &ResourceAccessRequest {
             resource: Resource::QueryLog,
-            store_id: Some(store_id),
+            store_id: Some(store_id.clone()),
             require_central_standalone: false,
         },
     )?;
+
+    // The log permission is checked in the signed-in store, so only that store's
+    // entries are returned, whatever store the filter names
+    let filter = filter
+        .map(|filter| filter.to_domain())
+        .unwrap_or_default()
+        .store_id(EqualFilter::equal_to(store_id));
 
     let connection_manager = ctx.get_connection_manager();
     let items = get_activity_logs(
         connection_manager,
         page.map(PaginationOption::from),
-        filter.map(|filter| filter.to_domain()),
+        Some(filter),
         // Currently only one sort option is supported, use the first from the list.
         sort.and_then(|mut sort_list| sort_list.pop())
             .map(|sort| sort.to_domain()),
