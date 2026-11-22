@@ -210,8 +210,8 @@ enum RecordFileAccess {
     },
     /// The user needs this permission in any of their stores
     InAnyStore(Resource),
-    /// Any signed-in user: equipment with no store, or any equipment on the central
-    /// server, which manages equipment for every store
+    /// Any signed-in user: changes to the files of equipment with no store, or of any
+    /// equipment on the central server (see `asset_file_access`)
     AnySignedInUser,
     /// Help documents have their own checks (`check_help_document_editable`)
     HelpDocument,
@@ -224,15 +224,30 @@ enum RecordLookup {
 }
 
 /// The same rule for equipment as its GraphQL calls (`asset_store_scope`): a store's
-/// equipment is that store's, unless this is the central server.
-fn asset_file_access(asset_store_id: Option<String>, resource: Resource) -> RecordFileAccess {
-    match asset_store_id.as_deref().and_then(asset_store_scope) {
-        Some(store_id) => RecordFileAccess::InStore {
+/// equipment is that store's, unless this is the central server. The status logs' files
+/// follow their equipment: they're added with the log, which needs the same permission
+/// as editing the equipment.
+fn asset_file_access(asset_store_id: Option<String>, access: FileAccess) -> RecordFileAccess {
+    let resource = match access {
+        FileAccess::Read => Resource::QueryAsset,
+        FileAccess::Change => Resource::EditAsset,
+    };
+    match (
+        asset_store_id.as_deref().and_then(asset_store_scope),
+        access,
+    ) {
+        (Some(store_id), _) => RecordFileAccess::InStore {
             store_id: store_id.to_string(),
             resource,
         },
-        // Equipment with no store, or the central server
-        None => RecordFileAccess::AnySignedInUser,
+        // Equipment with no store, or the central server: reading needs the permission
+        // to see equipment, which isn't tied to a store
+        (None, FileAccess::Read) => RecordFileAccess::InAnyStore(resource),
+        // Changing needs `EditAsset` in the store the user is signed in to, which this
+        // route isn't told. Without a store, `EditAsset` only passes for a central data
+        // editor, so it would refuse a store user the GraphQL calls let edit this
+        // equipment. Signing in is checked until the front ends send the store.
+        (None, FileAccess::Change) => RecordFileAccess::AnySignedInUser,
     }
 }
 
@@ -314,31 +329,11 @@ fn record_file_access(
             }),
         "asset" => AssetRowRepository::new(connection)
             .find_one_by_id(record_id)?
-            .map(|row| {
-                asset_file_access(
-                    row.store_id,
-                    if access == Read {
-                        Resource::QueryAsset
-                    } else {
-                        Resource::EditAsset
-                    },
-                )
-            }),
+            .map(|row| asset_file_access(row.store_id, access)),
         "asset_log" => match AssetLogRowRepository::new(connection).find_one_by_id(record_id)? {
             Some(log) => AssetRowRepository::new(connection)
                 .find_one_by_id(&log.asset_id)?
-                .map(|asset| {
-                    asset_file_access(
-                        asset.store_id,
-                        // The status log's files are added with the log, which needs the
-                        // same permission as editing the equipment
-                        if access == Read {
-                            Resource::QueryAsset
-                        } else {
-                            Resource::EditAsset
-                        },
-                    )
-                }),
+                .map(|asset| asset_file_access(asset.store_id, access)),
             None => None,
         },
         // Sync messages and their files are listed to a server admin for every store
@@ -1614,6 +1609,95 @@ mod test {
         let response =
             actix_test::call_service(&app, upload("/sync_files/asset/store_b_asset")).await;
         assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    #[actix_rt::test]
+    async fn reading_equipment_files_needs_the_permission_to_see_equipment() {
+        // Neither user may see equipment, until user A is given the permission below
+        let harness = store_files_harness(
+            "reading_equipment_files_needs_the_permission_to_see_equipment",
+            MockDataInserts::none().names().stores().user_accounts(),
+            &[],
+        )
+        .await;
+        let connection = harness.service_provider.connection().unwrap();
+        UserPermissionRowRepository::new(&connection)
+            .upsert_one(&UserPermissionRow {
+                id: "user_a_asset_query".to_string(),
+                user_id: mock_user_account_a().id,
+                store_id: Some(mock_store_a().id),
+                permission: PermissionType::AssetQuery,
+                context_id: None,
+            })
+            .unwrap();
+        for (id, store_id) in [
+            ("no_store_asset", None),
+            ("store_b_asset", Some(mock_store_b().id)),
+        ] {
+            repository::assets::asset_row::AssetRowRepository::new(&connection)
+                .upsert_one(
+                    &repository::assets::asset_row::AssetRow {
+                        id: id.to_string(),
+                        store_id,
+                        ..Default::default()
+                    },
+                    None,
+                )
+                .unwrap();
+        }
+        repository::assets::asset_log_row::AssetLogRowRepository::new(&connection)
+            .upsert_one(&repository::assets::asset_log_row::AssetLogRow {
+                id: "store_b_asset_log".to_string(),
+                asset_id: "store_b_asset".to_string(),
+                user_id: mock_user_account_b().id,
+                ..Default::default()
+            })
+            .unwrap();
+        let app = sync_files_app!(harness);
+
+        // Uploads a file as user B (changes only need a signed-in user here) and checks
+        // that only user A, who may see equipment, can read it back
+        let check = async |uri: &str| {
+            let response = actix_test::call_service(
+                &app,
+                upload_request(
+                    uri,
+                    &harness.user_cookie,
+                    "photo.png",
+                    "image/png",
+                    "not really a png",
+                )
+                .to_request(),
+            )
+            .await;
+            assert_eq!(response.status(), StatusCode::OK, "{uri}");
+            let record_id = uri.rsplit('/').next().unwrap();
+            let file_id = record_file_ids(&harness.service_provider, record_id)
+                .pop()
+                .unwrap();
+            let file_uri = format!("{uri}/{file_id}");
+
+            let response = actix_test::call_service(
+                &app,
+                download_request(&file_uri, &harness.user_cookie).to_request(),
+            )
+            .await;
+            assert_eq!(response.status(), StatusCode::FORBIDDEN, "{file_uri}");
+            let response = actix_test::call_service(
+                &app,
+                download_request(&file_uri, &harness.admin_cookie).to_request(),
+            )
+            .await;
+            assert_eq!(response.status(), StatusCode::OK, "{file_uri}");
+        };
+
+        // Equipment with no store
+        check("/sync_files/asset/no_store_asset").await;
+
+        // Any store's equipment on the central server, and its status logs
+        test_util_set_is_central_server(true);
+        check("/sync_files/asset/store_b_asset").await;
+        check("/sync_files/asset_log/store_b_asset_log").await;
     }
 
     #[actix_rt::test]
