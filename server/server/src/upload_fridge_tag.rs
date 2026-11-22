@@ -50,11 +50,12 @@ async fn upload(
         &url_params.store_id,
     ) {
         Ok(_) => {}
+        // A refusal is the caller's: 401 when not signed in, 403 without the permission
         Err(AuthError::Denied(AuthDeniedKind::NotAuthenticated(_))) => {
-            return HttpResponse::InternalServerError().body("You need to be logged in");
+            return HttpResponse::Unauthorized().body("You need to be logged in");
         }
         Err(AuthError::Denied(_)) => {
-            return HttpResponse::InternalServerError()
+            return HttpResponse::Forbidden()
                 .body("You don't have permission to import fridge tag data in this store");
         }
         Err(AuthError::InternalError(error)) => {
@@ -220,11 +221,11 @@ mod test {
                 .unwrap()
         };
         let not_logged_in = (
-            StatusCode::INTERNAL_SERVER_ERROR,
+            StatusCode::UNAUTHORIZED,
             "You need to be logged in".to_string(),
         );
         let no_permission = (
-            StatusCode::INTERNAL_SERVER_ERROR,
+            StatusCode::FORBIDDEN,
             "You don't have permission to import fridge tag data in this store".to_string(),
         );
 
