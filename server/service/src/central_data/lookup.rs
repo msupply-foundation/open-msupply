@@ -1,8 +1,9 @@
 use super::cells::{Row, RowError};
 use repository::{
     CurrencyRow, CurrencyRowRepository, ItemRow, ItemRowRepository, LocationTypeRow,
-    LocationTypeRowRepository, RepositoryError, UnitRow, UnitRowRepository, UserAccountRow,
-    UserAccountRowRepository, trim_spaces,
+    LocationTypeRowRepository, MasterListRow, MasterListRowRepository, NameRow, NameRowRepository,
+    NameRowType, RepositoryError, StoreRow, StoreRowRepository, UnitRow, UnitRowRepository,
+    UserAccountRow, UserAccountRowRepository, trim_spaces,
 };
 use std::collections::HashMap;
 
@@ -88,6 +89,23 @@ impl KeyedTable for ItemRowRepository<'_> {
     }
 }
 
+/// Looked up by name, as legacy master lists often have no code.
+impl KeyedTable for MasterListRowRepository<'_> {
+    type Record = MasterListRow;
+    fn id(master_list: &MasterListRow) -> &str {
+        &master_list.id
+    }
+    fn key(master_list: &MasterListRow) -> &str {
+        &master_list.name
+    }
+    fn find_by_id(&self, id: &str) -> Result<Option<MasterListRow>, RepositoryError> {
+        self.find_one_by_id(id)
+    }
+    fn find_by_key(&self, name: &str) -> Result<Vec<MasterListRow>, RepositoryError> {
+        self.find_by_trimmed_name(name)
+    }
+}
+
 /// Looked up by username, in any letter case, as login matches it. Deleted users are found too,
 /// so a row can restore one.
 impl KeyedTable for UserAccountRowRepository<'_> {
@@ -104,6 +122,50 @@ impl KeyedTable for UserAccountRowRepository<'_> {
     }
     fn find_by_key(&self, username: &str) -> Result<Vec<UserAccountRow>, RepositoryError> {
         self.find_by_trimmed_username_any_case(username)
+    }
+}
+
+/// Looked up by code.
+impl KeyedTable for StoreRowRepository<'_> {
+    type Record = StoreRow;
+    fn id(store: &StoreRow) -> &str {
+        &store.id
+    }
+    fn key(store: &StoreRow) -> &str {
+        &store.code
+    }
+    fn find_by_id(&self, id: &str) -> Result<Option<StoreRow>, RepositoryError> {
+        self.find_one_by_id(id)
+    }
+    fn find_by_key(&self, code: &str) -> Result<Vec<StoreRow>, RepositoryError> {
+        self.find_by_trimmed_code(code)
+    }
+}
+
+/// Looked up by code within `r#type`, as a code can belong to a name of each type; with no type,
+/// among every type. Deleted names are found too, so a row can restore one.
+pub struct NamesOfType<'a> {
+    pub repo: NameRowRepository<'a>,
+    pub r#type: Option<NameRowType>,
+}
+
+impl KeyedTable for NamesOfType<'_> {
+    type Record = NameRow;
+    fn id(name: &NameRow) -> &str {
+        &name.id
+    }
+    fn key(name: &NameRow) -> &str {
+        &name.code
+    }
+    fn find_by_id(&self, id: &str) -> Result<Option<NameRow>, RepositoryError> {
+        self.repo.find_one_by_id(id)
+    }
+    fn find_by_key(&self, code: &str) -> Result<Vec<NameRow>, RepositoryError> {
+        let mut names = self.repo.find_by_trimmed_code(code)?;
+        if let Some(r#type) = &self.r#type {
+            names.retain(|name| name.r#type == *r#type);
+        }
+        Ok(names)
     }
 }
 
@@ -190,6 +252,39 @@ impl KeyedTable for InMemory<LocationTypeRow> {
         Ok(self.get(id).cloned())
     }
     fn find_by_key(&self, code: &str) -> Result<Vec<LocationTypeRow>, RepositoryError> {
+        Ok(self.with_key(code))
+    }
+}
+
+/// Looked up by code.
+impl KeyedTable for InMemory<StoreRow> {
+    type Record = StoreRow;
+    fn id(store: &StoreRow) -> &str {
+        &store.id
+    }
+    fn key(store: &StoreRow) -> &str {
+        &store.code
+    }
+    fn find_by_id(&self, id: &str) -> Result<Option<StoreRow>, RepositoryError> {
+        Ok(self.get(id).cloned())
+    }
+    fn find_by_key(&self, code: &str) -> Result<Vec<StoreRow>, RepositoryError> {
+        Ok(self.with_key(code))
+    }
+}
+
+impl KeyedTable for InMemory<CurrencyRow> {
+    type Record = CurrencyRow;
+    fn id(currency: &CurrencyRow) -> &str {
+        CurrencyRowRepository::id(currency)
+    }
+    fn key(currency: &CurrencyRow) -> &str {
+        CurrencyRowRepository::key(currency)
+    }
+    fn find_by_id(&self, id: &str) -> Result<Option<CurrencyRow>, RepositoryError> {
+        Ok(self.get(id).cloned())
+    }
+    fn find_by_key(&self, code: &str) -> Result<Vec<CurrencyRow>, RepositoryError> {
         Ok(self.with_key(code))
     }
 }
@@ -289,6 +384,40 @@ pub fn find_record<T: KeyedTable>(
     })
 }
 
+/// The saved record a row changes, by id, else by its name in `column`, for tables keyed by
+/// name. With an id the name isn't checked: a different name renames the record. An inactive
+/// record doesn't make an active one's name ambiguous.
+pub fn find_by_id_or_name<T: KeyedTable>(
+    table: &T,
+    row: &Row,
+    column: &str,
+    id: Option<&str>,
+    name: Option<&str>,
+    is_active: impl Fn(&T::Record) -> bool,
+) -> Result<Result<Option<T::Record>, RowError>, RepositoryError> {
+    find_record(
+        table,
+        row,
+        column,
+        id,
+        name.filter(|_| id.is_none()),
+        T::key,
+        |records| active_first(records, &is_active),
+    )
+}
+
+/// For a row whose name an active `noun` (`other_id`) already has.
+pub fn duplicate_name_error(row: &Row, noun: &str, other_id: &str, name: &str) -> RowError {
+    // Nouns are ASCII, so the first byte is the first letter.
+    let capitalised = format!("{}{}", noun[..1].to_uppercase(), &noun[1..]);
+    row.error(
+        "name",
+        format!(
+            "{capitalised} {other_id} is already named {name}. Give this {noun} another name, or make one of them inactive"
+        ),
+    )
+}
+
 /// A reference to another table's record, given by a code column, an id column or both. `None`
 /// when the sheet has neither column, so the saved reference is kept; `Some(None)` clears it.
 /// `narrow` picks among the records a code alone matches, as an id settles which one is meant.
@@ -304,11 +433,67 @@ pub fn find_reference<T: KeyedTable>(
     }
     let id = row.text(id_column);
     let code = row.text(code_column);
-    let id_exists = match id.as_deref() {
+    Ok(
+        lookup_reference(table, id.as_deref(), code.as_deref(), narrow)?
+            .map(Some)
+            .map_err(|error| {
+                error.to_row_error(
+                    row.sheet,
+                    row.number,
+                    code_column,
+                    id_column,
+                    code.as_deref(),
+                )
+            }),
+    )
+}
+
+/// Why a reference wasn't found, and whether its id is to blame.
+#[derive(Debug, PartialEq)]
+pub struct ReferenceError {
+    pub error: LookupError,
+    unknown_id: bool,
+}
+
+impl ReferenceError {
+    /// The error on the sheet's row, in the id column when the id is to blame. `code` is the
+    /// row's code cell, which the message quotes.
+    pub fn to_row_error(
+        &self,
+        sheet: &str,
+        row: u32,
+        code_column: &str,
+        id_column: &str,
+        code: Option<&str>,
+    ) -> RowError {
+        RowError {
+            sheet: sheet.to_string(),
+            row: Some(row),
+            column: Some(
+                if self.unknown_id {
+                    id_column
+                } else {
+                    code_column
+                }
+                .to_string(),
+            ),
+            message: self.error.message(code.unwrap_or_default()),
+        }
+    }
+}
+
+/// As `find_reference`, given the cells, for a reference a later sheet may add.
+pub fn lookup_reference<T: KeyedTable>(
+    table: &T,
+    id: Option<&str>,
+    code: Option<&str>,
+    narrow: impl Fn(Vec<T::Record>) -> Vec<T::Record>,
+) -> Result<Result<Option<String>, ReferenceError>, RepositoryError> {
+    let id_exists = match id {
         Some(id) => table.find_by_id(id)?.is_some(),
         None => false,
     };
-    let code_matches: Option<Vec<String>> = match code.as_deref() {
+    let code_matches: Option<Vec<String>> = match code {
         Some(code) => {
             let matches = table.find_by_key(code)?;
             let matches = if id.is_some() {
@@ -325,16 +510,12 @@ pub fn find_reference<T: KeyedTable>(
         }
         None => None,
     };
-    Ok(resolve(id.as_deref(), id_exists, code_matches.as_deref())
-        .map(Some)
-        .map_err(|error| {
-            let column = if id.is_some() && !id_exists {
-                id_column
-            } else {
-                code_column
-            };
-            row.error(column, error.message(code.as_deref().unwrap_or_default()))
-        }))
+    Ok(
+        resolve(id, id_exists, code_matches.as_deref()).map_err(|error| ReferenceError {
+            error,
+            unknown_id: id.is_some() && !id_exists,
+        }),
+    )
 }
 
 /// `code_matches` holds the ids the code matched, `None` when no code was given. Given both, id

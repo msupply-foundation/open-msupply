@@ -2,6 +2,7 @@ use chrono::NaiveDate;
 use log::{error, info};
 use repository::{
     DateFilter, KeyType, KeyValueStoreRepository, PatientFilter, RepositoryError, StringFilter,
+    is_unnamed_patient_id,
 };
 use thiserror::Error;
 use url::Url;
@@ -25,9 +26,10 @@ use crate::{
         api::{InteractiveError, SyncApiV7, patient_search},
         patient_lookup::pull_and_integrate_patient_data,
     },
+    validate::check_patient_exists,
 };
 
-use super::PatientSearch;
+use super::{PatientSearch, patient_updated::activate_patient_name_store_join};
 
 /// Searching other facilities' patients on the central server.
 #[derive(Default)]
@@ -214,7 +216,16 @@ async fn patient_search_central_v4(
         })
         .await
         .map_err(|err| CentralPatientRequestError::ConnectionError(format!("{err:?}")))?;
-    Ok(patients)
+    // The legacy central server can't be asked to leave out a store's unnamed
+    // patient, so drop it here (spec/prescriptions rules › the unnamed patient)
+    Ok(without_unnamed_patients(patients))
+}
+
+fn without_unnamed_patients(patients: Vec<PatientV4>) -> Vec<PatientV4> {
+    patients
+        .into_iter()
+        .filter(|patient| !is_unnamed_patient_id(&patient.id))
+        .collect()
 }
 
 async fn patient_search_central_v7(
@@ -247,6 +258,34 @@ pub async fn link_patient_to_store(
     store_id: &str,
     name_id: &str,
 ) -> Result<NameStoreJoin, CentralPatientRequestError> {
+    // A store's unnamed patient is never linked to another store
+    // (spec/prescriptions rules › the unnamed patient). Search never offers
+    // it, so this only guards a call made by hand.
+    if is_unnamed_patient_id(name_id) {
+        return Err(CentralPatientRequestError::InternalError(
+            "The unnamed patient can't be linked to a store".to_string(),
+        ));
+    }
+
+    // A patient of another store already on this server (any patient on the
+    // central server, or one of this site's own on a remote) has their records
+    // here: add them to the store directly, as central does when a remote asks
+    // for one. The join syncs on like any other, and central needn't be
+    // reachable.
+    if check_patient_exists(&context.connection, name_id)?.is_some() {
+        let id = context
+            .connection
+            .transaction_sync(|connection| {
+                activate_patient_name_store_join(connection, store_id, name_id, None)
+            })
+            .map_err(|error| error.to_inner_error())?;
+        return Ok(NameStoreJoin {
+            id,
+            name_id: name_id.to_string(),
+            store_id: store_id.to_string(),
+        });
+    }
+
     if is_v7_remote(context)? {
         return link_patient_to_store_v7(service_provider, store_id, name_id).await;
     }
@@ -421,8 +460,65 @@ mod test {
 
     use super::{
         CentralPatientRequestError, CentralPatientSearch, central_search_filter, legacy_can_filter,
-        map_v7_sync_error,
+        link_patient_to_store, map_v7_sync_error, without_unnamed_patients,
     };
+    use crate::{apis::patient_v4::PatientV4, test_helpers::setup_all_and_service_provider};
+    use repository::{mock::MockDataInserts, unnamed_patient_id};
+
+    fn legacy_patient(id: &str, code: &str) -> PatientV4 {
+        PatientV4 {
+            id: id.to_string(),
+            name: code.to_string(),
+            phone: String::new(),
+            email: String::new(),
+            code: code.to_string(),
+            last: String::new(),
+            first: String::new(),
+            date_of_birth: None,
+            gender: None,
+            code_2: None,
+            is_deceased: false,
+            address1: None,
+            next_of_kin_name: None,
+        }
+    }
+
+    // OMS-REG-DIS-12.208: legacy mSupply can't be asked to leave it out, so
+    // the site drops every store's unnamed patient from its results
+    #[test]
+    fn legacy_results_leave_out_every_stores_unnamed_patient() {
+        let ids: Vec<String> = without_unnamed_patients(vec![
+            legacy_patient(&unnamed_patient_id("store_a"), "UNNAMED"),
+            legacy_patient("unnamed_patients_list", "LOOKALIKE"),
+            legacy_patient(&unnamed_patient_id("store_b"), "UNNAMED"),
+            legacy_patient("registered", "REG-1"),
+        ])
+        .into_iter()
+        .map(|patient| patient.id)
+        .collect();
+        // Only the fixed id counts, not a name that starts the same way
+        assert_eq!(ids, ["unnamed_patients_list", "registered"]);
+    }
+
+    // OMS-REG-DIS-12.211: the site refuses before it asks central, so a
+    // site without sync settings still refuses
+    #[actix_rt::test]
+    async fn linking_the_unnamed_patient_is_refused_on_the_site() {
+        let context =
+            setup_all_and_service_provider("link_unnamed_patient_refused", MockDataInserts::none())
+                .await;
+        let result = link_patient_to_store(
+            &context.service_provider,
+            &context.service_context,
+            "store_b",
+            &unnamed_patient_id("store_a"),
+        )
+        .await;
+        assert!(
+            matches!(result, Err(CentralPatientRequestError::InternalError(ref message)) if message.contains("unnamed patient")),
+            "{result:?}"
+        );
+    }
 
     fn date(y: i32, m: u32, d: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(y, m, d).unwrap()
@@ -496,6 +592,94 @@ mod test {
             date_of_birth: Some(date(1984, 3, 14)),
             ..Default::default()
         }));
+    }
+
+    // OMS-REG-DIS-01.84: on central, choosing another store's patient adds
+    // them to this store there and then, without asking legacy mSupply
+    #[actix_rt::test]
+    async fn central_links_a_patient_it_holds_to_the_store_locally() {
+        links_a_patient_already_here_locally(
+            "central_links_a_patient_it_holds_to_the_store_locally",
+            true,
+        )
+        .await;
+    }
+
+    // OMS-REG-DIS-01.85: on a remote site, choosing this site's own patient
+    // at another store needs no central server
+    #[actix_rt::test]
+    async fn remote_links_its_own_patient_to_the_store_locally() {
+        links_a_patient_already_here_locally(
+            "remote_links_its_own_patient_to_the_store_locally",
+            false,
+        )
+        .await;
+    }
+
+    async fn links_a_patient_already_here_locally(db_name: &str, is_central: bool) {
+        use repository::{
+            EqualFilter, NameRow, NameRowRepository, NameRowType, NameStoreJoinFilter,
+            NameStoreJoinRepository, NameStoreJoinRow, PatientRepository,
+            mock::{MockDataInserts, mock_store_a},
+            test_db::setup_all,
+        };
+
+        use super::link_patient_to_store;
+        use crate::{service_provider::ServiceProvider, sync::test_util_set_is_central_server};
+
+        let (_, connection, connection_manager, _) =
+            setup_all(db_name, MockDataInserts::none().names().stores()).await;
+        for id in ["new_here", "hidden_here"] {
+            NameRowRepository::new(&connection)
+                .upsert_one(&NameRow {
+                    id: id.to_string(),
+                    name: id.to_string(),
+                    r#type: NameRowType::Patient,
+                    ..Default::default()
+                })
+                .unwrap();
+        }
+        let store_id = mock_store_a().id;
+        NameStoreJoinRepository::new(&connection)
+            .upsert_one(&NameStoreJoinRow {
+                id: "hidden_join".to_string(),
+                name_id: "hidden_here".to_string(),
+                store_id: store_id.clone(),
+                visible: false,
+                ..Default::default()
+            })
+            .unwrap();
+
+        test_util_set_is_central_server(is_central);
+        // No sync settings, so asking another server would fail
+        let service_provider = ServiceProvider::new(connection_manager);
+        let ctx = service_provider.basic_context().unwrap();
+
+        let added = link_patient_to_store(&service_provider, &ctx, &store_id, "new_here")
+            .await
+            .unwrap();
+        assert_eq!(added.name_id, "new_here");
+        // A hidden join is shown again, not duplicated
+        let shown = link_patient_to_store(&service_provider, &ctx, &store_id, "hidden_here")
+            .await
+            .unwrap();
+        assert_eq!(shown.id, "hidden_join");
+        let joins = NameStoreJoinRepository::new(&connection)
+            .query_by_filter(
+                NameStoreJoinFilter::new()
+                    .name_id(EqualFilter::equal_to("hidden_here".to_string())),
+            )
+            .unwrap();
+        assert_eq!(joins.len(), 1);
+
+        let mut visible_here: Vec<String> = PatientRepository::new(&connection)
+            .query_by_filter(PatientFilter::new().visible_in_store(&store_id, true), None)
+            .unwrap()
+            .into_iter()
+            .map(|patient| patient.id)
+            .collect();
+        visible_here.sort();
+        assert_eq!(visible_here, ["hidden_here", "new_here"]);
     }
 
     // Central turning a search away for now reads as no answer, so the user
