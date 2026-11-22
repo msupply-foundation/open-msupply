@@ -10,7 +10,7 @@ use anyhow::Context;
 use serde::Deserialize;
 
 use service::{
-    auth::{AuthDeniedKind, AuthError, Resource},
+    auth::Resource,
     auth_data::AuthData,
     sensor::fridge_tag::{ReadSensor, read_sensor},
     service_provider::ServiceProvider,
@@ -19,7 +19,10 @@ use service::{
 };
 use util::format_error;
 
-use crate::{authentication::validate_store_resource_access, static_files::UploadForm};
+use crate::{
+    authentication::{auth_error_response, validate_store_resource_access},
+    static_files::UploadForm,
+};
 
 pub fn config_upload_fridge_tag(cfg: &mut web::ServiceConfig) {
     cfg.service(upload);
@@ -42,28 +45,19 @@ async fn upload(
 ) -> HttpResponse {
     // The upload writes sensors, logs and breaches, so it needs the sensor mutations'
     // permission in the store it writes into
-    match validate_store_resource_access(
+    if let Err(error) = validate_store_resource_access(
         &request,
         &service_provider,
         &auth_data,
         Resource::MutateSensor,
         &url_params.store_id,
     ) {
-        Ok(_) => {}
-        // A refusal is the caller's: 401 when not signed in, 403 without the permission
-        Err(AuthError::Denied(AuthDeniedKind::NotAuthenticated(_))) => {
-            return HttpResponse::Unauthorized().body("You need to be logged in");
-        }
-        Err(AuthError::Denied(_)) => {
-            return HttpResponse::Forbidden()
-                .body("You don't have permission to import fridge tag data in this store");
-        }
-        Err(AuthError::InternalError(error)) => {
-            log::error!("{error}");
-            return HttpResponse::InternalServerError()
-                .body("Error uploading or integrading fridge tag data");
-        }
-    };
+        return auth_error_response(
+            error,
+            "You don't have permission to import fridge tag data in this store",
+        )
+        .error_response();
+    }
 
     match upload_fridge_tag(form, url_params.into_inner(), &settings, &service_provider) {
         Ok(result) => HttpResponse::Ok().json(result),

@@ -1,7 +1,8 @@
-use actix_web::HttpRequest;
+use actix_web::{HttpRequest, error::InternalError, http::StatusCode};
 use service::{
     auth::{
-        AuthError, Resource, ResourceAccessRequest, ValidatedUser, ValidatedUserAuth, validate_auth,
+        AuthDeniedKind, AuthError, Resource, ResourceAccessRequest, ValidatedUser,
+        ValidatedUserAuth, validate_auth,
     },
     auth_data::AuthData,
     service_provider::ServiceProvider,
@@ -86,4 +87,23 @@ pub(crate) fn validate_server_admin(
     auth_data: &AuthData,
 ) -> Result<ValidatedUser, AuthError> {
     validate_resource_access(request, service_provider, auth_data, Resource::ServerAdmin)
+}
+
+/// The HTTP answer to a refused request on a route outside the GraphQL pipeline: 401 when
+/// nobody is signed in, 403 with `denied_message` when the user may not do this, and 500
+/// for anything else (a poisoned session store, a database error), which is the server's
+/// fault rather than the caller's, so monitoring looks at the server.
+pub(crate) fn auth_error_response(error: AuthError, denied_message: &str) -> actix_web::Error {
+    match error {
+        AuthError::Denied(AuthDeniedKind::NotAuthenticated(_)) => {
+            InternalError::new("You need to be logged in", StatusCode::UNAUTHORIZED).into()
+        }
+        AuthError::Denied(_) => {
+            InternalError::new(denied_message.to_string(), StatusCode::FORBIDDEN).into()
+        }
+        AuthError::InternalError(reason) => {
+            log::error!("{reason}");
+            InternalError::new(reason, StatusCode::INTERNAL_SERVER_ERROR).into()
+        }
+    }
 }

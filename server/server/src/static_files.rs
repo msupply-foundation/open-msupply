@@ -29,7 +29,7 @@ use serde::Deserialize;
 use repository::sync_file_reference_row::SyncFileReferenceRow;
 
 use service::asset::asset_store_scope;
-use service::auth::{AuthDeniedKind, AuthError, Resource};
+use service::auth::Resource;
 use service::auth_data::AuthData;
 use service::help_document::HELP_DOCUMENT_TABLE;
 use service::service_provider::ServiceProvider;
@@ -45,7 +45,8 @@ use thiserror::Error;
 use util::{format_error, sanitize_filename};
 
 use crate::authentication::{
-    validate_cookie_auth, validate_resource_access, validate_store_resource_access,
+    auth_error_response, validate_cookie_auth, validate_resource_access,
+    validate_store_resource_access,
 };
 use crate::middleware::limit_content_length;
 
@@ -165,18 +166,7 @@ fn check_help_document_editable(
         Resource::MutateHelpDocuments,
     )
     .map_err(|err| {
-        // A denied permission is the caller's fault — a 403 with the reason. Anything
-        // else (a poisoned session store, a database error) is the server's — 500, so
-        // monitoring looks at the server rather than the caller.
-        match &err {
-            service::auth::AuthError::Denied(_) => InternalError::new(
-                "You don't have permission to change help documents".to_string(),
-                StatusCode::FORBIDDEN,
-            ),
-            service::auth::AuthError::InternalError(reason) => {
-                InternalError::new(reason.clone(), StatusCode::INTERNAL_SERVER_ERROR)
-            }
-        }
+        auth_error_response(err, "You don't have permission to change help documents")
     })?;
 
     let connection = service_provider
@@ -398,20 +388,7 @@ fn check_record_file_access(
     };
 
     result.map(|_| ()).map_err(|err| {
-        match err {
-            AuthError::Denied(AuthDeniedKind::NotAuthenticated(_)) => InternalError::new(
-                "You need to be logged in".to_string(),
-                StatusCode::UNAUTHORIZED,
-            ),
-            AuthError::Denied(_) => InternalError::new(
-                "You don't have permission to use this record's files".to_string(),
-                StatusCode::FORBIDDEN,
-            ),
-            AuthError::InternalError(reason) => {
-                InternalError::new(reason, StatusCode::INTERNAL_SERVER_ERROR)
-            }
-        }
-        .into()
+        auth_error_response(err, "You don't have permission to use this record's files")
     })
 }
 
@@ -547,12 +524,8 @@ async fn files(
 ) -> Result<HttpResponse, Error> {
     // Temporary files are where generated report output lands, so the file id must not
     // be the only thing standing between a request and someone's report data.
-    validate_cookie_auth(req.clone(), &auth_data).map_err(|_err| {
-        InternalError::new(
-            "You must be logged in to download files",
-            StatusCode::UNAUTHORIZED,
-        )
-    })?;
+    validate_cookie_auth(req.clone(), &auth_data)
+        .map_err(|err| auth_error_response(err, "You need to be logged in"))?;
 
     let service = StaticFileService::new(&settings.server.base_dir)
         .map_err(|err| InternalError::new(err, StatusCode::INTERNAL_SERVER_ERROR))?;
@@ -586,12 +559,8 @@ async fn delete_sync_file(
     request: HttpRequest,
     auth_data: Data<AuthData>,
 ) -> Result<HttpResponse, Error> {
-    validate_cookie_auth(request.clone(), &auth_data).map_err(|_err| {
-        InternalError::new(
-            "You must be logged in to delete files",
-            StatusCode::INTERNAL_SERVER_ERROR,
-        )
-    })?;
+    validate_cookie_auth(request.clone(), &auth_data)
+        .map_err(|err| auth_error_response(err, "You need to be logged in"))?;
 
     let (table_name, record_id, file_id) = path.into_inner();
 
@@ -656,12 +625,8 @@ async fn upload_sync_file(
     // the record kind: a purchase order refuses documents after it is
     // sent/finalised/cancelled, and a help document needs the server-admin permission
     // on the central server (#1640).
-    let user = validate_cookie_auth(request.clone(), &auth_data).map_err(|_err| {
-        InternalError::new(
-            "You need to be logged in",
-            StatusCode::INTERNAL_SERVER_ERROR,
-        )
-    })?;
+    let user = validate_cookie_auth(request.clone(), &auth_data)
+        .map_err(|err| auth_error_response(err, "You need to be logged in"))?;
 
     let path_inner = path.into_inner();
 
@@ -767,12 +732,8 @@ async fn download_sync_file(
 ) -> Result<HttpResponse, Error> {
     // Reading a record's files needs the permission to read the record, in its store.
     // Help documents are shown to every signed-in user (#1640).
-    validate_cookie_auth(req.clone(), &auth_data).map_err(|_err| {
-        InternalError::new(
-            "You need to be logged in",
-            StatusCode::INTERNAL_SERVER_ERROR,
-        )
-    })?;
+    validate_cookie_auth(req.clone(), &auth_data)
+        .map_err(|err| auth_error_response(err, "You need to be logged in"))?;
 
     let (table_name, record_id, file_id) = path.into_inner();
     check_record_file_access(
@@ -1609,6 +1570,31 @@ mod test {
         let response =
             actix_test::call_service(&app, upload("/sync_files/asset/store_b_asset")).await;
         assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    #[actix_rt::test]
+    async fn sync_files_refuse_a_request_with_nobody_signed_in_as_unauthorised() {
+        let harness = help_document_harness("sync_files_refuse_nobody_signed_in").await;
+        let app = sync_files_app!(harness);
+        // No session cookie, and one that isn't a session
+        for cookie in ["", "session_test=not_a_session"] {
+            for request in [
+                upload_request(
+                    HELP_DOCUMENT_URI,
+                    cookie,
+                    "guide.pdf",
+                    "application/pdf",
+                    "%PDF-1.7",
+                ),
+                download_request(&format!("{HELP_DOCUMENT_URI}/some_file"), cookie),
+                delete_request(&format!("{HELP_DOCUMENT_URI}/some_file"), cookie),
+            ] {
+                let response = actix_test::call_service(&app, request.to_request()).await;
+                assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{cookie:?}");
+                let body = to_bytes(response.into_body()).await.unwrap();
+                assert_eq!(body, "You need to be logged in");
+            }
+        }
     }
 
     #[actix_rt::test]
