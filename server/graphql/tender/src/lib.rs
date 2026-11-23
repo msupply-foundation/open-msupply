@@ -8,6 +8,7 @@ use graphql_core::pagination::PaginationInput;
 pub mod errors;
 pub mod evaluation;
 pub mod exchange_rates;
+pub mod hsh;
 pub mod lines;
 pub mod mutations;
 pub mod queries;

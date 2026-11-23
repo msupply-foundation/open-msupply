@@ -12,6 +12,14 @@ export interface DetailCardProps {
    */
   title?: string;
   /**
+   * Keep the title as the card's heading for screen readers, but show nothing
+   * on screen — for a card whose first content already reads as its name (the
+   * tender's description heading the Tender details card). Leaving the title
+   * out instead would drop the card from a screen reader's list of headings,
+   * beside sibling cards that keep theirs. As Dialog's `titleHidden`.
+   */
+  titleHidden?: boolean;
+  /**
    * One short line under the title (what the card's marks mean, say):
    * secondary text at body size, set close under the header so it reads with
    * the title rather than the body. Inline content only; it renders in a `<p>`.
@@ -81,6 +89,7 @@ export const DetailCard = (props: DetailCardProps): JSX.Element => {
   const actions = children(() => props.actions);
   const subtitle = children(() => props.subtitle);
   const meta = children(() => props.meta);
+  const shownTitle = () => (props.titleHidden ? undefined : props.title);
   return (
     <section
       class={styles.card}
@@ -89,15 +98,20 @@ export const DetailCard = (props: DetailCardProps): JSX.Element => {
       data-layout={props.layout ?? 'stacked'}
       data-testid={props.testId}
     >
-      <Show when={props.title || meta() || actions() || subtitle()}>
+      <Show when={props.titleHidden && props.title}>
+        <h2 class={styles.hiddenTitle} dir="auto">
+          {props.title}
+        </h2>
+      </Show>
+      <Show when={shownTitle() || meta() || actions() || subtitle()}>
         <div class={styles.head}>
-          <Show when={props.title || meta() || actions()}>
+          <Show when={shownTitle() || meta() || actions()}>
             <div class={styles.header}>
-              <Show when={props.title || meta()}>
+              <Show when={shownTitle() || meta()}>
                 <div class={styles.heading}>
-                  <Show when={props.title}>
+                  <Show when={shownTitle()}>
                     <h2 class={styles.title} dir="auto">
-                      {props.title}
+                      {shownTitle()}
                     </h2>
                   </Show>
                   <Show when={meta()}>

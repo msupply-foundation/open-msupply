@@ -65,8 +65,8 @@ async fn insert_tender_success() {
     assert_eq!(rfq.description.as_deref(), Some("Antimalarials 2026"));
     // covers: OMS-REG-PRCM-OVW-02.4
     assert_eq!(rfq.method, Some(TenderMethod::Rfq));
-    // covers: OMS-REG-PRCM-OVW-02.13
-    assert_eq!(rfq.term, Some(TenderTerm::OneOff));
+    // covers: OMS-REG-PRCM-OVW-02.14
+    assert_eq!(rfq.term, None);
     // covers: OMS-REG-PRCM-PLN-01.1
     assert_eq!(rfq.workflow, TenderWorkflow::Standard);
     // covers: OMS-REG-PRCM-PLN-01.2
@@ -90,7 +90,7 @@ async fn insert_tender_success() {
     assert_eq!(logs[0].store_id, Some(store_id.clone()));
     assert!(logs[0].datetime >= before && logs[0].datetime <= Utc::now().naive_utc());
 
-    // covers: OMS-REG-PRCM-OVW-02.13
+    // covers: OMS-REG-PRCM-OVW-02.14
     let rft = service
         .insert_tender(
             &context,

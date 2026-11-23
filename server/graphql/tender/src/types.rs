@@ -133,7 +133,6 @@ pub enum TenderConfirmGap {
     Incoterm,
     AdvertisementDate,
     ResponseDeadline,
-    Term,
     ContractPeriodLength,
     ContractEndDate,
     ResponseDeadlineBeforeAdvertisement,
