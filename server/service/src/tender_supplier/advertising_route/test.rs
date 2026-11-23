@@ -7,6 +7,7 @@ use repository::{
 use serde_json::{Value, json};
 
 use crate::{
+    hsh::{HshSettings, settings::set_hsh_settings},
     service_provider::ServiceProvider,
     sync::test_util_set_is_central_server,
     tender::{
@@ -15,7 +16,7 @@ use crate::{
     },
     tender_supplier::{
         UpdateTenderAdvertisingRouteError as Error, UpdateTenderAdvertisingRouteInput,
-        advertising_route::test_hsh::set_hsh_connected, is_central_server_connected_to_hsh,
+        is_central_server_connected_to_hsh,
     },
 };
 
@@ -59,9 +60,8 @@ async fn new_tender_route_without_hsh() {
         .unwrap();
 
     // covers: OMS-REG-PRCM-SRC-01.1
-    // Nothing defines an HSH connection yet, so the central server is never connected to HSH,
-    // and a new tender's route is Other.
-    assert!(!is_central_server_connected_to_hsh());
+    // No HSH connection is saved, so the central server isn't connected to HSH.
+    assert!(!is_central_server_connected_to_hsh(&context.connection).unwrap());
     let tender = service_provider
         .tender_service
         .insert_tender(
@@ -78,6 +78,45 @@ async fn new_tender_route_without_hsh() {
         tender.advertising_route,
         Some(TenderAdvertisingRoute::Other)
     );
+}
+
+fn connect_to_hsh(connection: &repository::StorageConnection) {
+    set_hsh_settings(
+        connection,
+        &HshSettings {
+            is_enabled: true,
+            url: "https://hsh.example.org".to_string(),
+            username: "integration".to_string(),
+            password: "secret".to_string(),
+        },
+    )
+    .unwrap();
+}
+
+#[actix_rt::test]
+async fn choosing_hsh_when_connected() {
+    let (_, connection, connection_manager, _) =
+        setup_all("tender_choosing_hsh_when_connected", MockDataInserts::all()).await;
+    test_util_set_is_central_server(true);
+    connect_to_hsh(&connection);
+    let service_provider = ServiceProvider::new(connection_manager);
+    let context = service_provider
+        .context(mock_store_a().id, mock_user_account_a().id)
+        .unwrap();
+    TenderRowRepository::new(&connection)
+        .upsert_one(&tender_row("planning_other", 1, TenderStatus::Planning))
+        .unwrap();
+
+    // covers: OMS-REG-PRCM-SRC-01.2
+    let updated = service_provider
+        .tender_supplier_service
+        .update_tender_advertising_route(
+            &context,
+            &mock_store_a().id,
+            route("planning_other", TenderAdvertisingRoute::Hsh),
+        )
+        .unwrap();
+    assert_eq!(updated.advertising_route, Some(TenderAdvertisingRoute::Hsh));
 }
 
 #[actix_rt::test]
@@ -242,10 +281,10 @@ async fn advertising_route_changes() {
 
 #[actix_rt::test]
 async fn new_tender_route_with_hsh() {
-    let (_, _, connection_manager, _) =
+    let (_, connection, connection_manager, _) =
         setup_all("new_tender_route_with_hsh", MockDataInserts::all()).await;
     test_util_set_is_central_server(true);
-    set_hsh_connected(true);
+    connect_to_hsh(&connection);
     let service_provider = ServiceProvider::new(connection_manager);
     let context = service_provider
         .context(mock_store_a().id, mock_user_account_a().id)
@@ -285,7 +324,8 @@ async fn new_tender_route_with_hsh() {
 async fn advertising_route_chosen_and_moved_onto_hsh() {
     let (_, connection, connection_manager, _) =
         setup_all("tender_advertising_route_chosen", MockDataInserts::all()).await;
-    set_hsh_connected(true);
+    test_util_set_is_central_server(true);
+    connect_to_hsh(&connection);
     let service_provider = ServiceProvider::new(connection_manager);
     let context = service_provider
         .context(mock_store_a().id, mock_user_account_a().id)

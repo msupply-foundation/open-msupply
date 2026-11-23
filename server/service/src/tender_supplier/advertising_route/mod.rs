@@ -42,31 +42,8 @@ pub enum UpdateTenderAdvertisingRouteError {
 
 /// Whether the central server is connected to Health Supply Hub. On a connected server a new
 /// competitive tender starts with no route, and choosing HSH is rejected when it isn't connected.
-// TO-DO: answer from the HSH connection once spec/procurement/hsh/ defines it; nothing does yet,
-// so the server is never connected outside tests.
-pub fn is_central_server_connected_to_hsh() -> bool {
-    #[cfg(test)]
-    {
-        test_hsh::CONNECTED.load(std::sync::atomic::Ordering::SeqCst)
-    }
-    #[cfg(not(test))]
-    {
-        false
-    }
-}
-
-/// Lets a test act as a central server connected to HSH. Each test runs in its own process
-/// under nextest, so the setting doesn't reach another test.
-#[cfg(test)]
-pub(crate) mod test_hsh {
-    use std::sync::atomic::{AtomicBool, Ordering};
-
-    pub(super) static CONNECTED: AtomicBool = AtomicBool::new(false);
-
-    pub(crate) fn set_hsh_connected(connected: bool) {
-        CONNECTED.store(connected, Ordering::SeqCst);
-    }
-}
+/// How it is connected is spec/procurement/hsh/'s.
+pub use crate::hsh::is_central_server_connected_to_hsh;
 
 /// The route as a "advertising route changed" log entry holds it, keyed by the kebab-case name
 /// of its `label.*` translation key, as the plan details' entries are.
@@ -110,7 +87,7 @@ pub fn update_tender_advertising_route(
                 if tender.sourcing_type == TenderSourcingType::DirectContracting {
                     return Err(UpdateTenderAdvertisingRouteError::DirectContractingIsSentByUser);
                 }
-                if !is_central_server_connected_to_hsh() {
+                if !is_central_server_connected_to_hsh(connection)? {
                     return Err(UpdateTenderAdvertisingRouteError::NotConnectedToHsh);
                 }
             }

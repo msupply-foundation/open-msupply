@@ -6,9 +6,8 @@ use repository::{
 };
 
 use crate::{
-    activity_log::activity_log_entry, number::next_number, service_provider::ServiceContext,
-    tender::common::can_create_tenders_in_store,
-    tender_supplier::is_central_server_connected_to_hsh,
+    activity_log::activity_log_entry, hsh::is_central_server_connected_to_hsh, number::next_number,
+    service_provider::ServiceContext, tender::common::can_create_tenders_in_store,
 };
 
 #[cfg(test)]
@@ -106,7 +105,10 @@ fn generate(
         tender_number: next_number(connection, &NumberRowType::Tender, store_id)?,
         status: TenderStatus::Planning,
         sourcing_type,
-        advertising_route: new_tender_route(sourcing_type, is_central_server_connected_to_hsh()),
+        advertising_route: new_tender_route(
+            sourcing_type,
+            is_central_server_connected_to_hsh(connection)?,
+        ),
         description: description.filter(|description| !description.is_empty()),
         method,
         term,
