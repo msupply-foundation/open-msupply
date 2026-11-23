@@ -457,3 +457,74 @@ async fn advertising_route_chosen_and_moved_onto_hsh() {
         Err(Error::DirectContractingIsSentByUser)
     );
 }
+
+#[actix_rt::test]
+async fn routes_kept_when_connection_is_off() {
+    let (_, connection, connection_manager, _) = setup_all(
+        "tender_routes_kept_when_connection_is_off",
+        MockDataInserts::all(),
+    )
+    .await;
+    test_util_set_is_central_server(true);
+    let service_provider = ServiceProvider::new(connection_manager);
+    let context = service_provider
+        .context(mock_store_a().id, mock_user_account_a().id)
+        .unwrap();
+    let service = &service_provider.tender_supplier_service;
+    let store_id = mock_store_a().id;
+    let tenders = TenderRowRepository::new(&connection);
+    // Made while the server was connected: one with no route yet, one on HSH. No connection is
+    // saved now.
+    tenders
+        .upsert_one(&TenderRow {
+            advertising_route: None,
+            ..tender_row("unchosen", 1, TenderStatus::Planning)
+        })
+        .unwrap();
+    tenders
+        .upsert_one(&hsh_tender("on_hsh", 2, TenderStatus::Planning))
+        .unwrap();
+    assert!(!is_central_server_connected_to_hsh(&connection).unwrap());
+
+    // covers: OMS-REG-PRCM-SRC-01.4
+    // A tender with no route can't be put on HSH while the server isn't connected, and can be
+    // sent by the user.
+    assert_eq!(
+        service.update_tender_advertising_route(
+            &context,
+            &store_id,
+            route("unchosen", TenderAdvertisingRoute::Hsh),
+        ),
+        Err(Error::NotConnectedToHsh)
+    );
+    let chosen = service
+        .update_tender_advertising_route(
+            &context,
+            &store_id,
+            route("unchosen", TenderAdvertisingRoute::Other),
+        )
+        .unwrap();
+    assert_eq!(
+        chosen.advertising_route,
+        Some(TenderAdvertisingRoute::Other)
+    );
+
+    // covers: OMS-REG-PRCM-SRC-01.14
+    // A tender on HSH stays on it until an approver changes it, connected or not.
+    assert_eq!(
+        service.update_tender_advertising_route(
+            &context,
+            &store_id,
+            officer_route("on_hsh", TenderAdvertisingRoute::Other),
+        ),
+        Err(Error::OnlyApproverCanLeaveHsh)
+    );
+    let left = service
+        .update_tender_advertising_route(
+            &context,
+            &store_id,
+            route("on_hsh", TenderAdvertisingRoute::Other),
+        )
+        .unwrap();
+    assert_eq!(left.advertising_route, Some(TenderAdvertisingRoute::Other));
+}
