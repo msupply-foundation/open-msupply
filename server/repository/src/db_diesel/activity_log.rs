@@ -21,6 +21,9 @@ pub struct ActivityLogFilter {
     pub user_id: Option<EqualFilter<String>>,
     pub store_id: Option<EqualFilter<String>>,
     pub record_id: Option<EqualFilter<String>>,
+    /// The entries a store may see, set with [`ActivityLogFilter::visible_to_store`]. It is
+    /// applied on top of `store_id`, so a `store_id` filter can only narrow it.
+    pub visible_to_store: Option<EqualFilter<String>>,
 }
 
 #[derive(PartialEq, Debug)]
@@ -105,6 +108,7 @@ fn create_filtered_query(filter: Option<ActivityLogFilter>) -> BoxedLogQuery {
         apply_equal_filter!(query, filter.user_id, activity_log::user_id);
         apply_equal_filter!(query, filter.store_id, activity_log::store_id);
         apply_equal_filter!(query, filter.record_id, activity_log::record_id);
+        apply_equal_filter!(query, filter.visible_to_store, activity_log::store_id);
     }
 
     query
@@ -143,6 +147,18 @@ impl ActivityLogFilter {
         self.record_id = Some(filter);
         self
     }
+
+    /// Only the store's entries (`store_id = store`), plus the entries with no store
+    /// (`store_id = store OR store_id IS NULL`) when `with_no_store` is set. Entries with no
+    /// store are server-wide changes, e.g. to the label printer settings.
+    pub fn visible_to_store(mut self, store_id: String, with_no_store: bool) -> Self {
+        self.visible_to_store = Some(if with_no_store {
+            EqualFilter::equal_any_or_null(vec![store_id])
+        } else {
+            EqualFilter::equal_to(store_id)
+        });
+        self
+    }
 }
 
 impl ActivityLogType {
@@ -162,7 +178,65 @@ impl ActivityLogType {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{mock::MockDataInserts, test_db};
+    use crate::{ActivityLogRowRepository, mock::MockDataInserts, test_db};
+
+    // log_a has no store, log_b and log_c are store_b's
+    #[actix_rt::test]
+    async fn test_activity_log_visible_to_store() {
+        let (_, connection, _, _) = test_db::setup_all(
+            "test_activity_log_visible_to_store",
+            MockDataInserts::none()
+                .names()
+                .stores()
+                .user_accounts()
+                .activity_logs(),
+        )
+        .await;
+        ActivityLogRowRepository::new(&connection)
+            .insert_one(&ActivityLogRow {
+                id: "log_store_a".to_string(),
+                r#type: ActivityLogType::InvoiceCreated,
+                store_id: Some("store_a".to_string()),
+                ..Default::default()
+            })
+            .unwrap();
+        let repo = ActivityLogRepository::new(&connection);
+        let ids = |filter: ActivityLogFilter| {
+            let mut ids: Vec<String> = repo
+                .query_by_filter(filter)
+                .unwrap()
+                .into_iter()
+                .map(|log| log.activity_log_row.id)
+                .collect();
+            ids.sort();
+            ids
+        };
+
+        assert_eq!(
+            ids(ActivityLogFilter::new().visible_to_store("store_b".to_string(), false)),
+            vec!["log_b", "log_c"]
+        );
+        assert_eq!(
+            ids(ActivityLogFilter::new().visible_to_store("store_b".to_string(), true)),
+            vec!["log_a", "log_b", "log_c"]
+        );
+        // A store filter only narrows it, never adds another store's entries
+        assert_eq!(
+            ids(ActivityLogFilter::new()
+                .store_id(EqualFilter::equal_to("store_a".to_string()))
+                .visible_to_store("store_b".to_string(), true)),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            ids(ActivityLogFilter::new()
+                .store_id(EqualFilter::equal_any(vec![
+                    "store_a".to_string(),
+                    "store_b".to_string()
+                ]))
+                .visible_to_store("store_b".to_string(), true)),
+            vec!["log_b", "log_c"]
+        );
+    }
 
     // Every sort key, both directions. Postgres rejects a collation on a
     // non-text column (enum, date, integer) when planning, so this needs no rows.

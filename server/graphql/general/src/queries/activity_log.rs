@@ -14,7 +14,7 @@ use repository::{
 use repository::{EqualFilter, PaginationOption};
 use service::{
     activity_log::get_activity_logs,
-    auth::{Resource, ResourceAccessRequest},
+    auth::{AuthError, Resource, ResourceAccessRequest},
 };
 
 #[derive(Enum, Copy, Clone, PartialEq, Eq)]
@@ -74,12 +74,15 @@ pub fn activity_logs(
         },
     )?;
 
-    // The log permission is checked in the signed-in store, so only that store's
-    // entries are returned, whatever store the filter names
+    // The log permission is checked in the signed-in store, so only that store's entries
+    // are returned. Entries with no store are server-wide changes (e.g. to the label
+    // printer settings), returned too when the user is a Server Admin in that store. A
+    // store named in the filter can only narrow this, never add another store's entries.
+    let with_no_store = is_server_admin(ctx, &store_id)?;
     let filter = filter
         .map(|filter| filter.to_domain())
         .unwrap_or_default()
-        .store_id(EqualFilter::equal_to(store_id));
+        .visible_to_store(store_id, with_no_store);
 
     let connection_manager = ctx.get_connection_manager();
     let items = get_activity_logs(
@@ -95,6 +98,31 @@ pub fn activity_logs(
     Ok(ActivityLogResponse::Response(
         ActivityLogConnector::from_domain(items),
     ))
+}
+
+/// Whether the user has Server Admin in the store, the permission that guards the other
+/// server-wide settings. A refusal is a `false`, not an error.
+fn is_server_admin(ctx: &Context<'_>, store_id: &str) -> Result<bool> {
+    let service_provider = ctx.service_provider();
+    let service_context = service_provider.basic_context()?;
+    let result = service_provider.validation_service.validate(
+        &service_context,
+        ctx.get_auth_data(),
+        &ctx.get_auth_token(),
+        &ctx.get_override_user_id(),
+        &ResourceAccessRequest {
+            resource: Resource::ServerAdmin,
+            store_id: Some(store_id.to_string()),
+            require_central_standalone: false,
+        },
+    );
+    match result {
+        Ok(_) => Ok(true),
+        Err(AuthError::Denied(_)) => Ok(false),
+        Err(AuthError::InternalError(error)) => {
+            Err(StandardGraphqlError::InternalError(error).extend())
+        }
+    }
 }
 
 impl ActivityLogFilterInput {
@@ -113,6 +141,7 @@ impl ActivityLogFilterInput {
             user_id: user_id.map(EqualFilter::from),
             store_id: store_id.map(EqualFilter::from),
             record_id: record_id.map(EqualFilter::from),
+            visible_to_store: None,
         }
     }
 }
