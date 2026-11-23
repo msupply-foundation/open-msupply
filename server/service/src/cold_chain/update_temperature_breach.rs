@@ -1,8 +1,7 @@
 use super::{
     query_temperature_breach::get_temperature_breach,
     validate::{
-        RefuseRecordNotInStore, check_sensor_and_location_belong_to_store,
-        check_temperature_breach_exists,
+        RefuseRecordNotInStore, check_sensor_and_location_in_store, check_temperature_breach_exists,
     },
 };
 use crate::{SingleRecordError, service_provider::ServiceContext};
@@ -94,7 +93,7 @@ pub fn update_temperature_breach(
         .connection
         .transaction_sync(|connection| {
             let temperature_breach_row = validate(connection, &ctx.store_id, &input.id)?;
-            check_sensor_and_location_belong_to_store::<UpdateTemperatureBreachError>(
+            check_sensor_and_location_in_store::<UpdateTemperatureBreachError>(
                 connection,
                 &ctx.store_id,
                 &input.sensor_id,

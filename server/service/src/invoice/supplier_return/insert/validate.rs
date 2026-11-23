@@ -1,6 +1,6 @@
 use repository::{InvoiceRow, InvoiceStatus, InvoiceType, Name, StorageConnection};
 
-use crate::invoice::{check_invoice_exists, check_invoice_type, check_store};
+use crate::invoice::{check_invoice_exists, check_invoice_store, check_invoice_type};
 use crate::validate::{CheckOtherPartyType, OtherPartyErrors, check_other_party};
 
 use super::{InsertSupplierReturn, InsertSupplierReturnError};
@@ -19,7 +19,7 @@ pub fn validate(
         let inbound_shipment = check_invoice_exists(inbound_shipment_id, connection)?
             .ok_or(InboundShipmentDoesNotExist)?;
 
-        if !check_store(&inbound_shipment, store_id) {
+        if !check_invoice_store(&inbound_shipment, store_id) {
             return Err(InboundShipmentDoesNotBelongToCurrentStore);
         }
         if !check_invoice_type(&inbound_shipment, InvoiceType::InboundShipment) {

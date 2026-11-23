@@ -25,7 +25,7 @@ pub fn check_asset_exists(
 
 /// An asset with no store can be used from any store, and a central server can
 /// manage every store's assets.
-pub fn check_asset_belongs_to_store(asset_row: &AssetRow, store_id: &str) -> bool {
+pub fn check_asset_store(asset_row: &AssetRow, store_id: &str) -> bool {
     check_asset_store_is_allowed(asset_row.store_id.as_deref(), store_id)
 }
 
@@ -190,10 +190,10 @@ pub fn check_locations_are_assigned(
     )
 }
 
-pub fn check_locations_belong_to_store(
-    location_ids: Vec<String>,
-    store_id: &str,
+pub fn check_locations_in_store(
     connection: &StorageConnection,
+    store_id: &str,
+    location_ids: Vec<String>,
 ) -> Result<(), UpdateAssetError> {
     let locations = LocationRepository::new(connection).query_by_filter(
         LocationFilter::new()

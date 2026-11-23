@@ -1,10 +1,11 @@
 use crate::common::check_program_exists;
 use crate::invoice::inbound_shipment::InboundShipmentType;
 use crate::{
-    NullableUpdate, check_item_variant_exists, check_location_exists, check_location_type_is_valid,
-    check_vvm_status_exists,
+    NullableUpdate, check_item_variant_exists, check_location_in_store,
+    check_location_type_is_valid, check_vvm_status_exists,
     invoice::{
-        check_invoice_exists, check_invoice_lines_are_editable, check_invoice_type, check_store,
+        check_invoice_exists, check_invoice_lines_are_editable, check_invoice_store,
+        check_invoice_type,
     },
     invoice_line::{
         stock_in_line::{check_lines_locked_by_authorisation, check_pack_size},
@@ -57,7 +58,7 @@ pub fn validate(
         value: Some(location),
     }) = &input.location
     {
-        if !check_location_exists(connection, store_id, location)? {
+        if !check_location_in_store(connection, store_id, location)? {
             return Err(LocationDoesNotExist);
         }
         if let Some(item_restricted_type) = &item.restricted_location_type_id
@@ -82,7 +83,7 @@ pub fn validate(
     let invoice =
         check_invoice_exists(&input.invoice_id, connection)?.ok_or(InvoiceDoesNotExist)?;
 
-    if !check_store(&invoice, store_id) {
+    if !check_invoice_store(&invoice, store_id) {
         return Err(NotThisStoreInvoice);
     };
     if !check_invoice_type(&invoice, input.r#type.to_domain()) {

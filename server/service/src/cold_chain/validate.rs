@@ -5,7 +5,7 @@ use repository::{
     TemperatureLogRow, TemperatureLogRowRepository,
 };
 
-use crate::check_location_exists;
+use crate::check_location_in_store;
 
 pub fn check_temperature_log_does_not_exist(
     id: &str,
@@ -42,10 +42,10 @@ pub fn check_temperature_breach_exists(
     TemperatureBreachRowRepository::new(connection).find_one_by_id(id)
 }
 
-pub fn check_sensor_belongs_to_store(
-    sensor_id: &str,
-    store_id: &str,
+pub fn check_sensor_in_store(
     connection: &StorageConnection,
+    store_id: &str,
+    sensor_id: &str,
 ) -> Result<bool, RepositoryError> {
     let count = SensorRepository::new(connection).count(Some(
         SensorFilter::new()
@@ -55,10 +55,10 @@ pub fn check_sensor_belongs_to_store(
     Ok(count > 0)
 }
 
-pub fn check_temperature_breach_belongs_to_store(
-    temperature_breach_id: &str,
-    store_id: &str,
+pub fn check_temperature_breach_in_store(
     connection: &StorageConnection,
+    store_id: &str,
+    temperature_breach_id: &str,
 ) -> Result<bool, RepositoryError> {
     let count = TemperatureBreachRepository::new(connection).count(Some(
         TemperatureBreachFilter::new()
@@ -82,17 +82,17 @@ pub trait RefuseLogRecordNotInStore: RefuseRecordNotInStore {
 }
 
 /// The sensor and location a temperature log or breach refers to must be the store's own.
-pub fn check_sensor_and_location_belong_to_store<E: RefuseRecordNotInStore>(
+pub fn check_sensor_and_location_in_store<E: RefuseRecordNotInStore>(
     connection: &StorageConnection,
     store_id: &str,
     sensor_id: &str,
     location_id: Option<&str>,
 ) -> Result<(), E> {
-    if !check_sensor_belongs_to_store(sensor_id, store_id, connection)? {
+    if !check_sensor_in_store(connection, store_id, sensor_id)? {
         return Err(E::SENSOR_DOES_NOT_EXIST);
     }
     if let Some(location_id) = location_id
-        && !check_location_exists(connection, store_id, location_id)?
+        && !check_location_in_store(connection, store_id, location_id)?
     {
         return Err(E::LOCATION_DOES_NOT_EXIST);
     }
@@ -100,16 +100,16 @@ pub fn check_sensor_and_location_belong_to_store<E: RefuseRecordNotInStore>(
 }
 
 /// The sensor, location and breach a temperature log refers to must be the store's own.
-pub fn check_log_records_belong_to_store<E: RefuseLogRecordNotInStore>(
+pub fn check_log_records_in_store<E: RefuseLogRecordNotInStore>(
     connection: &StorageConnection,
     store_id: &str,
     sensor_id: &str,
     location_id: Option<&str>,
     temperature_breach_id: Option<&str>,
 ) -> Result<(), E> {
-    check_sensor_and_location_belong_to_store::<E>(connection, store_id, sensor_id, location_id)?;
+    check_sensor_and_location_in_store::<E>(connection, store_id, sensor_id, location_id)?;
     if let Some(temperature_breach_id) = temperature_breach_id
-        && !check_temperature_breach_belongs_to_store(temperature_breach_id, store_id, connection)?
+        && !check_temperature_breach_in_store(connection, store_id, temperature_breach_id)?
     {
         return Err(E::TEMPERATURE_BREACH_DOES_NOT_EXIST);
     }

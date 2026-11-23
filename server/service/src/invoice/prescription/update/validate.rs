@@ -1,6 +1,6 @@
 use crate::invoice::{
     UpdatePrescriptionStatus, can_cancel_invoice, check_invoice_exists, check_invoice_is_editable,
-    check_invoice_type, check_status_change, check_store,
+    check_invoice_store, check_invoice_type, check_status_change,
     custom_fields::check_invoice_custom_fields_patch, is_generated_dispensation,
 };
 use crate::validate::check_patient_exists;
@@ -20,7 +20,7 @@ pub fn validate(
     use UpdatePrescriptionError::*;
 
     let invoice = check_invoice_exists(&patch.id, connection)?.ok_or(InvoiceDoesNotExist)?;
-    if !check_store(&invoice, store_id) {
+    if !check_invoice_store(&invoice, store_id) {
         return Err(NotThisStoreInvoice);
     }
     // "Verified" prescriptions can be updated to "Cancelled", which is the one

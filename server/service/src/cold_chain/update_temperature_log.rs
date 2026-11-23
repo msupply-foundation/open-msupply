@@ -1,7 +1,7 @@
 use super::{
     query_temperature_log::get_temperature_log,
     validate::{
-        RefuseLogRecordNotInStore, RefuseRecordNotInStore, check_log_records_belong_to_store,
+        RefuseLogRecordNotInStore, RefuseRecordNotInStore, check_log_records_in_store,
         check_temperature_log_exists,
     },
 };
@@ -64,7 +64,7 @@ pub fn validate(
     if temperature_log_row.store_id != *store_id {
         return Err(UpdateTemperatureLogError::TemperatureLogDoesNotBelongToCurrentStore);
     }
-    check_log_records_belong_to_store::<UpdateTemperatureLogError>(
+    check_log_records_in_store::<UpdateTemperatureLogError>(
         connection,
         store_id,
         &input.sensor_id,

@@ -1,3 +1,17 @@
+//! Shared checks for service validation.
+//!
+//! Checks that a record belongs to the store a request is made in follow one shape:
+//! - `check_<record>_in_store(connection, store_id, id)` loads the record by id and
+//!   answers whether it exists in that store, e.g. `crate::check_location_in_store`,
+//!   `cold_chain::validate::check_sensor_in_store`.
+//! - `check_<record>_store(&row, store_id)` checks a row that's already loaded, e.g.
+//!   `invoice::validate::check_invoice_store`, `asset::validate::check_asset_store`.
+//!   [`check_store_id_matches`] compares two store ids.
+//!
+//! A `check_<record>_exists(id, connection)` check (e.g.
+//! `location::validate::check_location_exists`) only looks the record up and doesn't check
+//! its store.
+
 use chrono::{NaiveDate, Utc};
 use repository::{
     EqualFilter, Name, NameFilter, NameRepository, Patient, PatientFilter, PatientRepository,
@@ -5,6 +19,7 @@ use repository::{
     property::{PropertyFilter, PropertyRepository},
 };
 
+/// Whether two store ids are the same store, e.g. a loaded row's and the request's.
 pub fn check_store_id_matches(store_id_a: &str, store_id_b: &str) -> bool {
     store_id_a == store_id_b
 }

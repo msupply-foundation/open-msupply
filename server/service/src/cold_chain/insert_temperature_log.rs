@@ -1,6 +1,6 @@
 use super::query_temperature_log::get_temperature_log;
 use super::validate::{
-    RefuseLogRecordNotInStore, RefuseRecordNotInStore, check_log_records_belong_to_store,
+    RefuseLogRecordNotInStore, RefuseRecordNotInStore, check_log_records_in_store,
     check_temperature_log_does_not_exist,
 };
 use crate::{SingleRecordError, service_provider::ServiceContext};
@@ -55,7 +55,7 @@ pub fn validate(
     if !check_temperature_log_does_not_exist(&input.id, connection)? {
         return Err(InsertTemperatureLogError::TemperatureLogAlreadyExists);
     }
-    check_log_records_belong_to_store::<InsertTemperatureLogError>(
+    check_log_records_in_store::<InsertTemperatureLogError>(
         connection,
         store_id,
         &input.sensor_id,

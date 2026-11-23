@@ -1,6 +1,6 @@
 use super::DeleteOutboundShipmentError;
 use crate::invoice::{
-    check_invoice_exists, check_invoice_is_editable, check_invoice_type, check_store,
+    check_invoice_exists, check_invoice_is_editable, check_invoice_store, check_invoice_type,
 };
 use crate::validate::check_other_party_store_is_disabled;
 use repository::{InvoiceRow, InvoiceType, StorageConnection};
@@ -13,7 +13,7 @@ pub fn validate(
     use DeleteOutboundShipmentError::*;
 
     let invoice = check_invoice_exists(id, connection)?.ok_or(InvoiceDoesNotExist)?;
-    if !check_store(&invoice, store_id) {
+    if !check_invoice_store(&invoice, store_id) {
         return Err(NotThisStoreInvoice);
     }
     if !check_invoice_is_editable(&invoice) {

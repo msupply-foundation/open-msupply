@@ -2,9 +2,8 @@ use super::{
     location::set_asset_location,
     query::get_asset,
     validate::{
-        check_asset_belongs_to_store, check_asset_exists, check_asset_number_exists,
-        check_asset_store_is_allowed, check_locations_are_assigned,
-        check_locations_belong_to_store,
+        check_asset_exists, check_asset_number_exists, check_asset_store,
+        check_asset_store_is_allowed, check_locations_are_assigned, check_locations_in_store,
     },
 };
 use crate::{
@@ -99,7 +98,7 @@ pub fn validate(
     // The same rule as deleting equipment: the user's own store's, equipment with no
     // store, or any store's on the central server. Moving it applies the rule to the
     // store it moves to as well.
-    if !check_asset_belongs_to_store(&asset_row, store_id) {
+    if !check_asset_store(&asset_row, store_id) {
         return Err(UpdateAssetError::AssetDoesNotBelongToCurrentStore);
     }
     if let Some(NullableUpdate {
@@ -154,7 +153,7 @@ pub fn validate(
             None => return Err(UpdateAssetError::LocationDoesNotBelongToStore),
         };
 
-        match check_locations_belong_to_store(location_ids.to_vec(), store_id, connection) {
+        match check_locations_in_store(connection, store_id, location_ids.to_vec()) {
             Ok(_) => (),
             Err(error) => return Err(error),
         }

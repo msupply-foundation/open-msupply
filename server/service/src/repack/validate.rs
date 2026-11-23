@@ -1,7 +1,7 @@
 use repository::{RepositoryError, StockLine, StockLineRow, StorageConnection};
 
 use crate::{
-    check_location_exists,
+    check_location_in_store,
     common::{CommonStockLineError, check_stock_line_exists},
 };
 
@@ -31,7 +31,7 @@ pub fn validate(
     }
 
     if let Some(location_id) = &input.new_location_id
-        && !check_location_exists(connection, store_id, location_id)?
+        && !check_location_in_store(connection, store_id, location_id)?
     {
         return Err(LocationDoesNotExist);
     }

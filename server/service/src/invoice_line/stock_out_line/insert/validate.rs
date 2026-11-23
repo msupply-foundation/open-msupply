@@ -1,7 +1,9 @@
 use super::{InsertStockOutLine, InsertStockOutLineError};
 use crate::{
     check_vvm_status_exists,
-    invoice::{check_invoice_exists, check_invoice_is_editable, check_invoice_type, check_store},
+    invoice::{
+        check_invoice_exists, check_invoice_is_editable, check_invoice_store, check_invoice_type,
+    },
     invoice_line::{
         LocationIsOnHoldError, check_batch_exists, check_batch_on_hold, check_existing_stock_line,
         check_location_on_hold, invoice_backdated_date,
@@ -37,7 +39,7 @@ pub fn validate(
         return Err(NumberOfPacksBelowZero);
     }
 
-    if !check_store(&invoice, store_id) {
+    if !check_invoice_store(&invoice, store_id) {
         return Err(NotThisStoreInvoice);
     }
     let existing_stock = check_existing_stock_line(

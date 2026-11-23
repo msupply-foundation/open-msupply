@@ -3,7 +3,7 @@ use super::{
     validate::check_sensor_exists,
 };
 use crate::{
-    NullableUpdate, SingleRecordError, activity_log::activity_log_entry, check_location_exists,
+    NullableUpdate, SingleRecordError, activity_log::activity_log_entry, check_location_in_store,
     service_provider::ServiceContext,
 };
 
@@ -84,7 +84,7 @@ pub fn validate(
     if let Some(NullableUpdate {
         value: Some(location_id),
     }) = &input.location_id
-        && !check_location_exists(connection, store_id, location_id)?
+        && !check_location_in_store(connection, store_id, location_id)?
     {
         return Err(UpdateSensorError::LocationDoesNotExist);
     }

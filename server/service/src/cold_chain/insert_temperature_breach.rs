@@ -1,6 +1,6 @@
 use super::query_temperature_breach::get_temperature_breach;
 use super::validate::{
-    RefuseRecordNotInStore, check_sensor_and_location_belong_to_store,
+    RefuseRecordNotInStore, check_sensor_and_location_in_store,
     check_temperature_breach_does_not_exist,
 };
 use crate::{SingleRecordError, service_provider::ServiceContext};
@@ -60,7 +60,7 @@ pub fn validate(
     if !check_temperature_breach_does_not_exist(&input.id, connection)? {
         return Err(InsertTemperatureBreachError::TemperatureBreachAlreadyExists);
     }
-    check_sensor_and_location_belong_to_store::<InsertTemperatureBreachError>(
+    check_sensor_and_location_in_store::<InsertTemperatureBreachError>(
         connection,
         store_id,
         &input.sensor_id,

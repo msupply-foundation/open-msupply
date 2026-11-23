@@ -2,7 +2,7 @@ use super::{
     insert::InsertAssetError,
     query_log::get_asset_log,
     validate::{
-        check_asset_belongs_to_store, check_asset_exists, check_asset_log_exists,
+        check_asset_exists, check_asset_log_exists, check_asset_store,
         check_comment_required_for_reason, check_reason_matches_status,
     },
 };
@@ -121,7 +121,7 @@ pub fn validate(
     let Some(asset_row) = check_asset_exists(&input.asset_id, connection)? else {
         return Err(InsertAssetLogError::AssetDoesNotExist);
     };
-    if !check_asset_belongs_to_store(&asset_row, store_id) {
+    if !check_asset_store(&asset_row, store_id) {
         return Err(InsertAssetLogError::AssetDoesNotBelongToCurrentStore);
     }
 

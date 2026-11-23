@@ -2,7 +2,7 @@ use repository::{InvoiceType, ItemRow, ItemType, StorageConnection};
 
 use crate::{
     invoice::{
-        check_invoice_exists, check_store, is_generated_dispensation,
+        check_invoice_exists, check_invoice_store, is_generated_dispensation,
         prescriber_prescribed_quantity,
     },
     invoice_line::validate::check_item_exists,
@@ -24,7 +24,7 @@ pub fn validate(
 
     let invoice_row = check_invoice_exists(&input.invoice_id, connection)?
         .ok_or(SetPrescribedQuantityError::InvoiceDoesNotExist)?;
-    if !check_store(&invoice_row, store_id) {
+    if !check_invoice_store(&invoice_row, store_id) {
         return Err(SetPrescribedQuantityError::NotThisStoreInvoice);
     }
 
