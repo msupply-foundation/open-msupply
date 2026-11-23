@@ -133,9 +133,6 @@ const InboundShipmentsList: Component = () => {
   // render at a time); each carries `shortcut={ALT_N}` for its badge, none owns
   // the action.
   //
-  // `run` is the manual create, which is the plain button's action and the
-  // split button's default option. The from-a-purchase-order route keeps its
-  // own control.
   // Without the permission each create stays on screen, disabled, with its
   // reason (spec/ui-standards/validation.md § permission gating). The two
   // routes are separate permissions: a manual shipment is the plain scope, one
@@ -154,10 +151,20 @@ const InboundShipmentsList: Component = () => {
       ? manualReason()
       : undefined;
 
+  // Alt+N and the palette do what the visible control does. The split button
+  // (shown to a user who may read purchase orders) is live while either route
+  // is allowed, and its default is the manual route when allowed, else the
+  // from-a-purchase-order one; the plain button is the manual route alone.
+  const offersFromOrder = () => hasPermission('PURCHASE_ORDER_QUERY');
   createAddAction({
     name: 'button.new-shipment',
-    run: () => setCreateMode('manual'),
-    disabledReason: manualReason,
+    run: () =>
+      setCreateMode(
+        offersFromOrder() && manualReason() !== undefined
+          ? 'fromPurchaseOrder'
+          : 'manual'
+      ),
+    disabledReason: () => (offersFromOrder() ? createReason() : manualReason()),
   });
 
   const tableConfig = createTableConfig({
@@ -468,7 +475,7 @@ const InboundShipmentsList: Component = () => {
                 offering the from-a-purchase-order flow as its second option
                 (spec OMS-REG-REPL-02.33); otherwise a plain New shipment button. */}
             <Show
-              when={hasPermission('PURCHASE_ORDER_QUERY')}
+              when={offersFromOrder()}
               fallback={
                 <Button
                   icon={<PlusCircleIcon />}

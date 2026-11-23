@@ -26,9 +26,11 @@ export interface SplitButtonOption {
    *  status-change menu that lists every status for context. */
   disabled?: boolean;
   /**
-   * Explanation shown as a native tooltip when the entry is disabled — the
-   * "disable with reason" convention (prefer disabling with an explanation over
-   * hiding an unavailable option; ui-surface cross-cutting).
+   * Why the entry is disabled — the "disable with reason" convention (prefer
+   * disabling with an explanation over hiding an unavailable option;
+   * ui-surface cross-cutting). Shown as a line of text under the entry's label,
+   * so it can be read on a touch screen, where a hover tooltip never appears
+   * (ui-standards/validation § permission gating); also the native title.
    */
   title?: string;
   /**
@@ -305,7 +307,23 @@ export const SplitButton = (props: SplitButtonProps) => {
                       pick(option.value);
                   }}
                 >
-                  {option.label}
+                  <span class={styles.itemText}>
+                    {option.label}
+                    <Show when={option.disabled && option.title}>
+                      {reasonText => (
+                        <span
+                          class={styles.itemReason}
+                          data-testid={
+                            props.testId
+                              ? `${props.testId}-option-${option.value}-reason`
+                              : undefined
+                          }
+                        >
+                          {reasonText()}
+                        </span>
+                      )}
+                    </Show>
+                  </span>
                 </DropdownMenu.Item>
               )}
             </For>

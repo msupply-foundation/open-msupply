@@ -749,7 +749,7 @@ const InboundShipmentDetailView: Component = () => {
               ? editReason()
               : isDisabled()
                 ? t('error.inbound-shipment-not-editable')
-              : undefined;
+                : undefined;
       opts.push({
         value: 'internalOrder',
         label: t('label.add-from-internal-order'),
@@ -1250,7 +1250,12 @@ const InboundShipmentDetailView: Component = () => {
                     {/* Scan — the camera's page-action Scan button (spec S3
                         page actions; barcode-scanning R1). A hardware
                         scanner's status ends the header field row below. */}
-                    <ScanButton control={scan} />
+                    <ScanButton
+                      control={scan}
+                      // The permission's reason only where the status would
+                      // let the shipment be edited; a status lock has none.
+                      disabledReason={addHidden() ? undefined : editReason()}
+                    />
                     <ExportPrintButton
                       context="INBOUND_SHIPMENT"
                       dataId={node().id}

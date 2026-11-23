@@ -195,7 +195,12 @@ export const InboundShipmentDetailToolbar: Component<
         // and drags the whole strip taller than the fields it explains.
         labelInfo={
           <Show when={receivedDateReason()}>
-            {reason => <InfoTooltip text={reason()} />}
+            {reason => (
+              <InfoTooltip
+                text={reason()}
+                triggerTestId="received-date-reason"
+              />
+            )}
           </Show>
         }
         error={receivedError()}

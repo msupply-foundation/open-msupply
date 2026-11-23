@@ -1200,7 +1200,12 @@ const OutboundDetailView: Component = () => {
                     {/* Add from scanner (S3 page-action matrix): a camera's
                         Scan action, shown at every status and disabled once
                         the shipment can't be edited, as on receiving. */}
-                    <ScanButton control={scan} />
+                    <ScanButton
+                      control={scan}
+                      // The permission's reason only where the status would
+                      // let the shipment be edited; a status lock has none.
+                      disabledReason={editable() ? editReason() : undefined}
+                    />
                     {/* Export/Print — the reports vertical's record-screen
                         selector (reports S4), available at every status. A
                         self-contained action (static import), mirroring the
