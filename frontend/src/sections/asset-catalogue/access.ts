@@ -49,17 +49,46 @@ export const missingFor = (
 /** Whether this server offers the vertical's writes at all. */
 export const writesOffered = (): boolean => isCentralServer();
 
+/** Which reason a write the user lacks gets: `central` when Edit central
+ *  data is the only permission missing (the user holds the area's own
+ *  permission, so naming the area would contradict it), `area` when the
+ *  area's own permission is missing, undefined when nothing is. Pure over
+ *  `holds`, like `missingFor`. */
+export const reasonFor = (
+  required: readonly Requirement[],
+  holds: (permission: UserPermission) => boolean
+): 'central' | 'area' | undefined => {
+  const missing = missingFor(required, holds);
+  if (missing.length === 0) return undefined;
+  return missing.length === 1 && missing[0] === EDIT_CENTRAL_DATA.wire
+    ? 'central'
+    : 'area';
+};
+
+const writeReason = (
+  required: readonly Requirement[],
+  areaReason: () => string
+): string | undefined => {
+  switch (reasonFor(required, hasPermission)) {
+    case 'central':
+      return t('messages.edit-central-data-not-allowed');
+    case 'area':
+      return areaReason();
+    default:
+      return undefined;
+  }
+};
+
 /** Why the user can't add or delete catalogue items, or undefined when they
- *  can. Named for the catalogue, not a permission, since either of the two
- *  may be the one missing. */
+ *  can. */
 export const catalogueWriteReason = (): string | undefined =>
-  missingFor(CATALOGUE_WRITE, hasPermission).length === 0
-    ? undefined
-    : t('messages.edit-equipment-catalogue-not-allowed');
+  writeReason(CATALOGUE_WRITE, () =>
+    t('messages.edit-equipment-catalogue-not-allowed')
+  );
 
 /** Why the user can't create or delete log reasons, or undefined when they
  *  can. */
 export const reasonWriteReason = (): string | undefined =>
-  missingFor(REASON_WRITE, hasPermission).length === 0
-    ? undefined
-    : t('messages.edit-asset-log-reasons-not-allowed');
+  writeReason(REASON_WRITE, () =>
+    t('messages.edit-asset-log-reasons-not-allowed')
+  );
