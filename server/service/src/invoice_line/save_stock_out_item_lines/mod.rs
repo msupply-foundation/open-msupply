@@ -60,7 +60,7 @@ pub struct SaveStockOutInvoiceLine {
 pub enum SaveStockOutItemLinesError {
     InvoiceNotFound,
     InvalidInvoiceType,
-    InvoiceDoesNotBelongToCurrentStore,
+    NotThisStoreInvoice,
     InvoiceNotEditable,
     NotAStockOutInvoice,
     UpdatedShipmentDoesNotExist,
@@ -338,7 +338,7 @@ mod test {
             Err(ServiceError::NotAStockOutInvoice)
         );
 
-        // InvoiceDoesNotBelongToCurrentStore
+        // NotThisStoreInvoice
         assert_eq!(
             service_provider
                 .invoice_line_service
@@ -349,7 +349,7 @@ mod test {
                         ..Default::default()
                     }
                 ),
-            Err(ServiceError::InvoiceDoesNotBelongToCurrentStore)
+            Err(ServiceError::NotThisStoreInvoice)
         );
 
         // InvoiceNotEditable

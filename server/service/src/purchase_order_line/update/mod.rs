@@ -26,7 +26,7 @@ use validate::validate;
 pub enum UpdatePurchaseOrderLineInputError {
     PurchaseOrderLineNotFound,
     PurchaseOrderDoesNotExist,
-    IncorrectStoreId,
+    NotThisStorePurchaseOrder,
     CannotEditPurchaseOrder,
     CannotEditPurchaseOrderLine,
     CannotEditRequestedQuantity,

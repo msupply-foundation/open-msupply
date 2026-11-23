@@ -27,7 +27,7 @@ pub fn validate(
     };
 
     if purchase_order.store_id != store_id {
-        return Err(DeletePurchaseOrderLineError::IncorrectStoreId);
+        return Err(DeletePurchaseOrderLineError::NotThisStorePurchaseOrder);
     }
 
     if !purchase_order_is_editable(&purchase_order) {

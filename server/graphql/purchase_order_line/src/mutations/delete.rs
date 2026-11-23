@@ -91,7 +91,7 @@ fn map_error(error: ServiceError) -> Result<DeleteErrorInterface> {
         }
         ServiceError::DatabaseError(_) => InternalError(formatted_error),
         ServiceError::PurchaseOrderDoesNotExist
-        | ServiceError::IncorrectStoreId
+        | ServiceError::NotThisStorePurchaseOrder
         | ServiceError::CannotEditPurchaseOrder => BadUserInput(formatted_error),
     };
 

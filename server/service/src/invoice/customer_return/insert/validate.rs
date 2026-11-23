@@ -20,7 +20,7 @@ pub fn validate(
             .ok_or(OutboundShipmentDoesNotExist)?;
 
         if !check_invoice_store(&outbound_shipment, store_id) {
-            return Err(OutboundShipmentDoesNotBelongToCurrentStore);
+            return Err(NotThisStoreInvoice);
         }
         if !check_invoice_type(&outbound_shipment, InvoiceType::OutboundShipment) {
             return Err(OriginalInvoiceNotAnOutboundShipment);

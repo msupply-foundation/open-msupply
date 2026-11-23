@@ -131,10 +131,10 @@ fn map_error(error: ServiceError) -> Result<InsertErrorInterface> {
         | ServiceError::CannotLinkARequisitionToInboundShipment
         | ServiceError::RequisitionDoesNotExist
         | ServiceError::NotAnInternalOrder
-        | ServiceError::InternalOrderDoesNotBelongToStore
+        | ServiceError::NotThisStoreRequisition
         | ServiceError::OtherPartyDoesNotExist
         | ServiceError::PurchaseOrderDoesNotExist
-        | ServiceError::PurchaseOrderDoesNotBelongToStore
+        | ServiceError::NotThisStorePurchaseOrder
         | ServiceError::AddLinesFromPurchaseOrderWithoutPurchaseOrder
         | ServiceError::WrongInboundShipmentType => BadUserInput(formatted_error),
         ServiceError::DatabaseError(_) => InternalError(formatted_error),

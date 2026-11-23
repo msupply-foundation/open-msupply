@@ -30,7 +30,7 @@ pub struct UpdateSupplierReturnLines {
 #[derive(PartialEq, Debug)]
 pub enum UpdateSupplierReturnLinesError {
     ReturnDoesNotExist,
-    ReturnDoesNotBelongToCurrentStore,
+    NotThisStoreInvoice,
     ReturnIsNotEditable,
     NotAnSupplierReturn,
     UpdatedReturnDoesNotExist,
@@ -228,7 +228,7 @@ mod test {
             Err(ServiceError::NotAnSupplierReturn)
         );
 
-        // ReturnDoesNotBelongToCurrentStore
+        // NotThisStoreInvoice
         assert_eq!(
             service_provider
                 .invoice_service
@@ -239,7 +239,7 @@ mod test {
                         ..Default::default()
                     }
                 ),
-            Err(ServiceError::ReturnDoesNotBelongToCurrentStore)
+            Err(ServiceError::NotThisStoreInvoice)
         );
 
         // ReturnIsNotEditable

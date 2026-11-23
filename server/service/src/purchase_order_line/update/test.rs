@@ -68,7 +68,7 @@ mod update {
             Err(UpdatePurchaseOrderLineInputError::PurchaseOrderLineNotFound)
         );
 
-        // IncorrectStoreId: store A's line, edited as store B
+        // NotThisStorePurchaseOrder: store A's line, edited as store B
         let line_before = PurchaseOrderLineRowRepository::new(&context.connection)
             .find_one_by_id("purchase_order_line_id_1")
             .unwrap()
@@ -86,7 +86,7 @@ mod update {
                     ..Default::default()
                 },
             ),
-            Err(UpdatePurchaseOrderLineInputError::IncorrectStoreId)
+            Err(UpdatePurchaseOrderLineInputError::NotThisStorePurchaseOrder)
         );
         // The line is unchanged
         assert_eq!(

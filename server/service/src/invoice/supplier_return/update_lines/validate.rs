@@ -17,7 +17,7 @@ pub fn validate(
     let return_row = check_invoice_exists(id, connection)?.ok_or(ReturnDoesNotExist)?;
 
     if !check_invoice_store(&return_row, store_id) {
-        return Err(ReturnDoesNotBelongToCurrentStore);
+        return Err(NotThisStoreInvoice);
     }
     if !check_invoice_is_editable(&return_row) {
         return Err(ReturnIsNotEditable);

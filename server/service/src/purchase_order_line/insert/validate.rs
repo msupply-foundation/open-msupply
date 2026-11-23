@@ -29,7 +29,7 @@ pub fn validate(
         .ok_or(InsertPurchaseOrderLineError::PurchaseOrderDoesNotExist)?;
 
     if purchase_order.store_id != store_id {
-        return Err(InsertPurchaseOrderLineError::IncorrectStoreId);
+        return Err(InsertPurchaseOrderLineError::NotThisStorePurchaseOrder);
     }
 
     if !purchase_order_is_editable(&purchase_order) {

@@ -20,7 +20,7 @@ pub fn validate(
         check_invoice_exists(&input.supplier_return_id, connection)?.ok_or(ReturnDoesNotExist)?;
 
     if !check_invoice_store(&return_row, store_id) {
-        return Err(ReturnDoesNotBelongToCurrentStore);
+        return Err(NotThisStoreInvoice);
     }
     if !check_invoice_is_editable(&return_row) {
         return Err(ReturnIsNotEditable);

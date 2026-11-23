@@ -27,7 +27,7 @@ pub enum UpdateAssetError {
     UpdatedRecordNotFound,
     DatabaseError(RepositoryError),
     LocationsAlreadyAssigned,
-    LocationDoesNotBelongToStore,
+    LocationDoesNotBelongToCurrentStore,
     AssetNumberAlreadyExists,
 }
 
@@ -150,7 +150,7 @@ pub fn validate(
         // Check the asset belongs to the current store
         let store_id = match asset_row.store_id {
             Some(ref store_id) => store_id,
-            None => return Err(UpdateAssetError::LocationDoesNotBelongToStore),
+            None => return Err(UpdateAssetError::LocationDoesNotBelongToCurrentStore),
         };
 
         match check_locations_in_store(connection, store_id, location_ids.to_vec()) {

@@ -76,7 +76,7 @@ pub enum InsertInboundShipmentError {
     InvoiceAlreadyExists,
     WrongInboundShipmentType,
     PurchaseOrderDoesNotExist,
-    PurchaseOrderDoesNotBelongToStore,
+    NotThisStorePurchaseOrder,
     AddLinesFromPurchaseOrderWithoutPurchaseOrder,
     // Name validation
     OtherPartyDoesNotExist,
@@ -84,7 +84,7 @@ pub enum InsertInboundShipmentError {
     OtherPartyNotASupplier,
     CannotLinkARequisitionToInboundShipment,
     RequisitionDoesNotExist,
-    InternalOrderDoesNotBelongToStore,
+    NotThisStoreRequisition,
     NotAnInternalOrder,
     // Internal error
     NewlyCreatedInvoiceDoesNotExist,
@@ -229,7 +229,7 @@ mod test {
             ),
             Err(ServiceError::OtherPartyNotASupplier)
         );
-        // PurchaseOrderDoesNotBelongToStore: store B's order, as store A
+        // NotThisStorePurchaseOrder: store B's order, as store A
         assert_eq!(
             service.insert_inbound_shipment(
                 &context,
@@ -242,7 +242,7 @@ mod test {
                 },
                 InboundShipmentType::InboundShipmentExternal,
             ),
-            Err(ServiceError::PurchaseOrderDoesNotBelongToStore)
+            Err(ServiceError::NotThisStorePurchaseOrder)
         );
         // No shipment was created
         assert_eq!(

@@ -15,7 +15,7 @@ pub enum ValidateMovementError {
     SourceLocationOnHold(String),
     DestinationLocationOnHold(String),
     DestinationLocationDoesNotExist,
-    NotThisStoreLocation,
+    LocationDoesNotBelongToCurrentStore,
     IncorrectLocationType,
     NotEnoughStock(String),
     InvalidNumberOfPacks,
@@ -59,7 +59,7 @@ pub fn validate_line_movement(
             .find_one_by_id(destination_location_id)?
             .ok_or(DestinationLocationDoesNotExist)?;
         if destination.store_id != store_id {
-            return Err(NotThisStoreLocation);
+            return Err(LocationDoesNotBelongToCurrentStore);
         }
         if destination.on_hold {
             return Err(DestinationLocationOnHold(destination.id.clone()));

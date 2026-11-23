@@ -26,7 +26,7 @@ pub enum InsertPurchaseOrderLineError {
     PurchaseOrderLineAlreadyExists,
     ItemDoesNotExist,
     PurchaseOrderDoesNotExist,
-    IncorrectStoreId,
+    NotThisStorePurchaseOrder,
     CannotEditPurchaseOrder,
     OtherPartyDoesNotExist,
     OtherPartyNotAManufacturer,

@@ -32,7 +32,7 @@ pub fn validate(
         .ok_or(UpdatePurchaseOrderLineInputError::PurchaseOrderDoesNotExist)?;
 
     if purchase_order.store_id != store_id {
-        return Err(UpdatePurchaseOrderLineInputError::IncorrectStoreId);
+        return Err(UpdatePurchaseOrderLineInputError::NotThisStorePurchaseOrder);
     }
 
     // A cancelled order is closed to every line change

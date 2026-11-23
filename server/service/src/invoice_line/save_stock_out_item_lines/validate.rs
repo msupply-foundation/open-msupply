@@ -23,7 +23,7 @@ pub fn validate(
     let invoice = check_invoice_exists(id, connection)?.ok_or(InvoiceNotFound)?;
 
     if !check_invoice_store(&invoice, store_id) {
-        return Err(InvoiceDoesNotBelongToCurrentStore);
+        return Err(NotThisStoreInvoice);
     }
     if !check_invoice_is_editable(&invoice) {
         return Err(InvoiceNotEditable);

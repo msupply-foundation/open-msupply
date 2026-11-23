@@ -31,7 +31,7 @@ pub fn validate(
             .ok_or(PurchaseOrderDoesNotExist)?;
 
         if purchase_order.store_id != store_id {
-            return Err(PurchaseOrderDoesNotBelongToStore);
+            return Err(NotThisStorePurchaseOrder);
         }
     }
 
@@ -51,7 +51,7 @@ pub fn validate(
         }
 
         if requisition.store_id != store_id {
-            return Err(InternalOrderDoesNotBelongToStore);
+            return Err(NotThisStoreRequisition);
         }
     }
 

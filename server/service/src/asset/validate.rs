@@ -201,7 +201,7 @@ pub fn check_locations_in_store(
             .store_id(EqualFilter::not_equal_to(store_id.to_string())),
     )?;
     if !locations.is_empty() {
-        return Err(UpdateAssetError::LocationDoesNotBelongToStore);
+        return Err(UpdateAssetError::LocationDoesNotBelongToCurrentStore);
     }
     Ok(())
 }
