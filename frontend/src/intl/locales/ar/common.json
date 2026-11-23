@@ -2779,7 +2779,7 @@
   "tender.plan.advertise-date-hint": "التاريخ والوقت المقرران لإتاحة المناقصة للموردين.",
   "tender.plan.category-hint": "حقل مخصّص تحدده مؤسستك.",
   "tender.plan.confirmed-notice": "تم التأكيد بواسطة {{user}} في {{datetime}}. التفاصيل ومستندات الموردين مقفلة؛ ولا يزال بالإمكان تغيير الملاحظات والمستندات الداخلية.",
-  "tender.plan.contract-period-help": "مثلاً 24 لمدة سنتين",
+  "tender.plan.contract-period-help": "مثلاً {{months}} لمدة {{period}}",
   "tender.plan.deadline-before-advertise": "الموعد النهائي لعروض الأسعار يسبق تاريخ الإعلان.",
   "tender.plan.description-helper": "الاسم الذي يراه الموردون.",
   "tender.plan.details-title": "تفاصيل المناقصة",

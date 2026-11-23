@@ -1,4 +1,4 @@
-import { t, type LocaleKey } from '@/intl';
+import { formatNumber, t, type LocaleKey } from '@/intl';
 import type { RadioOption } from '@/ui/elements/inputs/RadioGroup';
 import type { SelectOption } from '@/ui/elements/selectors/Select';
 import {
@@ -105,14 +105,21 @@ export const showsContractPeriod = (term: TenderTerm | null): boolean =>
 export const showsContractEndDate = (term: TenderTerm | null): boolean =>
   term === 'CONTRACT_END_DATE';
 
+/** The example the contract period's help gives: 24 months, "2 years". */
+const EXAMPLE_MONTHS = 24;
+
 /**
  * The help under the contract period box: how to enter it while it is under a
  * year or empty, then the months as years and months ("2 years 6 months").
+ * The example's numbers are passed in, so every language shows its own digits.
  */
 export const contractPeriodHelp = (months: number | undefined): string =>
   months !== undefined && months >= 12
     ? periodText(months)
-    : t('tender.plan.contract-period-help');
+    : t('tender.plan.contract-period-help', {
+        months: formatNumber(EXAMPLE_MONTHS),
+        period: periodText(EXAMPLE_MONTHS),
+      });
 
 // ── What holds up confirming (rules § confirming) ───────────────────────────
 
@@ -452,14 +459,8 @@ export const updateInput = (
     case 'term':
       return { id, term: { value: change.value } };
     case 'contractPeriod':
-      // The period is held in months only: a tender saved while it also took
-      // years or days has those cleared, so the months alone are the period.
-      return {
-        id,
-        contractPeriodYears: { value: null },
-        contractPeriodMonths: { value: change.value ?? null },
-        contractPeriodDays: { value: null },
-      };
+      // Months alone hold the period; the server clears any years and days.
+      return { id, contractPeriodMonths: { value: change.value ?? null } };
     case 'contractEndDate':
       return { id, contractEndDate: { value: change.value } };
   }

@@ -41,7 +41,6 @@ const row = (over: Partial<TenderRowFragment> = {}): TenderRowFragment => ({
   term: 'ONE_OFF',
   contractPeriodYears: null,
   contractPeriodMonths: null,
-  contractPeriodDays: null,
   contractEndDate: null,
   everConfirmed: false,
   ...over,
@@ -193,15 +192,13 @@ describe('OMS-REG-PRCM-OVW-01 — row text', () => {
     expect(
       tenderTermLabel(row({ term: 'CONTRACT_PERIOD', contractPeriodMonths: 8 }))
     ).toBe('8 months');
-    // A period saved before it was entered in months only: years count as 12
-    // months each, and days are left out.
+    // Years, where a row has them, count as 12 months each.
     expect(
       tenderTermLabel(
         row({
           term: 'CONTRACT_PERIOD',
           contractPeriodYears: 1,
           contractPeriodMonths: 36,
-          contractPeriodDays: 10,
         })
       )
     ).toBe('4 years');

@@ -1,4 +1,10 @@
-import { localisedDate, localisedDateTime, t, tPlural } from '@/intl';
+import {
+  formatNumber,
+  localisedDate,
+  localisedDateTime,
+  t,
+  tPlural,
+} from '@/intl';
 import type { TenderFrameFragment } from '../tender.generated';
 import { TENDER_STATUSES } from './tenderStatus';
 
@@ -30,10 +36,9 @@ type PeriodFields = Pick<
 >;
 
 /**
- * The contract period in whole months, or undefined while it has none. It is
- * entered in months only; a tender saved while the period also took years
- * counts each year as 12 months. Days, which that older entry also took, can't
- * be held exactly in months and are left out.
+ * The contract period in whole months, or undefined while it has none. Years,
+ * where a row has them, count as 12 months each; days are left out because
+ * months can't hold them exactly (as the server's `contract_period_months`).
  */
 export const contractPeriodMonths = (
   tender: PeriodFields
@@ -59,10 +64,17 @@ const PERIOD_KEY = {
   months: 'label.contract-months',
 } as const;
 
-/** A number of months as "2 years 6 months", "1 year" or "8 months". */
+/**
+ * A number of months as "2 years 6 months", "1 year" or "8 months", in the
+ * language's own digits.
+ */
 export const periodText = (months: number): string =>
   periodParts(months)
-    .map(part => tPlural(PERIOD_KEY[part.unit], part.count))
+    .map(part =>
+      tPlural(PERIOD_KEY[part.unit], part.count, {
+        count: formatNumber(part.count),
+      })
+    )
     .join(' ');
 
 /** The tender's contract period as years and months; empty while it has none. */
@@ -139,7 +151,6 @@ export type FactsTender = Pick<
   | 'term'
   | 'contractPeriodYears'
   | 'contractPeriodMonths'
-  | 'contractPeriodDays'
   | 'contractEndDate'
 >;
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createRoot, createSignal } from 'solid-js';
 import { setDictionaries, setLocale } from '@/intl/intl';
 import commonEn from '@/intl/locales/en/common.json';
+import commonPrs from '@/intl/locales/prs/common.json';
 import {
   contractPeriodHelp,
   confirmedNotice,
@@ -347,12 +348,10 @@ describe('OMS-REG-PRCM-PLN-01.9-.11, .30 term', () => {
 });
 
 describe('OMS-REG-PRCM-PLN-01.8, .12 contract period input', () => {
-  it('sends the period in months, clearing any years or days saved before', () => {
+  it('sends the period in months only', () => {
     expect(updateInput('t1', { field: 'contractPeriod', value: 30 })).toEqual({
       id: 't1',
-      contractPeriodYears: { value: null },
       contractPeriodMonths: { value: 30 },
-      contractPeriodDays: { value: null },
     });
   });
   it('clears the period when the box is emptied', () => {
@@ -360,9 +359,7 @@ describe('OMS-REG-PRCM-PLN-01.8, .12 contract period input', () => {
       updateInput('t1', { field: 'contractPeriod', value: undefined })
     ).toEqual({
       id: 't1',
-      contractPeriodYears: { value: null },
       contractPeriodMonths: { value: null },
-      contractPeriodDays: { value: null },
     });
   });
   it('helps with the entry under a year, then shows years and months', () => {
@@ -374,6 +371,17 @@ describe('OMS-REG-PRCM-PLN-01.8, .12 contract period input', () => {
       expect(contractPeriodHelp(12)).toBe('1 year');
       expect(contractPeriodHelp(30)).toBe('2 years 6 months');
     } finally {
+      setDictionaries({});
+    }
+  });
+  it("writes the help's numbers in the language's own digits", () => {
+    setDictionaries({ en: commonEn, prs: commonPrs });
+    setLocale('prs');
+    try {
+      expect(contractPeriodHelp(undefined)).toBe('مثلاً ۲۴ برای ۲ سال');
+      expect(contractPeriodHelp(30)).toBe('۲ سال ۶ ماه');
+    } finally {
+      setLocale('en');
       setDictionaries({});
     }
   });

@@ -4437,7 +4437,7 @@
   "tender.plan.advertise-date-hint": "ວັນທີ ແລະ ເວລາທີ່ກຳນົດໃຫ້ການປະມູນເປີດໃຫ້ຜູ້ສະໜອງເຫັນ.",
   "tender.plan.category-hint": "ຊ່ອງຂໍ້ມູນກຳນົດເອງທີ່ອົງກອນຂອງທ່ານຕັ້ງໄວ້.",
   "tender.plan.confirmed-notice": "ຢືນຢັນໂດຍ {{user}} ເມື່ອ {{datetime}}. ລາຍລະອຽດ ແລະ ເອກະສານສຳລັບຜູ້ສະໜອງຖືກລ໋ອກແລ້ວ; ບັນທຶກຫຍໍ້ ແລະ ເອກະສານພາຍໃນຍັງສາມາດປ່ຽນແປງໄດ້.",
-  "tender.plan.contract-period-help": "ຕົວຢ່າງ 24 ສຳລັບ 2 ປີ",
+  "tender.plan.contract-period-help": "ຕົວຢ່າງ {{months}} ສຳລັບ {{period}}",
   "tender.plan.deadline-before-advertise": "ກຳນົດເວລາສົ່ງໃບສະເໜີລາຄາຢູ່ກ່ອນວັນທີປະກາດ.",
   "tender.plan.description-helper": "ຊື່ທີ່ຜູ້ສະໜອງເຫັນ.",
   "tender.plan.details-title": "ລາຍລະອຽດການປະມູນ",

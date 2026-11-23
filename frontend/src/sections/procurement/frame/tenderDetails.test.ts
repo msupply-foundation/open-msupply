@@ -44,7 +44,6 @@ describe('S1 header details: term, as the tenders list shows it', () => {
   const none = {
     contractPeriodYears: null,
     contractPeriodMonths: null,
-    contractPeriodDays: null,
     contractEndDate: null,
   };
 
@@ -63,7 +62,7 @@ describe('S1 header details: term, as the tenders list shows it', () => {
     expect(periodParts(8)).toEqual([{ unit: 'months', count: 8 }]);
   });
 
-  it('counts years saved before the period was in months only, leaving out days', () => {
+  it('counts years as 12 months each, leaving out days', () => {
     const period = (years: number | null, months: number | null) =>
       contractPeriodMonths({
         contractPeriodYears: years,
@@ -122,7 +121,6 @@ describe('S1 header details: the popover and the stage detail', () => {
     term: null,
     contractPeriodYears: null,
     contractPeriodMonths: null,
-    contractPeriodDays: null,
     contractEndDate: null,
     ...over,
   });
@@ -318,7 +316,6 @@ describe('S1 header: the term line under the title', () => {
     term: null,
     contractPeriodYears: null,
     contractPeriodMonths: null,
-    contractPeriodDays: null,
     contractEndDate: null,
     ...over,
   });
