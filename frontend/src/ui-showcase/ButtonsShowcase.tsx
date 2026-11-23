@@ -28,6 +28,7 @@ import {
   UploadIcon,
   CatalogueIcon,
 } from '../ui/icons';
+import { Text } from '../ui/elements/typography/Text';
 import { Lead, Note, Row, SectionTOC } from './common';
 import type { PageMetadata } from './metadata';
 import styles from './ButtonsShowcase.module.css';
@@ -438,7 +439,12 @@ export const ButtonsShowcase = () => {
               label="Delete"
             />
             {/* Large — a stepper's button, squared with a default field */}
-            <IconButton bordered size="large" icon={<SaveIcon />} label="Save" />
+            <IconButton
+              bordered
+              size="large"
+              icon={<SaveIcon />}
+              label="Save"
+            />
             {/* Bordered medium + disabled */}
             <IconButton bordered icon={<SaveIcon />} label="Save" />
             <IconButton
@@ -632,9 +638,9 @@ export const ButtonsShowcase = () => {
 
         <DashboardCard id="buttons-menu" title="Menu button">
           <Lead>
-            One button whose menu names every way in, none of them the
-            button's own action — for choices equally likely, where a split
-            button would hide all but one behind its caret. The library{' '}
+            One button whose menu names every way in, none of them the button's
+            own action — for choices equally likely, where a split button would
+            hide all but one behind its caret. The library{' '}
             <code>&lt;Button&gt;</code> is the trigger of a Kobalte{' '}
             <code>DropdownMenu</code>; the menu is the split button's.
           </Lead>
@@ -661,16 +667,24 @@ export const ButtonsShowcase = () => {
               ]}
               onSelect={value => setLastMenuPick(value)}
             />
+            <Text variant="bodySmall" id="showcase-menu-disabled-reason">
+              To add items, return the tender to Planning from the Source tab.
+            </Text>
             <MenuButton
               label="Add items"
               icon={<PlusCircleIcon />}
               options={[]}
               onSelect={() => undefined}
               disabled
-              disabledTitle="Items are locked once the tender is confirmed."
+              describedBy="showcase-menu-disabled-reason"
             />
           </Row>
-          <Note>Last pick: {lastMenuPick() ?? '—'}</Note>
+          <Note>
+            Last pick: {lastMenuPick() ?? '—'}. Disabled, the reason is text
+            beside the button, which names it with <code>describedBy</code>:
+            never only a tooltip, which hover alone reveals (controls ›
+            buttons).
+          </Note>
         </DashboardCard>
 
         <DashboardCard
