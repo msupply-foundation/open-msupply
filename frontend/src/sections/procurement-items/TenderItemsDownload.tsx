@@ -5,9 +5,14 @@ import { gated } from '@/api/gated';
 import { saveBlob } from '@/platform/openDocument';
 import { Button } from '@/ui/elements/buttons/Button';
 import { Alert } from '@/ui/elements/feedback/Alert';
+import { ErrorDetails } from '@/ui/elements/feedback/ErrorDetails';
 import { Text } from '@/ui/elements/typography/Text';
-import { DownloadIcon } from '@/ui/icons';
 import { Stack } from '@/ui/layout/Stack/Stack';
+import {
+  createFileDownload,
+  downloadIcon,
+  downloadLabel,
+} from './fileDownload';
 import { itemsDownload, type TenderLine } from './itemsList';
 import { itemsToCsv } from './itemsToCsv';
 import { TenderLines } from './tenderItems.generated';
@@ -23,7 +28,8 @@ export interface TenderItemsDownloadProps {
  * import template's columns, to edit and import into another tender. Mounted
  * with the Export/Print dialog, so the lines are read as it opens; disabled
  * while the tender has none, or while they couldn't be read, which a line
- * under the button says.
+ * under the button says. The button says whether the file was saved
+ * (fileDownload).
  */
 export const TenderItemsDownload: Component<
   TenderItemsDownloadProps
@@ -39,12 +45,15 @@ export const TenderItemsDownload: Component<
   );
   const state = () => itemsDownload(gated(data));
 
+  const file = createFileDownload();
   const download = () => {
     const csv = itemsToCsv(state().lines);
     if (csv === null) return;
-    void saveBlob(
-      new Blob([csv], { type: 'text/csv;charset=utf-8;' }),
-      `${t('filename.tender-items')}.csv`
+    void file.run(() =>
+      saveBlob(
+        new Blob([csv], { type: 'text/csv;charset=utf-8;' }),
+        `${t('filename.tender-items')}.csv`
+      )
     );
   };
 
@@ -54,15 +63,24 @@ export const TenderItemsDownload: Component<
       <div>
         <Button
           variant="secondary"
-          icon={<DownloadIcon />}
+          icon={downloadIcon(file.outcome())}
+          aria-live="polite"
           data-testid="tender-items-download"
-          loading={data.loading}
+          loading={data.loading || file.busy()}
           disabled={state().disabled}
           onClick={download}
         >
-          {t('tender.items.download-list')}
+          {downloadLabel(file.outcome(), t('tender.items.download-list'))}
         </Button>
       </div>
+      <Show when={file.failure()}>
+        {message => (
+          <Alert severity="error" compact testId="tender-items-download-failed">
+            {t('messages.cannot-save-file')}
+            <ErrorDetails detail={message()} />
+          </Alert>
+        )}
+      </Show>
       <Show when={state().unread}>
         <Alert severity="error" compact testId="tender-items-download-error">
           {t('tender.items.download-list-unread')}
