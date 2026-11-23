@@ -14,10 +14,10 @@ import type { StepKey, TabKey, TenderStatus } from './tenderSteps';
  * A flag on a step's tab: something on it must be fixed before the tender can
  * be confirmed. `count` is how many things, `note` what they are, in words
  * ("Incoterm not filled in"): the step's accessible name and hover title. The
- * strip itself shows "· incomplete" after the label. The stepper shows a flag
- * during Planning only.
+ * strip itself shows an amber "!" in place of the step's number, except on
+ * the open step. The stepper shows a flag during Planning only.
  */
-export type StepFlag = { count: number; note?: string };
+export type StepFlag = { count: number; note: string };
 
 /**
  * A stage tab's Next action ("Next: Source"), pinned at the inline end of the

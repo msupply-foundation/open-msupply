@@ -39,7 +39,7 @@ export const stepDef = (
   ...(finished ? { finished } : {}),
   ...(flag
     ? {
-        attention: flag.note ?? String(flag.count),
+        attention: flag.note,
         ...(open ? {} : { flagged: true }),
       }
     : {}),

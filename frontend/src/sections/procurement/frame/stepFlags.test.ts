@@ -32,11 +32,6 @@ describe('S1 a step is flagged during Planning, with a note saying what to fix',
       attention: 'Incoterm not filled in',
       flagged: true,
     });
-    expect(stepDef('current', { count: 3 })).toEqual({
-      mark: 'current',
-      attention: '3',
-      flagged: true,
-    });
     expect(stepDef('done', undefined)).toEqual({ mark: 'done' });
   });
 
@@ -115,12 +110,12 @@ describe('the page context sets and clears a step flag', () => {
     const dispose = createRoot(dispose => {
       createEffect(() => {
         runs += 1;
-        setStepFlag('plan', { count: plan() });
+        setStepFlag('plan', { count: plan(), note: 'to fix' });
       });
       return dispose;
     });
     expect(runs).toBe(1);
-    setStepFlag('source', { count: 1 });
+    setStepFlag('source', { count: 1, note: 'to fix' });
     setStepFlag('source', undefined);
     expect(runs).toBe(1);
     setPlan(2);

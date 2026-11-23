@@ -161,7 +161,8 @@
  * action blue, carries progress and where you are; everything else is
  * neutral grey (the common stepper pattern: Material, Carbon). The brand
  * orange is the side menu's, and an orange mark here read as three different
- * things. --secondary-dark so the numbers and ticks clear 4.5:1.
+ * things. --secondary-text, the action blue's readable shade in each theme,
+ * so the labels and numbers clear 4.5:1 in light and dark.
  *
  * - A ticked step (its work is done): a pale blue disc with a blue tick, and
  *   a blue label.
@@ -198,13 +199,13 @@
 /* Ticked: data-step-ticked, beside the data-step-mark e2e reads. */
 .trigger[data-step-ticked] .marker {
   border-color: transparent;
-  background: color-mix(in srgb, var(--secondary-dark) 14%, var(--bg-white));
-  color: var(--secondary-dark);
+  background: color-mix(in srgb, var(--secondary-text) 14%, var(--bg-white));
+  color: var(--secondary-text);
   font-size: 0.875rem;
 }
 
 .trigger[data-step-ticked] {
-  color: var(--secondary-dark);
+  color: var(--secondary-text);
 }
 
 /* Something to fix: an amber "!" in place of the number, in an amber ring on
@@ -222,8 +223,8 @@
 }
 
 .trigger[data-step-mark][data-selected] .marker {
-  border: 2px solid var(--secondary-dark);
-  color: var(--secondary-dark);
+  border: 2px solid var(--secondary-text);
+  color: var(--secondary-text);
 }
 
 .trigger[data-step-mark][data-selected]:not([data-step-ticked]) .marker {
@@ -279,11 +280,11 @@
 /* In a stepper the open tab, plain or step, is the action blue, as the steps'
    progress is. */
 .list:has([data-step-mark]) .trigger[data-selected] {
-  color: var(--secondary-dark);
+  color: var(--secondary-text);
 }
 
 .list:has([data-step-mark]) .indicator {
-  background: var(--secondary-dark);
+  background: var(--secondary-text);
 }
 
 /* A plain tab just before the steps (a tender's Summary) is set apart from

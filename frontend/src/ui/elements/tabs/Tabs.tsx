@@ -257,7 +257,6 @@ export const TabList = (props: {
                 data-flagged={view(value).flagged ? '' : undefined}
                 aria-current={view(value).ariaCurrent}
                 aria-label={view(value).ariaLabel}
-                title={tab().step?.attention}
               >
                 <Show
                   when={tab().step}
@@ -267,8 +266,16 @@ export const TabList = (props: {
                     </span>
                   }
                 >
-                  <span class={styles.step}>
-                    <span class={styles.marker} aria-hidden="true">
+                  {/* The note's hover text sits on the step's visible content,
+                      hidden from assistive tech: the trigger's aria-label
+                      already ends with the note, and a `title` on the trigger
+                      would be read again as its description. */}
+                  <span
+                    class={styles.step}
+                    title={tab().step?.attention}
+                    aria-hidden="true"
+                  >
+                    <span class={styles.marker}>
                       <Switch fallback={view(value).number}>
                         <Match when={view(value).ticked}>
                           <CheckIcon />

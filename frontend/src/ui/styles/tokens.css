@@ -33,6 +33,11 @@
   --secondary-main: #3e7bfa; /* action blue (dialog primary button, info) */
   --secondary-light: #5b8def;
   --secondary-dark: #3568d4;
+  /* The action blue as text and thin marks on a surface (a stepper's ticks,
+     its open step's label and ring): 4.5:1 on --bg-white and --header-bg in
+     both themes. Light takes -dark, dark takes -main, as each theme's own
+     readable blue. */
+  --secondary-text: var(--secondary-dark);
 
   --error-main: #e63535;
   --error-bg: #ffcdce;
@@ -583,6 +588,7 @@
   --secondary-main: #5b8def;
   --secondary-light: #7ba5f5;
   --secondary-dark: #4a7ce8;
+  --secondary-text: var(--secondary-main);
 
   /* Feedback */
   --error-main: #ff5f5f;
