@@ -1,5 +1,5 @@
 import { For, Show, type Component } from 'solid-js';
-import { tAround } from '@/intl';
+import { listSeparators, tAround } from '@/intl';
 import { InlineLinkButton } from '@/ui/elements/buttons/InlineLinkButton';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { neededGapText, type ItemsGap } from './itemsList';
@@ -32,7 +32,7 @@ export const ItemsGapsNotice: Component<{
       <For each={props.gaps}>
         {(gap, index) => (
           <>
-            {index() > 0 ? '; ' : ''}
+            {listSeparators(props.gaps.length)[index()]}
             <Show when={action(gap)} fallback={neededGapText(gap)}>
               {onClick => (
                 <InlineLinkButton

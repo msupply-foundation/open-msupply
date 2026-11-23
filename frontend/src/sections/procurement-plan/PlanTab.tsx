@@ -9,7 +9,7 @@ import {
 } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { useSearchParams } from '@solidjs/router';
-import { localisedDateTime, t } from '@/intl';
+import { t } from '@/intl';
 import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
 import { hasPermission } from '@/store/storeContext';
@@ -33,10 +33,10 @@ import {
 } from '../procurement/basics/tenderBasics';
 import { PlanDetailsCard } from './PlanDetailsCard';
 import { PlanGapsNotice } from './PlanGapsNotice';
+import { confirmedNotice } from '../procurement/frame/tenderDetails';
 import {
   basicsUpdateInput,
   changesInBasicsWindow,
-  confirmedNotice,
   firstGapField,
   gapOpensBasicsWindow,
   gapsStillListed,
@@ -227,12 +227,7 @@ export const PlanTab: Component = () => {
                   icon={LockIcon}
                   testId="tender-plan-confirmed-notice"
                 >
-                  {confirmedNotice(
-                    node().confirmedBy?.username ?? '',
-                    node().confirmedDatetime
-                      ? localisedDateTime(node().confirmedDatetime!)
-                      : ''
-                  )}
+                  {confirmedNotice('tender.plan.confirmed-notice', node())}
                 </Alert>
               </Show>
             </Stack>

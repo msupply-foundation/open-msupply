@@ -353,3 +353,19 @@ export const tenderOfStore = <T extends Pick<Tender, 'storeId'>>(
   tender: T | undefined,
   storeId: string
 ): T | undefined => (tender?.storeId === storeId ? tender : undefined);
+
+/**
+ * A tab's locked notice from Confirmed on: who confirmed the tender and when,
+ * then what that tab has locked and what can still change, in the tab's own
+ * words (`key`).
+ */
+export const confirmedNotice = (
+  key: 'tender.plan.confirmed-notice' | 'tender.items.confirmed-notice',
+  tender: Pick<Tender, 'confirmedBy' | 'confirmedDatetime'> | undefined
+): string =>
+  t(key, {
+    user: tender?.confirmedBy?.username ?? '',
+    datetime: tender?.confirmedDatetime
+      ? localisedDateTime(tender.confirmedDatetime)
+      : '',
+  });

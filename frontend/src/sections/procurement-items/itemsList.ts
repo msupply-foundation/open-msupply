@@ -116,13 +116,6 @@ const LOCKED_STATUSES: readonly TenderStatus[] = [
 export const showsLockedNotice = (status: TenderStatus): boolean =>
   LOCKED_STATUSES.includes(status);
 
-/**
- * The locked notice's words: who confirmed the tender and when, and that only
- * the internal comments can still change, as Plan's notice says it.
- */
-export const confirmedNotice = (user: string, datetime: string): string =>
-  t('tender.items.confirmed-notice', { user, datetime });
-
 // ── Search and Show (rules § finding gaps and duplicates) ───────────────────
 
 export const SHOW_OPTIONS = ['ALL', 'INCOMPLETE', 'DUPLICATE'] as const;

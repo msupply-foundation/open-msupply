@@ -390,7 +390,7 @@ describe('OMS-REG-PRCM-PLN-02.3 confirming is rejected while the description, ad
     expect(
       planFields(['RESPONSE_DEADLINE', 'DESCRIPTION', 'ADVERTISEMENT_DATE'])
     ).toBe(
-      'label.description, tender.plan.advertise-date, tender.plan.quote-deadline'
+      'label.description, tender.plan.advertise-date, and tender.plan.quote-deadline'
     );
     expect(canPressConfirm(['DESCRIPTION'], can, false)).toBe(false);
   });
@@ -442,7 +442,7 @@ describe('OMS-REG-PRCM-PLN-02.20 confirming a competitive tender is rejected whi
 describe('OMS-REG-PRCM-03.4 confirming is rejected while a field required to confirm is empty', () => {
   it('lists the field and keeps Confirm disabled', () => {
     expect(planFields(['DESCRIPTION', 'INCOTERM'])).toBe(
-      'label.description, tender.plan.incoterm'
+      'label.description and tender.plan.incoterm'
     );
     expect(canPressConfirm(['DESCRIPTION', 'INCOTERM'], can, false)).toBe(
       false

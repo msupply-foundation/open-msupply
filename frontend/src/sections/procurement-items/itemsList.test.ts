@@ -2,13 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { createRoot } from 'solid-js';
 import { setDictionaries, setLocale } from '@/intl/intl';
 import commonEn from '@/intl/locales/en/common.json';
+import { confirmedNotice } from '../procurement/frame/tenderDetails';
 import { parseCsv } from '@/domain/reportFiles/csv';
 import type { TenderStatus } from '../procurement/frame/tenderSteps';
 import {
   actedOn,
   arrivalFromConfirm,
   canChangeLines,
-  confirmedNotice,
   deleteListing,
   deleteRefusals,
   deleteTitle,
@@ -1020,8 +1020,13 @@ describe('the locked notice (ui-surface I1 § states)', () => {
   });
 
   it('says who confirmed the tender and when, and what can still change', () => {
-    expect(confirmedNotice('Josefa Ravai', '19/11/2026, 15:08')).toBe(
-      'Confirmed by Josefa Ravai on 19/11/2026, 15:08. Items are locked; internal comments can still change.'
+    const notice = confirmedNotice('tender.items.confirmed-notice', {
+      confirmedBy: { username: 'Josefa Ravai' },
+      confirmedDatetime: '2026-11-19T02:08:00Z',
+    });
+    expect(notice).toMatch(/^Confirmed by Josefa Ravai on .*2026/);
+    expect(notice).toContain(
+      'Items are locked; internal comments can still change.'
     );
   });
 });

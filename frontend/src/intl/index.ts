@@ -40,6 +40,7 @@ export {
 export type { CurrencyInfo, CurrencyDisplay } from './currency';
 
 // Formatting
+export { formatList, listSeparators } from './listFormat';
 export {
   formatNumber,
   round,

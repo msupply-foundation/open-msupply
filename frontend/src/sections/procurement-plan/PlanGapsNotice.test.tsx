@@ -109,7 +109,7 @@ describe('OMS-REG-PRCM-10.17 for a user who may not change the tender, the names
     expect(links(plain)).toEqual([]);
     expect(text(plain)).toBe(text(render(true, () => undefined)));
     expect(text(plain)).toContain(
-      'Needed before you confirm: Description, Method, Incoterm.'
+      'Needed before you confirm: Description, Method, and Incoterm.'
     );
   });
 });

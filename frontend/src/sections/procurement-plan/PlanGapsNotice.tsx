@@ -1,5 +1,5 @@
 import { For, Show, type Component, type JSX } from 'solid-js';
-import { t, tAround } from '@/intl';
+import { listSeparators, t, tAround } from '@/intl';
 import { InlineLinkButton } from '@/ui/elements/buttons/InlineLinkButton';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { DEADLINE_FIELD, type PlanField, type PlanNotice } from './planDetails';
@@ -40,7 +40,7 @@ export const PlanGapsNotice: Component<{
         <For each={props.notice.missing}>
           {(missing, index) => (
             <>
-              {index() > 0 ? ', ' : ''}
+              {listSeparators(props.notice.missing.length)[index()]}
               {name(
                 missing.field,
                 `tender-plan-gap-link-${missing.field}`,

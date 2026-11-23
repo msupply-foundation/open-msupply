@@ -1,4 +1,4 @@
-import { t, type LocaleKey } from '@/intl';
+import { formatList, t, type LocaleKey } from '@/intl';
 import type { RadioOption } from '@/ui/elements/inputs/RadioGroup';
 import type { SelectOption } from '@/ui/elements/selectors/Select';
 import {
@@ -273,7 +273,7 @@ export const planStepNote = (gaps: readonly ConfirmGap[]): string => {
   if (missing.length > 0)
     notes.push(
       t('tender.steps.missing-fields', {
-        fields: missing.map(gap => t(GAP_LABEL[gap])).join(', '),
+        fields: formatList(missing.map(gap => t(GAP_LABEL[gap]))),
       })
     );
   if (ordered.includes('RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'))
@@ -338,9 +338,6 @@ const CONFIRMED_STATUSES: readonly TenderStatus[] = [
 /** The confirmed notice runs from Confirmed to Negotiation & Award. */
 export const showsConfirmedNotice = (status: TenderStatus): boolean =>
   CONFIRMED_STATUSES.includes(status);
-
-export const confirmedNotice = (user: string, datetime: string): string =>
-  t('tender.plan.confirmed-notice', { user, datetime });
 
 export type DocumentPanelState = { canUpload: boolean; canRemove: boolean };
 

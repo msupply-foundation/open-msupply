@@ -9,7 +9,7 @@ import {
   type Component,
 } from 'solid-js';
 import { useSearchParams } from '@solidjs/router';
-import { localisedDateTime, t } from '@/intl';
+import { t } from '@/intl';
 import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
 import { generateUUID } from '@/uuid';
@@ -38,11 +38,11 @@ import { importedMessage, templateCsv, type Added } from './importItems';
 import { MoveLinesWindow } from './MoveLinesWindow';
 import { createItemsNextSource } from './itemsNextSource';
 import { itemsFilterFields } from './itemsFilters';
+import { confirmedNotice } from '../procurement/frame/tenderDetails';
 import {
   actedOn,
   arrivalFromConfirm,
   canChangeLines,
-  confirmedNotice,
   deleteRefusals,
   dropLineNumber,
   dropPosition,
@@ -568,10 +568,8 @@ export const ItemsTab: Component = () => {
                 testId="tender-items-locked-notice"
               >
                 {confirmedNotice(
-                  page.tender()?.confirmedBy?.username ?? '',
-                  page.tender()?.confirmedDatetime
-                    ? localisedDateTime(page.tender()!.confirmedDatetime!)
-                    : ''
+                  'tender.items.confirmed-notice',
+                  page.tender()
                 )}
               </Alert>
             </Show>

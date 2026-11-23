@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createRoot, createSignal } from 'solid-js';
 import { setDictionaries, setLocale } from '@/intl/intl';
 import commonEn from '@/intl/locales/en/common.json';
+import { confirmedNotice } from '../procurement/frame/tenderDetails';
 import {
-  confirmedNotice,
   fieldState,
   firstGapField,
   DEADLINE_FIELD,
@@ -147,9 +147,12 @@ describe('OMS-REG-PRCM-PLN-02.17 after confirmation, the locked details are read
     setDictionaries({ en: commonEn });
     setLocale('en');
     try {
-      expect(confirmedNotice('ann', '1 Mar 2026')).toContain(
-        'notes and internal documents can still change'
-      );
+      expect(
+        confirmedNotice('tender.plan.confirmed-notice', {
+          confirmedBy: { username: 'ann' },
+          confirmedDatetime: null,
+        })
+      ).toContain('notes and internal documents can still change');
     } finally {
       setDictionaries({});
     }
@@ -458,7 +461,7 @@ describe('OMS-REG-PRCM-PLN-02.8, .9, .19 gaps, note and count', () => {
           'NO_LINES',
         ])
       ).toBe(
-        'Description, Method not filled in; Quote deadline is before the advertisement date'
+        'Description and Method not filled in; Quote deadline is before the advertisement date'
       );
     } finally {
       setDictionaries({});

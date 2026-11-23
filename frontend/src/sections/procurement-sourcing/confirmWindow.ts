@@ -1,4 +1,4 @@
-import { t, type LocaleKey } from '@/intl';
+import { formatList, t, type LocaleKey } from '@/intl';
 import type { StepFlag } from '../procurement/frame/TenderPageContext';
 import type { StepKey } from '../procurement/frame/tenderSteps';
 import { methodChoiceLabel } from '../procurement/basics/tenderBasics';
@@ -85,7 +85,7 @@ export const confirmGapLines = (
     result.push({
       step: 'plan',
       key: 'tender.sourcing.gap-plan-missing',
-      vars: { fields: missing.map(gap => t(GAP_LABEL[gap])).join(', ') },
+      vars: { fields: formatList(missing.map(gap => t(GAP_LABEL[gap]))) },
     });
   if (plan.includes('RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'))
     result.push({ step: 'plan', key: 'tender.sourcing.gap-plan-deadline' });
