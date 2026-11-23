@@ -69,10 +69,7 @@ import {
   fetchLocationsWithVolume,
   type LocationWithVolume,
 } from '../../../domain/location';
-import {
-  hasPermission,
-  inboundShipmentPreferences,
-} from '../../../store/storeContext';
+import { inboundShipmentPreferences } from '../../../store/storeContext';
 import {
   InboundShipment,
   InboundShipmentLines,
@@ -87,7 +84,7 @@ import {
   type InboundLineErrors,
 } from './inboundShipmentUpdate';
 import {
-  canMutateInboundScope,
+  inboundEditReason,
   isExternalScope,
   scopeFromParam,
 } from '../inboundShipmentScope';
@@ -453,15 +450,11 @@ const InboundShipmentDetailView: Component = () => {
   // The permission half also gives its reason (ui-standards/validation §
   // permission gating): a control closed only by it stays shown, disabled with
   // `editReason()` beside it, where the store and status locks hide it.
-  const editReason = () =>
-    canMutateInboundScope(scope())
-      ? undefined
-      : t('messages.edit-inbound-shipments-not-allowed');
+  // A user who edits only the other kind of shipment is told which kind
+  // this is (inboundEditReason).
+  const editReason = () => inboundEditReason(scope());
   // A copy is a new plain-scope shipment, whatever this one's scope.
-  const copyReason = () =>
-    hasPermission('INBOUND_SHIPMENT_MUTATE')
-      ? undefined
-      : t('messages.edit-inbound-shipments-not-allowed');
+  const copyReason = () => inboundEditReason('INBOUND_SHIPMENT');
   const storeBlocked = () => {
     const node = current();
     if (!node) return true;

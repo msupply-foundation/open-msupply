@@ -1,4 +1,5 @@
 import { hasPermission, type UserPermission } from '../../store/storeContext';
+import { t } from '../../intl';
 
 // The two inbound-shipment permission scopes (spec/inbound-shipments
 // › contract → permissions). Every read's `type` argument is BOTH a node filter
@@ -80,3 +81,36 @@ export const mutatePermissionFor = (scope: InboundScope): UserPermission =>
 
 export const canMutateInboundScope = (scope: InboundScope): boolean =>
   hasPermission(mutatePermissionFor(scope));
+
+// The reason a write in this scope is withheld (ui-standards/validation §
+// permission gating), or undefined when the user may write. A user without
+// either edit permission is told the plain "…edit inbound shipments"; one who
+// holds only the OTHER scope's permission is told which kind they can't edit,
+// because "…edit inbound shipments" would be wrong for someone who edits the
+// other kind (spec/inbound-shipments/rules.md § permissions).
+export type InboundEditReasonKey =
+  | 'messages.edit-inbound-shipments-not-allowed'
+  | 'messages.edit-external-inbound-shipments-not-allowed'
+  | 'messages.edit-manual-inbound-shipments-not-allowed';
+
+export const inboundEditReasonKey = (
+  scope: InboundScope,
+  holds: (permission: UserPermission) => boolean
+): InboundEditReasonKey | undefined => {
+  if (holds(mutatePermissionFor(scope))) return undefined;
+  const other: InboundScope =
+    scope === 'INBOUND_SHIPMENT_EXTERNAL'
+      ? 'INBOUND_SHIPMENT'
+      : 'INBOUND_SHIPMENT_EXTERNAL';
+  if (!holds(mutatePermissionFor(other)))
+    return 'messages.edit-inbound-shipments-not-allowed';
+  return scope === 'INBOUND_SHIPMENT_EXTERNAL'
+    ? 'messages.edit-external-inbound-shipments-not-allowed'
+    : 'messages.edit-manual-inbound-shipments-not-allowed';
+};
+
+// Reactive: reads hasPermission (scoped to the entered store).
+export const inboundEditReason = (scope: InboundScope): string | undefined => {
+  const key = inboundEditReasonKey(scope, hasPermission);
+  return key === undefined ? undefined : t(key);
+};

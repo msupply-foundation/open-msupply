@@ -13,6 +13,7 @@ import { graphqlFetch, isForbidden, type TypedDocument } from '@/api/graphql';
 import { gated } from '@/api/gated';
 import { displayNumber, t, tPlural } from '@/intl';
 import { hasPermission, storeContext } from '@/store/storeContext';
+import { inboundEditReason } from '@/sections/inbound-shipments/inboundShipmentScope';
 import { CardGrid } from '@/ui/layout/CardGrid/CardGrid';
 import { DashboardCard } from '@/ui/elements/dashboard/DashboardCard';
 import { StatsPanel } from '@/ui/elements/dashboard/StatsPanel';
@@ -309,10 +310,9 @@ export const DashboardBuiltInBody: Component = () => {
   // Each shortcut needs its create permission. Without it the button is
   // disabled with the reason beside it (ui-standards/validation § permission
   // gating), so its handler never runs for a user who lacks it.
-  const inboundReason = () =>
-    hasPermission('INBOUND_SHIPMENT_MUTATE')
-      ? undefined
-      : t('messages.edit-inbound-shipments-not-allowed');
+  // The shortcut makes a manual shipment, so a user who edits only those
+  // from purchase orders is told it's the manual kind they can't edit.
+  const inboundReason = () => inboundEditReason('INBOUND_SHIPMENT');
   const outboundReason = () =>
     hasPermission('OUTBOUND_SHIPMENT_MUTATE')
       ? undefined

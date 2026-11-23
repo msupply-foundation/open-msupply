@@ -37,10 +37,7 @@ import {
   rememberPageSize,
 } from '../../../list/pageSize';
 import { clampPageOffset, settledTotal } from '@/list/clampPageOffset';
-import {
-  hasPermission,
-  type UserPermission,
-} from '../../../store/storeContext';
+import { hasPermission } from '../../../store/storeContext';
 import {
   InboundShipments,
   type InboundRowFragment,
@@ -67,8 +64,8 @@ import {
 } from '../detail/inboundShipmentStatus';
 import {
   heldInboundQueryScopes,
+  inboundEditReason,
   inboundShipmentHref,
-  mutatePermissionFor,
   scopeOf,
 } from '../inboundShipmentScope';
 import type { InboundSelection } from './deleteInboundShipments';
@@ -137,12 +134,10 @@ const InboundShipmentsList: Component = () => {
   // reason (spec/ui-standards/validation.md § permission gating). The two
   // routes are separate permissions: a manual shipment is the plain scope, one
   // from a purchase order the external scope.
-  const notAllowed = (permission: UserPermission) =>
-    hasPermission(permission)
-      ? undefined
-      : t('messages.edit-inbound-shipments-not-allowed');
-  const manualReason = () => notAllowed('INBOUND_SHIPMENT_MUTATE');
-  const fromOrderReason = () => notAllowed('INBOUND_SHIPMENT_EXTERNAL_MUTATE');
+  // A user who holds one route's permission is told which kind of shipment
+  // the other route makes (inboundEditReason).
+  const manualReason = () => inboundEditReason('INBOUND_SHIPMENT');
+  const fromOrderReason = () => inboundEditReason('INBOUND_SHIPMENT_EXTERNAL');
   // The split button is disabled only when neither route is allowed; when
   // one is, the other is disabled in its menu and the allowed one is the
   // default.
@@ -271,7 +266,7 @@ const InboundShipmentsList: Component = () => {
   // Delete needs the edit permission of every scope in the selection.
   const deleteReason = () =>
     selection()
-      .map(s => notAllowed(mutatePermissionFor(s.scope)))
+      .map(s => inboundEditReason(s.scope))
       .find(reason => reason !== undefined);
 
   // A bulk delete of the last page's rows leaves the offset past the new end
