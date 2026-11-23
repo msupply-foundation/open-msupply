@@ -437,8 +437,10 @@ fn check_record_file_access(
     })
 }
 
-/// A file can only be deleted through its own table and record, so the checks above
-/// can't be skipped by putting a different table in the URL.
+/// A file can only be read or deleted through its own table and record, so the checks
+/// above can't be skipped by naming a record the user may use and another record's file.
+/// That matters most on a remote site, where a file that isn't on disk is fetched from
+/// central by its id alone.
 fn check_file_belongs_to_record(
     service_provider: &ServiceProvider,
     table_name: &str,
@@ -789,6 +791,7 @@ async fn download_sync_file(
         &record_id,
         FileAccess::Read,
     )?;
+    check_file_belongs_to_record(&service_provider, &table_name, &record_id, &file_id)?;
 
     let error = match download_sync_file_inner(
         service_provider,
@@ -1057,8 +1060,9 @@ mod test {
     use actix_web::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE};
     use actix_web::test::{self as actix_test, TestRequest};
     use repository::mock::{
-        MockDataInserts, mock_name_store_a, mock_name_store_c, mock_purchase_order_a, mock_store_a,
-        mock_store_b, mock_store_c, mock_user_account_a, mock_user_account_b,
+        MockDataInserts, mock_name_store_a, mock_name_store_c, mock_purchase_order_a,
+        mock_purchase_order_d, mock_store_a, mock_store_b, mock_store_c, mock_user_account_a,
+        mock_user_account_b,
     };
     use repository::test_db::setup_all;
     use repository::{
@@ -1553,6 +1557,88 @@ mod test {
         )
         .await;
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[actix_rt::test]
+    async fn sync_files_refuse_another_records_file_named_under_your_own_record() {
+        // Both users may read and change purchase orders, each in their own store
+        let harness = store_files_harness(
+            "sync_files_refuse_another_records_file_named_under_your_own_record",
+            MockDataInserts::none()
+                .names()
+                .stores()
+                .user_accounts()
+                .purchase_order(),
+            &[
+                PermissionType::PurchaseOrderQuery,
+                PermissionType::PurchaseOrderMutate,
+            ],
+        )
+        .await;
+        let app = sync_files_app!(harness);
+        let store_a_order = mock_purchase_order_a();
+        let store_b_order = mock_purchase_order_d();
+        assert_eq!(store_a_order.store_id, mock_store_a().id);
+        assert_eq!(store_b_order.store_id, mock_store_b().id);
+
+        // User B attaches a file to store B's order
+        let store_b_uri = format!("/sync_files/purchase_order/{}", store_b_order.id);
+        let response = actix_test::call_service(
+            &app,
+            upload_request(
+                &store_b_uri,
+                &harness.user_cookie,
+                "quote.pdf",
+                "application/pdf",
+                "%PDF-1.7",
+            )
+            .to_request(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let file_id = record_file_ids(&harness.service_provider, &store_b_order.id)
+            .pop()
+            .unwrap();
+        let file_before =
+            SyncFileReferenceRowRepository::new(&harness.service_provider.connection().unwrap())
+                .find_one_by_id(&file_id)
+                .unwrap()
+                .unwrap();
+
+        // User A names that file under store A's own order. It isn't in that order's
+        // folder, so this server would otherwise ask central for it by id alone.
+        let file_under_own_order =
+            format!("/sync_files/purchase_order/{}/{file_id}", store_a_order.id);
+        let response = actix_test::call_service(
+            &app,
+            download_request(&file_under_own_order, &harness.admin_cookie).to_request(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        // and can't delete it that way either
+        let response = actix_test::call_service(
+            &app,
+            delete_request(&file_under_own_order, &harness.admin_cookie).to_request(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+
+        // The file is untouched: no attempt to fetch it from central was recorded on it
+        let file_after =
+            SyncFileReferenceRowRepository::new(&harness.service_provider.connection().unwrap())
+                .find_one_by_id(&file_id)
+                .unwrap()
+                .unwrap();
+        assert_eq!(file_after, file_before);
+
+        // User B still reads it through store B's order
+        let response = actix_test::call_service(
+            &app,
+            download_request(&format!("{store_b_uri}/{file_id}"), &harness.user_cookie)
+                .to_request(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
     }
 
     #[actix_rt::test]
