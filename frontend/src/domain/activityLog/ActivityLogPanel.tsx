@@ -2,8 +2,10 @@ import {
   For,
   Show,
   createMemo,
+  createEffect,
   createResource,
   createSignal,
+  on,
   type Component,
   type JSX,
 } from 'solid-js';
@@ -27,7 +29,10 @@ import { MultiSelect } from '../../ui/elements/selectors/MultiSelect';
 import { ToggleSwitch } from '../../ui/elements/inputs/ToggleSwitch';
 import { Badge } from '../../ui/elements/feedback/Badge';
 import { Spinner } from '../../ui/elements/feedback/Spinner';
-import { AlertTriangleIcon } from '../../ui/icons';
+import { Timeline, TimelineItem } from '../../ui/elements/display/Timeline';
+import { Text } from '../../ui/elements/typography/Text';
+import { UserLabel } from '../../ui/elements/typography/UserLabel';
+import { AlertTriangleIcon, SettingsIcon, UserIcon } from '../../ui/icons';
 import { remToPx } from '../../ui/utils/rem';
 import {
   ActivityLog as ActivityLogDoc,
@@ -198,8 +203,24 @@ export const ActivityLogPanel: Component<{
    * message.
    */
   highRiskWords?: HighRiskWords;
+  /**
+   * For a log in a side panel that stays mounted while closed: whether the
+   * panel is open. The log is read the first time it opens and afresh each
+   * time it opens again, and not at all before. Omitted (a Log tab, mounted
+   * only while selected): read when it mounts.
+   */
+  open?: boolean;
 }> = props => {
   const [filter, setFilter] = createSignal<LogFilter>(EMPTY_FILTER);
+  // Another record's log starts unfiltered: a panel kept mounted can be
+  // handed a new record (a tender page moving to another tender).
+  createEffect(
+    on(
+      () => props.recordId,
+      () => setFilter(EMPTY_FILTER),
+      { defer: true }
+    )
+  );
   // Column config (order/sizing/pinning/visibility/density), resolved default →
   // global → user (kdd/table-state). It is also what puts the Columns and
   // Settings controls in the table's toolbar at all — DataTable renders both
@@ -220,8 +241,8 @@ export const ActivityLogPanel: Component<{
     recordId: props.recordId,
     page: { first: LOG_PAGE_SIZE, offset: 0 },
   });
-  const [logData] = createResource(
-    () => JSON.stringify(variables()),
+  const [logData, { refetch }] = createResource(
+    () => (props.open === false ? false : JSON.stringify(variables())),
     async serialised => {
       const result = await graphqlFetch(
         ActivityLogDoc,
@@ -242,17 +263,34 @@ export const ActivityLogPanel: Component<{
   // non-suspending, or it suspends the already-open detail screen's boundary
   // and remounts it (kdd/solid-reactivity-pitfalls › No remounts on
   // interaction). The table's own `loading` covers the wait.
+  // A panel kept mounted reads the log again each time it reopens, so what
+  // happened while it was closed is there. The first opening is the source
+  // above coming on, which reads it already.
+  createEffect(
+    on(
+      () => props.open,
+      (open, wasOpen) => {
+        if (open && wasOpen === false && logData.state === 'ready')
+          void refetch();
+      },
+      { defer: true }
+    )
+  );
+
   const orderedRows = createMemo((): Log[] =>
     orderLogRows(gated(logData)?.nodes ?? [], props.order)
   );
   const rows = (): Log[] =>
     props.filterable ? filterLogRows(orderedRows(), filter()) : orderedRows();
 
-  // The Event chip offers the events that occur in this log, by name.
-  const eventOptions = () =>
+  // The Event chip offers the events that occur in this log, by name. A memo:
+  // both filters read it more than once, and the list's MultiSelect matches
+  // its chosen options against these objects.
+  const eventOptions = createMemo(() =>
     eventsInLog(orderedRows())
       .map(type => ({ value: type, label: eventLabel(type) }))
-      .sort((a, b) => a.label.localeCompare(b.label));
+      .sort((a, b) => a.label.localeCompare(b.label))
+  );
   const filters = constructFilters<LogFilter>({
     events: {
       label: () => t('label.event'),
@@ -382,7 +420,9 @@ export const ActivityLogPanel: Component<{
     <Show when={props.layout === 'list'} fallback={table()}>
       <ActivityLogList
         rows={rows()}
-        loading={logData.loading}
+        // The first read only: a reread on reopening keeps the entries on
+        // screen until the new ones arrive.
+        loading={logData.state === 'pending'}
         filterable={!!props.filterable}
         filter={filter()}
         setFilter={setFilter}
@@ -395,9 +435,18 @@ export const ActivityLogPanel: Component<{
 
 type EventOption = { value: Log['type']; label: string };
 
-// The list layout (`layout="list"`): the log in a side panel. Each entry is
-// when and who in secondary text, the event, with its high-risk tag in words,
-// then the details, as the table's Details column has them.
+// The user the server records for what it did itself, marked on the rail
+// with the system glyph rather than a person (as the equipment history does).
+const SYSTEM_USER = 'omsupply_system';
+
+// The list layout (`layout="list"`): the log in a side panel, as a record
+// timeline (the registry's Timeline: a record's history, newest first). Each
+// entry has a person or system mark on the rail, when and who in secondary
+// text, the event, with its high-risk tag in words, then the details, as the
+// table's Details column has them. Its filters are a switch and an Event
+// select above the timeline rather than the table's filter bar: a panel is
+// too narrow for the bar's chips, and the switch is the one filter a record's
+// log names in its own words (a tender's quote corrections).
 const ActivityLogList: Component<{
   rows: Log[];
   loading: boolean;
@@ -463,33 +512,57 @@ const ActivityLogList: Component<{
             </p>
           }
         >
-          <ol class={styles.entries}>
+          <Timeline>
             <For each={props.rows}>
               {log => (
-                <li class={styles.entry} data-testid="log-entry">
-                  <span class={styles.when} data-testid="log-when">
-                    {localisedDateTime(log.datetime)}
-                    <Show when={log.user?.username}>
-                      {username => ` · ${username()}`}
-                    </Show>
-                  </span>
-                  <span class={styles.event}>
-                    <span data-testid="log-event">{eventLabel(log.type)}</span>
-                    <Show when={log.isHighRisk}>
-                      <span data-testid="log-high-risk">
-                        <Badge tone="warning" label={labels().tag} />
+                <TimelineItem
+                  icon={
+                    log.user?.username === SYSTEM_USER ? (
+                      <SettingsIcon />
+                    ) : (
+                      <UserIcon />
+                    )
+                  }
+                >
+                  <div class={styles.entry} data-testid="log-entry">
+                    <Text
+                      variant="bodySmall"
+                      class={styles.secondary}
+                      data-testid="log-when"
+                    >
+                      {localisedDateTime(log.datetime)}
+                      <Show when={log.user?.username}>
+                        {username => (
+                          <>
+                            {' · '}
+                            <UserLabel
+                              username={username()}
+                              label={t('label.user')}
+                            />
+                          </>
+                        )}
+                      </Show>
+                    </Text>
+                    <span class={styles.event}>
+                      <span data-testid="log-event">
+                        {eventLabel(log.type)}
+                      </span>
+                      <Show when={log.isHighRisk}>
+                        <span data-testid="log-high-risk">
+                          <Badge tone="warning" label={labels().tag} />
+                        </span>
+                      </Show>
+                    </span>
+                    <Show when={log.from || log.to}>
+                      <span class={`${styles.secondary} ${styles.details}`}>
+                        {changeDetails(log.from, log.to, log.type)}
                       </span>
                     </Show>
-                  </span>
-                  <Show when={log.from || log.to}>
-                    <span class={styles.details}>
-                      {changeDetails(log.from, log.to, log.type)}
-                    </span>
-                  </Show>
-                </li>
+                  </div>
+                </TimelineItem>
               )}
             </For>
-          </ol>
+          </Timeline>
         </Show>
       </Show>
     </div>

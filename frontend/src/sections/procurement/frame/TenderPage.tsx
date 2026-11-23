@@ -1,5 +1,6 @@
 import {
   createEffect,
+  createRenderEffect,
   createResource,
   createSignal,
   on,
@@ -16,6 +17,7 @@ import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
 import { hasPermission } from '@/store/storeContext';
 import { Page } from '@/ui/layout/Page/Page';
+import { createSidePanelOpen } from '@/ui/layout/SidePanel/createSidePanelOpen';
 import { Header } from '@/ui/layout/Header/Header';
 import { Breadcrumb } from '@/ui/layout/Header/Breadcrumb';
 import { HeaderButtons } from '@/ui/layout/Header/HeaderButtons';
@@ -96,9 +98,13 @@ const TenderPageView: Component = () => {
     )
   );
   const [notice, setNotice] = createSignal<PageNotice>();
-  // The log in the side panel, opened from the header's Log button or the
-  // status popover. It closes when the user moves to another tender.
-  const [logOpen, setLogOpen] = createSignal(false);
+  // The log in the side panel, opened from the header's Log button, the
+  // status popover or Alt+M (the page's more-info panel, KB-R2). It starts
+  // closed and closes when the user moves to another tender. Only a user who
+  // can view the log has it.
+  const canViewLog = () => hasPermission('LOG_QUERY');
+  const [logChoice, setLogOpen] = createSidePanelOpen({ responsive: false });
+  const logOpen = () => showsLog(canViewLog()) && logChoice();
   createEffect(
     on(
       () => params.id,
@@ -128,8 +134,9 @@ const TenderPageView: Component = () => {
 
   // A bid on an RFT, a quote otherwise: every tender string with a `_bid`
   // variant follows the open tender's method, and reads as usual once the
-  // page closes.
-  createEffect(() => {
+  // page closes. A render effect, so the context is set before the page's
+  // children render: a string read once at setup gets the tender's word too.
+  createRenderEffect(() => {
     const node = tender();
     setWordingContext(node ? responseWording(node) : undefined);
   });
@@ -159,7 +166,6 @@ const TenderPageView: Component = () => {
 
   const listPath = () => `/${params.storeId}/replenishment/procurement`;
   const toList = () => navigate(listPath(), { replace: true });
-  const canViewLog = () => hasPermission('LOG_QUERY');
 
   const tabs = (node: TenderFrameFragment): TabDef[] => [
     { value: 'summary', label: t('label.summary') },
@@ -211,11 +217,17 @@ const TenderPageView: Component = () => {
                     action={nextAction(resolveTab(search.tab, node().status))}
                   />
                 }
-                // The log, while it is open. Mounted only then, so it is
-                // read afresh each time it opens.
+                // The log, kept mounted for a user who can view it and
+                // parked while closed, so it slides in and out as every
+                // panel does and keeps its filters; it reads the log afresh
+                // each time it opens.
                 sidePanelOpen={logOpen()}
                 sidePanelTitle={t('label.log')}
-                sidePanelContent={logOpen() ? <TenderLog /> : undefined}
+                sidePanelContent={
+                  showsLog(canViewLog()) ? (
+                    <TenderLog open={logOpen()} />
+                  ) : undefined
+                }
                 onSidePanelClose={() => setLogOpen(false)}
                 header={
                   <Header>

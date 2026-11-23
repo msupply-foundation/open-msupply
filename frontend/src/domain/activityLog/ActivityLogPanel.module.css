@@ -1,5 +1,7 @@
-/* The list layout (`layout="list"`): the log in a side panel, one entry a
-   row, stacked, as the tenders prototype has it. */
+/* The list layout (`layout="list"`): the log in a side panel, a record
+   timeline under its filters. The Timeline draws the rail; this only spaces
+   the panel's parts and sets the secondary text's colour (Text sets size,
+   never colour). */
 .list {
   display: grid;
   gap: var(--space-4);
@@ -11,33 +13,15 @@
   gap: var(--space-3);
 }
 
-.entries {
-  display: grid;
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
+/* One entry beside its mark: when and who, the event, the details. */
 .entry {
   display: grid;
   gap: var(--space-1);
-  padding-block-end: var(--space-3);
-  border-block-end: 1px solid var(--color-divider);
 }
 
-.entry:last-child {
-  padding-block-end: 0;
-  border-block-end: none;
-}
-
-.when,
+.secondary,
 .empty {
   color: var(--text-secondary);
-}
-
-.when {
-  font-size: var(--text-sm);
 }
 
 .empty {
@@ -52,6 +36,5 @@
 }
 
 .details {
-  color: var(--text-secondary);
   overflow-wrap: anywhere;
 }

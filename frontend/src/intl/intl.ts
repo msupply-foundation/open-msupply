@@ -103,7 +103,8 @@ const translate = i18n.translator(activeDict, i18n.resolveTemplate);
 // open the context is `bid`, and a key's `<key>_bid` string is used in place
 // of `<key>` wherever the catalogue has one (`<key>_bid_<category>` for a
 // plural). Keys without a variant read as usual. Set by the screen and
-// cleared when it closes; unset, t() is unchanged.
+// cleared when it closes; unset, t() is unchanged. Why a context and not a
+// key chosen at each call site: kdd/wording-context.
 const [wordingContext, setWordingContext] = createSignal<string | undefined>();
 export { wordingContext, setWordingContext };
 
