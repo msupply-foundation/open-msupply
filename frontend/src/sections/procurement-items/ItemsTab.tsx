@@ -230,8 +230,10 @@ export const ItemsTab: Component = () => {
       icon: <PlusCircleIcon />,
     },
   ];
-  let addItemsButton: HTMLButtonElement | undefined;
+  // A signal, so the empty page's arrow follows a remounted button.
+  const [addItemsButton, setAddItemsButton] = createSignal<HTMLButtonElement>();
 
+  // Resolves to whether the file was saved, which the button that asked says.
   const downloadTemplate = () =>
     saveBlob(
       new Blob([templateCsv()], { type: 'text/csv;charset=utf-8;' }),
@@ -666,7 +668,7 @@ export const ItemsTab: Component = () => {
                       : ADD_REASON_ID
                   }
                   testId="tender-items-add"
-                  triggerRef={element => (addItemsButton = element)}
+                  triggerRef={element => setAddItemsButton(element)}
                   onSelect={addChoice}
                 />
               </Show>
@@ -676,7 +678,7 @@ export const ItemsTab: Component = () => {
         emptyPage={
           <Show when={addChoices()}>
             <AddItemsChoices
-              addItems={() => addItemsButton}
+              addItems={addItemsButton}
               downloadTemplate={downloadTemplate}
               onFileDropped={openImport}
             />

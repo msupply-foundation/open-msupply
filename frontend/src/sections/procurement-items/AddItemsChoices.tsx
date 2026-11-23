@@ -1,25 +1,32 @@
 import {
+  createEffect,
   createSignal,
   onCleanup,
-  onMount,
   Show,
   type Component,
 } from 'solid-js';
 import { t } from '@/intl';
+import type { SaveBlobResult } from '@/platform/openDocument';
 import { Button } from '@/ui/elements/buttons/Button';
+import { Alert } from '@/ui/elements/feedback/Alert';
+import { ErrorDetails } from '@/ui/elements/feedback/ErrorDetails';
 import { Text } from '@/ui/elements/typography/Text';
-import { DownloadIcon } from '@/ui/icons';
 import { CardGrid } from '@/ui/layout/CardGrid/CardGrid';
 import { DetailCard } from '@/ui/layout/Detail/DetailCard';
 import { Stack } from '@/ui/layout/Stack/Stack';
+import {
+  createFileDownload,
+  downloadIcon,
+  downloadLabel,
+} from './fileDownload';
 import { carriesFiles } from './itemsList';
 import styles from './AddItemsChoices.module.css';
 
 export interface AddItemsChoicesProps {
   /** The toolbar's Add items, which the drawn arrow points to. */
   addItems: () => HTMLElement | undefined;
-  /** Downloads the blank import template. */
-  downloadTemplate: () => void;
+  /** Downloads the blank import template, resolving to whether it saved. */
+  downloadTemplate: () => Promise<SaveBlobResult>;
   /** A file dropped anywhere on the page: opens the import review with it. */
   onFileDropped: (file: File) => void;
 }
@@ -35,12 +42,12 @@ export const AddItemsChoices: Component<AddItemsChoicesProps> = props => {
   let root: HTMLDivElement | undefined;
 
   // Where the arrow's tip goes: under the middle of Add items, measured from
-  // the page's inline end, so it follows the button however the toolbar is
-  // laid out.
+  // the page's inline end. Measured again whenever the page, the button or
+  // the toolbar row holding it changes size, which is when the button moves
+  // in today's toolbar; and against the new button if it's mounted again.
   const [tipFromEnd, setTipFromEnd] = createSignal<number>();
-  const place = () => {
-    const button = props.addItems();
-    if (!root || !button) return setTipFromEnd(undefined);
+  const place = (button: HTMLElement) => {
+    if (!root) return;
     const page = root.getBoundingClientRect();
     const box = button.getBoundingClientRect();
     const middle = box.left + box.width / 2;
@@ -50,17 +57,24 @@ export const AddItemsChoices: Component<AddItemsChoicesProps> = props => {
         : page.right - middle
     );
   };
-  onMount(() => {
-    place();
-    const observer = new ResizeObserver(place);
-    if (root) observer.observe(root);
+  createEffect(() => {
     const button = props.addItems();
-    if (button) observer.observe(button);
+    if (!root || !button) return setTipFromEnd(undefined);
+    // Observing measures once straight away, so this places the arrow too.
+    const observer = new ResizeObserver(() => place(button));
+    observer.observe(root);
+    observer.observe(button);
+    if (button.parentElement) observer.observe(button.parentElement);
     onCleanup(() => observer.disconnect());
   });
 
   // While a file is dragged over the page, the page says it will take it.
+  // Enters and leaves are counted, as UploadZone does, so moving over the
+  // cards inside the page doesn't flicker the frame.
   const [fileOver, setFileOver] = createSignal(false);
+  let dragDepth = 0;
+
+  const template = createFileDownload();
 
   return (
     <div
@@ -73,18 +87,28 @@ export const AddItemsChoices: Component<AddItemsChoicesProps> = props => {
           ? undefined
           : { '--arrow-tip-end': `${tipFromEnd()}px` }
       }
+      onDragEnter={event => {
+        if (!carriesFiles(event.dataTransfer)) return;
+        event.preventDefault();
+        dragDepth += 1;
+        setFileOver(true);
+      }}
       onDragOver={event => {
         if (!carriesFiles(event.dataTransfer)) return;
         event.preventDefault();
         setFileOver(true);
       }}
-      onDragLeave={event => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+      onDragLeave={() => {
+        dragDepth -= 1;
+        if (dragDepth <= 0) {
+          dragDepth = 0;
           setFileOver(false);
+        }
       }}
       onDrop={event => {
         if (!carriesFiles(event.dataTransfer)) return;
         event.preventDefault();
+        dragDepth = 0;
         setFileOver(false);
         const file = event.dataTransfer?.files[0];
         if (file) props.onFileDropped(file);
@@ -92,11 +116,13 @@ export const AddItemsChoices: Component<AddItemsChoicesProps> = props => {
     >
       {/* Drawn, so hidden from screen readers: the line under the heading
           says the same in words. A long curve where the page is wide, a
-          short one where it isn't, none on a phone. */}
+          short one where it isn't, none on a phone. Each drawing ends at its
+          tip's x, so its inline-end edge is the tip; the long arrowhead's
+          outer arm runs a little past it (overflow: visible). */}
       <Show when={tipFromEnd() !== undefined}>
         <svg
           class={`${styles.arrow} ${styles.arrowLong}`}
-          viewBox="0 0 160 120"
+          viewBox="0 0 141 120"
           aria-hidden="true"
           data-testid="tender-items-add-arrow-long"
         >
@@ -105,7 +131,7 @@ export const AddItemsChoices: Component<AddItemsChoicesProps> = props => {
         </svg>
         <svg
           class={`${styles.arrow} ${styles.arrowShort}`}
-          viewBox="0 0 48 64"
+          viewBox="0 0 31 64"
           aria-hidden="true"
           data-testid="tender-items-add-arrow-short"
         >
@@ -134,13 +160,30 @@ export const AddItemsChoices: Component<AddItemsChoicesProps> = props => {
               <div>
                 <Button
                   variant="ghost"
-                  icon={<DownloadIcon />}
+                  icon={downloadIcon(template.outcome())}
+                  aria-live="polite"
+                  loading={template.busy()}
                   data-testid="tender-items-choice-template"
-                  onClick={() => props.downloadTemplate()}
+                  onClick={() => void template.run(props.downloadTemplate)}
                 >
-                  {t('tender.items.download-the-template')}
+                  {downloadLabel(
+                    template.outcome(),
+                    t('tender.items.download-the-template')
+                  )}
                 </Button>
               </div>
+              <Show when={template.failure()}>
+                {message => (
+                  <Alert
+                    severity="error"
+                    compact
+                    testId="tender-items-choice-template-failed"
+                  >
+                    {t('messages.cannot-save-file')}
+                    <ErrorDetails detail={message()} />
+                  </Alert>
+                )}
+              </Show>
               <Text class={styles.text}>
                 {t('tender.items.add-from-spreadsheet-drop')}
               </Text>

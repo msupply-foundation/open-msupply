@@ -10,13 +10,18 @@
   position: relative;
   flex: 1;
   padding: var(--space-6) var(--space-5);
+  border-radius: 1rem;
+  transition: background-color var(--motion-fast) ease;
 }
 
-/* While a file is dragged over the page: a dashed frame, with the drop hint
-   below. */
+/* While a file is dragged over the page: UploadZone's look while a file is
+   over it (a dashed frame in the darker action colour and a light tint), with
+   the drop hint below. An outline rather than UploadZone's border, so the
+   frame takes no room and the arrow, placed against the page, doesn't move. */
 .page[data-file-over] {
-  outline: 2px dashed var(--secondary-main);
-  outline-offset: -0.5rem;
+  outline: 2px dashed var(--secondary-dark);
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--secondary-main) 12%, transparent);
 }
 
 /* The heading, the lead line and the cards, at a reading width. */
@@ -36,13 +41,15 @@
   color: var(--text-secondary);
 }
 
-/* The arrow up to Add items: its tip sits under the button's middle
-   (--arrow-tip-end, measured from the page's inline end), less the tip's own
-   distance from the drawing's inline end. Mirrored right to left, where the
-   button sits at the other end. */
+/* The arrow up to Add items: each drawing ends at its tip, so its inline end
+   sits under the button's middle (--arrow-tip-end, measured from the page's
+   inline end). Mirrored right to left, where the button sits at the other
+   end. Sized at the drawings' own scale (1 unit = 0.0625rem). */
 .arrow {
   position: absolute;
   inset-block-start: var(--space-1);
+  inset-inline-end: var(--arrow-tip-end);
+  overflow: visible;
   color: var(--secondary-main);
   pointer-events: none;
 }
@@ -67,18 +74,16 @@
   stroke-linejoin: round;
 }
 
-/* 141 of 160 across: the tip is 1.1875rem from the drawing's end. */
+/* 141 × 120 */
 .arrowLong {
-  inset-inline-end: calc(var(--arrow-tip-end) - 1.1875rem);
-  inline-size: 10rem;
+  inline-size: 8.8125rem;
   block-size: 7.5rem;
 }
 
-/* 31 of 48 across: the tip is 1.0625rem from the drawing's end. */
+/* 31 × 64 */
 .arrowShort {
   display: none;
-  inset-inline-end: calc(var(--arrow-tip-end) - 1.0625rem);
-  inline-size: 3rem;
+  inline-size: 1.9375rem;
   block-size: 4rem;
 }
 
