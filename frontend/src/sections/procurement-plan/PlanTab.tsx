@@ -24,10 +24,20 @@ import { Stack } from '@/ui/layout/Stack/Stack';
 import { createFocusTarget } from '@/ui/utils/createFocusTarget';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { TenderDocumentsPanel } from '../procurement/documents/TenderDocumentsPanel';
+import {
+  TenderBasicsWindow,
+  type BasicsSaveResult,
+} from '../procurement/basics/TenderBasicsWindow';
+import {
+  basicsOf,
+  type TenderBasics,
+} from '../procurement/basics/tenderBasics';
 import { PlanDetailsCard } from './PlanDetailsCard';
 import {
+  basicsUpdateInput,
   confirmedNotice,
   firstGapField,
+  gapOpensBasicsWindow,
   gapsStillListed,
   internalDocumentsPanel,
   nextItemsAction,
@@ -100,6 +110,42 @@ export const PlanTab: Component = () => {
     saves = saves.then(() => runSave(change));
   };
 
+  // The Edit tender window changes the description and method, which aren't
+  // fields on the tab (spec/procurement/overview S2). Its save queues behind
+  // the fields' saves.
+  const [editingBasics, setEditingBasics] = createSignal(false);
+  const runBasicsSave = async (
+    form: TenderBasics
+  ): Promise<BasicsSaveResult> => {
+    const node = plan();
+    if (!node) return { saved: false };
+    const result = await graphqlFetch(UpdateTenderDetails, {
+      storeId: page.storeId,
+      input: basicsUpdateInput(page.tenderId, node, form),
+    });
+    if (result.kind !== 'success') return { saved: false };
+    const response = result.data.updateTender;
+    if (response.__typename === 'UpdateTenderError')
+      return { saved: false, message: response.error.description };
+    mutate(response);
+    page.refetch();
+    return { saved: true };
+  };
+  // Opened by a description or method gap, the window is one step of working
+  // through the gaps: once it saves, the cursor moves on to the next one.
+  let basicsFromGap = false;
+  const openBasics = (fromGap: boolean) => {
+    basicsFromGap = fromGap;
+    setEditingBasics(true);
+  };
+  const saveBasics = async (form: TenderBasics): Promise<BasicsSaveResult> => {
+    const run = saves.then(() => runBasicsSave(form));
+    saves = run.then(() => undefined);
+    const result = await run;
+    if (result.saved && basicsFromGap) focusFirstGap();
+    return result;
+  };
+
   // The gaps are listed by Next: Items, or on arrival from the Confirm window
   // (`?gaps=1`); the note and the step count show from then until they are
   // fixed.
@@ -114,21 +160,27 @@ export const PlanTab: Component = () => {
   });
 
   const focus = {
-    description: createFocusTarget(),
-    method: createFocusTarget(),
     incoterm: createFocusTarget(),
     advertiseDate: createFocusTarget(),
     quoteDeadline: createFocusTarget(),
     contractPeriod: createFocusTarget(),
   };
-  // Arriving with `?gaps=1` puts the cursor in the first missing field.
+  const focusFirstGap = () => {
+    const field = firstGapField(gaps());
+    if (field && field in focus) focus[field as keyof typeof focus].focus();
+  };
+  // Arriving with `?gaps=1` puts the cursor in the first missing field, or
+  // opens the Edit tender window when the description or method is missing.
   createEffect(
     on(
       () => plan() !== undefined,
       loaded => {
         if (!loaded || search.gaps !== '1') return;
-        const field = firstGapField(gaps());
-        if (field && field in focus) focus[field as keyof typeof focus].focus();
+        if (gapOpensBasicsWindow(gaps(), canMutate())) {
+          openBasics(true);
+          return;
+        }
+        focusFirstGap();
       }
     )
   );
@@ -178,7 +230,19 @@ export const PlanTab: Component = () => {
               canMutate={canMutate()}
               errors={errors}
               onChange={save}
+              onEditBasics={() => openBasics(false)}
               focus={focus}
+            />
+
+            <TenderBasicsWindow
+              open={editingBasics()}
+              editing={{
+                storeId: page.storeId,
+                tenderId: page.tenderId,
+                basics: basicsOf(node()),
+              }}
+              onClose={() => setEditingBasics(false)}
+              onSave={saveBasics}
             />
 
             {/* TO-DO: `surface="panel"` here and on the Tender details card

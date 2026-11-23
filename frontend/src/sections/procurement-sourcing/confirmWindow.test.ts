@@ -187,7 +187,7 @@ describe('OMS-REG-PRCM-SRC-04.5 once the Confirm window has listed the Source ga
   it('sets every page’s flag on opening, each counting its own gaps', () => {
     const gaps: ConfirmGap[] = [
       'INCOTERM',
-      'TERM',
+      'CONTRACT_END_DATE',
       'NO_LINES',
       'NO_INVITED_SUPPLIER',
     ];
@@ -390,10 +390,10 @@ describe('OMS-REG-PRCM-PLN-02.3 confirming is rejected while the description, ad
   });
 });
 
-describe('OMS-REG-PRCM-PLN-02.4 confirming is rejected while there is no term', () => {
-  it('names the term', () => {
-    expect(planFields(['TERM'])).toBe('label.term');
-    expect(canPressConfirm(['TERM'], can, false)).toBe(false);
+describe('OMS-REG-PRCM-PLN-02.21 a tender with no term can be confirmed', () => {
+  it('lists no Plan gap for the term, so Confirm can be pressed', () => {
+    expect(planFields([])).toBeUndefined();
+    expect(canPressConfirm([], can, false)).toBe(true);
   });
 });
 

@@ -1,10 +1,10 @@
 import { t, type LocaleKey } from '@/intl';
 import type { StepFlag } from '../procurement/frame/TenderPageContext';
 import type { StepKey } from '../procurement/frame/tenderSteps';
+import { methodChoiceLabel } from '../procurement/basics/tenderBasics';
 import {
   GAP_LABEL,
   incotermLabel,
-  methodLabel,
   planGaps,
   planStepFlag,
   type ConfirmGap,
@@ -223,7 +223,7 @@ export const confirmSummary = (
     tender.sourcingType === 'DIRECT_CONTRACTING'
       ? t('label.direct-contracting')
       : t('tender.sourcing.summary-competitive', {
-          method: tender.method ? methodLabel(tender.method) : '',
+          method: tender.method ? methodChoiceLabel(tender.method) : '',
         }),
   incoterm: tender.incoterm ? incotermLabel(tender.incoterm) : '',
   closes: tender.responseDeadlineDatetime,

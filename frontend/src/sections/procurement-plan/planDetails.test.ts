@@ -10,9 +10,8 @@ import {
   incotermOptions,
   internalDocumentsPanel,
   isRequiredToConfirm,
-  methodChoice,
-  methodChoiceLabel,
-  methodOptions,
+  basicsUpdateInput,
+  gapOpensBasicsWindow,
   nextItemsAction,
   periodPartValue,
   planStepFlag,
@@ -23,13 +22,13 @@ import {
   showsContractEndDate,
   showsContractPeriod,
   showsNextItems,
-  showsRequiredLine,
   showsRequiredMark,
-  splitAtMark,
   suppliersDocumentsLocked,
   suppliersDocumentsPanel,
   suppliersLockedText,
-  termOptions,
+  TERM_CHOICES,
+  termChoice,
+  termOfChoice,
   updateInput,
   visibleGapNotes,
   PLAN_FIELDS,
@@ -38,6 +37,7 @@ import {
   type TenderStatus,
 } from './planDetails';
 import { createCommitDraft } from './createCommitDraft';
+import { methodChoice } from '../procurement/basics/tenderBasics';
 
 const KEY = 'tender_category';
 const STATUSES: TenderStatus[] = [
@@ -189,11 +189,20 @@ describe('OMS-REG-PRCM-03.3 changing a value that is editable at the tender stat
   });
 });
 
+const RFT_TENDER = {
+  description: 'Gloves',
+  sourcingType: 'COMPETITIVE',
+  method: 'RFT',
+} as const;
+
 describe("OMS-REG-PRCM-04.8 changing a tender's sourcing type during Planning succeeds", () => {
   it('offers the sourcing type in Planning, as the method, and sends the change', () => {
     expect(fieldState('method', 'PLANNING', true)).toBe('editable');
     expect(
-      updateInput('t1', { field: 'method', value: 'DIRECT_CONTRACTING' })
+      basicsUpdateInput('t1', RFT_TENDER, {
+        description: 'Gloves',
+        method: 'DIRECT_CONTRACTING',
+      })
     ).toEqual({ id: 't1', sourcingType: 'DIRECT_CONTRACTING' });
   });
 });
@@ -212,17 +221,46 @@ describe('OMS-REG-PRCM-04.9 changing a tender to direct contracting while more t
   });
 });
 
-describe('OMS-REG-PRCM-PLN-01.5, .21, .22 method, with Direct contracting as a choice', () => {
-  it('offers RFQ, RFT and Direct contracting, which says what it means (.5)', () => {
-    expect(methodOptions().map(o => o.value)).toEqual([
-      'RFQ',
-      'RFT',
-      'DIRECT_CONTRACTING',
-    ]);
-    expect(methodOptions()[2]).toMatchObject({
-      label: 'label.direct-contracting',
-      description: 'tender.plan.direct-contracting-helper',
+describe('OMS-REG-PRCM-PLN-01.21, .22, .27 the Edit tender window changes the description and method', () => {
+  it('sends Direct contracting as the sourcing type alone; the server clears the method (.21)', () => {
+    expect(
+      basicsUpdateInput('t1', RFT_TENDER, {
+        description: 'Gloves',
+        method: 'DIRECT_CONTRACTING',
+      })
+    ).toEqual({ id: 't1', sourcingType: 'DIRECT_CONTRACTING' });
+  });
+  it('sends RFQ or RFT with a competitive sourcing type (.22)', () => {
+    expect(
+      basicsUpdateInput(
+        't1',
+        {
+          description: 'Gloves',
+          sourcingType: 'DIRECT_CONTRACTING',
+          method: null,
+        },
+        { description: 'Gloves', method: 'RFQ' }
+      )
+    ).toEqual({
+      id: 't1',
+      sourcingType: 'COMPETITIVE',
+      method: { value: 'RFQ' },
     });
+  });
+  it('sends a changed description, trimmed, and only what changed (.27)', () => {
+    expect(
+      basicsUpdateInput('t1', RFT_TENDER, {
+        description: ' Gloves 2027 ',
+        method: 'RFT',
+      })
+    ).toEqual({ id: 't1', description: { value: 'Gloves 2027' } });
+  });
+  it('sends no term with a method change, so the term stays as it is (OMS-REG-PRCM-PLN-01.29)', () => {
+    const input = basicsUpdateInput('t1', RFT_TENDER, {
+      description: 'Gloves',
+      method: 'RFQ',
+    });
+    expect(input).not.toHaveProperty('term');
   });
   it('shows Direct contracting for a direct-contracting tender, else its method', () => {
     expect(
@@ -231,25 +269,6 @@ describe('OMS-REG-PRCM-PLN-01.5, .21, .22 method, with Direct contracting as a c
     expect(methodChoice({ sourcingType: 'COMPETITIVE', method: 'RFT' })).toBe(
       'RFT'
     );
-    expect(methodChoice({ sourcingType: 'COMPETITIVE', method: null })).toBe(
-      null
-    );
-    expect(methodChoiceLabel('DIRECT_CONTRACTING')).toBe(
-      'label.direct-contracting'
-    );
-    expect(methodChoiceLabel('RFQ')).toBe('tender.plan.method-rfq');
-  });
-  it('sends Direct contracting as the sourcing type alone; the server clears the method (.21)', () => {
-    expect(
-      updateInput('t1', { field: 'method', value: 'DIRECT_CONTRACTING' })
-    ).toEqual({ id: 't1', sourcingType: 'DIRECT_CONTRACTING' });
-  });
-  it('sends RFQ or RFT with a competitive sourcing type (.22)', () => {
-    expect(updateInput('t1', { field: 'method', value: 'RFQ' })).toEqual({
-      id: 't1',
-      sourcingType: 'COMPETITIVE',
-      method: { value: 'RFQ' },
-    });
   });
   it('shows a refused sourcing change at the Method field', () => {
     expect(
@@ -290,13 +309,25 @@ describe("OMS-REG-PRCM-PLN-01.14 the tab doesn't show the type", () => {
   });
 });
 
-describe('OMS-REG-PRCM-PLN-01.9-.11 term', () => {
-  it('offers the three terms, one at a time', () => {
-    expect(termOptions().map(o => o.value)).toEqual([
+describe('OMS-REG-PRCM-PLN-01.9-.11, .30 term', () => {
+  it('offers No term first, then the three terms, one at a time (.11)', () => {
+    expect(TERM_CHOICES.map(o => o.value)).toEqual([
+      'NONE',
       'ONE_OFF',
       'CONTRACT_PERIOD',
       'CONTRACT_END_DATE',
     ]);
+    expect(TERM_CHOICES[0].label).toBe('tender.plan.term-none');
+  });
+  it('shows a tender with no term on No term', () => {
+    expect(termChoice(null)).toBe('NONE');
+    expect(termChoice('ONE_OFF')).toBe('ONE_OFF');
+  });
+  it('sends No term as clearing the term; the server clears the period and date with it (.30)', () => {
+    expect(termOfChoice('NONE')).toBeNull();
+    expect(
+      updateInput('t1', { field: 'term', value: termOfChoice('NONE') })
+    ).toEqual({ id: 't1', term: { value: null } });
   });
   it('shows the period only for contract period and the date only for contract end date', () => {
     expect(showsContractPeriod('CONTRACT_PERIOD')).toBe(true);
@@ -352,11 +383,14 @@ describe('OMS-REG-PRCM-PLN-02.16 a field required to confirm is marked as requir
     expect(marked).toEqual([
       'description',
       'method',
-      'term',
       'advertiseDate',
       'quoteDeadline',
       'incoterm',
     ]);
+  });
+  it("doesn't mark the term: it is optional (OMS-REG-PRCM-PLN-02.22)", () => {
+    expect(isRequiredToConfirm('term')).toBe(false);
+    expect(showsRequiredMark('term', planning, true)).toBe(false);
   });
   it('marks the method for direct contracting too: it is the choice', () => {
     expect(isRequiredToConfirm('method')).toBe(true);
@@ -369,48 +403,15 @@ describe('OMS-REG-PRCM-PLN-02.16 a field required to confirm is marked as requir
   });
 });
 
-describe('the required-mark line', () => {
-  // The catalogs' own tender.plan.required-line strings.
-  it('splits the required line at its mark', () => {
-    expect(
-      splitAtMark('Fields marked * are needed to confirm the tender.')
-    ).toEqual({
-      before: 'Fields marked ',
-      after: ' are needed to confirm the tender.',
-    });
-    // ru: a comma follows the mark and stays with the text after it.
-    expect(
-      splitAtMark('Поля, отмеченные *, необходимы для подтверждения тендера.')
-    ).toEqual({
-      before: 'Поля, отмеченные ',
-      after: ', необходимы для подтверждения тендера.',
-    });
-    // ar: right-to-left, split in the string's own (logical) order.
-    expect(splitAtMark('الحقول المميزة بـ * مطلوبة لتأكيد المناقصة.')).toEqual({
-      before: 'الحقول المميزة بـ ',
-      after: ' مطلوبة لتأكيد المناقصة.',
-    });
-  });
-  it('leaves a required line without a mark as plain text', () => {
-    expect(
-      splitAtMark('Fields with a red star are needed to confirm the tender.')
-    ).toBeUndefined();
-  });
-});
-
-describe('OMS-REG-PRCM-PLN-05.10 after confirmation, the line about the required mark is not shown', () => {
-  it('shows the required-mark line in Planning only', () => {
-    expect(showsRequiredLine('PLANNING')).toBe(true);
-    for (const status of AFTER_PLANNING)
-      expect(showsRequiredLine(status)).toBe(false);
-  });
-});
-
 describe('OMS-REG-PRCM-PLN-02.8, .9, .19 gaps, note and count', () => {
-  const gaps: ConfirmGap[] = ['TERM', 'INCOTERM', 'RESPONSE_DEADLINE'];
+  const gaps: ConfirmGap[] = [
+    'CONTRACT_END_DATE',
+    'INCOTERM',
+    'RESPONSE_DEADLINE',
+  ];
   it('lists the missing details in field order (.8)', () => {
     expect(gapNotes(gaps)).toEqual(['tender.plan.gaps-note']);
-    expect(firstGapField(gaps)).toBe('term');
+    expect(firstGapField(gaps)).toBe('quoteDeadline');
   });
   it('words a deadline before the advertisement date as its own line (.8)', () => {
     expect(gapNotes(['RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'])).toEqual([
@@ -433,6 +434,16 @@ describe('OMS-REG-PRCM-PLN-02.8, .9, .19 gaps, note and count', () => {
     expect(firstGapField(['CONTRACT_END_DATE', 'DESCRIPTION'])).toBe(
       'description'
     );
+  });
+  it('opens the Edit tender window for a missing description or method, else focuses a field (OMS-REG-PRCM-PLN-02.23)', () => {
+    expect(gapOpensBasicsWindow(['INCOTERM', 'DESCRIPTION'], true)).toBe(true);
+    expect(gapOpensBasicsWindow(['METHOD'], true)).toBe(true);
+    expect(gapOpensBasicsWindow(['INCOTERM'], true)).toBe(false);
+    expect(gapOpensBasicsWindow([], true)).toBe(false);
+  });
+  it('leaves the Edit tender window shut for a user who may confirm but not change the tender (OMS-REG-PRCM-PLN-02.24)', () => {
+    expect(gapOpensBasicsWindow(['DESCRIPTION'], false)).toBe(false);
+    expect(gapOpensBasicsWindow(['METHOD', 'INCOTERM'], false)).toBe(false);
   });
 });
 
@@ -600,15 +611,10 @@ describe('OMS-REG-PRCM-PLN-01.3, .6, .7, .17 building the updateTender input', (
       responseDeadlineDatetime: { value: null },
     });
   });
-  it('sends the Incoterm, method and end date', () => {
+  it('sends the Incoterm and end date', () => {
     expect(updateInput('t', { field: 'incoterm', value: 'FOB' })).toEqual({
       id: 't',
       incoterm: { value: 'FOB' },
-    });
-    expect(updateInput('t', { field: 'method', value: 'RFT' })).toEqual({
-      id: 't',
-      sourcingType: 'COMPETITIVE',
-      method: { value: 'RFT' },
     });
     expect(
       updateInput('t', { field: 'contractEndDate', value: '2030-06-30' })
