@@ -63,12 +63,12 @@ export const ConfigurationSection = () => {
   const canConfigure = () =>
     hasPermission('EDIT_CENTRAL_DATA') &&
     hasPermission('NAME_PROPERTIES_MUTATE');
-  const initialiseReason = () =>
+  // One reason for Initialise and Configure supply levels: both write the
+  // property definitions every store shares, under the same two permissions.
+  const configureReason = () =>
     canConfigure()
       ? undefined
-      : t('messages.initialise-store-properties-not-allowed');
-  const supplyLevelsReason = () =>
-    canConfigure() ? undefined : t('error.no-supply-level-permission');
+      : t('messages.configure-store-properties-not-allowed');
 
   // Initialise / Re-initialise — the same idempotent, all-or-nothing upsert
   // either time (OMS-REG-SET-05.15/.16; atomicity is server-side, contract
@@ -95,7 +95,7 @@ export const ConfigurationSection = () => {
           variant="secondary"
           loading={initialising() === 'gaps'}
           disabled={loading() || initialising() != null}
-          disabledReason={initialiseReason()}
+          disabledReason={configureReason()}
           title={t('tooltip.re-initialise-in-language', {
             language: locale(),
           })}
@@ -114,7 +114,7 @@ export const ConfigurationSection = () => {
           variant="secondary"
           loading={initialising() === 'forecasting'}
           disabled={loading() || initialising() != null}
-          disabledReason={initialiseReason()}
+          disabledReason={configureReason()}
           title={t('tooltip.re-initialise-in-language', {
             language: locale(),
           })}
@@ -129,7 +129,7 @@ export const ConfigurationSection = () => {
       <FieldRow label={t('label.configure-supply-level')}>
         <Button
           variant="secondary"
-          disabledReason={supplyLevelsReason()}
+          disabledReason={configureReason()}
           onClick={() => setSupplyOpen(true)}
           data-testid="configure-supply-levels"
         >
