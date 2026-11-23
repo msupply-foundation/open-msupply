@@ -442,14 +442,17 @@ impl SyncTranslation for NameTranslation {
             is_deleted,
         } = legacy;
 
-        // Patients and suppliers; other names ignore `is_deleted`. Legacy mSupply deletes a
-        // supplier when merging it into another, and only it sends suppliers, so its flag
-        // stands. A patient's deletion stays unless legacy mSupply clears it: a remote may
-        // push a patient edit via v6 before it pulls the deletion, so the remote's
+        // A non-patient name follows legacy mSupply's flag, keeping the first time it was
+        // received. Legacy mSupply marks one deleted only when it merges it into another name,
+        // and saves that without sending a merge message to a server set up later. So the flag
+        // is how that server learns a supplier, customer or facility was merged away. Only
+        // legacy mSupply sends non-patient names, so its `false` clears the deletion too.
+        //
+        // A patient's deletion stays unless legacy mSupply clears it: a remote may push a
+        // patient edit via v6 before it pulls the deletion, so the remote's
         // `is_deleted: false` doesn't override central's `deleted_datetime`
         let deleted_datetime = if legacy_type != LegacyNameRowType::Patient {
-            (is_supplier && is_deleted)
-                .then(|| existing_deleted_datetime.unwrap_or_else(|| Utc::now().naive_utc()))
+            is_deleted.then(|| existing_deleted_datetime.unwrap_or_else(|| Utc::now().naive_utc()))
         } else if is_deleted {
             existing_deleted_datetime.or_else(|| Some(Utc::now().naive_utc()))
         } else if is_from_legacy_central(connection, sync_record)? {
@@ -1080,9 +1083,9 @@ mod tests {
         }
     }
 
-    /// OG's `is_deleted` sets a patient's or a supplier's `deleted_datetime`. A
-    /// patient's deletion stays unless OG says the patient isn't deleted: `false`
-    /// from another site keeps it. Other names don't read the flag
+    /// OG's `is_deleted` sets any name's `deleted_datetime`. A patient's deletion
+    /// stays unless OG says the patient isn't deleted: `false` from another site
+    /// keeps it. A non-patient name, which only OG sends, follows OG's flag
     #[actix_rt::test]
     async fn name_pull_is_deleted() {
         use crate::sync::synchroniser::integrate_and_translate_sync_buffer;
@@ -1102,16 +1105,19 @@ mod tests {
         let name_repo = NameRowRepository::new(&connection);
 
         // Integrates a name record from `source_site_id`, returning the stored
-        // deleted_datetime
+        // deleted_datetime. `supplier` and `customer` are facilities that are only that
         let integrate = |id: &str, r#type: &str, source_site_id: i32, is_deleted: bool| {
-            let is_supplier = r#type == "supplier";
-            let r#type = if is_supplier { "facility" } else { r#type };
+            let (r#type, is_customer, is_supplier) = match r#type {
+                "supplier" => ("facility", false, true),
+                "customer" => ("facility", true, false),
+                other => (other, true, false),
+            };
             let data = json!({
                 "ID": id,
                 "name": id,
                 "code": id,
                 "type": r#type,
-                "customer": true,
+                "customer": is_customer,
                 "supplier": is_supplier,
                 "supplying_store_id": "",
                 "first": "",
@@ -1191,8 +1197,14 @@ mod tests {
         );
         assert_eq!(integrate("supplier_a", "supplier", OG_SITE_ID, false), None);
 
-        // Other names don't read the flag
-        assert_eq!(integrate("name_a", "facility", OG_SITE_ID, true), None);
+        // So is a facility that is only a customer
+        let customer_deleted_at = integrate("customer_a", "customer", OG_SITE_ID, true);
+        assert!(customer_deleted_at.is_some());
+        assert_eq!(
+            integrate("customer_a", "customer", OG_SITE_ID, true),
+            customer_deleted_at
+        );
+        assert_eq!(integrate("customer_a", "customer", OG_SITE_ID, false), None);
     }
 
     /// A name's HSH organisation id is read from OG, and sent back with the name
