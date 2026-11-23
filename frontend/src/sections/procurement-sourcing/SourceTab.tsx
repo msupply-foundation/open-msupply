@@ -90,6 +90,7 @@ import {
   supplierTemplateAction,
   showsCounts,
   shownSuppliers,
+  suppliersEmptyState,
   type InvitedSupplier,
   type SupplierColumn,
   type SupplierSort,
@@ -278,8 +279,7 @@ export const SourceTab: Component = () => {
   const sendRoute = (): Route | null =>
     effectiveRoute(
       page.tender()?.advertisingRoute,
-      page.tender()?.sourcingType ?? 'COMPETITIVE',
-      hshConnected() ?? false
+      page.tender()?.sourcingType ?? 'COMPETITIVE'
     );
   const routeKnown = () => hshConnected() !== undefined && !!page.tender();
   const asking = () => routeKnown() && asksRoute(sendRoute(), status());
@@ -296,8 +296,10 @@ export const SourceTab: Component = () => {
   const [choosing, setChoosing] = createSignal(false);
 
   /** Chooses or changes the route; the server removes the suppliers added
-   * here when the tender moves onto HSH. */
-  const saveRoute = async (next: Route) => {
+   * here when the tender moves onto HSH. Resolves to the server's reason when
+   * it refuses, for the question to show on the tab and the Change window
+   * inside itself, where the tab's alert would be behind the window. */
+  const saveRoute = async (next: Route): Promise<string | undefined> => {
     setError(undefined);
     setChoosing(true);
     const result = await graphqlFetch(
@@ -307,11 +309,14 @@ export const SourceTab: Component = () => {
     setChoosing(false);
     if (result.kind !== 'success') return;
     const response = result.data.updateTenderAdvertisingRoute;
-    if (response.__typename === 'UpdateTenderAdvertisingRouteError')
-      setError(response.error.description);
-    else setRouteWindowOpen(false);
+    const refused =
+      response.__typename === 'UpdateTenderAdvertisingRouteError'
+        ? response.error.description
+        : undefined;
+    if (!refused) setRouteWindowOpen(false);
     void refetchSuppliers();
     page.refetch();
+    return refused;
   };
 
   const remove = async () => {
@@ -641,7 +646,8 @@ export const SourceTab: Component = () => {
                 {toolbarActions()}
               </>
             }
-            emptyMessage={t('tender.sourcing.no-suppliers-match')}
+            emptyTitle={suppliersEmptyState(suppliers().length).title}
+            emptyMessage={suppliersEmptyState(suppliers().length).message}
             config={tableConfig.config()}
             setConfig={tableConfig.setConfig}
             enableSelection={changeSuppliers()}
@@ -680,7 +686,9 @@ export const SourceTab: Component = () => {
           <RouteQuestion
             busy={choosing()}
             canChoose={canMutate()}
-            onChoose={next => void saveRoute(next)}
+            onChoose={next =>
+              void saveRoute(next).then(refused => setError(refused))
+            }
           />
         </Match>
         <Match when={hshPage()}>

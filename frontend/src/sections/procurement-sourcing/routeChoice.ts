@@ -14,22 +14,24 @@ import type {
 export type Route = NonNullable<AdvertisingRoute>;
 
 /**
- * The route the tab works with. A direct-contracting tender, and every tender
- * on a server not connected to HSH, is sent by the user, whatever is stored.
- * Otherwise the stored route; null while it isn't chosen.
+ * The route the tab works with: the stored route, as the server reads it to
+ * confirm and to mark as sent; null while it isn't chosen. A tender made on a
+ * server not connected to HSH is stored as sent yourself. Turning the
+ * connection off changes no tender's route, so a tender left with no route,
+ * or on HSH, keeps it until it is changed. A direct-contracting tender is
+ * always sent yourself.
  */
 export const effectiveRoute = (
   stored: AdvertisingRoute | undefined,
-  sourcingType: SourcingType,
-  hshConnected: boolean
+  sourcingType: SourcingType
 ): Route | null => {
-  if (sourcingType === 'DIRECT_CONTRACTING' || !hshConnected) return 'OTHER';
+  if (sourcingType === 'DIRECT_CONTRACTING') return 'OTHER';
   return stored ?? null;
 };
 
 /**
- * The route question shows only while a competitive tender on a server
- * connected to HSH has no route, in Planning.
+ * The route question shows only while a competitive tender has no route, in
+ * Planning: one made while the server was connected to HSH.
  */
 export const asksRoute = (route: Route | null, status: TenderStatus): boolean =>
   route === null && status === 'PLANNING';
@@ -37,7 +39,9 @@ export const asksRoute = (route: Route | null, status: TenderStatus): boolean =>
 /**
  * The route line ("Sending through Health Supply Hub · Change") shows where
  * there was a choice, from choosing until the tender is sent: a competitive
- * tender on a server connected to HSH, in Planning or Confirmed.
+ * tender on a server connected to HSH, in Planning or Confirmed. A tender
+ * still on HSH after the connection is turned off keeps its line, so an
+ * approver can change it to sent yourself.
  */
 export const showsRouteLine = (
   route: Route | null,
@@ -47,7 +51,7 @@ export const showsRouteLine = (
 ): boolean =>
   route !== null &&
   sourcingType === 'COMPETITIVE' &&
-  hshConnected &&
+  (hshConnected || route === 'HSH') &&
   (status === 'PLANNING' || status === 'CONFIRMED');
 
 /**

@@ -25,6 +25,7 @@ import {
   showsNextEvaluate,
   supplierTemplateAction,
   shownSuppliers,
+  suppliersEmptyState,
   visibleColumns,
   type InvitedSupplier,
   type TenderStatus,
@@ -113,13 +114,11 @@ const ACME = supplier('a', 'Acme Pharma', 'ACM01');
 const BETA = supplier('b', 'beta Medical', 'BET02');
 const ZED = supplier('z', 'Zed Supplies', 'ZED03');
 
-describe('OMS-REG-PRCM-SRC-01.9 on a server not connected to HSH there is no route question: the tender is sent yourself', () => {
-  it('treats every tender as sent yourself, whatever is stored', () => {
-    for (const stored of ['HSH', 'OTHER', null] as const)
-      expect(effectiveRoute(stored, 'COMPETITIVE', false)).toBe('OTHER');
-    expect(
-      asksRoute(effectiveRoute(null, 'COMPETITIVE', false), 'PLANNING')
-    ).toBe(false);
+describe('OMS-REG-PRCM-SRC-01.9 on a server not connected to HSH a tender made there asks no route question: it is sent yourself', () => {
+  it('works with the route the server stored, Other', () => {
+    const route = effectiveRoute('OTHER', 'COMPETITIVE');
+    expect(route).toBe('OTHER');
+    expect(asksRoute(route, 'PLANNING')).toBe(false);
   });
 
   it('shows no route line, as there was no choice', () => {
@@ -129,9 +128,24 @@ describe('OMS-REG-PRCM-SRC-01.9 on a server not connected to HSH there is no rou
   });
 });
 
+describe('OMS-REG-PRCM-SRC-01.19 turning the HSH connection off changes no tender’s route', () => {
+  it('still asks a tender left with no route, as confirming needs one', () => {
+    const route = effectiveRoute(null, 'COMPETITIVE');
+    expect(route).toBeNull();
+    expect(asksRoute(route, 'PLANNING')).toBe(true);
+  });
+
+  it('keeps a tender on HSH on it, with its route line, so an approver can change it', () => {
+    expect(effectiveRoute('HSH', 'COMPETITIVE')).toBe('HSH');
+    expect(showsRouteLine('HSH', 'COMPETITIVE', false, 'PLANNING')).toBe(true);
+    expect(routeChange('HSH', 'PLANNING', true, true)).toBe('change');
+    expect(confirmPlacement('HSH')).toBe('body');
+  });
+});
+
 describe('OMS-REG-PRCM-SRC-01.10 a competitive tender with no route asks how it will be sent, and nothing else', () => {
   it('asks while planning, on a server connected to HSH', () => {
-    const route = effectiveRoute(null, 'COMPETITIVE', true);
+    const route = effectiveRoute(null, 'COMPETITIVE');
     expect(route).toBeNull();
     expect(asksRoute(route, 'PLANNING')).toBe(true);
     expect(en['tender.sourcing.route-question']).toBe(
@@ -228,8 +242,8 @@ describe('OMS-REG-PRCM-SRC-01.14 only a procurement approver changes a tender aw
 
 describe('OMS-REG-PRCM-SRC-01.15 a direct-contracting tender is never asked: it is sent yourself, to one supplier', () => {
   it('is sent yourself on a server connected to HSH too', () => {
-    expect(effectiveRoute(null, 'DIRECT_CONTRACTING', true)).toBe('OTHER');
-    expect(effectiveRoute('HSH', 'DIRECT_CONTRACTING', true)).toBe('OTHER');
+    expect(effectiveRoute(null, 'DIRECT_CONTRACTING')).toBe('OTHER');
+    expect(effectiveRoute('HSH', 'DIRECT_CONTRACTING')).toBe('OTHER');
     expect(
       showsRouteLine('OTHER', 'DIRECT_CONTRACTING', true, 'PLANNING')
     ).toBe(false);
@@ -349,6 +363,28 @@ describe('OMS-REG-PRCM-SRC-01.18 from confirming on, the dates card says when su
     expect(daysUntil(new Date(2026, 10, 2, 1, 0), now)).toBe(1);
     expect(countdown(0)).toBe('tender.sourcing.countdown-today');
     expect(countdown(1)).toBe('tender.sourcing.countdown-tomorrow');
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-02.36 a user who can’t add suppliers sees "No suppliers yet", not "No suppliers match."', () => {
+  it('says no supplier is invited yet, and nothing about adding one', () => {
+    expect(suppliersEmptyState(0)).toEqual({
+      title: 'tender.sourcing.empty-title',
+      message: '',
+    });
+    expect(en['tender.sourcing.empty-title']).toBe('No suppliers yet');
+    // The user can't add suppliers, so the "add them" pages aren't theirs.
+    expect(addSuppliersAction('PLANNING', 'COMPETITIVE', 0, false).shown).toBe(
+      false
+    );
+  });
+
+  it('says "No suppliers match." only when a search hides every invited supplier', () => {
+    expect(shownSuppliers([ACME], 'zzz', DEFAULT_SORT)).toEqual([]);
+    expect(suppliersEmptyState(1)).toEqual({
+      title: undefined,
+      message: 'tender.sourcing.no-suppliers-match',
+    });
   });
 });
 

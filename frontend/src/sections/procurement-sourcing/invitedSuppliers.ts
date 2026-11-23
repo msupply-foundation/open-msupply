@@ -193,6 +193,19 @@ export const shownSuppliers = (
 };
 
 /**
+ * The list's empty state. With no supplier invited, "No suppliers yet": a
+ * user who can add suppliers sees the route's page instead, so this is for a
+ * user who can't, and says nothing about adding them. Otherwise the search
+ * hides every supplier: "No suppliers match."
+ */
+export const suppliersEmptyState = (
+  invited: number
+): { title: string | undefined; message: string } =>
+  invited === 0
+    ? { title: t('tender.sourcing.empty-title'), message: '' }
+    : { title: undefined, message: t('tender.sourcing.no-suppliers-match') };
+
+/**
  * Remove is disabled, with its reason, while any selected supplier can't be
  * removed: one added from HSH, or one with quotes. The server says which.
  */

@@ -142,17 +142,21 @@ export const ChangeRouteWindow = (props: {
   suppliers: readonly InvitedSupplier[];
   canConfirm: boolean;
   onClose: () => void;
-  onSave: (route: Route) => Promise<void>;
+  /** Resolves to the server's reason when it refuses the change. */
+  onSave: (route: Route) => Promise<string | undefined>;
 }) => {
   // The window opens on the current route; a re-read while it is open
   // doesn't move the user's choice.
   const [chosen, setChosen] = createSignal<Route>(untrack(() => props.current));
   const [saving, setSaving] = createSignal(false);
+  // Why Save was refused, shown here: the tab's alert is behind the window.
+  const [refused, setRefused] = createSignal<string>();
   const removed = () =>
     suppliersRemovedByMove(props.current, chosen(), props.suppliers);
   const save = async () => {
+    setRefused(undefined);
     setSaving(true);
-    await props.onSave(chosen());
+    setRefused(await props.onSave(chosen()));
     setSaving(false);
   };
   return (
@@ -213,6 +217,13 @@ export const ChangeRouteWindow = (props: {
           <Alert severity="warning" testId="tender-source-route-removes">
             {removedWarning(removed())}
           </Alert>
+        </Show>
+        <Show when={refused()}>
+          {reason => (
+            <Alert severity="error" testId="tender-source-route-refused">
+              {reason()}
+            </Alert>
+          )}
         </Show>
       </Stack>
     </Dialog>
