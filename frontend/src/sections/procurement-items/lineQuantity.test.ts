@@ -8,6 +8,7 @@ import {
   quantityInput,
   quantityState,
   roundingNote,
+  shownRoundingNote,
   totalEntered,
   wholePacks,
   type QuantityDraft,
@@ -186,6 +187,18 @@ describe('OMS-REG-PRCM-ITM-03.6 rounding up says what the total was rounded from
     expect(totalEntered(draft({ packSize: 12 }), 132).roundedTo).toBe(
       undefined
     );
+  });
+
+  it('waits until the cursor leaves Total', () => {
+    const rounded = totalEntered(draft({ packSize: 100 }), 2001);
+    // Still in the box, which keeps 2,001 as typed: no note yet.
+    expect(shownRoundingNote(rounded, true)).toBeUndefined();
+    expect(shownRoundingNote(rounded, false)).toEqual({
+      from: 2001,
+      to: 2100,
+      packs: 21,
+      packSize: 100,
+    });
   });
 
   it('clears the notice on the next change', () => {

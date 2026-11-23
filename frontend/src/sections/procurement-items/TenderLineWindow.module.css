@@ -239,6 +239,12 @@
   cursor: pointer;
 }
 
+/* The app's focus ring, as on a Button. */
+.linkButton:focus-visible {
+  outline: 3px solid var(--secondary-main);
+  outline-offset: 0.125rem;
+}
+
 /* ── Cards that fold away ──────────────────────────────────────────────── */
 
 .foldCards.foldCards[data-variant='card'] {

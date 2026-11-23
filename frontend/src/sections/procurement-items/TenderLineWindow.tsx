@@ -182,7 +182,7 @@ export const TenderLineWindow: Component<
             (spec/procurement/data.md, `item`). */}
         <Show when={shownItem()}>
           <dl class={styles.facts}>
-            <dt>{t('tender.items.specifications')}</dt>
+            <dt>{t('tender.items.product-specifications')}</dt>
             <dd data-testid="tender-line-specifications">
               {state.line()?.productSpecifications?.trim() ||
                 t('tender.items.no-specifications')}{' '}

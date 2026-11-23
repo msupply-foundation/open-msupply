@@ -211,6 +211,15 @@ export const roundingNote = (
 };
 
 /**
+ * The rounding note as shown: it waits for the cursor to leave Total, as the
+ * box does before it shows the rounded total (OMS-REG-PRCM-ITM-03.6).
+ */
+export const shownRoundingNote = (
+  draft: QuantityDraft,
+  typingTotal: boolean
+): RoundingNote | undefined => (typingTotal ? undefined : roundingNote(draft));
+
+/**
  * The number of packs can't be entered until there is a pack size
  * (OMS-REG-PRCM-ITM-03.12).
  */

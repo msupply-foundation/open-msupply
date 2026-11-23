@@ -661,6 +661,20 @@ describe('OMS-REG-PRCM-ITM-03.31 the title says where the line is in the tender'
     expect(state.position()).toEqual({ line: 2, of: 2 });
     expect(commonEn['tender.items.line-of']).toBe('Line {{line}} of {{count}}');
   });
+
+  it('moves on to the next line’s number after Save & next', async () => {
+    const lines = [
+      line({ id: 'l1' }),
+      line({ id: 'l2', lineNumber: 2 }),
+      line({ id: 'l3', lineNumber: 3 }),
+    ];
+    const { state } = openWindow({ line: lines[0], lines });
+    expect(state.position()).toEqual({ line: 1, of: 3 });
+    await state.step('next');
+    expect(state.position()).toEqual({ line: 2, of: 3 });
+    await state.step('previous');
+    expect(state.position()).toEqual({ line: 1, of: 3 });
+  });
 });
 
 describe('OMS-REG-PRCM-ITM-03.17 a line’s item can’t be changed in the window', () => {
@@ -1190,6 +1204,24 @@ describe('OMS-REG-PRCM-ITM-02.15 a new line’s title gives the number it will t
     const lines = [line(), line({ id: 'l2', lineNumber: 2 })];
     expect(openWindow({ lines }).state.position()).toEqual({ line: 3 });
   });
+
+  it('moves on to the next number after Save & next adds the line', async () => {
+    const lines = [line(), line({ id: 'l2', lineNumber: 2 })];
+    // The list is read again after the add, with the new line on it.
+    const { state } = openWindow({
+      lines,
+      save: request => {
+        if (request.kind === 'insert')
+          lines.push(line({ id: request.input.id, lineNumber: 3 }));
+        return Promise.resolve(DONE);
+      },
+    });
+    state.pickItem(amoxicillin);
+    expect(state.position()).toEqual({ line: 3 });
+    await state.step('next');
+    expect(state.isNew()).toBe(true);
+    expect(state.position()).toEqual({ line: 4 });
+  });
 });
 
 describe('OMS-REG-PRCM-ITM-03.33 the last pack size bought is offered when it isn’t the one entered', () => {
@@ -1202,6 +1234,25 @@ describe('OMS-REG-PRCM-ITM-03.33 the last pack size bought is offered when it is
     expect(offersLastPackSize(100, 100, true)).toBe(false);
     expect(offersLastPackSize(null, 50, true)).toBe(false);
     expect(offersLastPackSize(100, 50, false)).toBe(false);
+  });
+
+  it('stops offering Use once the last pack size is entered', async () => {
+    const { state } = openWindow({
+      line: line({ packSize: 10 }),
+      lines: [line({ packSize: 10 })],
+      loadHistory: () => Promise.resolve(history({ lastPackSize: 100 })),
+    });
+    await Promise.resolve();
+    const offered = () =>
+      offersLastPackSize(
+        state.history()?.lastPackSize,
+        state.draft.quantity.packSize,
+        state.fields().quantity && !state.busy()
+      );
+    expect(offered()).toBe(true);
+    // Use fills it in, as typing it would.
+    state.setPackSize(100);
+    expect(offered()).toBe(false);
   });
 });
 

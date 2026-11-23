@@ -4,7 +4,7 @@ import { NumberField } from '@/ui/elements/inputs/NumberField';
 import { LabelledValue } from '@/ui/elements/typography/LabelledValue';
 import { InsetPanel } from '@/ui/layout/InsetPanel/InsetPanel';
 import type { createFocusTarget } from '@/ui/utils/createFocusTarget';
-import { packsEnabled, roundingNote } from './lineQuantity';
+import { packsEnabled, shownRoundingNote } from './lineQuantity';
 import {
   offersLastPackSize,
   QUANTITY_FIELD,
@@ -35,8 +35,7 @@ export const LineQuantityCard: Component<{
   const withUnit = (value: number) =>
     [formatNumber(value), unit()].filter(Boolean).join(' ');
 
-  const note = () =>
-    typingTotal() ? undefined : roundingNote(state.draft.quantity);
+  const note = () => shownRoundingNote(state.draft.quantity, typingTotal());
   const lastPackSize = () => state.history()?.lastPackSize ?? undefined;
 
   return (

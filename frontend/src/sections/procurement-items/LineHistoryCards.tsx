@@ -63,7 +63,7 @@ export const LineHistoryCards: Component<{
       ? tPlural('tender.items.days', Math.round(count), {
           count: formatNumber(Math.round(count)),
         })
-      : t('tender.items.no-days');
+      : t('label.none');
 
   const usage = () => usageShown(state.historyRead(), state.history());
 
@@ -218,7 +218,10 @@ export const LineHistoryCards: Component<{
                       {change()}
                     </p>
                   </Show>
-                  <table class={styles.usageTable}>
+                  <table
+                    class={styles.usageTable}
+                    aria-label={t('tender.items.usage-history')}
+                  >
                     <thead>
                       <tr>
                         <td />
