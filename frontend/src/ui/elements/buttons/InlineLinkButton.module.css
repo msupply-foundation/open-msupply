@@ -1,19 +1,12 @@
 /*
  * InlineLinkButton — words in a sentence that act on the screen. No box of
- * its own: the sentence's font, size and colour, underlined. The underline
- * thickens on hover; the focus ring is the shared one, offset so it doesn't
- * sit on the letters.
+ * its own: an inline span in the sentence's font, size and colour,
+ * underlined, so it wraps with the words around it. The underline thickens on
+ * hover; the focus ring is the shared one (the action blue, as Button's),
+ * offset so it doesn't sit on the letters.
  */
 .button {
-  display: inline;
-  appearance: none;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
   color: inherit;
-  font: inherit;
-  text-align: inherit;
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 0.15em;
@@ -27,7 +20,7 @@
 }
 
 .button:focus-visible {
-  outline: 2px solid var(--primary-main);
+  outline: 2px solid var(--secondary-main);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
