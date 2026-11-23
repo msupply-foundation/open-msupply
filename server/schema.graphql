@@ -9646,7 +9646,12 @@ type Queries {
 	The item's history in the store, for the tender line window: what the store last paid,
 	its average price, AMC, use and days out of stock in the last two 12-month periods
 	"""
-	tenderItemHistory(storeId: String!, itemId: String!): TenderItemHistoryNode!
+	tenderItemHistory(		storeId: String!,		itemId: String!,
+		"""
+		Timezone offset, in hours, today is counted in
+		"""
+		timezoneOffset: Int
+	): TenderItemHistoryNode!
 	"""
 	Whether the user can confirm the tender and, if not, why: the "confirm tenders" ability,
 	or the store's "confirm own tender" preference. Gaps in the tender are its `confirmGaps`
@@ -12537,8 +12542,8 @@ type TenderItemHistoryNode {
 	"""
 	averagePricePerUnit12Months: Float
 	"""
-	Average monthly consumption, as the item's stats give it for the store, or null when
-	the item has no consumption recorded in the last 24 months
+	Average monthly consumption, as the item's stats give it for the store. Null when it is
+	0 and the store used none of the item in the two 12-month periods
 	"""
 	averageMonthlyConsumption: Float
 	"""

@@ -6,7 +6,7 @@ use actix_web::{
 };
 use async_graphql::{EmptySubscription, Schema};
 use async_graphql_actix_web::{GraphQLRequest, GraphQLResponse};
-use chrono::{Timelike, Utc};
+use chrono::{Duration, Timelike, Utc};
 use graphql_core::{
     auth_data_from_request,
     loader::{LoaderRegistry, get_loaders},
@@ -703,10 +703,12 @@ async fn graphql_tender_item_history() {
             ..Default::default()
         })
         .unwrap();
-    // One purchase, at midday on the first of last month: in the later period and the last
-    // 12 months whenever the test runs.
-    let today = Utc::now().naive_utc().date();
-    let last_month = date_with_months_offset(&today, -1);
+    // One purchase, at midday UTC on the first of last month: in the later period and the last
+    // 12 months whenever the test runs. Today is counted at UTC+12, where it's sometimes
+    // already next month, which leaves the purchase in the same periods.
+    let today_utc = Utc::now().naive_utc();
+    let today = (today_utc + Duration::hours(12)).date();
+    let last_month = date_with_months_offset(&today_utc.date(), -1);
     let received = last_month.and_hms_opt(12, 0, 0).unwrap();
     InvoiceRowRepository::new(&connection)
         .upsert_one(&InvoiceRow {
@@ -737,15 +739,19 @@ async fn graphql_tender_item_history() {
         })
         .unwrap();
 
-    let query = r#"query history($storeId: String!, $itemId: String!) {
-        tenderItemHistory(storeId: $storeId, itemId: $itemId) {
+    let query = r#"query history($storeId: String!, $itemId: String!, $timezoneOffset: Int) {
+        tenderItemHistory(storeId: $storeId, itemId: $itemId, timezoneOffset: $timezoneOffset) {
             lastPackSize lastPurchasePricePerUnit averagePricePerUnit12Months
             averageMonthlyConsumption usedLast12Months usedPrior12Months
             daysOutOfStockLast12Months daysOutOfStockPrior12Months
             last12MonthsStart prior12MonthsStart
         }
     }"#;
-    let variables = json!({ "storeId": mock_store_a().id, "itemId": item_id });
+    let variables = json!({
+        "storeId": mock_store_a().id,
+        "itemId": item_id,
+        "timezoneOffset": 12,
+    });
     let history = run_as(&settings, "viewer", query, variables.clone()).await;
     // Held since last month and never used: zeros for the later period, no data for the
     // earlier one or the AMC.

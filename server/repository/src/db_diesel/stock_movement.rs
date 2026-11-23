@@ -1,7 +1,7 @@
 use super::StorageConnection;
 
 use crate::{
-    DatetimeFilter, EqualFilter, RepositoryError,
+    DBType, DatetimeFilter, EqualFilter, RepositoryError,
     diesel_macros::{apply_date_time_filter, apply_equal_filter},
 };
 use chrono::NaiveDateTime;
@@ -68,22 +68,7 @@ impl<'a> StockMovementRepository<'a> {
         &self,
         filter: Option<StockMovementFilter>,
     ) -> Result<Vec<StockMovementRow>, RepositoryError> {
-        // Query StockMovement
-        let mut query = stock_movement::table.into_boxed();
-
-        if let Some(f) = filter {
-            let StockMovementFilter {
-                item_id,
-                datetime,
-                store_id,
-                stock_line_id,
-            } = f;
-
-            apply_equal_filter!(query, item_id, stock_movement::item_id);
-            apply_equal_filter!(query, store_id, stock_movement::store_id);
-            apply_equal_filter!(query, stock_line_id, stock_movement::stock_line_id);
-            apply_date_time_filter!(query, datetime, stock_movement::datetime);
-        }
+        let query = create_filtered_query(filter);
 
         // Debug diesel query
         // println!(
@@ -99,24 +84,32 @@ impl<'a> StockMovementRepository<'a> {
         &self,
         filter: StockMovementFilter,
     ) -> Result<Option<NaiveDateTime>, RepositoryError> {
-        let mut query = stock_movement::table
+        Ok(create_filtered_query(Some(filter))
             .select(diesel::dsl::min(stock_movement::datetime))
-            .into_boxed();
+            .first::<Option<NaiveDateTime>>(self.connection.lock().connection())?)
+    }
+}
 
+type BoxedStockMovementQuery = stock_movement::BoxedQuery<'static, DBType>;
+
+fn create_filtered_query(filter: Option<StockMovementFilter>) -> BoxedStockMovementQuery {
+    let mut query = stock_movement::table.into_boxed();
+
+    if let Some(f) = filter {
         let StockMovementFilter {
             item_id,
             datetime,
             store_id,
             stock_line_id,
-        } = filter;
+        } = f;
 
         apply_equal_filter!(query, item_id, stock_movement::item_id);
         apply_equal_filter!(query, store_id, stock_movement::store_id);
         apply_equal_filter!(query, stock_line_id, stock_movement::stock_line_id);
         apply_date_time_filter!(query, datetime, stock_movement::datetime);
-
-        Ok(query.first::<Option<NaiveDateTime>>(self.connection.lock().connection())?)
     }
+
+    query
 }
 
 impl StockMovementFilter {

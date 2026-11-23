@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use chrono::NaiveDateTime;
+use chrono::{Months, NaiveDateTime};
 use repository::{
     EqualFilter, InvoiceLine, InvoiceLineFilter, InvoiceLineRepository, InvoiceLineType,
     InvoiceStatus, InvoiceType, RepositoryError, StorageConnection,
@@ -30,6 +30,13 @@ pub(crate) fn last_purchase(purchases: &[Purchase]) -> Option<&Purchase> {
     purchases
         .iter()
         .max_by_key(|purchase| purchase.received_datetime)
+}
+
+/// When an average price's period starts: `months` before `now`. Shared so the Estimated Costs
+/// report and the tender line window count the same purchases.
+pub(crate) fn average_price_since(now: NaiveDateTime, months: u32) -> NaiveDateTime {
+    now.checked_sub_months(Months::new(months))
+        .unwrap_or(NaiveDateTime::MIN)
 }
 
 /// The total cost of the purchases received since `since`, over the total units they brought

@@ -11637,6 +11637,7 @@ export type QueriesTenderInvitableSuppliersArgs = {
 export type QueriesTenderItemHistoryArgs = {
   itemId: Scalars['String']['input'];
   storeId: Scalars['String']['input'];
+  timezoneOffset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type QueriesTenderLinesArgs = {
@@ -14616,8 +14617,8 @@ export type TenderIsFinalised = DeleteTenderQuoteErrorInterface &
 export type TenderItemHistoryNode = {
   __typename: 'TenderItemHistoryNode';
   /**
-   * Average monthly consumption, as the item's stats give it for the store, or null when
-   * the item has no consumption recorded in the last 24 months
+   * Average monthly consumption, as the item's stats give it for the store. Null when it is
+   * 0 and the store used none of the item in the two 12-month periods
    */
   averageMonthlyConsumption?: Maybe<Scalars['Float']['output']>;
   /** Average price per unit over purchases received in the last 12 months, or null */

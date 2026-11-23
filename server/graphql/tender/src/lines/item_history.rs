@@ -1,15 +1,16 @@
 //! An item's history in the store, for the tender line window.
 
+use actix_web::web::Data;
 use async_graphql::*;
 use chrono::NaiveDate;
-use graphql_core::{
-    ContextExt,
-    standard_graphql_error::{StandardGraphqlError, validate_auth},
-};
+use graphql_core::standard_graphql_error::{StandardGraphqlError, validate_auth};
 use service::{
     auth::{Resource, ResourceAccessRequest},
+    service_provider::ServiceProvider,
     tender_line::TenderItemHistory,
 };
+
+use crate::queries::parse_time_zone;
 
 /// What the store has paid for an item, how much it uses and how often it ran out. A figure
 /// with no data behind it is null, never 0.
@@ -35,8 +36,8 @@ impl TenderItemHistoryNode {
         self.history.average_price_per_unit_12_months
     }
 
-    /// Average monthly consumption, as the item's stats give it for the store, or null when
-    /// the item has no consumption recorded in the last 24 months
+    /// Average monthly consumption, as the item's stats give it for the store. Null when it is
+    /// 0 and the store used none of the item in the two 12-month periods
     pub async fn average_monthly_consumption(&self) -> Option<f64> {
         self.history.average_monthly_consumption
     }
@@ -82,10 +83,11 @@ impl TenderItemHistoryNode {
     }
 }
 
-pub fn tender_item_history(
+pub async fn tender_item_history(
     ctx: &Context<'_>,
     store_id: &str,
     item_id: &str,
+    timezone_offset: Option<i32>,
 ) -> Result<TenderItemHistoryNode> {
     validate_auth(
         ctx,
@@ -95,11 +97,24 @@ pub fn tender_item_history(
             require_central_standalone: false,
         },
     )?;
-    let service_provider = ctx.service_provider();
-    let service_context = service_provider.basic_context()?;
-    service_provider
-        .tender_line_service
-        .get_tender_item_history(&service_context, store_id, item_id)
-        .map(|history| TenderItemHistoryNode { history })
-        .map_err(|error| StandardGraphqlError::InternalError(format!("{error:?}")).extend())
+    let time_zone = parse_time_zone(timezone_offset)?;
+
+    let service_provider = ctx.data_unchecked::<Data<ServiceProvider>>().clone();
+    let store_id = store_id.to_string();
+    let item_id = item_id.to_string();
+
+    // Runs on the blocking pool: the history reads item stats and consumption, which may invoke
+    // a consumption or AMC plugin (#11949). The ServiceContext is built inside the closure so
+    // nothing non-`Send` crosses the boundary.
+    let history = tokio::task::spawn_blocking(move || -> Result<TenderItemHistory> {
+        let service_context = service_provider.basic_context()?;
+        service_provider
+            .tender_line_service
+            .get_tender_item_history(&service_context, &store_id, &item_id, time_zone)
+            .map_err(|error| StandardGraphqlError::InternalError(format!("{error:?}")).extend())
+    })
+    .await
+    .map_err(StandardGraphqlError::from_join_error)??;
+
+    Ok(TenderItemHistoryNode { history })
 }

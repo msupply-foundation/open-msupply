@@ -33,6 +33,7 @@ import { moveFocus } from '@/ui/elements/inputs/moveFocus';
 import { smoothScrollOptions } from '@/ui/utils/createMediaQuery';
 import { ContentContainer } from '@/ui/layout/ContentContainer/ContentContainer';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
+import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
 import { DeleteLinesWindow } from './DeleteLinesWindow';
 import { ImportItemsWindow } from './ImportItemsWindow';
 import { importedMessage, templateCsv, type Added } from './importItems';
@@ -146,12 +147,20 @@ export const ItemsTab: Component = () => {
   };
 
   // The line window's item history. A failed read leaves the history out:
-  // the window works without it.
+  // the window works without it, and Usage history says it couldn't be loaded
+  // (ITM-11.13). So a failure doesn't open the unexpected-error dialog, whose
+  // reload would throw away what's typed in the window. "Today", and so the
+  // months the history covers, is the user's own.
   const loadHistory = async (itemId: string) => {
-    const result = await graphqlFetch(TenderItemHistory, {
-      storeId: page.storeId,
-      itemId,
-    });
+    const result = await graphqlFetch(
+      TenderItemHistory,
+      {
+        storeId: page.storeId,
+        itemId,
+        timezoneOffset: browserTimezoneOffsetHours(),
+      },
+      { background: true }
+    );
     return result.kind === 'success'
       ? result.data.tenderItemHistory
       : undefined;

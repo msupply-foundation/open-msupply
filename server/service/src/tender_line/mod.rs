@@ -3,6 +3,7 @@
 //! only while the tender is in Planning; the internal comment changes until it is finalised.
 
 use crate::{InputWithResult, PluginOrRepositoryError, service_provider::ServiceContext};
+use chrono::FixedOffset;
 use repository::TenderLineRow;
 
 pub(crate) mod common;
@@ -49,8 +50,9 @@ pub trait TenderLineServiceTrait: Sync + Send {
         ctx: &ServiceContext,
         store_id: &str,
         item_id: &str,
+        time_zone: FixedOffset,
     ) -> Result<TenderItemHistory, PluginOrRepositoryError> {
-        get_tender_item_history(ctx, store_id, item_id)
+        get_tender_item_history(ctx, store_id, item_id, time_zone)
     }
 
     fn insert_tender_line(

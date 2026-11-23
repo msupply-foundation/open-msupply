@@ -2,7 +2,7 @@
 //! report"): each tender line's price per unit, from what the store has paid before or the
 //! line's estimated price, and the cost it predicts for the line's quantity.
 
-use chrono::{Months, NaiveDateTime, Utc};
+use chrono::{NaiveDateTime, Utc};
 use repository::{
     EqualFilter, RepositoryError, TenderLineFilter, TenderLineRepository, TenderLineRow,
 };
@@ -11,7 +11,9 @@ use crate::{
     service_provider::ServiceContext,
     tender::{
         common::{TenderLookupError, find_store_tender},
-        purchases::{average_price_per_unit, last_purchase, purchases_by_item},
+        purchases::{
+            average_price_per_unit, average_price_since, last_purchase, purchases_by_item,
+        },
     },
 };
 
@@ -104,10 +106,7 @@ pub fn tender_estimated_costs(
         .map(|line| line.item_id.clone())
         .collect();
     let purchases = purchases_by_item(connection, store_id, item_ids)?;
-    let since = Utc::now()
-        .naive_utc()
-        .checked_sub_months(Months::new(months))
-        .unwrap_or(NaiveDateTime::MIN);
+    let since = average_price_since(Utc::now().naive_utc(), months);
 
     let lines: Vec<TenderLineEstimatedCost> = tender_lines
         .into_iter()

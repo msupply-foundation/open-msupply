@@ -229,8 +229,18 @@ mutation importTenderLines($storeId: String!, $input: ImportTenderLinesInput!) {
 # The line window's item history (ui-surface I2): the last purchase's pack size
 # and price, the 12-month average price, and the store's use of the item over
 # the last two years. A value with no data is null, and its line is left out.
-query tenderItemHistory($storeId: String!, $itemId: String!) {
-  tenderItemHistory(storeId: $storeId, itemId: $itemId) {
+# `timezoneOffset` is the browser's offset in hours: the server counts "today",
+# and so the months the history covers, in it.
+query tenderItemHistory(
+  $storeId: String!
+  $itemId: String!
+  $timezoneOffset: Int
+) {
+  tenderItemHistory(
+    storeId: $storeId
+    itemId: $itemId
+    timezoneOffset: $timezoneOffset
+  ) {
     lastPackSize
     lastPurchasePricePerUnit
     averagePricePerUnit12Months

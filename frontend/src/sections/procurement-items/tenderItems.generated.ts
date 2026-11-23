@@ -376,6 +376,7 @@ export const ImportTenderLines = {
 export type TenderItemHistoryVariables = {
   storeId: string;
   itemId: string;
+  timezoneOffset?: number | null;
 };
 
 export type TenderItemHistoryResult = {
@@ -394,5 +395,5 @@ export type TenderItemHistoryResult = {
 };
 
 export const TenderItemHistory = {
-  query: "query tenderItemHistory($storeId: String!, $itemId: String!) {\n  tenderItemHistory(storeId: $storeId, itemId: $itemId) {\n    lastPackSize\n    lastPurchasePricePerUnit\n    averagePricePerUnit12Months\n    averageMonthlyConsumption\n    usedLast12Months\n    usedPrior12Months\n    daysOutOfStockLast12Months\n    daysOutOfStockPrior12Months\n    last12MonthsStart\n    prior12MonthsStart\n  }\n}",
+  query: "query tenderItemHistory($storeId: String!, $itemId: String!, $timezoneOffset: Int) {\n  tenderItemHistory(\n    storeId: $storeId\n    itemId: $itemId\n    timezoneOffset: $timezoneOffset\n  ) {\n    lastPackSize\n    lastPurchasePricePerUnit\n    averagePricePerUnit12Months\n    averageMonthlyConsumption\n    usedLast12Months\n    usedPrior12Months\n    daysOutOfStockLast12Months\n    daysOutOfStockPrior12Months\n    last12MonthsStart\n    prior12MonthsStart\n  }\n}",
 } as TypedDocument<TenderItemHistoryResult, TenderItemHistoryVariables>;

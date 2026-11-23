@@ -108,8 +108,11 @@ impl TenderLineQueries {
         ctx: &Context<'_>,
         store_id: String,
         item_id: String,
+        #[graphql(desc = "Timezone offset, in hours, today is counted in")] timezone_offset: Option<
+            i32,
+        >,
     ) -> Result<TenderItemHistoryNode> {
-        tender_item_history(ctx, &store_id, &item_id)
+        tender_item_history(ctx, &store_id, &item_id, timezone_offset).await
     }
 }
 

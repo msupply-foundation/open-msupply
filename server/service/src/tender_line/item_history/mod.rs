@@ -3,12 +3,12 @@
 //!
 //! A figure the store has no data for is None, never 0, so the window can leave it out.
 
-use chrono::{Months, NaiveDate, NaiveDateTime};
+use chrono::{Days, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime, TimeZone};
 use repository::{
     DaysOutOfStockFilter, DaysOutOfStockRepository, EqualFilter, StockMovementFilter,
     StockMovementRepository, StorageConnection,
 };
-use util::{date_with_months_offset, datetime_now, end_of_the_day_for_date};
+use util::{date_with_months_offset, datetime_now};
 
 use crate::{
     PluginOrRepositoryError,
@@ -16,8 +16,11 @@ use crate::{
     item_stats::{consumption_by_item, get_item_stats},
     service_provider::ServiceContext,
     tender::{
+        attention::day_in_time_zone,
         estimated_costs::DEFAULT_AVERAGE_PRICE_MONTHS,
-        purchases::{average_price_per_unit, last_purchase, purchases_by_item},
+        purchases::{
+            average_price_per_unit, average_price_since, last_purchase, purchases_by_item,
+        },
     },
 };
 
@@ -50,43 +53,50 @@ pub struct TenderItemHistory {
     /// Total cost over total units of the purchases received in the last 12 months.
     pub average_price_per_unit_12_months: Option<f64>,
     /// The item's average monthly consumption as its stats give it for the store. None when
-    /// the item has no consumption recorded in either period or since.
+    /// it is 0 and the store used none of the item in either period.
     pub average_monthly_consumption: Option<f64>,
-    /// The 12 whole months to the end of last month.
+    /// The 12 whole months to the end of last month, in the user's time zone.
     pub last_12_months: TenderItemPeriod,
     /// The 12 months before those.
     pub prior_12_months: TenderItemPeriod,
 }
 
-/// The item's history in the store, as of now.
+/// The item's history in the store, as of now. "Today", and so the months the periods cover,
+/// is the day it is in the user's `time_zone`.
 pub fn get_tender_item_history(
     ctx: &ServiceContext,
     store_id: &str,
     item_id: &str,
+    time_zone: FixedOffset,
 ) -> Result<TenderItemHistory, PluginOrRepositoryError> {
-    tender_item_history_at(&ctx.connection, store_id, item_id, datetime_now())
+    tender_item_history_at(
+        &ctx.connection,
+        store_id,
+        item_id,
+        datetime_now(),
+        &time_zone,
+    )
 }
 
-/// The item's history in the store, as of `now`.
+/// The item's history in the store, as of `now` (UTC), with today counted in `time_zone`.
 pub(crate) fn tender_item_history_at(
     connection: &StorageConnection,
     store_id: &str,
     item_id: &str,
     now: NaiveDateTime,
+    time_zone: &FixedOffset,
 ) -> Result<TenderItemHistory, PluginOrRepositoryError> {
     // Lend the connection to a consumption or AMC plugin, as item stats do.
     with_shared_connection(connection, || {
         let item_ids = vec![item_id.to_string()];
-        let today = now.date();
+        let today = day_in_time_zone(&now, time_zone);
 
         // Purchases: as the Estimated Costs report reads them.
         let purchases = purchases_by_item(connection, store_id, item_ids.clone())?
             .remove(item_id)
             .unwrap_or_default();
         let last = last_purchase(&purchases);
-        let since = now
-            .checked_sub_months(Months::new(DEFAULT_AVERAGE_PRICE_MONTHS))
-            .unwrap_or(NaiveDateTime::MIN);
+        let since = average_price_since(now, DEFAULT_AVERAGE_PRICE_MONTHS);
 
         // The day the store first held the item, if it ever did.
         let first_movement = StockMovementRepository::new(connection).earliest_datetime(
@@ -102,8 +112,9 @@ pub(crate) fn tender_item_history_at(
             let end = date_with_months_offset(&start, 12)
                 .pred_opt()
                 .unwrap_or(start);
-            let held_by_end =
-                first_movement.is_some_and(|first| first <= end_of_the_day_for_date(&end));
+            // Movements are stored in UTC: held by the end of `end` in the user's time zone.
+            let after_end = start_of_day_in_utc(end + Days::new(1), time_zone);
+            let held_by_end = first_movement.is_some_and(|first| first < after_end);
 
             let consumption = consumption_by_item(connection, store_id, &item_ids, start, end)?;
             let used = match consumption.get(item_id) {
@@ -154,6 +165,17 @@ pub(crate) fn tender_item_history_at(
             prior_12_months,
         })
     })
+}
+
+/// When the day starts in the time zone, as a UTC datetime.
+fn start_of_day_in_utc(day: NaiveDate, time_zone: &FixedOffset) -> NaiveDateTime {
+    let midnight = day.and_time(NaiveTime::MIN);
+    // A fixed offset has exactly one UTC time for each local time.
+    time_zone
+        .from_local_datetime(&midnight)
+        .single()
+        .map(|local| local.naive_utc())
+        .unwrap_or(midnight)
 }
 
 impl TenderItemPeriod {
