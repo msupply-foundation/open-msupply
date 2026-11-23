@@ -1,11 +1,11 @@
 use super::{
     query_temperature_log::get_temperature_log,
     validate::{
-        check_sensor_belongs_to_store, check_temperature_breach_exists,
+        RefuseLogRecordNotInStore, RefuseRecordNotInStore, check_log_records_belong_to_store,
         check_temperature_log_exists,
     },
 };
-use crate::{SingleRecordError, check_location_exists, service_provider::ServiceContext};
+use crate::{SingleRecordError, service_provider::ServiceContext};
 use chrono::NaiveDateTime;
 use repository::{
     RepositoryError, StorageConnection, TemperatureLogRow, TemperatureLogRowRepository,
@@ -19,7 +19,6 @@ pub enum UpdateTemperatureLogError {
     SensorDoesNotExist,
     LocationDoesNotExist,
     TemperatureBreachDoesNotExist,
-    TemperatureBreachDoesNotBelongToCurrentStore,
     UpdatedRecordNotFound,
     LocationIsOnHold,
     DatabaseError(RepositoryError),
@@ -65,26 +64,13 @@ pub fn validate(
     if temperature_log_row.store_id != *store_id {
         return Err(UpdateTemperatureLogError::TemperatureLogDoesNotBelongToCurrentStore);
     }
-    // The sensor, location and breach must be the store's own
-    if !check_sensor_belongs_to_store(&input.sensor_id, store_id, connection)? {
-        return Err(UpdateTemperatureLogError::SensorDoesNotExist);
-    }
-    if let Some(location_id) = &input.location_id
-        && !check_location_exists(connection, store_id, location_id)?
-    {
-        return Err(UpdateTemperatureLogError::LocationDoesNotExist);
-    }
-    if let Some(breach_id) = &input.temperature_breach_id {
-        match check_temperature_breach_exists(breach_id, connection)? {
-            None => return Err(UpdateTemperatureLogError::TemperatureBreachDoesNotExist),
-            Some(breach) if breach.store_id != store_id => {
-                return Err(
-                    UpdateTemperatureLogError::TemperatureBreachDoesNotBelongToCurrentStore,
-                );
-            }
-            Some(_) => {}
-        }
-    }
+    check_log_records_belong_to_store::<UpdateTemperatureLogError>(
+        connection,
+        store_id,
+        &input.sensor_id,
+        input.location_id.as_deref(),
+        input.temperature_breach_id.as_deref(),
+    )?;
 
     Ok(temperature_log_row)
 }
@@ -108,6 +94,15 @@ pub fn generate(
     temperature_log_row.datetime = datetime;
     temperature_log_row.temperature_breach_id = temperature_breach_id;
     temperature_log_row
+}
+
+impl RefuseRecordNotInStore for UpdateTemperatureLogError {
+    const SENSOR_DOES_NOT_EXIST: Self = Self::SensorDoesNotExist;
+    const LOCATION_DOES_NOT_EXIST: Self = Self::LocationDoesNotExist;
+}
+
+impl RefuseLogRecordNotInStore for UpdateTemperatureLogError {
+    const TEMPERATURE_BREACH_DOES_NOT_EXIST: Self = Self::TemperatureBreachDoesNotExist;
 }
 
 impl From<RepositoryError> for UpdateTemperatureLogError {

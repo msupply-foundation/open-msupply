@@ -1,6 +1,9 @@
 use super::query_temperature_breach::get_temperature_breach;
-use super::validate::{check_sensor_belongs_to_store, check_temperature_breach_does_not_exist};
-use crate::{SingleRecordError, check_location_exists, service_provider::ServiceContext};
+use super::validate::{
+    RefuseRecordNotInStore, check_sensor_and_location_belong_to_store,
+    check_temperature_breach_does_not_exist,
+};
+use crate::{SingleRecordError, service_provider::ServiceContext};
 use chrono::NaiveDateTime;
 use repository::{
     RepositoryError, StorageConnection, TemperatureBreach, TemperatureBreachRow,
@@ -57,15 +60,12 @@ pub fn validate(
     if !check_temperature_breach_does_not_exist(&input.id, connection)? {
         return Err(InsertTemperatureBreachError::TemperatureBreachAlreadyExists);
     }
-    // The sensor and location must be the store's own
-    if !check_sensor_belongs_to_store(&input.sensor_id, store_id, connection)? {
-        return Err(InsertTemperatureBreachError::SensorDoesNotExist);
-    }
-    if let Some(location_id) = &input.location_id
-        && !check_location_exists(connection, store_id, location_id)?
-    {
-        return Err(InsertTemperatureBreachError::LocationDoesNotExist);
-    }
+    check_sensor_and_location_belong_to_store::<InsertTemperatureBreachError>(
+        connection,
+        store_id,
+        &input.sensor_id,
+        input.location_id.as_deref(),
+    )?;
 
     Ok(())
 }
@@ -102,6 +102,11 @@ pub fn generate(
         threshold_duration_milliseconds,
         comment,
     }
+}
+
+impl RefuseRecordNotInStore for InsertTemperatureBreachError {
+    const SENSOR_DOES_NOT_EXIST: Self = Self::SensorDoesNotExist;
+    const LOCATION_DOES_NOT_EXIST: Self = Self::LocationDoesNotExist;
 }
 
 impl From<RepositoryError> for InsertTemperatureBreachError {

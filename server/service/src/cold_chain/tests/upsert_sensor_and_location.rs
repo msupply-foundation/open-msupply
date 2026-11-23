@@ -185,16 +185,18 @@ mod test {
             temperature_breach_id,
         };
 
-        // Store B's breach
-        let store_b_breach = Some(mock_temperature_breach_2().id);
-        assert_eq!(
-            service.insert_temperature_log(&ctx, insert("new_log", store_b_breach.clone())),
-            Err(InsertTemperatureLogError::TemperatureBreachDoesNotBelongToCurrentStore)
-        );
-        assert_eq!(
-            service.update_temperature_log(&ctx, update(store_b_breach)),
-            Err(UpdateTemperatureLogError::TemperatureBreachDoesNotBelongToCurrentStore)
-        );
+        // Store B's breach is refused the same way as one that doesn't exist, as another
+        // store's sensor or location is
+        for breach_id in [mock_temperature_breach_2().id, "invalid".to_string()] {
+            assert_eq!(
+                service.insert_temperature_log(&ctx, insert("new_log", Some(breach_id.clone()))),
+                Err(InsertTemperatureLogError::TemperatureBreachDoesNotExist)
+            );
+            assert_eq!(
+                service.update_temperature_log(&ctx, update(Some(breach_id))),
+                Err(UpdateTemperatureLogError::TemperatureBreachDoesNotExist)
+            );
+        }
 
         // Nothing added or changed
         assert_eq!(all_logs(), logs_before);

@@ -1,8 +1,11 @@
 use super::{
     query_temperature_breach::get_temperature_breach,
-    validate::{check_sensor_belongs_to_store, check_temperature_breach_exists},
+    validate::{
+        RefuseRecordNotInStore, check_sensor_and_location_belong_to_store,
+        check_temperature_breach_exists,
+    },
 };
-use crate::{SingleRecordError, check_location_exists, service_provider::ServiceContext};
+use crate::{SingleRecordError, service_provider::ServiceContext};
 use chrono::NaiveDateTime;
 use repository::{
     RepositoryError, StorageConnection, TemperatureBreachRow, TemperatureBreachRowRepository,
@@ -91,7 +94,12 @@ pub fn update_temperature_breach(
         .connection
         .transaction_sync(|connection| {
             let temperature_breach_row = validate(connection, &ctx.store_id, &input.id)?;
-            validate_sensor_and_location(connection, &ctx.store_id, &input)?;
+            check_sensor_and_location_belong_to_store::<UpdateTemperatureBreachError>(
+                connection,
+                &ctx.store_id,
+                &input.sensor_id,
+                input.location_id.as_deref(),
+            )?;
             let updated_temperature_breach_row = generate(input, temperature_breach_row);
             TemperatureBreachRowRepository::new(connection)
                 .upsert_one(&updated_temperature_breach_row)?;
@@ -117,24 +125,6 @@ pub fn validate(
     }
 
     Ok(temperature_breach_row)
-}
-
-fn validate_sensor_and_location(
-    connection: &StorageConnection,
-    store_id: &str,
-    input: &UpdateTemperatureBreach,
-) -> Result<(), UpdateTemperatureBreachError> {
-    // The sensor and location must be the store's own
-    if !check_sensor_belongs_to_store(&input.sensor_id, store_id, connection)? {
-        return Err(UpdateTemperatureBreachError::SensorDoesNotExist);
-    }
-    if let Some(location_id) = &input.location_id
-        && !check_location_exists(connection, store_id, location_id)?
-    {
-        return Err(UpdateTemperatureBreachError::LocationDoesNotExist);
-    }
-
-    Ok(())
 }
 
 pub fn generate(
@@ -183,6 +173,11 @@ pub fn generate_acknowledgement(
         comment,
         ..existing_row
     }
+}
+
+impl RefuseRecordNotInStore for UpdateTemperatureBreachError {
+    const SENSOR_DOES_NOT_EXIST: Self = Self::SensorDoesNotExist;
+    const LOCATION_DOES_NOT_EXIST: Self = Self::LocationDoesNotExist;
 }
 
 impl From<RepositoryError> for UpdateTemperatureBreachError {
