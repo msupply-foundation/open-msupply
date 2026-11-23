@@ -294,6 +294,59 @@ async fn update_tender_term_rules() {
 }
 
 #[actix_rt::test]
+async fn update_tender_months_alone_hold_the_period() {
+    let Setup {
+        context,
+        service,
+        repo_connection: connection,
+    } = setup("update_tender_months_alone_hold_the_period").await;
+    let store_id = mock_store_a().id;
+    let with_years_and_days = |id: &str, number| TenderRow {
+        term: Some(TenderTerm::ContractPeriod),
+        contract_period_years: Some(1),
+        contract_period_days: Some(10),
+        ..tender_row(id, number, TenderStatus::Planning)
+    };
+    seed(&connection, with_years_and_days("given", 1));
+    seed(&connection, with_years_and_days("cleared", 2));
+    let period = |tender: &TenderRow| {
+        (
+            tender.contract_period_years,
+            tender.contract_period_months,
+            tender.contract_period_days,
+        )
+    };
+
+    // covers: OMS-REG-PRCM-PLN-01.12
+    // Months given alone replace the whole period, so it can't become 1 year and 36 months.
+    let saved = service
+        .update_tender(
+            &context,
+            &store_id,
+            UpdateTenderInput {
+                contract_period_months: set(36),
+                ..update("given")
+            },
+        )
+        .unwrap();
+    assert_eq!(period(&saved), (None, Some(36), None));
+
+    // Clearing the months alone clears the whole period.
+    let saved = service
+        .update_tender(
+            &context,
+            &store_id,
+            UpdateTenderInput {
+                contract_period_months: clear(),
+                ..update("cleared")
+            },
+        )
+        .unwrap();
+    assert_eq!(period(&saved), (None, None, None));
+    assert_eq!(saved.term, Some(TenderTerm::ContractPeriod));
+}
+
+#[actix_rt::test]
 async fn update_tender_method_leaves_the_term() {
     let Setup {
         context,

@@ -29,8 +29,8 @@ pub(crate) mod test_util;
 
 pub use attention::{TenderAttention, tender_attention, tender_term_end_date, today_in_time_zone};
 pub use common::{
-    HIGH_RISK_TENDER_LOG_TYPES, is_high_risk_tender_log, tender_ever_confirmed,
-    tenders_ever_confirmed,
+    HIGH_RISK_TENDER_LOG_TYPES, contract_period_months, is_high_risk_tender_log,
+    tender_ever_confirmed, tenders_ever_confirmed,
 };
 pub use confirm::{ConfirmTenderError, ConfirmTenderInput};
 pub use confirm_gaps::{TenderConfirmGap, tender_confirm_gaps};

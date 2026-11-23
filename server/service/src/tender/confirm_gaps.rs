@@ -8,6 +8,8 @@ use repository::{
     TenderSupplierRepository, TenderTerm,
 };
 
+use super::common::contract_period_months;
+
 /// One thing that holds up confirming: the plan's, in the order its fields are shown, then the
 /// Items tab's, then the Source tab's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,14 +110,7 @@ pub fn plan_gaps(tender: &TenderRow) -> Vec<TenderConfirmGap> {
     match tender.term {
         None | Some(TenderTerm::OneOff) => {}
         Some(TenderTerm::ContractPeriod) => {
-            // A tender saved before the period was entered in months only may also hold years,
-            // 12 months each; days alone aren't a length in months.
-            let months = tender
-                .contract_period_years
-                .unwrap_or(0)
-                .saturating_mul(12)
-                .saturating_add(tender.contract_period_months.unwrap_or(0));
-            if months < 1 {
+            if contract_period_months(tender) < 1 {
                 gaps.push(TenderConfirmGap::ContractPeriodLength);
             }
         }
@@ -214,8 +209,7 @@ mod test {
             ..no_length.clone()
         };
         assert_eq!(plan_gaps(&with_length), vec![]);
-        // A period saved in years before it was entered in months only still has a length; days
-        // alone don't make one in months.
+        // Years count as 12 months each; days are left out, so days alone are no length.
         let in_years = TenderRow {
             contract_period_years: Some(1),
             ..no_length.clone()

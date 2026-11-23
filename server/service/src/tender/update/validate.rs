@@ -87,8 +87,8 @@ pub(super) fn validate_change(
         return Err(UpdateTenderError::TooManySuppliersForDirectContracting);
     }
 
-    // The contract period is a whole number of months. The years and days columns hold only
-    // what tenders saved before that still have, so they can be cleared but not given.
+    // The contract period is a whole number of months, 1 or more, given in months only: years
+    // and days can be cleared but not given.
     let gives_years_or_days =
         gives_value(&input.contract_period_years) || gives_value(&input.contract_period_days);
     let gives_months = gives_value(&input.contract_period_months);
