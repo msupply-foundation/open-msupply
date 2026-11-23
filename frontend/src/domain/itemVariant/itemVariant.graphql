@@ -2,7 +2,9 @@
 # inbound-shipment line editors). Fetched per item when the editor loads it; an
 # item with none hides the field. Excludes auto-created barcode-only variants
 # (the server's default). Picking one seeds the batch's manufacturer and, from
-# the packaging level matching its pack size, its volume per pack.
+# the packaging level matching its pack size, its volume per pack. The cold
+# storage type and VVM type are only shown, on the variant choice dialog's
+# cards (ItemVariantChoiceDialog).
 query itemVariants($storeId: String!, $itemId: String!) {
   items(storeId: $storeId, filter: { id: { equalTo: $itemId } }) {
     ... on ItemConnector {
@@ -21,6 +23,11 @@ query itemVariants($storeId: String!, $itemId: String!) {
             packSize
             volumePerUnit
           }
+          locationType {
+            id
+            name
+          }
+          vvmType
         }
       }
     }

@@ -77,6 +77,7 @@ import { Select } from '../../../../ui/elements/selectors/Select';
 import { Combobox } from '@/ui/elements/selectors/Combobox';
 import {
   fetchItemVariants,
+  ItemVariantChoiceDialog,
   variantUpdateField,
   variantVolumeForLine,
   variantVolumePerPack,
@@ -494,6 +495,11 @@ const Body: Component<InboundShipmentLineEditModalProps> = props => {
   // each item loads, not a resource, so loading an item never suspends the
   // open dialog.
   const [variants, setVariants] = createSignal<ItemVariant[]>([]);
+  // The open variant choice dialog (#225), or undefined when closed. `batchId`
+  // is the fresh batch the answer fills; without one, the answer adds a batch.
+  const [variantPrompt, setVariantPrompt] = createSignal<{
+    batchId?: string;
+  }>();
   // Mode: 'update' (opened from a row — "OK & next" walks to the next item on
   // the shipment) or 'add' ("Add item", or fallen into when an update walk
   // runs out — "OK & next" then resets to add another). Only ever flips update
@@ -709,10 +715,19 @@ const Body: Component<InboundShipmentLineEditModalProps> = props => {
       setTransferComment(null);
       const batch = prefillFromItem(chosen);
       setBatches([batch]);
-      // Picking a new item drops focus straight onto its batch's packs field.
-      batchFields.focus(batch.id);
+      // Picking a new item drops focus straight onto its batch's packs field
+      // — or, for an item with variants, first asks which one the stock is.
+      startFirstBatch(batch.id, itemVariants);
     }
     setLoadingLines(false);
+  };
+
+  // The first batch of an item new to the shipment: an item with variants asks
+  // which variant the stock is (#225) before the user gets to the batch's
+  // fields; any other lands on its packs field.
+  const startFirstBatch = (batchId: string, itemVariants: ItemVariant[]) => {
+    if (itemVariants.length > 0) setVariantPrompt({ batchId });
+    else batchFields.focus(batchId);
   };
 
   // The linked order's lines. Fetched once into a plain signal, like the
@@ -761,9 +776,11 @@ const Body: Component<InboundShipmentLineEditModalProps> = props => {
         )
       );
   };
-  const choosePoLine = (id: string) => {
+  const choosePoLine = async (id: string) => {
     const line = poLines().find(l => l.id === id);
     if (!line) return;
+    setLoadingLines(true);
+    const ticket = ++loadTicket;
     setPoLineId(id);
     setLoadedRequested(null);
     setTransferComment(null);
@@ -788,16 +805,18 @@ const Body: Component<InboundShipmentLineEditModalProps> = props => {
         line.requestedPackSize || 1
       ),
     };
-    setItem(chosen);
+    // The variants land with the batch, as the other loads do: arriving after
+    // it, they would add the Item variant column under a user already typing
+    // into the batch, and rebuilding the cells drops their focus.
     setVariants([]);
+    const itemVariants = await fetchItemVariants(props.storeId, chosen.id);
+    if (ticket !== loadTicket) return;
+    setItem(chosen);
+    setVariants(itemVariants);
     const batch = prefillFromItem(chosen);
     setBatches([batch]);
-    batchFields.focus(batch.id);
-    // The variants arrive after the batch is on screen; dropped if the user
-    // has picked another line meanwhile.
-    void fetchItemVariants(props.storeId, chosen.id).then(itemVariants => {
-      if (item()?.id === chosen.id) setVariants(itemVariants);
-    });
+    startFirstBatch(batch.id, itemVariants);
+    setLoadingLines(false);
   };
 
   // Draft edits are keyed by batch id (like the stocktake editor) so a filter/
@@ -814,11 +833,51 @@ const Body: Component<InboundShipmentLineEditModalProps> = props => {
 
   // A new batch prefills from the current item (OMS-REG-REPL-09.10/.11) just
   // like the first one.
+  // For an item with variants, it first asks which variant the stock is
+  // (#225), and the batch is added once that's answered.
   const addBatch = () => {
+    if (variants().length > 0) setVariantPrompt({});
+    else appendBatch();
+  };
+  const appendBatch = (variant?: ItemVariant) => {
     const chosen = item();
     const batch = chosen ? prefillFromItem(chosen) : newBatch();
     setBatches(produce(d => d.push(batch)));
+    if (variant) chooseVariant(batch.id, variant);
     batchFields.focus(batch.id);
+  };
+
+  // The variant choice dialog's answers. A prompt with a `batchId` fills that
+  // batch; one without adds a new batch. "Enter values manually" goes on with
+  // no variant; Escape backs out of adding a batch, or leaves the first batch
+  // as it is.
+  const chooseFromPrompt = (variant: ItemVariant) => {
+    const batchId = variantPrompt()?.batchId;
+    setVariantPrompt(undefined);
+    if (batchId) {
+      chooseVariant(batchId, variant);
+      batchFields.focus(batchId);
+    } else appendBatch(variant);
+  };
+  const enterManually = () => {
+    const batchId = variantPrompt()?.batchId;
+    setVariantPrompt(undefined);
+    if (batchId) batchFields.focus(batchId);
+    else appendBatch();
+  };
+  const dismissPrompt = () => {
+    const batchId = variantPrompt()?.batchId;
+    setVariantPrompt(undefined);
+    if (batchId) batchFields.focus(batchId);
+  };
+  // The pack size a card's volume is worked out at: the batch's own, or the
+  // one a new batch starts at.
+  const promptPackSize = (): number | null | undefined => {
+    const batchId = variantPrompt()?.batchId;
+    if (batchId) return batches.find(b => b.id === batchId)?.packSize;
+    const chosen = item();
+    if (!chosen) return undefined;
+    return chosen.defaultPackSize > 0 ? chosen.defaultPackSize : 1;
   };
 
   // Pack-size / price edits (spec rules › new-batch defaults): a pack-size
@@ -1178,6 +1237,7 @@ const Body: Component<InboundShipmentLineEditModalProps> = props => {
     setMode('add');
     setItem(null);
     setVariants([]);
+    setVariantPrompt(undefined);
     setPoLineId(undefined);
     setBatches([]);
     setErrorMessage(undefined);
@@ -2165,7 +2225,7 @@ const Body: Component<InboundShipmentLineEditModalProps> = props => {
                 testId="purchase-order-line-input"
                 focusTarget={topSelector}
                 value={poLineId()}
-                onValueChange={choosePoLine}
+                onValueChange={id => void choosePoLine(id)}
                 options={poLines().map(l => ({
                   value: l.id,
                   label: `#${l.lineNumber} ${l.item.name} (${l.item.code}) — ${t(
@@ -2403,6 +2463,15 @@ const Body: Component<InboundShipmentLineEditModalProps> = props => {
         cancelLabel={t(missingWords().enter)}
         confirmLabel={t('button.continue')}
         onConfirm={continueSave}
+      />
+      <ItemVariantChoiceDialog
+        open={variantPrompt() !== undefined}
+        itemName={item()?.name ?? ''}
+        variants={variants()}
+        packSize={promptPackSize()}
+        onChoose={chooseFromPrompt}
+        onManual={enterManually}
+        onClose={dismissPrompt}
       />
     </>
   );

@@ -25,11 +25,16 @@ export type ItemVariantsResult = {
   packSize: number | null;
   volumePerUnit: number | null;
 }>;
+  locationType: {
+  id: string;
+  name: string;
+} | null;
+  vvmType: string | null;
 }>;
 }>;
 });
 };
 
 export const ItemVariants = {
-  query: "query itemVariants($storeId: String!, $itemId: String!) {\n  items(storeId: $storeId, filter: {id: {equalTo: $itemId}}) {\n    ... on ItemConnector {\n      __typename\n      nodes {\n        id\n        variants {\n          id\n          name\n          manufacturer(storeId: $storeId) {\n            id\n            name\n          }\n          packagingVariants {\n            id\n            packSize\n            volumePerUnit\n          }\n        }\n      }\n    }\n  }\n}",
+  query: "query itemVariants($storeId: String!, $itemId: String!) {\n  items(storeId: $storeId, filter: {id: {equalTo: $itemId}}) {\n    ... on ItemConnector {\n      __typename\n      nodes {\n        id\n        variants {\n          id\n          name\n          manufacturer(storeId: $storeId) {\n            id\n            name\n          }\n          packagingVariants {\n            id\n            packSize\n            volumePerUnit\n          }\n          locationType {\n            id\n            name\n          }\n          vvmType\n        }\n      }\n    }\n  }\n}",
 } as TypedDocument<ItemVariantsResult, ItemVariantsVariables>;

@@ -26,6 +26,11 @@ import { ItemSearch, type ItemOption } from '../../../domain/item';
 import { LocationVolumeSelect } from '../../../domain/location';
 import { NameSearch } from '../../../domain/name';
 import { VvmStatusSelect } from '../../../domain/vvmStatus';
+import {
+  ItemVariantChoiceDialog,
+  variantVolumeForLine,
+  variantVolumePerPack,
+} from '../../../domain/itemVariant';
 import { ReasonSelect, reasonsOfKind } from '../../../domain/reasonOptions';
 import { ActivitySelect, ProgramSelect } from '@/domain/campaign';
 import {
@@ -177,6 +182,8 @@ const NewStockContent = (props: {
             d.sellPricePerPack ??
             node.itemStoreProperties?.defaultSellPricePerPack,
         }));
+        // An item with variants asks which one the stock is (#225).
+        if (node.variants.length > 0) setVariantPromptOpen(true);
       }
       return node;
     }
@@ -206,24 +213,37 @@ const NewStockContent = (props: {
 
   const variants = (): ItemVariant[] => detail()?.variants ?? [];
 
+  // The variant choice dialog (#225), put up once a picked item's variants
+  // load. "Enter values manually" and Escape both just close it: there is one
+  // stock line here, and the Item variant field stays for a later change.
+  const [variantPromptOpen, setVariantPromptOpen] = createSignal(false);
+
   // Choosing a variant fills the variant id, manufacturer, and volume per pack
-  // (from its packaging).
+  // — the volume from the packaging level matching the pack size, as the line
+  // editors do (variantVolumePerPack); with no level there it stays as it was.
   const chooseVariant = (variant: ItemVariant | null) => {
     if (!variant) {
       setDraft('itemVariantId', null);
       return;
     }
-    const packaging = variant.packagingVariants.find(
-      p => p.volumePerUnit != null
-    );
     setDraft(d => ({
       ...d,
       itemVariantId: variant.id,
       manufacturer: variant.manufacturer
         ? { id: variant.manufacturer.id, name: variant.manufacturer.name }
         : d.manufacturer,
-      volumePerPack: packaging?.volumePerUnit ?? d.volumePerPack,
+      volumePerPack:
+        variantVolumePerPack(variant.packagingVariants, d.packSize) ??
+        d.volumePerPack,
     }));
+  };
+
+  // A pack-size change re-seeds the volume from the chosen variant's level at
+  // the new size, when it has one.
+  const changePackSize = (value: number | undefined) => {
+    setDraft('packSize', value);
+    const volume = variantVolumeForLine(variants(), draft.itemVariantId, value);
+    if (volume !== undefined) setDraft('volumePerPack', volume);
   };
 
   const positiveReasonsRequired = () => reasonsOfKind('positive').length > 0;
@@ -290,7 +310,7 @@ const NewStockContent = (props: {
     props.onCreated(outcome.data.id);
   };
 
-  return (
+  const editor = (
     <Dialog
       open
       onClose={props.onClose}
@@ -359,6 +379,7 @@ const NewStockContent = (props: {
                 // rather than carrying over the previous item's typed values.
                 setItem(picked ?? undefined);
                 setDraft({ ...EMPTY_DRAFT });
+                setVariantPromptOpen(false);
               }}
               placeholder={t('placeholder.enter-an-item-code-or-name')}
             />
@@ -405,7 +426,7 @@ const NewStockContent = (props: {
                           ? t('error.pack-size-min')
                           : undefined
                       }
-                      onChange={v => setDraft('packSize', v)}
+                      onChange={changePackSize}
                     />
                   </FormRow>
                 </FormSection>
@@ -624,5 +645,25 @@ const NewStockContent = (props: {
         </Stack>
       </ContentContainer>
     </Dialog>
+  );
+
+  return (
+    <>
+      {editor}
+      {/* A sibling, not a child: the native top layer stacks it over the
+        form. */}
+      <ItemVariantChoiceDialog
+        open={variantPromptOpen()}
+        itemName={chosenItem()?.name ?? ''}
+        variants={variants()}
+        packSize={draft.packSize}
+        onChoose={variant => {
+          setVariantPromptOpen(false);
+          chooseVariant(variant);
+        }}
+        onManual={() => setVariantPromptOpen(false)}
+        onClose={() => setVariantPromptOpen(false)}
+      />
+    </>
   );
 };
