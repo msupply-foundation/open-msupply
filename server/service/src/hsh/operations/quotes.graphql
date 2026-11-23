@@ -1,0 +1,29 @@
+query Quotes($organisationId: String!, $tenderRequestId: String!, $first: Int!, $offset: Int!) {
+  quotes(
+    organisationId: $organisationId
+    filter: { tenderRequestId: { equalTo: $tenderRequestId } }
+    page: { first: $first, offset: $offset }
+  ) {
+    ... on QuoteConnector {
+      totalCount
+      nodes {
+        id
+        tenderRequestId
+        organisationId
+        organisation {
+          id
+          code
+          name
+        }
+        status
+        lineCount
+        currency
+        freightType
+        supplierNotes
+        createdDatetime
+        modifiedDatetime
+        finalisedDatetime
+      }
+    }
+  }
+}

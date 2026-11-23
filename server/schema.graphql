@@ -1662,6 +1662,7 @@ type CentralServerMutationNode {
 	reports: CentralReportMutations!
 	site: CentralSiteMutations!
 	centralData: CentralDataMutations!
+	hsh: HshCentralMutations!
 }
 
 type CentralServerNoAnswer implements CentralPatientSearchErrorInterface {
@@ -1674,6 +1675,7 @@ type CentralServerQueryNode {
 	site: CentralSiteQueries!
 	centralData: CentralDataQueries!
 	customField: CustomFieldConfigQueries!
+	hsh: HshCentralQueries!
 }
 
 type CentralSiteMutations {
@@ -4116,6 +4118,90 @@ type HelpDocumentNode {
 }
 
 union HelpDocumentsResponse = HelpDocumentConnector
+
+type HshCannotReach implements TestHshConnectionErrorInterface {
+	description: String!
+}
+
+type HshCentralMutations {
+	"""
+	Saves the HSH connection. Doesn't sign in to HSH: `testConnection` does.
+	"""
+	updateSettings(input: HshSettingsInputNode!): UpdateHshSettingsResponse!
+	"""
+	Signs in to HSH with the given details, which needn't be saved, and reports who HSH
+	says the user is. Saves nothing.
+	"""
+	testConnection(input: HshSettingsInputNode!): TestHshConnectionResponse!
+}
+
+type HshCentralQueries {
+	"""
+	The saved HSH connection, or blank values when none is saved
+	"""
+	settings: HshSettingsNode!
+}
+
+"""
+HSH's own user and organisation, as HSH reported them when the connection was tested
+"""
+type HshConnectionTestNode {
+	username: String!
+	displayName: String!
+	organisationId: String!
+	organisationCode: String!
+	organisationName: String!
+}
+
+type HshInvalidCredentials implements TestHshConnectionErrorInterface {
+	description: String!
+}
+
+type HshInvalidUrl implements UpdateHshSettingsErrorInterface & TestHshConnectionErrorInterface {
+	description: String!
+}
+
+type HshMissingDetails implements UpdateHshSettingsErrorInterface & TestHshConnectionErrorInterface {
+	description: String!
+}
+
+type HshRejected implements TestHshConnectionErrorInterface {
+	description: String!
+}
+
+input HshSettingsInputNode {
+	isEnabled: Boolean!
+	url: String!
+	username: String!
+	"""
+	Entered every time: the saved password is never sent back, so it can't stand in
+	"""
+	password: String!
+}
+
+"""
+The saved HSH connection
+"""
+type HshSettingsNode {
+	"""
+	Whether tenders may use HSH
+	"""
+	isEnabled: Boolean!
+	url: String!
+	username: String!
+	"""
+	Whether tenders can be advertised through HSH: turned on, with every detail filled in
+	"""
+	isConnected: Boolean!
+}
+
+type HshUnexpectedResponse implements TestHshConnectionErrorInterface {
+	description: String!
+}
+
+type HshUserHasNoOrganisation implements TestHshConnectionErrorInterface {
+	description: String!
+}
 
 type IdResponse {
 	id: String!
@@ -13125,6 +13211,16 @@ enum TenderWorkflow {
 
 union TendersResponse = TenderConnector
 
+type TestHshConnectionError {
+	error: TestHshConnectionErrorInterface!
+}
+
+interface TestHshConnectionErrorInterface {
+	description: String!
+}
+
+union TestHshConnectionResponse = HshConnectionTestNode | TestHshConnectionError
+
 type TokenExpired implements RefreshTokenErrorInterface {
 	description: String!
 }
@@ -13353,6 +13449,16 @@ union UpdateEncounterResponse = EncounterNode
 interface UpdateErrorInterface {
 	description: String!
 }
+
+type UpdateHshSettingsError {
+	error: UpdateHshSettingsErrorInterface!
+}
+
+interface UpdateHshSettingsErrorInterface {
+	description: String!
+}
+
+union UpdateHshSettingsResponse = HshSettingsNode | UpdateHshSettingsError
 
 type UpdateInboundShipmentError {
 	error: UpdateInboundShipmentErrorInterface!

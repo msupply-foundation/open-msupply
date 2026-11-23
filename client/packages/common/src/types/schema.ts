@@ -2026,6 +2026,7 @@ export type CentralServerMutationNode = {
   demographic: DemographicMutations;
   general: CentralGeneralMutations;
   helpDocument: HelpDocumentMutations;
+  hsh: HshCentralMutations;
   itemVariant: ItemVariantMutations;
   logReason: AssetLogReasonMutations;
   plugins: CentralPluginMutations;
@@ -2044,6 +2045,7 @@ export type CentralServerQueryNode = {
   __typename: 'CentralServerQueryNode';
   centralData: CentralDataQueries;
   customField: CustomFieldConfigQueries;
+  hsh: HshCentralQueries;
   plugin: CentralPluginQueries;
   site: CentralSiteQueries;
   syncMessage: SyncMessageQueries;
@@ -4686,6 +4688,97 @@ export type HelpDocumentNode = {
 };
 
 export type HelpDocumentsResponse = HelpDocumentConnector;
+
+export type HshCannotReach = TestHshConnectionErrorInterface & {
+  __typename: 'HshCannotReach';
+  description: Scalars['String']['output'];
+};
+
+export type HshCentralMutations = {
+  __typename: 'HshCentralMutations';
+  /**
+   * Signs in to HSH with the given details, which needn't be saved, and reports who HSH
+   * says the user is. Saves nothing.
+   */
+  testConnection: TestHshConnectionResponse;
+  /** Saves the HSH connection. Doesn't sign in to HSH: `testConnection` does. */
+  updateSettings: UpdateHshSettingsResponse;
+};
+
+export type HshCentralMutationsTestConnectionArgs = {
+  input: HshSettingsInputNode;
+};
+
+export type HshCentralMutationsUpdateSettingsArgs = {
+  input: HshSettingsInputNode;
+};
+
+export type HshCentralQueries = {
+  __typename: 'HshCentralQueries';
+  /** The saved HSH connection, or blank values when none is saved */
+  settings: HshSettingsNode;
+};
+
+/** HSH's own user and organisation, as HSH reported them when the connection was tested */
+export type HshConnectionTestNode = {
+  __typename: 'HshConnectionTestNode';
+  displayName: Scalars['String']['output'];
+  organisationCode: Scalars['String']['output'];
+  organisationId: Scalars['String']['output'];
+  organisationName: Scalars['String']['output'];
+  username: Scalars['String']['output'];
+};
+
+export type HshInvalidCredentials = TestHshConnectionErrorInterface & {
+  __typename: 'HshInvalidCredentials';
+  description: Scalars['String']['output'];
+};
+
+export type HshInvalidUrl = TestHshConnectionErrorInterface &
+  UpdateHshSettingsErrorInterface & {
+    __typename: 'HshInvalidUrl';
+    description: Scalars['String']['output'];
+  };
+
+export type HshMissingDetails = TestHshConnectionErrorInterface &
+  UpdateHshSettingsErrorInterface & {
+    __typename: 'HshMissingDetails';
+    description: Scalars['String']['output'];
+  };
+
+export type HshRejected = TestHshConnectionErrorInterface & {
+  __typename: 'HshRejected';
+  description: Scalars['String']['output'];
+};
+
+export type HshSettingsInputNode = {
+  isEnabled: Scalars['Boolean']['input'];
+  /** Entered every time: the saved password is never sent back, so it can't stand in */
+  password: Scalars['String']['input'];
+  url: Scalars['String']['input'];
+  username: Scalars['String']['input'];
+};
+
+/** The saved HSH connection */
+export type HshSettingsNode = {
+  __typename: 'HshSettingsNode';
+  /** Whether tenders can be advertised through HSH: turned on, with every detail filled in */
+  isConnected: Scalars['Boolean']['output'];
+  /** Whether tenders may use HSH */
+  isEnabled: Scalars['Boolean']['output'];
+  url: Scalars['String']['output'];
+  username: Scalars['String']['output'];
+};
+
+export type HshUnexpectedResponse = TestHshConnectionErrorInterface & {
+  __typename: 'HshUnexpectedResponse';
+  description: Scalars['String']['output'];
+};
+
+export type HshUserHasNoOrganisation = TestHshConnectionErrorInterface & {
+  __typename: 'HshUserHasNoOrganisation';
+  description: Scalars['String']['output'];
+};
 
 export type IdResponse = {
   __typename: 'IdResponse';
@@ -15133,6 +15226,19 @@ export enum TenderWorkflow {
 
 export type TendersResponse = TenderConnector;
 
+export type TestHshConnectionError = {
+  __typename: 'TestHshConnectionError';
+  error: TestHshConnectionErrorInterface;
+};
+
+export type TestHshConnectionErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type TestHshConnectionResponse =
+  | HshConnectionTestNode
+  | TestHshConnectionError;
+
 export type TokenExpired = RefreshTokenErrorInterface & {
   __typename: 'TokenExpired';
   description: Scalars['String']['output'];
@@ -15381,6 +15487,19 @@ export type UpdateEncounterResponse = EncounterNode;
 export type UpdateErrorInterface = {
   description: Scalars['String']['output'];
 };
+
+export type UpdateHshSettingsError = {
+  __typename: 'UpdateHshSettingsError';
+  error: UpdateHshSettingsErrorInterface;
+};
+
+export type UpdateHshSettingsErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type UpdateHshSettingsResponse =
+  | HshSettingsNode
+  | UpdateHshSettingsError;
 
 export type UpdateInboundShipmentError = {
   __typename: 'UpdateInboundShipmentError';
