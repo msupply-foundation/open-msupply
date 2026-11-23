@@ -442,17 +442,11 @@ impl SyncTranslation for NameTranslation {
             is_deleted,
         } = legacy;
 
-        // A non-patient name follows legacy mSupply's flag, keeping the first time it was
-        // received. Legacy mSupply marks one deleted only when it merges it into another name,
-        // and saves that without sending a merge message to a server set up later. So the flag
-        // is how that server learns a supplier, customer or facility was merged away. Only
-        // legacy mSupply sends non-patient names, so its `false` clears the deletion too.
-        //
-        // A patient's deletion stays unless legacy mSupply clears it: a remote may push a
-        // patient edit via v6 before it pulls the deletion, so the remote's
-        // `is_deleted: false` doesn't override central's `deleted_datetime`
+        // Patients only; other names ignore `is_deleted`. A deletion stays unless
+        // A remote may push a patient edit via v6 before it pulls the deletion, so the
+        // remote's `is_deleted: false` doesn't override central's `deleted_datetime`
         let deleted_datetime = if legacy_type != LegacyNameRowType::Patient {
-            is_deleted.then(|| existing_deleted_datetime.unwrap_or_else(|| Utc::now().naive_utc()))
+            None
         } else if is_deleted {
             existing_deleted_datetime.or_else(|| Some(Utc::now().naive_utc()))
         } else if is_from_legacy_central(connection, sync_record)? {
@@ -460,6 +454,13 @@ impl SyncTranslation for NameTranslation {
         } else {
             existing_deleted_datetime
         };
+
+        // A name legacy mSupply has deleted isn't linked to HSH. Its HSH search counts a link
+        // only on a name that isn't deleted, and a name merged into another keeps its `HSH_ID`
+        // there. Without this, a server set up after a merge, which gets no merge message,
+        // would match an HSH organisation to the merged-away supplier. If legacy mSupply
+        // restores the name, its next record brings the link back.
+        let hsh_id = if is_deleted { None } else { hsh_id };
 
         // Custom data for facility or name only (for others, say patient, don't need to have extra overhead or push translation back to json)
         let r#type = legacy_type.to_name_type();
@@ -1083,9 +1084,9 @@ mod tests {
         }
     }
 
-    /// OG's `is_deleted` sets any name's `deleted_datetime`. A patient's deletion
-    /// stays unless OG says the patient isn't deleted: `false` from another site
-    /// keeps it. A non-patient name, which only OG sends, follows OG's flag
+    /// OG's `is_deleted` sets a patient's `deleted_datetime`. A deletion stays
+    /// unless OG says the patient isn't deleted: `false` from another site keeps
+    /// it. Other names don't read the flag
     #[actix_rt::test]
     async fn name_pull_is_deleted() {
         use crate::sync::synchroniser::integrate_and_translate_sync_buffer;
@@ -1105,20 +1106,15 @@ mod tests {
         let name_repo = NameRowRepository::new(&connection);
 
         // Integrates a name record from `source_site_id`, returning the stored
-        // deleted_datetime. `supplier` and `customer` are facilities that are only that
+        // deleted_datetime
         let integrate = |id: &str, r#type: &str, source_site_id: i32, is_deleted: bool| {
-            let (r#type, is_customer, is_supplier) = match r#type {
-                "supplier" => ("facility", false, true),
-                "customer" => ("facility", true, false),
-                other => (other, true, false),
-            };
             let data = json!({
                 "ID": id,
                 "name": id,
                 "code": id,
                 "type": r#type,
-                "customer": is_customer,
-                "supplier": is_supplier,
+                "customer": true,
+                "supplier": false,
                 "supplying_store_id": "",
                 "first": "",
                 "last": "",
@@ -1187,27 +1183,12 @@ mod tests {
         // `false` from OG clears it
         assert_eq!(integrate("testId", "patient", OG_SITE_ID, false), None);
 
-        // A supplier merged away in OG is deleted, keeping the first time it was
-        // received, and comes back if OG says it isn't deleted
-        let supplier_deleted_at = integrate("supplier_a", "supplier", OG_SITE_ID, true);
-        assert!(supplier_deleted_at.is_some());
-        assert_eq!(
-            integrate("supplier_a", "supplier", OG_SITE_ID, true),
-            supplier_deleted_at
-        );
-        assert_eq!(integrate("supplier_a", "supplier", OG_SITE_ID, false), None);
-
-        // So is a facility that is only a customer
-        let customer_deleted_at = integrate("customer_a", "customer", OG_SITE_ID, true);
-        assert!(customer_deleted_at.is_some());
-        assert_eq!(
-            integrate("customer_a", "customer", OG_SITE_ID, true),
-            customer_deleted_at
-        );
-        assert_eq!(integrate("customer_a", "customer", OG_SITE_ID, false), None);
+        // Other names don't read the flag
+        assert_eq!(integrate("name_a", "facility", OG_SITE_ID, true), None);
     }
 
-    /// A name's HSH organisation id is read from OG, and sent back with the name
+    /// A name's HSH organisation id is read from OG, and sent back with the name. A name OG
+    /// has deleted, such as one merged into another, isn't linked
     #[actix_rt::test]
     async fn name_hsh_id_both_ways() {
         let (_, connection, _, _) =
@@ -1215,7 +1196,7 @@ mod tests {
         let translator = NameTranslation {};
 
         // The upserted row, as its debug output
-        let pulled = |hsh_id: &str| {
+        let pulled = |hsh_id: &str, is_deleted: bool| {
             let sync_record = SyncBufferRow {
                 table_name: "name".to_string(),
                 record_id: "supplier".to_string(),
@@ -1249,7 +1230,8 @@ mod tests {
                     "isDeceased": false,
                     "om_created_datetime": "",
                     "om_gender": "",
-                    "HSH_ID": hsh_id
+                    "HSH_ID": hsh_id,
+                    "is_deleted": is_deleted
                 })),
                 action: SyncAction::Upsert,
                 ..Default::default()
@@ -1263,9 +1245,14 @@ mod tests {
                 .unwrap();
             format!("{result:?}")
         };
-        assert!(pulled("HSH_ORG_1").contains(r#"hsh_id: Some("HSH_ORG_1")"#));
+        assert!(pulled("HSH_ORG_1", false).contains(r#"hsh_id: Some("HSH_ORG_1")"#));
         // OG sends a blank id for a name not linked to HSH
-        assert!(pulled("").contains("hsh_id: None"));
+        assert!(pulled("", false).contains("hsh_id: None"));
+        // A merged-away supplier keeps its HSH_ID in OG, marked deleted. It isn't linked, and
+        // isn't deleted here either: non-patient names don't read the flag
+        let merged_away = pulled("HSH_ORG_1", true);
+        assert!(merged_away.contains("hsh_id: None"));
+        assert!(merged_away.contains("deleted_datetime: None"));
 
         let patient = NameRow {
             id: "patient".to_string(),

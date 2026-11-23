@@ -49,7 +49,7 @@ mod test {
         };
 
         names.upsert_one(&supplier("linked", "org_1")).unwrap();
-        // Merged away: legacy mSupply deleted it, or the merge repointed its link
+        // Merged away: deleted, or the merge repointed its link
         names
             .upsert_one(&NameRow {
                 deleted_datetime: Some(chrono::Utc::now().naive_utc()),

@@ -539,8 +539,9 @@ impl<'a> NameRowRepository<'a> {
     }
 
     /// The live suppliers linked to any of the given HSH organisations. A supplier merged
-    /// away doesn't count: its link points at the supplier it was merged into, or legacy
-    /// mSupply has deleted it.
+    /// away doesn't count: a merge received from legacy mSupply points its link at the
+    /// supplier it was merged into, and deletes it. A server set up after the merge gets no
+    /// merge message, but gets the supplier with no HSH id, as legacy mSupply marks it deleted.
     pub fn find_live_suppliers_by_hsh_ids(
         &self,
         hsh_ids: &[String],
