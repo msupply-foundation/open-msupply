@@ -1,0 +1,59 @@
+# The central server's Health Supply Hub connection (spec/procurement/hsh/rules.md
+# § Connecting to HSH). Central server and Server Admin only, both enforced by the
+# server. The saved password is never returned.
+query hshSettings {
+  centralServer {
+    hsh {
+      settings {
+        isEnabled
+        url
+        username
+        isConnected
+      }
+    }
+  }
+}
+
+mutation updateHshSettings($input: HshSettingsInputNode!) {
+  centralServer {
+    hsh {
+      updateSettings(input: $input) {
+        __typename
+        ... on HshSettingsNode {
+          isEnabled
+          url
+          username
+          isConnected
+        }
+        ... on UpdateHshSettingsError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+# Signs in with the form's details, saved or not. Saves nothing.
+mutation testHshConnection($input: HshSettingsInputNode!) {
+  centralServer {
+    hsh {
+      testConnection(input: $input) {
+        __typename
+        ... on HshConnectionTestNode {
+          username
+          displayName
+          organisationName
+        }
+        ... on TestHshConnectionError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}

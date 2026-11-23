@@ -1,0 +1,10 @@
+query TenderRequests($organisationId: String!, $tenderRequestId: String!) {
+  tenderRequests(organisationId: $organisationId, filter: { id: { equalTo: $tenderRequestId } }) {
+    ... on TenderRequestConnector {
+      totalCount
+      nodes {
+        ...TenderRequest
+      }
+    }
+  }
+}
