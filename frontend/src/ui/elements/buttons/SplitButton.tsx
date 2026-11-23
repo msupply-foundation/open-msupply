@@ -35,7 +35,7 @@ export interface SplitButtonOption {
   title?: string;
   /**
    * Why this option is withheld for a missing permission. The option shows
-   * greyed, with the reason as its title, like `disabled`. While it is the
+   * greyed, with the reason as text under its label, like `disabled`. While it is the
    * selected option, the MAIN half is disabled and the reason shows beside the
    * control behind the same info mark as `disabledReason`; the caret stays
    * live, so another option can still be picked (ui-standards/validation §
@@ -309,7 +309,12 @@ export const SplitButton = (props: SplitButtonProps) => {
                 >
                   <span class={styles.itemText}>
                     {option.label}
-                    <Show when={option.disabled && option.title}>
+                    <Show
+                      when={
+                        option.disabledReason ??
+                        (option.disabled ? option.title : undefined)
+                      }
+                    >
                       {reasonText => (
                         <span
                           class={styles.itemReason}
