@@ -74,6 +74,14 @@ import { VvmStatusSelect } from '../../../../domain/vvmStatus';
 import { NameSearch } from '../../../../domain/name';
 import { ActivitySelect, ProgramSelect } from '@/domain/campaign';
 import { Select } from '../../../../ui/elements/selectors/Select';
+import { Combobox } from '@/ui/elements/selectors/Combobox';
+import {
+  fetchItemVariants,
+  variantUpdateField,
+  variantVolumeForLine,
+  variantVolumePerPack,
+  type ItemVariant,
+} from '@/domain/itemVariant';
 import {
   InboundShipmentLines,
   type InboundLineFragment,
@@ -237,6 +245,14 @@ type DraftBatch = {
   volumePerPack: number;
   manufacturerId: string | null;
   manufacturerName: string | null;
+  itemVariantId: string | null;
+  /**
+   * Whether the user set or cleared the item variant in this visit. An update
+   * sends the variant only then: the server keeps a line's variant on an update
+   * that omits it, which matters for one a scanned barcode or a transfer set
+   * that the item's variant list leaves out — a save must not wipe it.
+   */
+  variantEdited: boolean;
   campaignId: string | null;
   // The campaign's NAME travels with its id (as donor / manufacturer do) so a
   // soft-deleted campaign the line still carries can label itself — the
@@ -338,6 +354,8 @@ const emptyBatch = (): DraftBatch => ({
   volumePerPack: 0,
   manufacturerId: null,
   manufacturerName: null,
+  itemVariantId: null,
+  variantEdited: false,
   campaignId: null,
   campaignName: null,
   programId: null,
@@ -368,6 +386,8 @@ const fromLine = (line: InboundLineFragment): DraftBatch => ({
   volumePerPack: line.volumePerPack,
   manufacturerId: line.manufacturer?.id ?? null,
   manufacturerName: line.manufacturer?.name ?? null,
+  itemVariantId: line.itemVariantId ?? null,
+  variantEdited: false,
   campaignId: line.campaign?.id ?? null,
   campaignName: line.campaign?.name ?? null,
   programId: line.program?.id ?? null,
@@ -469,6 +489,11 @@ const Body: Component<InboundShipmentLineEditModalProps> = props => {
   const [transferComment, setTransferComment] = createSignal<string | null>(
     null
   );
+  // The current item's variants, behind the Item variant field — empty (field
+  // hidden) for an item with none, and until they load. A plain signal set as
+  // each item loads, not a resource, so loading an item never suspends the
+  // open dialog.
+  const [variants, setVariants] = createSignal<ItemVariant[]>([]);
   // Mode: 'update' (opened from a row — "OK & next" walks to the next item on
   // the shipment) or 'add' ("Add item", or fallen into when an update walk
   // runs out — "OK & next" then resets to add another). Only ever flips update
@@ -566,13 +591,19 @@ const Body: Component<InboundShipmentLineEditModalProps> = props => {
     setErrorMessage(undefined);
     coveredItemIds.add(id);
     const ticket = ++loadTicket;
-    const lines = await fetchItemLines(id);
+    setVariants([]);
+    // The variants load alongside the lines; both land together below.
+    const [lines, itemVariants] = await Promise.all([
+      fetchItemLines(id),
+      fetchItemVariants(props.storeId, id),
+    ]);
     if (ticket !== loadTicket) return;
     const first = lines[0];
     if (!first) {
       props.onClose();
       return;
     }
+    setVariants(itemVariants);
     seedFromLines(lines);
     setItem({
       id: first.itemId,
@@ -631,6 +662,7 @@ const Body: Component<InboundShipmentLineEditModalProps> = props => {
       setLoadedRequested(null);
       setTransferComment(null);
       setItem(null);
+      setVariants([]);
       setBatches([]);
       topSelector.focus();
       return;
@@ -656,9 +688,14 @@ const Body: Component<InboundShipmentLineEditModalProps> = props => {
       prefillPricePerPack: option.defaultSellPricePerPack,
       volumePerPack: option.volumePerPack,
     };
-    const existing = await fetchItemLines(option.id);
+    setVariants([]);
+    const [existing, itemVariants] = await Promise.all([
+      fetchItemLines(option.id),
+      fetchItemVariants(props.storeId, option.id),
+    ]);
     if (ticket !== loadTicket) return;
     setItem(chosen);
+    setVariants(itemVariants);
     if (existing.length > 0) {
       // Already on the shipment: show what has been received for it so far and
       // land on the first batch. No blank batch is appended — the user adds one
@@ -752,9 +789,15 @@ const Body: Component<InboundShipmentLineEditModalProps> = props => {
       ),
     };
     setItem(chosen);
+    setVariants([]);
     const batch = prefillFromItem(chosen);
     setBatches([batch]);
     batchFields.focus(batch.id);
+    // The variants arrive after the batch is on screen; dropped if the user
+    // has picked another line meanwhile.
+    void fetchItemVariants(props.storeId, chosen.id).then(itemVariants => {
+      if (item()?.id === chosen.id) setVariants(itemVariants);
+    });
   };
 
   // Draft edits are keyed by batch id (like the stocktake editor) so a filter/
@@ -801,12 +844,22 @@ const Body: Component<InboundShipmentLineEditModalProps> = props => {
                 volumePerPack: chosen.volumePerPack,
               }
             : undefined);
+        // A batch with a chosen variant takes its volume from the variant's
+        // packaging level at the new pack size, as choosing it did; with no
+        // level there, the item-default rule below applies.
+        const variantVolume = variantVolumeForLine(
+          variants(),
+          b.itemVariantId,
+          value
+        );
+        if (variantVolume !== undefined) b.volumePerPack = variantVolume;
         if (!base) return;
         const next = figuresAtPackSize(base, value, {
           purchaseOrderLinked: !!props.purchaseOrderId,
           costLocked: props.costLocked,
         });
-        if (!b.volumeOverridden) b.volumePerPack = next.volumePerPack;
+        if (!b.volumeOverridden && variantVolume === undefined)
+          b.volumePerPack = next.volumePerPack;
         if (next.costPricePerPack !== undefined && !b.costOverridden)
           b.costPricePerPack = next.costPricePerPack;
         if (next.sellPricePerPack !== undefined && !b.sellOverridden)
@@ -842,6 +895,30 @@ const Body: Component<InboundShipmentLineEditModalProps> = props => {
           b.volumePerPack = value;
           b.volumeOverridden = true;
         }
+      })
+    );
+  // Set (or clear) a batch's item variant. Choosing one also fills the batch's
+  // manufacturer from it, when it names one, and its volume per pack from the
+  // packaging level matching the batch's pack size, when one has a volume
+  // (variantVolumePerPack) — both stay editable afterwards. Clearing touches
+  // nothing else. The same rules as the stocktake line editor.
+  const chooseVariant = (id: string, variant: ItemVariant | null) =>
+    setBatches(
+      produce(d => {
+        const b = d.find(x => x.id === id);
+        if (!b) return;
+        b.itemVariantId = variant?.id ?? null;
+        b.variantEdited = true;
+        if (!variant) return;
+        if (variant.manufacturer) {
+          b.manufacturerId = variant.manufacturer.id;
+          b.manufacturerName = variant.manufacturer.name;
+        }
+        const volume = variantVolumePerPack(
+          variant.packagingVariants,
+          b.packSize
+        );
+        if (volume !== undefined) b.volumePerPack = volume;
       })
     );
   // A duplicate starts with its source's figures, and nothing on it counts as
@@ -953,6 +1030,9 @@ const Body: Component<InboundShipmentLineEditModalProps> = props => {
         shippedPackSize: b.shippedPackSize,
         volumePerPack: b.volumePerPack,
         manufacturerId: b.manufacturerId ?? undefined,
+        // A plain id on INSERT, sent whenever the batch has one. Omitted, the
+        // server takes the variant from a scanned barcode, if any.
+        itemVariantId: b.itemVariantId ?? undefined,
         campaignId: b.campaignId ?? undefined,
         programId: b.programId ?? undefined,
         // A PO-linked line must cite the order line it fills.
@@ -988,6 +1068,8 @@ const Body: Component<InboundShipmentLineEditModalProps> = props => {
         shippedPackSize: b.shippedPackSize,
         volumePerPack: b.volumePerPack,
         manufacturerId: { value: b.manufacturerId },
+        // Only once the user set or cleared it (see variantEdited).
+        ...variantUpdateField(b),
         campaignId: { value: b.campaignId },
         programId: { value: b.programId },
       }));
@@ -1095,6 +1177,7 @@ const Body: Component<InboundShipmentLineEditModalProps> = props => {
   const backToSearch = () => {
     setMode('add');
     setItem(null);
+    setVariants([]);
     setPoLineId(undefined);
     setBatches([]);
     setErrorMessage(undefined);
@@ -1845,6 +1928,37 @@ const Body: Component<InboundShipmentLineEditModalProps> = props => {
     // can pay, so the fields it leaves behind are sized by their data again.
     // The reference design (ux-testing/inbound_shipments_modal.html) keeps its
     // own primary zone to about this count for the same reason.
+    // Item variant — offered only when the item has variants, so the column is
+    // built into the set only then. Choosing one fills the manufacturer and
+    // volume per pack (chooseVariant). Sits before Manufacturer, which it
+    // fills, so the two pair on a card row.
+    ...(variants().length > 0
+      ? [
+          {
+            c: { id: 'itemVariant' },
+            header: () => t('label.item-variant'),
+            cardGroup: 'pricing',
+            meta: { cardWidth: { min: 12.5, max: 36, weight: 2 } },
+            cell: info => {
+              const b = info.row.original;
+              return (
+                <Combobox<ItemVariant>
+                  size="small"
+                  label={t('label.item-variant')}
+                  hideLabel
+                  items={variants()}
+                  itemToString={v => v.name}
+                  itemToValue={v => v.id}
+                  disabled={props.readOnly}
+                  value={b.itemVariantId ?? undefined}
+                  placeholder={t('label.none')}
+                  onChange={variant => chooseVariant(b.id, variant)}
+                />
+              );
+            },
+          } satisfies Column<DraftBatch, never, GroupKey>,
+        ]
+      : []),
     {
       c: { id: 'manufacturer' },
       header: () => t('label.manufacturer'),
@@ -1874,6 +1988,12 @@ const Body: Component<InboundShipmentLineEditModalProps> = props => {
             onSelect={m => {
               updateBatch(b.id, 'manufacturerId', m?.id ?? null);
               updateBatch(b.id, 'manufacturerName', m?.name ?? null);
+              // A variant picked from the list named the old manufacturer, so
+              // changing it drops the variant (as the stocktake editor does).
+              if (variants().some(v => v.id === b.itemVariantId)) {
+                updateBatch(b.id, 'itemVariantId', null);
+                updateBatch(b.id, 'variantEdited', true);
+              }
             }}
           />
         );

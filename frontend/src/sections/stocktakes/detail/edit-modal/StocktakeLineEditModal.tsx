@@ -71,17 +71,17 @@ import {
 } from '@/ui/icons';
 import {
   StockLinesByItem,
-  StocktakeItemVariants,
   StocktakeLines,
-  type StocktakeItemVariantsResult,
   type StocktakeLineFragment,
   type StockLinesByItemResult,
 } from '../lines/stocktakeDetail.generated';
 import {
+  fetchItemVariants,
   variantUpdateField,
   variantVolumeForLine,
   variantVolumePerPack,
-} from '../lines/itemVariant';
+  type ItemVariant,
+} from '@/domain/itemVariant';
 import {
   runBatchStocktakeLines,
   type BatchStocktakeLinesInput,
@@ -141,12 +141,6 @@ type ItemStockLine = Extract<
   StockLinesByItemResult['stockLines'],
   { __typename: 'StockLineConnector' }
 >['nodes'][number];
-
-// One of the edited item's variants (from stocktakeItemVariants).
-type ItemVariant = Extract<
-  StocktakeItemVariantsResult['items'],
-  { __typename: 'ItemConnector' }
->['nodes'][number]['variants'][number];
 
 // A draft row: the line fragment plus client-only bookkeeping (see the original
 // notes) — isNew / stockLineId / countThisLine / deleted / variantEdited.
@@ -208,22 +202,6 @@ const fetchExistingLines = async (
     page: { first: ITEM_LINES_PAGE },
   });
   return result.kind === 'success' ? result.data.stocktakeLines.nodes : [];
-};
-
-// Fetch the item's variants for the Item variant field. [] on a failed fetch,
-// which just leaves the field hidden (graphqlFetch already surfaced the error).
-const fetchItemVariants = async (
-  storeId: string,
-  itemId: string
-): Promise<ItemVariant[]> => {
-  const result = await graphqlFetch(StocktakeItemVariants, {
-    storeId,
-    itemId,
-  });
-  return result.kind === 'success' &&
-    result.data.items.__typename === 'ItemConnector'
-    ? (result.data.items.nodes[0]?.variants ?? [])
-    : [];
 };
 
 // How many lines one presence probe may return: a page of search results is
