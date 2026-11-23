@@ -1281,15 +1281,18 @@ const InternalOrderDetailView: Component = () => {
                     (Details popover + Add/Update + inline error), which the
                     alert chip slot is not documented for — its final home is
                     the one open operator decision (ui-migration-report.md). */}
+                  {/* Shown by the order's state alone: a missing permission
+                    disables its Add / Update with the reason, never hides it. */}
                   <Show
-                    when={canChange() && node().ancillaryState.state !== 'NONE'}
+                    when={editable() && node().ancillaryState.state !== 'NONE'}
                   >
                     <Toolbar>
                       <InternalOrderAncillaryBanner
                         storeId={params.storeId}
                         requisitionId={node().id}
                         ancillary={node().ancillaryState}
-                        editable={canChange()}
+                        editable={editable()}
+                        disabledReason={editReason()}
                         onRefreshed={() => void refetch()}
                       />
                     </Toolbar>

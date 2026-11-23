@@ -77,10 +77,12 @@ export interface PurchaseOrderStatusFooterProps {
  * Every guarantee the ladder makes is THIS component's: the domain compares
  * the requested status against the current one for inequality only, so nothing
  * server-side stops an order moving backwards or jumping forward (contract ⚠️
- * the ladder is a client-side convention). Two of its gates are likewise ours
- * alone — an order with no lines or an empty line, and the authorise
- * permission on entering Approved — and both decline the move IN
- * PLACE without ever raising the confirmation (spec S18).
+ * the ladder is a client-side convention). One of its gates is likewise ours
+ * alone — an order with no lines or an empty line — and it declines the move
+ * IN PLACE, without raising the confirmation (spec S18; moveRefusal). The
+ * permissions (edit, authorise on entering Approved, finalise) are the
+ * server's checks too; this component mirrors them by disabling the button
+ * beforehand, with the reason beside it (validation § permission gating).
  */
 export const PurchaseOrderStatusFooter: Component<
   PurchaseOrderStatusFooterProps

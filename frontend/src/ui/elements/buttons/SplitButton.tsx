@@ -15,6 +15,11 @@ import { ShortcutBadge } from '../keyboard/ShortcutBadge';
 import { ariaKeyshortcuts, type Shortcut } from '../../utils/shortcuts';
 // The collapse tiers, shared with <Button> so the two can't drift.
 import { collapseTier, type Collapsible } from './collapsible';
+import {
+  optionPickable,
+  optionReason,
+  splitButtonState,
+} from './splitButtonState';
 import styles from './SplitButton.module.css';
 
 export interface SplitButtonOption {
@@ -175,21 +180,15 @@ export const SplitButton = (props: SplitButtonProps) => {
   };
 
   const variant = () => props.variant ?? 'primary';
-  // Busy is inertness on top of any caller-set disabled — one accessor so both
-  // halves and the ripples agree.
-  // An empty string withholds nothing, as on Button.
+  // Which half is closed, and why (splitButtonState.ts): busy, `disabled` or
+  // the control's reason close both, so the halves and the ripples agree; the
+  // selected option's reason closes the main half alone, so the caret can
+  // still pick another option.
+  const gate = () => splitButtonState(props, selectedOption());
   const controlReason = () => props.disabledReason || undefined;
-  const inert = () =>
-    props.disabled === true ||
-    props.loading === true ||
-    controlReason() !== undefined;
-  // The control's reason, else the selected option's: that one stops the main
-  // half alone, so the caret can still pick another option.
-  const reason = () =>
-    controlReason() ??
-    (props.disabled ? undefined : selectedOption()?.disabledReason) ??
-    undefined;
-  const mainInert = () => inert() || reason() !== undefined;
+  const inert = () => gate().caretInert;
+  const reason = () => gate().reason;
+  const mainInert = () => gate().mainInert;
   const reasonId = createUniqueId();
   // JSX-element props are lazy getters, and `icon` is read twice below (the
   // <Show> test + the insertion) — raw reads would create the passed element
@@ -297,24 +296,15 @@ export const SplitButton = (props: SplitButtonProps) => {
                   data-current={
                     option.value === selectedValue() ? 'true' : undefined
                   }
-                  disabled={option.disabled || !!option.disabledReason}
-                  title={
-                    option.disabledReason ??
-                    (option.disabled ? option.title : undefined)
-                  }
+                  disabled={!optionPickable(option)}
+                  title={optionReason(option)}
                   onSelect={() => {
-                    if (!option.disabled && !option.disabledReason)
-                      pick(option.value);
+                    if (optionPickable(option)) pick(option.value);
                   }}
                 >
                   <span class={styles.itemText}>
                     {option.label}
-                    <Show
-                      when={
-                        option.disabledReason ??
-                        (option.disabled ? option.title : undefined)
-                      }
-                    >
+                    <Show when={optionReason(option)}>
                       {reasonText => (
                         <span
                           class={styles.itemReason}
