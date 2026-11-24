@@ -209,7 +209,7 @@ export const PlanTab: Component = () => {
   return (
     <Show when={plan()}>
       {node => (
-        <ContentContainer padded>
+        <ContentContainer size="detail" padded>
           <Stack gap="lg">
             <Stack gap="sm">
               <Show when={visiblePlanNotice(listed(), node().status, gaps())}>
