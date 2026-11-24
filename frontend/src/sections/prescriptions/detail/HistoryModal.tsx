@@ -18,9 +18,10 @@ import { historyRows, type HistoryRow } from './historyMerge';
 // The recently-prescribed history (spec/prescriptions/ui-surface.md S6;
 // OMS-REG-DIS-03.46): every other prescription of the patient past NEW, newest
 // first (capped at 20 by the query), one row per item with the lines merged. A
-// read-only table in a dialog; OK closes. A cancelled record's rows carry a
-// "Cancelled" badge beside the item name (OMS-REG-DIS-03.79): they stay listed
-// — the dispenser sees what was attempted — but never read as medicine given.
+// read-only table in a dialog; OK closes. A cancelled record's rows are muted
+// and carry a "Cancelled" badge beside the item name (OMS-REG-DIS-03.85): they
+// stay listed — the dispenser sees what was attempted — but never read as
+// medicine given.
 
 export interface HistoryModalProps {
   storeId: string;
@@ -124,6 +125,11 @@ export const HistoryModal: Component<HistoryModalProps> = props => {
         columns={columns()}
         rows={rows()}
         rowKey={row => row.id}
+        // A cancelled record's rows take the muted read-only treatment — grey
+        // fill, secondary text, on cards too (CARD_TABLE_MODEL § rowState) —
+        // so a reader running down the quantities doesn't add them in. The
+        // Cancelled badge states it in words (never colour alone).
+        rowState={row => (row.cancelled ? 'disabled' : undefined)}
         loading={data.loading}
         showFullScreen={false}
         emptyMessage={t('error.no-results')}

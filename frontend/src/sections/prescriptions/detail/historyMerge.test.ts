@@ -58,7 +58,7 @@ describe('historyRows (OMS-REG-DIS-03.46 — one row per item, lines merged)', (
   });
 });
 
-describe('historyRows (OMS-REG-DIS-03.79 — a cancelled record is marked, not given)', () => {
+describe('historyRows (OMS-REG-DIS-03.85 — a cancelled record is marked, not given)', () => {
   it('marks every row of a cancelled record, and none of a given one', () => {
     const rows = historyRows([
       invoice,

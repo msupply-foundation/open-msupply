@@ -4,7 +4,7 @@ import type { PrescriptionHistoryResult } from './history.generated';
 // OMS-REG-DIS-03.46): one row per ITEM per prescription — an item's lines
 // merged, units summed, the directions note carried from the first line that
 // has one. A CANCELLED record's rows stay listed but carry `cancelled`, so the
-// modal can mark them — never read as medicine given (OMS-REG-DIS-03.79).
+// modal can mark them — never read as medicine given (OMS-REG-DIS-03.85).
 
 type HistoryInvoice = PrescriptionHistoryResult['invoices']['nodes'][number];
 
