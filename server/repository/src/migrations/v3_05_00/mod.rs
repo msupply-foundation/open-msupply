@@ -8,6 +8,7 @@ mod add_item_trim_code_index;
 mod add_location_type_fk_indexes;
 mod add_location_type_trim_code_index;
 mod add_master_list_trim_indexes;
+mod add_name_hsh_id;
 mod add_name_reference_indexes;
 mod add_name_trim_code_index;
 mod add_patient_search_indexes;
@@ -53,6 +54,7 @@ impl Migration for V3_05_00 {
             Box::new(add_tender_report_context::Migrate),
             Box::new(add_hsh_settings_key_type::Migrate),
             Box::new(add_instant_to_calendar_date_function::Migrate),
+            Box::new(add_name_hsh_id::Migrate),
         ]
     }
 }
