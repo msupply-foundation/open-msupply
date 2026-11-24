@@ -73,7 +73,7 @@ pub fn gap_page(gap: TenderConfirmGap) -> TenderPage {
         | Gap::ContractEndDate
         | Gap::ResponseDeadlineBeforeAdvertisement => TenderPage::Plan,
         Gap::NoLines | Gap::IncompleteLines => TenderPage::Items,
-        Gap::NoInvitedSupplier => TenderPage::Source,
+        Gap::NoAdvertisingRoute | Gap::NoInvitedSupplier => TenderPage::Source,
     }
 }
 

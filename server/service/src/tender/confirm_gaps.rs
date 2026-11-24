@@ -27,6 +27,8 @@ pub enum TenderConfirmGap {
     NoLines,
     /// A line has no quantity.
     IncompleteLines,
+    /// No route is chosen: Health Supply Hub, or sending it yourself.
+    NoAdvertisingRoute,
     /// No supplier is invited.
     NoInvitedSupplier,
 }
@@ -62,14 +64,16 @@ fn items_gaps(
     })
 }
 
-/// A tender not advertised through HSH needs an invited supplier. HSH adds its suppliers as
-/// they respond, after the tender is confirmed and uploaded.
+/// The tender needs a route. Sent yourself, it needs an invited supplier; on HSH suppliers are
+/// invited there, and reach the tender when their quotes are downloaded.
 fn source_gaps(
     connection: &StorageConnection,
     tender: &TenderRow,
 ) -> Result<Vec<TenderConfirmGap>, RepositoryError> {
-    if tender.advertising_route == TenderAdvertisingRoute::Hsh {
-        return Ok(vec![]);
+    match tender.advertising_route {
+        None => return Ok(vec![TenderConfirmGap::NoAdvertisingRoute]),
+        Some(TenderAdvertisingRoute::Hsh) => return Ok(vec![]),
+        Some(TenderAdvertisingRoute::Other) => {}
     }
     let invited = TenderSupplierRepository::new(connection).count(Some(
         TenderSupplierFilter::new().tender_id(EqualFilter::equal_to(tender.id.clone())),

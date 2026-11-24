@@ -1,7 +1,8 @@
 //! Checking an uploaded tender on Health Supply Hub (spec/procurement/hsh/rules.md, "Checking
 //! HSH" and "Statuses HSH moves a tender through"). Open mSupply keeps no copy of HSH's state: a
 //! check reads it each time. A check that finds the tender published moves it to Advertised, and
-//! fills each invited supplier's date sent from HSH.
+//! fills each invited supplier's date sent from HSH. A check that finds an uploaded tender still
+//! a draft on HSH, because publishing it stopped, publishes it, as uploading again would.
 
 use std::collections::HashMap;
 
@@ -9,7 +10,7 @@ use chrono::{DateTime, FixedOffset, Utc};
 use repository::{
     ActivityLogType, EqualFilter, NameRowRepository, RepositoryError, TenderRow,
     TenderRowRepository, TenderStatus, TenderSupplierFilter, TenderSupplierRepository,
-    TenderSupplierRow, TenderSupplierRowRepository, TransactionError,
+    TenderSupplierRow, TenderSupplierRowRepository, TenderWorkflow, TransactionError,
 };
 use serde::Serialize;
 
@@ -18,6 +19,7 @@ use super::{
     settings::{get_hsh_settings, is_central_server_connected_to_hsh},
     suppliers::suppliers_by_hsh_id,
     types::{HshOrganisationRef, HshQuoteSummary, HshTenderRequest, HshTenderRequestStatus},
+    upload::{UPLOADING, publish_on_hsh},
 };
 use crate::{
     activity_log::activity_log_entry_with_diff,
@@ -109,9 +111,22 @@ pub async fn check_tender_on_hsh(
     let read = async {
         let client = HshClient::new(settings)?;
         let organisation = client.organisation().await?;
-        let Some(tender_request) = client.tender_request(&organisation.id, tender_id).await? else {
+        let Some(mut tender_request) = client.tender_request(&organisation.id, tender_id).await?
+        else {
             return Ok(None);
         };
+        // Uploaded and still a draft: publishing stopped, so finish it, one at a time with uploads
+        if tender_request.status == HshTenderRequestStatus::Draft
+            && tender.status == TenderStatus::Confirmed
+        {
+            let _uploading = UPLOADING.lock().await;
+            tender_request = publish_on_hsh(
+                &client,
+                tender_id,
+                tender.workflow == TenderWorkflow::Governance,
+            )
+            .await?;
+        }
         let summaries = client.quote_summaries(tender_id).await?;
         Ok::<_, HshError>(Some((tender_request, summaries)))
     };

@@ -22,6 +22,7 @@ mod add_user_deleted_datetime;
 mod add_user_lower_trim_username_index;
 mod drop_unused_name_indexes;
 mod record_standalone_central_admin;
+mod tender_advertising_route_optional;
 
 pub(crate) struct V3_05_00;
 
@@ -57,6 +58,7 @@ impl Migration for V3_05_00 {
             Box::new(add_instant_to_calendar_date_function::Migrate),
             Box::new(add_name_hsh_id::Migrate),
             Box::new(add_tender_hsh_upload::Migrate),
+            Box::new(tender_advertising_route_optional::Migrate),
         ]
     }
 }
@@ -127,6 +129,9 @@ mod test {
         run("UPDATE tender SET exchange_rates_confirmed_datetime = '2026-01-02 00:00:00' WHERE id = 'tender_a';").unwrap();
         // When the tender's upload to HSH completed, and who uploaded it
         run("UPDATE tender SET hsh_uploaded_datetime = '2026-01-02 00:00:00', hsh_uploaded_by = 'tender_user' WHERE id = 'tender_a';").unwrap();
+        // A tender's route is blank until chosen, and an existing route is kept
+        run("INSERT INTO tender (id, store_id, tender_number, status, sourcing_type, workflow, created_datetime, created_by) VALUES ('tender_no_route', 'tender_store', 2, 'PLANNING', 'COMPETITIVE', 'STANDARD', '2026-01-01 00:00:00', 'tender_user');").unwrap();
+        run("UPDATE tender SET advertising_route = 'HSH' WHERE id = 'tender_no_route';").unwrap();
         run("INSERT INTO item (id, name, code, default_pack_size, type, legacy_record) VALUES ('tender_item', 'Item', 'ITEM', 1, 'STOCK', '');").unwrap();
         run("INSERT INTO item_link (id, item_id) VALUES ('tender_item', 'tender_item');").unwrap();
         run("INSERT INTO tender_line (id, tender_id, item_link_id, line_number, pack_size, number_of_packs, total_quantity, supply_conditions, internal_comment, estimated_price_per_unit, evaluation_note) VALUES ('tender_line_a', 'tender_a', 'tender_item', 1, 10.5, 3, 31.5, 'Cold chain', 'Note', 0.25, 'Evaluated');").unwrap();

@@ -1,15 +1,14 @@
-//! Uploading a tender to HSH (spec/procurement/hsh/cases/OMS-REG-PRCM-HSH-03), against a mock
-//! HSH that answers as HSH's own API does (the `health-supply-hub` repo: its GraphQL error
-//! `details` codes and its `/files/tender_requests/{id}` route).
+//! Uploading a tender to HSH and publishing it there
+//! (spec/procurement/hsh/cases/OMS-REG-PRCM-HSH-03, OMS-REG-PRCM-HSH-04), against a mock HSH that
+//! answers as HSH's own API does (the `health-supply-hub` repo: its GraphQL error `details` codes
+//! and its `/files/tender_requests/{id}` route).
 
 use chrono::{Duration, NaiveDateTime, Timelike, Utc};
 use httpmock::{Method::POST, MockServer};
 use repository::{
-    ActivityLogType, NameRow, NameRowRepository, SyncFileReferenceRow,
-    SyncFileReferenceRowRepository, TenderAdvertisingRoute, TenderDocumentPurpose,
-    TenderDocumentRow, TenderDocumentRowRepository, TenderLineRow, TenderLineRowRepository,
-    TenderRow, TenderRowRepository, TenderStatus, TenderSupplierAddedBy,
-    TenderSupplierRowRepository, TenderWorkflow,
+    ActivityLogType, SyncFileReferenceRow, SyncFileReferenceRowRepository, TenderAdvertisingRoute,
+    TenderDocumentPurpose, TenderDocumentRow, TenderDocumentRowRepository, TenderLineRow,
+    TenderLineRowRepository, TenderRow, TenderRowRepository, TenderStatus, TenderWorkflow,
     mock::{MockDataInserts, mock_item_a, mock_store_a, mock_user_account_a},
     test_db::setup_all,
 };
@@ -24,9 +23,9 @@ use crate::{
     service_provider::ServiceProvider,
     static_files::{StaticFileCategory, StaticFileService},
     sync::test_util_set_is_central_server,
-    tender::test_util::{tender_logs, tender_row, tender_supplier_row},
+    tender::test_util::{tender_logs, tender_row},
     tender_document::TENDER_DOCUMENT_TABLE_NAME,
-    tender_supplier::test_util::{SUPPLIER_A, SUPPLIER_B, seed_supplier_names},
+    tender_supplier::test_util::seed_supplier_names,
 };
 
 const TENDER: &str = "hsh_tender";
@@ -52,35 +51,12 @@ fn connect(connection: &repository::StorageConnection, url: &str) {
 /// A confirmed tender on the HSH route, its deadline a week away
 fn confirmed_hsh_tender() -> TenderRow {
     TenderRow {
-        advertising_route: TenderAdvertisingRoute::Hsh,
+        advertising_route: Some(TenderAdvertisingRoute::Hsh),
         description: Some("Antibiotics 2027".to_string()),
         incoterm: Some(repository::Incoterm::Cif),
         response_deadline_datetime: Some(now() + Duration::days(7)),
         ..tender_row(TENDER, 1, TenderStatus::Confirmed)
     }
-}
-
-fn link(connection: &repository::StorageConnection, name_id: &str, hsh_id: Option<&str>) {
-    let names = NameRowRepository::new(connection);
-    let name = names.find_one_by_id(name_id).unwrap().unwrap();
-    names
-        .upsert_one(&NameRow {
-            hsh_id: hsh_id.map(str::to_string),
-            ..name
-        })
-        .unwrap();
-}
-
-fn invite(connection: &repository::StorageConnection, id: &str, name_id: &str) {
-    TenderSupplierRowRepository::new(connection)
-        .upsert_one(&tender_supplier_row(
-            id,
-            TENDER,
-            name_id,
-            TenderSupplierAddedBy::User,
-            None,
-        ))
-        .unwrap();
 }
 
 /// A line as confirmation froze it: 10 packs of 20
@@ -152,13 +128,56 @@ fn me_body() -> serde_json::Value {
 }
 
 fn tender_request_body(field: &str, workflow: &str) -> serde_json::Value {
-    json!({ "data": { field: {
-        "id": TENDER, "description": "Antibiotics 2027", "status": "DRAFT",
+    json!({ "data": { field: tender_request_node("DRAFT", workflow) } })
+}
+
+/// When the mock HSH publishes a tender request
+const PUBLISHED: &str = "2026-11-25T03:04:05Z";
+
+fn tender_request_node(status: &str, workflow: &str) -> serde_json::Value {
+    json!({
+        "id": TENDER, "description": "Antibiotics 2027", "status": status,
         "createdDatetime": "2026-11-24T00:00:00Z", "modifiedDatetime": "2026-11-24T00:00:00Z",
-        "publishedDatetime": null, "closingDatetime": "2026-12-01T00:00:00Z",
+        "publishedDatetime": if status == "DRAFT" { serde_json::Value::Null } else { json!(PUBLISHED) },
+        "closingDatetime": "2026-12-01T00:00:00Z",
         "organisationId": "purchaser_org", "lineCount": 1, "incoterm": "CIF",
         "workflowType": workflow, "quotesDownloadable": false
+    })
+}
+
+/// HSH's list of the organisation's tender requests, holding this one at `status`
+fn tender_requests_body(status: &str) -> serde_json::Value {
+    json!({ "data": { "tenderRequests": {
+        "totalCount": 1, "nodes": [tender_request_node(status, "STANDARD")]
     } } })
+}
+
+/// HSH reading the tender request as a draft, and publishing it as its Publish Tender button
+/// does: status Open with the workflow
+fn mock_publish<'a>(server: &'a MockServer, workflow: &str) -> httpmock::Mock<'a> {
+    server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("query TenderRequests(");
+        then.status(200).json_body(tender_requests_body("DRAFT"));
+    });
+    let workflow = workflow.to_string();
+    server.mock(move |when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("mutation UpdateTenderRequest(")
+            .body_includes("\"status\":\"OPEN\"")
+            .body_includes(format!("\"workflowType\":\"{workflow}\""));
+        then.status(200).json_body(
+            json!({ "data": { "updateTenderRequest": tender_request_node("OPEN", &workflow) } }),
+        );
+    })
+}
+
+fn published_at() -> NaiveDateTime {
+    chrono::DateTime::parse_from_rfc3339(PUBLISHED)
+        .unwrap()
+        .naive_utc()
 }
 
 fn already(details: &str) -> serde_json::Value {
@@ -203,7 +222,7 @@ async fn hsh_upload_refused_unless_ready() {
     test_util_set_is_central_server(true);
     tenders
         .upsert_one(&TenderRow {
-            advertising_route: TenderAdvertisingRoute::Other,
+            advertising_route: Some(TenderAdvertisingRoute::Other),
             ..confirmed_hsh_tender()
         })
         .unwrap();
@@ -234,9 +253,10 @@ async fn hsh_upload_refused_unless_ready() {
         .unwrap();
     assert_eq!(prepare(), Err(Error::ResponseDeadlinePassed));
 
-    // covers: OMS-REG-PRCM-HSH-03.12
+    // covers: OMS-REG-PRCM-HSH-03.22 — uploaded and published
     tenders
         .upsert_one(&TenderRow {
+            status: TenderStatus::Advertised,
             hsh_uploaded_datetime: Some(now()),
             hsh_uploaded_by: Some(mock_user_account_a().id),
             ..confirmed_hsh_tender()
@@ -244,28 +264,32 @@ async fn hsh_upload_refused_unless_ready() {
         .unwrap();
     assert_eq!(prepare(), Err(Error::AlreadyUploaded));
 
-    // covers: OMS-REG-PRCM-HSH-03.4 — each supplier not linked is named
-    tenders.upsert_one(&confirmed_hsh_tender()).unwrap();
-    invite(&connection, "invited_a", SUPPLIER_A);
-    invite(&connection, "invited_b", SUPPLIER_B);
-    link(&connection, SUPPLIER_A, Some("org_a"));
-    link(&connection, SUPPLIER_B, None);
-    assert_eq!(
-        prepare(),
-        Err(Error::SuppliersNotLinkedToHsh(vec![
-            "Name SUPB".to_string()
-        ]))
-    );
+    // Uploaded and still Confirmed, as publishing stopped: only publishing is left, whatever the
+    // deadline, so nothing is read to send again
+    tenders
+        .upsert_one(&TenderRow {
+            hsh_uploaded_datetime: Some(now()),
+            hsh_uploaded_by: Some(mock_user_account_a().id),
+            response_deadline_datetime: Some(now() - Duration::minutes(1)),
+            ..confirmed_hsh_tender()
+        })
+        .unwrap();
+    let plan = prepare().unwrap();
+    assert!(plan.already_uploaded);
+    assert!(plan.lines.is_empty() && plan.documents.is_empty());
 }
 
 #[actix_rt::test]
-async fn hsh_upload_with_no_invited_suppliers() {
+async fn hsh_upload_publishes_before_the_advertisement_date() {
     let (service_provider, connection, base_dir) =
-        setup("hsh_upload_with_no_invited_suppliers").await;
+        setup("hsh_upload_publishes_before_the_advertisement_date").await;
     let server = MockServer::start();
     connect(&connection, &server.base_url());
     TenderRowRepository::new(&connection)
-        .upsert_one(&confirmed_hsh_tender())
+        .upsert_one(&TenderRow {
+            planned_advertisement_datetime: Some(now() + Duration::days(3)),
+            ..confirmed_hsh_tender()
+        })
         .unwrap();
     add_line(&connection);
     mock_sign_in(&server);
@@ -293,7 +317,10 @@ async fn hsh_upload_with_no_invited_suppliers() {
         } } }));
     });
 
-    // covers: OMS-REG-PRCM-HSH-03.14
+    let publish = mock_publish(&server, "STANDARD");
+
+    // covers: OMS-REG-PRCM-HSH-03.14, OMS-REG-PRCM-HSH-03.19 — published though the
+    // advertisement date is three days away, as HSH has no scheduled publishing
     let tender = upload_tender_to_hsh(
         &service_provider,
         &mock_store_a().id,
@@ -303,7 +330,9 @@ async fn hsh_upload_with_no_invited_suppliers() {
     )
     .await
     .unwrap();
+    publish.assert();
     assert!(tender.hsh_uploaded_datetime.is_some());
+    assert_eq!(tender.status, TenderStatus::Advertised);
 }
 
 #[actix_rt::test]
@@ -319,11 +348,10 @@ async fn hsh_upload_sends_the_tender() {
         .unwrap();
     add_line(&connection);
     add_document(&connection, &base_dir);
-    invite(&connection, "invited_a", SUPPLIER_A);
-    link(&connection, SUPPLIER_A, Some("org_a"));
     mock_sign_in(&server);
 
-    // covers: OMS-REG-PRCM-HSH-03.1 — a draft under the user's organisation, with the tender's id
+    // covers: OMS-REG-PRCM-HSH-03.18 — created under the user's organisation, with the tender's
+    // id
     let insert = server.mock(|when, then| {
         when.method(POST)
             .path("/graphql")
@@ -335,15 +363,9 @@ async fn hsh_upload_sends_the_tender() {
         then.status(200)
             .json_body(tender_request_body("insertTenderRequest", "STANDARD"));
     });
-    // covers: OMS-REG-PRCM-HSH-03.9
-    let governance = server.mock(|when, then| {
-        when.method(POST)
-            .path("/graphql")
-            .body_includes("mutation UpdateTenderRequest(")
-            .body_includes("\"workflowType\":\"GOVERNANCE\"");
-        then.status(200)
-            .json_body(tender_request_body("updateTenderRequest", "GOVERNANCE"));
-    });
+    // covers: OMS-REG-PRCM-HSH-03.18, OMS-REG-PRCM-HSH-03.9 — published as Governance, in the
+    // same action
+    let publish = mock_publish(&server, "GOVERNANCE");
     // covers: OMS-REG-PRCM-HSH-03.6 — its own id, frozen item details, packs, pack size, total
     let line = server.mock(|when, then| {
         when.method(POST)
@@ -384,12 +406,11 @@ async fn hsh_upload_sends_the_tender() {
             "mime_type": "application/pdf"
         }]));
     });
-    // covers: OMS-REG-PRCM-HSH-03.7
+    // covers: OMS-REG-PRCM-HSH-03.23
     let invitation = server.mock(|when, then| {
         when.method(POST)
             .path("/graphql")
-            .body_includes("mutation InviteSupplier(")
-            .body_includes("\"invitedOrganisationId\":\"org_a\"");
+            .body_includes("mutation InviteSupplier(");
         then.status(200)
             .json_body(json!({ "data": { "inviteSupplier": { "id": "invite_a" } } }));
     });
@@ -405,22 +426,119 @@ async fn hsh_upload_sends_the_tender() {
     .await
     .unwrap();
     insert.assert();
-    governance.assert();
+    publish.assert();
     line.assert();
     file.assert();
-    invitation.assert();
+    invitation.assert_calls(0);
 
     // covers: OMS-REG-PRCM-HSH-03.13
     assert!(tender.hsh_uploaded_datetime.unwrap() >= before);
     assert_eq!(tender.hsh_uploaded_by, Some(mock_user_account_a().id));
-    assert_eq!(tender.status, TenderStatus::Confirmed);
     let logs = tender_logs(&connection, TENDER, ActivityLogType::TenderUploadedToHsh);
     assert_eq!(logs.len(), 1);
     let sent: serde_json::Value =
         serde_json::from_str(logs[0].changed_to.as_deref().unwrap()).unwrap();
+    assert_eq!(sent, json!({ "lines": 1, "documents-for-suppliers": 1 }));
+
+    // covers: OMS-REG-PRCM-HSH-04.10 — Advertised, dated when HSH published it, and logged
+    assert_eq!(tender.status, TenderStatus::Advertised);
+    assert_eq!(tender.advertised_datetime, Some(published_at()));
     assert_eq!(
-        sent,
-        json!({ "lines": 1, "invited-suppliers": 1, "documents-for-suppliers": 1 })
+        tender_logs(&connection, TENDER, ActivityLogType::TenderPublishedOnHsh).len(),
+        1
+    );
+}
+
+#[actix_rt::test]
+async fn hsh_upload_finishes_publishing() {
+    let (service_provider, connection, base_dir) = setup("hsh_upload_finishes_publishing").await;
+    let server = MockServer::start();
+    connect(&connection, &server.base_url());
+    TenderRowRepository::new(&connection)
+        .upsert_one(&confirmed_hsh_tender())
+        .unwrap();
+    add_line(&connection);
+    add_document(&connection, &base_dir);
+    mock_sign_in(&server);
+    let (store_id, user_id) = (mock_store_a().id, mock_user_account_a().id);
+    let upload = || upload_tender_to_hsh(&service_provider, &store_id, &user_id, TENDER, &base_dir);
+
+    let insert = server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("mutation InsertTenderRequest(");
+        then.status(200)
+            .json_body(tender_request_body("insertTenderRequest", "STANDARD"));
+    });
+    let line = server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("mutation InsertTenderRequestLine(");
+        then.status(200)
+            .json_body(json!({ "data": { "insertTenderRequestLine": { "id": "hsh_line" } } }));
+    });
+    server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("query TenderRequestUploads(");
+        then.status(200)
+            .json_body(json!({ "data": { "tenderRequestUploads": {
+            "totalCount": 0, "nodes": []
+        } } }));
+    });
+    let file = server.mock(|when, then| {
+        when.method(POST)
+            .path(format!("/files/tender_requests/{TENDER}"));
+        then.status(200).json_body(json!([]));
+    });
+    server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("query TenderRequests(");
+        then.status(200).json_body(tender_requests_body("DRAFT"));
+    });
+    // Every part reaches HSH, then publishing is refused
+    let mut refused = server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("mutation UpdateTenderRequest(");
+        then.status(200).json_body(already("NotAuthorised"));
+    });
+
+    // covers: OMS-REG-PRCM-HSH-03.20
+    let result = upload().await;
+    assert!(matches!(result, Err(Error::PublishFailed(_))), "{result:?}");
+    let tender = TenderRowRepository::new(&connection)
+        .find_one_by_id(TENDER)
+        .unwrap()
+        .unwrap();
+    assert!(tender.hsh_uploaded_datetime.is_some());
+    assert_eq!(tender.status, TenderStatus::Confirmed);
+    insert.assert_calls(1);
+    line.assert_calls(1);
+    file.assert_calls(1);
+
+    // covers: OMS-REG-PRCM-HSH-03.21 — uploading again publishes it and sends no part again
+    refused.delete();
+    let publish = server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("mutation UpdateTenderRequest(")
+            .body_includes("\"status\":\"OPEN\"");
+        then.status(200).json_body(
+            json!({ "data": { "updateTenderRequest": tender_request_node("OPEN", "STANDARD") } }),
+        );
+    });
+    let tender = upload().await.unwrap();
+    publish.assert_calls(1);
+    insert.assert_calls(1);
+    line.assert_calls(1);
+    file.assert_calls(1);
+    assert_eq!(tender.status, TenderStatus::Advertised);
+    assert_eq!(tender.advertised_datetime, Some(published_at()));
+    assert_eq!(
+        tender_logs(&connection, TENDER, ActivityLogType::TenderUploadedToHsh).len(),
+        1
     );
 }
 
@@ -435,8 +553,6 @@ async fn hsh_upload_carries_on_after_stopping() {
         .unwrap();
     add_line(&connection);
     add_document(&connection, &base_dir);
-    invite(&connection, "invited_a", SUPPLIER_A);
-    link(&connection, SUPPLIER_A, Some("org_a"));
     mock_sign_in(&server);
     let (store_id, user_id) = (mock_store_a().id, mock_user_account_a().id);
     let upload = || upload_tender_to_hsh(&service_provider, &store_id, &user_id, TENDER, &base_dir);
@@ -477,7 +593,7 @@ async fn hsh_upload_carries_on_after_stopping() {
     assert!(tender_logs(&connection, TENDER, ActivityLogType::TenderUploadedToHsh).is_empty());
 
     // covers: OMS-REG-PRCM-HSH-03.11 — HSH has the tender, its line and the document (its
-    // answer to the stopped upload was lost); only the invitation is sent
+    // answer to the stopped upload was lost); none is sent again, and it is published
     insert.delete();
     line.delete();
     down.delete();
@@ -488,16 +604,7 @@ async fn hsh_upload_carries_on_after_stopping() {
         then.status(200)
             .json_body(already("TenderRequestAlreadyExists"));
     });
-    let found = server.mock(|when, then| {
-        when.method(POST)
-            .path("/graphql")
-            .body_includes("query TenderRequests(");
-        then.status(200)
-            .json_body(json!({ "data": { "tenderRequests": {
-            "totalCount": 1,
-            "nodes": [tender_request_body("x", "STANDARD")["data"]["x"]]
-        } } }));
-    });
+    let found = mock_publish(&server, "STANDARD");
     let line_again = server.mock(|when, then| {
         when.method(POST)
             .path("/graphql")
@@ -519,35 +626,28 @@ async fn hsh_upload_carries_on_after_stopping() {
             .path(format!("/files/tender_requests/{TENDER}"));
         then.status(200).json_body(json!([]));
     });
-    let invitation = server.mock(|when, then| {
-        when.method(POST)
-            .path("/graphql")
-            .body_includes("mutation InviteSupplier(");
-        then.status(200)
-            .json_body(json!({ "data": { "inviteSupplier": { "id": "invite_a" } } }));
-    });
 
     let tender = upload().await.unwrap();
     found.assert();
     line_again.assert();
     file.assert_calls(0);
-    invitation.assert();
     assert!(tender.hsh_uploaded_datetime.is_some());
+    assert_eq!(tender.status, TenderStatus::Advertised);
     assert_eq!(
         tender_logs(&connection, TENDER, ActivityLogType::TenderUploadedToHsh).len(),
         1
     );
 }
 
-/// The upload against a real HSH, when one is named (scripts/hsh/README.md, "The client's live
-/// test"). `HSH_TEST_SUPPLIER_ID` is an HSH supplier organisation to invite, such as one
-/// `seed_hsh.py setup` prints. Without the variables it does nothing, so CI skips it.
+/// The upload and publishing against a real HSH, when one is named (scripts/hsh/README.md, "The
+/// client's live test"). Without the variables it does nothing, so CI skips it. Each run leaves a
+/// published test tender on that HSH.
 #[actix_rt::test]
 async fn hsh_upload_against_real_hsh() {
     use super::{
         HshClient,
         types::{HshFile, HshInsertTenderRequestLine, HshTenderRequestStatus, HshWorkflowType},
-        upload::{HshUploadPlan, send_hsh_upload},
+        upload::{HshUploadPlan, publish_on_hsh, send_hsh_upload},
     };
 
     let (Ok(url), Ok(username), Ok(password)) = (
@@ -572,6 +672,7 @@ async fn hsh_upload_against_real_hsh() {
         closing_datetime: Utc::now() + Duration::days(7),
         incoterm: Some("CIF".to_string()),
         is_governance: true,
+        already_uploaded: false,
         lines: vec![HshInsertTenderRequestLine {
             id: format!("{id}_line"),
             tender_request_id: id.clone(),
@@ -594,11 +695,10 @@ async fn hsh_upload_against_real_hsh() {
             mime_type: Some("text/plain".to_string()),
             bytes: b"Terms and conditions".to_vec(),
         }],
-        invitations: std::env::var("HSH_TEST_SUPPLIER_ID").into_iter().collect(),
     };
     let client = HshClient::new(settings).unwrap();
 
-    // covers: OMS-REG-PRCM-HSH-03.1, OMS-REG-PRCM-HSH-03.11 — a second run finds every part on
+    // covers: OMS-REG-PRCM-HSH-03.18, OMS-REG-PRCM-HSH-03.11 — a second run finds every part on
     // HSH and sends nothing twice
     send_hsh_upload(&client, &plan).await.unwrap();
     send_hsh_upload(&client, &plan).await.unwrap();
@@ -610,14 +710,23 @@ async fn hsh_upload_against_real_hsh() {
         .unwrap()
         .unwrap();
     assert_eq!(request.status, HshTenderRequestStatus::Draft);
-    assert_eq!(request.workflow_type, HshWorkflowType::Governance);
     assert_eq!(request.line_count, 1);
+
+    // covers: OMS-REG-PRCM-HSH-03.18, OMS-REG-PRCM-HSH-03.9 — published with its workflow, as the
+    // integration user, by the mutation HSH's own Publish Tender button uses. Publishing again
+    // finds it published and changes nothing.
+    let published = publish_on_hsh(&client, &id, true).await.unwrap();
+    assert_eq!(published.status, HshTenderRequestStatus::Open);
+    assert_eq!(published.workflow_type, HshWorkflowType::Governance);
+    assert!(published.published_datetime.is_some());
+    let again = publish_on_hsh(&client, &id, true).await.unwrap();
+    assert_eq!(again.published_datetime, published.published_datetime);
     let uploads = client
         .tender_request_uploads(&organisation.id, &id)
         .await
         .unwrap();
     assert_eq!(uploads.len(), 1);
     assert_eq!(uploads[0].file_name, "terms.txt");
-    let invited = client.quote_summaries(&id).await.unwrap();
-    assert_eq!(invited.len(), plan.invitations.len());
+    // covers: OMS-REG-PRCM-HSH-03.23
+    assert!(client.quote_summaries(&id).await.unwrap().is_empty());
 }

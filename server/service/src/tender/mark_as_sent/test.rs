@@ -202,7 +202,7 @@ async fn mark_tender_as_sent_is_rejected_for_an_hsh_tender() {
     seed_ready_tender(&connection, "hsh", 1);
     TenderRowRepository::new(&connection)
         .upsert_one(&TenderRow {
-            advertising_route: TenderAdvertisingRoute::Hsh,
+            advertising_route: Some(TenderAdvertisingRoute::Hsh),
             ..complete_plan("hsh", 1)
         })
         .unwrap();

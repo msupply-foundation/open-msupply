@@ -105,12 +105,13 @@ fn generate(
         tender_number: next_number(connection, &NumberRowType::Tender, store_id)?,
         status: TenderStatus::Planning,
         sourcing_type,
-        // HSH where the central server is connected to it, Other where it isn't
-        // (spec/procurement/sourcing/rules.md, "Advertising route").
+        // Chosen on the Source tab where the central server is connected to HSH, and Other where
+        // it isn't, as there is nothing to choose (spec/procurement/sourcing/rules.md,
+        // "Advertising route").
         advertising_route: if is_central_server_connected_to_hsh(connection)? {
-            TenderAdvertisingRoute::Hsh
+            None
         } else {
-            TenderAdvertisingRoute::Other
+            Some(TenderAdvertisingRoute::Other)
         },
         description: description.filter(|description| !description.is_empty()),
         method,

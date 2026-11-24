@@ -1,6 +1,7 @@
+use chrono::Utc;
 use repository::{
     ActivityLogType, TenderAdvertisingRoute, TenderRow, TenderRowRepository, TenderSourcingType,
-    TenderStatus,
+    TenderStatus, TenderSupplierAddedBy, TenderSupplierRowRepository,
     mock::{MockDataInserts, mock_store_a, mock_user_account_a},
     test_db::setup_all,
 };
@@ -12,14 +13,16 @@ use crate::{
     sync::test_util_set_is_central_server,
     tender::{
         InsertTenderInput,
-        test_util::{log_confirmed, tender_logs, tender_row},
+        test_util::{log_confirmed, tender_logs, tender_row, tender_supplier_row},
     },
     tender_supplier::{
         UpdateTenderAdvertisingRouteError as Error, UpdateTenderAdvertisingRouteInput,
         is_central_server_connected_to_hsh,
+        test_util::{SUPPLIER_A, SUPPLIER_B, seed_supplier_names},
     },
 };
 
+/// The route chosen by a procurement approver, who can take a tender off HSH
 fn route(
     tender_id: &str,
     advertising_route: TenderAdvertisingRoute,
@@ -27,12 +30,24 @@ fn route(
     UpdateTenderAdvertisingRouteInput {
         tender_id: tender_id.to_string(),
         advertising_route,
+        is_approver: true,
+    }
+}
+
+/// The route chosen by a procurement officer, without the "confirm tenders" ability
+fn officer_route(
+    tender_id: &str,
+    advertising_route: TenderAdvertisingRoute,
+) -> UpdateTenderAdvertisingRouteInput {
+    UpdateTenderAdvertisingRouteInput {
+        is_approver: false,
+        ..route(tender_id, advertising_route)
     }
 }
 
 fn hsh_tender(id: &str, number: i64, status: TenderStatus) -> TenderRow {
     TenderRow {
-        advertising_route: TenderAdvertisingRoute::Hsh,
+        advertising_route: Some(TenderAdvertisingRoute::Hsh),
         ..tender_row(id, number, status)
     }
 }
@@ -62,7 +77,10 @@ async fn new_tender_route_without_hsh() {
             },
         )
         .unwrap();
-    assert_eq!(tender.advertising_route, TenderAdvertisingRoute::Other);
+    assert_eq!(
+        tender.advertising_route,
+        Some(TenderAdvertisingRoute::Other)
+    );
 }
 
 fn connect_to_hsh(connection: &repository::StorageConnection) {
@@ -89,7 +107,7 @@ async fn new_tender_route_with_hsh() {
         .context(mock_store_a().id, mock_user_account_a().id)
         .unwrap();
 
-    // covers: OMS-REG-PRCM-SRC-01.7
+    // covers: OMS-REG-PRCM-SRC-01.8 — no route until one is chosen
     assert!(is_central_server_connected_to_hsh(&context.connection).unwrap());
     let tender = service_provider
         .tender_service
@@ -103,7 +121,7 @@ async fn new_tender_route_with_hsh() {
             },
         )
         .unwrap();
-    assert_eq!(tender.advertising_route, TenderAdvertisingRoute::Hsh);
+    assert_eq!(tender.advertising_route, None);
 }
 
 #[actix_rt::test]
@@ -129,7 +147,7 @@ async fn choosing_hsh_when_connected() {
             route("planning_other", TenderAdvertisingRoute::Hsh),
         )
         .unwrap();
-    assert_eq!(updated.advertising_route, TenderAdvertisingRoute::Hsh);
+    assert_eq!(updated.advertising_route, Some(TenderAdvertisingRoute::Hsh));
 }
 
 #[actix_rt::test]
@@ -164,14 +182,17 @@ async fn advertising_route_changes() {
             route("planning", TenderAdvertisingRoute::Other),
         )
         .unwrap();
-    assert_eq!(updated.advertising_route, TenderAdvertisingRoute::Other);
+    assert_eq!(
+        updated.advertising_route,
+        Some(TenderAdvertisingRoute::Other)
+    );
     assert_eq!(
         tenders
             .find_one_by_id("planning")
             .unwrap()
             .unwrap()
             .advertising_route,
-        TenderAdvertisingRoute::Other
+        Some(TenderAdvertisingRoute::Other)
     );
     // The change is logged with the old and new route.
     let logs = tender_logs(
@@ -223,30 +244,55 @@ async fn advertising_route_changes() {
             .unwrap()
             .unwrap()
             .advertising_route,
-        TenderAdvertisingRoute::Other
+        Some(TenderAdvertisingRoute::Other)
     );
 
-    // covers: OMS-REG-PRCM-SRC-01.3
-    assert_eq!(
-        service.update_tender_advertising_route(
+    // covers: OMS-REG-PRCM-SRC-01.9 — Confirmed and not yet sent
+    let updated = service
+        .update_tender_advertising_route(
             &context,
             &store_id,
             route("confirmed", TenderAdvertisingRoute::Other),
-        ),
-        Err(Error::TenderNotInPlanning)
+        )
+        .unwrap();
+    assert_eq!(
+        updated.advertising_route,
+        Some(TenderAdvertisingRoute::Other)
     );
+
+    // covers: OMS-REG-PRCM-SRC-01.10 — once sent: Advertised, or uploaded to HSH
+    tenders
+        .upsert_one(&tender_row("advertised", 6, TenderStatus::Advertised))
+        .unwrap();
+    tenders
+        .upsert_one(&TenderRow {
+            hsh_uploaded_datetime: Some(Utc::now().naive_utc()),
+            ..hsh_tender("uploaded", 7, TenderStatus::Confirmed)
+        })
+        .unwrap();
+    for id in ["advertised", "uploaded", "finalised"] {
+        assert_eq!(
+            service.update_tender_advertising_route(
+                &context,
+                &store_id,
+                route(id, TenderAdvertisingRoute::Hsh),
+            ),
+            Err(Error::RouteLocked),
+            "{id}"
+        );
+    }
     assert_eq!(
         service.update_tender_advertising_route(
             &context,
             &store_id,
-            route("finalised", TenderAdvertisingRoute::Other),
+            route("uploaded", TenderAdvertisingRoute::Other),
         ),
-        Err(Error::TenderNotInPlanning)
+        Err(Error::RouteLocked)
     );
     assert!(
         tender_logs(
             &connection,
-            "confirmed",
+            "uploaded",
             ActivityLogType::TenderAdvertisingRouteChanged
         )
         .is_empty()
@@ -283,5 +329,125 @@ async fn advertising_route_changes() {
             route("returned", TenderAdvertisingRoute::Other),
         )
         .unwrap();
-    assert_eq!(updated.advertising_route, TenderAdvertisingRoute::Other);
+    assert_eq!(
+        updated.advertising_route,
+        Some(TenderAdvertisingRoute::Other)
+    );
+}
+
+#[actix_rt::test]
+async fn only_an_approver_takes_a_tender_off_hsh() {
+    let (_, connection, connection_manager, _) = setup_all(
+        "tender_only_an_approver_takes_a_tender_off_hsh",
+        MockDataInserts::all(),
+    )
+    .await;
+    test_util_set_is_central_server(true);
+    connect_to_hsh(&connection);
+    let service_provider = ServiceProvider::new(connection_manager);
+    let context = service_provider
+        .context(mock_store_a().id, mock_user_account_a().id)
+        .unwrap();
+    let service = &service_provider.tender_supplier_service;
+    let store_id = mock_store_a().id;
+    let tenders = TenderRowRepository::new(&connection);
+    tenders
+        .upsert_one(&hsh_tender("on_hsh", 1, TenderStatus::Planning))
+        .unwrap();
+    tenders
+        .upsert_one(&TenderRow {
+            advertising_route: None,
+            ..tender_row("no_route", 2, TenderStatus::Planning)
+        })
+        .unwrap();
+
+    // covers: OMS-REG-PRCM-SRC-01.13 — an officer can choose either route, and move a tender
+    // onto HSH, but not take it off
+    let chosen = service
+        .update_tender_advertising_route(
+            &context,
+            &store_id,
+            officer_route("no_route", TenderAdvertisingRoute::Other),
+        )
+        .unwrap();
+    assert_eq!(
+        chosen.advertising_route,
+        Some(TenderAdvertisingRoute::Other)
+    );
+    let onto = service
+        .update_tender_advertising_route(
+            &context,
+            &store_id,
+            officer_route("no_route", TenderAdvertisingRoute::Hsh),
+        )
+        .unwrap();
+    assert_eq!(onto.advertising_route, Some(TenderAdvertisingRoute::Hsh));
+    assert_eq!(
+        service.update_tender_advertising_route(
+            &context,
+            &store_id,
+            officer_route("on_hsh", TenderAdvertisingRoute::Other),
+        ),
+        Err(Error::OnlyApproverCanLeaveHsh)
+    );
+    let off = service
+        .update_tender_advertising_route(
+            &context,
+            &store_id,
+            route("on_hsh", TenderAdvertisingRoute::Other),
+        )
+        .unwrap();
+    assert_eq!(off.advertising_route, Some(TenderAdvertisingRoute::Other));
+}
+
+#[actix_rt::test]
+async fn choosing_hsh_removes_suppliers_invited_by_hand() {
+    let (_, connection, connection_manager, _) = setup_all(
+        "tender_choosing_hsh_removes_suppliers",
+        MockDataInserts::all(),
+    )
+    .await;
+    test_util_set_is_central_server(true);
+    connect_to_hsh(&connection);
+    seed_supplier_names(&connection);
+    let service_provider = ServiceProvider::new(connection_manager);
+    let context = service_provider
+        .context(mock_store_a().id, mock_user_account_a().id)
+        .unwrap();
+    TenderRowRepository::new(&connection)
+        .upsert_one(&tender_row("by_hand", 1, TenderStatus::Confirmed))
+        .unwrap();
+    let suppliers = TenderSupplierRowRepository::new(&connection);
+    for (id, name) in [("invited_a", SUPPLIER_A), ("invited_b", SUPPLIER_B)] {
+        suppliers
+            .upsert_one(&tender_supplier_row(
+                id,
+                "by_hand",
+                name,
+                TenderSupplierAddedBy::User,
+                None,
+            ))
+            .unwrap();
+    }
+
+    // covers: OMS-REG-PRCM-SRC-01.14 — each is removed, and logged as removed
+    service_provider
+        .tender_supplier_service
+        .update_tender_advertising_route(
+            &context,
+            &mock_store_a().id,
+            route("by_hand", TenderAdvertisingRoute::Hsh),
+        )
+        .unwrap();
+    assert!(suppliers.find_one_by_id("invited_a").unwrap().is_none());
+    assert!(suppliers.find_one_by_id("invited_b").unwrap().is_none());
+    assert_eq!(
+        tender_logs(
+            &connection,
+            "by_hand",
+            ActivityLogType::TenderSupplierRemoved
+        )
+        .len(),
+        2
+    );
 }

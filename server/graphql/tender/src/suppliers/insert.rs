@@ -20,7 +20,7 @@ use super::{
     types::TenderSupplierConnector,
 };
 use crate::{
-    errors::{TenderIsFinalised, TenderUploadedToHsh, TooManySuppliersForDirectContracting},
+    errors::{SuppliersInvitedOnHsh, TenderIsFinalised, TooManySuppliersForDirectContracting},
     mutations::mutate_tender_context,
     queries::parse_time_zone,
 };
@@ -46,7 +46,7 @@ pub enum InsertTenderSuppliersErrorInterface {
     RecordBelongsToAnotherStore(RecordBelongsToAnotherStore),
     RecordAlreadyExist(RecordAlreadyExist),
     TenderIsFinalised(TenderIsFinalised),
-    TenderUploadedToHsh(TenderUploadedToHsh),
+    SuppliersInvitedOnHsh(SuppliersInvitedOnHsh),
     NotASupplierOfStore(NotASupplierOfStore),
     SupplierIsAStore(SupplierIsAStore),
     SupplierIsOnHold(SupplierIsOnHold),
@@ -125,7 +125,9 @@ fn map_error(error: ServiceError) -> Result<InsertTenderSuppliersErrorInterface>
             Interface::RecordAlreadyExist(RecordAlreadyExist)
         }
         ServiceError::TenderIsFinalised => Interface::TenderIsFinalised(TenderIsFinalised),
-        ServiceError::TenderUploadedToHsh => Interface::TenderUploadedToHsh(TenderUploadedToHsh),
+        ServiceError::TenderAdvertisedThroughHsh => {
+            Interface::SuppliersInvitedOnHsh(SuppliersInvitedOnHsh)
+        }
         ServiceError::NotASupplierOfStore(name_id) => {
             Interface::NotASupplierOfStore(NotASupplierOfStore(name_id))
         }

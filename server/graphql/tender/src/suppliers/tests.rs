@@ -96,7 +96,7 @@ fn tender(
             tender_number: number,
             status,
             sourcing_type,
-            advertising_route: TenderAdvertisingRoute::Hsh,
+            advertising_route: Some(TenderAdvertisingRoute::Other),
             created_datetime: now,
             created_by: mock_user_account_a().id,
             confirmed_datetime: confirmed.then_some(now),
@@ -157,6 +157,13 @@ async fn advertising_route() {
         TenderStatus::Confirmed,
         competitive,
     );
+    tender(
+        &connection,
+        "advertised",
+        3,
+        TenderStatus::Advertised,
+        competitive,
+    );
 
     let change = |tender_id: &str, route: &str| json!({ "storeId": mock_store_a().id, "input": { "tenderId": tender_id, "advertisingRoute": route } });
     // covers: OMS-REG-PRCM-SRC-01.2
@@ -171,8 +178,14 @@ async fn advertising_route() {
         data["updateTenderAdvertisingRoute"]["error"]["__typename"],
         "NotConnectedToHsh"
     );
-    // covers: OMS-REG-PRCM-SRC-01.3
+    // covers: OMS-REG-PRCM-SRC-01.9
     let data = run(&settings, ROUTE, change("confirmed", "OTHER")).await;
+    assert_eq!(
+        data["updateTenderAdvertisingRoute"]["__typename"],
+        "TenderNode"
+    );
+    // covers: OMS-REG-PRCM-SRC-01.10
+    let data = run(&settings, ROUTE, change("advertised", "OTHER")).await;
     assert_eq!(
         data["updateTenderAdvertisingRoute"]["error"]["__typename"],
         "AdvertisingRouteLocked"

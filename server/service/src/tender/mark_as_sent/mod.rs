@@ -91,7 +91,7 @@ fn validate(
     if tender.status != TenderStatus::Confirmed {
         return Err(MarkTenderAsSentError::TenderNotConfirmed);
     }
-    if tender.advertising_route == TenderAdvertisingRoute::Hsh {
+    if tender.advertising_route == Some(TenderAdvertisingRoute::Hsh) {
         return Err(MarkTenderAsSentError::TenderAdvertisedThroughHsh);
     }
     let suppliers = TenderSupplierRepository::new(connection).query_by_filter(

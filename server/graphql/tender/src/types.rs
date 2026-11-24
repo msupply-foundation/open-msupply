@@ -138,6 +138,7 @@ pub enum TenderConfirmGap {
     ResponseDeadlineBeforeAdvertisement,
     NoLines,
     IncompleteLines,
+    NoAdvertisingRoute,
     NoInvitedSupplier,
 }
 
@@ -230,8 +231,11 @@ impl TenderNode {
         self.row().sourcing_type.into()
     }
 
-    pub async fn advertising_route(&self) -> TenderAdvertisingRoute {
-        self.row().advertising_route.into()
+    /// Blank until a user chooses the route, on a central server connected to Health Supply Hub
+    pub async fn advertising_route(&self) -> Option<TenderAdvertisingRoute> {
+        self.row()
+            .advertising_route
+            .map(TenderAdvertisingRoute::from)
     }
 
     pub async fn description(&self) -> &Option<String> {

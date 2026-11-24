@@ -117,7 +117,7 @@ table! {
         tender_number -> BigInt,
         status -> Text,
         sourcing_type -> Text,
-        advertising_route -> Text,
+        advertising_route -> Nullable<Text>,
         description -> Nullable<Text>,
         method -> Nullable<Text>,
         term -> Nullable<Text>,
@@ -160,7 +160,8 @@ pub struct TenderRow {
     pub tender_number: i64,
     pub status: TenderStatus,
     pub sourcing_type: TenderSourcingType,
-    pub advertising_route: TenderAdvertisingRoute,
+    /// Blank until a user chooses the route, on a central server connected to Health Supply Hub
+    pub advertising_route: Option<TenderAdvertisingRoute>,
     pub description: Option<String>,
     /// Blank for direct contracting, and for a competitive tender until a method is chosen.
     pub method: Option<TenderMethod>,

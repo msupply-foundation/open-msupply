@@ -307,12 +307,18 @@ impl HshClient {
             .await
     }
 
-    /// Publishes the tender request, so invited suppliers can see it and are emailed. 4D's
-    /// `HSH_publishTenderRequest` does the same.
-    pub async fn publish_tender_request(&self, id: &str) -> Result<HshTenderRequest, HshError> {
+    /// Publishes the tender request with its workflow, as HSH's own Publish Tender button does,
+    /// so suppliers can see it and invited ones are emailed. 4D's `HSH_publishTenderRequest`
+    /// does the same.
+    pub async fn publish_tender_request(
+        &self,
+        id: &str,
+        workflow_type: HshWorkflowTypeInput,
+    ) -> Result<HshTenderRequest, HshError> {
         self.update_tender_request(&HshUpdateTenderRequest {
             id: id.to_string(),
             status: Some(HshTenderRequestStatusInput::Open),
+            workflow_type: Some(workflow_type),
             ..Default::default()
         })
         .await

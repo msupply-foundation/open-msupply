@@ -563,7 +563,7 @@ async fn an_hsh_tender_needs_no_invited_supplier_to_confirm() {
         .unwrap();
     TenderRowRepository::new(&connection)
         .upsert_one(&TenderRow {
-            advertising_route: TenderAdvertisingRoute::Hsh,
+            advertising_route: Some(TenderAdvertisingRoute::Hsh),
             ..complete_plan("hsh", 1)
         })
         .unwrap();

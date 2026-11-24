@@ -40,6 +40,16 @@ impl TenderUploadedToHsh {
     }
 }
 
+/// On the Health Supply Hub route suppliers are invited on HSH, which adds them to the tender as
+/// they respond there
+pub struct SuppliersInvitedOnHsh;
+#[Object]
+impl SuppliersInvitedOnHsh {
+    pub async fn description(&self) -> &str {
+        "On Health Supply Hub, suppliers are invited there"
+    }
+}
+
 pub struct TenderIsFinalised;
 #[Object]
 impl TenderIsFinalised {

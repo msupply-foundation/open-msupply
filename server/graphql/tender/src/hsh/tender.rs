@@ -79,21 +79,6 @@ impl TenderResponseDeadlinePassed {
     }
 }
 
-/// Invited suppliers not linked to a Health Supply Hub organisation, which are linked in mSupply
-/// desktop
-pub struct SuppliersNotLinkedToHsh(pub Vec<String>);
-#[Object]
-impl SuppliersNotLinkedToHsh {
-    pub async fn description(&self) -> &str {
-        "Some invited suppliers aren't linked to Health Supply Hub"
-    }
-
-    /// Each supplier not linked, by name
-    pub async fn suppliers(&self) -> &[String] {
-        &self.0
-    }
-}
-
 /// A document for suppliers whose file isn't on this server
 pub struct TenderDocumentFileMissing(pub String);
 #[Object]
@@ -130,6 +115,26 @@ impl HshUploadFailed {
     }
 }
 
+/// Every part reached Health Supply Hub, and the tender is uploaded, but HSH didn't publish it.
+/// Uploading again, or opening the Source tab, publishes it.
+pub struct HshPublishFailed(pub HshError);
+#[Object]
+impl HshPublishFailed {
+    pub async fn description(&self) -> &str {
+        match self.0 {
+            HshError::CannotReach(_) => {
+                "Uploaded, but Health Supply Hub couldn't be reached to publish it"
+            }
+            _ => "Uploaded, but Health Supply Hub didn't publish it",
+        }
+    }
+
+    /// What Health Supply Hub said, in its own words
+    pub async fn hsh_description(&self) -> String {
+        self.0.to_string()
+    }
+}
+
 #[derive(Interface)]
 #[graphql(field(name = "description", ty = "&str"))]
 pub enum UploadTenderToHshErrorInterface {
@@ -140,9 +145,9 @@ pub enum UploadTenderToHshErrorInterface {
     UploadTenderNotConfirmed(UploadTenderNotConfirmed),
     TenderAlreadyUploadedToHsh(TenderAlreadyUploadedToHsh),
     TenderResponseDeadlinePassed(TenderResponseDeadlinePassed),
-    SuppliersNotLinkedToHsh(SuppliersNotLinkedToHsh),
     TenderDocumentFileMissing(TenderDocumentFileMissing),
     HshUploadFailed(HshUploadFailed),
+    HshPublishFailed(HshPublishFailed),
 }
 
 #[derive(SimpleObject)]
@@ -198,13 +203,13 @@ pub async fn upload_tender(
         ServiceUploadError::ResponseDeadlinePassed => {
             Interface::TenderResponseDeadlinePassed(TenderResponseDeadlinePassed)
         }
-        ServiceUploadError::SuppliersNotLinkedToHsh(names) => {
-            Interface::SuppliersNotLinkedToHsh(SuppliersNotLinkedToHsh(names))
-        }
         ServiceUploadError::DocumentFileMissing(name) => {
             Interface::TenderDocumentFileMissing(TenderDocumentFileMissing(name))
         }
         ServiceUploadError::Hsh(error) => Interface::HshUploadFailed(HshUploadFailed(error)),
+        ServiceUploadError::PublishFailed(error) => {
+            Interface::HshPublishFailed(HshPublishFailed(error))
+        }
         ServiceUploadError::DatabaseError(error) => {
             return Err(StandardGraphqlError::InternalError(format!("{error:#?}")).extend());
         }
@@ -378,8 +383,9 @@ pub struct TenderHshMutations;
 
 #[Object]
 impl TenderHshMutations {
-    /// Uploads a confirmed tender to Health Supply Hub as a draft. An upload that stopped part
-    /// way carries on: what HSH already has is left as it is.
+    /// Uploads a confirmed tender to Health Supply Hub and publishes it there, so it becomes
+    /// Advertised. An upload that stopped part way carries on: what HSH already has is left as it
+    /// is, and one whose publishing stopped is published.
     pub async fn upload_tender_to_hsh(
         &self,
         ctx: &Context<'_>,
@@ -389,9 +395,9 @@ impl TenderHshMutations {
         upload_tender(ctx, &store_id, input).await
     }
 
-    /// Reads where an uploaded tender has got to on Health Supply Hub. Moves it to Advertised once
-    /// HSH has published it, and fills each invited supplier's date sent from HSH. Needs only the
-    /// "view tenders" ability.
+    /// Reads where an uploaded tender has got to on Health Supply Hub. Publishes it if its upload
+    /// stopped before publishing, moves it to Advertised once HSH has published it, and fills
+    /// each invited supplier's date sent from HSH. Needs only the "view tenders" ability.
     pub async fn check_tender_on_hsh(
         &self,
         ctx: &Context<'_>,

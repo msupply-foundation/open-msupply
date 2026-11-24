@@ -2,7 +2,7 @@
 //! HSH locks once a tender is uploaded (OMS-REG-PRCM-HSH-05).
 
 use chrono::{DateTime, Duration, FixedOffset, NaiveDate, Timelike, Utc};
-use httpmock::MockServer;
+use httpmock::{Method::POST, MockServer};
 use repository::{
     ActivityLogType, NameRow, NameRowRepository, TenderAdvertisingRoute, TenderRow,
     TenderRowRepository, TenderStatus, TenderSupplierAddedBy, TenderSupplierRowRepository,
@@ -61,7 +61,7 @@ fn connect(connection: &repository::StorageConnection, url: &str) {
 fn uploaded_tender() -> TenderRow {
     let now = Utc::now().naive_utc().with_nanosecond(0).unwrap();
     TenderRow {
-        advertising_route: TenderAdvertisingRoute::Hsh,
+        advertising_route: Some(TenderAdvertisingRoute::Hsh),
         response_deadline_datetime: Some(now + Duration::days(7)),
         hsh_uploaded_datetime: Some(now - Duration::hours(1)),
         hsh_uploaded_by: Some(mock_user_account_a().id),
@@ -156,7 +156,7 @@ async fn hsh_check_moves_a_published_tender_to_advertised() {
         summary("org_unlinked", "Coral Generics", None),
     ];
 
-    // covers: OMS-REG-PRCM-HSH-04.1
+    // What HSH says of a draft changes nothing; a check publishes a draft first (HSH-04.11)
     let check = apply_hsh_check(
         &ctx,
         &mock_store_a().id,
@@ -249,6 +249,88 @@ async fn hsh_check_leaves_a_withdrawn_tender() {
 }
 
 #[actix_rt::test]
+async fn hsh_check_publishes_a_draft() {
+    let (service_provider, connection) = setup("hsh_check_publishes_a_draft").await;
+    let server = MockServer::start();
+    connect(&connection, &server.base_url());
+    let node = |status: &str, published: serde_json::Value| {
+        serde_json::json!({
+            "id": TENDER, "description": "Antibiotics", "status": status,
+            "createdDatetime": "2026-11-20T00:00:00Z", "modifiedDatetime": "2026-11-20T00:00:00Z",
+            "publishedDatetime": published, "closingDatetime": "2026-12-20T00:00:00Z",
+            "organisationId": "purchaser_org", "lineCount": 1, "incoterm": null,
+            "workflowType": "STANDARD", "quotesDownloadable": false
+        })
+    };
+    server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("authToken");
+        then.status(200)
+            .json_body(serde_json::json!({ "data": { "authToken": {
+            "__typename": "AuthToken", "token": "t1"
+        } } }));
+    });
+    server.mock(|when, then| {
+        when.method(POST).path("/graphql").body_includes("query Me");
+        then.status(200)
+            .json_body(serde_json::json!({ "data": { "me": {
+            "id": "user", "username": "integration", "displayName": "Integration",
+            "organisation": { "id": "purchaser_org", "code": "MOH", "name": "Ministry of Health" }
+        } } }));
+    });
+    let draft = node("DRAFT", serde_json::Value::Null);
+    server.mock(move |when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("query TenderRequests(");
+        then.status(200)
+            .json_body(serde_json::json!({ "data": { "tenderRequests": {
+            "totalCount": 1, "nodes": [draft]
+        } } }));
+    });
+    let open = node("OPEN", serde_json::json!("2026-11-25T01:00:00Z"));
+    let publish = server.mock(move |when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("mutation UpdateTenderRequest(")
+            .body_includes("\"status\":\"OPEN\"")
+            .body_includes("\"workflowType\":\"STANDARD\"");
+        then.status(200)
+            .json_body(serde_json::json!({ "data": { "updateTenderRequest": open } }));
+    });
+    server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("query QuoteSummary(");
+        then.status(200)
+            .json_body(serde_json::json!({ "data": { "quoteSummary": {
+            "__typename": "QuoteSummaryConnector", "totalCount": 0, "nodes": []
+        } } }));
+    });
+
+    // covers: OMS-REG-PRCM-HSH-04.11 — the upload reached HSH and publishing stopped, so the
+    // check publishes it, and the tender is Advertised, dated when HSH published it
+    let check = check_tender_on_hsh(
+        &service_provider,
+        &mock_store_a().id,
+        &mock_user_account_a().id,
+        TENDER,
+        FixedOffset::east_opt(0).unwrap(),
+    )
+    .await
+    .unwrap();
+    publish.assert();
+    assert_eq!(check.tender.status, TenderStatus::Advertised);
+    assert_eq!(
+        check.tender.advertised_datetime,
+        Some(utc("2026-11-25T01:00:00Z").naive_utc())
+    );
+    assert!(matches!(check.state, HshTenderState::Found(ref found)
+        if found.status == HshTenderRequestStatus::Open));
+}
+
+#[actix_rt::test]
 async fn hsh_check_unreachable_changes_nothing() {
     let (service_provider, connection) = setup("hsh_check_unreachable_changes_nothing").await;
     let server = MockServer::start();
@@ -318,14 +400,22 @@ async fn hsh_locks_an_uploaded_tender() {
     assert_eq!(return_to_planning().unwrap().status, TenderStatus::Planning);
     tenders.upsert_one(&not_uploaded).unwrap();
 
-    // covers: OMS-REG-PRCM-HSH-05.3
-    invite("invited_a", SUPPLIER_A).unwrap();
-    invite("invited_b", SUPPLIER_B).unwrap();
+    // covers: OMS-REG-PRCM-HSH-05.12 — before upload too: suppliers are invited on HSH
     assert_eq!(
-        delete_tender_supplier(&ctx, &store, "invited_b"),
-        Ok("invited_b".to_string())
+        invite("invited_b", SUPPLIER_B),
+        Err(InsertTenderSuppliersError::TenderAdvertisedThroughHsh)
     );
 
+    // A supplier from before the rule, or one HSH added with a download
+    TenderSupplierRowRepository::new(&connection)
+        .upsert_one(&tender_supplier_row(
+            "invited_a",
+            TENDER,
+            SUPPLIER_A,
+            TenderSupplierAddedBy::User,
+            None,
+        ))
+        .unwrap();
     tenders.upsert_one(&uploaded_tender()).unwrap();
 
     // covers: OMS-REG-PRCM-HSH-05.2
@@ -334,10 +424,10 @@ async fn hsh_locks_an_uploaded_tender() {
         Err(ReturnTenderToPlanningError::TenderUploadedToHsh)
     );
 
-    // covers: OMS-REG-PRCM-HSH-05.4
+    // covers: OMS-REG-PRCM-HSH-05.12
     assert_eq!(
         invite("invited_c", SUPPLIER_C),
-        Err(InsertTenderSuppliersError::TenderUploadedToHsh)
+        Err(InsertTenderSuppliersError::TenderAdvertisedThroughHsh)
     );
 
     // covers: OMS-REG-PRCM-HSH-05.5

@@ -7,7 +7,15 @@ pub struct AdvertisingRouteLocked;
 #[Object]
 impl AdvertisingRouteLocked {
     pub async fn description(&self) -> &str {
-        "The advertising route can be changed only while the tender is in Planning"
+        "The advertising route can be changed only until the tender is sent"
+    }
+}
+
+pub struct OnlyApproverCanLeaveHsh;
+#[Object]
+impl OnlyApproverCanLeaveHsh {
+    pub async fn description(&self) -> &str {
+        "Only a procurement approver can take a tender off Health Supply Hub"
     }
 }
 
