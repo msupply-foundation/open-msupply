@@ -42,8 +42,10 @@ export interface MenuButtonProps<V extends string = string> {
    */
   testId?: string;
   /**
-   * The button's element, for a page that points to it (the tender Items
-   * tab's empty page draws an arrow to its Add items).
+   * The button's element, for a page that points to it. Its one use is the
+   * tender Items tab's empty page, which draws an arrow to its Add items: a
+   * recorded one-off (kdd/page-composition), to move into the library when a
+   * second screen needs one.
    */
   triggerRef?: (element: HTMLButtonElement) => void;
 }
