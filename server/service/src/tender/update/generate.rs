@@ -66,6 +66,13 @@ pub(super) fn generate(tender: &TenderRow, input: &UpdateTenderInput) -> TenderR
         nullable_update(&contract_period_days, updated.contract_period_days);
     updated.contract_end_date = nullable_update(&contract_end_date, updated.contract_end_date);
 
+    // Months alone hold the period: giving or clearing them clears any years and days the row
+    // has, so a period can't be stored as, say, 1 year and 36 months.
+    if contract_period_months.is_some() {
+        updated.contract_period_years = None;
+        updated.contract_period_days = None;
+    }
+
     // Choosing another term clears the period and the end date it doesn't use.
     if updated.term != tender.term {
         if updated.term != Some(TenderTerm::ContractPeriod) {

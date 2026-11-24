@@ -270,6 +270,11 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     return shown.line ? [...shown.line.quotes] : quoteRows(undefined);
   });
 
+  // The tender page knows this page is open from the start, while its line
+  // is still loading, so the log's Alt+M steps aside for this page's own.
+  page.setLinePageOpen(true);
+  onCleanup(() => page.setLinePageOpen(false));
+
   // The frame's "Line n" crumb, while this page is open.
   createEffect(() => {
     const current = line();
@@ -461,7 +466,11 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
   };
 
   // The details panel: the line's details, or one quote's in their place.
-  const [panelOpen, setPanelOpen] = createSidePanelOpen();
+  // While the tender's log has the panel, its Alt+M / Alt+Shift+M step aside
+  // for the log's, so the keys never act on this panel hidden behind it.
+  const [panelOpen, setPanelOpen] = createSidePanelOpen({
+    disabled: page.logOpen,
+  });
   const [quoteId, setQuoteId] = createSignal<string>();
   const panelQuote = () => openQuote(quotes(), quoteId());
   createEffect(
@@ -472,6 +481,8 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     )
   );
   const openQuoteDetails = (quote: LineQuote) => {
+    // A quote's details take the panel back from the log.
+    page.closeLog();
     setQuoteId(quote.id);
     setPanelOpen(true);
   };
@@ -873,7 +884,7 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
                     onClick={() => goToLine(pagerTargets(detail()!).next)}
                   />
                 </span>
-                <Show when={!panelOpen()}>
+                <Show when={!panelOpen() && !page.logOpen()}>
                   <Button
                     variant="secondary"
                     icon={<SidebarIcon />}
@@ -947,7 +958,9 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
                   setConfig={tableConfig.setConfig}
                 />
               </div>
-              <Show when={panelOpen()}>
+              {/* The log, while open, takes the panel over (spec
+                  ui-surface S3); closing it brings this one back. */}
+              <Show when={panelOpen() && !page.logOpen()}>
                 <div class={styles.panel}>
                   <SidePanel
                     label={

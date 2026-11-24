@@ -14,7 +14,6 @@ export type TenderFrameFragment = {
   term: "ONE_OFF" | "CONTRACT_PERIOD" | "CONTRACT_END_DATE" | null;
   contractPeriodYears: number | null;
   contractPeriodMonths: number | null;
-  contractPeriodDays: number | null;
   contractEndDate: string | null;
   reference: string | null;
   responseDeadlineDatetime: string | null;
@@ -24,6 +23,10 @@ export type TenderFrameFragment = {
   finaliseComment: string | null;
   finalisedDatetime: string | null;
   finaliseReasons: Array<"DID_NOT_PROGRESS" | "WITHDRAWN" | "NO_QUOTES_RECEIVED" | "NO_ACCEPTABLE_QUOTES_RECEIVED" | "NO_FURTHER_ORDERS_TO_BE_MADE" | "SUPPLY_TERM_ENDED" | "OTHER">;
+  confirmedDatetime: string | null;
+  confirmedBy: {
+  username: string;
+} | null;
   statusHistory: Array<{
   status: "PLANNING" | "CONFIRMED" | "ADVERTISED" | "RESPONSES_RECEIVED" | "EVALUATION" | "NEGOTIATION_AND_AWARD" | "FINALISED";
   datetime: string;
@@ -56,7 +59,7 @@ export type TenderFrameResult = {
 };
 
 export const TenderFrame = {
-  query: "query tenderFrame($storeId: String!, $id: String!, $timezoneOffset: Int) {\n  tender(storeId: $storeId, id: $id, timezoneOffset: $timezoneOffset) {\n    __typename\n    ... on TenderNode {\n      ...TenderFrame\n    }\n  }\n}\n\nfragment TenderFrame on TenderNode {\n  id\n  storeId\n  number\n  status\n  sourcingType\n  advertisingRoute\n  description\n  method\n  term\n  contractPeriodYears\n  contractPeriodMonths\n  contractPeriodDays\n  contractEndDate\n  reference\n  responseDeadlineDatetime\n  plannedAdvertisementDatetime\n  advertisedDatetime\n  finaliseReason\n  finaliseComment\n  finalisedDatetime\n  finaliseReasons\n  statusHistory {\n    status\n    datetime\n    user {\n      username\n    }\n  }\n}",
+  query: "query tenderFrame($storeId: String!, $id: String!, $timezoneOffset: Int) {\n  tender(storeId: $storeId, id: $id, timezoneOffset: $timezoneOffset) {\n    __typename\n    ... on TenderNode {\n      ...TenderFrame\n    }\n  }\n}\n\nfragment TenderFrame on TenderNode {\n  id\n  storeId\n  number\n  status\n  sourcingType\n  advertisingRoute\n  description\n  method\n  term\n  contractPeriodYears\n  contractPeriodMonths\n  contractEndDate\n  reference\n  responseDeadlineDatetime\n  plannedAdvertisementDatetime\n  advertisedDatetime\n  finaliseReason\n  finaliseComment\n  finalisedDatetime\n  finaliseReasons\n  confirmedDatetime\n  confirmedBy {\n    username\n  }\n  statusHistory {\n    status\n    datetime\n    user {\n      username\n    }\n  }\n}",
 } as TypedDocument<TenderFrameResult, TenderFrameVariables>;
 
 export type FinaliseTenderVariables = {

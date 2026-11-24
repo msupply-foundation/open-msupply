@@ -28,10 +28,9 @@ describe('the tender page footer holds the open tab’s Next action', () => {
       expect(nextAction(tab)).toBeUndefined();
   });
 
-  it('shows none on the Summary and Log tabs', () => {
+  it('shows none on the Summary tab', () => {
     const { nextAction } = createNextActions();
     expect(nextAction('summary')).toBeUndefined();
-    expect(nextAction('log')).toBeUndefined();
   });
 
   it('keeps the action on an equal set and drops it once cleared', () => {

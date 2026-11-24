@@ -12,13 +12,14 @@ import {
   type Component,
 } from 'solid-js';
 import { useSearchParams } from '@solidjs/router';
-import { localisedDate, localisedDateTime, t } from '@/intl';
+import { localisedDate, localisedDateTime, t, tAround } from '@/intl';
 import { createTableConfig } from '@/api/createTableConfig';
 import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
 import { hasPermission } from '@/store/storeContext';
 import { Button } from '@/ui/elements/buttons/Button';
 import { Alert } from '@/ui/elements/feedback/Alert';
+import { InlineLinkButton } from '@/ui/elements/buttons/InlineLinkButton';
 import { ConfirmDialog } from '@/ui/elements/feedback/ConfirmDialog';
 import { StatusChip } from '@/ui/elements/feedback/StatusChip';
 import { SearchField } from '@/ui/elements/inputs/SearchField';
@@ -70,7 +71,7 @@ import {
   hasSourceGap,
   sourceGapStillListed,
   sourceStepFlag,
-  sourceStepNote,
+  showsSourceStepNote,
 } from './confirmWindow';
 import { confirmTenderAction, showsReturnToPlanning } from './statusMoves';
 import {
@@ -221,10 +222,10 @@ export const SourceTab: Component = () => {
       )
     );
   });
-  const stepNote = () =>
-    loaded() && routeKnown()
-      ? sourceStepNote(listed(), status(), sendRoute(), suppliers().length)
-      : undefined;
+  const showsStepNote = () =>
+    loaded() &&
+    routeKnown() &&
+    showsSourceStepNote(listed(), status(), sendRoute(), suppliers().length);
 
   // Confirm tender is the page footer's main action while planning, and
   // Next: Evaluate from Responses Received; the bulk-action bar takes the
@@ -651,16 +652,30 @@ export const SourceTab: Component = () => {
         {/* The step note; the success messages after confirming and marking
             as sent are at the top of the page body, as Mark as sent is
             pressed on any tab. */}
-        <Show when={stepNote()}>
-          {note => (
-            <Alert
-              severity="error"
-              class={styles.note}
-              testId="tender-source-step-note"
+        <Show when={showsStepNote()}>
+          <Alert
+            severity="warning"
+            appearance="line"
+            class={styles.note}
+            testId="tender-source-step-note"
+          >
+            {/* "Needed before you confirm: at least one invited supplier.",
+                as Plan's and Items' notices read; the gap is a link to Add
+                suppliers while it can be pressed. */}
+            {tAround('tender.sourcing.needed-note', 'gaps')[0]}
+            <Show
+              when={addAction().shown && !addAction().disabledReason}
+              fallback={t('tender.sourcing.needed-supplier')}
             >
-              {t(note())}
-            </Alert>
-          )}
+              <InlineLinkButton
+                onClick={() => setAddOpen(true)}
+                testId="tender-source-gap-link-suppliers"
+              >
+                {t('tender.sourcing.needed-supplier')}
+              </InlineLinkButton>
+            </Show>
+            {tAround('tender.sourcing.needed-note', 'gaps')[1]}
+          </Alert>
         </Show>
         <Show when={error()}>
           <Alert severity="error">{error()}</Alert>

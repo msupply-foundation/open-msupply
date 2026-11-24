@@ -1,4 +1,4 @@
-import { t, tPlural, type LocaleKey } from '@/intl';
+import { formatList, t, tPlural, type LocaleKey } from '@/intl';
 import type { StepFlag } from '../procurement/frame/TenderPageContext';
 import type { StepKey } from '../procurement/frame/tenderSteps';
 import { methodChoiceLabel } from '../procurement/basics/tenderBasics';
@@ -85,7 +85,7 @@ export const confirmGapLines = (
     result.push({
       step: 'plan',
       key: 'tender.sourcing.gap-plan-missing',
-      vars: { fields: missing.map(gap => t(GAP_LABEL[gap])).join(', ') },
+      vars: { fields: formatList(missing.map(gap => t(GAP_LABEL[gap]))) },
     });
   if (plan.includes('RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'))
     result.push({ step: 'plan', key: 'tender.sourcing.gap-plan-deadline' });
@@ -96,8 +96,6 @@ export const confirmGapLines = (
         key: 'tender.sourcing.gap-items',
         vars: { gap },
       });
-  if (gaps.includes('NO_ADVERTISING_ROUTE'))
-    result.push({ step: 'source', key: 'tender.sourcing.gap-source-route' });
   if (gaps.includes('NO_INVITED_SUPPLIER'))
     result.push({ step: 'source', key: 'tender.sourcing.gap-source' });
   return result;
@@ -126,7 +124,7 @@ export const sourceStepFlag = (
   hasGap: boolean
 ): StepFlag | undefined =>
   listed && hasGap
-    ? { count: 1, note: t('tender.plan.step-to-fix', { count: 1 }) }
+    ? { count: 1, note: t('tender.steps.no-suppliers') }
     : undefined;
 
 /**
@@ -145,11 +143,12 @@ export const openingStepFlags = (
 });
 
 /**
- * Whether the window's gaps list a Source gap: no route chosen, or no
- * invited supplier.
+ * Whether the window's gaps list the Source gap (no invited supplier). A
+ * tender with no route has no Confirm tender to open the window from (the
+ * server still refuses confirming it), so that gap is never listed.
  */
 export const listsSourceGap = (gaps: readonly ConfirmGap[]): boolean =>
-  gaps.includes('NO_INVITED_SUPPLIER') || gaps.includes('NO_ADVERTISING_ROUTE');
+  gaps.includes('NO_INVITED_SUPPLIER');
 
 /**
  * Whether the Source gap stays listed after the tab reads its suppliers
@@ -165,33 +164,26 @@ export const sourceGapStillListed = (
 ): boolean => listed && !(count > 0 && (previous ?? 0) === 0);
 
 /**
- * Whether the Source tab holds up confirming: while planning, until the route
- * is chosen, and, when the user sends it, until a supplier is invited.
+ * Whether the Source tab holds up confirming: while planning, when the user
+ * sends it, until a supplier is invited. On HSH suppliers are invited there,
+ * and with no route chosen there is no Confirm tender yet.
  */
 export const hasSourceGap = (
   status: ConfirmTender['status'],
   route: 'HSH' | 'OTHER' | null,
   invitedCount: number
-): boolean =>
-  status === 'PLANNING' &&
-  (route === null || (route === 'OTHER' && invitedCount === 0));
+): boolean => status === 'PLANNING' && route === 'OTHER' && invitedCount === 0;
 
 /**
  * The Source tab's step note shows while the gap is listed (its flag is set,
- * or the tab was opened from the window's link) and the tab still has it:
- * choose the route, or invite a supplier.
+ * or the tab was opened from the window's link) and the tab still has it.
  */
-export const sourceStepNote = (
+export const showsSourceStepNote = (
   listed: boolean,
   status: ConfirmTender['status'],
   route: 'HSH' | 'OTHER' | null,
   invitedCount: number
-): LocaleKey | undefined =>
-  listed && hasSourceGap(status, route, invitedCount)
-    ? route === null
-      ? 'tender.sourcing.step-note-route'
-      : 'tender.sourcing.step-note'
-    : undefined;
+): boolean => listed && hasSourceGap(status, route, invitedCount);
 
 // ── Confirm ─────────────────────────────────────────────────────────────────
 

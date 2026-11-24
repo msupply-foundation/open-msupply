@@ -32,13 +32,17 @@ import { EditIcon } from '@/ui/icons';
 import { DetailCard } from '@/ui/layout/Detail/DetailCard';
 import { HStack } from '@/ui/layout/Stack/HStack';
 import type { FocusTarget } from '@/ui/utils/createFocusTarget';
-import { dateText } from '../procurement/frame/tenderDetails';
+import {
+  contractPeriodMonths,
+  contractPeriodText,
+  dateText,
+} from '../procurement/frame/tenderDetails';
 import { createCommitDraft } from './createCommitDraft';
 import {
   fieldState,
   incotermLabel,
+  contractPeriodHelp,
   incotermOptions,
-  periodOf,
   quoteDeadlineMin,
   showsContractEndDate,
   showsContractPeriod,
@@ -47,7 +51,6 @@ import {
   termChoice,
   termLabel,
   termOfChoice,
-  type PeriodDraft,
   type PlanChange,
   type PlanField,
   type TenderPlan,
@@ -302,8 +305,8 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
             editable={editable('contractPeriod')}
             error={props.errors.contractPeriod}
             focus={props.focus.contractPeriod}
-            onChange={period =>
-              props.onChange({ field: 'contractPeriod', value: period })
+            onChange={months =>
+              props.onChange({ field: 'contractPeriod', value: months })
             }
           />
         </Show>
@@ -321,6 +324,7 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
               label={t('tender.plan.term-contract-end-date')}
               value={props.plan.contractEndDate}
               error={props.errors.contractEndDate}
+              ref={el => props.focus.contractEndDate?.ref(el)}
               testId="tender-plan-contract-end-date"
               onChange={value => {
                 if (value !== props.plan.contractEndDate)
@@ -434,107 +438,57 @@ const CategoryField = (
 };
 
 /**
- * The contract period: years, months and days side by side, each labelled with
- * its unit, sharing the column beside the term.
- * The parts are buffered and saved together when focus leaves the group; a part
- * left empty counts as 0.
+ * The contract period: one box, in whole months from 1, with the months shown
+ * as years and months under it. What is typed is held and saved when the box
+ * is left; an emptied box clears the period.
  */
 const ContractPeriod = (props: {
   plan: TenderPlan;
   editable: boolean;
   error: string | undefined;
   focus: FocusTarget | undefined;
-  onChange: (period: PeriodDraft) => void;
+  onChange: (months: number | undefined) => void;
 }): JSX.Element => {
-  const saved = createMemo(() => periodOf(props.plan));
-  const [years, setYears] = createSignal(saved().years);
-  const [months, setMonths] = createSignal(saved().months);
-  const [days, setDays] = createSignal(saved().days);
+  const saved = createMemo(() => contractPeriodMonths(props.plan));
+  const [months, setMonths] = createSignal(saved());
   let active = false;
   createEffect(
     on(
-      [() => saved().years, () => saved().months, () => saved().days],
-      ([y, m, d]) => {
-        if (active) return;
-        setYears(y);
-        setMonths(m);
-        setDays(d);
+      saved,
+      value => {
+        if (!active) setMonths(value);
       },
       { defer: true }
     )
   );
-  const commit = () => {
-    const next = { years: years(), months: months(), days: days() };
-    const was = saved();
-    if (
-      next.years !== was.years ||
-      next.months !== was.months ||
-      next.days !== was.days
-    )
-      props.onChange(next);
-  };
-  const label = () => <>{t('tender.plan.term-contract-period')}</>;
   return (
     <Show
       when={props.editable}
       fallback={
-        <LabelledValue label={label()}>
-          {[
-            props.plan.contractPeriodYears,
-            props.plan.contractPeriodMonths,
-            props.plan.contractPeriodDays,
-          ].some(Boolean)
-            ? [
-                `${props.plan.contractPeriodYears ?? 0} ${t('tender.plan.years')}`,
-                `${props.plan.contractPeriodMonths ?? 0} ${t('label.months')}`,
-                `${props.plan.contractPeriodDays ?? 0} ${t('label.days')}`,
-              ].join(' ')
-            : EMPTY_FIELD_VALUE}
+        <LabelledValue label={t('tender.plan.term-contract-period')}>
+          {contractPeriodText(props.plan) || EMPTY_FIELD_VALUE}
         </LabelledValue>
       }
     >
-      <div
-        class={styles.periodParts}
-        role="group"
-        aria-label={t('tender.plan.term-contract-period')}
-        on:focusin={() => {
+      <NumberField
+        label={t('tender.plan.term-contract-period')}
+        endAdornment={t('label.months')}
+        helperText={contractPeriodHelp(months())}
+        value={months()}
+        min={1}
+        decimalLimit={0}
+        ref={el => props.focus?.ref(el)}
+        error={props.error}
+        data-testid="tender-plan-period-months"
+        onChange={setMonths}
+        onFocus={() => {
           active = true;
         }}
-        on:focusout={event => {
-          const next = event.relatedTarget;
-          if (next instanceof Node && event.currentTarget.contains(next))
-            return;
+        onBlur={() => {
           active = false;
-          commit();
+          if (months() !== saved()) props.onChange(months());
         }}
-      >
-        <NumberField
-          label={t('tender.plan.years')}
-          value={years()}
-          min={0}
-          decimalLimit={0}
-          ref={el => props.focus?.ref(el)}
-          error={props.error}
-          data-testid="tender-plan-period-years"
-          onChange={setYears}
-        />
-        <NumberField
-          label={t('label.months')}
-          value={months()}
-          min={0}
-          decimalLimit={0}
-          data-testid="tender-plan-period-months"
-          onChange={setMonths}
-        />
-        <NumberField
-          label={t('label.days')}
-          value={days()}
-          min={0}
-          decimalLimit={0}
-          data-testid="tender-plan-period-days"
-          onChange={setDays}
-        />
-      </div>
+      />
     </Show>
   );
 };

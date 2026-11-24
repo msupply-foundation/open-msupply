@@ -20,12 +20,13 @@ import {
   routeSummary,
   sourceGapStillListed,
   sourceStepFlag,
-  sourceStepNote,
+  showsSourceStepNote,
   type ConfirmPermission,
   type ConfirmSupplier,
   type ConfirmTender,
   type GapLine,
 } from './confirmWindow';
+import { confirmPlacement } from './routeChoice';
 import { moveOutcome } from './statusMoves';
 
 /*
@@ -158,16 +159,17 @@ describe('OMS-REG-PRCM-SRC-04.4 following the Source gap opens the Source tab wi
   });
 
   it('shows the step note on arrival while no supplier is invited', () => {
-    expect(sourceStepNote(true, 'PLANNING', 'OTHER', 0)).toBe(
-      'tender.sourcing.step-note'
-    );
-    expect(sourceStepNote(false, 'PLANNING', 'OTHER', 0)).toBeUndefined();
-    expect(sourceStepNote(true, 'PLANNING', 'OTHER', 1)).toBeUndefined();
-    expect(sourceStepNote(true, 'CONFIRMED', 'OTHER', 0)).toBeUndefined();
+    expect(showsSourceStepNote(true, 'PLANNING', 'OTHER', 0)).toBe(true);
+    expect(showsSourceStepNote(false, 'PLANNING', 'OTHER', 0)).toBe(false);
+    expect(showsSourceStepNote(true, 'PLANNING', 'OTHER', 1)).toBe(false);
+    expect(showsSourceStepNote(true, 'CONFIRMED', 'OTHER', 0)).toBe(false);
     // On HSH, suppliers are invited there: no supplier is needed here.
-    expect(sourceStepNote(true, 'PLANNING', 'HSH', 0)).toBeUndefined();
-    expect(en['tender.sourcing.step-note']).toBe(
-      'To confirm this tender: invite at least one supplier.'
+    expect(showsSourceStepNote(true, 'PLANNING', 'HSH', 0)).toBe(false);
+    expect(en['tender.sourcing.needed-note']).toBe(
+      'Needed before you confirm: {{gaps}}.'
+    );
+    expect(en['tender.sourcing.needed-supplier']).toBe(
+      'at least one invited supplier'
     );
   });
 
@@ -176,14 +178,14 @@ describe('OMS-REG-PRCM-SRC-04.4 following the Source gap opens the Source tab wi
   });
 });
 
-describe('OMS-REG-PRCM-SRC-04.5 once the Confirm window has listed the Source gap, the Source step shows 1 to fix', () => {
-  it('lists the Source gap on opening, which sets the Source step’s flag to 1 to fix', () => {
+describe('OMS-REG-PRCM-SRC-04.5 once the Confirm window has listed the Source gap, the Source step is flagged', () => {
+  it('lists the Source gap on opening, which flags the Source step with what is missing', () => {
     expect(listsSourceGap(['NO_INVITED_SUPPLIER'])).toBe(true);
     expect(sourceStepFlag(true, true)).toEqual({
       count: 1,
-      note: 'tender.plan.step-to-fix',
+      note: 'tender.steps.no-suppliers',
     });
-    expect(en['tender.plan.step-to-fix']).toBe('{{count}} to fix');
+    expect(en['tender.steps.no-suppliers']).toBe('No suppliers invited');
   });
 
   it('sets no flag before the gap is listed, nor once a supplier is invited', () => {
@@ -362,7 +364,10 @@ describe('OMS-REG-PRCM-PLN-02.18 following the Plan gap opens the Plan tab with 
 
   it('sets the Plan step’s flag, which the tab takes as its gaps being listed', () => {
     const flags = openingStepFlags(['INCOTERM', 'NO_INVITED_SUPPLIER'], []);
-    expect(flags.plan).toEqual({ count: 1, note: 'tender.plan.step-to-fix' });
+    expect(flags.plan).toEqual({
+      count: 1,
+      note: 'tender.steps.missing-fields',
+    });
     expect(firstGapField(['INCOTERM'])).toBe('incoterm');
   });
 
@@ -392,7 +397,7 @@ describe('OMS-REG-PRCM-PLN-02.3 confirming is rejected while the description, ad
     expect(
       planFields(['RESPONSE_DEADLINE', 'DESCRIPTION', 'ADVERTISEMENT_DATE'])
     ).toBe(
-      'label.description, tender.plan.advertise-date, tender.plan.quote-deadline'
+      'label.description, tender.plan.advertise-date, and tender.plan.quote-deadline'
     );
     expect(canPressConfirm(['DESCRIPTION'], can, false)).toBe(false);
   });
@@ -444,7 +449,7 @@ describe('OMS-REG-PRCM-PLN-02.20 confirming a competitive tender is rejected whi
 describe('OMS-REG-PRCM-03.4 confirming is rejected while a field required to confirm is empty', () => {
   it('lists the field and keeps Confirm disabled', () => {
     expect(planFields(['DESCRIPTION', 'INCOTERM'])).toBe(
-      'label.description, tender.plan.incoterm'
+      'label.description and tender.plan.incoterm'
     );
     expect(canPressConfirm(['DESCRIPTION', 'INCOTERM'], can, false)).toBe(
       false
@@ -459,26 +464,17 @@ describe('OMS-REG-PRCM-03.5 confirming succeeds once every field required to con
   });
 });
 
-describe('OMS-REG-PRCM-SRC-04.15 confirming with no route chosen is rejected, and the window says to choose how to send it', () => {
-  it('lists "Source: choose how to send it", linking to Source', () => {
-    expect(
-      confirmGapLines(['NO_ADVERTISING_ROUTE'], COMPLETE).map(gap => [
-        gap.step,
-        gap.key,
-      ])
-    ).toEqual([['source', 'tender.sourcing.gap-source-route']]);
-    expect(en['tender.sourcing.gap-source-route']).toBe(
-      'Source: choose how to send it'
-    );
-    expect(listsSourceGap(['NO_ADVERTISING_ROUTE'])).toBe(true);
+describe('OMS-REG-PRCM-SRC-04.15 Confirm tender appears only once a route is chosen; the server refuses confirming a tender with no route', () => {
+  it('offers no Confirm tender, so the window lists no route gap', () => {
+    expect(confirmPlacement(null)).toBe('none');
+    expect(listsSourceGap(['NO_ADVERTISING_ROUTE'])).toBe(false);
+    expect(confirmGapLines(['NO_ADVERTISING_ROUTE'], COMPLETE)).toEqual([]);
   });
 
-  it('keeps the Source step flagged, with its note, until a route is chosen', () => {
-    expect(hasSourceGap('PLANNING', null, 0)).toBe(true);
-    expect(sourceStepNote(true, 'PLANNING', null, 0)).toBe(
-      'tender.sourcing.step-note-route'
-    );
+  it('holds no Source gap of its own until a route is chosen, nor on HSH', () => {
+    expect(hasSourceGap('PLANNING', null, 0)).toBe(false);
     expect(hasSourceGap('PLANNING', 'HSH', 0)).toBe(false);
+    expect(hasSourceGap('PLANNING', 'OTHER', 0)).toBe(true);
   });
 });
 
