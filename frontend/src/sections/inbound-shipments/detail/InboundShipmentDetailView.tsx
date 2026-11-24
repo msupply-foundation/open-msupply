@@ -50,7 +50,6 @@ import {
   type PaginationProps,
 } from '../../../ui/elements/table/Pagination';
 import { remToPx } from '../../../ui/utils/rem';
-import styles from './InboundShipmentDetailView.module.css';
 import { createTableConfig } from '../../../api/createTableConfig';
 import { useUrlQueryState } from '../../../list/urlQueryState';
 import {
@@ -87,7 +86,7 @@ import {
   type InboundLineErrors,
 } from './inboundShipmentUpdate';
 import {
-  canMutateInboundScope,
+  inboundEditReason,
   isExternalScope,
   scopeFromParam,
 } from '../inboundShipmentScope';
@@ -453,15 +452,11 @@ const InboundShipmentDetailView: Component = () => {
   // The permission half also gives its reason (ui-standards/validation §
   // permission gating): a control closed only by it stays shown, disabled with
   // `editReason()` beside it, where the store and status locks hide it.
-  const editReason = () =>
-    canMutateInboundScope(scope())
-      ? undefined
-      : t('messages.edit-inbound-shipments-not-allowed');
+  // A user who edits only the other kind of shipment is told which kind
+  // this is (inboundEditReason).
+  const editReason = () => inboundEditReason(scope());
   // A copy is a new plain-scope shipment, whatever this one's scope.
-  const copyReason = () =>
-    hasPermission('INBOUND_SHIPMENT_MUTATE')
-      ? undefined
-      : t('messages.edit-inbound-shipments-not-allowed');
+  const copyReason = () => inboundEditReason('INBOUND_SHIPMENT');
   const storeBlocked = () => {
     const node = current();
     if (!node) return true;
@@ -784,17 +779,6 @@ const InboundShipmentDetailView: Component = () => {
         sortKey: 'itemCode',
         header: () => t('label.code'),
         ...getCellDefinition('itemCode'),
-        // A line that arrived via another store's transfer (linkedInvoiceId
-        // set) can't be independently deleted; flag its code in the error tone
-        // so the provenance is visible (spec OMS-REG-REPL-09.19/.20 / M9).
-        cell: info => {
-          const line = info.row.original;
-          return (
-            <span class={line.linkedInvoiceId ? styles.errorCode : undefined}>
-              {line.itemCode}
-            </span>
-          );
-        },
       },
       {
         c: { key: 'itemName' },
@@ -1615,6 +1599,11 @@ const InboundShipmentDetailView: Component = () => {
                 // field came to be editable on transfers.
                 shippedLocked={sourceLinked()}
                 readOnly={isDisabled()}
+                // Signing a batch off is the authorise permission's (spec
+                // rules → line authorisation); the editor mirrors it.
+                canAuthorise={hasPermission(
+                  'INBOUND_SHIPMENT_EXTERNAL_AUTHORISE'
+                )}
                 locations={locations()}
                 prefs={{
                   vvm: prefs().manageVvmStatusForStock,
