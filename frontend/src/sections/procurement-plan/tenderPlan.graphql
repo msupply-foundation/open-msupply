@@ -19,7 +19,6 @@ fragment TenderPlanFields on TenderNode {
   term
   contractPeriodYears
   contractPeriodMonths
-  contractPeriodDays
   contractEndDate
   notes
   confirmedDatetime

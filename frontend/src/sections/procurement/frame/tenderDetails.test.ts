@@ -3,7 +3,8 @@ import { localisedDate } from '@/intl';
 import { navDestinations } from '@/nav/navConfig';
 import {
   calendarDaysUntil,
-  contractPeriodParts,
+  contractPeriodMonths,
+  periodParts,
   type FactsTender,
   kindTags,
   methodText,
@@ -43,7 +44,6 @@ describe('S1 header details: term, as the tenders list shows it', () => {
   const none = {
     contractPeriodYears: null,
     contractPeriodMonths: null,
-    contractPeriodDays: null,
     contractEndDate: null,
   };
 
@@ -53,19 +53,31 @@ describe('S1 header details: term, as the tenders list shows it', () => {
     );
   });
 
-  it('reads the period for a contract period, with the parts it has', () => {
-    expect(
-      contractPeriodParts({
-        contractPeriodYears: 2,
-        contractPeriodMonths: 0,
-        contractPeriodDays: 3,
-      })
-    ).toEqual([
-      { unit: 'years', count: 2 },
-      { unit: 'days', count: 3 },
+  it('reads the period in months as years and months, leaving out a zero part', () => {
+    expect(periodParts(24)).toEqual([{ unit: 'years', count: 2 }]);
+    expect(periodParts(18)).toEqual([
+      { unit: 'years', count: 1 },
+      { unit: 'months', count: 6 },
     ]);
+    expect(periodParts(8)).toEqual([{ unit: 'months', count: 8 }]);
+  });
+
+  it('counts years as 12 months each, leaving out days', () => {
+    const period = (years: number | null, months: number | null) =>
+      contractPeriodMonths({
+        contractPeriodYears: years,
+        contractPeriodMonths: months,
+      });
+    expect(period(null, 30)).toBe(30);
+    expect(period(1, 36)).toBe(48);
+    expect(period(2, 0)).toBe(24);
+    expect(period(null, null)).toBeUndefined();
+    expect(period(0, 0)).toBeUndefined();
+  });
+
+  it('reads the period for a contract period', () => {
     expect(
-      termText({ ...none, term: 'CONTRACT_PERIOD', contractPeriodYears: 2 })
+      termText({ ...none, term: 'CONTRACT_PERIOD', contractPeriodMonths: 24 })
     ).toBe('label.contract-years');
   });
 
@@ -109,7 +121,6 @@ describe('S1 header details: the popover and the stage detail', () => {
     term: null,
     contractPeriodYears: null,
     contractPeriodMonths: null,
-    contractPeriodDays: null,
     contractEndDate: null,
     ...over,
   });
@@ -305,7 +316,6 @@ describe('S1 header: the term line under the title', () => {
     term: null,
     contractPeriodYears: null,
     contractPeriodMonths: null,
-    contractPeriodDays: null,
     contractEndDate: null,
     ...over,
   });
@@ -315,7 +325,7 @@ describe('S1 header: the term line under the title', () => {
       'label.one-off-purchase'
     );
     expect(
-      termTagText(tender({ term: 'CONTRACT_PERIOD', contractPeriodYears: 3 }))
+      termTagText(tender({ term: 'CONTRACT_PERIOD', contractPeriodMonths: 36 }))
     ).toBe('tender.details.contract-for');
     expect(
       termTagText(

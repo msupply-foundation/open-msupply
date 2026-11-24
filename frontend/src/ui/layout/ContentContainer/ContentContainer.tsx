@@ -7,9 +7,11 @@ export interface ContentContainerProps extends JSX.HTMLAttributes<HTMLDivElement
    * aligns in the page body:
    *  - `form` (default) — a comfortable two-column form (`--measure-form`)
    *  - `prose` — single-column reading text (`--measure-prose`)
+   *  - `detail` — a record's detail tab whose cards set fields three to a
+   *    row (`--measure-detail`)
    *  - `wide` — dense forms / dashboards (`--measure-wide`)
    */
-  size?: 'form' | 'prose' | 'wide';
+  size?: 'form' | 'prose' | 'detail' | 'wide';
   /**
    * Add the Page body's edge padding to the container itself. For form content
    * inside a `fillBody` body — a mixed table+form detail view whose Page is

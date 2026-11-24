@@ -63,7 +63,7 @@ pub struct InvalidContractPeriod;
 #[Object]
 impl InvalidContractPeriod {
     pub async fn description(&self) -> &str {
-        "Each part of the contract period must be 0 or more, and at least one more than 0"
+        "The contract period must be a whole number of months, 1 or more, given in months only"
     }
 }
 

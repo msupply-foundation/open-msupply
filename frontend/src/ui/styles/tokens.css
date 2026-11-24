@@ -498,6 +498,10 @@
   --measure-form: 58rem; /* ~928px — a comfortable two-column form */
   --measure-prose: 40rem; /* ~640px — single-column reading text */
   --measure-wide: 80rem; /* ~1280px — wide dashboards / dense forms */
+  /* A record's detail tab whose cards set fields three to a row. Padded, it
+     leaves 72rem (~1152px) of content: a tender's Plan tab, as its prototype
+     has it. */
+  --measure-detail: 75rem; /* ~1200px */
   /* The full-bleed sheet's ceiling (Dialog size="full"): the width the
      sheet has on a standard 1512px laptop, so a big monitor gets the same box
      rather than one stretched across the screen. */

@@ -19,7 +19,6 @@ export type TenderPlanFieldsFragment = {
   term: "ONE_OFF" | "CONTRACT_PERIOD" | "CONTRACT_END_DATE" | null;
   contractPeriodYears: number | null;
   contractPeriodMonths: number | null;
-  contractPeriodDays: number | null;
   contractEndDate: string | null;
   notes: string | null;
   confirmedDatetime: string | null;
@@ -41,7 +40,7 @@ export type TenderPlanResult = {
 };
 
 export const TenderPlan = {
-  query: "query tenderPlan($storeId: String!, $id: String!) {\n  tender(storeId: $storeId, id: $id) {\n    __typename\n    ... on TenderNode {\n      ...TenderPlanFields\n    }\n  }\n}\n\nfragment TenderPlanFields on TenderNode {\n  id\n  number\n  status\n  type\n  sourcingType\n  advertisingRoute\n  reference\n  description\n  method\n  incoterm\n  customFields\n  plannedAdvertisementDatetime\n  responseDeadlineDatetime\n  term\n  contractPeriodYears\n  contractPeriodMonths\n  contractPeriodDays\n  contractEndDate\n  notes\n  confirmedDatetime\n  confirmedBy {\n    username\n  }\n  confirmGaps\n}",
+  query: "query tenderPlan($storeId: String!, $id: String!) {\n  tender(storeId: $storeId, id: $id) {\n    __typename\n    ... on TenderNode {\n      ...TenderPlanFields\n    }\n  }\n}\n\nfragment TenderPlanFields on TenderNode {\n  id\n  number\n  status\n  type\n  sourcingType\n  advertisingRoute\n  reference\n  description\n  method\n  incoterm\n  customFields\n  plannedAdvertisementDatetime\n  responseDeadlineDatetime\n  term\n  contractPeriodYears\n  contractPeriodMonths\n  contractEndDate\n  notes\n  confirmedDatetime\n  confirmedBy {\n    username\n  }\n  confirmGaps\n}",
 } as TypedDocument<TenderPlanResult, TenderPlanVariables>;
 
 export type UpdateTenderDetailsVariables = {
@@ -107,5 +106,5 @@ export type UpdateTenderDetailsResult = {
 };
 
 export const UpdateTenderDetails = {
-  query: "mutation updateTenderDetails($storeId: String!, $input: UpdateTenderInput!) {\n  updateTender(storeId: $storeId, input: $input) {\n    __typename\n    ... on UpdateTenderError {\n      error {\n        __typename\n        description\n        ... on TenderFieldReadOnly {\n          field\n        }\n      }\n    }\n    ... on TenderNode {\n      ...TenderPlanFields\n    }\n  }\n}\n\nfragment TenderPlanFields on TenderNode {\n  id\n  number\n  status\n  type\n  sourcingType\n  advertisingRoute\n  reference\n  description\n  method\n  incoterm\n  customFields\n  plannedAdvertisementDatetime\n  responseDeadlineDatetime\n  term\n  contractPeriodYears\n  contractPeriodMonths\n  contractPeriodDays\n  contractEndDate\n  notes\n  confirmedDatetime\n  confirmedBy {\n    username\n  }\n  confirmGaps\n}",
+  query: "mutation updateTenderDetails($storeId: String!, $input: UpdateTenderInput!) {\n  updateTender(storeId: $storeId, input: $input) {\n    __typename\n    ... on UpdateTenderError {\n      error {\n        __typename\n        description\n        ... on TenderFieldReadOnly {\n          field\n        }\n      }\n    }\n    ... on TenderNode {\n      ...TenderPlanFields\n    }\n  }\n}\n\nfragment TenderPlanFields on TenderNode {\n  id\n  number\n  status\n  type\n  sourcingType\n  advertisingRoute\n  reference\n  description\n  method\n  incoterm\n  customFields\n  plannedAdvertisementDatetime\n  responseDeadlineDatetime\n  term\n  contractPeriodYears\n  contractPeriodMonths\n  contractEndDate\n  notes\n  confirmedDatetime\n  confirmedBy {\n    username\n  }\n  confirmGaps\n}",
 } as TypedDocument<UpdateTenderDetailsResult, UpdateTenderDetailsVariables>;

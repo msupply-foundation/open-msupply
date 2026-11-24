@@ -1,4 +1,4 @@
-import { t, type LocaleKey } from '@/intl';
+import { formatNumber, t, type LocaleKey } from '@/intl';
 import type { RadioOption } from '@/ui/elements/inputs/RadioGroup';
 import type { SelectOption } from '@/ui/elements/selectors/Select';
 import {
@@ -6,6 +6,7 @@ import {
   sourcingAndMethod,
   type TenderBasics,
 } from '../procurement/basics/tenderBasics';
+import { periodText } from '../procurement/frame/tenderDetails';
 import type {
   NextAction,
   StepFlag,
@@ -104,26 +105,21 @@ export const showsContractPeriod = (term: TenderTerm | null): boolean =>
 export const showsContractEndDate = (term: TenderTerm | null): boolean =>
   term === 'CONTRACT_END_DATE';
 
-export type PeriodDraft = {
-  years: number | undefined;
-  months: number | undefined;
-  days: number | undefined;
-};
+/** The example the contract period's help gives: 24 months, "2 years". */
+const EXAMPLE_MONTHS = 24;
 
-/** The contract period's three parts as the node holds them. */
-export const periodOf = (
-  tender: Pick<
-    TenderPlan,
-    'contractPeriodYears' | 'contractPeriodMonths' | 'contractPeriodDays'
-  >
-): PeriodDraft => ({
-  years: tender.contractPeriodYears ?? undefined,
-  months: tender.contractPeriodMonths ?? undefined,
-  days: tender.contractPeriodDays ?? undefined,
-});
-
-/** A part left empty counts as 0. */
-export const periodPartValue = (part: number | undefined): number => part ?? 0;
+/**
+ * The help under the contract period box: how to enter it while it is under a
+ * year or empty, then the months as years and months ("2 years 6 months").
+ * The example's numbers are passed in, so every language shows its own digits.
+ */
+export const contractPeriodHelp = (months: number | undefined): string =>
+  months !== undefined && months >= 12
+    ? periodText(months)
+    : t('tender.plan.contract-period-help', {
+        months: formatNumber(EXAMPLE_MONTHS),
+        period: periodText(EXAMPLE_MONTHS),
+      });
 
 // ── What holds up confirming (rules § confirming) ───────────────────────────
 
@@ -431,7 +427,7 @@ export type PlanChange =
   | { field: 'category'; key: string; value: string | null }
   | { field: 'advertiseDate' | 'quoteDeadline'; value: string | null }
   | { field: 'term'; value: TenderTerm | null }
-  | { field: 'contractPeriod'; value: PeriodDraft }
+  | { field: 'contractPeriod'; value: number | undefined }
   | { field: 'contractEndDate'; value: string | null };
 
 export type UpdateTenderInput = UpdateTenderDetailsVariables['input'];
@@ -463,12 +459,8 @@ export const updateInput = (
     case 'term':
       return { id, term: { value: change.value } };
     case 'contractPeriod':
-      return {
-        id,
-        contractPeriodYears: { value: periodPartValue(change.value.years) },
-        contractPeriodMonths: { value: periodPartValue(change.value.months) },
-        contractPeriodDays: { value: periodPartValue(change.value.days) },
-      };
+      // Months alone hold the period; the server clears any years and days.
+      return { id, contractPeriodMonths: { value: change.value ?? null } };
     case 'contractEndDate':
       return { id, contractEndDate: { value: change.value } };
   }

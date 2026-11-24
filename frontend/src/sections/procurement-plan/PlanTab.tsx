@@ -199,7 +199,7 @@ export const PlanTab: Component = () => {
   return (
     <Show when={plan()}>
       {node => (
-        <ContentContainer padded>
+        <ContentContainer size="detail" padded>
           <Stack gap="lg">
             <Stack gap="sm">
               <For each={visibleGapNotes(listed(), node().status, gaps())}>

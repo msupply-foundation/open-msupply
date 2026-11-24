@@ -16,7 +16,6 @@ fragment TenderFrame on TenderNode {
   term
   contractPeriodYears
   contractPeriodMonths
-  contractPeriodDays
   contractEndDate
   reference
   responseDeadlineDatetime
