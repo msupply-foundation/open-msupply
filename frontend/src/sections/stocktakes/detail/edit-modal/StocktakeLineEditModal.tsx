@@ -502,6 +502,11 @@ const StocktakeLineEditContent = (
   // is the placeholder batch the answer fills; without one, the answer adds a
   // batch.
   const [variantPrompt, setVariantPrompt] = createSignal<{ lineId?: string }>();
+  // Which item load is current: seedItem takes a ticket before its fetches and
+  // drops its result if another load (or a return to the search) came after,
+  // so a slow load can't seed — or ask about the variants of — an item the
+  // user has already moved off. Not reactive. As the inbound editor's.
+  let loadTicket = 0;
   // Mode: 'update' (opened from a row — "OK & next" steps to the next item) or
   // 'add' ("Add item", or fallen into when an update walk runs out — "OK &
   // next" clears the selector to add another). Only ever flips update → add,
@@ -699,6 +704,7 @@ const StocktakeLineEditContent = (
     focusLineId?: string,
     knownExisting?: StocktakeLineFragment[]
   ) => {
+    const ticket = ++loadTicket;
     setCurrentItem(item);
     coveredItemIds.add(item.id);
     setLineErrors(new Map());
@@ -718,6 +724,7 @@ const StocktakeLineEditContent = (
       existing,
       existing.length === 0
     );
+    if (ticket !== loadTicket) return;
     setVariants(itemVariants);
     setDraft(reconcile(seeded, { key: 'id' }));
     // Focus the requested batch, else the first row — the focus effect runs
@@ -781,6 +788,7 @@ const StocktakeLineEditContent = (
   // the × clear, by "OK & next" in add mode, or when an update walk runs out of
   // items. Always add mode from here on.
   const backToSearch = () => {
+    ++loadTicket;
     setMode('add');
     setCurrentItem(undefined);
     setLineErrors(new Map());
@@ -995,6 +1003,14 @@ const StocktakeLineEditContent = (
     setVariantPrompt(undefined);
     if (prompt?.lineId) batchFields.focus(prompt.lineId);
     else appendBatch();
+  };
+  // Escape: no batch is added, and a placeholder the prompt was asked for
+  // takes the focus its load meant to give it (the editor was inert under the
+  // prompt when that focus was due).
+  const dismissPrompt = () => {
+    const lineId = variantPrompt()?.lineId;
+    setVariantPrompt(undefined);
+    if (lineId) batchFields.focus(lineId);
   };
   // The pack size a card's volume is worked out at: the placeholder's own, or
   // the pack size a new batch starts at.
@@ -2284,7 +2300,7 @@ const StocktakeLineEditContent = (
         packSize={promptPackSize()}
         onChoose={chooseFromPrompt}
         onManual={enterManually}
-        onClose={() => setVariantPrompt(undefined)}
+        onClose={dismissPrompt}
       />
     </>
   );

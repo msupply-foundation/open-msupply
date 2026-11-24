@@ -1,6 +1,13 @@
 import { canConfirmNewStock, packSizeValid } from './newStockEntry';
 import { generateUUID } from '../../../uuid';
-import { createResource, createSignal, Show, type JSX } from 'solid-js';
+import {
+  createEffect,
+  createResource,
+  createSignal,
+  on,
+  Show,
+  type JSX,
+} from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { graphqlFetch } from '../../../api/graphql';
 import { gated } from '../../../api/gated';
@@ -182,8 +189,6 @@ const NewStockContent = (props: {
             d.sellPricePerPack ??
             node.itemStoreProperties?.defaultSellPricePerPack,
         }));
-        // An item with variants asks which one the stock is (#225).
-        if (node.variants.length > 0) setVariantPromptOpen(true);
       }
       return node;
     }
@@ -214,9 +219,20 @@ const NewStockContent = (props: {
   const variants = (): ItemVariant[] => detail()?.variants ?? [];
 
   // The variant choice dialog (#225), put up once a picked item's variants
-  // load. "Enter values manually" and Escape both just close it: there is one
-  // stock line here, and the Item variant field stays for a later change.
+  // have landed — keyed on the loaded item, so it opens with that item's
+  // variants and not the previous one's. "Enter values manually" and Escape
+  // both just close it: there is one stock line here, and the Item variant
+  // field stays for a later change.
   const [variantPromptOpen, setVariantPromptOpen] = createSignal(false);
+  createEffect(
+    on(
+      () => detail()?.id,
+      id => {
+        if (id && variants().length > 0) setVariantPromptOpen(true);
+      },
+      { defer: true }
+    )
+  );
 
   // Choosing a variant fills the variant id, manufacturer, and volume per pack
   // — the volume from the packaging level matching the pack size, as the line

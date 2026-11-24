@@ -784,9 +784,23 @@ export const Dialog = (props: DialogProps) => {
       // open) loses its top layer and later re-renders in-flow. Stop
       // propagation only — the UA's own default action (the `cancel` event
       // above) is not propagation-dependent and still closes the dialog.
+      //
+      // The UA's close request is also not always delivered: Chrome withholds
+      // it from a modal opened without a user gesture — one shown once a fetch
+      // lands (the item-variant prompt that follows an item pick) — grouping
+      // it with the dialog beneath, and Escape then closes neither. So once
+      // the event has run its course, a dialog the UA left open is closed
+      // here, by the same `close` event path below. Not if anything claimed
+      // the key (an open picker closing its list): deferred to a task because
+      // Solid delegates this handler, so such a claim may land after it.
       onKeyDown={event => {
         if (event.key === 'Escape') {
           event.stopPropagation();
+          if (props.dismissable === false || event.isComposing) return;
+          setTimeout(() => {
+            if (!event.defaultPrevented && dialog.open && props.open)
+              dialog.close();
+          });
           return;
         }
         if (event.key !== 'Enter') return;

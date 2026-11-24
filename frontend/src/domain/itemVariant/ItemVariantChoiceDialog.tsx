@@ -1,8 +1,10 @@
-import { For, Show, type JSX } from 'solid-js';
+import { createUniqueId, For, Show, type JSX } from 'solid-js';
 import { displayVolume, t } from '@/intl';
 import { Dialog } from '@/ui/elements/feedback/Dialog';
 import { Button } from '@/ui/elements/buttons/Button';
 import { ChevronRightIcon } from '@/ui/icons';
+import { createAction } from '@/ui/utils/keyActions';
+import { ALT_S } from '@/ui/utils/shortcuts';
 import { variantVolumePerPack, type VariantPackaging } from './itemVariant';
 import styles from './ItemVariantChoiceDialog.module.css';
 
@@ -49,53 +51,66 @@ export interface ItemVariantChoiceDialogProps<V extends VariantChoice> {
 
 export const ItemVariantChoiceDialog = <V extends VariantChoice>(
   props: ItemVariantChoiceDialogProps<V>
-): JSX.Element => (
-  <Dialog
-    open={props.open}
-    onClose={props.onClose}
-    closeButton
-    width="prose"
-    // Enter would otherwise press the footer's only button; a card is the
-    // answer this asks for.
-    enterConfirms={false}
-    testId="item-variant-choice-dialog"
-    title={t('heading.is-this-stock-one-of-these-variants')}
-    description={
-      <div class={styles.intro}>
-        <span>{t('messages.choosing-a-variant-fills')}</span>
-        <span class={styles.itemChip} data-testid="item-variant-choice-item">
-          {props.itemName}
+): JSX.Element => {
+  // Alt+S is the editor underneath's Save. This dialog has no Save, so the
+  // binding would fall through to it and save (and close) the editor with the
+  // question unanswered. Swallowed while open: the last registered binding
+  // wins, and this one is registered after the editor's.
+  createAction({
+    unlisted: true,
+    shortcut: ALT_S,
+    run: () => undefined,
+    disabled: () => !props.open,
+  });
+  return (
+    <Dialog
+      open={props.open}
+      onClose={props.onClose}
+      closeButton
+      width="prose"
+      // Enter would otherwise press the footer's only button; a card is the
+      // answer this asks for.
+      enterConfirms={false}
+      testId="item-variant-choice-dialog"
+      title={t('heading.is-this-stock-one-of-these-variants')}
+      // Spans, not a div: Dialog renders the description inside a <p>.
+      description={
+        <span class={styles.intro}>
+          <span>{t('messages.choosing-a-variant-fills')}</span>
+          <span class={styles.itemChip} data-testid="item-variant-choice-item">
+            {props.itemName}
+          </span>
         </span>
-      </div>
-    }
-    actionsLead={
-      <span class={styles.noneOfThese}>{t('label.none-of-these')}</span>
-    }
-    actions={
-      <Button
-        variant="secondary"
-        data-testid="item-variant-choice-manual"
-        onClick={() => props.onManual()}
-      >
-        {t('button.enter-values-manually')}
-      </Button>
-    }
-  >
-    <ul class={styles.list}>
-      <For each={props.variants}>
-        {variant => (
-          <li>
-            <VariantCard
-              variant={variant}
-              packSize={props.packSize}
-              onClick={() => props.onChoose(variant)}
-            />
-          </li>
-        )}
-      </For>
-    </ul>
-  </Dialog>
-);
+      }
+      actionsLead={
+        <span class={styles.noneOfThese}>{t('label.none-of-these')}</span>
+      }
+      actions={
+        <Button
+          variant="secondary"
+          data-testid="item-variant-choice-manual"
+          onClick={() => props.onManual()}
+        >
+          {t('button.enter-values-manually')}
+        </Button>
+      }
+    >
+      <ul class={styles.list}>
+        <For each={props.variants}>
+          {variant => (
+            <li>
+              <VariantCard
+                variant={variant}
+                packSize={props.packSize}
+                onClick={() => props.onChoose(variant)}
+              />
+            </li>
+          )}
+        </For>
+      </ul>
+    </Dialog>
+  );
+};
 
 const VariantCard = (props: {
   variant: VariantChoice;
@@ -104,16 +119,24 @@ const VariantCard = (props: {
 }): JSX.Element => {
   const volume = () =>
     variantVolumePerPack(props.variant.packagingVariants, props.packSize);
+  // The button is named by the variant and described by its facts, so a
+  // screen reader announces the name first rather than the card's whole text.
+  const id = createUniqueId();
   return (
     <button
       type="button"
       class={styles.card}
       data-testid={`item-variant-choice-${props.variant.id}`}
+      aria-labelledby={`${id}-name`}
+      aria-describedby={`${id}-facts`}
       onClick={() => props.onClick()}
     >
+      {/* Spans throughout: a button holds phrasing content only. */}
       <span class={styles.cardText}>
-        <span class={styles.name}>{props.variant.name}</span>
-        <dl class={styles.facts}>
+        <span id={`${id}-name`} class={styles.name}>
+          {props.variant.name}
+        </span>
+        <span id={`${id}-facts`} class={styles.facts}>
           <Fact
             label={t('label.manufacturer')}
             value={props.variant.manufacturer?.name}
@@ -130,7 +153,7 @@ const VariantCard = (props: {
             value={props.variant.locationType?.name}
           />
           <Fact label={t('label.vvm-type')} value={props.variant.vvmType} />
-        </dl>
+        </span>
       </span>
       <ChevronRightIcon class={styles.arrow} aria-hidden="true" />
     </button>
@@ -145,10 +168,10 @@ const Fact = (props: {
 }): JSX.Element => (
   <Show when={props.value}>
     {value => (
-      <div class={styles.fact}>
-        <dt>{props.label}</dt>
-        <dd>{value()}</dd>
-      </div>
+      <span class={styles.fact}>
+        <span class={styles.factLabel}>{props.label}</span>
+        <span>{value()}</span>
+      </span>
     )}
   </Show>
 );

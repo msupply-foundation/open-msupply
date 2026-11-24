@@ -664,7 +664,9 @@ const Body: Component<InboundShipmentLineEditModalProps> = props => {
   const chooseItem = (option: ItemOption | null) => {
     setMode('add');
     if (!option) {
-      // Cleared: no item, so neither per-item fact applies.
+      // Cleared: no item, so neither per-item fact applies — and a load still
+      // in flight must not bring one back (or ask about its variants).
+      ++loadTicket;
       setLoadedRequested(null);
       setTransferComment(null);
       setItem(null);
@@ -1234,6 +1236,7 @@ const Body: Component<InboundShipmentLineEditModalProps> = props => {
   // update walk exhausts, or by "OK & next" in add mode (add another). Always
   // add mode from here on, so the selector unlocks.
   const backToSearch = () => {
+    ++loadTicket;
     setMode('add');
     setItem(null);
     setVariants([]);
