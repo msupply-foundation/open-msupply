@@ -228,6 +228,7 @@ export enum ActivityLogNodeType {
   TenderLineDeleted = 'TENDER_LINE_DELETED',
   TenderLineEvaluationChanged = 'TENDER_LINE_EVALUATION_CHANGED',
   TenderNegotiationAndAward = 'TENDER_NEGOTIATION_AND_AWARD',
+  TenderPublishedOnHsh = 'TENDER_PUBLISHED_ON_HSH',
   TenderQuotesLoaded = 'TENDER_QUOTES_LOADED',
   TenderQuotesReplaced = 'TENDER_QUOTES_REPLACED',
   TenderQuoteChanged = 'TENDER_QUOTE_CHANGED',
@@ -238,6 +239,7 @@ export enum ActivityLogNodeType {
   TenderSupplierAdded = 'TENDER_SUPPLIER_ADDED',
   TenderSupplierRemoved = 'TENDER_SUPPLIER_REMOVED',
   TenderSupplierUpdated = 'TENDER_SUPPLIER_UPDATED',
+  TenderUploadedToHsh = 'TENDER_UPLOADED_TO_HSH',
   UserLoggedIn = 'USER_LOGGED_IN',
   VaccinationCreated = 'VACCINATION_CREATED',
   VaccinationDeleted = 'VACCINATION_DELETED',
@@ -2103,6 +2105,23 @@ export type CentralSyncRequired = AuthTokenErrorInterface & {
   __typename: 'CentralSyncRequired';
   description: Scalars['String']['output'];
 };
+
+export type CheckTenderOnHshError = {
+  __typename: 'CheckTenderOnHshError';
+  error: CheckTenderOnHshErrorInterface;
+};
+
+export type CheckTenderOnHshErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type CheckTenderOnHshInput = {
+  id: Scalars['String']['input'];
+};
+
+export type CheckTenderOnHshResponse =
+  | CheckTenderOnHshError
+  | TenderHshCheckNode;
 
 export type ClearSiteHardwareIdNode = {
   __typename: 'ClearSiteHardwareIdNode';
@@ -4748,6 +4767,18 @@ export type HshMissingDetails = TestHshConnectionErrorInterface &
     description: Scalars['String']['output'];
   };
 
+export type HshNotConnected = UploadTenderToHshErrorInterface & {
+  __typename: 'HshNotConnected';
+  description: Scalars['String']['output'];
+};
+
+export type HshOrganisationNode = {
+  __typename: 'HshOrganisationNode';
+  code: Scalars['String']['output'];
+  id: Scalars['String']['output'];
+  name: Scalars['String']['output'];
+};
+
 export type HshRejected = TestHshConnectionErrorInterface & {
   __typename: 'HshRejected';
   description: Scalars['String']['output'];
@@ -4775,6 +4806,13 @@ export type HshSettingsNode = {
 export type HshUnexpectedResponse = TestHshConnectionErrorInterface & {
   __typename: 'HshUnexpectedResponse';
   description: Scalars['String']['output'];
+};
+
+export type HshUploadFailed = UploadTenderToHshErrorInterface & {
+  __typename: 'HshUploadFailed';
+  description: Scalars['String']['output'];
+  /** What Health Supply Hub said, in its own words */
+  hshDescription: Scalars['String']['output'];
 };
 
 export type HshUserHasNoOrganisation = TestHshConnectionErrorInterface & {
@@ -7656,6 +7694,12 @@ export type Mutations = {
   batchStockRelocationLine: BatchStockRelocationLineResponse;
   batchStocktake: BatchStocktakeResponse;
   centralServer: CentralServerMutationNode;
+  /**
+   * Reads where an uploaded tender has got to on Health Supply Hub. Moves it to Advertised once
+   * HSH has published it, and fills each invited supplier's date sent from HSH. Needs only the
+   * "view tenders" ability.
+   */
+  checkTenderOnHsh: CheckTenderOnHshResponse;
   /** Moves a tender in Planning to Confirmed */
   confirmTender: ConfirmTenderResponse;
   createInventoryAdjustment: CreateInventoryAdjustmentResponse;
@@ -7908,6 +7952,11 @@ export type Mutations = {
   updateTenderSupplier: UpdateTenderSupplierResponse;
   updateVaccination: UpdateVaccinationResponse;
   updateVvmStatusLog: UpdateVvmStatusResponse;
+  /**
+   * Uploads a confirmed tender to Health Supply Hub as a draft. An upload that stopped part
+   * way carries on: what HSH already has is left as it is.
+   */
+  uploadTenderToHsh: UploadTenderToHshResponse;
   upsertPrescriptionRequestLine: UpsertPrescriptionRequestLineResponse;
   /** Set requested for each line in request requisition to calculated */
   useSuggestedQuantity: UseSuggestedQuantityResponse;
@@ -7990,6 +8039,12 @@ export type MutationsBatchStockRelocationLineArgs = {
 export type MutationsBatchStocktakeArgs = {
   input: BatchStocktakeInput;
   storeId: Scalars['String']['input'];
+};
+
+export type MutationsCheckTenderOnHshArgs = {
+  input: CheckTenderOnHshInput;
+  storeId: Scalars['String']['input'];
+  timezoneOffset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type MutationsConfirmTenderArgs = {
@@ -8836,6 +8891,11 @@ export type MutationsUpdateVaccinationArgs = {
 
 export type MutationsUpdateVvmStatusLogArgs = {
   input: UpdateVvmStatusLogInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type MutationsUploadTenderToHshArgs = {
+  input: UploadTenderToHshInput;
   storeId: Scalars['String']['input'];
 };
 
@@ -11901,7 +11961,8 @@ export type RecordAlreadyExist = InsertAssetCatalogueItemErrorInterface &
     description: Scalars['String']['output'];
   };
 
-export type RecordBelongsToAnotherStore = ConfirmTenderErrorInterface &
+export type RecordBelongsToAnotherStore = CheckTenderOnHshErrorInterface &
+  ConfirmTenderErrorInterface &
   DeleteAssetErrorInterface &
   DeleteAssetLogReasonErrorInterface &
   DeleteLocationErrorInterface &
@@ -11924,7 +11985,8 @@ export type RecordBelongsToAnotherStore = ConfirmTenderErrorInterface &
   UpdateTenderErrorInterface &
   UpdateTenderExchangeRatesErrorInterface &
   UpdateTenderLineErrorInterface &
-  UpdateTenderSupplierErrorInterface & {
+  UpdateTenderSupplierErrorInterface &
+  UploadTenderToHshErrorInterface & {
     __typename: 'RecordBelongsToAnotherStore';
     description: Scalars['String']['output'];
   };
@@ -11934,6 +11996,7 @@ export type RecordNotFound = AddFromMasterListErrorInterface &
   AddToOutboundShipmentFromMasterListErrorInterface &
   AddToPurchaseOrderFromMasterListErrorInterface &
   AllocateOutboundShipmentUnallocatedLineErrorInterface &
+  CheckTenderOnHshErrorInterface &
   ConfirmTenderErrorInterface &
   CreateRequisitionShipmentErrorInterface &
   DeleteAssetCatalogueItemErrorInterface &
@@ -12008,6 +12071,7 @@ export type RecordNotFound = AddFromMasterListErrorInterface &
   UpdateTenderLineEvaluationErrorInterface &
   UpdateTenderQuoteErrorInterface &
   UpdateTenderSupplierErrorInterface &
+  UploadTenderToHshErrorInterface &
   UseSuggestedQuantityErrorInterface & {
     __typename: 'RecordNotFound';
     description: Scalars['String']['output'];
@@ -13788,6 +13852,13 @@ export type SupplierTenderQuoteNode = {
   tenderStatus: TenderNodeStatus;
 };
 
+export type SuppliersNotLinkedToHsh = UploadTenderToHshErrorInterface & {
+  __typename: 'SuppliersNotLinkedToHsh';
+  description: Scalars['String']['output'];
+  /** Each supplier not linked, by name */
+  suppliers: Array<Scalars['String']['output']>;
+};
+
 export type SupplyIntervalAndBufferNode = {
   __typename: 'SupplyIntervalAndBufferNode';
   /** How long an order takes to arrive: the store preference `monthsLeadTime`, zero when unset */
@@ -14245,6 +14316,11 @@ export type TenderAlreadyFinalised = FinaliseTenderErrorInterface & {
   description: Scalars['String']['output'];
 };
 
+export type TenderAlreadyUploadedToHsh = UploadTenderToHshErrorInterface & {
+  __typename: 'TenderAlreadyUploadedToHsh';
+  description: Scalars['String']['output'];
+};
+
 export enum TenderAttention {
   /** From 6 months before the supply term ends up to and including the day it ends */
   ApproachingExpiry = 'APPROACHING_EXPIRY',
@@ -14322,6 +14398,12 @@ export type TenderDocumentConnector = {
   __typename: 'TenderDocumentConnector';
   nodes: Array<TenderDocumentNode>;
   totalCount: Scalars['Int']['output'];
+};
+
+export type TenderDocumentFileMissing = UploadTenderToHshErrorInterface & {
+  __typename: 'TenderDocumentFileMissing';
+  description: Scalars['String']['output'];
+  fileName: Scalars['String']['output'];
 };
 
 export type TenderDocumentNode = {
@@ -14680,6 +14762,40 @@ export type TenderHasNotReachedResponsesReceived =
     description: Scalars['String']['output'];
   };
 
+/** What a check found. The dates are HSH's, blank when HSH wasn't read. */
+export type TenderHshCheckNode = {
+  __typename: 'TenderHshCheckNode';
+  /** When HSH closes, or closed, quotes */
+  closingDatetime?: Maybe<Scalars['DateTime']['output']>;
+  /** Why HSH couldn't be read, in HSH's words, when it couldn't */
+  failureDescription?: Maybe<Scalars['String']['output']>;
+  publishedDatetime?: Maybe<Scalars['DateTime']['output']>;
+  /** False for a Governance tender until a governance user releases its quotes on HSH */
+  quotesDownloadable: Scalars['Boolean']['output'];
+  state: TenderHshState;
+  /** The tender after the check, which moves it to Advertised once HSH has published it */
+  tender: TenderNode;
+  /** The suppliers on HSH linked to no supplier in mSupply */
+  unlinkedSuppliers: Array<HshOrganisationNode>;
+};
+
+/** Where the tender has got to on Health Supply Hub, or why that isn't known */
+export enum TenderHshState {
+  Cancelled = 'CANCELLED',
+  Closed = 'CLOSED',
+  Draft = 'DRAFT',
+  /** The central server isn't connected to HSH now, so HSH wasn't asked */
+  NotConnected = 'NOT_CONNECTED',
+  /** HSH has no tender request for the tender */
+  NotFound = 'NOT_FOUND',
+  Open = 'OPEN',
+  /** A status HSH added after this was written */
+  Unknown = 'UNKNOWN',
+  /** HSH couldn't be reached, or refused the check */
+  Unreachable = 'UNREACHABLE',
+  Withdrawn = 'WITHDRAWN',
+}
+
 export type TenderInvalidCustomFieldValue = UpdateTenderErrorInterface & {
   __typename: 'TenderInvalidCustomFieldValue';
   description: Scalars['String']['output'];
@@ -14928,6 +15044,14 @@ export type TenderNode = {
   /** The reasons the tender can be finalised with at its status; none once finalised */
   finaliseReasons: Array<TenderFinaliseReason>;
   finalisedDatetime?: Maybe<Scalars['DateTime']['output']>;
+  hshUploadedBy?: Maybe<UserNode>;
+  /** When the tender's upload to Health Supply Hub completed; blank until it has */
+  hshUploadedDatetime?: Maybe<Scalars['DateTime']['output']>;
+  /**
+   * The tender's page on Health Supply Hub, once it is uploaded and while the server has an
+   * HSH address
+   */
+  hshUrl?: Maybe<Scalars['String']['output']>;
   id: Scalars['String']['output'];
   incoterm?: Maybe<Incoterm>;
   /** Empty for direct contracting, and for a competitive tender until a method is chosen */
@@ -14968,6 +15092,11 @@ export enum TenderNodeStatus {
   ResponsesReceived = 'RESPONSES_RECEIVED',
 }
 
+export type TenderNotAdvertisedThroughHsh = UploadTenderToHshErrorInterface & {
+  __typename: 'TenderNotAdvertisedThroughHsh';
+  description: Scalars['String']['output'];
+};
+
 export type TenderNotInPlanning = DeleteTenderErrorInterface &
   DeleteTenderLineErrorInterface &
   ImportTenderLinesErrorInterface &
@@ -14977,6 +15106,11 @@ export type TenderNotInPlanning = DeleteTenderErrorInterface &
     __typename: 'TenderNotInPlanning';
     description: Scalars['String']['output'];
   };
+
+export type TenderNotUploadedToHsh = CheckTenderOnHshErrorInterface & {
+  __typename: 'TenderNotUploadedToHsh';
+  description: Scalars['String']['output'];
+};
 
 /** The page of the tender a gap is fixed on */
 export enum TenderPage {
@@ -15129,6 +15263,11 @@ export type TenderResponseDeadlineNotPassed =
       responseDeadlineDatetime: Scalars['DateTime']['output'];
     };
 
+export type TenderResponseDeadlinePassed = UploadTenderToHshErrorInterface & {
+  __typename: 'TenderResponseDeadlinePassed';
+  description: Scalars['String']['output'];
+};
+
 export enum TenderSortFieldInput {
   CreatedDatetime = 'createdDatetime',
   Description = 'description',
@@ -15184,6 +15323,11 @@ export type TenderSupplierCountsNode = {
   /** The tender lines whose preferred quote is one of the supplier's */
   preferred: Scalars['Int']['output'];
   quotes: Scalars['Int']['output'];
+};
+
+export type TenderSupplierDatesFromHsh = UpdateTenderSupplierErrorInterface & {
+  __typename: 'TenderSupplierDatesFromHsh';
+  description: Scalars['String']['output'];
 };
 
 export type TenderSupplierDocumentsResponse =
@@ -15248,6 +15392,13 @@ export type TenderUnknownCustomFieldOption = UpdateTenderErrorInterface & {
   key: Scalars['String']['output'];
   value: Scalars['String']['output'];
 };
+
+export type TenderUploadedToHsh = DeleteTenderSupplierErrorInterface &
+  InsertTenderSuppliersErrorInterface &
+  ReturnTenderToPlanningErrorInterface & {
+    __typename: 'TenderUploadedToHsh';
+    description: Scalars['String']['output'];
+  };
 
 export enum TenderWorkflow {
   Governance = 'GOVERNANCE',
@@ -16786,6 +16937,26 @@ export type UpdatedLineDoesNotExist = PurchaseOrderLineError & {
   __typename: 'UpdatedLineDoesNotExist';
   description: Scalars['String']['output'];
 };
+
+export type UploadTenderNotConfirmed = UploadTenderToHshErrorInterface & {
+  __typename: 'UploadTenderNotConfirmed';
+  description: Scalars['String']['output'];
+};
+
+export type UploadTenderToHshError = {
+  __typename: 'UploadTenderToHshError';
+  error: UploadTenderToHshErrorInterface;
+};
+
+export type UploadTenderToHshErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type UploadTenderToHshInput = {
+  id: Scalars['String']['input'];
+};
+
+export type UploadTenderToHshResponse = TenderNode | UploadTenderToHshError;
 
 export type UploadedPluginError = {
   __typename: 'UploadedPluginError';
