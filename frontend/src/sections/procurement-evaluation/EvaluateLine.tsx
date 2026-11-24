@@ -461,7 +461,11 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
   };
 
   // The details panel: the line's details, or one quote's in their place.
-  const [panelOpen, setPanelOpen] = createSidePanelOpen();
+  // While the tender's log has the panel, its Alt+M / Alt+Shift+M step aside
+  // for the log's, so the keys never act on this panel hidden behind it.
+  const [panelOpen, setPanelOpen] = createSidePanelOpen({
+    disabled: page.logOpen,
+  });
   const [quoteId, setQuoteId] = createSignal<string>();
   const panelQuote = () => openQuote(quotes(), quoteId());
   createEffect(

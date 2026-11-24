@@ -103,7 +103,17 @@ const TenderPageView: Component = () => {
   // closed and closes when the user moves to another tender. Only a user who
   // can view the log has it.
   const canViewLog = () => hasPermission('LOG_QUERY');
-  const [logChoice, setLogOpen] = createSidePanelOpen({ responsive: false });
+  //
+  // Evaluate's line page has its own details panel in the same slot, and
+  // answers Alt+M itself; the log's actions step aside there unless the log is
+  // the panel showing, so each key acts on the panel the user can see and the
+  // palette lists each entry once. They also stay out of the way for a user
+  // with no log.
+  const linePageOpen = () => lineCrumb() !== undefined;
+  const [logChoice, setLogOpen] = createSidePanelOpen({
+    responsive: false,
+    disabled: () => !showsLog(canViewLog()) || (linePageOpen() && !logChoice()),
+  });
   const logOpen = () => showsLog(canViewLog()) && logChoice();
   createEffect(
     on(
