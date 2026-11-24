@@ -4779,6 +4779,13 @@ export type HshOrganisationNode = {
   name: Scalars['String']['output'];
 };
 
+export type HshPublishFailed = UploadTenderToHshErrorInterface & {
+  __typename: 'HshPublishFailed';
+  description: Scalars['String']['output'];
+  /** What Health Supply Hub said, in its own words */
+  hshDescription: Scalars['String']['output'];
+};
+
 export type HshRejected = TestHshConnectionErrorInterface & {
   __typename: 'HshRejected';
   description: Scalars['String']['output'];
@@ -7695,9 +7702,9 @@ export type Mutations = {
   batchStocktake: BatchStocktakeResponse;
   centralServer: CentralServerMutationNode;
   /**
-   * Reads where an uploaded tender has got to on Health Supply Hub. Moves it to Advertised once
-   * HSH has published it, and fills each invited supplier's date sent from HSH. Needs only the
-   * "view tenders" ability.
+   * Reads where an uploaded tender has got to on Health Supply Hub. Publishes it if its upload
+   * stopped before publishing, moves it to Advertised once HSH has published it, and fills
+   * each invited supplier's date sent from HSH. Needs only the "view tenders" ability.
    */
   checkTenderOnHsh: CheckTenderOnHshResponse;
   /** Moves a tender in Planning to Confirmed */
@@ -7953,8 +7960,9 @@ export type Mutations = {
   updateVaccination: UpdateVaccinationResponse;
   updateVvmStatusLog: UpdateVvmStatusResponse;
   /**
-   * Uploads a confirmed tender to Health Supply Hub as a draft. An upload that stopped part
-   * way carries on: what HSH already has is left as it is.
+   * Uploads a confirmed tender to Health Supply Hub and publishes it there, so it becomes
+   * Advertised. An upload that stopped part way carries on: what HSH already has is left as it
+   * is, and one whose publishing stopped is published.
    */
   uploadTenderToHsh: UploadTenderToHshResponse;
   upsertPrescriptionRequestLine: UpsertPrescriptionRequestLineResponse;
@@ -9282,6 +9290,12 @@ export type OkResponse = {
   __typename: 'OkResponse';
   ok: Scalars['Boolean']['output'];
 };
+
+export type OnlyApproverCanLeaveHsh =
+  UpdateTenderAdvertisingRouteErrorInterface & {
+    __typename: 'OnlyApproverCanLeaveHsh';
+    description: Scalars['String']['output'];
+  };
 
 export type OrderingTooManyItems = UpdateRequestRequisitionErrorInterface &
   UpdateResponseRequisitionErrorInterface & {
@@ -13852,11 +13866,9 @@ export type SupplierTenderQuoteNode = {
   tenderStatus: TenderNodeStatus;
 };
 
-export type SuppliersNotLinkedToHsh = UploadTenderToHshErrorInterface & {
-  __typename: 'SuppliersNotLinkedToHsh';
+export type SuppliersInvitedOnHsh = InsertTenderSuppliersErrorInterface & {
+  __typename: 'SuppliersInvitedOnHsh';
   description: Scalars['String']['output'];
-  /** Each supplier not linked, by name */
-  suppliers: Array<Scalars['String']['output']>;
 };
 
 export type SupplyIntervalAndBufferNode = {
@@ -14348,6 +14360,7 @@ export enum TenderConfirmGap {
   IncompleteLines = 'INCOMPLETE_LINES',
   Incoterm = 'INCOTERM',
   Method = 'METHOD',
+  NoAdvertisingRoute = 'NO_ADVERTISING_ROUTE',
   NoInvitedSupplier = 'NO_INVITED_SUPPLIER',
   NoLines = 'NO_LINES',
   ResponseDeadline = 'RESPONSE_DEADLINE',
@@ -15005,7 +15018,8 @@ export type TenderNode = {
   __typename: 'TenderNode';
   /** When the tender reached Advertised */
   advertisedDatetime?: Maybe<Scalars['DateTime']['output']>;
-  advertisingRoute: TenderAdvertisingRoute;
+  /** Blank until a user chooses the route, on a central server connected to Health Supply Hub */
+  advertisingRoute?: Maybe<TenderAdvertisingRoute>;
   /** Whether the tender needs attention today, in the time zone the query asked for */
   attention?: Maybe<TenderAttention>;
   /** What the tender is missing before it can be confirmed */
@@ -15394,7 +15408,6 @@ export type TenderUnknownCustomFieldOption = UpdateTenderErrorInterface & {
 };
 
 export type TenderUploadedToHsh = DeleteTenderSupplierErrorInterface &
-  InsertTenderSuppliersErrorInterface &
   ReturnTenderToPlanningErrorInterface & {
     __typename: 'TenderUploadedToHsh';
     description: Scalars['String']['output'];

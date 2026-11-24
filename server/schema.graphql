@@ -4193,6 +4193,14 @@ type HshOrganisationNode {
 	name: String!
 }
 
+type HshPublishFailed implements UploadTenderToHshErrorInterface {
+	description: String!
+	"""
+	What Health Supply Hub said, in its own words
+	"""
+	hshDescription: String!
+}
+
 type HshRejected implements TestHshConnectionErrorInterface {
 	description: String!
 }
@@ -7276,14 +7284,15 @@ type Mutations {
 	"""
 	deleteTenderQuote(storeId: String!, input: DeleteTenderQuoteInput!): DeleteTenderQuoteResponse!
 	"""
-	Uploads a confirmed tender to Health Supply Hub as a draft. An upload that stopped part
-	way carries on: what HSH already has is left as it is.
+	Uploads a confirmed tender to Health Supply Hub and publishes it there, so it becomes
+	Advertised. An upload that stopped part way carries on: what HSH already has is left as it
+	is, and one whose publishing stopped is published.
 	"""
 	uploadTenderToHsh(storeId: String!, input: UploadTenderToHshInput!): UploadTenderToHshResponse!
 	"""
-	Reads where an uploaded tender has got to on Health Supply Hub. Moves it to Advertised once
-	HSH has published it, and fills each invited supplier's date sent from HSH. Needs only the
-	"view tenders" ability.
+	Reads where an uploaded tender has got to on Health Supply Hub. Publishes it if its upload
+	stopped before publishing, moves it to Advertised once HSH has published it, and fills
+	each invited supplier's date sent from HSH. Needs only the "view tenders" ability.
 	"""
 	checkTenderOnHsh(		storeId: String!,		input: CheckTenderOnHshInput!,
 		"""
@@ -7688,6 +7697,10 @@ type NumberNode {
 
 type OkResponse {
 	ok: Boolean!
+}
+
+type OnlyApproverCanLeaveHsh implements UpdateTenderAdvertisingRouteErrorInterface {
+	description: String!
 }
 
 type OrderingTooManyItems implements UpdateRequestRequisitionErrorInterface & UpdateResponseRequisitionErrorInterface {
@@ -11674,12 +11687,8 @@ type SupplierTenderQuoteNode {
 	quote: TenderQuoteNode!
 }
 
-type SuppliersNotLinkedToHsh implements UploadTenderToHshErrorInterface {
+type SuppliersInvitedOnHsh implements InsertTenderSuppliersErrorInterface {
 	description: String!
-	"""
-	Each supplier not linked, by name
-	"""
-	suppliers: [String!]!
 }
 
 type SupplyIntervalAndBufferNode {
@@ -12162,6 +12171,7 @@ enum TenderConfirmGap {
 	RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT
 	NO_LINES
 	INCOMPLETE_LINES
+	NO_ADVERTISING_ROUTE
 	NO_INVITED_SUPPLIER
 }
 
@@ -12959,7 +12969,10 @@ type TenderNode {
 	status: TenderNodeStatus!
 	type: TenderType!
 	sourcingType: TenderSourcingType!
-	advertisingRoute: TenderAdvertisingRoute!
+	"""
+	Blank until a user chooses the route, on a central server connected to Health Supply Hub
+	"""
+	advertisingRoute: TenderAdvertisingRoute
 	description: String
 	"""
 	Empty for direct contracting, and for a competitive tender until a method is chosen
@@ -13380,7 +13393,7 @@ type TenderUnknownCustomFieldOption implements UpdateTenderErrorInterface {
 	value: String!
 }
 
-type TenderUploadedToHsh implements ReturnTenderToPlanningErrorInterface & InsertTenderSuppliersErrorInterface & DeleteTenderSupplierErrorInterface {
+type TenderUploadedToHsh implements ReturnTenderToPlanningErrorInterface & DeleteTenderSupplierErrorInterface {
 	description: String!
 }
 
