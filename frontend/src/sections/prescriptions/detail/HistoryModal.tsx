@@ -54,6 +54,9 @@ export const HistoryModal: Component<HistoryModalProps> = props => {
     {
       c: { key: 'itemName' },
       header: () => t('report.item-name'),
+      // The card's title, so the Cancelled chip reads right after the name —
+      // and a card with no chip still has a header, not an empty strip.
+      meta: { headerPosition: 'primary' },
       // TABLE view: the badge sits beside the name the shared row-badge way
       // (see [data-row-badges-label] in DataTable.module.css), which cards
       // hide — the card-only flag column below carries it there. The word
