@@ -86,6 +86,7 @@ rendering.
 
 ## Open questions
 
+- **bid vs quote** (tenders, 2026-11): an RFT's responses are bids and an RFQ's quotes, on screen. Drafts use _آفر داوطلبی_ for bid and the catalog's _آفر_ for quote. Afghan procurement often calls a bid _آفر_ too, so a reviewer should confirm the two read apart.
 - **item**: _واکسین و مواد خشک_ (87, e.g. `label.item`, `items`) vs _جنس/اجناس_ (63, e.g.
   `nav.catalogue.items`, `stocktake.column.item-name`) vs _قلم/اقلام_ (30, e.g.
   `label.ancillary-item`). The first suits a vaccine-only deployment but is long and wrong for

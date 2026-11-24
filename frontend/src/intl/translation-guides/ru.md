@@ -86,6 +86,7 @@ Counts are Russian renderings among the strings whose English contains the term.
 
 ## Open questions
 
+- **bid vs quote** (tenders, 2026-11): an RFT's responses are bids and an RFQ's quotes, on screen. Drafts use _тендерное предложение_ for bid (the catalog calls an RFT _запрос тендерных предложений_) and _предложение_ for quote. `tender.sourcing.lines-bid` uses the quote word.
 - **download: _скачать_ vs _загрузить_.** _Скачать_ is the majority (6). _Загрузить_ is used for
   a download in `messages.import-error-assets`, where it reads as "upload", the word's majority meaning (15). Drafts use _скачать_ for download only.
 - **row: _строка_ vs _ряд_.** `label.new-row` _Новый Ряд_ and `error.provide-reason` _…всех

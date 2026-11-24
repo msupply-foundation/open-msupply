@@ -118,6 +118,7 @@ rendering among the English strings containing the term.
 
 ## Open questions for reviewers
 
+- **bid vs quote** (tenders, 2026-11): an RFT's responses are bids and an RFQ's quotes, on screen. Drafts use _عطاء / عطاءات_ for bid (from the catalog's RFT wording) and _عرض سعر / عروض الأسعار_ for quote.
 - **upload vs download.** "Upload" is _تحميل_ (10 of 10), but _تحميل_ is also the common
   Arabic word for "download", and `button.download` uses it. "Download" is otherwise _تنزيل_ (7
   of 8). Screens that show both (central data) depend on _تنزيل_ = download, _تحميل_ = upload.

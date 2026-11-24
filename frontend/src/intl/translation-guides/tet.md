@@ -106,6 +106,7 @@ questions.
 
 ## Open questions
 
+- **bid vs quote** (tenders, 2026-11): an RFT's responses are bids and an RFQ's quotes, on screen. Drafts use _oferta_ for bid (as `tender.sourcing.lines-bid`) and _kotasaun_ for quote.
 - **Status vs Estatus**: _estatus_ (9, e.g. `label.status`) vs _status_ kept in English (5:
   `button.save-and-confirm-status`, `info.manual-shipment`, `messages.off-hold-confirmation`).
 - **error**: _erru_ (5) vs _sala_ (`auth.alert-title`) vs _problema_ (`error.unable-to-load-data`).

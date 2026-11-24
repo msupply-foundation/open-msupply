@@ -100,6 +100,7 @@ Counts are English strings containing the term, split by the Lao used.
 
 ## Open questions
 
+- **bid vs quote** (tenders, 2026-11): an RFT's responses are bids and an RFQ's quotes, on screen. Drafts use _ຂໍ້ສະເໜີປະມູນ_ for bid (to bid: _ຍື່ນປະມູນ_) and _ໃບສະເໜີລາຄາ_ for quote. The catalog had no noun for bid; `tender.sourcing.lines-bid` uses the quote verb.
 - **column: _ຄໍລຳ_ (10) vs _ຖັນ_ (3).** `table.column-visible`, `table.columns` and
   `table.edit-columns` use _ຖັນ_; the reset-column labels and import errors use _ຄໍລຳ_. Drafts use
   _ຄໍລຳ_.

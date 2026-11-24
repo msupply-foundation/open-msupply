@@ -93,6 +93,7 @@ replaces:
 
 ## Open questions for the PMs
 
+- **bid vs quote** (tenders, 2026-11): an RFT's responses are bids and an RFQ's quotes, on screen. Drafts use _soumission_ (to bid: _soumissionner_) for bid and the catalog's _offre_ for quote. `tender.sourcing.lines-bid` already says _offre_ for bid (_Lignes avec offre_): the PMs should decide whether bids keep their own word.
 These questions aren't settled by the glossary. Each lists where the variants appear; where the
 drafts had to choose, the choice is noted.
 

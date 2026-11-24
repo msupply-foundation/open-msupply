@@ -84,6 +84,7 @@ Don't introduce new abbreviations (_Qtd._, _Cód._, _Ref._): none appear in the 
 
 ## Open questions
 
+- **bid vs quote** (tenders, 2026-11): an RFT's responses are bids and an RFQ's quotes, on screen. Drafts use _proposta_ for bid (the catalog calls an RFT a _pedido de propostas_) and _cotação_ for quote. `tender.sourcing.lines-bid` (_Linhas cotadas_) uses the quote word.
 - **_registro_ vs _registo_** (24 vs 21 keys overall): the same feature uses both:
   `label.records-to-push_other` _registros_ and `label.no-records-to-push` _registos_.
 - **_usuário_ vs _utilizador_** (10 vs 6): `label.users` _Usuários_; `heading.user-guide`,

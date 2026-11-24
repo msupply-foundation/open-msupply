@@ -75,6 +75,7 @@ Counts are Spanish renderings in strings whose English contains the term.
 
 ## Open questions for the PMs
 
+- **bid vs quote** (tenders, 2026-11): an RFT's responses are bids and an RFQ's quotes, on screen. Drafts use _oferta_ for bid and _cotización_ for quote. To confirm with a reviewer.
 - **upload: _cargar_ vs _subir_.** _cargar_ in `label.upload`, `label.upload-files`,
   `heading.upload-cce-documents`, `messages.upload-invite`, `messages.upload-error`,
   `filename.cce`, `filename.cce-failed-uploads`; _subir_ in `button.choose-file`,

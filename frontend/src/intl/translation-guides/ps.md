@@ -89,6 +89,7 @@ The majority rendering is the one to use. A split shows the minority count.
 
 ## Open questions
 
+- **bid vs quote** (tenders, 2026-11): an RFT's responses are bids and an RFQ's quotes, on screen. Drafts use _د داوطلبۍ وړاندیز_ for bid (from the catalog's RFT wording) and _د نرخ وړاندیز_ for quote. A reviewer should confirm the bid word reads apart from _داوطلبي_ (tender).
 - **Register of short confirm buttons.** 15 strings use the informal imperative:
   - _تایید کړه_: `button.confirm`, `button.confirm-barcode`, `report.confirm-date`;
   - _لاړ شه_: `button.go-to-home`, `reorder.move-up`;
