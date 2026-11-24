@@ -14,6 +14,7 @@ mod add_name_trim_code_index;
 mod add_patient_search_indexes;
 mod add_standalone_central_admin_key_pg_enum;
 mod add_tender_activity_log_types;
+mod add_tender_hsh_upload;
 mod add_tender_report_context;
 mod add_tender_tables;
 mod add_unit_lower_trim_name_index;
@@ -55,6 +56,7 @@ impl Migration for V3_05_00 {
             Box::new(add_hsh_settings_key_type::Migrate),
             Box::new(add_instant_to_calendar_date_function::Migrate),
             Box::new(add_name_hsh_id::Migrate),
+            Box::new(add_tender_hsh_upload::Migrate),
         ]
     }
 }
@@ -123,6 +125,8 @@ mod test {
         // and evaluation, an invited supplier's response details, and a quote's offer and
         // evaluation
         run("UPDATE tender SET exchange_rates_confirmed_datetime = '2026-01-02 00:00:00' WHERE id = 'tender_a';").unwrap();
+        // When the tender's upload to HSH completed, and who uploaded it
+        run("UPDATE tender SET hsh_uploaded_datetime = '2026-01-02 00:00:00', hsh_uploaded_by = 'tender_user' WHERE id = 'tender_a';").unwrap();
         run("INSERT INTO item (id, name, code, default_pack_size, type, legacy_record) VALUES ('tender_item', 'Item', 'ITEM', 1, 'STOCK', '');").unwrap();
         run("INSERT INTO item_link (id, item_id) VALUES ('tender_item', 'tender_item');").unwrap();
         run("INSERT INTO tender_line (id, tender_id, item_link_id, line_number, pack_size, number_of_packs, total_quantity, supply_conditions, internal_comment, estimated_price_per_unit, evaluation_note) VALUES ('tender_line_a', 'tender_a', 'tender_item', 1, 10.5, 3, 31.5, 'Cold chain', 'Note', 0.25, 'Evaluated');").unwrap();
