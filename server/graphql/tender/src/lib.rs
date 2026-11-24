@@ -58,6 +58,7 @@ pub struct TenderMutations(
     pub exchange_rates::TenderExchangeRateMutations,
     pub evaluation::TenderEvaluationMutations,
     pub quotes::TenderQuoteMutations,
+    pub hsh::tender::TenderHshMutations,
 );
 
 #[derive(Default, Clone)]

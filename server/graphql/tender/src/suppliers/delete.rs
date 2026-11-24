@@ -7,7 +7,10 @@ use graphql_types::types::DeleteResponse as GenericDeleteResponse;
 use service::tender_supplier::DeleteTenderSupplierError as ServiceError;
 
 use super::errors::{TenderSupplierAddedByHsh, TenderSupplierHasQuotes};
-use crate::{errors::TenderIsFinalised, mutations::mutate_tender_context};
+use crate::{
+    errors::{TenderIsFinalised, TenderUploadedToHsh},
+    mutations::mutate_tender_context,
+};
 
 #[derive(Interface)]
 #[graphql(field(name = "description", ty = "&str"))]
@@ -15,6 +18,7 @@ pub enum DeleteTenderSupplierErrorInterface {
     RecordNotFound(RecordNotFound),
     RecordBelongsToAnotherStore(RecordBelongsToAnotherStore),
     TenderIsFinalised(TenderIsFinalised),
+    TenderUploadedToHsh(TenderUploadedToHsh),
     TenderSupplierAddedByHsh(TenderSupplierAddedByHsh),
     TenderSupplierHasQuotes(TenderSupplierHasQuotes),
     DatabaseError(DatabaseError),
@@ -73,6 +77,7 @@ fn map_error(error: ServiceError) -> DeleteTenderSupplierErrorInterface {
             Interface::RecordBelongsToAnotherStore(RecordBelongsToAnotherStore)
         }
         ServiceError::TenderIsFinalised => Interface::TenderIsFinalised(TenderIsFinalised),
+        ServiceError::TenderUploadedToHsh => Interface::TenderUploadedToHsh(TenderUploadedToHsh),
         ServiceError::SupplierAddedByHsh => {
             Interface::TenderSupplierAddedByHsh(TenderSupplierAddedByHsh)
         }

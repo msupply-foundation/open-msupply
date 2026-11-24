@@ -354,6 +354,27 @@ impl TenderNode {
         self.row().exchange_rates_confirmed_datetime.map(utc)
     }
 
+    /// When the tender's upload to Health Supply Hub completed; blank until it has
+    pub async fn hsh_uploaded_datetime(&self) -> Option<DateTime<Utc>> {
+        self.row().hsh_uploaded_datetime.map(utc)
+    }
+
+    pub async fn hsh_uploaded_by(&self, ctx: &Context<'_>) -> Result<Option<UserNode>> {
+        load_user(ctx, self.row().hsh_uploaded_by.as_ref()).await
+    }
+
+    /// The tender's page on Health Supply Hub, once it is uploaded and while the server has an
+    /// HSH address
+    pub async fn hsh_url(&self, ctx: &Context<'_>) -> Result<Option<String>> {
+        if self.row().hsh_uploaded_datetime.is_none() {
+            return Ok(None);
+        }
+        let service_context = ctx.service_provider().basic_context()?;
+        Ok(service::hsh::get_hsh_settings(&service_context.connection)?
+            .filter(|settings| !settings.url.trim().is_empty())
+            .map(|settings| settings.tender_request_page_url(&self.row().id)))
+    }
+
     /// Whether the tender needs attention today, in the time zone the query asked for
     pub async fn attention(&self) -> Option<TenderAttention> {
         tender_attention(

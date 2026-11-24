@@ -189,6 +189,8 @@ enum ActivityLogNodeType {
 	TENDER_EXCHANGE_RATES_CONFIRMED
 	TENDER_QUOTE_EVALUATED
 	TENDER_LINE_EVALUATION_CHANGED
+	TENDER_UPLOADED_TO_HSH
+	TENDER_PUBLISHED_ON_HSH
 }
 
 union ActivityLogResponse = ActivityLogConnector
@@ -1709,6 +1711,20 @@ type CentralSiteQueries {
 type CentralSyncRequired implements AuthTokenErrorInterface {
 	description: String!
 }
+
+type CheckTenderOnHshError {
+	error: CheckTenderOnHshErrorInterface!
+}
+
+interface CheckTenderOnHshErrorInterface {
+	description: String!
+}
+
+input CheckTenderOnHshInput {
+	id: String!
+}
+
+union CheckTenderOnHshResponse = TenderHshCheckNode | CheckTenderOnHshError
 
 type ClearSiteHardwareIdNode {
 	id: Int!
@@ -4167,6 +4183,16 @@ type HshMissingDetails implements UpdateHshSettingsErrorInterface & TestHshConne
 	description: String!
 }
 
+type HshNotConnected implements UploadTenderToHshErrorInterface {
+	description: String!
+}
+
+type HshOrganisationNode {
+	id: String!
+	code: String!
+	name: String!
+}
+
 type HshRejected implements TestHshConnectionErrorInterface {
 	description: String!
 }
@@ -4199,6 +4225,14 @@ type HshSettingsNode {
 
 type HshUnexpectedResponse implements TestHshConnectionErrorInterface {
 	description: String!
+}
+
+type HshUploadFailed implements UploadTenderToHshErrorInterface {
+	description: String!
+	"""
+	What Health Supply Hub said, in its own words
+	"""
+	hshDescription: String!
 }
 
 type HshUserHasNoOrganisation implements TestHshConnectionErrorInterface {
@@ -7241,6 +7275,22 @@ type Mutations {
 	"change suppliers' quotes" and "view suppliers' quotes" permissions
 	"""
 	deleteTenderQuote(storeId: String!, input: DeleteTenderQuoteInput!): DeleteTenderQuoteResponse!
+	"""
+	Uploads a confirmed tender to Health Supply Hub as a draft. An upload that stopped part
+	way carries on: what HSH already has is left as it is.
+	"""
+	uploadTenderToHsh(storeId: String!, input: UploadTenderToHshInput!): UploadTenderToHshResponse!
+	"""
+	Reads where an uploaded tender has got to on Health Supply Hub. Moves it to Advertised once
+	HSH has published it, and fills each invited supplier's date sent from HSH. Needs only the
+	"view tenders" ability.
+	"""
+	checkTenderOnHsh(		storeId: String!,		input: CheckTenderOnHshInput!,
+		"""
+		Timezone offset, in hours, a supplier's date sent is counted in
+		"""
+		timezoneOffset: Int
+	): CheckTenderOnHshResponse!
 	insertSyncMessage(storeId: String!, input: InsertSyncMessageInput!): InsertSyncMessageResponse!
 }
 
@@ -9891,11 +9941,11 @@ type RecordAlreadyExist implements InsertLocationErrorInterface & InsertAssetCat
 	description: String!
 }
 
-type RecordBelongsToAnotherStore implements UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateSensorErrorInterface & DeleteAssetLogReasonErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & InsertTenderLineErrorInterface & UpdateTenderLineErrorInterface & DeleteTenderLineErrorInterface & MoveTenderLinesErrorInterface & ImportTenderLinesErrorInterface & ConfirmTenderErrorInterface & ReturnTenderToPlanningErrorInterface & MarkTenderAsSentErrorInterface & UpdateTenderAdvertisingRouteErrorInterface & InsertTenderSuppliersErrorInterface & DeleteTenderSupplierErrorInterface & UpdateTenderSupplierErrorInterface & UpdateTenderExchangeRatesErrorInterface {
+type RecordBelongsToAnotherStore implements UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateSensorErrorInterface & DeleteAssetLogReasonErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & InsertTenderLineErrorInterface & UpdateTenderLineErrorInterface & DeleteTenderLineErrorInterface & MoveTenderLinesErrorInterface & ImportTenderLinesErrorInterface & ConfirmTenderErrorInterface & ReturnTenderToPlanningErrorInterface & MarkTenderAsSentErrorInterface & UpdateTenderAdvertisingRouteErrorInterface & InsertTenderSuppliersErrorInterface & DeleteTenderSupplierErrorInterface & UpdateTenderSupplierErrorInterface & UpdateTenderExchangeRatesErrorInterface & UploadTenderToHshErrorInterface & CheckTenderOnHshErrorInterface {
 	description: String!
 }
 
-type RecordNotFound implements NodeErrorInterface & RequisitionLineChartErrorInterface & RequisitionLineForecastPreviewErrorInterface & RequisitionLineStatsErrorInterface & QueryReportErrorInterface & ScannedDataParseErrorInterface & UpdateErrorInterface & UpdateNameErrorInterface & DeleteErrorInterface & UpdateInboundShipmentErrorInterface & DeleteInboundShipmentErrorInterface & AddToOutboundShipmentFromMasterListErrorInterface & AddToInboundShipmentFromMasterListErrorInterface & UpdatePrescriptionErrorInterface & DeletePrescriptionErrorInterface & UpdateReturnOtherPartyErrorInterface & DeleteSupplierReturnErrorInterface & DeleteCustomerReturnErrorInterface & UpdateOutboundShipmentLineErrorInterface & DeleteOutboundShipmentLineErrorInterface & UpdateOutboundShipmentServiceLineErrorInterface & DeleteOutboundShipmentServiceLineErrorInterface & UpdateOutboundShipmentUnallocatedLineErrorInterface & DeleteOutboundShipmentUnallocatedLineErrorInterface & AllocateOutboundShipmentUnallocatedLineErrorInterface & UpdateInboundShipmentLineErrorInterface & DeleteInboundShipmentLineErrorInterface & UpdateInboundShipmentServiceLineErrorInterface & DeleteInboundShipmentServiceLineErrorInterface & UpdatePrescriptionLineErrorInterface & DeletePrescriptionLineErrorInterface & UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateRequestRequisitionLineErrorInterface & DeleteRequestRequisitionLineErrorInterface & UpdateRequestRequisitionErrorInterface & DeleteRequestRequisitionErrorInterface & DeleteResponseRequisitionLineErrorInterface & DeleteResponseRequisitionErrorInterface & UseSuggestedQuantityErrorInterface & AddFromMasterListErrorInterface & UpdateResponseRequisitionErrorInterface & SupplyRequestedQuantityErrorInterface & CreateRequisitionShipmentErrorInterface & UpdateIndicatorValueErrorInterface & UpdateResponseRequisitionLineErrorInterface & UpdateStockLineErrorInterface & UpdateNamePropertiesErrorInterface & UpdateSensorErrorInterface & DeleteAssetCatalogueItemErrorInterface & DeleteAssetLogReasonErrorInterface & DeleteCampaignErrorInterface & DeleteHelpDocumentErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & AddToPurchaseOrderFromMasterListErrorInterface & DeletePurchaseOrderErrorInterface & DeletePurchaseOrderLineInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & InsertTenderLineErrorInterface & UpdateTenderLineErrorInterface & DeleteTenderLineErrorInterface & MoveTenderLinesErrorInterface & ImportTenderLinesErrorInterface & ConfirmTenderErrorInterface & ReturnTenderToPlanningErrorInterface & MarkTenderAsSentErrorInterface & UpdateTenderAdvertisingRouteErrorInterface & InsertTenderSuppliersErrorInterface & DeleteTenderSupplierErrorInterface & UpdateTenderSupplierErrorInterface & UpdateTenderExchangeRatesErrorInterface & EvaluateTenderQuoteErrorInterface & UpdateTenderLineEvaluationErrorInterface & UpdateTenderQuoteErrorInterface & DeleteTenderQuoteErrorInterface {
+type RecordNotFound implements NodeErrorInterface & RequisitionLineChartErrorInterface & RequisitionLineForecastPreviewErrorInterface & RequisitionLineStatsErrorInterface & QueryReportErrorInterface & ScannedDataParseErrorInterface & UpdateErrorInterface & UpdateNameErrorInterface & DeleteErrorInterface & UpdateInboundShipmentErrorInterface & DeleteInboundShipmentErrorInterface & AddToOutboundShipmentFromMasterListErrorInterface & AddToInboundShipmentFromMasterListErrorInterface & UpdatePrescriptionErrorInterface & DeletePrescriptionErrorInterface & UpdateReturnOtherPartyErrorInterface & DeleteSupplierReturnErrorInterface & DeleteCustomerReturnErrorInterface & UpdateOutboundShipmentLineErrorInterface & DeleteOutboundShipmentLineErrorInterface & UpdateOutboundShipmentServiceLineErrorInterface & DeleteOutboundShipmentServiceLineErrorInterface & UpdateOutboundShipmentUnallocatedLineErrorInterface & DeleteOutboundShipmentUnallocatedLineErrorInterface & AllocateOutboundShipmentUnallocatedLineErrorInterface & UpdateInboundShipmentLineErrorInterface & DeleteInboundShipmentLineErrorInterface & UpdateInboundShipmentServiceLineErrorInterface & DeleteInboundShipmentServiceLineErrorInterface & UpdatePrescriptionLineErrorInterface & DeletePrescriptionLineErrorInterface & UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateRequestRequisitionLineErrorInterface & DeleteRequestRequisitionLineErrorInterface & UpdateRequestRequisitionErrorInterface & DeleteRequestRequisitionErrorInterface & DeleteResponseRequisitionLineErrorInterface & DeleteResponseRequisitionErrorInterface & UseSuggestedQuantityErrorInterface & AddFromMasterListErrorInterface & UpdateResponseRequisitionErrorInterface & SupplyRequestedQuantityErrorInterface & CreateRequisitionShipmentErrorInterface & UpdateIndicatorValueErrorInterface & UpdateResponseRequisitionLineErrorInterface & UpdateStockLineErrorInterface & UpdateNamePropertiesErrorInterface & UpdateSensorErrorInterface & DeleteAssetCatalogueItemErrorInterface & DeleteAssetLogReasonErrorInterface & DeleteCampaignErrorInterface & DeleteHelpDocumentErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & AddToPurchaseOrderFromMasterListErrorInterface & DeletePurchaseOrderErrorInterface & DeletePurchaseOrderLineInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & InsertTenderLineErrorInterface & UpdateTenderLineErrorInterface & DeleteTenderLineErrorInterface & MoveTenderLinesErrorInterface & ImportTenderLinesErrorInterface & ConfirmTenderErrorInterface & ReturnTenderToPlanningErrorInterface & MarkTenderAsSentErrorInterface & UpdateTenderAdvertisingRouteErrorInterface & InsertTenderSuppliersErrorInterface & DeleteTenderSupplierErrorInterface & UpdateTenderSupplierErrorInterface & UpdateTenderExchangeRatesErrorInterface & EvaluateTenderQuoteErrorInterface & UpdateTenderLineEvaluationErrorInterface & UpdateTenderQuoteErrorInterface & DeleteTenderQuoteErrorInterface & UploadTenderToHshErrorInterface & CheckTenderOnHshErrorInterface {
 	description: String!
 }
 
@@ -11624,6 +11674,14 @@ type SupplierTenderQuoteNode {
 	quote: TenderQuoteNode!
 }
 
+type SuppliersNotLinkedToHsh implements UploadTenderToHshErrorInterface {
+	description: String!
+	"""
+	Each supplier not linked, by name
+	"""
+	suppliers: [String!]!
+}
+
 type SupplyIntervalAndBufferNode {
 	supplyIntervalMonths: Float!
 	"""
@@ -12060,6 +12118,10 @@ type TenderAlreadyFinalised implements FinaliseTenderErrorInterface {
 	description: String!
 }
 
+type TenderAlreadyUploadedToHsh implements UploadTenderToHshErrorInterface {
+	description: String!
+}
+
 enum TenderAttention {
 	"""
 	From 6 months before the supply term ends up to and including the day it ends
@@ -12146,6 +12208,11 @@ enum TenderDetailField {
 type TenderDocumentConnector {
 	totalCount: Int!
 	nodes: [TenderDocumentNode!]!
+}
+
+type TenderDocumentFileMissing implements UploadTenderToHshErrorInterface {
+	description: String!
+	fileName: String!
 }
 
 type TenderDocumentNode {
@@ -12595,6 +12662,61 @@ type TenderHasNotReachedResponsesReceived implements UpdateTenderExchangeRatesEr
 	description: String!
 }
 
+"""
+What a check found. The dates are HSH's, blank when HSH wasn't read.
+"""
+type TenderHshCheckNode {
+	"""
+	The tender after the check, which moves it to Advertised once HSH has published it
+	"""
+	tender: TenderNode!
+	state: TenderHshState!
+	"""
+	Why HSH couldn't be read, in HSH's words, when it couldn't
+	"""
+	failureDescription: String
+	publishedDatetime: DateTime
+	"""
+	When HSH closes, or closed, quotes
+	"""
+	closingDatetime: DateTime
+	"""
+	False for a Governance tender until a governance user releases its quotes on HSH
+	"""
+	quotesDownloadable: Boolean!
+	"""
+	The suppliers on HSH linked to no supplier in mSupply
+	"""
+	unlinkedSuppliers: [HshOrganisationNode!]!
+}
+
+"""
+Where the tender has got to on Health Supply Hub, or why that isn't known
+"""
+enum TenderHshState {
+	"""
+	The central server isn't connected to HSH now, so HSH wasn't asked
+	"""
+	NOT_CONNECTED
+	"""
+	HSH couldn't be reached, or refused the check
+	"""
+	UNREACHABLE
+	"""
+	HSH has no tender request for the tender
+	"""
+	NOT_FOUND
+	DRAFT
+	OPEN
+	CLOSED
+	WITHDRAWN
+	CANCELLED
+	"""
+	A status HSH added after this was written
+	"""
+	UNKNOWN
+}
+
 type TenderInvalidCustomFieldValue implements UpdateTenderErrorInterface {
 	description: String!
 	key: String!
@@ -12889,6 +13011,16 @@ type TenderNode {
 	"""
 	exchangeRatesConfirmedDatetime: DateTime
 	"""
+	When the tender's upload to Health Supply Hub completed; blank until it has
+	"""
+	hshUploadedDatetime: DateTime
+	hshUploadedBy: UserNode
+	"""
+	The tender's page on Health Supply Hub, once it is uploaded and while the server has an
+	HSH address
+	"""
+	hshUrl: String
+	"""
 	Whether the tender needs attention today, in the time zone the query asked for
 	"""
 	attention: TenderAttention
@@ -12929,7 +13061,15 @@ enum TenderNodeStatus {
 	FINALISED
 }
 
+type TenderNotAdvertisedThroughHsh implements UploadTenderToHshErrorInterface {
+	description: String!
+}
+
 type TenderNotInPlanning implements DeleteTenderErrorInterface & InsertTenderLineErrorInterface & UpdateTenderLineErrorInterface & DeleteTenderLineErrorInterface & MoveTenderLinesErrorInterface & ImportTenderLinesErrorInterface {
+	description: String!
+}
+
+type TenderNotUploadedToHsh implements CheckTenderOnHshErrorInterface {
 	description: String!
 }
 
@@ -13094,6 +13234,10 @@ type TenderResponseDeadlineNotPassed implements EvaluateTenderQuoteErrorInterfac
 	responseDeadlineDatetime: DateTime!
 }
 
+type TenderResponseDeadlinePassed implements UploadTenderToHshErrorInterface {
+	description: String!
+}
+
 enum TenderSortFieldInput {
 	number
 	"""
@@ -13159,6 +13303,10 @@ type TenderSupplierCountsNode {
 	"""
 	acceptable: Int!
 	disqualified: Int!
+}
+
+type TenderSupplierDatesFromHsh implements UpdateTenderSupplierErrorInterface {
+	description: String!
 }
 
 union TenderSupplierDocumentsResponse = NodeError | TenderDocumentConnector
@@ -13230,6 +13378,10 @@ type TenderUnknownCustomFieldOption implements UpdateTenderErrorInterface {
 	description: String!
 	key: String!
 	value: String!
+}
+
+type TenderUploadedToHsh implements ReturnTenderToPlanningErrorInterface & InsertTenderSuppliersErrorInterface & DeleteTenderSupplierErrorInterface {
+	description: String!
 }
 
 enum TenderWorkflow {
@@ -14675,6 +14827,24 @@ union UpdateVaccineCourseResponse = UpdateVaccineCourseError | VaccineCourseNode
 type UpdatedLineDoesNotExist implements PurchaseOrderLineError {
 	description: String!
 }
+
+type UploadTenderNotConfirmed implements UploadTenderToHshErrorInterface {
+	description: String!
+}
+
+type UploadTenderToHshError {
+	error: UploadTenderToHshErrorInterface!
+}
+
+interface UploadTenderToHshErrorInterface {
+	description: String!
+}
+
+input UploadTenderToHshInput {
+	id: String!
+}
+
+union UploadTenderToHshResponse = TenderNode | UploadTenderToHshError
 
 type UploadedPluginError {
 	error: UploadedPluginErrorVariant!

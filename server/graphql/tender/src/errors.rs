@@ -30,6 +30,16 @@ impl MethodNotAllowedForDirectContracting {
     }
 }
 
+/// Once a tender is uploaded to Health Supply Hub, HSH holds what suppliers see: its lines and
+/// invited suppliers can't change, as HSH can't change them
+pub struct TenderUploadedToHsh;
+#[Object]
+impl TenderUploadedToHsh {
+    pub async fn description(&self) -> &str {
+        "The tender is on Health Supply Hub, so this can no longer be changed in mSupply"
+    }
+}
+
 pub struct TenderIsFinalised;
 #[Object]
 impl TenderIsFinalised {

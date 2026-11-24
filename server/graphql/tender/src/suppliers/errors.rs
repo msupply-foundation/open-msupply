@@ -98,3 +98,11 @@ impl ValidUntilDateNotAfterResponse {
         "The valid-until date must be later than the date responded, or the date sent when there is no date responded"
     }
 }
+
+pub struct TenderSupplierDatesFromHsh;
+#[Object]
+impl TenderSupplierDatesFromHsh {
+    pub async fn description(&self) -> &str {
+        "The tender is on Health Supply Hub, so the dates sent and responded come from there"
+    }
+}

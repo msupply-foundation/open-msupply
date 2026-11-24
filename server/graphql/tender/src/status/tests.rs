@@ -478,3 +478,77 @@ async fn mark_tender_as_sent_needs_a_supplier_and_a_route_other_than_hsh() {
         "MarkTenderNotConfirmed"
     );
 }
+
+const UPLOAD_TO_HSH: &str = r#"mutation upload($storeId: String!, $id: String!) {
+    uploadTenderToHsh(storeId: $storeId, input: { id: $id }) {
+        __typename
+        ... on TenderNode { hshUploadedDatetime }
+        ... on UploadTenderToHshError { error { __typename description } }
+    }
+}"#;
+
+const CHECK_ON_HSH: &str = r#"mutation check($storeId: String!, $id: String!) {
+    checkTenderOnHsh(storeId: $storeId, input: { id: $id }, timezoneOffset: 0) {
+        __typename
+        ... on TenderHshCheckNode {
+            state
+            unlinkedSuppliers { name }
+            tender { status hshUploadedDatetime hshUploadedBy { userId } hshUrl }
+        }
+        ... on CheckTenderOnHshError { error { __typename } }
+    }
+}"#;
+
+/// spec/procurement/hsh/cases/OMS-REG-PRCM-HSH-03, -04 and -05, through GraphQL: what each
+/// refusal is called, and what an uploaded tender shows
+#[actix_rt::test]
+async fn hsh_upload_and_check_answers() {
+    let (connection, settings) = setup("graphql_tender_hsh_upload").await;
+    seed_ready_tender(&connection, "hsh", 1);
+    let tenders = TenderRowRepository::new(&connection);
+    tenders
+        .upsert_one(&TenderRow {
+            advertising_route: TenderAdvertisingRoute::Hsh,
+            ..complete_plan("hsh", 1)
+        })
+        .unwrap();
+    run(&settings, CONFIRM, ids("hsh")).await;
+
+    // covers: OMS-REG-PRCM-HSH-03.5
+    let data = run(&settings, UPLOAD_TO_HSH, ids("hsh")).await;
+    assert_eq!(
+        data["uploadTenderToHsh"]["error"]["__typename"],
+        "HshNotConnected"
+    );
+    let data = run(&settings, CHECK_ON_HSH, ids("hsh")).await;
+    assert_eq!(
+        data["checkTenderOnHsh"]["error"]["__typename"],
+        "TenderNotUploadedToHsh"
+    );
+
+    // Uploaded, as a completed upload leaves it
+    let tender = tenders.find_one_by_id("hsh").unwrap().unwrap();
+    tenders
+        .upsert_one(&TenderRow {
+            hsh_uploaded_datetime: Some(tender.created_datetime),
+            hsh_uploaded_by: Some(TEST_USER.to_string()),
+            ..tender
+        })
+        .unwrap();
+
+    // covers: OMS-REG-PRCM-HSH-05.2
+    let data = run(&settings, RETURN, ids("hsh")).await;
+    assert_eq!(
+        data["returnTenderToPlanning"]["error"]["__typename"],
+        "TenderUploadedToHsh"
+    );
+
+    // A check while the server isn't connected asks HSH nothing and changes nothing
+    let data = run(&settings, CHECK_ON_HSH, ids("hsh")).await;
+    let check = &data["checkTenderOnHsh"];
+    assert_eq!(check["state"], "NOT_CONNECTED");
+    assert_eq!(check["tender"]["status"], "CONFIRMED");
+    assert!(check["tender"]["hshUploadedDatetime"].is_string());
+    assert_eq!(check["tender"]["hshUploadedBy"]["userId"], TEST_USER);
+    assert_eq!(check["tender"]["hshUrl"], Value::Null);
+}

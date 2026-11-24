@@ -17,7 +17,7 @@ use service::{
 use super::{
     errors::{
         DateRespondedBeforeDateSent, DateRespondedInFuture, DateSentInFuture,
-        ValidUntilDateNotAfterResponse,
+        TenderSupplierDatesFromHsh, ValidUntilDateNotAfterResponse,
     },
     query::tender_suppliers_with_details,
     types::TenderSupplierNode,
@@ -75,6 +75,7 @@ pub enum UpdateTenderSupplierErrorInterface {
     RecordNotFound(RecordNotFound),
     RecordBelongsToAnotherStore(RecordBelongsToAnotherStore),
     TenderIsFinalised(TenderIsFinalised),
+    TenderSupplierDatesFromHsh(TenderSupplierDatesFromHsh),
     DateSentInFuture(DateSentInFuture),
     DateRespondedInFuture(DateRespondedInFuture),
     DateRespondedBeforeDateSent(DateRespondedBeforeDateSent),
@@ -135,6 +136,9 @@ fn map_error(error: ServiceError) -> Result<UpdateTenderSupplierErrorInterface> 
             Interface::RecordBelongsToAnotherStore(RecordBelongsToAnotherStore)
         }
         ServiceError::TenderIsFinalised => Interface::TenderIsFinalised(TenderIsFinalised),
+        ServiceError::DatesFromHsh => {
+            Interface::TenderSupplierDatesFromHsh(TenderSupplierDatesFromHsh)
+        }
         ServiceError::DateSentInFuture => Interface::DateSentInFuture(DateSentInFuture),
         ServiceError::DateRespondedInFuture => {
             Interface::DateRespondedInFuture(DateRespondedInFuture)

@@ -16,6 +16,8 @@ use service::{
     },
 };
 
+pub mod tender;
+
 #[cfg(test)]
 mod tests;
 
