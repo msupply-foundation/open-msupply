@@ -12,10 +12,12 @@ import type { StepKey, TabKey, TenderStatus } from './tenderSteps';
 
 /**
  * A flag on a step's tab: something on it must be fixed before the tender can
- * be confirmed. `count` is how many things, `note` the words on the tab
- * ("Plan · 2 to fix"). The stepper shows a flag during Planning only.
+ * be confirmed. `count` is how many things, `note` what they are, in words
+ * ("Incoterm not filled in"): the step's accessible name and hover title. The
+ * strip itself shows an amber "!" in place of the step's number, except on
+ * the open step. The stepper shows a flag during Planning only.
  */
-export type StepFlag = { count: number; note?: string };
+export type StepFlag = { count: number; note: string };
 
 /**
  * A stage tab's Next action ("Next: Source"), pinned at the inline end of the
@@ -47,6 +49,11 @@ export type PageNotice = {
  *   calls it from an effect, and clears it when it has nothing to fix. A call
  *   with an equal flag changes nothing.
  * - `stepFlags()`: the flags set so far, read by the stepper.
+ * - `setStepDone(step, done)`: whether the step's work is done while the
+ *   tender is planned (Plan: every required field filled in; Items: at least
+ *   one item, none missing anything), so the stepper ticks it without
+ *   waiting for confirmation. A tab sets it from an effect once its data has
+ *   loaded, so a step never opened has no tick. `stepsDone()` reads them.
  * - `setNextAction(step, action | undefined)`: sets or clears the step's Next
  *   action, which the page shows in its footer while the step's tab is open. A
  *   tab calls it from an effect, and clears it when the action isn't shown and
@@ -54,11 +61,19 @@ export type PageNotice = {
  * - `setLineCrumb(label | undefined)`: while the Evaluate tab's line page is
  *   open, its "Line n" crumb, after the tender's; the tender's crumb then
  *   returns to the Evaluate list. The line page clears it when it closes.
+ * - `setLinePageOpen(open)`: whether the Evaluate tab's line page is open. The
+ *   line page sets it as it mounts and clears it when it closes. While it's
+ *   open, the line page's own details panel answers Alt+M, so the log's keys
+ *   only act while the log is the panel showing.
  * - `priceBlind()`, `setPriceBlind(update)`: the Evaluate line page's Show
  *   prices choice, kept here so it lasts until the user leaves the tender,
  *   across tab switches (rules § price blind evaluation).
  * - `setNotice(notice | undefined)`: sets or clears the success message at the
  *   top of the page body, after a status move.
+ * - `logOpen()`, `closeLog()`: whether the log is open in the page's side
+ *   panel, and closing it. A tab with a side panel of its own hides it while
+ *   the log is open, so the log takes the panel over and closing it returns to
+ *   the tab's (S3). Opening the tab's own panel closes the log.
  */
 export interface TenderPage {
   storeId: string;
@@ -67,11 +82,16 @@ export interface TenderPage {
   refetch: () => void;
   setStepFlag: (step: StepKey, flag: StepFlag | undefined) => void;
   stepFlags: Accessor<Partial<Record<StepKey, StepFlag>>>;
+  setStepDone: (step: StepKey, done: boolean) => void;
+  stepsDone: Accessor<Partial<Record<StepKey, boolean>>>;
   setNextAction: (step: StepKey, action: NextAction | undefined) => void;
   setLineCrumb: (label: string | undefined) => void;
+  setLinePageOpen: (open: boolean) => void;
   priceBlind: Accessor<PriceBlindState>;
   setPriceBlind: (update: (state: PriceBlindState) => PriceBlindState) => void;
   setNotice: (notice: PageNotice | undefined) => void;
+  logOpen: Accessor<boolean>;
+  closeLog: () => void;
 }
 
 const TenderPageContext = createContext<TenderPage>();
@@ -104,6 +124,20 @@ export const createStepFlags = () => {
   return { stepFlags, setStepFlag };
 };
 
+/** The done state behind `setStepDone` and `stepsDone`. */
+export const createStepsDone = () => {
+  const [stepsDone, setDone] = createSignal<Partial<Record<StepKey, boolean>>>(
+    {}
+  );
+  // Read untracked, as setStepFlag: a tab sets it from an effect.
+  const setStepDone = (step: StepKey, done: boolean) => {
+    if (untrack(stepsDone)[step] === done) return;
+    setDone(current => ({ ...current, [step]: done }));
+  };
+  const clearStepsDone = () => setDone({});
+  return { stepsDone, setStepDone, clearStepsDone };
+};
+
 const sameAction = (
   a: NextAction | undefined,
   b: NextAction | undefined
@@ -125,7 +159,7 @@ export const createNextActions = () => {
     setActions(action ? { ...rest, [step]: action } : rest);
   };
   const nextAction = (tab: TabKey): NextAction | undefined =>
-    tab === 'summary' || tab === 'log' ? undefined : actions()[tab];
+    tab === 'summary' ? undefined : actions()[tab];
   return { setNextAction, nextAction };
 };
 

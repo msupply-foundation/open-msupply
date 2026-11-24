@@ -173,6 +173,7 @@ pub(crate) fn patient_to_name_row(
         deleted_datetime: existing_name.and_then(|name| name.deleted_datetime),
         // Supplier fields below are not used for patients, we set them to none
         hsh_code: None,
+        hsh_id: None,
         hsh_name: None,
         margin: None,
         freight_factor: None,
@@ -566,6 +567,7 @@ mod test {
             deleted_datetime: None,
             // Supplier fields below are not used for patients, we set them to none
             hsh_code: None,
+            hsh_id: None,
             hsh_name: None,
             margin: None,
             freight_factor: None,

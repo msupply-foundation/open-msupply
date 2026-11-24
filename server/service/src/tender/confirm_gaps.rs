@@ -8,6 +8,8 @@ use repository::{
     TenderSupplierRepository, TenderTerm,
 };
 
+use super::common::contract_period_months;
+
 /// One thing that holds up confirming: the plan's, in the order its fields are shown, then the
 /// Items tab's, then the Source tab's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,14 +110,7 @@ pub fn plan_gaps(tender: &TenderRow) -> Vec<TenderConfirmGap> {
     match tender.term {
         None | Some(TenderTerm::OneOff) => {}
         Some(TenderTerm::ContractPeriod) => {
-            let has_length = [
-                tender.contract_period_years,
-                tender.contract_period_months,
-                tender.contract_period_days,
-            ]
-            .iter()
-            .any(|part| part.unwrap_or(0) > 0);
-            if !has_length {
+            if contract_period_months(tender) < 1 {
                 gaps.push(TenderConfirmGap::ContractPeriodLength);
             }
         }
@@ -210,10 +205,21 @@ mod test {
         };
         assert_eq!(plan_gaps(&no_length), vec![Gap::ContractPeriodLength]);
         let with_length = TenderRow {
-            contract_period_days: Some(1),
-            ..no_length
+            contract_period_months: Some(1),
+            ..no_length.clone()
         };
         assert_eq!(plan_gaps(&with_length), vec![]);
+        // Years count as 12 months each; days are left out, so days alone are no length.
+        let in_years = TenderRow {
+            contract_period_years: Some(1),
+            ..no_length.clone()
+        };
+        assert_eq!(plan_gaps(&in_years), vec![]);
+        let days_only = TenderRow {
+            contract_period_days: Some(45),
+            ..no_length
+        };
+        assert_eq!(plan_gaps(&days_only), vec![Gap::ContractPeriodLength]);
 
         let no_end_date = TenderRow {
             term: Some(TenderTerm::ContractEndDate),

@@ -3,7 +3,6 @@ import {
   createMemo,
   createResource,
   createSignal,
-  For,
   on,
   onCleanup,
   Show,
@@ -24,8 +23,7 @@ import { StatusBadge } from '@/ui/elements/feedback/StatusBadge';
 import { FilterBar } from '@/ui/elements/selectors/FilterBar';
 import { DataTable, type Column } from '@/ui/elements/table/DataTable';
 import { getNumberCell, getTextCell } from '@/ui/elements/table/tableHelpers';
-import { Text } from '@/ui/elements/typography/Text';
-import { MenuLinesIcon, PlusCircleIcon, TrashIcon } from '@/ui/icons';
+import { LockIcon, MenuLinesIcon, PlusCircleIcon, TrashIcon } from '@/ui/icons';
 import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { remToPx } from '@/ui/utils/rem';
@@ -35,10 +33,12 @@ import { ContentContainer } from '@/ui/layout/ContentContainer/ContentContainer'
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { DeleteLinesWindow } from './DeleteLinesWindow';
 import { ImportItemsWindow } from './ImportItemsWindow';
+import { ItemsGapsNotice } from './ItemsGapsNotice';
 import { importedMessage, templateCsv, type Added } from './importItems';
 import { MoveLinesWindow } from './MoveLinesWindow';
 import { createItemsNextSource } from './itemsNextSource';
 import { itemsFilterFields } from './itemsFilters';
+import { confirmedNotice } from '../procurement/frame/tenderDetails';
 import {
   actedOn,
   arrivalFromConfirm,
@@ -49,7 +49,6 @@ import {
   duplicateBadge,
   emptyState,
   exportDisabled,
-  gapLines,
   incompleteBadge,
   itemsGaps,
   lineColumnValue,
@@ -229,6 +228,15 @@ export const ItemsTab: Component = () => {
       }
     )
   );
+
+  // The notice's link to the incomplete lines: shown on their own, and the
+  // line opened when there is one, as arriving from the Confirm window's
+  // Items link does.
+  const showIncomplete = () => {
+    const arrival = arrivalFromConfirm(lines());
+    setFilter(arrival.filter);
+    if (arrival.openLineId) openLine(arrival.openLineId);
+  };
 
   // ── Gaps and Next: Source ────────────────────────────────────────────────
   // Next: Source is the page footer's main action, set while the tab is open.
@@ -546,14 +554,23 @@ export const ItemsTab: Component = () => {
         <ContentContainer size="wide" padded align="start">
           <Stack gap="sm">
             <Show when={showsGapsNotice(listed(), status(), gaps())}>
-              <Alert severity="error" testId="tender-items-gaps">
-                <Text>{t('tender.items.gaps-heading')}</Text>
-                <For each={gapLines(gaps())}>{line => <Text>{line}</Text>}</For>
-              </Alert>
+              <ItemsGapsNotice
+                gaps={gaps()}
+                canAdd={showsAddItem(status(), canMutate())}
+                onShowIncomplete={showIncomplete}
+                onAddItem={() => openLine()}
+              />
             </Show>
             <Show when={showsLockedNotice(status())}>
-              <Alert severity="info" testId="tender-items-locked-notice">
-                {t('tender.items.locked-notice')}
+              <Alert
+                severity="neutral"
+                icon={LockIcon}
+                testId="tender-items-locked-notice"
+              >
+                {confirmedNotice(
+                  'tender.items.confirmed-notice',
+                  page.tender()
+                )}
               </Alert>
             </Show>
           </Stack>

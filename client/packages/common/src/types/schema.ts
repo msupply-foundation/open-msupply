@@ -8941,6 +8941,8 @@ export type NameNode = {
   freightFactor?: Maybe<Scalars['Float']['output']>;
   gender?: Maybe<GenderTypeNode>;
   hshCode?: Maybe<Scalars['String']['output']>;
+  /** The HSH organisation this name is linked to, set in legacy mSupply */
+  hshId?: Maybe<Scalars['String']['output']>;
   hshName?: Maybe<Scalars['String']['output']>;
   id: Scalars['String']['output'];
   isCustomer: Scalars['Boolean']['output'];

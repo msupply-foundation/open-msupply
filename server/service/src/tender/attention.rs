@@ -1,8 +1,10 @@
 //! Tenders needing attention (spec/procurement/overview/rules.md): a tender whose supply term
 //! is ending is approaching expiry, and one whose term has ended is due for finalising.
 
-use chrono::{DateTime, Days, FixedOffset, Months, NaiveDate, NaiveDateTime, Utc};
+use chrono::{DateTime, FixedOffset, Months, NaiveDate, NaiveDateTime, Utc};
 use repository::{TenderRow, TenderStatus, TenderTerm};
+
+use super::common::contract_period_months;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TenderAttention {
@@ -28,7 +30,8 @@ fn day_in_time_zone(datetime: &NaiveDateTime, time_zone: &FixedOffset) -> NaiveD
 }
 
 /// The day the tender's term ends, if it has one that can be worked out. A one-off purchase and
-/// a contract period run from the day the tender was confirmed, in `time_zone`.
+/// a contract period run from the day the tender was confirmed, in `time_zone`; a contract
+/// period is counted in whole months, as `contract_period_months` reads it.
 pub fn tender_term_end_date(tender: &TenderRow, time_zone: &FixedOffset) -> Option<NaiveDate> {
     let confirmed_day = || {
         tender
@@ -39,21 +42,10 @@ pub fn tender_term_end_date(tender: &TenderRow, time_zone: &FixedOffset) -> Opti
     match tender.term? {
         TenderTerm::OneOff => confirmed_day()?.checked_add_months(Months::new(ONE_OFF_TERM_MONTHS)),
         TenderTerm::ContractPeriod => {
-            let parts = [
-                tender.contract_period_years,
-                tender.contract_period_months,
-                tender.contract_period_days,
-            ];
-            if parts.iter().all(|part| part.unwrap_or(0) <= 0) {
-                return None;
-            }
-            let part = |value: Option<i32>| u32::try_from(value.unwrap_or(0)).ok();
-            let months = part(tender.contract_period_years)?.checked_mul(12)?
-                + part(tender.contract_period_months)?;
-            let days = part(tender.contract_period_days)?;
-            confirmed_day()?
-                .checked_add_months(Months::new(months))?
-                .checked_add_days(Days::new(days.into()))
+            let months = u32::try_from(contract_period_months(tender))
+                .ok()
+                .filter(|months| *months > 0)?;
+            confirmed_day()?.checked_add_months(Months::new(months))
         }
         TenderTerm::ContractEndDate => tender.contract_end_date,
     }
@@ -91,7 +83,7 @@ mod test {
     use chrono::{FixedOffset, NaiveDate};
     use repository::{TenderRow, TenderStatus, TenderTerm};
 
-    use super::{TenderAttention, tender_attention};
+    use super::{TenderAttention, tender_attention, tender_term_end_date};
 
     fn date(year: i32, month: u32, day: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(year, month, day).unwrap()
@@ -163,13 +155,38 @@ mod test {
         // Ends 2027-06-01, more than 6 months away.
         assert_eq!(attention(&period(Some(2), None, None)), None);
         // covers: OMS-REG-PRCM-OVW-05.5
-        // Ends 2026-06-11 (1 year and 10 days), before today.
+        // Ends 2026-06-01 (1 year; the days are left out), before today.
         assert_eq!(
             attention(&period(Some(1), Some(0), Some(10))),
             Some(TenderAttention::DueForFinalising)
         );
-        // A period with no length can't end.
+        // A period with no length can't end, and days alone are no length.
         assert_eq!(attention(&period(None, Some(0), None)), None);
+        assert_eq!(attention(&period(None, None, Some(45))), None);
+    }
+
+    #[test]
+    fn contract_period_end_date_leaves_out_days() {
+        // The end date counts the same whole months the Term text shows: 1 month and 10 days
+        // reads "1 month", so it ends 1 month after confirmation.
+        let tender = TenderRow {
+            contract_period_months: Some(1),
+            contract_period_days: Some(10),
+            ..confirmed_on(date(2026, 3, 1), TenderTerm::ContractPeriod)
+        };
+        assert_eq!(
+            tender_term_end_date(&tender, &utc()),
+            Some(date(2026, 4, 1))
+        );
+        let in_years = TenderRow {
+            contract_period_years: Some(1),
+            contract_period_months: Some(6),
+            ..confirmed_on(date(2026, 3, 1), TenderTerm::ContractPeriod)
+        };
+        assert_eq!(
+            tender_term_end_date(&in_years, &utc()),
+            Some(date(2027, 9, 1))
+        );
     }
 
     #[test]
