@@ -185,9 +185,9 @@ export const DocumentUploadShowcase = () => {
             routes through the <code>openDocument</code> platform capability
             (kdd/capacitor-plugins): a browser tab on web, the OS viewer under
             the Android shell. A file the zone refuses (try an <code>.exe</code>
-            , or anything over 50MB) opens a dialog naming it and what the zone
-            takes, read from <code>accept</code> and <code>maxSize</code>. Try
-            dropping a file, or delete a row.
+            , or anything over 50.0 MB) opens a dialog naming it and what the
+            zone takes, read from <code>accept</code> and <code>maxSize</code>.
+            Try dropping a file, or delete a row.
           </Lead>
           <div class={styles.frame}>
             <DocumentUploadPanel

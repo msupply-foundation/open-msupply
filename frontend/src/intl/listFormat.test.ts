@@ -32,6 +32,14 @@ describe('lists in a sentence', () => {
     expect(listSeparators(0)).toEqual([]);
   });
 
+  it('joins as Persian in Dari, with its own "or"', () => {
+    // Dari's code (prs) has list data of its own only as Persian (fa-AF).
+    setLocale('prs');
+    const list = formatList(['PDF', 'Word', 'Excel'], 'disjunction');
+    expect(list).toContain('یا');
+    expect(list).not.toContain(', ');
+  });
+
   it('uses the Arabic comma, not the English one, in Arabic', () => {
     setLocale('ar');
     const separators = listSeparators(3);
