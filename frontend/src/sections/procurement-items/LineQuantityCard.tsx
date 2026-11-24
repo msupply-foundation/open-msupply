@@ -5,11 +5,7 @@ import { LabelledValue } from '@/ui/elements/typography/LabelledValue';
 import { InsetPanel } from '@/ui/layout/InsetPanel/InsetPanel';
 import type { createFocusTarget } from '@/ui/utils/createFocusTarget';
 import { packsEnabled, shownRoundingNote } from './lineQuantity';
-import {
-  offersLastPackSize,
-  QUANTITY_FIELD,
-  type createLineWindow,
-} from './lineWindow';
+import { QUANTITY_FIELD, type createLineWindow } from './lineWindow';
 import { EMPTY } from './LineItem';
 import styles from './TenderLineWindow.module.css';
 
@@ -152,13 +148,7 @@ export const LineQuantityCard: Component<{
                   {t('tender.items.last-bought-in-packs', {
                     packSize: formatNumber(size()),
                   })}
-                  <Show
-                    when={offersLastPackSize(
-                      size(),
-                      state.draft.quantity.packSize,
-                      state.fields().quantity && !state.busy()
-                    )}
-                  >
+                  <Show when={state.offersLastPackSize()}>
                     <span aria-hidden="true"> · </span>
                     <button
                       type="button"

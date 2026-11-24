@@ -716,6 +716,13 @@ export const createLineWindow = (options: LineWindowOptions) => {
     history,
     historyRead,
     position: () => linePosition(line(), options.lineCount()),
+    /** Whether the quantity hint offers Use for the last pack size. */
+    offersLastPackSize: () =>
+      offersLastPackSize(
+        history()?.lastPackSize,
+        draft.quantity.packSize,
+        fields().quantity && !busy()
+      ),
     canAdd,
     hasNeighbour,
     pickItem,

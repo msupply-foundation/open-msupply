@@ -1243,16 +1243,10 @@ describe('OMS-REG-PRCM-ITM-03.33 the last pack size bought is offered when it is
       loadHistory: () => Promise.resolve(history({ lastPackSize: 100 })),
     });
     await Promise.resolve();
-    const offered = () =>
-      offersLastPackSize(
-        state.history()?.lastPackSize,
-        state.draft.quantity.packSize,
-        state.fields().quantity && !state.busy()
-      );
-    expect(offered()).toBe(true);
+    expect(state.offersLastPackSize()).toBe(true);
     // Use fills it in, as typing it would.
     state.setPackSize(100);
-    expect(offered()).toBe(false);
+    expect(state.offersLastPackSize()).toBe(false);
   });
 });
 
