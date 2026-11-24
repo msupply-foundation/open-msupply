@@ -30,10 +30,16 @@ const atOrAfter = (status: TenderStatus, from: TenderStatus): boolean =>
  *
  * - `planning`: the Use Health Supply Hub switch, shown only when the server is
  *   connected to HSH (`switchShown`), and the Other text under it while the
- *   route is Other, or alone where there is no switch. The switch can be
+ *   route is Other, or alone where there is no switch. With the switch on,
+ *   the HSH text is under it instead (hsh ui-surface H2). The switch can be
  *   changed only with the create-and-edit ability.
- * - `confirmed`: the confirmed line (Return to Planning is wp20's).
+ * - `confirmed`: the confirmed line, with Return to Planning at its end.
  * - `sent`: the Sent to suppliers chip and its dates.
+ * - `hsh-confirmed`: a confirmed tender on the HSH route, not yet uploaded:
+ *   its confirmed line, with Upload to Health Supply Hub and Return to
+ *   Planning at its end (hsh ui-surface H2).
+ * - `hsh-uploaded`: a tender uploaded to HSH: where it has got to there, from
+ *   the check made on opening the tab, and Open in Health Supply Hub.
  * - `none`: Finalised shows the core's finalised notice only.
  */
 export type RouteRow =
@@ -43,16 +49,20 @@ export type RouteRow =
       switchOn: boolean;
       switchEditable: boolean;
       showsOtherText: boolean;
+      showsHshText: boolean;
     }
   | { kind: 'confirmed' }
   | { kind: 'sent' }
+  | { kind: 'hsh-confirmed' }
+  | { kind: 'hsh-uploaded' }
   | { kind: 'none' };
 
 export const routeRow = (
   status: TenderStatus,
   route: AdvertisingRoute,
   hshConnected: boolean,
-  canMutate: boolean
+  canMutate: boolean,
+  uploadedToHsh = false
 ): RouteRow => {
   if (status === 'PLANNING')
     return {
@@ -61,9 +71,12 @@ export const routeRow = (
       switchOn: route === 'HSH',
       switchEditable: hshConnected && canMutate,
       showsOtherText: route === 'OTHER' || !hshConnected,
+      showsHshText: hshConnected && route === 'HSH',
     };
-  if (status === 'CONFIRMED') return { kind: 'confirmed' };
   if (status === 'FINALISED') return { kind: 'none' };
+  if (route === 'HSH' && uploadedToHsh) return { kind: 'hsh-uploaded' };
+  if (status === 'CONFIRMED')
+    return { kind: route === 'HSH' ? 'hsh-confirmed' : 'confirmed' };
   return { kind: 'sent' };
 };
 
@@ -108,12 +121,15 @@ export const showsCounts = (status: TenderStatus): boolean =>
 
 /**
  * Inviting and removing suppliers stay open until Finalised, and need the
- * create-and-edit ability; without either the list is read only.
+ * create-and-edit ability; without either the list is read only. Once the
+ * tender is uploaded to HSH they stop: HSH can't withdraw an invitation, and
+ * more suppliers are invited on HSH (hsh rules § what HSH locks).
  */
 export const canChangeSuppliers = (
   status: TenderStatus,
-  canMutate: boolean
-): boolean => canMutate && status !== 'FINALISED';
+  canMutate: boolean,
+  uploadedToHsh = false
+): boolean => canMutate && status !== 'FINALISED' && !uploadedToHsh;
 
 /** The list's columns, in order; their ids are the e2e column ids. */
 export const SUPPLIER_COLUMNS = [
@@ -284,17 +300,19 @@ export type ToolbarAction = {
 
 /**
  * Add suppliers, or Add supplier on a direct-contracting tender, where it is
- * disabled once its one supplier is invited.
+ * disabled once its one supplier is invited. Not shown once the tender is
+ * uploaded to HSH.
  */
 export const addSuppliersAction = (
   status: TenderStatus,
   sourcingType: SourcingType,
   invitedCount: number,
-  canMutate: boolean
+  canMutate: boolean,
+  uploadedToHsh = false
 ): ToolbarAction => {
   const direct = sourcingType === 'DIRECT_CONTRACTING';
   return {
-    shown: canChangeSuppliers(status, canMutate),
+    shown: canChangeSuppliers(status, canMutate, uploadedToHsh),
     label: t(
       direct ? 'tender.sourcing.add-supplier' : 'tender.sourcing.add-suppliers'
     ),

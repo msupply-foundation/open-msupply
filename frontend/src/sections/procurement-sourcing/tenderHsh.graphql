@@ -1,0 +1,89 @@
+# A tender advertised through Health Supply Hub (spec/procurement/hsh
+# ui-surface H2, H3; rules § uploading a tender, § checking HSH): uploading a
+# confirmed tender, and checking where an uploaded one has got to on HSH.
+#
+# Checking is a mutation because a check that finds the tender published on
+# HSH moves it to Advertised and fills each invited supplier's date sent.
+# `timezoneOffset` is the browser's offset in hours, the day a date sent is
+# counted in.
+
+mutation uploadTenderToHsh($storeId: String!, $input: UploadTenderToHshInput!) {
+  uploadTenderToHsh(storeId: $storeId, input: $input) {
+    __typename
+    ... on UploadTenderToHshError {
+      error {
+        __typename
+        description
+        ... on SuppliersNotLinkedToHsh {
+          suppliers
+        }
+        ... on TenderDocumentFileMissing {
+          fileName
+        }
+        ... on HshUploadFailed {
+          hshDescription
+        }
+        # Selected so each is its own member of the generated union.
+        ... on TenderNotAdvertisedThroughHsh {
+          description
+        }
+        ... on HshNotConnected {
+          description
+        }
+        ... on TenderResponseDeadlinePassed {
+          description
+        }
+        ... on TenderAlreadyUploadedToHsh {
+          description
+        }
+        ... on RecordNotFound {
+          description
+        }
+        ... on RecordBelongsToAnotherStore {
+          description
+        }
+      }
+    }
+    ... on TenderNode {
+      id
+      status
+      hshUploadedDatetime
+      hshUrl
+    }
+  }
+}
+
+mutation checkTenderOnHsh(
+  $storeId: String!
+  $input: CheckTenderOnHshInput!
+  $timezoneOffset: Int
+) {
+  checkTenderOnHsh(
+    storeId: $storeId
+    input: $input
+    timezoneOffset: $timezoneOffset
+  ) {
+    __typename
+    ... on CheckTenderOnHshError {
+      error {
+        __typename
+        description
+      }
+    }
+    ... on TenderHshCheckNode {
+      state
+      failureDescription
+      publishedDatetime
+      closingDatetime
+      tender {
+        id
+        status
+      }
+      unlinkedSuppliers {
+        id
+        code
+        name
+      }
+    }
+  }
+}

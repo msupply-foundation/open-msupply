@@ -81,6 +81,7 @@ const supplier = (
     name,
     email: null,
     phone: null,
+    hshId: null,
     currency: null,
   },
   counts: {

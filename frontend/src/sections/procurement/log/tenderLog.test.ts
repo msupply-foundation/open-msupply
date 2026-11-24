@@ -4,6 +4,7 @@ import {
   ActivityLog,
   type ActivityLogFragment,
 } from '@/domain/activityLog/activityLog.generated';
+import { describeChange, valueText } from '@/domain/activityLog/changeDetails';
 import { filterLogRows } from '@/domain/activityLog/logFilters';
 import { TENDER_STATUSES } from '../frame/tenderStatus';
 
@@ -139,6 +140,63 @@ describe('OMS-REG-PRCM-07.14 removing a version adds a "document version removed
   });
 });
 
+describe('OMS-REG-PRCM-HSH-03.13 a completed upload is logged', () => {
+  it('names the entry Uploaded to Health Supply Hub', () => {
+    expect(catalogue[eventKey('TENDER_UPLOADED_TO_HSH')]).toBe(
+      'Uploaded to Health Supply Hub'
+    );
+  });
+
+  it('reads the number of lines, invited suppliers and documents sent', () => {
+    // As the server writes it (server/service/src/hsh/upload.rs).
+    const lines = describeChange(
+      null,
+      '{"lines":3,"invited-suppliers":2,"documents-for-suppliers":1}'
+    );
+    expect(lines).toEqual([
+      { key: 'lines', kind: 'value', value: 3 },
+      { key: 'invited-suppliers', kind: 'value', value: 2 },
+      { key: 'documents-for-suppliers', kind: 'value', value: 1 },
+    ]);
+  });
+});
+
+describe('OMS-REG-PRCM-HSH-04.2 a check that finds the tender published moves it to Advertised, dated when HSH published it', () => {
+  it('names the entry Published on Health Supply Hub', () => {
+    expect(catalogue[eventKey('TENDER_PUBLISHED_ON_HSH')]).toBe(
+      'Published on Health Supply Hub'
+    );
+  });
+
+  it('reads the status it moved to and when HSH published it', () => {
+    const lines = describeChange(
+      '{"status":"CONFIRMED"}',
+      '{"status":"ADVERTISED","published-on-hsh":"2026-11-20T09:30:00Z"}'
+    );
+    expect(lines).toEqual([
+      {
+        key: 'status',
+        kind: 'changed',
+        before: 'CONFIRMED',
+        after: 'ADVERTISED',
+      },
+      {
+        key: 'published-on-hsh',
+        kind: 'value',
+        value: '2026-11-20T09:30:00Z',
+      },
+    ]);
+    // The published date reads as a date and time, not as the raw value.
+    expect(
+      valueText(
+        'published-on-hsh',
+        '2026-11-20T09:30:00Z',
+        'TENDER_PUBLISHED_ON_HSH'
+      )
+    ).not.toBe('2026-11-20T09:30:00Z');
+  });
+});
+
 describe('every tender event the server writes is named on the Log tab', () => {
   // Every TENDER_* event in the schema's ActivityLogNodeType.
   const TENDER_EVENTS: LogType[] = [
@@ -170,6 +228,8 @@ describe('every tender event the server writes is named on the Log tab', () => {
     'TENDER_EXCHANGE_RATES_CONFIRMED',
     'TENDER_QUOTE_EVALUATED',
     'TENDER_LINE_EVALUATION_CHANGED',
+    'TENDER_UPLOADED_TO_HSH',
+    'TENDER_PUBLISHED_ON_HSH',
   ];
 
   it.each(TENDER_EVENTS)('names %s', type => {
@@ -242,6 +302,8 @@ describe('every detail key the server writes into a tender entry is labelled on 
     LineEvaluationLog: ['evaluation-note', 'is-ranked-by-hand'],
     StatusLog: ['status'],
     FinaliseLog: ['status', 'finalise-reason', 'finalise-comment'],
+    HshUploadSent: ['lines', 'invited-suppliers', 'documents-for-suppliers'],
+    PublishedLog: ['status', 'published-on-hsh'],
   };
 
   const cases = Object.entries(DETAIL_KEYS).flatMap(([log, keys]) =>

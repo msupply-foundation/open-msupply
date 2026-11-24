@@ -4,7 +4,11 @@ import {
   dateToCalendarDate,
   type CalendarDate,
 } from '@/intl/calendarDate';
-import type { InvitedSupplier, TenderStatus } from './invitedSuppliers';
+import type {
+  AdvertisingRoute,
+  InvitedSupplier,
+  TenderStatus,
+} from './invitedSuppliers';
 import type {
   UpdateTenderSupplierResult,
   UpdateTenderSupplierVariables,
@@ -95,6 +99,25 @@ export const detailsReadOnly = (
   status: TenderStatus,
   canMutate: boolean
 ): boolean => status === 'FINALISED' || !canMutate;
+
+/**
+ * How the Details tab shows the date sent and the date responded. On a tender
+ * advertised through HSH they come from HSH (hsh rules § what HSH locks): not
+ * shown before the tender is uploaded, read only once it is, and at
+ * Finalised. Otherwise they follow the rest of the details.
+ */
+export type ResponseDates = 'editable' | 'readOnly' | 'hidden';
+
+export const responseDates = (
+  status: TenderStatus,
+  route: AdvertisingRoute,
+  uploadedToHsh: boolean,
+  readOnly: boolean
+): ResponseDates => {
+  if (route === 'HSH')
+    return uploadedToHsh || status === 'FINALISED' ? 'readOnly' : 'hidden';
+  return readOnly ? 'readOnly' : 'editable';
+};
 
 /** The Details tab's values, as edited. Text is kept as typed. */
 export type SupplierDraft = {

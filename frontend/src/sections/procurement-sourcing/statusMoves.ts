@@ -52,13 +52,15 @@ export const confirmTenderAction = (
 
 /**
  * Return to Planning, at the confirmed line's end: only at Confirmed (once
- * the tender is Advertised it can't go back) and only with the create and
- * edit ability.
+ * the tender is Advertised it can't go back), only with the create and edit
+ * ability, and not once the tender is uploaded to HSH, because what was
+ * uploaded can't be corrected there (hsh rules § what HSH locks).
  */
 export const showsReturnToPlanning = (
   status: TenderStatus | undefined,
-  canMutate: boolean
-): boolean => status === 'CONFIRMED' && canMutate;
+  canMutate: boolean,
+  uploadedToHsh = false
+): boolean => status === 'CONFIRMED' && canMutate && !uploadedToHsh;
 
 // ── Mark as sent ────────────────────────────────────────────────────────────
 

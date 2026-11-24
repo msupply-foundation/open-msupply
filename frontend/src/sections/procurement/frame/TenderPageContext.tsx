@@ -26,13 +26,16 @@ export type NextAction = { label: string; testId: string; onPress: () => void };
 
 /**
  * A success message at the top of the page body after a status move pressed
- * on any tab ("Tender confirmed. …"). It shows while the tender is at
- * `atStatus`, the status the move reached, so the next status move clears it.
+ * on any tab ("Tender confirmed. …"), or after uploading to Health Supply Hub.
+ * It shows while the tender is at `atStatus`, the status the move reached, so
+ * the next status move clears it. `link`, when set, follows the text: a page
+ * outside the app, opened in a new tab.
  */
 export type PageNotice = {
   text: string;
   testId: string;
   atStatus: TenderStatus;
+  link?: { label: string; href: string; testId: string };
 };
 
 /**

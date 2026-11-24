@@ -26,6 +26,11 @@ fragment TenderFrame on TenderNode {
   finaliseComment
   finalisedDatetime
   finaliseReasons
+  hshUploadedDatetime
+  hshUploadedBy {
+    username
+  }
+  hshUrl
   statusHistory {
     status
     datetime

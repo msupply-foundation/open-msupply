@@ -43,6 +43,7 @@ const invited = (id: string, name: string, code: string): InvitedSupplier => ({
     name,
     email: null,
     phone: null,
+    hshId: null,
     currency: null,
   },
   counts: {

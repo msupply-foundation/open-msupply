@@ -91,7 +91,7 @@ export type ReturnTenderToPlanningResult = {
   __typename: "ReturnTenderToPlanningError";
 } & {
   error: {
-  __typename: "RecordBelongsToAnotherStore" | "RecordNotFound" | "ReturnTenderNotConfirmed";
+  __typename: "RecordBelongsToAnotherStore" | "RecordNotFound" | "ReturnTenderNotConfirmed" | "TenderUploadedToHsh";
   description: string;
 };
 }) | ({
