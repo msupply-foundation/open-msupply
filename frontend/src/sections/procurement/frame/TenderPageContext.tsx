@@ -61,6 +61,10 @@ export type PageNotice = {
  * - `setLineCrumb(label | undefined)`: while the Evaluate tab's line page is
  *   open, its "Line n" crumb, after the tender's; the tender's crumb then
  *   returns to the Evaluate list. The line page clears it when it closes.
+ * - `setLinePageOpen(open)`: whether the Evaluate tab's line page is open. The
+ *   line page sets it as it mounts and clears it when it closes. While it's
+ *   open, the line page's own details panel answers Alt+M, so the log's keys
+ *   only act while the log is the panel showing.
  * - `priceBlind()`, `setPriceBlind(update)`: the Evaluate line page's Show
  *   prices choice, kept here so it lasts until the user leaves the tender,
  *   across tab switches (rules § price blind evaluation).
@@ -82,6 +86,7 @@ export interface TenderPage {
   stepsDone: Accessor<Partial<Record<StepKey, boolean>>>;
   setNextAction: (step: StepKey, action: NextAction | undefined) => void;
   setLineCrumb: (label: string | undefined) => void;
+  setLinePageOpen: (open: boolean) => void;
   priceBlind: Accessor<PriceBlindState>;
   setPriceBlind: (update: (state: PriceBlindState) => PriceBlindState) => void;
   setNotice: (notice: PageNotice | undefined) => void;

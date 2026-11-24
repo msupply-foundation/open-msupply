@@ -270,6 +270,11 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     return shown.line ? [...shown.line.quotes] : quoteRows(undefined);
   });
 
+  // The tender page knows this page is open from the start, while its line
+  // is still loading, so the log's Alt+M steps aside for this page's own.
+  page.setLinePageOpen(true);
+  onCleanup(() => page.setLinePageOpen(false));
+
   // The frame's "Line n" crumb, while this page is open.
   createEffect(() => {
     const current = line();
