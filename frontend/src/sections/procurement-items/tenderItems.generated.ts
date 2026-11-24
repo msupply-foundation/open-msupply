@@ -399,3 +399,28 @@ export type TenderMasterListItemsResult = {
 export const TenderMasterListItems = {
   query: "query tenderMasterListItems($storeId: String!, $masterListId: String!) {\n  masterListLines(\n    storeId: $storeId\n    masterListId: $masterListId\n    sort: {key: name}\n  ) {\n    __typename\n    ... on MasterListLineConnector {\n      totalCount\n      nodes {\n        id\n        item {\n          id\n          code\n          name\n          type\n        }\n      }\n    }\n  }\n}",
 } as TypedDocument<TenderMasterListItemsResult, TenderMasterListItemsVariables>;
+
+export type TenderItemHistoryVariables = {
+  storeId: string;
+  itemId: string;
+  timezoneOffset?: number | null;
+};
+
+export type TenderItemHistoryResult = {
+  tenderItemHistory: {
+  lastPackSize: number | null;
+  lastPurchasePricePerUnit: number | null;
+  averagePricePerUnit12Months: number | null;
+  averageMonthlyConsumption: number | null;
+  usedLast12Months: number | null;
+  usedPrior12Months: number | null;
+  daysOutOfStockLast12Months: number | null;
+  daysOutOfStockPrior12Months: number | null;
+  last12MonthsStart: string;
+  prior12MonthsStart: string;
+};
+};
+
+export const TenderItemHistory = {
+  query: "query tenderItemHistory($storeId: String!, $itemId: String!, $timezoneOffset: Int) {\n  tenderItemHistory(\n    storeId: $storeId\n    itemId: $itemId\n    timezoneOffset: $timezoneOffset\n  ) {\n    lastPackSize\n    lastPurchasePricePerUnit\n    averagePricePerUnit12Months\n    averageMonthlyConsumption\n    usedLast12Months\n    usedPrior12Months\n    daysOutOfStockLast12Months\n    daysOutOfStockPrior12Months\n    last12MonthsStart\n    prior12MonthsStart\n  }\n}",
+} as TypedDocument<TenderItemHistoryResult, TenderItemHistoryVariables>;

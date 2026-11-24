@@ -240,7 +240,7 @@ async fn import_tender_lines_without_quantities() {
     let service = &test.service_provider.tender_line_service;
     seed_existing(&test);
 
-    // covers: OMS-REG-PRCM-ITM-12.5
+    // covers: OMS-REG-PRCM-ITM-13.5
     let added = service
         .import_tender_lines(
             &test.context,
@@ -278,7 +278,7 @@ async fn import_tender_lines_without_quantities() {
         [(None, None, None), (None, None, None)]
     );
 
-    // covers: OMS-REG-PRCM-ITM-12.6
+    // covers: OMS-REG-PRCM-ITM-13.6
     let logs = test.logs(ActivityLogType::TenderLinesImported);
     assert_eq!(logs.len(), 1);
     assert_eq!(

@@ -54,7 +54,7 @@ const refused = (
   error: { __typename: error, description: '' },
 });
 
-describe('OMS-REG-PRCM-ITM-12.2 the window says what the chosen list adds, for the list chosen last', () => {
+describe('OMS-REG-PRCM-ITM-13.2 the window says what the chosen list adds, for the list chosen last', () => {
   it('reads the chosen list into what it adds', async () => {
     const { state } = windowWith();
     await state.choose('list-1');
@@ -79,7 +79,7 @@ describe('OMS-REG-PRCM-ITM-12.2 the window says what the chosen list adds, for t
   });
 });
 
-describe('OMS-REG-PRCM-ITM-12.8 a refusal is shown in the window and nothing is added', () => {
+describe('OMS-REG-PRCM-ITM-13.8 a refusal is shown in the window and nothing is added', () => {
   it('re-reads the tender when it has left Planning', async () => {
     const { state, onAdded, refetchTender, refetch } = windowWith({
       send: async () => refused('TenderNotInPlanning'),

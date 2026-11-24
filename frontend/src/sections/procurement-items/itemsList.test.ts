@@ -1065,7 +1065,7 @@ describe('the locked notice (ui-surface I1 § states)', () => {
   });
 });
 
-describe('OMS-REG-PRCM-ITM-11.3 a planning tender with no lines shows the ways to add items in place of the table', () => {
+describe('OMS-REG-PRCM-ITM-12.3 a planning tender with no lines shows the ways to add items in place of the table', () => {
   it('shows them while there are no lines, in Planning, to a user who can add', () => {
     expect(showsAddChoices([], 'PLANNING', true)).toBe(true);
     expect(showsAddChoices([amoxicillin], 'PLANNING', true)).toBe(false);
@@ -1085,7 +1085,7 @@ describe('OMS-REG-PRCM-ITM-11.3 a planning tender with no lines shows the ways t
   });
 });
 
-describe('OMS-REG-PRCM-ITM-11.6 a file dropped on the empty page opens the import review', () => {
+describe('OMS-REG-PRCM-ITM-12.6 a file dropped on the empty page opens the import review', () => {
   const transfer = (types: string[]) => ({ types });
 
   it('takes a drag carrying files, not a row or text being dragged', () => {
@@ -1101,7 +1101,7 @@ describe('OMS-REG-PRCM-ITM-11.6 a file dropped on the empty page opens the impor
   });
 });
 
-describe('OMS-REG-PRCM-ITM-11.8 with no lines the toolbar holds only Add items', () => {
+describe('OMS-REG-PRCM-ITM-12.8 with no lines the toolbar holds only Add items', () => {
   it('drops the search and Show while the empty page shows, and brings them back with the first line', () => {
     // The toolbar shows the filter bar exactly when the empty page doesn't.
     expect(showsAddChoices([], 'PLANNING', true)).toBe(true);
@@ -1110,7 +1110,7 @@ describe('OMS-REG-PRCM-ITM-11.8 with no lines the toolbar holds only Add items',
   });
 });
 
-describe('OMS-REG-PRCM-ITM-11.9 at Confirmed, Add items is disabled, saying that returning the tender to Planning lets items be added', () => {
+describe('OMS-REG-PRCM-ITM-12.9 at Confirmed, Add items is disabled, saying that returning the tender to Planning lets items be added', () => {
   it('is shown, disabled, while the tender can be returned to Planning', () => {
     expect(showsAddItems('CONFIRMED', true)).toBe(true);
     expect(canChangeLines('CONFIRMED', true)).toBe(false);
@@ -1127,7 +1127,7 @@ describe('OMS-REG-PRCM-ITM-11.9 at Confirmed, Add items is disabled, saying that
   });
 });
 
-describe('OMS-REG-PRCM-ITM-11.11 once the tender is marked as sent, Add items is not shown', () => {
+describe('OMS-REG-PRCM-ITM-12.11 once the tender is marked as sent, Add items is not shown', () => {
   it('is gone from Advertised on, when the tender can no longer return to Planning', () => {
     for (const status of AFTER_PLANNING.filter(
       status => status !== 'CONFIRMED'
@@ -1136,7 +1136,7 @@ describe('OMS-REG-PRCM-ITM-11.11 once the tender is marked as sent, Add items is
   });
 });
 
-describe('OMS-REG-PRCM-ITM-11.12 the empty page is not shown at any status after Planning', () => {
+describe('OMS-REG-PRCM-ITM-12.12 the empty page is not shown at any status after Planning', () => {
   it('shows the ways to add only in Planning', () => {
     for (const status of AFTER_PLANNING)
       expect(showsAddChoices([], status, true)).toBe(false);
