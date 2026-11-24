@@ -1,4 +1,10 @@
-import { localisedDate, localisedDateTime, t, tPlural } from '@/intl';
+import {
+  formatNumber,
+  localisedDate,
+  localisedDateTime,
+  t,
+  tPlural,
+} from '@/intl';
 import type { TenderFrameFragment } from '../tender.generated';
 import { TENDER_STATUSES } from './tenderStatus';
 
@@ -17,6 +23,19 @@ export const methodText = (
   return tender.method ?? '';
 };
 
+/**
+ * The word for what a supplier sends back: a bid on a competitive RFT, a
+ * quote on an RFQ or a direct-contracting tender. The tender page sets it as
+ * the wording context (`setWordingContext`), so every tender string with a
+ * `_bid` variant says "bid" on an RFT.
+ */
+export const responseWording = (
+  tender: Pick<Tender, 'sourcingType' | 'method'>
+): 'bid' | undefined =>
+  tender.sourcingType === 'COMPETITIVE' && tender.method === 'RFT'
+    ? 'bid'
+    : undefined;
+
 export const sourcingTypeText = (
   tender: Pick<Tender, 'sourcingType'>
 ): string =>
@@ -24,41 +43,58 @@ export const sourcingTypeText = (
     ? t('label.direct')
     : t('label.competitive');
 
-export type PeriodPart = { unit: 'years' | 'months' | 'days'; count: number };
+type PeriodFields = Pick<
+  Tender,
+  'contractPeriodYears' | 'contractPeriodMonths'
+>;
 
-/** The parts of the contract period it has, largest unit first. */
-export const contractPeriodParts = (
-  tender: Pick<
-    Tender,
-    'contractPeriodYears' | 'contractPeriodMonths' | 'contractPeriodDays'
-  >
-): PeriodPart[] => {
+/**
+ * The contract period in whole months, or undefined while it has none. Years,
+ * where a row has them, count as 12 months each; days are left out because
+ * months can't hold them exactly (as the server's `contract_period_months`).
+ */
+export const contractPeriodMonths = (
+  tender: PeriodFields
+): number | undefined => {
+  const months =
+    (tender.contractPeriodYears ?? 0) * 12 + (tender.contractPeriodMonths ?? 0);
+  return months > 0 ? months : undefined;
+};
+
+export type PeriodPart = { unit: 'years' | 'months'; count: number };
+
+/** A number of months as years and months, leaving out a part that is 0. */
+export const periodParts = (months: number): PeriodPart[] => {
   const parts: PeriodPart[] = [];
-  if (tender.contractPeriodYears)
-    parts.push({ unit: 'years', count: tender.contractPeriodYears });
-  if (tender.contractPeriodMonths)
-    parts.push({ unit: 'months', count: tender.contractPeriodMonths });
-  if (tender.contractPeriodDays)
-    parts.push({ unit: 'days', count: tender.contractPeriodDays });
+  const years = Math.floor(months / 12);
+  if (years > 0) parts.push({ unit: 'years', count: years });
+  if (months % 12 > 0) parts.push({ unit: 'months', count: months % 12 });
   return parts;
 };
 
 const PERIOD_KEY = {
   years: 'label.contract-years',
   months: 'label.contract-months',
-  days: 'label.contract-days',
 } as const;
 
-/** The contract period as "2 years 6 months", the parts it has. */
-export const contractPeriodText = (
-  tender: Pick<
-    Tender,
-    'contractPeriodYears' | 'contractPeriodMonths' | 'contractPeriodDays'
-  >
-): string =>
-  contractPeriodParts(tender)
-    .map(part => tPlural(PERIOD_KEY[part.unit], part.count))
+/**
+ * A number of months as "2 years 6 months", "1 year" or "8 months", in the
+ * language's own digits.
+ */
+export const periodText = (months: number): string =>
+  periodParts(months)
+    .map(part =>
+      tPlural(PERIOD_KEY[part.unit], part.count, {
+        count: formatNumber(part.count),
+      })
+    )
     .join(' ');
+
+/** The tender's contract period as years and months; empty while it has none. */
+export const contractPeriodText = (tender: PeriodFields): string => {
+  const months = contractPeriodMonths(tender);
+  return months ? periodText(months) : '';
+};
 
 /**
  * "One-off purchase", the contract period ("2 years"), or "Until" and the end
@@ -67,11 +103,7 @@ export const contractPeriodText = (
 export const termText = (
   tender: Pick<
     Tender,
-    | 'term'
-    | 'contractPeriodYears'
-    | 'contractPeriodMonths'
-    | 'contractPeriodDays'
-    | 'contractEndDate'
+    'term' | 'contractPeriodYears' | 'contractPeriodMonths' | 'contractEndDate'
   >
 ): string => {
   switch (tender.term) {
@@ -132,7 +164,6 @@ export type FactsTender = Pick<
   | 'term'
   | 'contractPeriodYears'
   | 'contractPeriodMonths'
-  | 'contractPeriodDays'
   | 'contractEndDate'
 >;
 
@@ -340,3 +371,19 @@ export const tenderOfStore = <T extends Pick<Tender, 'storeId'>>(
   tender: T | undefined,
   storeId: string
 ): T | undefined => (tender?.storeId === storeId ? tender : undefined);
+
+/**
+ * A tab's locked notice from Confirmed on: who confirmed the tender and when,
+ * then what that tab has locked and what can still change, in the tab's own
+ * words (`key`).
+ */
+export const confirmedNotice = (
+  key: 'tender.plan.confirmed-notice' | 'tender.items.confirmed-notice',
+  tender: Pick<Tender, 'confirmedBy' | 'confirmedDatetime'> | undefined
+): string =>
+  t(key, {
+    user: tender?.confirmedBy?.username ?? '',
+    datetime: tender?.confirmedDatetime
+      ? localisedDateTime(tender.confirmedDatetime)
+      : '',
+  });

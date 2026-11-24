@@ -16,7 +16,6 @@ export type TenderRowFragment = {
   term: "ONE_OFF" | "CONTRACT_PERIOD" | "CONTRACT_END_DATE" | null;
   contractPeriodYears: number | null;
   contractPeriodMonths: number | null;
-  contractPeriodDays: number | null;
   contractEndDate: string | null;
   everConfirmed: boolean;
 };
@@ -75,7 +74,7 @@ export type TendersResult = {
 };
 
 export const Tenders = {
-  query: "query tenders($storeId: String!, $filter: TenderFilterInput, $sort: [TenderSortInput!], $page: PaginationInput, $timezoneOffset: Int) {\n  tenders(\n    storeId: $storeId\n    filter: $filter\n    sort: $sort\n    page: $page\n    timezoneOffset: $timezoneOffset\n  ) {\n    ... on TenderConnector {\n      __typename\n      totalCount\n      nodes {\n        ...TenderRow\n      }\n    }\n  }\n}\n\nfragment TenderRow on TenderNode {\n  id\n  number\n  status\n  description\n  method\n  sourcingType\n  reference\n  createdDatetime\n  advertisedDatetime\n  responseDeadlineDatetime\n  term\n  contractPeriodYears\n  contractPeriodMonths\n  contractPeriodDays\n  contractEndDate\n  everConfirmed\n}",
+  query: "query tenders($storeId: String!, $filter: TenderFilterInput, $sort: [TenderSortInput!], $page: PaginationInput, $timezoneOffset: Int) {\n  tenders(\n    storeId: $storeId\n    filter: $filter\n    sort: $sort\n    page: $page\n    timezoneOffset: $timezoneOffset\n  ) {\n    ... on TenderConnector {\n      __typename\n      totalCount\n      nodes {\n        ...TenderRow\n      }\n    }\n  }\n}\n\nfragment TenderRow on TenderNode {\n  id\n  number\n  status\n  description\n  method\n  sourcingType\n  reference\n  createdDatetime\n  advertisedDatetime\n  responseDeadlineDatetime\n  term\n  contractPeriodYears\n  contractPeriodMonths\n  contractEndDate\n  everConfirmed\n}",
 } as TypedDocument<TendersResult, TendersVariables>;
 
 export type DeleteTendersVariables = {

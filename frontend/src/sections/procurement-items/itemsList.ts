@@ -404,13 +404,26 @@ export const itemsGaps = (lines: readonly TenderLine[]): ItemsGap[] => {
   return count > 0 ? [{ kind: 'incomplete', count }] : [];
 };
 
-/** The notice's lines under "To confirm this tender:". */
+/**
+ * The lines the Review and confirm window lists under Items: "none added", or
+ * how many lines are missing a total quantity.
+ */
 export const gapLines = (gaps: readonly ItemsGap[]): string[] =>
   gaps.map(gap =>
     gap.kind === 'noLines'
       ? t('tender.items.gap-none-added')
       : tPlural('tender.items.gap-missing-quantity', gap.count)
   );
+
+/**
+ * A gap's words in the notice under the steps, "Needed before you confirm:
+ * _gap_." as Plan's reads: "at least one item", or "2 items are missing a
+ * total quantity". Each is a link in the notice (ItemsGapsNotice).
+ */
+export const neededGapText = (gap: ItemsGap): string =>
+  gap.kind === 'noLines'
+    ? t('tender.items.needed-an-item')
+    : tPlural('tender.items.gap-missing-quantity', gap.count);
 
 /** How many things to fix: the lines missing a total, or 1 for no lines. */
 const gapCount = (gaps: readonly ItemsGap[]): number =>
@@ -428,10 +441,25 @@ export const itemsStepFlag = (
   gaps: readonly ItemsGap[]
 ): StepFlag | undefined => {
   const count = gapCount(gaps);
-  return listed && count > 0
-    ? { count, note: t('tender.plan.step-to-fix', { count }) }
-    : undefined;
+  return listed && count > 0 ? { count, note: itemsStepNote(gaps) } : undefined;
 };
+
+/** The Items step's note: no items, or how many are missing a quantity. */
+export const itemsStepNote = (gaps: readonly ItemsGap[]): string =>
+  gaps
+    .map(gap =>
+      gap.kind === 'noLines'
+        ? t('tender.steps.no-items')
+        : tPlural('tender.items.gap-missing-quantity', gap.count)
+    )
+    .join('; ');
+
+/**
+ * The Items step's work is done: at least one item, and no line missing
+ * anything.
+ */
+export const itemsDone = (gaps: readonly ItemsGap[]): boolean =>
+  gaps.length === 0;
 
 /** The gaps stay listed until they have all been fixed. */
 export const gapsStillListed = (

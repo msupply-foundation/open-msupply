@@ -265,7 +265,7 @@ async fn insert_update_and_read_a_tender() {
         r#"mutation update($storeId: String!, $input: UpdateTenderInput!) {{
             updateTender(storeId: $storeId, input: $input) {{
                 __typename
-                ... on TenderNode {{ {TENDER_FIELDS} plannedAdvertisementDatetime contractPeriodYears }}
+                ... on TenderNode {{ {TENDER_FIELDS} plannedAdvertisementDatetime contractPeriodMonths }}
                 ... on UpdateTenderError {{
                     error {{
                         __typename
@@ -286,7 +286,7 @@ async fn insert_update_and_read_a_tender() {
                 "incoterm": { "value": "CIF" },
                 "plannedAdvertisementDatetime": { "value": "2027-01-10T09:00:00+00:00" },
                 "term": { "value": "CONTRACT_PERIOD" },
-                "contractPeriodYears": { "value": 2 },
+                "contractPeriodMonths": { "value": 24 },
             }
         }),
     )
@@ -294,7 +294,7 @@ async fn insert_update_and_read_a_tender() {
     let tender = &data["updateTender"];
     assert_eq!(tender["incoterm"], "CIF");
     assert_eq!(tender["term"], "CONTRACT_PERIOD");
-    assert_eq!(tender["contractPeriodYears"], 2);
+    assert_eq!(tender["contractPeriodMonths"], 24);
     assert_eq!(
         tender["plannedAdvertisementDatetime"],
         "2027-01-10T09:00:00+00:00"
