@@ -2,7 +2,6 @@ import {
   createEffect,
   createResource,
   createSignal,
-  For,
   on,
   onCleanup,
   Show,
@@ -10,7 +9,7 @@ import {
 } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { useSearchParams } from '@solidjs/router';
-import { localisedDateTime, t } from '@/intl';
+import { t } from '@/intl';
 import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
 import { hasPermission } from '@/store/storeContext';
@@ -33,14 +32,17 @@ import {
   type TenderBasics,
 } from '../procurement/basics/tenderBasics';
 import { PlanDetailsCard } from './PlanDetailsCard';
+import { PlanGapsNotice } from './PlanGapsNotice';
+import { confirmedNotice } from '../procurement/frame/tenderDetails';
 import {
   basicsUpdateInput,
-  confirmedNotice,
+  changesInBasicsWindow,
   firstGapField,
   gapOpensBasicsWindow,
   gapsStillListed,
   internalDocumentsPanel,
   nextItemsAction,
+  planDone,
   planStepFlag,
   pressNextItems,
   rejectionField,
@@ -49,7 +51,7 @@ import {
   suppliersDocumentsPanel,
   suppliersLockedText,
   updateInput,
-  visibleGapNotes,
+  visiblePlanNotice,
   type PlanChange,
   type PlanField,
 } from './planDetails';
@@ -157,6 +159,7 @@ export const PlanTab: Component = () => {
     if (!plan()) return;
     if (listed() && !gapsStillListed(listed(), gaps())) setListed(false);
     page.setStepFlag('plan', planStepFlag(listed(), gaps()));
+    page.setStepDone('plan', planDone(gaps()));
   });
 
   const focus = {
@@ -164,6 +167,13 @@ export const PlanTab: Component = () => {
     advertiseDate: createFocusTarget(),
     quoteDeadline: createFocusTarget(),
     contractPeriod: createFocusTarget(),
+    contractEndDate: createFocusTarget(),
+  };
+  // A notice link: the description and method open the Edit tender window,
+  // as their gap does on arrival; the rest put the cursor in their field.
+  const fixGap = (field: PlanField) => {
+    if (changesInBasicsWindow(field)) openBasics(true);
+    else if (field in focus) focus[field as keyof typeof focus].focus();
   };
   const focusFirstGap = () => {
     const field = firstGapField(gaps());
@@ -202,25 +212,22 @@ export const PlanTab: Component = () => {
         <ContentContainer size="detail" padded>
           <Stack gap="lg">
             <Stack gap="sm">
-              <For each={visibleGapNotes(listed(), node().status, gaps())}>
-                {note => (
-                  <Alert severity="error" testId="tender-plan-gaps-note">
-                    {note}
-                  </Alert>
+              <Show when={visiblePlanNotice(listed(), node().status, gaps())}>
+                {notice => (
+                  <PlanGapsNotice
+                    notice={notice()}
+                    linked={canMutate()}
+                    onFix={fixGap}
+                  />
                 )}
-              </For>
+              </Show>
               <Show when={showsConfirmedNotice(node().status)}>
                 <Alert
                   severity="neutral"
                   icon={LockIcon}
                   testId="tender-plan-confirmed-notice"
                 >
-                  {confirmedNotice(
-                    node().confirmedBy?.username ?? '',
-                    node().confirmedDatetime
-                      ? localisedDateTime(node().confirmedDatetime!)
-                      : ''
-                  )}
+                  {confirmedNotice('tender.plan.confirmed-notice', node())}
                 </Alert>
               </Show>
             </Stack>

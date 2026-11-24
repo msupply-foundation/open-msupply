@@ -16,6 +16,7 @@ import {
   termLine,
   termTagText,
   termText,
+  responseWording,
 } from './tenderDetails';
 
 // The header's details read as the tenders list's columns do. The wording
@@ -416,5 +417,19 @@ describe('OMS-REG-PRCM-05.2 a user with the "view tenders" ability can see its t
     );
     expect(entry?.permission).toBe('TENDER_QUERY');
     expect(entry?.gate).toBe('central');
+  });
+});
+
+describe("the word for a supplier's response", () => {
+  it('is a bid on a competitive RFT, and a quote otherwise', () => {
+    expect(
+      responseWording({ sourcingType: 'COMPETITIVE', method: 'RFT' })
+    ).toBe('bid');
+    expect(
+      responseWording({ sourcingType: 'COMPETITIVE', method: 'RFQ' })
+    ).toBeUndefined();
+    expect(
+      responseWording({ sourcingType: 'DIRECT_CONTRACTING', method: null })
+    ).toBeUndefined();
   });
 });

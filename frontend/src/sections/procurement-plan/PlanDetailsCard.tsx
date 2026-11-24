@@ -324,6 +324,7 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
               label={t('tender.plan.term-contract-end-date')}
               value={props.plan.contractEndDate}
               error={props.errors.contractEndDate}
+              ref={el => props.focus.contractEndDate?.ref(el)}
               testId="tender-plan-contract-end-date"
               onChange={value => {
                 if (value !== props.plan.contractEndDate)

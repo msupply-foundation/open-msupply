@@ -5,6 +5,7 @@ import commonEn from '@/intl/locales/en/common.json';
 import {
   createNextActions,
   createStepFlags,
+  createStepsDone,
 } from '../procurement/frame/TenderPageContext';
 import type { TabKey, TenderStatus } from '../procurement/frame/tenderSteps';
 import type { ItemsGap } from './itemsList';
@@ -35,11 +36,12 @@ const itemsTab = (
   const [selecting, setSelecting] = createSignal(false);
   const opened: string[] = [];
   const { stepFlags, setStepFlag } = createStepFlags();
+  const { stepsDone, setStepDone } = createStepsDone();
   const { setNextAction, nextAction } = createNextActions();
   const { dispose, listed } = createRoot(dispose => ({
     dispose,
     ...createItemsNextSource({
-      page: { stepFlags, setStepFlag, setNextAction },
+      page: { stepFlags, setStepFlag, setStepDone, setNextAction },
       status,
       loaded: () => true,
       gaps,
@@ -55,6 +57,7 @@ const itemsTab = (
     opened,
     nextAction,
     stepFlags,
+    stepsDone,
     press,
     setGaps,
     setStatus,
@@ -74,7 +77,7 @@ describe("Next: Source is the page footer's action on the Items tab", () => {
 
   it('is not in the footer of another tab', () => {
     const tab = itemsTab();
-    const others: TabKey[] = ['summary', 'plan', 'source', 'evaluate', 'log'];
+    const others: TabKey[] = ['summary', 'plan', 'source', 'evaluate'];
     for (const other of others) expect(tab.nextAction(other)).toBeUndefined();
     tab.dispose();
   });
@@ -109,7 +112,10 @@ describe('OMS-REG-PRCM-ITM-01.14 the first Next: Source with gaps stays and list
     expect(tab.stepFlags().items).toBeUndefined();
     tab.press();
     expect(tab.listed()).toBe(true);
-    expect(tab.stepFlags().items).toEqual({ count: 1, note: '1 to fix' });
+    expect(tab.stepFlags().items).toEqual({
+      count: 1,
+      note: '1 item is missing a total quantity',
+    });
     expect(tab.opened).toEqual([]);
     tab.dispose();
   });
@@ -117,7 +123,10 @@ describe('OMS-REG-PRCM-ITM-01.14 the first Next: Source with gaps stays and list
   it('lists the gaps straight away when the tab is opened from the Confirm window', () => {
     const tab = itemsTab({ gaps: INCOMPLETE, arriving: true });
     expect(tab.listed()).toBe(true);
-    expect(tab.stepFlags().items).toEqual({ count: 1, note: '1 to fix' });
+    expect(tab.stepFlags().items).toEqual({
+      count: 1,
+      note: '1 item is missing a total quantity',
+    });
     tab.dispose();
   });
 
@@ -127,6 +136,18 @@ describe('OMS-REG-PRCM-ITM-01.14 the first Next: Source with gaps stays and list
     tab.setGaps([]);
     expect(tab.listed()).toBe(false);
     expect(tab.stepFlags().items).toBeUndefined();
+    tab.dispose();
+  });
+});
+
+describe('S1 the Items step is ticked while planning once its work is done', () => {
+  it('is done with items and none missing anything, and not done while a line is', () => {
+    const tab = itemsTab({ gaps: INCOMPLETE });
+    expect(tab.stepsDone().items).toBe(false);
+    tab.setGaps([]);
+    expect(tab.stepsDone().items).toBe(true);
+    tab.setGaps([{ kind: 'noLines' }]);
+    expect(tab.stepsDone().items).toBe(false);
     tab.dispose();
   });
 });

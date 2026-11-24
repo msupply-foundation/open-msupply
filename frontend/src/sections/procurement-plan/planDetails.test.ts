@@ -3,19 +3,22 @@ import { createRoot, createSignal } from 'solid-js';
 import { setDictionaries, setLocale } from '@/intl/intl';
 import commonEn from '@/intl/locales/en/common.json';
 import commonPrs from '@/intl/locales/prs/common.json';
+import { confirmedNotice } from '../procurement/frame/tenderDetails';
 import {
   contractPeriodHelp,
-  confirmedNotice,
   fieldState,
   firstGapField,
-  gapNotes,
+  DEADLINE_FIELD,
   incotermOptions,
   internalDocumentsPanel,
   isRequiredToConfirm,
   basicsUpdateInput,
+  changesInBasicsWindow,
   gapOpensBasicsWindow,
   nextItemsAction,
+  planDone,
   planStepFlag,
+  planStepNote,
   pressNextItems,
   quoteDeadlineMin,
   rejectionField,
@@ -31,7 +34,8 @@ import {
   termChoice,
   termOfChoice,
   updateInput,
-  visibleGapNotes,
+  visiblePlanNotice,
+  planNotice,
   PLAN_FIELDS,
   type ConfirmGap,
   type PlanField,
@@ -144,9 +148,12 @@ describe('OMS-REG-PRCM-PLN-02.17 after confirmation, the locked details are read
     setDictionaries({ en: commonEn });
     setLocale('en');
     try {
-      expect(confirmedNotice('ann', '1 Mar 2026')).toContain(
-        'notes and internal documents can still change'
-      );
+      expect(
+        confirmedNotice('tender.plan.confirmed-notice', {
+          confirmedBy: { username: 'ann' },
+          confirmedDatetime: null,
+        })
+      ).toContain('notes and internal documents can still change');
     } finally {
       setDictionaries({});
     }
@@ -430,25 +437,61 @@ describe('OMS-REG-PRCM-PLN-02.8, .9, .19 gaps, note and count', () => {
     'INCOTERM',
     'RESPONSE_DEADLINE',
   ];
-  it('lists the missing details in field order (.8)', () => {
-    expect(gapNotes(gaps)).toEqual(['tender.plan.gaps-note']);
+  it('lists the missing details in field order, each with its field (.8)', () => {
+    expect(planNotice(gaps)).toEqual({
+      missing: [
+        { field: 'quoteDeadline', label: 'tender.plan.quote-deadline' },
+        { field: 'incoterm', label: 'tender.plan.incoterm' },
+        {
+          field: 'contractEndDate',
+          label: 'tender.plan.term-contract-end-date',
+        },
+      ],
+      deadlineOrder: false,
+    });
     expect(firstGapField(gaps)).toBe('quoteDeadline');
   });
-  it('words a deadline before the advertisement date as its own line (.8)', () => {
-    expect(gapNotes(['RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'])).toEqual([
-      'tender.plan.deadline-before-advertise',
-    ]);
+  it('words a deadline before the advertisement date as its own sentence, linked to the deadline (.8)', () => {
+    expect(planNotice(['RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'])).toEqual({
+      missing: [],
+      deadlineOrder: true,
+    });
+    expect(DEADLINE_FIELD).toBe('quoteDeadline');
   });
   it('shows no note until the gaps are listed, and none once fixed (.8, .9)', () => {
-    expect(visibleGapNotes(false, 'PLANNING', gaps)).toEqual([]);
-    expect(visibleGapNotes(true, 'PLANNING', gaps)).toHaveLength(1);
-    expect(visibleGapNotes(true, 'PLANNING', [])).toEqual([]);
-    expect(visibleGapNotes(true, 'CONFIRMED', gaps)).toEqual([]);
+    expect(visiblePlanNotice(false, 'PLANNING', gaps)).toBeUndefined();
+    expect(visiblePlanNotice(true, 'PLANNING', gaps)?.missing).toHaveLength(3);
+    expect(visiblePlanNotice(true, 'PLANNING', [])).toBeUndefined();
+    expect(visiblePlanNotice(true, 'CONFIRMED', gaps)).toBeUndefined();
   });
   it('counts the gaps only once listed (.19)', () => {
     expect(planStepFlag(false, gaps)).toBeUndefined();
     expect(planStepFlag(true, gaps)?.count).toBe(3);
     expect(planStepFlag(true, [])).toBeUndefined();
+  });
+  it('words the step note as what is missing, then the deadline order', () => {
+    setDictionaries({ en: commonEn });
+    setLocale('en');
+    try {
+      expect(planStepNote(['INCOTERM'])).toBe('Incoterm not filled in');
+      expect(
+        planStepNote([
+          'RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT',
+          'METHOD',
+          'DESCRIPTION',
+          'NO_LINES',
+        ])
+      ).toBe(
+        'Description and Method not filled in; Quote deadline is before the advertisement date'
+      );
+    } finally {
+      setDictionaries({});
+    }
+  });
+  it("is done once none of the plan's own gaps is left (S1 ticks)", () => {
+    expect(planDone([])).toBe(true);
+    expect(planDone(['NO_LINES', 'NO_INVITED_SUPPLIER'])).toBe(true);
+    expect(planDone(['INCOTERM'])).toBe(false);
   });
   it('sends the cursor to the first gap (.18)', () => {
     expect(firstGapField([])).toBeUndefined();
@@ -465,6 +508,14 @@ describe('OMS-REG-PRCM-PLN-02.8, .9, .19 gaps, note and count', () => {
   it('leaves the Edit tender window shut for a user who may confirm but not change the tender (OMS-REG-PRCM-PLN-02.24)', () => {
     expect(gapOpensBasicsWindow(['DESCRIPTION'], false)).toBe(false);
     expect(gapOpensBasicsWindow(['METHOD', 'INCOTERM'], false)).toBe(false);
+  });
+  it("sends the notice's Description and Method links to the Edit tender window, and the rest to their fields (OMS-REG-PRCM-10.16)", () => {
+    expect(changesInBasicsWindow('description')).toBe(true);
+    expect(changesInBasicsWindow('method')).toBe(true);
+    for (const field of PLAN_FIELDS.filter(
+      f => f !== 'description' && f !== 'method'
+    ))
+      expect(changesInBasicsWindow(field)).toBe(false);
   });
 });
 

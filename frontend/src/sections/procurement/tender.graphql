@@ -25,6 +25,10 @@ fragment TenderFrame on TenderNode {
   finaliseComment
   finalisedDatetime
   finaliseReasons
+  confirmedDatetime
+  confirmedBy {
+    username
+  }
   statusHistory {
     status
     datetime

@@ -1,4 +1,4 @@
-import { formatNumber, t, type LocaleKey } from '@/intl';
+import { formatList, formatNumber, t, type LocaleKey } from '@/intl';
 import type { RadioOption } from '@/ui/elements/inputs/RadioGroup';
 import type { SelectOption } from '@/ui/elements/selectors/Select';
 import {
@@ -165,24 +165,6 @@ export const planGaps = (gaps: readonly ConfirmGap[]): ConfirmGap[] =>
 export const orderedGaps = (gaps: readonly ConfirmGap[]): ConfirmGap[] =>
   [...gaps].sort((a, b) => GAP_ORDER.indexOf(a) - GAP_ORDER.indexOf(b));
 
-/** The notice lines: what is not filled in, then the deadline order. */
-export const gapNotes = (gaps: readonly ConfirmGap[]): string[] => {
-  const ordered = orderedGaps(gaps);
-  const missing = ordered.filter(
-    (gap): gap is keyof typeof GAP_LABEL => gap in GAP_LABEL
-  );
-  const notes: string[] = [];
-  if (missing.length > 0)
-    notes.push(
-      t('tender.plan.gaps-note', {
-        missing: missing.map(gap => t(GAP_LABEL[gap])).join(', '),
-      })
-    );
-  if (ordered.includes('RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'))
-    notes.push(t('tender.plan.deadline-before-advertise'));
-  return notes;
-};
-
 /** The field the cursor goes to for a gap. */
 const GAP_FIELD: Record<PlanGap, PlanField> = {
   DESCRIPTION: 'description',
@@ -204,6 +186,28 @@ export const firstGapField = (
   return first ? GAP_FIELD[first] : undefined;
 };
 
+/** A missing detail in the notice: its label, and the field it links to. */
+export type NoticeField = { field: PlanField; label: string };
+
+/**
+ * The notice under the steps: the missing details, by their labels in field
+ * order, each with the field its link goes to ("Needed before you confirm:
+ * Incoterm."), then whether the deadline is before the advertisement date
+ * (its own sentence, linked to the deadline). A description or method link
+ * opens the Edit tender window; the others put the cursor in their field.
+ */
+export type PlanNotice = { missing: NoticeField[]; deadlineOrder: boolean };
+
+export const planNotice = (gaps: readonly ConfirmGap[]): PlanNotice => {
+  const ordered = orderedGaps(gaps);
+  return {
+    missing: ordered
+      .filter((gap): gap is keyof typeof GAP_LABEL => gap in GAP_LABEL)
+      .map(gap => ({ field: GAP_FIELD[gap], label: t(GAP_LABEL[gap]) })),
+    deadlineOrder: ordered.includes('RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'),
+  };
+};
+
 /**
  * Neither the description nor the method is a field on the tab: a gap in
  * either is fixed in the Edit tender window, which then opens over the tab
@@ -215,18 +219,30 @@ export const gapOpensBasicsWindow = (
   canMutate: boolean
 ): boolean => {
   const field = firstGapField(gaps);
-  return canMutate && (field === 'description' || field === 'method');
+  return canMutate && field !== undefined && changesInBasicsWindow(field);
 };
+
+/** The details changed in the Edit tender window rather than on the tab. */
+export const changesInBasicsWindow = (field: PlanField): boolean =>
+  field === 'description' || field === 'method';
 
 /**
  * What the notice shows: nothing until the gaps have been listed, then the
- * gaps' lines for as long as the tender is planned and has any.
+ * notice for as long as the tender is planned and has any of the plan's.
  */
-export const visibleGapNotes = (
+export const visiblePlanNotice = (
   listed: boolean,
   status: TenderStatus,
   gaps: readonly ConfirmGap[]
-): string[] => (listed && status === 'PLANNING' ? gapNotes(gaps) : []);
+): PlanNotice | undefined => {
+  if (!listed || status !== 'PLANNING') return undefined;
+  const notice = planNotice(gaps);
+  return notice.missing.length > 0 || notice.deadlineOrder ? notice : undefined;
+};
+
+/** The field the deadline-order sentence links to. */
+export const DEADLINE_FIELD: PlanField =
+  GAP_FIELD.RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT;
 
 /**
  * The Plan step's flag: once the gaps have been listed, how many are left and
@@ -237,10 +253,33 @@ export const planStepFlag = (
   gaps: readonly ConfirmGap[]
 ): StepFlag | undefined => {
   const count = planGaps(gaps).length;
-  return listed && count > 0
-    ? { count, note: t('tender.plan.step-to-fix', { count }) }
-    : undefined;
+  return listed && count > 0 ? { count, note: planStepNote(gaps) } : undefined;
 };
+
+/**
+ * The Plan step's note: the fields not filled in, by their labels in field
+ * order, then the deadline order ("Incoterm not filled in").
+ */
+export const planStepNote = (gaps: readonly ConfirmGap[]): string => {
+  const ordered = planGaps(gaps);
+  const missing = ordered.filter(
+    (gap): gap is keyof typeof GAP_LABEL => gap in GAP_LABEL
+  );
+  const notes: string[] = [];
+  if (missing.length > 0)
+    notes.push(
+      t('tender.steps.missing-fields', {
+        fields: formatList(missing.map(gap => t(GAP_LABEL[gap]))),
+      })
+    );
+  if (ordered.includes('RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'))
+    notes.push(t('tender.steps.deadline-order'));
+  return notes.join('; ');
+};
+
+/** The Plan step's work is done: nothing on it is left to fill in. */
+export const planDone = (gaps: readonly ConfirmGap[]): boolean =>
+  planGaps(gaps).length === 0;
 
 /** The gaps stay listed until the plan's have all been fixed. */
 export const gapsStillListed = (
@@ -295,9 +334,6 @@ const CONFIRMED_STATUSES: readonly TenderStatus[] = [
 /** The confirmed notice runs from Confirmed to Negotiation & Award. */
 export const showsConfirmedNotice = (status: TenderStatus): boolean =>
   CONFIRMED_STATUSES.includes(status);
-
-export const confirmedNotice = (user: string, datetime: string): string =>
-  t('tender.plan.confirmed-notice', { user, datetime });
 
 export type DocumentPanelState = { canUpload: boolean; canRemove: boolean };
 
