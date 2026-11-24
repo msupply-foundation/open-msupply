@@ -15,7 +15,6 @@ const saved = {
   isEnabled: true,
   url: 'https://hsh.example.org',
   username: 'oms',
-  isConnected: true,
 };
 
 const failedIds = (errors: ReturnType<typeof hshFieldErrors>) =>

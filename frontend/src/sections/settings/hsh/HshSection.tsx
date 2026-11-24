@@ -41,7 +41,8 @@ type Outcome =
  * nothing. The password always starts blank and is entered for every save and
  * test, as in the Synchronisation section (OMS-REG-PRCM-HSH-01.12). Nothing
  * can be edited, saved or tested until the saved connection has loaded: a
- * blank form saved over it would turn the connection off.
+ * blank form saved over it would turn the connection off. A save or test
+ * shows its one outcome under the fields; there is no separate status line.
  */
 export const HshSection = () => {
   // Non-suspending read — this section lives inside an already-open page
@@ -162,95 +163,86 @@ export const HshSection = () => {
         when={saved()}
         fallback={<Spinner center data-testid="hsh-settings-loading" />}
       >
-        {settings => (
-          <Stack>
-            <Alert
-              severity={settings().isConnected ? 'success' : 'info'}
-              testId="hsh-settings-status"
-            >
-              {t(
-                settings().isConnected
-                  ? 'label.hsh-connected'
-                  : 'label.hsh-not-connected'
-              )}
-            </Alert>
-            <ToggleSwitch
-              label={t('label.hsh-use')}
-              checked={form().isEnabled}
-              onChange={isEnabled => edit({ isEnabled })}
-              disabled={busy() !== undefined}
-              testId="hsh-settings-enabled"
-            />
-            <TextField
-              label={t('label.hsh-url')}
-              value={form().url}
-              placeholder="https://"
-              error={validation.errorFor('url')}
-              onInput={e => edit({ url: e.currentTarget.value })}
-              disabled={busy() !== undefined}
-              data-testid="hsh-settings-url"
-            />
-            <TextField
-              label={t('label.hsh-username')}
-              value={form().username}
-              error={validation.errorFor('username')}
-              onInput={e => edit({ username: e.currentTarget.value })}
-              disabled={busy() !== undefined}
-              data-testid="hsh-settings-username"
-            />
-            <PasswordField
-              label={t('label.hsh-password')}
-              // Not "off", which Chrome ignores on a form with a user name and
-              // password, filling in the signed-in admin's own login
-              autocomplete="new-password"
-              value={form().password}
-              error={validation.errorFor('password')}
-              onInput={e => edit({ password: e.currentTarget.value })}
-              disabled={busy() !== undefined}
-              data-testid="hsh-settings-password"
-            />
-            <Show when={outcome()}>
-              {current => (
-                <Alert
-                  severity={current().severity}
-                  testId="hsh-settings-outcome"
+        {/* No connection status above the fields: the switch already says
+            whether tenders use HSH, and a green "Connected" there doubled
+            the success a Save shows under the fields. */}
+        <Stack>
+          <ToggleSwitch
+            label={t('label.hsh-use')}
+            checked={form().isEnabled}
+            onChange={isEnabled => edit({ isEnabled })}
+            disabled={busy() !== undefined}
+            testId="hsh-settings-enabled"
+          />
+          <TextField
+            label={t('label.hsh-url')}
+            value={form().url}
+            placeholder="https://"
+            error={validation.errorFor('url')}
+            onInput={e => edit({ url: e.currentTarget.value })}
+            disabled={busy() !== undefined}
+            data-testid="hsh-settings-url"
+          />
+          <TextField
+            label={t('label.hsh-username')}
+            value={form().username}
+            error={validation.errorFor('username')}
+            onInput={e => edit({ username: e.currentTarget.value })}
+            disabled={busy() !== undefined}
+            data-testid="hsh-settings-username"
+          />
+          <PasswordField
+            label={t('label.hsh-password')}
+            // Not "off", which Chrome ignores on a form with a user name and
+            // password, filling in the signed-in admin's own login
+            autocomplete="new-password"
+            value={form().password}
+            error={validation.errorFor('password')}
+            onInput={e => edit({ password: e.currentTarget.value })}
+            disabled={busy() !== undefined}
+            data-testid="hsh-settings-password"
+          />
+          <Show when={outcome()}>
+            {current => (
+              <Alert
+                severity={current().severity}
+                testId="hsh-settings-outcome"
+              >
+                <div>{current().message}</div>
+                <Show
+                  when={(() => {
+                    const value = current();
+                    return value.severity === 'error'
+                      ? value.detail
+                      : undefined;
+                  })()}
                 >
-                  <div>{current().message}</div>
-                  <Show
-                    when={(() => {
-                      const value = current();
-                      return value.severity === 'error'
-                        ? value.detail
-                        : undefined;
-                    })()}
-                  >
-                    {detail => <ErrorDetails detail={detail()} />}
-                  </Show>
-                </Alert>
-              )}
-            </Show>
-            <HStack justify="end" gap="md">
-              <Button
-                variant="secondary"
-                loading={busy() === 'test'}
-                disabled={busy() === 'save'}
-                onClick={() => void testConnection()}
-                data-testid="hsh-settings-test"
-              >
-                {t('button.test-connection')}
-              </Button>
-              <Button
-                type="submit"
-                icon={<SaveIcon />}
-                loading={busy() === 'save'}
-                disabled={busy() === 'test'}
-                data-testid="hsh-settings-save"
-              >
-                {t('button.save')}
-              </Button>
-            </HStack>
-          </Stack>
-        )}
+                  {detail => <ErrorDetails detail={detail()} />}
+                </Show>
+              </Alert>
+            )}
+          </Show>
+          <HStack justify="end" gap="md">
+            <Button
+              variant="secondary"
+              loading={busy() === 'test'}
+              disabled={busy() === 'save'}
+              onClick={() => void testConnection()}
+              data-testid="hsh-settings-test"
+            >
+              {t('button.test-connection')}
+            </Button>
+            <Button
+              type="submit"
+              icon={<SaveIcon />}
+              loading={busy() === 'save'}
+              disabled={busy() === 'test'}
+              data-testid="hsh-settings-save"
+            >
+              {t('button.save')}
+            </Button>
+          </HStack>
+        </Stack>
       </Show>
     </form>
   );
