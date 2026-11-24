@@ -1,4 +1,5 @@
 use crate::{
+    apis::tender_permission_map::reapply_tender_permission_map_if_changed,
     service_provider::{ServiceContext, ServiceProvider},
     sync::{
         CentralServerConfig, maintenance_mode::integration_uses_transaction,
@@ -323,6 +324,13 @@ impl SynchroniserV5V6 {
 
         // INTEGRATE RECORDS
         logger.start_step(SyncStep::Integrate)?;
+
+        let requeued = reapply_tender_permission_map_if_changed(&ctx.connection)?;
+        if requeued > 0 {
+            log::info!(
+                "Tender permission map changed: integrating {requeued} user_store records again"
+            );
+        }
 
         // Without the outer transaction only in maintenance mode (#840) or while initialising
         // (#845). See `integration_uses_transaction`.

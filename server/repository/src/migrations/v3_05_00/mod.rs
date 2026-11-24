@@ -2,7 +2,6 @@ use super::{Migration, MigrationFragment, version::Version};
 use crate::StorageConnection;
 
 mod add_consumption_estimate_table;
-mod add_hsh_settings_key_type;
 mod add_instant_to_calendar_date_function;
 mod add_item_trim_code_index;
 mod add_location_type_fk_indexes;
@@ -13,6 +12,7 @@ mod add_name_trim_code_index;
 mod add_patient_search_indexes;
 mod add_standalone_central_admin_key_pg_enum;
 mod add_tender_activity_log_types;
+mod add_tender_key_types;
 mod add_tender_report_context;
 mod add_tender_tables;
 mod add_unit_lower_trim_name_index;
@@ -51,7 +51,7 @@ impl Migration for V3_05_00 {
             Box::new(add_tender_tables::Migrate),
             Box::new(add_tender_activity_log_types::Migrate),
             Box::new(add_tender_report_context::Migrate),
-            Box::new(add_hsh_settings_key_type::Migrate),
+            Box::new(add_tender_key_types::Migrate),
             Box::new(add_instant_to_calendar_date_function::Migrate),
         ]
     }

@@ -429,6 +429,43 @@ impl<'a> SyncBufferRepository<'a> {
         Ok(query.execute(self.connection.lock().connection())?)
     }
 
+    /// Moves the newest row of each record of `table_name` back to pending, so the next
+    /// integration translates it again with this version's translator. Only the newest row per
+    /// record, so a record whose latest row is a delete is deleted again, and an older row never
+    /// overwrites a newer one. Returns how many rows were moved.
+    ///
+    /// Ranked with a window function, as `ignore_superseded_pending` is, so Postgres doesn't
+    /// rescan for every row when the table is large.
+    pub fn requeue_newest_per_record(
+        &self,
+        table_name: &str,
+        sync_version: SyncVersion,
+    ) -> Result<usize, RepositoryError> {
+        let sql = r#"
+            UPDATE sync_buffer SET
+                is_integrated = FALSE,
+                integration_started_datetime = NULL,
+                integration_datetime = NULL,
+                integration_result = NULL,
+                integration_error = NULL
+            WHERE is_integrated = TRUE AND cursor IN (
+                SELECT cursor FROM (
+                    SELECT cursor, ROW_NUMBER() OVER (
+                        PARTITION BY record_id ORDER BY cursor DESC
+                    ) AS newest_first
+                    FROM sync_buffer
+                    WHERE table_name = $1 AND sync_version = $2
+                ) ranked
+                WHERE newest_first = 1
+            )
+        "#;
+
+        Ok(diesel::sql_query(sql)
+            .bind::<Text, _>(table_name)
+            .bind::<Text, _>(sync_version.to_string())
+            .execute(self.connection.lock().connection())?)
+    }
+
     /// Records the outcome of integrating a single buffer row.
     ///
     /// `started_datetime` is captured by the caller immediately before integration begins
@@ -636,6 +673,71 @@ mod test {
             .unwrap();
         let ids: Vec<_> = rows.iter().map(|r| r.record_id.as_str()).collect();
         assert_eq!(ids, vec!["b1"]);
+    }
+
+    #[actix_rt::test]
+    async fn test_sync_buffer_requeue_newest_per_record() {
+        let (_, connection, _, _) = test_db::setup_all(
+            "test_sync_buffer_requeue_newest_per_record",
+            MockDataInserts::none(),
+        )
+        .await;
+
+        let repo = SyncBufferRepository::new(&connection);
+        let v5 = |row: SyncBufferRowInsert| SyncBufferRowInsert {
+            sync_version: SyncVersion::V5V6,
+            ..row
+        };
+        repo.insert_many(&[
+            // 1, 2: two versions of us1; only the newer comes back
+            v5(insert("us1", "user_store")),
+            v5(insert("us1", "user_store")),
+            // 3: a delete is the newest for us2, so it is applied again
+            v5(SyncBufferRowInsert {
+                action: SyncAction::Delete,
+                ..insert("us2", "user_store")
+            }),
+            // 4: another table
+            v5(insert("s1", "store")),
+            // 5: another transport
+            SyncBufferRowInsert {
+                sync_version: SyncVersion::V7,
+                ..insert("us3", "user_store")
+            },
+            // 6: never integrated, so already pending
+            v5(insert("us4", "user_store")),
+        ])
+        .unwrap();
+
+        for row in repo.get_all().unwrap().iter().take(5) {
+            repo.set_integration_result(
+                row.cursor,
+                Utc::now().naive_utc(),
+                IntegrationResult::Error,
+                Some("failed"),
+            )
+            .unwrap();
+        }
+
+        let requeued = repo
+            .requeue_newest_per_record("user_store", SyncVersion::V5V6)
+            .unwrap();
+        assert_eq!(requeued, 2);
+
+        let rows = repo.get_all().unwrap();
+        let pending: Vec<usize> = rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| !row.is_integrated)
+            .map(|(i, _)| i + 1)
+            .collect();
+        assert_eq!(pending, vec![2, 3, 6]);
+        for n in [2, 3] {
+            let row = &rows[n - 1];
+            assert_eq!(row.integration_datetime, None);
+            assert_eq!(row.integration_result, None);
+            assert_eq!(row.integration_error, None);
+        }
     }
 
     #[actix_rt::test]

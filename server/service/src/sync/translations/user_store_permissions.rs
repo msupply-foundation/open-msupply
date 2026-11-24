@@ -141,7 +141,6 @@ impl SyncTranslation for UserStorePermissionTranslation {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::apis::permissions::PROVISIONAL_TENDER_PERMISSIONS;
     use repository::{
         SyncAction, SyncBufferRow,
         mock::{MockData, MockDataInserts, mock_store_a, mock_user_account_a},
@@ -202,23 +201,26 @@ mod tests {
             context_id: None,
         };
 
-        // Every user is given the provisional tender permissions whatever 4D sends, so they are
-        // kept as well.
-        let provisional = PROVISIONAL_TENDER_PERMISSIONS.map(|permission| UserPermissionRow {
-            id: UserPermissionRow::deterministic_id(&user_id, Some(&store_id), &permission),
+        // A tender permission 4D doesn't give (no "Manage tenders", 45) is deleted like any
+        // other, which is what clears one written before the map existed.
+        let remove_tender = UserPermissionRow {
+            id: UserPermissionRow::deterministic_id(
+                &user_id,
+                Some(&store_id),
+                &PermissionType::TenderConfirm,
+            ),
             user_id: user_id.clone(),
             store_id: Some(store_id.clone()),
-            permission,
+            permission: PermissionType::TenderConfirm,
             context_id: None,
-        });
+        };
 
         let (_, connection, _, _) = setup_all_with_data(
             "test_user_store_permission_translation_can_login",
             MockDataInserts::none().user_accounts().stores(),
             MockData {
                 user_store_joins: vec![join.clone()],
-                user_permissions: [vec![keep.clone(), remove.clone()], provisional.to_vec()]
-                    .concat(),
+                user_permissions: vec![keep.clone(), remove.clone(), remove_tender.clone()],
                 ..Default::default()
             },
         )
@@ -248,11 +250,89 @@ mod tests {
                 &buffer_row,
             )
             .unwrap();
-        let expected = PullTranslateResult::IntegrationOperations(vec![
+        // Operations compare by their Debug text, as `PullTranslateResult` does
+        let PullTranslateResult::IntegrationOperations(operations) = result else {
+            panic!("expected integration operations, got {result:?}");
+        };
+        let operations: Vec<String> = operations.iter().map(|o| format!("{o:?}")).collect();
+        // The deletes come out of a map, so in no particular order
+        let expected = [
             IntegrationOperation::upsert(expected_join),
             IntegrationOperation::delete(UserPermissionRowDelete(remove.id)),
-        ]);
-        assert_eq!(result, expected);
+            IntegrationOperation::delete(UserPermissionRowDelete(remove_tender.id)),
+        ];
+        assert_eq!(operations.len(), expected.len(), "{operations:?}");
+        for operation in expected {
+            let operation = format!("{operation:?}");
+            assert!(operations.contains(&operation), "{operation} missing");
+        }
+    }
+
+    /// spec/procurement/data.md § Permissions: a user's tender permissions in a store come from
+    /// their 4D permissions there, through `TENDER_PERMISSIONS_FROM_4D`.
+    #[actix_rt::test]
+    async fn test_user_store_permission_translation_gives_mapped_tender_permissions() {
+        let user_id = mock_user_account_a().id;
+        let store_id = mock_store_a().id;
+        let (_, connection, _, _) = setup_all_with_data(
+            "test_user_store_permission_translation_gives_mapped_tender_permissions",
+            MockDataInserts::none().user_accounts().stores(),
+            MockData::default(),
+        )
+        .await;
+
+        // "Create & edit tenders", 58
+        let mut permissions = no_permissions();
+        permissions[57] = true;
+        let buffer_row = sync_record(serde_json::json!({
+            "ID": "incoming_id",
+            "user_ID": user_id,
+            "store_ID": store_id,
+            "permissions": permissions,
+            "store_default": true,
+            "can_login": true,
+            "can_action_replenishments": false,
+        }));
+
+        let result = UserStorePermissionTranslation
+            .try_translate_from_upsert_sync_record(
+                &connection,
+                &crate::sync::translations::FkChecker::new(),
+                &buffer_row,
+            )
+            .unwrap();
+        let PullTranslateResult::IntegrationOperations(operations) = result else {
+            panic!("expected integration operations, got {result:?}");
+        };
+        let operations: Vec<String> = operations.iter().map(|o| format!("{o:?}")).collect();
+        let upserted = |permission: PermissionType| {
+            format!(
+                "{:?}",
+                IntegrationOperation::upsert(UserPermissionRow {
+                    id: UserPermissionRow::deterministic_id(&user_id, Some(&store_id), &permission),
+                    user_id: user_id.clone(),
+                    store_id: Some(store_id.clone()),
+                    permission,
+                    context_id: None,
+                })
+            )
+        };
+        for permission in [
+            PermissionType::StoreAccess,
+            PermissionType::TenderQuery,
+            PermissionType::TenderMutate,
+            PermissionType::TenderQuoteQuery,
+        ] {
+            let operation = upserted(permission);
+            assert!(operations.contains(&operation), "{operation} missing");
+        }
+        for permission in [
+            PermissionType::TenderConfirm,
+            PermissionType::TenderQuoteMutate,
+            PermissionType::TenderContractQuery,
+        ] {
+            assert!(!operations.contains(&upserted(permission)));
+        }
     }
 
     #[actix_rt::test]
