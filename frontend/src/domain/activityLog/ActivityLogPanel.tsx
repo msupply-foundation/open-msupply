@@ -236,12 +236,18 @@ export const ActivityLogPanel: Component<{
   // Keyed on serialised variables (stable string) so identical content doesn't
   // refetch (kdd/solid-reactivity-pitfalls). No sort — the row order is a
   // client-side concern (see `rows`).
+  //
+  // A panel kept mounted (`open`) has no source while closed, so nothing is
+  // read before it first opens. Each opening switches the source from `false`
+  // back to the query, and the resource reloads on that change: the log is
+  // read afresh every time the panel opens, so what happened while it was
+  // closed is there.
   const variables = (): ActivityLogVariables => ({
     storeId: props.storeId,
     recordId: props.recordId,
     page: { first: LOG_PAGE_SIZE, offset: 0 },
   });
-  const [logData, { refetch }] = createResource(
+  const [logData] = createResource(
     () => (props.open === false ? false : JSON.stringify(variables())),
     async serialised => {
       const result = await graphqlFetch(
@@ -263,20 +269,6 @@ export const ActivityLogPanel: Component<{
   // non-suspending, or it suspends the already-open detail screen's boundary
   // and remounts it (kdd/solid-reactivity-pitfalls › No remounts on
   // interaction). The table's own `loading` covers the wait.
-  // A panel kept mounted reads the log again each time it reopens, so what
-  // happened while it was closed is there. The first opening is the source
-  // above coming on, which reads it already.
-  createEffect(
-    on(
-      () => props.open,
-      (open, wasOpen) => {
-        if (open && wasOpen === false && logData.state === 'ready')
-          void refetch();
-      },
-      { defer: true }
-    )
-  );
-
   const orderedRows = createMemo((): Log[] =>
     orderLogRows(gated(logData)?.nodes ?? [], props.order)
   );
