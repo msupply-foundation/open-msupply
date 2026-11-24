@@ -45,8 +45,8 @@ describe('OMS-REG-PRCM-02.2 confirming a tender in Planning moves it to Confirme
     expect(
       moveOutcome({ __typename: 'TenderNode', status: 'CONFIRMED' })
     ).toEqual({ kind: 'moved', status: 'CONFIRMED' });
-    expect(visibleNotice(confirmedNotice(), 'CONFIRMED')).toEqual(
-      confirmedNotice()
+    expect(visibleNotice(confirmedNotice('OTHER'), 'CONFIRMED')).toEqual(
+      confirmedNotice('OTHER')
     );
   });
 });
@@ -130,7 +130,7 @@ describe('OMS-REG-PRCM-02.17 returning a tender to Planning clears when and by w
     expect(routeRow('PLANNING', 'OTHER', false, true).kind).not.toBe(
       'confirmed'
     );
-    expect(visibleNotice(confirmedNotice(), 'PLANNING')).toBeUndefined();
+    expect(visibleNotice(confirmedNotice('OTHER'), 'PLANNING')).toBeUndefined();
   });
 });
 
@@ -148,7 +148,7 @@ describe('OMS-REG-PRCM-02.18 confirming a returned tender again moves it to Conf
     expect(routeRow('CONFIRMED', 'OTHER', false, true)).toEqual({
       kind: 'confirmed',
     });
-    expect(visibleNotice(confirmedNotice(), 'CONFIRMED')).toBeDefined();
+    expect(visibleNotice(confirmedNotice('OTHER'), 'CONFIRMED')).toBeDefined();
   });
 });
 

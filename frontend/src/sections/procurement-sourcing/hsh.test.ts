@@ -14,6 +14,7 @@ import {
   unlinkedHshSuppliers,
   uploadBlockers,
   uploadedNotice,
+  uploadSummary,
   uploadOutcome,
   type HshCheck,
 } from './hsh';
@@ -24,7 +25,7 @@ import {
   type InvitedSupplier,
   type TenderStatus,
 } from './invitedSuppliers';
-import { showsReturnToPlanning } from './statusMoves';
+import { confirmedNotice, showsReturnToPlanning } from './statusMoves';
 import {
   canSave,
   detailsReadOnly,
@@ -139,39 +140,6 @@ describe('OMS-REG-PRCM-HSH-03.1 uploading a confirmed tender on the HSH route pu
   it('nothing stops a ready tender', () => {
     expect(uploadBlockers(ready)).toEqual([]);
     expect(canPressUpload([], false)).toBe(true);
-  });
-
-  it('a completed upload closes the window and says to publish it on HSH, with a link to it there', () => {
-    expect(
-      uploadOutcome({
-        __typename: 'TenderNode',
-        id: 't1',
-        status: 'CONFIRMED',
-        hshUploadedDatetime: NOW.toISOString(),
-        hshUrl: 'https://hsh.example.org/tenders/t1',
-      })
-    ).toEqual({
-      kind: 'uploaded',
-      hshUrl: 'https://hsh.example.org/tenders/t1',
-    });
-    const notice = uploadedNotice('https://hsh.example.org/tenders/t1');
-    expect(notice.text).toBe('tender.sourcing.uploaded-success');
-    expect(notice.link).toEqual({
-      label: 'tender.sourcing.open-in-hsh',
-      href: 'https://hsh.example.org/tenders/t1',
-      testId: 'tender-source-uploaded-success-link',
-    });
-    // Shown while the tender is Confirmed; a check that finds it published
-    // moves it on and clears it.
-    expect(visibleNotice(notice, 'CONFIRMED')).toBe(notice);
-    expect(visibleNotice(notice, 'ADVERTISED')).toBeUndefined();
-    expect(catalogue['tender.sourcing.uploaded-success']).toBe(
-      'Uploaded to Health Supply Hub. Publish it there so suppliers can see it.'
-    );
-  });
-
-  it('the notice has no link when the server gives no page on HSH', () => {
-    expect(uploadedNotice(null).link).toBeUndefined();
   });
 
   it('once uploaded, the route row shows the tender on HSH', () => {
@@ -430,7 +398,7 @@ describe('OMS-REG-PRCM-HSH-04.2 a check that finds the tender published moves it
     expect(checkMovedTender(undefined, 'CONFIRMED')).toBe(false);
   });
 
-  it("shows Open on Health Supply Hub with HSH's published date and closing date", () => {
+  it("shows Accepting quotes on Health Supply Hub with HSH's published date and closing date", () => {
     const row = hshRow(
       tenderAt('ADVERTISED', { advertisedDatetime: '2026-11-20T09:00:00Z' }),
       check('OPEN', {
@@ -676,5 +644,144 @@ describe('hsh ui-surface H2: the route row in Planning', () => {
     expect(routeRow('FINALISED', 'HSH', true, true, true)).toEqual({
       kind: 'none',
     });
+  });
+});
+
+describe('OMS-REG-PRCM-HSH-03.15 on the HSH route, confirming says only what changed', () => {
+  it('says the tender is confirmed and Plan and Items are locked, not to send the quote template', () => {
+    expect(confirmedNotice('HSH')).toEqual({
+      text: 'tender.sourcing.confirmed-success-hsh',
+      testId: 'tender-source-confirmed-success',
+      atStatus: 'CONFIRMED',
+    });
+    expect(catalogue['tender.sourcing.confirmed-success-hsh']).toBe(
+      'Tender confirmed. Plan and Items are now locked.'
+    );
+  });
+
+  it('keeps the quote template message on the Other route', () => {
+    expect(confirmedNotice('OTHER').text).toBe(
+      'tender.sourcing.confirmed-success'
+    );
+  });
+});
+
+describe('OMS-REG-PRCM-HSH-03.16 a completed upload shows one success message; the route row says to publish it, with Open on Health Supply Hub', () => {
+  it('a completed upload shows one success message, saying only that it was uploaded', () => {
+    expect(
+      uploadOutcome({
+        __typename: 'TenderNode',
+        id: 't1',
+        status: 'CONFIRMED',
+        hshUploadedDatetime: NOW.toISOString(),
+      })
+    ).toEqual({ kind: 'uploaded' });
+    const notice = uploadedNotice();
+    expect(notice).toEqual({
+      text: 'tender.sourcing.uploaded-to-hsh',
+      testId: 'tender-source-uploaded-success',
+      atStatus: 'CONFIRMED',
+    });
+    // Shown while the tender is Confirmed; a check that finds it published
+    // moves it on and clears it.
+    expect(visibleNotice(notice, 'CONFIRMED')).toBe(notice);
+    expect(visibleNotice(notice, 'ADVERTISED')).toBeUndefined();
+    // Publishing it, and the link to it, are the route row's: not repeated.
+    expect(catalogue['tender.sourcing.uploaded-to-hsh']).toBe(
+      'Uploaded to Health Supply Hub.'
+    );
+  });
+
+  it('the route row, not the message, says to publish it there', () => {
+    expect(catalogue['tender.sourcing.hsh-uploaded-line']).toBe(
+      'Uploaded by {{user}} on {{datetime}}. Publish it on Health Supply Hub so suppliers can see it.'
+    );
+    expect(catalogue['tender.sourcing.open-on-hsh']).toBe(
+      'Open on Health Supply Hub'
+    );
+  });
+
+  it("the link's words differ from the chip HSH's Open status shows", () => {
+    expect(hshChipLabel('open')).toBe('tender.sourcing.hsh-accepting-quotes');
+    expect(catalogue['tender.sourcing.hsh-accepting-quotes']).not.toBe(
+      catalogue['tender.sourcing.open-on-hsh']
+    );
+  });
+});
+
+describe('hsh ui-surface H3: the Upload window lists what is sent and what suppliers see', () => {
+  const tender = {
+    description: 'Gloves 2027',
+    sourcingType: 'COMPETITIVE' as const,
+    method: 'RFT' as const,
+    term: 'ONE_OFF' as const,
+    contractPeriodYears: null,
+    contractPeriodMonths: null,
+    contractPeriodDays: null,
+    contractEndDate: null,
+    responseDeadlineDatetime: '2026-12-18T01:00:00Z',
+  };
+
+  it('gives the tender, its counts and the values worth checking', () => {
+    const { sent } = uploadSummary(
+      tender,
+      { lines: 7, documents: 1, suppliers: 0 },
+      'DAP'
+    );
+    expect(sent.map(row => [row.label, row.value])).toEqual([
+      ['label.tender', 'Gloves 2027'],
+      ['label.items', 'tender.sourcing.summary-items'],
+      ['label.documents-for-suppliers', 'tender.sourcing.summary-documents'],
+      ['label.invited-suppliers', 'label.none'],
+      ['label.method', 'tender.plan.method-rft'],
+      ['label.incoterm', 'tender.plan.incoterm-dap'],
+      ['label.term', 'label.one-off-purchase'],
+    ]);
+  });
+
+  it('says None for no documents, Not set for no Incoterm, and No term', () => {
+    const { sent } = uploadSummary(
+      { ...tender, term: null },
+      { lines: 1, documents: 0, suppliers: 2 },
+      null
+    );
+    const value = (label: string) =>
+      sent.find(row => row.label === label)?.value;
+    expect(value('label.documents-for-suppliers')).toBe('label.none');
+    expect(value('label.invited-suppliers')).toBe('2');
+    expect(value('label.incoterm')).toBe('label.not-set');
+    expect(value('label.term')).toBe('tender.plan.term-none');
+  });
+
+  it('a direct-contracting tender reads Direct contracting', () => {
+    const { sent } = uploadSummary(
+      { ...tender, sourcingType: 'DIRECT_CONTRACTING', method: null },
+      { lines: 1, documents: 0, suppliers: 1 },
+      null
+    );
+    expect(sent.find(row => row.label === 'label.method')?.value).toBe(
+      'label.direct-contracting'
+    );
+  });
+
+  it('suppliers see it once it is published on HSH, and until quotes close', () => {
+    const { seen } = uploadSummary(
+      tender,
+      { lines: 1, documents: 0, suppliers: 0 },
+      null
+    );
+    expect(seen.map(row => row.label)).toEqual([
+      'tender.sourcing.upload-advertised-from',
+      'tender.sourcing.quotes-close',
+    ]);
+    expect(seen[0]!.value).toBe('tender.sourcing.upload-when-published');
+    expect(seen[1]!.value).not.toBe('label.not-set');
+    expect(
+      uploadSummary(
+        { ...tender, responseDeadlineDatetime: null },
+        { lines: 1, documents: 0, suppliers: 0 },
+        null
+      ).seen[1]!.value
+    ).toBe('label.not-set');
   });
 });

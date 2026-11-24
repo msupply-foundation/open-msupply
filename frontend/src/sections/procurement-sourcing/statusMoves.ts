@@ -165,11 +165,19 @@ export const markTenderAsSent = async (
 // ── The success messages ────────────────────────────────────────────────────
 
 /**
- * After confirming: send suppliers the quote template, then mark the tender
- * as sent. Shown at the top of the page while the tender is Confirmed.
+ * After confirming, shown at the top of the page while the tender is
+ * Confirmed. On the Other route: send suppliers the quote template, then mark
+ * the tender as sent. On the HSH route only what changed, as the tenders
+ * prototype says it: the Source tab's confirmed line already says to upload.
  */
-export const confirmedNotice = (): PageNotice => ({
-  text: t('tender.sourcing.confirmed-success'),
+export const confirmedNotice = (
+  route: AdvertisingRoute | undefined
+): PageNotice => ({
+  text: t(
+    route === 'HSH'
+      ? 'tender.sourcing.confirmed-success-hsh'
+      : 'tender.sourcing.confirmed-success'
+  ),
   testId: 'tender-source-confirmed-success',
   atStatus: 'CONFIRMED',
 });

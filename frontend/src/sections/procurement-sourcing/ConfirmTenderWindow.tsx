@@ -118,7 +118,7 @@ export const ConfirmTenderWindow: Component<{
     const outcome = await confirmTender(page.storeId, page.tenderId);
     setWorking(false);
     if (outcome.kind === 'moved') {
-      page.setNotice(confirmedNotice());
+      page.setNotice(confirmedNotice(page.tender()?.advertisingRoute));
       page.refetch();
       props.onClose();
     } else if (outcome.kind === 'rejected') {

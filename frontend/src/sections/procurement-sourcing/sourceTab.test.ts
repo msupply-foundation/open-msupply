@@ -678,9 +678,9 @@ describe('OMS-REG-PRCM-SRC-04.14 Confirm tender is offered only while the tender
   });
 });
 
-describe('OMS-REG-PRCM-SRC-04.10 after confirming, a message says to send the quote template, then mark the tender as sent', () => {
+describe('OMS-REG-PRCM-SRC-04.10 after confirming on the Other route, a message says to send the quote template, then mark the tender as sent', () => {
   it('shows the confirmed message at the top of the page while Confirmed', () => {
-    expect(confirmedNotice()).toEqual({
+    expect(confirmedNotice('OTHER')).toEqual({
       text: 'tender.sourcing.confirmed-success',
       testId: 'tender-source-confirmed-success',
       atStatus: 'CONFIRMED',
@@ -691,8 +691,10 @@ describe('OMS-REG-PRCM-SRC-04.10 after confirming, a message says to send the qu
   });
 
   it('clears it on the next status move', () => {
-    expect(visibleNotice(confirmedNotice(), 'ADVERTISED')).toBeUndefined();
-    expect(visibleNotice(confirmedNotice(), 'PLANNING')).toBeUndefined();
+    expect(
+      visibleNotice(confirmedNotice('OTHER'), 'ADVERTISED')
+    ).toBeUndefined();
+    expect(visibleNotice(confirmedNotice('OTHER'), 'PLANNING')).toBeUndefined();
   });
 });
 

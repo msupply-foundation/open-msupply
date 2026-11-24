@@ -16,6 +16,7 @@ import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
 import { hasPermission } from '@/store/storeContext';
 import { Button } from '@/ui/elements/buttons/Button';
+import { LinkButton } from '@/ui/elements/buttons/LinkButton';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { ConfirmDialog } from '@/ui/elements/feedback/ConfirmDialog';
 import { StatusBadge } from '@/ui/elements/feedback/StatusBadge';
@@ -34,7 +35,12 @@ import {
   getTextCell,
 } from '@/ui/elements/table/tableHelpers';
 import { Text } from '@/ui/elements/typography/Text';
-import { PlusCircleIcon, TrashIcon } from '@/ui/icons';
+import {
+  ExternalLinkIcon,
+  PlusCircleIcon,
+  TrashIcon,
+  UploadIcon,
+} from '@/ui/icons';
 import { remToPx } from '@/ui/utils/rem';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
@@ -440,8 +446,9 @@ export const SourceTab: Component = () => {
               />
             </Show>
             <Show when={badges().notOnHsh}>
+              {/* Grey, as the prototype draws it: the Upload window says
+                  in red what stops the upload. */}
               <StatusBadge
-                tone="warning"
                 label={t('tender.sourcing.not-on-hsh')}
                 testId="tender-supplier-not-on-hsh"
               />
@@ -576,6 +583,7 @@ export const SourceTab: Component = () => {
                 >
                   <Button
                     variant="primary"
+                    icon={<UploadIcon />}
                     data-testid="tender-source-upload"
                     onClick={() => setUploadOpen(true)}
                   >
@@ -629,16 +637,21 @@ export const SourceTab: Component = () => {
                         </Text>
                       )}
                     </Show>
+                    {/* A real link to the tender's page on HSH, in a new
+                        tab, drawn as the prototype's quiet button with an
+                        arrow out of a box. */}
                     <Show when={hshUrl()}>
                       {href => (
-                        <a
+                        <LinkButton
+                          external
                           href={href()}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                          variant="ghost"
+                          size="small"
+                          icon={<ExternalLinkIcon />}
                           data-testid="tender-source-open-in-hsh"
                         >
-                          {t('tender.sourcing.open-in-hsh')}
-                        </a>
+                          {t('tender.sourcing.open-on-hsh')}
+                        </LinkButton>
                       )}
                     </Show>
                   </span>
@@ -869,6 +882,7 @@ export const SourceTab: Component = () => {
           hshConnected={gated(setup)?.hshConnected ?? false}
           lineCount={lineCount()}
           documentCount={gated(setup)?.documentCount}
+          incoterm={confirmedTender()?.incoterm}
           onClose={() => setUploadOpen(false)}
         />
       </Show>

@@ -254,21 +254,6 @@ const TenderPageView: Component = () => {
                         {shown => (
                           <Alert severity="success" testId={shown().testId}>
                             {shown().text}
-                            <Show when={shown().link}>
-                              {link => (
-                                <>
-                                  {' '}
-                                  <a
-                                    href={link().href}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    data-testid={link().testId}
-                                  >
-                                    {link().label}
-                                  </a>
-                                </>
-                              )}
-                            </Show>
                           </Alert>
                         )}
                       </Show>

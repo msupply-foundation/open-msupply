@@ -48,7 +48,6 @@ mutation uploadTenderToHsh($storeId: String!, $input: UploadTenderToHshInput!) {
       id
       status
       hshUploadedDatetime
-      hshUrl
     }
   }
 }

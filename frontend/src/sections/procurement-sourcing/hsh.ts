@@ -4,7 +4,10 @@ import {
   reportPermissionDenied,
   type GraphqlResult,
 } from '@/api/graphql';
-import { t } from '@/intl';
+import { localisedDateTime, t, tPlural } from '@/intl';
+import { methodChoiceLabel } from '../procurement/basics/tenderBasics';
+import { termText } from '../procurement/frame/tenderDetails';
+import { incotermLabel, type Incoterm } from '../procurement-plan/planDetails';
 import type { TenderFrameFragment } from '../procurement/tender.generated';
 import type { PageNotice } from '../procurement/frame/TenderPageContext';
 import {
@@ -109,7 +112,7 @@ export const canPressUpload = (
 /**
  * The answer to an upload:
  *
- * - `uploaded`: every part reached HSH; `hshUrl` is the tender's page there.
+ * - `uploaded`: every part reached HSH.
  * - `blocked`: the server found what the window checks for (another user
  *   changed something since the window read it).
  * - `failed`: HSH couldn't be reached or refused part of it. What was sent
@@ -120,7 +123,7 @@ export const canPressUpload = (
  *   user lacks the ability, which the app reports itself).
  */
 export type UploadOutcome =
-  | { kind: 'uploaded'; hshUrl: string | null }
+  | { kind: 'uploaded' }
   | { kind: 'blocked'; blockers: UploadBlocker[] }
   | { kind: 'failed'; reason: string; hshWords: string }
   | { kind: 'already' }
@@ -130,8 +133,7 @@ export type UploadOutcome =
 export const uploadOutcome = (
   response: UploadTenderToHshResult['uploadTenderToHsh']
 ): UploadOutcome => {
-  if (response.__typename === 'TenderNode')
-    return { kind: 'uploaded', hshUrl: response.hshUrl };
+  if (response.__typename === 'TenderNode') return { kind: 'uploaded' };
   const { error } = response;
   switch (error.__typename) {
     case 'SuppliersNotLinkedToHsh':
@@ -166,6 +168,107 @@ export const uploadOutcome = (
   }
 };
 
+/** One row of the Upload window's lists: a label beside its value. */
+export type UploadFact = { label: string; value: string; testId: string };
+
+/**
+ * The Upload window's two lists, as the tenders prototype lays them out: what
+ * is sent (the tender, its items, documents for suppliers and invited
+ * suppliers, then the values worth checking: method, Incoterm and term) and
+ * what suppliers see (when it is advertised, and when quotes close). HSH gets
+ * no advertisement date: suppliers see the tender once it is published there.
+ * A count still loading is blank.
+ */
+export const uploadSummary = (
+  tender: Pick<
+    TenderFrameFragment,
+    | 'description'
+    | 'sourcingType'
+    | 'method'
+    | 'term'
+    | 'contractPeriodYears'
+    | 'contractPeriodMonths'
+    | 'contractPeriodDays'
+    | 'contractEndDate'
+    | 'responseDeadlineDatetime'
+  >,
+  counts: {
+    lines: number | undefined;
+    documents: number | undefined;
+    suppliers: number;
+  },
+  incoterm: Incoterm | null | undefined
+): { sent: UploadFact[]; seen: UploadFact[] } => {
+  const method =
+    tender.sourcingType === 'DIRECT_CONTRACTING'
+      ? methodChoiceLabel('DIRECT_CONTRACTING')
+      : tender.method
+        ? methodChoiceLabel(tender.method)
+        : t('label.not-set');
+  return {
+    sent: [
+      {
+        label: t('label.tender'),
+        value: tender.description ?? '',
+        testId: 'tender-upload-description',
+      },
+      {
+        label: t('label.items'),
+        value:
+          counts.lines === undefined
+            ? ''
+            : tPlural('tender.sourcing.summary-items', counts.lines),
+        testId: 'tender-upload-items',
+      },
+      {
+        label: t('label.documents-for-suppliers'),
+        value:
+          counts.documents === undefined
+            ? ''
+            : counts.documents === 0
+              ? t('label.none')
+              : tPlural('tender.sourcing.summary-documents', counts.documents),
+        testId: 'tender-upload-documents',
+      },
+      {
+        label: t('label.invited-suppliers'),
+        value:
+          counts.suppliers === 0 ? t('label.none') : String(counts.suppliers),
+        testId: 'tender-upload-suppliers',
+      },
+      {
+        label: t('label.method'),
+        value: method,
+        testId: 'tender-upload-method',
+      },
+      {
+        label: t('label.incoterm'),
+        value: incoterm ? incotermLabel(incoterm) : t('label.not-set'),
+        testId: 'tender-upload-incoterm',
+      },
+      {
+        label: t('label.term'),
+        value: termText(tender) || t('tender.plan.term-none'),
+        testId: 'tender-upload-term',
+      },
+    ],
+    seen: [
+      {
+        label: t('tender.sourcing.upload-advertised-from'),
+        value: t('tender.sourcing.upload-when-published'),
+        testId: 'tender-upload-advertised-from',
+      },
+      {
+        label: t('tender.sourcing.quotes-close'),
+        value: tender.responseDeadlineDatetime
+          ? localisedDateTime(tender.responseDeadlineDatetime)
+          : t('label.not-set'),
+        testId: 'tender-upload-closes',
+      },
+    ],
+  };
+};
+
 /** The answer to the request as a whole, for `uploadOutcome`. */
 export const uploadResult = (
   result: GraphqlResult<UploadTenderToHshResult>
@@ -182,21 +285,16 @@ export const uploadResult = (
 };
 
 /**
- * After uploading: publish the tender on HSH, with Open in Health Supply Hub
- * when the server gives the tender's page there. Shown at the top of the page
- * while the tender is Confirmed, so a check that finds it published clears it.
+ * After uploading: says only what changed, "Uploaded to Health Supply Hub.",
+ * as the tenders prototype's notices do. Publishing it there, and the link to
+ * it, are on the route row under it, so neither is said twice. Shown at the
+ * top of the page while the tender is Confirmed, so a check that finds it
+ * published clears it.
  */
-export const uploadedNotice = (hshUrl: string | null): PageNotice => ({
-  text: t('tender.sourcing.uploaded-success'),
+export const uploadedNotice = (): PageNotice => ({
+  text: t('tender.sourcing.uploaded-to-hsh'),
   testId: 'tender-source-uploaded-success',
   atStatus: 'CONFIRMED',
-  link: hshUrl
-    ? {
-        label: t('tender.sourcing.open-in-hsh'),
-        href: hshUrl,
-        testId: 'tender-source-uploaded-success-link',
-      }
-    : undefined,
 });
 
 // ── Where the tender has got to on HSH ──────────────────────────────────────
@@ -311,7 +409,7 @@ export const hshChipLabel = (chip: HshChip): string => {
     case 'draft':
       return t('tender.sourcing.hsh-draft');
     case 'open':
-      return t('tender.sourcing.hsh-open');
+      return t('tender.sourcing.hsh-accepting-quotes');
     case 'closed':
       return t('tender.sourcing.hsh-closed');
     case 'withdrawn':

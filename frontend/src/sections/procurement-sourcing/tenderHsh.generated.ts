@@ -74,12 +74,11 @@ export type UploadTenderToHshResult = {
   id: string;
   status: "PLANNING" | "CONFIRMED" | "ADVERTISED" | "RESPONSES_RECEIVED" | "EVALUATION" | "NEGOTIATION_AND_AWARD" | "FINALISED";
   hshUploadedDatetime: string | null;
-  hshUrl: string | null;
 });
 };
 
 export const UploadTenderToHsh = {
-  query: "mutation uploadTenderToHsh($storeId: String!, $input: UploadTenderToHshInput!) {\n  uploadTenderToHsh(storeId: $storeId, input: $input) {\n    __typename\n    ... on UploadTenderToHshError {\n      error {\n        __typename\n        description\n        ... on SuppliersNotLinkedToHsh {\n          suppliers\n        }\n        ... on TenderDocumentFileMissing {\n          fileName\n        }\n        ... on HshUploadFailed {\n          hshDescription\n        }\n        ... on TenderNotAdvertisedThroughHsh {\n          description\n        }\n        ... on HshNotConnected {\n          description\n        }\n        ... on TenderResponseDeadlinePassed {\n          description\n        }\n        ... on TenderAlreadyUploadedToHsh {\n          description\n        }\n        ... on RecordNotFound {\n          description\n        }\n        ... on RecordBelongsToAnotherStore {\n          description\n        }\n      }\n    }\n    ... on TenderNode {\n      id\n      status\n      hshUploadedDatetime\n      hshUrl\n    }\n  }\n}",
+  query: "mutation uploadTenderToHsh($storeId: String!, $input: UploadTenderToHshInput!) {\n  uploadTenderToHsh(storeId: $storeId, input: $input) {\n    __typename\n    ... on UploadTenderToHshError {\n      error {\n        __typename\n        description\n        ... on SuppliersNotLinkedToHsh {\n          suppliers\n        }\n        ... on TenderDocumentFileMissing {\n          fileName\n        }\n        ... on HshUploadFailed {\n          hshDescription\n        }\n        ... on TenderNotAdvertisedThroughHsh {\n          description\n        }\n        ... on HshNotConnected {\n          description\n        }\n        ... on TenderResponseDeadlinePassed {\n          description\n        }\n        ... on TenderAlreadyUploadedToHsh {\n          description\n        }\n        ... on RecordNotFound {\n          description\n        }\n        ... on RecordBelongsToAnotherStore {\n          description\n        }\n      }\n    }\n    ... on TenderNode {\n      id\n      status\n      hshUploadedDatetime\n    }\n  }\n}",
 } as TypedDocument<UploadTenderToHshResult, UploadTenderToHshVariables>;
 
 export type CheckTenderOnHshVariables = {

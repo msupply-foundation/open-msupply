@@ -1,23 +1,27 @@
 import { createSignal, For, Show, type Component } from 'solid-js';
-import { localisedDateTime, t } from '@/intl';
+import { t } from '@/intl';
 import { graphqlFetch } from '@/api/graphql';
 import { Button } from '@/ui/elements/buttons/Button';
 import { CancelButton } from '@/ui/elements/buttons/StandardButtons';
 import { Alert } from '@/ui/elements/feedback/Alert';
+import { Divider } from '@/ui/elements/display/Divider';
 import { Dialog } from '@/ui/elements/feedback/Dialog';
 import { ErrorDetails } from '@/ui/elements/feedback/ErrorDetails';
 import { LabelledValue } from '@/ui/elements/typography/LabelledValue';
 import { Text } from '@/ui/elements/typography/Text';
-import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
+import { UploadIcon } from '@/ui/icons';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
+import type { Incoterm } from '../procurement-plan/planDetails';
 import {
   blockerText,
   canPressUpload,
   uploadBlockers,
   uploadedNotice,
   uploadResult,
+  uploadSummary,
   type UploadBlocker,
+  type UploadFact,
   type UploadOutcome,
 } from './hsh';
 import type { InvitedSupplier } from './invitedSuppliers';
@@ -36,12 +40,13 @@ const distinct = (blockers: UploadBlocker[]): UploadBlocker[] => {
 
 /**
  * The Upload to Health Supply Hub window (spec/procurement/hsh ui-surface
- * H3): what will be sent, the notice that suppliers see nothing until it is
- * published, and each thing that stops the upload, with Upload disabled.
- * While uploading it can't be closed. A failure shows the reason with HSH's
- * own words, and Upload stays available to carry on. Success closes it,
- * leaves the success message at the top of the page and re-reads the tender,
- * so the route row shows it uploaded.
+ * H3), laid out as the tenders prototype's: what is sent and what suppliers
+ * see, as two short labelled lists, then the next step, publishing it on HSH,
+ * and what uploading locks. Each thing that stops the upload is listed under
+ * them, with Upload disabled. While uploading it can't be closed. A failure
+ * shows the reason with HSH's own words, and Upload stays available to carry
+ * on. Success closes it, leaves the success message at the top of the page and
+ * re-reads the tender, so the route row shows it uploaded.
  *
  * What stops the upload is worked out from what the Source tab has read; the
  * server checks each again, and anything it finds is shown the same way.
@@ -51,6 +56,7 @@ export const UploadToHshWindow: Component<{
   hshConnected: boolean;
   lineCount: number | undefined;
   documentCount: number | undefined;
+  incoterm: Incoterm | null | undefined;
   onClose: () => void;
 }> = props => {
   const page = useTenderPage();
@@ -95,7 +101,7 @@ export const UploadToHshWindow: Component<{
     );
     setUploading(false);
     if (answer.kind === 'uploaded') {
-      page.setNotice(uploadedNotice(answer.hshUrl));
+      page.setNotice(uploadedNotice());
       page.refetch();
       props.onClose();
     } else if (answer.kind === 'already') {
@@ -104,7 +110,36 @@ export const UploadToHshWindow: Component<{
     } else setOutcome(answer);
   };
 
-  const deadline = () => page.tender()?.responseDeadlineDatetime;
+  const summary = () => {
+    const tender = page.tender();
+    return tender
+      ? uploadSummary(
+          tender,
+          {
+            lines: props.lineCount,
+            documents: props.documentCount,
+            suppliers: props.suppliers.length,
+          },
+          props.incoterm
+        )
+      : undefined;
+  };
+
+  const facts = (rows: UploadFact[]) => (
+    <Stack gap="sm">
+      <For each={rows}>
+        {row => (
+          <LabelledValue
+            layout="inline"
+            label={row.label}
+            data-testid={row.testId}
+          >
+            {row.value}
+          </LabelledValue>
+        )}
+      </For>
+    </Stack>
+  );
 
   return (
     <Dialog
@@ -112,7 +147,7 @@ export const UploadToHshWindow: Component<{
       onClose={props.onClose}
       dismissable={!uploading()}
       width="form"
-      title={t('tender.sourcing.upload-to-hsh')}
+      title={t('tender.sourcing.upload-window-title')}
       testId="tender-upload-window"
       actions={
         <>
@@ -124,34 +159,40 @@ export const UploadToHshWindow: Component<{
           <Button
             variant="primary"
             confirms="plain"
+            icon={<UploadIcon />}
             data-testid="dialog-button-ok"
             disabled={!canPressUpload(blockers(), uploading())}
             loading={uploading()}
             onClick={() => void upload()}
           >
-            {t('label.upload')}
+            {t('tender.sourcing.upload-to-hsh')}
           </Button>
         </>
       }
     >
       <Stack gap="md">
-        <HStack gap="lg" wrap data-testid="tender-upload-summary">
-          <LabelledValue label={t('label.lines')}>
-            {props.lineCount ?? ''}
-          </LabelledValue>
-          <LabelledValue label={t('label.documents-for-suppliers')}>
-            {props.documentCount ?? ''}
-          </LabelledValue>
-          <LabelledValue label={t('label.invited-suppliers')}>
-            {props.suppliers.length}
-          </LabelledValue>
-          <LabelledValue label={t('tender.sourcing.closes')}>
-            {deadline() ? localisedDateTime(deadline()!) : ''}
-          </LabelledValue>
-        </HStack>
-        <Alert severity="info" testId="tender-upload-notice">
-          {t('tender.sourcing.upload-notice')}
-        </Alert>
+        <Show when={summary()}>
+          {lists => (
+            <Stack gap="md" data-testid="tender-upload-summary">
+              <Stack gap="sm">
+                <Text variant="subtitle" as="h3">
+                  {t('tender.sourcing.upload-what-is-sent')}
+                </Text>
+                {facts(lists().sent)}
+              </Stack>
+              <Stack gap="sm">
+                <Text variant="subtitle" as="h3">
+                  {t('tender.sourcing.upload-what-suppliers-see')}
+                </Text>
+                {facts(lists().seen)}
+              </Stack>
+            </Stack>
+          )}
+        </Show>
+        <Divider />
+        <Text data-testid="tender-upload-notice">
+          {t('tender.sourcing.upload-next')}
+        </Text>
         <For each={blockers()}>
           {blocker => (
             <Alert severity="error" testId="tender-upload-blocked">

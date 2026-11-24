@@ -66,6 +66,7 @@ query tenderSourceSetup($storeId: String!, $tenderId: String!) {
       confirmedBy {
         username
       }
+      incoterm
       documents(purpose: FOR_SUPPLIERS) {
         id
       }
