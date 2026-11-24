@@ -325,7 +325,8 @@ export type DataTableProps<T, K extends string, G extends string = never> = {
    * icon controls keep their room without showing, so an action in the
    * toolbar's filter slot sits where it will be once there are rows. Pass it
    * only while the list holds nothing at all; a list filtered to nothing
-   * keeps the table and its empty state.
+   * keeps the table and its empty state. The one exception to the headers-stay
+   * rule (ui-standards › tables § empty & loading).
    */
   emptyPage?: JSX.Element;
   /**
