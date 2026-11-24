@@ -788,7 +788,9 @@ const StocktakeLineEditContent = (
   // the × clear, by "OK & next" in add mode, or when an update walk runs out of
   // items. Always add mode from here on.
   const backToSearch = () => {
+    // A load still in flight is dropped, so it won't clear the loading flag.
     ++loadTicket;
+    setLoadingLines(false);
     setMode('add');
     setCurrentItem(undefined);
     setLineErrors(new Map());

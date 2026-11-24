@@ -19,6 +19,7 @@ import {
 } from '../../utils/createMediaQuery';
 import type { FocusTarget } from '../../utils/createFocusTarget';
 import { createAction } from '../../utils/keyActions';
+import { escapeClosesDialog } from './dialogEscape';
 import { ALT_S, ESCAPE } from '../../utils/shortcuts';
 import { InTableCellContext } from '../table/inTableCell';
 import { SurfaceActiveContext } from '../../utils/surfaceActive';
@@ -785,20 +786,24 @@ export const Dialog = (props: DialogProps) => {
       // propagation only — the UA's own default action (the `cancel` event
       // above) is not propagation-dependent and still closes the dialog.
       //
-      // The UA's close request is also not always delivered: Chrome withholds
-      // it from a modal opened without a user gesture — one shown once a fetch
-      // lands (the item-variant prompt that follows an item pick) — grouping
-      // it with the dialog beneath, and Escape then closes neither. So once
-      // the event has run its course, a dialog the UA left open is closed
-      // here, by the same `close` event path below. Not if anything claimed
-      // the key (an open picker closing its list): deferred to a task because
-      // Solid delegates this handler, so such a claim may land after it.
+      // The UA's close request is also not always delivered, so a dialog the
+      // UA left open is closed here once the event has run its course, by the
+      // same `close` event path below — see dialogEscape.ts for when. Deferred
+      // to a task because Solid delegates this handler, so a picker inside
+      // claiming the key may do so after it runs.
       onKeyDown={event => {
         if (event.key === 'Escape') {
           event.stopPropagation();
-          if (props.dismissable === false || event.isComposing) return;
           setTimeout(() => {
-            if (!event.defaultPrevented && dialog.open && props.open)
+            if (
+              escapeClosesDialog({
+                dismissable: props.dismissable,
+                composing: event.isComposing,
+                claimed: event.defaultPrevented,
+                elementOpen: dialog.open,
+                ownerOpen: props.open,
+              })
+            )
               dialog.close();
           });
           return;
