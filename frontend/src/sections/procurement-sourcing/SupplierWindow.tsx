@@ -3,8 +3,10 @@ import {
   createMemo,
   createResource,
   createSignal,
+  Match,
   on,
   Show,
+  Switch,
   untrack,
   type JSX,
 } from 'solid-js';
@@ -38,6 +40,7 @@ import { TenderDocumentsPanel } from '../procurement/documents/TenderDocumentsPa
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
 import {
   quoteTemplateAction,
+  type AdvertisingRoute,
   type InvitedSupplier,
   type TenderStatus,
 } from './invitedSuppliers';
@@ -50,6 +53,7 @@ import {
   draftFrom,
   followSaved,
   openingTab,
+  responseDates,
   saveOutcome,
   supplierLine,
   supplierPageHref,
@@ -88,6 +92,10 @@ export const SupplierWindow = (props: {
   storeId: string;
   tenderId: string;
   status: TenderStatus;
+  /** The tender's advertising route, and whether it is uploaded to HSH:
+   * an HSH tender's dates sent and responded come from HSH. */
+  route: AdvertisingRoute;
+  uploadedToHsh: boolean;
   tenderNumber: number | undefined;
   /** The tender's lines, once read; undefined while not known. */
   lineCount: number | undefined;
@@ -102,6 +110,8 @@ export const SupplierWindow = (props: {
   const canChangeQuotes = () => hasPermission('TENDER_QUOTE_MUTATE');
   const canViewLog = () => hasPermission('LOG_QUERY');
   const readOnly = () => detailsReadOnly(props.status, canMutate());
+  const dates = () =>
+    responseDates(props.status, props.route, props.uploadedToHsh, readOnly());
 
   // "Today" is the user's day while the window is open.
   const today = todayCalendarDate();
@@ -362,18 +372,20 @@ export const SupplierWindow = (props: {
                 when={!readOnly()}
                 fallback={
                   <>
-                    <FormRow>
-                      {dateValue(
-                        t('tender.sourcing.date-sent'),
-                        draft.dateSent,
-                        'supplier-window-date-sent'
-                      )}
-                      {dateValue(
-                        t('tender.sourcing.date-responded'),
-                        draft.dateResponded,
-                        'supplier-window-date-responded'
-                      )}
-                    </FormRow>
+                    <Show when={dates() !== 'hidden'}>
+                      <FormRow>
+                        {dateValue(
+                          t('tender.sourcing.date-sent'),
+                          draft.dateSent,
+                          'supplier-window-date-sent'
+                        )}
+                        {dateValue(
+                          t('tender.sourcing.date-responded'),
+                          draft.dateResponded,
+                          'supplier-window-date-responded'
+                        )}
+                      </FormRow>
+                    </Show>
                     <FormRow>
                       {textValue(
                         t('tender.sourcing.their-reference'),
@@ -399,27 +411,47 @@ export const SupplierWindow = (props: {
                   </>
                 }
               >
-                <FormRow>
-                  <DateField
-                    label={t('tender.sourcing.date-sent')}
-                    width="full"
-                    value={draft.dateSent}
-                    max={limits().dateSent.max}
-                    error={fieldError('dateSent')}
-                    onChange={value => edit('dateSent', value)}
-                    testId="supplier-window-date-sent"
-                  />
-                  <DateField
-                    label={t('tender.sourcing.date-responded')}
-                    width="full"
-                    value={draft.dateResponded}
-                    min={limits().dateResponded.min}
-                    max={limits().dateResponded.max}
-                    error={fieldError('dateResponded')}
-                    onChange={value => edit('dateResponded', value)}
-                    testId="supplier-window-date-responded"
-                  />
-                </FormRow>
+                <Switch>
+                  <Match when={dates() === 'editable'}>
+                    <FormRow>
+                      <DateField
+                        label={t('tender.sourcing.date-sent')}
+                        width="full"
+                        value={draft.dateSent}
+                        max={limits().dateSent.max}
+                        error={fieldError('dateSent')}
+                        onChange={value => edit('dateSent', value)}
+                        testId="supplier-window-date-sent"
+                      />
+                      <DateField
+                        label={t('tender.sourcing.date-responded')}
+                        width="full"
+                        value={draft.dateResponded}
+                        min={limits().dateResponded.min}
+                        max={limits().dateResponded.max}
+                        error={fieldError('dateResponded')}
+                        onChange={value => edit('dateResponded', value)}
+                        testId="supplier-window-date-responded"
+                      />
+                    </FormRow>
+                  </Match>
+                  {/* An HSH tender's dates come from HSH, read only once
+                      uploaded; the other details stay editable. */}
+                  <Match when={dates() === 'readOnly'}>
+                    <FormRow>
+                      {dateValue(
+                        t('tender.sourcing.date-sent'),
+                        draft.dateSent,
+                        'supplier-window-date-sent'
+                      )}
+                      {dateValue(
+                        t('tender.sourcing.date-responded'),
+                        draft.dateResponded,
+                        'supplier-window-date-responded'
+                      )}
+                    </FormRow>
+                  </Match>
+                </Switch>
                 <FormRow>
                   <TextField
                     label={t('tender.sourcing.their-reference')}

@@ -3,6 +3,7 @@ import {
   createMemo,
   createResource,
   createSignal,
+  For,
   on,
   onCleanup,
   Show,
@@ -17,6 +18,7 @@ import { hasPermission } from '@/store/storeContext';
 import { Button } from '@/ui/elements/buttons/Button';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { ConfirmDialog } from '@/ui/elements/feedback/ConfirmDialog';
+import { StatusBadge } from '@/ui/elements/feedback/StatusBadge';
 import { StatusChip } from '@/ui/elements/feedback/StatusChip';
 import { ToggleSwitch } from '@/ui/elements/inputs/ToggleSwitch';
 import { SearchField } from '@/ui/elements/inputs/SearchField';
@@ -35,11 +37,26 @@ import { Text } from '@/ui/elements/typography/Text';
 import { PlusCircleIcon, TrashIcon } from '@/ui/icons';
 import { remToPx } from '@/ui/utils/rem';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
+import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
 import { AddSuppliersWindow } from './AddSuppliersWindow';
 import { ConfirmTenderWindow } from './ConfirmTenderWindow';
 import { QuoteTemplateWindow } from './QuoteTemplateWindow';
 import { SupplierWindow } from './SupplierWindow';
 import { ReturnToPlanningWindow } from './StatusMoveWindows';
+import { UploadToHshWindow } from './UploadToHshWindow';
+import {
+  checkMovedTender,
+  hshChipColour,
+  hshChipLabel,
+  hshConfirmedLine,
+  hshLineText,
+  hshRow,
+  isUploadedToHsh,
+  showsUploadAction,
+  supplierHshBadges,
+  unlinkedHshSuppliers,
+} from './hsh';
+import { CheckTenderOnHsh } from './tenderHsh.generated';
 import {
   showsSourceStepNote,
   sourceGapStillListed,
@@ -90,6 +107,11 @@ const TEMPLATE_REASON_ID = 'tender-suppliers-quote-template-reason';
  * template and Remove, and Confirm tender or Next: Evaluate in the page's
  * footer. A row opens the supplier window (SR3); Quote template opens its
  * window (SR6).
+ *
+ * On the HSH route (spec/procurement/hsh ui-surface H2) the confirmed line
+ * offers Upload to Health Supply Hub (H3), and once the tender is uploaded the
+ * tab checks it on HSH each time it opens: the route row shows where it has
+ * got to there, and inviting, removing and Return to Planning stop.
  */
 export const SourceTab: Component = () => {
   const page = useTenderPage();
@@ -100,6 +122,7 @@ export const SourceTab: Component = () => {
   const canMutate = () => hasPermission('TENDER_MUTATE');
   const canConfirm = () => hasPermission('TENDER_CONFIRM');
   const status = () => page.tender()?.status ?? 'PLANNING';
+  const uploaded = () => isUploadedToHsh(page.tender());
 
   // Whether the server is connected to HSH, who confirmed the tender, and
   // how many lines it has. Re-read on a status move; the tab mounts each time
@@ -124,6 +147,7 @@ export const SourceTab: Component = () => {
         hshConnected: result.data.tenderHshConnected,
         tender,
         lineCount: lineCountFrom(result.data.tenderLines),
+        documentCount: tender?.documents.length,
       };
     }
   );
@@ -146,6 +170,51 @@ export const SourceTab: Component = () => {
     }
   );
   const suppliers = (): InvitedSupplier[] => gated(suppliersData) ?? [];
+
+  // Where an uploaded tender has got to on HSH (hsh rules § checking HSH):
+  // checked each time the tab opens, as the tab mounts on opening, and once
+  // an upload completes. Read without suspending: the tab is open. A check
+  // that finds the tender published moves it to Advertised, so the page's
+  // tender is read again.
+  const [hshCheckData] = createResource(
+    () => {
+      const node = page.tender();
+      return node?.advertisingRoute === 'HSH' &&
+        node.hshUploadedDatetime &&
+        node.status !== 'FINALISED'
+        ? JSON.stringify([
+            page.storeId,
+            page.tenderId,
+            node.hshUploadedDatetime,
+          ])
+        : false;
+    },
+    async key => {
+      const [storeId, tenderId] = JSON.parse(key) as [string, string];
+      const result = await graphqlFetch(CheckTenderOnHsh, {
+        storeId,
+        input: { id: tenderId },
+        timezoneOffset: browserTimezoneOffsetHours(),
+      });
+      return result.kind === 'success' &&
+        result.data.checkTenderOnHsh.__typename === 'TenderHshCheckNode'
+        ? result.data.checkTenderOnHsh
+        : undefined;
+    }
+  );
+  const hshCheck = () => gated(hshCheckData);
+  createEffect(
+    on(hshCheck, check => {
+      if (
+        checkMovedTender(
+          check,
+          untrack(() => page.tender()?.status)
+        )
+      )
+        page.refetch();
+    })
+  );
+  const unlinked = () => unlinkedHshSuppliers(hshCheck(), status());
   const loaded = () => gated(suppliersData) !== undefined;
 
   const [search, setSearch] = createSignal('');
@@ -222,15 +291,18 @@ export const SourceTab: Component = () => {
   onCleanup(() => page.setNextAction('source', undefined));
 
   const [returnOpen, setReturnOpen] = createSignal(false);
+  const [uploadOpen, setUploadOpen] = createSignal(false);
 
-  const changeSuppliers = () => canChangeSuppliers(status(), canMutate());
+  const changeSuppliers = () =>
+    canChangeSuppliers(status(), canMutate(), uploaded());
   const direct = () => page.tender()?.sourcingType === 'DIRECT_CONTRACTING';
   const addAction = () =>
     addSuppliersAction(
       status(),
       page.tender()?.sourcingType ?? 'COMPETITIVE',
       suppliers().length,
-      canMutate()
+      canMutate(),
+      uploaded()
     );
   const lineCount = () => gated(setup)?.lineCount;
   const templateAction = () =>
@@ -243,10 +315,44 @@ export const SourceTab: Component = () => {
           node.status,
           node.advertisingRoute,
           gated(setup)?.hshConnected ?? false,
-          canMutate()
+          canMutate(),
+          uploaded()
         )
       : undefined;
   };
+
+  const confirmedBy = () => {
+    const confirmed = confirmedTender();
+    return {
+      user: confirmed?.confirmedBy?.username ?? '',
+      datetime: confirmed?.confirmedDatetime
+        ? localisedDateTime(confirmed.confirmedDatetime)
+        : '',
+    };
+  };
+
+  // The route row once uploaded: HSH's status from the check, or the
+  // tender's own dates while it is pending or HSH couldn't be read.
+  const hshView = () => {
+    const node = page.tender();
+    return node ? hshRow(node, hshCheck(), new Date()) : undefined;
+  };
+  const hshLine = () => {
+    const view = hshView();
+    const node = page.tender();
+    if (!view || !node) return '';
+    return hshLineText(
+      view.line,
+      {
+        username: node.hshUploadedBy?.username ?? '',
+        datetime: node.hshUploadedDatetime
+          ? localisedDateTime(node.hshUploadedDatetime)
+          : '',
+      },
+      { date: localisedDate, datetime: localisedDateTime }
+    );
+  };
+  const hshUrl = () => page.tender()?.hshUrl ?? undefined;
 
   const confirmedTender = () => gated(setup)?.tender;
 
@@ -314,6 +420,35 @@ export const SourceTab: Component = () => {
       sortKey: 'name',
       header: () => t('label.supplier'),
       ...getCellDefinition('name', { headerPosition: 'primary' }),
+      // The HSH badges beside the name (hsh ui-surface H2).
+      cell: info => {
+        const badges = () =>
+          supplierHshBadges(
+            info.row.original,
+            page.tender()?.advertisingRoute,
+            uploaded(),
+            status()
+          );
+        return (
+          <span class={styles.name}>
+            {info.row.original.supplier.name}
+            <Show when={badges().fromHsh}>
+              <StatusBadge
+                tone="info"
+                label={t('tender.sourcing.from-hsh')}
+                testId="tender-supplier-from-hsh"
+              />
+            </Show>
+            <Show when={badges().notOnHsh}>
+              <StatusBadge
+                tone="warning"
+                label={t('tender.sourcing.not-on-hsh')}
+                testId="tender-supplier-not-on-hsh"
+              />
+            </Show>
+          </span>
+        );
+      },
     },
     {
       c: { accessor: row => row.supplier.code, id: 'code' },
@@ -411,19 +546,55 @@ export const SourceTab: Component = () => {
                         {t('tender.sourcing.route-other')}
                       </Text>
                     </Show>
+                    <Show when={planning().showsHshText}>
+                      <Text
+                        class={styles.routeText}
+                        data-testid="tender-source-route-text"
+                      >
+                        {t('tender.sourcing.route-hsh')}
+                      </Text>
+                    </Show>
                   </>
                 )}
               </Show>
               <Show when={row().kind === 'confirmed'}>
                 <Text data-testid="tender-source-confirmed-line">
-                  {confirmedLine(
-                    confirmedTender()?.confirmedBy?.username ?? '',
-                    confirmedTender()?.confirmedDatetime
-                      ? localisedDateTime(confirmedTender()!.confirmedDatetime!)
-                      : ''
-                  )}
+                  {confirmedLine(confirmedBy().user, confirmedBy().datetime)}
                 </Text>
-                <Show when={showsReturnToPlanning(status(), canMutate())}>
+              </Show>
+              <Show when={row().kind === 'hsh-confirmed'}>
+                <Text data-testid="tender-source-confirmed-line">
+                  {hshConfirmedLine(confirmedBy().user, confirmedBy().datetime)}
+                </Text>
+                <Show
+                  when={showsUploadAction(
+                    status(),
+                    page.tender()?.advertisingRoute,
+                    uploaded(),
+                    canMutate()
+                  )}
+                >
+                  <Button
+                    variant="primary"
+                    data-testid="tender-source-upload"
+                    onClick={() => setUploadOpen(true)}
+                  >
+                    {t('tender.sourcing.upload-to-hsh')}
+                  </Button>
+                </Show>
+              </Show>
+              <Show
+                when={
+                  row().kind === 'confirmed' || row().kind === 'hsh-confirmed'
+                }
+              >
+                <Show
+                  when={showsReturnToPlanning(
+                    status(),
+                    canMutate(),
+                    uploaded()
+                  )}
+                >
                   <Button
                     variant="secondary"
                     data-testid="tender-source-return-to-planning"
@@ -432,6 +603,46 @@ export const SourceTab: Component = () => {
                     {t('tender.sourcing.return-to-planning')}
                   </Button>
                 </Show>
+              </Show>
+              <Show when={row().kind === 'hsh-uploaded' && hshView()}>
+                {view => (
+                  <span data-testid="tender-source-hsh" class={styles.sent}>
+                    <Show when={view().chip}>
+                      {chip => (
+                        <span data-testid="tender-source-hsh-chip">
+                          <StatusChip
+                            label={hshChipLabel(chip())}
+                            colour={hshChipColour(chip())}
+                          />
+                        </span>
+                      )}
+                    </Show>
+                    <Text data-testid="tender-source-hsh-line">
+                      {hshLine()}
+                    </Text>
+                    <Show when={view().closesOn}>
+                      {closesOn => (
+                        <Text data-testid="tender-source-hsh-closing">
+                          {t('tender.sourcing.hsh-closes-on', {
+                            datetime: localisedDateTime(closesOn()),
+                          })}
+                        </Text>
+                      )}
+                    </Show>
+                    <Show when={hshUrl()}>
+                      {href => (
+                        <a
+                          href={href()}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          data-testid="tender-source-open-in-hsh"
+                        >
+                          {t('tender.sourcing.open-in-hsh')}
+                        </a>
+                      )}
+                    </Show>
+                  </span>
+                )}
               </Show>
               <Show when={row().kind === 'sent'}>
                 <span data-testid="tender-source-sent" class={styles.sent}>
@@ -470,6 +681,18 @@ export const SourceTab: Component = () => {
             testId="tender-source-step-note"
           >
             {t('tender.sourcing.step-note')}
+          </Alert>
+        </Show>
+        <Show when={unlinked().length > 0}>
+          <Alert
+            severity="warning"
+            class={styles.note}
+            testId="tender-source-hsh-unlinked"
+          >
+            <div>{t('tender.sourcing.hsh-unlinked-suppliers')}</div>
+            <ul class={styles.unlinked}>
+              <For each={unlinked()}>{name => <li>{name}</li>}</For>
+            </ul>
           </Alert>
         </Show>
         <Show when={error()}>
@@ -610,6 +833,8 @@ export const SourceTab: Component = () => {
             storeId={page.storeId}
             tenderId={page.tenderId}
             status={status()}
+            route={page.tender()?.advertisingRoute ?? 'OTHER'}
+            uploadedToHsh={uploaded()}
             tenderNumber={page.tender()?.number}
             lineCount={lineCount()}
             onClose={() => setOpenedId(undefined)}
@@ -636,6 +861,15 @@ export const SourceTab: Component = () => {
           onClose={() => setConfirmOpen(false)}
           onSourceGapListed={() => setListed(true)}
           onRejected={() => void refetchSuppliers()}
+        />
+      </Show>
+      <Show when={uploadOpen()}>
+        <UploadToHshWindow
+          suppliers={suppliers()}
+          hshConnected={gated(setup)?.hshConnected ?? false}
+          lineCount={lineCount()}
+          documentCount={gated(setup)?.documentCount}
+          onClose={() => setUploadOpen(false)}
         />
       </Show>
       <Show when={returnOpen()}>

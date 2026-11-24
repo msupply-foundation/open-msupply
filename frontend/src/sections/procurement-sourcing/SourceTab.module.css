@@ -49,3 +49,18 @@
   justify-content: center;
   margin-block-start: var(--space-3);
 }
+
+/* A supplier's name with its HSH badges beside it (hsh ui-surface H2). */
+.name {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+/* The HSH suppliers linked to no supplier in mSupply, under the banner's
+   text. */
+.unlinked {
+  margin: var(--space-1) 0 0;
+  padding-inline-start: var(--space-4);
+}
