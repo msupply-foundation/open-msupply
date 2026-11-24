@@ -31,6 +31,7 @@ import { moveFocus } from '@/ui/elements/inputs/moveFocus';
 import { smoothScrollOptions } from '@/ui/utils/createMediaQuery';
 import { ContentContainer } from '@/ui/layout/ContentContainer/ContentContainer';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
+import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
 import { DeleteLinesWindow } from './DeleteLinesWindow';
 import { ImportItemsWindow } from './ImportItemsWindow';
 import { ItemsGapsNotice } from './ItemsGapsNotice';
@@ -76,6 +77,7 @@ import {
   DeleteTenderLines,
   InsertTenderLine,
   MoveTenderLines,
+  TenderItemHistory,
   TenderLines,
   UpdateTenderLine,
 } from './tenderItems.generated';
@@ -134,16 +136,33 @@ export const ItemsTab: Component = () => {
   // ── The line window ──────────────────────────────────────────────────────
   // The open window, on a line or, with none, on a new line. Each opening is
   // a new object, so it gets a fresh window, and its own id for a new line.
-  const [lineWindow, setLineWindow] = createSignal<{
-    line?: TenderLine;
-    newLineId: string;
-  }>();
+  const [lineWindow, setLineWindow] = createSignal<{ line?: TenderLine }>();
   const openLine = (lineId?: string) => {
     const line = lineId
       ? lines().find(candidate => candidate.id === lineId)
       : undefined;
     if (lineId && !line) return;
-    setLineWindow({ line, newLineId: generateUUID() });
+    setLineWindow({ line });
+  };
+
+  // The line window's item history. A failed read leaves the history out:
+  // the window works without it, and Usage history says it couldn't be loaded
+  // (ITM-11.13). So a failure doesn't open the unexpected-error dialog, whose
+  // reload would throw away what's typed in the window. "Today", and so the
+  // months the history covers, is the user's own.
+  const loadHistory = async (itemId: string) => {
+    const result = await graphqlFetch(
+      TenderItemHistory,
+      {
+        storeId: page.storeId,
+        itemId,
+        timezoneOffset: browserTimezoneOffsetHours(),
+      },
+      { background: true }
+    );
+    return result.kind === 'success'
+      ? result.data.tenderItemHistory
+      : undefined;
   };
 
   // Saves the line window's line, then re-reads the list, so its numbers,
@@ -695,7 +714,9 @@ export const ItemsTab: Component = () => {
             storeId={page.storeId}
             tenderId={page.tenderId}
             line={opened.line}
-            newLineId={opened.newLineId}
+            createLineId={generateUUID}
+            lineCount={() => lines().length}
+            loadHistory={loadHistory}
             status={status}
             canMutate={canMutate}
             neighbour={(lineId, direction) =>

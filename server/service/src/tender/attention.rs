@@ -23,7 +23,8 @@ pub fn today_in_time_zone(time_zone: &FixedOffset) -> NaiveDate {
     day_in_time_zone(&Utc::now().naive_utc(), time_zone)
 }
 
-fn day_in_time_zone(datetime: &NaiveDateTime, time_zone: &FixedOffset) -> NaiveDate {
+/// The day a UTC datetime falls on in the time zone.
+pub(crate) fn day_in_time_zone(datetime: &NaiveDateTime, time_zone: &FixedOffset) -> NaiveDate {
     DateTime::<Utc>::from_naive_utc_and_offset(*datetime, Utc)
         .with_timezone(time_zone)
         .date_naive()
