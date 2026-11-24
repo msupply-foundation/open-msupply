@@ -1,7 +1,8 @@
 use chrono::{FixedOffset, NaiveDate, NaiveDateTime};
 use repository::{
-    InvoiceLineRow, InvoiceLineType, InvoiceRow, InvoiceStatus, InvoiceType, ItemLinkRow,
-    ItemLinkRowRepository, ItemRow, StorageConnection,
+    ConsumptionEstimateRow, ConsumptionEstimateRowRepository, InvoiceLineRow, InvoiceLineType,
+    InvoiceRow, InvoiceStatus, InvoiceType, ItemLinkRow, ItemLinkRowRepository, ItemRow,
+    StorageConnection,
     mock::{MockData, MockDataInserts, mock_name_a, mock_store_a, mock_store_b},
     test_db::setup_all_with_data,
 };
@@ -503,4 +504,58 @@ async fn tender_item_history_in_the_users_time_zone() {
     };
     assert_eq!(held_late(utc()), Some(0.0));
     assert_eq!(held_late(hours_east(12)), None);
+}
+
+// covers: OMS-REG-PRCM-ITM-11.5
+// covers: OMS-REG-PRCM-ITM-11.14
+#[actix_rt::test]
+async fn tender_item_history_leaves_estimates_out_of_use() {
+    let connection = setup("tender_item_history_leaves_estimates_out_of_use").await;
+    let estimate = |id: &str, item_id: &str, on: NaiveDate, quantity: f64| {
+        ConsumptionEstimateRowRepository::new(&connection)
+            .upsert_one(&ConsumptionEstimateRow {
+                id: id.to_string(),
+                store_id: mock_store_a().id,
+                date: on,
+                quantity,
+                item_id: item_id.to_string(),
+                ..Default::default()
+            })
+            .unwrap();
+    };
+    // NONE: never held or issued here, only estimated, in both periods and lately.
+    estimate("estimate_prior", NONE, date(2025, 6, 15), 20.0);
+    estimate("estimate_last", NONE, date(2026, 6, 15), 30.0);
+    estimate("estimate_sep", NONE, date(2026, 9, 15), 30.0);
+    estimate("estimate_oct", NONE, date(2026, 10, 15), 30.0);
+    estimate("estimate_nov", NONE, date(2026, 11, 10), 30.0);
+    // USED: an estimate on top of its real issues in the later period.
+    estimate("estimate_used", USED, date(2026, 5, 15), 1000.0);
+
+    // Estimates aren't use: the store has no record of using NONE, so no figures and no
+    // change. The AMC still counts them, as item stats do.
+    let none = history(&connection, NONE, now());
+    assert_eq!(none.last_12_months.used, None);
+    assert_eq!(none.prior_12_months.used, None);
+    assert_eq!(none.last_12_months.days_out_of_stock, None);
+    let stats = |item_id: &str| {
+        get_item_stats(
+            &connection,
+            &mock_store_a().id,
+            None,
+            vec![item_id.to_string()],
+            Some(now().date()),
+        )
+        .unwrap()
+        .pop()
+        .unwrap()
+        .average_monthly_consumption
+    };
+    assert!(stats(NONE) > 0.0);
+    assert_eq!(none.average_monthly_consumption, Some(stats(NONE)));
+
+    // USED keeps its real 70 units, not 1,070, beside the days it was out of stock.
+    let used = history(&connection, USED, now());
+    assert_eq!(used.last_12_months.used, Some(70.0));
+    assert_eq!(used.last_12_months.days_out_of_stock, Some(9.0));
 }

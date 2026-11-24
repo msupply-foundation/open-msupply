@@ -13,7 +13,7 @@ use util::{date_with_months_offset, datetime_now};
 use crate::{
     PluginOrRepositoryError,
     boajs::context::with_shared_connection,
-    item_stats::{consumption_by_item, get_item_stats},
+    item_stats::{Estimates, consumption_by_item, get_item_stats},
     service_provider::ServiceContext,
     tender::{
         attention::day_in_time_zone,
@@ -34,9 +34,9 @@ pub struct TenderItemPeriod {
     pub start: NaiveDate,
     /// The last day of the last month.
     pub end: NaiveDate,
-    /// Units used in the period. None when the store has no record of the item by the
-    /// period's end (no stock movement and no consumption): 0 when it held the item and used
-    /// none.
+    /// Units the store used in the period: its own issues, not consumption estimates. None
+    /// when the store has no record of the item by the period's end (no stock movement and no
+    /// use): 0 when it held the item and used none.
     pub used: Option<f64>,
     /// Whole days the item was out of stock in the period. None when the store had no stock
     /// movement of the item by the period's end, as it never held it: 0 when it held stock
@@ -52,8 +52,9 @@ pub struct TenderItemHistory {
     pub last_purchase_price_per_unit: Option<f64>,
     /// Total cost over total units of the purchases received in the last 12 months.
     pub average_price_per_unit_12_months: Option<f64>,
-    /// The item's average monthly consumption as its stats give it for the store. None when
-    /// it is 0 and the store used none of the item in either period.
+    /// The item's average monthly consumption as its stats give it for the store, consumption
+    /// estimates included. None when it is 0 and the store used none of the item in either
+    /// period.
     pub average_monthly_consumption: Option<f64>,
     /// The 12 whole months to the end of last month, in the user's time zone.
     pub last_12_months: TenderItemPeriod,
@@ -116,7 +117,17 @@ pub(crate) fn tender_item_history_at(
             let after_end = start_of_day_in_utc(end + Days::new(1), time_zone);
             let held_by_end = first_movement.is_some_and(|first| first < after_end);
 
-            let consumption = consumption_by_item(connection, store_id, &item_ids, start, end)?;
+            // Real use only: a central consumption estimate isn't something the store used,
+            // and the out-of-stock note compares real demand with this figure. The AMC below
+            // keeps estimates, as item stats count them.
+            let consumption = consumption_by_item(
+                connection,
+                store_id,
+                &item_ids,
+                start,
+                end,
+                Estimates::Excluded,
+            )?;
             let used = match consumption.get(item_id) {
                 Some(total) => Some(*total),
                 None => held_by_end.then_some(0.0),

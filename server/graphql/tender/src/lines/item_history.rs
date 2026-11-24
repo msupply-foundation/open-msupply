@@ -36,15 +36,17 @@ impl TenderItemHistoryNode {
         self.history.average_price_per_unit_12_months
     }
 
-    /// Average monthly consumption, as the item's stats give it for the store. Null when it is
-    /// 0 and the store used none of the item in the two 12-month periods
+    /// Average monthly consumption, as the item's stats give it for the store, consumption
+    /// estimates included. Null when it is 0 and the store used none of the item in the two
+    /// 12-month periods
     pub async fn average_monthly_consumption(&self) -> Option<f64> {
         self.history.average_monthly_consumption
     }
 
-    /// Units used in the 12 whole months to the end of last month, or null when the store has
-    /// no record of the item in that period: no consumption in it and no stock movement of the
-    /// item up to its end. 0 when the store had held the item and used none
+    /// Units the store used in the 12 whole months to the end of last month: its own issues, not
+    /// consumption estimates. Null when the store has no record of the item in that period: no
+    /// use in it and no stock movement of the item up to its end. 0 when the store had held the
+    /// item and used none
     #[graphql(name = "usedLast12Months")]
     pub async fn used_last_12_months(&self) -> Option<f64> {
         self.history.last_12_months.used
