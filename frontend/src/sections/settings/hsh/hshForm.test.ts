@@ -15,7 +15,6 @@ const saved = {
   isEnabled: true,
   url: 'https://hsh.example.org',
   username: 'oms',
-  webUrl: 'http://localhost:3006',
 };
 
 const failedIds = (errors: ReturnType<typeof hshFieldErrors>) =>
@@ -29,14 +28,12 @@ describe('HSH connection form (spec/procurement/hsh/rules.md § Connecting to HS
       url: 'https://hsh.example.org',
       username: 'oms',
       password: '',
-      webUrl: 'http://localhost:3006',
     });
     expect(initialHshForm(null)).toEqual({
       isEnabled: false,
       url: '',
       username: '',
       password: '',
-      webUrl: '',
     });
   });
 
@@ -45,10 +42,8 @@ describe('HSH connection form (spec/procurement/hsh/rules.md § Connecting to HS
       ...initialHshForm(saved),
       url: ' https://x.org ',
       password: ' new ',
-      webUrl: ' http://localhost:3006 ',
     });
     expect(input.url).toBe('https://x.org');
-    expect(input.webUrl).toBe('http://localhost:3006');
     expect(input.password).toBe(' new ');
   });
 
@@ -81,19 +76,6 @@ describe('HSH connection form (spec/procurement/hsh/rules.md § Connecting to HS
     expect(
       hshErrorKey({ __typename: 'HshUnexpectedResponse', description: '' })
     ).toBe('error.hsh-unexpected-response');
-  });
-
-  // OMS-REG-PRCM-HSH-01.15
-  it('says when the website address is refused', () => {
-    expect(
-      hshErrorKey({ __typename: 'HshInvalidWebUrl', description: '' })
-    ).toBe('error.hsh-invalid-web-url');
-  });
-
-  // OMS-REG-PRCM-HSH-01.14 — optional: a blank website saves
-  it('never requires the website address', () => {
-    const form = { ...initialHshForm(saved), password: 'secret', webUrl: '' };
-    expect(failedIds(hshFieldErrors(form, true))).toEqual([]);
   });
 });
 

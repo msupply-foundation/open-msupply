@@ -36,8 +36,6 @@ export type HshFormState = {
   url: string;
   username: string;
   password: string;
-  /** HSH's web app, where a tender's link opens; blank when it is at `url`. */
-  webUrl: string;
 };
 
 export const initialHshForm = (saved: HshSettings | null): HshFormState => ({
@@ -45,7 +43,6 @@ export const initialHshForm = (saved: HshSettings | null): HshFormState => ({
   url: saved?.url ?? '',
   username: saved?.username ?? '',
   password: '',
-  webUrl: saved?.webUrl ?? '',
 });
 
 /*
@@ -81,7 +78,6 @@ export const buildHshInput = (
   url: form.url.trim(),
   username: form.username.trim(),
   password: form.password,
-  webUrl: form.webUrl.trim(),
 });
 
 type UpdateError = Extract<
@@ -99,7 +95,6 @@ const ERROR_KEYS: Record<
   LocaleKey
 > = {
   HshInvalidUrl: 'error.hsh-invalid-url',
-  HshInvalidWebUrl: 'error.hsh-invalid-web-url',
   HshMissingDetails: 'error.hsh-missing-details',
   HshCannotReach: 'error.hsh-cannot-reach',
   HshUnexpectedResponse: 'error.hsh-unexpected-response',

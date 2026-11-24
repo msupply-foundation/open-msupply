@@ -4761,11 +4761,6 @@ export type HshInvalidUrl = TestHshConnectionErrorInterface &
     description: Scalars['String']['output'];
   };
 
-export type HshInvalidWebUrl = UpdateHshSettingsErrorInterface & {
-  __typename: 'HshInvalidWebUrl';
-  description: Scalars['String']['output'];
-};
-
 export type HshMissingDetails = TestHshConnectionErrorInterface &
   UpdateHshSettingsErrorInterface & {
     __typename: 'HshMissingDetails';
@@ -4795,11 +4790,6 @@ export type HshSettingsInputNode = {
   password: Scalars['String']['input'];
   url: Scalars['String']['input'];
   username: Scalars['String']['input'];
-  /**
-   * The address of HSH's web app, where a tender's link opens. Blank or left out when it is
-   * the same as `url`, as in every deployed HSH.
-   */
-  webUrl?: InputMaybe<Scalars['String']['input']>;
 };
 
 /** The saved HSH connection */
@@ -4811,11 +4801,6 @@ export type HshSettingsNode = {
   isEnabled: Scalars['Boolean']['output'];
   url: Scalars['String']['output'];
   username: Scalars['String']['output'];
-  /**
-   * The address of HSH's web app, where a tender's link opens; blank when it is the same as
-   * `url`
-   */
-  webUrl: Scalars['String']['output'];
 };
 
 export type HshUnexpectedResponse = TestHshConnectionErrorInterface & {

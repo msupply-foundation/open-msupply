@@ -52,7 +52,6 @@ fn connect(connection: &repository::StorageConnection, url: &str) {
             url: url.to_string(),
             username: "integration".to_string(),
             password: "secret".to_string(),
-            ..Default::default()
         },
     )
     .unwrap();

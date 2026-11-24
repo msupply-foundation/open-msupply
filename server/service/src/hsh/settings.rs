@@ -17,11 +17,6 @@ pub struct HshSettings {
     pub url: String,
     pub username: String,
     pub password: String,
-    /// The address of HSH's web app, where a tender's link opens. Blank when it is the same as
-    /// `url`, as in every deployed HSH; a development HSH runs its web app on another port.
-    /// Missing from settings saved before it was added, which read as blank.
-    #[serde(default)]
-    pub web_url: String,
 }
 
 /// Hand-written so the password never reaches a log through `{:?}`
@@ -32,7 +27,6 @@ impl fmt::Debug for HshSettings {
             .field("url", &self.url)
             .field("username", &self.username)
             .field("password", &REDACTED)
-            .field("web_url", &self.web_url)
             .finish()
     }
 }
@@ -64,23 +58,12 @@ impl HshSettings {
         )
     }
 
-    /// The address of HSH's web app: the web address when one is saved, otherwise HSH's
-    /// address, as a deployed HSH serves its web app and its API at one address
-    fn web_base_url(&self) -> &str {
-        let web_url = self.web_url.trim().trim_end_matches('/');
-        if web_url.is_empty() {
-            self.base_url()
-        } else {
-            web_url
-        }
-    }
-
-    /// The purchaser's page for a tender request on HSH's web app, the route HSH's own emails
-    /// link to
+    /// The purchaser's page for a tender request on HSH's web app, which HSH's server serves
+    /// at the same address as its API
     pub fn tender_request_page_url(&self, tender_request_id: &str) -> String {
         format!(
             "{}/tenders/{}",
-            self.web_base_url(),
+            self.base_url(),
             path_segment(tender_request_id)
         )
     }

@@ -202,17 +202,6 @@ export const HshSection = () => {
             disabled={busy() !== undefined}
             data-testid="hsh-settings-password"
           />
-          {/* Optional, and last: only a development HSH runs its web app
-              at another address than its API. */}
-          <TextField
-            label={t('label.hsh-web-url')}
-            helperText={t('description.hsh-web-url')}
-            value={form().webUrl}
-            placeholder="https://"
-            onInput={e => edit({ webUrl: e.currentTarget.value })}
-            disabled={busy() !== undefined}
-            data-testid="hsh-settings-web-url"
-          />
           <Show when={outcome()}>
             {current => (
               <Alert
