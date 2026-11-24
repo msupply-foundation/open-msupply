@@ -253,18 +253,6 @@ async fn hsh_client_refused_and_unreachable() {
         client.test_connection().await,
         Err(HshError::CannotReach(_))
     ));
-
-    // A server that isn't HSH's API
-    let not_hsh = MockServer::start();
-    not_hsh.mock(|when, then| {
-        when.method(POST).path("/graphql");
-        then.status(404).body("not found");
-    });
-    let client = HshClient::new(settings(&not_hsh.base_url())).unwrap();
-    assert!(matches!(
-        client.test_connection().await,
-        Err(HshError::CannotReach(_))
-    ));
 }
 
 #[actix_rt::test]
@@ -516,6 +504,54 @@ async fn hsh_client_reports_an_unexpected_response() {
         client.test_connection().await,
         Err(HshError::UnexpectedResponse(_))
     ));
+}
+
+/// What Test connection reports when the address answers with the given status and body
+async fn test_connection_answered_with(status: u16, body: &str) -> Result<(), HshError> {
+    let server = MockServer::start();
+    server.mock(|when, then| {
+        when.method(POST).path("/graphql");
+        then.status(status)
+            .header("content-type", "text/html")
+            .body(body);
+    });
+    let client = HshClient::new(settings(&server.base_url())).unwrap();
+    client.test_connection().await.map(|_| ())
+}
+
+#[actix_rt::test]
+async fn hsh_client_reports_a_web_page_or_missing_api_as_unexpected() {
+    // covers: OMS-REG-PRCM-HSH-02.12
+    // A web page, such as HSH's web app at the address instead of its API
+    assert!(matches!(
+        test_connection_answered_with(200, "<!doctype html><html><body>HSH</body></html>").await,
+        Err(HshError::UnexpectedResponse(_))
+    ));
+    // Nothing at that path
+    assert!(matches!(
+        test_connection_answered_with(404, "<html><body>Not Found</body></html>").await,
+        Err(HshError::UnexpectedResponse(_))
+    ));
+    // A web server that serves pages, and takes no POST there
+    assert!(matches!(
+        test_connection_answered_with(405, "<html><body>Not Allowed</body></html>").await,
+        Err(HshError::UnexpectedResponse(_))
+    ));
+}
+
+#[actix_rt::test]
+async fn hsh_client_reports_an_error_status_as_cannot_reach() {
+    // covers: OMS-REG-PRCM-HSH-02.3
+    // HSH down behind a proxy, or a proxy refusing the request, is still HSH not being reached
+    for status in [500, 502, 503, 401, 403] {
+        assert!(
+            matches!(
+                test_connection_answered_with(status, "<html><body>Error</body></html>").await,
+                Err(HshError::CannotReach(_))
+            ),
+            "status {status}"
+        );
+    }
 }
 
 #[test]
