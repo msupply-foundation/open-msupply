@@ -8,7 +8,7 @@ use chrono_tz::Tz;
 use repository::{
     CurrencyFilter, CurrencyRepository, EqualFilter, Incoterm, ItemRow, ItemRowRepository,
     NameRowRepository, RepositoryError, StorageConnection, StoreFilter, StoreRepository,
-    TenderLineFilter, TenderLineRepository, TenderLineRow, TenderRow, TenderStatus,
+    TenderLineFilter, TenderLineRepository, TenderLineRow, TenderMethod, TenderRow, TenderStatus,
     TenderSupplierFilter, TenderSupplierRepository, UnitRowRepository,
 };
 
@@ -68,6 +68,9 @@ impl From<TenderLookupError> for GenerateQuoteTemplateError {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct QuoteTemplate {
     pub is_draft: bool,
+    /// The tender is a competitive Request for Tender, so a supplier's response is a bid, not a
+    /// quote, and the file is named for one (frontend/kdd/wording-context).
+    pub is_bid: bool,
     pub organisation_name: String,
     pub tender_id: String,
     pub tender_number: i64,
@@ -171,14 +174,16 @@ pub(crate) fn respond_by(deadline: NaiveDateTime, timezone: Option<Tz>) -> Strin
 
 /// "_tender number_-_supplier code_ quote template.xlsx", or "_tender number_ quote
 /// template.xlsx" for the generic one, with " DRAFT" before ".xlsx" while the tender is in
-/// Planning (spec/procurement/sourcing/ui-surface.md, SR6).
+/// Planning (spec/procurement/sourcing/ui-surface.md, SR6). On an RFT it is a "bid template", as
+/// the Source tab calls it there.
 fn file_name(template: &QuoteTemplate) -> String {
     let draft = if template.is_draft { " DRAFT" } else { "" };
+    let kind = if template.is_bid { "bid" } else { "quote" };
     if template.is_generic() {
-        format!("{} quote template{draft}.xlsx", template.tender_number)
+        format!("{} {kind} template{draft}.xlsx", template.tender_number)
     } else {
         format!(
-            "{}-{} quote template{draft}.xlsx",
+            "{}-{} {kind} template{draft}.xlsx",
             template.tender_number, template.supplier_code
         )
     }
@@ -241,6 +246,7 @@ fn template_for(
 
     Ok(QuoteTemplate {
         is_draft,
+        is_bid: tender.method == Some(TenderMethod::Rft),
         organisation_name,
         tender_id: tender.id.clone(),
         tender_number: tender.tender_number,
