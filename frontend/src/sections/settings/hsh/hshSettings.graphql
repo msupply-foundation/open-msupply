@@ -8,6 +8,7 @@ query hshSettings {
         isEnabled
         url
         username
+        webUrl
       }
     }
   }
@@ -22,6 +23,7 @@ mutation updateHshSettings($input: HshSettingsInputNode!) {
           isEnabled
           url
           username
+          webUrl
         }
         ... on UpdateHshSettingsError {
           error {
