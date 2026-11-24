@@ -8,7 +8,7 @@ import {
   Show,
   type JSX,
 } from 'solid-js';
-import { createStore } from 'solid-js/store';
+import { createStore, reconcile } from 'solid-js/store';
 import { graphqlFetch } from '../../../api/graphql';
 import { gated } from '../../../api/gated';
 import { t } from '../../../intl';
@@ -207,8 +207,14 @@ const NewStockContent = (props: {
   // (kdd/solid-reactivity-pitfalls › No remounts on interaction). The value
   // also lingers after the item is cleared, so every read stays gated on there
   // still being a chosen item — else a cleared search would keep the old item's
-  // variants / location narrowing.
-  const detail = () => (item() ? gated(itemDetail) : undefined);
+  // variants / location narrowing. And while the next item loads, the resource
+  // is 'refreshing' with the PREVIOUS item's detail, so it's only read when it
+  // is the chosen item's — else, on a slow connection, the Item variant field
+  // would offer the previous item's variants for the new line.
+  const detail = () => {
+    const node = gated(itemDetail);
+    return node && node.id === item()?.id ? node : undefined;
+  };
 
   const locations = () =>
     locationsForItem(
@@ -393,8 +399,10 @@ const NewStockContent = (props: {
                 // Picking (or clearing) an item resets the form, so the newly
                 // chosen item's defaults (pack size, sell price) seed cleanly
                 // rather than carrying over the previous item's typed values.
+                // Reconciled, not merged: EMPTY_DRAFT leaves the number fields
+                // out, and a merge would keep the previous item's pack size.
                 setItem(picked ?? undefined);
-                setDraft({ ...EMPTY_DRAFT });
+                setDraft(reconcile({ ...EMPTY_DRAFT }));
                 setVariantPromptOpen(false);
               }}
               placeholder={t('placeholder.enter-an-item-code-or-name')}
