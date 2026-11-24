@@ -2,7 +2,6 @@ import {
   createEffect,
   createResource,
   createSignal,
-  For,
   on,
   onCleanup,
   Show,
@@ -10,7 +9,7 @@ import {
 } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { useSearchParams } from '@solidjs/router';
-import { localisedDateTime, t } from '@/intl';
+import { t } from '@/intl';
 import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
 import { hasPermission } from '@/store/storeContext';
@@ -24,13 +23,26 @@ import { Stack } from '@/ui/layout/Stack/Stack';
 import { createFocusTarget } from '@/ui/utils/createFocusTarget';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { TenderDocumentsPanel } from '../procurement/documents/TenderDocumentsPanel';
-import { PlanDetailsCard } from './PlanDetailsCard';
 import {
-  confirmedNotice,
+  TenderBasicsWindow,
+  type BasicsSaveResult,
+} from '../procurement/basics/TenderBasicsWindow';
+import {
+  basicsOf,
+  type TenderBasics,
+} from '../procurement/basics/tenderBasics';
+import { PlanDetailsCard } from './PlanDetailsCard';
+import { PlanGapsNotice } from './PlanGapsNotice';
+import { confirmedNotice } from '../procurement/frame/tenderDetails';
+import {
+  basicsUpdateInput,
+  changesInBasicsWindow,
   firstGapField,
+  gapOpensBasicsWindow,
   gapsStillListed,
   internalDocumentsPanel,
   nextItemsAction,
+  planDone,
   planStepFlag,
   pressNextItems,
   rejectionField,
@@ -39,7 +51,7 @@ import {
   suppliersDocumentsPanel,
   suppliersLockedText,
   updateInput,
-  visibleGapNotes,
+  visiblePlanNotice,
   type PlanChange,
   type PlanField,
 } from './planDetails';
@@ -100,6 +112,42 @@ export const PlanTab: Component = () => {
     saves = saves.then(() => runSave(change));
   };
 
+  // The Edit tender window changes the description and method, which aren't
+  // fields on the tab (spec/procurement/overview S2). Its save queues behind
+  // the fields' saves.
+  const [editingBasics, setEditingBasics] = createSignal(false);
+  const runBasicsSave = async (
+    form: TenderBasics
+  ): Promise<BasicsSaveResult> => {
+    const node = plan();
+    if (!node) return { saved: false };
+    const result = await graphqlFetch(UpdateTenderDetails, {
+      storeId: page.storeId,
+      input: basicsUpdateInput(page.tenderId, node, form),
+    });
+    if (result.kind !== 'success') return { saved: false };
+    const response = result.data.updateTender;
+    if (response.__typename === 'UpdateTenderError')
+      return { saved: false, message: response.error.description };
+    mutate(response);
+    page.refetch();
+    return { saved: true };
+  };
+  // Opened by a description or method gap, the window is one step of working
+  // through the gaps: once it saves, the cursor moves on to the next one.
+  let basicsFromGap = false;
+  const openBasics = (fromGap: boolean) => {
+    basicsFromGap = fromGap;
+    setEditingBasics(true);
+  };
+  const saveBasics = async (form: TenderBasics): Promise<BasicsSaveResult> => {
+    const run = saves.then(() => runBasicsSave(form));
+    saves = run.then(() => undefined);
+    const result = await run;
+    if (result.saved && basicsFromGap) focusFirstGap();
+    return result;
+  };
+
   // The gaps are listed by Next: Items, or on arrival from the Confirm window
   // (`?gaps=1`); the note and the step count show from then until they are
   // fixed.
@@ -111,24 +159,38 @@ export const PlanTab: Component = () => {
     if (!plan()) return;
     if (listed() && !gapsStillListed(listed(), gaps())) setListed(false);
     page.setStepFlag('plan', planStepFlag(listed(), gaps()));
+    page.setStepDone('plan', planDone(gaps()));
   });
 
   const focus = {
-    description: createFocusTarget(),
-    method: createFocusTarget(),
     incoterm: createFocusTarget(),
     advertiseDate: createFocusTarget(),
     quoteDeadline: createFocusTarget(),
     contractPeriod: createFocusTarget(),
+    contractEndDate: createFocusTarget(),
   };
-  // Arriving with `?gaps=1` puts the cursor in the first missing field.
+  // A notice link: the description and method open the Edit tender window,
+  // as their gap does on arrival; the rest put the cursor in their field.
+  const fixGap = (field: PlanField) => {
+    if (changesInBasicsWindow(field)) openBasics(true);
+    else if (field in focus) focus[field as keyof typeof focus].focus();
+  };
+  const focusFirstGap = () => {
+    const field = firstGapField(gaps());
+    if (field && field in focus) focus[field as keyof typeof focus].focus();
+  };
+  // Arriving with `?gaps=1` puts the cursor in the first missing field, or
+  // opens the Edit tender window when the description or method is missing.
   createEffect(
     on(
       () => plan() !== undefined,
       loaded => {
         if (!loaded || search.gaps !== '1') return;
-        const field = firstGapField(gaps());
-        if (field && field in focus) focus[field as keyof typeof focus].focus();
+        if (gapOpensBasicsWindow(gaps(), canMutate())) {
+          openBasics(true);
+          return;
+        }
+        focusFirstGap();
       }
     )
   );
@@ -147,28 +209,25 @@ export const PlanTab: Component = () => {
   return (
     <Show when={plan()}>
       {node => (
-        <ContentContainer padded>
+        <ContentContainer size="detail" padded>
           <Stack gap="lg">
             <Stack gap="sm">
-              <For each={visibleGapNotes(listed(), node().status, gaps())}>
-                {note => (
-                  <Alert severity="error" testId="tender-plan-gaps-note">
-                    {note}
-                  </Alert>
+              <Show when={visiblePlanNotice(listed(), node().status, gaps())}>
+                {notice => (
+                  <PlanGapsNotice
+                    notice={notice()}
+                    linked={canMutate()}
+                    onFix={fixGap}
+                  />
                 )}
-              </For>
+              </Show>
               <Show when={showsConfirmedNotice(node().status)}>
                 <Alert
                   severity="neutral"
                   icon={LockIcon}
                   testId="tender-plan-confirmed-notice"
                 >
-                  {confirmedNotice(
-                    node().confirmedBy?.username ?? '',
-                    node().confirmedDatetime
-                      ? localisedDateTime(node().confirmedDatetime!)
-                      : ''
-                  )}
+                  {confirmedNotice('tender.plan.confirmed-notice', node())}
                 </Alert>
               </Show>
             </Stack>
@@ -178,7 +237,19 @@ export const PlanTab: Component = () => {
               canMutate={canMutate()}
               errors={errors}
               onChange={save}
+              onEditBasics={() => openBasics(false)}
               focus={focus}
+            />
+
+            <TenderBasicsWindow
+              open={editingBasics()}
+              editing={{
+                storeId: page.storeId,
+                tenderId: page.tenderId,
+                basics: basicsOf(node()),
+              }}
+              onClose={() => setEditingBasics(false)}
+              onSave={saveBasics}
             />
 
             {/* TO-DO: `surface="panel"` here and on the Tender details card

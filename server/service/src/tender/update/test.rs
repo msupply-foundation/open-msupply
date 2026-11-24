@@ -127,9 +127,9 @@ async fn update_tender_details_while_planning() {
                 planned_advertisement_datetime: set(datetime(3, 9)),
                 response_deadline_datetime: set(datetime(24, 17)),
                 term: set(TenderTerm::ContractPeriod),
-                contract_period_years: set(1),
-                contract_period_months: set(6),
-                contract_period_days: set(0),
+                contract_period_years: clear(),
+                contract_period_months: set(18),
+                contract_period_days: clear(),
                 notes: set("Budget line 4.2".to_string()),
                 ..update("tender")
             },
@@ -150,7 +150,7 @@ async fn update_tender_details_while_planning() {
             saved.contract_period_months,
             saved.contract_period_days
         ),
-        (Some(1), Some(6), Some(0))
+        (None, Some(18), None)
     );
     assert_eq!(saved.notes.as_deref(), Some("Budget line 4.2"));
     // covers: OMS-REG-PRCM-01.4
@@ -250,23 +250,37 @@ async fn update_tender_term_rules() {
     );
 
     // covers: OMS-REG-PRCM-PLN-01.12
-    let period = |years, months, days| UpdateTenderInput {
+    // The period is a whole number of months, 1 or more, given in months only.
+    let months = |months| UpdateTenderInput {
         term: set(TenderTerm::ContractPeriod),
-        contract_period_years: set(years),
         contract_period_months: set(months),
-        contract_period_days: set(days),
         ..update("tender")
     };
     assert_eq!(
-        run(period(0, 0, 0)),
+        run(months(0)),
         Err(UpdateTenderError::InvalidContractPeriod)
     );
     assert_eq!(
-        run(period(1, -1, 0)),
+        run(months(-1)),
         Err(UpdateTenderError::InvalidContractPeriod)
     );
-    let saved = run(period(0, 0, 45)).unwrap();
-    assert_eq!(saved.contract_period_days, Some(45));
+    assert_eq!(
+        run(UpdateTenderInput {
+            contract_period_years: set(1),
+            ..months(6)
+        }),
+        Err(UpdateTenderError::InvalidContractPeriod)
+    );
+    assert_eq!(
+        run(UpdateTenderInput {
+            term: set(TenderTerm::ContractPeriod),
+            contract_period_days: set(45),
+            ..update("tender")
+        }),
+        Err(UpdateTenderError::InvalidContractPeriod)
+    );
+    let saved = run(months(30)).unwrap();
+    assert_eq!(saved.contract_period_months, Some(30));
     // A period with no length can be saved; it holds up only confirming.
     let saved = run(UpdateTenderInput {
         contract_period_years: clear(),
@@ -280,12 +294,65 @@ async fn update_tender_term_rules() {
 }
 
 #[actix_rt::test]
-async fn update_tender_method_gives_a_one_off_term() {
+async fn update_tender_months_alone_hold_the_period() {
     let Setup {
         context,
         service,
         repo_connection: connection,
-    } = setup("update_tender_method_gives_a_one_off_term").await;
+    } = setup("update_tender_months_alone_hold_the_period").await;
+    let store_id = mock_store_a().id;
+    let with_years_and_days = |id: &str, number| TenderRow {
+        term: Some(TenderTerm::ContractPeriod),
+        contract_period_years: Some(1),
+        contract_period_days: Some(10),
+        ..tender_row(id, number, TenderStatus::Planning)
+    };
+    seed(&connection, with_years_and_days("given", 1));
+    seed(&connection, with_years_and_days("cleared", 2));
+    let period = |tender: &TenderRow| {
+        (
+            tender.contract_period_years,
+            tender.contract_period_months,
+            tender.contract_period_days,
+        )
+    };
+
+    // covers: OMS-REG-PRCM-PLN-01.12
+    // Months given alone replace the whole period, so it can't become 1 year and 36 months.
+    let saved = service
+        .update_tender(
+            &context,
+            &store_id,
+            UpdateTenderInput {
+                contract_period_months: set(36),
+                ..update("given")
+            },
+        )
+        .unwrap();
+    assert_eq!(period(&saved), (None, Some(36), None));
+
+    // Clearing the months alone clears the whole period.
+    let saved = service
+        .update_tender(
+            &context,
+            &store_id,
+            UpdateTenderInput {
+                contract_period_months: clear(),
+                ..update("cleared")
+            },
+        )
+        .unwrap();
+    assert_eq!(period(&saved), (None, None, None));
+    assert_eq!(saved.term, Some(TenderTerm::ContractPeriod));
+}
+
+#[actix_rt::test]
+async fn update_tender_method_leaves_the_term() {
+    let Setup {
+        context,
+        service,
+        repo_connection: connection,
+    } = setup("update_tender_method_leaves_the_term").await;
     let store_id = mock_store_a().id;
     seed(
         &connection,
@@ -319,7 +386,7 @@ async fn update_tender_method_gives_a_one_off_term() {
         },
     );
 
-    // covers: OMS-REG-PRCM-PLN-01.24
+    // covers: OMS-REG-PRCM-PLN-01.29
     let saved = service
         .update_tender(
             &context,
@@ -330,7 +397,7 @@ async fn update_tender_method_gives_a_one_off_term() {
             },
         )
         .unwrap();
-    assert_eq!(saved.term, Some(TenderTerm::OneOff));
+    assert_eq!(saved.term, None);
 
     // covers: OMS-REG-PRCM-PLN-01.25
     let saved = service
@@ -357,7 +424,7 @@ async fn update_tender_method_gives_a_one_off_term() {
     assert_eq!(saved.term, Some(TenderTerm::ContractPeriod));
     assert_eq!(saved.contract_period_months, Some(6));
 
-    // Becoming direct contracting gives a tender with no term a one-off purchase.
+    // covers: OMS-REG-PRCM-PLN-01.29
     let saved = service
         .update_tender(
             &context,
@@ -368,7 +435,21 @@ async fn update_tender_method_gives_a_one_off_term() {
             },
         )
         .unwrap();
-    assert_eq!(saved.term, Some(TenderTerm::OneOff));
+    assert_eq!(saved.term, None);
+
+    // covers: OMS-REG-PRCM-PLN-01.30
+    let saved = service
+        .update_tender(
+            &context,
+            &store_id,
+            UpdateTenderInput {
+                term: clear(),
+                ..update("direct_with_term")
+            },
+        )
+        .unwrap();
+    assert_eq!(saved.term, None);
+    assert_eq!(saved.contract_period_months, None);
 }
 
 #[actix_rt::test]

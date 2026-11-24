@@ -3,7 +3,6 @@ import {
   createMemo,
   createResource,
   createSignal,
-  For,
   on,
   onCleanup,
   Show,
@@ -24,8 +23,7 @@ import { StatusBadge } from '@/ui/elements/feedback/StatusBadge';
 import { FilterBar } from '@/ui/elements/selectors/FilterBar';
 import { DataTable, type Column } from '@/ui/elements/table/DataTable';
 import { getNumberCell, getTextCell } from '@/ui/elements/table/tableHelpers';
-import { Text } from '@/ui/elements/typography/Text';
-import { MenuLinesIcon, PlusCircleIcon, TrashIcon } from '@/ui/icons';
+import { LockIcon, MenuLinesIcon, PlusCircleIcon, TrashIcon } from '@/ui/icons';
 import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { remToPx } from '@/ui/utils/rem';
@@ -33,12 +31,15 @@ import { moveFocus } from '@/ui/elements/inputs/moveFocus';
 import { smoothScrollOptions } from '@/ui/utils/createMediaQuery';
 import { ContentContainer } from '@/ui/layout/ContentContainer/ContentContainer';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
+import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
 import { DeleteLinesWindow } from './DeleteLinesWindow';
 import { ImportItemsWindow } from './ImportItemsWindow';
+import { ItemsGapsNotice } from './ItemsGapsNotice';
 import { importedMessage, templateCsv, type Added } from './importItems';
 import { MoveLinesWindow } from './MoveLinesWindow';
 import { createItemsNextSource } from './itemsNextSource';
 import { itemsFilterFields } from './itemsFilters';
+import { confirmedNotice } from '../procurement/frame/tenderDetails';
 import {
   actedOn,
   arrivalFromConfirm,
@@ -49,7 +50,6 @@ import {
   duplicateBadge,
   emptyState,
   exportDisabled,
-  gapLines,
   incompleteBadge,
   itemsGaps,
   lineColumnValue,
@@ -77,6 +77,7 @@ import {
   DeleteTenderLines,
   InsertTenderLine,
   MoveTenderLines,
+  TenderItemHistory,
   TenderLines,
   UpdateTenderLine,
 } from './tenderItems.generated';
@@ -135,16 +136,33 @@ export const ItemsTab: Component = () => {
   // ── The line window ──────────────────────────────────────────────────────
   // The open window, on a line or, with none, on a new line. Each opening is
   // a new object, so it gets a fresh window, and its own id for a new line.
-  const [lineWindow, setLineWindow] = createSignal<{
-    line?: TenderLine;
-    newLineId: string;
-  }>();
+  const [lineWindow, setLineWindow] = createSignal<{ line?: TenderLine }>();
   const openLine = (lineId?: string) => {
     const line = lineId
       ? lines().find(candidate => candidate.id === lineId)
       : undefined;
     if (lineId && !line) return;
-    setLineWindow({ line, newLineId: generateUUID() });
+    setLineWindow({ line });
+  };
+
+  // The line window's item history. A failed read leaves the history out:
+  // the window works without it, and Usage history says it couldn't be loaded
+  // (ITM-11.13). So a failure doesn't open the unexpected-error dialog, whose
+  // reload would throw away what's typed in the window. "Today", and so the
+  // months the history covers, is the user's own.
+  const loadHistory = async (itemId: string) => {
+    const result = await graphqlFetch(
+      TenderItemHistory,
+      {
+        storeId: page.storeId,
+        itemId,
+        timezoneOffset: browserTimezoneOffsetHours(),
+      },
+      { background: true }
+    );
+    return result.kind === 'success'
+      ? result.data.tenderItemHistory
+      : undefined;
   };
 
   // Saves the line window's line, then re-reads the list, so its numbers,
@@ -229,6 +247,15 @@ export const ItemsTab: Component = () => {
       }
     )
   );
+
+  // The notice's link to the incomplete lines: shown on their own, and the
+  // line opened when there is one, as arriving from the Confirm window's
+  // Items link does.
+  const showIncomplete = () => {
+    const arrival = arrivalFromConfirm(lines());
+    setFilter(arrival.filter);
+    if (arrival.openLineId) openLine(arrival.openLineId);
+  };
 
   // ── Gaps and Next: Source ────────────────────────────────────────────────
   // Next: Source is the page footer's main action, set while the tab is open.
@@ -546,14 +573,23 @@ export const ItemsTab: Component = () => {
         <ContentContainer size="wide" padded align="start">
           <Stack gap="sm">
             <Show when={showsGapsNotice(listed(), status(), gaps())}>
-              <Alert severity="error" testId="tender-items-gaps">
-                <Text>{t('tender.items.gaps-heading')}</Text>
-                <For each={gapLines(gaps())}>{line => <Text>{line}</Text>}</For>
-              </Alert>
+              <ItemsGapsNotice
+                gaps={gaps()}
+                canAdd={showsAddItem(status(), canMutate())}
+                onShowIncomplete={showIncomplete}
+                onAddItem={() => openLine()}
+              />
             </Show>
             <Show when={showsLockedNotice(status())}>
-              <Alert severity="info" testId="tender-items-locked-notice">
-                {t('tender.items.locked-notice')}
+              <Alert
+                severity="neutral"
+                icon={LockIcon}
+                testId="tender-items-locked-notice"
+              >
+                {confirmedNotice(
+                  'tender.items.confirmed-notice',
+                  page.tender()
+                )}
               </Alert>
             </Show>
           </Stack>
@@ -678,7 +714,9 @@ export const ItemsTab: Component = () => {
             storeId={page.storeId}
             tenderId={page.tenderId}
             line={opened.line}
-            newLineId={opened.newLineId}
+            createLineId={generateUUID}
+            lineCount={() => lines().length}
+            loadHistory={loadHistory}
             status={status}
             canMutate={canMutate}
             neighbour={(lineId, direction) =>

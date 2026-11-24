@@ -56,8 +56,10 @@ const newLine = (initial: TenderStatus) => {
   const state = createRoot(() =>
     createLineWindow({
       line: undefined,
-      newLineId: 'new-line',
+      createLineId: () => 'new-line',
       tenderId: 'tender-1',
+      lineCount: () => 0,
+      loadHistory: () => Promise.resolve(undefined),
       status,
       canMutate: () => true,
       neighbour: () => undefined,

@@ -173,7 +173,7 @@ describe('DocumentUploadSection refused-file dialog', () => {
       "'tool.exe' is not a supported file type",
     ]);
     expect(shownDialog.accepts).toEqual([
-      'You can upload PDF, Word, Excel, CSV, TXT, OpenDocument, JPEG, PNG or WebP files, up to 50.0 MB each.',
+      'You can upload PDF, Word, Excel, CSV, TXT, OpenDocument, JPEG, PNG, or WebP files, up to 50.0 MB each.',
     ]);
     expect(onUpload).not.toHaveBeenCalled();
     // The caller still hears of it.

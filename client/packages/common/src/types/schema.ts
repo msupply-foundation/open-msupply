@@ -1844,8 +1844,12 @@ export enum CentralDataTableNode {
   LocationType = 'LOCATION_TYPE',
   MasterList = 'MASTER_LIST',
   Name = 'NAME',
+  NameStoreJoin = 'NAME_STORE_JOIN',
+  Store = 'STORE',
   Unit = 'UNIT',
   User = 'USER',
+  UserPermission = 'USER_PERMISSION',
+  UserStoreJoin = 'USER_STORE_JOIN',
 }
 
 export type CentralDataTooManyCells = CentralDataImportErrorInterface & {
@@ -2026,6 +2030,7 @@ export type CentralServerMutationNode = {
   demographic: DemographicMutations;
   general: CentralGeneralMutations;
   helpDocument: HelpDocumentMutations;
+  hsh: HshCentralMutations;
   itemVariant: ItemVariantMutations;
   logReason: AssetLogReasonMutations;
   plugins: CentralPluginMutations;
@@ -2044,6 +2049,7 @@ export type CentralServerQueryNode = {
   __typename: 'CentralServerQueryNode';
   centralData: CentralDataQueries;
   customField: CustomFieldConfigQueries;
+  hsh: HshCentralQueries;
   plugin: CentralPluginQueries;
   site: CentralSiteQueries;
   syncMessage: SyncMessageQueries;
@@ -4687,6 +4693,97 @@ export type HelpDocumentNode = {
 
 export type HelpDocumentsResponse = HelpDocumentConnector;
 
+export type HshCannotReach = TestHshConnectionErrorInterface & {
+  __typename: 'HshCannotReach';
+  description: Scalars['String']['output'];
+};
+
+export type HshCentralMutations = {
+  __typename: 'HshCentralMutations';
+  /**
+   * Signs in to HSH with the given details, which needn't be saved, and reports who HSH
+   * says the user is. Saves nothing.
+   */
+  testConnection: TestHshConnectionResponse;
+  /** Saves the HSH connection. Doesn't sign in to HSH: `testConnection` does. */
+  updateSettings: UpdateHshSettingsResponse;
+};
+
+export type HshCentralMutationsTestConnectionArgs = {
+  input: HshSettingsInputNode;
+};
+
+export type HshCentralMutationsUpdateSettingsArgs = {
+  input: HshSettingsInputNode;
+};
+
+export type HshCentralQueries = {
+  __typename: 'HshCentralQueries';
+  /** The saved HSH connection, or blank values when none is saved */
+  settings: HshSettingsNode;
+};
+
+/** HSH's own user and organisation, as HSH reported them when the connection was tested */
+export type HshConnectionTestNode = {
+  __typename: 'HshConnectionTestNode';
+  displayName: Scalars['String']['output'];
+  organisationCode: Scalars['String']['output'];
+  organisationId: Scalars['String']['output'];
+  organisationName: Scalars['String']['output'];
+  username: Scalars['String']['output'];
+};
+
+export type HshInvalidCredentials = TestHshConnectionErrorInterface & {
+  __typename: 'HshInvalidCredentials';
+  description: Scalars['String']['output'];
+};
+
+export type HshInvalidUrl = TestHshConnectionErrorInterface &
+  UpdateHshSettingsErrorInterface & {
+    __typename: 'HshInvalidUrl';
+    description: Scalars['String']['output'];
+  };
+
+export type HshMissingDetails = TestHshConnectionErrorInterface &
+  UpdateHshSettingsErrorInterface & {
+    __typename: 'HshMissingDetails';
+    description: Scalars['String']['output'];
+  };
+
+export type HshRejected = TestHshConnectionErrorInterface & {
+  __typename: 'HshRejected';
+  description: Scalars['String']['output'];
+};
+
+export type HshSettingsInputNode = {
+  isEnabled: Scalars['Boolean']['input'];
+  /** Entered every time: the saved password is never sent back, so it can't stand in */
+  password: Scalars['String']['input'];
+  url: Scalars['String']['input'];
+  username: Scalars['String']['input'];
+};
+
+/** The saved HSH connection */
+export type HshSettingsNode = {
+  __typename: 'HshSettingsNode';
+  /** Whether tenders can be advertised through HSH: turned on, with every detail filled in */
+  isConnected: Scalars['Boolean']['output'];
+  /** Whether tenders may use HSH */
+  isEnabled: Scalars['Boolean']['output'];
+  url: Scalars['String']['output'];
+  username: Scalars['String']['output'];
+};
+
+export type HshUnexpectedResponse = TestHshConnectionErrorInterface & {
+  __typename: 'HshUnexpectedResponse';
+  description: Scalars['String']['output'];
+};
+
+export type HshUserHasNoOrganisation = TestHshConnectionErrorInterface & {
+  __typename: 'HshUserHasNoOrganisation';
+  description: Scalars['String']['output'];
+};
+
 export type IdResponse = {
   __typename: 'IdResponse';
   id: Scalars['String']['output'];
@@ -5234,6 +5331,13 @@ export type InsertInboundShipmentLineInput = {
   sellPricePerPack: Scalars['Float']['input'];
   shippedNumberOfPacks?: InputMaybe<Scalars['Float']['input']>;
   shippedPackSize?: InputMaybe<Scalars['Float']['input']>;
+  /**
+   * The new line's authorisation state, on a purchase-order-linked shipment
+   * whose store requires line authorisation (omitted: Pending); ignored on
+   * any other line. Passed or Rejected needs the authorise permission on any
+   * external line, including one that ignores it.
+   */
+  status?: InputMaybe<InvoiceLineStatusType>;
   taxPercentage?: InputMaybe<Scalars['Float']['input']>;
   totalBeforeTax?: InputMaybe<Scalars['Float']['input']>;
   volumePerPack?: InputMaybe<Scalars['Float']['input']>;
@@ -6293,6 +6397,11 @@ export type InvoiceFilterInput = {
   id?: InputMaybe<EqualFilterStringInput>;
   invoiceNumber?: InputMaybe<EqualFilterBigNumberInput>;
   invoiceNumberOrStatus?: InputMaybe<StringFilterInput>;
+  /**
+   * Whether the other party is a store's unnamed patient: false leaves
+   * its dispensing records out, as the patient search's recent patients do
+   */
+  isForUnnamedPatient?: InputMaybe<Scalars['Boolean']['input']>;
   isProgramInvoice?: InputMaybe<Scalars['Boolean']['input']>;
   linkedInvoiceId?: InputMaybe<EqualFilterStringInput>;
   linkedOrderNumber?: InputMaybe<EqualFilterBigNumberInput>;
@@ -6524,6 +6633,12 @@ export type InvoiceNode = {
   insurancePolicy?: Maybe<InsurancePolicyNode>;
   invoiceNumber: Scalars['Int']['output'];
   isCancellation: Scalars['Boolean']['output'];
+  /**
+   * Whether the invoice is for a store's unnamed patient, so a list can show
+   * its translated label without loading each row's patient
+   * (spec/prescriptions rules › the unnamed patient)
+   */
+  isForUnnamedPatient: Scalars['Boolean']['output'];
   lines: InvoiceLineConnector;
   /** Inbound Shipment <-> Outbound Shipment, where Inbound Shipment originated from Outbound Shipment */
   linkedShipment?: Maybe<InvoiceNode>;
@@ -7618,6 +7733,12 @@ export type Mutations = {
   evaluateTenderQuote: EvaluateTenderQuoteResponse;
   finaliseRnrForm: FinaliseRnRFormResponse;
   finaliseTender: FinaliseTenderResponse;
+  /**
+   * The store's unnamed patient, the one record its walk-in visits are
+   * dispensed to: created on the first call, the same record after.
+   * Refused where the store's "Use the unnamed patient" is off.
+   */
+  getOrCreateUnnamedPatient: PatientNode;
   /** Adds every row as a line, or none */
   importTenderLines: ImportTenderLinesResponse;
   initialiseAsCentralServer: InitialiseAsCentralServerResponse;
@@ -8097,6 +8218,10 @@ export type MutationsFinaliseRnrFormArgs = {
 
 export type MutationsFinaliseTenderArgs = {
   input: FinaliseTenderInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type MutationsGetOrCreateUnnamedPatientArgs = {
   storeId: Scalars['String']['input'];
 };
 
@@ -8816,6 +8941,8 @@ export type NameNode = {
   freightFactor?: Maybe<Scalars['Float']['output']>;
   gender?: Maybe<GenderTypeNode>;
   hshCode?: Maybe<Scalars['String']['output']>;
+  /** The HSH organisation this name is linked to, set in legacy mSupply */
+  hshId?: Maybe<Scalars['String']['output']>;
   hshName?: Maybe<Scalars['String']['output']>;
   id: Scalars['String']['output'];
   isCustomer: Scalars['Boolean']['output'];
@@ -9308,6 +9435,11 @@ export type PatientNode = {
   gender?: Maybe<GenderTypeNode>;
   id: Scalars['String']['output'];
   isDeceased: Scalars['Boolean']['output'];
+  /**
+   * Whether this is a store's unnamed patient, the one record its walk-in
+   * visits are dispensed to. Search never returns it.
+   */
+  isUnnamed: Scalars['Boolean']['output'];
   lastName?: Maybe<Scalars['String']['output']>;
   name: Scalars['String']['output'];
   nextOfKin?: Maybe<PatientNode>;
@@ -10757,6 +10889,11 @@ export type Queries = {
    * not stores, not on hold and not already invited
    */
   tenderInvitableSuppliers: TenderInvitableSuppliersResponse;
+  /**
+   * The item's history in the store, for the tender line window: what the store last paid,
+   * its average price, AMC, use and days out of stock in the last two 12-month periods
+   */
+  tenderItemHistory: TenderItemHistoryNode;
   /** The tender's lines in line-number order, each with its incomplete and duplicate marks */
   tenderLines: TenderLinesResponse;
   /**
@@ -11627,6 +11764,12 @@ export type QueriesTenderInvitableSuppliersArgs = {
   page?: InputMaybe<PaginationInput>;
   storeId: Scalars['String']['input'];
   tenderId: Scalars['String']['input'];
+};
+
+export type QueriesTenderItemHistoryArgs = {
+  itemId: Scalars['String']['input'];
+  storeId: Scalars['String']['input'];
+  timezoneOffset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type QueriesTenderLinesArgs = {
@@ -14153,7 +14296,6 @@ export enum TenderConfirmGap {
   NoLines = 'NO_LINES',
   ResponseDeadline = 'RESPONSE_DEADLINE',
   ResponseDeadlineBeforeAdvertisement = 'RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT',
-  Term = 'TERM',
 }
 
 export type TenderConfirmPermissionNode = {
@@ -14602,6 +14744,43 @@ export type TenderIsFinalised = DeleteTenderQuoteErrorInterface &
     __typename: 'TenderIsFinalised';
     description: Scalars['String']['output'];
   };
+
+export type TenderItemHistoryNode = {
+  __typename: 'TenderItemHistoryNode';
+  /**
+   * Average monthly consumption, as the item's stats give it for the store, consumption
+   * estimates included. Null when it is 0 and the store used none of the item in the two
+   * 12-month periods
+   */
+  averageMonthlyConsumption?: Maybe<Scalars['Float']['output']>;
+  /** Average price per unit over purchases received in the last 12 months, or null */
+  averagePricePerUnit12Months?: Maybe<Scalars['Float']['output']>;
+  /**
+   * Whole days out of stock in the later period, or null when the store had no stock
+   * movement of the item up to its end (it never held the item). 0 when it was in stock
+   * every day. Days before the store first held the item aren't counted
+   */
+  daysOutOfStockLast12Months?: Maybe<Scalars['Float']['output']>;
+  /** Whole days out of stock in the earlier period, or null likewise */
+  daysOutOfStockPrior12Months?: Maybe<Scalars['Float']['output']>;
+  /** First day of the later period, so the window can label it (e.g. Nov 2025 – Oct 2026) */
+  last12MonthsStart: Scalars['NaiveDate']['output'];
+  /** Pack size of the item's most recent purchase, or null with none */
+  lastPackSize?: Maybe<Scalars['Float']['output']>;
+  /** Price per unit of the most recent purchase, in the store's currency, or null */
+  lastPurchasePricePerUnit?: Maybe<Scalars['Float']['output']>;
+  /** First day of the earlier period */
+  prior12MonthsStart: Scalars['NaiveDate']['output'];
+  /**
+   * Units the store used in the 12 whole months to the end of last month: its own issues, not
+   * consumption estimates. Null when the store has no record of the item in that period: no
+   * use in it and no stock movement of the item up to its end. 0 when the store had held the
+   * item and used none
+   */
+  usedLast12Months?: Maybe<Scalars['Float']['output']>;
+  /** Units used in the 12 months before those, or null likewise */
+  usedPrior12Months?: Maybe<Scalars['Float']['output']>;
+};
 
 export type TenderLineConnector = {
   __typename: 'TenderLineConnector';
@@ -15134,6 +15313,19 @@ export enum TenderWorkflow {
 
 export type TendersResponse = TenderConnector;
 
+export type TestHshConnectionError = {
+  __typename: 'TestHshConnectionError';
+  error: TestHshConnectionErrorInterface;
+};
+
+export type TestHshConnectionErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type TestHshConnectionResponse =
+  | HshConnectionTestNode
+  | TestHshConnectionError;
+
 export type TokenExpired = RefreshTokenErrorInterface & {
   __typename: 'TokenExpired';
   description: Scalars['String']['output'];
@@ -15382,6 +15574,19 @@ export type UpdateEncounterResponse = EncounterNode;
 export type UpdateErrorInterface = {
   description: Scalars['String']['output'];
 };
+
+export type UpdateHshSettingsError = {
+  __typename: 'UpdateHshSettingsError';
+  error: UpdateHshSettingsErrorInterface;
+};
+
+export type UpdateHshSettingsErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type UpdateHshSettingsResponse =
+  | HshSettingsNode
+  | UpdateHshSettingsError;
 
 export type UpdateInboundShipmentError = {
   __typename: 'UpdateInboundShipmentError';

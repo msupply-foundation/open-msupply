@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createRoot } from 'solid-js';
 import { setDictionaries, setLocale } from '@/intl/intl';
 import commonEn from '@/intl/locales/en/common.json';
+import { confirmedNotice } from '../procurement/frame/tenderDetails';
 import { parseCsv } from '@/domain/reportFiles/csv';
 import type { TenderStatus } from '../procurement/frame/tenderSteps';
 import {
@@ -20,6 +21,7 @@ import {
   incompleteBadge,
   inLineOrder,
   itemsGaps,
+  itemsDone,
   itemsStepFlag,
   lineColumnValue,
   moveHint,
@@ -28,6 +30,7 @@ import {
   moveOneTarget,
   moveStart,
   moveTitle,
+  neededGapText,
   moveToValid,
   pressNextSource,
   rowWarning,
@@ -413,22 +416,34 @@ describe('OMS-REG-PRCM-ITM-01.14 the first Next: Source with gaps stays and list
     expect(pressNextSource(false, gaps)).toEqual({ open: false, listed: true });
     expect(showsGapsNotice(true, 'PLANNING', gaps)).toBe(true);
     expect(showsGapsNotice(false, 'PLANNING', gaps)).toBe(false);
-    expect(commonEn['tender.items.gaps-heading']).toBe(
-      'To confirm this tender:'
-    );
+    expect(gaps.map(neededGapText)).toEqual([
+      '1 item is missing a total quantity',
+    ]);
+    expect(itemsGaps([]).map(neededGapText)).toEqual(['at least one item']);
   });
 
-  it('flags the Items step once listed, with how many are left', () => {
+  it('flags the Items step once listed, with how many are left and what they are', () => {
     const gaps = itemsGaps([
       line({ isIncomplete: true }),
       line({ isIncomplete: true }),
     ]);
     expect(itemsStepFlag(false, gaps)).toBeUndefined();
-    expect(itemsStepFlag(true, gaps)).toEqual({ count: 2, note: '2 to fix' });
+    expect(itemsStepFlag(true, gaps)).toEqual({
+      count: 2,
+      note: '2 items are missing a total quantity',
+    });
     expect(itemsStepFlag(true, itemsGaps([]))).toEqual({
       count: 1,
-      note: '1 to fix',
+      note: 'No items added',
     });
+  });
+
+  it('is done with at least one item and none missing anything', () => {
+    expect(itemsDone(itemsGaps([line()]))).toBe(true);
+    expect(itemsDone(itemsGaps([]))).toBe(false);
+    expect(itemsDone(itemsGaps([line(), line({ isIncomplete: true })]))).toBe(
+      false
+    );
   });
 
   it('shows Next: Source only while planning', () => {
@@ -1002,5 +1017,16 @@ describe('the locked notice (ui-surface I1 § states)', () => {
     expect(showsLockedNotice('FINALISED')).toBe(false);
     for (const status of STATUSES.slice(1, -1))
       expect(showsLockedNotice(status)).toBe(true);
+  });
+
+  it('says who confirmed the tender and when, and what can still change', () => {
+    const notice = confirmedNotice('tender.items.confirmed-notice', {
+      confirmedBy: { username: 'Josefa Ravai' },
+      confirmedDatetime: '2026-11-19T02:08:00Z',
+    });
+    expect(notice).toMatch(/^Confirmed by Josefa Ravai on .*2026/);
+    expect(notice).toContain(
+      'Items are locked; internal comments can still change.'
+    );
   });
 });

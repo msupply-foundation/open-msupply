@@ -72,7 +72,10 @@ use graphql_stock_relocation::{StockRelocationMutations, StockRelocationQueries}
 use graphql_stocktake::{StocktakeMutations, StocktakeQueries};
 use graphql_stocktake_line::{StocktakeLineMutations, StocktakeLineQueries};
 use graphql_sync_message::{SyncMessageMutations, SyncMessageQueries};
-use graphql_tender::{TenderMutations, TenderQueries};
+use graphql_tender::{
+    TenderMutations, TenderQueries,
+    hsh::{HshCentralMutations, HshCentralQueries},
+};
 use graphql_vaccine_course::{VaccineCourseMutations, VaccineCourseQueries};
 use graphql_vvm::{VVMMutations, VVMQueries};
 
@@ -163,6 +166,10 @@ impl CentralServerMutationNode {
     async fn central_data(&self) -> CentralDataMutations {
         CentralDataMutations
     }
+
+    async fn hsh(&self) -> HshCentralMutations {
+        HshCentralMutations
+    }
 }
 
 #[derive(Default, Clone)]
@@ -187,6 +194,10 @@ impl CentralServerQueryNode {
 
     async fn custom_field(&self) -> CustomFieldConfigQueries {
         CustomFieldConfigQueries
+    }
+
+    async fn hsh(&self) -> HshCentralQueries {
+        HshCentralQueries
     }
 }
 

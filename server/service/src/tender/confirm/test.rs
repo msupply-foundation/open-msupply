@@ -291,14 +291,18 @@ async fn confirm_tender_is_rejected_while_a_page_has_a_gap() {
         }),
         gaps(vec![Gap::ResponseDeadline])
     );
-    // covers: OMS-REG-PRCM-PLN-02.4
+    // covers: OMS-REG-PRCM-PLN-02.21
     assert_eq!(
         attempt(TenderRow {
             term: None,
             ..ready.clone()
-        }),
-        gaps(vec![Gap::Term])
+        })
+        .map(|tender| tender.status),
+        Ok(TenderStatus::Confirmed)
     );
+    service
+        .return_tender_to_planning(&context, &store_id, return_to_planning("tender"))
+        .unwrap();
     // covers: OMS-REG-PRCM-PLN-02.5
     assert_eq!(
         attempt(TenderRow {
@@ -413,7 +417,7 @@ async fn confirm_tender_is_rejected_while_a_page_has_a_gap() {
         ])
     );
 
-    // Nothing was confirmed or logged by a rejection: only the two confirms
+    // Nothing was confirmed or logged by a rejection: only the three confirms
     // that succeeded above are in the log.
     assert_eq!(
         tenders.find_one_by_id("tender").unwrap().unwrap().status,
@@ -421,7 +425,7 @@ async fn confirm_tender_is_rejected_while_a_page_has_a_gap() {
     );
     assert_eq!(
         tender_logs(&connection, "tender", ActivityLogType::TenderConfirmed).len(),
-        2
+        3
     );
 }
 

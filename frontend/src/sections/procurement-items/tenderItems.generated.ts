@@ -372,3 +372,28 @@ export type ImportTenderLinesResult = {
 export const ImportTenderLines = {
   query: "mutation importTenderLines($storeId: String!, $input: ImportTenderLinesInput!) {\n  importTenderLines(storeId: $storeId, input: $input) {\n    __typename\n    ... on ImportTenderLinesError {\n      error {\n        __typename\n        description\n        ... on ImportTenderLineRejected {\n          index\n          id\n          error {\n            __typename\n            description\n            ... on TenderLineInvalidQuantity {\n              problem\n            }\n            ... on TenderLineItemNotVisible {\n              description\n            }\n            ... on TenderLineNegativeEstimatedPrice {\n              description\n            }\n            ... on TenderNotInPlanning {\n              description\n            }\n            ... on RecordBelongsToAnotherStore {\n              description\n            }\n            ... on RecordAlreadyExist {\n              description\n            }\n            ... on RecordNotFound {\n              description\n            }\n          }\n        }\n        ... on TenderNotInPlanning {\n          description\n        }\n        ... on RecordBelongsToAnotherStore {\n          description\n        }\n        ... on RecordNotFound {\n          description\n        }\n      }\n    }\n    ... on TenderLineConnector {\n      totalCount\n      nodes {\n        ...TenderLineRow\n      }\n    }\n  }\n}\n\nfragment TenderLineRow on TenderLineNode {\n  id\n  tenderId\n  lineNumber\n  itemId\n  itemCode\n  itemName\n  unitName\n  productSpecifications\n  packSize\n  numberOfPacks\n  totalQuantity\n  supplyConditions\n  internalComment\n  estimatedPricePerUnit\n  isIncomplete\n  isDuplicate\n  duplicateLineNumbers\n}",
 } as TypedDocument<ImportTenderLinesResult, ImportTenderLinesVariables>;
+
+export type TenderItemHistoryVariables = {
+  storeId: string;
+  itemId: string;
+  timezoneOffset?: number | null;
+};
+
+export type TenderItemHistoryResult = {
+  tenderItemHistory: {
+  lastPackSize: number | null;
+  lastPurchasePricePerUnit: number | null;
+  averagePricePerUnit12Months: number | null;
+  averageMonthlyConsumption: number | null;
+  usedLast12Months: number | null;
+  usedPrior12Months: number | null;
+  daysOutOfStockLast12Months: number | null;
+  daysOutOfStockPrior12Months: number | null;
+  last12MonthsStart: string;
+  prior12MonthsStart: string;
+};
+};
+
+export const TenderItemHistory = {
+  query: "query tenderItemHistory($storeId: String!, $itemId: String!, $timezoneOffset: Int) {\n  tenderItemHistory(\n    storeId: $storeId\n    itemId: $itemId\n    timezoneOffset: $timezoneOffset\n  ) {\n    lastPackSize\n    lastPurchasePricePerUnit\n    averagePricePerUnit12Months\n    averageMonthlyConsumption\n    usedLast12Months\n    usedPrior12Months\n    daysOutOfStockLast12Months\n    daysOutOfStockPrior12Months\n    last12MonthsStart\n    prior12MonthsStart\n  }\n}",
+} as TypedDocument<TenderItemHistoryResult, TenderItemHistoryVariables>;

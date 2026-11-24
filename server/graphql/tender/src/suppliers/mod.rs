@@ -2,7 +2,9 @@
 //! suppliers and their response details.
 
 use async_graphql::*;
-use graphql_core::{pagination::PaginationInput, standard_graphql_error::validate_auth};
+use graphql_core::{
+    ContextExt, pagination::PaginationInput, standard_graphql_error::validate_auth,
+};
 use service::auth::{Resource, ResourceAccessRequest};
 
 pub mod advertising_route;
@@ -74,7 +76,12 @@ impl TenderSupplierQueries {
     /// advertised through it
     pub async fn tender_hsh_connected(&self, ctx: &Context<'_>, store_id: String) -> Result<bool> {
         query_tender_access(ctx, &store_id)?;
-        Ok(service::tender_supplier::is_central_server_connected_to_hsh())
+        let service_context = ctx.service_provider().basic_context()?;
+        Ok(
+            service::tender_supplier::is_central_server_connected_to_hsh(
+                &service_context.connection,
+            )?,
+        )
     }
 }
 

@@ -7,6 +7,7 @@ import { CheckboxButton } from '../ui/elements/buttons/CheckboxButton';
 import { IconButton } from '../ui/elements/buttons/IconButton';
 import { SplitButton } from '../ui/elements/buttons/SplitButton';
 import { DisclosureToggle } from '../ui/elements/buttons/DisclosureToggle';
+import { InlineLinkButton } from '../ui/elements/buttons/InlineLinkButton';
 import { NumberField } from '../ui/elements/inputs/NumberField';
 import {
   OkButton,
@@ -103,6 +104,11 @@ export const buttonsMetadata: PageMetadata = {
       title: 'Disclosure toggle',
       searchTerms: ['disclosure', 'advanced options', 'chevron', 'expand'],
     },
+    {
+      id: 'buttons-inline-link',
+      title: 'Inline link button',
+      searchTerms: ['inline', 'link', 'text', 'underline', 'sentence', 'focus'],
+    },
   ],
 };
 
@@ -115,6 +121,7 @@ export const ButtonsShowcase = () => {
   const [onHold, setOnHold] = createSignal(false);
   const [showAdvanced, setShowAdvanced] = createSignal(false);
   const [lastStandard, setLastStandard] = createSignal<string | null>(null);
+  let batchSize: HTMLInputElement | undefined;
 
   // Demo of the busy → outcome cycle: CSV "succeeds", Excel "fails", each
   // after a beat so the spinner is visible.
@@ -676,6 +683,35 @@ export const ButtonsShowcase = () => {
               <NumberField label="Sync batch size" min={1} />
             </div>
           </Show>
+        </DashboardCard>
+
+        <DashboardCard
+          id="buttons-inline-link"
+          title="Inline link button — words in a sentence that act"
+        >
+          <Lead>
+            A native <code>&lt;button&gt;</code> drawn as the sentence's own
+            text, underlined in its colour: a notice naming a missing field,
+            where pressing the name puts the cursor in it. It goes nowhere, so
+            it is a button, not a link — <code>RecordLink</code> and{' '}
+            <code>LinkButton</code> go to another screen. Live in a tender
+            page's "Needed before you confirm" notice.
+          </Lead>
+          <p>
+            Needed before you confirm:{' '}
+            <InlineLinkButton
+              onClick={() => batchSize?.focus()}
+              testId="showcase-inline-link"
+            >
+              Batch size
+            </InlineLinkButton>
+            .
+          </p>
+          <NumberField
+            label="Batch size"
+            min={1}
+            ref={el => (batchSize = el)}
+          />
         </DashboardCard>
       </CardGrid>
     </Stack>

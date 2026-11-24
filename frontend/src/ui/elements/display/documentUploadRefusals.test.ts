@@ -79,7 +79,7 @@ describe('acceptedFilesText', () => {
         maxSize: MB50,
       })
     ).toBe(
-      'You can upload PDF, Word, Excel, CSV, TXT, OpenDocument, JPEG, PNG or WebP files, up to 50.0 MB each.'
+      'You can upload PDF, Word, Excel, CSV, TXT, OpenDocument, JPEG, PNG, or WebP files, up to 50.0 MB each.'
     );
   });
 
@@ -105,7 +105,7 @@ describe('acceptedFilesText', () => {
     const extensions =
       '.pdf,.doc,.docx,.docm,.xls,.xlsx,.xlsm,.csv,.txt,.odt,.ods,.jpeg,.jpg,.png,.webp';
     const sentence =
-      'You can upload PDF, Word, Excel, CSV, TXT, OpenDocument, JPEG, PNG or WebP files, up to 50.0 MB each.';
+      'You can upload PDF, Word, Excel, CSV, TXT, OpenDocument, JPEG, PNG, or WebP files, up to 50.0 MB each.';
     expect(
       acceptedFilesText({ accept: `${extensions},${mimeTypes}`, maxSize: MB50 })
     ).toBe(sentence);
