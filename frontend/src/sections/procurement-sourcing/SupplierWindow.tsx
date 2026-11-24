@@ -79,6 +79,7 @@ import {
 import styles from './SupplierWindow.module.css';
 
 const TEMPLATE_REASON_ID = 'supplier-window-quote-template-reason';
+const TEAM_ONLY_ID = 'supplier-window-notes-team-only';
 
 /**
  * The supplier window (spec/procurement/sourcing ui-surface SR3): one invited
@@ -113,6 +114,9 @@ export const SupplierWindow = (props: {
   // What HSH fills in for a supplier that responded there is read only.
   const fromHsh = () =>
     detailsFromHsh(props.advertisingRoute, props.supplier.addedBy);
+  // The dates, reference and comment are values, not inputs, when nothing
+  // here can change them.
+  const fieldsReadOnly = () => readOnly() || fromHsh();
 
   // "Today" is the user's day while the window is open.
   const today = todayCalendarDate();
@@ -398,8 +402,11 @@ export const SupplierWindow = (props: {
           />
           <TabPanel value="details">
             <Stack class={styles.details}>
+              {/* What HSH fills in, like everything at Finalised or without
+                  the edit ability, is read only: values, not disabled
+                  inputs (ui-standards detail views). */}
               <Show
-                when={!readOnly()}
+                when={!fieldsReadOnly()}
                 fallback={
                   <>
                     <div class={styles.dateRow}>
@@ -429,18 +436,6 @@ export const SupplierWindow = (props: {
                       draft.supplierComment,
                       'supplier-window-supplier-comment'
                     )}
-                    <LabelledValue
-                      label={
-                        <span class={styles.taggedLabel}>
-                          {t('label.notes')}
-                          <TeamOnlyTag />
-                        </span>
-                      }
-                      variant="field"
-                      data-testid="supplier-window-notes"
-                    >
-                      {draft.notes ?? ''}
-                    </LabelledValue>
                   </>
                 }
               >
@@ -451,7 +446,6 @@ export const SupplierWindow = (props: {
                     value={draft.dateSent}
                     max={limits().dateSent.max}
                     error={fieldError('dateSent')}
-                    disabled={fromHsh()}
                     onChange={value => edit('dateSent', value)}
                     testId="supplier-window-date-sent"
                   />
@@ -462,7 +456,6 @@ export const SupplierWindow = (props: {
                     min={limits().dateResponded.min}
                     max={limits().dateResponded.max}
                     error={fieldError('dateResponded')}
-                    disabled={fromHsh()}
                     onChange={value => edit('dateResponded', value)}
                     testId="supplier-window-date-responded"
                   />
@@ -470,7 +463,6 @@ export const SupplierWindow = (props: {
                     label={t('tender.sourcing.their-reference')}
                     width="full"
                     value={draft.supplierReference ?? ''}
-                    disabled={fromHsh()}
                     onInput={event =>
                       edit('supplierReference', event.currentTarget.value)
                     }
@@ -482,7 +474,6 @@ export const SupplierWindow = (props: {
                     value={draft.validUntilDate}
                     min={limits().validUntilDate.min}
                     error={fieldError('validUntilDate')}
-                    disabled={fromHsh()}
                     onChange={value => edit('validUntilDate', value)}
                     testId="supplier-window-valid-until"
                   />
@@ -493,27 +484,10 @@ export const SupplierWindow = (props: {
                   rows={3}
                   helperText={t('tender.sourcing.supplier-comment-hint')}
                   value={draft.supplierComment ?? ''}
-                  disabled={fromHsh()}
                   onInput={event =>
                     edit('supplierComment', event.currentTarget.value)
                   }
                   data-testid="supplier-window-supplier-comment"
-                />
-                <TextArea
-                  label={t('label.notes')}
-                  // Wrapped: the label row gives its affordance no height, so
-                  // the wrapper takes that and the tag keeps its own.
-                  labelInfo={
-                    <span class={styles.labelTag}>
-                      <TeamOnlyTag />
-                    </span>
-                  }
-                  width="full"
-                  rows={3}
-                  placeholder={t('tender.sourcing.notes-placeholder')}
-                  value={draft.notes ?? ''}
-                  onInput={event => edit('notes', event.currentTarget.value)}
-                  data-testid="supplier-window-notes"
                 />
               </Show>
               <Show when={fromHsh()}>
@@ -523,6 +497,41 @@ export const SupplierWindow = (props: {
                 >
                   {t('tender.sourcing.details-from-hsh')}
                 </Text>
+              </Show>
+              <Show
+                when={!readOnly()}
+                fallback={
+                  <LabelledValue
+                    label={
+                      <span class={styles.taggedLabel}>
+                        {t('label.notes')}
+                        <TeamOnlyTag />
+                      </span>
+                    }
+                    variant="field"
+                    data-testid="supplier-window-notes"
+                  >
+                    {draft.notes ?? ''}
+                  </LabelledValue>
+                }
+              >
+                <TextArea
+                  label={t('label.notes')}
+                  // The tag sits beside the label, out of the box's name, and
+                  // describes the box, as the hint under it used to.
+                  labelInfo={
+                    <span class={styles.labelTag}>
+                      <TeamOnlyTag id={TEAM_ONLY_ID} />
+                    </span>
+                  }
+                  aria-describedby={TEAM_ONLY_ID}
+                  width="full"
+                  rows={3}
+                  placeholder={t('tender.sourcing.notes-placeholder')}
+                  value={draft.notes ?? ''}
+                  onInput={event => edit('notes', event.currentTarget.value)}
+                  data-testid="supplier-window-notes"
+                />
               </Show>
             </Stack>
           </TabPanel>
