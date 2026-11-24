@@ -8,17 +8,27 @@ use repository::{RepositoryError, StorageConnection};
 use crate::sync::CentralServerConfig;
 use settings::REDACTED;
 
+pub mod check;
 pub mod client;
 pub mod settings;
 pub mod suppliers;
 pub mod types;
+pub mod upload;
 
 #[cfg(test)]
+mod check_test;
+#[cfg(test)]
 mod test;
+#[cfg(test)]
+mod upload_test;
 
+pub use check::{
+    CheckTenderOnHshError, HshTenderCheck, HshTenderFound, HshTenderState, check_tender_on_hsh,
+};
 pub use client::{HshClient, HshError};
 pub use settings::{HshSettings, get_hsh_settings, is_central_server_connected_to_hsh};
 pub use suppliers::suppliers_by_hsh_id;
+pub use upload::{UploadTenderToHshError, upload_tender_to_hsh};
 
 /// The saved connection as the set-up page shows it. The password is never sent back.
 #[derive(Debug, Clone, PartialEq, Default)]

@@ -1,0 +1,12 @@
+query TenderRequestUploads($tenderRequestId: String!) {
+  tenderRequestUploads(tenderRequestId: $tenderRequestId) {
+    ... on TenderRequestUploadConnector {
+      totalCount
+      nodes {
+        id
+        fileName
+        description
+      }
+    }
+  }
+}

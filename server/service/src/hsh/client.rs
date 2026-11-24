@@ -33,8 +33,9 @@ const QUOTE_SUMMARY: &str = include_str!("operations/quote_summary.graphql");
 const ORGANISATIONS_BY_TENDER_REQUEST: &str =
     include_str!("operations/organisations_by_tender_request.graphql");
 const SEARCH_SUPPLIERS: &str = include_str!("operations/search_suppliers.graphql");
+const TENDER_REQUEST_UPLOADS: &str = include_str!("operations/tender_request_uploads.graphql");
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum HshError {
     /// The address couldn't be reached, or what came back wasn't HSH's API
     CannotReach(String),
@@ -471,6 +472,90 @@ impl HshClient {
         serde_json::from_value(result).map_err(|error| {
             HshError::UnexpectedResponse(format!("organisationsByTenderRequest: {error}"))
         })
+    }
+
+    /// The documents for suppliers already on the tender request
+    pub async fn tender_request_uploads(
+        &self,
+        tender_request_id: &str,
+    ) -> Result<Vec<HshTenderRequestUpload>, HshError> {
+        let connector: HshConnector<HshTenderRequestUpload> = self
+            .request_field(
+                TENDER_REQUEST_UPLOADS,
+                json!({ "tenderRequestId": tender_request_id }),
+                "tenderRequestUploads",
+            )
+            .await?;
+        Ok(connector.nodes)
+    }
+
+    /// Adds a document for suppliers to the tender request, through HSH's file route rather than
+    /// its GraphQL. HSH gives the file its own id, and shows `description` with it.
+    pub async fn upload_tender_request_file(
+        &self,
+        tender_request_id: &str,
+        file: HshFile,
+    ) -> Result<Vec<HshTenderRequestUpload>, HshError> {
+        let url = self.settings.tender_request_files_url(tender_request_id);
+        let saved_token = self.token.lock().await.clone();
+        let token = match saved_token {
+            Some(token) => token,
+            None => self.authenticate().await?,
+        };
+        let mut response = self.post_file(&url, &file, &token).await?;
+        // HSH answers an expired or unknown token on its file routes with 401
+        if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+            let token = self.authenticate().await?;
+            response = self.post_file(&url, &file, &token).await?;
+        }
+        let status = response.status();
+        if !status.is_success() {
+            let message = response.text().await.unwrap_or_default();
+            let message = match message.trim() {
+                "" => format!("HTTP status {status}"),
+                message => format!("{message} (HTTP status {status})"),
+            };
+            return Err(HshError::Rejected {
+                message,
+                details: None,
+            });
+        }
+        let uploaded: Vec<HshUploadedFile> = response
+            .json()
+            .await
+            .map_err(|error| HshError::UnexpectedResponse(format!("file upload: {error}")))?;
+        Ok(uploaded
+            .into_iter()
+            .map(|file| HshTenderRequestUpload {
+                id: file.id,
+                file_name: file.filename,
+                description: file.name,
+            })
+            .collect())
+    }
+
+    async fn post_file(
+        &self,
+        url: &str,
+        file: &HshFile,
+        token: &str,
+    ) -> Result<reqwest::Response, HshError> {
+        let mut part =
+            reqwest::multipart::Part::bytes(file.bytes.clone()).file_name(file.file_name.clone());
+        if let Some(mime_type) = &file.mime_type {
+            part = part
+                .mime_str(mime_type)
+                .map_err(|error| HshError::UnexpectedResponse(error.to_string()))?;
+        }
+        // HSH keeps the part's name as the file's description
+        let form = reqwest::multipart::Form::new().part(file.description.clone(), part);
+        self.http
+            .post(url)
+            .header(AUTHORIZATION, format!("Bearer {token}"))
+            .multipart(form)
+            .send()
+            .await
+            .map_err(|error| HshError::CannotReach(error.to_string()))
     }
 
     /// One page of HSH's suppliers whose name, code or details match the search, for linking

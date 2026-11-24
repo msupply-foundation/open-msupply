@@ -40,10 +40,38 @@ impl HshSettings {
         !self.url.trim().is_empty() && !self.username.is_empty() && !self.password.is_empty()
     }
 
+    fn base_url(&self) -> &str {
+        self.url.trim().trim_end_matches('/')
+    }
+
     /// The address of HSH's GraphQL API
     pub fn graphql_url(&self) -> String {
-        format!("{}/graphql", self.url.trim().trim_end_matches('/'))
+        format!("{}/graphql", self.base_url())
     }
+
+    /// HSH's route for a tender request's documents for suppliers
+    pub fn tender_request_files_url(&self, tender_request_id: &str) -> String {
+        format!(
+            "{}/files/tender_requests/{}",
+            self.base_url(),
+            path_segment(tender_request_id)
+        )
+    }
+
+    /// The purchaser's page for a tender request on HSH's web app, which HSH's server serves
+    /// at the same address as its API
+    pub fn tender_request_page_url(&self, tender_request_id: &str) -> String {
+        format!(
+            "{}/tenders/{}",
+            self.base_url(),
+            path_segment(tender_request_id)
+        )
+    }
+}
+
+/// An id made safe to put in an address's path
+fn path_segment(id: &str) -> String {
+    url::form_urlencoded::byte_serialize(id.as_bytes()).collect()
 }
 
 pub fn get_hsh_settings(

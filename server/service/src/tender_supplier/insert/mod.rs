@@ -37,6 +37,8 @@ pub enum InsertTenderSuppliersError {
     NotThisStoreTender,
     /// Nothing on a finalised tender can change.
     TenderIsFinalised,
+    /// Once the tender is on Health Supply Hub, HSH adds suppliers as they respond there.
+    TenderUploadedToHsh,
     /// An invited supplier already has the id, or two suppliers in the request share it.
     TenderSupplierAlreadyExists(String),
     /// The name isn't a supplier of the tender's store, or doesn't exist.
@@ -112,6 +114,9 @@ fn validate(
 
     if suppliers_locked(tender) {
         return Err(Error::TenderIsFinalised);
+    }
+    if tender.hsh_uploaded_datetime.is_some() {
+        return Err(Error::TenderUploadedToHsh);
     }
 
     let row_repository = TenderSupplierRowRepository::new(connection);
