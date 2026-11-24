@@ -19,7 +19,6 @@ import {
 } from '../../utils/createMediaQuery';
 import type { FocusTarget } from '../../utils/createFocusTarget';
 import { createAction } from '../../utils/keyActions';
-import { escapeClosesDialog } from './dialogEscape';
 import { ALT_S, ESCAPE } from '../../utils/shortcuts';
 import { InTableCellContext } from '../table/inTableCell';
 import { SurfaceActiveContext } from '../../utils/surfaceActive';
@@ -785,27 +784,9 @@ export const Dialog = (props: DialogProps) => {
       // open) loses its top layer and later re-renders in-flow. Stop
       // propagation only — the UA's own default action (the `cancel` event
       // above) is not propagation-dependent and still closes the dialog.
-      //
-      // The UA's close request is also not always delivered, so a dialog the
-      // UA left open is closed here once the event has run its course, by the
-      // same `close` event path below — see dialogEscape.ts for when. Deferred
-      // to a task because Solid delegates this handler, so a picker inside
-      // claiming the key may do so after it runs.
       onKeyDown={event => {
         if (event.key === 'Escape') {
           event.stopPropagation();
-          setTimeout(() => {
-            if (
-              escapeClosesDialog({
-                dismissable: props.dismissable,
-                composing: event.isComposing,
-                claimed: event.defaultPrevented,
-                elementOpen: dialog.open,
-                ownerOpen: props.open,
-              })
-            )
-              dialog.close();
-          });
           return;
         }
         if (event.key !== 'Enter') return;

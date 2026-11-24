@@ -17,7 +17,10 @@ import styles from './ItemVariantChoiceDialog.module.css';
 // chooseVariant: manufacturer and volume per pack). Not wanting one is a
 // positive action, "No, enter values manually", in place of a Cancel — users
 // read the old React panel's Cancel and its first "Enter values manually" card
-// as backing out. Escape still closes it, as a dismiss rather than a choice.
+// as backing out. Escape still closes it, as a dismiss rather than a choice —
+// but only when it opened straight from a click ("Add batch"). Chrome withholds
+// Escape from a modal shown once a fetch lands (after an item pick), so there
+// the corner close is the way to dismiss it.
 //
 // The variants come from the caller, which already fetched them for its Item
 // variant field. A card reads only the fields below, so the stocktake and
