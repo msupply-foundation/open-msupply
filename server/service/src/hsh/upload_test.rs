@@ -44,6 +44,7 @@ fn connect(connection: &repository::StorageConnection, url: &str) {
             url: url.to_string(),
             username: "integration".to_string(),
             password: "secret".to_string(),
+            ..Default::default()
         },
     )
     .unwrap();
@@ -562,6 +563,7 @@ async fn hsh_upload_against_real_hsh() {
         url,
         username,
         password,
+        ..Default::default()
     };
     let id = format!("oms_upload_test_{}", util::uuid::uuid());
     let plan = HshUploadPlan {

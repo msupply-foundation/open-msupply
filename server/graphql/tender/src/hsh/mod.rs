@@ -40,6 +40,9 @@ pub struct HshSettingsNode {
     pub is_enabled: bool,
     pub url: String,
     pub username: String,
+    /// The address of HSH's web app, where a tender's link opens; blank when it is the same as
+    /// `url`
+    pub web_url: String,
     /// Whether tenders can be advertised through HSH: turned on, with every detail filled in
     pub is_connected: bool,
 }
@@ -50,12 +53,14 @@ impl From<HshConnection> for HshSettingsNode {
             is_enabled,
             url,
             username,
+            web_url,
             is_connected,
         } = connection;
         HshSettingsNode {
             is_enabled,
             url,
             username,
+            web_url,
             is_connected,
         }
     }
@@ -68,6 +73,9 @@ pub struct HshSettingsInputNode {
     pub username: String,
     /// Entered every time: the saved password is never sent back, so it can't stand in
     pub password: String,
+    /// The address of HSH's web app, where a tender's link opens. Blank or left out when it is
+    /// the same as `url`, as in every deployed HSH.
+    pub web_url: Option<String>,
 }
 
 impl From<HshSettingsInputNode> for HshSettingsInput {
@@ -77,12 +85,14 @@ impl From<HshSettingsInputNode> for HshSettingsInput {
             url,
             username,
             password,
+            web_url,
         } = input;
         HshSettingsInput {
             is_enabled,
             url,
             username,
             password,
+            web_url: web_url.unwrap_or_default(),
         }
     }
 }
@@ -92,6 +102,14 @@ pub struct HshInvalidUrl;
 impl HshInvalidUrl {
     pub async fn description(&self) -> &str {
         "The address must be an https web address with nothing after the path (http only for localhost)"
+    }
+}
+
+pub struct HshInvalidWebUrl;
+#[Object]
+impl HshInvalidWebUrl {
+    pub async fn description(&self) -> &str {
+        "The web address must be an http or https web address with nothing after the path"
     }
 }
 
@@ -150,6 +168,7 @@ impl HshRejected {
 #[graphql(field(name = "description", ty = "&str"))]
 pub enum UpdateHshSettingsErrorInterface {
     HshInvalidUrl(HshInvalidUrl),
+    HshInvalidWebUrl(HshInvalidWebUrl),
     HshMissingDetails(HshMissingDetails),
 }
 
@@ -229,6 +248,7 @@ impl HshCentralMutations {
                 use UpdateHshSettingsErrorInterface as Error;
                 let error = match error {
                     ServiceUpdateError::InvalidUrl => Error::HshInvalidUrl(HshInvalidUrl),
+                    ServiceUpdateError::InvalidWebUrl => Error::HshInvalidWebUrl(HshInvalidWebUrl),
                     ServiceUpdateError::MissingDetails => {
                         Error::HshMissingDetails(HshMissingDetails)
                     }

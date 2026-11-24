@@ -22,7 +22,7 @@ const SETTINGS: &str = r#"query { settings { isEnabled url username isConnected 
 const UPDATE: &str = r#"mutation update($input: HshSettingsInputNode!) {
     updateSettings(input: $input) {
         __typename
-        ... on HshSettingsNode { isEnabled url username isConnected }
+        ... on HshSettingsNode { isEnabled url username webUrl isConnected }
         ... on UpdateHshSettingsError { error { __typename } }
     }
 }"#;
@@ -87,8 +87,34 @@ async fn hsh_settings_graphql() {
             "isEnabled": true,
             "url": "https://hsh.example.org",
             "username": "oms",
+            "webUrl": "",
             "isConnected": true,
         })
+    );
+
+    // covers: OMS-REG-PRCM-HSH-01.14
+    let data = run(
+        UPDATE,
+        json!({ "input": {
+            "isEnabled": true, "url": "https://hsh.example.org", "username": "oms",
+            "password": "secret", "webUrl": "http://localhost:3006/"
+        } }),
+    )
+    .await;
+    assert_eq!(data["updateSettings"]["webUrl"], "http://localhost:3006");
+
+    // covers: OMS-REG-PRCM-HSH-01.15
+    let data = run(
+        UPDATE,
+        json!({ "input": {
+            "isEnabled": true, "url": "https://hsh.example.org", "username": "oms",
+            "password": "secret", "webUrl": "app.hsh.example.org"
+        } }),
+    )
+    .await;
+    assert_eq!(
+        data["updateSettings"]["error"]["__typename"],
+        "HshInvalidWebUrl"
     );
     // covers: OMS-REG-PRCM-HSH-01.7
     // The password is never sent back

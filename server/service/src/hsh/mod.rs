@@ -36,6 +36,8 @@ pub struct HshConnection {
     pub is_enabled: bool,
     pub url: String,
     pub username: String,
+    /// The address of HSH's web app, blank when it is the same as `url`
+    pub web_url: String,
     /// Whether tenders can use HSH (see `is_central_server_connected_to_hsh`)
     pub is_connected: bool,
 }
@@ -48,6 +50,7 @@ pub fn get_hsh_connection(
         is_enabled: settings.is_enabled,
         url: settings.url.clone(),
         username: settings.username.clone(),
+        web_url: settings.web_url.clone(),
         is_connected: is_central_server_connected_to_hsh(connection)?,
     })
 }
@@ -60,6 +63,8 @@ pub struct HshSettingsInput {
     pub url: String,
     pub username: String,
     pub password: String,
+    /// The address of HSH's web app, blank when it is the same as `url`
+    pub web_url: String,
 }
 
 /// Hand-written so the password never reaches a log through `{:?}`
@@ -70,6 +75,7 @@ impl fmt::Debug for HshSettingsInput {
             .field("url", &self.url)
             .field("username", &self.username)
             .field("password", &REDACTED)
+            .field("web_url", &self.web_url)
             .finish()
     }
 }
@@ -80,6 +86,8 @@ pub enum UpdateHshSettingsError {
     NotACentralServer,
     /// The address isn't a plain https web address (http only for this computer)
     InvalidUrl,
+    /// The web address isn't a plain http or https web address
+    InvalidWebUrl,
     /// Saving needs the password, and turning the connection on also needs the address and
     /// user name
     MissingDetails,
@@ -98,6 +106,7 @@ fn settings_from_input(input: HshSettingsInput) -> HshSettings {
         url: input.url.trim().trim_end_matches('/').to_string(),
         username: input.username.trim().to_string(),
         password: input.password,
+        web_url: input.web_url.trim().trim_end_matches('/').to_string(),
     }
 }
 
@@ -126,6 +135,20 @@ fn is_valid_url(url: &str) -> bool {
         && url.fragment().is_none()
 }
 
+/// An http or https address with a host and nothing after the path. The web address is only
+/// opened in the user's browser, and carries no password, so plain http is allowed anywhere.
+fn is_valid_web_url(url: &str) -> bool {
+    let Ok(url) = url::Url::parse(url) else {
+        return false;
+    };
+    matches!(url.scheme(), "http" | "https")
+        && url.host().is_some()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.query().is_none()
+        && url.fragment().is_none()
+}
+
 /// Saves the connection. It doesn't sign in to HSH: "Test connection" does that.
 pub fn update_hsh_settings(
     connection: &StorageConnection,
@@ -137,6 +160,9 @@ pub fn update_hsh_settings(
     let settings = settings_from_input(input);
     if !settings.url.is_empty() && !is_valid_url(&settings.url) {
         return Err(UpdateHshSettingsError::InvalidUrl);
+    }
+    if !settings.web_url.is_empty() && !is_valid_web_url(&settings.web_url) {
+        return Err(UpdateHshSettingsError::InvalidWebUrl);
     }
     if settings.password.is_empty() || (settings.is_enabled && !settings.is_complete()) {
         return Err(UpdateHshSettingsError::MissingDetails);

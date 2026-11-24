@@ -20,6 +20,7 @@ fn settings(url: &str) -> HshSettings {
         url: url.to_string(),
         username: "integration".to_string(),
         password: "secret".to_string(),
+        web_url: String::new(),
     }
 }
 
@@ -29,6 +30,7 @@ fn input(is_enabled: bool, password: &str) -> HshSettingsInput {
         url: "https://hsh.example.org/".to_string(),
         username: " integration ".to_string(),
         password: password.to_string(),
+        web_url: String::new(),
     }
 }
 
@@ -132,6 +134,7 @@ async fn hsh_settings_saved_and_connected() {
             is_enabled: true,
             url: "https://hsh.example.org".to_string(),
             username: "integration".to_string(),
+            web_url: String::new(),
             is_connected: true,
         }
     );
@@ -168,6 +171,98 @@ async fn hsh_settings_saved_and_connected() {
     update_hsh_settings(&connection, input(true, "secret")).unwrap();
     test_util_set_is_central_server(false);
     assert!(!is_central_server_connected_to_hsh(&connection).unwrap());
+}
+
+#[actix_rt::test]
+async fn hsh_web_address() {
+    let (_, connection, _, _) = setup_all("hsh_web_address", MockDataInserts::none()).await;
+    test_util_set_is_central_server(true);
+    let with_web_url = |web_url: &str| HshSettingsInput {
+        web_url: web_url.to_string(),
+        ..input(true, "secret")
+    };
+
+    // covers: OMS-REG-PRCM-HSH-01.14
+    // Optional: blank saves, and so does a web app on another port, over plain http too, as it
+    // carries no password
+    assert_eq!(
+        update_hsh_settings(&connection, with_web_url(" "))
+            .unwrap()
+            .web_url,
+        ""
+    );
+    for (web_url, saved) in [
+        ("http://localhost:3006/", "http://localhost:3006"),
+        ("https://app.hsh.example.org", "https://app.hsh.example.org"),
+        ("http://hsh.example.org:3006", "http://hsh.example.org:3006"),
+    ] {
+        assert_eq!(
+            update_hsh_settings(&connection, with_web_url(web_url))
+                .unwrap()
+                .web_url,
+            saved,
+            "{web_url}"
+        );
+        assert_eq!(get_hsh_connection(&connection).unwrap().web_url, saved);
+    }
+
+    // Settings saved before the web address was added read back with none
+    repository::KeyValueStoreRepository::new(&connection)
+        .set_string(
+            repository::KeyType::SettingsHsh,
+            Some(
+                json!({ "is_enabled": true, "url": "https://hsh.example.org",
+                    "username": "integration", "password": "secret" })
+                .to_string(),
+            ),
+        )
+        .unwrap();
+    let old = super::get_hsh_settings(&connection).unwrap().unwrap();
+    assert_eq!(old.web_url, "");
+    assert_eq!(old.password, "secret");
+
+    // covers: OMS-REG-PRCM-HSH-01.15
+    for web_url in [
+        "app.hsh.example.org",
+        "ftp://app.hsh.example.org",
+        "https://app.hsh.example.org?site=1",
+        "https://app.hsh.example.org/#top",
+        "https://admin:secret@app.hsh.example.org",
+    ] {
+        assert_eq!(
+            update_hsh_settings(&connection, with_web_url(web_url)),
+            Err(UpdateHshSettingsError::InvalidWebUrl),
+            "{web_url}"
+        );
+    }
+    // A refused save keeps what was saved
+    assert_eq!(super::get_hsh_settings(&connection).unwrap().unwrap(), old);
+
+    // covers: OMS-REG-PRCM-HSH-03.17
+    // A tender's page is on the web app: at the web address when one is saved, otherwise at
+    // HSH's address, where a deployed HSH serves its web app
+    assert_eq!(
+        settings("https://hsh.example.org/").tender_request_page_url("t 1"),
+        "https://hsh.example.org/tenders/t+1"
+    );
+    assert_eq!(
+        HshSettings {
+            web_url: "http://localhost:3006/".to_string(),
+            ..settings("http://localhost:8006")
+        }
+        .tender_request_page_url("t1"),
+        "http://localhost:3006/tenders/t1"
+    );
+    // The API and files stay at HSH's address
+    let local = HshSettings {
+        web_url: "http://localhost:3006".to_string(),
+        ..settings("http://localhost:8006")
+    };
+    assert_eq!(local.graphql_url(), "http://localhost:8006/graphql");
+    assert_eq!(
+        local.tender_request_files_url("t1"),
+        "http://localhost:8006/files/tender_requests/t1"
+    );
 }
 
 #[actix_rt::test]
@@ -432,6 +527,7 @@ async fn hsh_client_against_real_hsh() {
         url,
         username,
         password,
+        ..Default::default()
     })
     .unwrap();
     let user = client.test_connection().await.unwrap();
