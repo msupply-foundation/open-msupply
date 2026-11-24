@@ -13,8 +13,9 @@ export interface DisabledReasonProps {
 
 /*
  * DisabledReason — the reason a control is disabled, shown beside it
- * (ui-standards/controls § blocked affordances). Rendered by Button and
- * IconButton for their `disabledReason` prop; not meant to be composed by hand.
+ * (ui-standards/controls § blocked affordances). Rendered by Button,
+ * IconButton and SplitButton for their `disabledReason` prop, through
+ * WithDisabledReason below; not meant to be composed by hand.
  *
  * Two halves, because a disabled <button> can't carry either itself:
  *   - an InfoTooltip, which opens on tap and focus as well as hover, so the
