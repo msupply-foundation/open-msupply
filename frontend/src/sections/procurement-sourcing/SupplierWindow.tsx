@@ -34,7 +34,7 @@ import { Text } from '@/ui/elements/typography/Text';
 import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { TenderDocumentsPanel } from '../procurement/documents/TenderDocumentsPanel';
-import { TeamOnlyTag } from '../procurement/TeamOnlyTag';
+import { TeamOnlyBadge } from '../procurement/TeamOnlyBadge';
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
 import {
   supplierTemplateAction,
@@ -505,7 +505,7 @@ export const SupplierWindow = (props: {
                     label={
                       <span class={styles.taggedLabel}>
                         {t('label.notes')}
-                        <TeamOnlyTag />
+                        <TeamOnlyBadge />
                       </span>
                     }
                     variant="field"
@@ -521,7 +521,7 @@ export const SupplierWindow = (props: {
                   // describes the box, as the hint under it used to.
                   labelInfo={
                     <span class={styles.labelTag}>
-                      <TeamOnlyTag id={TEAM_ONLY_ID} />
+                      <TeamOnlyBadge id={TEAM_ONLY_ID} />
                     </span>
                   }
                   aria-describedby={TEAM_ONLY_ID}

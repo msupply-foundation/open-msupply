@@ -8,7 +8,7 @@ import { LockIcon } from '@/ui/icons';
  * the field, so a neutral StatusBadge, not a Tag (which says what kind of
  * record something is).
  */
-export const TeamOnlyTag = (props: { id?: string }) => (
+export const TeamOnlyBadge = (props: { id?: string }) => (
   <span id={props.id}>
     <StatusBadge
       label={t('tender.team-only')}
