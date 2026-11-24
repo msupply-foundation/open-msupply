@@ -15,8 +15,9 @@ import {
   gapLinkSearch,
   listsSourceGap,
   openingStepFlags,
-  showsSourceStepNote,
+  sourceGap,
   sourceGapStillListed,
+  sourceStepNote,
   sourceStepFlag,
   type ConfirmPermission,
   type ConfirmSupplier,
@@ -153,18 +154,45 @@ describe('OMS-REG-PRCM-SRC-04.4 following the Source gap opens the Source tab wi
     expect(gapLinkSearch('source')).toEqual({ tab: 'source', gaps: '1' });
   });
 
-  it('shows the step note on arrival while no supplier is invited', () => {
-    expect(showsSourceStepNote(true, 'PLANNING', 0)).toBe(true);
-    expect(showsSourceStepNote(false, 'PLANNING', 0)).toBe(false);
-    expect(showsSourceStepNote(true, 'PLANNING', 1)).toBe(false);
-    expect(showsSourceStepNote(true, 'CONFIRMED', 0)).toBe(false);
+  it('shows the step note on arrival while no supplier is invited, sending it yourself', () => {
+    expect(sourceStepNote(true, sourceGap('PLANNING', 'OTHER', 0))).toBe(
+      'tender.sourcing.step-note'
+    );
+    expect(
+      sourceStepNote(false, sourceGap('PLANNING', 'OTHER', 0))
+    ).toBeUndefined();
+    expect(sourceGap('PLANNING', 'OTHER', 1)).toBeUndefined();
+    expect(sourceGap('CONFIRMED', 'OTHER', 0)).toBeUndefined();
     expect(en['tender.sourcing.step-note']).toBe(
       'To confirm this tender: invite at least one supplier.'
     );
   });
 
+  it('needs no supplier on Health Supply Hub, where suppliers are invited there', () => {
+    expect(sourceGap('PLANNING', 'HSH', 0)).toBeUndefined();
+  });
+
   it('links the Items gap to the Items tab with its gaps listed', () => {
     expect(gapLinkSearch('items')).toEqual({ tab: 'items', gaps: '1' });
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-01.15 confirming a tender with no route is rejected, naming the Source step', () => {
+  it('lists the missing route as a Source gap, and says to choose how to send it', () => {
+    expect(
+      confirmGapLines(['NO_ADVERTISING_ROUTE'], []).map(row => [
+        row.step,
+        row.key,
+      ])
+    ).toEqual([['source', 'tender.sourcing.gap-source-route']]);
+    expect(listsSourceGap(['NO_ADVERTISING_ROUTE'])).toBe(true);
+    expect(sourceGap('PLANNING', null, 0)).toBe('route');
+    expect(sourceStepNote(true, 'route')).toBe(
+      'tender.sourcing.step-note-route'
+    );
+    expect(en['tender.sourcing.step-note-route']).toBe(
+      'To confirm this tender: choose how to send it to suppliers.'
+    );
   });
 });
 

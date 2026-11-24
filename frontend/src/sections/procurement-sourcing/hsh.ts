@@ -6,14 +6,17 @@ import {
 } from '@/api/graphql';
 import { localisedDateTime, t, tPlural } from '@/intl';
 import { methodChoiceLabel } from '../procurement/basics/tenderBasics';
-import { termText } from '../procurement/frame/tenderDetails';
+import {
+  calendarDaysUntil,
+  termText,
+} from '../procurement/frame/tenderDetails';
+import { byResponse } from '../procurement/frame/responseWords';
 import { incotermLabel, type Incoterm } from '../procurement-plan/planDetails';
 import type { TenderFrameFragment } from '../procurement/tender.generated';
 import type { PageNotice } from '../procurement/frame/TenderPageContext';
 import {
   deadlinePassed,
   type AdvertisingRoute,
-  type InvitedSupplier,
   type TenderStatus,
 } from './invitedSuppliers';
 import type {
@@ -23,10 +26,10 @@ import type {
 
 // The Source tab of a tender advertised through Health Supply Hub, as pure
 // functions (spec/procurement/hsh ui-surface H2, H3; rules § uploading a
-// tender, § checking HSH, § what HSH locks): who is offered Upload, what the
-// route row says once the tender is uploaded, what the invited suppliers list
-// marks, what stops an upload, and what the server's answer to an upload
-// means.
+// tender, § publishing on HSH, § checking HSH, § what HSH locks), worded as
+// the tenders prototype words them: who is offered Upload, what stops it and
+// what its answer means, and the stage page shown while no supplier is
+// listed: its heading, its line, its dates and its Download bids hint.
 
 export type HshCheck = Extract<
   CheckTenderOnHshResult['checkTenderOnHsh'],
@@ -34,58 +37,49 @@ export type HshCheck = Extract<
 >;
 export type HshState = HshCheck['state'];
 
-/** A tender counts as uploaded once its upload to HSH has completed. */
+/** A tender counts as uploaded once every part of its upload reached HSH. */
 export const isUploadedToHsh = (
   tender: Pick<TenderFrameFragment, 'hshUploadedDatetime'> | undefined
 ): boolean => !!tender?.hshUploadedDatetime;
 
+type Wording = Pick<TenderFrameFragment, 'sourcingType' | 'method'>;
+
 // ── Upload to Health Supply Hub ─────────────────────────────────────────────
 
 /**
- * Upload to Health Supply Hub, at the confirmed line's end: only at
- * Confirmed, on the HSH route, before the tender is uploaded, and with the
- * create and edit ability (rules § abilities).
+ * Upload to Health Supply Hub, under the stage page's dates: only at
+ * Confirmed, on the HSH route, and with the create and edit ability (rules
+ * § abilities). An uploaded tender still Confirmed, because publishing it
+ * stopped, is offered it again: uploading again publishes it.
  */
 export const showsUploadAction = (
   status: TenderStatus | undefined,
   route: AdvertisingRoute | undefined,
-  uploaded: boolean,
   canMutate: boolean
-): boolean =>
-  status === 'CONFIRMED' && route === 'HSH' && !uploaded && canMutate;
+): boolean => status === 'CONFIRMED' && route === 'HSH' && canMutate;
 
 /** What stops an upload; the server checks each again. */
 export type UploadBlocker =
-  | { kind: 'route' }
-  | { kind: 'not-connected' }
-  | { kind: 'deadline' }
-  | { kind: 'supplier'; name: string };
-
-/** A supplier is linked to HSH by its HSH organisation id; blank is not. */
-export const linkedToHsh = (supplier: InvitedSupplier['supplier']): boolean =>
-  !!supplier.hshId?.trim();
+  { kind: 'route' } | { kind: 'not-connected' } | { kind: 'deadline' };
 
 /**
  * What stops the upload, in the window's order: the route isn't HSH, the
- * server isn't connected to HSH, the response deadline has passed, and each
- * invited supplier not linked to HSH, by name. A tender with no invited
- * suppliers can be uploaded.
+ * server isn't connected to HSH, and the response deadline has passed. The
+ * deadline doesn't stop an upload that only has publishing left: the tender
+ * is on HSH already, and can't go back to Planning.
  */
 export const uploadBlockers = (input: {
-  route: AdvertisingRoute;
+  route: AdvertisingRoute | undefined;
   hshConnected: boolean;
   responseDeadline: string | null | undefined;
-  suppliers: readonly InvitedSupplier[];
+  uploaded: boolean;
   now: Date;
 }): UploadBlocker[] => [
   ...(input.route !== 'HSH' ? [{ kind: 'route' } as const] : []),
   ...(!input.hshConnected ? [{ kind: 'not-connected' } as const] : []),
-  ...(deadlinePassed(input.responseDeadline, input.now)
+  ...(!input.uploaded && deadlinePassed(input.responseDeadline, input.now)
     ? [{ kind: 'deadline' } as const]
     : []),
-  ...input.suppliers
-    .filter(row => !linkedToHsh(row.supplier))
-    .map(row => ({ kind: 'supplier', name: row.supplier.name }) as const),
 ];
 
 export const blockerText = (blocker: UploadBlocker): string => {
@@ -96,10 +90,6 @@ export const blockerText = (blocker: UploadBlocker): string => {
       return t('tender.sourcing.upload-blocked-not-connected');
     case 'deadline':
       return t('tender.sourcing.upload-blocked-deadline');
-    case 'supplier':
-      return t('tender.sourcing.upload-blocked-supplier', {
-        supplier: blocker.name,
-      });
   }
 };
 
@@ -112,12 +102,14 @@ export const canPressUpload = (
 /**
  * The answer to an upload:
  *
- * - `uploaded`: every part reached HSH.
+ * - `uploaded`: every part reached HSH and HSH published it.
  * - `blocked`: the server found what the window checks for (another user
  *   changed something since the window read it).
  * - `failed`: HSH couldn't be reached or refused part of it. What was sent
  *   stays on HSH, and uploading again carries on.
- * - `already`: someone else uploaded it in the meantime.
+ * - `not-published`: every part reached HSH, but publishing failed. Uploading
+ *   again, or reopening the Source tab, publishes it.
+ * - `already`: someone else uploaded and published it in the meantime.
  * - `refused`: anything else, with the server's reason.
  * - `none`: no answer to show (the request didn't reach the server, or the
  *   user lacks the ability, which the app reports itself).
@@ -126,6 +118,7 @@ export type UploadOutcome =
   | { kind: 'uploaded' }
   | { kind: 'blocked'; blockers: UploadBlocker[] }
   | { kind: 'failed'; reason: string; hshWords: string }
+  | { kind: 'not-published'; reason: string; hshWords: string }
   | { kind: 'already' }
   | { kind: 'refused'; message: string }
   | { kind: 'none' };
@@ -136,11 +129,6 @@ export const uploadOutcome = (
   if (response.__typename === 'TenderNode') return { kind: 'uploaded' };
   const { error } = response;
   switch (error.__typename) {
-    case 'SuppliersNotLinkedToHsh':
-      return {
-        kind: 'blocked',
-        blockers: error.suppliers.map(name => ({ kind: 'supplier', name })),
-      };
     case 'TenderNotAdvertisedThroughHsh':
       return { kind: 'blocked', blockers: [{ kind: 'route' }] };
     case 'HshNotConnected':
@@ -150,6 +138,12 @@ export const uploadOutcome = (
     case 'HshUploadFailed':
       return {
         kind: 'failed',
+        reason: error.description,
+        hshWords: error.hshDescription,
+      };
+    case 'HshPublishFailed':
+      return {
+        kind: 'not-published',
         reason: error.description,
         hshWords: error.hshDescription,
       };
@@ -164,20 +158,33 @@ export const uploadOutcome = (
       };
     case 'RecordNotFound':
     case 'RecordBelongsToAnotherStore':
+    case 'UploadTenderNotConfirmed':
       return { kind: 'refused', message: error.description };
   }
 };
 
-/** One row of the Upload window's lists: a label beside its value. */
+/** One row of a list of facts: a label beside its value. */
 export type UploadFact = { label: string; value: string; testId: string };
+
+/** "Bids close" on an RFT, "Quotes close" otherwise, or "… closed". */
+const closesLabel = (tender: Wording, closed: boolean): string =>
+  closed
+    ? byResponse(tender, {
+        bid: t('tender.sourcing.bids-closed'),
+        quote: t('tender.sourcing.quotes-closed'),
+      })
+    : byResponse(tender, {
+        bid: t('tender.sourcing.bids-close'),
+        quote: t('tender.sourcing.quotes-close'),
+      });
 
 /**
  * The Upload window's two lists, as the tenders prototype lays them out: what
- * is sent (the tender, its items, documents for suppliers and invited
- * suppliers, then the values worth checking: method, Incoterm and term) and
- * what suppliers see (when it is advertised, and when quotes close). HSH gets
- * no advertisement date: suppliers see the tender once it is published there.
- * A count still loading is blank.
+ * is sent (the tender, its items and documents for suppliers, then the values
+ * worth checking: method, Incoterm and term) and what suppliers see (when it
+ * is advertised, and when bids or quotes close). Uploading publishes it at
+ * once, as HSH has no scheduled publishing, so suppliers see it as soon as it
+ * is uploaded. A count still loading is blank.
  */
 export const uploadSummary = (
   tender: Pick<
@@ -192,11 +199,7 @@ export const uploadSummary = (
     | 'contractEndDate'
     | 'responseDeadlineDatetime'
   >,
-  counts: {
-    lines: number | undefined;
-    documents: number | undefined;
-    suppliers: number;
-  },
+  counts: { lines: number | undefined; documents: number | undefined },
   incoterm: Incoterm | null | undefined
 ): { sent: UploadFact[]; seen: UploadFact[] } => {
   const method =
@@ -231,12 +234,6 @@ export const uploadSummary = (
         testId: 'tender-upload-documents',
       },
       {
-        label: t('label.invited-suppliers'),
-        value:
-          counts.suppliers === 0 ? t('label.none') : String(counts.suppliers),
-        testId: 'tender-upload-suppliers',
-      },
-      {
         label: t('label.method'),
         value: method,
         testId: 'tender-upload-method',
@@ -255,11 +252,11 @@ export const uploadSummary = (
     seen: [
       {
         label: t('tender.sourcing.upload-advertised-from'),
-        value: t('tender.sourcing.upload-when-published'),
+        value: t('tender.sourcing.hsh-when-uploaded'),
         testId: 'tender-upload-advertised-from',
       },
       {
-        label: t('tender.sourcing.quotes-close'),
+        label: closesLabel(tender, false),
         value: tender.responseDeadlineDatetime
           ? localisedDateTime(tender.responseDeadlineDatetime)
           : t('label.not-set'),
@@ -286,132 +283,201 @@ export const uploadResult = (
 
 /**
  * After uploading: says only what changed, "Uploaded to Health Supply Hub.",
- * as the tenders prototype's notices do. Publishing it there, and the link to
- * it, are on the route row under it, so neither is said twice. Shown at the
- * top of the page while the tender is Confirmed, so a check that finds it
- * published clears it.
+ * as the tenders prototype's notices do. The page under it says to invite
+ * suppliers there. Shown at the top of the page while the tender is
+ * Advertised, which uploading makes it.
  */
 export const uploadedNotice = (): PageNotice => ({
   text: t('tender.sourcing.uploaded-to-hsh'),
   testId: 'tender-source-uploaded-success',
-  atStatus: 'CONFIRMED',
+  atStatus: 'ADVERTISED',
 });
+
+// ── The stage page ──────────────────────────────────────────────────────────
+
+/**
+ * Where a tender on the HSH route has got to, for the page the Source tab
+ * shows while no supplier is listed (the tenders prototype's stages):
+ *
+ * - `planning`: still planned; suppliers are invited on HSH once uploaded.
+ * - `upload`: Confirmed, to upload.
+ * - `publish`: uploaded, but publishing it stopped: to upload again.
+ * - `waiting`: published, before the deadline.
+ * - `closed`: the deadline has passed, or HSH closed it.
+ */
+export type HshStage = 'planning' | 'upload' | 'publish' | 'waiting' | 'closed';
+
+export const hshStage = (
+  tender: Pick<TenderFrameFragment, 'status' | 'responseDeadlineDatetime'>,
+  uploaded: boolean,
+  check: Pick<HshCheck, 'state'> | undefined,
+  now: Date
+): HshStage => {
+  if (tender.status === 'PLANNING') return 'planning';
+  if (tender.status === 'CONFIRMED') return uploaded ? 'publish' : 'upload';
+  return check?.state === 'CLOSED' ||
+    deadlinePassed(tender.responseDeadlineDatetime, now)
+    ? 'closed'
+    : 'waiting';
+};
+
+/** The stage page's heading: the step to do now, or what is awaited. */
+export const hshStageHeading = (stage: HshStage, tender: Wording): string => {
+  switch (stage) {
+    case 'planning':
+      return t('tender.sourcing.hsh-stage-planning');
+    case 'upload':
+    case 'publish':
+      return t('tender.sourcing.hsh-stage-upload');
+    case 'waiting':
+      return byResponse(tender, {
+        bid: t('tender.sourcing.hsh-stage-waiting-bids'),
+        quote: t('tender.sourcing.hsh-stage-waiting-quotes'),
+      });
+    case 'closed':
+      return byResponse(tender, {
+        bid: t('tender.sourcing.hsh-stage-closed-bids'),
+        quote: t('tender.sourcing.hsh-stage-closed-quotes'),
+      });
+  }
+};
+
+/**
+ * The line under the heading: what happens next. Once uploaded it says to
+ * invite suppliers on HSH, as open mSupply invites no one there.
+ */
+export const hshStageLead = (stage: HshStage, tender: Wording): string => {
+  switch (stage) {
+    case 'planning':
+      return t('tender.sourcing.hsh-lead-planning');
+    case 'upload':
+      return t('tender.sourcing.hsh-lead-upload');
+    case 'publish':
+      return t('tender.sourcing.hsh-lead-publish');
+    case 'waiting':
+      return byResponse(tender, {
+        bid: t('tender.sourcing.hsh-lead-waiting-bids'),
+        quote: t('tender.sourcing.hsh-lead-waiting-quotes'),
+      });
+    case 'closed':
+      return byResponse(tender, {
+        bid: t('tender.sourcing.hsh-lead-closed-bids'),
+        quote: t('tender.sourcing.hsh-lead-closed-quotes'),
+      });
+  }
+};
+
+/**
+ * A deadline with how many calendar days are left, as the header counts
+ * them: "(today)", "(tomorrow)", "(in 3 days)". None once it has passed.
+ */
+const withDaysLeft = (iso: string, now: Date): string => {
+  const datetime = localisedDateTime(iso);
+  const due = new Date(iso);
+  if (due.getTime() <= now.getTime()) return datetime;
+  const days = calendarDaysUntil(due, now);
+  if (days === 0) return t('tender.details.due-today', { datetime });
+  if (days === 1) return t('tender.details.due-tomorrow', { datetime });
+  return tPlural('tender.details.due-in-days', days, { datetime });
+};
+
+/**
+ * The stage page's dates card, from confirming on (none while planning):
+ * when suppliers can see it (as soon as it is uploaded, then the date HSH
+ * published it), until the deadline passes, and when bids or quotes close,
+ * with the days left. The closing date is HSH's once a check has read it.
+ */
+export const hshStageDates = (
+  stage: HshStage,
+  tender: Pick<
+    TenderFrameFragment,
+    | 'sourcingType'
+    | 'method'
+    | 'advertisedDatetime'
+    | 'responseDeadlineDatetime'
+  >,
+  check: Pick<HshCheck, 'closingDatetime'> | undefined,
+  now: Date
+): UploadFact[] => {
+  if (stage === 'planning') return [];
+  const closing = check?.closingDatetime ?? tender.responseDeadlineDatetime;
+  const advertised: UploadFact[] =
+    stage === 'closed'
+      ? []
+      : [
+          {
+            label: t('tender.sourcing.upload-advertised-from'),
+            value:
+              stage === 'waiting' && tender.advertisedDatetime
+                ? localisedDateTime(tender.advertisedDatetime)
+                : t('tender.sourcing.hsh-when-uploaded'),
+            testId: 'tender-source-hsh-advertised-from',
+          },
+        ];
+  return [
+    ...advertised,
+    {
+      label: closesLabel(tender, stage === 'closed'),
+      value: closing ? withDaysLeft(closing, now) : t('label.not-set'),
+      testId: 'tender-source-hsh-closes',
+    },
+  ];
+};
+
+/**
+ * Why Download bids is greyed out: until the deadline, when it opens; after
+ * it, that downloading isn't built yet (#1872).
+ */
+export const downloadHint = (
+  stage: HshStage,
+  tender: Pick<TenderFrameFragment, 'sourcingType' | 'method'>,
+  closing: string | null | undefined
+): string =>
+  stage === 'closed' || !closing
+    ? byResponse(tender, {
+        bid: t('tender.sourcing.download-bids-not-yet'),
+        quote: t('tender.sourcing.download-quotes-not-yet'),
+      })
+    : t('tender.sourcing.download-after-deadline', {
+        datetime: localisedDateTime(closing),
+      });
+
+/** "Download bids" on an RFT, "Download quotes" otherwise. */
+export const downloadLabel = (tender: Wording): string =>
+  byResponse(tender, {
+    bid: t('tender.sourcing.download-bids'),
+    quote: t('tender.sourcing.download-quotes'),
+  });
 
 // ── Where the tender has got to on HSH ──────────────────────────────────────
 
-/** The route row's status chip once the tender is uploaded. */
-export type HshChip =
-  'draft' | 'open' | 'closed' | 'withdrawn' | 'cancelled' | 'not-reachable';
-
 /**
- * The route row's line once uploaded: who uploaded it and when (formatted by
- * the tab), or the published date with when quotes are due, or when quotes
- * closed. The dates are ISO date-times.
+ * A status chip beside Open on Health Supply Hub, only for what the stage
+ * heading doesn't say: HSH couldn't be read, or HSH holds the tender
+ * withdrawn or cancelled. Open and Closed are the headings' "Waiting for
+ * bids" and "Bids are ready to download".
  */
-export type HshLine =
-  | { kind: 'uploaded' }
-  | { kind: 'due'; published: string; closing: string | null }
-  | { kind: 'closed'; closing: string | null };
+export type HshChip = 'withdrawn' | 'cancelled' | 'not-reachable';
 
-export type HshRow = {
-  chip?: HshChip;
-  line: HshLine;
-  /** HSH's closing date and time, where it differs from the tender's
-   * response deadline because it was changed on HSH. */
-  closesOn?: string;
-};
-
-type TenderDates = Pick<
-  TenderFrameFragment,
-  'status' | 'advertisedDatetime' | 'responseDeadlineDatetime'
->;
-
-const sameInstant = (a: string, b: string | null | undefined): boolean =>
-  !!b && new Date(a).getTime() === new Date(b).getTime();
-
-/**
- * What the route row shows once the tender is uploaded (ui-surface H2):
- *
- * - while the check hasn't answered, or couldn't be made, no chip and the
- *   tender's own dates;
- * - Draft: the Draft chip and who uploaded it;
- * - Open, Withdrawn, Cancelled: HSH's status as the chip, with HSH's published
- *   date and closing date; Closed: "Quotes closed" with HSH's closing date;
- * - HSH not reachable, the server no longer connected to HSH, or HSH holding
- *   no such tender: the "not reachable" chip and the tender's own dates;
- * - a status HSH added later: no chip and the tender's own dates.
- *
- * Where HSH was read and its closing date differs from the tender's response
- * deadline, `closesOn` holds HSH's.
- */
-export const hshRow = (
-  tender: TenderDates,
-  check:
-    | Pick<HshCheck, 'state' | 'publishedDatetime' | 'closingDatetime'>
-    | undefined,
-  now: Date
-): HshRow => {
-  const deadline = tender.responseDeadlineDatetime ?? null;
-  const ownLine = (): HshLine => {
-    if (tender.status === 'CONFIRMED' || !tender.advertisedDatetime)
-      return { kind: 'uploaded' };
-    return deadlinePassed(deadline, now)
-      ? { kind: 'closed', closing: deadline }
-      : {
-          kind: 'due',
-          published: tender.advertisedDatetime,
-          closing: deadline,
-        };
-  };
-  if (!check) return { line: ownLine() };
-
-  const closesOn =
-    check.closingDatetime && !sameInstant(check.closingDatetime, deadline)
-      ? check.closingDatetime
-      : undefined;
-  const closing = check.closingDatetime ?? deadline;
-  const published = check.publishedDatetime ?? tender.advertisedDatetime;
-  const withClosing = (row: HshRow): HshRow =>
-    closesOn ? { ...row, closesOn } : row;
-
-  switch (check.state) {
+export const hshChip = (
+  check: Pick<HshCheck, 'state'> | undefined
+): HshChip | undefined => {
+  switch (check?.state) {
     case 'NOT_CONNECTED':
     case 'UNREACHABLE':
     case 'NOT_FOUND':
-      return { chip: 'not-reachable', line: ownLine() };
-    case 'UNKNOWN':
-      return withClosing({ line: ownLine() });
-    case 'DRAFT':
-      return withClosing({ chip: 'draft', line: { kind: 'uploaded' } });
-    case 'CLOSED':
-      return withClosing({ chip: 'closed', line: { kind: 'closed', closing } });
-    case 'OPEN':
+      return 'not-reachable';
     case 'WITHDRAWN':
-    case 'CANCELLED': {
-      const chip =
-        check.state === 'OPEN'
-          ? 'open'
-          : check.state === 'WITHDRAWN'
-            ? 'withdrawn'
-            : 'cancelled';
-      return withClosing({
-        chip,
-        line: published
-          ? { kind: 'due', published, closing }
-          : { kind: 'uploaded' },
-      });
-    }
+      return 'withdrawn';
+    case 'CANCELLED':
+      return 'cancelled';
+    default:
+      return undefined;
   }
 };
 
 export const hshChipLabel = (chip: HshChip): string => {
   switch (chip) {
-    case 'draft':
-      return t('tender.sourcing.hsh-draft');
-    case 'open':
-      return t('tender.sourcing.hsh-accepting-quotes');
-    case 'closed':
-      return t('tender.sourcing.hsh-closed');
     case 'withdrawn':
       return t('tender.sourcing.hsh-withdrawn');
     case 'cancelled':
@@ -422,51 +488,26 @@ export const hshChipLabel = (chip: HshChip): string => {
 };
 
 /** The chip's colour: a status token, the label carrying the meaning. */
-export const hshChipColour = (chip: HshChip): string => {
-  switch (chip) {
-    case 'draft':
-      return 'var(--status-new)';
-    case 'open':
-      return 'var(--status-allocated)';
-    case 'closed':
-      return 'var(--status-finalised)';
-    case 'withdrawn':
-    case 'cancelled':
-      return 'var(--status-cancelled)';
-    case 'not-reachable':
-      return 'var(--status-overdue)';
-  }
-};
+export const hshChipColour = (chip: HshChip): string =>
+  chip === 'not-reachable'
+    ? 'var(--status-overdue)'
+    : 'var(--status-cancelled)';
 
 /**
- * The line's words. `format` gives a date (`date`) or a date and time
- * (`datetime`) in the user's locale; `uploader` is who uploaded the tender.
+ * HSH's closing date and time, where a check read one that differs from the
+ * tender's response deadline, because it was changed on HSH.
  */
-export const hshLineText = (
-  line: HshLine,
-  uploader: { username: string; datetime: string },
-  format: { date: (iso: string) => string; datetime: (iso: string) => string }
-): string => {
-  switch (line.kind) {
-    case 'uploaded':
-      return t('tender.sourcing.hsh-uploaded-line', {
-        user: uploader.username,
-        datetime: uploader.datetime,
-      });
-    case 'due':
-      return t('tender.sourcing.hsh-published-quotes-due', {
-        date: format.date(line.published),
-        datetime: line.closing ? format.datetime(line.closing) : '',
-      });
-    case 'closed':
-      return t('tender.sourcing.hsh-quotes-closed', {
-        datetime: line.closing ? format.datetime(line.closing) : '',
-      });
-  }
+export const hshClosesOn = (
+  check: Pick<HshCheck, 'closingDatetime'> | undefined,
+  deadline: string | null | undefined
+): string | undefined => {
+  const closing = check?.closingDatetime;
+  if (!closing) return undefined;
+  return deadline &&
+    new Date(closing).getTime() === new Date(deadline).getTime()
+    ? undefined
+    : closing;
 };
-
-export const hshConfirmedLine = (username: string, datetime: string): string =>
-  t('tender.sourcing.hsh-confirmed-line', { user: username, datetime });
 
 /**
  * Whether the tab refreshes the page's tender after a check: the check moved
@@ -476,38 +517,3 @@ export const checkMovedTender = (
   check: Pick<HshCheck, 'tender'> | undefined,
   status: TenderStatus | undefined
 ): boolean => !!check && !!status && check.tender.status !== status;
-
-// ── Invited suppliers ───────────────────────────────────────────────────────
-
-/**
- * The badges beside an invited supplier's name on the HSH route: From Health
- * Supply Hub for one HSH added, and the Not on Health Supply Hub warning for
- * one not linked to HSH, until the tender is uploaded, because it stops the
- * upload.
- */
-export const supplierHshBadges = (
-  row: InvitedSupplier,
-  route: AdvertisingRoute | undefined,
-  uploaded: boolean,
-  status: TenderStatus | undefined
-): { fromHsh: boolean; notOnHsh: boolean } => ({
-  fromHsh: row.addedBy === 'HSH',
-  notOnHsh:
-    route === 'HSH' &&
-    !uploaded &&
-    status !== 'FINALISED' &&
-    !linkedToHsh(row.supplier),
-});
-
-/**
- * The HSH suppliers the check found linked to no supplier in mSupply, by HSH
- * name, from upload until quotes are downloaded (Responses Received). Empty
- * while there is no check.
- */
-export const unlinkedHshSuppliers = (
-  check: Pick<HshCheck, 'unlinkedSuppliers'> | undefined,
-  status: TenderStatus | undefined
-): string[] =>
-  check && (status === 'CONFIRMED' || status === 'ADVERTISED')
-    ? check.unlinkedSuppliers.map(supplier => supplier.name)
-    : [];

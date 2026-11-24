@@ -130,7 +130,10 @@ export const periodPartValue = (part: number | undefined): number => part ?? 0;
 /** The plan's own gaps; the Items and Source tabs' gaps are theirs to show. */
 type PlanGap = Exclude<
   ConfirmGap,
-  'NO_LINES' | 'INCOMPLETE_LINES' | 'NO_INVITED_SUPPLIER'
+  | 'NO_LINES'
+  | 'INCOMPLETE_LINES'
+  | 'NO_ADVERTISING_ROUTE'
+  | 'NO_INVITED_SUPPLIER'
 >;
 
 /** The description and method first, then the card's fields in order. */

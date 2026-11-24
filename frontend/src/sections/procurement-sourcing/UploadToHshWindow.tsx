@@ -16,6 +16,7 @@ import type { Incoterm } from '../procurement-plan/planDetails';
 import {
   blockerText,
   canPressUpload,
+  isUploadedToHsh,
   uploadBlockers,
   uploadedNotice,
   uploadResult,
@@ -24,7 +25,6 @@ import {
   type UploadFact,
   type UploadOutcome,
 } from './hsh';
-import type { InvitedSupplier } from './invitedSuppliers';
 import { UploadTenderToHsh } from './tenderHsh.generated';
 
 /** Each blocker once, whether the window or the server found it. */
@@ -41,18 +41,18 @@ const distinct = (blockers: UploadBlocker[]): UploadBlocker[] => {
 /**
  * The Upload to Health Supply Hub window (spec/procurement/hsh ui-surface
  * H3), laid out as the tenders prototype's: what is sent and what suppliers
- * see, as two short labelled lists, then the next step, publishing it on HSH,
- * and what uploading locks. Each thing that stops the upload is listed under
- * them, with Upload disabled. While uploading it can't be closed. A failure
- * shows the reason with HSH's own words, and Upload stays available to carry
- * on. Success closes it, leaves the success message at the top of the page and
- * re-reads the tender, so the route row shows it uploaded.
+ * see, as two short labelled lists, then the next step, inviting suppliers on
+ * HSH. Uploading publishes the tender there too. Each thing that stops the
+ * upload is listed under them, with Upload disabled. While uploading it can't
+ * be closed. A failure shows the reason with HSH's own words, and Upload stays
+ * available to carry on; so does a publish that failed after every part was
+ * sent. Success closes it, leaves the success message at the top of the page
+ * and re-reads the tender, which is now Advertised.
  *
  * What stops the upload is worked out from what the Source tab has read; the
  * server checks each again, and anything it finds is shown the same way.
  */
 export const UploadToHshWindow: Component<{
-  suppliers: readonly InvitedSupplier[];
   hshConnected: boolean;
   lineCount: number | undefined;
   documentCount: number | undefined;
@@ -72,7 +72,7 @@ export const UploadToHshWindow: Component<{
             route: tender.advertisingRoute,
             hshConnected: props.hshConnected,
             responseDeadline: tender.responseDeadlineDatetime,
-            suppliers: props.suppliers,
+            uploaded: isUploadedToHsh(tender),
             now: new Date(),
           })
         : []),
@@ -81,7 +81,9 @@ export const UploadToHshWindow: Component<{
   };
   const failure = () => {
     const found = outcome();
-    return found?.kind === 'failed' ? found : undefined;
+    return found?.kind === 'failed' || found?.kind === 'not-published'
+      ? found
+      : undefined;
   };
   const refusal = () => {
     const found = outcome();
@@ -107,7 +109,11 @@ export const UploadToHshWindow: Component<{
     } else if (answer.kind === 'already') {
       page.refetch();
       props.onClose();
-    } else setOutcome(answer);
+    } else {
+      // Every part reached HSH: the tender is uploaded now, still to publish
+      if (answer.kind === 'not-published') page.refetch();
+      setOutcome(answer);
+    }
   };
 
   const summary = () => {
@@ -115,11 +121,7 @@ export const UploadToHshWindow: Component<{
     return tender
       ? uploadSummary(
           tender,
-          {
-            lines: props.lineCount,
-            documents: props.documentCount,
-            suppliers: props.suppliers.length,
-          },
+          { lines: props.lineCount, documents: props.documentCount },
           props.incoterm
         )
       : undefined;
@@ -210,7 +212,11 @@ export const UploadToHshWindow: Component<{
             <Alert severity="error" testId="tender-upload-error">
               <div>{failed().reason}</div>
               <ErrorDetails detail={failed().hshWords} />
-              <div>{t('tender.sourcing.upload-again')}</div>
+              <div>
+                {failed().kind === 'not-published'
+                  ? t('tender.sourcing.upload-publish-again')
+                  : t('tender.sourcing.upload-again')}
+              </div>
             </Alert>
           )}
         </Show>

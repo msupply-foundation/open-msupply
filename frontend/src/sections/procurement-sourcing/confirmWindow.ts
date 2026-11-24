@@ -1,6 +1,7 @@
 import { t, type LocaleKey } from '@/intl';
 import type { StepFlag } from '../procurement/frame/TenderPageContext';
 import type { StepKey } from '../procurement/frame/tenderSteps';
+import type { AdvertisingRoute } from './invitedSuppliers';
 import { methodChoiceLabel } from '../procurement/basics/tenderBasics';
 import {
   GAP_LABEL,
@@ -96,6 +97,8 @@ export const confirmGapLines = (
         key: 'tender.sourcing.gap-items',
         vars: { gap },
       });
+  if (gaps.includes('NO_ADVERTISING_ROUTE'))
+    result.push({ step: 'source', key: 'tender.sourcing.gap-source-route' });
   if (gaps.includes('NO_INVITED_SUPPLIER'))
     result.push({ step: 'source', key: 'tender.sourcing.gap-source' });
   return result;
@@ -142,9 +145,12 @@ export const openingStepFlags = (
   items: itemsStepFlag(true, itemsGaps(lines)),
 });
 
-/** Whether the window's gaps list the Source gap (no invited supplier). */
+/**
+ * Whether the window's gaps list a Source gap: no route chosen, or no invited
+ * supplier when sending it yourself.
+ */
 export const listsSourceGap = (gaps: readonly ConfirmGap[]): boolean =>
-  gaps.includes('NO_INVITED_SUPPLIER');
+  gaps.includes('NO_ADVERTISING_ROUTE') || gaps.includes('NO_INVITED_SUPPLIER');
 
 /**
  * Whether the Source gap stays listed after the tab reads its suppliers
@@ -160,15 +166,38 @@ export const sourceGapStillListed = (
 ): boolean => listed && !(count > 0 && (previous ?? 0) === 0);
 
 /**
- * The Source tab's step note shows while the gap is listed (its flag is set,
- * or the tab was opened from the window's link) and the tender is planned
- * with no invited supplier.
+ * What the Source tab holds that confirming refuses, while planning: no
+ * route chosen, or, sending it yourself, no invited supplier. On HSH
+ * suppliers are invited there, so none is needed.
  */
-export const showsSourceStepNote = (
-  listed: boolean,
+export type SourceGap = 'route' | 'supplier';
+
+export const sourceGap = (
   status: ConfirmTender['status'],
+  route: AdvertisingRoute | undefined,
   invitedCount: number
-): boolean => listed && status === 'PLANNING' && invitedCount === 0;
+): SourceGap | undefined => {
+  if (status !== 'PLANNING') return undefined;
+  if (!route) return 'route';
+  return route === 'OTHER' && invitedCount === 0 ? 'supplier' : undefined;
+};
+
+/**
+ * The Source tab's step note shows while the gap is listed (its flag is set,
+ * or the tab was opened from the window's link) and the tab still holds it.
+ * Its words say which.
+ */
+export const sourceStepNote = (
+  listed: boolean,
+  gap: SourceGap | undefined
+): string | undefined =>
+  listed && gap
+    ? t(
+        gap === 'route'
+          ? 'tender.sourcing.step-note-route'
+          : 'tender.sourcing.step-note'
+      )
+    : undefined;
 
 // ── Confirm ─────────────────────────────────────────────────────────────────
 

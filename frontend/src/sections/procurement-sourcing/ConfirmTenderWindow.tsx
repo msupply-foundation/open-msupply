@@ -212,14 +212,25 @@ export const ConfirmTenderWindow: Component<{
                   </LabelledValue>
                 </HStack>
                 <LabelledValue label={t('tender.sourcing.suppliers')}>
-                  <Stack gap="sm">
-                    <Text variant="bodySmall">
-                      {t('tender.sourcing.sent-the-template')}
-                    </Text>
-                    <For each={read().suppliers}>
-                      {name => <Text>{name}</Text>}
-                    </For>
-                  </Stack>
+                  {/* On Health Supply Hub suppliers are invited there, after
+                      uploading, so there is no one to list here. */}
+                  <Show
+                    when={page.tender()?.advertisingRoute !== 'HSH'}
+                    fallback={
+                      <Text data-testid="tender-confirm-hsh-suppliers">
+                        {t('tender.sourcing.confirm-hsh-suppliers')}
+                      </Text>
+                    }
+                  >
+                    <Stack gap="sm">
+                      <Text variant="bodySmall">
+                        {t('tender.sourcing.sent-the-template')}
+                      </Text>
+                      <For each={read().suppliers}>
+                        {name => <Text>{name}</Text>}
+                      </For>
+                    </Stack>
+                  </Show>
                 </LabelledValue>
                 <LabelledValue label={t('tender.plan.suppliers-title')}>
                   <Show

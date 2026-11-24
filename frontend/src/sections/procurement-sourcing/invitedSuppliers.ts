@@ -25,32 +25,99 @@ const atOrAfter = (status: TenderStatus, from: TenderStatus): boolean =>
 
 // ── How the tender reaches suppliers ────────────────────────────────────────
 
+/** The route the tender can still be changed to, or none once it is sent. */
+export type ChosenRoute = NonNullable<AdvertisingRoute>;
+
 /**
- * The route row at the top of the tab:
+ * Whether the route can still change: until the tender is sent, that is, in
+ * Planning, or Confirmed and not yet uploaded to HSH (sourcing rules
+ * § advertising route).
+ */
+export const routeCanChange = (
+  status: TenderStatus,
+  uploadedToHsh: boolean
+): boolean =>
+  (status === 'PLANNING' || status === 'CONFIRMED') && !uploadedToHsh;
+
+/**
+ * With no route chosen yet, the Source tab asks how the tender is sent, with
+ * a card for each route. Only while planning: confirming needs a route.
+ */
+export const showsRouteChoice = (
+  status: TenderStatus,
+  route: AdvertisingRoute | undefined
+): boolean => status === 'PLANNING' && !route;
+
+/**
+ * The route line, "Sending through Health Supply Hub · Change" or "Sending it
+ * yourself · Change", once a route is chosen and until the tender is sent:
  *
- * - `planning`: the Use Health Supply Hub switch, shown only when the server is
- *   connected to HSH (`switchShown`), and the Other text under it while the
- *   route is Other, or alone where there is no switch. With the switch on,
- *   the HSH text is under it instead (hsh ui-surface H2). The switch can be
- *   changed only with the create-and-edit ability.
- * - `confirmed`: the confirmed line, with Return to Planning at its end.
- * - `sent`: the Sent to suppliers chip and its dates.
- * - `hsh-confirmed`: a confirmed tender on the HSH route, not yet uploaded:
- *   its confirmed line, with Upload to Health Supply Hub and Return to
- *   Planning at its end (hsh ui-surface H2).
- * - `hsh-uploaded`: a tender uploaded to HSH: where it has got to there, from
- *   the check made on opening the tab, and Open in Health Supply Hub.
- * - `none`: Finalised shows the core's finalised notice only.
+ * - `change`: Change opens the route window.
+ * - `approver-only`: on HSH, a user without the confirm-tenders ability reads
+ *   "Only a procurement approver can change this": only an approver takes a
+ *   tender off HSH.
+ * - `none`: no Change, for a user who can't edit the tender, or sending it
+ *   yourself on a server not connected to HSH, where there is nothing else
+ *   to choose.
+ */
+export type RouteLine = {
+  route: ChosenRoute;
+  change: 'change' | 'approver-only' | 'none';
+};
+
+export const routeLine = (
+  status: TenderStatus,
+  route: AdvertisingRoute | undefined,
+  uploadedToHsh: boolean,
+  hshConnected: boolean,
+  abilities: { mutate: boolean; confirm: boolean }
+): RouteLine | undefined => {
+  if (!route || !routeCanChange(status, uploadedToHsh)) return undefined;
+  const change = !abilities.mutate
+    ? 'none'
+    : route === 'HSH'
+      ? abilities.confirm
+        ? 'change'
+        : 'approver-only'
+      : hshConnected
+        ? 'change'
+        : 'none';
+  return { route, change };
+};
+
+/**
+ * In the route window, the notes under the choice: an officer moving a tender
+ * onto HSH is told only an approver can take it off again, and moving onto
+ * HSH says how many suppliers invited here are removed.
+ */
+export const routeWindowNotes = (input: {
+  current: AdvertisingRoute | undefined;
+  chosen: ChosenRoute;
+  isApprover: boolean;
+  invitedCount: number;
+}): { approverOnly: boolean; removed: number } => {
+  const ontoHsh = input.chosen === 'HSH' && input.current !== 'HSH';
+  return {
+    approverOnly: ontoHsh && !input.isApprover,
+    removed: ontoHsh ? input.invitedCount : 0,
+  };
+};
+
+/**
+ * The band at the top of the tab, by status, once the route line is
+ * accounted for:
+ *
+ * - `confirmed`: sending it yourself at Confirmed: the confirmed line, with
+ *   Return to Planning at its end.
+ * - `hsh-confirmed`: on HSH at Confirmed: Return to Planning, until it is
+ *   uploaded.
+ * - `sent`: sent yourself: the Sent to suppliers chip and its dates.
+ * - `hsh-uploaded`: uploaded to HSH: Open on Health Supply Hub, with a chip
+ *   when HSH couldn't be read or holds it withdrawn or cancelled.
+ * - `none`: Planning, which has the route line only, and Finalised, which
+ *   shows the core's finalised notice only.
  */
 export type RouteRow =
-  | {
-      kind: 'planning';
-      switchShown: boolean;
-      switchOn: boolean;
-      switchEditable: boolean;
-      showsOtherText: boolean;
-      showsHshText: boolean;
-    }
   | { kind: 'confirmed' }
   | { kind: 'sent' }
   | { kind: 'hsh-confirmed' }
@@ -59,34 +126,23 @@ export type RouteRow =
 
 export const routeRow = (
   status: TenderStatus,
-  route: AdvertisingRoute,
-  hshConnected: boolean,
-  canMutate: boolean,
+  route: AdvertisingRoute | undefined,
   uploadedToHsh = false
 ): RouteRow => {
-  if (status === 'PLANNING')
-    return {
-      kind: 'planning',
-      switchShown: hshConnected,
-      switchOn: route === 'HSH',
-      switchEditable: hshConnected && canMutate,
-      showsOtherText: route === 'OTHER' || !hshConnected,
-      showsHshText: hshConnected && route === 'HSH',
-    };
-  if (status === 'FINALISED') return { kind: 'none' };
+  if (status === 'PLANNING' || status === 'FINALISED') return { kind: 'none' };
   if (route === 'HSH' && uploadedToHsh) return { kind: 'hsh-uploaded' };
   if (status === 'CONFIRMED')
     return { kind: route === 'HSH' ? 'hsh-confirmed' : 'confirmed' };
   return { kind: 'sent' };
 };
 
-/** The route the switch asks for. */
+/** The route the line's window, or a route card, asks for. */
 export const routeInput = (
   tenderId: string,
-  on: boolean
+  route: ChosenRoute
 ): UpdateTenderAdvertisingRouteVariables['input'] => ({
   tenderId,
-  advertisingRoute: on ? 'HSH' : 'OTHER',
+  advertisingRoute: route,
 });
 
 export const confirmedLine = (username: string, datetime: string): string =>
@@ -120,10 +176,10 @@ export const showsCounts = (status: TenderStatus): boolean =>
   atOrAfter(status, 'RESPONSES_RECEIVED');
 
 /**
- * Inviting and removing suppliers stay open until Finalised, and need the
- * create-and-edit ability; without either the list is read only. Once the
- * tender is uploaded to HSH they stop: HSH can't withdraw an invitation, and
- * more suppliers are invited on HSH (hsh rules § what HSH locks).
+ * Removing suppliers stays open until Finalised, and needs the create-and-edit
+ * ability; without either the list is read only. Once the tender is uploaded
+ * to HSH it stops: HSH can't withdraw an invitation (hsh rules § what HSH
+ * locks). Inviting is `addSuppliersAction`'s.
  */
 export const canChangeSuppliers = (
   status: TenderStatus,
@@ -300,19 +356,20 @@ export type ToolbarAction = {
 
 /**
  * Add suppliers, or Add supplier on a direct-contracting tender, where it is
- * disabled once its one supplier is invited. Not shown once the tender is
- * uploaded to HSH.
+ * disabled once its one supplier is invited. Only when sending it yourself:
+ * on the HSH route suppliers are invited on HSH, and before a route is chosen
+ * the tab asks for one.
  */
 export const addSuppliersAction = (
   status: TenderStatus,
   sourcingType: SourcingType,
   invitedCount: number,
   canMutate: boolean,
-  uploadedToHsh = false
+  route: AdvertisingRoute | undefined
 ): ToolbarAction => {
   const direct = sourcingType === 'DIRECT_CONTRACTING';
   return {
-    shown: canChangeSuppliers(status, canMutate, uploadedToHsh),
+    shown: route === 'OTHER' && canChangeSuppliers(status, canMutate),
     label: t(
       direct ? 'tender.sourcing.add-supplier' : 'tender.sourcing.add-suppliers'
     ),

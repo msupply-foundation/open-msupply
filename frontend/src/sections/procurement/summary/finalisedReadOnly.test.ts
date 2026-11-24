@@ -67,11 +67,11 @@ describe('OMS-REG-PRCM-08.6 a finalised tender’s lines, invited suppliers, quo
 
   it('Source: no supplier can be invited or removed, and their details are read only', () => {
     expect(canChangeSuppliers('FINALISED', true)).toBe(false);
-    expect(addSuppliersAction('FINALISED', 'COMPETITIVE', 2, true).shown).toBe(
+    expect(addSuppliersAction('FINALISED', 'COMPETITIVE', 2, true, 'OTHER').shown).toBe(
       false
     );
     expect(detailsReadOnly('FINALISED', true)).toBe(true);
-    expect(routeRow('FINALISED', 'OTHER', true, true)).toEqual({
+    expect(routeRow('FINALISED', 'OTHER')).toEqual({
       kind: 'none',
     });
   });

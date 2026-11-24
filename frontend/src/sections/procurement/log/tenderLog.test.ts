@@ -147,15 +147,14 @@ describe('OMS-REG-PRCM-HSH-03.13 a completed upload is logged', () => {
     );
   });
 
-  it('reads the number of lines, invited suppliers and documents sent', () => {
+  it('reads the number of lines and documents sent: no one is invited', () => {
     // As the server writes it (server/service/src/hsh/upload.rs).
     const lines = describeChange(
       null,
-      '{"lines":3,"invited-suppliers":2,"documents-for-suppliers":1}'
+      '{"lines":3,"documents-for-suppliers":1}'
     );
     expect(lines).toEqual([
       { key: 'lines', kind: 'value', value: 3 },
-      { key: 'invited-suppliers', kind: 'value', value: 2 },
       { key: 'documents-for-suppliers', kind: 'value', value: 1 },
     ]);
   });
@@ -302,7 +301,7 @@ describe('every detail key the server writes into a tender entry is labelled on 
     LineEvaluationLog: ['evaluation-note', 'is-ranked-by-hand'],
     StatusLog: ['status'],
     FinaliseLog: ['status', 'finalise-reason', 'finalise-comment'],
-    HshUploadSent: ['lines', 'invited-suppliers', 'documents-for-suppliers'],
+    HshUploadSent: ['lines', 'documents-for-suppliers'],
     PublishedLog: ['status', 'published-on-hsh'],
   };
 

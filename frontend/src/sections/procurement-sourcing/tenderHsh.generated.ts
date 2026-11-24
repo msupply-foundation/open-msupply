@@ -14,12 +14,6 @@ export type UploadTenderToHshResult = {
   __typename: "UploadTenderToHshError";
 } & {
   error: ({
-  __typename: "SuppliersNotLinkedToHsh";
-} & {
-  suppliers: Array<string>;
-} & {
-  description: string;
-}) | ({
   __typename: "TenderDocumentFileMissing";
 } & {
   fileName: string;
@@ -27,6 +21,12 @@ export type UploadTenderToHshResult = {
   description: string;
 }) | ({
   __typename: "HshUploadFailed";
+} & {
+  hshDescription: string;
+} & {
+  description: string;
+}) | ({
+  __typename: "HshPublishFailed";
 } & {
   hshDescription: string;
 } & {
@@ -56,6 +56,12 @@ export type UploadTenderToHshResult = {
 } & {
   description: string;
 }) | ({
+  __typename: "UploadTenderNotConfirmed";
+} & {
+  description: string;
+} & {
+  description: string;
+}) | ({
   __typename: "RecordNotFound";
 } & {
   description: string;
@@ -74,11 +80,12 @@ export type UploadTenderToHshResult = {
   id: string;
   status: "PLANNING" | "CONFIRMED" | "ADVERTISED" | "RESPONSES_RECEIVED" | "EVALUATION" | "NEGOTIATION_AND_AWARD" | "FINALISED";
   hshUploadedDatetime: string | null;
+  advertisedDatetime: string | null;
 });
 };
 
 export const UploadTenderToHsh = {
-  query: "mutation uploadTenderToHsh($storeId: String!, $input: UploadTenderToHshInput!) {\n  uploadTenderToHsh(storeId: $storeId, input: $input) {\n    __typename\n    ... on UploadTenderToHshError {\n      error {\n        __typename\n        description\n        ... on SuppliersNotLinkedToHsh {\n          suppliers\n        }\n        ... on TenderDocumentFileMissing {\n          fileName\n        }\n        ... on HshUploadFailed {\n          hshDescription\n        }\n        ... on TenderNotAdvertisedThroughHsh {\n          description\n        }\n        ... on HshNotConnected {\n          description\n        }\n        ... on TenderResponseDeadlinePassed {\n          description\n        }\n        ... on TenderAlreadyUploadedToHsh {\n          description\n        }\n        ... on RecordNotFound {\n          description\n        }\n        ... on RecordBelongsToAnotherStore {\n          description\n        }\n      }\n    }\n    ... on TenderNode {\n      id\n      status\n      hshUploadedDatetime\n    }\n  }\n}",
+  query: "mutation uploadTenderToHsh($storeId: String!, $input: UploadTenderToHshInput!) {\n  uploadTenderToHsh(storeId: $storeId, input: $input) {\n    __typename\n    ... on UploadTenderToHshError {\n      error {\n        __typename\n        description\n        ... on TenderDocumentFileMissing {\n          fileName\n        }\n        ... on HshUploadFailed {\n          hshDescription\n        }\n        ... on HshPublishFailed {\n          hshDescription\n        }\n        ... on TenderNotAdvertisedThroughHsh {\n          description\n        }\n        ... on HshNotConnected {\n          description\n        }\n        ... on TenderResponseDeadlinePassed {\n          description\n        }\n        ... on TenderAlreadyUploadedToHsh {\n          description\n        }\n        ... on UploadTenderNotConfirmed {\n          description\n        }\n        ... on RecordNotFound {\n          description\n        }\n        ... on RecordBelongsToAnotherStore {\n          description\n        }\n      }\n    }\n    ... on TenderNode {\n      id\n      status\n      hshUploadedDatetime\n      advertisedDatetime\n    }\n  }\n}",
 } as TypedDocument<UploadTenderToHshResult, UploadTenderToHshVariables>;
 
 export type CheckTenderOnHshVariables = {
@@ -108,14 +115,9 @@ export type CheckTenderOnHshResult = {
   id: string;
   status: "PLANNING" | "CONFIRMED" | "ADVERTISED" | "RESPONSES_RECEIVED" | "EVALUATION" | "NEGOTIATION_AND_AWARD" | "FINALISED";
 };
-  unlinkedSuppliers: Array<{
-  id: string;
-  code: string;
-  name: string;
-}>;
 });
 };
 
 export const CheckTenderOnHsh = {
-  query: "mutation checkTenderOnHsh($storeId: String!, $input: CheckTenderOnHshInput!, $timezoneOffset: Int) {\n  checkTenderOnHsh(\n    storeId: $storeId\n    input: $input\n    timezoneOffset: $timezoneOffset\n  ) {\n    __typename\n    ... on CheckTenderOnHshError {\n      error {\n        __typename\n        description\n      }\n    }\n    ... on TenderHshCheckNode {\n      state\n      failureDescription\n      publishedDatetime\n      closingDatetime\n      tender {\n        id\n        status\n      }\n      unlinkedSuppliers {\n        id\n        code\n        name\n      }\n    }\n  }\n}",
+  query: "mutation checkTenderOnHsh($storeId: String!, $input: CheckTenderOnHshInput!, $timezoneOffset: Int) {\n  checkTenderOnHsh(\n    storeId: $storeId\n    input: $input\n    timezoneOffset: $timezoneOffset\n  ) {\n    __typename\n    ... on CheckTenderOnHshError {\n      error {\n        __typename\n        description\n      }\n    }\n    ... on TenderHshCheckNode {\n      state\n      failureDescription\n      publishedDatetime\n      closingDatetime\n      tender {\n        id\n        status\n      }\n    }\n  }\n}",
 } as TypedDocument<CheckTenderOnHshResult, CheckTenderOnHshVariables>;

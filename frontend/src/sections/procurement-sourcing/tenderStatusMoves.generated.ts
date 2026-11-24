@@ -10,7 +10,7 @@ export type TenderConfirmSummaryFragment = {
   method: "RFQ" | "RFT" | null;
   incoterm: "EXW" | "FCA" | "CPT" | "CIP" | "DAP" | "DPU" | "DDP" | "FAS" | "FOB" | "CFR" | "CIF" | null;
   responseDeadlineDatetime: string | null;
-  confirmGaps: Array<"DESCRIPTION" | "METHOD" | "INCOTERM" | "ADVERTISEMENT_DATE" | "RESPONSE_DEADLINE" | "CONTRACT_PERIOD_LENGTH" | "CONTRACT_END_DATE" | "RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT" | "NO_LINES" | "INCOMPLETE_LINES" | "NO_INVITED_SUPPLIER">;
+  confirmGaps: Array<"DESCRIPTION" | "METHOD" | "INCOTERM" | "ADVERTISEMENT_DATE" | "RESPONSE_DEADLINE" | "CONTRACT_PERIOD_LENGTH" | "CONTRACT_END_DATE" | "RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT" | "NO_LINES" | "INCOMPLETE_LINES" | "NO_ADVERTISING_ROUTE" | "NO_INVITED_SUPPLIER">;
   documents: Array<{
   id: string;
   versions: Array<{

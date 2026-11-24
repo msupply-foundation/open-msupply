@@ -15,10 +15,6 @@
   display: none;
 }
 
-.routeText {
-  flex-basis: 100%;
-}
-
 /* The step note takes its own row under the route row. */
 .note {
   flex-basis: 100%;
@@ -58,9 +54,86 @@
   gap: var(--space-1) var(--space-2);
 }
 
-/* The HSH suppliers linked to no supplier in mSupply, under the banner's
-   text. */
-.unlinked {
-  margin: var(--space-1) 0 0;
-  padding-inline-start: var(--space-4);
+/* The route line, "Sending it yourself · Change", at the start of the band
+   until the tender is sent (the tenders prototype's sentence in place of the
+   Use Health Supply Hub switch). */
+.routeLine {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+/* A page in place of the table while there is no list to show: the route
+   question, or the Health Supply Hub stage page. Centred under the band, at
+   the form measure, as the prototype's empty pages are. */
+.stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  max-inline-size: var(--measure-form);
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-4);
+  text-align: center;
+}
+
+.stageHeading {
+  margin: 0;
+}
+
+.stageLead {
+  max-inline-size: 36rem;
+}
+
+/* The dates suppliers see, label beside value, in a white card. */
+.stageDates {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border-value);
+  border-radius: var(--radius-md);
+  background: var(--bg-white);
+  text-align: start;
+}
+
+.stageActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.stageActions:empty {
+  display: none;
+}
+
+/* The two routes side by side, each a card with its button at its foot,
+   both the same weight so neither reads as the default. */
+.routeCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: var(--space-3);
+  inline-size: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.routeCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-value);
+  border-radius: var(--radius-md);
+  background: var(--bg-white);
+  text-align: start;
+}
+
+.routeCardAction {
+  margin-block-start: auto;
+  padding-block-start: var(--space-2);
 }

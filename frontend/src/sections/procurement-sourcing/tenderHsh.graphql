@@ -1,9 +1,11 @@
 # A tender advertised through Health Supply Hub (spec/procurement/hsh
-# ui-surface H2, H3; rules § uploading a tender, § checking HSH): uploading a
-# confirmed tender, and checking where an uploaded one has got to on HSH.
+# ui-surface H2, H3; rules § uploading a tender, § publishing on HSH,
+# § checking HSH): uploading a confirmed tender and publishing it there, and
+# checking where an uploaded one has got to on HSH.
 #
-# Checking is a mutation because a check that finds the tender published on
-# HSH moves it to Advertised and fills each invited supplier's date sent.
+# Checking is a mutation because a check publishes a tender whose publishing
+# stopped, moves a published one to Advertised, and fills each invited
+# supplier's date sent.
 # `timezoneOffset` is the browser's offset in hours, the day a date sent is
 # counted in.
 
@@ -14,13 +16,13 @@ mutation uploadTenderToHsh($storeId: String!, $input: UploadTenderToHshInput!) {
       error {
         __typename
         description
-        ... on SuppliersNotLinkedToHsh {
-          suppliers
-        }
         ... on TenderDocumentFileMissing {
           fileName
         }
         ... on HshUploadFailed {
+          hshDescription
+        }
+        ... on HshPublishFailed {
           hshDescription
         }
         # Selected so each is its own member of the generated union.
@@ -36,6 +38,9 @@ mutation uploadTenderToHsh($storeId: String!, $input: UploadTenderToHshInput!) {
         ... on TenderAlreadyUploadedToHsh {
           description
         }
+        ... on UploadTenderNotConfirmed {
+          description
+        }
         ... on RecordNotFound {
           description
         }
@@ -48,6 +53,7 @@ mutation uploadTenderToHsh($storeId: String!, $input: UploadTenderToHshInput!) {
       id
       status
       hshUploadedDatetime
+      advertisedDatetime
     }
   }
 }
@@ -77,11 +83,6 @@ mutation checkTenderOnHsh(
       tender {
         id
         status
-      }
-      unlinkedSuppliers {
-        id
-        code
-        name
       }
     }
   }

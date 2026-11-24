@@ -19,11 +19,14 @@ import {
   removeRefusalMessage,
   removeRefusals,
   routeInput,
+  routeLine,
   routeRow,
+  routeWindowNotes,
   sentLine,
   showsCounts,
   showsEmptyState,
   showsNextEvaluate,
+  showsRouteChoice,
   shownSuppliers,
   visibleColumns,
   type InvitedSupplier,
@@ -35,6 +38,8 @@ import {
   showsReturnToPlanning,
 } from './statusMoves';
 import { visibleNotice } from '../procurement/frame/TenderPageContext';
+
+const catalogue: Record<string, string> = commonEn;
 
 const STATUSES: TenderStatus[] = [
   'PLANNING',
@@ -99,78 +104,162 @@ const BETA = supplier('b', 'beta Medical', 'BET02');
 const ZED = supplier('z', 'Zed Supplies', 'ZED03');
 
 describe('OMS-REG-PRCM-SRC-01.1 a tender on a server not connected to HSH reads as Other', () => {
-  it('shows the Other text and no switch while planning', () => {
-    const row = routeRow('PLANNING', 'OTHER', false, true);
-    expect(row).toMatchObject({
-      kind: 'planning',
-      switchShown: false,
-      showsOtherText: true,
-    });
+  it('shows "Sending it yourself" with no Change: there is nothing else to choose', () => {
+    expect(
+      routeLine('PLANNING', 'OTHER', false, false, {
+        mutate: true,
+        confirm: true,
+      })
+    ).toEqual({ route: 'OTHER', change: 'none' });
   });
 });
 
-describe('OMS-REG-PRCM-SRC-01.5 the Use Health Supply Hub switch shows only when connected to HSH', () => {
-  it('is hidden on a server not connected to HSH, whatever the route', () => {
-    for (const route of ['OTHER', 'HSH'] as const)
-      expect(routeRow('PLANNING', route, false, true)).toMatchObject({
-        switchShown: false,
-      });
+describe('OMS-REG-PRCM-SRC-01.11 with no route chosen, the Source tab asks how the tender is sent', () => {
+  it('asks while planning with no route, and not once one is chosen', () => {
+    expect(showsRouteChoice('PLANNING', null)).toBe(true);
+    expect(showsRouteChoice('PLANNING', 'HSH')).toBe(false);
+    expect(showsRouteChoice('PLANNING', 'OTHER')).toBe(false);
+    expect(catalogue['tender.sourcing.route-question']).toBe(
+      'How will you send this tender to suppliers?'
+    );
   });
 
-  it('is shown on a server connected to HSH', () => {
-    expect(routeRow('PLANNING', 'OTHER', true, true)).toMatchObject({
-      switchShown: true,
-      switchOn: false,
-    });
-    expect(routeRow('PLANNING', 'HSH', true, true)).toMatchObject({
-      switchShown: true,
-      switchOn: true,
-      showsOtherText: false,
-    });
-  });
-});
-
-describe('OMS-REG-PRCM-SRC-01.2 the route can be changed while planning', () => {
-  it('the switch can be changed in Planning with the create-and-edit ability', () => {
-    expect(routeRow('PLANNING', 'HSH', true, true)).toMatchObject({
-      switchEditable: true,
-    });
+  it('offers no Add suppliers and no route line until a route is chosen', () => {
+    expect(
+      addSuppliersAction('PLANNING', 'COMPETITIVE', 0, true, null).shown
+    ).toBe(false);
+    expect(
+      routeLine('PLANNING', null, false, true, { mutate: true, confirm: true })
+    ).toBeUndefined();
   });
 
-  it('is a read-only value without the ability', () => {
-    expect(routeRow('PLANNING', 'HSH', true, false)).toMatchObject({
-      switchShown: true,
-      switchEditable: false,
-    });
-  });
-
-  it('asks for HSH when turned on and Other when turned off', () => {
-    expect(routeInput('t1', true)).toEqual({
+  it('asks for the route a card chooses', () => {
+    expect(routeInput('t1', 'HSH')).toEqual({
       tenderId: 't1',
       advertisingRoute: 'HSH',
     });
-    expect(routeInput('t1', false)).toEqual({
+    expect(routeInput('t1', 'OTHER')).toEqual({
       tenderId: 't1',
       advertisingRoute: 'OTHER',
     });
   });
 });
 
-describe('OMS-REG-PRCM-SRC-01.3 the route cannot be changed after confirmation', () => {
-  it('offers no switch from Confirmed on', () => {
-    for (const status of STATUSES.slice(1))
-      expect(routeRow(status, 'HSH', true, true).kind).not.toBe('planning');
+describe('OMS-REG-PRCM-SRC-01.12 once chosen, the route is a line with Change until the tender is sent', () => {
+  const approver = { mutate: true, confirm: true };
+
+  it('reads "Sending through Health Supply Hub" or "Sending it yourself", with Change', () => {
+    expect(routeLine('PLANNING', 'HSH', false, true, approver)).toEqual({
+      route: 'HSH',
+      change: 'change',
+    });
+    expect(routeLine('CONFIRMED', 'OTHER', false, true, approver)).toEqual({
+      route: 'OTHER',
+      change: 'change',
+    });
+    expect(catalogue['tender.sourcing.route-line-hsh']).toBe(
+      'Sending through Health Supply Hub'
+    );
+    expect(catalogue['tender.sourcing.route-line-yourself']).toBe(
+      'Sending it yourself'
+    );
   });
 
+  it('is gone once the tender is sent: Advertised, or uploaded to HSH', () => {
+    for (const status of STATUSES.slice(2))
+      expect(routeLine(status, 'OTHER', false, true, approver)).toBeUndefined();
+    expect(routeLine('CONFIRMED', 'HSH', true, true, approver)).toBeUndefined();
+  });
+
+  it('has no Change without the create and edit ability', () => {
+    expect(
+      routeLine('PLANNING', 'OTHER', false, true, {
+        mutate: false,
+        confirm: true,
+      })
+    ).toEqual({ route: 'OTHER', change: 'none' });
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-01.13 only a procurement approver can take a tender off HSH', () => {
+  const officer = { mutate: true, confirm: false };
+
+  it('an officer reads "Only a procurement approver can change this" on HSH', () => {
+    expect(routeLine('PLANNING', 'HSH', false, true, officer)).toEqual({
+      route: 'HSH',
+      change: 'approver-only',
+    });
+    expect(catalogue['tender.sourcing.route-approver-only']).toBe(
+      'Only a procurement approver can change this'
+    );
+  });
+
+  it('an officer can still change a tender sent yourself, and is warned moving it onto HSH', () => {
+    expect(routeLine('PLANNING', 'OTHER', false, true, officer)).toEqual({
+      route: 'OTHER',
+      change: 'change',
+    });
+    expect(
+      routeWindowNotes({
+        current: 'OTHER',
+        chosen: 'HSH',
+        isApprover: false,
+        invitedCount: 0,
+      }).approverOnly
+    ).toBe(true);
+    expect(
+      routeWindowNotes({
+        current: 'OTHER',
+        chosen: 'HSH',
+        isApprover: true,
+        invitedCount: 0,
+      }).approverOnly
+    ).toBe(false);
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-01.14 choosing HSH removes the suppliers invited by hand, after a warning', () => {
+  it('says how many are removed when moving onto HSH, and nothing otherwise', () => {
+    expect(
+      routeWindowNotes({
+        current: 'OTHER',
+        chosen: 'HSH',
+        isApprover: true,
+        invitedCount: 3,
+      }).removed
+    ).toBe(3);
+    expect(
+      routeWindowNotes({
+        current: 'OTHER',
+        chosen: 'OTHER',
+        isApprover: true,
+        invitedCount: 3,
+      }).removed
+    ).toBe(0);
+    expect(
+      routeWindowNotes({
+        current: 'HSH',
+        chosen: 'HSH',
+        isApprover: true,
+        invitedCount: 3,
+      }).removed
+    ).toBe(0);
+    expect(catalogue['tender.sourcing.route-removed-note_other']).toBe(
+      'The {{count}} suppliers added here are removed: on Health Supply Hub you invite suppliers there.'
+    );
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-01.10 the route cannot be changed once the tender is sent', () => {
   it('shows the confirmed line at Confirmed and the sent dates from Advertised', () => {
-    expect(routeRow('CONFIRMED', 'OTHER', true, true).kind).toBe('confirmed');
+    expect(routeRow('CONFIRMED', 'OTHER').kind).toBe('confirmed');
     for (const status of [
       'ADVERTISED',
       'RESPONSES_RECEIVED',
       'EVALUATION',
     ] as const)
-      expect(routeRow(status, 'OTHER', true, true).kind).toBe('sent');
-    expect(routeRow('FINALISED', 'OTHER', true, true).kind).toBe('none');
+      expect(routeRow(status, 'OTHER').kind).toBe('sent');
+    expect(routeRow('FINALISED', 'OTHER').kind).toBe('none');
   });
 
   it('reads "Quotes closed" once the response deadline has passed', () => {
@@ -186,12 +275,13 @@ describe('OMS-REG-PRCM-SRC-01.3 the route cannot be changed after confirmation',
 });
 
 describe('OMS-REG-PRCM-SRC-01.6 the route can be changed again after a return to Planning', () => {
-  it('a tender back in Planning has its switch editable again', () => {
-    expect(routeRow('CONFIRMED', 'OTHER', true, true).kind).toBe('confirmed');
-    expect(routeRow('PLANNING', 'OTHER', true, true)).toMatchObject({
-      kind: 'planning',
-      switchEditable: true,
-    });
+  it('a tender back in Planning has Change again', () => {
+    expect(
+      routeLine('PLANNING', 'OTHER', false, true, {
+        mutate: true,
+        confirm: true,
+      })?.change
+    ).toBe('change');
   });
 });
 
@@ -203,7 +293,9 @@ describe('OMS-REG-PRCM-SRC-02.19 with no supplier invited the tab shows its empt
   });
 
   it('offers Add suppliers on the empty list while planning', () => {
-    expect(addSuppliersAction('PLANNING', 'COMPETITIVE', 0, true)).toEqual({
+    expect(
+      addSuppliersAction('PLANNING', 'COMPETITIVE', 0, true, 'OTHER')
+    ).toEqual({
       shown: true,
       label: 'tender.sourcing.add-suppliers',
       disabledReason: undefined,
@@ -414,7 +506,13 @@ describe('OMS-REG-PRCM-SRC-02.15 removing a supplier removes its documents', () 
 describe('OMS-REG-PRCM-SRC-02.32 / .33 suppliers can be invited and removed at Negotiation & Award', () => {
   it('OMS-REG-PRCM-SRC-02.32 offers Add suppliers', () => {
     expect(
-      addSuppliersAction('NEGOTIATION_AND_AWARD', 'COMPETITIVE', 2, true)
+      addSuppliersAction(
+        'NEGOTIATION_AND_AWARD',
+        'COMPETITIVE',
+        2,
+        true,
+        'OTHER'
+      )
     ).toMatchObject({ shown: true, disabledReason: undefined });
   });
 
@@ -430,16 +528,16 @@ describe('OMS-REG-PRCM-SRC-02.32 / .33 suppliers can be invited and removed at N
 
 describe('OMS-REG-PRCM-SRC-02.18 inviting to a finalised tender is not offered', () => {
   it('has no Add suppliers and no selection once Finalised', () => {
-    expect(addSuppliersAction('FINALISED', 'COMPETITIVE', 1, true).shown).toBe(
-      false
-    );
+    expect(
+      addSuppliersAction('FINALISED', 'COMPETITIVE', 1, true, 'OTHER').shown
+    ).toBe(false);
     expect(canChangeSuppliers('FINALISED', true)).toBe(false);
   });
 
   it('keeps the list read only without the create-and-edit ability', () => {
-    expect(addSuppliersAction('PLANNING', 'COMPETITIVE', 0, false).shown).toBe(
-      false
-    );
+    expect(
+      addSuppliersAction('PLANNING', 'COMPETITIVE', 0, false, 'OTHER').shown
+    ).toBe(false);
     expect(canChangeSuppliers('PLANNING', false)).toBe(false);
   });
 
@@ -533,7 +631,7 @@ describe('moving on: Next: Evaluate', () => {
 describe('OMS-REG-PRCM-SRC-02.28 on a direct-contracting tender with its supplier, Add supplier is disabled with its reason', () => {
   it('reads Add supplier and is disabled once one is invited', () => {
     expect(
-      addSuppliersAction('PLANNING', 'DIRECT_CONTRACTING', 1, true)
+      addSuppliersAction('PLANNING', 'DIRECT_CONTRACTING', 1, true, 'OTHER')
     ).toEqual({
       shown: true,
       label: 'tender.sourcing.add-supplier',
@@ -546,7 +644,8 @@ describe('OMS-REG-PRCM-04.3 inviting a second supplier to a direct-contracting t
   it('disables Add supplier at every open status once one is invited', () => {
     for (const status of BEFORE_FINALISED)
       expect(
-        addSuppliersAction(status, 'DIRECT_CONTRACTING', 1, true).disabledReason
+        addSuppliersAction(status, 'DIRECT_CONTRACTING', 1, true, 'OTHER')
+          .disabledReason
       ).toBe('tender.sourcing.add-supplier-direct-reason');
   });
 });
@@ -554,7 +653,7 @@ describe('OMS-REG-PRCM-04.3 inviting a second supplier to a direct-contracting t
 describe('OMS-REG-PRCM-04.4 after its only supplier is removed, a direct-contracting tender can invite another', () => {
   it('enables Add supplier again with no supplier invited', () => {
     expect(
-      addSuppliersAction('PLANNING', 'DIRECT_CONTRACTING', 0, true)
+      addSuppliersAction('PLANNING', 'DIRECT_CONTRACTING', 0, true, 'OTHER')
     ).toMatchObject({ shown: true, disabledReason: undefined });
   });
 });
@@ -591,7 +690,7 @@ describe("OMS-REG-PRCM-SRC-02.10 a supplier invited after Advertised gets the us
 
   it('offers Add suppliers once the tender is Advertised', () => {
     expect(
-      addSuppliersAction('ADVERTISED', 'COMPETITIVE', 2, true)
+      addSuppliersAction('ADVERTISED', 'COMPETITIVE', 2, true, 'OTHER')
     ).toMatchObject({ shown: true, disabledReason: undefined });
   });
 });
@@ -700,7 +799,7 @@ describe('OMS-REG-PRCM-SRC-04.10 after confirming on the Other route, a message 
 
 describe('OMS-REG-PRCM-SRC-04.11 a confirmed tender’s Source tab offers Return to Planning', () => {
   it('shows it at the confirmed line’s end at Confirmed', () => {
-    expect(routeRow('CONFIRMED', 'OTHER', false, true).kind).toBe('confirmed');
+    expect(routeRow('CONFIRMED', 'OTHER').kind).toBe('confirmed');
     expect(showsReturnToPlanning('CONFIRMED', true)).toBe(true);
     expect(en['tender.sourcing.return-to-planning']).toBe('Return to Planning');
   });
@@ -742,7 +841,7 @@ describe('OMS-REG-PRCM-SRC-05.5 from Advertised, the Source tab says the tender 
       'EVALUATION',
       'NEGOTIATION_AND_AWARD',
     ] satisfies TenderStatus[])
-      expect(routeRow(status, 'OTHER', false, true)).toEqual({ kind: 'sent' });
+      expect(routeRow(status, 'OTHER')).toEqual({ kind: 'sent' });
     expect(en['tender.sourcing.sent-to-suppliers']).toBe('Sent to suppliers');
   });
 

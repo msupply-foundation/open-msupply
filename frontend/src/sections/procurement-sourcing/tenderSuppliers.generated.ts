@@ -392,14 +392,14 @@ export type UpdateTenderAdvertisingRouteResult = {
   __typename: "UpdateTenderAdvertisingRouteError";
 } & {
   error: {
-  __typename: "AdvertisingRouteLocked" | "NotConnectedToHsh" | "RecordBelongsToAnotherStore" | "RecordNotFound";
+  __typename: "AdvertisingRouteLocked" | "NotConnectedToHsh" | "OnlyApproverCanLeaveHsh" | "RecordBelongsToAnotherStore" | "RecordNotFound";
   description: string;
 };
 }) | ({
   __typename: "TenderNode";
 } & {
   id: string;
-  advertisingRoute: "HSH" | "OTHER";
+  advertisingRoute: "HSH" | "OTHER" | null;
 });
 };
 
@@ -424,7 +424,7 @@ export type InsertTenderSuppliersResult = {
   __typename: "InsertTenderSuppliersError";
 } & {
   error: {
-  __typename: "NotASupplierOfStore" | "RecordAlreadyExist" | "RecordBelongsToAnotherStore" | "RecordNotFound" | "SupplierAlreadyInvited" | "SupplierIsAStore" | "SupplierIsOnHold" | "TenderIsFinalised" | "TenderUploadedToHsh" | "TooManySuppliersForDirectContracting";
+  __typename: "NotASupplierOfStore" | "RecordAlreadyExist" | "RecordBelongsToAnotherStore" | "RecordNotFound" | "SupplierAlreadyInvited" | "SupplierIsAStore" | "SupplierIsOnHold" | "SuppliersInvitedOnHsh" | "TenderIsFinalised" | "TooManySuppliersForDirectContracting";
   description: string;
 };
 }) | ({
