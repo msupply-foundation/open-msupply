@@ -538,3 +538,86 @@ async fn hsh_upload_carries_on_after_stopping() {
         1
     );
 }
+
+/// The upload against a real HSH, when one is named (scripts/hsh/README.md, "The client's live
+/// test"). `HSH_TEST_SUPPLIER_ID` is an HSH supplier organisation to invite, such as one
+/// `seed_hsh.py setup` prints. Without the variables it does nothing, so CI skips it.
+#[actix_rt::test]
+async fn hsh_upload_against_real_hsh() {
+    use super::{
+        HshClient,
+        types::{HshFile, HshInsertTenderRequestLine, HshTenderRequestStatus, HshWorkflowType},
+        upload::{HshUploadPlan, send_hsh_upload},
+    };
+
+    let (Ok(url), Ok(username), Ok(password)) = (
+        std::env::var("HSH_TEST_URL"),
+        std::env::var("HSH_TEST_USERNAME"),
+        std::env::var("HSH_TEST_PASSWORD"),
+    ) else {
+        return;
+    };
+    let settings = HshSettings {
+        is_enabled: true,
+        url,
+        username,
+        password,
+    };
+    let id = format!("oms_upload_test_{}", util::uuid::uuid());
+    let plan = HshUploadPlan {
+        store_id: mock_store_a().id,
+        tender_id: id.clone(),
+        settings: settings.clone(),
+        description: "open mSupply upload test".to_string(),
+        closing_datetime: Utc::now() + Duration::days(7),
+        incoterm: Some("CIF".to_string()),
+        is_governance: true,
+        lines: vec![HshInsertTenderRequestLine {
+            id: format!("{id}_line"),
+            tender_request_id: id.clone(),
+            item_id: "item".to_string(),
+            item_name: "Amoxicillin 250mg".to_string(),
+            item_code: "AMOX250".to_string(),
+            universal_code: None,
+            units: "Tablet".to_string(),
+            unit_quantity: 200.0,
+            number_of_packs: 10.0,
+            preferred_pack_size: 20.0,
+            conditions: "".to_string(),
+            comments: "".to_string(),
+            msupply_line_number: 1,
+            product_specifications: Some("BP".to_string()),
+        }],
+        documents: vec![HshFile {
+            file_name: "terms.txt".to_string(),
+            description: "terms.txt".to_string(),
+            mime_type: Some("text/plain".to_string()),
+            bytes: b"Terms and conditions".to_vec(),
+        }],
+        invitations: std::env::var("HSH_TEST_SUPPLIER_ID").into_iter().collect(),
+    };
+    let client = HshClient::new(settings).unwrap();
+
+    // covers: OMS-REG-PRCM-HSH-03.1, OMS-REG-PRCM-HSH-03.11 — a second run finds every part on
+    // HSH and sends nothing twice
+    send_hsh_upload(&client, &plan).await.unwrap();
+    send_hsh_upload(&client, &plan).await.unwrap();
+
+    let organisation = client.organisation().await.unwrap();
+    let request = client
+        .tender_request(&organisation.id, &id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(request.status, HshTenderRequestStatus::Draft);
+    assert_eq!(request.workflow_type, HshWorkflowType::Governance);
+    assert_eq!(request.line_count, 1);
+    let uploads = client
+        .tender_request_uploads(&organisation.id, &id)
+        .await
+        .unwrap();
+    assert_eq!(uploads.len(), 1);
+    assert_eq!(uploads[0].file_name, "terms.txt");
+    let invited = client.quote_summaries(&id).await.unwrap();
+    assert_eq!(invited.len(), plan.invitations.len());
+}

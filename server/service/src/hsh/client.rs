@@ -477,12 +477,16 @@ impl HshClient {
     /// The documents for suppliers already on the tender request
     pub async fn tender_request_uploads(
         &self,
+        organisation_id: &str,
         tender_request_id: &str,
     ) -> Result<Vec<HshTenderRequestUpload>, HshError> {
         let connector: HshConnector<HshTenderRequestUpload> = self
             .request_field(
                 TENDER_REQUEST_UPLOADS,
-                json!({ "tenderRequestId": tender_request_id }),
+                json!({
+                    "organisationId": organisation_id,
+                    "tenderRequestId": tender_request_id,
+                }),
                 "tenderRequestUploads",
             )
             .await?;

@@ -318,7 +318,7 @@ pub async fn send_hsh_upload(
 
     // HSH gives each file its own id, so a file HSH already has is known by its name
     let mut on_hsh: Vec<String> = client
-        .tender_request_uploads(&tender_request.id)
+        .tender_request_uploads(&organisation.id, &tender_request.id)
         .await?
         .into_iter()
         .map(|upload| upload.file_name)
