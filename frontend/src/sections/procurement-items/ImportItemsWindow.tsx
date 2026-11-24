@@ -27,7 +27,7 @@ import {
   createFileDownload,
   downloadIcon,
   downloadLabel,
-} from './fileDownload';
+} from '@/domain/reportFiles/fileDownload';
 import { createImportWindow, type ImportWindowOptions } from './importWindow';
 import styles from './ImportItemsWindow.module.css';
 
@@ -58,10 +58,14 @@ export const ImportItemsWindow: Component<ImportItemsWindowProps> = props => {
     return notice.kind === 'refused' ? notice : undefined;
   };
 
+  // Says whether the file was saved, as Download the template does.
+  const issues = createFileDownload();
   const exportIssues = () =>
-    saveBlob(
-      new Blob([issuesCsv(rows())], { type: 'text/csv;charset=utf-8;' }),
-      `${t('filename.tender-items-import-issues')}.csv`
+    void issues.run(() =>
+      saveBlob(
+        new Blob([issuesCsv(rows())], { type: 'text/csv;charset=utf-8;' }),
+        `${t('filename.tender-items-import-issues')}.csv`
+      )
     );
 
   const columns: Column<ReviewRow, never>[] = [
@@ -148,11 +152,15 @@ export const ImportItemsWindow: Component<ImportItemsWindowProps> = props => {
         <Show when={step() === 'review' && hasIssues(rows())}>
           <Button
             variant="secondary"
-            icon={<ExportIcon />}
+            icon={downloadIcon(issues.outcome(), () => (
+              <ExportIcon />
+            ))}
+            aria-live="polite"
+            loading={issues.busy()}
             data-testid="dialog-button-export"
             onClick={exportIssues}
           >
-            {t('tender.items.export-issues')}
+            {downloadLabel(issues.outcome(), t('tender.items.export-issues'))}
           </Button>
         </Show>
       }
@@ -280,6 +288,18 @@ export const ImportItemsWindow: Component<ImportItemsWindowProps> = props => {
               )}
             </Match>
           </Switch>
+          <Show when={issues.failure()}>
+            {message => (
+              <Alert
+                severity="error"
+                compact
+                testId="tender-items-import-issues-failed"
+              >
+                {t('messages.cannot-save-file')}
+                <ErrorDetails detail={message()} />
+              </Alert>
+            )}
+          </Show>
           <DataTable
             columns={columns}
             rows={rows()}

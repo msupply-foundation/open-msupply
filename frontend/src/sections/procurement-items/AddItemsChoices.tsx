@@ -18,7 +18,7 @@ import {
   createFileDownload,
   downloadIcon,
   downloadLabel,
-} from './fileDownload';
+} from '@/domain/reportFiles/fileDownload';
 import { carriesFiles } from './itemsList';
 import styles from './AddItemsChoices.module.css';
 

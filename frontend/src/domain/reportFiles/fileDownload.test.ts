@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRoot } from 'solid-js';
-import type { SaveBlobResult } from '@/platform/openDocument';
-import { FLASH_MS } from '@/ui/utils/createFlash';
+import type { SaveBlobResult } from '../../platform/openDocument';
+import { FLASH_MS } from '../../ui/utils/createFlash';
 import { createFileDownload, downloadLabel } from './fileDownload';
 
-// OMS-REG-PRCM-ITM-07.15 (Download the template) and OMS-REG-PRCM-ITM-10.6
-// (Download items list): the button says whether the file was saved. The
-// catalogs aren't loaded here, so labels read as their keys.
+// OMS-REG-PRCM-ITM-07.15 (Download the template), OMS-REG-PRCM-ITM-08.17
+// (Export issues) and OMS-REG-PRCM-ITM-10.6 (Download items list), the tender
+// Items tab's downloads, which use this first: the button says whether the
+// file was saved. The catalogs aren't loaded here, so labels read as keys.
 
 const withDownload = async (
   result: SaveBlobResult,
@@ -22,7 +23,7 @@ const withDownload = async (
   dispose();
 };
 
-describe('createFileDownload (ITM-07.15, ITM-10.6)', () => {
+describe('createFileDownload (ITM-07.15, ITM-08.17, ITM-10.6)', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 

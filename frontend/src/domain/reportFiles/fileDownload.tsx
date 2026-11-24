@@ -1,14 +1,19 @@
-import { createSignal } from 'solid-js';
-import { t } from '@/intl';
-import type { SaveBlobResult } from '@/platform/openDocument';
-import { AlertCircleIcon, CheckIcon, DownloadIcon } from '@/ui/icons';
-import { createFlash } from '@/ui/utils/createFlash';
+import { createSignal, type JSX } from 'solid-js';
+import { t } from '../../intl';
+import type { SaveBlobResult } from '../../platform/openDocument';
+import { AlertCircleIcon, CheckIcon, DownloadIcon } from '../../ui/icons';
+import { createFlash } from '../../ui/utils/createFlash';
 
 export type DownloadOutcome = 'saved' | 'failed';
 
 /**
- * A download button's state, for the Items tab's two downloads (Download the
- * template, Download items list), which save a file the app already holds.
+ * A plain download button's state, for a button that saves a file the app
+ * already holds (first used by the tender Items tab's Download the template
+ * and Download items list). It sits beside ListExportAction, the list
+ * screens' Export, which reports the same outcomes but shows a failure in a
+ * dialog where this leaves it in a banner under the button; the two are to
+ * settle on one.
+ *
  * The file leaves the app, so the button reports the outcome itself
  * (spec/ui-standards/controls.md › action feedback): busy while the file is
  * handed over, then "Saved" or "Download failed" on the button for a moment.
@@ -52,12 +57,20 @@ export const downloadLabel = (
       ? t('message.download-failed')
       : label;
 
-/** The button's icon, following its label. */
-export const downloadIcon = (outcome: DownloadOutcome | undefined) =>
+/**
+ * The button's icon, following its label: its own (a download arrow unless
+ * given another), or the outcome's for a moment after a try.
+ */
+export const downloadIcon = (
+  outcome: DownloadOutcome | undefined,
+  resting?: () => JSX.Element
+): JSX.Element =>
   outcome === 'saved' ? (
     <CheckIcon />
   ) : outcome === 'failed' ? (
     <AlertCircleIcon />
+  ) : resting ? (
+    resting()
   ) : (
     <DownloadIcon />
   );

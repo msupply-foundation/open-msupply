@@ -12,7 +12,7 @@ import {
   createFileDownload,
   downloadIcon,
   downloadLabel,
-} from './fileDownload';
+} from '@/domain/reportFiles/fileDownload';
 import { itemsDownload, type TenderLine } from './itemsList';
 import { itemsToCsv } from './itemsToCsv';
 import { TenderLines } from './tenderItems.generated';
@@ -29,7 +29,7 @@ export interface TenderItemsDownloadProps {
  * with the Export/Print dialog, so the lines are read as it opens; disabled
  * while the tender has none, or while they couldn't be read, which a line
  * under the button says. The button says whether the file was saved
- * (fileDownload).
+ * (domain/reportFiles/fileDownload).
  */
 export const TenderItemsDownload: Component<
   TenderItemsDownloadProps
