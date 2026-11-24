@@ -2060,7 +2060,7 @@
   "label.price": "Prix",
   "label.price-per-pack": "Prix / Cond.",
   "label.price-per-pack-after-discount": "Prix par unité (après remise)",
-  "label.price-per-pack-before-discount": "Prix par unité (avant remise)",
+  "label.price-per-pack-before-discount": "Prix par conditionnement (avant remise)",
   "label.price-per-unit-after-discount": "Prix / unité (après réduction)",
   "label.price-per-unit-before-discount": "Prix / unité (avant réduction)",
   "label.pricing": "Tarification",
