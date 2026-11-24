@@ -296,9 +296,13 @@ pub enum CentralDataTableNode {
     LocationType,
     Currency,
     Name,
+    Store,
     User,
     Item,
     MasterList,
+    NameStoreJoin,
+    UserStoreJoin,
+    UserPermission,
 }
 
 #[derive(InputObject)]

@@ -28,6 +28,10 @@
   max-inline-size: var(--measure-prose);
 }
 
+.container[data-size='detail'] {
+  max-inline-size: var(--measure-detail);
+}
+
 .container[data-size='wide'] {
   max-inline-size: var(--measure-wide);
 }

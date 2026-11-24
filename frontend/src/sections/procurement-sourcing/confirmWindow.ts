@@ -1,10 +1,10 @@
-import { t, type LocaleKey } from '@/intl';
+import { formatList, t, type LocaleKey } from '@/intl';
 import type { StepFlag } from '../procurement/frame/TenderPageContext';
 import type { StepKey } from '../procurement/frame/tenderSteps';
+import { methodChoiceLabel } from '../procurement/basics/tenderBasics';
 import {
   GAP_LABEL,
   incotermLabel,
-  methodLabel,
   planGaps,
   planStepFlag,
   type ConfirmGap,
@@ -85,7 +85,7 @@ export const confirmGapLines = (
     result.push({
       step: 'plan',
       key: 'tender.sourcing.gap-plan-missing',
-      vars: { fields: missing.map(gap => t(GAP_LABEL[gap])).join(', ') },
+      vars: { fields: formatList(missing.map(gap => t(GAP_LABEL[gap]))) },
     });
   if (plan.includes('RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'))
     result.push({ step: 'plan', key: 'tender.sourcing.gap-plan-deadline' });
@@ -124,7 +124,7 @@ export const sourceStepFlag = (
   hasGap: boolean
 ): StepFlag | undefined =>
   listed && hasGap
-    ? { count: 1, note: t('tender.plan.step-to-fix', { count: 1 }) }
+    ? { count: 1, note: t('tender.steps.no-suppliers') }
     : undefined;
 
 /**
@@ -223,7 +223,7 @@ export const confirmSummary = (
     tender.sourcingType === 'DIRECT_CONTRACTING'
       ? t('label.direct-contracting')
       : t('tender.sourcing.summary-competitive', {
-          method: tender.method ? methodLabel(tender.method) : '',
+          method: tender.method ? methodChoiceLabel(tender.method) : '',
         }),
   incoterm: tender.incoterm ? incotermLabel(tender.incoterm) : '',
   closes: tender.responseDeadlineDatetime,

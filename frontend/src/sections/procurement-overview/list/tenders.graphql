@@ -16,7 +16,6 @@ fragment TenderRow on TenderNode {
   term
   contractPeriodYears
   contractPeriodMonths
-  contractPeriodDays
   contractEndDate
   # Read off the log's own flag: a tender returned to Planning has no
   # confirmation date, yet can never be deleted.

@@ -1,5 +1,12 @@
-import { t, type LocaleKey } from '@/intl';
+import { formatList, formatNumber, t, type LocaleKey } from '@/intl';
+import type { RadioOption } from '@/ui/elements/inputs/RadioGroup';
 import type { SelectOption } from '@/ui/elements/selectors/Select';
+import {
+  methodChoice,
+  sourcingAndMethod,
+  type TenderBasics,
+} from '../procurement/basics/tenderBasics';
+import { periodText } from '../procurement/frame/tenderDetails';
 import type {
   NextAction,
   StepFlag,
@@ -22,18 +29,22 @@ export type TenderMethod = NonNullable<TenderPlan['method']>;
 export type TenderTerm = NonNullable<TenderPlan['term']>;
 export type ConfirmGap = TenderPlan['confirmGaps'][number];
 
-/** The detail fields the tab edits, in the order the card lays them out. */
+/**
+ * The tender's details, in the order the card shows them. The description and
+ * method are changed in the Edit tender window; the rest are fields on the
+ * card.
+ */
 export const PLAN_FIELDS = [
   'description',
   'method',
-  'term',
-  'contractPeriod',
-  'contractEndDate',
+  'reference',
   'advertiseDate',
   'quoteDeadline',
   'incoterm',
-  'reference',
   'category',
+  'term',
+  'contractPeriod',
+  'contractEndDate',
   'notes',
 ] as const;
 export type PlanField = (typeof PLAN_FIELDS)[number];
@@ -58,34 +69,19 @@ export const fieldState = (
   return status === 'PLANNING' ? 'editable' : 'readOnly';
 };
 
-/**
- * The Method field's choice: RFQ, RFT or Direct contracting, one list. The
- * tender keeps the sourcing type and the method apart; a direct-contracting
- * tender has no method.
- */
-export type MethodChoice = TenderMethod | 'DIRECT_CONTRACTING';
-
-export const methodChoice = (
-  tender: Pick<TenderPlan, 'sourcingType' | 'method'>
-): MethodChoice | null =>
-  tender.sourcingType === 'DIRECT_CONTRACTING'
-    ? 'DIRECT_CONTRACTING'
-    : tender.method;
-
 // ── Required marks ──────────────────────────────────────────────────────────
 
 const REQUIRED_TO_CONFIRM: readonly PlanField[] = [
   'description',
   'method',
-  'term',
   'advertiseDate',
   'quoteDeadline',
   'incoterm',
 ];
 
 /**
- * A field needed to confirm. Method is one of them for a direct-contracting
- * tender too: Direct contracting is its choice.
+ * A detail needed to confirm. Method is one of them for a direct-contracting
+ * tender too: Direct contracting is its choice. A term is optional.
  */
 export const isRequiredToConfirm = (field: PlanField): boolean =>
   REQUIRED_TO_CONFIRM.includes(field);
@@ -101,25 +97,6 @@ export const showsRequiredMark = (
 ): boolean =>
   canMutate && tender.status === 'PLANNING' && isRequiredToConfirm(field);
 
-/** The line under the card title saying what the mark means: Planning only. */
-export const showsRequiredLine = (status: TenderStatus): boolean =>
-  status === 'PLANNING';
-
-/**
- * The required line either side of its "*", so the mark can take the fields'
- * red. The mark is found in the translated sentence rather than passed in as a
- * placeholder, so every catalog keeps its own wording; a sentence without one
- * gives undefined and reads as plain text.
- */
-export const splitAtMark = (
-  text: string
-): { before: string; after: string } | undefined => {
-  const at = text.indexOf('*');
-  return at < 0
-    ? undefined
-    : { before: text.slice(0, at), after: text.slice(at + 1) };
-};
-
 // ── Term ────────────────────────────────────────────────────────────────────
 
 export const showsContractPeriod = (term: TenderTerm | null): boolean =>
@@ -128,26 +105,21 @@ export const showsContractPeriod = (term: TenderTerm | null): boolean =>
 export const showsContractEndDate = (term: TenderTerm | null): boolean =>
   term === 'CONTRACT_END_DATE';
 
-export type PeriodDraft = {
-  years: number | undefined;
-  months: number | undefined;
-  days: number | undefined;
-};
+/** The example the contract period's help gives: 24 months, "2 years". */
+const EXAMPLE_MONTHS = 24;
 
-/** The contract period's three parts as the node holds them. */
-export const periodOf = (
-  tender: Pick<
-    TenderPlan,
-    'contractPeriodYears' | 'contractPeriodMonths' | 'contractPeriodDays'
-  >
-): PeriodDraft => ({
-  years: tender.contractPeriodYears ?? undefined,
-  months: tender.contractPeriodMonths ?? undefined,
-  days: tender.contractPeriodDays ?? undefined,
-});
-
-/** A part left empty counts as 0. */
-export const periodPartValue = (part: number | undefined): number => part ?? 0;
+/**
+ * The help under the contract period box: how to enter it while it is under a
+ * year or empty, then the months as years and months ("2 years 6 months").
+ * The example's numbers are passed in, so every language shows its own digits.
+ */
+export const contractPeriodHelp = (months: number | undefined): string =>
+  months !== undefined && months >= 12
+    ? periodText(months)
+    : t('tender.plan.contract-period-help', {
+        months: formatNumber(EXAMPLE_MONTHS),
+        period: periodText(EXAMPLE_MONTHS),
+      });
 
 // ── What holds up confirming (rules § confirming) ───────────────────────────
 
@@ -157,15 +129,15 @@ type PlanGap = Exclude<
   'NO_LINES' | 'INCOMPLETE_LINES' | 'NO_INVITED_SUPPLIER'
 >;
 
+/** The description and method first, then the card's fields in order. */
 const GAP_ORDER: readonly ConfirmGap[] = [
   'DESCRIPTION',
   'METHOD',
-  'TERM',
-  'CONTRACT_PERIOD_LENGTH',
-  'CONTRACT_END_DATE',
   'ADVERTISEMENT_DATE',
   'RESPONSE_DEADLINE',
   'INCOTERM',
+  'CONTRACT_PERIOD_LENGTH',
+  'CONTRACT_END_DATE',
   'RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT',
 ];
 
@@ -178,7 +150,6 @@ export const GAP_LABEL: Record<
   INCOTERM: 'tender.plan.incoterm',
   ADVERTISEMENT_DATE: 'tender.plan.advertise-date',
   RESPONSE_DEADLINE: 'tender.plan.quote-deadline',
-  TERM: 'label.term',
   CONTRACT_PERIOD_LENGTH: 'tender.plan.term-contract-period',
   CONTRACT_END_DATE: 'tender.plan.term-contract-end-date',
 };
@@ -194,24 +165,6 @@ export const planGaps = (gaps: readonly ConfirmGap[]): ConfirmGap[] =>
 export const orderedGaps = (gaps: readonly ConfirmGap[]): ConfirmGap[] =>
   [...gaps].sort((a, b) => GAP_ORDER.indexOf(a) - GAP_ORDER.indexOf(b));
 
-/** The notice lines: what is not filled in, then the deadline order. */
-export const gapNotes = (gaps: readonly ConfirmGap[]): string[] => {
-  const ordered = orderedGaps(gaps);
-  const missing = ordered.filter(
-    (gap): gap is keyof typeof GAP_LABEL => gap in GAP_LABEL
-  );
-  const notes: string[] = [];
-  if (missing.length > 0)
-    notes.push(
-      t('tender.plan.gaps-note', {
-        missing: missing.map(gap => t(GAP_LABEL[gap])).join(', '),
-      })
-    );
-  if (ordered.includes('RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'))
-    notes.push(t('tender.plan.deadline-before-advertise'));
-  return notes;
-};
-
 /** The field the cursor goes to for a gap. */
 const GAP_FIELD: Record<PlanGap, PlanField> = {
   DESCRIPTION: 'description',
@@ -219,7 +172,6 @@ const GAP_FIELD: Record<PlanGap, PlanField> = {
   INCOTERM: 'incoterm',
   ADVERTISEMENT_DATE: 'advertiseDate',
   RESPONSE_DEADLINE: 'quoteDeadline',
-  TERM: 'term',
   CONTRACT_PERIOD_LENGTH: 'contractPeriod',
   CONTRACT_END_DATE: 'contractEndDate',
   RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT: 'quoteDeadline',
@@ -234,15 +186,63 @@ export const firstGapField = (
   return first ? GAP_FIELD[first] : undefined;
 };
 
+/** A missing detail in the notice: its label, and the field it links to. */
+export type NoticeField = { field: PlanField; label: string };
+
+/**
+ * The notice under the steps: the missing details, by their labels in field
+ * order, each with the field its link goes to ("Needed before you confirm:
+ * Incoterm."), then whether the deadline is before the advertisement date
+ * (its own sentence, linked to the deadline). A description or method link
+ * opens the Edit tender window; the others put the cursor in their field.
+ */
+export type PlanNotice = { missing: NoticeField[]; deadlineOrder: boolean };
+
+export const planNotice = (gaps: readonly ConfirmGap[]): PlanNotice => {
+  const ordered = orderedGaps(gaps);
+  return {
+    missing: ordered
+      .filter((gap): gap is keyof typeof GAP_LABEL => gap in GAP_LABEL)
+      .map(gap => ({ field: GAP_FIELD[gap], label: t(GAP_LABEL[gap]) })),
+    deadlineOrder: ordered.includes('RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'),
+  };
+};
+
+/**
+ * Neither the description nor the method is a field on the tab: a gap in
+ * either is fixed in the Edit tender window, which then opens over the tab
+ * for a user who may change the tender. A user who may only confirm it gets
+ * the tab's gaps note, as for any other gap.
+ */
+export const gapOpensBasicsWindow = (
+  gaps: readonly ConfirmGap[],
+  canMutate: boolean
+): boolean => {
+  const field = firstGapField(gaps);
+  return canMutate && field !== undefined && changesInBasicsWindow(field);
+};
+
+/** The details changed in the Edit tender window rather than on the tab. */
+export const changesInBasicsWindow = (field: PlanField): boolean =>
+  field === 'description' || field === 'method';
+
 /**
  * What the notice shows: nothing until the gaps have been listed, then the
- * gaps' lines for as long as the tender is planned and has any.
+ * notice for as long as the tender is planned and has any of the plan's.
  */
-export const visibleGapNotes = (
+export const visiblePlanNotice = (
   listed: boolean,
   status: TenderStatus,
   gaps: readonly ConfirmGap[]
-): string[] => (listed && status === 'PLANNING' ? gapNotes(gaps) : []);
+): PlanNotice | undefined => {
+  if (!listed || status !== 'PLANNING') return undefined;
+  const notice = planNotice(gaps);
+  return notice.missing.length > 0 || notice.deadlineOrder ? notice : undefined;
+};
+
+/** The field the deadline-order sentence links to. */
+export const DEADLINE_FIELD: PlanField =
+  GAP_FIELD.RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT;
 
 /**
  * The Plan step's flag: once the gaps have been listed, how many are left and
@@ -253,10 +253,33 @@ export const planStepFlag = (
   gaps: readonly ConfirmGap[]
 ): StepFlag | undefined => {
   const count = planGaps(gaps).length;
-  return listed && count > 0
-    ? { count, note: t('tender.plan.step-to-fix', { count }) }
-    : undefined;
+  return listed && count > 0 ? { count, note: planStepNote(gaps) } : undefined;
 };
+
+/**
+ * The Plan step's note: the fields not filled in, by their labels in field
+ * order, then the deadline order ("Incoterm not filled in").
+ */
+export const planStepNote = (gaps: readonly ConfirmGap[]): string => {
+  const ordered = planGaps(gaps);
+  const missing = ordered.filter(
+    (gap): gap is keyof typeof GAP_LABEL => gap in GAP_LABEL
+  );
+  const notes: string[] = [];
+  if (missing.length > 0)
+    notes.push(
+      t('tender.steps.missing-fields', {
+        fields: formatList(missing.map(gap => t(GAP_LABEL[gap]))),
+      })
+    );
+  if (ordered.includes('RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'))
+    notes.push(t('tender.steps.deadline-order'));
+  return notes.join('; ');
+};
+
+/** The Plan step's work is done: nothing on it is left to fill in. */
+export const planDone = (gaps: readonly ConfirmGap[]): boolean =>
+  planGaps(gaps).length === 0;
 
 /** The gaps stay listed until the plan's have all been fixed. */
 export const gapsStillListed = (
@@ -311,9 +334,6 @@ const CONFIRMED_STATUSES: readonly TenderStatus[] = [
 /** The confirmed notice runs from Confirmed to Negotiation & Award. */
 export const showsConfirmedNotice = (status: TenderStatus): boolean =>
   CONFIRMED_STATUSES.includes(status);
-
-export const confirmedNotice = (user: string, datetime: string): string =>
-  t('tender.plan.confirmed-notice', { user, datetime });
 
 export type DocumentPanelState = { canUpload: boolean; canRemove: boolean };
 
@@ -392,33 +412,6 @@ export const incotermLabel = (incoterm: Incoterm): string =>
 export const incotermOptions = (): SelectOption[] =>
   INCOTERMS.map(value => ({ value, label: incotermLabel(value) }));
 
-const METHOD_LABEL: Record<TenderMethod, LocaleKey> = {
-  RFQ: 'tender.plan.method-rfq',
-  RFT: 'tender.plan.method-rft',
-};
-
-export const methodLabel = (method: TenderMethod): string =>
-  t(METHOD_LABEL[method]);
-
-/** RFQ, RFT, then Direct contracting with what it means beneath. */
-export const methodOptions = (): SelectOption[] => [
-  ...(['RFQ', 'RFT'] as const).map(value => ({
-    value,
-    label: methodLabel(value),
-  })),
-  {
-    value: 'DIRECT_CONTRACTING',
-    label: t('label.direct-contracting'),
-    description: t('tender.plan.direct-contracting-helper'),
-  },
-];
-
-/** The Method field's read-only value. */
-export const methodChoiceLabel = (choice: MethodChoice): string =>
-  choice === 'DIRECT_CONTRACTING'
-    ? t('label.direct-contracting')
-    : methodLabel(choice);
-
 const TERM_LABEL: Record<TenderTerm, LocaleKey> = {
   ONE_OFF: 'label.one-off-purchase',
   CONTRACT_PERIOD: 'tender.plan.term-contract-period',
@@ -427,12 +420,35 @@ const TERM_LABEL: Record<TenderTerm, LocaleKey> = {
 
 export const termLabel = (term: TenderTerm): string => t(TERM_LABEL[term]);
 
-/** The three mutually exclusive terms. */
-export const termOptions = (): SelectOption[] =>
-  (['ONE_OFF', 'CONTRACT_PERIOD', 'CONTRACT_END_DATE'] as const).map(value => ({
-    value,
-    label: termLabel(value),
-  }));
+/** The Term choice standing for no term: a radio group can't be cleared. */
+export const NO_TERM = 'NONE';
+
+/** The Term choice a tender's term shows as. */
+export const termChoice = (term: TenderTerm | null): string => term ?? NO_TERM;
+
+/** The term a Term choice sets: none, or one of the three terms. */
+export const termOfChoice = (choice: string): TenderTerm | null =>
+  choice === NO_TERM ? null : (choice as TenderTerm);
+
+const termOption = (value: string, label: () => string): RadioOption => ({
+  value,
+  get label() {
+    return label();
+  },
+  testId: `tender-plan-term-${value.toLowerCase().replaceAll('_', '-')}`,
+});
+
+/**
+ * No term, then the three terms. Built once: RadioGroup keys its rows by
+ * option object, so options rebuilt on every read would remount the control
+ * just used. The labels are getters, so they follow the language.
+ */
+export const TERM_CHOICES: RadioOption[] = [
+  termOption(NO_TERM, () => t('tender.plan.term-none')),
+  termOption('ONE_OFF', () => termLabel('ONE_OFF')),
+  termOption('CONTRACT_PERIOD', () => termLabel('CONTRACT_PERIOD')),
+  termOption('CONTRACT_END_DATE', () => termLabel('CONTRACT_END_DATE')),
+];
 
 /** Quote deadline offers no time before the advertisement date. */
 export const quoteDeadlineMin = (
@@ -443,12 +459,11 @@ export const quoteDeadlineMin = (
 
 export type PlanChange =
   | { field: 'reference' | 'description' | 'notes'; value: string }
-  | { field: 'method'; value: MethodChoice }
   | { field: 'incoterm'; value: Incoterm | null }
   | { field: 'category'; key: string; value: string | null }
   | { field: 'advertiseDate' | 'quoteDeadline'; value: string | null }
-  | { field: 'term'; value: TenderTerm }
-  | { field: 'contractPeriod'; value: PeriodDraft }
+  | { field: 'term'; value: TenderTerm | null }
+  | { field: 'contractPeriod'; value: number | undefined }
   | { field: 'contractEndDate'; value: string | null };
 
 export type UpdateTenderInput = UpdateTenderDetailsVariables['input'];
@@ -469,16 +484,6 @@ export const updateInput = (
       return { id, description: { value: textValue(change.value) } };
     case 'notes':
       return { id, notes: { value: textValue(change.value) } };
-    // Direct contracting is a sourcing type, and the server clears the
-    // method with it; RFQ or RFT makes the tender competitive again.
-    case 'method':
-      return change.value === 'DIRECT_CONTRACTING'
-        ? { id, sourcingType: 'DIRECT_CONTRACTING' }
-        : {
-            id,
-            sourcingType: 'COMPETITIVE',
-            method: { value: change.value },
-          };
     case 'incoterm':
       return { id, incoterm: { value: change.value } };
     case 'category':
@@ -490,15 +495,33 @@ export const updateInput = (
     case 'term':
       return { id, term: { value: change.value } };
     case 'contractPeriod':
-      return {
-        id,
-        contractPeriodYears: { value: periodPartValue(change.value.years) },
-        contractPeriodMonths: { value: periodPartValue(change.value.months) },
-        contractPeriodDays: { value: periodPartValue(change.value.days) },
-      };
+      // Months alone hold the period; the server clears any years and days.
+      return { id, contractPeriodMonths: { value: change.value ?? null } };
     case 'contractEndDate':
       return { id, contractEndDate: { value: change.value } };
   }
+};
+
+/**
+ * The `updateTender` input for the Edit tender window's save: only what
+ * changed. Direct contracting is a sourcing type, and the server clears the
+ * method with it; RFQ or RFT makes the tender competitive with that method.
+ */
+export const basicsUpdateInput = (
+  id: string,
+  plan: Pick<TenderPlan, 'description' | 'sourcingType' | 'method'>,
+  form: TenderBasics
+): UpdateTenderInput => {
+  const input: UpdateTenderInput = { id };
+  const description = form.description.trim();
+  if (description !== (plan.description ?? ''))
+    input.description = { value: description };
+  if (form.method !== '' && form.method !== methodChoice(plan)) {
+    const next = sourcingAndMethod(form.method);
+    input.sourcingType = next.sourcingType;
+    if (next.method) input.method = { value: next.method };
+  }
+  return input;
 };
 
 // ── A rejected change shows at its field ────────────────────────────────────

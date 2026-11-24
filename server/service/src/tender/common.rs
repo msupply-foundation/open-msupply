@@ -108,6 +108,17 @@ pub fn is_high_risk_tender_log(log_type: &ActivityLogType) -> bool {
     HIGH_RISK_TENDER_LOG_TYPES.contains(log_type)
 }
 
+/// The length of a tender's contract period in whole months (spec/procurement/data.md § tender).
+/// Years, where a row has them, count as 12 months each; days are left out, because months
+/// can't hold them exactly. 0 or less means the period has no length.
+pub fn contract_period_months(tender: &TenderRow) -> i32 {
+    tender
+        .contract_period_years
+        .unwrap_or(0)
+        .saturating_mul(12)
+        .saturating_add(tender.contract_period_months.unwrap_or(0))
+}
+
 /// A log value for an optional enum column, in its stored form.
 pub(crate) fn enum_text<T: AsRef<str>>(value: &Option<T>) -> Option<String> {
     value.as_ref().map(|value| value.as_ref().to_string())

@@ -13,20 +13,24 @@ use crate::{
 };
 use chrono::NaiveDate;
 use repository::{
-    CurrencyRow, CurrencyRowRepository, InvoiceRow, InvoiceRowRepository, ItemRow,
+    ContextRow, ContextRowRepository, PermissionType, UserPermissionRow,
+    UserPermissionRowRepository,
+};
+use repository::{
+    CurrencyRow, CurrencyRowRepository, EqualFilter, InvoiceRow, InvoiceRowRepository, ItemRow,
     ItemRowRepository, ItemType, ItemVariantRow, ItemVariantRowRepository, KeyType,
     KeyValueStoreRepository, LanguageType, LocationTypeRow, LocationTypeRowRepository,
     MasterListRow, MasterListRowRepository, NameRow, NameRowRepository, NameRowType,
-    RequisitionLineRow, RequisitionLineRowRepository, StorageConnection, StoreRow,
-    StoreRowRepository, UnitRow, UnitRowRepository, UserAccountRow, UserAccountRowRepository,
-    UserStoreJoinRow, UserStoreJoinRowRepository, VENCategory,
+    NameStoreJoinFilter, NameStoreJoinRepository, NameStoreJoinRow, RequisitionLineRow,
+    RequisitionLineRowRepository, SiteRow, SiteRowRepository, StorageConnection, StoreMode,
+    StoreRow, StoreRowRepository, UnitRow, UnitRowRepository, UserAccountRow,
+    UserAccountRowRepository, UserStoreJoinRow, UserStoreJoinRowRepository, VENCategory,
     mock::{
         MockDataInserts, mock_draft_request_requisition_line, mock_item_a_variant_1,
         mock_outbound_shipment_a, mock_store_a,
     },
     test_db::setup_all,
 };
-use repository::{PermissionType, UserPermissionRow, UserPermissionRowRepository};
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, RwLock},
@@ -2487,14 +2491,13 @@ async fn a_home_currency_an_invoice_uses_stays_the_home_currency() {
     let summary = CentralDataService
         .import(&ctx, &path, &no_sessions(), today())
         .unwrap();
-    assert_eq!(
-        row_errors(&summary)[0],
-        (
-            3,
-            Some("is_home_currency"),
-            "USD is used by an invoice as the home currency, so it must stay the home currency"
-        )
-    );
+    assert!(row_errors(&summary).contains(&(
+        3,
+        Some("is_home_currency"),
+        "USD is used by an invoice as the home currency, so it must stay the home currency"
+    )));
+    // Row 2's error is found after the sheet's last row, and takes it out of the count.
+    assert_eq!(summary.tables[0].updated, 0);
     assert_eq!(find_currency(&connection, "usd"), Some(usd()));
     assert_eq!(find_currency(&connection, "nzd"), Some(nzd()));
 
@@ -2998,7 +3001,7 @@ async fn item_references_are_found_by_code_or_id() {
             (
                 2,
                 Some("unit_name"),
-                "code and id conflict: Vial resolves to vial but id column contains tab"
+                "unit_name and unit_id conflict: Vial resolves to vial but unit_id contains tab"
             ),
             (3, Some("unit_name"), "referenced record not found"),
             (
@@ -3556,6 +3559,13 @@ fn all_users() -> ExportTable {
 #[actix_rt::test]
 async fn users_export_without_passwords_then_import_makes_no_changes() {
     let (connection, service_provider, dir, _) = user_setup("central_data_user_round_trip").await;
+    // Sorted in any letter case, so after anna.
+    UserAccountRowRepository::new(&connection)
+        .upsert_one(&UserAccountRow {
+            username: "Ben".to_string(),
+            ..ben()
+        })
+        .unwrap();
     let before = UserAccountRowRepository::new(&connection)
         .find_all()
         .unwrap();
@@ -3575,7 +3585,7 @@ async fn users_export_without_passwords_then_import_makes_no_changes() {
         .iter()
         .map(|row| (row.cells[1].as_str(), row.cells[2].as_str()))
         .collect();
-    assert_eq!(cells, [("anna", ""), ("ben", "")]);
+    assert_eq!(cells, [("anna", ""), ("Ben", "")]);
 
     let summary = CentralDataService
         .import(&ctx, &path, &no_sessions(), today())
@@ -5312,12 +5322,14 @@ async fn name_references_are_found_by_code_or_id() {
     assert_eq!(
         row_errors(&summary),
         vec![
+            // Found after every sheet has run, as the store sheet may add them, but listed in
+            // row order.
             (
                 2,
                 Some("supplying_store_code"),
                 "referenced record not found"
             ),
-            (3, Some("supplying_store_id"), "referenced record not found"),
+            // Row 3's id alone is saved as given, as sync saves it.
             (4, Some("supplying_store_id"), "referenced record not found"),
             (5, Some("currency_code"), "referenced record not found"),
             (6, Some("custom_data"), "custom_data must be JSON, or blank"),
@@ -5331,16 +5343,27 @@ async fn name_references_are_found_by_code_or_id() {
 
     let path = write_file(
         dir.path(),
-        name_sheet(vec![new(&[
-            ("code", "G"),
-            ("supplying_store_code", "MS"),
-            ("currency_code", "NZD"),
-        ])]),
+        name_sheet(vec![
+            new(&[
+                ("code", "G"),
+                ("supplying_store_code", "MS"),
+                ("currency_code", "NZD"),
+            ]),
+            new(&[("code", "H"), ("supplying_store_id", "not_synced_yet")]),
+        ]),
     );
     let summary = CentralDataService
         .import(&ctx, &path, &no_sessions(), today())
         .unwrap();
     assert_eq!(summary.errors, vec![]);
+    let waiting = NameRowRepository::new(&connection)
+        .find_by_trimmed_code("H")
+        .unwrap()
+        .remove(0);
+    assert_eq!(
+        waiting.supplying_store_id.as_deref(),
+        Some("not_synced_yet")
+    );
     let added = NameRowRepository::new(&connection)
         .find_by_trimmed_code("G")
         .unwrap()
@@ -5534,4 +5557,3372 @@ async fn a_system_name_is_not_exported_or_imported() {
         vec![(2, Some("code"), protected), (3, Some("id"), protected)]
     );
     assert_eq!(find_name(&connection, "invad"), invad);
+}
+
+const STORE_HEADERS: [&str; 8] = [
+    "id",
+    "code",
+    "site_id",
+    "store_mode",
+    "is_disabled",
+    "name_code",
+    "name_type",
+    "name_id",
+];
+
+fn store_sheet(rows: Vec<Vec<Value>>) -> Vec<u8> {
+    sheet::write(vec![sheet_data("store", &STORE_HEADERS, rows)]).unwrap()
+}
+
+/// A row of `STORE_HEADERS` with the given cells; the others are blank.
+fn store_row(cells: &[(&str, &str)]) -> Vec<Value> {
+    STORE_HEADERS
+        .iter()
+        .map(
+            |header| match cells.iter().find(|(column, _)| column == header) {
+                Some((_, cell)) if !cell.is_empty() => Value::Text(cell.to_string()),
+                _ => Value::Empty,
+            },
+        )
+        .collect()
+}
+
+/// On site 1, after `cells`, unless they say otherwise.
+fn new_store_row(cells: &[(&'static str, &'static str)]) -> Vec<Value> {
+    let defaults = [
+        ("site_id", "1"),
+        ("store_mode", "STORE"),
+        ("is_disabled", "FALSE"),
+    ];
+    let defaults: Vec<_> = defaults
+        .into_iter()
+        .filter(|(column, _)| !cells.iter().any(|(given, _)| given == column))
+        .collect();
+    store_row(&[cells, &defaults].concat())
+}
+
+fn find_store(connection: &StorageConnection, id: &str) -> Option<StoreRow> {
+    StoreRowRepository::new(connection)
+        .find_one_by_id(id)
+        .unwrap()
+}
+
+fn store_by_code(connection: &StorageConnection, code: &str) -> StoreRow {
+    StoreRowRepository::new(connection)
+        .find_by_trimmed_code(code)
+        .unwrap()
+        .remove(0)
+}
+
+fn stores_containing(contains: Option<&str>, is_active: Option<bool>) -> ExportTable {
+    ExportTable {
+        table: CentralDataTable::Store,
+        filter: ExportFilter {
+            contains: contains.map(str::to_string),
+            is_active,
+        },
+    }
+}
+
+/// `name_setup`, with site 1, a store-type name WARD without a store, and a logo on Main store,
+/// which is on site 0, a site the server doesn't have.
+async fn store_setup(name: &str) -> (StorageConnection, ServiceProvider, TempDir) {
+    let (connection, service_provider, dir) = name_setup(name).await;
+    SiteRowRepository::new(&connection)
+        .upsert(&SiteRow {
+            id: 1,
+            code: "S1".to_string(),
+            name: "Site 1".to_string(),
+            ..Default::default()
+        })
+        .unwrap();
+    NameRowRepository::new(&connection)
+        .upsert_one(&NameRow {
+            id: "ward_name".to_string(),
+            code: "WARD".to_string(),
+            name: "Ward".to_string(),
+            r#type: NameRowType::Store,
+            ..Default::default()
+        })
+        .unwrap();
+    StoreRowRepository::new(&connection)
+        .update_logo("store_main", Some("aGVsbG8="))
+        .unwrap();
+    (connection, service_provider, dir)
+}
+
+// covers: OMS-REG-CDIO-01.10, .11, .22, .65, .142
+
+#[actix_rt::test]
+async fn stores_export_then_import_makes_no_changes() {
+    let (connection, service_provider, dir) = store_setup("central_data_store_round_trip").await;
+    let ctx = service_provider.basic_context().unwrap();
+    StoreRowRepository::new(&connection)
+        .upsert_one(&StoreRow {
+            created_date: NaiveDate::from_ymd_opt(2024, 3, 1),
+            store_mode: StoreMode::Dispensary,
+            is_disabled: true,
+            ..find_store(&connection, "store_main").unwrap()
+        })
+        .unwrap();
+    let before = find_store(&connection, "store_main");
+
+    let bytes = CentralDataService
+        .export(&ctx, &[stores_containing(None, None)])
+        .unwrap();
+    let path = write_file(dir.path(), bytes);
+    let Ok(sheets) = sheet::read(&path, MAX_IMPORT_ROWS) else {
+        panic!("the export reads back")
+    };
+    let sheet = &sheets[0];
+    let cell = |column: &str| {
+        let position = sheet.headers.iter().position(|h| h == column).unwrap();
+        sheet.rows[0].cells[position].clone()
+    };
+    assert_eq!(
+        [
+            "site_id",
+            "store_mode",
+            "is_disabled",
+            "name_code",
+            "name_type",
+            "name_id",
+            "created_date",
+            "name_name"
+        ]
+        .map(cell),
+        [
+            "0",
+            "DISPENSARY",
+            "true",
+            "MAIN",
+            "STORE",
+            "main_store_name",
+            "2024-03-01",
+            "Main store"
+        ]
+    );
+    assert!(!sheet.headers.contains(&"logo".to_string()));
+
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(summary.tables[0].unchanged, 1);
+    assert_eq!(summary.changes, vec![]);
+    assert_eq!(find_store(&connection, "store_main"), before);
+}
+
+// covers: OMS-REG-CDIO-01.46, .142
+
+#[actix_rt::test]
+async fn a_store_export_searches_name_and_code_and_filters_by_status() {
+    let (connection, service_provider, _) = store_setup("central_data_store_filter").await;
+    let ctx = service_provider.basic_context().unwrap();
+    StoreRowRepository::new(&connection)
+        .upsert_one(&StoreRow {
+            id: "ward".to_string(),
+            code: "W1".to_string(),
+            name_id: "ward_name".to_string(),
+            is_disabled: true,
+            ..Default::default()
+        })
+        .unwrap();
+    let count = |contains: Option<&str>, is_active: Option<bool>| {
+        CentralDataService
+            .export_counts(&ctx, &[stores_containing(contains, is_active)])
+            .unwrap()[0]
+            .count
+    };
+
+    assert_eq!(
+        count(None, None),
+        RecordCount {
+            matching: 2,
+            total: 2
+        }
+    );
+    assert_eq!(count(Some(" main "), None).matching, 1);
+    assert_eq!(count(Some("w1"), None).matching, 1);
+    assert_eq!(count(None, Some(true)).matching, 1);
+    assert_eq!(count(Some("ward"), Some(true)).matching, 0);
+}
+
+// covers: OMS-REG-CDIO-01.12, .37, .138, .141, .142
+
+#[actix_rt::test]
+async fn store_rows_add_and_update_by_code() {
+    let (connection, service_provider, dir) = store_setup("central_data_store_upsert").await;
+    let ctx = service_provider.basic_context().unwrap();
+
+    let path = write_file(
+        dir.path(),
+        store_sheet(vec![
+            new_store_row(&[
+                ("code", "W1"),
+                ("name_code", "WARD"),
+                ("name_type", "STORE"),
+            ]),
+            // No id: found by code. Blank cells keep the saved values.
+            store_row(&[("code", "MS"), ("store_mode", "dispensary")]),
+            store_row(&[("code", "NEW")]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (4, Some("site_id"), "site_id is required for a new store"),
+            (
+                4,
+                Some("store_mode"),
+                "store_mode is required for a new store"
+            ),
+            (
+                4,
+                Some("is_disabled"),
+                "is_disabled is required for a new store"
+            ),
+            (
+                4,
+                Some("name_code"),
+                "name_code is required for a new store"
+            ),
+        ]
+    );
+
+    let path = write_file(
+        dir.path(),
+        store_sheet(vec![
+            new_store_row(&[
+                ("code", "W1"),
+                ("name_code", "WARD"),
+                ("name_type", "STORE"),
+            ]),
+            store_row(&[("code", "MS"), ("store_mode", "dispensary")]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(
+        (summary.tables[0].inserted, summary.tables[0].updated),
+        (1, 1)
+    );
+    assert_eq!(summary.changes[0].record, "Ward (W1)");
+    assert_eq!(
+        summary.changes[1].fields,
+        vec![FieldChange {
+            column: "store_mode",
+            from: "STORE".to_string(),
+            to: "DISPENSARY".to_string(),
+        }]
+    );
+    let ward = store_by_code(&connection, "W1");
+    assert_eq!(
+        (ward.name_id.as_str(), ward.site_id, ward.created_date),
+        ("ward_name", 1, Some(today()))
+    );
+    // It sees its own name, as the store made at setup does.
+    let own_name: Vec<_> = NameStoreJoinRepository::new(&connection)
+        .query_by_filter(NameStoreJoinFilter {
+            store_id: Some(EqualFilter::equal_to(ward.id.clone())),
+            ..Default::default()
+        })
+        .unwrap()
+        .into_iter()
+        .map(|join| (join.name_store_join.name_id, join.name_store_join.visible))
+        .collect();
+    assert_eq!(own_name, [("ward_name".to_string(), true)]);
+    let main = find_store(&connection, "store_main").unwrap();
+    assert_eq!(main.store_mode, StoreMode::Dispensary);
+    // No column: the logo is left as it is.
+    assert_eq!(
+        StoreRowRepository::new(&connection)
+            .find_logo_by_id("store_main")
+            .unwrap()
+            .unwrap()
+            .logo
+            .as_deref(),
+        Some("aGVsbG8=")
+    );
+
+    // Disabling is a delete, enabling an update.
+    let path = write_file(
+        dir.path(),
+        store_sheet(vec![
+            store_row(&[("code", "W1"), ("is_disabled", "TRUE")]),
+            store_row(&[("code", "MS"), ("is_disabled", "FALSE")]),
+        ]),
+    );
+    StoreRowRepository::new(&connection)
+        .upsert_one(&StoreRow {
+            is_disabled: true,
+            ..main
+        })
+        .unwrap();
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(
+        summary
+            .changes
+            .iter()
+            .map(|change| change.change)
+            .collect::<Vec<_>>(),
+        [Change::Deleted, Change::Updated]
+    );
+    assert!(store_by_code(&connection, "W1").is_disabled);
+}
+
+// covers: OMS-REG-CDIO-01.24, .139
+
+#[actix_rt::test]
+async fn a_store_finds_a_store_name_by_code_or_by_id() {
+    let (connection, service_provider, dir) = store_setup("central_data_store_name").await;
+    let ctx = service_provider.basic_context().unwrap();
+    let names = NameRowRepository::new(&connection);
+    // WARD is a facility's code too, but a blank type looks among store names.
+    names
+        .upsert_one(&NameRow {
+            id: "ward_facility".to_string(),
+            code: "WARD".to_string(),
+            name: "Ward clinic".to_string(),
+            r#type: NameRowType::Facility,
+            ..Default::default()
+        })
+        .unwrap();
+    names
+        .upsert_one(&NameRow {
+            id: "old_store_name".to_string(),
+            code: "OLD".to_string(),
+            name: "Old store".to_string(),
+            r#type: NameRowType::Store,
+            deleted_datetime: datetime(2025, 1, 1),
+            ..Default::default()
+        })
+        .unwrap();
+
+    let path = write_file(
+        dir.path(),
+        store_sheet(vec![
+            new_store_row(&[("code", "A"), ("name_code", "NOPE"), ("name_type", "STORE")]),
+            new_store_row(&[("code", "B"), ("name_id", "clinic")]),
+            new_store_row(&[
+                ("code", "C"),
+                ("name_code", "CL1"),
+                ("name_type", "FACILITY"),
+            ]),
+            new_store_row(&[("code", "D"), ("name_code", "OLD")]),
+            new_store_row(&[("code", "E"), ("name_code", "MAIN"), ("name_type", "STORE")]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (2, Some("name_code"), "referenced record not found"),
+            (
+                3,
+                Some("name_id"),
+                "Central clinic (CL1) is of type FACILITY. A store's name must be of type STORE"
+            ),
+            (
+                4,
+                Some("name_code"),
+                "Central clinic (CL1) is of type FACILITY. A store's name must be of type STORE"
+            ),
+            (
+                5,
+                Some("name_code"),
+                "Old store (OLD) is deleted, so a store can't have it"
+            ),
+            (
+                6,
+                Some("name_code"),
+                "Main store (MAIN) is already store MS's name. A name can be only one store's"
+            ),
+        ]
+    );
+
+    let path = write_file(
+        dir.path(),
+        store_sheet(vec![
+            new_store_row(&[("code", "F"), ("name_code", "WARD")]),
+            new_store_row(&[("code", "G"), ("name_id", "main_store_name")]),
+        ]),
+    );
+    // Main store gives up its name to G.
+    StoreRowRepository::new(&connection)
+        .upsert_one(&StoreRow {
+            name_id: "ward_facility".to_string(),
+            ..find_store(&connection, "store_main").unwrap()
+        })
+        .unwrap();
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(store_by_code(&connection, "F").name_id, "ward_name");
+    assert_eq!(store_by_code(&connection, "G").name_id, "main_store_name");
+
+    // A saved store whose name isn't a store name, as Main store's now is, keeps it and stays
+    // editable, and an unedited export of it imports unchanged.
+    let bytes = CentralDataService
+        .export(&ctx, &[stores_containing(Some("MS"), None)])
+        .unwrap();
+    let path = write_file(dir.path(), bytes);
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(summary.tables[0].unchanged, 1);
+    let path = write_file(
+        dir.path(),
+        store_sheet(vec![store_row(&[
+            ("code", "MS"),
+            ("store_mode", "DISPENSARY"),
+        ])]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    let main = find_store(&connection, "store_main").unwrap();
+    assert_eq!(
+        (main.name_id.as_str(), main.store_mode),
+        ("ward_facility", StoreMode::Dispensary)
+    );
+}
+
+// covers: OMS-REG-CDIO-01.139
+
+#[actix_rt::test]
+async fn a_store_cannot_have_a_patient_or_a_system_name() {
+    let (connection, service_provider, dir) = store_setup("central_data_store_patient_name").await;
+    let ctx = service_provider.basic_context().unwrap();
+
+    let path = write_file(
+        dir.path(),
+        store_sheet(vec![
+            new_store_row(&[("code", "A"), ("name_id", "patient")]),
+            new_store_row(&[("code", "B"), ("name_id", "invad")]),
+            new_store_row(&[
+                ("code", "C"),
+                ("name_code", "invad"),
+                ("name_type", "INVAD"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (
+                2,
+                Some("name_id"),
+                "Moreau, Anna (P001) is of type PATIENT. A store's name must be of type STORE"
+            ),
+            (
+                3,
+                Some("name_id"),
+                "Inventory adjustments (invad) is of type INVAD. A store's name must be of type STORE"
+            ),
+            (
+                4,
+                Some("name_code"),
+                "Inventory adjustments (invad) is of type INVAD. A store's name must be of type STORE"
+            ),
+        ]
+    );
+    assert!(
+        StoreRowRepository::new(&connection)
+            .find_by_trimmed_code("A")
+            .unwrap()
+            .is_empty()
+    );
+}
+
+// covers: OMS-REG-CDIO-01.139
+
+#[actix_rt::test]
+async fn a_store_whose_name_is_a_patient_imports_unchanged() {
+    let (connection, service_provider, dir) =
+        store_setup("central_data_store_patient_round_trip").await;
+    let ctx = service_provider.basic_context().unwrap();
+    // As old data can have it; import can't give a store such a name.
+    StoreRowRepository::new(&connection)
+        .upsert_one(&StoreRow {
+            name_id: "patient".to_string(),
+            ..find_store(&connection, "store_main").unwrap()
+        })
+        .unwrap();
+    let before = find_store(&connection, "store_main");
+
+    let bytes = CentralDataService
+        .export(&ctx, &[stores_containing(Some("MS"), None)])
+        .unwrap();
+    let path = write_file(dir.path(), bytes);
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(summary.tables[0].unchanged, 1);
+    assert_eq!(find_store(&connection, "store_main"), before);
+}
+
+// covers: OMS-REG-CDIO-01.23, .39, .140
+
+#[actix_rt::test]
+async fn a_store_code_is_not_taken_and_its_site_must_be_on_the_server() {
+    let (connection, service_provider, dir) = store_setup("central_data_store_code_site").await;
+    let ctx = service_provider.basic_context().unwrap();
+
+    let path = write_file(
+        dir.path(),
+        store_sheet(vec![
+            new_store_row(&[("id", "new"), ("code", "MS"), ("name_code", "WARD")]),
+            new_store_row(&[("code", "W1"), ("name_code", "WARD"), ("site_id", "99")]),
+            store_row(&[("code", "MS"), ("site_id", "99")]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (
+                2,
+                Some("code"),
+                "code and id conflict: MS has code MS and id store_main, but this row has code MS and id new"
+            ),
+            (3, Some("site_id"), "Site 99 isn't on this server"),
+            (4, Some("site_id"), "Site 99 isn't on this server"),
+        ]
+    );
+
+    // Main store is on site 0, which the server doesn't have, and stays editable.
+    let path = write_file(
+        dir.path(),
+        store_sheet(vec![store_row(&[
+            ("code", "MS"),
+            ("site_id", "0"),
+            ("store_mode", "DISPENSARY"),
+        ])]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(
+        find_store(&connection, "store_main").unwrap().store_mode,
+        StoreMode::Dispensary
+    );
+}
+
+// covers: OMS-REG-CDIO-01.133, .143
+
+#[actix_rt::test]
+async fn a_name_finds_a_supplying_store_the_store_sheet_adds() {
+    let (connection, service_provider, dir) = store_setup("central_data_name_later_store").await;
+    let ctx = service_provider.basic_context().unwrap();
+    let file = |names: Vec<Vec<Value>>, stores: Vec<Vec<Value>>| {
+        sheet::write(vec![
+            sheet_data("name", &NAME_HEADERS, names),
+            sheet_data("store", &STORE_HEADERS, stores),
+        ])
+        .unwrap()
+    };
+    // The clinic's saved values, but supplied by the store the file adds.
+    let clinic = name_row(&[
+        ("code", "CL1"),
+        ("type", "FACILITY"),
+        ("supplying_store_code", "NEW"),
+        ("phone", "007"),
+        ("custom_data", r#"{"beds":4}"#),
+        ("currency_code", "NZD"),
+    ]);
+    let new_store = new_store_row(&[("id", "new_store"), ("code", "NEW"), ("name_code", "WARD")]);
+    let path = write_file(
+        dir.path(),
+        file(
+            vec![
+                clinic,
+                new_name_row(&[
+                    ("code", "CL9"),
+                    ("type", "FACILITY"),
+                    ("name", "New clinic"),
+                    ("supplying_store_id", "new_store"),
+                ]),
+            ],
+            vec![new_store],
+        ),
+    );
+
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(
+        summary.changes[0],
+        RowChange {
+            sheet: "name".to_string(),
+            row: 2,
+            record: "Central clinic (CL1)".to_string(),
+            change: Change::Updated,
+            fields: vec![FieldChange {
+                column: "supplying_store_code",
+                from: "MS".to_string(),
+                to: "NEW".to_string(),
+            }],
+        }
+    );
+    // A preview writes nothing.
+    assert_eq!(
+        find_name(&connection, "clinic")
+            .unwrap()
+            .supplying_store_id
+            .as_deref(),
+        Some("store_main")
+    );
+
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    let supplier = |code: &str| {
+        NameRowRepository::new(&connection)
+            .find_by_trimmed_code(code)
+            .unwrap()
+            .remove(0)
+            .supplying_store_id
+    };
+    assert_eq!(supplier("CL1").as_deref(), Some("new_store"));
+    assert_eq!(supplier("CL9").as_deref(), Some("new_store"));
+
+    // Neither saved nor in the file; a DELETE row's must be saved, though the file adds it.
+    let path = write_file(
+        dir.path(),
+        file(
+            vec![
+                new_name_row(&[
+                    ("code", "CL8"),
+                    ("type", "FACILITY"),
+                    ("name", "Gone clinic"),
+                    ("supplying_store_code", "GONE"),
+                ]),
+                name_row(&[
+                    ("code", "CL9"),
+                    ("type", "FACILITY"),
+                    ("supplying_store_code", "NEW2"),
+                    ("delete", "DELETE"),
+                ]),
+                // With a store sheet, an id alone is checked too.
+                new_name_row(&[
+                    ("code", "CL6"),
+                    ("type", "FACILITY"),
+                    ("name", "Waiting clinic"),
+                    ("supplying_store_id", "not_synced_yet"),
+                ]),
+            ],
+            vec![new_store_row(&[("code", "NEW2"), ("name_code", "MAIN")])],
+        ),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    let not_found: Vec<_> = row_errors(&summary)
+        .into_iter()
+        .filter(|(_, _, message)| *message == "referenced record not found")
+        .collect();
+    assert_eq!(
+        not_found,
+        vec![
+            (
+                2,
+                Some("supplying_store_code"),
+                "referenced record not found"
+            ),
+            (
+                3,
+                Some("supplying_store_code"),
+                "referenced record not found"
+            ),
+            (4, Some("supplying_store_id"), "referenced record not found"),
+        ]
+    );
+    // Counted against the name sheet, though found after the store sheet ran.
+    assert_eq!(summary.tables[0].table, CentralDataTable::Name);
+    assert_eq!(summary.tables[0].error_count, 4);
+    // A row with errors writes nothing, so CL8 isn't counted or listed as added.
+    assert_eq!(
+        (summary.tables[0].inserted, summary.tables[0].deleted),
+        (0, 0)
+    );
+    assert!(summary.changes.iter().all(|change| change.sheet != "name"));
+}
+
+// covers: OMS-REG-CDIO-01.143
+
+#[actix_rt::test]
+async fn without_a_store_sheet_a_missing_supplying_store_is_saved_by_its_id() {
+    let (_, service_provider, dir) = store_setup("central_data_name_no_store_sheet").await;
+    let ctx = service_provider.basic_context().unwrap();
+    let path = write_file(
+        dir.path(),
+        name_sheet(vec![
+            new_name_row(&[
+                ("code", "CL8"),
+                ("type", "FACILITY"),
+                ("name", "Gone clinic"),
+                ("supplying_store_code", "GONE"),
+            ]),
+            new_name_row(&[("code", "CL7"), ("type", "FACILITY"), ("name", "Clinic")]),
+            // A store the code and id don't find is saved by its id, as sync saves it.
+            new_name_row(&[
+                ("code", "CL6"),
+                ("type", "FACILITY"),
+                ("name", "Waiting clinic"),
+                ("supplying_store_code", "LATER"),
+                ("supplying_store_id", "later_store"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    // A code alone has no id to save.
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("supplying_store_code"),
+            "referenced record not found"
+        )]
+    );
+    assert_eq!(summary.tables[0].inserted, 2);
+    assert_eq!(
+        summary
+            .changes
+            .iter()
+            .map(|change| change.row)
+            .collect::<Vec<_>>(),
+        [3, 4]
+    );
+}
+
+// covers: OMS-REG-CDIO-01.15, .143
+
+#[actix_rt::test]
+async fn an_error_found_after_the_store_sheet_is_listed_in_row_order_past_the_cap() {
+    let (_, service_provider, dir) = store_setup("central_data_later_error_listed").await;
+    let ctx = service_provider.basic_context().unwrap();
+    // Row 2's store is looked for after the store sheet; rows 3 on each have an error at once.
+    let mut names = vec![new_name_row(&[
+        ("code", "CL8"),
+        ("type", "FACILITY"),
+        ("name", "Gone clinic"),
+        ("supplying_store_code", "GONE"),
+    ])];
+    for i in 0..MAX_ROWS_LISTED + 20 {
+        let mut row = new_name_row(&[("type", "FACILITY"), ("name", "Clinic")]);
+        row[1] = Value::Text(format!("C{i}"));
+        row[4] = Value::Text("maybe".to_string());
+        names.push(row);
+    }
+    let bytes = sheet::write(vec![
+        sheet_data("name", &NAME_HEADERS, names),
+        sheet_data(
+            "store",
+            &STORE_HEADERS,
+            vec![new_store_row(&[("code", "W1"), ("name_code", "WARD")])],
+        ),
+    ])
+    .unwrap();
+    let path = write_file(dir.path(), bytes);
+
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(summary.error_count as usize, MAX_ROWS_LISTED + 21);
+    assert_eq!(summary.errors.len(), MAX_ROWS_LISTED);
+    assert_eq!(
+        (summary.errors[0].row, summary.errors[0].column.as_deref()),
+        (Some(2), Some("supplying_store_code"))
+    );
+}
+
+// covers: OMS-REG-CDIO-01.144
+
+#[actix_rt::test]
+async fn a_store_on_the_servers_own_site_can_be_moved_and_disabled() {
+    let (connection, service_provider, dir) = store_setup("central_data_store_own_site").await;
+    let ctx = service_provider.basic_context().unwrap();
+    // This server is site 2, with its own store.
+    SiteRowRepository::new(&connection)
+        .upsert(&SiteRow {
+            id: 2,
+            code: "S2".to_string(),
+            name: "Central".to_string(),
+            ..Default::default()
+        })
+        .unwrap();
+    KeyValueStoreRepository::new(&connection)
+        .set_i32(KeyType::SettingsSyncSiteId, Some(2))
+        .unwrap();
+    StoreRowRepository::new(&connection)
+        .upsert_one(&StoreRow {
+            id: "central".to_string(),
+            code: "CENTRAL".to_string(),
+            site_id: 2,
+            name_id: "ward_name".to_string(),
+            ..Default::default()
+        })
+        .unwrap();
+
+    // As sync and the Sites screen allow, though its users can no longer log in here.
+    let path = write_file(
+        dir.path(),
+        store_sheet(vec![store_row(&[
+            ("code", "CENTRAL"),
+            ("site_id", "1"),
+            ("is_disabled", "TRUE"),
+        ])]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(summary.changes[0].change, Change::Deleted);
+    let central = find_store(&connection, "central").unwrap();
+    assert_eq!((central.site_id, central.is_disabled), (1, true));
+}
+
+const JOIN_HEADERS: [&str; 9] = [
+    "id",
+    "store_code",
+    "store_id",
+    "name_code",
+    "name_type",
+    "name_id",
+    "name_is_customer",
+    "name_is_supplier",
+    "delete",
+];
+
+fn join_sheet_data(rows: Vec<Vec<Value>>) -> SheetData {
+    sheet_data("name_store_join", &JOIN_HEADERS, rows)
+}
+
+fn join_sheet(rows: Vec<Vec<Value>>) -> Vec<u8> {
+    sheet::write(vec![join_sheet_data(rows)]).unwrap()
+}
+
+/// A row of `JOIN_HEADERS` with the given cells; the others are blank.
+fn join_row(cells: &[(&str, &str)]) -> Vec<Value> {
+    JOIN_HEADERS
+        .iter()
+        .map(
+            |header| match cells.iter().find(|(column, _)| column == header) {
+                Some((_, cell)) if !cell.is_empty() => Value::Text(cell.to_string()),
+                _ => Value::Empty,
+            },
+        )
+        .collect()
+}
+
+fn add_join(connection: &StorageConnection, id: &str, store_id: &str, name_id: &str) {
+    NameStoreJoinRepository::new(connection)
+        .upsert_one(&NameStoreJoinRow {
+            id: id.to_string(),
+            store_id: store_id.to_string(),
+            name_id: name_id.to_string(),
+            name_is_customer: true,
+            name_is_supplier: false,
+            visible: true,
+        })
+        .unwrap();
+}
+
+/// Each of the store's joins, as (id, name id, customer, supplier), in id order.
+fn joins_of(connection: &StorageConnection, store_id: &str) -> Vec<(String, String, bool, bool)> {
+    let mut joins: Vec<_> = NameStoreJoinRepository::new(connection)
+        .query_by_filter(NameStoreJoinFilter {
+            store_id: Some(EqualFilter::equal_to(store_id.to_string())),
+            ..Default::default()
+        })
+        .unwrap()
+        .into_iter()
+        .map(|join| {
+            let join = join.name_store_join;
+            (
+                join.id,
+                join.name_id,
+                join.name_is_customer,
+                join.name_is_supplier,
+            )
+        })
+        .collect();
+    joins.sort();
+    joins
+}
+
+fn joins_containing(contains: Option<&str>) -> ExportTable {
+    ExportTable {
+        table: CentralDataTable::NameStoreJoin,
+        filter: ExportFilter {
+            contains: contains.map(str::to_string),
+            ..Default::default()
+        },
+    }
+}
+
+/// `store_setup`, with Main store seeing its own name, the clinic, the deleted clinic, the patient
+/// and the system name `invad`.
+async fn join_setup(name: &str) -> (StorageConnection, ServiceProvider, TempDir) {
+    let (connection, service_provider, dir) = store_setup(name).await;
+    for (id, name_id) in [
+        ("join_own", "main_store_name"),
+        ("join_clinic", "clinic"),
+        ("join_closed", "closed"),
+        ("join_patient", "patient"),
+        ("join_invad", "invad"),
+    ] {
+        add_join(&connection, id, "store_main", name_id);
+    }
+    (connection, service_provider, dir)
+}
+
+// covers: OMS-REG-CDIO-01.10, .11, .145
+
+#[actix_rt::test]
+async fn name_store_joins_export_then_import_makes_no_changes() {
+    let (connection, service_provider, dir) = join_setup("central_data_join_round_trip").await;
+    let ctx = service_provider.basic_context().unwrap();
+    let before = joins_of(&connection, "store_main");
+
+    let bytes = CentralDataService
+        .export(&ctx, &[joins_containing(None)])
+        .unwrap();
+    let path = write_file(dir.path(), bytes);
+    let Ok(sheets) = sheet::read(&path, MAX_IMPORT_ROWS) else {
+        panic!("the export reads back")
+    };
+    let sheet = &sheets[0];
+    assert_eq!(
+        sheet.headers,
+        [JOIN_HEADERS.as_slice(), &["store_name", "name_name"]].concat()
+    );
+    // Neither the patient's join nor the system name's; the deleted name's is.
+    let rows: Vec<&[String]> = sheet.rows.iter().map(|row| row.cells.as_slice()).collect();
+    assert_eq!(
+        rows,
+        [
+            [
+                "join_clinic",
+                "MS",
+                "store_main",
+                "CL1",
+                "FACILITY",
+                "clinic",
+                "true",
+                "false",
+                "",
+                "Main store",
+                "Central clinic"
+            ],
+            [
+                "join_closed",
+                "MS",
+                "store_main",
+                "CL2",
+                "FACILITY",
+                "closed",
+                "true",
+                "false",
+                "",
+                "Main store",
+                "Closed clinic"
+            ],
+            [
+                "join_own",
+                "MS",
+                "store_main",
+                "MAIN",
+                "STORE",
+                "main_store_name",
+                "true",
+                "false",
+                "",
+                "Main store",
+                "Main store"
+            ],
+        ]
+    );
+
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(summary.tables[0].unchanged, 3);
+    assert_eq!(summary.changes, vec![]);
+    assert_eq!(joins_of(&connection, "store_main"), before);
+}
+
+// covers: OMS-REG-CDIO-01.46, .145
+
+#[actix_rt::test]
+async fn a_name_store_join_export_searches_name_and_store_code() {
+    let (connection, service_provider, _) = join_setup("central_data_join_filter").await;
+    let ctx = service_provider.basic_context().unwrap();
+    StoreRowRepository::new(&connection)
+        .upsert_one(&StoreRow {
+            id: "ward".to_string(),
+            code: "W1".to_string(),
+            name_id: "ward_name".to_string(),
+            ..Default::default()
+        })
+        .unwrap();
+    add_join(&connection, "join_ward", "ward", "clinic");
+    let count = |contains: Option<&str>| {
+        CentralDataService
+            .export_counts(&ctx, &[joins_containing(contains)])
+            .unwrap()[0]
+            .count
+    };
+
+    assert_eq!(
+        count(None),
+        RecordCount {
+            matching: 4,
+            total: 4
+        }
+    );
+    assert_eq!(count(Some(" cl1 ")).matching, 2);
+    assert_eq!(count(Some("w1")).matching, 1);
+    assert_eq!(count(Some("ms")).matching, 3);
+    // Not the name's name.
+    assert_eq!(count(Some("clinic")).matching, 0);
+}
+
+// covers: OMS-REG-CDIO-01.12, .25, .26, .36, .55, .146, .147
+
+#[actix_rt::test]
+async fn name_store_join_rows_add_update_and_delete_by_store_and_name() {
+    let (connection, service_provider, dir) = join_setup("central_data_join_upsert").await;
+    let ctx = service_provider.basic_context().unwrap();
+
+    let path = write_file(
+        dir.path(),
+        join_sheet(vec![
+            join_row(&[("store_code", "MS"), ("name_code", "WARD")]),
+            join_row(&[("name_code", "WARD"), ("name_is_customer", "TRUE")]),
+            join_row(&[
+                ("store_code", "MS"),
+                ("name_code", "CL1"),
+                ("delete", "Delete"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (
+                2,
+                Some("name_is_customer"),
+                "name_is_customer is required for a new name in a store"
+            ),
+            (
+                2,
+                Some("name_is_supplier"),
+                "name_is_supplier is required for a new name in a store"
+            ),
+            (
+                3,
+                Some("store_code"),
+                "store_code is required for a new name in a store"
+            ),
+            (
+                3,
+                Some("name_is_supplier"),
+                "name_is_supplier is required for a new name in a store"
+            ),
+            (
+                4,
+                Some("delete"),
+                "\"Delete\" is not valid. Type DELETE to delete this row, or leave it blank"
+            ),
+        ]
+    );
+
+    let path = write_file(
+        dir.path(),
+        join_sheet(vec![
+            // WARD is a store's name; a blank type looks among every type but patients.
+            join_row(&[
+                ("store_code", "MS"),
+                ("name_code", "WARD"),
+                ("name_is_customer", "FALSE"),
+                ("name_is_supplier", "TRUE"),
+            ]),
+            // No id: found by its store and name. A blank cell keeps the saved value.
+            join_row(&[
+                ("store_code", "MS"),
+                ("name_code", "CL1"),
+                ("name_type", "facility"),
+                ("name_is_supplier", "TRUE"),
+            ]),
+            join_row(&[
+                ("id", "join_closed"),
+                ("store_code", "MS"),
+                ("name_code", "CL2"),
+                ("name_is_customer", "TRUE"),
+                ("delete", "DELETE"),
+            ]),
+            // Already gone: unchanged.
+            join_row(&[("id", "gone"), ("delete", "DELETE")]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(
+        summary.tables,
+        vec![TableChanges {
+            table: CentralDataTable::NameStoreJoin,
+            inserted: 1,
+            updated: 1,
+            deleted: 1,
+            unchanged: 1,
+            error_count: 0,
+        }]
+    );
+    assert_eq!(
+        summary
+            .changes
+            .iter()
+            .map(|change| (change.record.as_str(), change.change))
+            .collect::<Vec<_>>(),
+        [
+            ("Ward (WARD) in store MS", Change::Inserted),
+            ("Central clinic (CL1) in store MS", Change::Updated),
+            ("Closed clinic (CL2) in store MS", Change::Deleted),
+        ]
+    );
+    assert_eq!(
+        summary.changes[1].fields,
+        vec![FieldChange {
+            column: "name_is_supplier",
+            from: "FALSE".to_string(),
+            to: "TRUE".to_string(),
+        }]
+    );
+    let joins = joins_of(&connection, "store_main");
+    let mut names: Vec<_> = joins
+        .iter()
+        .map(|(_, name_id, customer, supplier)| (name_id.as_str(), *customer, *supplier))
+        .collect();
+    names.sort();
+    assert_eq!(
+        names,
+        [
+            ("clinic", true, true),
+            ("invad", true, false),
+            ("main_store_name", true, false),
+            ("patient", true, false),
+            ("ward_name", false, true),
+        ]
+    );
+
+    // A DELETE row may keep the saved values, but not change them.
+    let path = write_file(
+        dir.path(),
+        join_sheet(vec![join_row(&[
+            ("store_code", "MS"),
+            ("name_code", "CL1"),
+            ("name_is_supplier", "FALSE"),
+            ("delete", "DELETE"),
+        ])]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("delete"),
+            "A row marked DELETE can't also change name_is_supplier. Clear it or put back the saved value"
+        )]
+    );
+}
+
+// covers: OMS-REG-CDIO-01.24, .148
+
+#[actix_rt::test]
+async fn a_name_store_join_finds_its_store_and_name_by_code_or_id() {
+    let (connection, service_provider, dir) = join_setup("central_data_join_references").await;
+    let ctx = service_provider.basic_context().unwrap();
+    // CL1 is a store's code too, so a code with no type is ambiguous.
+    NameRowRepository::new(&connection)
+        .upsert_one(&NameRow {
+            id: "cl1_store".to_string(),
+            code: "CL1".to_string(),
+            name: "Clinic store".to_string(),
+            r#type: NameRowType::Store,
+            ..Default::default()
+        })
+        .unwrap();
+    let new = |cells: &[(&'static str, &'static str)]| {
+        join_row(
+            &[
+                cells,
+                &[("name_is_customer", "TRUE"), ("name_is_supplier", "FALSE")],
+            ]
+            .concat(),
+        )
+    };
+
+    let path = write_file(
+        dir.path(),
+        join_sheet(vec![
+            new(&[("store_code", "NOPE"), ("name_code", "WARD")]),
+            new(&[("store_code", "MS"), ("name_code", "CL1")]),
+            new(&[("store_code", "MS"), ("name_id", "patient")]),
+            new(&[("store_code", "MS"), ("name_id", "invad")]),
+            // A code alone never finds a system name.
+            new(&[("store_code", "MS"), ("name_code", "invad")]),
+            new(&[
+                ("store_code", "MS"),
+                ("name_id", "cl1_store"),
+                ("name_type", "FACILITY"),
+            ]),
+            new(&[
+                ("store_id", "store_main"),
+                ("name_code", "CL2"),
+                ("name_type", "FACILITY"),
+            ]),
+            // The id settles the ambiguous code.
+            new(&[
+                ("store_id", "store_main"),
+                ("name_code", "CL1"),
+                ("name_id", "cl1_store"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (2, Some("store_code"), "referenced record not found"),
+            (
+                3,
+                Some("name_code"),
+                "ambiguous reference, please provide id instead"
+            ),
+            (
+                4,
+                Some("name_id"),
+                "Moreau, Anna (P001) is a patient. Which stores see a patient isn't imported"
+            ),
+            (
+                5,
+                Some("name_id"),
+                "Inventory adjustments (invad) is a system name, as the server needs it, so import can't change which stores see it"
+            ),
+            (6, Some("name_code"), "referenced record not found"),
+            (
+                7,
+                Some("name_type"),
+                "Clinic store (CL1) is of type STORE, not FACILITY"
+            ),
+        ]
+    );
+    // The deleted clinic's join is saved, so a new one is the service's check.
+    NameStoreJoinRepository::new(&connection)
+        .delete("join_closed")
+        .unwrap();
+    let path = write_file(
+        dir.path(),
+        join_sheet(vec![new(&[
+            ("store_code", "MS"),
+            ("name_code", "CL2"),
+            ("name_type", "FACILITY"),
+        ])]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("name_code"),
+            "Closed clinic (CL2) is deleted, so a store can't be given it"
+        )]
+    );
+}
+
+// covers: OMS-REG-CDIO-01.24, .39, .149
+
+#[actix_rt::test]
+async fn a_name_store_join_row_cannot_change_its_store_or_name() {
+    let (connection, service_provider, dir) = join_setup("central_data_join_conflict").await;
+    let ctx = service_provider.basic_context().unwrap();
+    // Two joins for one store and name, as legacy data can have.
+    add_join(&connection, "join_clinic_2", "store_main", "clinic");
+
+    let path = write_file(
+        dir.path(),
+        join_sheet(vec![
+            join_row(&[
+                ("id", "join_own"),
+                ("name_code", "WARD"),
+                ("name_type", "STORE"),
+            ]),
+            join_row(&[
+                ("id", "copied"),
+                ("store_code", "MS"),
+                ("name_code", "MAIN"),
+                ("name_type", "STORE"),
+            ]),
+            join_row(&[("store_code", "MS"), ("name_code", "CL1")]),
+            // The id settles it.
+            join_row(&[
+                ("id", "join_clinic_2"),
+                ("store_code", "MS"),
+                ("name_code", "CL1"),
+                ("name_is_supplier", "TRUE"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (
+                2,
+                Some("name_code"),
+                "name_code and id conflict: Main store (MAIN) in store MS has name_code MAIN and id join_own, but this row has name_code WARD and id join_own"
+            ),
+            (
+                3,
+                Some("id"),
+                "id conflict: Main store (MAIN) in store MS has id join_own, but this row has id copied"
+            ),
+            (
+                4,
+                Some("id"),
+                "ambiguous reference, please provide id instead"
+            ),
+        ]
+    );
+    assert_eq!(summary.tables[0].updated, 1);
+}
+
+// covers: OMS-REG-CDIO-01.150
+
+#[actix_rt::test]
+async fn a_name_store_join_finds_a_store_the_store_sheet_adds_and_a_missing_reference_stops_a_delete()
+ {
+    let (connection, service_provider, dir) = join_setup("central_data_join_later_store").await;
+    let ctx = service_provider.basic_context().unwrap();
+
+    let path = write_file(
+        dir.path(),
+        sheet::write(vec![
+            sheet_data(
+                "store",
+                &STORE_HEADERS,
+                vec![new_store_row(&[
+                    ("code", "W1"),
+                    ("name_code", "WARD"),
+                    ("name_type", "STORE"),
+                ])],
+            ),
+            join_sheet_data(vec![join_row(&[
+                ("store_code", "W1"),
+                ("name_code", "CL1"),
+                ("name_is_customer", "TRUE"),
+                ("name_is_supplier", "FALSE"),
+            ])]),
+        ])
+        .unwrap(),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    let ward = store_by_code(&connection, "W1");
+    let mut names: Vec<_> = joins_of(&connection, &ward.id)
+        .into_iter()
+        .map(|(_, name_id, _, _)| name_id)
+        .collect();
+    names.sort();
+    // With its own name, which a new store sees.
+    assert_eq!(names, ["clinic", "ward_name"]);
+
+    // A DELETE row whose store isn't found stops the whole import.
+    let before = joins_of(&connection, "store_main");
+    let path = write_file(
+        dir.path(),
+        join_sheet(vec![
+            join_row(&[
+                ("store_code", "MS"),
+                ("name_code", "CL1"),
+                ("delete", "DELETE"),
+            ]),
+            join_row(&[
+                ("store_code", "NOPE"),
+                ("name_code", "CL1"),
+                ("delete", "DELETE"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(3, Some("store_code"), "referenced record not found")]
+    );
+    assert_eq!(joins_of(&connection, "store_main"), before);
+}
+
+// covers: OMS-REG-CDIO-01.151
+
+#[actix_rt::test]
+async fn another_servers_join_for_a_new_stores_own_name_takes_the_place_of_the_one_it_got() {
+    let (connection, service_provider, dir) = join_setup("central_data_join_own_name").await;
+    let ctx = service_provider.basic_context().unwrap();
+
+    // As exported from another server: the store and its own-name join keep that server's ids.
+    let path = write_file(
+        dir.path(),
+        sheet::write(vec![
+            sheet_data(
+                "store",
+                &STORE_HEADERS,
+                vec![new_store_row(&[
+                    ("id", "ward"),
+                    ("code", "W1"),
+                    ("name_code", "WARD"),
+                    ("name_type", "STORE"),
+                ])],
+            ),
+            join_sheet_data(vec![
+                join_row(&[
+                    ("id", "ward_own"),
+                    ("store_code", "W1"),
+                    ("name_code", "WARD"),
+                    ("name_type", "STORE"),
+                    ("name_is_customer", "FALSE"),
+                    ("name_is_supplier", "TRUE"),
+                ]),
+                // A saved store's own-name join under another id is still a conflict.
+                join_row(&[
+                    ("id", "copied"),
+                    ("store_code", "MS"),
+                    ("name_code", "MAIN"),
+                    ("name_type", "STORE"),
+                ]),
+            ]),
+        ])
+        .unwrap(),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            3,
+            Some("id"),
+            "id conflict: Main store (MAIN) in store MS has id join_own, but this row has id copied"
+        )]
+    );
+
+    let path = write_file(
+        dir.path(),
+        sheet::write(vec![
+            sheet_data(
+                "store",
+                &STORE_HEADERS,
+                vec![new_store_row(&[
+                    ("id", "ward"),
+                    ("code", "W1"),
+                    ("name_code", "WARD"),
+                    ("name_type", "STORE"),
+                ])],
+            ),
+            join_sheet_data(vec![join_row(&[
+                ("id", "ward_own"),
+                ("store_code", "W1"),
+                ("name_code", "WARD"),
+                ("name_type", "STORE"),
+                ("name_is_customer", "FALSE"),
+                ("name_is_supplier", "TRUE"),
+            ])]),
+        ])
+        .unwrap(),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(
+        summary
+            .changes
+            .iter()
+            .map(|change| (change.sheet.as_str(), change.change))
+            .collect::<Vec<_>>(),
+        [
+            ("store", Change::Inserted),
+            ("name_store_join", Change::Inserted)
+        ]
+    );
+    assert_eq!(
+        joins_of(&connection, "ward"),
+        [("ward_own".to_string(), "ward_name".to_string(), false, true)]
+    );
+
+    // Imported again, it's unchanged.
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(summary.changes, vec![]);
+}
+
+// User permissions
+
+const PERMISSION_HEADERS: [&str; 9] = [
+    "id",
+    "username",
+    "user_id",
+    "store_code",
+    "store_id",
+    "permission",
+    "context_name",
+    "context_id",
+    "delete",
+];
+
+fn permission_sheet_data(rows: Vec<Vec<Value>>) -> SheetData {
+    sheet_data("user_permission", &PERMISSION_HEADERS, rows)
+}
+
+fn permission_sheet(rows: Vec<Vec<Value>>) -> Vec<u8> {
+    sheet::write(vec![permission_sheet_data(rows)]).unwrap()
+}
+
+/// Other cells blank.
+fn permission_row(cells: &[(&str, &str)]) -> Vec<Value> {
+    PERMISSION_HEADERS
+        .iter()
+        .map(
+            |header| match cells.iter().find(|(column, _)| column == header) {
+                Some((_, cell)) if !cell.is_empty() => Value::Text(cell.to_string()),
+                _ => Value::Empty,
+            },
+        )
+        .collect()
+}
+
+fn add_permission(
+    connection: &StorageConnection,
+    id: &str,
+    user_id: &str,
+    permission: PermissionType,
+    context_id: Option<&str>,
+) {
+    UserPermissionRowRepository::new(connection)
+        .upsert_one(&UserPermissionRow {
+            id: id.to_string(),
+            user_id: user_id.to_string(),
+            store_id: Some("store_ms".to_string()),
+            permission,
+            context_id: context_id.map(str::to_string),
+        })
+        .unwrap();
+}
+
+/// (id, store id, permission, context id), in id order.
+fn permissions_of(
+    connection: &StorageConnection,
+    user_id: &str,
+) -> Vec<(String, String, PermissionType, Option<String>)> {
+    let mut permissions: Vec<_> = repository::UserPermissionRepository::new(connection)
+        .query_by_filter(
+            repository::UserPermissionFilter::new()
+                .user_id(EqualFilter::equal_to(user_id.to_string())),
+        )
+        .unwrap()
+        .into_iter()
+        .map(|p| {
+            (
+                p.id,
+                p.store_id.unwrap_or_default(),
+                p.permission,
+                p.context_id,
+            )
+        })
+        .collect();
+    permissions.sort_by(|a, b| a.0.cmp(&b.0));
+    permissions
+}
+
+/// (store id, default).
+fn store_joins_of(connection: &StorageConnection, user_id: &str) -> Vec<(String, bool)> {
+    let mut joins: Vec<_> = UserStoreJoinRowRepository::new(connection)
+        .find_many_by_user_id(user_id)
+        .unwrap()
+        .into_iter()
+        .map(|join| (join.store_id, join.is_default))
+        .collect();
+    joins.sort();
+    joins
+}
+
+fn permissions_containing(contains: Option<&str>) -> ExportTable {
+    ExportTable {
+        table: CentralDataTable::UserPermission,
+        filter: ExportFilter {
+            contains: contains.map(str::to_string),
+            ..Default::default()
+        },
+    }
+}
+
+/// `user_setup`, plus store MS, the Immunisation program and the patient context. On MS: Anna has store access, stocktake and documents in both contexts, plus an unknown
+/// permission; Ben, deleted Carl and the setup admin each have one.
+async fn permission_setup(name: &str) -> (StorageConnection, ServiceProvider, TempDir) {
+    let (connection, service_provider, dir, _) = user_setup(name).await;
+    NameRowRepository::new(&connection)
+        .upsert_one(&NameRow {
+            id: "ms_name".to_string(),
+            code: "MS".to_string(),
+            name: "Main store".to_string(),
+            r#type: NameRowType::Store,
+            ..Default::default()
+        })
+        .unwrap();
+    StoreRowRepository::new(&connection)
+        .upsert_one(&StoreRow {
+            id: "store_ms".to_string(),
+            code: "MS".to_string(),
+            name_id: "ms_name".to_string(),
+            ..Default::default()
+        })
+        .unwrap();
+    for (id, name) in [("immunisation", "Immunisation"), ("Patient", "Patient")] {
+        ContextRowRepository::new(&connection)
+            .upsert_one(&ContextRow {
+                id: id.to_string(),
+                name: name.to_string(),
+            })
+            .unwrap();
+    }
+    let users = UserAccountRowRepository::new(&connection);
+    for (id, deleted) in [("carl", true), ("admin", false)] {
+        users
+            .upsert_one(&UserAccountRow {
+                id: id.to_string(),
+                username: id.to_string(),
+                deleted_datetime: deleted.then(|| datetime(2026, 1, 1)).flatten(),
+                ..Default::default()
+            })
+            .unwrap();
+    }
+    KeyValueStoreRepository::new(&connection)
+        .set_string(
+            KeyType::StandaloneCentralAdminUserId,
+            Some("admin".to_string()),
+        )
+        .unwrap();
+    UserStoreJoinRowRepository::new(&connection)
+        .upsert_one(&UserStoreJoinRow {
+            id: "anna_store_ms".to_string(),
+            user_id: "anna".to_string(),
+            store_id: "store_ms".to_string(),
+            is_default: false,
+        })
+        .unwrap();
+    for (id, user_id, permission, context_id) in [
+        ("anna_access", "anna", PermissionType::StoreAccess, None),
+        (
+            "anna_stocktake",
+            "anna",
+            PermissionType::StocktakeQuery,
+            None,
+        ),
+        (
+            "anna_documents",
+            "anna",
+            PermissionType::DocumentQuery,
+            Some("immunisation"),
+        ),
+        (
+            "anna_patients",
+            "anna",
+            PermissionType::DocumentQuery,
+            Some("Patient"),
+        ),
+        (
+            "anna_future",
+            "anna",
+            PermissionType::Unknown("FUTURE".to_string()),
+            None,
+        ),
+        ("ben_report", "ben", PermissionType::Report, None),
+        ("carl_report", "carl", PermissionType::Report, None),
+        ("admin_report", "admin", PermissionType::Report, None),
+    ] {
+        add_permission(&connection, id, user_id, permission, context_id);
+    }
+    (connection, service_provider, dir)
+}
+
+// covers: OMS-REG-CDIO-01.10, .11, .152
+
+#[actix_rt::test]
+async fn user_permissions_export_then_import_makes_no_changes() {
+    let (connection, service_provider, dir) =
+        permission_setup("central_data_permission_round_trip").await;
+    let ctx = as_user(&service_provider, IMPORTER);
+    let before = permissions_of(&connection, "anna");
+    // Sorted in any letter case, so after anna.
+    UserAccountRowRepository::new(&connection)
+        .upsert_one(&UserAccountRow {
+            username: "Ben".to_string(),
+            ..ben()
+        })
+        .unwrap();
+
+    let bytes = CentralDataService
+        .export(&ctx, &[permissions_containing(None)])
+        .unwrap();
+    let path = write_file(dir.path(), bytes);
+    let Ok(sheets) = sheet::read(&path, MAX_IMPORT_ROWS) else {
+        panic!("the export reads back")
+    };
+    let sheet = &sheets[0];
+    assert_eq!(
+        sheet.headers,
+        [PERMISSION_HEADERS.as_slice(), &["store_name"]].concat()
+    );
+    // Not the unknown permission, Carl's, the setup admin's or the importer's (no user row). By
+    // username, store code, permission, then context name.
+    let rows: Vec<&[String]> = sheet.rows.iter().map(|row| row.cells.as_slice()).collect();
+    let row = |id, username, permission, context_name, context_id| {
+        [
+            id,
+            username,
+            username,
+            "MS",
+            "store_ms",
+            permission,
+            context_name,
+            context_id,
+            "",
+            "Main store",
+        ]
+        .map(String::from)
+    };
+    assert_eq!(
+        rows,
+        [
+            row(
+                "anna_documents",
+                "anna",
+                "DOCUMENT_QUERY",
+                "Immunisation",
+                "immunisation"
+            ),
+            row(
+                "anna_patients",
+                "anna",
+                "DOCUMENT_QUERY",
+                "Patient",
+                "Patient"
+            ),
+            row("anna_stocktake", "anna", "STOCKTAKE_QUERY", "", ""),
+            row("anna_access", "anna", "STORE_ACCESS", "", ""),
+            [
+                "ben_report",
+                "Ben",
+                "ben",
+                "MS",
+                "store_ms",
+                "REPORT",
+                "",
+                "",
+                "",
+                "Main store"
+            ]
+            .map(String::from),
+        ]
+    );
+
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(summary.tables[0].unchanged, 5);
+    assert_eq!(summary.changes, vec![]);
+    assert_eq!(permissions_of(&connection, "anna"), before);
+}
+
+// covers: OMS-REG-CDIO-01.46, .153
+
+#[actix_rt::test]
+async fn a_user_permission_export_searches_username_and_store_code() {
+    let (_, service_provider, _) = permission_setup("central_data_permission_filter").await;
+    let ctx = as_user(&service_provider, IMPORTER);
+    let count = |contains: Option<&str>| {
+        CentralDataService
+            .export_counts(&ctx, &[permissions_containing(contains)])
+            .unwrap()[0]
+            .count
+    };
+
+    assert_eq!(
+        count(None),
+        RecordCount {
+            matching: 5,
+            total: 5
+        }
+    );
+    assert_eq!(count(Some(" ANNA ")).matching, 4);
+    assert_eq!(count(Some("ben")).matching, 1);
+    assert_eq!(count(Some("ms")).matching, 5);
+    // Not the store's name or the permission.
+    assert_eq!(count(Some("Main")).matching, 0);
+    assert_eq!(count(Some("REPORT")).matching, 0);
+}
+
+// covers: OMS-REG-CDIO-01.12, .25, .36, .154, .155
+
+#[actix_rt::test]
+async fn user_permission_rows_add_and_delete_by_user_store_permission_and_context() {
+    let (connection, service_provider, dir) =
+        permission_setup("central_data_permission_upsert").await;
+    let ctx = as_user(&service_provider, IMPORTER);
+
+    let path = write_file(
+        dir.path(),
+        permission_sheet(vec![
+            permission_row(&[("username", "anna")]),
+            permission_row(&[("store_code", "MS"), ("permission", "REPORT")]),
+            permission_row(&[
+                ("username", "anna"),
+                ("store_code", "MS"),
+                ("permission", "STOCKTAKE_QUERY"),
+                ("delete", "x"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (
+                2,
+                Some("store_code"),
+                "store_code is required for a new user permission"
+            ),
+            (
+                2,
+                Some("permission"),
+                "permission is required for a new user permission"
+            ),
+            (
+                3,
+                Some("username"),
+                "username is required for a new user permission"
+            ),
+            (
+                4,
+                Some("delete"),
+                "\"x\" is not valid. Type DELETE to delete this row, or leave it blank"
+            ),
+        ]
+    );
+
+    let path = write_file(
+        dir.path(),
+        permission_sheet(vec![
+            permission_row(&[
+                ("username", "anna"),
+                ("store_code", "MS"),
+                ("permission", "report"),
+            ]),
+            permission_row(&[
+                ("username", "ANNA"),
+                ("store_code", "MS"),
+                ("permission", "STOCKTAKE_QUERY"),
+            ]),
+            permission_row(&[
+                ("username", "anna"),
+                ("store_code", "MS"),
+                ("permission", "DOCUMENT_QUERY"),
+                ("context_name", "Immunisation"),
+            ]),
+            // Ben can now log in to MS.
+            permission_row(&[
+                ("username", "ben"),
+                ("store_code", "MS"),
+                ("permission", "STORE_ACCESS"),
+            ]),
+            // And Anna no longer can.
+            permission_row(&[("id", "anna_access"), ("delete", "DELETE")]),
+            // Already gone: unchanged.
+            permission_row(&[("id", "gone"), ("delete", "DELETE")]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(
+        summary.tables,
+        vec![TableChanges {
+            table: CentralDataTable::UserPermission,
+            inserted: 2,
+            updated: 0,
+            deleted: 1,
+            unchanged: 3,
+            error_count: 0,
+        }]
+    );
+    assert_eq!(
+        summary
+            .changes
+            .iter()
+            .map(|change| (change.record.as_str(), change.change))
+            .collect::<Vec<_>>(),
+        [
+            ("anna: REPORT in store MS", Change::Inserted),
+            ("ben: STORE_ACCESS in store MS", Change::Inserted),
+            ("anna: STORE_ACCESS in store MS", Change::Deleted),
+        ]
+    );
+    // Without a context, the id sync and login give it.
+    let report_id =
+        UserPermissionRow::deterministic_id("anna", Some("store_ms"), &PermissionType::Report);
+    let ids: Vec<String> = permissions_of(&connection, "anna")
+        .into_iter()
+        .map(|(id, ..)| id)
+        .collect();
+    let mut expected = vec![
+        "anna_documents".to_string(),
+        "anna_future".to_string(),
+        "anna_patients".to_string(),
+        "anna_stocktake".to_string(),
+        report_id,
+    ];
+    expected.sort();
+    assert_eq!(ids, expected);
+    assert_eq!(
+        store_joins_of(&connection, "anna"),
+        [(mock_store_a().id, true)]
+    );
+    // Ben's first store, so his default.
+    assert_eq!(
+        store_joins_of(&connection, "ben"),
+        [("store_ms".to_string(), true)]
+    );
+}
+
+// covers: OMS-REG-CDIO-01.23, .24, .156
+
+#[actix_rt::test]
+async fn a_user_permission_finds_its_references_and_cannot_change_them() {
+    let (connection, service_provider, dir) =
+        permission_setup("central_data_permission_references").await;
+    let ctx = as_user(&service_provider, IMPORTER);
+    let before = permissions_of(&connection, "anna");
+
+    let path = write_file(
+        dir.path(),
+        permission_sheet(vec![
+            // By ids alone.
+            permission_row(&[
+                ("user_id", "anna"),
+                ("store_id", "store_ms"),
+                ("permission", "DOCUMENT_QUERY"),
+                ("context_id", "Patient"),
+            ]),
+            // By name, the patient context too.
+            permission_row(&[
+                ("username", "anna"),
+                ("store_code", "MS"),
+                ("permission", "DOCUMENT_QUERY"),
+                ("context_name", "Patient"),
+            ]),
+            // Blank store keeps the saved one.
+            permission_row(&[("id", "anna_stocktake"), ("username", "anna")]),
+            // A DELETE row's blank context isn't compared.
+            permission_row(&[
+                ("id", "anna_documents"),
+                ("username", "anna"),
+                ("permission", "DOCUMENT_QUERY"),
+                ("context_name", ""),
+                ("context_id", ""),
+                ("delete", "DELETE"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(
+        (summary.tables[0].unchanged, summary.tables[0].deleted),
+        (3, 1)
+    );
+    assert_eq!(
+        summary.changes[0].record,
+        "anna: DOCUMENT_QUERY for Immunisation in store MS"
+    );
+
+    let path = write_file(
+        dir.path(),
+        permission_sheet(vec![
+            permission_row(&[
+                ("username", "anna"),
+                ("store_code", "MS"),
+                ("permission", "DOCUMENT_QUERY"),
+                ("context_name", "Immunisation"),
+                ("context_id", "Patient"),
+            ]),
+            permission_row(&[
+                ("id", "anna_stocktake"),
+                ("username", "ben"),
+                ("store_code", "MS"),
+                ("permission", "STOCKTAKE_QUERY"),
+            ]),
+            // A new id beside a saved key.
+            permission_row(&[
+                ("id", "copy"),
+                ("username", "anna"),
+                ("store_code", "MS"),
+                ("permission", "STOCKTAKE_QUERY"),
+            ]),
+            // A blank context is none.
+            permission_row(&[
+                ("id", "anna_documents"),
+                ("username", "anna"),
+                ("permission", "DOCUMENT_QUERY"),
+                ("context_name", ""),
+            ]),
+            permission_row(&[
+                ("username", "anna"),
+                ("store_code", "XX"),
+                ("permission", "REPORT"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (
+                2,
+                Some("context_name"),
+                "context_name and context_id conflict: Immunisation resolves to immunisation but context_id contains Patient"
+            ),
+            (
+                3,
+                Some("username"),
+                "username and id conflict: anna: STOCKTAKE_QUERY in store MS has username anna and id anna_stocktake, but this row has username ben and id anna_stocktake"
+            ),
+            (
+                4,
+                Some("id"),
+                "id conflict: anna: STOCKTAKE_QUERY in store MS has id anna_stocktake, but this row has id copy"
+            ),
+            (
+                5,
+                Some("context_id"),
+                "context_id and id conflict: anna: DOCUMENT_QUERY for Immunisation in store MS has context_id immunisation and id anna_documents, but this row has a blank context_id and id anna_documents"
+            ),
+            (6, Some("store_code"), "referenced record not found"),
+        ]
+    );
+    assert_eq!(permissions_of(&connection, "anna"), before);
+}
+
+// covers: OMS-REG-CDIO-01.157
+
+#[actix_rt::test]
+async fn a_user_permission_row_cannot_touch_a_protected_or_deleted_user_or_lock_you_out() {
+    let (connection, service_provider, dir) =
+        permission_setup("central_data_permission_protected").await;
+    grant_server_admin(&connection, "anna");
+    add_permission(
+        &connection,
+        "anna_edit",
+        "anna",
+        PermissionType::EditCentralData,
+        None,
+    );
+    // MS is Anna's only store on this site.
+    KeyValueStoreRepository::new(&connection)
+        .set_i32(KeyType::SettingsSyncSiteId, Some(0))
+        .unwrap();
+    let ctx = as_user(&service_provider, "anna");
+
+    let path = write_file(
+        dir.path(),
+        permission_sheet(vec![
+            permission_row(&[
+                ("username", "admin"),
+                ("store_code", "MS"),
+                ("permission", "STOCKTAKE_QUERY"),
+            ]),
+            permission_row(&[("id", "admin_report"), ("delete", "DELETE")]),
+            permission_row(&[
+                ("username", "carl"),
+                ("store_code", "MS"),
+                ("permission", "STOCKTAKE_QUERY"),
+            ]),
+            permission_row(&[("id", "anna_server_admin"), ("delete", "DELETE")]),
+            permission_row(&[("id", "anna_edit"), ("delete", "DELETE")]),
+            permission_row(&[("id", "anna_access"), ("delete", "DELETE")]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (
+                2,
+                Some("username"),
+                "admin is protected, as the server needs it, so import can't change their permissions"
+            ),
+            (
+                3,
+                Some("id"),
+                "admin is protected, as the server needs it, so import can't change their permissions"
+            ),
+            (
+                4,
+                Some("username"),
+                "carl is deleted, so they can't be given a permission"
+            ),
+            (
+                5,
+                Some("delete"),
+                "This is your last server-admin permission. You can't take it away, or you couldn't give it back"
+            ),
+            (
+                6,
+                Some("delete"),
+                "This is your last central-data edit permission. You can't take it away, or you couldn't import again to give it back"
+            ),
+            (
+                7,
+                Some("delete"),
+                "This is your access to your last store on this server. You can't take it away, or you couldn't log in again"
+            ),
+        ]
+    );
+    assert_eq!(permissions_of(&connection, "admin").len(), 1);
+    assert!(
+        permissions_of(&connection, "anna")
+            .iter()
+            .any(|(id, ..)| id == "anna_server_admin")
+    );
+}
+
+// covers: OMS-REG-CDIO-01.158
+
+#[actix_rt::test]
+async fn only_a_server_admin_can_import_or_export_user_permissions() {
+    let (connection, service_provider, dir) =
+        permission_setup("central_data_permission_admin_only").await;
+    let ctx = as_user(&service_provider, "anna");
+    assert!(matches!(
+        CentralDataService.export(&ctx, &[permissions_containing(None)]),
+        Err(ExportError::ServerAdminOnly)
+    ));
+    assert!(matches!(
+        CentralDataService.export_counts(&ctx, &[permissions_containing(None)]),
+        Err(ExportError::ServerAdminOnly)
+    ));
+
+    // Anna would give herself server admin.
+    let path = write_file(
+        dir.path(),
+        permission_sheet(vec![permission_row(&[
+            ("username", "anna"),
+            ("store_code", "MS"),
+            ("permission", "SERVER_ADMIN"),
+        ])]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    let errors: Vec<_> = summary
+        .errors
+        .iter()
+        .map(|error| (error.sheet.as_str(), error.row, error.message.as_str()))
+        .collect();
+    assert_eq!(
+        errors,
+        [(
+            "user_permission",
+            None,
+            "Only a server admin can import this sheet"
+        )]
+    );
+    assert!(
+        !permissions_of(&connection, "anna")
+            .iter()
+            .any(|(_, _, permission, _)| *permission == PermissionType::ServerAdmin)
+    );
+}
+
+// covers: OMS-REG-CDIO-01.159
+
+#[actix_rt::test]
+async fn a_user_permission_finds_a_user_the_user_sheet_adds() {
+    let (connection, service_provider, dir) =
+        permission_setup("central_data_permission_new_user").await;
+    let ctx = as_user(&service_provider, IMPORTER);
+    let users = sheet_data(
+        "user",
+        &USER_HEADERS,
+        vec![user_row("", "dina", &[(2, "secret"), (4, "ENGLISH")])],
+    );
+    let permissions = permission_sheet_data(vec![permission_row(&[
+        ("username", "dina"),
+        ("store_code", "MS"),
+        ("permission", "STORE_ACCESS"),
+    ])]);
+    // Sheets run in table order, not file order.
+    let path = write_file(dir.path(), sheet::write(vec![permissions, users]).unwrap());
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    let dina = UserAccountRowRepository::new(&connection)
+        .find_by_trimmed_username_any_case("dina")
+        .unwrap()
+        .remove(0);
+    assert_eq!(
+        store_joins_of(&connection, &dina.id),
+        [("store_ms".to_string(), true)]
+    );
+    assert_eq!(permissions_of(&connection, &dina.id).len(), 1);
+}
+
+// covers: OMS-REG-CDIO-01.26, .155
+
+#[actix_rt::test]
+async fn a_delete_row_matches_a_permission_and_username_in_any_letter_case() {
+    let (connection, service_provider, dir) =
+        permission_setup("central_data_permission_delete_any_case").await;
+    let ctx = as_user(&service_provider, IMPORTER);
+    let path = write_file(
+        dir.path(),
+        permission_sheet(vec![permission_row(&[
+            ("id", "anna_stocktake"),
+            ("username", "ANNA"),
+            ("store_code", "MS"),
+            ("permission", "stocktake_query"),
+            ("delete", "DELETE"),
+        ])]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(summary.tables[0].deleted, 1);
+    assert!(
+        !permissions_of(&connection, "anna")
+            .iter()
+            .any(|(id, ..)| id == "anna_stocktake")
+    );
+}
+
+// covers: OMS-REG-CDIO-01.36, .160
+
+#[actix_rt::test]
+async fn a_delete_row_with_a_missing_reference_applies_nothing() {
+    let (connection, service_provider, dir) =
+        permission_setup("central_data_permission_delete_missing_reference").await;
+    let ctx = as_user(&service_provider, IMPORTER);
+    let before = permissions_of(&connection, "anna");
+    let path = write_file(
+        dir.path(),
+        permission_sheet(vec![
+            permission_row(&[("id", "anna_stocktake"), ("delete", "DELETE")]),
+            permission_row(&[
+                ("username", "nobody"),
+                ("store_code", "MS"),
+                ("permission", "REPORT"),
+                ("delete", "DELETE"),
+            ]),
+            permission_row(&[
+                ("username", "anna"),
+                ("store_code", "NOPE"),
+                ("permission", "REPORT"),
+                ("delete", "DELETE"),
+            ]),
+            permission_row(&[
+                ("username", "anna"),
+                ("store_code", "MS"),
+                ("permission", "DOCUMENT_QUERY"),
+                ("context_name", "No such program"),
+                ("delete", "DELETE"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (3, Some("username"), "referenced record not found"),
+            (4, Some("store_code"), "referenced record not found"),
+            (5, Some("context_name"), "referenced record not found"),
+        ]
+    );
+    // Row 2's delete is rolled back with the rest.
+    assert_eq!(permissions_of(&connection, "anna"), before);
+}
+
+// covers: OMS-REG-CDIO-01.36
+
+#[actix_rt::test]
+async fn a_name_delete_row_with_a_missing_reference_applies_nothing() {
+    let (connection, service_provider, dir) =
+        name_setup("central_data_name_delete_missing_reference").await;
+    let ctx = service_provider.basic_context().unwrap();
+    let path = write_file(
+        dir.path(),
+        name_sheet(vec![
+            name_row(&[("id", "clinic"), ("delete", "DELETE")]),
+            // Neither finds a name, but their references are looked up first.
+            name_row(&[
+                ("code", "GONE"),
+                ("type", "FACILITY"),
+                ("currency_code", "XXX"),
+                ("delete", "DELETE"),
+            ]),
+            name_row(&[
+                ("code", "GONE"),
+                ("type", "FACILITY"),
+                ("supplying_store_code", "NOPE"),
+                ("delete", "DELETE"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (3, Some("currency_code"), "referenced record not found"),
+            (
+                4,
+                Some("supplying_store_code"),
+                "referenced record not found"
+            ),
+        ]
+    );
+    // Row 2's delete is rolled back with the rest.
+    assert_eq!(find_name(&connection, "clinic"), Some(central_clinic()));
+}
+
+// User stores
+
+const USER_STORE_HEADERS: [&str; 7] = [
+    "id",
+    "username",
+    "user_id",
+    "store_code",
+    "store_id",
+    "is_default",
+    "delete",
+];
+
+fn user_store_sheet_data(rows: Vec<Vec<Value>>) -> SheetData {
+    sheet_data("user_store_join", &USER_STORE_HEADERS, rows)
+}
+
+fn user_store_sheet(rows: Vec<Vec<Value>>) -> Vec<u8> {
+    sheet::write(vec![user_store_sheet_data(rows)]).unwrap()
+}
+
+/// Other cells blank.
+fn user_store_row(cells: &[(&str, &str)]) -> Vec<Value> {
+    USER_STORE_HEADERS
+        .iter()
+        .map(
+            |header| match cells.iter().find(|(column, _)| column == header) {
+                Some((_, cell)) if !cell.is_empty() => Value::Text(cell.to_string()),
+                _ => Value::Empty,
+            },
+        )
+        .collect()
+}
+
+fn user_stores_containing(contains: Option<&str>) -> ExportTable {
+    ExportTable {
+        table: CentralDataTable::UserStoreJoin,
+        filter: ExportFilter {
+            contains: contains.map(str::to_string),
+            ..Default::default()
+        },
+    }
+}
+
+/// The stores the user has store access on, in order.
+fn store_access_of(connection: &StorageConnection, user_id: &str) -> Vec<String> {
+    let mut stores: Vec<_> = permissions_of(connection, user_id)
+        .into_iter()
+        .filter(|(_, _, permission, _)| *permission == PermissionType::StoreAccess)
+        .map(|(_, store_id, ..)| store_id)
+        .collect();
+    stores.sort();
+    stores
+}
+
+/// `permission_setup`: Anna has store a, her default, and MS; deleted Carl and the setup admin
+/// have MS too. Each with store access there, as sync and login give it.
+async fn user_store_setup(name: &str) -> (StorageConnection, ServiceProvider, TempDir) {
+    let (connection, service_provider, dir) = permission_setup(name).await;
+    for user_id in ["carl", "admin"] {
+        UserStoreJoinRowRepository::new(&connection)
+            .upsert_one(&UserStoreJoinRow {
+                id: format!("{user_id}_store_ms"),
+                user_id: user_id.to_string(),
+                store_id: "store_ms".to_string(),
+                is_default: true,
+            })
+            .unwrap();
+        add_permission(
+            &connection,
+            &format!("{user_id}_access"),
+            user_id,
+            PermissionType::StoreAccess,
+            None,
+        );
+    }
+    UserPermissionRowRepository::new(&connection)
+        .upsert_one(&UserPermissionRow {
+            id: "anna_access_a".to_string(),
+            user_id: "anna".to_string(),
+            store_id: Some(mock_store_a().id),
+            permission: PermissionType::StoreAccess,
+            context_id: None,
+        })
+        .unwrap();
+    (connection, service_provider, dir)
+}
+
+// covers: OMS-REG-CDIO-01.10, .11, .161
+
+#[actix_rt::test]
+async fn user_stores_export_then_import_makes_no_changes() {
+    let (connection, service_provider, dir) =
+        user_store_setup("central_data_user_store_round_trip").await;
+    let ctx = as_user(&service_provider, IMPORTER);
+    let before = store_joins_of(&connection, "anna");
+
+    let bytes = CentralDataService
+        .export(&ctx, &[user_stores_containing(None)])
+        .unwrap();
+    let path = write_file(dir.path(), bytes);
+    let Ok(sheets) = sheet::read(&path, MAX_IMPORT_ROWS) else {
+        panic!("the export reads back")
+    };
+    let sheet = &sheets[0];
+    assert_eq!(sheet.name, "user_store_join");
+    assert_eq!(
+        sheet.headers,
+        [USER_STORE_HEADERS.as_slice(), &["store_name"]].concat()
+    );
+    // Not deleted Carl's or the setup admin's. By username, then store code.
+    let rows: Vec<&[String]> = sheet.rows.iter().map(|row| row.cells.as_slice()).collect();
+    assert_eq!(
+        rows,
+        [
+            [
+                "anna_store_ms",
+                "anna",
+                "anna",
+                "MS",
+                "store_ms",
+                "false",
+                "",
+                "Main store"
+            ]
+            .map(String::from),
+            [
+                "anna_store_a",
+                "anna",
+                "anna",
+                "code",
+                "store_a",
+                "true",
+                "",
+                "Store A"
+            ]
+            .map(String::from),
+        ]
+    );
+
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(summary.tables[0].unchanged, 2);
+    assert_eq!(summary.changes, vec![]);
+    assert_eq!(store_joins_of(&connection, "anna"), before);
+}
+
+// covers: OMS-REG-CDIO-01.46, .162
+
+#[actix_rt::test]
+async fn a_user_store_export_searches_username_and_store_code() {
+    let (connection, service_provider, _) =
+        user_store_setup("central_data_user_store_filter").await;
+    UserStoreJoinRowRepository::new(&connection)
+        .upsert_one(&UserStoreJoinRow {
+            id: "ben_store_ms".to_string(),
+            user_id: "ben".to_string(),
+            store_id: "store_ms".to_string(),
+            is_default: true,
+        })
+        .unwrap();
+    let ctx = as_user(&service_provider, IMPORTER);
+    let count = |contains: Option<&str>| {
+        CentralDataService
+            .export_counts(&ctx, &[user_stores_containing(contains)])
+            .unwrap()[0]
+            .count
+    };
+
+    assert_eq!(
+        count(None),
+        RecordCount {
+            matching: 3,
+            total: 3
+        }
+    );
+    assert_eq!(count(Some(" ANNA ")).matching, 2);
+    assert_eq!(count(Some("ms")).matching, 2);
+    // Not the store's name.
+    assert_eq!(count(Some("Main")).matching, 0);
+}
+
+// covers: OMS-REG-CDIO-01.12, .25, .163, .164
+
+#[actix_rt::test]
+async fn user_store_rows_give_take_and_change_a_users_stores() {
+    let (connection, service_provider, dir) =
+        user_store_setup("central_data_user_store_upsert").await;
+    let ctx = as_user(&service_provider, IMPORTER);
+
+    let path = write_file(
+        dir.path(),
+        user_store_sheet(vec![
+            user_store_row(&[("username", "ben"), ("store_code", "MS")]),
+            user_store_row(&[("store_code", "MS"), ("is_default", "TRUE")]),
+            user_store_row(&[("id", "anna_store_ms"), ("is_default", "maybe")]),
+            user_store_row(&[("id", "anna_store_ms"), ("delete", "Delete")]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (
+                2,
+                Some("is_default"),
+                "is_default is required for a new user's store"
+            ),
+            (
+                3,
+                Some("username"),
+                "username is required for a new user's store"
+            ),
+            (
+                4,
+                Some("is_default"),
+                "\"maybe\" must be TRUE, FALSE, 1 or 0"
+            ),
+            (
+                5,
+                Some("delete"),
+                "\"Delete\" is not valid. Type DELETE to delete this row, or leave it blank"
+            ),
+        ]
+    );
+
+    let path = write_file(
+        dir.path(),
+        user_store_sheet(vec![
+            // Ben can now log in to MS, his default.
+            user_store_row(&[
+                ("username", "BEN"),
+                ("store_code", "MS"),
+                ("is_default", "TRUE"),
+            ]),
+            // Anna no longer can.
+            user_store_row(&[
+                ("username", "anna"),
+                ("store_code", "MS"),
+                ("delete", "DELETE"),
+            ]),
+            // Store a is no longer her default.
+            user_store_row(&[("id", "anna_store_a"), ("is_default", "FALSE")]),
+            // Already gone: unchanged.
+            user_store_row(&[("id", "gone"), ("delete", "DELETE")]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(
+        summary.tables,
+        vec![TableChanges {
+            table: CentralDataTable::UserStoreJoin,
+            inserted: 1,
+            updated: 1,
+            deleted: 1,
+            unchanged: 1,
+            error_count: 0,
+        }]
+    );
+    let changes: Vec<_> = summary
+        .changes
+        .iter()
+        .map(|change| (change.record.as_str(), change.change, &change.fields))
+        .collect();
+    assert_eq!(
+        changes,
+        [
+            ("ben in store MS", Change::Inserted, &vec![]),
+            ("anna in store MS", Change::Deleted, &vec![]),
+            (
+                "anna in store code",
+                Change::Updated,
+                &vec![FieldChange {
+                    column: "is_default",
+                    from: "TRUE".to_string(),
+                    to: "FALSE".to_string(),
+                }]
+            ),
+        ]
+    );
+    assert_eq!(
+        store_joins_of(&connection, "ben"),
+        [("store_ms".to_string(), true)]
+    );
+    assert_eq!(store_access_of(&connection, "ben"), ["store_ms"]);
+    assert_eq!(
+        store_joins_of(&connection, "anna"),
+        [(mock_store_a().id, false)]
+    );
+    // Her store access on MS is gone; her other permissions there are kept.
+    assert_eq!(store_access_of(&connection, "anna"), [mock_store_a().id]);
+    assert!(
+        permissions_of(&connection, "anna")
+            .iter()
+            .any(|(id, ..)| id == "anna_stocktake")
+    );
+}
+
+// covers: OMS-REG-CDIO-01.165
+
+#[actix_rt::test]
+async fn a_row_that_gives_a_user_a_second_default_store_is_a_row_error() {
+    let (connection, service_provider, dir) =
+        user_store_setup("central_data_user_store_default").await;
+    let ctx = as_user(&service_provider, IMPORTER);
+    let before = store_joins_of(&connection, "anna");
+
+    let path = write_file(
+        dir.path(),
+        user_store_sheet(vec![user_store_row(&[
+            ("id", "anna_store_ms"),
+            ("is_default", "TRUE"),
+        ])]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("is_default"),
+            "MS would be anna's default store, and so would code, but a user has only one. Set is_default to FALSE for all but one"
+        )]
+    );
+    // Counted only as an error.
+    assert_eq!(
+        (summary.tables[0].updated, summary.tables[0].error_count),
+        (0, 1)
+    );
+    assert_eq!(store_joins_of(&connection, "anna"), before);
+
+    // Moving it, in either order, leaves one.
+    let path = write_file(
+        dir.path(),
+        user_store_sheet(vec![
+            user_store_row(&[("id", "anna_store_ms"), ("is_default", "TRUE")]),
+            user_store_row(&[("id", "anna_store_a"), ("is_default", "FALSE")]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(
+        store_joins_of(&connection, "anna"),
+        [(mock_store_a().id, false), ("store_ms".to_string(), true)]
+    );
+
+    // A user who already has two, as legacy mSupply can send them: a row that gives them another
+    // store must leave them one.
+    UserStoreJoinRowRepository::new(&connection)
+        .upsert_one(&UserStoreJoinRow {
+            id: "anna_store_a".to_string(),
+            user_id: "anna".to_string(),
+            store_id: mock_store_a().id,
+            is_default: true,
+        })
+        .unwrap();
+    let another_store = || {
+        user_store_row(&[
+            ("username", "anna"),
+            ("store_id", "store_b"),
+            ("is_default", "FALSE"),
+        ])
+    };
+    let path = write_file(dir.path(), user_store_sheet(vec![another_store()]));
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("is_default"),
+            "anna's default stores are MS and code, but a user has only one. Set is_default to FALSE for all but one"
+        )]
+    );
+    let path = write_file(
+        dir.path(),
+        user_store_sheet(vec![
+            another_store(),
+            user_store_row(&[("id", "anna_store_a"), ("is_default", "FALSE")]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(
+        (summary.tables[0].inserted, summary.tables[0].updated),
+        (1, 1)
+    );
+}
+
+// covers: OMS-REG-CDIO-01.23, .24, .166
+
+#[actix_rt::test]
+async fn a_user_store_finds_its_references_and_cannot_change_them() {
+    let (connection, service_provider, dir) =
+        user_store_setup("central_data_user_store_references").await;
+    let ctx = as_user(&service_provider, IMPORTER);
+    let before = store_joins_of(&connection, "anna");
+
+    let path = write_file(
+        dir.path(),
+        user_store_sheet(vec![
+            // By ids alone.
+            user_store_row(&[("user_id", "anna"), ("store_id", "store_ms")]),
+            user_store_row(&[
+                ("username", "anna"),
+                ("user_id", "ben"),
+                ("store_code", "MS"),
+            ]),
+            user_store_row(&[
+                ("id", "anna_store_ms"),
+                ("username", "ben"),
+                ("store_code", "MS"),
+            ]),
+            user_store_row(&[
+                ("id", "anna_store_ms"),
+                ("username", "anna"),
+                ("store_id", "store_a"),
+            ]),
+            // A new id beside a saved user and store.
+            user_store_row(&[("id", "copy"), ("username", "anna"), ("store_code", "MS")]),
+            user_store_row(&[
+                ("username", "anna"),
+                ("store_code", "XX"),
+                ("is_default", "FALSE"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (
+                3,
+                Some("username"),
+                "username and user_id conflict: anna resolves to anna but user_id contains ben"
+            ),
+            (
+                4,
+                Some("username"),
+                "username and id conflict: anna in store MS has username anna and id anna_store_ms, but this row has username ben and id anna_store_ms"
+            ),
+            (
+                5,
+                Some("store_id"),
+                "store_id and id conflict: anna in store MS has store_id store_ms and id anna_store_ms, but this row has store_id store_a and id anna_store_ms"
+            ),
+            (
+                6,
+                Some("id"),
+                "id conflict: anna in store MS has id anna_store_ms, but this row has id copy"
+            ),
+            (7, Some("store_code"), "referenced record not found"),
+        ]
+    );
+    assert_eq!(summary.tables[0].unchanged, 1);
+    assert_eq!(store_joins_of(&connection, "anna"), before);
+}
+
+// covers: OMS-REG-CDIO-01.167
+
+#[actix_rt::test]
+async fn a_user_store_row_cannot_touch_a_protected_user_give_a_deleted_user_a_store_or_lock_you_out()
+ {
+    let (connection, service_provider, dir) =
+        user_store_setup("central_data_user_store_protected").await;
+    grant_server_admin(&connection, "anna");
+    // MS is Anna's only store on this site.
+    KeyValueStoreRepository::new(&connection)
+        .set_i32(KeyType::SettingsSyncSiteId, Some(0))
+        .unwrap();
+    let ctx = as_user(&service_provider, "anna");
+
+    let path = write_file(
+        dir.path(),
+        user_store_sheet(vec![
+            user_store_row(&[
+                ("username", "admin"),
+                ("store_id", "store_a"),
+                ("is_default", "FALSE"),
+            ]),
+            user_store_row(&[("id", "admin_store_ms"), ("delete", "DELETE")]),
+            user_store_row(&[
+                ("username", "carl"),
+                ("store_id", "store_a"),
+                ("is_default", "FALSE"),
+            ]),
+            user_store_row(&[("id", "anna_store_ms"), ("delete", "DELETE")]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (
+                2,
+                Some("username"),
+                "admin is protected, as the server needs it, so import can't change their stores"
+            ),
+            (
+                3,
+                Some("id"),
+                "admin is protected, as the server needs it, so import can't change their stores"
+            ),
+            (
+                4,
+                Some("username"),
+                "carl is deleted, so they can't be given a store"
+            ),
+            (
+                5,
+                Some("delete"),
+                "This is your last store on this server. You can't take it away, or you couldn't log in again"
+            ),
+        ]
+    );
+    assert_eq!(store_joins_of(&connection, "admin").len(), 1);
+    assert_eq!(store_joins_of(&connection, "carl").len(), 1);
+    assert_eq!(store_joins_of(&connection, "anna").len(), 2);
+}
+
+// covers: OMS-REG-CDIO-01.171
+
+#[actix_rt::test]
+async fn a_deleted_users_store_is_kept_and_a_row_can_change_or_remove_it() {
+    let (connection, service_provider, dir) =
+        user_store_setup("central_data_user_store_deleted_user").await;
+    let ctx = as_user(&service_provider, IMPORTER);
+    UserStoreJoinRowRepository::new(&connection)
+        .upsert_one(&UserStoreJoinRow {
+            id: "carl_store_a".to_string(),
+            user_id: "carl".to_string(),
+            store_id: mock_store_a().id,
+            is_default: false,
+        })
+        .unwrap();
+
+    let path = write_file(
+        dir.path(),
+        user_store_sheet(vec![
+            user_store_row(&[("id", "carl_store_a")]),
+            user_store_row(&[("id", "carl_store_ms"), ("is_default", "FALSE")]),
+            user_store_row(&[("id", "carl_store_a"), ("delete", "DELETE")]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    // Rows that find a deleted user's record, changed or not, aren't errors.
+    assert_eq!(summary.errors, vec![]);
+
+    let path = write_file(
+        dir.path(),
+        user_store_sheet(vec![
+            user_store_row(&[("id", "carl_store_ms"), ("is_default", "FALSE")]),
+            user_store_row(&[
+                ("username", "carl"),
+                ("store_id", "store_a"),
+                ("delete", "DELETE"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(
+        (summary.tables[0].updated, summary.tables[0].deleted),
+        (1, 1)
+    );
+    assert_eq!(
+        store_joins_of(&connection, "carl"),
+        [("store_ms".to_string(), false)]
+    );
+}
+
+// covers: OMS-REG-CDIO-01.172
+
+#[actix_rt::test]
+async fn a_store_a_row_writes_must_come_with_store_access_once_the_file_has_run() {
+    let (connection, service_provider, dir) =
+        user_store_setup("central_data_user_store_needs_access").await;
+    let ctx = as_user(&service_provider, IMPORTER);
+    // Made by hand, without store access.
+    UserStoreJoinRowRepository::new(&connection)
+        .upsert_one(&UserStoreJoinRow {
+            id: "ben_store_ms".to_string(),
+            user_id: "ben".to_string(),
+            store_id: "store_ms".to_string(),
+            is_default: false,
+        })
+        .unwrap();
+    let make_default = || user_store_row(&[("id", "ben_store_ms"), ("is_default", "TRUE")]);
+
+    // A row that leaves it as it is isn't checked.
+    let path = write_file(
+        dir.path(),
+        user_store_sheet(vec![user_store_row(&[("id", "ben_store_ms")])]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(summary.errors, vec![]);
+
+    let path = write_file(dir.path(), user_store_sheet(vec![make_default()]));
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("store_code"),
+            "ben has no store access on MS, so they couldn't log in to it. Add a STORE_ACCESS row for it on the user_permission sheet"
+        )]
+    );
+    assert_eq!(summary.tables[0].updated, 0);
+    assert_eq!(
+        store_joins_of(&connection, "ben"),
+        [("store_ms".to_string(), false)]
+    );
+
+    // With the store access in the same file, it imports.
+    let access = permission_sheet_data(vec![permission_row(&[
+        ("username", "ben"),
+        ("store_code", "MS"),
+        ("permission", "STORE_ACCESS"),
+    ])]);
+    let path = write_file(
+        dir.path(),
+        sheet::write(vec![user_store_sheet_data(vec![make_default()]), access]).unwrap(),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(
+        store_joins_of(&connection, "ben"),
+        [("store_ms".to_string(), true)]
+    );
+    assert_eq!(store_access_of(&connection, "ben"), ["store_ms"]);
+
+    // A later sheet taking the store access away would take the store with it.
+    let path = write_file(
+        dir.path(),
+        sheet::write(vec![
+            user_store_sheet_data(vec![user_store_row(&[
+                ("username", "dina"),
+                ("store_code", "MS"),
+                ("is_default", "TRUE"),
+            ])]),
+            sheet_data(
+                "user",
+                &USER_HEADERS,
+                vec![user_row("dina", "dina", &[(2, "secret"), (4, "ENGLISH")])],
+            ),
+            permission_sheet_data(vec![permission_row(&[
+                ("username", "dina"),
+                ("store_code", "MS"),
+                ("permission", "STORE_ACCESS"),
+                ("delete", "DELETE"),
+            ])]),
+        ])
+        .unwrap(),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("store_code"),
+            "This row gives dina store MS, but the user_permission sheet takes their STORE_ACCESS there away, which takes the store away too. Clear that row's DELETE, or mark this row DELETE"
+        )]
+    );
+    assert_eq!(find_user(&connection, "dina"), None);
+}
+
+// covers: OMS-REG-CDIO-01.173
+
+#[actix_rt::test]
+async fn a_user_store_delete_row_the_user_permission_sheet_would_undo_is_a_row_error() {
+    let (connection, service_provider, dir) =
+        user_store_setup("central_data_user_store_delete_undone").await;
+    let ctx = as_user(&service_provider, IMPORTER);
+    let before = store_joins_of(&connection, "anna");
+    let file = |access_delete: &str| {
+        sheet::write(vec![
+            user_store_sheet_data(vec![user_store_row(&[
+                ("id", "anna_store_ms"),
+                ("username", "anna"),
+                ("store_code", "MS"),
+                ("delete", "DELETE"),
+            ])]),
+            // As exported: her store access on MS, left as it is or marked DELETE.
+            permission_sheet_data(vec![permission_row(&[
+                ("id", "anna_access"),
+                ("username", "anna"),
+                ("store_code", "MS"),
+                ("permission", "STORE_ACCESS"),
+                ("delete", access_delete),
+            ])]),
+        ])
+        .unwrap()
+    };
+
+    let path = write_file(dir.path(), file(""));
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("delete"),
+            "This row takes MS away from anna, but the user_permission sheet gives them STORE_ACCESS there, which gives it back. Mark that row DELETE too, or remove it from the file"
+        )]
+    );
+    assert_eq!(summary.tables[0].deleted, 0);
+    assert_eq!(store_joins_of(&connection, "anna"), before);
+
+    // Taking both away agrees.
+    let path = write_file(dir.path(), file("DELETE"));
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(
+        store_joins_of(&connection, "anna"),
+        [(mock_store_a().id, true)]
+    );
+    assert_eq!(store_access_of(&connection, "anna"), [mock_store_a().id]);
+}
+
+// covers: OMS-REG-CDIO-01.174
+
+#[actix_rt::test]
+async fn deleting_one_of_two_duplicate_user_stores_keeps_the_store() {
+    let (connection, service_provider, dir) =
+        user_store_setup("central_data_user_store_duplicate").await;
+    let ctx = as_user(&service_provider, IMPORTER);
+    // A duplicate, as legacy mSupply can send.
+    UserStoreJoinRowRepository::new(&connection)
+        .upsert_one(&UserStoreJoinRow {
+            id: "anna_store_ms_again".to_string(),
+            user_id: "anna".to_string(),
+            store_id: "store_ms".to_string(),
+            is_default: false,
+        })
+        .unwrap();
+
+    // Her store access on MS left as it is: the duplicate keeps it, so it's no contradiction.
+    let path = write_file(
+        dir.path(),
+        sheet::write(vec![
+            user_store_sheet_data(vec![user_store_row(&[
+                ("id", "anna_store_ms_again"),
+                ("delete", "DELETE"),
+            ])]),
+            permission_sheet_data(vec![permission_row(&[
+                ("id", "anna_access"),
+                ("username", "anna"),
+                ("store_code", "MS"),
+                ("permission", "STORE_ACCESS"),
+            ])]),
+        ])
+        .unwrap(),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(summary.tables[0].deleted, 1);
+    assert_eq!(
+        store_joins_of(&connection, "anna"),
+        [(mock_store_a().id, true), ("store_ms".to_string(), false)]
+    );
+    assert!(store_access_of(&connection, "anna").contains(&"store_ms".to_string()));
+}
+
+// covers: OMS-REG-CDIO-01.21
+
+#[actix_rt::test]
+async fn a_store_a_later_row_deletes_is_blamed_on_that_row_alone() {
+    let (connection, service_provider, dir) =
+        user_store_setup("central_data_user_store_update_then_delete").await;
+    let ctx = as_user(&service_provider, IMPORTER);
+    let before = store_joins_of(&connection, "anna");
+    let path = write_file(
+        dir.path(),
+        user_store_sheet(vec![
+            user_store_row(&[("id", "anna_store_ms"), ("is_default", "TRUE")]),
+            user_store_row(&[("id", "anna_store_ms"), ("delete", "DELETE")]),
+            user_store_row(&[("id", "anna_store_a"), ("is_default", "FALSE")]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    // Not that another sheet took the store away: the file has no other sheet.
+    assert_eq!(
+        row_errors(&summary),
+        vec![(3, None, "Row 2 already changes this record")]
+    );
+    assert_eq!(store_joins_of(&connection, "anna"), before);
+}
+
+// covers: OMS-REG-CDIO-01.173
+
+#[actix_rt::test]
+async fn a_store_a_later_row_gives_back_is_not_blamed_on_another_sheet() {
+    let (connection, service_provider, dir) =
+        user_store_setup("central_data_user_store_delete_then_add").await;
+    let ctx = as_user(&service_provider, IMPORTER);
+    let path = write_file(
+        dir.path(),
+        user_store_sheet(vec![
+            user_store_row(&[("id", "anna_store_ms"), ("delete", "DELETE")]),
+            user_store_row(&[
+                ("username", "anna"),
+                ("store_code", "MS"),
+                ("is_default", "FALSE"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    // The file has no user_permission sheet to blame: the later row gives the store back.
+    assert_eq!(summary.errors, vec![]);
+    // Through a new record: the first row deleted hers.
+    assert_eq!(
+        UserStoreJoinRowRepository::new(&connection)
+            .find_one_by_id("anna_store_ms")
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        store_joins_of(&connection, "anna"),
+        [(mock_store_a().id, true), ("store_ms".to_string(), false)]
+    );
+    assert!(store_access_of(&connection, "anna").contains(&"store_ms".to_string()));
+}
+
+// covers: OMS-REG-CDIO-01.168
+
+#[actix_rt::test]
+async fn only_a_server_admin_can_import_or_export_user_stores() {
+    let (connection, service_provider, dir) =
+        user_store_setup("central_data_user_store_admin_only").await;
+    let ctx = as_user(&service_provider, "ben");
+    assert!(matches!(
+        CentralDataService.export(&ctx, &[user_stores_containing(None)]),
+        Err(ExportError::ServerAdminOnly)
+    ));
+    assert!(matches!(
+        CentralDataService.export_counts(&ctx, &[user_stores_containing(None)]),
+        Err(ExportError::ServerAdminOnly)
+    ));
+
+    let path = write_file(
+        dir.path(),
+        user_store_sheet(vec![user_store_row(&[
+            ("username", "ben"),
+            ("store_code", "MS"),
+            ("is_default", "TRUE"),
+        ])]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    let errors: Vec<_> = summary
+        .errors
+        .iter()
+        .map(|error| (error.sheet.as_str(), error.row, error.message.as_str()))
+        .collect();
+    assert_eq!(
+        errors,
+        [(
+            "user_store_join",
+            None,
+            "Only a server admin can import this sheet"
+        )]
+    );
+    assert_eq!(store_joins_of(&connection, "ben"), []);
+}
+
+// covers: OMS-REG-CDIO-01.36, .169
+
+#[actix_rt::test]
+async fn a_user_store_delete_row_with_a_missing_reference_applies_nothing() {
+    let (connection, service_provider, dir) =
+        user_store_setup("central_data_user_store_delete_missing_reference").await;
+    let ctx = as_user(&service_provider, IMPORTER);
+    let before = store_joins_of(&connection, "anna");
+    let path = write_file(
+        dir.path(),
+        user_store_sheet(vec![
+            user_store_row(&[("id", "anna_store_ms"), ("delete", "DELETE")]),
+            user_store_row(&[
+                ("username", "nobody"),
+                ("store_code", "MS"),
+                ("delete", "DELETE"),
+            ]),
+            user_store_row(&[
+                ("username", "anna"),
+                ("store_code", "NOPE"),
+                ("delete", "DELETE"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (3, Some("username"), "referenced record not found"),
+            (4, Some("store_code"), "referenced record not found"),
+        ]
+    );
+    // Row 2's delete is rolled back with the rest.
+    assert_eq!(store_joins_of(&connection, "anna"), before);
+}
+
+// covers: OMS-REG-CDIO-01.163, .170
+
+#[actix_rt::test]
+async fn a_user_store_finds_a_user_the_user_sheet_adds_who_can_then_log_in() {
+    let (connection, service_provider, dir) =
+        user_store_setup("central_data_user_store_new_user").await;
+    let ctx = as_user(&service_provider, IMPORTER);
+    let users = sheet_data(
+        "user",
+        &USER_HEADERS,
+        vec![user_row("", "dina", &[(2, "secret"), (4, "ENGLISH")])],
+    );
+    let stores = user_store_sheet_data(vec![user_store_row(&[
+        ("username", "dina"),
+        ("store_code", "MS"),
+        ("is_default", "TRUE"),
+    ])]);
+    // A permission row for the store access the join gives finds it.
+    let permissions = permission_sheet_data(vec![permission_row(&[
+        ("username", "dina"),
+        ("store_code", "MS"),
+        ("permission", "STORE_ACCESS"),
+    ])]);
+    // Sheets run in table order, not file order.
+    let path = write_file(
+        dir.path(),
+        sheet::write(vec![permissions, stores, users]).unwrap(),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    let counts: Vec<_> = summary
+        .tables
+        .iter()
+        .map(|table| (table.table, table.inserted, table.unchanged))
+        .collect();
+    assert_eq!(
+        counts,
+        [
+            (CentralDataTable::User, 1, 0),
+            (CentralDataTable::UserStoreJoin, 1, 0),
+            (CentralDataTable::UserPermission, 0, 1),
+        ]
+    );
+    let dina = UserAccountRowRepository::new(&connection)
+        .find_by_trimmed_username_any_case("dina")
+        .unwrap()
+        .remove(0);
+    // Login offers her MS, and her store access lets her in.
+    KeyValueStoreRepository::new(&connection)
+        .set_i32(KeyType::SettingsSyncSiteId, Some(0))
+        .unwrap();
+    let user = UserAccountService::new(&connection)
+        .find_user_active_on_this_site(&dina.id)
+        .unwrap()
+        .unwrap();
+    let offered: Vec<_> = user
+        .stores
+        .iter()
+        .map(|store| store.store_row.id.as_str())
+        .collect();
+    assert_eq!(offered, ["store_ms"]);
+    assert_eq!(store_access_of(&connection, &dina.id), ["store_ms"]);
 }

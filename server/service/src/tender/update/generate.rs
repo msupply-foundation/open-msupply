@@ -1,4 +1,4 @@
-use repository::{TenderMethod, TenderRow, TenderSourcingType, TenderTerm};
+use repository::{TenderRow, TenderSourcingType, TenderTerm};
 
 use super::UpdateTenderInput;
 use crate::{custom_field::apply_custom_fields_patch, nullable_update};
@@ -35,8 +35,6 @@ pub(super) fn generate(tender: &TenderRow, input: &UpdateTenderInput) -> TenderR
     if became_direct {
         updated.method = None;
     }
-    let became_rfq =
-        updated.method == Some(TenderMethod::Rfq) && tender.method != Some(TenderMethod::Rfq);
 
     updated.reference = nullable_update(&reference, updated.reference);
     updated.description = nullable_update(&description, updated.description);
@@ -55,12 +53,8 @@ pub(super) fn generate(tender: &TenderRow, input: &UpdateTenderInput) -> TenderR
     );
     updated.notes = nullable_update(&notes, updated.notes);
 
-    // A tender with no term starts as a one-off purchase when it becomes RFQ or direct
-    // contracting. A term it already has, or one given with the change, is kept.
+    // Changing the method or sourcing type leaves the term as it is, none included.
     updated.term = nullable_update(&term, updated.term);
-    if term.is_none() && updated.term.is_none() && (became_rfq || became_direct) {
-        updated.term = Some(TenderTerm::OneOff);
-    }
 
     updated.contract_period_years =
         nullable_update(&contract_period_years, updated.contract_period_years);
@@ -69,6 +63,13 @@ pub(super) fn generate(tender: &TenderRow, input: &UpdateTenderInput) -> TenderR
     updated.contract_period_days =
         nullable_update(&contract_period_days, updated.contract_period_days);
     updated.contract_end_date = nullable_update(&contract_end_date, updated.contract_end_date);
+
+    // Months alone hold the period: giving or clearing them clears any years and days the row
+    // has, so a period can't be stored as, say, 1 year and 36 months.
+    if contract_period_months.is_some() {
+        updated.contract_period_years = None;
+        updated.contract_period_days = None;
+    }
 
     // Choosing another term clears the period and the end date it doesn't use.
     if updated.term != tender.term {

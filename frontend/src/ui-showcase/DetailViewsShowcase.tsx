@@ -314,6 +314,12 @@ export const DetailViewsShowcase = () => (
           marked * are needed to confirm the tender."). Any card surface takes
           one.
         </Lead>
+        <Lead>
+          <code>titleHidden</code> keeps the title as the card's heading for
+          screen readers and shows nothing on screen, for a card whose first
+          content already reads as its name (the tender's description heading
+          the Plan tab's Tender details card). The third card below has one.
+        </Lead>
         <PageFrame>
           <Page shaded>
             <Stack gap="lg">
@@ -334,6 +340,14 @@ export const DetailViewsShowcase = () => (
               <DetailCard surface="panel" title="Internal documents">
                 <DetailSection>
                   <DetailRow label="Documents" value="None yet" />
+                </DetailSection>
+              </DetailCard>
+              <DetailCard surface="panel" title="Tender summary" titleHidden>
+                <DetailSection>
+                  <DetailRow
+                    label="Description"
+                    value="Laboratory consumables 2027"
+                  />
                 </DetailSection>
               </DetailCard>
             </Stack>

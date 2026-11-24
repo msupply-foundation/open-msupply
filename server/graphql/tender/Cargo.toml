@@ -27,6 +27,7 @@ tokio = { workspace = true }
 [dev-dependencies]
 actix-rt = { workspace = true }
 assert-json-diff = { workspace = true }
+httpmock = { workspace = true }
 
 [features]
 default = ["sqlite"]
