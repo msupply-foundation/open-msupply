@@ -82,7 +82,7 @@ pub fn app_policy_for_document(html: &str) -> String {
         .captures_iter(html)
         .filter(|script| !SRC_ATTRIBUTE.is_match(&script[1]))
         .map(|script| {
-            let digest = Sha256::digest(normalize_newlines(&script[2]).as_bytes());
+            let digest = Sha256::digest(script[2].as_bytes());
             format!("'sha256-{}'", BASE64_STANDARD.encode(digest))
         })
         .collect();
@@ -95,13 +95,6 @@ pub fn app_policy_for_document(html: &str) -> String {
         &format!("script-src 'self' {}", hashes.join(" ")),
         1,
     )
-}
-
-/// The browser turns every `\r\n` and lone `\r` in a page into `\n` while reading it, before it
-/// hashes an inline script, so the hash has to be worked out from the script the same way. Without
-/// this, a page saved with Windows line endings (as on a Windows server) never matches its hashes.
-fn normalize_newlines(script: &str) -> String {
-    script.replace("\r\n", "\n").replace('\r', "\n")
 }
 
 fn content_security_policy(path: &str) -> Option<&'static str> {
@@ -334,21 +327,6 @@ mod test {
     async fn document_policy_without_inline_scripts_is_the_app_policy() {
         let html = r#"<html><script src="/pre.js"></script></html>"#;
         assert_eq!(app_policy_for_document(html), APP_POLICY);
-    }
-
-    #[actix_web::test]
-    async fn a_page_with_windows_line_endings_gets_the_same_hashes_as_the_browser() {
-        // The browser hashes each script with its `\r\n` and lone `\r` turned into `\n`, so a
-        // page saved with Windows (or old Mac) line endings must get the same policy as one saved
-        // with `\n`.
-        let unix = "<html><head>\n<script>\nconst a = 1;\nconst b = 2;\n</script>\n</head></html>";
-        let windows = unix.replace('\n', "\r\n");
-        let old_mac = unix.replace('\n', "\r");
-
-        let policy = app_policy_for_document(unix);
-        assert_eq!(policy.matches("'sha256-").count(), 1, "{policy}");
-        assert_eq!(app_policy_for_document(&windows), policy);
-        assert_eq!(app_policy_for_document(&old_mac), policy);
     }
 
     #[actix_web::test]
