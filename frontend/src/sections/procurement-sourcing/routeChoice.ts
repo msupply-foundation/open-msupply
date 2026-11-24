@@ -73,11 +73,14 @@ export const routeChange = (
   return 'change';
 };
 
-/** "Sending through **Health Supply Hub**", or "Sending it **yourself**". */
+/**
+ * "Sending through **Health Supply Hub**", or "Sending it **yourself**": one
+ * whole sentence per route, its emphasis marked inside it.
+ */
 export const routeLineKey = (route: Route): LocaleKey =>
   route === 'HSH'
-    ? 'tender.sourcing.route-hsh'
-    : 'tender.sourcing.route-yourself';
+    ? 'tender.sourcing.route-line-hsh'
+    : 'tender.sourcing.route-line-yourself';
 
 /**
  * The suppliers moving onto HSH removes: every one a user added. None when
@@ -125,6 +128,28 @@ export const confirmPlacement = (
   route: Route | null
 ): 'footer' | 'body' | 'none' =>
   route === 'OTHER' ? 'footer' : route === 'HSH' ? 'body' : 'none';
+
+// ── Sending it yourself with no supplier ────────────────────────────────────
+
+/**
+ * "Press Add suppliers above to choose them from mSupply. Then press Confirm
+ * tender below.", the buttons' names filled in from their own labels so the
+ * line can't drift from them.
+ */
+export const yourselfLine = (direct: boolean): string =>
+  t(
+    direct
+      ? 'tender.sourcing.yourself-line-direct'
+      : 'tender.sourcing.yourself-line',
+    {
+      add: t(
+        direct
+          ? 'tender.sourcing.add-supplier'
+          : 'tender.sourcing.add-suppliers'
+      ),
+      confirm: t('tender.sourcing.confirm-tender'),
+    }
+  );
 
 // ── Health Supply Hub, stage by stage ───────────────────────────────────────
 
@@ -175,13 +200,23 @@ export const daysUntil = (deadline: Date, now: Date): number => {
   return Math.round((day(deadline) - day(now)) / 86_400_000);
 };
 
-/** "(in 51 days)", "(tomorrow)", "(today)": counted as the header counts. */
+/** "in 51 days", "tomorrow", "today": counted as the header counts. */
 export const countdown = (days: number): string =>
   days <= 0
     ? t('tender.sourcing.countdown-today')
     : days === 1
       ? t('tender.sourcing.countdown-tomorrow')
       : tPlural('tender.sourcing.countdown-days', days);
+
+/**
+ * Quotes close's value, "12 Dec 2026 17:00 (in 51 days)": the brackets are
+ * the string's, so a language chooses its own punctuation.
+ */
+export const closesValue = (datetime: string, days: number): string =>
+  t('tender.sourcing.dates-quotes-close-value', {
+    datetime,
+    countdown: countdown(days),
+  });
 
 export type DatesCard =
   | {

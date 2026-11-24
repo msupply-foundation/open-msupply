@@ -886,7 +886,7 @@ describe('OMS-REG-PRCM-SRC-07.31 while Advertised, a supplier’s quotes are upl
       quotesWaitForDeadline('ADVERTISED', '2027-03-02T10:00:00Z', now)
     ).toBe('2027-03-02T10:00:00Z');
     expect(en['tender.sourcing.quotes-after-deadline']).toBe(
-      "Upload this supplier's quotes here after the deadline, {{datetime}}."
+      "Load this supplier's quotes here after the deadline, {{datetime}}."
     );
   });
 

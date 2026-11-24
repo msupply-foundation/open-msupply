@@ -73,7 +73,7 @@ export const sentLine = (
   t(
     deadlinePassed
       ? 'tender.sourcing.sent-quotes-closed'
-      : 'tender.sourcing.sent-upload-after',
+      : 'tender.sourcing.sent-load-after',
     { date: sent, datetime: deadline }
   );
 
@@ -279,17 +279,19 @@ export type ToolbarAction = {
 
 /**
  * Add suppliers, or Add supplier on a direct-contracting tender, where it is
- * disabled once its one supplier is invited.
+ * disabled once its one supplier is invited. Not on Health Supply Hub, where
+ * suppliers are invited there.
  */
 export const addSuppliersAction = (
   status: TenderStatus,
   sourcingType: SourcingType,
   invitedCount: number,
-  canMutate: boolean
+  canMutate: boolean,
+  route?: AdvertisingRoute
 ): ToolbarAction => {
   const direct = sourcingType === 'DIRECT_CONTRACTING';
   return {
-    shown: canChangeSuppliers(status, canMutate),
+    shown: route !== 'HSH' && canChangeSuppliers(status, canMutate),
     label: t(
       direct ? 'tender.sourcing.add-supplier' : 'tender.sourcing.add-suppliers'
     ),

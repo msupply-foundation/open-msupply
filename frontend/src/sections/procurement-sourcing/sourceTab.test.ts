@@ -38,6 +38,7 @@ import {
 import {
   asksRoute,
   confirmPlacement,
+  closesValue,
   countdown,
   datesCard,
   daysUntil,
@@ -46,6 +47,7 @@ import {
   HSH_STAGE_TEXT,
   routeChange,
   routeLineKey,
+  yourselfLine,
   routeVariables,
   showsRouteLine,
   suppliersRemovedByMove,
@@ -164,10 +166,15 @@ describe('OMS-REG-PRCM-SRC-01.10 a competitive tender with no route asks how it 
 
 describe('OMS-REG-PRCM-SRC-01.11 once chosen, the route line and only that route’s buttons show', () => {
   it('reads "Sending through Health Supply Hub" or "Sending it yourself"', () => {
-    expect(routeLineKey('HSH')).toBe('tender.sourcing.route-hsh');
-    expect(routeLineKey('OTHER')).toBe('tender.sourcing.route-yourself');
-    expect(en['tender.sourcing.route-hsh']).toBe('Sending through {{route}}');
-    expect(en['tender.sourcing.route-yourself']).toBe('Sending it {{route}}');
+    expect(routeLineKey('HSH')).toBe('tender.sourcing.route-line-hsh');
+    expect(routeLineKey('OTHER')).toBe('tender.sourcing.route-line-yourself');
+    // One whole sentence per route, the emphasis marked inside it.
+    expect(en['tender.sourcing.route-line-hsh']).toBe(
+      'Sending through {{start}}Health Supply Hub{{end}}'
+    );
+    expect(en['tender.sourcing.route-line-yourself']).toBe(
+      'Sending it {{start}}yourself{{end}}'
+    );
   });
 
   it('shows the line from choosing until sent', () => {
@@ -179,6 +186,12 @@ describe('OMS-REG-PRCM-SRC-01.11 once chosen, the route line and only that route
   it('offers Quote template and Confirm tender in the footer when sent yourself, neither on HSH', () => {
     expect(quoteTemplateAction('OTHER').shown).toBe(true);
     expect(quoteTemplateAction('HSH').shown).toBe(false);
+    expect(
+      addSuppliersAction('PLANNING', 'COMPETITIVE', 0, true, 'OTHER').shown
+    ).toBe(true);
+    expect(
+      addSuppliersAction('PLANNING', 'COMPETITIVE', 0, true, 'HSH').shown
+    ).toBe(false);
     expect(confirmPlacement('OTHER')).toBe('footer');
     expect(confirmPlacement('HSH')).toBe('body');
   });
@@ -337,6 +350,13 @@ describe('OMS-REG-PRCM-SRC-01.18 from confirming on, the dates card says when su
     expect(en['tender.sourcing.countdown-days_other']).toBe(
       'in {{count}} days'
     );
+    // The brackets are the string's, so a language picks its punctuation.
+    expect(closesValue('12 Dec 2026 14:00', 51)).toBe(
+      'tender.sourcing.dates-quotes-close-value'
+    );
+    expect(en['tender.sourcing.dates-quotes-close-value']).toBe(
+      '{{datetime}} ({{countdown}})'
+    );
   });
 
   it('reads "When uploaded" once the advertisement date has passed before uploading', () => {
@@ -393,7 +413,13 @@ describe('OMS-REG-PRCM-SRC-02.19 sending it yourself with no supplier, the page 
     expect(en['tender.sourcing.yourself-heading']).toBe(
       'Add the suppliers to send it to'
     );
-    expect(en['tender.sourcing.yourself-line']).toContain('Add suppliers');
+    // The line names the buttons from their own labels.
+    expect(yourselfLine(false)).toBe('tender.sourcing.yourself-line');
+    expect(en['tender.sourcing.yourself-line']).toBe(
+      'Press {{add}} above to choose them from mSupply. Then press {{confirm}} below.'
+    );
+    expect(en['tender.sourcing.add-suppliers']).toBe('Add suppliers');
+    expect(en['tender.sourcing.confirm-tender']).toBe('Confirm tender');
     expect(addSuppliersAction('PLANNING', 'COMPETITIVE', 0, true)).toEqual({
       shown: true,
       label: 'tender.sourcing.add-suppliers',
@@ -926,14 +952,16 @@ describe('OMS-REG-PRCM-SRC-05.5 from Advertised, the Source tab says the tender 
     expect(en['tender.sourcing.sent-to-suppliers']).toBe('Sent to suppliers');
   });
 
-  it('reads “Sent on _date_ · Upload quotes after _date and time_” before the deadline', () => {
+  it('reads “Sent on _date_ · Load quotes after _date and time_” before the deadline', () => {
     const now = new Date('2027-02-01T00:00:00Z');
     expect(deadlinePassed('2027-03-01T10:00:00Z', now)).toBe(false);
     expect(sentLine('1 Feb 2027', '1 Mar 2027 10:00', false)).toBe(
-      'tender.sourcing.sent-upload-after'
+      'tender.sourcing.sent-load-after'
     );
-    expect(en['tender.sourcing.sent-upload-after']).toBe(
-      'Sent on {{date}} · Upload quotes after {{datetime}}'
+    // Quotes are loaded, as the supplier's Quotes tab says; "upload" is for
+    // putting the tender on Health Supply Hub.
+    expect(en['tender.sourcing.sent-load-after']).toBe(
+      'Sent on {{date}} · Load quotes after {{datetime}}'
     );
   });
 });

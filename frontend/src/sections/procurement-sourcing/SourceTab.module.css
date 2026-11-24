@@ -37,75 +37,24 @@
   gap: var(--space-2) var(--space-3);
 }
 
-/* The route line ("Sending through Health Supply Hub · Change") at the
-   toolbar's start. */
-.routeLine {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-/* The toolbar over a route's own page while no supplier is listed: the route
-   line, then the actions at its end, where the table's toolbar has them, so
-   Add suppliers stays in place once the first supplier is added. */
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  min-block-size: 3.5rem;
-  padding: var(--space-2) var(--space-4);
-  background: var(--bg-white);
-}
-
-/* A route's page in place of the table: the question, or the stage's heading
-   and line, centred on the grey page. */
-.page {
-  position: relative;
+/* The route question in place of the table, centred on the grey page. */
+.question {
   display: flex;
   flex: 1;
   justify-content: center;
-  align-items: flex-start;
-  min-block-size: 24rem;
   padding: var(--space-6) var(--space-4);
   background: var(--bg-drawer);
 }
 
-.pageBody {
-  display: flex;
-  flex-direction: column;
+.questionBody {
   align-items: center;
-  gap: var(--space-3);
+  inline-size: 100%;
   max-inline-size: 48rem;
   text-align: center;
 }
 
-/* The line under a heading, in body colour so it reads on the grey page. */
-.lead {
-  color: var(--text-body);
-}
-
-.pageActions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-2);
-  margin-block-start: var(--space-2);
-}
-
-/* The two routes, side by side, wrapping on a narrow page. */
-.routeCards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-  gap: var(--space-4);
-  inline-size: 100%;
-  margin: var(--space-2) 0 0;
-  padding: 0;
-  list-style: none;
-  text-align: start;
-}
-
+/* A route's card: its button at the foot, so both line up across the
+   equal-height grid. */
 .routeCard {
   display: flex;
   flex-direction: column;
@@ -114,21 +63,25 @@
   border: 1px solid var(--bg-group-dark);
   border-radius: var(--radius-md);
   background: var(--bg-white);
+  text-align: start;
 }
 
-/* Each card's button at its foot, so both line up. */
 .routeCardAction {
   display: flex;
   margin-block-start: auto;
   padding-block-start: var(--space-2);
 }
 
-/* The dates card: a white card, label beside value, values in semibold. */
+/* A route's page in the table's empty state: a whole row of its own under
+   the empty state's (blank) message, centred. */
+.emptyPage {
+  flex-basis: 100%;
+  align-items: center;
+}
+
+/* The dates card: a white card of label-beside-value rows. */
 .datesCard {
-  display: grid;
-  grid-template-columns: auto auto;
-  gap: var(--space-2) var(--space-4);
-  margin: var(--space-2) 0 0;
+  margin-block-start: var(--space-2);
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--bg-group-dark);
   border-radius: var(--radius-md);
@@ -136,24 +89,39 @@
   text-align: start;
 }
 
-.datesCard dt {
-  color: var(--text-secondary);
+/* Add suppliers, holding the arrow that points at it. */
+.addAnchor {
+  position: relative;
+  display: inline-flex;
 }
 
-.datesCard dd {
-  margin: 0;
-  font-weight: var(--weight-semibold);
-  color: var(--text-body);
-}
-
-/* The dotted arrow from the line up to the toolbar's Add suppliers. Drawn
-   in the secondary text colour, at the page's inline end, under the
-   toolbar's actions. */
+/* The dotted arrow, hung under Add suppliers from just before its inline
+   start, its head reaching up to the button. Above the table's sticky header
+   cells (z-index 2, 3 when pinned) and below its resize handles and full
+   screen, and out of the way of the pointer. Mirrored right to left, where
+   the button's inline start is on its right. */
 .arrow {
   position: absolute;
-  inset-block-start: var(--space-2);
-  inset-inline-end: 14rem;
+  z-index: 4;
+  inset-block-start: calc(100% + var(--space-1));
+  inset-inline-end: calc(100% - 1.5rem);
   inline-size: 3rem;
   block-size: 4rem;
   color: var(--text-secondary);
+  pointer-events: none;
+}
+
+[dir='rtl'] .arrow {
+  transform: scaleX(-1);
+}
+
+/* Text for screen readers only: whose row a Download is on. As SyncStatus's
+   srOnly. */
+.visuallyHidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

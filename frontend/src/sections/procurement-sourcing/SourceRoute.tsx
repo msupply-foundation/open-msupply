@@ -1,22 +1,26 @@
 import { createSignal, For, Show, untrack, type JSX } from 'solid-js';
 import { localisedDateTime, t, type LocaleKey } from '@/intl';
 import { Button } from '@/ui/elements/buttons/Button';
-import { CancelButton } from '@/ui/elements/buttons/StandardButtons';
+import {
+  CancelButton,
+  DialogSaveButton,
+} from '@/ui/elements/buttons/StandardButtons';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { Dialog } from '@/ui/elements/feedback/Dialog';
 import { RadioGroup } from '@/ui/elements/inputs/RadioGroup';
+import { LabelledValue } from '@/ui/elements/typography/LabelledValue';
 import { Text } from '@/ui/elements/typography/Text';
+import { CardGrid } from '@/ui/layout/CardGrid/CardGrid';
+import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import type { InvitedSupplier } from './invitedSuppliers';
 import {
-  countdown,
-  HSH_STAGE_TEXT,
+  closesValue,
   removedWarning,
   routeLineKey,
   suppliersRemovedByMove,
   warnsApproverOnly,
   type DatesCard,
-  type HshStage,
   type Route,
   type RouteChange,
 } from './routeChoice';
@@ -24,13 +28,20 @@ import styles from './SourceTab.module.css';
 
 // The Source tab's route surfaces (spec/procurement/sourcing ui-surface SR1):
 // the question while no route is chosen, the route line with Change, the
-// Change window, each route's page while no supplier is listed, and the
-// dates card.
+// Change window, the dates card, and the arrow to Add suppliers. Each route's
+// page with no supplier listed is the supplier table's empty state
+// (SourceTab).
 
-/** A message with one emphasised value, `{{route}}`, kept in its place. */
-const withStrong = (key: LocaleKey, strong: string): JSX.Element => {
-  const marker = '\u0000';
-  const [before, after] = t(key, { route: marker }).split(marker);
+/**
+ * A whole sentence with one emphasised stretch, marked in the string by
+ * `{{start}}` and `{{end}}` so a language places the emphasis where its own
+ * word order puts it.
+ */
+const withEmphasis = (key: LocaleKey): JSX.Element => {
+  const [start, end] = ['\u0001', '\u0002'];
+  const text = t(key, { start, end });
+  const [before, rest = ''] = text.split(start);
+  const [strong = '', after = ''] = rest.split(end);
   return (
     <>
       {before}
@@ -40,49 +51,58 @@ const withStrong = (key: LocaleKey, strong: string): JSX.Element => {
   );
 };
 
-const ROUTE_NAME: Record<Route, LocaleKey> = {
-  HSH: 'tender.sourcing.route-hsh-name',
-  OTHER: 'tender.sourcing.route-yourself-name',
-};
-
 /**
  * The one question while a route isn't chosen, with a card per route. Both
- * buttons look the same, so neither reads as the default.
+ * buttons look the same, so neither reads as the default; the one pressed
+ * shows it is working while the route saves.
  */
 export const RouteQuestion = (props: {
   busy: boolean;
   canChoose: boolean;
   onChoose: (route: Route) => void;
 }) => {
-  const card = (route: Route, title: LocaleKey, text: LocaleKey) => (
-    <li class={styles.routeCard} data-testid={`tender-source-route-${route}`}>
-      <Text variant="heading" level={3}>
-        {t(title)}
-      </Text>
-      <Text>{t(text)}</Text>
-      <div class={styles.routeCardAction}>
-        <Button
-          variant="primary"
-          disabled={!props.canChoose || props.busy}
-          data-testid={`tender-source-choose-${route}`}
-          onClick={() => props.onChoose(route)}
-        >
-          {t(
-            route === 'HSH'
-              ? 'tender.sourcing.route-hsh-button'
-              : 'tender.sourcing.route-yourself-button'
-          )}
-        </Button>
+  const [pressed, setPressed] = createSignal<Route>();
+  const card = (route: Route, title: LocaleKey, text: LocaleKey) => {
+    const id = route.toLowerCase();
+    return (
+      <div
+        role="listitem"
+        class={styles.routeCard}
+        data-testid={`tender-source-route-${id}`}
+      >
+        <Text variant="heading" level={3}>
+          {t(title)}
+        </Text>
+        <Text>{t(text)}</Text>
+        <div class={styles.routeCardAction}>
+          <Button
+            variant="primary"
+            disabled={!props.canChoose || props.busy}
+            loading={props.busy && pressed() === route}
+            data-testid={`tender-source-choose-${id}`}
+            onClick={() => {
+              setPressed(route);
+              props.onChoose(route);
+            }}
+          >
+            {t(
+              route === 'HSH'
+                ? 'tender.sourcing.route-hsh-button'
+                : 'tender.sourcing.route-yourself-button'
+            )}
+          </Button>
+        </div>
       </div>
-    </li>
-  );
+    );
+  };
   return (
-    <section class={styles.page} data-testid="tender-source-route-question">
-      <div class={styles.pageBody}>
+    <section class={styles.question} data-testid="tender-source-route-question">
+      <Stack gap="md" class={styles.questionBody}>
         <Text variant="heading" level={2}>
           {t('tender.sourcing.route-question')}
         </Text>
-        <ul class={styles.routeCards}>
+        {/* Equal height, so the two buttons line up at the cards' foot. */}
+        <CardGrid minColumnWidth="16rem" equalHeight role="list">
           {card(
             'HSH',
             'tender.sourcing.route-hsh-title',
@@ -93,8 +113,8 @@ export const RouteQuestion = (props: {
             'tender.sourcing.route-yourself-title',
             'tender.sourcing.route-yourself-text'
           )}
-        </ul>
-      </div>
+        </CardGrid>
+      </Stack>
     </section>
   );
 };
@@ -109,14 +129,12 @@ export const RouteLine = (props: {
   change: RouteChange;
   onChange: () => void;
 }) => (
-  <Text
-    as="span"
-    class={styles.routeLine}
-    data-testid="tender-source-route-line"
-  >
-    {withStrong(routeLineKey(props.route), t(ROUTE_NAME[props.route]))}
+  <HStack wrap gap="sm" align="center" data-testid="tender-source-route-line">
+    <Text as="span">{withEmphasis(routeLineKey(props.route))}</Text>
     <Show when={props.change === 'change'}>
-      {' · '}
+      <Text as="span" aria-hidden="true">
+        ·
+      </Text>
       <Button
         variant="ghost"
         size="small"
@@ -127,9 +145,9 @@ export const RouteLine = (props: {
       </Button>
     </Show>
     <Show when={props.change === 'approver-only'}>
-      {` · ${t('tender.sourcing.route-approver-only')}`}
+      <Text as="span">{`· ${t('tender.sourcing.route-approver-only')}`}</Text>
     </Show>
-  </Text>
+  </HStack>
 );
 
 /**
@@ -154,6 +172,7 @@ export const ChangeRouteWindow = (props: {
   const removed = () =>
     suppliersRemovedByMove(props.current, chosen(), props.suppliers);
   const save = async () => {
+    if (saving() || chosen() === props.current) return;
     setRefused(undefined);
     setSaving(true);
     setRefused(await props.onSave(chosen()));
@@ -174,15 +193,12 @@ export const ChangeRouteWindow = (props: {
             disabled={saving()}
             data-testid="dialog-button-cancel"
           />
-          <Button
-            variant="primary"
+          <DialogSaveButton
             loading={saving()}
             disabled={chosen() === props.current}
             onClick={() => void save()}
             data-testid="dialog-button-save"
-          >
-            {t('button.save')}
-          </Button>
+          />
         </>
       }
     >
@@ -254,94 +270,52 @@ export const DatesCardView = (props: { card: DatesCard }) => {
       {
         label: t('tender.sourcing.dates-quotes-close'),
         value: card.closes
-          ? `${localisedDateTime(card.closes)} (${countdown(card.days ?? 0)})`
+          ? closesValue(localisedDateTime(card.closes), card.days ?? 0)
           : '',
       },
     ];
   };
   return (
-    <dl class={styles.datesCard} data-testid="tender-source-dates">
+    <Stack gap="sm" class={styles.datesCard} data-testid="tender-source-dates">
       <For each={rows()}>
         {row => (
-          <>
-            <dt>{row.label}</dt>
-            <dd>{row.value}</dd>
-          </>
+          <LabelledValue layout="inline" label={row.label}>
+            {row.value}
+          </LabelledValue>
         )}
       </For>
-    </dl>
+    </Stack>
   );
 };
 
 /**
- * Health Supply Hub with no supplier listed: the stage's heading and line,
- * centred, the dates card from confirming on, and the step forward under
- * them while there is one.
+ * The dotted arrow from the empty list up to Add suppliers, hung off the
+ * button itself so it points at it whatever the button's label is in the
+ * user's language and wherever the toolbar wraps it. Drawn, so hidden from
+ * screen readers: the line under the heading names the button.
  */
-export const HshStagePage = (props: {
-  stage: HshStage;
-  card?: DatesCard;
-  action?: JSX.Element;
-}) => (
-  <section class={styles.page} data-testid="tender-source-hsh-page">
-    <div class={styles.pageBody}>
-      <Text variant="heading" level={2}>
-        {t(HSH_STAGE_TEXT[props.stage].heading)}
-      </Text>
-      <Text class={styles.lead}>{t(HSH_STAGE_TEXT[props.stage].line)}</Text>
-      <Show when={props.card}>{card => <DatesCardView card={card()} />}</Show>
-      <Show when={props.action}>
-        <div class={styles.pageActions}>{props.action}</div>
-      </Show>
-    </div>
-  </section>
-);
-
-/**
- * Sending it yourself with no supplier yet: what to do, naming the toolbar's
- * Add suppliers, with a dotted arrow up to it. The arrow is drawn, so it is
- * hidden from screen readers: the line says where the button is.
- */
-export const YourselfEmptyPage = (props: { direct: boolean }) => (
-  <section class={styles.page} data-testid="tender-source-yourself-page">
-    <svg
-      class={styles.arrow}
-      viewBox="0 0 48 64"
-      aria-hidden="true"
-      data-testid="tender-source-add-arrow"
-    >
-      <path
-        d="M14 60 C 10 40, 19 21, 31 7"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2.5"
-        stroke-linecap="round"
-        stroke-dasharray="1 7"
-      />
-      <path
-        d="M21.5 10 L31 7 L29.5 16.9"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2.5"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      />
-    </svg>
-    <div class={styles.pageBody}>
-      <Text variant="heading" level={2}>
-        {t(
-          props.direct
-            ? 'tender.sourcing.yourself-heading-direct'
-            : 'tender.sourcing.yourself-heading'
-        )}
-      </Text>
-      <Text class={styles.lead}>
-        {t(
-          props.direct
-            ? 'tender.sourcing.yourself-line-direct'
-            : 'tender.sourcing.yourself-line'
-        )}
-      </Text>
-    </div>
-  </section>
+export const AddSuppliersArrow = () => (
+  <svg
+    class={styles.arrow}
+    viewBox="0 0 48 64"
+    aria-hidden="true"
+    data-testid="tender-source-add-arrow"
+  >
+    <path
+      d="M14 60 C 10 40, 19 21, 31 7"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2.5"
+      stroke-linecap="round"
+      stroke-dasharray="1 7"
+    />
+    <path
+      d="M21.5 10 L31 7 L29.5 16.9"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+  </svg>
 );

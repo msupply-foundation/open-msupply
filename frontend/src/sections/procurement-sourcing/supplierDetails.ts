@@ -37,7 +37,8 @@ export const openingTab = (
 /**
  * The tabs, in order: Dates and notes always; Quotes, with its count, and
  * Documents, with the number of the supplier's documents once read, only with
- * the "view suppliers' quotes" ability. `testId` is the shared `tab-<value>` id.
+ * the "view suppliers' quotes" ability. `testId` is the shared `tab-<value>`
+ * id.
  */
 export const windowTabs = (
   quoteCount: number,
