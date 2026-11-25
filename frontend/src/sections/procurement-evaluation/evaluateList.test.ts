@@ -259,7 +259,7 @@ describe("the preferred quote's manufacturer, delivery time and method read as t
     ).toBe('About 3 months');
   });
 
-  it('OMS-REG-PRCM-SRC-07.30 shows Sea, Air or Road in words, and any other method as the supplier gave it', () => {
+  it('OMS-REG-PRCM-SRC-07.40 shows Sea, Air or Road in words, and any other method as the supplier gave it', () => {
     const method = (deliveryMethod: string) =>
       deliveryMethodText(
         preferredLine({ preferredQuote: quote({ deliveryMethod }) })

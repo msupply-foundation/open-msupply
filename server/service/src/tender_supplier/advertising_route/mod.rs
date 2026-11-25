@@ -1,9 +1,11 @@
 use repository::{
-    ActivityLogType, RepositoryError, TenderAdvertisingRoute, TenderRow, TenderRowRepository,
-    TenderStatus, TransactionError,
+    ActivityLogType, EqualFilter, RepositoryError, TenderAdvertisingRoute, TenderRow,
+    TenderRowRepository, TenderSourcingType, TenderStatus, TenderSupplierAddedBy,
+    TenderSupplierFilter, TenderSupplierRepository, TransactionError,
 };
 use serde::Serialize;
 
+use super::delete::{DeleteTenderSupplierError, delete_tender_supplier};
 use crate::{
     activity_log::activity_log_entry_with_diff,
     service_provider::ServiceContext,
@@ -17,6 +19,9 @@ mod test;
 pub struct UpdateTenderAdvertisingRouteInput {
     pub tender_id: String,
     pub advertising_route: TenderAdvertisingRoute,
+    /// Whether the user can confirm tenders in the store, as a procurement approver can: only
+    /// they can take a tender off HSH.
+    pub user_can_confirm: bool,
 }
 
 #[derive(PartialEq, Debug)]
@@ -27,17 +32,22 @@ pub enum UpdateTenderAdvertisingRouteError {
     TenderNotInPlanning,
     /// HSH can be chosen only when the central server is connected to HSH.
     NotConnectedToHsh,
+    /// A direct-contracting tender is always sent by the user, to its one supplier.
+    DirectContractingIsSentByUser,
+    /// Only a user who can confirm tenders takes a tender off HSH.
+    OnlyApproverCanLeaveHsh,
     UpdatedRecordNotFound,
     DatabaseError(RepositoryError),
 }
 
-/// Whether the central server is connected to Health Supply Hub. A new tender's route is HSH
-/// when it is, and choosing HSH is rejected when it isn't. How it is connected is
-/// spec/procurement/hsh/'s.
+/// Whether the central server is connected to Health Supply Hub. On a connected server a new
+/// competitive tender starts with no route, and choosing HSH is rejected when it isn't connected.
+/// How it is connected is spec/procurement/hsh/'s.
 pub use crate::hsh::is_central_server_connected_to_hsh;
 
 /// The route as a "advertising route changed" log entry holds it, keyed by the kebab-case name
 /// of its `label.*` translation key, as the plan details' entries are.
+/// A blank route is logged as blank.
 #[derive(Serialize)]
 #[serde(rename_all = "kebab-case")]
 struct AdvertisingRouteLog {
@@ -47,13 +57,18 @@ struct AdvertisingRouteLog {
 impl From<&TenderRow> for AdvertisingRouteLog {
     fn from(tender: &TenderRow) -> Self {
         AdvertisingRouteLog {
-            advertising_route: tender.advertising_route.as_ref().to_string(),
+            advertising_route: tender
+                .advertising_route
+                .map(|route| route.as_ref().to_string())
+                .unwrap_or_default(),
         }
     }
 }
 
-/// Changes how suppliers are reached (spec/procurement/sourcing/rules.md, "Advertising route").
-/// Choosing the route the tender already has changes nothing and logs nothing.
+/// Chooses or changes how suppliers are reached (spec/procurement/sourcing/rules.md,
+/// "Advertising route"). Choosing the route the tender already has changes nothing and logs
+/// nothing. Moving a tender onto HSH removes the suppliers a user invited, as suppliers are
+/// invited on HSH; each removal is logged as removing a supplier is.
 pub fn update_tender_advertising_route(
     ctx: &ServiceContext,
     store_id: &str,
@@ -65,17 +80,29 @@ pub fn update_tender_advertising_route(
             if tender.status != TenderStatus::Planning {
                 return Err(UpdateTenderAdvertisingRouteError::TenderNotInPlanning);
             }
-            if tender.advertising_route == input.advertising_route {
+            if tender.advertising_route == Some(input.advertising_route) {
                 return Ok(tender);
             }
-            if input.advertising_route == TenderAdvertisingRoute::Hsh
-                && !is_central_server_connected_to_hsh(connection)?
+            if input.advertising_route == TenderAdvertisingRoute::Hsh {
+                if tender.sourcing_type == TenderSourcingType::DirectContracting {
+                    return Err(UpdateTenderAdvertisingRouteError::DirectContractingIsSentByUser);
+                }
+                if !is_central_server_connected_to_hsh(connection)? {
+                    return Err(UpdateTenderAdvertisingRouteError::NotConnectedToHsh);
+                }
+            }
+            if tender.advertising_route == Some(TenderAdvertisingRoute::Hsh)
+                && !input.user_can_confirm
             {
-                return Err(UpdateTenderAdvertisingRouteError::NotConnectedToHsh);
+                return Err(UpdateTenderAdvertisingRouteError::OnlyApproverCanLeaveHsh);
+            }
+
+            if input.advertising_route == TenderAdvertisingRoute::Hsh {
+                remove_suppliers_invited_by_users(ctx, store_id, &tender.id)?;
             }
 
             let updated = TenderRow {
-                advertising_route: input.advertising_route,
+                advertising_route: Some(input.advertising_route),
                 ..tender.clone()
             };
             let repository = TenderRowRepository::new(connection);
@@ -96,6 +123,33 @@ pub fn update_tender_advertising_route(
         .map_err(
             |error: TransactionError<UpdateTenderAdvertisingRouteError>| error.to_inner_error(),
         )
+}
+
+/// The tender is in Planning, so its suppliers have no quotes and each one a user invited can be
+/// removed.
+fn remove_suppliers_invited_by_users(
+    ctx: &ServiceContext,
+    store_id: &str,
+    tender_id: &str,
+) -> Result<(), UpdateTenderAdvertisingRouteError> {
+    let suppliers = TenderSupplierRepository::new(&ctx.connection).query_by_filter(
+        TenderSupplierFilter::new().tender_id(EqualFilter::equal_to(tender_id.to_string())),
+    )?;
+    for supplier in suppliers
+        .into_iter()
+        .filter(|supplier| supplier.added_by == TenderSupplierAddedBy::User)
+    {
+        delete_tender_supplier(ctx, store_id, &supplier.id).map_err(|error| match error {
+            DeleteTenderSupplierError::DatabaseError(error) => error.into(),
+            error => {
+                UpdateTenderAdvertisingRouteError::DatabaseError(RepositoryError::as_db_error(
+                    "Couldn't remove an invited supplier",
+                    format!("{error:?}"),
+                ))
+            }
+        })?;
+    }
+    Ok(())
 }
 
 impl From<RepositoryError> for UpdateTenderAdvertisingRouteError {

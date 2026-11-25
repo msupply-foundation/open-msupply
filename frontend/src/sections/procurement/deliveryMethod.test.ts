@@ -38,7 +38,7 @@ describe('the listed delivery methods', () => {
   });
 });
 
-describe('OMS-REG-PRCM-SRC-07.30 a delivery method other than Sea, Air or Road shows as the supplier wrote it', () => {
+describe('OMS-REG-PRCM-SRC-07.40 a delivery method other than Sea, Air or Road shows as the supplier wrote it', () => {
   it('reads a listed method in the user’s language', () => {
     expect(deliveryMethodText('SEA')).toBe('Mer');
     expect(deliveryMethodText('AIR')).toBe('Avion');

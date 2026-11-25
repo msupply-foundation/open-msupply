@@ -6,14 +6,15 @@ use std::collections::HashMap;
 use repository::{
     CurrencyFilter, CurrencyRepository, EqualFilter, Incoterm, ItemRow, ItemRowRepository,
     NameFilter, NameRepository, NameRowRepository, RepositoryError, StorageConnection,
-    TenderLineFilter, TenderLineRepository, TenderLineRow, TenderStatus, TenderSupplierFilter,
-    TenderSupplierRepository, UnitRowRepository,
+    TenderLineFilter, TenderLineRepository, TenderLineRow, TenderMethod, TenderRow, TenderStatus,
+    TenderSupplierFilter, TenderSupplierRepository, UnitRowRepository,
 };
 
 use crate::{
     service_provider::ServiceContext,
     tender::common::{TenderLookupError, find_store_tender},
 };
+use layout::{GENERIC_SUPPLIER_ID, GENERIC_SUPPLIER_NAME};
 
 pub mod layout;
 mod workbook;
@@ -31,6 +32,8 @@ pub struct QuoteTemplateFile {
 #[derive(Debug, PartialEq)]
 pub enum GenerateQuoteTemplateError {
     TenderSupplierDoesNotExist,
+    /// The generic template's tender doesn't exist.
+    TenderDoesNotExist,
     NotThisStoreTender,
     /// The invited supplier's name can't be read, because it was deleted. The name id.
     SupplierNameNotFound(String),
@@ -63,6 +66,9 @@ impl From<TenderLookupError> for GenerateQuoteTemplateError {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct QuoteTemplate {
     pub is_draft: bool,
+    /// The tender is a competitive Request for Tender, so a supplier's response is a bid, not a
+    /// quote, and the file is named for one (frontend/kdd/wording-context).
+    pub is_bid: bool,
     pub tender_id: String,
     pub tender_number: i64,
     /// The tender's description, or "Tender _number_" when it has none.
@@ -77,6 +83,13 @@ pub(crate) struct QuoteTemplate {
     pub currencies: Vec<String>,
     /// Open mSupply's manufacturers, by name.
     pub manufacturers: Vec<QuoteTemplateManufacturer>,
+}
+
+impl QuoteTemplate {
+    /// The generic template, made for no one supplier.
+    pub fn is_generic(&self) -> bool {
+        self.tender_supplier_id == GENERIC_SUPPLIER_ID
+    }
 }
 
 /// A manufacturer the template's Manufacturer column offers.
@@ -110,6 +123,35 @@ pub fn generate_quote_template(
     tender_supplier_id: &str,
 ) -> Result<QuoteTemplateFile, GenerateQuoteTemplateError> {
     let template = quote_template(&ctx.connection, store_id, tender_supplier_id)?;
+    template_file(template)
+}
+
+/// The tender's generic quote template, for any supplier: the supplier writes their name in,
+/// and a returned one loads for whichever invited supplier it is uploaded on
+/// (spec/procurement/sourcing/rules.md, "The quote template"). It needs no invited supplier.
+pub fn generate_generic_quote_template(
+    ctx: &ServiceContext,
+    store_id: &str,
+    tender_id: &str,
+) -> Result<QuoteTemplateFile, GenerateQuoteTemplateError> {
+    let tender =
+        find_store_tender(&ctx.connection, store_id, tender_id).map_err(|error| match error {
+            TenderLookupError::DoesNotExist => GenerateQuoteTemplateError::TenderDoesNotExist,
+            error => error.into(),
+        })?;
+    let template = template_for(
+        &ctx.connection,
+        &tender,
+        TemplateSupplier {
+            tender_supplier_id: GENERIC_SUPPLIER_ID.to_string(),
+            code: String::new(),
+            name: GENERIC_SUPPLIER_NAME.to_string(),
+        },
+    )?;
+    template_file(template)
+}
+
+fn template_file(template: QuoteTemplate) -> Result<QuoteTemplateFile, GenerateQuoteTemplateError> {
     let bytes = workbook::write(&template).map_err(GenerateQuoteTemplateError::WorkbookError)?;
     Ok(QuoteTemplateFile {
         file_name: file_name(&template),
@@ -117,14 +159,28 @@ pub fn generate_quote_template(
     })
 }
 
-/// "_tender number_-_supplier code_ quote template.xlsx", with " DRAFT" before ".xlsx" while the
-/// tender is in Planning (spec/procurement/sourcing/ui-surface.md, SR6).
+/// "_tender number_-_supplier code_ quote template.xlsx", or "_tender number_ quote
+/// template.xlsx" for the generic one, with " DRAFT" before ".xlsx" while the tender is in
+/// Planning (spec/procurement/sourcing/ui-surface.md, SR6). On an RFT it is a "bid template", as
+/// the Source tab calls it there.
 fn file_name(template: &QuoteTemplate) -> String {
     let draft = if template.is_draft { " DRAFT" } else { "" };
-    format!(
-        "{}-{} quote template{draft}.xlsx",
-        template.tender_number, template.supplier_code
-    )
+    let kind = if template.is_bid { "bid" } else { "quote" };
+    if template.is_generic() {
+        format!("{} {kind} template{draft}.xlsx", template.tender_number)
+    } else {
+        format!(
+            "{}-{} {kind} template{draft}.xlsx",
+            template.tender_number, template.supplier_code
+        )
+    }
+}
+
+/// Who the template is for: an invited supplier, or anyone for the generic one.
+struct TemplateSupplier {
+    tender_supplier_id: String,
+    code: String,
+    name: String,
 }
 
 fn quote_template(
@@ -138,13 +194,28 @@ fn quote_template(
         )?
         .ok_or(GenerateQuoteTemplateError::TenderSupplierDoesNotExist)?;
     let tender = find_store_tender(connection, store_id, &supplier.tender_id)?;
-    let is_draft = tender.status == TenderStatus::Planning;
-
     let supplier_name = NameRowRepository::new(connection)
         .find_one_by_id(&supplier.supplier_name_id)?
         .ok_or_else(|| {
             GenerateQuoteTemplateError::SupplierNameNotFound(supplier.supplier_name_id.clone())
         })?;
+    template_for(
+        connection,
+        &tender,
+        TemplateSupplier {
+            tender_supplier_id: supplier.id,
+            code: supplier_name.code,
+            name: supplier_name.name,
+        },
+    )
+}
+
+fn template_for(
+    connection: &StorageConnection,
+    tender: &TenderRow,
+    supplier: TemplateSupplier,
+) -> Result<QuoteTemplate, GenerateQuoteTemplateError> {
+    let is_draft = tender.status == TenderStatus::Planning;
     let lines = template_lines(connection, &tender.id, !is_draft)?;
     let currencies = CurrencyRepository::new(connection)
         .query_by_filter(CurrencyFilter::new().is_active(true))?
@@ -175,12 +246,13 @@ fn quote_template(
         .unwrap_or_else(|| format!("Tender {}", tender.tender_number));
     Ok(QuoteTemplate {
         is_draft,
+        is_bid: tender.method == Some(TenderMethod::Rft),
         tender_id: tender.id.clone(),
         tender_number: tender.tender_number,
         tender_name,
-        tender_supplier_id: supplier.id,
-        supplier_code: supplier_name.code,
-        supplier_name: supplier_name.name,
+        tender_supplier_id: supplier.tender_supplier_id,
+        supplier_code: supplier.code,
+        supplier_name: supplier.name,
         incoterm: tender
             .incoterm
             .map(|incoterm| (incoterm_code(incoterm), incoterm_name(incoterm))),

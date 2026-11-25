@@ -608,7 +608,7 @@ describe('the Product cell shows the manufacturer, with the delivery time and me
     ).toBe('About 3 months, Air');
   });
 
-  it('OMS-REG-PRCM-SRC-07.30 shows a method other than Sea, Air or Road as the supplier gave it', () => {
+  it('OMS-REG-PRCM-SRC-07.40 shows a method other than Sea, Air or Road as the supplier gave it', () => {
     const courier = quote({ deliveryMethod: 'Courier' });
     expect(deliveryMethodText(courier)).toBe('Courier');
     expect(deliveryText(courier)).toBe('10 weeks, Courier');

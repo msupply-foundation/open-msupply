@@ -3041,6 +3041,10 @@ type DiagnosisNode {
 	description: String!
 }
 
+type DirectContractingIsSentByUser implements UpdateTenderAdvertisingRouteErrorInterface {
+	description: String!
+}
+
 """
 Which screen dispensing opens on (the `dispensingScreen` preference).
 """
@@ -7654,6 +7658,10 @@ type OkResponse {
 	ok: Boolean!
 }
 
+type OnlyApproverCanLeaveHsh implements UpdateTenderAdvertisingRouteErrorInterface {
+	description: String!
+}
+
 type OrderingTooManyItems implements UpdateRequestRequisitionErrorInterface & UpdateResponseRequisitionErrorInterface {
 	description: String!
 	maxItemsInEmergencyOrder: Int!
@@ -12125,6 +12133,7 @@ enum TenderConfirmGap {
 	NO_LINES
 	INCOMPLETE_LINES
 	NO_INVITED_SUPPLIER
+	NO_ADVERTISING_ROUTE
 }
 
 type TenderConfirmPermissionNode {
@@ -12920,7 +12929,11 @@ type TenderNode {
 	status: TenderNodeStatus!
 	type: TenderType!
 	sourcingType: TenderSourcingType!
-	advertisingRoute: TenderAdvertisingRoute!
+	"""
+	How the tender reaches suppliers: blank until it is chosen, which only a competitive
+	tender on a central server connected to HSH starts without
+	"""
+	advertisingRoute: TenderAdvertisingRoute
 	description: String
 	"""
 	Empty for direct contracting, and for a competitive tender until a method is chosen

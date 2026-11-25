@@ -72,7 +72,7 @@ impl Manufacturers {
 mod test {
     use super::*;
 
-    // OMS-REG-PRCM-SRC-07.31, .30
+    // OMS-REG-PRCM-SRC-07.41, .40
     #[test]
     fn delivery_method_matches_the_three_ignoring_capitals_and_spaces() {
         assert_eq!(delivery_method("sea "), "SEA");

@@ -86,6 +86,27 @@ export const TenderSuppliers = {
   query: "query tenderSuppliers($storeId: String!, $tenderId: String!) {\n  tenderSuppliers(storeId: $storeId, tenderId: $tenderId) {\n    __typename\n    ... on TenderSupplierConnector {\n      totalCount\n      nodes {\n        ...TenderSupplierRow\n      }\n    }\n  }\n}\n\nfragment TenderSupplierRow on TenderSupplierNode {\n  id\n  addedBy\n  dateSent\n  dateResponded\n  supplierReference\n  validUntilDate\n  supplierComment\n  notes\n  quotesFileName\n  quotesLoadedDatetime\n  canBeRemoved\n  supplier {\n    id\n    code\n    name\n    email\n    phone\n    currency {\n      code\n    }\n  }\n  counts {\n    linesBid\n    quotes\n    preferred\n    acceptable\n    disqualified\n  }\n}",
 } as TypedDocument<TenderSuppliersResult, TenderSuppliersVariables>;
 
+export type TenderSupplierContactsVariables = {
+  storeId: string;
+  nameId: string;
+};
+
+export type TenderSupplierContactsResult = {
+  contacts: ({
+  __typename: "ContactConnector";
+} & {
+  nodes: Array<{
+  id: string;
+  firstName: string;
+  lastName: string;
+}>;
+});
+};
+
+export const TenderSupplierContacts = {
+  query: "query tenderSupplierContacts($storeId: String!, $nameId: String!) {\n  contacts(storeId: $storeId, nameId: $nameId) {\n    __typename\n    ... on ContactConnector {\n      nodes {\n        id\n        firstName\n        lastName\n      }\n    }\n  }\n}",
+} as TypedDocument<TenderSupplierContactsResult, TenderSupplierContactsVariables>;
+
 export type TenderSourceSetupVariables = {
   storeId: string;
   tenderId: string;
@@ -368,14 +389,14 @@ export type UpdateTenderAdvertisingRouteResult = {
   __typename: "UpdateTenderAdvertisingRouteError";
 } & {
   error: {
-  __typename: "AdvertisingRouteLocked" | "NotConnectedToHsh" | "RecordBelongsToAnotherStore" | "RecordNotFound";
+  __typename: "AdvertisingRouteLocked" | "DirectContractingIsSentByUser" | "NotConnectedToHsh" | "OnlyApproverCanLeaveHsh" | "RecordBelongsToAnotherStore" | "RecordNotFound";
   description: string;
 };
 }) | ({
   __typename: "TenderNode";
 } & {
   id: string;
-  advertisingRoute: "HSH" | "OTHER";
+  advertisingRoute: "HSH" | "OTHER" | null;
 });
 };
 

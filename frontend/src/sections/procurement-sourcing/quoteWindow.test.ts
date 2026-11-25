@@ -133,7 +133,7 @@ describe('the quote window shows the quote in full', () => {
     ).toBe('Zeta Pharma');
   });
 
-  it('OMS-REG-PRCM-SRC-07.30 shows a delivery method other than Sea, Air or Road as the supplier gave it', () => {
+  it('OMS-REG-PRCM-SRC-07.40 shows a delivery method other than Sea, Air or Road as the supplier gave it', () => {
     expect(
       quoteSections(quote({ deliveryMethod: 'Courier' })).logistics[1]?.value
     ).toBe('Courier');

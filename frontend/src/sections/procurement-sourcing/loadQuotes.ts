@@ -20,6 +20,23 @@ export const quotesLocked = (status: TenderStatus): boolean =>
   status === 'PLANNING' || status === 'CONFIRMED';
 
 /**
+ * While the tender is Advertised, a supplier's quotes are uploaded only once
+ * the response deadline has passed, so no supplier's quotes are seen before
+ * the others are in (rules § loading quotes). Undefined when they can be
+ * uploaded; otherwise the deadline, for the line that says when.
+ */
+export const quotesWaitForDeadline = (
+  status: TenderStatus,
+  deadline: string | null | undefined,
+  now: Date
+): string | undefined =>
+  status === 'ADVERTISED' &&
+  !!deadline &&
+  new Date(deadline).getTime() > now.getTime()
+    ? deadline
+    : undefined;
+
+/**
  * Whether the Quotes tab shows the upload area: from Advertised to
  * Negotiation & Award, with the "create and edit tenders" ability. Once the
  * supplier has quotes, loading replaces them, so it also needs "change
@@ -141,6 +158,7 @@ export type QuotesFileCheck = {
 /** Why the route refuses a file or a load. */
 export type LoadRefusalCode =
   | 'TENDER_NOT_ADVERTISED'
+  | 'RESPONSE_DEADLINE_NOT_PASSED'
   | 'TENDER_IS_FINALISED'
   | 'FILE_UNREADABLE'
   | 'NOT_A_QUOTE_TEMPLATE'
@@ -157,6 +175,7 @@ export type LoadRefusalCode =
 
 const REFUSAL_CODES: readonly string[] = [
   'TENDER_NOT_ADVERTISED',
+  'RESPONSE_DEADLINE_NOT_PASSED',
   'TENDER_IS_FINALISED',
   'FILE_UNREADABLE',
   'NOT_A_QUOTE_TEMPLATE',
@@ -490,6 +509,8 @@ export const loadRefusal = (
       };
     case 'TENDER_NOT_ADVERTISED':
       return error(t('tender.sourcing.quotes-before-sent'));
+    case 'RESPONSE_DEADLINE_NOT_PASSED':
+      return error(t('tender.sourcing.quotes-before-deadline-refused'));
     case 'TENDER_IS_FINALISED':
       return error(t('tender.sourcing.load-refused-finalised'));
     // The server refuses a load whose check is out of date with

@@ -5,12 +5,15 @@ import {
   createSignal,
   on,
   onCleanup,
+  Match,
   Show,
+  Switch,
   untrack,
   type Component,
 } from 'solid-js';
 import { useSearchParams } from '@solidjs/router';
 import { localisedDate, localisedDateTime, t, tAround } from '@/intl';
+import { createTableConfig } from '@/api/createTableConfig';
 import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
 import { hasPermission } from '@/store/storeContext';
@@ -19,7 +22,6 @@ import { Alert } from '@/ui/elements/feedback/Alert';
 import { InlineLinkButton } from '@/ui/elements/buttons/InlineLinkButton';
 import { ConfirmDialog } from '@/ui/elements/feedback/ConfirmDialog';
 import { StatusChip } from '@/ui/elements/feedback/StatusChip';
-import { ToggleSwitch } from '@/ui/elements/inputs/ToggleSwitch';
 import { SearchField } from '@/ui/elements/inputs/SearchField';
 import {
   DataTable,
@@ -33,18 +35,43 @@ import {
   getTextCell,
 } from '@/ui/elements/table/tableHelpers';
 import { Text } from '@/ui/elements/typography/Text';
-import { PlusCircleIcon, TrashIcon } from '@/ui/icons';
+import { Stack } from '@/ui/layout/Stack/Stack';
+import { DownloadIcon, PlusCircleIcon, TrashIcon } from '@/ui/icons';
 import { remToPx } from '@/ui/utils/rem';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { AddSuppliersWindow } from './AddSuppliersWindow';
 import { ConfirmTenderWindow } from './ConfirmTenderWindow';
-import { QuoteTemplateWindow } from './QuoteTemplateWindow';
+import {
+  downloadQuoteTemplate,
+  QuoteTemplateWindow,
+} from './QuoteTemplateWindow';
+import {
+  AddSuppliersArrow,
+  ChangeRouteWindow,
+  DatesCardView,
+  RouteLine,
+  RouteQuestion,
+} from './SourceRoute';
+import {
+  asksRoute,
+  confirmPlacement,
+  datesCard,
+  effectiveRoute,
+  HSH_STAGE_TEXT,
+  hshStage,
+  routeChange,
+  routeVariables,
+  showsRouteLine,
+  yourselfLine,
+  type Route,
+} from './routeChoice';
 import { SupplierWindow } from './SupplierWindow';
 import { ReturnToPlanningWindow } from './StatusMoveWindows';
 import {
-  showsSourceStepNote,
+  hasSourceGap,
   sourceGapStillListed,
   sourceStepFlag,
+  showsSourceStepNote,
 } from './confirmWindow';
 import { confirmTenderAction, showsReturnToPlanning } from './statusMoves';
 import {
@@ -62,12 +89,12 @@ import {
   removeQuestion,
   removeRefusalMessage,
   removeRefusals,
-  routeInput,
   routeRow,
   sentLine,
+  supplierTemplateAction,
   showsCounts,
-  showsEmptyState,
   shownSuppliers,
+  suppliersEmptyState,
   type InvitedSupplier,
   type SupplierColumn,
   type SupplierSort,
@@ -82,7 +109,7 @@ import styles from './SourceTab.module.css';
 
 const REMOVE_REASON_ID = 'tender-suppliers-remove-reason';
 const ADD_REASON_ID = 'tender-suppliers-add-reason';
-const TEMPLATE_REASON_ID = 'tender-suppliers-quote-template-reason';
+const ROW_TEMPLATE_REASON_ID = 'tender-supplier-template-reason';
 
 /**
  * The Source tab of the tender page (spec/procurement/sourcing ui-surface
@@ -186,16 +213,19 @@ export const SourceTab: Component = () => {
   );
   createEffect(() => {
     if (!loaded()) return;
+    if (!routeKnown()) return;
     page.setStepFlag(
       'source',
       sourceStepFlag(
         listed(),
-        status() === 'PLANNING' && suppliers().length === 0
+        hasSourceGap(status(), sendRoute(), suppliers().length)
       )
     );
   });
   const showsStepNote = () =>
-    loaded() && showsSourceStepNote(listed(), status(), suppliers().length);
+    loaded() &&
+    routeKnown() &&
+    showsSourceStepNote(listed(), status(), sendRoute(), suppliers().length);
 
   // Confirm tender is the page footer's main action while planning, and
   // Next: Evaluate from Responses Received; the bulk-action bar takes the
@@ -204,15 +234,19 @@ export const SourceTab: Component = () => {
   // One function each for the tab's life, so an equal action changes nothing.
   const openConfirm = () => setConfirmOpen(true);
   const openEvaluate = () => setSearchParams({ tab: 'evaluate' });
+  const confirmAction = () =>
+    confirmTenderAction(
+      page.tender()?.status,
+      { mutate: canMutate(), confirm: canConfirm() },
+      selectedIds().length > 0,
+      openConfirm
+    );
   createEffect(() =>
     page.setNextAction(
       'source',
-      confirmTenderAction(
-        page.tender()?.status,
-        { mutate: canMutate(), confirm: canConfirm() },
-        selectedIds().length > 0,
-        openConfirm
-      ) ??
+      (routeKnown() && confirmPlacement(sendRoute()) === 'footer'
+        ? confirmAction()
+        : undefined) ??
         nextEvaluateAction(
           page.tender()?.status,
           selectedIds().length > 0,
@@ -231,42 +265,64 @@ export const SourceTab: Component = () => {
       status(),
       page.tender()?.sourcingType ?? 'COMPETITIVE',
       suppliers().length,
-      canMutate()
+      canMutate(),
+      sendRoute()
     );
   const lineCount = () => gated(setup)?.lineCount;
-  const templateAction = () =>
-    quoteTemplateAction(lineCount(), suppliers().length);
+  const templateAction = () => quoteTemplateAction(sendRoute());
 
   const route = () => {
     const node = page.tender();
-    return node
-      ? routeRow(
-          node.status,
-          node.advertisingRoute,
-          gated(setup)?.hshConnected ?? false,
-          canMutate()
-        )
-      : undefined;
+    return node ? routeRow(node.status) : undefined;
   };
 
   const confirmedTender = () => gated(setup)?.tender;
 
-  const planningRow = () => {
-    const row = route();
-    return row?.kind === 'planning' ? row : undefined;
-  };
+  // How the tender reaches suppliers (rules § advertising route). Known once
+  // the setup read says whether the server is connected to HSH, so the page
+  // never shows one route's page and then the other's.
+  const hshConnected = () => gated(setup)?.hshConnected;
+  const sendRoute = (): Route | null =>
+    effectiveRoute(
+      page.tender()?.advertisingRoute,
+      page.tender()?.sourcingType ?? 'COMPETITIVE'
+    );
+  const routeKnown = () => hshConnected() !== undefined && !!page.tender();
+  const asking = () => routeKnown() && asksRoute(sendRoute(), status());
+  const lineShown = () =>
+    showsRouteLine(
+      sendRoute(),
+      page.tender()?.sourcingType ?? 'COMPETITIVE',
+      hshConnected() ?? false,
+      status()
+    );
+  const change = () =>
+    routeChange(sendRoute(), status(), canMutate(), canConfirm());
+  const [routeWindowOpen, setRouteWindowOpen] = createSignal(false);
+  const [choosing, setChoosing] = createSignal(false);
 
-  const changeRoute = async (on: boolean) => {
+  /** Chooses or changes the route; the server removes the suppliers added
+   * here when the tender moves onto HSH. Resolves to the server's reason when
+   * it refuses, for the question to show on the tab and the Change window
+   * inside itself, where the tab's alert would be behind the window. */
+  const saveRoute = async (next: Route): Promise<string | undefined> => {
     setError(undefined);
-    const result = await graphqlFetch(UpdateTenderAdvertisingRoute, {
-      storeId: page.storeId,
-      input: routeInput(page.tenderId, on),
-    });
+    setChoosing(true);
+    const result = await graphqlFetch(
+      UpdateTenderAdvertisingRoute,
+      routeVariables(page.storeId, page.tenderId, next)
+    );
+    setChoosing(false);
     if (result.kind !== 'success') return;
     const response = result.data.updateTenderAdvertisingRoute;
-    if (response.__typename === 'UpdateTenderAdvertisingRouteError')
-      setError(response.error.description);
+    const refused =
+      response.__typename === 'UpdateTenderAdvertisingRouteError'
+        ? response.error.description
+        : undefined;
+    if (!refused) setRouteWindowOpen(false);
+    void refetchSuppliers();
     page.refetch();
+    return refused;
   };
 
   const remove = async () => {
@@ -293,6 +349,32 @@ export const SourceTab: Component = () => {
   const openSupplier = (row: InvitedSupplier) => setOpenedId(row.id);
   const [templateOpen, setTemplateOpen] = createSignal(false);
   const openQuoteTemplate = () => setTemplateOpen(true);
+
+  // A row's Download: that supplier's template, straight away.
+  const [downloadingId, setDownloadingId] = createSignal<string>();
+  const downloadRowTemplate = async (row: InvitedSupplier) => {
+    setDownloadingId(row.id);
+    setError(undefined);
+    const message = await downloadQuoteTemplate(
+      page.storeId,
+      row,
+      page.tender()?.number,
+      status() === 'PLANNING'
+    );
+    setDownloadingId(undefined);
+    if (message) setError(message);
+  };
+  const rowTemplate = () => supplierTemplateAction(lineCount());
+
+  // The template column is pinned to the table's end, so Download stays in
+  // reach while the table scrolls sideways.
+  const tableConfig = createTableConfig({
+    tableId: 'tender-source-suppliers',
+    defaultConfig: {
+      base: { columnPinning: { right: ['quoteTemplate'] } },
+      compact: {},
+    },
+  });
 
   const currentSort = (): SortState<SupplierColumn> => sort();
   const onSort = (key: SupplierColumn, desc: boolean) => setSort({ key, desc });
@@ -382,9 +464,137 @@ export const SourceTab: Component = () => {
           ),
         ]
       : []),
+    ...(templateAction().shown
+      ? [
+          {
+            c: { id: 'quoteTemplate' },
+            header: () => t('tender.sourcing.quote-template'),
+            size: remToPx(9),
+            cell: (context: { row: { original: InvitedSupplier } }) => (
+              <Button
+                variant="ghost"
+                size="small"
+                icon={<DownloadIcon />}
+                data-testid="tender-supplier-template-download"
+                disabled={!!rowTemplate().disabledReason}
+                aria-describedby={
+                  rowTemplate().disabledReason
+                    ? ROW_TEMPLATE_REASON_ID
+                    : undefined
+                }
+                loading={downloadingId() === context.row.original.id}
+                onClick={event => {
+                  event.stopPropagation();
+                  void downloadRowTemplate(context.row.original);
+                }}
+              >
+                {t('button.download')}
+                {/* Whose template: every row's button reads Download, so a
+                    screen reader also hears the supplier. */}
+                <span class={styles.visuallyHidden}>
+                  {` ${context.row.original.supplier.name}`}
+                </span>
+              </Button>
+            ),
+          } satisfies Column<InvitedSupplier, SupplierColumn>,
+        ]
+      : []),
   ];
 
-  const noSuppliers = () => showsEmptyState(loaded(), suppliers().length);
+  // No supplier listed yet: each route's own page in place of the table.
+  const noSuppliers = () => loaded() && suppliers().length === 0;
+  const hshPage = () => routeKnown() && noSuppliers() && sendRoute() === 'HSH';
+  const yourselfPage = () =>
+    routeKnown() &&
+    noSuppliers() &&
+    sendRoute() === 'OTHER' &&
+    addAction().shown;
+  const now = () => new Date();
+  const stage = () =>
+    hshStage(
+      status(),
+      deadlinePassed(page.tender()?.responseDeadlineDatetime, now())
+    );
+  const card = () => {
+    const node = page.tender();
+    return node && status() !== 'PLANNING' ? datesCard(node, now()) : undefined;
+  };
+
+  // With no supplier listed, the route's page takes the table's place
+  // (DataTable's emptyPage): the stage's heading and line on Health Supply
+  // Hub, with the dates card and Confirm tender under them; sending it
+  // yourself, what to do, with the arrow on Add suppliers. The table's
+  // toolbar stays mounted, so Add suppliers keeps its place when the first
+  // supplier arrives, and focus goes back to it when its window closes.
+  const emptyPage = () => {
+    if (hshPage()) {
+      const text = HSH_STAGE_TEXT[stage()];
+      return { heading: t(text.heading), line: t(text.line) };
+    }
+    if (yourselfPage())
+      return {
+        heading: t(
+          direct()
+            ? 'tender.sourcing.yourself-heading-direct'
+            : 'tender.sourcing.yourself-heading'
+        ),
+        line: yourselfLine(direct()),
+      };
+    return undefined;
+  };
+
+  const routeLine = () => (
+    <Show when={lineShown() && sendRoute()}>
+      {shown => (
+        <RouteLine
+          route={shown()}
+          change={change()}
+          onChange={() => setRouteWindowOpen(true)}
+        />
+      )}
+    </Show>
+  );
+
+  const toolbarActions = () => (
+    <div class={styles.toolbarActions}>
+      <Show when={addAction().shown}>
+        {/* The arrow hangs off the button, so it points at it whatever its
+            label's length and wherever the toolbar wraps it. */}
+        <span class={styles.addAnchor}>
+          <Button
+            icon={<PlusCircleIcon />}
+            data-testid="tender-suppliers-add"
+            disabled={!!addAction().disabledReason}
+            aria-describedby={
+              addAction().disabledReason ? ADD_REASON_ID : undefined
+            }
+            onClick={() => setAddOpen(true)}
+          >
+            {addAction().label}
+          </Button>
+          <Show when={yourselfPage()}>
+            <AddSuppliersArrow />
+          </Show>
+        </span>
+        {/* A disabled button can't show a tooltip or take focus, so
+            its reason sits beside it as text. */}
+        <Show when={addAction().disabledReason}>
+          <Text as="span" variant="bodySmall" id={ADD_REASON_ID}>
+            {addAction().disabledReason}
+          </Text>
+        </Show>
+      </Show>
+      <Show when={templateAction().shown}>
+        <Button
+          variant="secondary"
+          data-testid="tender-suppliers-quote-template"
+          onClick={openQuoteTemplate}
+        >
+          {templateAction().label}
+        </Button>
+      </Show>
+    </div>
+  );
 
   return (
     <>
@@ -392,36 +602,14 @@ export const SourceTab: Component = () => {
         <Show when={route()}>
           {row => (
             <>
-              <Show when={planningRow()}>
-                {planning => (
-                  <>
-                    <Show when={planning().switchShown}>
-                      <ToggleSwitch
-                        label={t('tender.sourcing.use-hsh')}
-                        checked={planning().switchOn}
-                        disabled={!planning().switchEditable}
-                        onChange={on => void changeRoute(on)}
-                        testId="tender-source-route"
-                      />
-                    </Show>
-                    <Show when={planning().showsOtherText}>
-                      <Text
-                        class={styles.routeText}
-                        data-testid="tender-source-route-text"
-                      >
-                        {t('tender.sourcing.route-other')}
-                      </Text>
-                    </Show>
-                  </>
-                )}
-              </Show>
               <Show when={row().kind === 'confirmed'}>
                 <Text data-testid="tender-source-confirmed-line">
                   {confirmedLine(
                     confirmedTender()?.confirmedBy?.username ?? '',
                     confirmedTender()?.confirmedDatetime
                       ? localisedDateTime(confirmedTender()!.confirmedDatetime!)
-                      : ''
+                      : '',
+                    sendRoute() ?? undefined
                   )}
                 </Text>
                 <Show when={showsReturnToPlanning(status(), canMutate())}>
@@ -492,118 +680,139 @@ export const SourceTab: Component = () => {
         <Show when={error()}>
           <Alert severity="error">{error()}</Alert>
         </Show>
+        {/* Every row's Download is disabled for the same reason, so it is
+            said once, here, and each button is described by it. */}
+        <Show
+          when={
+            templateAction().shown &&
+            suppliers().length > 0 &&
+            rowTemplate().disabledReason
+          }
+        >
+          {reason => (
+            <div class={styles.note} id={ROW_TEMPLATE_REASON_ID}>
+              <Alert severity="info" testId="tender-supplier-template-reason">
+                {reason()}
+              </Alert>
+            </div>
+          )}
+        </Show>
       </div>
 
-      <DataTable
-        columns={columns()}
-        rows={rows()}
-        rowKey={r => r.id}
-        loading={suppliersData.loading}
-        sort={currentSort()}
-        onSort={onSort}
-        onRowClick={openSupplier}
-        filters={
-          <>
-            <SearchField
-              label={t('placeholder.search-by-name-or-code')}
-              placeholder={t('placeholder.search-by-name-or-code')}
-              debounceMs={0}
-              value={search()}
-              onSearch={setSearch}
-            />
-            <div class={styles.toolbarActions}>
-              <Show when={addAction().shown}>
+      <Switch
+        fallback={
+          <DataTable
+            columns={columns()}
+            rows={rows()}
+            rowKey={r => r.id}
+            loading={suppliersData.loading}
+            sort={currentSort()}
+            onSort={onSort}
+            onRowClick={openSupplier}
+            filters={
+              <>
+                {routeLine()}
+                <SearchField
+                  label={t('placeholder.search-by-name-or-code')}
+                  placeholder={t('placeholder.search-by-name-or-code')}
+                  debounceMs={0}
+                  value={search()}
+                  onSearch={setSearch}
+                />
+                {toolbarActions()}
+              </>
+            }
+            emptyTitle={suppliersEmptyState(suppliers().length).title}
+            emptyMessage={suppliersEmptyState(suppliers().length).message}
+            // The route's page in place of the table, header row included:
+            // the list has never held a supplier (ui-standards › tables §
+            // empty & loading). The toolbar stays, so Add suppliers keeps its
+            // place.
+            emptyPage={
+              <Show when={emptyPage()}>
+                {pageText => (
+                  <Stack
+                    gap="sm"
+                    class={styles.emptyPage}
+                    data-arrow={yourselfPage() ? '' : undefined}
+                    data-testid={
+                      hshPage()
+                        ? 'tender-source-hsh-page'
+                        : 'tender-source-yourself-page'
+                    }
+                  >
+                    <Text variant="heading" level={2}>
+                      {pageText().heading}
+                    </Text>
+                    <Text>{pageText().line}</Text>
+                    <Show when={hshPage() && card()}>
+                      {shown => <DatesCardView card={shown()} />}
+                    </Show>
+                    <Show
+                      when={
+                        hshPage() && stage() === 'planning' && confirmAction()
+                      }
+                    >
+                      {action => (
+                        <div>
+                          <Button
+                            variant="primary"
+                            data-testid={action().testId}
+                            onClick={() => action().onPress()}
+                          >
+                            {action().label}
+                          </Button>
+                        </div>
+                      )}
+                    </Show>
+                  </Stack>
+                )}
+              </Show>
+            }
+            config={tableConfig.config()}
+            setConfig={tableConfig.setConfig}
+            enableSelection={changeSuppliers()}
+            selectedIds={selectedIds()}
+            onSelectionChange={setSelectedIds}
+            selectionActions={
+              <Show when={changeSuppliers()}>
                 <Button
-                  icon={<PlusCircleIcon />}
-                  data-testid="tender-suppliers-add"
-                  disabled={!!addAction().disabledReason}
+                  variant="danger"
+                  icon={<TrashIcon />}
+                  data-testid="tender-suppliers-remove"
+                  loading={busy()}
+                  disabled={removeBlocked(suppliers(), selectedIds()) || busy()}
                   aria-describedby={
-                    addAction().disabledReason ? ADD_REASON_ID : undefined
+                    removeBlocked(suppliers(), selectedIds())
+                      ? REMOVE_REASON_ID
+                      : undefined
                   }
-                  onClick={() => setAddOpen(true)}
+                  onClick={() => setRemoveOpen(true)}
                 >
-                  {addAction().label}
+                  {t('label.remove')}
                 </Button>
-                {/* A disabled button can't show a tooltip or take focus, so
-                    its reason sits beside it as text. */}
-                <Show when={addAction().disabledReason}>
-                  <Text as="span" variant="bodySmall" id={ADD_REASON_ID}>
-                    {addAction().disabledReason}
+                {/* A disabled button can't carry its reason itself, so it sits
+                  beside the button as text the button is described by. */}
+                <Show when={removeBlocked(suppliers(), selectedIds())}>
+                  <Text as="span" variant="bodySmall" id={REMOVE_REASON_ID}>
+                    {t('tender.sourcing.remove-disabled-reason')}
                   </Text>
                 </Show>
               </Show>
-              <Button
-                variant="secondary"
-                data-testid="tender-suppliers-quote-template"
-                disabled={!!templateAction().disabledReason}
-                aria-describedby={
-                  templateAction().disabledReason
-                    ? TEMPLATE_REASON_ID
-                    : undefined
-                }
-                onClick={openQuoteTemplate}
-              >
-                {templateAction().label}
-              </Button>
-              <Show when={templateAction().disabledReason}>
-                <Text as="span" variant="bodySmall" id={TEMPLATE_REASON_ID}>
-                  {templateAction().disabledReason}
-                </Text>
-              </Show>
-            </div>
-          </>
+            }
+          />
         }
-        emptyTitle={
-          noSuppliers() ? t('tender.sourcing.empty-title') : undefined
-        }
-        emptyMessage={
-          noSuppliers()
-            ? t('tender.sourcing.empty-message')
-            : t('tender.sourcing.no-suppliers-match')
-        }
-        empty={
-          <Show when={noSuppliers() && addAction().shown}>
-            <div class={styles.emptyAction}>
-              <Button
-                variant="primary"
-                data-testid="nothing-here-create-button"
-                onClick={() => setAddOpen(true)}
-              >
-                {addAction().label}
-              </Button>
-            </div>
-          </Show>
-        }
-        enableSelection={changeSuppliers()}
-        selectedIds={selectedIds()}
-        onSelectionChange={setSelectedIds}
-        selectionActions={
-          <Show when={changeSuppliers()}>
-            <Button
-              variant="danger"
-              icon={<TrashIcon />}
-              data-testid="tender-suppliers-remove"
-              loading={busy()}
-              disabled={removeBlocked(suppliers(), selectedIds()) || busy()}
-              aria-describedby={
-                removeBlocked(suppliers(), selectedIds())
-                  ? REMOVE_REASON_ID
-                  : undefined
-              }
-              onClick={() => setRemoveOpen(true)}
-            >
-              {t('label.remove')}
-            </Button>
-            {/* A disabled button can't carry its reason itself, so it sits
-                beside the button as text the button is described by. */}
-            <Show when={removeBlocked(suppliers(), selectedIds())}>
-              <Text as="span" variant="bodySmall" id={REMOVE_REASON_ID}>
-                {t('tender.sourcing.remove-disabled-reason')}
-              </Text>
-            </Show>
-          </Show>
-        }
-      />
+      >
+        <Match when={asking()}>
+          <RouteQuestion
+            busy={choosing()}
+            canChoose={canMutate()}
+            onChoose={next =>
+              void saveRoute(next).then(refused => setError(refused))
+            }
+          />
+        </Match>
+      </Switch>
 
       <Show when={removeOpen()}>
         <ConfirmDialog
@@ -627,6 +836,8 @@ export const SourceTab: Component = () => {
             storeId={page.storeId}
             tenderId={page.tenderId}
             status={status()}
+            advertisingRoute={sendRoute()}
+            responseDeadline={page.tender()?.responseDeadlineDatetime}
             tenderNumber={page.tender()?.number}
             lineCount={lineCount()}
             onClose={() => setOpenedId(undefined)}
@@ -648,6 +859,17 @@ export const SourceTab: Component = () => {
         />
       </Show>
 
+      <Show when={routeWindowOpen() && sendRoute()}>
+        {current => (
+          <ChangeRouteWindow
+            current={current()}
+            suppliers={suppliers()}
+            canConfirm={canConfirm()}
+            onClose={() => setRouteWindowOpen(false)}
+            onSave={saveRoute}
+          />
+        )}
+      </Show>
       <Show when={confirmOpen()}>
         <ConfirmTenderWindow
           onClose={() => setConfirmOpen(false)}

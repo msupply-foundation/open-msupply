@@ -18,6 +18,7 @@ import {
   QUOTE_FILE_ACCEPT,
   QUOTE_FILE_MAX_BYTES,
   quotesLocked,
+  quotesWaitForDeadline,
   quotesTabFocus,
   refusedRowText,
   rereadsQuotes,
@@ -316,7 +317,7 @@ describe('OMS-REG-PRCM-SRC-07.23 a row offering 0 packs, a pack size of 0 or a p
   });
 });
 
-describe('OMS-REG-PRCM-SRC-07.30 a delivery method other than Sea, Air or Road loads as the supplier wrote it', () => {
+describe('OMS-REG-PRCM-SRC-07.40 a delivery method other than Sea, Air or Road loads as the supplier wrote it', () => {
   it('offers to load a row with another method, as written', () => {
     const review = loadReview(
       check({ quotes: [quote({ deliveryMethod: 'Courier' })] }),
@@ -985,5 +986,27 @@ describe('OMS-REG-PRCM-SRC-07.29 a load refused as loaded since the check reads 
     expect(settled({ kind: 'failed', message: 'Failed to fetch' })).toEqual([
       'refuse quotes.xlsx',
     ]);
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-07.31 while Advertised, a supplier’s quotes are uploaded only after the response deadline', () => {
+  const now = new Date('2027-03-01T00:00:00Z');
+
+  it('waits for the deadline at Advertised, and says when', () => {
+    expect(
+      quotesWaitForDeadline('ADVERTISED', '2027-03-02T10:00:00Z', now)
+    ).toBe('2027-03-02T10:00:00Z');
+    expect(en['tender.sourcing.quotes-after-deadline']).toBe(
+      "Load this supplier's quotes here after the deadline, {{datetime}}."
+    );
+  });
+
+  it('opens the upload once the deadline has passed, and after Advertised', () => {
+    expect(
+      quotesWaitForDeadline('ADVERTISED', '2027-02-28T10:00:00Z', now)
+    ).toBeUndefined();
+    expect(
+      quotesWaitForDeadline('RESPONSES_RECEIVED', '2027-03-02T10:00:00Z', now)
+    ).toBeUndefined();
   });
 });

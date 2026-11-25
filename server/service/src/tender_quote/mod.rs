@@ -44,6 +44,16 @@ pub trait TenderQuoteServiceTrait: Sync + Send {
         quote_template::generate_quote_template(ctx, store_id, tender_supplier_id)
     }
 
+    /// The tender's generic quote template, for any supplier, produced at any of its statuses.
+    fn generate_generic_quote_template(
+        &self,
+        ctx: &ServiceContext,
+        store_id: &str,
+        tender_id: &str,
+    ) -> Result<QuoteTemplateFile, GenerateQuoteTemplateError> {
+        quote_template::generate_generic_quote_template(ctx, store_id, tender_id)
+    }
+
     /// Checks a supplier's returned quote template without keeping anything: the dry run.
     fn prepare_tender_quotes_load(
         &self,

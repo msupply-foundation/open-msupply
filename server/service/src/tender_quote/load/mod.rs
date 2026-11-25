@@ -36,7 +36,8 @@ use crate::{
     },
     tender_exchange_rate::{add_tender_exchange_rate_for_currency, seed_tender_exchange_rates},
     tender_quote::{
-        delete_quotes::delete_quotes_with_documents, details::Manufacturers, query::document_counts,
+        delete_quotes::delete_quotes_with_documents, details::Manufacturers,
+        query::document_counts, quote_template::layout::GENERIC_SUPPLIER_ID,
     },
 };
 
@@ -114,6 +115,9 @@ pub enum LoadTenderQuotesError {
     NotThisStoreTender,
     /// Quotes are loaded from Advertised on.
     TenderNotAdvertised,
+    /// While the tender is Advertised, quotes are loaded only once its response deadline has
+    /// passed, so no supplier's quotes are seen before the others are in.
+    ResponseDeadlineNotPassed,
     TenderIsFinalised,
     FileNameRequired,
     /// Neither an Excel workbook nor a CSV.
@@ -309,8 +313,15 @@ fn check_file(
             return Err(LoadTenderQuotesError::TenderNotAdvertised);
         }
         TenderStatus::Finalised => return Err(LoadTenderQuotesError::TenderIsFinalised),
-        TenderStatus::Advertised
-        | TenderStatus::ResponsesReceived
+        TenderStatus::Advertised => {
+            if tender
+                .response_deadline_datetime
+                .is_some_and(|deadline| deadline > Utc::now().naive_utc())
+            {
+                return Err(LoadTenderQuotesError::ResponseDeadlineNotPassed);
+            }
+        }
+        TenderStatus::ResponsesReceived
         | TenderStatus::Evaluation
         | TenderStatus::NegotiationAndAward => {}
     }
@@ -383,7 +394,9 @@ fn check_identifiers(
     if sheet.tender_id() != Some(tender.id.as_str()) {
         return Err(LoadTenderQuotesError::TemplateOfAnotherTender);
     }
-    if sheet.tender_supplier_id() != Some(supplier.id.as_str()) {
+    // The generic template is for whichever invited supplier it is uploaded on.
+    let for_supplier = sheet.tender_supplier_id();
+    if for_supplier != Some(supplier.id.as_str()) && for_supplier != Some(GENERIC_SUPPLIER_ID) {
         return Err(LoadTenderQuotesError::TemplateOfAnotherSupplier);
     }
     Ok(())

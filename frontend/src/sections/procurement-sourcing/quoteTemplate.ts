@@ -25,19 +25,29 @@ export type PreviewLine =
 
 // ── The window ──────────────────────────────────────────────────────────────
 
-/** For supplier: the invited suppliers, in the list's order (by name). */
+/**
+ * For supplier's value for the generic template, for any supplier: the
+ * server's Supplier ID for it, so a returned one loads on whichever supplier
+ * it is uploaded on.
+ */
+export const GENERIC_TEMPLATE = 'ANY';
+
+/**
+ * For supplier: All suppliers (generic) first, then the invited suppliers in
+ * the list's order (by name).
+ */
 export const supplierOptions = (
   suppliers: readonly InvitedSupplier[]
-): SelectOption[] =>
-  shownSuppliers(suppliers, '', DEFAULT_SORT).map(row => ({
+): SelectOption[] => [
+  { value: GENERIC_TEMPLATE, label: t('tender.sourcing.template-generic') },
+  ...shownSuppliers(suppliers, '', DEFAULT_SORT).map(row => ({
     value: row.id,
     label: `${row.supplier.code} · ${row.supplier.name}`,
-  }));
+  })),
+];
 
-/** The supplier chosen when the window opens: the first one listed. */
-export const firstSupplierId = (
-  suppliers: readonly InvitedSupplier[]
-): string | undefined => supplierOptions(suppliers)[0]?.value;
+/** The window opens on the generic template. */
+export const firstSupplierId = (): string => GENERIC_TEMPLATE;
 
 /** "Marked DRAFT until the tender is confirmed." shows in Planning only. */
 export const showsDraftNote = (status: TenderStatus | undefined): boolean =>
@@ -52,6 +62,10 @@ export const canDownload = (
   lineCount: number | undefined
 ): boolean => !!supplierId && lineCount !== undefined && lineCount > 0;
 
+/** With no items, the window says so in place of the preview. */
+export const showsNoItems = (lineCount: number | undefined): boolean =>
+  lineCount === 0;
+
 // ── The file ────────────────────────────────────────────────────────────────
 
 /** The download route, `/tender_quote_template/{store}/{invited supplier}`. */
@@ -62,6 +76,27 @@ export const quoteTemplateUrl = (
   `/tender_quote_template/${encodeURIComponent(storeId)}/${encodeURIComponent(
     tenderSupplierId
   )}`;
+
+/**
+ * The generic template's route,
+ * `/tender_quote_template/{store}/generic/{tender}`.
+ */
+export const genericTemplateUrl = (storeId: string, tenderId: string): string =>
+  `/tender_quote_template/${encodeURIComponent(
+    storeId
+  )}/generic/${encodeURIComponent(tenderId)}`;
+
+/**
+ * "_tender number_ quote template.xlsx" for the generic template, with
+ * " DRAFT" before ".xlsx" in Planning.
+ */
+export const genericFileName = (tenderNumber: number, draft: boolean): string =>
+  t(
+    draft
+      ? 'tender.sourcing.template-generic-file-name-draft'
+      : 'tender.sourcing.template-generic-file-name',
+    { number: tenderNumber }
+  );
 
 /**
  * "_tender number_-_supplier code_ quote template.xlsx", with " DRAFT" before
@@ -114,14 +149,21 @@ export const fetchQuoteTemplate = async (
   tenderSupplierId: string,
   fallbackName: string,
   fetcher: typeof fetch = fetch
+): Promise<TemplateFetch> =>
+  fetchTemplate(
+    quoteTemplateUrl(storeId, tenderSupplierId),
+    fallbackName,
+    fetcher
+  );
+
+/** Fetches a template from its route; never throws. */
+export const fetchTemplate = async (
+  url: string,
+  fallbackName: string,
+  fetcher: typeof fetch = fetch
 ): Promise<TemplateFetch> => {
   try {
-    const response = await fetcher(
-      quoteTemplateUrl(storeId, tenderSupplierId),
-      {
-        credentials: 'same-origin',
-      }
-    );
+    const response = await fetcher(url, { credentials: 'same-origin' });
     if (!response.ok)
       return { kind: 'error', message: `HTTP ${response.status}` };
     return {
@@ -143,16 +185,27 @@ export const fetchQuoteTemplate = async (
 // ── The preview ─────────────────────────────────────────────────────────────
 
 /**
+ * What the generic template shows for the supplier's name, in the template's
+ * own English (server/service/src/tender_quote/quote_template/layout.rs).
+ */
+export const GENERIC_SUPPLIER_NAME = 'Filled in by the supplier';
+
+/**
  * The template's top block, each label as the MVP template writes it with its
  * value: the supplier's code and name, and the identifiers loading reads back.
+ * The generic template is for no one supplier (no supplier chosen): it has no
+ * code, and the supplier writes their name in.
  */
 export const topBlock = (
   tender: PreviewTender,
-  supplier: InvitedSupplier
+  supplier: InvitedSupplier | undefined
 ): { label: string; value: string }[] => [
-  { label: 'Supplier code :', value: supplier.supplier.code },
-  { label: 'Supplier Name :', value: supplier.supplier.name },
-  { label: 'Supplier ID :', value: supplier.id },
+  { label: 'Supplier code :', value: supplier?.supplier.code ?? '' },
+  {
+    label: 'Supplier Name :',
+    value: supplier?.supplier.name ?? GENERIC_SUPPLIER_NAME,
+  },
+  { label: 'Supplier ID :', value: supplier?.id ?? GENERIC_TEMPLATE },
   { label: 'Tender ID :', value: tender.id },
 ];
 

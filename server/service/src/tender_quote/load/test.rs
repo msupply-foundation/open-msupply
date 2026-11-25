@@ -143,6 +143,16 @@ impl Fixture {
             .unwrap()
     }
 
+    /// The tender's generic quote template, as the service produces it.
+    fn generic_template(&self) -> Spreadsheet {
+        let file = self
+            .service_provider
+            .tender_quote_service
+            .generate_generic_quote_template(&self.context(), &mock_store_a().id, TENDER)
+            .unwrap();
+        umya_spreadsheet::reader::xlsx::read_reader(Cursor::new(file.bytes), true).unwrap()
+    }
+
     /// The supplier's quote template, as the service produces it.
     fn template(&self, tender_supplier_id: &str) -> Spreadsheet {
         let file = self
@@ -446,7 +456,7 @@ async fn loading_a_returned_template() {
     assert_eq!(first.delivery_time, "12 weeks");
     assert_eq!(first.delivery_method, "SEA");
     assert_eq!(first.price_adjustment_percent, 0.0);
-    // covers: OMS-REG-PRCM-SRC-07.31
+    // covers: OMS-REG-PRCM-SRC-07.41
     let line_2 = quotes.iter().find(|q| q.tender_line_id == LINE_2).unwrap();
     assert_eq!(line_2.delivery_method, "AIR");
 
@@ -637,7 +647,7 @@ async fn rows_that_cant_be_loaded_are_reported_and_left_out() {
             vec![QuoteRowProblem::NotMoreThanZero { column }]
         );
     }
-    // covers: OMS-REG-PRCM-SRC-07.30
+    // covers: OMS-REG-PRCM-SRC-07.40
     assert_eq!(refused(row(7)), None);
     let other_method = check
         .quotes
@@ -909,6 +919,20 @@ async fn only_this_suppliers_template_of_this_tender_loads() {
             .unwrap_err(),
         LoadTenderQuotesError::TenderSupplierDoesNotExist
     );
+
+    // covers: OMS-REG-PRCM-SRC-07.30
+    // The generic template loads for whichever invited supplier it is uploaded on, and only on
+    // its own tender.
+    let mut generic = fixture.generic_template();
+    fill(&mut generic, LINE_1_ROW, &offer());
+    fixture.load(SUPPLIER_B, xlsx(&generic), None).unwrap();
+    assert_eq!(fixture.quotes(SUPPLIER_B).len(), 1);
+    assert_eq!(
+        fixture
+            .load(OTHER_SUPPLIER, xlsx(&generic), None)
+            .unwrap_err(),
+        LoadTenderQuotesError::TemplateOfAnotherTender
+    );
 }
 
 #[actix_rt::test]
@@ -944,8 +968,30 @@ async fn loading_follows_the_tenders_status() {
     );
     assert!(fixture.quotes(SUPPLIER_A).is_empty());
 
+    // covers: OMS-REG-PRCM-SRC-07.31
+    // While Advertised, quotes load only once the response deadline has passed.
+    let advertised = tender_at_status(TENDER, 1, TenderStatus::Advertised);
+    fixture.set_tender(TenderRow {
+        response_deadline_datetime: Some(Utc::now().naive_utc() + Duration::hours(1)),
+        ..advertised.clone()
+    });
+    assert_eq!(
+        fixture
+            .load(SUPPLIER_A, filled(SUPPLIER_A), None)
+            .unwrap_err(),
+        LoadTenderQuotesError::ResponseDeadlineNotPassed
+    );
+    assert_eq!(
+        fixture.prepare(SUPPLIER_A, filled(SUPPLIER_A)).unwrap_err(),
+        LoadTenderQuotesError::ResponseDeadlineNotPassed
+    );
+    assert!(fixture.quotes(SUPPLIER_A).is_empty());
+    fixture.set_tender(TenderRow {
+        response_deadline_datetime: Some(Utc::now().naive_utc() - Duration::hours(1)),
+        ..advertised
+    });
+
     // covers: OMS-REG-PRCM-SRC-07.16
-    at(TenderStatus::Advertised);
     fixture.load(SUPPLIER_A, filled(SUPPLIER_A), None).unwrap();
     let reached = fixture.tender(TENDER).responses_received_datetime;
     fixture.load(SUPPLIER_B, filled(SUPPLIER_B), None).unwrap();

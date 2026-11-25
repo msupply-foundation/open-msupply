@@ -77,7 +77,7 @@ async fn insert_tender_success() {
     assert_eq!(rfq.response_deadline_datetime, None);
     assert_eq!(rfq.contract_end_date, None);
     assert_eq!(rfq.notes, None);
-    assert_eq!(rfq.advertising_route, TenderAdvertisingRoute::Other);
+    assert_eq!(rfq.advertising_route, Some(TenderAdvertisingRoute::Other));
     assert_eq!(rfq.created_by, mock_user_account_a().id);
     assert!(rfq.created_datetime >= before);
 
