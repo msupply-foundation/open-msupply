@@ -1,13 +1,11 @@
 use super::query_temperature_log::get_temperature_log;
-use super::validate::{
-    RefuseLogRecordNotInStore, RefuseRecordNotInStore, check_log_records_in_store,
-    check_temperature_log_does_not_exist,
-};
+use super::validate::check_temperature_log_does_not_exist;
 use crate::{SingleRecordError, service_provider::ServiceContext};
 use chrono::NaiveDateTime;
 use repository::{
-    RepositoryError, StorageConnection, TemperatureLog, TemperatureLogRow,
-    TemperatureLogRowRepository,
+    LocationRow, LocationRowRepository, RepositoryError, SensorRow, SensorRowRepository,
+    StorageConnection, TemperatureBreachRow, TemperatureBreachRowRepository, TemperatureLog,
+    TemperatureLogRow, TemperatureLogRowRepository,
 };
 
 #[derive(PartialEq, Debug)]
@@ -29,6 +27,13 @@ pub struct InsertTemperatureLog {
     pub temperature_breach_id: Option<String>,
 }
 
+/// The records a new temperature log names, found in the request's store.
+pub struct LogRecords {
+    pub sensor: SensorRow,
+    pub location: Option<LocationRow>,
+    pub temperature_breach: Option<TemperatureBreachRow>,
+}
+
 pub fn insert_temperature_log(
     ctx: &ServiceContext,
     input: InsertTemperatureLog,
@@ -36,8 +41,8 @@ pub fn insert_temperature_log(
     let temperature_log = ctx
         .connection
         .transaction_sync(|connection| {
-            validate(&input, &ctx.store_id, connection)?;
-            let new_temperature_log = generate(&ctx.store_id, input);
+            let records = validate(&input, &ctx.store_id, connection)?;
+            let new_temperature_log = generate(&ctx.store_id, input, records);
             TemperatureLogRowRepository::new(connection).upsert_one(&new_temperature_log)?;
 
             get_temperature_log(ctx, new_temperature_log.id)
@@ -51,50 +56,64 @@ pub fn validate(
     input: &InsertTemperatureLog,
     store_id: &str,
     connection: &StorageConnection,
-) -> Result<(), InsertTemperatureLogError> {
+) -> Result<LogRecords, InsertTemperatureLogError> {
     if !check_temperature_log_does_not_exist(&input.id, connection)? {
         return Err(InsertTemperatureLogError::TemperatureLogAlreadyExists);
     }
-    check_log_records_in_store::<InsertTemperatureLogError>(
-        connection,
-        store_id,
-        &input.sensor_id,
-        input.location_id.as_deref(),
-        input.temperature_breach_id.as_deref(),
-    )?;
+    let sensor = SensorRowRepository::new(connection)
+        .find_one_by_id(store_id, &input.sensor_id)?
+        .ok_or(InsertTemperatureLogError::SensorDoesNotExist)?;
+    let location = match &input.location_id {
+        Some(location_id) => Some(
+            LocationRowRepository::new(connection)
+                .find_one_by_id(store_id, location_id)?
+                .ok_or(InsertTemperatureLogError::LocationDoesNotExist)?,
+        ),
+        None => None,
+    };
+    let temperature_breach = match &input.temperature_breach_id {
+        Some(temperature_breach_id) => Some(
+            TemperatureBreachRowRepository::new(connection)
+                .find_one_by_id(store_id, temperature_breach_id)?
+                .ok_or(InsertTemperatureLogError::TemperatureBreachDoesNotExist)?,
+        ),
+        None => None,
+    };
 
-    Ok(())
+    Ok(LogRecords {
+        sensor,
+        location,
+        temperature_breach,
+    })
 }
 
+/// The sensor, location and breach ids come from the records [`validate`] found in the store,
+/// not the input's ids.
 pub fn generate(
     store_id: &str,
     InsertTemperatureLog {
         id,
         temperature,
-        sensor_id,
-        location_id,
+        sensor_id: _,
+        location_id: _,
         datetime,
-        temperature_breach_id,
+        temperature_breach_id: _,
     }: InsertTemperatureLog,
+    LogRecords {
+        sensor,
+        location,
+        temperature_breach,
+    }: LogRecords,
 ) -> TemperatureLogRow {
     TemperatureLogRow {
         id,
         temperature,
-        sensor_id,
-        location_id,
+        sensor_id: sensor.id,
+        location_id: location.map(|location| location.id),
         store_id: store_id.to_string(),
         datetime,
-        temperature_breach_id,
+        temperature_breach_id: temperature_breach.map(|breach| breach.id),
     }
-}
-
-impl RefuseRecordNotInStore for InsertTemperatureLogError {
-    const SENSOR_DOES_NOT_EXIST: Self = Self::SensorDoesNotExist;
-    const LOCATION_DOES_NOT_EXIST: Self = Self::LocationDoesNotExist;
-}
-
-impl RefuseLogRecordNotInStore for InsertTemperatureLogError {
-    const TEMPERATURE_BREACH_DOES_NOT_EXIST: Self = Self::TemperatureBreachDoesNotExist;
 }
 
 impl From<RepositoryError> for InsertTemperatureLogError {

@@ -49,7 +49,7 @@ mod query {
             Err(UpdateSensorError::SensorDoesNotExist)
         );
 
-        // Sensor for another store
+        // Sensor for another store: not found
         assert_eq!(
             service.update_sensor(
                 &context,
@@ -62,7 +62,7 @@ mod query {
                     battery_level: None
                 },
             ),
-            Err(UpdateSensorError::SensorDoesNotBelongToCurrentStore)
+            Err(UpdateSensorError::SensorDoesNotExist)
         );
     }
 

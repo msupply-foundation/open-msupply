@@ -1,8 +1,5 @@
 use repository::{EqualFilter, StringFilter};
-use repository::{
-    RepositoryError, SensorFilter, SensorRepository, SensorRow, SensorRowRepository,
-    StorageConnection,
-};
+use repository::{RepositoryError, SensorFilter, SensorRepository, StorageConnection};
 
 pub fn check_sensor_serial_is_unique(
     id: &str,
@@ -23,11 +20,4 @@ pub fn check_sensor_serial_is_unique(
             Ok(sensors.is_empty())
         }
     }
-}
-
-pub fn check_sensor_exists(
-    id: &str,
-    connection: &StorageConnection,
-) -> Result<Option<SensorRow>, RepositoryError> {
-    SensorRowRepository::new(connection).find_one_by_id_any_store(id)
 }

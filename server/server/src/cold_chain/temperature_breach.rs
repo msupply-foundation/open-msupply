@@ -108,7 +108,6 @@ fn update_breach_error(error: UpdateTemperatureBreachError) -> UpsertError {
     let message = format!("Unable to update temperature breach {error:?}");
     match error {
         TemperatureBreachDoesNotExist
-        | TemperatureBreachDoesNotBelongToCurrentStore
         | SensorDoesNotExist
         | LocationDoesNotExist
         | LocationIsOnHold
