@@ -63,6 +63,8 @@ const supplier = (extra: Partial<InvitedSupplier> = {}): InvitedSupplier => ({
     email: 'orders@example.com',
     phone: '+679 330 0000',
     hshId: null,
+    hshCode: null,
+    hshName: null,
     currency: { code: 'USD' },
   },
   counts: {

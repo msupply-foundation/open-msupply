@@ -3748,8 +3748,6 @@
   "tender.sourcing.delete-quote_bid": "Excluir proposta",
   "tender.sourcing.download-after-deadline": "Disponível após o prazo, {{datetime}}.",
   "tender.sourcing.download-quotes": "Descarregar cotações",
-  "tender.sourcing.download-quotes-not-yet": "Ainda não é possível descarregar cotações do Health Supply Hub.",
-  "tender.sourcing.download-quotes-not-yet_bid": "Ainda não é possível descarregar propostas do Health Supply Hub.",
   "tender.sourcing.download-quotes_bid": "Descarregar propostas",
   "tender.sourcing.empty-message": "Adicione os fornecedores a quem vai pedir cotações.",
   "tender.sourcing.empty-message_bid": "Adicione os fornecedores a quem vai pedir propostas.",

@@ -164,6 +164,14 @@ export const quoteActionsShown = (
   canChangeQuotes: boolean
 ): boolean => canChangeQuotes && QUOTES_CHANGEABLE.includes(status);
 
+/**
+ * Delete quote, beside Change quote, except for a quote downloaded from
+ * Health Supply Hub, which is changed but never deleted (hsh rules § what HSH
+ * locks).
+ */
+export const showsDeleteQuote = (quote: { isFromHsh: boolean }): boolean =>
+  !quote.isFromHsh;
+
 /** Delete is enabled once a reason is given, and never while deleting. */
 export const canDeleteQuote = (reason: string, deleting: boolean): boolean =>
   !deleting && reason.trim() !== '';

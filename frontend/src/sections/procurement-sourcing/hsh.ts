@@ -20,6 +20,7 @@ import {
 } from './invitedSuppliers';
 import type {
   CheckTenderOnHshResult,
+  DownloadTenderQuotesFromHshResult,
   UploadTenderToHshResult,
 } from './tenderHsh.generated';
 
@@ -427,19 +428,219 @@ export const hshStageDates = (
   ];
 };
 
+// ── Download bids ───────────────────────────────────────────────────────────
+
+const DOWNLOADABLE: readonly TenderStatus[] = [
+  'ADVERTISED',
+  'RESPONSES_RECEIVED',
+  'EVALUATION',
+  'NEGOTIATION_AND_AWARD',
+];
+
 /**
- * Why Download bids is greyed out: until the deadline, when it opens; after
- * it, that downloading isn't built yet (#1872).
+ * Download bids, once the tender is uploaded and published, until it is
+ * finalised (hsh rules § what HSH locks), to a user who can create and edit
+ * tenders and view suppliers' quotes (rules § abilities).
+ */
+export const showsDownloadAction = (
+  status: TenderStatus | undefined,
+  route: AdvertisingRoute | null | undefined,
+  uploaded: boolean,
+  abilities: { mutate: boolean; viewQuotes: boolean }
+): boolean =>
+  route === 'HSH' &&
+  uploaded &&
+  !!status &&
+  DOWNLOADABLE.includes(status) &&
+  abilities.mutate &&
+  abilities.viewQuotes;
+
+/**
+ * Download bids is greyed out on an advertised tender until the deadline has
+ * passed or HSH has closed it, as the tenders prototype has it. From
+ * Responses Received it is always open: downloading again loads what is new.
+ */
+export const downloadLocked = (
+  status: TenderStatus | undefined,
+  stage: HshStage | undefined
+): boolean => status === 'ADVERTISED' && stage !== 'closed';
+
+/**
+ * Why Download bids is greyed out: "Available after the deadline, …". None
+ * once it can be pressed.
  */
 export const downloadHint = (
-  stage: HshStage,
+  locked: boolean,
   closing: string | null | undefined
-): string =>
-  stage === 'closed' || !closing
-    ? t('tender.sourcing.download-quotes-not-yet')
-    : t('tender.sourcing.download-after-deadline', {
+): string | undefined =>
+  locked && closing
+    ? t('tender.sourcing.download-after-deadline', {
         datetime: localisedDateTime(closing),
+      })
+    : undefined;
+
+type DownloadNode = Extract<
+  DownloadTenderQuotesFromHshResult['downloadTenderQuotesFromHsh'],
+  { __typename: 'TenderHshDownloadNode' }
+>;
+type NotLoaded = DownloadNode['notLoaded'][number];
+
+/**
+ * One thing a download couldn't load, or loaded without a detail, and what to
+ * do about it. Suppliers are linked to Health Supply Hub, and made visible in
+ * a store, in legacy mSupply (hsh rules § linking suppliers to HSH).
+ */
+export const notLoadedText = (item: NotLoaded): string => {
+  const organisation = [item.hshName, item.hshCode]
+    .filter((part): part is string => !!part?.trim())
+    .join(' · ');
+  switch (item.reason) {
+    case 'UNLINKED_ORGANISATION':
+      return t('tender.sourcing.hsh-not-linked', { organisation });
+    case 'SEVERAL_SUPPLIERS_LINKED':
+      return t('tender.sourcing.hsh-linked-twice', {
+        organisation,
+        suppliers: item.suppliers.join(', '),
       });
+    case 'SUPPLIER_NOT_VISIBLE':
+      return t('tender.sourcing.hsh-not-visible', {
+        supplier: item.supplier ?? organisation,
+      });
+    case 'CURRENCY_MISSING':
+      return tPlural(
+        'tender.sourcing.hsh-currency-missing',
+        item.quoteCount ?? 0,
+        {
+          supplier: item.supplier ?? '',
+          currency: item.currency ?? '',
+        }
+      );
+    case 'MANUFACTURER_NOT_LISTED':
+      return tPlural(
+        'tender.sourcing.hsh-manufacturer-not-listed',
+        item.quoteCount ?? 0,
+        { supplier: item.supplier ?? '' }
+      );
+  }
+};
+
+/**
+ * The notice a download leaves, as the tenders prototype words it: how many
+ * bids came from how many suppliers, and who was added from Health Supply
+ * Hub; then, listed under it, what wasn't loaded. With nothing loaded it says
+ * whether no one submitted (the tender can be finalised with No Quotes
+ * Received, hsh rules § statuses) or nothing was new.
+ */
+export const downloadNotice = (download: DownloadNode): PageNotice => {
+  const details = download.notLoaded.map(notLoadedText);
+  const sentences: string[] = [];
+  if (download.quoteCount > 0) {
+    sentences.push(
+      tPlural('tender.sourcing.hsh-downloaded', download.quoteCount, {
+        suppliers: tPlural(
+          'tender.sourcing.hsh-downloaded-suppliers',
+          download.supplierCount
+        ),
+      })
+    );
+  } else if (download.submittedSupplierCount === 0) {
+    sentences.push(t('tender.sourcing.hsh-none-submitted'));
+  } else {
+    sentences.push(t('tender.sourcing.hsh-nothing-new'));
+  }
+  if (download.addedSuppliers.length > 0) {
+    sentences.push(
+      tPlural('tender.sourcing.hsh-added', download.addedSuppliers.length, {
+        names: download.addedSuppliers.join(', '),
+      })
+    );
+  }
+  if (download.documentCount > 0) {
+    sentences.push(
+      tPlural(
+        'tender.sourcing.hsh-downloaded-documents',
+        download.documentCount
+      )
+    );
+  }
+  return {
+    text: sentences.join(' '),
+    testId: 'tender-source-downloaded',
+    atStatus: download.tender.status,
+    severity: details.length > 0 ? 'warning' : 'success',
+    details,
+  };
+};
+
+/**
+ * The answer to a download:
+ *
+ * - `downloaded`: its notice, and whether to open Evaluate, as the tenders
+ *   prototype does once bids have arrived.
+ * - `refused`: why, with Health Supply Hub's own words when it gave any.
+ * - `none`: no answer to show (the request didn't reach the server, or the
+ *   user lacks an ability, which the app reports itself).
+ */
+export type DownloadOutcome =
+  | { kind: 'downloaded'; notice: PageNotice; openEvaluate: boolean }
+  | { kind: 'refused'; message: string; hshWords?: string }
+  | { kind: 'none' };
+
+export const downloadOutcome = (
+  result: GraphqlResult<DownloadTenderQuotesFromHshResult>
+): DownloadOutcome => {
+  if (result.kind === 'graphqlError') {
+    if (isForbidden(result.errors)) {
+      reportPermissionDenied(missingPermissions(result.errors));
+      return { kind: 'none' };
+    }
+    return { kind: 'refused', message: result.errors[0]?.message ?? '' };
+  }
+  if (result.kind !== 'success') return { kind: 'none' };
+  const response = result.data.downloadTenderQuotesFromHsh;
+  if (response.__typename === 'TenderHshDownloadNode') {
+    return {
+      kind: 'downloaded',
+      notice: downloadNotice(response),
+      openEvaluate: response.quoteCount > 0,
+    };
+  }
+  const { error } = response;
+  switch (error.__typename) {
+    case 'HshQuotesNotClosed':
+      return {
+        kind: 'refused',
+        message:
+          error.state === 'OPEN'
+            ? t('tender.sourcing.download-after-deadline', {
+                datetime: localisedDateTime(error.closingDatetime),
+              })
+            : t('tender.sourcing.hsh-download-not-closed'),
+      };
+    case 'HshQuotesNotReleased':
+      return {
+        kind: 'refused',
+        message: t('tender.sourcing.hsh-download-not-released'),
+      };
+    case 'HshDownloadFailed':
+      return {
+        kind: 'refused',
+        message: error.description,
+        hshWords: error.hshDescription,
+      };
+    case 'HshNotConnected':
+      return {
+        kind: 'refused',
+        message: t('tender.sourcing.upload-blocked-not-connected'),
+      };
+    case 'HshTenderNotFound':
+    case 'TenderNotUploadedToHsh':
+    case 'TenderIsFinalised':
+    case 'RecordNotFound':
+    case 'RecordBelongsToAnotherStore':
+      return { kind: 'refused', message: error.description };
+  }
+};
 
 /**
  * "Download quotes", or "Download bids" on an RFT by the tender page's

@@ -27,6 +27,7 @@ import styles from './SupplierWindow.module.css';
 import {
   canConfirmLoad,
   canLoadQuotes,
+  quotesFromHsh,
   loadedFromLine,
   loadQuotesBody,
   loadQuotesUrl,
@@ -106,11 +107,19 @@ export const SupplierQuotesTab = (props: {
       ? { ...loadReview(current.check, supplierName()), check: current.check }
       : undefined;
   };
+  // Quotes downloaded from Health Supply Hub are changed one by one, never
+  // replaced by a template, so the upload area isn't offered over them.
+  const fromHsh = () => quotesFromHsh(props.quotes);
   const uploadShown = () =>
-    canLoadQuotes(props.status, props.supplier.counts.quotes, {
-      mutate: props.canMutate,
-      changeQuotes: props.canChangeQuotes,
-    }) &&
+    canLoadQuotes(
+      props.status,
+      props.supplier.counts.quotes,
+      {
+        mutate: props.canMutate,
+        changeQuotes: props.canChangeQuotes,
+      },
+      fromHsh()
+    ) &&
     !review() &&
     refusal()?.severity !== 'warning';
   const loadedFrom = () => loadedFromLine(props.supplier);
@@ -246,6 +255,11 @@ export const SupplierQuotesTab = (props: {
         <Stack>
           <Show when={loadedFrom()}>
             {line => <Text data-testid="quote-loaded-from">{line()}</Text>}
+          </Show>
+          <Show when={fromHsh()}>
+            <Text data-testid="quote-downloaded-from-hsh">
+              {t('tender.sourcing.downloaded-from-hsh')}
+            </Text>
           </Show>
           <Show when={uploadShown()}>
             <div ref={uploadRef}>

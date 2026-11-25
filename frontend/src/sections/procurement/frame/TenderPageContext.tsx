@@ -45,6 +45,10 @@ export type PageNotice = {
   text: string;
   testId: string;
   atStatus: TenderStatus;
+  /** `warning` when it also lists what didn't happen; `success` otherwise. */
+  severity?: 'success' | 'warning';
+  /** Lines listed under the text, such as what a download couldn't load. */
+  details?: readonly string[];
 };
 
 /**

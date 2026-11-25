@@ -85,6 +85,23 @@ export const supplierLine = (supplier: InvitedSupplier['supplier']): string =>
     .filter((part): part is string => !!part?.trim())
     .join(' · ');
 
+/**
+ * The supplier's Health Supply Hub organisation, under its contact line, for a
+ * supplier linked to one in legacy mSupply: "Health Supply Hub: Pacific Pharma
+ * Supplies · PPS". Undefined for a supplier not linked.
+ */
+export const hshSupplierLine = (
+  supplier: Pick<InvitedSupplier['supplier'], 'hshId' | 'hshName' | 'hshCode'>
+): string | undefined => {
+  if (!supplier.hshId) return undefined;
+  const organisation = [supplier.hshName, supplier.hshCode]
+    .filter((part): part is string => !!part?.trim())
+    .join(' · ');
+  return t('tender.sourcing.hsh-supplier-line', {
+    organisation: organisation || supplier.hshId,
+  });
+};
+
 /** Open supplier's target: the supplier's page under Replenishment. */
 export const supplierPageHref = (storeId: string, nameId: string): string =>
   `/${storeId}/replenishment/suppliers/${nameId}`;

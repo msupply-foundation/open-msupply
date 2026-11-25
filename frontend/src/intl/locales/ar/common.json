@@ -3098,8 +3098,6 @@
   "tender.sourcing.delete-quote_bid": "حذف العطاء",
   "tender.sourcing.download-after-deadline": "يُتاح التنزيل بعد الموعد النهائي، {{datetime}}.",
   "tender.sourcing.download-quotes": "تنزيل عروض الأسعار",
-  "tender.sourcing.download-quotes-not-yet": "تنزيل عروض الأسعار من Health Supply Hub غير متاح بعد.",
-  "tender.sourcing.download-quotes-not-yet_bid": "تنزيل العطاءات من Health Supply Hub غير متاح بعد.",
   "tender.sourcing.download-quotes_bid": "تنزيل العطاءات",
   "tender.sourcing.empty-message": "أضف الموردين الذين ستطلب منهم تقديم عروض أسعار.",
   "tender.sourcing.empty-message_bid": "أضف الموردين الذين ستطلب منهم تقديم عطاءات.",

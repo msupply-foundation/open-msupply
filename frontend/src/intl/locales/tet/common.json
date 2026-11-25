@@ -1352,8 +1352,6 @@
   "tender.sourcing.delete-quote_bid": "Hamos proposta",
   "tender.sourcing.download-after-deadline": "Disponivel depois prazu, {{datetime}}.",
   "tender.sourcing.download-quotes": "Download kotasaun",
-  "tender.sourcing.download-quotes-not-yet": "Download kotasaun husi Health Supply Hub seidauk disponivel.",
-  "tender.sourcing.download-quotes-not-yet_bid": "Download oferta husi Health Supply Hub seidauk disponivel.",
   "tender.sourcing.download-quotes_bid": "Download oferta",
   "tender.sourcing.empty-message": "Aumenta distribuidór sira ne'ebe ita sei husu atu kota.",
   "tender.sourcing.empty-message_bid": "Aumenta distribuidór sira ne'ebe ita sei husu atu submete proposta.",

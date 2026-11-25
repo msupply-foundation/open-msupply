@@ -3205,8 +3205,6 @@
   "tender.sourcing.delete-quote_bid": "Удалить заявку",
   "tender.sourcing.download-after-deadline": "Будет доступно после окончания срока ({{datetime}}).",
   "tender.sourcing.download-quotes": "Скачать предложения",
-  "tender.sourcing.download-quotes-not-yet": "Скачивание предложений из Health Supply Hub пока недоступно.",
-  "tender.sourcing.download-quotes-not-yet_bid": "Скачивание тендерных предложений из Health Supply Hub пока недоступно.",
   "tender.sourcing.download-quotes_bid": "Скачать тендерные предложения",
   "tender.sourcing.empty-message": "Добавьте поставщиков, у которых вы запросите предложения.",
   "tender.sourcing.empty-message_bid": "Добавьте поставщиков, которых вы пригласите подать заявки.",

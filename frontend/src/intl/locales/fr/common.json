@@ -5109,8 +5109,6 @@
   "tender.sourcing.delete-quote_bid": "Supprimer l'offre",
   "tender.sourcing.download-after-deadline": "Disponible après la date limite du {{datetime}}.",
   "tender.sourcing.download-quotes": "Télécharger les offres",
-  "tender.sourcing.download-quotes-not-yet": "Le téléchargement des offres depuis Health Supply Hub n'est pas encore disponible.",
-  "tender.sourcing.download-quotes-not-yet_bid": "Le téléchargement des soumissions depuis Health Supply Hub n'est pas encore disponible.",
   "tender.sourcing.download-quotes_bid": "Télécharger les soumissions",
   "tender.sourcing.empty-message": "Ajoutez les fournisseurs auxquels vous demanderez une offre.",
   "tender.sourcing.empty-message_bid": "Ajoutez les fournisseurs que vous inviterez à soumettre une offre.",

@@ -89,6 +89,7 @@ query tenderDocuments(
       id
       documents(purpose: $purpose) {
         id
+        isFromHsh
         versions {
           ...TenderDocumentVersion
         }

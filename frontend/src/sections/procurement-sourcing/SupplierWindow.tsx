@@ -56,6 +56,7 @@ import {
   responseDates,
   saveOutcome,
   supplierLine,
+  hshSupplierLine,
   supplierPageHref,
   updateVariables,
   windowTabs,
@@ -287,9 +288,24 @@ export const SupplierWindow = (props: {
       onClose={props.onClose}
       title={props.supplier.supplier.name}
       description={
-        <Text variant="subtitle" as="span" class={styles.subtitle}>
-          {supplierLine(props.supplier.supplier)}
-        </Text>
+        <>
+          <Text variant="subtitle" as="span" class={styles.subtitle}>
+            {supplierLine(props.supplier.supplier)}
+          </Text>
+          {/* HSH details, for a supplier linked to Health Supply Hub */}
+          <Show when={hshSupplierLine(props.supplier.supplier)}>
+            {line => (
+              <Text
+                variant="subtitle"
+                as="span"
+                class={styles.subtitle}
+                data-testid="supplier-window-hsh"
+              >
+                {line()}
+              </Text>
+            )}
+          </Show>
+        </>
       }
       headerActions={
         <HStack gap="md" wrap>
@@ -450,6 +466,13 @@ export const SupplierWindow = (props: {
                         'supplier-window-date-responded'
                       )}
                     </FormRow>
+                    {/* As the tenders prototype says it, under the details */}
+                    <Text
+                      variant="bodySmall"
+                      data-testid="supplier-window-dates-from-hsh"
+                    >
+                      {t('tender.sourcing.dates-from-hsh')}
+                    </Text>
                   </Match>
                 </Switch>
                 <FormRow>

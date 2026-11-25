@@ -78,6 +78,8 @@ const supplier = (
     email: null,
     phone: null,
     hshId,
+    hshCode: null,
+    hshName: null,
     currency: null,
   },
   counts: {
@@ -590,17 +592,16 @@ describe('hsh ui-surface H2: the Source page on the HSH route, by stage', () => 
     ]);
   });
 
-  it('greys out Download bids, saying it opens after the deadline, then that it is not there yet', () => {
+  it('greys out Download bids until the deadline, saying when it opens', () => {
     expect(downloadLabel()).toBe('tender.sourcing.download-quotes');
-    expect(downloadHint('waiting', TOMORROW)).toBe(
+    expect(downloadHint(true, TOMORROW)).toBe(
       'tender.sourcing.download-after-deadline'
     );
     expect(catalogue['tender.sourcing.download-after-deadline']).toBe(
       'Available after the deadline, {{datetime}}.'
     );
-    expect(downloadHint('closed', YESTERDAY)).toBe(
-      'tender.sourcing.download-quotes-not-yet'
-    );
+    // Once it can be pressed, no reason is shown
+    expect(downloadHint(false, YESTERDAY)).toBeUndefined();
   });
 });
 
@@ -637,12 +638,15 @@ describe('the bid or quote words on the HSH screens, by method', () => {
     const quoteKeys = Object.keys(catalogue).filter(
       key =>
         /^tender\.sourcing\.(hsh-|route-|download-|quotes-close)/.test(key) &&
-        !key.endsWith('_bid') &&
+        !/_bid(_(one|other))?$/.test(key) &&
         /quote/i.test(catalogue[key]!)
     );
     expect(quoteKeys.length).toBeGreaterThan(0);
+    // A plural's bid version goes before its count: `…_bid_one`
+    const bidKey = (key: string) =>
+      key.replace(/(_(one|other))?$/, suffix => `_bid${suffix}`);
     for (const key of quoteKeys)
-      expect(catalogue[`${key}_bid`], key).toMatch(/bid/i);
+      expect(catalogue[bidKey(key)], key).toMatch(/bid/i);
   });
 });
 

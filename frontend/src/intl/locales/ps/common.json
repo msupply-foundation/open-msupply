@@ -4904,8 +4904,6 @@
   "tender.sourcing.delete-quote_bid": "د داوطلبۍ وړاندیز ړنګ کړئ",
   "tender.sourcing.download-after-deadline": "د وروستۍ نیټې، {{datetime}}، وروسته شتون لري.",
   "tender.sourcing.download-quotes": "د نرخ وړاندیزونه ډاونلوډ کړئ",
-  "tender.sourcing.download-quotes-not-yet": "له Health Supply Hub څخه د نرخ وړاندیزونو ډاونلوډ کول لا تر اوسه شتون نلري.",
-  "tender.sourcing.download-quotes-not-yet_bid": "له Health Supply Hub څخه د داوطلبۍ وړاندیزونو ډاونلوډ کول لا تر اوسه شتون نلري.",
   "tender.sourcing.download-quotes_bid": "د داوطلبۍ وړاندیزونه ډاونلوډ کړئ",
   "tender.sourcing.empty-message": "هغه عرضه کوونکي اضافه کړئ چې د نرخ وړاندیز به ترې غواړئ.",
   "tender.sourcing.empty-message_bid": "هغه عرضه کوونکي اضافه کړئ چې د داوطلبۍ وړاندیز به ترې غواړئ.",

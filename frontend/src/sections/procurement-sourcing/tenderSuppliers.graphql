@@ -31,6 +31,8 @@ fragment TenderSupplierRow on TenderSupplierNode {
     email
     phone
     hshId
+    hshCode
+    hshName
     currency {
       code
     }
@@ -138,6 +140,7 @@ fragment TenderQuoteDetail on TenderQuoteNode {
   evaluationOutcome
   changeReason
   documentCount
+  isFromHsh
 }
 
 # The supplier window's Quotes tab: the supplier's quotes, in line-number

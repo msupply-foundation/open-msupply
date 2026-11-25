@@ -57,6 +57,7 @@ const quote = (extra: Partial<SupplierQuote> = {}): SupplierQuote => ({
   evaluationOutcome: 'NOT_EVALUATED',
   changeReason: null,
   documentCount: 2,
+  isFromHsh: false,
   ...extra,
 });
 

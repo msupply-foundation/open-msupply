@@ -4904,8 +4904,6 @@
   "tender.sourcing.delete-quote_bid": "حذف آفر داوطلبی",
   "tender.sourcing.download-after-deadline": "پس از پایان مهلت، {{datetime}}، در دسترس است.",
   "tender.sourcing.download-quotes": "دانلود آفرها",
-  "tender.sourcing.download-quotes-not-yet": "دانلود آفرها از Health Supply Hub هنوز در دسترس نیست.",
-  "tender.sourcing.download-quotes-not-yet_bid": "دانلود آفرهای داوطلبی از Health Supply Hub هنوز در دسترس نیست.",
   "tender.sourcing.download-quotes_bid": "دانلود آفرهای داوطلبی",
   "tender.sourcing.empty-message": "تمویل‌کنندگانی را که از آنها آفر می‌خواهید اضافه کنید.",
   "tender.sourcing.empty-message_bid": "تمویل‌کنندگانی را که از آنها آفر داوطلبی می‌خواهید اضافه کنید.",

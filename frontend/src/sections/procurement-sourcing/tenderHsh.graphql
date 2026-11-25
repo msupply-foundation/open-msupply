@@ -1,7 +1,8 @@
 # A tender advertised through Health Supply Hub (spec/procurement/hsh
 # ui-surface H2, H3; rules § uploading a tender, § publishing on HSH,
 # § checking HSH): uploading a confirmed tender and publishing it there, and
-# checking where an uploaded one has got to on HSH.
+# checking where an uploaded one has got to on HSH, and downloading the quotes
+# suppliers submitted there once HSH has closed it (rules § downloading quotes).
 #
 # Checking is a mutation because a check publishes a tender whose publishing
 # stopped, moves a published one to Advertised, and fills each invited
@@ -80,6 +81,75 @@ mutation checkTenderOnHsh(
       failureDescription
       publishedDatetime
       closingDatetime
+      tender {
+        id
+        status
+      }
+    }
+  }
+}
+
+mutation downloadTenderQuotesFromHsh(
+  $storeId: String!
+  $input: DownloadTenderQuotesFromHshInput!
+  $timezoneOffset: Int
+) {
+  downloadTenderQuotesFromHsh(
+    storeId: $storeId
+    input: $input
+    timezoneOffset: $timezoneOffset
+  ) {
+    __typename
+    ... on DownloadTenderQuotesFromHshError {
+      error {
+        __typename
+        description
+        ... on HshQuotesNotClosed {
+          state
+          closingDatetime
+        }
+        ... on HshDownloadFailed {
+          hshDescription
+        }
+        # Selected so each is its own member of the generated union.
+        ... on HshQuotesNotReleased {
+          description
+        }
+        ... on HshTenderNotFound {
+          description
+        }
+        ... on HshNotConnected {
+          description
+        }
+        ... on TenderNotUploadedToHsh {
+          description
+        }
+        ... on TenderIsFinalised {
+          description
+        }
+        ... on RecordNotFound {
+          description
+        }
+        ... on RecordBelongsToAnotherStore {
+          description
+        }
+      }
+    }
+    ... on TenderHshDownloadNode {
+      submittedSupplierCount
+      supplierCount
+      quoteCount
+      documentCount
+      addedSuppliers
+      notLoaded {
+        reason
+        hshName
+        hshCode
+        supplier
+        suppliers
+        currency
+        quoteCount
+      }
       tender {
         id
         status

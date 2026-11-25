@@ -64,6 +64,7 @@ const quote = (extra: Partial<QuoteDetail> = {}): QuoteDetail => ({
   evaluationOutcome: 'ACCEPTABLE',
   changeReason: null,
   documentCount: 1,
+  isFromHsh: false,
   ...extra,
 });
 

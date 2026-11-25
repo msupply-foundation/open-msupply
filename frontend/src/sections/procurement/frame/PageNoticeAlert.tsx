@@ -1,4 +1,4 @@
-import { Show, type Component } from 'solid-js';
+import { For, Show, type Component } from 'solid-js';
 import { t } from '@/intl';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { InlineLinkButton } from '@/ui/elements/buttons/InlineLinkButton';
@@ -17,7 +17,10 @@ export const PageNoticeAlert: Component<{
 }> = props => {
   const parts = () => noticeHeadline(props.notice.text);
   return (
-    <Alert severity="success" testId={props.notice.testId}>
+    <Alert
+      severity={props.notice.severity ?? 'success'}
+      testId={props.notice.testId}
+    >
       <strong>{parts().lead}</strong>
       <Show when={parts().rest}>{rest => <> {rest()}</>}</Show>{' '}
       <InlineLinkButton
@@ -27,6 +30,11 @@ export const PageNoticeAlert: Component<{
       >
         {t('button.dismiss')}
       </InlineLinkButton>
+      <Show when={props.notice.details?.length}>
+        <ul data-testid={`${props.notice.testId}-details`}>
+          <For each={props.notice.details}>{detail => <li>{detail}</li>}</For>
+        </ul>
+      </Show>
     </Alert>
   );
 };

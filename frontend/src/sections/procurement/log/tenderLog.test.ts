@@ -229,6 +229,7 @@ describe('every tender event the server writes is named on the Log tab', () => {
     'TENDER_LINE_EVALUATION_CHANGED',
     'TENDER_UPLOADED_TO_HSH',
     'TENDER_PUBLISHED_ON_HSH',
+    'TENDER_QUOTES_DOWNLOADED_FROM_HSH',
   ];
 
   it.each(TENDER_EVENTS)('names %s', type => {
@@ -303,6 +304,22 @@ describe('every detail key the server writes into a tender entry is labelled on 
     FinaliseLog: ['status', 'finalise-reason', 'finalise-comment'],
     HshUploadSent: ['lines', 'documents-for-suppliers'],
     PublishedLog: ['status', 'published-on-hsh'],
+    DownloadedLog: [
+      'supplier-count',
+      'quote-count',
+      'document-count',
+      'not-loaded',
+    ],
+    SupplierAddedLog: ['supplier', 'added-by'],
+    HshNotLoaded: [
+      'reason',
+      'hsh-name',
+      'hsh-code',
+      'supplier',
+      'suppliers',
+      'currency',
+      'quote-count',
+    ],
   };
 
   const cases = Object.entries(DETAIL_KEYS).flatMap(([log, keys]) =>
@@ -311,5 +328,31 @@ describe('every detail key the server writes into a tender entry is labelled on 
 
   it.each(cases)('%s labels %s', (_log, key) => {
     expect(catalogue[`label.${key}`]).toBeTruthy();
+  });
+});
+
+describe("OMS-REG-PRCM-HSH-06.15 a download is logged with what it loaded and what it couldn't", () => {
+  it('names the entry Quotes downloaded from Health Supply Hub', () => {
+    expect(catalogue[eventKey('TENDER_QUOTES_DOWNLOADED_FROM_HSH')]).toBe(
+      'Quotes downloaded from Health Supply Hub'
+    );
+  });
+
+  it('reads each thing not loaded with its reason in words', () => {
+    // As the server writes it (server/service/src/hsh/download.rs).
+    const text = valueText(
+      'not-loaded',
+      [
+        {
+          reason: 'currency-missing',
+          currency: 'AUD',
+          supplier: 'Island Medical Distributors',
+          'quote-count': 4,
+        },
+      ],
+      'TENDER_QUOTES_DOWNLOADED_FROM_HSH'
+    );
+    expect(text).toContain('Currency not in mSupply');
+    expect(text).toContain('AUD');
   });
 });

@@ -59,6 +59,9 @@ import {
   checkMovedTender,
   downloadHint,
   downloadLabel,
+  downloadLocked,
+  downloadOutcome,
+  showsDownloadAction,
   hshChip,
   hshChipColour,
   hshChipLabel,
@@ -70,7 +73,10 @@ import {
   isUploadedToHsh,
   showsUploadAction,
 } from './hsh';
-import { CheckTenderOnHsh } from './tenderHsh.generated';
+import {
+  CheckTenderOnHsh,
+  DownloadTenderQuotesFromHsh,
+} from './tenderHsh.generated';
 import {
   sourceGap,
   sourceGapStillListed,
@@ -133,9 +139,13 @@ const DOWNLOAD_REASON_ID = 'tender-source-download-reason';
  * is invited here, so while no supplier is listed the tab is the stage page:
  * a heading for the step ("Upload the tender to Health Supply Hub", "Waiting
  * for bids"), a line on what comes next, the dates card, and the step's
- * button under them: Confirm tender, Upload to Health Supply Hub (H3), or the
- * greyed-out Download bids. Once the tender is uploaded the tab checks it on
- * HSH each time it opens, which also finishes a stopped publish.
+ * button under them: Confirm tender, Upload to Health Supply Hub (H3), or
+ * Download bids, greyed out until the deadline. Once the tender is uploaded
+ * the tab checks it on HSH each time it opens, which also finishes a stopped
+ * publish. Download bids runs at once, as the tenders prototype has it: its
+ * notice says what came and what didn't, and once bids have arrived the page
+ * opens Evaluate. Suppliers who bid arrive with their bids, and the list then
+ * takes the stage page's place, with Download bids in its toolbar.
  */
 export const SourceTab: Component = () => {
   const page = useTenderPage();
@@ -377,6 +387,43 @@ export const SourceTab: Component = () => {
       : undefined;
   };
   const chip = () => hshChip(hshCheck());
+
+  // Download bids (hsh rules § downloading quotes), at once, as the tenders
+  // prototype has it. A refusal shows in the band, with Health Supply Hub's
+  // own words under it.
+  const canViewQuotes = () => hasPermission('TENDER_QUOTE_QUERY');
+  const downloadShown = () =>
+    showsDownloadAction(status(), page.tender()?.advertisingRoute, uploaded(), {
+      mutate: canMutate(),
+      viewQuotes: canViewQuotes(),
+    });
+  const locked = () => downloadLocked(status(), stage());
+  const [downloading, setDownloading] = createSignal(false);
+  const [downloadError, setDownloadError] = createSignal<{
+    message: string;
+    hshWords?: string;
+  }>();
+  const download = async () => {
+    if (downloading() || locked()) return;
+    setDownloading(true);
+    setDownloadError(undefined);
+    const result = await graphqlFetch(DownloadTenderQuotesFromHsh, {
+      storeId: page.storeId,
+      input: { id: page.tenderId },
+      timezoneOffset: browserTimezoneOffsetHours(),
+    });
+    setDownloading(false);
+    const outcome = downloadOutcome(result);
+    if (outcome.kind === 'none') return;
+    if (outcome.kind === 'refused') {
+      setDownloadError(outcome);
+      return;
+    }
+    page.setNotice(outcome.notice);
+    page.refetch();
+    void refetchSuppliers();
+    if (outcome.openEvaluate) openEvaluate();
+  };
   const closesOn = () =>
     hshClosesOn(hshCheck(), page.tender()?.responseDeadlineDatetime);
   const hshUrl = () => page.tender()?.hshUrl ?? undefined;
@@ -682,6 +729,16 @@ export const SourceTab: Component = () => {
         <Show when={error()}>
           <Alert severity="error">{error()}</Alert>
         </Show>
+        <Show when={downloadError()}>
+          {refusal => (
+            <Alert severity="error" testId="tender-source-download-error">
+              {refusal().message}
+              <Show when={refusal().hshWords}>
+                {words => <Text variant="bodySmall">{words()}</Text>}
+              </Show>
+            </Alert>
+          )}
+        </Show>
       </div>
 
       {/* What just happened, above the page's heading, centred at the
@@ -766,9 +823,8 @@ export const SourceTab: Component = () => {
               </Show>
               <Show when={current() === 'waiting' || current() === 'closed'}>
                 {/* Done, then what comes next: a greyed-out "Uploaded"
-                    with a tick, and Download greyed out too. Download is
-                    #1872's, so its reason says when, or that it isn't
-                    there yet. */}
+                    with a tick, and Download bids, greyed out until the
+                    deadline with its reason under it. */}
                 <Button
                   variant="secondary"
                   icon={<CheckIcon />}
@@ -777,25 +833,36 @@ export const SourceTab: Component = () => {
                 >
                   {t('tender.sourcing.uploaded-button')}
                 </Button>
-                <Button
-                  variant="primary"
-                  icon={<DownloadIcon />}
-                  disabled
-                  aria-describedby={DOWNLOAD_REASON_ID}
-                  data-testid="tender-source-download"
-                >
-                  {downloadLabel()}
-                </Button>
+                <Show when={downloadShown()}>
+                  <Button
+                    variant="primary"
+                    icon={<DownloadIcon />}
+                    disabled={locked()}
+                    loading={downloading()}
+                    aria-describedby={locked() ? DOWNLOAD_REASON_ID : undefined}
+                    data-testid="tender-source-download"
+                    onClick={() => void download()}
+                  >
+                    {downloadLabel()}
+                  </Button>
+                </Show>
               </Show>
             </div>
-            <Show when={current() === 'waiting' || current() === 'closed'}>
-              <Text
-                variant="bodySmall"
-                id={DOWNLOAD_REASON_ID}
-                data-testid="tender-source-download-reason"
-              >
-                {downloadHint(current(), closing())}
-              </Text>
+            <Show
+              when={
+                (current() === 'waiting' || current() === 'closed') &&
+                downloadHint(locked(), closing())
+              }
+            >
+              {hint => (
+                <Text
+                  variant="bodySmall"
+                  id={DOWNLOAD_REASON_ID}
+                  data-testid="tender-source-download-reason"
+                >
+                  {hint()}
+                </Text>
+              )}
             </Show>
           </div>
         )}
@@ -821,6 +888,35 @@ export const SourceTab: Component = () => {
                   onSearch={setSearch}
                 />
                 <div class={styles.toolbarActions}>
+                  {/* Once suppliers are listed, Download bids sits with the
+                      list's actions, outlined, as the tenders prototype has
+                      it: downloading again loads only what is new. */}
+                  <Show when={downloadShown()}>
+                    <Button
+                      variant="secondary"
+                      icon={<DownloadIcon />}
+                      disabled={locked()}
+                      loading={downloading()}
+                      aria-describedby={
+                        locked() ? DOWNLOAD_REASON_ID : undefined
+                      }
+                      data-testid="tender-suppliers-download"
+                      onClick={() => void download()}
+                    >
+                      {downloadLabel()}
+                    </Button>
+                    <Show when={downloadHint(locked(), closing())}>
+                      {hint => (
+                        <Text
+                          as="span"
+                          variant="bodySmall"
+                          id={DOWNLOAD_REASON_ID}
+                        >
+                          {hint()}
+                        </Text>
+                      )}
+                    </Show>
+                  </Show>
                   <Show when={addAction().shown}>
                     <Button
                       icon={<PlusCircleIcon />}
