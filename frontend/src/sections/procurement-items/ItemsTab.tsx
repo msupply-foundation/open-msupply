@@ -15,15 +15,25 @@ import { gated } from '@/api/gated';
 import { generateUUID } from '@/uuid';
 import { saveBlob } from '@/platform/openDocument';
 import { hasPermission } from '@/store/storeContext';
-import { ListExportAction } from '@/domain/reportFiles/ListExportAction';
 import { Button } from '@/ui/elements/buttons/Button';
-import { SplitButton } from '@/ui/elements/buttons/SplitButton';
+import {
+  MenuButton,
+  type MenuButtonOption,
+} from '@/ui/elements/buttons/MenuButton';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { StatusBadge } from '@/ui/elements/feedback/StatusBadge';
 import { FilterBar } from '@/ui/elements/selectors/FilterBar';
 import { DataTable, type Column } from '@/ui/elements/table/DataTable';
 import { getNumberCell, getTextCell } from '@/ui/elements/table/tableHelpers';
-import { LockIcon, MenuLinesIcon, PlusCircleIcon, TrashIcon } from '@/ui/icons';
+import { Text } from '@/ui/elements/typography/Text';
+import {
+  CatalogueIcon,
+  LockIcon,
+  MenuLinesIcon,
+  PlusCircleIcon,
+  TrashIcon,
+  UploadIcon,
+} from '@/ui/icons';
 import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { remToPx } from '@/ui/utils/rem';
@@ -32,10 +42,12 @@ import { smoothScrollOptions } from '@/ui/utils/createMediaQuery';
 import { ContentContainer } from '@/ui/layout/ContentContainer/ContentContainer';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
+import { AddItemsChoices } from './AddItemsChoices';
 import { DeleteLinesWindow } from './DeleteLinesWindow';
 import { ImportItemsWindow } from './ImportItemsWindow';
 import { ItemsGapsNotice } from './ItemsGapsNotice';
 import { importedMessage, templateCsv, type Added } from './importItems';
+import { MasterListWindow } from './MasterListWindow';
 import { MoveLinesWindow } from './MoveLinesWindow';
 import { createItemsNextSource } from './itemsNextSource';
 import { itemsFilterFields } from './itemsFilters';
@@ -49,7 +61,6 @@ import {
   dropPosition,
   duplicateBadge,
   emptyState,
-  exportDisabled,
   incompleteBadge,
   itemsGaps,
   lineColumnValue,
@@ -57,18 +68,19 @@ import {
   moveOneTarget,
   rowWarning,
   selectionEnabled,
-  showsAddItem,
+  showsAddChoices,
+  showsAddItems,
   showsGapsNotice,
   showsGrip,
   showsLockedNotice,
   visibleLines,
   DEFAULT_FILTER,
+  type AddChoice,
   type Direction,
   type ItemsFilter,
   type LineColumn,
   type TenderLine,
 } from './itemsList';
-import { itemsToCsv } from './itemsToCsv';
 import { saveTenderLine } from './lineSave';
 import { neighbourId, type LineError, type LineSave } from './lineWindow';
 import type { WindowOutcome } from './lineWindows';
@@ -85,14 +97,18 @@ import styles from './ItemsTab.module.css';
 
 type Lines = { totalCount: number; nodes: TenderLine[] };
 
+/** The id of Add items' reason while it is disabled. */
+const ADD_REASON_ID = 'tender-items-add-reason';
+
 /** How long the rows an import added stay marked. */
 const MARK_MS = 4000;
 
 /**
  * The Items tab of the tender page (spec/procurement/items ui-surface I1): the
- * tender's lines with their marks, the toolbar's search, Show, Export and Add
- * item, the selection actions and their windows, and Next: Source in the
- * page's footer. Every change is saved as it is made.
+ * tender's lines with their marks, the toolbar's search, Show and Add items,
+ * the selection actions and their windows, and Next: Source in the page's
+ * footer. With no lines yet, the ways to add items take the table's place.
+ * Every change is saved as it is made.
  */
 export const ItemsTab: Component = () => {
   const page = useTenderPage();
@@ -195,16 +211,49 @@ export const ItemsTab: Component = () => {
     );
 
   // ── Importing ──────────────────────────────────────────────────────────
-  // The Import items window (I3), and after an import the message saying
-  // which lines were added. The new rows are marked for a few seconds.
-  const [importWindow, setImportWindow] = createSignal(false);
+  // The Import items window (I3), with a file when one was dropped on the
+  // empty page, and after an import the message saying which lines were
+  // added. The new rows are marked for a few seconds.
+  const [importWindow, setImportWindow] = createSignal<{ file?: File }>();
   const [imported, setImported] = createSignal<string>();
   const [marked, setMarked] = createSignal<ReadonlySet<string>>(new Set());
-  const openImport = () => {
+  const openImport = (file?: File) => {
     setImported(undefined);
-    setImportWindow(true);
+    setImportWindow({ file });
   };
 
+  // The From a master list window (I5).
+  const [masterListWindow, setMasterListWindow] = createSignal(false);
+
+  // Add items' menu: each way to add, in the empty page's order.
+  const addChoice = (choice: AddChoice) => {
+    if (choice === 'spreadsheet') openImport();
+    else if (choice === 'master-list') {
+      setImported(undefined);
+      setMasterListWindow(true);
+    } else openLine();
+  };
+  const addOptions = (): MenuButtonOption<AddChoice>[] => [
+    {
+      value: 'spreadsheet',
+      label: t('tender.items.add-from-spreadsheet'),
+      icon: <UploadIcon />,
+    },
+    {
+      value: 'master-list',
+      label: t('tender.items.add-from-master-list'),
+      icon: <CatalogueIcon />,
+    },
+    {
+      value: 'one',
+      label: t('tender.items.add-one-at-a-time'),
+      icon: <PlusCircleIcon />,
+    },
+  ];
+  // A signal, so the empty page's arrow follows a remounted button.
+  const [addItemsButton, setAddItemsButton] = createSignal<HTMLButtonElement>();
+
+  // Resolves to whether the file was saved, which the button that asked says.
   const downloadTemplate = () =>
     saveBlob(
       new Blob([templateCsv()], { type: 'text/csv;charset=utf-8;' }),
@@ -217,7 +266,8 @@ export const ItemsTab: Component = () => {
   // The import answers only the lines it added, so the list is re-read for
   // their numbers and marks among the rest.
   const onImported = async (added: Added) => {
-    setImportWindow(false);
+    setImportWindow(undefined);
+    setMasterListWindow(false);
     setImported(importedMessage(added));
     await refetch();
     // The new lines are shown, whatever the list was narrowed to.
@@ -515,6 +565,10 @@ export const ItemsTab: Component = () => {
   ];
 
   const empty = () => emptyState(lines(), shown());
+  // The empty page, once the lines are read, in place of the table.
+  const addChoices = () =>
+    gated(data) !== undefined &&
+    showsAddChoices(lines(), status(), canMutate());
 
   // Built once and handed to the table as the same nodes: the table reads the
   // prop to test it as well as to show it, and every read of inline JSX would
@@ -575,7 +629,7 @@ export const ItemsTab: Component = () => {
             <Show when={showsGapsNotice(listed(), status(), gaps())}>
               <ItemsGapsNotice
                 gaps={gaps()}
-                canAdd={showsAddItem(status(), canMutate())}
+                canAdd={canChangeLines(status(), canMutate())}
                 onShowIncomplete={showIncomplete}
                 onAddItem={() => openLine()}
               />
@@ -602,11 +656,15 @@ export const ItemsTab: Component = () => {
         rowKey={line => line.id}
         filters={
           <HStack justify="between" wrap class={styles.toolbar}>
-            <FilterBar
-              filters={itemsFilterFields()}
-              filter={filter()}
-              onChange={setFilter}
-            />
+            {/* With no lines there is nothing to filter: Add items alone,
+                in the place it keeps once there are lines. */}
+            <Show when={!addChoices()}>
+              <FilterBar
+                filters={itemsFilterFields()}
+                filter={filter()}
+                onChange={setFilter}
+              />
+            </Show>
             <HStack gap="sm" class={styles.toolbarActions}>
               <Show when={imported()}>
                 {message => (
@@ -619,40 +677,50 @@ export const ItemsTab: Component = () => {
                   </Alert>
                 )}
               </Show>
-              <ListExportAction
-                storeId={page.storeId}
-                buildCsv={() => Promise.resolve(itemsToCsv(lines()))}
-                listName={t('filename.tender-items')}
-                testId="tender-items-export"
-                variant="secondary"
-                disabled={exportDisabled(lines())}
-              />
-              <Show when={showsAddItem(status(), canMutate())}>
-                <SplitButton
+              {/* A disabled button can't carry its reason itself, so it sits
+                  beside the button as text the button is described by. */}
+              <Show
+                when={
+                  showsAddItems(status(), canMutate()) &&
+                  !canChangeLines(status(), canMutate())
+                }
+              >
+                <Text
+                  as="span"
+                  variant="bodySmall"
+                  id={ADD_REASON_ID}
+                  data-testid="tender-items-add-disabled-reason"
+                >
+                  {t('tender.items.add-disabled-reason')}
+                </Text>
+              </Show>
+              <Show when={showsAddItems(status(), canMutate())}>
+                <MenuButton
+                  label={t('tender.items.add-items')}
                   icon={<PlusCircleIcon />}
-                  value="add"
-                  options={[
-                    { value: 'add', label: t('button.add-item') },
-                    {
-                      value: 'import',
-                      label: t('tender.items.import-from-csv'),
-                    },
-                    {
-                      value: 'template',
-                      label: t('tender.items.download-import-template'),
-                    },
-                  ]}
-                  menuLabel={t('button.add-item')}
+                  options={addOptions()}
+                  disabled={!canChangeLines(status(), canMutate())}
+                  describedBy={
+                    canChangeLines(status(), canMutate())
+                      ? undefined
+                      : ADD_REASON_ID
+                  }
                   testId="tender-items-add"
-                  onAction={value => {
-                    if (value === 'import') openImport();
-                    else if (value === 'template') downloadTemplate();
-                    else openLine();
-                  }}
+                  triggerRef={element => setAddItemsButton(element)}
+                  onSelect={addChoice}
                 />
               </Show>
             </HStack>
           </HStack>
+        }
+        emptyPage={
+          <Show when={addChoices()}>
+            <AddItemsChoices
+              addItems={addItemsButton}
+              downloadTemplate={downloadTemplate}
+              onFileDropped={openImport}
+            />
+          </Show>
         }
         loading={data.loading}
         onRowClick={line => openLine(line.id)}
@@ -664,26 +732,6 @@ export const ItemsTab: Component = () => {
             : t('tender.items.no-matches')
         }
         emptyMessage=""
-        empty={
-          <Show
-            when={empty() === 'noItems' && showsAddItem(status(), canMutate())}
-          >
-            <Button
-              variant="ghost"
-              data-testid="nothing-here-create-button"
-              onClick={() => openLine()}
-            >
-              {t('button.add-item')}
-            </Button>
-            <Button
-              variant="ghost"
-              data-testid="tender-items-empty-import"
-              onClick={openImport}
-            >
-              {t('tender.items.import-from-csv')}
-            </Button>
-          </Show>
-        }
         enableSelection={selectionEnabled(status(), canMutate())}
         selectedIds={selectedIds()}
         onSelectionChange={setSelectedIds}
@@ -728,16 +776,30 @@ export const ItemsTab: Component = () => {
           />
         )}
       </Show>
-      <Show when={importWindow()}>
-        <ImportItemsWindow
+      <Show when={importWindow()} keyed>
+        {opened => (
+          <ImportItemsWindow
+            file={opened.file}
+            storeId={page.storeId}
+            tenderId={page.tenderId}
+            lines={lines}
+            downloadTemplate={downloadTemplate}
+            onImported={added => void onImported(added)}
+            refetch={refetch}
+            refetchTender={page.refetch}
+            onClose={() => setImportWindow(undefined)}
+          />
+        )}
+      </Show>
+      <Show when={masterListWindow()}>
+        <MasterListWindow
           storeId={page.storeId}
           tenderId={page.tenderId}
           lines={lines}
-          downloadTemplate={downloadTemplate}
-          onImported={added => void onImported(added)}
+          onAdded={added => void onImported(added)}
           refetch={refetch}
           refetchTender={page.refetch}
-          onClose={() => setImportWindow(false)}
+          onClose={() => setMasterListWindow(false)}
         />
       </Show>
       <Show when={deleteWindow()}>

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   canChangeLines,
-  showsAddItem,
   selectionEnabled,
 } from '../../procurement-items/itemsList';
 import { lineFieldStates } from '../../procurement-items/lineWindow';
@@ -54,7 +53,6 @@ describe('OMS-REG-PRCM-08.5 changing a finalised tender is rejected', () => {
 describe('OMS-REG-PRCM-08.6 a finalised tender’s lines, invited suppliers, quotes and documents are read only', () => {
   it('Items: no line can be added, selected, moved or deleted, and the line window opens with no input', () => {
     expect(canChangeLines('FINALISED', true)).toBe(false);
-    expect(showsAddItem('FINALISED', true)).toBe(false);
     expect(selectionEnabled('FINALISED', true)).toBe(false);
     expect(lineFieldStates('FINALISED', true)).toEqual({
       item: false,

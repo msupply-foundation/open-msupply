@@ -26,6 +26,9 @@ import { Header } from '../ui/layout/Header/Header';
 import { Breadcrumb } from '../ui/layout/Header/Breadcrumb';
 import { HeaderButtons } from '../ui/layout/Header/HeaderButtons';
 import { Button } from '../ui/elements/buttons/Button';
+import { CheckboxButton } from '../ui/elements/buttons/CheckboxButton';
+import { Text } from '../ui/elements/typography/Text';
+import { Stack } from '../ui/layout/Stack/Stack';
 import { StatusChip } from '../ui/elements/feedback/StatusChip';
 import { TextField } from '../ui/elements/inputs/TextField';
 import {
@@ -541,6 +544,13 @@ const TableShowcaseDemo = () => {
     },
   ];
 
+  // The `emptyPage` slot (ui-standards › tables § empty & loading): a list
+  // that has never held a row may show a page explaining how to start in
+  // place of the table, header row included. Tick "Never held a row" to see
+  // it; a search that matches nothing still keeps the headers and the table's
+  // own empty state, which is the case it doesn't cover.
+  const [neverHeldARow, setNeverHeldARow] = createSignal(false);
+
   return (
     <Page
       fillBody
@@ -548,6 +558,12 @@ const TableShowcaseDemo = () => {
         <Header>
           <Breadcrumb crumbs={[{ label: t('inbound-shipment') }]} />
           <HeaderButtons>
+            <CheckboxButton
+              checked={neverHeldARow()}
+              onChange={setNeverHeldARow}
+            >
+              Never held a row
+            </CheckboxButton>
             <Button icon={<PlusCircleIcon />} disabled title="Demo only">
               {t('button.new-shipment')}
             </Button>
@@ -566,8 +582,21 @@ const TableShowcaseDemo = () => {
       <DataTable
         columns={columns()}
         cardGroups={CARD_GROUPS}
-        rows={page.rows()}
+        rows={neverHeldARow() ? [] : page.rows()}
         rowKey={r => r.id}
+        emptyPage={
+          neverHeldARow() ? (
+            <Stack gap="sm">
+              <Text variant="heading" level={2}>
+                Receive your first shipment
+              </Text>
+              <Text>
+                Press New shipment above to add one. It shows here once it's
+                saved.
+              </Text>
+            </Stack>
+          ) : undefined
+        }
         // Filters live in the table's own toolbar (ui-standards § tables →
         // filtering), matching the real page.
         filters={

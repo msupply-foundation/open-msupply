@@ -6,6 +6,7 @@ import { Button } from '../ui/elements/buttons/Button';
 import { CheckboxButton } from '../ui/elements/buttons/CheckboxButton';
 import { IconButton } from '../ui/elements/buttons/IconButton';
 import { SplitButton } from '../ui/elements/buttons/SplitButton';
+import { MenuButton } from '../ui/elements/buttons/MenuButton';
 import { DisclosureToggle } from '../ui/elements/buttons/DisclosureToggle';
 import { InlineLinkButton } from '../ui/elements/buttons/InlineLinkButton';
 import { NumberField } from '../ui/elements/inputs/NumberField';
@@ -25,7 +26,10 @@ import {
   CopyIcon,
   SettingsIcon,
   MaximiseIcon,
+  UploadIcon,
+  CatalogueIcon,
 } from '../ui/icons';
+import { Text } from '../ui/elements/typography/Text';
 import { Lead, Note, Row, SectionTOC } from './common';
 import type { PageMetadata } from './metadata';
 import styles from './ButtonsShowcase.module.css';
@@ -95,6 +99,11 @@ export const buttonsMetadata: PageMetadata = {
       ],
     },
     {
+      id: 'buttons-menu',
+      title: 'Menu button',
+      searchTerms: ['menu', 'dropdown', 'choices', 'add items'],
+    },
+    {
       id: 'buttons-checkbox',
       title: 'Checkbox button',
       searchTerms: ['checkbox', 'toggle', 'pill'],
@@ -114,6 +123,7 @@ export const buttonsMetadata: PageMetadata = {
 
 export const ButtonsShowcase = () => {
   const [lastExport, setLastExport] = createSignal<string | null>(null);
+  const [lastMenuPick, setLastMenuPick] = createSignal<string | null>(null);
   const [pendingStatus, setPendingStatus] = createSignal('allocated');
   const [confirmedStatus, setConfirmedStatus] = createSignal<string | null>(
     null
@@ -436,7 +446,12 @@ export const ButtonsShowcase = () => {
               label="Delete"
             />
             {/* Large — a stepper's button, squared with a default field */}
-            <IconButton bordered size="large" icon={<SaveIcon />} label="Save" />
+            <IconButton
+              bordered
+              size="large"
+              icon={<SaveIcon />}
+              label="Save"
+            />
             {/* Bordered medium + disabled */}
             <IconButton bordered icon={<SaveIcon />} label="Save" />
             <IconButton
@@ -625,6 +640,57 @@ export const ButtonsShowcase = () => {
             >
               Working… both halves are inert until it settles.
             </Show>
+          </Note>
+        </DashboardCard>
+
+        <DashboardCard id="buttons-menu" title="Menu button">
+          <Lead>
+            One button whose menu names every way in, none of them the button's
+            own action — for choices equally likely, where a split button would
+            hide all but one behind its caret. The library{' '}
+            <code>&lt;Button&gt;</code> is the trigger of a Kobalte{' '}
+            <code>DropdownMenu</code>; the menu is the split button's.
+          </Lead>
+          <Row>
+            <MenuButton
+              label="Add items"
+              icon={<PlusCircleIcon />}
+              options={[
+                {
+                  value: 'spreadsheet',
+                  label: 'From a spreadsheet',
+                  icon: <UploadIcon />,
+                },
+                {
+                  value: 'master-list',
+                  label: 'From a master list',
+                  icon: <CatalogueIcon />,
+                },
+                {
+                  value: 'one',
+                  label: 'One at a time',
+                  icon: <PlusCircleIcon />,
+                },
+              ]}
+              onSelect={value => setLastMenuPick(value)}
+            />
+            <Text variant="bodySmall" id="showcase-menu-disabled-reason">
+              To add items, return the tender to Planning from the Source tab.
+            </Text>
+            <MenuButton
+              label="Add items"
+              icon={<PlusCircleIcon />}
+              options={[]}
+              onSelect={() => undefined}
+              disabled
+              describedBy="showcase-menu-disabled-reason"
+            />
+          </Row>
+          <Note>
+            Last pick: {lastMenuPick() ?? '—'}. Disabled, the reason is text
+            beside the button, which names it with <code>describedBy</code>:
+            never only a tooltip, which hover alone reveals (controls ›
+            buttons).
           </Note>
         </DashboardCard>
 

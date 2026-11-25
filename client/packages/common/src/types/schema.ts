@@ -4830,6 +4830,11 @@ export type ImportTenderLinesInput = {
   fileName: Scalars['String']['input'];
   /** In the file's row order */
   lines: Array<ImportTenderLineInput>;
+  /**
+   * The name of the master list the rows came from, when they did: the tender's log names
+   * it in place of the file name
+   */
+  masterListName?: InputMaybe<Scalars['String']['input']>;
   tenderId: Scalars['String']['input'];
 };
 
