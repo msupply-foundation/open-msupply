@@ -298,7 +298,7 @@ export const SupplierWindow = (props: {
               <Text
                 variant="subtitle"
                 as="span"
-                class={styles.subtitle}
+                class={`${styles.subtitle} ${styles.hshLine}`}
                 data-testid="supplier-window-hsh"
               >
                 {line()}

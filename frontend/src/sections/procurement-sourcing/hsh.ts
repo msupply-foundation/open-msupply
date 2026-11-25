@@ -545,7 +545,12 @@ export const downloadNotice = (download: DownloadNode): PageNotice => {
     );
   } else if (download.submittedSupplierCount === 0) {
     sentences.push(t('tender.sourcing.hsh-none-submitted'));
-  } else {
+  } else if (
+    download.addedSuppliers.length === 0 &&
+    download.documentCount === 0
+  ) {
+    // Only when nothing at all came: a supplier or attachment that came is
+    // news, said in its own sentence below.
     sentences.push(t('tender.sourcing.hsh-nothing-new'));
   }
   if (download.addedSuppliers.length > 0) {

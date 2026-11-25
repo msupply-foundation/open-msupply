@@ -225,6 +225,13 @@ describe('OMS-REG-PRCM-HSH-06.14 downloading again loads only what is new, and s
     const notice = downloadNotice(node({ supplierCount: 0, quoteCount: 0 }));
     expect(notice.text).toBe('tender.sourcing.hsh-nothing-new');
   });
+
+  it('leads with who was added, not "nothing new", when only a supplier came', () => {
+    const notice = downloadNotice(
+      node({ supplierCount: 0, quoteCount: 0, addedSuppliers: ['Island'] })
+    );
+    expect(notice.text).toBe('tender.sourcing.hsh-added');
+  });
 });
 
 describe("OMS-REG-PRCM-HSH-06.7, .8, .10, .18 the notice lists what wasn't loaded, as a warning", () => {

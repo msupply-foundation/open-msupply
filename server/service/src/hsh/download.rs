@@ -861,7 +861,7 @@ fn quote_from_hsh(
     let delivery_method = delivery_method(method);
     // HSH holds both as free text: its words are kept where they don't read exactly
     let mut comment = Vec::new();
-    if !lead_time.is_empty() {
+    if !lead_time.is_empty() && !reads_as_weeks(lead_time) {
         comment.push(lead_time.to_string());
     }
     if delivery_method.is_none() && !method.is_empty() {
@@ -913,6 +913,14 @@ fn weeks(lead_time: &str) -> i32 {
     } else {
         number
     }
+}
+
+/// Whether HSH's lead time is exactly a number of weeks ("6", "6 weeks"), so whole weeks say
+/// all of it
+fn reads_as_weeks(lead_time: &str) -> bool {
+    let text = lead_time.trim().to_lowercase();
+    let unit = text.trim_start_matches(|c: char| c.is_ascii_digit()).trim();
+    unit.len() < text.len() && matches!(unit, "" | "week" | "weeks" | "wk" | "wks")
 }
 
 /// Sea, air or road, when HSH's free-text method of delivery names exactly one of them
@@ -979,7 +987,7 @@ impl From<CheckTenderOnHshError> for DownloadHshQuotesError {
 mod test {
     use repository::TenderDeliveryMethod;
 
-    use super::{delivery_method, weeks};
+    use super::{delivery_method, reads_as_weeks, weeks};
 
     #[test]
     fn hsh_lead_time_reads_as_whole_weeks() {
@@ -990,6 +998,11 @@ mod test {
         assert_eq!(weeks("3 months"), 0);
         assert_eq!(weeks("on request"), 0);
         assert_eq!(weeks(""), 0);
+        assert!(reads_as_weeks("6 weeks"));
+        assert!(reads_as_weeks("4"));
+        assert!(!reads_as_weeks("10 days"));
+        assert!(!reads_as_weeks("4-6 weeks"));
+        assert!(!reads_as_weeks("weeks"));
     }
 
     #[test]
