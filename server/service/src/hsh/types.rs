@@ -286,3 +286,14 @@ impl std::fmt::Debug for HshFile {
             .finish()
     }
 }
+
+/// A supplier's attachment to its submitted quote. HSH keeps the file under the same id.
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct HshQuoteUpload {
+    pub id: String,
+    pub quote_id: String,
+    pub file_name: String,
+    pub content_type: Option<String>,
+    pub description: Option<String>,
+}

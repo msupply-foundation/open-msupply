@@ -1,5 +1,6 @@
-//! A tender on Health Supply Hub (spec/procurement/hsh/rules.md, "Uploading a tender" and
-//! "Checking HSH"): uploading a confirmed tender, and checking where an uploaded one has got to.
+//! A tender on Health Supply Hub (spec/procurement/hsh/rules.md, "Uploading a tender",
+//! "Checking HSH" and "Downloading quotes"): uploading a confirmed tender, checking where an
+//! uploaded one has got to, and downloading the quotes suppliers submitted there.
 
 use async_graphql::*;
 use chrono::{DateTime, Utc};
@@ -11,14 +12,15 @@ use graphql_core::{
 use service::{
     auth::{Resource, ResourceAccessRequest},
     hsh::{
-        CheckTenderOnHshError as ServiceCheckError, HshError, HshTenderState,
-        UploadTenderToHshError as ServiceUploadError, check_tender_on_hsh,
+        CheckTenderOnHshError as ServiceCheckError, DownloadHshQuotesError as ServiceDownloadError,
+        HshError, HshNotLoaded, HshTenderState, UploadTenderToHshError as ServiceUploadError,
+        check_tender_on_hsh, download_hsh_quotes,
         types::{HshOrganisationRef, HshTenderRequestStatus},
         upload_tender_to_hsh,
     },
 };
 
-use crate::{queries::parse_time_zone, types::TenderNode};
+use crate::{errors::TenderIsFinalised, queries::parse_time_zone, types::TenderNode};
 
 fn user_id(ctx: &Context<'_>, store_id: &str, resource: Resource) -> Result<String> {
     Ok(validate_auth(
@@ -357,14 +359,7 @@ pub async fn check_tender(
         }
         HshTenderState::NotFound => node.state = TenderHshState::NotFound,
         HshTenderState::Found(found) => {
-            node.state = match found.status {
-                HshTenderRequestStatus::Draft => TenderHshState::Draft,
-                HshTenderRequestStatus::Open => TenderHshState::Open,
-                HshTenderRequestStatus::Closed => TenderHshState::Closed,
-                HshTenderRequestStatus::Withdrawn => TenderHshState::Withdrawn,
-                HshTenderRequestStatus::Cancelled => TenderHshState::Cancelled,
-                HshTenderRequestStatus::Unknown => TenderHshState::Unknown,
-            };
+            node.state = hsh_state(found.status);
             node.published_datetime = found.published_datetime;
             node.closing_datetime = Some(found.closing_datetime);
             node.quotes_downloadable = found.quotes_downloadable;
@@ -376,6 +371,298 @@ pub async fn check_tender(
         }
     }
     Ok(CheckTenderOnHshResponse::Response(node))
+}
+
+// ── Downloading ─────────────────────────────────────────────────────────────
+
+#[derive(InputObject)]
+pub struct DownloadTenderQuotesFromHshInput {
+    pub id: String,
+}
+
+/// Why a download left something out, or loaded it without a detail
+#[derive(Enum, Copy, Clone, PartialEq, Eq, Debug)]
+pub enum HshNotLoadedReason {
+    /// No supplier is linked to the HSH organisation; its quotes aren't loaded
+    UnlinkedOrganisation,
+    /// More than one supplier is linked to the HSH organisation, to merge in legacy mSupply;
+    /// its quotes aren't loaded
+    SeveralSuppliersLinked,
+    /// The linked supplier isn't visible in the tender's store; its quotes aren't loaded
+    SupplierNotVisible,
+    /// Quote lines in a currency mSupply doesn't have aren't loaded
+    CurrencyMissing,
+    /// Quote lines naming a manufacturer HSH doesn't list load with no manufacturer
+    ManufacturerNotListed,
+}
+
+/// One thing a download couldn't load, with what names it. Only the fields its reason uses are
+/// filled.
+#[derive(SimpleObject)]
+pub struct HshNotLoadedNode {
+    pub reason: HshNotLoadedReason,
+    /// The HSH organisation's name and code
+    pub hsh_name: Option<String>,
+    pub hsh_code: Option<String>,
+    /// The supplier in mSupply
+    pub supplier: Option<String>,
+    /// The suppliers linked to one HSH organisation
+    pub suppliers: Vec<String>,
+    pub currency: Option<String>,
+    /// How many quote lines it holds back, or loaded without a manufacturer
+    pub quote_count: Option<u32>,
+}
+
+impl From<HshNotLoaded> for HshNotLoadedNode {
+    fn from(not_loaded: HshNotLoaded) -> Self {
+        let mut node = HshNotLoadedNode {
+            reason: HshNotLoadedReason::UnlinkedOrganisation,
+            hsh_name: None,
+            hsh_code: None,
+            supplier: None,
+            suppliers: Vec::new(),
+            currency: None,
+            quote_count: None,
+        };
+        match not_loaded {
+            HshNotLoaded::UnlinkedOrganisation { hsh_name, hsh_code } => {
+                node.hsh_name = Some(hsh_name);
+                node.hsh_code = Some(hsh_code);
+            }
+            HshNotLoaded::SeveralSuppliersLinked {
+                hsh_name,
+                hsh_code,
+                suppliers,
+            } => {
+                node.reason = HshNotLoadedReason::SeveralSuppliersLinked;
+                node.hsh_name = Some(hsh_name);
+                node.hsh_code = Some(hsh_code);
+                node.suppliers = suppliers;
+            }
+            HshNotLoaded::SupplierNotVisible {
+                hsh_name,
+                hsh_code,
+                supplier,
+            } => {
+                node.reason = HshNotLoadedReason::SupplierNotVisible;
+                node.hsh_name = Some(hsh_name);
+                node.hsh_code = Some(hsh_code);
+                node.supplier = Some(supplier);
+            }
+            HshNotLoaded::CurrencyMissing {
+                currency,
+                supplier,
+                quote_count,
+            } => {
+                node.reason = HshNotLoadedReason::CurrencyMissing;
+                node.currency = Some(currency);
+                node.supplier = Some(supplier);
+                node.quote_count = Some(quote_count as u32);
+            }
+            HshNotLoaded::ManufacturerNotListed {
+                supplier,
+                quote_count,
+            } => {
+                node.reason = HshNotLoadedReason::ManufacturerNotListed;
+                node.supplier = Some(supplier);
+                node.quote_count = Some(quote_count as u32);
+            }
+        }
+        node
+    }
+}
+
+/// What a download loaded, and what it couldn't
+#[derive(SimpleObject)]
+pub struct TenderHshDownloadNode {
+    /// The tender after the download: the first that loads a quote moves it to Responses
+    /// Received
+    pub tender: TenderNode,
+    /// How many suppliers submitted a quote on HSH
+    pub submitted_supplier_count: u32,
+    /// How many suppliers had quotes loaded by this download
+    pub supplier_count: u32,
+    /// How many quotes this download loaded
+    pub quote_count: u32,
+    /// How many of the suppliers' attachments this download added to their documents
+    pub document_count: u32,
+    /// The suppliers this download added to the tender, by name
+    pub added_suppliers: Vec<String>,
+    pub not_loaded: Vec<HshNotLoadedNode>,
+}
+
+pub struct HshTenderNotFound;
+#[Object]
+impl HshTenderNotFound {
+    pub async fn description(&self) -> &str {
+        "Health Supply Hub has no tender for this one"
+    }
+}
+
+/// HSH hasn't closed the tender, so its quotes can't be read yet
+pub struct HshQuotesNotClosed {
+    pub state: TenderHshState,
+    pub closing_datetime: DateTime<Utc>,
+}
+#[Object]
+impl HshQuotesNotClosed {
+    pub async fn description(&self) -> &str {
+        "Health Supply Hub hasn't closed the tender, so its quotes can't be downloaded yet"
+    }
+
+    /// Where the tender is on HSH
+    pub async fn state(&self) -> TenderHshState {
+        self.state
+    }
+
+    /// When HSH closes quotes
+    pub async fn closing_datetime(&self) -> DateTime<Utc> {
+        self.closing_datetime
+    }
+}
+
+pub struct HshQuotesNotReleased;
+#[Object]
+impl HshQuotesNotReleased {
+    pub async fn description(&self) -> &str {
+        "A governance user must release the quotes on Health Supply Hub"
+    }
+}
+
+/// Health Supply Hub couldn't be reached, or refused a read. Nothing was loaded.
+pub struct HshDownloadFailed(pub HshError);
+#[Object]
+impl HshDownloadFailed {
+    pub async fn description(&self) -> &str {
+        match self.0 {
+            HshError::CannotReach(_) => "Health Supply Hub can't be reached",
+            HshError::InvalidCredentials(_) => {
+                "Health Supply Hub refused the user name or password"
+            }
+            HshError::NoOrganisation => "The Health Supply Hub user belongs to no organisation",
+            HshError::Rejected { .. } => "Health Supply Hub refused the download",
+            HshError::UnexpectedResponse(_) => "Health Supply Hub sent an unexpected response",
+        }
+    }
+
+    /// What Health Supply Hub said, in its own words
+    pub async fn hsh_description(&self) -> String {
+        self.0.to_string()
+    }
+}
+
+#[derive(Interface)]
+#[graphql(field(name = "description", ty = "&str"))]
+pub enum DownloadTenderQuotesFromHshErrorInterface {
+    RecordNotFound(RecordNotFound),
+    RecordBelongsToAnotherStore(RecordBelongsToAnotherStore),
+    TenderNotUploadedToHsh(TenderNotUploadedToHsh),
+    HshNotConnected(HshNotConnected),
+    TenderIsFinalised(TenderIsFinalised),
+    HshTenderNotFound(HshTenderNotFound),
+    HshQuotesNotClosed(HshQuotesNotClosed),
+    HshQuotesNotReleased(HshQuotesNotReleased),
+    HshDownloadFailed(HshDownloadFailed),
+}
+
+#[derive(SimpleObject)]
+pub struct DownloadTenderQuotesFromHshError {
+    pub error: DownloadTenderQuotesFromHshErrorInterface,
+}
+
+#[derive(Union)]
+pub enum DownloadTenderQuotesFromHshResponse {
+    Response(TenderHshDownloadNode),
+    Error(DownloadTenderQuotesFromHshError),
+}
+
+fn hsh_state(status: HshTenderRequestStatus) -> TenderHshState {
+    match status {
+        HshTenderRequestStatus::Draft => TenderHshState::Draft,
+        HshTenderRequestStatus::Open => TenderHshState::Open,
+        HshTenderRequestStatus::Closed => TenderHshState::Closed,
+        HshTenderRequestStatus::Withdrawn => TenderHshState::Withdrawn,
+        HshTenderRequestStatus::Cancelled => TenderHshState::Cancelled,
+        HshTenderRequestStatus::Unknown => TenderHshState::Unknown,
+    }
+}
+
+pub async fn download_quotes(
+    ctx: &Context<'_>,
+    store_id: &str,
+    input: DownloadTenderQuotesFromHshInput,
+    timezone_offset: Option<i32>,
+) -> Result<DownloadTenderQuotesFromHshResponse> {
+    // Downloading writes quotes, and shows them
+    let user_id = user_id(ctx, store_id, Resource::MutateTender)?;
+    self::user_id(ctx, store_id, Resource::QueryTenderQuote)?;
+    let time_zone = parse_time_zone(timezone_offset)?;
+    let base_dir = ctx.get_settings().server.base_dir.clone();
+    let result = download_hsh_quotes(
+        ctx.service_provider(),
+        store_id,
+        &user_id,
+        &input.id,
+        &base_dir,
+        time_zone,
+    )
+    .await;
+    use DownloadTenderQuotesFromHshErrorInterface as Interface;
+    let error = match result {
+        Ok(download) => {
+            return Ok(DownloadTenderQuotesFromHshResponse::Response(
+                TenderHshDownloadNode {
+                    tender: TenderNode::from_domain(download.tender, time_zone),
+                    submitted_supplier_count: download.submitted_supplier_count as u32,
+                    supplier_count: download.supplier_count as u32,
+                    quote_count: download.quote_count as u32,
+                    document_count: download.document_count as u32,
+                    added_suppliers: download.added_suppliers,
+                    not_loaded: download
+                        .not_loaded
+                        .into_iter()
+                        .map(HshNotLoadedNode::from)
+                        .collect(),
+                },
+            ));
+        }
+        Err(error) => error,
+    };
+    let error = match error {
+        ServiceDownloadError::TenderDoesNotExist => Interface::RecordNotFound(RecordNotFound),
+        ServiceDownloadError::NotThisStoreTender => {
+            Interface::RecordBelongsToAnotherStore(RecordBelongsToAnotherStore)
+        }
+        ServiceDownloadError::NotUploaded => {
+            Interface::TenderNotUploadedToHsh(TenderNotUploadedToHsh)
+        }
+        ServiceDownloadError::NotConnectedToHsh => Interface::HshNotConnected(HshNotConnected),
+        ServiceDownloadError::TenderIsFinalised => Interface::TenderIsFinalised(TenderIsFinalised),
+        ServiceDownloadError::NotFoundOnHsh => Interface::HshTenderNotFound(HshTenderNotFound),
+        ServiceDownloadError::NotClosedOnHsh {
+            status,
+            closing_datetime,
+        } => Interface::HshQuotesNotClosed(HshQuotesNotClosed {
+            state: hsh_state(status),
+            closing_datetime,
+        }),
+        ServiceDownloadError::QuotesNotReleased => {
+            Interface::HshQuotesNotReleased(HshQuotesNotReleased)
+        }
+        ServiceDownloadError::Hsh(error) => Interface::HshDownloadFailed(HshDownloadFailed(error)),
+        ServiceDownloadError::FileNotStored(reason) => {
+            return Err(StandardGraphqlError::InternalError(format!(
+                "A supplier's attachment couldn't be kept: {reason}"
+            ))
+            .extend());
+        }
+        ServiceDownloadError::DatabaseError(error) => {
+            return Err(StandardGraphqlError::InternalError(format!("{error:#?}")).extend());
+        }
+    };
+    Ok(DownloadTenderQuotesFromHshResponse::Error(
+        DownloadTenderQuotesFromHshError { error },
+    ))
 }
 
 #[derive(Default, Clone)]
@@ -407,5 +694,20 @@ impl TenderHshMutations {
         timezone_offset: Option<i32>,
     ) -> Result<CheckTenderOnHshResponse> {
         check_tender(ctx, &store_id, input, timezone_offset).await
+    }
+
+    /// Downloads the quotes suppliers submitted on Health Supply Hub into the tender, once HSH
+    /// has closed it. Loads only what the tender doesn't have yet, adds each linked supplier that
+    /// isn't invited, and lists what it couldn't load. The first download that loads a quote
+    /// moves the tender to Responses Received.
+    pub async fn download_tender_quotes_from_hsh(
+        &self,
+        ctx: &Context<'_>,
+        store_id: String,
+        input: DownloadTenderQuotesFromHshInput,
+        #[graphql(desc = "Timezone offset, in hours, a supplier's dates are counted in")]
+        timezone_offset: Option<i32>,
+    ) -> Result<DownloadTenderQuotesFromHshResponse> {
+        download_quotes(ctx, &store_id, input, timezone_offset).await
     }
 }

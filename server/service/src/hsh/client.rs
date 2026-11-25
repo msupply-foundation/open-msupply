@@ -34,6 +34,7 @@ const ORGANISATIONS_BY_TENDER_REQUEST: &str =
     include_str!("operations/organisations_by_tender_request.graphql");
 const SEARCH_SUPPLIERS: &str = include_str!("operations/search_suppliers.graphql");
 const TENDER_REQUEST_UPLOADS: &str = include_str!("operations/tender_request_uploads.graphql");
+const QUOTE_UPLOADS: &str = include_str!("operations/quote_uploads.graphql");
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum HshError {
@@ -563,6 +564,62 @@ impl HshClient {
             .post(url)
             .header(AUTHORIZATION, format!("Bearer {token}"))
             .multipart(form)
+            .send()
+            .await
+            .map_err(|error| HshError::CannotReach(error.to_string()))
+    }
+
+    /// The attachments to the tender request's submitted quotes. HSH gives them only once the
+    /// tender request has closed.
+    pub async fn quote_uploads(
+        &self,
+        organisation_id: &str,
+        tender_request_id: &str,
+    ) -> Result<Vec<HshQuoteUpload>, HshError> {
+        let connector: HshConnector<HshQuoteUpload> = self
+            .request_field(
+                QUOTE_UPLOADS,
+                json!({
+                    "organisationId": organisation_id,
+                    "tenderRequestId": tender_request_id,
+                }),
+                "quoteUploadsByTenderRequestId",
+            )
+            .await?;
+        Ok(connector.nodes)
+    }
+
+    /// The file of a supplier's attachment to its quote, through HSH's file route
+    pub async fn quote_file(&self, quote_id: &str, file_id: &str) -> Result<Vec<u8>, HshError> {
+        let url = self.settings.quote_file_url(quote_id, file_id);
+        let saved_token = self.token.lock().await.clone();
+        let token = match saved_token {
+            Some(token) => token,
+            None => self.authenticate().await?,
+        };
+        let mut response = self.get_file(&url, &token).await?;
+        if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+            let token = self.authenticate().await?;
+            response = self.get_file(&url, &token).await?;
+        }
+        let status = response.status();
+        if !status.is_success() {
+            return Err(HshError::Rejected {
+                message: format!("HTTP status {status} for a quote attachment"),
+                details: None,
+            });
+        }
+        response
+            .bytes()
+            .await
+            .map(|bytes| bytes.to_vec())
+            .map_err(|error| HshError::CannotReach(error.to_string()))
+    }
+
+    async fn get_file(&self, url: &str, token: &str) -> Result<reqwest::Response, HshError> {
+        self.http
+            .get(url)
+            .header(AUTHORIZATION, format!("Bearer {token}"))
             .send()
             .await
             .map_err(|error| HshError::CannotReach(error.to_string()))

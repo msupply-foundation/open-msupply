@@ -500,7 +500,15 @@ const CHECK_ON_HSH: &str = r#"mutation check($storeId: String!, $id: String!) {
     }
 }"#;
 
-/// spec/procurement/hsh/cases/OMS-REG-PRCM-HSH-03, -04 and -05, through GraphQL: what each
+const DOWNLOAD_FROM_HSH: &str = r#"mutation download($storeId: String!, $id: String!) {
+    downloadTenderQuotesFromHsh(storeId: $storeId, input: { id: $id }, timezoneOffset: 0) {
+        __typename
+        ... on TenderHshDownloadNode { quoteCount }
+        ... on DownloadTenderQuotesFromHshError { error { __typename description } }
+    }
+}"#;
+
+/// spec/procurement/hsh/cases/OMS-REG-PRCM-HSH-03, -04, -05 and -06, through GraphQL: what each
 /// refusal is called, and what an uploaded tender shows
 #[actix_rt::test]
 async fn hsh_upload_and_check_answers() {
@@ -524,6 +532,12 @@ async fn hsh_upload_and_check_answers() {
     let data = run(&settings, CHECK_ON_HSH, ids("hsh")).await;
     assert_eq!(
         data["checkTenderOnHsh"]["error"]["__typename"],
+        "TenderNotUploadedToHsh"
+    );
+    // Only an uploaded tender's quotes are downloaded
+    let data = run(&settings, DOWNLOAD_FROM_HSH, ids("hsh")).await;
+    assert_eq!(
+        data["downloadTenderQuotesFromHsh"]["error"]["__typename"],
         "TenderNotUploadedToHsh"
     );
 
@@ -552,4 +566,11 @@ async fn hsh_upload_and_check_answers() {
     assert!(check["tender"]["hshUploadedDatetime"].is_string());
     assert_eq!(check["tender"]["hshUploadedBy"]["userId"], TEST_USER);
     assert_eq!(check["tender"]["hshUrl"], Value::Null);
+
+    // Downloading needs the server connected to HSH
+    let data = run(&settings, DOWNLOAD_FROM_HSH, ids("hsh")).await;
+    assert_eq!(
+        data["downloadTenderQuotesFromHsh"]["error"]["__typename"],
+        "HshNotConnected"
+    );
 }

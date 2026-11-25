@@ -10,6 +10,7 @@ use settings::REDACTED;
 
 pub mod check;
 pub mod client;
+pub mod download;
 pub mod settings;
 pub mod suppliers;
 pub mod types;
@@ -17,6 +18,8 @@ pub mod upload;
 
 #[cfg(test)]
 mod check_test;
+#[cfg(test)]
+mod download_test;
 #[cfg(test)]
 mod test;
 #[cfg(test)]
@@ -26,6 +29,7 @@ pub use check::{
     CheckTenderOnHshError, HshTenderCheck, HshTenderFound, HshTenderState, check_tender_on_hsh,
 };
 pub use client::{HshClient, HshError};
+pub use download::{DownloadHshQuotesError, HshNotLoaded, HshQuotesDownload, download_hsh_quotes};
 pub use settings::{HshSettings, get_hsh_settings, is_central_server_connected_to_hsh};
 pub use suppliers::suppliers_by_hsh_id;
 pub use upload::{UploadTenderToHshError, upload_tender_to_hsh};
