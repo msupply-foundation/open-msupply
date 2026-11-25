@@ -1303,6 +1303,9 @@ const QuoteDetails = (props: {
       <FieldRow label={t('tender.evaluation.delivery-time')} readOnly>
         {deliveryTimeText(props.quote)}
       </FieldRow>
+      <FieldRow label={t('tender.quote.lead-time-comment')} readOnly>
+        {detailText(props.quote.leadTimeComment)}
+      </FieldRow>
       <FieldRow label={t('label.delivery-method')} readOnly>
         {deliveryMethodText(props.quote)}
       </FieldRow>
@@ -1310,6 +1313,9 @@ const QuoteDetails = (props: {
     <SidePanelSection value="product" title={t('tender.evaluation.product')}>
       <FieldRow label={t('label.manufacturer')} readOnly>
         {detailText(props.quote.manufacturer)}
+      </FieldRow>
+      <FieldRow label={t('tender.quote.country-of-origin')} readOnly>
+        {detailText(props.quote.countryOfOrigin)}
       </FieldRow>
       <FieldRow label={t('tender.evaluation.supplier-identifier')} readOnly>
         {detailText(props.quote.supplierReference)}
