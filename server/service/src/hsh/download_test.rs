@@ -457,8 +457,8 @@ async fn hsh_download_loads_submitted_quotes() {
             })
     );
     assert!(!suppliers.contains_key(NOT_VISIBLE));
-    // An organisation linked to two suppliers is listed with both, to merge in legacy mSupply,
-    // and nothing is loaded against either
+    // covers: OMS-REG-PRCM-HSH-06.19 — an organisation linked to two suppliers is listed with
+    // both, to merge in legacy mSupply, and nothing is loaded against either
     assert!(
         download
             .not_loaded
