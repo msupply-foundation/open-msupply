@@ -243,7 +243,7 @@ describe('OMS-REG-PRCM-06.14 returning to Planning adds a “returned to Plannin
     expect(logEvent('TENDER_RETURNED_TO_PLANNING')).toBe(
       'Tender returned to Planning'
     );
-    expect(logEvent('TENDER_CONFIRMED')).toBe('Tender confirmed');
+    expect(logEvent('TENDER_CONFIRMED')).toBe('Confirmed the tender');
   });
 });
 

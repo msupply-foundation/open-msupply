@@ -1,0 +1,20 @@
+/* The Upload to Health Supply Hub window, as the tenders prototype draws it
+   (`.uploadSummary`, `.uploadHeading`, `.uploadNext`). */
+.summary {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.heading {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--text-secondary);
+}
+
+/* The next step, under a rule. */
+.next {
+  margin: 0;
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--color-border-value);
+}

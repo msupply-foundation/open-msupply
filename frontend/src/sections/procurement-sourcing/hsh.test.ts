@@ -355,7 +355,7 @@ describe('OMS-REG-PRCM-HSH-04.10 a completed upload makes the tender Advertised'
       'tender.sourcing.bids-close',
     ]);
     expect(dates[0]!.value).not.toBe('tender.sourcing.hsh-when-uploaded');
-    expect(dates[1]!.value).toBe('tender.details.due-tomorrow');
+    expect(dates[1]!.note).toBe('tender.details.due-tomorrow');
   });
 });
 
@@ -373,16 +373,16 @@ describe('OMS-REG-PRCM-HSH-03.24 a completed upload shows one success message, a
     );
   });
 
-  it('the page, not the message, says to invite suppliers there', () => {
+  it('the Upload window, not the message, says to invite suppliers there; the page then waits for bids', () => {
     const tender = tenderAt('ADVERTISED');
+    expect(catalogue['tender.sourcing.upload-next']).toBe(
+      'Next, invite suppliers on Health Supply Hub.'
+    );
     expect(hshStageLead('waiting', tender)).toBe(
       'tender.sourcing.hsh-lead-waiting-bids'
     );
     expect(catalogue['tender.sourcing.hsh-lead-waiting-bids']).toBe(
-      'Invite suppliers on Health Supply Hub. Suppliers who bid are added here when you download their bids after the deadline.'
-    );
-    expect(catalogue['tender.sourcing.upload-next']).toMatch(
-      /^Next, invite suppliers on Health Supply Hub\./
+      'Suppliers who bid are added here when you download their bids after the deadline.'
     );
   });
 });
@@ -581,8 +581,11 @@ describe('hsh ui-surface H2: the Source page on the HSH route, by stage', () => 
         'tender.sourcing.upload-advertised-from',
         'tender.sourcing.hsh-when-uploaded',
       ],
-      ['tender.sourcing.bids-close', 'tender.details.due-tomorrow'],
+      ['tender.sourcing.bids-close', dates[1]!.value],
     ]);
+    // The days left follow the date in a muted note.
+    expect(dates[1]!.value).not.toBe('tender.details.due-tomorrow');
+    expect(dates[1]!.note).toBe('tender.details.due-tomorrow');
   });
 
   it('once closed, gives only when bids closed', () => {
@@ -689,7 +692,8 @@ describe('hsh ui-surface H3: the Upload window lists what is sent and what suppl
       ['label.items', 'tender.sourcing.summary-items'],
       ['label.documents-for-suppliers', 'tender.sourcing.summary-documents'],
       ['label.method', 'tender.plan.method-rft'],
-      ['label.incoterm', 'tender.plan.incoterm-dap'],
+      // The code, as the tenders prototype's window shows it.
+      ['label.incoterm', 'DAP'],
       ['label.term', 'label.one-off-purchase'],
     ]);
   });

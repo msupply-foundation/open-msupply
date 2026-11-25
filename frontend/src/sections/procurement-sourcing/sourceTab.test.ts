@@ -38,6 +38,7 @@ import {
   showsReturnToPlanning,
 } from './statusMoves';
 import { visibleNotice } from '../procurement/frame/TenderPageContext';
+import { CheckIcon } from '@/ui/icons';
 
 const catalogue: Record<string, string> = commonEn;
 
@@ -160,8 +161,12 @@ describe('OMS-REG-PRCM-SRC-01.12 once chosen, the route is a line with Change un
     expect(catalogue['tender.sourcing.route-line-hsh']).toBe(
       'Sending through Health Supply Hub'
     );
+    // "yourself" goes in as its own string, so the line can bold it.
     expect(catalogue['tender.sourcing.route-line-yourself']).toBe(
-      'Sending it yourself'
+      'Sending it {{yourself}}'
+    );
+    expect(catalogue['tender.sourcing.route-line-yourself-word']).toBe(
+      'yourself'
     );
   });
 
@@ -736,16 +741,19 @@ describe('OMS-REG-PRCM-SRC-02.17 removing a supplier adds an "invited supplier r
 const en = commonEn as Record<string, string>;
 const BOTH = { mutate: true, confirm: true };
 
-describe('OMS-REG-PRCM-SRC-04.14 Confirm tender is offered only while the tender is in Planning', () => {
+describe('OMS-REG-PRCM-SRC-04.14 Review and confirm is offered only while the tender is in Planning', () => {
   const open = () => {};
 
   it('is the page footer’s main action in Planning', () => {
+    // "Review and confirm", with a tick, as the tenders prototype has it:
+    // it opens the review; the window's own button confirms.
     expect(confirmTenderAction('PLANNING', BOTH, false, open)).toEqual({
-      label: 'tender.sourcing.confirm-tender',
+      label: 'tender.sourcing.review-and-confirm',
       testId: 'tender-source-confirm',
       onPress: open,
+      icon: CheckIcon,
     });
-    expect(en['tender.sourcing.confirm-tender']).toBe('Confirm tender');
+    expect(en['tender.sourcing.review-and-confirm']).toBe('Review and confirm');
   });
 
   it('is not offered at any other status', () => {

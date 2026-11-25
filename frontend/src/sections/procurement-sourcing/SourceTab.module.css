@@ -55,55 +55,53 @@
 }
 
 /* The route line, "Sending it yourself · Change", at the start of the band
-   until the tender is sent (the tenders prototype's sentence in place of the
-   Use Health Supply Hub switch). */
+   until the tender is sent: the tenders prototype's caption, small text in
+   the secondary colour with the route in bold and Change a link. */
 .routeLine {
   display: inline-flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   gap: var(--space-1) var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
 }
 
 /* A page in place of the table while there is no list to show: the route
-   question, or the Health Supply Hub stage page. Centred under the band, at
-   the form measure, as the prototype's empty pages are. */
+   question, or the Health Supply Hub stage page, as the prototype's
+   `.addChoices` (its spacing, heading and line). */
 .stage {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-3);
-  max-inline-size: var(--measure-form);
+  max-inline-size: 72rem;
   margin: 0 auto;
   padding: var(--space-6) var(--space-4);
   text-align: center;
 }
 
 .stageHeading {
-  margin: 0;
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
 }
 
 .stageLead {
-  max-inline-size: 36rem;
+  margin: calc(-1 * var(--space-2)) 0 var(--space-5);
+  color: var(--text-body);
 }
 
-/* The dates suppliers see, label beside value, in a white card. */
-.stageDates {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-border-value);
-  border-radius: var(--radius-md);
-  background: var(--bg-white);
-  text-align: start;
-}
-
+/* The step's buttons under the dates card, or under the line when there is
+   none. */
 .stageActions {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
+  margin-block: var(--space-2) var(--space-2);
+}
+
+dl + .stageActions {
+  margin-block-start: var(--space-5);
 }
 
 .stageActions:empty {
@@ -111,13 +109,15 @@
 }
 
 /* The two routes side by side, each a card with its button at its foot,
-   both the same weight so neither reads as the default. */
+   both the same weight so neither reads as the default (the prototype's
+   `.routeChoices` and `.addChoice`). */
 .routeCards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-  gap: var(--space-3);
+  gap: var(--space-4);
   inline-size: 100%;
-  margin: 0;
+  max-inline-size: 48rem;
+  margin: 0 auto;
   padding: 0;
   list-style: none;
 }
@@ -125,17 +125,28 @@
 .routeCard {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-4);
+  gap: var(--space-3);
+  padding: var(--space-5);
   border: 1px solid var(--color-border-value);
-  border-radius: var(--radius-md);
-  background: var(--bg-white);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
   text-align: start;
+}
+
+.routeCardTitle {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  color: var(--text-body);
+}
+
+.routeCardText {
+  margin: 0;
+  color: var(--text-secondary);
 }
 
 .routeCardAction {
   margin-block-start: auto;
-  padding-block-start: var(--space-2);
 }
 
 /* The success notice above the stage page's heading (the tenders

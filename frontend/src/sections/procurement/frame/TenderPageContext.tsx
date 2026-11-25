@@ -1,4 +1,5 @@
 import {
+  type Component,
   createContext,
   createSignal,
   untrack,
@@ -6,6 +7,7 @@ import {
   type Accessor,
   type JSX,
 } from 'solid-js';
+import type { IconProps } from '@/ui/icons';
 import type { PriceBlindState } from '../../procurement-evaluation/priceBlind';
 import type { TenderFrameFragment } from '../tender.generated';
 import type { StepKey, TabKey, TenderStatus } from './tenderSteps';
@@ -22,7 +24,13 @@ export type StepFlag = { count: number; note?: string };
  * page's footer while that tab is open, as the tab's main action. `testId` is
  * the button's test id.
  */
-export type NextAction = { label: string; testId: string; onPress: () => void };
+export type NextAction = {
+  label: string;
+  testId: string;
+  onPress: () => void;
+  /** The button's icon, as a component so an equal action compares equal. */
+  icon?: Component<IconProps>;
+};
 
 /**
  * A success message after a status move pressed on any tab ("Tender
@@ -114,7 +122,10 @@ const sameAction = (
   a: NextAction | undefined,
   b: NextAction | undefined
 ): boolean =>
-  a?.label === b?.label && a?.testId === b?.testId && a?.onPress === b?.onPress;
+  a?.label === b?.label &&
+  a?.testId === b?.testId &&
+  a?.onPress === b?.onPress &&
+  a?.icon === b?.icon;
 
 /**
  * The Next actions behind `setNextAction`, and the open tab's one for the

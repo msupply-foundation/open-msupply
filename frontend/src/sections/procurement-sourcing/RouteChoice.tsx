@@ -34,6 +34,34 @@ const yourselfText = (tender: Wording) =>
     quote: t('tender.sourcing.route-yourself-text-quotes'),
   });
 
+/** The same in the Change window, shorter, after the route's name. */
+const hshWindowText = (tender: Wording) =>
+  byResponse(tender, {
+    bid: t('tender.sourcing.route-window-hsh-bids'),
+    quote: t('tender.sourcing.route-window-hsh-quotes'),
+  });
+const yourselfWindowText = (tender: Wording) =>
+  byResponse(tender, {
+    bid: t('tender.sourcing.route-window-yourself-bids'),
+    quote: t('tender.sourcing.route-window-yourself-quotes'),
+  });
+
+/**
+ * A line with one part of it in bold, as the tenders prototype writes the
+ * route: "Sending through **Health Supply Hub**". Plain if the part isn't in
+ * the line.
+ */
+const WithStrong: Component<{ text: string; strong: string }> = props => {
+  const at = () => (props.strong ? props.text.indexOf(props.strong) : -1);
+  return (
+    <Show when={at() >= 0} fallback={props.text}>
+      {props.text.slice(0, at())}
+      <strong>{props.strong}</strong>
+      {props.text.slice(at() + props.strong.length)}
+    </Show>
+  );
+};
+
 /**
  * The Source tab's one question while no route is chosen (spec/procurement/
  * sourcing ui-surface SR1, as the tenders prototype asks it): "How will you
@@ -59,10 +87,10 @@ export const RouteCards: Component<{
       class={styles.routeCard}
       data-testid={`tender-source-route-card-${route.toLowerCase()}`}
     >
-      <Text variant="subtitle" as="h3">
+      <Text as="h3" class={styles.routeCardTitle}>
         {title}
       </Text>
-      <Text>{text}</Text>
+      <Text class={styles.routeCardText}>{text}</Text>
       <Show when={props.canChoose}>
         <div class={styles.routeCardAction}>
           <Button
@@ -116,28 +144,33 @@ export const RouteLineText: Component<{
   onChange: () => void;
 }> = props => (
   <span class={styles.routeLine} data-testid="tender-source-route-line">
-    <Text as="span">
-      {props.line.route === 'HSH'
-        ? t('tender.sourcing.route-line-hsh')
-        : t('tender.sourcing.route-line-yourself')}
-    </Text>
+    <span>
+      {props.line.route === 'HSH' ? (
+        <WithStrong
+          text={t('tender.sourcing.route-line-hsh')}
+          strong={t('heading.health-supply-hub')}
+        />
+      ) : (
+        <WithStrong
+          text={t('tender.sourcing.route-line-yourself', {
+            yourself: t('tender.sourcing.route-line-yourself-word'),
+          })}
+          strong={t('tender.sourcing.route-line-yourself-word')}
+        />
+      )}
+    </span>
     <Show when={props.line.change !== 'none'}>
       <span aria-hidden="true">·</span>
       <Show
         when={props.line.change === 'change'}
         fallback={
-          <Text
-            as="span"
-            variant="bodySmall"
-            data-testid="tender-source-route-approver-only"
-          >
+          <span data-testid="tender-source-route-approver-only">
             {t('tender.sourcing.route-approver-only')}
-          </Text>
+          </span>
         }
       >
         <Button
-          variant="ghost"
-          size="small"
+          variant="link"
           data-testid="tender-source-route-change"
           onClick={() => props.onChange()}
         >
@@ -212,25 +245,25 @@ export const RouteWindow: Component<{
             {
               value: 'HSH',
               label: t('heading.health-supply-hub'),
-              description: hshText(props.tender),
+              description: hshWindowText(props.tender),
               disabled: !props.hshConnected && props.current !== 'HSH',
               testId: 'tender-route-option-hsh',
             },
             {
               value: 'OTHER',
               label: t('tender.sourcing.send-it-yourself'),
-              description: yourselfText(props.tender),
+              description: yourselfWindowText(props.tender),
               testId: 'tender-route-option-other',
             },
           ]}
         />
         <Show when={notes().approverOnly}>
-          <Alert severity="neutral" testId="tender-route-approver-note">
+          <Alert severity="neutral" compact testId="tender-route-approver-note">
             {t('tender.sourcing.route-approver-note')}
           </Alert>
         </Show>
         <Show when={notes().removed > 0}>
-          <Alert severity="warning" testId="tender-route-removed-note">
+          <Alert severity="warning" compact testId="tender-route-removed-note">
             {tPlural('tender.sourcing.route-removed-note', notes().removed)}
           </Alert>
         </Show>

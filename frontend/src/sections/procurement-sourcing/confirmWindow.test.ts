@@ -11,7 +11,10 @@ import {
   canPressConfirm,
   cannotConfirmMessage,
   confirmGapLines,
-  confirmSummary,
+  confirmReview,
+  gapCount,
+  sourceReviewLink,
+  sourceReviewTitle,
   gapLinkSearch,
   listsSourceGap,
   openingStepFlags,
@@ -58,11 +61,20 @@ const line = (id: string, extra: Partial<TenderLine> = {}): TenderLine => ({
 const tender = (extra: Partial<ConfirmTender> = {}): ConfirmTender => ({
   id: 't1',
   status: 'PLANNING',
+  advertisingRoute: 'OTHER',
+  reference: 'REF-7',
   description: 'Antibiotics 2027',
   sourcingType: 'COMPETITIVE',
   method: 'RFQ',
   incoterm: 'CIF',
+  customFields: null,
+  plannedAdvertisementDatetime: '2027-02-01T10:00:00Z',
   responseDeadlineDatetime: '2027-03-01T10:00:00Z',
+  term: 'ONE_OFF',
+  contractPeriodYears: null,
+  contractPeriodMonths: null,
+  contractPeriodDays: null,
+  contractEndDate: null,
   confirmGaps: [],
   documents: [],
   ...extra,
@@ -70,7 +82,7 @@ const tender = (extra: Partial<ConfirmTender> = {}): ConfirmTender => ({
 
 const supplier = (id: string, name: string): ConfirmSupplier => ({
   id,
-  supplier: { id: `name-${id}`, name },
+  supplier: { id: `name-${id}`, code: id.toUpperCase(), name },
 });
 
 const can: ConfirmPermission = {
@@ -91,11 +103,12 @@ const ownTender: ConfirmPermission = {
 
 const COMPLETE = [line('1')];
 
-/** The Plan gap's named fields, as the window lists them. */
+/** The Plan's named fields, one line each, as the window lists them. */
 const planFields = (gaps: ConfirmGap[]): string | undefined =>
-  confirmGapLines(gaps, COMPLETE).find(
-    (gap: GapLine) => gap.key === 'tender.sourcing.gap-plan-missing'
-  )?.vars?.fields;
+  confirmGapLines(gaps, COMPLETE)
+    .filter((gap: GapLine) => gap.key === 'tender.sourcing.gap-plan-missing')
+    .map(gap => gap.vars?.fields)
+    .join(', ') || undefined;
 
 describe('OMS-REG-PRCM-SRC-04.3 the Confirm window lists every page’s gaps, each starting with its page’s name', () => {
   const gaps: ConfirmGap[] = [
@@ -109,26 +122,47 @@ describe('OMS-REG-PRCM-SRC-04.3 the Confirm window lists every page’s gaps, ea
     expect(confirmGapLines(gaps, []).map(gap => [gap.step, gap.key])).toEqual([
       ['plan', 'tender.sourcing.gap-plan-missing'],
       ['plan', 'tender.sourcing.gap-plan-deadline'],
-      ['items', 'tender.sourcing.gap-items'],
+      ['items', 'tender.sourcing.gap-items-none'],
       ['source', 'tender.sourcing.gap-source'],
     ]);
   });
 
-  it('starts each line with its page’s name', () => {
+  it('lists each missing Plan field on its own line, so the count matches the step’s', () => {
+    const lines = confirmGapLines(['DESCRIPTION', 'INCOTERM'], COMPLETE);
+    expect(lines.map(gap => gap.vars?.fields)).toEqual([
+      'label.description',
+      'tender.plan.incoterm',
+    ]);
+    expect(gapCount(lines, 'plan')).toBe(2);
+    expect(gapCount(lines, 'items')).toBe(0);
+  });
+
+  it('starts each line with its page’s name, then a capital, as the tenders prototype does', () => {
     expect(en['tender.sourcing.gap-plan-missing']).toBe(
       'Plan: {{fields}} not filled in'
     );
     expect(en['tender.sourcing.gap-plan-deadline']).toMatch(/^Plan: /);
     expect(en['tender.sourcing.gap-items']).toBe('Items: {{gap}}');
-    expect(en['tender.sourcing.gap-source']).toBe(
-      'Source: no suppliers invited'
+    expect(en['tender.sourcing.gap-items-none']).toBe('Items: No items added');
+    expect(en['tender.sourcing.gap-source']).toBe('Source: No suppliers added');
+    expect(en['tender.sourcing.gap-source-route']).toBe(
+      'Source: Choose how to send it to suppliers'
     );
   });
 
-  it('words the Items gaps as the Items tab does', () => {
-    expect(confirmGapLines(['NO_LINES'], [])[0]?.vars).toEqual({
-      gap: 'tender.items.gap-none-added',
-    });
+  it('heads the list with how many there are to fix', () => {
+    expect(en['tender.sourcing.gaps-heading_one']).toBe(
+      'Fix this before confirming:'
+    );
+    expect(en['tender.sourcing.gaps-heading_other']).toBe(
+      'Fix these {{count}} things before confirming:'
+    );
+  });
+
+  it('words the Items gaps as the Items tab does, with a capital', () => {
+    expect(confirmGapLines(['NO_LINES'], [])).toEqual([
+      { step: 'items', key: 'tender.sourcing.gap-items-none' },
+    ]);
     const incomplete = [
       line('1', { isIncomplete: true, totalQuantity: null }),
       line('2', { isIncomplete: true, totalQuantity: null }),
@@ -138,7 +172,8 @@ describe('OMS-REG-PRCM-SRC-04.3 the Confirm window lists every page’s gaps, ea
       {
         step: 'items',
         key: 'tender.sourcing.gap-items',
-        vars: { gap: 'tender.items.gap-missing-quantity' },
+        // The Items tab's words with a capital (t() returns the key here).
+        vars: { gap: 'Tender.items.gap-missing-quantity' },
       },
     ]);
     expect(en['tender.items.gap-none-added']).toBe('none added');
@@ -164,7 +199,7 @@ describe('OMS-REG-PRCM-SRC-04.4 following the Source gap opens the Source tab wi
     expect(sourceGap('PLANNING', 'OTHER', 1)).toBeUndefined();
     expect(sourceGap('CONFIRMED', 'OTHER', 0)).toBeUndefined();
     expect(en['tender.sourcing.step-note']).toBe(
-      'To confirm this tender: invite at least one supplier.'
+      'To confirm: no suppliers added.'
     );
   });
 
@@ -191,7 +226,7 @@ describe('OMS-REG-PRCM-SRC-01.15 confirming a tender with no route is rejected, 
       'tender.sourcing.step-note-route'
     );
     expect(en['tender.sourcing.step-note-route']).toBe(
-      'To confirm this tender: choose how to send it to suppliers.'
+      'To confirm: choose how to send it to suppliers.'
     );
   });
 });
@@ -248,13 +283,13 @@ describe('OMS-REG-PRCM-SRC-04.5 once the Confirm window has listed the Source ga
   });
 });
 
-describe('OMS-REG-PRCM-SRC-04.6 with no gaps, the window summarises the tender', () => {
+describe('OMS-REG-PRCM-SRC-04.6 the window shows what is being confirmed, step by step, whether or not anything is missing', () => {
   const lines = [
     line('1', { productSpecifications: 'Blister packs', supplyConditions: '' }),
     line('2', { supplyConditions: 'Cold chain', packSize: null }),
     line('3', { productSpecifications: '  ', packSize: null }),
   ];
-  const summary = confirmSummary(
+  const review = confirmReview(
     tender({
       documents: [
         {
@@ -267,42 +302,118 @@ describe('OMS-REG-PRCM-SRC-04.6 with no gaps, the window summarises the tender',
       ],
     }),
     lines,
-    [supplier('a', 'Acme Pharma'), supplier('b', 'Beta Medical')]
+    [supplier('a', 'Acme Pharma'), supplier('b', 'Beta Medical')],
+    'Medicines'
   );
+  const fact = (testId: string) =>
+    review.plan.facts.find(row => row.testId === testId)?.value;
 
-  it('shows the description, a competitive tender’s method, the Incoterm and deadline', () => {
-    expect(summary.description).toBe('Antibiotics 2027');
-    expect(summary.sourcing).toBe('tender.sourcing.summary-competitive');
+  it('shows Plan’s description, a competitive tender’s method and its details', () => {
+    expect(review.plan.description).toBe('Antibiotics 2027');
+    expect(review.plan.sourcing).toBe('tender.sourcing.summary-competitive');
     expect(en['tender.sourcing.summary-competitive']).toBe(
       'Competitive · {{method}}'
     );
-    expect(summary.incoterm).toBe('tender.plan.incoterm-cif');
-    expect(summary.closes).toBe('2027-03-01T10:00:00Z');
+    expect(review.plan.facts.map(row => row.label)).toEqual([
+      'label.our-reference',
+      'label.category',
+      'tender.plan.incoterm',
+      'tender.sourcing.upload-advertised-from',
+      'tender.sourcing.quotes-close',
+      'label.term',
+    ]);
+    expect(fact('tender-confirm-reference')).toBe('REF-7');
+    expect(fact('tender-confirm-category')).toBe('Medicines');
+    expect(fact('tender-confirm-incoterm')).toBe('CIF');
+    expect(fact('tender-confirm-term')).toBe('label.one-off-purchase');
+  });
+
+  it('shows a dash for a detail not filled in, and leaves out a category the deployment hides', () => {
+    const bare = confirmReview(
+      tender({
+        reference: null,
+        incoterm: null,
+        plannedAdvertisementDatetime: null,
+      }),
+      lines,
+      [],
+      undefined
+    );
+    expect(bare.plan.facts.map(row => [row.testId, row.value])).toEqual([
+      ['tender-confirm-reference', '—'],
+      ['tender-confirm-incoterm', '—'],
+      ['tender-confirm-advertised-from', '—'],
+      ['tender-confirm-closes', expect.any(String)],
+      ['tender-confirm-term', 'label.one-off-purchase'],
+    ]);
   });
 
   it('shows direct contracting, which has no method', () => {
     expect(
-      confirmSummary(
+      confirmReview(
         tender({ sourcingType: 'DIRECT_CONTRACTING', method: null }),
         lines,
-        []
-      ).sourcing
+        [],
+        undefined
+      ).plan.sourcing
     ).toBe('label.direct-contracting');
   });
 
-  it('counts the items with specifications, with supply conditions and asking for a total in any pack size', () => {
-    expect(summary.items).toEqual({
-      total: 3,
-      withSpecifications: 1,
-      withSupplyConditions: 1,
-      totalOnly: 2,
-    });
+  it('counts the items with specifications, with supply conditions and asking for a total quantity only', () => {
+    expect(review.items.total).toBe(3);
+    expect(review.items.counts.map(row => [row.testId, row.value])).toEqual([
+      ['tender-confirm-with-specifications', 'tender.n-of-total'],
+      ['tender-confirm-with-supply-conditions', 'tender.n-of-total'],
+      ['tender-confirm-total-only', 'tender.n-of-total'],
+    ]);
+    expect(en['tender.sourcing.summary-total-only']).toBe(
+      'Total quantity only, any pack size'
+    );
   });
 
-  it('names the invited suppliers and the documents for suppliers by their latest file', () => {
-    expect(summary.suppliers).toEqual(['Acme Pharma', 'Beta Medical']);
-    expect(summary.documents).toEqual(['spec-v2.pdf']);
-    expect(confirmSummary(tender(), lines, []).documents).toEqual([]);
+  it('names the invited suppliers by code and name, and the documents for suppliers by their latest file', () => {
+    expect(review.source).toEqual({
+      route: 'OTHER',
+      suppliers: [
+        { code: 'A', name: 'Acme Pharma' },
+        { code: 'B', name: 'Beta Medical' },
+      ],
+    });
+    expect(sourceReviewTitle(review.source)).toBe(
+      'tender.sourcing.review-sent-yourself'
+    );
+    expect(review.plan.documents).toEqual(['spec-v2.pdf']);
+    expect(
+      confirmReview(tender(), lines, [], undefined).plan.documents
+    ).toEqual([]);
+  });
+
+  it('heads Source with the route, or Suppliers while none is chosen', () => {
+    expect(sourceReviewTitle({ route: 'HSH', suppliers: [] })).toBe(
+      'heading.health-supply-hub'
+    );
+    expect(sourceReviewTitle({ route: null, suppliers: [] })).toBe(
+      'tender.sourcing.suppliers'
+    );
+  });
+
+  it('links Source back to its suppliers, or its page; on Health Supply Hub only for whoever can change the route', () => {
+    const sent = {
+      route: 'OTHER' as const,
+      suppliers: [{ code: 'A', name: 'A' }],
+    };
+    expect(sourceReviewLink(sent, false)).toBe(
+      'tender.sourcing.review-suppliers'
+    );
+    expect(sourceReviewLink({ route: null, suppliers: [] }, false)).toBe(
+      'tender.sourcing.review-source'
+    );
+    expect(sourceReviewLink({ route: 'HSH', suppliers: [] }, true)).toBe(
+      'tender.sourcing.review-source'
+    );
+    expect(
+      sourceReviewLink({ route: 'HSH', suppliers: [] }, false)
+    ).toBeUndefined();
   });
 });
 

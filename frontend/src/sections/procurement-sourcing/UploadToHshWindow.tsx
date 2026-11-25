@@ -4,10 +4,8 @@ import { graphqlFetch } from '@/api/graphql';
 import { Button } from '@/ui/elements/buttons/Button';
 import { CancelButton } from '@/ui/elements/buttons/StandardButtons';
 import { Alert } from '@/ui/elements/feedback/Alert';
-import { Divider } from '@/ui/elements/display/Divider';
 import { Dialog } from '@/ui/elements/feedback/Dialog';
 import { ErrorDetails } from '@/ui/elements/feedback/ErrorDetails';
-import { LabelledValue } from '@/ui/elements/typography/LabelledValue';
 import { Text } from '@/ui/elements/typography/Text';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { UploadIcon } from '@/ui/icons';
@@ -22,10 +20,11 @@ import {
   uploadResult,
   uploadSummary,
   type UploadBlocker,
-  type UploadFact,
   type UploadOutcome,
 } from './hsh';
 import { UploadTenderToHsh } from './tenderHsh.generated';
+import { FactList } from './FactList';
+import styles from './UploadToHshWindow.module.css';
 
 /** Each blocker once, whether the window or the server found it. */
 const distinct = (blockers: UploadBlocker[]): UploadBlocker[] => {
@@ -127,28 +126,12 @@ export const UploadToHshWindow: Component<{
       : undefined;
   };
 
-  const facts = (rows: UploadFact[]) => (
-    <Stack gap="sm">
-      <For each={rows}>
-        {row => (
-          <LabelledValue
-            layout="inline"
-            label={row.label}
-            data-testid={row.testId}
-          >
-            {row.value}
-          </LabelledValue>
-        )}
-      </For>
-    </Stack>
-  );
-
   return (
     <Dialog
       open
       onClose={props.onClose}
       dismissable={!uploading()}
-      width="form"
+      widthRem={34}
       title={t('tender.sourcing.upload-window-title')}
       testId="tender-upload-window"
       actions={
@@ -173,26 +156,28 @@ export const UploadToHshWindow: Component<{
       }
     >
       <Stack gap="md">
+        {/* As the tenders prototype draws it: two short labelled lists,
+            their headings small and secondary, then the next step under a
+            rule. */}
         <Show when={summary()}>
           {lists => (
-            <Stack gap="md" data-testid="tender-upload-summary">
-              <Stack gap="sm">
-                <Text variant="subtitle" as="h3">
+            <div class={styles.summary} data-testid="tender-upload-summary">
+              <section>
+                <h3 class={styles.heading}>
                   {t('tender.sourcing.upload-what-is-sent')}
-                </Text>
-                {facts(lists().sent)}
-              </Stack>
-              <Stack gap="sm">
-                <Text variant="subtitle" as="h3">
+                </h3>
+                <FactList facts={lists().sent} />
+              </section>
+              <section>
+                <h3 class={styles.heading}>
                   {t('tender.sourcing.upload-what-suppliers-see')}
-                </Text>
-                {facts(lists().seen)}
-              </Stack>
-            </Stack>
+                </h3>
+                <FactList facts={lists().seen} />
+              </section>
+            </div>
           )}
         </Show>
-        <Divider />
-        <Text data-testid="tender-upload-notice">
+        <Text class={styles.next} data-testid="tender-upload-notice">
           {t('tender.sourcing.upload-next')}
         </Text>
         <For each={blockers()}>

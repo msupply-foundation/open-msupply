@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { noticeHeadline, noticeSurface } from './pageNotice';
+import { labelLead, noticeHeadline, noticeSurface } from './pageNotice';
 
 // The success notice after a status move, as the tenders prototype draws it
 // (spec/procurement ui-surface S1 › the page's success message).
@@ -55,5 +55,27 @@ describe('the page notice sits on the open tab’s own ground', () => {
     expect(noticeSurface('items')).toBe('white');
     expect(noticeSurface('evaluate')).toBe('white');
     expect(noticeSurface('log')).toBe('white');
+  });
+});
+
+describe('a notice that opens with a label: the label is its bold lead', () => {
+  it('splits "To confirm:" from what is needed', () => {
+    expect(labelLead('To confirm: no suppliers added.')).toEqual({
+      lead: 'To confirm:',
+      rest: 'no suppliers added.',
+    });
+  });
+
+  it('keeps a space before the colon with the label', () => {
+    expect(labelLead('Pour confirmer : aucun fournisseur ajouté.').lead).toBe(
+      'Pour confirmer :'
+    );
+  });
+
+  it('has no lead without a colon', () => {
+    expect(labelLead('Nothing to fix.')).toEqual({
+      lead: '',
+      rest: 'Nothing to fix.',
+    });
   });
 });

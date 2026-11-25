@@ -36,8 +36,8 @@ const entry = (
 const selected = ActivityLog.query.replace(/\s+/g, ' ');
 
 describe('OMS-REG-PRCM-06.1 creating a tender adds a "tender created" entry to its log', () => {
-  it('names the entry Tender created', () => {
-    expect(catalogue[eventKey('TENDER_CREATED')]).toBe('Tender created');
+  it('names the entry Created the tender, as the tenders prototype words it', () => {
+    expect(catalogue[eventKey('TENDER_CREATED')]).toBe('Created the tender');
   });
 
   it("reads the tender's own entries: the list is filtered by the tender's id", () => {
@@ -109,7 +109,7 @@ describe('OMS-REG-PRCM-06.12 a quote-change entry is high risk', () => {
 describe('OMS-REG-PRCM-07.20 uploading a document or a version adds a "document version uploaded" log entry', () => {
   it('names the entry, and finds it by event', () => {
     expect(catalogue[eventKey('TENDER_DOCUMENT_VERSION_UPLOADED')]).toBe(
-      'Tender document version uploaded'
+      'Uploaded a document'
     );
     const rows = [
       entry('TENDER_CREATED'),

@@ -26,3 +26,15 @@ const SHADED_TABS: ReadonlySet<TabKey> = new Set(['summary', 'plan']);
 
 export const noticeSurface = (tab: TabKey): 'shaded' | 'white' =>
   SHADED_TABS.has(tab) ? 'shaded' : 'white';
+
+/**
+ * A notice that opens with a label ("To confirm: no suppliers added."), split
+ * so the label, colon and all, can be bold, as the tenders prototype writes
+ * it. With no colon it is all rest.
+ */
+export const labelLead = (text: string): { lead: string; rest: string } => {
+  const end = /[:：]/.exec(text);
+  if (!end) return { lead: '', rest: text.trim() };
+  const cut = end.index + end[0].length;
+  return { lead: text.slice(0, cut).trim(), rest: text.slice(cut).trim() };
+};

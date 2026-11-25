@@ -3,7 +3,6 @@ import {
   createMemo,
   createResource,
   createSignal,
-  For,
   on,
   onCleanup,
   Show,
@@ -11,6 +10,7 @@ import {
   type Component,
 } from 'solid-js';
 import { useSearchParams } from '@solidjs/router';
+import { Dynamic } from 'solid-js/web';
 import { localisedDate, localisedDateTime, t } from '@/intl';
 import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
@@ -33,7 +33,6 @@ import {
   getNumberCell,
   getTextCell,
 } from '@/ui/elements/table/tableHelpers';
-import { LabelledValue } from '@/ui/elements/typography/LabelledValue';
 import { Text } from '@/ui/elements/typography/Text';
 import {
   CheckIcon,
@@ -46,6 +45,7 @@ import {
 import { remToPx } from '@/ui/utils/rem';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { PageNoticeAlert } from '../procurement/frame/PageNoticeAlert';
+import { labelLead } from '../procurement/frame/pageNotice';
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
 import { AddSuppliersWindow } from './AddSuppliersWindow';
 import { ConfirmTenderWindow } from './ConfirmTenderWindow';
@@ -54,6 +54,7 @@ import { RouteCards, RouteLineText, RouteWindow } from './RouteChoice';
 import { SupplierWindow } from './SupplierWindow';
 import { ReturnToPlanningWindow } from './StatusMoveWindows';
 import { UploadToHshWindow } from './UploadToHshWindow';
+import { FactList } from './FactList';
 import {
   checkMovedTender,
   downloadHint,
@@ -674,14 +675,17 @@ export const SourceTab: Component = () => {
             or marking as sent is in the page's own flow below: above the
             stage page's heading, or on its own row under the table's
             toolbar. */}
+        {/* As the tenders prototype's: a compact warning, as it only
+            blocks confirming, with "To confirm:" in bold. */}
         <Show when={stepNote()}>
           {note => (
             <Alert
-              severity="error"
+              severity="warning"
+              compact
               class={styles.note}
               testId="tender-source-step-note"
             >
-              {note()}
+              <strong>{labelLead(note()).lead}</strong> {labelLead(note()).rest}
             </Alert>
           )}
         </Show>
@@ -732,28 +736,22 @@ export const SourceTab: Component = () => {
               {hshStageLead(current(), page.tender()!)}
             </Text>
             <Show when={stageDates().length > 0}>
-              <dl
-                class={styles.stageDates}
-                data-testid="tender-source-hsh-dates"
-              >
-                <For each={stageDates()}>
-                  {fact => (
-                    <LabelledValue
-                      layout="inline"
-                      label={fact.label}
-                      data-testid={fact.testId}
-                    >
-                      {fact.value}
-                    </LabelledValue>
-                  )}
-                </For>
-              </dl>
+              <FactList
+                card
+                facts={stageDates()}
+                testId="tender-source-hsh-dates"
+              />
             </Show>
             <div class={styles.stageActions}>
               <Show when={current() === 'planning' && confirmAction()}>
                 {action => (
                   <Button
                     variant="primary"
+                    icon={
+                      action().icon ? (
+                        <Dynamic component={action().icon} />
+                      ) : undefined
+                    }
                     data-testid={action().testId}
                     onClick={() => action().onPress()}
                   >

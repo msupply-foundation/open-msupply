@@ -11,7 +11,7 @@ import {
   termText,
 } from '../procurement/frame/tenderDetails';
 import { byResponse } from '../procurement/frame/responseWords';
-import { incotermLabel, type Incoterm } from '../procurement-plan/planDetails';
+import type { Incoterm } from '../procurement-plan/planDetails';
 import type { TenderFrameFragment } from '../procurement/tender.generated';
 import type { PageNotice } from '../procurement/frame/TenderPageContext';
 import {
@@ -164,10 +164,20 @@ export const uploadOutcome = (
 };
 
 /** One row of a list of facts: a label beside its value. */
-export type UploadFact = { label: string; value: string; testId: string };
+/**
+ * A labelled fact in the Upload window or the stage page's dates card. `note`
+ * follows the value in the muted text colour, as the tenders prototype draws
+ * the days left: "20/12/2026, 15:00 (in 25 days)".
+ */
+export type UploadFact = {
+  label: string;
+  value: string;
+  note?: string;
+  testId: string;
+};
 
 /** "Bids close" on an RFT, "Quotes close" otherwise, or "… closed". */
-const closesLabel = (tender: Wording, closed: boolean): string =>
+export const closesLabel = (tender: Wording, closed: boolean): string =>
   closed
     ? byResponse(tender, {
         bid: t('tender.sourcing.bids-closed'),
@@ -240,7 +250,7 @@ export const uploadSummary = (
       },
       {
         label: t('label.incoterm'),
-        value: incoterm ? incotermLabel(incoterm) : t('label.not-set'),
+        value: incoterm ?? t('label.not-set'),
         testId: 'tender-upload-incoterm',
       },
       {
@@ -367,18 +377,30 @@ export const hshStageLead = (stage: HshStage, tender: Wording): string => {
   }
 };
 
+// Stands in for the date in the countdown strings, so the countdown can be
+// split off it and drawn muted after the date.
+const DATE_MARK = '\u0001';
+
 /**
- * A deadline with how many calendar days are left, as the header counts
- * them: "(today)", "(tomorrow)", "(in 3 days)". None once it has passed.
+ * A deadline and how many calendar days are left, as the header counts them:
+ * "(today)", "(tomorrow)", "(in 3 days)", split so the count follows the date
+ * in a muted note. No note once it has passed.
  */
-const withDaysLeft = (iso: string, now: Date): string => {
-  const datetime = localisedDateTime(iso);
+const withDaysLeft = (
+  iso: string,
+  now: Date
+): Pick<UploadFact, 'value' | 'note'> => {
+  const value = localisedDateTime(iso);
   const due = new Date(iso);
-  if (due.getTime() <= now.getTime()) return datetime;
+  if (due.getTime() <= now.getTime()) return { value };
   const days = calendarDaysUntil(due, now);
-  if (days === 0) return t('tender.details.due-today', { datetime });
-  if (days === 1) return t('tender.details.due-tomorrow', { datetime });
-  return tPlural('tender.details.due-in-days', days, { datetime });
+  const full =
+    days === 0
+      ? t('tender.details.due-today', { datetime: DATE_MARK })
+      : days === 1
+        ? t('tender.details.due-tomorrow', { datetime: DATE_MARK })
+        : tPlural('tender.details.due-in-days', days, { datetime: DATE_MARK });
+  return { value, note: full.replace(DATE_MARK, '').trim() };
 };
 
 /**
@@ -418,7 +440,7 @@ export const hshStageDates = (
     ...advertised,
     {
       label: closesLabel(tender, stage === 'closed'),
-      value: closing ? withDaysLeft(closing, now) : t('label.not-set'),
+      ...(closing ? withDaysLeft(closing, now) : { value: t('label.not-set') }),
       testId: 'tender-source-hsh-closes',
     },
   ];
