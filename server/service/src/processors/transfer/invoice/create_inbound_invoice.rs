@@ -44,11 +44,12 @@ impl InvoiceTransferProcessor for CreateInboundInvoiceProcessor {
     ///    (outbounds can also be New or Allocated, but we only want to generate transfer when it's Shipped or Picked, as per
     ///    ./doc/omSupply_shipment_transfer_workflow.png)
     /// 4. The outbound_invoice.linked_invoice_id is None. This check rather than looking for the Some inbound invoice gives us an escape hatch to prevent transfers being generated.
-    /// 5. Source invoice was not created a month before receiving store was created.
-    /// 6. Source invoice was not picked more than 3 months before initialisation of the site that we skip generating the transfer
+    /// 5. Source invoice's store is not the receiving store (an outbound to this store's own name moves no stock)
+    /// 6. Source invoice was not created a month before receiving store was created.
+    /// 7. Source invoice was not picked more than 3 months before initialisation of the site that we skip generating the transfer
     ///
     /// Only runs once:
-    /// 5. Because created inbound invoice will be linked to source outbound invoice `4.` will never be true again
+    /// 8. Because created inbound invoice will be linked to source outbound invoice `4.` will never be true again
     fn try_process_record(
         &self,
         ctx: &ServiceContext,
@@ -97,6 +98,11 @@ impl InvoiceTransferProcessor for CreateInboundInvoiceProcessor {
         }
 
         // 5.
+        if outbound_invoice.invoice_row.store_id == record_for_processing.other_party_store_id {
+            return Ok(InvoiceTransferOutput::TransferToSelf);
+        }
+
+        // 6.
         let store = StoreRowRepository::new(&ctx.connection)
             .find_one_by_id(&record_for_processing.other_party_store_id)?
             .ok_or(RepositoryError::NotFound)?;
@@ -109,7 +115,7 @@ impl InvoiceTransferProcessor for CreateInboundInvoiceProcessor {
             }
         }
 
-        // 6.
+        // 7.
         if outbound_invoice.invoice_row.status == InvoiceStatus::Picked
             && let Some(picked_date) = outbound_invoice.invoice_row.picked_datetime
         {
@@ -258,7 +264,7 @@ fn generate_inbound_invoice(
         requisition_id: request_requisition_id,
         name_store_id: Some(outbound_invoice_row.store_id.clone()),
         their_reference: Some(formatted_ref),
-        // 5.
+        // 8.
         linked_invoice_id: Some(outbound_invoice_row.id.clone()),
         created_datetime: Utc::now().naive_utc(),
         picked_datetime: outbound_invoice_row.picked_datetime,

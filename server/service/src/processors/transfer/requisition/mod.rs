@@ -167,6 +167,7 @@ enum RequisitionTransferOutput {
     NotRequest,
     NotSent,
     HasResponse,
+    TransferToSelf,
     BeforeInitialisationMonths,
     NotResponse,
     NoLinkedRequisition,
