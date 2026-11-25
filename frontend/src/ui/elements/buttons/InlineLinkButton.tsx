@@ -6,6 +6,14 @@ export interface InlineLinkButtonProps {
   onClick: () => void;
   /** Its words, already translated: part of the sentence around it. */
   children: JSX.Element;
+  /**
+   * Its colour: `text` (default), the sentence's own, for words inside a
+   * notice that names what to fix; `action`, the action blue links use, for
+   * an action that ends a sentence, such as a success alert's Dismiss or the
+   * Change after a chosen value (the tenders prototype's blue links, with
+   * links inside an amber notice keeping the text colour).
+   */
+  tone?: 'text' | 'action';
   /** `data-testid` (locale-stable test hook, e2e/TESTIDS.md). */
   testId?: string;
 }
@@ -15,7 +23,8 @@ export interface InlineLinkButtonProps {
  * screen they are on: a notice naming a missing field, where pressing the
  * field's name puts the cursor in it. Underlined in the text's own colour, so
  * it reads as part of the sentence (and as a link) without a third colour
- * beside the sentence's own tone.
+ * beside the sentence's own tone. `tone="action"` colours it the action blue
+ * instead, for an action that ends a sentence rather than words inside it.
  *
  * A button, not a link: it goes nowhere, so there is nothing to open in a new
  * tab (RecordLink and LinkButton are the controls that go to another screen).
@@ -52,6 +61,7 @@ export const InlineLinkButton = (props: InlineLinkButtonProps) => {
       role="button"
       tabIndex={0}
       class={styles.button}
+      data-tone={props.tone ?? 'text'}
       data-testid={props.testId}
       onClick={() => props.onClick()}
       onKeyDown={onKeyDown}

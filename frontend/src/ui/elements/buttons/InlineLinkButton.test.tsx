@@ -157,12 +157,12 @@ afterEach(() => {
   dispose = undefined;
 });
 
-const mount = () => {
+const mount = (tone?: 'text' | 'action') => {
   const onClick = vi.fn();
   const span = createRoot(d => {
     dispose = d;
     return (
-      <InlineLinkButton onClick={onClick} testId="gap-link">
+      <InlineLinkButton onClick={onClick} tone={tone} testId="gap-link">
         Incoterm
       </InlineLinkButton>
     );
@@ -190,6 +190,12 @@ describe('InlineLinkButton', () => {
     expect(span.getAttribute('tabindex')).toBe('0');
     expect(span.getAttribute('data-testid')).toBe('gap-link');
     expect(span.textContent).toBe('Incoterm');
+  });
+
+  it('takes the text colour by default, and the action blue as an action', () => {
+    expect(mount().span.getAttribute('data-tone')).toBe('text');
+    dispose?.();
+    expect(mount('action').span.getAttribute('data-tone')).toBe('action');
   });
 
   it('is pressed by Enter on keydown', () => {

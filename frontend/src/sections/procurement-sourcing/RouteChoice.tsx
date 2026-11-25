@@ -1,6 +1,7 @@
 import { createSignal, Show, untrack, type Component } from 'solid-js';
 import { t, tPlural } from '@/intl';
 import { Button } from '@/ui/elements/buttons/Button';
+import { InlineLinkButton } from '@/ui/elements/buttons/InlineLinkButton';
 import {
   CancelButton,
   DialogSaveButton,
@@ -169,13 +170,13 @@ export const RouteLineText: Component<{
           </span>
         }
       >
-        <Button
-          variant="link"
-          data-testid="tender-source-route-change"
+        <InlineLinkButton
+          tone="action"
+          testId="tender-source-route-change"
           onClick={() => props.onChange()}
         >
           {t('label.change')}
-        </Button>
+        </InlineLinkButton>
       </Show>
     </Show>
   </span>

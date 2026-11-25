@@ -308,20 +308,6 @@ export const ButtonsShowcase = () => {
           </Note>
         </DashboardCard>
 
-        <DashboardCard title="Link — an action inside a line of text">
-          <Lead>
-            <code>variant="link"</code>: underlined <strong>action-blue</strong>{' '}
-            text with no box, taking the font and line of the text around it.
-            For an action that belongs to a sentence, such as the{' '}
-            <strong>Dismiss</strong> at the end of a success alert. It ignores{' '}
-            <code>size</code>.
-          </Lead>
-          <Alert severity="success">
-            <strong>Tender confirmed.</strong> Plan and Items are now locked.{' '}
-            <Button variant="link">Dismiss</Button>
-          </Alert>
-        </DashboardCard>
-
         <DashboardCard title="Danger — the high-caution action">
           <Lead>
             <code>variant="danger"</code>: a filled{' '}
@@ -776,7 +762,10 @@ export const ButtonsShowcase = () => {
             where pressing the name puts the cursor in it. It goes nowhere, so
             it is a button, not a link — <code>RecordLink</code> and{' '}
             <code>LinkButton</code> go to another screen. Live in a tender
-            page's "Needed before you confirm" notice.
+            page's "Needed before you confirm" notice. With{' '}
+            <code>tone="action"</code> it is the action blue instead, for an
+            action that ends a sentence, such as a success alert's{' '}
+            <strong>Dismiss</strong>.
           </Lead>
           <p>
             Needed before you confirm:{' '}
@@ -793,6 +782,12 @@ export const ButtonsShowcase = () => {
             min={1}
             ref={el => (batchSize = el)}
           />
+          <Alert severity="success">
+            <strong>Tender confirmed.</strong> Plan and Items are now locked.{' '}
+            <InlineLinkButton tone="action" onClick={() => undefined}>
+              Dismiss
+            </InlineLinkButton>
+          </Alert>
         </DashboardCard>
       </CardGrid>
     </Stack>

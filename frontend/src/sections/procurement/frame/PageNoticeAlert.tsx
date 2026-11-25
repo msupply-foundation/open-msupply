@@ -1,7 +1,7 @@
 import { Show, type Component } from 'solid-js';
 import { t } from '@/intl';
 import { Alert } from '@/ui/elements/feedback/Alert';
-import { Button } from '@/ui/elements/buttons/Button';
+import { InlineLinkButton } from '@/ui/elements/buttons/InlineLinkButton';
 import type { PageNotice } from './TenderPageContext';
 import { noticeHeadline } from './pageNotice';
 
@@ -20,13 +20,13 @@ export const PageNoticeAlert: Component<{
     <Alert severity="success" testId={props.notice.testId}>
       <strong>{parts().lead}</strong>
       <Show when={parts().rest}>{rest => <> {rest()}</>}</Show>{' '}
-      <Button
-        variant="link"
-        data-testid="tender-notice-dismiss"
+      <InlineLinkButton
+        tone="action"
+        testId="tender-notice-dismiss"
         onClick={() => props.onDismiss()}
       >
         {t('button.dismiss')}
-      </Button>
+      </InlineLinkButton>
     </Alert>
   );
 };
