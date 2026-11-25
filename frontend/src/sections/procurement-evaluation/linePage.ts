@@ -6,6 +6,7 @@ import {
   type LocaleKey,
 } from '@/intl';
 import type { DocumentFile } from '@/ui/elements/display/DocumentUploadPanel';
+import { deliveryMethodText as deliveryMethod } from '@/sections/procurement/deliveryMethod';
 import { EMPTY_FIELD_VALUE } from '@/domain/customFields/display';
 import { documentRows } from '../procurement/documents/tenderDocuments';
 import type {
@@ -247,38 +248,19 @@ export const quoteSort = (
 
 // The cells. Each holds two facts, the second muted beneath.
 
-/** The product's maker: "Manufacturer · brand, country of origin". */
-export const productText = (quote: LineQuote): string => {
-  const maker = [quote.manufacturer, quote.brandName]
-    .filter(Boolean)
-    .join(' · ');
-  return quote.countryOfOrigin
-    ? `${maker}, ${quote.countryOfOrigin}`
-    : maker || DASH;
-};
+/** The product's maker: the linked manufacturer's name, or as the supplier
+ *  wrote it (sourcing rules § manufacturers). */
+export const productText = (quote: LineQuote): string =>
+  quote.manufacturerName || DASH;
 
-const DELIVERY_METHOD: Record<LineQuote['deliveryMethod'], LocaleKey> = {
-  AIR: 'tender.quote.delivery-method-air',
-  ROAD: 'tender.quote.delivery-method-road',
-  SEA: 'tender.quote.delivery-method-sea',
-};
-
+/** Sea, Air or Road in the user's language, or as the supplier gave it. */
 export const deliveryMethodText = (quote: LineQuote): string =>
-  t(DELIVERY_METHOD[quote.deliveryMethod]);
+  deliveryMethod(quote.deliveryMethod);
 
-/** "n + n wk lead + delivery, method". */
-export const leadTimeShortText = (quote: LineQuote): string =>
-  t('tender.evaluation.product-lead-time', {
-    lead: quote.manufacturerLeadTimeWeeks,
-    delivery: quote.deliveryTimeWeeks,
-    method: deliveryMethodText(quote),
-  });
-
-/** "n weeks to make, n weeks to deliver, by method". */
-export const leadTimeText = (quote: LineQuote): string =>
-  t('tender.evaluation.lead-time-value', {
-    make: quote.manufacturerLeadTimeWeeks,
-    deliver: quote.deliveryTimeWeeks,
+/** "delivery time, method", each as the supplier gave it. */
+export const deliveryText = (quote: LineQuote): string =>
+  t('tender.evaluation.product-delivery', {
+    time: quote.deliveryTime,
     method: deliveryMethodText(quote),
   });
 

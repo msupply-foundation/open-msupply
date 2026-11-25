@@ -8,7 +8,8 @@ import {
   effectiveView,
   emptyListText,
   evaluatedText,
-  brandNameText,
+  deliveryMethodText,
+  deliveryTimeText,
   EXTRA_COLUMN_IDS,
   inLineNumberOrder,
   isBeforeQuotes,
@@ -64,8 +65,7 @@ const STATUSES: TenderStatus[] = [
 const quote = (over: Partial<PreferredQuote> = {}): PreferredQuote => ({
   id: 'q1',
   supplierName: 'Aspen Pharmacare',
-  manufacturer: 'Aspen',
-  brandName: null,
+  manufacturerName: 'Aspen',
   offeredNumberOfPacks: 100,
   offeredPackSize: 60,
   offeredQuantity: 6000,
@@ -73,8 +73,7 @@ const quote = (over: Partial<PreferredQuote> = {}): PreferredQuote => ({
   currencyCode: 'EUR',
   totalInQuoteCurrency: 1250,
   totalInStoreCurrency: 1400,
-  manufacturerLeadTimeWeeks: 4,
-  deliveryTimeWeeks: 6,
+  deliveryTime: '10 weeks',
   deliveryMethod: 'SEA',
   shelfLife: '24 months',
   ...over,
@@ -238,6 +237,40 @@ describe('OMS-REG-PRCM-EVL-07.8 the Evaluated count', () => {
   });
 });
 
+describe("the preferred quote's manufacturer, delivery time and method read as the supplier's quote does (evaluation ui-surface EV1)", () => {
+  it("shows the linked manufacturer's name in open mSupply, or as the supplier wrote it", () => {
+    expect(
+      manufacturerText(
+        preferredLine({
+          preferredQuote: quote({ manufacturerName: 'Zeta Labs' }),
+        })
+      )
+    ).toBe('Zeta Labs');
+  });
+
+  it('shows the delivery time as the supplier gave it', () => {
+    expect(deliveryTimeText(preferredLine())).toBe('10 weeks');
+    expect(
+      deliveryTimeText(
+        preferredLine({
+          preferredQuote: quote({ deliveryTime: 'About 3 months' }),
+        })
+      )
+    ).toBe('About 3 months');
+  });
+
+  it('OMS-REG-PRCM-SRC-07.30 shows Sea, Air or Road in words, and any other method as the supplier gave it', () => {
+    const method = (deliveryMethod: string) =>
+      deliveryMethodText(
+        preferredLine({ preferredQuote: quote({ deliveryMethod }) })
+      );
+    expect(method('SEA')).toBe('Sea');
+    expect(method('AIR')).toBe('Air');
+    expect(method('ROAD')).toBe('Road');
+    expect(method('Courier')).toBe('Courier');
+  });
+});
+
 describe('OMS-REG-PRCM-EVL-07.19 the preferred quote’s manufacturer, packs, pack size and quantity', () => {
   it('reads them from the preferred quote, not from the line’s own request', () => {
     // The line asks for 100 packs of 60 (6000); the preferred quote offers
@@ -247,8 +280,7 @@ describe('OMS-REG-PRCM-EVL-07.19 the preferred quote’s manufacturer, packs, pa
       packSize: 60,
       totalQuantity: 6000,
       preferredQuote: quote({
-        manufacturer: 'Aspen',
-        brandName: 'Amoxil',
+        manufacturerName: 'Aspen',
         offeredNumberOfPacks: 80,
         offeredPackSize: 30,
         offeredQuantity: 2400,
@@ -258,7 +290,6 @@ describe('OMS-REG-PRCM-EVL-07.19 the preferred quote’s manufacturer, packs, pa
     expect(offeredPacks(preferred)).toBe(80);
     expect(offeredPackSize(preferred)).toBe(30);
     expect(offeredQuantity(preferred)).toBe(2400);
-    expect(brandNameText(preferred)).toBe('Amoxil');
     expect(quotedCurrency(preferred)).toBe('EUR');
     expect(shelfLifeText(preferred)).toBe('24 months');
   });
@@ -276,6 +307,8 @@ describe('OMS-REG-PRCM-EVL-07.19 the preferred quote’s manufacturer, packs, pa
       });
       expect(preferredQuote(unpreferred)).toBeNull();
       expect(manufacturerText(unpreferred)).toBeUndefined();
+      expect(deliveryTimeText(unpreferred)).toBe('');
+      expect(deliveryMethodText(unpreferred)).toBe('');
       expect(offeredPacks(unpreferred)).toBeUndefined();
       expect(offeredPackSize(unpreferred)).toBeUndefined();
       expect(offeredQuantity(unpreferred)).toBeUndefined();
@@ -541,10 +574,9 @@ describe('OMS-REG-PRCM-EVL-07.2 the PRD’s extra columns can be added from the 
     'pricePerPack',
     'currency',
     'totalQuoted',
-    'leadAndDelivery',
+    'deliveryTime',
     'deliveryMethod',
     'shelfLife',
-    'brandName',
   ];
 
   it('lists every extra column, hidden until it is added', () => {

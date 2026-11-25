@@ -273,7 +273,7 @@ export type SupplierTenderQuotesResult = {
   offeredNumberOfPacks: number;
   pricePerPack: number;
   currencyCode: string;
-  manufacturer: string;
+  manufacturerName: string;
   evaluationOutcome: "NOT_EVALUATED" | "ACCEPTABLE" | "DISQUALIFIED";
   isPreferred: boolean;
 };
@@ -282,5 +282,5 @@ export type SupplierTenderQuotesResult = {
 };
 
 export const SupplierTenderQuotes = {
-  query: "query supplierTenderQuotes($storeId: String!, $supplierId: String!) {\n  supplierTenderQuotes(storeId: $storeId, supplierId: $supplierId) {\n    totalCount\n    nodes {\n      tenderId\n      tenderNumber\n      tenderDescription\n      tenderStatus\n      dateResponded\n      quote {\n        id\n        lineNumber\n        itemCode\n        itemName\n        offeredPackSize\n        offeredNumberOfPacks\n        pricePerPack\n        currencyCode\n        manufacturer\n        evaluationOutcome\n        isPreferred\n      }\n    }\n  }\n}",
+  query: "query supplierTenderQuotes($storeId: String!, $supplierId: String!) {\n  supplierTenderQuotes(storeId: $storeId, supplierId: $supplierId) {\n    totalCount\n    nodes {\n      tenderId\n      tenderNumber\n      tenderDescription\n      tenderStatus\n      dateResponded\n      quote {\n        id\n        lineNumber\n        itemCode\n        itemName\n        offeredPackSize\n        offeredNumberOfPacks\n        pricePerPack\n        currencyCode\n        manufacturerName\n        evaluationOutcome\n        isPreferred\n      }\n    }\n  }\n}",
 } as TypedDocument<SupplierTenderQuotesResult, SupplierTenderQuotesVariables>;

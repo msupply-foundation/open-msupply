@@ -49,7 +49,7 @@ import {
   EXTRA_COLUMN,
   inLineNumberOrder,
   isBeforeQuotes,
-  leadAndDeliveryText,
+  deliveryTimeText,
   lineItemName,
   manufacturerText,
   offeredPackSize,
@@ -67,7 +67,6 @@ import {
   ratesConfirmed,
   ratesReadOnly,
   shelfLifeText,
-  brandNameText,
   showsFilterBar,
   showsNotCheapest,
   showsTotalColumn,
@@ -514,8 +513,8 @@ export const EvaluateTab: Component = () => {
       ...getTextCell({ align: 'right' }),
     },
     {
-      c: { id: EXTRA_COLUMN.leadAndDelivery, accessor: leadAndDeliveryText },
-      header: () => t('tender.evaluation.lead-and-delivery'),
+      c: { id: EXTRA_COLUMN.deliveryTime, accessor: deliveryTimeText },
+      header: () => t('tender.quote.delivery-time'),
       ...getTextCell(),
     },
     {
@@ -526,11 +525,6 @@ export const EvaluateTab: Component = () => {
     {
       c: { id: EXTRA_COLUMN.shelfLife, accessor: shelfLifeText },
       header: () => t('tender.quote.shelf-life'),
-      ...getTextCell(),
-    },
-    {
-      c: { id: EXTRA_COLUMN.brandName, accessor: brandNameText },
-      header: () => t('tender.quote.brand'),
       ...getTextCell(),
     },
   ];

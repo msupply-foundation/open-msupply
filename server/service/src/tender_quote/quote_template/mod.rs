@@ -3,11 +3,9 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
-use chrono_tz::Tz;
 use repository::{
     CurrencyFilter, CurrencyRepository, EqualFilter, Incoterm, ItemRow, ItemRowRepository,
-    NameRowRepository, RepositoryError, StorageConnection, StoreFilter, StoreRepository,
+    NameFilter, NameRepository, NameRowRepository, RepositoryError, StorageConnection,
     TenderLineFilter, TenderLineRepository, TenderLineRow, TenderStatus, TenderSupplierFilter,
     TenderSupplierRepository, UnitRowRepository,
 };
@@ -65,20 +63,28 @@ impl From<TenderLookupError> for GenerateQuoteTemplateError {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct QuoteTemplate {
     pub is_draft: bool,
-    pub organisation_name: String,
     pub tender_id: String,
     pub tender_number: i64,
-    pub tender_description: String,
+    /// The tender's description, or "Tender _number_" when it has none.
+    pub tender_name: String,
     pub tender_supplier_id: String,
     pub supplier_code: String,
     pub supplier_name: String,
-    pub respond_by: String,
     /// The Incoterm's code and name.
-    pub incoterm: String,
-    pub incoterm_code: Option<String>,
+    pub incoterm: Option<(&'static str, &'static str)>,
     pub lines: Vec<QuoteTemplateLine>,
     /// The codes of open mSupply's currencies.
     pub currencies: Vec<String>,
+    /// Open mSupply's manufacturers, by name.
+    pub manufacturers: Vec<QuoteTemplateManufacturer>,
+}
+
+/// A manufacturer the template's Manufacturer column offers.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct QuoteTemplateManufacturer {
+    pub id: String,
+    pub code: String,
+    pub name: String,
 }
 
 /// What a template row shows of a tender line. The tender's notes, the supplier's notes and the
@@ -97,34 +103,18 @@ pub(crate) struct QuoteTemplateLine {
     pub supply_conditions: String,
 }
 
-/// The invited supplier's quote template, at any of the tender's statuses. `timezone` is the
-/// downloading user's IANA time zone name, which the response deadline is written in; without
-/// one, or with one chrono-tz doesn't know, it is written in UTC.
+/// The invited supplier's quote template, at any of the tender's statuses.
 pub fn generate_quote_template(
     ctx: &ServiceContext,
     store_id: &str,
     tender_supplier_id: &str,
-    timezone: Option<&str>,
 ) -> Result<QuoteTemplateFile, GenerateQuoteTemplateError> {
-    let timezone = timezone.and_then(|name| name.parse::<Tz>().ok());
-    let template = quote_template(&ctx.connection, store_id, tender_supplier_id, timezone)?;
+    let template = quote_template(&ctx.connection, store_id, tender_supplier_id)?;
     let bytes = workbook::write(&template).map_err(GenerateQuoteTemplateError::WorkbookError)?;
     Ok(QuoteTemplateFile {
         file_name: file_name(&template),
         bytes,
     })
-}
-
-/// The response deadline as the template's Respond by writes it, in the downloading user's time
-/// zone with that zone's offset from UTC, so a supplier elsewhere can still read the moment
-/// exactly: "2027-04-01 06:00 (UTC+13:00)" (spec/procurement/sourcing/ui-surface.md, SR6).
-pub(crate) fn respond_by(deadline: NaiveDateTime, timezone: Option<Tz>) -> String {
-    let deadline: DateTime<Utc> = Utc.from_utc_datetime(&deadline);
-    let local = match timezone {
-        Some(timezone) => deadline.with_timezone(&timezone).fixed_offset(),
-        None => deadline.fixed_offset(),
-    };
-    local.format("%Y-%m-%d %H:%M (UTC%:z)").to_string()
 }
 
 /// "_tender number_-_supplier code_ quote template.xlsx", with " DRAFT" before ".xlsx" while the
@@ -141,7 +131,6 @@ fn quote_template(
     connection: &StorageConnection,
     store_id: &str,
     tender_supplier_id: &str,
-    timezone: Option<Tz>,
 ) -> Result<QuoteTemplate, GenerateQuoteTemplateError> {
     let supplier = TenderSupplierRepository::new(connection)
         .query_one(
@@ -151,10 +140,6 @@ fn quote_template(
     let tender = find_store_tender(connection, store_id, &supplier.tender_id)?;
     let is_draft = tender.status == TenderStatus::Planning;
 
-    let organisation_name = StoreRepository::new(connection)
-        .query_one(StoreFilter::new().id(EqualFilter::equal_to(tender.store_id.clone())))?
-        .map(|store| store.name_row.name)
-        .unwrap_or_default();
     let supplier_name = NameRowRepository::new(connection)
         .find_one_by_id(&supplier.supplier_name_id)?
         .ok_or_else(|| {
@@ -166,29 +151,42 @@ fn quote_template(
         .into_iter()
         .map(|currency| currency.currency_row.code)
         .collect();
+    let mut manufacturers: Vec<QuoteTemplateManufacturer> = NameRepository::new(connection)
+        .query_by_filter(
+            &tender.store_id,
+            NameFilter {
+                is_manufacturer: Some(true),
+                ..Default::default()
+            },
+        )?
+        .into_iter()
+        .map(|name| QuoteTemplateManufacturer {
+            id: name.name_row.id,
+            code: name.name_row.code,
+            name: name.name_row.name,
+        })
+        .collect();
+    manufacturers.sort_by_key(|manufacturer| manufacturer.name.to_lowercase());
 
+    let tender_name = tender
+        .description
+        .clone()
+        .filter(|description| !description.trim().is_empty())
+        .unwrap_or_else(|| format!("Tender {}", tender.tender_number));
     Ok(QuoteTemplate {
         is_draft,
-        organisation_name,
         tender_id: tender.id.clone(),
         tender_number: tender.tender_number,
-        tender_description: tender.description.clone().unwrap_or_default(),
+        tender_name,
         tender_supplier_id: supplier.id,
         supplier_code: supplier_name.code,
         supplier_name: supplier_name.name,
-        respond_by: tender
-            .response_deadline_datetime
-            .map(|deadline| respond_by(deadline, timezone))
-            .unwrap_or_default(),
         incoterm: tender
             .incoterm
-            .map(|incoterm| format!("{} ({})", incoterm_code(incoterm), incoterm_name(incoterm)))
-            .unwrap_or_default(),
-        incoterm_code: tender
-            .incoterm
-            .map(|incoterm| incoterm_code(incoterm).to_string()),
+            .map(|incoterm| (incoterm_code(incoterm), incoterm_name(incoterm))),
         lines,
         currencies,
+        manufacturers,
     })
 }
 

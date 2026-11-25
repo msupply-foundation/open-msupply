@@ -96,12 +96,12 @@ import {
   adjustmentText,
   changeQuoteAction,
   decisionText,
+  deliveryMethodText,
+  deliveryText,
   detailText,
   documentCount,
   documentsButtonText,
   isShort,
-  leadTimeShortText,
-  leadTimeText,
   lineCrumb,
   lineReadKey,
   lineTitle,
@@ -601,8 +601,7 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
         cell: info => (
           <TwoLines
             first={productText(info.row.original)}
-            second={leadTimeShortText(info.row.original)}
-            title={info.row.original.leadTimeComment ?? undefined}
+            second={deliveryText(info.row.original)}
           />
         ),
       },
@@ -1125,24 +1124,18 @@ const QuoteDetails = (props: {
     </SidePanelSection>
     <SidePanelSection value="product" title={t('tender.evaluation.product')}>
       <FieldRow label={t('label.manufacturer')} readOnly>
-        {detailText(props.quote.manufacturer)}
-      </FieldRow>
-      <FieldRow label={t('tender.quote.brand')} readOnly>
-        {detailText(props.quote.brandName)}
-      </FieldRow>
-      <FieldRow label={t('tender.quote.country-of-origin')} readOnly>
-        {detailText(props.quote.countryOfOrigin)}
+        {detailText(props.quote.manufacturerName)}
       </FieldRow>
     </SidePanelSection>
     <SidePanelSection
       value="delivery"
       title={t('tender.evaluation.section-delivery')}
     >
-      <FieldRow label={t('tender.evaluation.lead-time')} readOnly>
-        {leadTimeText(props.quote)}
+      <FieldRow label={t('tender.quote.delivery-time')} readOnly>
+        {detailText(props.quote.deliveryTime)}
       </FieldRow>
-      <FieldRow label={t('tender.quote.lead-time-comment')} readOnly>
-        {detailText(props.quote.leadTimeComment)}
+      <FieldRow label={t('tender.quote.delivery-method')} readOnly>
+        {deliveryMethodText(props.quote)}
       </FieldRow>
     </SidePanelSection>
     <SidePanelSection

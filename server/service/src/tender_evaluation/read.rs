@@ -49,7 +49,6 @@ impl EvaluationQuote {
             supplier_name: &self.supplier_name,
             supplier_name_id: &self.supplier_name_id,
             manufacturer: &self.quote.manufacturer,
-            brand_name: self.quote.brand_name.as_deref(),
             quote_id: &self.quote.id,
         }
     }

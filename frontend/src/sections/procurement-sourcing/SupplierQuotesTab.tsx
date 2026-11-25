@@ -288,6 +288,16 @@ export const SupplierQuotesTab = (props: {
                     {refusedList(current().refusedRows)}
                   </Alert>
                 </Show>
+                <Show when={current().newManufacturers}>
+                  {text => (
+                    <Alert
+                      severity="info"
+                      testId="quote-load-new-manufacturers"
+                    >
+                      {text()}
+                    </Alert>
+                  )}
+                </Show>
                 <Show when={current().replaces}>
                   <Alert severity="warning">{current().replaces}</Alert>
                   <TextArea

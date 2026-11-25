@@ -14320,12 +14320,6 @@ export type TenderConnector = {
   totalCount: Scalars['Int']['output'];
 };
 
-export enum TenderDeliveryMethod {
-  Air = 'AIR',
-  Road = 'ROAD',
-  Sea = 'SEA',
-}
-
 /** A plan detail, named by an error when a change to it is rejected */
 export enum TenderDetailField {
   ContractEndDate = 'CONTRACT_END_DATE',
@@ -14518,12 +14512,12 @@ export type TenderEvaluationQuoteNode = {
   __typename: 'TenderEvaluationQuoteNode';
   /** Unit cost × (1 + price adjustment ÷ 100) */
   adjustedUnitCost?: Maybe<Scalars['Float']['output']>;
-  brandName?: Maybe<Scalars['String']['output']>;
-  countryOfOrigin?: Maybe<Scalars['String']['output']>;
   currencyCode: Scalars['String']['output'];
   currencyId: Scalars['String']['output'];
-  deliveryMethod: TenderDeliveryMethod;
-  deliveryTimeWeeks: Scalars['Int']['output'];
+  /** SEA, AIR or ROAD, or any other method as the supplier gave it */
+  deliveryMethod: Scalars['String']['output'];
+  /** How long the goods take to arrive, as the supplier gave it */
+  deliveryTime: Scalars['String']['output'];
   /** The quote's own documents: its photos and attachments for this line */
   documentsCount: Scalars['Int']['output'];
   evaluationOutcome: TenderQuoteEvaluationOutcome;
@@ -14535,9 +14529,18 @@ export type TenderEvaluationQuoteNode = {
    */
   isLowest: Scalars['Boolean']['output'];
   isPreferred: Scalars['Boolean']['output'];
-  leadTimeComment?: Maybe<Scalars['String']['output']>;
+  /** As the supplier wrote it */
   manufacturer: Scalars['String']['output'];
-  manufacturerLeadTimeWeeks: Scalars['Int']['output'];
+  /**
+   * The manufacturer name the quote's manufacturer links to: the one of that name, ignoring
+   * capitals and extra spaces, when there is exactly one
+   */
+  manufacturerId?: Maybe<Scalars['String']['output']>;
+  /**
+   * What to show for the manufacturer: the linked manufacturer's name, or as the supplier
+   * wrote it when there is no link
+   */
+  manufacturerName: Scalars['String']['output'];
   offeredNumberOfPacks: Scalars['Float']['output'];
   offeredPackSize: Scalars['Float']['output'];
   /** Offered pack size × offered number of packs, in units of the item */
@@ -15084,9 +15087,9 @@ export type TenderQuoteCurrencyNotFound = UpdateTenderQuoteErrorInterface & {
 
 /** A detail of a quote a change can be rejected for */
 export enum TenderQuoteDetailField {
-  DeliveryTimeWeeks = 'DELIVERY_TIME_WEEKS',
+  DeliveryMethod = 'DELIVERY_METHOD',
+  DeliveryTime = 'DELIVERY_TIME',
   Manufacturer = 'MANUFACTURER',
-  ManufacturerLeadTimeWeeks = 'MANUFACTURER_LEAD_TIME_WEEKS',
   OfferedNumberOfPacks = 'OFFERED_NUMBER_OF_PACKS',
   OfferedPackSize = 'OFFERED_PACK_SIZE',
   PricePerPack = 'PRICE_PER_PACK',
@@ -15120,14 +15123,14 @@ export type TenderQuoteFilterInput = {
 
 export type TenderQuoteNode = {
   __typename: 'TenderQuoteNode';
-  brandName?: Maybe<Scalars['String']['output']>;
   /** The reason given for the quote's latest change */
   changeReason?: Maybe<Scalars['String']['output']>;
-  countryOfOrigin?: Maybe<Scalars['String']['output']>;
   currencyCode: Scalars['String']['output'];
   currencyId: Scalars['String']['output'];
-  deliveryMethod: TenderDeliveryMethod;
-  deliveryTimeWeeks: Scalars['Int']['output'];
+  /** SEA, AIR or ROAD, or any other method as the supplier gave it */
+  deliveryMethod: Scalars['String']['output'];
+  /** How long the goods take to arrive, as the supplier gave it */
+  deliveryTime: Scalars['String']['output'];
   /** The quote's photos and attachments with a version not removed */
   documentCount: Scalars['Int']['output'];
   evaluationOutcome: TenderQuoteEvaluationOutcome;
@@ -15140,10 +15143,19 @@ export type TenderQuoteNode = {
    * then
    */
   itemName: Scalars['String']['output'];
-  leadTimeComment?: Maybe<Scalars['String']['output']>;
   lineNumber: Scalars['Int']['output'];
+  /** As the supplier wrote it */
   manufacturer: Scalars['String']['output'];
-  manufacturerLeadTimeWeeks: Scalars['Int']['output'];
+  /**
+   * The manufacturer name the quote's manufacturer links to: the one of that name, ignoring
+   * capitals and extra spaces, when there is exactly one
+   */
+  manufacturerId?: Maybe<Scalars['String']['output']>;
+  /**
+   * What to show for the manufacturer: the linked manufacturer's name, or as the supplier
+   * wrote it when there is no link
+   */
+  manufacturerName: Scalars['String']['output'];
   offeredNumberOfPacks: Scalars['Float']['output'];
   offeredPackSize: Scalars['Float']['output'];
   /** In the quote's currency, on the tender's Incoterm */
@@ -15165,12 +15177,6 @@ export type TenderQuoteRankOutOfRange = EvaluateTenderQuoteErrorInterface & {
   /** The highest rank the line's quotes can be given */
   acceptableQuoteCount: Scalars['Int']['output'];
   description: Scalars['String']['output'];
-};
-
-export type TenderQuoteWeeksNegative = UpdateTenderQuoteErrorInterface & {
-  __typename: 'TenderQuoteWeeksNegative';
-  description: Scalars['String']['output'];
-  field: TenderQuoteDetailField;
 };
 
 export type TenderQuotesNotReceived = DeleteTenderQuoteErrorInterface &
@@ -16724,15 +16730,14 @@ export type UpdateTenderQuoteErrorInterface = {
  * a nullable update with no value, or blank text, clears an optional detail
  */
 export type UpdateTenderQuoteInput = {
-  brandName?: InputMaybe<NullableStringUpdate>;
-  countryOfOrigin?: InputMaybe<NullableStringUpdate>;
   currencyId?: InputMaybe<Scalars['String']['input']>;
-  deliveryMethod?: InputMaybe<TenderDeliveryMethod>;
-  deliveryTimeWeeks?: InputMaybe<Scalars['Int']['input']>;
+  /** Sea, Air or Road, matched ignoring capitals and spaces, or any other method as given */
+  deliveryMethod?: InputMaybe<Scalars['String']['input']>;
+  /** How long the goods take to arrive, as the supplier gave it */
+  deliveryTime?: InputMaybe<Scalars['String']['input']>;
   id: Scalars['String']['input'];
-  leadTimeComment?: InputMaybe<NullableStringUpdate>;
+  /** As the supplier wrote it: the quote links to the manufacturer of that name again */
   manufacturer?: InputMaybe<Scalars['String']['input']>;
-  manufacturerLeadTimeWeeks?: InputMaybe<Scalars['Int']['input']>;
   offeredNumberOfPacks?: InputMaybe<Scalars['Float']['input']>;
   offeredPackSize?: InputMaybe<Scalars['Float']['input']>;
   /** In the quote's currency */

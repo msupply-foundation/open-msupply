@@ -42,14 +42,6 @@ function formatDay(value) {
   return `${Number(match[3])} ${MONTHS[Number(match[2]) - 1]} ${match[1]}`;
 }
 
-// The manufacturer lead time and delivery time, in weeks, as "6 + 3"; a time
-// not given reads "-"
-function formatLeadAndDelivery(lead, delivery) {
-  if (!isNumber(lead) && !isNumber(delivery)) return '';
-  const weeks = value => (isNumber(value) ? String(value) : '-');
-  return `${weeks(lead)} + ${weeks(delivery)}`;
-}
-
 // The query returns a list, but a list can arrive as an object keyed by index
 function asArray(nodes) {
   if (Array.isArray(nodes)) return nodes;
@@ -65,11 +57,10 @@ const compareText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const lower = text => (text || '').toLowerCase();
 
 // The supplier-name order: by supplier, then a supplier's own quotes by
-// manufacturer, then brand name, then a fixed order
+// manufacturer, then a fixed order
 const bySupplier = (a, b) =>
   compareText(lower(a.supplierName), lower(b.supplierName)) ||
-  compareText(lower(a.manufacturer), lower(b.manufacturer)) ||
-  compareText(lower(a.brandName), lower(b.brandName)) ||
+  compareText(lower(a.manufacturerName), lower(b.manufacturerName)) ||
   compareText(a.id || '', b.id || '');
 
 // From the lowest figure, a quote without one last
@@ -136,7 +127,7 @@ function aboveLowest(quote, lowest) {
 function quoteRow(quote, lowest) {
   return {
     supplierName: quote.supplierName || '',
-    manufacturer: quote.manufacturer || '',
+    manufacturer: quote.manufacturerName || '',
     offeredPackSizeText: formatQuantity(quote.offeredPackSize),
     offeredNumberOfPacksText: formatQuantity(quote.offeredNumberOfPacks),
     offeredQuantityText: formatQuantity(quote.offeredQuantity),
@@ -148,10 +139,8 @@ function quoteRow(quote, lowest) {
     adjustedUnitCostText: formatPrice(quote.adjustedUnitCost),
     aboveLowestText: formatAboveLowest(aboveLowest(quote, lowest)),
     totalInStoreCurrencyText: formatMoney(quote.totalInStoreCurrency),
-    leadAndDeliveryText: formatLeadAndDelivery(
-      quote.manufacturerLeadTimeWeeks,
-      quote.deliveryTimeWeeks
-    ),
+    // Free text as the supplier gave it
+    deliveryTime: quote.deliveryTime || '',
     shelfLife: quote.shelfLife || '',
     isLowest: quote.isLowest === true,
   };

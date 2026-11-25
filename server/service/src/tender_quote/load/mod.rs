@@ -35,7 +35,9 @@ use crate::{
         upload::{prepare_returned_quote_template, record_returned_quote_template},
     },
     tender_exchange_rate::{add_tender_exchange_rate_for_currency, seed_tender_exchange_rates},
-    tender_quote::{delete_quotes::delete_quotes_with_documents, query::document_counts},
+    tender_quote::{
+        delete_quotes::delete_quotes_with_documents, details::Manufacturers, query::document_counts,
+    },
 };
 
 mod read;
@@ -45,7 +47,7 @@ mod rows;
 mod test;
 
 use read::{QuoteSheet, ReadQuoteSheetError, read_quote_sheet};
-use rows::{LineForQuotes, check_rows};
+use rows::{LineForQuotes, RowChecks, check_rows};
 pub use rows::{QuoteFromFile, QuoteRowProblem, RefusedQuoteRow};
 
 /// A returned quote template for one invited supplier.
@@ -65,6 +67,9 @@ pub struct TenderQuotesFileCheck {
     /// The rows that load, in the file's order.
     pub quotes: Vec<QuoteFromFile>,
     pub refused_rows: Vec<RefusedQuoteRow>,
+    /// Each manufacturer the loading rows name that matches none of open mSupply's, in the order
+    /// the file first gives it: those quotes load with no manufacturer linked.
+    pub new_manufacturers: Vec<String>,
     /// The supplier's quotes the load replaces: none on its first load.
     pub replaced_quote_count: usize,
     /// When the supplier's quotes were last loaded, as the check found it: none when they never
@@ -116,6 +121,9 @@ pub enum LoadTenderQuotesError {
     NotAQuoteTemplate,
     TemplateOfAnotherTender,
     TemplateOfAnotherSupplier,
+    /// The template's headings or identifiers have moved, so its values can't be read as the
+    /// details their columns hold.
+    TemplateLayoutChanged,
     /// The file has no row that can be loaded: each filled-in row it has is refused.
     NoLoadableRows(Vec<RefusedQuoteRow>),
     /// Replacing is refused while any of the supplier's quotes has been evaluated.
@@ -312,10 +320,21 @@ fn check_file(
 
     let sheet = read_quote_sheet(&file.bytes)?;
     check_identifiers(&sheet, tender, supplier)?;
+    if !sheet.has_template_headings() {
+        return Err(LoadTenderQuotesError::TemplateLayoutChanged);
+    }
 
     let lines = tender_lines(connection, &tender.id)?;
     let currencies = currencies_by_code(connection)?;
-    let (quotes, refused_rows) = check_rows(&sheet, &lines, &currencies);
+    let manufacturers = Manufacturers::load(connection, &tender.store_id)?;
+    let (quotes, refused_rows) = check_rows(
+        &sheet,
+        &RowChecks {
+            lines: &lines,
+            currencies: &currencies,
+            manufacturers: &manufacturers,
+        },
+    );
     if quotes.is_empty() {
         return Err(LoadTenderQuotesError::NoLoadableRows(refused_rows));
     }
@@ -333,6 +352,7 @@ fn check_file(
     Ok((
         TenderQuotesFileCheck {
             file_name: file.file_name.clone(),
+            new_manufacturers: new_manufacturers(&quotes),
             quotes,
             refused_rows,
             replaced_quote_count: existing.len(),
@@ -340,6 +360,18 @@ fn check_file(
         },
         existing,
     ))
+}
+
+/// The manufacturers the quotes name with no link, each once, ignoring capitals, in the order the
+/// file first gives them.
+fn new_manufacturers(quotes: &[QuoteFromFile]) -> Vec<String> {
+    let mut seen = HashSet::new();
+    quotes
+        .iter()
+        .filter(|quote| quote.manufacturer_id.is_none())
+        .filter(|quote| seen.insert(quote.manufacturer.to_lowercase()))
+        .map(|quote| quote.manufacturer.clone())
+        .collect()
 }
 
 /// The template names the tender and the invited supplier it was produced for.
@@ -421,12 +453,9 @@ fn new_quote(tender_supplier_id: &str, quote: &QuoteFromFile) -> TenderQuoteRow 
         currency_id: quote.currency_id.clone(),
         shelf_life: quote.shelf_life.clone(),
         manufacturer: quote.manufacturer.clone(),
-        brand_name: quote.brand_name.clone(),
-        country_of_origin: quote.country_of_origin.clone(),
-        manufacturer_lead_time_weeks: quote.manufacturer_lead_time_weeks,
-        delivery_time_weeks: quote.delivery_time_weeks,
-        delivery_method: quote.delivery_method,
-        lead_time_comment: quote.lead_time_comment.clone(),
+        manufacturer_id: quote.manufacturer_id.clone(),
+        delivery_time: quote.delivery_time.clone(),
+        delivery_method: quote.delivery_method.clone(),
         supplier_comment: quote.supplier_comment.clone(),
         price_adjustment_percent: 0.0,
         evaluator_comment: None,
@@ -511,12 +540,8 @@ struct ReplacedQuoteLog {
     currency_code: String,
     shelf_life: String,
     manufacturer: String,
-    brand_name: Option<String>,
-    country_of_origin: Option<String>,
-    manufacturer_lead_time_weeks: i32,
-    delivery_time_weeks: i32,
+    delivery_time: String,
     delivery_method: String,
-    lead_time_comment: Option<String>,
     supplier_comment: Option<String>,
     price_adjustment_percent: f64,
     evaluator_comment: Option<String>,
@@ -564,12 +589,8 @@ fn replaced_quotes_log(
                     .unwrap_or_else(|| quote.currency_id.clone()),
                 shelf_life: quote.shelf_life.clone(),
                 manufacturer: quote.manufacturer.clone(),
-                brand_name: quote.brand_name.clone(),
-                country_of_origin: quote.country_of_origin.clone(),
-                manufacturer_lead_time_weeks: quote.manufacturer_lead_time_weeks,
-                delivery_time_weeks: quote.delivery_time_weeks,
-                delivery_method: quote.delivery_method.as_ref().to_string(),
-                lead_time_comment: quote.lead_time_comment.clone(),
+                delivery_time: quote.delivery_time.clone(),
+                delivery_method: quote.delivery_method.clone(),
                 supplier_comment: quote.supplier_comment.clone(),
                 price_adjustment_percent: quote.price_adjustment_percent,
                 evaluator_comment: quote.evaluator_comment.clone(),
@@ -607,6 +628,7 @@ impl From<ReadQuoteSheetError> for LoadTenderQuotesError {
                 LoadTenderQuotesError::FileUnreadable(reason)
             }
             ReadQuoteSheetError::NotAQuoteTemplate => LoadTenderQuotesError::NotAQuoteTemplate,
+            ReadQuoteSheetError::LayoutChanged => LoadTenderQuotesError::TemplateLayoutChanged,
         }
     }
 }

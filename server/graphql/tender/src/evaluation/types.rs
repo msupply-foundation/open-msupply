@@ -4,6 +4,8 @@
 use async_graphql::{dataloader::DataLoader, *};
 use graphql_core::{ContextExt, loader::ItemLoader, standard_graphql_error::StandardGraphqlError};
 use graphql_types::types::ItemNode;
+
+use crate::quotes::types::manufacturer_name;
 use service::tender_evaluation::{
     EvaluationLine, EvaluationQuote, TenderEvaluationLineDetail, TenderEvaluationLines,
     TenderEvaluationSummary,
@@ -15,14 +17,6 @@ pub enum TenderQuoteEvaluationOutcome {
     NotEvaluated,
     Acceptable,
     Disqualified,
-}
-
-#[derive(Enum, Copy, Clone, PartialEq, Eq, Debug)]
-#[graphql(remote = "repository::TenderDeliveryMethod")]
-pub enum TenderDeliveryMethod {
-    Sea,
-    Air,
-    Road,
 }
 
 /// What a line's preferred quote reads in the list of lines
@@ -398,32 +392,31 @@ impl TenderEvaluationQuoteNode {
         &self.quote.quote.shelf_life
     }
 
+    /// As the supplier wrote it
     pub async fn manufacturer(&self) -> &str {
         &self.quote.quote.manufacturer
     }
 
-    pub async fn brand_name(&self) -> &Option<String> {
-        &self.quote.quote.brand_name
+    /// The manufacturer name the quote's manufacturer links to: the one of that name, ignoring
+    /// capitals and extra spaces, when there is exactly one
+    pub async fn manufacturer_id(&self) -> &Option<String> {
+        &self.quote.quote.manufacturer_id
     }
 
-    pub async fn country_of_origin(&self) -> &Option<String> {
-        &self.quote.quote.country_of_origin
+    /// What to show for the manufacturer: the linked manufacturer's name, or as the supplier
+    /// wrote it when there is no link
+    pub async fn manufacturer_name(&self, ctx: &Context<'_>) -> Result<String> {
+        manufacturer_name(ctx, &self.quote.quote).await
     }
 
-    pub async fn manufacturer_lead_time_weeks(&self) -> i32 {
-        self.quote.quote.manufacturer_lead_time_weeks
+    /// How long the goods take to arrive, as the supplier gave it
+    pub async fn delivery_time(&self) -> &str {
+        &self.quote.quote.delivery_time
     }
 
-    pub async fn delivery_time_weeks(&self) -> i32 {
-        self.quote.quote.delivery_time_weeks
-    }
-
-    pub async fn delivery_method(&self) -> TenderDeliveryMethod {
-        self.quote.quote.delivery_method.into()
-    }
-
-    pub async fn lead_time_comment(&self) -> &Option<String> {
-        &self.quote.quote.lead_time_comment
+    /// SEA, AIR or ROAD, or any other method as the supplier gave it
+    pub async fn delivery_method(&self) -> &str {
+        &self.quote.quote.delivery_method
     }
 
     pub async fn supplier_comment(&self) -> &Option<String> {

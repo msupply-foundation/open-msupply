@@ -12142,12 +12142,6 @@ type TenderConnector {
 	nodes: [TenderNode!]!
 }
 
-enum TenderDeliveryMethod {
-	SEA
-	AIR
-	ROAD
-}
-
 """
 A plan detail, named by an error when a change to it is rejected
 """
@@ -12436,13 +12430,28 @@ type TenderEvaluationQuoteNode {
 	totalInQuoteCurrency: Float!
 	totalInStoreCurrency: Float
 	shelfLife: String!
+	"""
+	As the supplier wrote it
+	"""
 	manufacturer: String!
-	brandName: String
-	countryOfOrigin: String
-	manufacturerLeadTimeWeeks: Int!
-	deliveryTimeWeeks: Int!
-	deliveryMethod: TenderDeliveryMethod!
-	leadTimeComment: String
+	"""
+	The manufacturer name the quote's manufacturer links to: the one of that name, ignoring
+	capitals and extra spaces, when there is exactly one
+	"""
+	manufacturerId: String
+	"""
+	What to show for the manufacturer: the linked manufacturer's name, or as the supplier
+	wrote it when there is no link
+	"""
+	manufacturerName: String!
+	"""
+	How long the goods take to arrive, as the supplier gave it
+	"""
+	deliveryTime: String!
+	"""
+	SEA, AIR or ROAD, or any other method as the supplier gave it
+	"""
+	deliveryMethod: String!
 	supplierComment: String
 	"""
 	The quote's own documents: its photos and attachments for this line
@@ -13065,8 +13074,8 @@ enum TenderQuoteDetailField {
 	PRICE_PER_PACK
 	SHELF_LIFE
 	MANUFACTURER
-	MANUFACTURER_LEAD_TIME_WEEKS
-	DELIVERY_TIME_WEEKS
+	DELIVERY_TIME
+	DELIVERY_METHOD
 }
 
 type TenderQuoteDetailNotMoreThanZero implements UpdateTenderQuoteErrorInterface {
@@ -13118,13 +13127,28 @@ type TenderQuoteNode {
 	currencyId: String!
 	currencyCode: String!
 	shelfLife: String!
+	"""
+	As the supplier wrote it
+	"""
 	manufacturer: String!
-	brandName: String
-	countryOfOrigin: String
-	manufacturerLeadTimeWeeks: Int!
-	deliveryTimeWeeks: Int!
-	deliveryMethod: TenderDeliveryMethod!
-	leadTimeComment: String
+	"""
+	The manufacturer name the quote's manufacturer links to: the one of that name, ignoring
+	capitals and extra spaces, when there is exactly one
+	"""
+	manufacturerId: String
+	"""
+	What to show for the manufacturer: the linked manufacturer's name, or as the supplier
+	wrote it when there is no link
+	"""
+	manufacturerName: String!
+	"""
+	How long the goods take to arrive, as the supplier gave it
+	"""
+	deliveryTime: String!
+	"""
+	SEA, AIR or ROAD, or any other method as the supplier gave it
+	"""
+	deliveryMethod: String!
 	supplierComment: String
 	evaluationOutcome: TenderQuoteEvaluationOutcome!
 	isPreferred: Boolean!
@@ -13148,11 +13172,6 @@ type TenderQuoteRankOutOfRange implements EvaluateTenderQuoteErrorInterface {
 	The highest rank the line's quotes can be given
 	"""
 	acceptableQuoteCount: Int!
-}
-
-type TenderQuoteWeeksNegative implements UpdateTenderQuoteErrorInterface {
-	description: String!
-	field: TenderQuoteDetailField!
 }
 
 type TenderQuotesNotReceived implements UpdateTenderQuoteErrorInterface & DeleteTenderQuoteErrorInterface {
@@ -14641,13 +14660,18 @@ input UpdateTenderQuoteInput {
 	pricePerPack: Float
 	currencyId: String
 	shelfLife: String
+	"""
+	As the supplier wrote it: the quote links to the manufacturer of that name again
+	"""
 	manufacturer: String
-	brandName: NullableStringUpdate
-	countryOfOrigin: NullableStringUpdate
-	manufacturerLeadTimeWeeks: Int
-	deliveryTimeWeeks: Int
-	deliveryMethod: TenderDeliveryMethod
-	leadTimeComment: NullableStringUpdate
+	"""
+	How long the goods take to arrive, as the supplier gave it
+	"""
+	deliveryTime: String
+	"""
+	Sea, Air or Road, matched ignoring capitals and spaces, or any other method as given
+	"""
+	deliveryMethod: String
 	supplierComment: NullableStringUpdate
 	"""
 	Why the quote is changed: kept on the quote and in the log

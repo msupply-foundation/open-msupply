@@ -115,19 +115,17 @@ pub struct SupplierNameKey<'a> {
     pub supplier_name: &'a str,
     pub supplier_name_id: &'a str,
     pub manufacturer: &'a str,
-    pub brand_name: Option<&'a str>,
     pub quote_id: &'a str,
 }
 
 /// The supplier-name order: by supplier name, A to Z, with a supplier's own quotes by
-/// manufacturer, A to Z, then brand name, A to Z (a quote with no brand first). Quotes alike
-/// in all of these are in quote id order, so the order never changes between two readings.
-/// Names compare without regard to case.
+/// manufacturer, A to Z. Quotes alike in both are in quote id order, so the order never changes
+/// between two readings. Names compare without regard to case, so a manufacturer the supplier
+/// wrote in other capitals sorts with the one it links to.
 pub fn supplier_name_order(a: &SupplierNameKey, b: &SupplierNameKey) -> Ordering {
     compare_text(a.supplier_name, b.supplier_name)
         .then_with(|| a.supplier_name_id.cmp(b.supplier_name_id))
         .then_with(|| compare_text(a.manufacturer, b.manufacturer))
-        .then_with(|| compare_text(a.brand_name.unwrap_or(""), b.brand_name.unwrap_or("")))
         .then_with(|| a.quote_id.cmp(b.quote_id))
 }
 
@@ -308,28 +306,25 @@ mod test {
 
     #[test]
     fn the_supplier_name_order() {
-        let key = |supplier: &'static str,
-                   manufacturer: &'static str,
-                   brand: Option<&'static str>,
-                   id: &'static str| SupplierNameKey {
-            supplier_name: supplier,
-            supplier_name_id: supplier,
-            manufacturer,
-            brand_name: brand,
-            quote_id: id,
+        let key = |supplier: &'static str, manufacturer: &'static str, id: &'static str| {
+            SupplierNameKey {
+                supplier_name: supplier,
+                supplier_name_id: supplier,
+                manufacturer,
+                quote_id: id,
+            }
         };
         let mut keys = [
-            key("zeta", "Alpha", None, "1"),
-            key("Beta", "Mfr B", Some("brand"), "2"),
-            key("beta", "mfr a", Some("Zed"), "3"),
-            key("beta", "mfr a", Some("able"), "4"),
-            key("beta", "mfr a", None, "6"),
-            key("beta", "mfr a", None, "5"),
+            key("zeta", "Alpha", "1"),
+            key("Beta", "Mfr B", "2"),
+            key("beta", "mfr b", "3"),
+            key("beta", "Mfr A", "6"),
+            key("beta", "mfr a", "5"),
         ];
         keys.sort_by(supplier_name_order);
         let ids: Vec<&str> = keys.iter().map(|key| key.quote_id).collect();
         // "Beta" and "beta" are different suppliers with names equal but for case: each
-        // supplier's quotes stay together. Then manufacturer, brand (none first), quote id.
-        assert_eq!(ids, vec!["2", "5", "6", "4", "3", "1"]);
+        // supplier's quotes stay together. Then manufacturer, then quote id.
+        assert_eq!(ids, vec!["2", "5", "6", "3", "1"]);
     }
 }

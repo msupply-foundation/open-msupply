@@ -43,18 +43,14 @@ function quoteRow(quote) {
     // In the quote's own currency, as quoted
     pricePerPackText: formatPrice(quote.pricePerPack),
     currencyCode: quote.currencyCode || '',
-    manufacturer: quote.manufacturer || '',
-    brandName: quote.brandName || '',
-    countryOfOrigin: quote.countryOfOrigin || '',
     shelfLife: quote.shelfLife || '',
-    manufacturerLeadTimeWeeks: isNumber(quote.manufacturerLeadTimeWeeks)
-      ? quote.manufacturerLeadTimeWeeks
-      : '',
-    deliveryTimeWeeks: isNumber(quote.deliveryTimeWeeks)
-      ? quote.deliveryTimeWeeks
-      : '',
+    // Free text as the supplier gave it
+    deliveryTime: quote.deliveryTime || '',
+    // The linked manufacturer's name in open mSupply, or the supplier's text
+    manufacturer: quote.manufacturerName || '',
+    // SEA, AIR or ROAD, which the template prints in the user's language, or
+    // the method as the supplier gave it
     deliveryMethod: quote.deliveryMethod || '',
-    leadTimeComment: quote.leadTimeComment || '',
     supplierComment: quote.supplierComment || '',
   };
 }

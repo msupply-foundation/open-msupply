@@ -125,8 +125,8 @@ fn seed(connection: &StorageConnection, status: TenderStatus) {
                 currency_id: currency_a().id,
                 shelf_life: "24 months".to_string(),
                 manufacturer: "Maker Labs".to_string(),
-                manufacturer_lead_time_weeks: 4,
-                delivery_time_weeks: 2,
+                delivery_time: "6 weeks".to_string(),
+                delivery_method: "SEA".to_string(),
                 ..Default::default()
             })
             .unwrap();
@@ -144,7 +144,7 @@ mutation update($storeId: String!, $input: UpdateTenderQuoteInput!) {
     updateTenderQuote(storeId: $storeId, input: $input) {
         __typename
         ... on TenderQuoteNode {
-            id pricePerPack manufacturer brandName evaluationOutcome isPreferred rank changeReason
+            id pricePerPack manufacturer deliveryMethod evaluationOutcome isPreferred rank changeReason
         }
         ... on UpdateTenderQuoteError {
             error {
@@ -152,7 +152,6 @@ mutation update($storeId: String!, $input: UpdateTenderQuoteInput!) {
                 description
                 ... on TenderQuoteDetailNotMoreThanZero { field }
                 ... on TenderQuoteDetailRequired { field }
-                ... on TenderQuoteWeeksNegative { field }
             }
         }
     }
@@ -216,7 +215,7 @@ async fn graphql_update_tender_quote() {
         input(json!({
             "id": "quote_a",
             "pricePerPack": 5.0,
-            "brandName": { "value": "Brand" },
+            "deliveryMethod": "Courier",
             "reason": "Supplier corrected the price",
         })),
         None,
@@ -230,7 +229,7 @@ async fn graphql_update_tender_quote() {
             "id": "quote_a",
             "pricePerPack": 5.0,
             "manufacturer": "Maker Labs",
-            "brandName": "Brand",
+            "deliveryMethod": "Courier",
             "evaluationOutcome": "ACCEPTABLE",
             "isPreferred": true,
             "rank": 2,
@@ -258,9 +257,9 @@ async fn graphql_update_tender_quote() {
             Some("MANUFACTURER"),
         ),
         (
-            json!({ "id": "quote_a", "deliveryTimeWeeks": -1, "reason": "Weeks" }),
-            "TenderQuoteWeeksNegative",
-            Some("DELIVERY_TIME_WEEKS"),
+            json!({ "id": "quote_a", "deliveryTime": " ", "reason": "Delivery" }),
+            "TenderQuoteDetailRequired",
+            Some("DELIVERY_TIME"),
         ),
         (
             json!({ "id": "quote_a", "currencyId": "no_such_currency", "reason": "Currency" }),

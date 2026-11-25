@@ -198,7 +198,7 @@ query supplierTenderQuotes($storeId: String!, $supplierId: String!) {
         offeredNumberOfPacks
         pricePerPack
         currencyCode
-        manufacturer
+        manufacturerName
         evaluationOutcome
         isPreferred
       }

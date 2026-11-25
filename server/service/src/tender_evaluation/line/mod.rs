@@ -113,14 +113,7 @@ pub fn sort_quotes(quotes: &mut [EvaluationQuote], sort: TenderEvaluationQuoteSo
     quotes.sort_by(|a, b| {
         let by_column = match sort.key {
             Field::SupplierName => Ordering::Equal,
-            Field::Product => directed(
-                compare_text(&a.quote.manufacturer, &b.quote.manufacturer).then_with(|| {
-                    compare_text(
-                        a.quote.brand_name.as_deref().unwrap_or(""),
-                        b.quote.brand_name.as_deref().unwrap_or(""),
-                    )
-                }),
-            ),
+            Field::Product => directed(compare_text(&a.quote.manufacturer, &b.quote.manufacturer)),
             Field::Quantity => directed(
                 a.figures
                     .offered_quantity

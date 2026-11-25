@@ -50,13 +50,10 @@ const fromFile = (lineNumber: number): QuoteFromFile => ({
   currencyId: 'usd',
   currencyCode: 'USD',
   shelfLife: '24 months',
+  deliveryTime: '12 weeks',
   manufacturer: 'Acme',
-  brandName: null,
-  countryOfOrigin: null,
-  manufacturerLeadTimeWeeks: 4,
-  deliveryTimeWeeks: 2,
+  manufacturerId: null,
   deliveryMethod: 'SEA',
-  leadTimeComment: null,
   supplierComment: null,
 });
 
@@ -65,6 +62,7 @@ const revised = (): QuotesFileCheck => ({
   fileName: 'T12-SUP01 quote template (revised).xlsx',
   quotes: [fromFile(1), fromFile(2)],
   refusedRows: [],
+  newManufacturers: [],
   replacedQuoteCount: 3,
   quotesLoadedDatetime: null,
 });

@@ -39,8 +39,7 @@ query TenderSupplierQuotesEachItem($dataId: String!, $storeId: String!) {
           id
           supplierName
           evaluationOutcome
-          manufacturer
-          brandName
+          manufacturerName
           offeredPackSize
           offeredNumberOfPacks
           offeredQuantity
@@ -49,8 +48,7 @@ query TenderSupplierQuotesEachItem($dataId: String!, $storeId: String!) {
           pricePerPackInStoreCurrency
           unitCost
           totalInStoreCurrency
-          manufacturerLeadTimeWeeks
-          deliveryTimeWeeks
+          deliveryTime
           shelfLife
         }
       }

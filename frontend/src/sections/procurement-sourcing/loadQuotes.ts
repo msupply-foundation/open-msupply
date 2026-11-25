@@ -97,25 +97,24 @@ export type QuoteFromFile = {
   currencyId: string;
   currencyCode: string;
   shelfLife: string;
+  deliveryTime: string;
+  /** As the supplier wrote it. */
   manufacturer: string;
-  brandName: string | null;
-  countryOfOrigin: string | null;
-  manufacturerLeadTimeWeeks: number;
-  deliveryTimeWeeks: number;
+  /** The manufacturer of that name in open mSupply, when there is one. */
+  manufacturerId: string | null;
+  /** SEA, AIR or ROAD, or any other method as the supplier wrote it. */
   deliveryMethod: string;
-  leadTimeComment: string | null;
   supplierComment: string | null;
 };
 
 /** Why a row can't be loaded; `column` is the template column's key. */
 export type QuoteRowProblem =
   | { kind: 'UNKNOWN_LINE'; value: string | null }
+  | { kind: 'LINE_MISMATCH'; lineId: string; lineNumber: string }
   | { kind: 'MISSING'; column: string }
   | { kind: 'NOT_A_NUMBER'; column: string; value: string }
   | { kind: 'NOT_MORE_THAN_ZERO'; column: string }
-  | { kind: 'NOT_WHOLE_WEEKS'; column: string; value: string }
-  | { kind: 'UNKNOWN_CURRENCY'; value: string }
-  | { kind: 'UNKNOWN_DELIVERY_METHOD'; value: string };
+  | { kind: 'UNKNOWN_CURRENCY'; value: string };
 
 /** A filled-in row that can't be loaded, with each reason. */
 export type RefusedQuoteRow = {
@@ -130,6 +129,9 @@ export type QuotesFileCheck = {
   fileName: string;
   quotes: QuoteFromFile[];
   refusedRows: RefusedQuoteRow[];
+  /** Each manufacturer the file names that open mSupply doesn't have, in the
+   * order the file first gives it. */
+  newManufacturers: string[];
   replacedQuoteCount: number;
   /** When the supplier's quotes were last loaded, as the check found it:
    * null when they never have been. Sent back as it is with the load. */
@@ -144,6 +146,7 @@ export type LoadRefusalCode =
   | 'NOT_A_QUOTE_TEMPLATE'
   | 'TEMPLATE_OF_ANOTHER_TENDER'
   | 'TEMPLATE_OF_ANOTHER_SUPPLIER'
+  | 'TEMPLATE_LAYOUT_CHANGED'
   | 'NO_LOADABLE_ROWS'
   | 'QUOTES_ALREADY_EVALUATED'
   | 'REPLACE_REASON_REQUIRED'
@@ -159,6 +162,7 @@ const REFUSAL_CODES: readonly string[] = [
   'NOT_A_QUOTE_TEMPLATE',
   'TEMPLATE_OF_ANOTHER_TENDER',
   'TEMPLATE_OF_ANOTHER_SUPPLIER',
+  'TEMPLATE_LAYOUT_CHANGED',
   'NO_LOADABLE_ROWS',
   'QUOTES_ALREADY_EVALUATED',
   'REPLACE_REASON_REQUIRED',
@@ -187,6 +191,7 @@ const isCheck = (value: Record<string, unknown>): boolean =>
   typeof value.fileName === 'string' &&
   Array.isArray(value.quotes) &&
   Array.isArray(value.refusedRows) &&
+  Array.isArray(value.newManufacturers) &&
   typeof value.replacedQuoteCount === 'number' &&
   (value.quotesLoadedDatetime === null ||
     typeof value.quotesLoadedDatetime === 'string');
@@ -259,9 +264,8 @@ const MISSING: Record<string, LocaleKey> = {
   PRICE_PER_PACK: 'tender.sourcing.row-reason-no-price',
   CURRENCY: 'tender.sourcing.row-reason-no-currency',
   SHELF_LIFE: 'tender.sourcing.row-reason-no-shelf-life',
+  DELIVERY_TIME: 'tender.sourcing.row-reason-no-delivery-time',
   MANUFACTURER: 'tender.sourcing.row-reason-no-manufacturer',
-  MANUFACTURER_LEAD_TIME_WEEKS: 'tender.sourcing.row-reason-no-lead-time',
-  DELIVERY_TIME_WEEKS: 'tender.sourcing.row-reason-no-delivery-time',
   DELIVERY_METHOD: 'tender.sourcing.row-reason-no-delivery-method',
 };
 
@@ -271,8 +275,6 @@ const DETAIL: Record<string, LocaleKey> = {
   OFFERED_NUMBER_OF_PACKS: 'label.number-of-packs',
   OFFERED_PACK_SIZE: 'label.pack-size',
   PRICE_PER_PACK: 'label.price-per-pack',
-  MANUFACTURER_LEAD_TIME_WEEKS: 'tender.quote.manufacturer-lead-time',
-  DELIVERY_TIME_WEEKS: 'tender.quote.delivery-time',
 };
 
 const detail = (column: string): string => {
@@ -285,6 +287,8 @@ export const problemText = (problem: QuoteRowProblem): string => {
   switch (problem.kind) {
     case 'UNKNOWN_LINE':
       return t('tender.sourcing.row-reason-unknown-line');
+    case 'LINE_MISMATCH':
+      return t('tender.sourcing.row-reason-line-mismatch');
     case 'MISSING': {
       // Every required column has its reason; an unknown one is named as is.
       const key = MISSING[problem.column];
@@ -299,17 +303,8 @@ export const problemText = (problem: QuoteRowProblem): string => {
       return t('tender.sourcing.row-reason-not-more-than-zero', {
         detail: detail(problem.column),
       });
-    case 'NOT_WHOLE_WEEKS':
-      return t('tender.sourcing.row-reason-not-whole-weeks', {
-        detail: detail(problem.column),
-        value: problem.value,
-      });
     case 'UNKNOWN_CURRENCY':
       return t('tender.sourcing.row-reason-unknown-currency', {
-        value: problem.value,
-      });
-    case 'UNKNOWN_DELIVERY_METHOD':
-      return t('tender.sourcing.row-reason-unknown-delivery-method', {
         value: problem.value,
       });
   }
@@ -343,6 +338,9 @@ export type LoadReview = {
   matched: string;
   /** "_m_ rows cannot be loaded and are left out.", when some can't. */
   leftOut?: string;
+  /** "New manufacturers, loaded as written: _names_", when the file names
+   * any open mSupply doesn't have. */
+  newManufacturers?: string;
   /** Each row that can't be loaded, with its line number and reason. */
   refusedRows: string[];
   /** "Loading replaces the _k_ quotes already here.", when it replaces. */
@@ -367,6 +365,12 @@ export const loadReview = (
     leftOut:
       left > 0 ? tPlural('tender.sourcing.rows-left-out', left) : undefined,
     refusedRows: check.refusedRows.map(refusedRowText),
+    newManufacturers:
+      check.newManufacturers.length > 0
+        ? t('tender.sourcing.new-manufacturers', {
+            names: check.newManufacturers.join(', '),
+          })
+        : undefined,
     replaces:
       check.replacedQuoteCount > 0
         ? tPlural('tender.sourcing.replaces', check.replacedQuoteCount)
@@ -469,6 +473,8 @@ export const loadRefusal = (
     case 'TEMPLATE_OF_ANOTHER_TENDER':
     case 'NOT_A_QUOTE_TEMPLATE':
       return error(t('tender.sourcing.file-not-template', file));
+    case 'TEMPLATE_LAYOUT_CHANGED':
+      return error(t('tender.sourcing.file-layout-changed', file));
     case 'NO_LOADABLE_ROWS':
       return error(
         t('tender.sourcing.file-no-rows', file),

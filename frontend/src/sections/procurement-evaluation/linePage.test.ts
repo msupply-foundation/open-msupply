@@ -14,6 +14,8 @@ import {
   canChangeQuote,
   changeQuoteAction,
   decisionText,
+  deliveryMethodText,
+  deliveryText,
   detailText,
   documentCount,
   documentsButtonText,
@@ -27,6 +29,7 @@ import {
   packDiffers,
   pagerTargets,
   pagerText,
+  productText,
   quantityText,
   QUOTE_COLUMN,
   QUOTE_SORT_KEY,
@@ -89,12 +92,9 @@ const quote = (over: Partial<LineQuote> = {}): LineQuote => ({
   totalInStoreCurrency: 550,
   shelfLife: '24 months',
   manufacturer: 'Aspen',
-  brandName: 'Amoxil',
-  countryOfOrigin: 'South Africa',
-  manufacturerLeadTimeWeeks: 4,
-  deliveryTimeWeeks: 6,
+  manufacturerName: 'Aspen',
+  deliveryTime: '10 weeks',
   deliveryMethod: 'SEA',
-  leadTimeComment: null,
   supplierComment: null,
   documentsCount: 0,
   supplierDocumentsCount: 0,
@@ -580,6 +580,39 @@ describe('OMS-REG-PRCM-EVL-08.8 a finalised tender’s line page is read only', 
         now
       )
     ).toBe(true);
+  });
+});
+
+describe('the Product cell shows the manufacturer, with the delivery time and method beneath (evaluation ui-surface EV2)', () => {
+  it("shows the linked manufacturer's name in open mSupply, or as the supplier wrote it", () => {
+    expect(
+      productText(
+        quote({ manufacturer: 'aspen  pharma', manufacturerName: 'Aspen' })
+      )
+    ).toBe('Aspen');
+    expect(
+      productText(
+        quote({ manufacturer: 'Zeta Labs', manufacturerName: 'Zeta Labs' })
+      )
+    ).toBe('Zeta Labs');
+  });
+
+  it('reads "delivery time, method", the time as the supplier gave it', () => {
+    expect(deliveryText(quote({ deliveryTime: '12 weeks' }))).toBe(
+      '12 weeks, Sea'
+    );
+    expect(
+      deliveryText(
+        quote({ deliveryTime: 'About 3 months', deliveryMethod: 'AIR' })
+      )
+    ).toBe('About 3 months, Air');
+  });
+
+  it('OMS-REG-PRCM-SRC-07.30 shows a method other than Sea, Air or Road as the supplier gave it', () => {
+    const courier = quote({ deliveryMethod: 'Courier' });
+    expect(deliveryMethodText(courier)).toBe('Courier');
+    expect(deliveryText(courier)).toBe('10 weeks, Courier');
+    expect(deliveryMethodText(quote({ deliveryMethod: 'ROAD' }))).toBe('Road');
   });
 });
 

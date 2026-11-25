@@ -470,8 +470,8 @@ async fn a_new_quotes_price_adjustment_is_0() {
         .batch_execute(&format!(
             "INSERT INTO tender_quote (id, tender_supplier_id, tender_line_id, evaluation_outcome, \
              offered_number_of_packs, offered_pack_size, price_per_pack, currency_id, shelf_life, \
-             manufacturer, manufacturer_lead_time_weeks, delivery_time_weeks, delivery_method) \
-             VALUES ('{}', '{}', '{}', 'NOT_EVALUATED', 1, 20, 4, '{}', '12 months', 'Maker', 2, 3, 'AIR');",
+             manufacturer, delivery_time, delivery_method) \
+             VALUES ('{}', '{}', '{}', 'NOT_EVALUATED', 1, 20, 4, '{}', '12 months', 'Maker', '5 weeks', 'AIR');",
             q("loaded"),
             loaded.tender_supplier_id,
             loaded.tender_line_id,

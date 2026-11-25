@@ -39,8 +39,7 @@ query TenderSupplierQuotesAdjustedPrice($dataId: String!, $storeId: String!) {
           id
           supplierName
           evaluationOutcome
-          manufacturer
-          brandName
+          manufacturerName
           offeredPackSize
           offeredNumberOfPacks
           offeredQuantity
@@ -52,8 +51,7 @@ query TenderSupplierQuotesAdjustedPrice($dataId: String!, $storeId: String!) {
           adjustedUnitCost
           isLowest
           totalInStoreCurrency
-          manufacturerLeadTimeWeeks
-          deliveryTimeWeeks
+          deliveryTime
           shelfLife
         }
       }

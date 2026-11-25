@@ -271,8 +271,7 @@ async fn tender_evaluation_line_sorted_by_a_column() {
         quote.rank = Some(2);
     });
     change_quote(&connection, "q5b", |quote| {
-        quote.manufacturer = "Acme".to_string();
-        quote.brand_name = Some("B".to_string());
+        quote.manufacturer = "Acme Labs".to_string();
         quote.supplier_comment = None;
         quote.evaluator_comment = None;
         quote.evaluation_outcome = TenderQuoteEvaluationOutcome::Acceptable;
@@ -280,7 +279,6 @@ async fn tender_evaluation_line_sorted_by_a_column() {
     });
     change_quote(&connection, "q5c", |quote| {
         quote.manufacturer = "acme".to_string();
-        quote.brand_name = Some("A".to_string());
         quote.supplier_comment = Some("apple".to_string());
         quote.evaluator_comment = Some("apple".to_string());
         quote.offered_number_of_packs = 5.0;
@@ -315,7 +313,7 @@ async fn tender_evaluation_line_sorted_by_a_column() {
     // Totals in the store's currency: q5a 45, q5b 20, q5c 2.5.
     // Quantities: q5a and q5b 200, q5c 100.
     let cases = [
-        // name_b's quotes by manufacturer ("Acme" and "acme" alike), then brand.
+        // name_b's quotes by manufacturer, without regard to case: "acme" before "Acme Labs".
         (Field::SupplierName, false, ["q5a", "q5c", "q5b"]),
         (Field::SupplierName, true, ["q5b", "q5c", "q5a"]),
         (Field::Product, false, ["q5c", "q5b", "q5a"]),

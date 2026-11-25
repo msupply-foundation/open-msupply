@@ -44,7 +44,6 @@ impl RankedQuote {
             supplier_name: &self.supplier_name,
             supplier_name_id: &self.supplier_name_id,
             manufacturer: &self.row.manufacturer,
-            brand_name: self.row.brand_name.as_deref(),
             quote_id: &self.row.id,
         }
     }
