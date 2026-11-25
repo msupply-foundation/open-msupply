@@ -621,9 +621,12 @@ async fn hsh_download_again_loads_only_whats_new() {
         2
     );
 
-    // A third download finds nothing new, and isn't logged
+    // A third download loads nothing new, but still can't load the organisations it couldn't
+    // before, so it's logged with them
+    // covers: OMS-REG-PRCM-HSH-06.15
     let nothing = apply(&service_provider, &submitted(), &[]);
     assert_eq!(nothing.quote_count, 0);
+    assert!(!nothing.not_loaded.is_empty());
     assert_eq!(
         tender_logs(
             &connection,
@@ -631,7 +634,58 @@ async fn hsh_download_again_loads_only_whats_new() {
             ActivityLogType::TenderQuotesDownloadedFromHsh
         )
         .len(),
-        2
+        3
+    );
+}
+
+#[actix_rt::test]
+async fn hsh_download_that_loads_nothing_but_adds_a_supplier_is_logged() {
+    let (service_provider, connection) = setup(
+        "hsh_download_loads_nothing_adds_supplier",
+        TenderStatus::Advertised,
+    )
+    .await;
+    // Island's only line is in AUD, which open mSupply doesn't have
+    let aud_only = HshSubmittedQuotes {
+        quotes: vec![quote(
+            "q_island",
+            ISLAND,
+            "Island Medical Distributors",
+            "2026-11-23T02:00:00Z",
+        )],
+        lines: vec![line("island_3", "q_island", 3, 2.0, "AUD")],
+        summaries: vec![summary(
+            ISLAND,
+            "Island Medical Distributors",
+            "2026-11-15T01:00:00Z",
+        )],
+        manufacturers: HashMap::from([(MANUFACTURER.to_string(), "Global Generics".to_string())]),
+        attachments: Vec::new(),
+    };
+    let download = apply(&service_provider, &aud_only, &[]);
+
+    // covers: OMS-REG-PRCM-HSH-06.15 — a download that loads no quote is still logged when it
+    // couldn't load something, so the reason stays on record; the tender stays Advertised
+    assert_eq!(download.quote_count, 0);
+    assert!(
+        download
+            .not_loaded
+            .iter()
+            .any(|reason| matches!(reason, HshNotLoaded::CurrencyMissing { .. }))
+    );
+    assert_eq!(tender(&connection).status, TenderStatus::Advertised);
+    let logs = tender_logs(
+        &connection,
+        TENDER,
+        ActivityLogType::TenderQuotesDownloadedFromHsh,
+    );
+    assert_eq!(logs.len(), 1);
+    assert!(
+        logs[0]
+            .changed_to
+            .as_deref()
+            .unwrap_or_default()
+            .contains("AUD")
     );
 }
 

@@ -596,6 +596,15 @@ pub fn apply_hsh_download(
                 for currency_id in &applied.currency_ids {
                     add_tender_exchange_rate_for_currency(connection, &tender.id, currency_id)?;
                 }
+            }
+
+            // Logged whenever the download did something or couldn't: a quote or a supplier
+            // added, or something it couldn't load, so the reasons stay on record. Only a
+            // download that found nothing at all goes unlogged (rules § activity log).
+            if applied.quote_count > 0
+                || !applied.added_suppliers.is_empty()
+                || !applied.not_loaded.is_empty()
+            {
                 activity_log_entry(
                     ctx,
                     ActivityLogType::TenderQuotesDownloadedFromHsh,
