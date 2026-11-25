@@ -4258,5 +4258,10 @@
   "warning.insufficient-recent-stocktake-items": "شما شمارش فزیکی حداقل {{ minItems }} واکسین و مواد خشک را در {{ maxAge }} روز گذشته تکمیل نکرده‌اید. موجودی ستاک شما ممکن است دقیق نباشد. آیا مطمئن هستید که می‌خواهید ادامه دهید؟",
   "warning.manual-store-requisition": "وارد کردن درخواست از این گدام ممکن است منجر به تکراری شدن شود اگر از این گدام نیز یک سفارش داخلی ارسال کند.",
   "warning.nothing-to-supply": "چیزی برای اکمال باقی نمانده!",
-  "warning.requested-exceeds-suggested": "مقدار که درخواست نمودید نسبت به مقداری که برای شما پیشنهاد شده است کمتر است"
+  "warning.requested-exceeds-suggested": "مقدار که درخواست نمودید نسبت به مقداری که برای شما پیشنهاد شده است کمتر است",
+  "button.enter-values-manually": "نخیر، مقادیر را به صورت دستی وارد کنید",
+  "heading.is-this-stock-one-of-these-variants": "آیا این موجودی یکی از این انواع است؟",
+  "label.cold-storage": "ذخیره‌سازی زنجیره سرد",
+  "label.none-of-these": "هیچ‌کدام از این‌ها؟",
+  "messages.choosing-a-variant-fills": "با انتخاب یکی، سازنده و حجم در هر بسته آن پر می‌شود."
 }
