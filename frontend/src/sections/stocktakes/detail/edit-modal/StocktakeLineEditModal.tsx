@@ -1045,11 +1045,14 @@ const StocktakeLineEditContent = (
   // inserted right after the source.
   const duplicateLine = (line: DraftLine) => {
     const copy: DraftLine = {
-      ...unwrap(line),
+      // Deep copy, so the duplicate is fully separate from its source.
+      ...structuredClone(unwrap(line)),
       id: generateUUID(),
       isNew: true,
       snapshotNumberOfPacks: 0,
       countedNumberOfPacks: null,
+      // A reason explains a count, and the copy has none yet.
+      reasonOption: null,
       // A duplicate is a fresh batch with no stock behind it, so it always
       // inserts by item. It must not keep the source's stockLineId: a stock
       // line can sit on a stocktake only once, so a second insert against it
