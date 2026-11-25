@@ -1,16 +1,28 @@
 //! Shared checks for service validation.
 //!
-//! Checks that a record belongs to the store a request is made in follow one shape:
+//! A record a request names by id is read within the request's store, through its row
+//! repository's store-scoped lookup, e.g.
+//! `LocationRowRepository::new(connection).find_one_by_id(store_id, id)?` followed by
+//! `.ok_or(LocationDoesNotExist)?`. Another store's record reads as not found: the request
+//! gets the module's "does not exist" error, so the answer says nothing about other stores'
+//! records. Equipment has its own rule, read with
+//! `AssetRowRepository::find_one_by_id(asset_store_access(store_id), id)`: equipment with no
+//! store is usable from any store, and on the central server so is every store's.
+//!
+//! Those repositories read across stores only with `find_one_by_id_any_store` (and
+//! `find_many_by_id_any_store`). Call those from sync, transfer processors, loaders and
+//! migrations, or with a comment saying why.
+//!
+//! Record kinds without a store-scoped lookup yet follow the older shape:
 //! - `check_<record>_in_store(connection, store_id, id)` loads the record by id and
-//!   answers whether it exists in that store, e.g. `crate::check_location_in_store`,
-//!   `cold_chain::validate::check_sensor_in_store`.
+//!   answers whether it exists in that store, e.g. `crate::check_location_in_store`.
 //! - `check_<record>_store(&row, store_id)` checks a row that's already loaded, e.g.
-//!   `invoice::validate::check_invoice_store`, `asset::validate::check_asset_store`.
+//!   `invoice::validate::check_invoice_store`.
 //!   [`check_store_id_matches`] compares two store ids.
 //!
 //! A `check_<record>_exists(id, connection)` check (e.g.
-//! `location::validate::check_location_exists`) only looks the record up and doesn't check
-//! its store.
+//! `asset::validate::check_asset_exists`) only looks the record up and doesn't check its
+//! store.
 
 use chrono::{NaiveDate, Utc};
 use repository::{
