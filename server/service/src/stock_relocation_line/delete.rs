@@ -8,7 +8,6 @@ use crate::service_provider::ServiceContext;
 #[derive(Debug, PartialEq)]
 pub enum DeleteStockRelocationLineError {
     LineDoesNotExist,
-    NotThisStoreRelocation,
     StockRelocationFinalised,
     DatabaseError(RepositoryError),
 }
@@ -40,11 +39,8 @@ fn validate(
         .ok_or(LineDoesNotExist)?;
 
     let sr = StockRelocationRowRepository::new(connection)
-        .find_one_by_id_any_store(&line.stock_relocation_id)?
+        .find_one_by_id(store_id, &line.stock_relocation_id)?
         .ok_or(LineDoesNotExist)?;
-    if sr.store_id != store_id {
-        return Err(NotThisStoreRelocation);
-    }
     if sr.status == StockRelocationStatus::Finalised {
         return Err(StockRelocationFinalised);
     }
@@ -165,7 +161,7 @@ mod test {
         );
         assert_eq!(
             delete_stock_relocation_line(&ctx, "store_b", line_id),
-            Err(DeleteStockRelocationLineError::NotThisStoreRelocation)
+            Err(DeleteStockRelocationLineError::LineDoesNotExist)
         );
 
         let finalised_id = new_movement(&service_provider, &ctx).await;

@@ -22,9 +22,7 @@ fn map_delete_line_error(error: DeleteLineServiceError) -> async_graphql::Error 
     use DeleteLineServiceError as E;
     let formatted_error = format!("{error:#?}");
     match error {
-        E::LineDoesNotExist | E::NotThisStoreRelocation | E::StockRelocationFinalised => {
-            BadUserInput(formatted_error)
-        }
+        E::LineDoesNotExist | E::StockRelocationFinalised => BadUserInput(formatted_error),
         E::DatabaseError(_) => InternalError(formatted_error),
     }
     .extend()

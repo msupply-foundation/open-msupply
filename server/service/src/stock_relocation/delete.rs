@@ -13,7 +13,6 @@ pub struct DeleteStockRelocation {
 #[derive(Debug, PartialEq)]
 pub enum DeleteStockRelocationError {
     RelocationDoesNotExist,
-    NotThisStoreRelocation,
     RelocationAlreadyFinalised,
     DatabaseError(RepositoryError),
 }
@@ -66,12 +65,8 @@ fn validate(
     use DeleteStockRelocationError::*;
 
     let row = StockRelocationRowRepository::new(connection)
-        .find_one_by_id_any_store(id)?
+        .find_one_by_id(store_id, id)?
         .ok_or(RelocationDoesNotExist)?;
-
-    if row.store_id != store_id {
-        return Err(NotThisStoreRelocation);
-    }
     if row.status == StockRelocationStatus::Finalised {
         return Err(RelocationAlreadyFinalised);
     }
@@ -232,7 +227,7 @@ mod test {
                 "store_b",
                 DeleteStockRelocation { id: id.clone() }
             ),
-            Err(DeleteStockRelocationError::NotThisStoreRelocation)
+            Err(DeleteStockRelocationError::RelocationDoesNotExist)
         );
 
         let finalised_id = new_movement(&service_provider, &ctx);

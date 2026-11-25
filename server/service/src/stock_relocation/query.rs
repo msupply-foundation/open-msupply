@@ -88,9 +88,10 @@ pub fn get_stock_relocation_draft_lines(
             return Ok(vec![]);
         };
         // Another store's line is treated as not found
-        let relocation = StockRelocationRowRepository::new(&ctx.connection)
-            .find_one_by_id_any_store(&line.stock_relocation_id)?;
-        if relocation.is_none_or(|relocation| relocation.store_id != store_id) {
+        if StockRelocationRowRepository::new(&ctx.connection)
+            .find_one_by_id(store_id, &line.stock_relocation_id)?
+            .is_none()
+        {
             return Ok(vec![]);
         }
 

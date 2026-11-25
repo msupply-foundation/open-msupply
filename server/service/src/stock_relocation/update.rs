@@ -24,7 +24,6 @@ pub struct UpdateStockRelocation {
 #[derive(Debug, PartialEq)]
 pub enum UpdateStockRelocationError {
     StockRelocationDoesNotExist,
-    NotThisStoreRelocation,
     StockRelocationFinalised,
     CannotReverseStatus,
     MovementHasNoLines,
@@ -47,11 +46,8 @@ pub fn update_stock_relocation(
             use UpdateStockRelocationError::*;
 
             let mut row = StockRelocationRowRepository::new(connection)
-                .find_one_by_id_any_store(&input.id)?
+                .find_one_by_id(store_id, &input.id)?
                 .ok_or(StockRelocationDoesNotExist)?;
-            if row.store_id != store_id {
-                return Err(NotThisStoreRelocation);
-            }
             if row.status == StockRelocationStatus::Finalised {
                 return Err(StockRelocationFinalised);
             }
@@ -96,7 +92,7 @@ fn finalise(
     let comment = format!("Stock movement #{}", relocation.stock_movement_number);
 
     for mut line in lines {
-        let stock_line = validate_line_movement(
+        let movement = validate_line_movement(
             connection,
             store_id,
             &LineMovement {
@@ -111,7 +107,7 @@ fn finalise(
         })?;
 
         line.destination_stock_line_id =
-            apply_movement(ctx, connection, &line, stock_line, &comment)?;
+            apply_movement(ctx, connection, &line, movement.stock_line, &comment)?;
         line_repo.upsert_one(&line)?;
     }
 

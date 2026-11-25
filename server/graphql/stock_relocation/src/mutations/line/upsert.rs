@@ -91,7 +91,6 @@ fn map_upsert_error(error: UpsertServiceError) -> Result<UpsertLineErrorInterfac
             }));
         }
         E::StockRelocationDoesNotExist
-        | E::NotThisStoreRelocation
         | E::StockRelocationFinalised
         | E::LineBelongsToAnotherRelocation
         | E::ValidateMovement(_) => BadUserInput(formatted_error),
