@@ -253,7 +253,7 @@ mod update {
             Err(UpdatePurchaseOrderError::DonorDoesNotExist)
         );
 
-        // NotThisStorePurchaseOrder: store B's order, edited as store A
+        // Store B's order, edited as store A: not found
         let other_store_order = mock_purchase_order_d();
         assert_eq!(
             service.update_purchase_order(
@@ -266,7 +266,7 @@ mod update {
                     ..Default::default()
                 },
             ),
-            Err(UpdatePurchaseOrderError::NotThisStorePurchaseOrder)
+            Err(UpdatePurchaseOrderError::PurchaseOrderDoesNotExist)
         );
         // Store B's order is unchanged
         assert_eq!(

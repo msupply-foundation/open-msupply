@@ -229,7 +229,6 @@ fn map_error(error: ServiceError) -> Result<UpdateErrorInterface> {
 
         ServiceError::SupplierDoesNotExist
         | ServiceError::PurchaseOrderDoesNotExist
-        | ServiceError::NotThisStorePurchaseOrder
         | ServiceError::NotASupplier
         | ServiceError::DonorDoesNotExist
         | ServiceError::CannotEditSentPurchaseOrder

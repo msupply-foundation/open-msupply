@@ -31,7 +31,6 @@ pub const PURCHASE_ORDER_CUSTOM_FIELD_SCOPE: &str = "purchase_order";
 pub enum UpdatePurchaseOrderError {
     SupplierDoesNotExist,
     PurchaseOrderDoesNotExist,
-    NotThisStorePurchaseOrder,
     UpdatedRecordNotFound,
     NotASupplier,
     DonorDoesNotExist,
@@ -195,6 +194,7 @@ pub fn update_purchase_order(
             }
 
             purchase_order_repository
+                // Any store's read: the order validate checked, read back after the update
                 .find_one_by_id_any_store(&updated_purchase_order.id)?
                 .ok_or(UpdatePurchaseOrderError::UpdatedRecordNotFound)
         })

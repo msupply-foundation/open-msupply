@@ -22,14 +22,12 @@ pub fn validate(
 ) -> Result<(PurchaseOrder, Option<PurchaseOrderStatus>), UpdatePurchaseOrderError> {
     let purchase_order = PurchaseOrderRepository::new(connection)
         .query_by_filter(
-            PurchaseOrderFilter::new().id(EqualFilter::equal_to(input.id.to_string())),
+            PurchaseOrderFilter::new()
+                .id(EqualFilter::equal_to(input.id.to_string()))
+                .store_id(EqualFilter::equal_to(store_id.to_string())),
         )?
         .pop()
         .ok_or(UpdatePurchaseOrderError::PurchaseOrderDoesNotExist)?;
-
-    if purchase_order.purchase_order_row.store_id != store_id {
-        return Err(UpdatePurchaseOrderError::NotThisStorePurchaseOrder);
-    }
 
     let current_status = &purchase_order.purchase_order_row.status;
     if matches!(

@@ -184,7 +184,6 @@ fn map_error(error: ServiceError) -> Result<UpdateResponse> {
             BadUserInput(formatted_error)
         }
         ServiceError::ItemDoesNotExist
-        | ServiceError::NotThisStorePurchaseOrder
         | ServiceError::CannotChangeStatus
         | ServiceError::CannotEditPurchaseOrderLine
         | ServiceError::CannotEditExpectedDeliveryDate

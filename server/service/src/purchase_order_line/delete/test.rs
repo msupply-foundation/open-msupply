@@ -44,7 +44,7 @@ mod delete {
             Err(DeletePurchaseOrderLineError::CannotEditPurchaseOrder)
         );
 
-        // NotThisStorePurchaseOrder: store A's line, deleted as store B
+        // Store A's line, deleted as store B: not found
         let store_b_context = service_provider
             .context(mock_store_b().id, mock_user_account_a().id)
             .unwrap();
@@ -55,7 +55,7 @@ mod delete {
                 .delete_purchase_order_lines(&store_b_context, vec![other_store_line.id.clone()]),
             Ok(vec![(
                 other_store_line.id.clone(),
-                Err(DeletePurchaseOrderLineError::NotThisStorePurchaseOrder)
+                Err(DeletePurchaseOrderLineError::PurchaseOrderLineDoesNotExist)
             )])
         );
         // The line is still there and nothing was logged against its order

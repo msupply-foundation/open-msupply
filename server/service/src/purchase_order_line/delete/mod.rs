@@ -18,7 +18,6 @@ use validate::validate;
 pub enum DeletePurchaseOrderLineError {
     PurchaseOrderLineDoesNotExist,
     PurchaseOrderDoesNotExist,
-    NotThisStorePurchaseOrder,
     CannotEditPurchaseOrder,
     DatabaseError(RepositoryError),
 }

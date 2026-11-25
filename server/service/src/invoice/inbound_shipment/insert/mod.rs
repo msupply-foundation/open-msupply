@@ -76,7 +76,6 @@ pub enum InsertInboundShipmentError {
     InvoiceAlreadyExists,
     WrongInboundShipmentType,
     PurchaseOrderDoesNotExist,
-    NotThisStorePurchaseOrder,
     AddLinesFromPurchaseOrderWithoutPurchaseOrder,
     // Name validation
     OtherPartyDoesNotExist,
@@ -229,7 +228,7 @@ mod test {
             ),
             Err(ServiceError::OtherPartyNotASupplier)
         );
-        // NotThisStorePurchaseOrder: store B's order, as store A
+        // Store B's order, as store A: not found
         assert_eq!(
             service.insert_inbound_shipment(
                 &context,
@@ -242,7 +241,7 @@ mod test {
                 },
                 InboundShipmentType::InboundShipmentExternal,
             ),
-            Err(ServiceError::NotThisStorePurchaseOrder)
+            Err(ServiceError::PurchaseOrderDoesNotExist)
         );
         // No shipment was created
         assert_eq!(
