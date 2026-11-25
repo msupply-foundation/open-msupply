@@ -3,6 +3,7 @@ import type {
   NextAction,
   StepFlag,
 } from '../procurement/frame/TenderPageContext';
+import type { ToConfirmContent } from '../procurement/frame/toConfirm';
 import type { TenderStatus } from '../procurement/frame/tenderSteps';
 import type {
   MoveTenderLinesVariables,
@@ -416,14 +417,47 @@ export const gapLines = (gaps: readonly ItemsGap[]): string[] =>
   );
 
 /**
- * A gap's words in the notice under the steps, "Needed before you confirm:
- * _gap_." as Plan's reads: "at least one item", or "2 items are missing a
- * total quantity". Each is a link in the notice (ItemsGapsNotice).
+ * A gap's words in the "To confirm:" notice at the top of the tab: "no items
+ * added", or "2 items are missing a total quantity".
  */
 export const neededGapText = (gap: ItemsGap): string =>
   gap.kind === 'noLines'
-    ? t('tender.items.needed-an-item')
+    ? t('tender.items.no-items-added')
     : tPlural('tender.items.gap-missing-quantity', gap.count);
+
+/**
+ * The Items tab's "To confirm" notice (items ui-surface › moving on): "To
+ * confirm: 1 item is missing a total quantity.", as Plan's reads. Each gap is
+ * a link where there is something to go to: the incomplete lines (shown on
+ * their own, the line opened when there is one, as the Review and confirm
+ * window's Items link does), or a new line when there are none and the user
+ * can add one.
+ */
+export const itemsToConfirm = (
+  gaps: readonly ItemsGap[],
+  actions: {
+    canAdd: boolean;
+    onShowIncomplete: () => void;
+    onAddItem: () => void;
+  }
+): ToConfirmContent => ({
+  sentence: 'tender.items.to-confirm-note',
+  gaps: gaps.map(gap =>
+    gap.kind === 'incomplete'
+      ? {
+          text: neededGapText(gap),
+          testId: 'tender-items-gap-link-incomplete',
+          onFix: actions.onShowIncomplete,
+        }
+      : actions.canAdd
+        ? {
+            text: neededGapText(gap),
+            testId: 'tender-items-gap-link-no-items',
+            onFix: actions.onAddItem,
+          }
+        : { text: neededGapText(gap) }
+  ),
+});
 
 /** How many things to fix: the lines missing a total, or 1 for no lines. */
 const gapCount = (gaps: readonly ItemsGap[]): number =>

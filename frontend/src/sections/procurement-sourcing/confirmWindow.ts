@@ -208,20 +208,18 @@ export const sourceGap = (
 };
 
 /**
- * The Source tab's step note shows while the gap is listed (its flag is set,
- * or the tab was opened from the window's link) and the tab still holds it.
- * Its words say which.
+ * The Source tab's "To confirm" notice shows while the gap is listed (its
+ * flag is set, or the tab was opened from the window's link) and the tab
+ * still holds it. Its sentence says which.
  */
 export const sourceStepNote = (
   listed: boolean,
   gap: SourceGap | undefined
-): string | undefined =>
+): LocaleKey | undefined =>
   listed && gap
-    ? t(
-        gap === 'route'
-          ? 'tender.sourcing.step-note-route'
-          : 'tender.sourcing.step-note'
-      )
+    ? gap === 'route'
+      ? 'tender.sourcing.step-note-route'
+      : 'tender.sourcing.step-note'
     : undefined;
 
 // ── Confirm ─────────────────────────────────────────────────────────────────

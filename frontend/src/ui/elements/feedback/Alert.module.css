@@ -123,20 +123,3 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-
-/*
- * Line appearance — the notice as a line of text, not a panel: no tint and
- * no inline padding, so its icon lines up with the content's edge; body
- * text, so a link in it can take the text colour too. The icon keeps the
- * severity, darkened toward the body text (70 / 30) so a thin glyph stays
- * clear on any surface, the same tone as a tender step's amber "!".
- */
-.alert[data-appearance='line'] {
-  padding-inline: 0;
-  background: transparent;
-  color: var(--text-body);
-}
-
-.alert[data-appearance='line'] .icon {
-  color: color-mix(in srgb, var(--alert-colour) 70%, var(--text-body));
-}

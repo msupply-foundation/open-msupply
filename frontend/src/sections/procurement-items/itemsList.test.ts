@@ -423,7 +423,7 @@ describe('OMS-REG-PRCM-ITM-01.14 the first Next: Source with gaps stays and list
     expect(gaps.map(neededGapText)).toEqual([
       '1 item is missing a total quantity',
     ]);
-    expect(itemsGaps([]).map(neededGapText)).toEqual(['at least one item']);
+    expect(itemsGaps([]).map(neededGapText)).toEqual(['no items added']);
   });
 
   it('flags the Items step once listed, with how many are left and what they are', () => {

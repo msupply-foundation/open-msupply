@@ -762,13 +762,12 @@ export const ButtonsShowcase = () => {
             where pressing the name puts the cursor in it. It goes nowhere, so
             it is a button, not a link — <code>RecordLink</code> and{' '}
             <code>LinkButton</code> go to another screen. Live in a tender
-            page's "Needed before you confirm" notice. With{' '}
-            <code>tone="action"</code> it is the action blue instead, for an
-            action that ends a sentence, such as a success alert's{' '}
-            <strong>Dismiss</strong>.
+            page's "To confirm" notice. With <code>tone="action"</code> it is
+            the action blue instead, for an action that ends a sentence, such as
+            a success alert's <strong>Dismiss</strong>.
           </Lead>
           <p>
-            Needed before you confirm:{' '}
+            To confirm, fill in:{' '}
             <InlineLinkButton
               onClick={() => batchSize?.focus()}
               testId="showcase-inline-link"

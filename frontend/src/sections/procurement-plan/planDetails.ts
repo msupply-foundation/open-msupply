@@ -8,6 +8,10 @@ import {
 } from '../procurement/basics/tenderBasics';
 import { periodText } from '../procurement/frame/tenderDetails';
 import type {
+  ToConfirmContent,
+  ToConfirmGap,
+} from '../procurement/frame/toConfirm';
+import type {
   NextAction,
   StepFlag,
 } from '../procurement/frame/TenderPageContext';
@@ -194,7 +198,7 @@ export type NoticeField = { field: PlanField; label: string };
 
 /**
  * The notice under the steps: the missing details, by their labels in field
- * order, each with the field its link goes to ("Needed before you confirm:
+ * order, each with the field its link goes to ("To confirm, fill in:
  * Incoterm."), then whether the deadline is before the advertisement date
  * (its own sentence, linked to the deadline). A description or method link
  * opens the Edit tender window; the others put the cursor in their field.
@@ -246,6 +250,42 @@ export const visiblePlanNotice = (
 /** The field the deadline-order sentence links to. */
 export const DEADLINE_FIELD: PlanField =
   GAP_FIELD.RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT;
+
+/**
+ * The Plan tab's "To confirm" notice (plan ui-surface › moving on): "To
+ * confirm, fill in: Incoterm, Bid deadline.", then the deadline-order
+ * sentence; with only the deadline order, "To confirm: Bid deadline is before
+ * the advertisement date." For a user who may change the tender each is a
+ * link to its field (`onFix`); for one who may not, every detail is a
+ * read-only value, so there is nothing to go to and they are plain text.
+ */
+export const planToConfirm = (
+  notice: PlanNotice,
+  linked: boolean,
+  onFix: (field: PlanField) => void
+): ToConfirmContent => {
+  const gap = (field: PlanField, testId: string, text: string): ToConfirmGap =>
+    linked ? { text, testId, onFix: () => onFix(field) } : { text };
+  const order = notice.deadlineOrder
+    ? gap(
+        DEADLINE_FIELD,
+        'tender-plan-gap-link-deadline-order',
+        t('tender.plan.deadline-before-advertise')
+      )
+    : undefined;
+  if (notice.missing.length === 0)
+    return {
+      sentence: 'tender.plan.to-confirm-order',
+      gaps: order ? [order] : [],
+    };
+  return {
+    sentence: 'tender.plan.to-confirm-note',
+    gaps: notice.missing.map(missing =>
+      gap(missing.field, `tender-plan-gap-link-${missing.field}`, missing.label)
+    ),
+    after: order,
+  };
+};
 
 /**
  * The Plan step's flag: once the gaps have been listed, how many are left and
