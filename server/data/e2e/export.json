@@ -108322,6 +108322,57 @@
   },
   {
    "cursor": 3273,
+   "record_id": "e2e_mll_vaccine_a_health_centre",
+   "received_datetime": "2026-11-13T00:00:00",
+   "integration_started_datetime": null,
+   "integration_datetime": null,
+   "integration_error": null,
+   "integration_result": null,
+   "table_name": "master_list_line",
+   "action": "Upsert",
+   "data": {
+    "id": "e2e_mll_vaccine_a_health_centre",
+    "item_id": "e2e_item_vaccine_a",
+    "master_list_id": "B910362B93B44094828249FFAE6AEC52",
+    "price_per_unit": 0.0
+   },
+   "sync_version": "V7",
+   "app_version": null,
+   "source_site_id": 6,
+   "store_id": null,
+   "transfer_store_id": null,
+   "patient_id": null,
+   "reference_id": null,
+   "is_integrated": false
+  },
+  {
+   "cursor": 3274,
+   "record_id": "e2e_nsj_gry_silverfern",
+   "received_datetime": "2026-11-20T00:00:00",
+   "integration_started_datetime": null,
+   "integration_datetime": null,
+   "integration_error": null,
+   "integration_result": null,
+   "table_name": "name_store_join",
+   "action": "Upsert",
+   "data": {
+    "id": "e2e_nsj_gry_silverfern",
+    "name_id": "0DC829604E8E437B8F78E3C48DDB7EB0",
+    "name_is_customer": false,
+    "name_is_supplier": false,
+    "store_id": "80004C94067A4CE5A34FC343EB1B4306"
+   },
+   "sync_version": "V7",
+   "app_version": null,
+   "source_site_id": 6,
+   "store_id": null,
+   "transfer_store_id": null,
+   "patient_id": null,
+   "reference_id": null,
+   "is_integrated": false
+  },
+  {
+   "cursor": 3275,
    "record_id": "e2e_self_in_picked_delete",
    "received_datetime": "2026-07-08T22:09:59.723012",
    "integration_started_datetime": null,
@@ -108384,7 +108435,7 @@
    }
   },
   {
-   "cursor": 3274,
+   "cursor": 3276,
    "record_id": "e2e_self_in_picked_delete_line",
    "received_datetime": "2026-07-08T22:09:59.723033",
    "integration_started_datetime": null,
@@ -108442,7 +108493,7 @@
    }
   },
   {
-   "cursor": 3275,
+   "cursor": 3277,
    "record_id": "e2e_self_in_shipped_delete",
    "received_datetime": "2026-07-08T22:09:59.723012",
    "integration_started_datetime": null,
@@ -108505,7 +108556,7 @@
    }
   },
   {
-   "cursor": 3276,
+   "cursor": 3278,
    "record_id": "e2e_self_in_shipped_delete_line",
    "received_datetime": "2026-07-08T22:09:59.723033",
    "integration_started_datetime": null,
@@ -108563,7 +108614,7 @@
    }
   },
   {
-   "cursor": 3277,
+   "cursor": 3279,
    "record_id": "e2e_self_in_delivered_delete",
    "received_datetime": "2026-07-08T22:09:59.723012",
    "integration_started_datetime": null,
@@ -108626,7 +108677,7 @@
    }
   },
   {
-   "cursor": 3278,
+   "cursor": 3280,
    "record_id": "e2e_self_in_delivered_delete_line",
    "received_datetime": "2026-07-08T22:09:59.723033",
    "integration_started_datetime": null,
@@ -108684,7 +108735,7 @@
    }
   },
   {
-   "cursor": 3279,
+   "cursor": 3281,
    "record_id": "e2e_self_in_picked_offer",
    "received_datetime": "2026-07-08T22:09:59.723012",
    "integration_started_datetime": null,
@@ -108747,7 +108798,7 @@
    }
   },
   {
-   "cursor": 3280,
+   "cursor": 3282,
    "record_id": "e2e_self_in_picked_offer_line",
    "received_datetime": "2026-07-08T22:09:59.723033",
    "integration_started_datetime": null,
@@ -108805,7 +108856,7 @@
    }
   },
   {
-   "cursor": 3281,
+   "cursor": 3283,
    "record_id": "e2e_self_in_delivered_receive",
    "received_datetime": "2026-07-08T22:09:59.723012",
    "integration_started_datetime": null,
@@ -108868,7 +108919,7 @@
    }
   },
   {
-   "cursor": 3282,
+   "cursor": 3284,
    "record_id": "e2e_self_in_delivered_receive_line",
    "received_datetime": "2026-07-08T22:09:59.723033",
    "integration_started_datetime": null,
@@ -108926,7 +108977,7 @@
    }
   },
   {
-   "cursor": 3283,
+   "cursor": 3285,
    "record_id": "e2e_self_in_delivered_line",
    "received_datetime": "2026-07-08T22:09:59.723012",
    "integration_started_datetime": null,
@@ -108989,7 +109040,7 @@
    }
   },
   {
-   "cursor": 3284,
+   "cursor": 3286,
    "record_id": "e2e_self_in_delivered_line_line",
    "received_datetime": "2026-07-08T22:09:59.723033",
    "integration_started_datetime": null,
