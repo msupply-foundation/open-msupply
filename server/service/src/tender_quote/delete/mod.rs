@@ -32,6 +32,8 @@ pub enum DeleteTenderQuoteError {
     TenderIsFinalised,
     /// Deleting a quote needs a reason.
     ReasonRequired,
+    /// A quote downloaded from Health Supply Hub is changed, never deleted.
+    DownloadedFromHsh,
     DatabaseError(RepositoryError),
 }
 
@@ -46,6 +48,9 @@ pub fn delete_tender_quote(
     ctx.connection
         .transaction_sync(|connection| {
             let checked = check_quote_changeable(connection, store_id, &input.id)?;
+            if checked.quote.hsh_quote_line_id.is_some() {
+                return Err(DeleteTenderQuoteError::DownloadedFromHsh);
+            }
             let reason =
                 reason_given(&input.reason).ok_or(DeleteTenderQuoteError::ReasonRequired)?;
             // TO-DO: reject deleting a quote a purchase order line was raised from, once award

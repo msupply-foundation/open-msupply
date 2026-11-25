@@ -169,6 +169,7 @@ pub enum ActivityLogType {
     TenderLineEvaluationChanged,
     TenderUploadedToHsh,
     TenderPublishedOnHsh,
+    TenderQuotesDownloadedFromHsh,
 }
 
 #[derive(

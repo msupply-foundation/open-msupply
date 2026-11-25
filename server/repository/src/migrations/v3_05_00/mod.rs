@@ -14,6 +14,7 @@ mod add_name_trim_code_index;
 mod add_patient_search_indexes;
 mod add_standalone_central_admin_key_pg_enum;
 mod add_tender_activity_log_types;
+mod add_tender_hsh_download;
 mod add_tender_hsh_upload;
 mod add_tender_report_context;
 mod add_tender_tables;
@@ -59,6 +60,7 @@ impl Migration for V3_05_00 {
             Box::new(add_name_hsh_id::Migrate),
             Box::new(add_tender_hsh_upload::Migrate),
             Box::new(tender_advertising_route_optional::Migrate),
+            Box::new(add_tender_hsh_download::Migrate),
         ]
     }
 }

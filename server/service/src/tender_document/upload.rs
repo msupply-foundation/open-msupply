@@ -451,6 +451,7 @@ fn new_document(id: &str, upload: &UploadTenderDocumentInput) -> TenderDocumentR
         tender_quote_id,
         tender_contract_id,
         purpose: upload.purpose,
+        hsh_file_id: None,
     }
 }
 

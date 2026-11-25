@@ -29,6 +29,7 @@ pub enum DeleteTenderQuoteErrorInterface {
     TenderQuotesNotReceived(TenderQuotesNotReceived),
     TenderIsFinalised(TenderIsFinalised),
     TenderQuoteChangeReasonRequired(TenderQuoteChangeReasonRequired),
+    DownloadedFromHsh(crate::errors::DownloadedFromHsh),
 }
 
 #[derive(SimpleObject)]
@@ -76,6 +77,9 @@ fn map_error(error: ServiceError) -> Result<DeleteTenderQuoteErrorInterface> {
         ServiceError::TenderIsFinalised => Interface::TenderIsFinalised(TenderIsFinalised),
         ServiceError::ReasonRequired => {
             Interface::TenderQuoteChangeReasonRequired(TenderQuoteChangeReasonRequired)
+        }
+        ServiceError::DownloadedFromHsh => {
+            Interface::DownloadedFromHsh(crate::errors::DownloadedFromHsh)
         }
         ServiceError::DatabaseError(_) => return Err(InternalError(formatted_error).extend()),
     };

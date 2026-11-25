@@ -87,6 +87,7 @@ async fn tender_part_constraints() {
                 tender_contract_id: Some(parts.contract_id.clone()),
                 tender_quote_id: None,
                 purpose: TenderDocumentPurpose::FromSupplier,
+                hsh_file_id: None,
             })
             .is_err()
     );

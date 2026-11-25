@@ -1145,6 +1145,7 @@ async fn replacing_a_suppliers_quotes() {
         tender_quote_id: Some(replaced[0].id.clone()),
         tender_contract_id: None,
         purpose: TenderDocumentPurpose::ItemSpecific,
+        hsh_file_id: None,
     };
     TenderDocumentRowRepository::new(&fixture.connection)
         .upsert_one(&photo_document)
@@ -1511,4 +1512,40 @@ async fn of_two_first_loads_checked_together_the_second_is_refused() {
     );
     assert_eq!(fixture.quotes(SUPPLIER_A), quotes);
     assert_eq!(fixture.returned_templates(SUPPLIER_A).len(), 1);
+}
+
+#[actix_rt::test]
+async fn quotes_downloaded_from_hsh_are_never_replaced() {
+    let fixture = setup(
+        "tender_quotes_load_hsh_not_replaced",
+        TenderStatus::Advertised,
+    )
+    .await;
+    let mut first = fixture.template(SUPPLIER_A);
+    fill(&mut first, LINE_1_ROW, &offer());
+    fixture.load(SUPPLIER_A, xlsx(&first), None).unwrap();
+    // The supplier's quote came from Health Supply Hub
+    let downloaded = TenderQuoteRow {
+        hsh_quote_line_id: Some("hsh_quote_line".to_string()),
+        ..fixture.quotes(SUPPLIER_A)[0].clone()
+    };
+    TenderQuoteRowRepository::new(&fixture.connection)
+        .upsert_one(&downloaded)
+        .unwrap();
+
+    // covers: OMS-REG-PRCM-HSH-05.9 — loading a quote template is refused, with or without a
+    // reason, and the downloaded quote stays
+    let mut second = fixture.template(SUPPLIER_A);
+    fill(&mut second, LINE_1_ROW, &with(offer(), PricePerPack, "6.5"));
+    assert_eq!(
+        fixture.prepare(SUPPLIER_A, xlsx(&second)).unwrap_err(),
+        LoadTenderQuotesError::QuotesDownloadedFromHsh
+    );
+    assert_eq!(
+        fixture
+            .load(SUPPLIER_A, xlsx(&second), Some("Corrected prices"))
+            .unwrap_err(),
+        LoadTenderQuotesError::QuotesDownloadedFromHsh
+    );
+    assert_eq!(fixture.quotes(SUPPLIER_A), vec![downloaded]);
 }

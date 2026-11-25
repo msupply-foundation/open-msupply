@@ -201,3 +201,13 @@ impl DocumentsForSuppliersLocked {
         "Documents for suppliers are locked once the tender is confirmed"
     }
 }
+
+/// Downloaded from Health Supply Hub, so the tender keeps it: it can't be deleted, replaced or
+/// removed
+pub struct DownloadedFromHsh;
+#[Object]
+impl DownloadedFromHsh {
+    pub async fn description(&self) -> &str {
+        "Downloaded from Health Supply Hub, so it can't be deleted, replaced or removed"
+    }
+}

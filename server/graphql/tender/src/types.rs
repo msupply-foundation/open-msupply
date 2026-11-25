@@ -596,6 +596,12 @@ impl TenderDocumentNode {
         &self.document.tender_contract_id
     }
 
+    /// Downloaded from Health Supply Hub: its first version, the file HSH sent, can't be
+    /// removed
+    pub async fn is_from_hsh(&self) -> bool {
+        self.document.hsh_file_id.is_some()
+    }
+
     /// The versions that haven't been removed, oldest first: a version's number is its place
     /// in this list, counting from 1. Each is downloaded from
     /// `/sync_files/tender_document/{document id}/{version id}`

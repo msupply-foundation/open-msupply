@@ -151,8 +151,10 @@ impl From<RemoveTenderDocumentVersionError> for DeleteTenderSupplierError {
             RemoveTenderDocumentVersionError::NotThisStoreTender => {
                 DeleteTenderSupplierError::NotThisStoreTender
             }
+            // A supplier with documents from HSH was added by HSH, and isn't removed
             RemoveTenderDocumentVersionError::VersionDoesNotExist
-            | RemoveTenderDocumentVersionError::DocumentsForSuppliersLocked => {
+            | RemoveTenderDocumentVersionError::DocumentsForSuppliersLocked
+            | RemoveTenderDocumentVersionError::DownloadedFromHsh => {
                 DeleteTenderSupplierError::DatabaseError(RepositoryError::as_db_error(
                     "Couldn't remove a supplier's document version",
                     format!("{error:?}"),
