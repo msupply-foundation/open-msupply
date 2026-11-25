@@ -520,12 +520,12 @@ export const SourceTab: Component = () => {
     return node && status() !== 'PLANNING' ? datesCard(node, now()) : undefined;
   };
 
-  // With no supplier listed, the table's empty state is the route's page:
-  // the stage's heading and line on Health Supply Hub, with the dates card
-  // and Confirm tender under them; sending it yourself, what to do, with the
-  // arrow on Add suppliers. The table and its toolbar stay mounted, so Add
-  // suppliers keeps its place when the first supplier arrives, and focus
-  // goes back to it when its window closes.
+  // With no supplier listed, the route's page takes the table's place
+  // (DataTable's emptyPage): the stage's heading and line on Health Supply
+  // Hub, with the dates card and Confirm tender under them; sending it
+  // yourself, what to do, with the arrow on Add suppliers. The table's
+  // toolbar stays mounted, so Add suppliers keeps its place when the first
+  // supplier arrives, and focus goes back to it when its window closes.
   const emptyPage = () => {
     if (hshPage()) {
       const text = HSH_STAGE_TEXT[stage()];
@@ -722,22 +722,19 @@ export const SourceTab: Component = () => {
                 {toolbarActions()}
               </>
             }
-            emptyTitle={
-              emptyPage()
-                ? undefined
-                : suppliersEmptyState(suppliers().length).title
-            }
-            emptyMessage={
-              emptyPage() ? '' : suppliersEmptyState(suppliers().length).message
-            }
-            // The route's page has its own heading, so no illustration.
-            emptyGraphic={!emptyPage()}
-            empty={
+            emptyTitle={suppliersEmptyState(suppliers().length).title}
+            emptyMessage={suppliersEmptyState(suppliers().length).message}
+            // The route's page in place of the table, header row included:
+            // the list has never held a supplier (ui-standards › tables §
+            // empty & loading). The toolbar stays, so Add suppliers keeps its
+            // place.
+            emptyPage={
               <Show when={emptyPage()}>
                 {pageText => (
                   <Stack
                     gap="sm"
                     class={styles.emptyPage}
+                    data-arrow={yourselfPage() ? '' : undefined}
                     data-testid={
                       hshPage()
                         ? 'tender-source-hsh-page'

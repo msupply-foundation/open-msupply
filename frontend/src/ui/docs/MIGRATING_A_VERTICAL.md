@@ -68,5 +68,4 @@ Some things will not map to a library component — a bespoke table cell, a one-
 
 Recorded so far:
 
-- **The tender Source tab's "no supplier yet" pages sit under the table's column headers** — (a), closing with `DataTable`'s `emptyPage` from [#2462](https://github.com/msupply-foundation/open-msupply-internal/pull/2462). [#2487](https://github.com/msupply-foundation/open-msupply-internal/issues/2487) asks for the page in place of the table, with no empty table. Until `emptyPage` lands the page is `DataTable`'s `empty` slot with `emptyGraphic={false}`, so the toolbar and its Add suppliers stay mounted (focus returns to the button and it doesn't move), and only the header row is left over. Swap `empty` for `emptyPage` once #2462 merges.
 - **The supplier window's four short fields use a container-query grid, not `FormRow`** — (a), a `FormRow` gap. The row is four fields, then two and two, then one, as the window narrows; `FormRow` wraps four fields to three and one. `.dateRow` in `procurement-sourcing/SupplierWindow.module.css`.

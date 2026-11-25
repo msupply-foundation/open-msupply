@@ -72,11 +72,20 @@
   padding-block-start: var(--space-2);
 }
 
-/* A route's page in the table's empty state: a whole row of its own under
-   the empty state's (blank) message, centred. */
+/* A route's page in place of the table (DataTable's emptyPage): the heading,
+   the line and anything under them, centred at the top of the table's
+   room. */
 .emptyPage {
-  flex-basis: 100%;
   align-items: center;
+  padding: var(--space-6) var(--space-5);
+  text-align: center;
+}
+
+/* Sending it yourself, the arrow hangs from Add suppliers into the page
+   (4rem tall, a --space-1 below the button), so the heading starts clear of
+   it whatever its width in the user's language. */
+.emptyPage[data-arrow] {
+  padding-block-start: calc(4rem + var(--space-1) + var(--space-4));
 }
 
 /* The dates card: a white card of label-beside-value rows. */
@@ -96,13 +105,12 @@
 }
 
 /* The dotted arrow, hung under Add suppliers from just before its inline
-   start, its head reaching up to the button. Above the table's sticky header
-   cells (z-index 2, 3 when pinned) and below its resize handles and full
-   screen, and out of the way of the pointer. Mirrored right to left, where
-   the button's inline start is on its right. */
+   start, its head reaching up to the button. It falls into the page in
+   place of the table, which has no header row, so it needs no stacking of
+   its own; out of the way of the pointer. Mirrored right to left, where the
+   button's inline start is on its right. */
 .arrow {
   position: absolute;
-  z-index: 4;
   inset-block-start: calc(100% + var(--space-1));
   inset-inline-end: calc(100% - 1.5rem);
   inline-size: 3rem;
