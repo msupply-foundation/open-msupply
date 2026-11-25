@@ -32,7 +32,7 @@ import {
   type TenderBasics,
 } from '../procurement/basics/tenderBasics';
 import { PlanDetailsCard } from './PlanDetailsCard';
-import { PlanGapsNotice } from './PlanGapsNotice';
+import { ToConfirmNotice } from '../procurement/frame/ToConfirmNotice';
 import { confirmedNotice } from '../procurement/frame/tenderDetails';
 import {
   basicsUpdateInput,
@@ -44,6 +44,7 @@ import {
   nextItemsAction,
   planDone,
   planStepFlag,
+  planToConfirm,
   pressNextItems,
   rejectionField,
   showsConfirmedNotice,
@@ -214,10 +215,9 @@ export const PlanTab: Component = () => {
             <Stack gap="sm">
               <Show when={visiblePlanNotice(listed(), node().status, gaps())}>
                 {notice => (
-                  <PlanGapsNotice
-                    notice={notice()}
-                    linked={canMutate()}
-                    onFix={fixGap}
+                  <ToConfirmNotice
+                    {...planToConfirm(notice(), canMutate(), fixGap)}
+                    testId="tender-plan-gaps-note"
                   />
                 )}
               </Show>

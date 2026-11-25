@@ -71,6 +71,13 @@ describe('a notice that opens with a label: the label is its bold lead', () => {
     );
   });
 
+  it('keeps the space before a token that follows the label', () => {
+    expect(labelLead('Pour confirmer : remplir ')).toEqual({
+      lead: 'Pour confirmer :',
+      rest: 'remplir ',
+    });
+  });
+
   it('has no lead without a colon', () => {
     expect(labelLead('Nothing to fix.')).toEqual({
       lead: '',

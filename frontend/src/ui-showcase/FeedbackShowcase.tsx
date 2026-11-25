@@ -3,7 +3,6 @@ import { ContentContainer } from '../ui/layout/ContentContainer/ContentContainer
 import { Stack } from '../ui/layout/Stack/Stack';
 import { DashboardCard } from '../ui/elements/dashboard/DashboardCard';
 import { Alert } from '../ui/elements/feedback/Alert';
-import { InlineLinkButton } from '../ui/elements/buttons/InlineLinkButton';
 import { StatusMarker } from '../ui/elements/feedback/StatusMarker';
 import { Badge } from '../ui/elements/feedback/Badge';
 import { StatusBadge } from '../ui/elements/feedback/StatusBadge';
@@ -87,8 +86,6 @@ export const feedbackMetadata: PageMetadata = {
         'compact',
         'inline',
         'chip',
-        'line',
-        'light',
         'status marker',
         'inline marker',
         'glyph',
@@ -312,32 +309,6 @@ export const FeedbackShowcase = () => {
               Verified
             </Alert>
           </Row>
-
-          <Lead>
-            <strong>Line appearance.</strong> <code>appearance="line"</code>{' '}
-            drops the panel: the severity's icon, darkened toward the body
-            text, before body-coloured text, on whatever the page is. For a
-            notice that should not read as a filled banner beside other marks
-            in the same tone — a tender page's "Needed before you confirm" line
-            under a step's amber "!". Words in it that act on the screen are an{' '}
-            <code>InlineLinkButton</code>, underlined in the text colour.
-          </Lead>
-          <Stack gap="sm" class={styles.hugStart}>
-            <Alert severity="warning" appearance="line">
-              Needed before you confirm:{' '}
-              <InlineLinkButton onClick={() => undefined}>
-                Incoterm
-              </InlineLinkButton>
-              ,{' '}
-              <InlineLinkButton onClick={() => undefined}>
-                Bid deadline
-              </InlineLinkButton>
-              .
-            </Alert>
-            <Alert severity="info" appearance="line">
-              Prices are shown in the store's currency.
-            </Alert>
-          </Stack>
 
           <Lead>
             <strong>StatusMarker.</strong> The same severity vocabulary shrunk

@@ -45,7 +45,7 @@ import {
 import { remToPx } from '@/ui/utils/rem';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { PageNoticeAlert } from '../procurement/frame/PageNoticeAlert';
-import { labelLead } from '../procurement/frame/pageNotice';
+import { ToConfirmNotice } from '../procurement/frame/ToConfirmNotice';
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
 import { AddSuppliersWindow } from './AddSuppliersWindow';
 import { ConfirmTenderWindow } from './ConfirmTenderWindow';
@@ -668,18 +668,15 @@ export const SourceTab: Component = () => {
             or marking as sent is in the page's own flow below: above the
             stage page's heading, or on its own row under the table's
             toolbar. */}
-        {/* As the tenders prototype's: a compact warning, as it only
-            blocks confirming, with "To confirm:" in bold. */}
+        {/* The page's "To confirm" notice, as Plan's and Items' are. */}
         <Show when={stepNote()}>
           {note => (
-            <Alert
-              severity="warning"
-              compact
+            <ToConfirmNotice
+              sentence={note()}
+              gaps={[]}
               class={styles.note}
               testId="tender-source-step-note"
-            >
-              <strong>{labelLead(note()).lead}</strong> {labelLead(note()).rest}
-            </Alert>
+            />
           )}
         </Show>
         <Show when={error()}>

@@ -30,11 +30,15 @@ export const noticeSurface = (tab: TabKey): 'shaded' | 'white' =>
 /**
  * A notice that opens with a label ("To confirm: no suppliers added."), split
  * so the label, colon and all, can be bold, as the tenders prototype writes
- * it. With no colon it is all rest.
+ * it. With no colon it is all rest. The rest keeps any space at its end, as
+ * words that run on into a link ("…: fill in {{gaps}}") need it.
  */
 export const labelLead = (text: string): { lead: string; rest: string } => {
   const end = /[:：]/.exec(text);
-  if (!end) return { lead: '', rest: text.trim() };
+  if (!end) return { lead: '', rest: text.trimStart() };
   const cut = end.index + end[0].length;
-  return { lead: text.slice(0, cut).trim(), rest: text.slice(cut).trim() };
+  return {
+    lead: text.slice(0, cut).trim(),
+    rest: text.slice(cut).trimStart(),
+  };
 };
