@@ -4258,5 +4258,10 @@
   "warning.insufficient-recent-stocktake-items": "تاسو په تیرو {{maxAge}} ورځو کې لږ تر لږه {{ minItems }} توکي لرونکی سټاک ټیک نه دی بشپړ کړی. ستاسو د ذخیره کچه ممکن سمه نه وي. ایا تاسو ډاډه یاست چې تاسو غواړئ دوام ورکړئ؟",
   "warning.manual-store-requisition": "د دې پلورنځي لپاره د غوښتنې داخلول ممکن د نقلونو پایله ولري که چیرې پلورنځي داخلي امر هم وسپاري.",
   "warning.nothing-to-supply": "د عرضه کولو لپاره هیڅ شی نه دی پاتې!",
-  "warning.requested-exceeds-suggested": "ستاسو غوښتل شوي مقدار د وړاندیز شوي څخه لوړ دی"
+  "warning.requested-exceeds-suggested": "ستاسو غوښتل شوي مقدار د وړاندیز شوي څخه لوړ دی",
+  "button.enter-values-manually": "نه، ارزښتونه لاسي دننه کړئ",
+  "heading.is-this-stock-one-of-these-variants": "ایا دا ذخیره له دې ډولونو څخه یو دی؟",
+  "label.cold-storage": "د سړه زنځیر ذخیره",
+  "label.none-of-these": "له دې څخه هیڅ یو؟",
+  "messages.choosing-a-variant-fills": "د یوه په غوره کولو سره د هغه جوړونکی او د هرې کڅوړې حجم ډکیږي."
 }

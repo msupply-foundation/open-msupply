@@ -4198,5 +4198,10 @@
   "warning.insufficient-recent-stocktake-items": "You have not completed stocktake(s) containing at least {{ minItems }} items within the last {{maxAge}} days. Your stock levels may not be accurate. Are you sure that you want to continue?",
   "warning.manual-store-requisition": "Entering a requisition for this store may result in duplicates if the store also submits an internal order.",
   "warning.nothing-to-supply": "Nothing left to supply!",
-  "warning.requested-exceeds-suggested": "Your requested quantity is higher than the suggested"
+  "warning.requested-exceeds-suggested": "Your requested quantity is higher than the suggested",
+  "button.enter-values-manually": "No, enter values manually",
+  "heading.is-this-stock-one-of-these-variants": "Is this stock one of these variants?",
+  "label.cold-storage": "Cold storage",
+  "label.none-of-these": "None of these?",
+  "messages.choosing-a-variant-fills": "Choosing one fills in its manufacturer and volume per pack."
 }
