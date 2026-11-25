@@ -248,8 +248,9 @@ const ItemDetailView: Component = () => {
                       single inline-end region, so the per-tab actions live
                       inside it rather than each bringing its own. Ancillary
                       and Variants are central-server only; Add barcode shows
-                      at every site, disabled without a barcode permission. Only one tab is ever
-                      active, so at most one button shows. */}
+                      at every site, disabled without a barcode permission.
+                      Only one tab is ever active, so at most one button
+                      shows. */}
                   <HeaderButtons>
                     <Show
                       when={activeTab() === 'ancillary' && isCentralServer()}
