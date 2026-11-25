@@ -193,7 +193,8 @@ async fn hsh_check_moves_a_published_tender_to_advertised() {
     let invited = suppliers.find_one_by_id("invited_a").unwrap().unwrap();
     assert_eq!(invited.date_sent, NaiveDate::from_ymd_opt(2026, 11, 22));
 
-    // covers: OMS-REG-PRCM-HSH-04.9
+    // The check still reports the organisations on HSH that no supplier is linked to. Nothing
+    // shows them since the Source tab's warning was retired (HSH-04.9): the download lists them.
     let HshTenderState::Found(found) = check.state else {
         panic!("HSH was read");
     };
