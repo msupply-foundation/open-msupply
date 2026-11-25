@@ -10,7 +10,6 @@ import {
   calendarDaysUntil,
   termText,
 } from '../procurement/frame/tenderDetails';
-import { byResponse } from '../procurement/frame/responseWords';
 import type { Incoterm } from '../procurement-plan/planDetails';
 import type { TenderFrameFragment } from '../procurement/tender.generated';
 import type { PageNotice } from '../procurement/frame/TenderPageContext';
@@ -41,8 +40,6 @@ export type HshState = HshCheck['state'];
 export const isUploadedToHsh = (
   tender: Pick<TenderFrameFragment, 'hshUploadedDatetime'> | undefined
 ): boolean => !!tender?.hshUploadedDatetime;
-
-type Wording = Pick<TenderFrameFragment, 'sourcingType' | 'method'>;
 
 // ── Upload to Health Supply Hub ─────────────────────────────────────────────
 
@@ -176,17 +173,14 @@ export type UploadFact = {
   testId: string;
 };
 
-/** "Bids close" on an RFT, "Quotes close" otherwise, or "… closed". */
-export const closesLabel = (tender: Wording, closed: boolean): string =>
+/**
+ * "Quotes close", or "Quotes closed" once closed; "Bids …" on an RFT, by the
+ * tender page's wording context.
+ */
+export const closesLabel = (closed: boolean): string =>
   closed
-    ? byResponse(tender, {
-        bid: t('tender.sourcing.bids-closed'),
-        quote: t('tender.sourcing.quotes-closed'),
-      })
-    : byResponse(tender, {
-        bid: t('tender.sourcing.bids-close'),
-        quote: t('tender.sourcing.quotes-close'),
-      });
+    ? t('tender.sourcing.quotes-closed')
+    : t('tender.sourcing.quotes-close');
 
 /**
  * The Upload window's two lists, as the tenders prototype lays them out: what
@@ -265,7 +259,7 @@ export const uploadSummary = (
         testId: 'tender-upload-advertised-from',
       },
       {
-        label: closesLabel(tender, false),
+        label: closesLabel(false),
         value: tender.responseDeadlineDatetime
           ? localisedDateTime(tender.responseDeadlineDatetime)
           : t('label.not-set'),
@@ -331,7 +325,7 @@ export const hshStage = (
 };
 
 /** The stage page's heading: the step to do now, or what is awaited. */
-export const hshStageHeading = (stage: HshStage, tender: Wording): string => {
+export const hshStageHeading = (stage: HshStage): string => {
   switch (stage) {
     case 'planning':
       return t('tender.sourcing.hsh-stage-planning');
@@ -339,15 +333,9 @@ export const hshStageHeading = (stage: HshStage, tender: Wording): string => {
     case 'publish':
       return t('tender.sourcing.hsh-stage-upload');
     case 'waiting':
-      return byResponse(tender, {
-        bid: t('tender.sourcing.hsh-stage-waiting-bids'),
-        quote: t('tender.sourcing.hsh-stage-waiting-quotes'),
-      });
+      return t('tender.sourcing.hsh-stage-waiting-quotes');
     case 'closed':
-      return byResponse(tender, {
-        bid: t('tender.sourcing.hsh-stage-closed-bids'),
-        quote: t('tender.sourcing.hsh-stage-closed-quotes'),
-      });
+      return t('tender.sourcing.hsh-stage-closed-quotes');
   }
 };
 
@@ -355,7 +343,7 @@ export const hshStageHeading = (stage: HshStage, tender: Wording): string => {
  * The line under the heading: what happens next. Once uploaded it says to
  * invite suppliers on HSH, as open mSupply invites no one there.
  */
-export const hshStageLead = (stage: HshStage, tender: Wording): string => {
+export const hshStageLead = (stage: HshStage): string => {
   switch (stage) {
     case 'planning':
       return t('tender.sourcing.hsh-lead-planning');
@@ -364,15 +352,9 @@ export const hshStageLead = (stage: HshStage, tender: Wording): string => {
     case 'publish':
       return t('tender.sourcing.hsh-lead-publish');
     case 'waiting':
-      return byResponse(tender, {
-        bid: t('tender.sourcing.hsh-lead-waiting-bids'),
-        quote: t('tender.sourcing.hsh-lead-waiting-quotes'),
-      });
+      return t('tender.sourcing.hsh-lead-waiting-quotes');
     case 'closed':
-      return byResponse(tender, {
-        bid: t('tender.sourcing.hsh-lead-closed-bids'),
-        quote: t('tender.sourcing.hsh-lead-closed-quotes'),
-      });
+      return t('tender.sourcing.hsh-lead-closed-quotes');
   }
 };
 
@@ -438,7 +420,7 @@ export const hshStageDates = (
   return [
     ...advertised,
     {
-      label: closesLabel(tender, stage === 'closed'),
+      label: closesLabel(stage === 'closed'),
       ...(closing ? withDaysLeft(closing, now) : { value: t('label.not-set') }),
       testId: 'tender-source-hsh-closes',
     },
@@ -451,24 +433,19 @@ export const hshStageDates = (
  */
 export const downloadHint = (
   stage: HshStage,
-  tender: Pick<TenderFrameFragment, 'sourcingType' | 'method'>,
   closing: string | null | undefined
 ): string =>
   stage === 'closed' || !closing
-    ? byResponse(tender, {
-        bid: t('tender.sourcing.download-bids-not-yet'),
-        quote: t('tender.sourcing.download-quotes-not-yet'),
-      })
+    ? t('tender.sourcing.download-quotes-not-yet')
     : t('tender.sourcing.download-after-deadline', {
         datetime: localisedDateTime(closing),
       });
 
-/** "Download bids" on an RFT, "Download quotes" otherwise. */
-export const downloadLabel = (tender: Wording): string =>
-  byResponse(tender, {
-    bid: t('tender.sourcing.download-bids'),
-    quote: t('tender.sourcing.download-quotes'),
-  });
+/**
+ * "Download quotes", or "Download bids" on an RFT by the tender page's
+ * wording context.
+ */
+export const downloadLabel = (): string => t('tender.sourcing.download-quotes');
 
 // ── Where the tender has got to on HSH ──────────────────────────────────────
 

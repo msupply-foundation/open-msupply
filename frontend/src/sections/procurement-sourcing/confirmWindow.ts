@@ -322,7 +322,7 @@ export const confirmReview = (
           testId: 'tender-confirm-advertised-from',
         },
         {
-          label: closesLabel(tender, false),
+          label: closesLabel(false),
           value: date(tender.responseDeadlineDatetime),
           testId: 'tender-confirm-closes',
         },

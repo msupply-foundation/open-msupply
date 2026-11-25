@@ -710,7 +710,6 @@ export const SourceTab: Component = () => {
 
       <Show when={choosingRoute()}>
         <RouteCards
-          tender={page.tender()!}
           hshConnected={hshConnected()}
           canChoose={canMutate()}
           busy={routeSaving()}
@@ -730,10 +729,10 @@ export const SourceTab: Component = () => {
               class={styles.stageHeading}
               data-testid="tender-source-hsh-heading"
             >
-              {hshStageHeading(current(), page.tender()!)}
+              {hshStageHeading(current())}
             </Text>
             <Text class={styles.stageLead} data-testid="tender-source-hsh-lead">
-              {hshStageLead(current(), page.tender()!)}
+              {hshStageLead(current())}
             </Text>
             <Show when={stageDates().length > 0}>
               <FactList
@@ -795,7 +794,7 @@ export const SourceTab: Component = () => {
                   aria-describedby={DOWNLOAD_REASON_ID}
                   data-testid="tender-source-download"
                 >
-                  {downloadLabel(page.tender()!)}
+                  {downloadLabel()}
                 </Button>
               </Show>
             </div>
@@ -805,7 +804,7 @@ export const SourceTab: Component = () => {
                 id={DOWNLOAD_REASON_ID}
                 data-testid="tender-source-download-reason"
               >
-                {downloadHint(current(), page.tender()!, closing())}
+                {downloadHint(current(), closing())}
               </Text>
             </Show>
           </div>
@@ -1002,7 +1001,6 @@ export const SourceTab: Component = () => {
       </Show>
       <Show when={routeOpen()}>
         <RouteWindow
-          tender={page.tender()!}
           current={page.tender()?.advertisingRoute}
           hshConnected={hshConnected()}
           isApprover={canConfirm()}

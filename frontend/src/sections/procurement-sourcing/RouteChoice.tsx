@@ -11,8 +11,6 @@ import { Dialog } from '@/ui/elements/feedback/Dialog';
 import { RadioGroup } from '@/ui/elements/inputs/RadioGroup';
 import { Text } from '@/ui/elements/typography/Text';
 import { Stack } from '@/ui/layout/Stack/Stack';
-import { byResponse } from '../procurement/frame/responseWords';
-import type { TenderFrameFragment } from '../procurement/tender.generated';
 import {
   routeWindowNotes,
   type AdvertisingRoute,
@@ -21,31 +19,16 @@ import {
 } from './invitedSuppliers';
 import styles from './SourceTab.module.css';
 
-type Wording = Pick<TenderFrameFragment, 'sourcingType' | 'method'>;
-
-/** What each route does, worded by what suppliers send back. */
-const hshText = (tender: Wording) =>
-  byResponse(tender, {
-    bid: t('tender.sourcing.route-hsh-text-bids'),
-    quote: t('tender.sourcing.route-hsh-text-quotes'),
-  });
-const yourselfText = (tender: Wording) =>
-  byResponse(tender, {
-    bid: t('tender.sourcing.route-yourself-text-bids'),
-    quote: t('tender.sourcing.route-yourself-text-quotes'),
-  });
-
-/** The same in the Change window, shorter, after the route's name. */
-const hshWindowText = (tender: Wording) =>
-  byResponse(tender, {
-    bid: t('tender.sourcing.route-window-hsh-bids'),
-    quote: t('tender.sourcing.route-window-hsh-quotes'),
-  });
-const yourselfWindowText = (tender: Wording) =>
-  byResponse(tender, {
-    bid: t('tender.sourcing.route-window-yourself-bids'),
-    quote: t('tender.sourcing.route-window-yourself-quotes'),
-  });
+/**
+ * What each route does, and the same in the Change window, shorter, after
+ * the route's name. "Quotes" become "bids" on an RFT by the tender page's
+ * wording context.
+ */
+const hshText = () => t('tender.sourcing.route-hsh-text-quotes');
+const yourselfText = () => t('tender.sourcing.route-yourself-text-quotes');
+const hshWindowText = () => t('tender.sourcing.route-window-hsh-quotes');
+const yourselfWindowText = () =>
+  t('tender.sourcing.route-window-yourself-quotes');
 
 /**
  * A line with one part of it in bold, as the tenders prototype writes the
@@ -72,7 +55,6 @@ const WithStrong: Component<{ text: string; strong: string }> = props => {
  * can't be chosen while the server isn't connected to it, and says why.
  */
 export const RouteCards: Component<{
-  tender: Wording;
   hshConnected: boolean;
   canChoose: boolean;
   busy: boolean;
@@ -120,13 +102,13 @@ export const RouteCards: Component<{
         {card(
           'HSH',
           t('heading.health-supply-hub'),
-          hshText(props.tender),
+          hshText(),
           t('tender.sourcing.use-hsh')
         )}
         {card(
           'OTHER',
           t('tender.sourcing.send-it-yourself'),
-          yourselfText(props.tender),
+          yourselfText(),
           t('tender.sourcing.send-it-yourself')
         )}
       </ul>
@@ -189,7 +171,6 @@ export const RouteLineText: Component<{
  * removed, as on HSH suppliers are invited there.
  */
 export const RouteWindow: Component<{
-  tender: Wording;
   current: AdvertisingRoute | undefined;
   hshConnected: boolean;
   isApprover: boolean;
@@ -246,14 +227,14 @@ export const RouteWindow: Component<{
             {
               value: 'HSH',
               label: t('heading.health-supply-hub'),
-              description: hshWindowText(props.tender),
+              description: hshWindowText(),
               disabled: !props.hshConnected && props.current !== 'HSH',
               testId: 'tender-route-option-hsh',
             },
             {
               value: 'OTHER',
               label: t('tender.sourcing.send-it-yourself'),
-              description: yourselfWindowText(props.tender),
+              description: yourselfWindowText(),
               testId: 'tender-route-option-other',
             },
           ]}
