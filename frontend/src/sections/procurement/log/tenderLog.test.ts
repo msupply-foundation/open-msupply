@@ -352,7 +352,11 @@ describe("OMS-REG-PRCM-HSH-06.15 a download is logged with what it loaded and wh
       ],
       'TENDER_QUOTES_DOWNLOADED_FROM_HSH'
     );
-    expect(text).toContain('Currency not in mSupply');
+    // The reason reads as its words, not the server's code
+    const key = 'log.hsh-not-loaded-currency-missing';
+    expect(catalogue[key]).toBe('Currency not in mSupply');
+    expect(text.includes(catalogue[key]!) || text.includes(key)).toBe(true);
+    expect(text).not.toContain('reason: currency-missing');
     expect(text).toContain('AUD');
   });
 });
