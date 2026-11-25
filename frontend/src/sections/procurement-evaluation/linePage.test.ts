@@ -331,10 +331,10 @@ describe('OMS-REG-PRCM-EVL-02.12 a quote’s total in its own currency', () => {
   });
 });
 
-describe('OMS-REG-PRCM-EVL-02.6 with prices shown, quotes from the lowest adjusted unit cost', () => {
-  it('reads the quotes by adjusted unit cost, lowest first', () => {
+describe('OMS-REG-PRCM-EVL-02.6 with prices shown, quotes by Pref · Rank', () => {
+  it('reads the quotes by rank, the preferred quote first', () => {
     expect(quoteSort(undefined, true)).toEqual({
-      key: 'adjustedUnitCost',
+      key: 'rank',
       desc: false,
     });
   });

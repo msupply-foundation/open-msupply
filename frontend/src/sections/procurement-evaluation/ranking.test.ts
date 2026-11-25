@@ -136,13 +136,13 @@ const afterSave = (shown: PageLine, answer: PageLine): LineQuote[] =>
 const ranksById = (quotes: readonly LineQuote[]) =>
   Object.fromEntries(quotes.map(q => [q.id, rankText(q)]));
 
-describe('OMS-REG-PRCM-EVL-05.1 acceptable quotes are ranked from the lowest adjusted unit cost', () => {
-  it('reads the quotes cheapest first with prices, and shows the rank the server gave each', () => {
+describe('OMS-REG-PRCM-EVL-05.1 acceptable quotes are ranked from the lowest unit cost', () => {
+  it('reads the quotes by rank with prices, and shows the rank the server gave each', () => {
     expect(quoteSort(undefined, true)).toEqual({
-      key: 'adjustedUnitCost',
+      key: 'rank',
       desc: false,
     });
-    // Read in cost order, each row shows the rank the server gave it.
+    // Read in rank order, each row shows the rank the server gave it.
     expect(line().quotes.map(q => q.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
     expect(ranksById(line().quotes)).toEqual({
       a: '1',

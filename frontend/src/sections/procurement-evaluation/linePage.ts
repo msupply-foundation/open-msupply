@@ -263,8 +263,8 @@ export const QUOTE_PINNING = {
 
 /**
  * The order the quotes are read in: the user's sort, unless it needs prices
- * while price blind; otherwise from the lowest adjusted unit cost with
- * prices, and by supplier name price blind.
+ * while price blind; otherwise by Pref · Rank with prices, the preferred
+ * quote first and unranked quotes last, and by supplier name price blind.
  */
 export const quoteSort = (
   userSort: QuoteSort | undefined,
@@ -273,7 +273,7 @@ export const quoteSort = (
   if (userSort && (showPrices || !PRICE_SORT_KEYS.includes(userSort.key)))
     return userSort;
   return showPrices
-    ? { key: 'adjustedUnitCost', desc: false }
+    ? { key: 'rank', desc: false }
     : { key: 'supplierName', desc: false };
 };
 
