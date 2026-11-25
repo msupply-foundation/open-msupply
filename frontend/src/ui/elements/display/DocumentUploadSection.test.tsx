@@ -16,6 +16,7 @@ import { partitionFiles, type FileRejection } from '../inputs/uploadFiles';
  */
 
 interface ZoneProps {
+  describedBy?: string;
   onFiles: (files: File[]) => void;
   onRejected: (rejections: FileRejection<File>[]) => void;
   accept?: string;
@@ -31,6 +32,8 @@ interface DialogProps {
 interface TextProps {
   children: unknown;
   'data-testid'?: string;
+  id?: string;
+  hidden?: boolean;
 }
 interface ButtonProps {
   onClick: () => void;
@@ -215,5 +218,27 @@ describe('DocumentUploadSection refused-file dialog', () => {
     const { pick } = mount('.pdf,image/*');
     pick([file('tool.exe')]);
     expect(dialog().accepts).toEqual(['Each file can be up to 50.0 MB.']);
+  });
+
+  it('describes the Browse button with what the zone takes, before any pick', () => {
+    mount();
+    const id = shown.zone!.describedBy;
+    expect(id).toBeTruthy();
+    const description = shown.texts.filter(text => text.id === id);
+    expect(description).toHaveLength(1);
+    expect(description[0]!.hidden).toBe(true);
+    expect(resolve(description[0]!.children)).toBe(
+      'You can upload PDF, Word, Excel, CSV, TXT, OpenDocument, JPEG, PNG, or WebP files, up to 50.0 MB each.'
+    );
+    expect(open).toBe(false);
+  });
+
+  it('describes it with the size limit alone when the types cannot be named', () => {
+    mount('.pdf,image/*');
+    const id = shown.zone!.describedBy;
+    const description = shown.texts.find(text => text.id === id);
+    expect(resolve(description?.children)).toBe(
+      'Each file can be up to 50.0 MB.'
+    );
   });
 });

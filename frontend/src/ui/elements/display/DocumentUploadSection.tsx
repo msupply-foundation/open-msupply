@@ -1,4 +1,4 @@
-import { createSignal, For, Show, type JSX } from 'solid-js';
+import { createSignal, createUniqueId, For, Show, type JSX } from 'solid-js';
 import { t } from '../../../intl';
 import { AlertTriangleIcon } from '../../icons';
 import { Dialog } from '../feedback/Dialog';
@@ -21,8 +21,11 @@ export interface DocumentUploadSectionProps {
  * dialog that reports a file the zone refused (not an accepted type, or over
  * `maxSize`). The dialog names each refused file with its reason, then what
  * the zone does take, read from the same `accept`/`maxSize` it filters with.
- * The zone itself names neither, so the dialog is where a user learns them —
- * at the moment they matter. Accepted files from the same pick or drop go to
+ * The zone itself shows neither, so the dialog is where a sighted user learns
+ * them — at the moment they matter. A screen-reader user hears the same
+ * sentence before picking: it describes the zone's Browse button
+ * (aria-describedby) from a hidden element, so nothing extra shows on screen
+ * and the two can't drift. Accepted files from the same pick or drop go to
  * `onUpload` as usual; the caller hears of the refused ones through
  * `onRejected`, after the dialog has opened, and has nothing left to show.
  *
@@ -40,6 +43,7 @@ export const DocumentUploadSection = (
   // name nor a cap.
   const accepts = () =>
     acceptedFilesText({ accept: props.accept, maxSize: props.maxSize });
+  const acceptsId = createUniqueId();
 
   return (
     <>
@@ -56,7 +60,19 @@ export const DocumentUploadSection = (
         maxSize={props.maxSize}
         multiple
         inputTestId="document-upload-input"
+        describedBy={accepts() ? acceptsId : undefined}
       />
+      {/* Hidden, yet still read as the Browse button's description: a
+          description reference reads a hidden element's text. Hidden, rather
+          than visually hidden, so a screen reader reading the page doesn't
+          meet it a second time. */}
+      <Show when={accepts()}>
+        {text => (
+          <Text id={acceptsId} hidden>
+            {text()}
+          </Text>
+        )}
+      </Show>
       {/* An acknowledgement, so one OK and no Cancel (ui-standards › controls
           § dialogs). Mounted only while open: its ids must be unique in the
           document (e2e/TESTIDS.md). */}
