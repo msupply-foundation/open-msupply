@@ -92,10 +92,6 @@ pub enum KeyType {
     IsStandaloneCentral,
     /// The admin a standalone central server made at setup.
     StandaloneCentralAdminUserId,
-
-    /// The 4D-to-tender permission map the v5/v6 sync last rebuilt users' permissions with
-    /// (`service::apis::tender_permission_map`).
-    TenderPermissionMapApplied,
 }
 
 #[derive(Clone, Queryable, Insertable, AsChangeset, Debug, PartialEq, Default)]
