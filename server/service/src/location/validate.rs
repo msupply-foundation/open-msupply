@@ -1,6 +1,6 @@
 use repository::{EqualFilter, StringFilter};
 use repository::{
-    LocationRow, LocationRowRepository, RepositoryError, StorageConnection,
+    RepositoryError, StorageConnection,
     location::{LocationFilter, LocationRepository},
 };
 
@@ -23,11 +23,4 @@ pub fn check_location_code_is_unique(
             Ok(locations.is_empty())
         }
     }
-}
-
-pub fn check_location_exists(
-    id: &str,
-    connection: &StorageConnection,
-) -> Result<Option<LocationRow>, RepositoryError> {
-    LocationRowRepository::new(connection).find_one_by_id_any_store(id)
 }
