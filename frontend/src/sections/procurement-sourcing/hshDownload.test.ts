@@ -278,6 +278,20 @@ describe("OMS-REG-PRCM-HSH-06.7, .8, .10, .18 the notice lists what wasn't loade
       notLoadedText(notLoaded({ hshName: 'Reef Health', hshCode: 'REEF' }))
     ).toBe('tender.sourcing.hsh-not-linked');
   });
+
+  // OMS-REG-PRCM-HSH-06.19: 4D lets a second supplier be linked to an
+  // organisation already linked, so the second link may be a mistake rather
+  // than a duplicate: the fix offered is to unlink the wrong one or merge.
+  it('tells the user to unlink the wrong supplier or merge them, for an organisation linked twice', () => {
+    for (const key of [
+      'tender.sourcing.hsh-linked-twice',
+      'tender.sourcing.hsh-linked-twice_bid',
+    ]) {
+      expect(catalogue[key]).toContain('unlink');
+      expect(catalogue[key]).toContain('merge');
+      expect(catalogue[key]).toContain('{{suppliers}}');
+    }
+  });
 });
 
 describe('OMS-REG-PRCM-HSH-05.8 a quote downloaded from HSH has no Delete', () => {
