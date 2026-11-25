@@ -4,6 +4,7 @@
 
 use std::collections::HashSet;
 
+use chrono::NaiveDate;
 use repository::{EqualFilter, StringFilter, TenderLineFilter, TenderLineRepository};
 
 use super::read::{
@@ -81,8 +82,9 @@ pub fn get_tender_evaluation_lines(
     ctx: &ServiceContext,
     store_id: &str,
     input: TenderEvaluationLinesInput,
+    today: NaiveDate,
 ) -> Result<TenderEvaluationLines, TenderEvaluationReadError> {
-    let (_, lines) = tender_evaluation_lines(ctx, store_id, &input.tender_id)?;
+    let (_, lines) = tender_evaluation_lines(ctx, store_id, &input.tender_id, today)?;
     let summary = summary(&lines);
 
     let searched: Option<HashSet<String>> = match input

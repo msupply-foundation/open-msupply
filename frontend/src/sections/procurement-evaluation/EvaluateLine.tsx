@@ -52,6 +52,7 @@ import { ALT_M } from '@/ui/utils/shortcuts';
 import { remToPx } from '@/ui/utils/rem';
 import { smoothScrollOptions, useIsCompact } from '@/ui/utils/createMediaQuery';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
+import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
 import { ChangeQuoteWindow } from '../procurement-sourcing/ChangeQuoteWindow';
 import {
   EvaluateTenderQuote,
@@ -243,7 +244,12 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
       }),
     async serialised => {
       const { rates: _rates, ...variables } = JSON.parse(serialised);
-      const result = await graphqlFetch(TenderEvaluationLine, variables);
+      // The offset is the browser's: a shelf life given as an expiry date is
+      // counted from the user's today.
+      const result = await graphqlFetch(TenderEvaluationLine, {
+        ...variables,
+        timezoneOffset: browserTimezoneOffsetHours(),
+      });
       if (result.kind !== 'success') return undefined;
       // `null`: the server answered the id as no line of this tender, as
       // against `undefined`, a failed read (api/gated.ts › notFound).
@@ -376,6 +382,7 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     const result = await graphqlFetch(EvaluateTenderQuote, {
       storeId: page.storeId,
       input,
+      timezoneOffset: browserTimezoneOffsetHours(),
     });
     if (result.kind !== 'success') {
       setSaveError(t('error.problem-saving'));
@@ -430,6 +437,7 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     const result = await graphqlFetch(UpdateTenderLineEvaluation, {
       storeId: page.storeId,
       input,
+      timezoneOffset: browserTimezoneOffsetHours(),
     });
     if (result.kind !== 'success') {
       setSaveError(t('error.problem-saving'));

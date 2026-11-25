@@ -4,6 +4,8 @@
 
 use std::cmp::Ordering;
 
+use chrono::NaiveDate;
+
 use repository::{TenderDeliveryMethod, TenderQuoteEvaluationOutcome, TenderRow};
 
 use super::{
@@ -30,7 +32,7 @@ pub enum TenderEvaluationQuoteSortField {
     ShelfLife,
     /// Manufacturer lead time plus delivery time, in weeks.
     DeliveryTime,
-    /// Air, road, then sea.
+    /// Fastest first: air, road, then sea.
     DeliveryMethod,
     SupplierComment,
     SupplierReference,
@@ -78,8 +80,9 @@ pub fn get_tender_evaluation_line(
     ctx: &ServiceContext,
     store_id: &str,
     input: TenderEvaluationLineInput,
+    today: NaiveDate,
 ) -> Result<TenderEvaluationLineDetail, TenderEvaluationReadError> {
-    let (tender, lines) = tender_evaluation_lines(ctx, store_id, &input.tender_id)?;
+    let (tender, lines) = tender_evaluation_lines(ctx, store_id, &input.tender_id, today)?;
 
     let with_quotes: Vec<&EvaluationLine> = lines.iter().filter(|line| line.has_quotes()).collect();
     let index = with_quotes
@@ -225,7 +228,7 @@ fn delivery_weeks(quote: &EvaluationQuote) -> i32 {
     quote.quote.manufacturer_lead_time_weeks + quote.quote.delivery_time_weeks
 }
 
-/// The delivery methods by name: air, road, sea.
+/// The delivery methods, fastest first: air, road, sea.
 fn delivery_method_place(quote: &EvaluationQuote) -> u8 {
     match quote.quote.delivery_method {
         TenderDeliveryMethod::Air => 0,

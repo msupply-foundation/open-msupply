@@ -2,7 +2,7 @@
 //! (spec/procurement/evaluation/rules.md, "Judging a quote", "Ranking quotes", "Adjusted price"
 //! and "Comments and notes").
 
-use chrono::Utc;
+use chrono::{NaiveDate, Utc};
 use repository::{
     ActivityLogType, EqualFilter, RepositoryError, StorageConnection, TenderLineRow,
     TenderLineRowRepository, TenderQuoteEvaluationOutcome, TenderQuoteFilter,
@@ -97,6 +97,7 @@ pub fn evaluate_tender_quote(
     ctx: &ServiceContext,
     store_id: &str,
     input: EvaluateTenderQuoteInput,
+    today: NaiveDate,
 ) -> Result<EvaluationLine, EvaluateTenderQuoteError> {
     let tender_line_id = ctx
         .connection
@@ -123,7 +124,8 @@ pub fn evaluate_tender_quote(
             }
 
             // A line has at most one preferred quote: the one that loses its mark stays
-            // acceptable, and keeps its rank.
+            // acceptable. Settling the ranks below puts the new preferred quote first, and the
+            // old one goes back to its place by cost, or down one on a line ranked by hand.
             let mut unmarked = Vec::new();
             if updated.is_preferred && !quote.is_preferred {
                 let others = TenderQuoteRepository::new(connection).query_by_filter(
@@ -205,6 +207,7 @@ pub fn evaluate_tender_quote(
         store_id,
         &input.tender_id,
         &tender_line_id,
+        today,
     )?)
 }
 

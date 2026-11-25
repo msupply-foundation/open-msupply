@@ -63,7 +63,7 @@ fn evaluate(
     context: &ServiceContext,
     input: EvaluateTenderQuoteInput,
 ) -> Result<EvaluationLine, Error> {
-    super::evaluate_tender_quote(context, &context.store_id, input)
+    super::evaluate_tender_quote(context, &context.store_id, input, util::date_now())
 }
 
 fn parse(text: &Option<String>) -> Value {

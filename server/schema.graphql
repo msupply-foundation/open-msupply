@@ -7234,12 +7234,22 @@ type Mutations {
 	comment. Returns the quote's line with all its quotes, so a preferred mark or ranks the
 	server moved are returned too
 	"""
-	evaluateTenderQuote(storeId: String!, input: EvaluateTenderQuoteInput!): EvaluateTenderQuoteResponse!
+	evaluateTenderQuote(		storeId: String!,		input: EvaluateTenderQuoteInput!,
+		"""
+		Timezone offset, in hours, today is counted in
+		"""
+		timezoneOffset: Int
+	): EvaluateTenderQuoteResponse!
 	"""
 	Changes a tender line's evaluation note, or returns its ranks to cost order. Returns the
 	line with all its quotes
 	"""
-	updateTenderLineEvaluation(storeId: String!, input: UpdateTenderLineEvaluationInput!): UpdateTenderLineEvaluationResponse!
+	updateTenderLineEvaluation(		storeId: String!,		input: UpdateTenderLineEvaluationInput!,
+		"""
+		Timezone offset, in hours, today is counted in
+		"""
+		timezoneOffset: Int
+	): UpdateTenderLineEvaluationResponse!
 	"""
 	Changes one quote's details, with a reason, keeping how it was judged. Needs the "change
 	suppliers' quotes" and "view suppliers' quotes" permissions
@@ -9813,7 +9823,12 @@ type Queries {
 	The tender's lines as the Evaluate tab lists them, each with its quotes and counts,
 	and the tender's counts
 	"""
-	tenderEvaluationLines(storeId: String!, tenderId: String!, filter: TenderEvaluationLineFilterInput): TenderEvaluationLinesResponse!
+	tenderEvaluationLines(		storeId: String!,		tenderId: String!,		filter: TenderEvaluationLineFilterInput,
+		"""
+		Timezone offset, in hours, today is counted in
+		"""
+		timezoneOffset: Int
+	): TenderEvaluationLinesResponse!
 	"""
 	One tender line with its quotes, for its line page
 	"""
@@ -9821,7 +9836,11 @@ type Queries {
 		"""
 		The supplier-name order when not given
 		"""
-		sort: TenderEvaluationQuoteSortInput
+		sort: TenderEvaluationQuoteSortInput,
+		"""
+		Timezone offset, in hours, today is counted in
+		"""
+		timezoneOffset: Int
 	): TenderEvaluationLineResponse!
 	"""
 	The tender's quotes, in line-number then supplier-name order: every quote, an invited
@@ -12493,7 +12512,7 @@ enum TenderEvaluationQuoteSortFieldInput {
 	"""
 	deliveryTime
 	"""
-	Air, road, then sea
+	Fastest first: air, road, then sea
 	"""
 	deliveryMethod
 	supplierComment

@@ -11,16 +11,19 @@ use util::{dates_in_text, periods_in_text, whole_months_between};
 static SHELF_LIFE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)shelf[\s-]*life").expect("the shelf life pattern is valid"));
 
-/// What a sentence ends with: a full stop followed by a space, a semicolon or a new line. A
-/// full stop inside a number ("1.5 years") doesn't end one.
+/// What ends a sentence: a semicolon, a new line, or a full stop followed by a space and a
+/// capital letter. A full stop inside a number ("1.5 years") or after an abbreviation ("min.
+/// 24 months") doesn't end one.
 static SENTENCE_END: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\.\s|[;\n]").expect("the sentence end pattern is valid"));
+    LazyLock::new(|| Regex::new(r"[;\n]|\.\s+\p{Lu}").expect("the sentence end pattern is valid"));
 
-/// A quote's shelf life in whole months: to its expiry date from `today` when the text gives
-/// one (negative once it has passed), otherwise the period it gives ("24 months").
+/// A quote's shelf life in whole months: to its expiry date from `today` (the user's date)
+/// when the text gives one, rounded down so it is negative once the date has passed; otherwise
+/// the period it gives ("24 months"). Of several dates the latest is the expiry, since a
+/// supplier may give the manufacture date too ("Mfg 01/2026, Exp 12/2028").
 pub fn offered_shelf_life_months(shelf_life: &str, today: NaiveDate) -> Option<i32> {
-    if let Some(expiry) = dates_in_text(shelf_life).first() {
-        return Some(whole_months_between(today, expiry.date));
+    if let Some(expiry) = dates_in_text(shelf_life).iter().map(|date| date.date).max() {
+        return Some(whole_months_between(today, expiry));
     }
     periods_in_text(shelf_life)
         .first()
@@ -31,10 +34,25 @@ pub fn offered_shelf_life_months(shelf_life: &str, today: NaiveDate) -> Option<i
 /// in a sentence that names the shelf life, as in "Minimum 24 months shelf life on delivery".
 /// A period in another sentence ("Delivery within 3 months") isn't the shelf life.
 pub fn required_shelf_life_months(supply_conditions: &str) -> Option<i32> {
-    SENTENCE_END
-        .split(supply_conditions)
+    sentences(supply_conditions)
+        .into_iter()
         .filter(|sentence| SHELF_LIFE.is_match(sentence))
         .find_map(|sentence| periods_in_text(sentence).first().map(|p| p.whole_months()))
+}
+
+/// The text's sentences. A capital letter after a full stop starts the next one.
+fn sentences(text: &str) -> Vec<&str> {
+    let mut sentences = Vec::new();
+    let mut start = 0;
+    for end in SENTENCE_END.find_iter(text) {
+        sentences.push(&text[start..end.start()]);
+        start = match end.as_str().chars().last() {
+            Some(capital) if end.as_str().starts_with('.') => end.end() - capital.len_utf8(),
+            _ => end.end(),
+        };
+    }
+    sentences.push(&text[start..]);
+    sentences
 }
 
 #[cfg(test)]
@@ -64,6 +82,35 @@ mod test {
         );
         assert_eq!(offered_shelf_life_months("03/2027", today()), Some(4));
         assert_eq!(offered_shelf_life_months("2026-10-25", today()), Some(-1));
+        // Passed by less than a month is still negative.
+        assert_eq!(offered_shelf_life_months("2026-11-10", today()), Some(-1));
+    }
+
+    #[test]
+    fn of_several_dates_the_latest_is_the_expiry() {
+        assert_eq!(
+            offered_shelf_life_months("Mfg 01/2026, Exp 11/2028", today()),
+            Some(24)
+        );
+        assert_eq!(
+            offered_shelf_life_months("Exp 30/11/2028 (made 01/06/2026)", today()),
+            Some(24)
+        );
+    }
+
+    #[test]
+    fn an_expiry_date_counts_from_the_users_date() {
+        let the_day_before = NaiveDate::from_ymd_opt(2026, 11, 24).unwrap();
+        assert_eq!(
+            offered_shelf_life_months("25/11/2028", the_day_before),
+            Some(24)
+        );
+        assert_eq!(offered_shelf_life_months("25/11/2028", today()), Some(24));
+        let the_day_after = NaiveDate::from_ymd_opt(2026, 11, 26).unwrap();
+        assert_eq!(
+            offered_shelf_life_months("25/11/2028", the_day_after),
+            Some(23)
+        );
     }
 
     #[test]
@@ -94,6 +141,22 @@ mod test {
         assert_eq!(required_shelf_life_months("SHELF-LIFE: 18 mths"), Some(18));
         assert_eq!(
             required_shelf_life_months("Remaining shelf life 1.5 years. Cold chain."),
+            Some(18)
+        );
+    }
+
+    #[test]
+    fn an_abbreviation_doesnt_end_the_sentence() {
+        assert_eq!(
+            required_shelf_life_months("Shelf life: min. 24 months"),
+            Some(24)
+        );
+        assert_eq!(
+            required_shelf_life_months("Shelf life approx. 2 years, e.g. from manufacture"),
+            Some(24)
+        );
+        assert_eq!(
+            required_shelf_life_months("Delivery within 3 months. Shelf life min. 18 months."),
             Some(18)
         );
     }

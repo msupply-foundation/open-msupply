@@ -567,6 +567,7 @@ async fn confirming_rates_while_a_first_outcome_moves_the_tender_keeps_both() {
                     evaluation_outcome: Some(TenderQuoteEvaluationOutcome::Acceptable),
                     ..Default::default()
                 },
+                util::date_now(),
             )
         });
         std::thread::sleep(QUEUE_TIME);

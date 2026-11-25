@@ -35,17 +35,22 @@ pub use rerank::{
 pub use update_line::{UpdateTenderLineEvaluationError, UpdateTenderLineEvaluationInput};
 pub use write::{EvaluationWriteCheckError, check_evaluation_open};
 
+use chrono::NaiveDate;
+
 use crate::service_provider::ServiceContext;
 
 pub trait TenderEvaluationServiceTrait: Sync + Send {
-    /// The Evaluate tab's list of the tender's lines, with the tender's counts.
+    /// The Evaluate tab's list of the tender's lines, with the tender's counts. In this and
+    /// the methods below, `today` is the user's date, which a quote's shelf life is counted
+    /// from when it is given as an expiry date.
     fn get_tender_evaluation_lines(
         &self,
         ctx: &ServiceContext,
         store_id: &str,
         input: TenderEvaluationLinesInput,
+        today: NaiveDate,
     ) -> Result<TenderEvaluationLines, TenderEvaluationReadError> {
-        lines::get_tender_evaluation_lines(ctx, store_id, input)
+        lines::get_tender_evaluation_lines(ctx, store_id, input, today)
     }
 
     /// One tender line with its quotes, for its line page.
@@ -54,8 +59,9 @@ pub trait TenderEvaluationServiceTrait: Sync + Send {
         ctx: &ServiceContext,
         store_id: &str,
         input: TenderEvaluationLineInput,
+        today: NaiveDate,
     ) -> Result<TenderEvaluationLineDetail, TenderEvaluationReadError> {
-        line::get_tender_evaluation_line(ctx, store_id, input)
+        line::get_tender_evaluation_line(ctx, store_id, input, today)
     }
 
     /// Judges a quote: its outcome, preferred mark, rank, price adjustment and evaluator
@@ -65,8 +71,9 @@ pub trait TenderEvaluationServiceTrait: Sync + Send {
         ctx: &ServiceContext,
         store_id: &str,
         input: EvaluateTenderQuoteInput,
+        today: NaiveDate,
     ) -> Result<EvaluationLine, EvaluateTenderQuoteError> {
-        evaluate_quote::evaluate_tender_quote(ctx, store_id, input)
+        evaluate_quote::evaluate_tender_quote(ctx, store_id, input, today)
     }
 
     /// Changes a tender line's evaluation note, or returns its ranks to cost order. Returns the
@@ -76,8 +83,9 @@ pub trait TenderEvaluationServiceTrait: Sync + Send {
         ctx: &ServiceContext,
         store_id: &str,
         input: UpdateTenderLineEvaluationInput,
+        today: NaiveDate,
     ) -> Result<EvaluationLine, UpdateTenderLineEvaluationError> {
-        update_line::update_tender_line_evaluation(ctx, store_id, input)
+        update_line::update_tender_line_evaluation(ctx, store_id, input, today)
     }
 }
 

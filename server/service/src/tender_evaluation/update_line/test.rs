@@ -53,7 +53,7 @@ fn update(
     context: &ServiceContext,
     input: UpdateTenderLineEvaluationInput,
 ) -> Result<EvaluationLine, Error> {
-    super::update_tender_line_evaluation(context, &context.store_id, input)
+    super::update_tender_line_evaluation(context, &context.store_id, input, util::date_now())
 }
 
 fn saved_note(connection: &StorageConnection, line: &str) -> Option<String> {
@@ -255,6 +255,7 @@ async fn returning_a_line_to_cost_order() {
                 evaluation_outcome: Some(TenderQuoteEvaluationOutcome::Acceptable),
                 ..quote(name)
             },
+            util::date_now(),
         )
         .unwrap();
     }
@@ -279,6 +280,7 @@ async fn returning_a_line_to_cost_order() {
                 rank: Some(rank),
                 ..quote(name)
             },
+            util::date_now(),
         )
         .unwrap();
     }

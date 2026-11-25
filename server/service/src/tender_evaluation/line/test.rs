@@ -123,6 +123,7 @@ async fn tender_evaluation_line_quotes_and_figures() {
                     tender_line_id: line(line_number),
                     sort: None,
                 },
+                util::date_now(),
             )
             .unwrap()
     };
@@ -223,6 +224,7 @@ async fn tender_evaluation_line_lowest_after_disqualifying() {
                     tender_line_id: line(5),
                     sort: None,
                 },
+                util::date_now(),
             )
             .unwrap();
         detail
@@ -302,6 +304,7 @@ async fn tender_evaluation_line_sorted_by_a_column() {
                         desc: Some(desc),
                     }),
                 },
+                util::date_now(),
             )
             .unwrap();
         quote_ids(&detail)
@@ -418,6 +421,7 @@ async fn tender_evaluation_line_sorted_by_what_was_offered() {
                     tender_line_id: line(5),
                     sort,
                 },
+                util::date_now(),
             )
             .unwrap()
     };
@@ -489,6 +493,7 @@ async fn tender_evaluation_line_only_on_its_tender() {
                 tender_line_id: tender_line_id.to_string(),
                 sort: None,
             },
+            util::date_now(),
         )
     };
 

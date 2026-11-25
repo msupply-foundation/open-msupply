@@ -17,7 +17,7 @@ use repository::{
     TenderSupplierRepository,
 };
 
-use util::date_now;
+use chrono::NaiveDate;
 
 use super::{
     figures::{
@@ -202,11 +202,13 @@ pub enum TenderEvaluationReadError {
 }
 
 /// The tender's lines, in line-number order, each with its quotes. The tender must be the
-/// store's.
+/// store's. `today` is the user's date, which a shelf life given as an expiry date is counted
+/// from.
 pub(crate) fn tender_evaluation_lines(
     ctx: &ServiceContext,
     store_id: &str,
     tender_id: &str,
+    today: NaiveDate,
 ) -> Result<(TenderRow, Vec<EvaluationLine>), TenderEvaluationReadError> {
     let connection = &ctx.connection;
     let tender = find_store_tender(connection, store_id, tender_id)?;
@@ -214,7 +216,7 @@ pub(crate) fn tender_evaluation_lines(
     let lines = TenderLineRepository::new(connection).query_by_filter(
         TenderLineFilter::new().tender_id(EqualFilter::equal_to(tender_id.to_string())),
     )?;
-    let mut quotes_by_line = tender_evaluation_quotes(ctx, store_id, &tender)?;
+    let mut quotes_by_line = tender_evaluation_quotes(ctx, store_id, &tender, today)?;
 
     let lines = lines
         .into_iter()
@@ -232,6 +234,7 @@ fn tender_evaluation_quotes(
     ctx: &ServiceContext,
     store_id: &str,
     tender: &TenderRow,
+    today: NaiveDate,
 ) -> Result<HashMap<String, Vec<EvaluationQuote>>, TenderEvaluationReadError> {
     let connection = &ctx.connection;
     let tender_id = EqualFilter::equal_to(tender.id.clone());
@@ -281,7 +284,6 @@ fn tender_evaluation_quotes(
         }
     }
 
-    let today = date_now();
     let mut by_line: HashMap<String, Vec<EvaluationQuote>> = HashMap::new();
     for quote in quotes {
         let supplier_name_id = supplier_name_ids

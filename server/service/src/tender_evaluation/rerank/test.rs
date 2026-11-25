@@ -36,7 +36,7 @@ fn q(name: &str) -> String {
 }
 
 fn evaluate(context: &ServiceContext, input: EvaluateTenderQuoteInput) {
-    evaluate_tender_quote(context, &context.store_id, input).unwrap();
+    evaluate_tender_quote(context, &context.store_id, input, util::date_now()).unwrap();
 }
 
 fn acceptable(context: &ServiceContext, quote: &str) {

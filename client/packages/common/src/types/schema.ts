@@ -8209,6 +8209,7 @@ export type MutationsDuplicateTendersArgs = {
 export type MutationsEvaluateTenderQuoteArgs = {
   input: EvaluateTenderQuoteInput;
   storeId: Scalars['String']['input'];
+  timezoneOffset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type MutationsFinaliseRnrFormArgs = {
@@ -8825,6 +8826,7 @@ export type MutationsUpdateTenderLineArgs = {
 export type MutationsUpdateTenderLineEvaluationArgs = {
   input: UpdateTenderLineEvaluationInput;
   storeId: Scalars['String']['input'];
+  timezoneOffset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type MutationsUpdateTenderQuoteArgs = {
@@ -11747,12 +11749,14 @@ export type QueriesTenderEvaluationLineArgs = {
   storeId: Scalars['String']['input'];
   tenderId: Scalars['String']['input'];
   tenderLineId: Scalars['String']['input'];
+  timezoneOffset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type QueriesTenderEvaluationLinesArgs = {
   filter?: InputMaybe<TenderEvaluationLineFilterInput>;
   storeId: Scalars['String']['input'];
   tenderId: Scalars['String']['input'];
+  timezoneOffset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type QueriesTenderExchangeRatesArgs = {
@@ -14585,7 +14589,7 @@ export enum TenderEvaluationQuoteSortFieldInput {
   AdjustedUnitCost = 'adjustedUnitCost',
   /** Preferred, acceptable, not evaluated, then disqualified */
   Decision = 'decision',
-  /** Air, road, then sea */
+  /** Fastest first: air, road, then sea */
   DeliveryMethod = 'deliveryMethod',
   /** Manufacturer lead time plus delivery time */
   DeliveryTime = 'deliveryTime',

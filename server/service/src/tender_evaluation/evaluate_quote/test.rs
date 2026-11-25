@@ -61,7 +61,7 @@ fn evaluate(
     context: &ServiceContext,
     input: EvaluateTenderQuoteInput,
 ) -> Result<EvaluationLine, Error> {
-    super::evaluate_tender_quote(context, &context.store_id, input)
+    super::evaluate_tender_quote(context, &context.store_id, input, util::date_now())
 }
 
 /// Each quote's outcome and preferred mark, in [`QUOTES`] order.

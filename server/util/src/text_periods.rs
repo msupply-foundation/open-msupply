@@ -6,7 +6,7 @@
 
 use std::{ops::Range, sync::LazyLock};
 
-use chrono::{Datelike, NaiveDate};
+use chrono::{Datelike, Months, NaiveDate};
 use regex::Regex;
 
 use crate::last_day_of_the_month;
@@ -190,9 +190,9 @@ fn overlaps(spans: &[Range<usize>], span: &Range<usize>) -> bool {
         .any(|other| other.start < span.end && span.start < other.end)
 }
 
-/// The whole months from `from` to `to`: 0 for less than a month, negative when `to` is
-/// earlier. A month is whole once the same day of the month is reached, or the month's last
-/// day when it is shorter.
+/// The months from `from` to `to`, rounded down: 0 for less than a month ahead, and negative
+/// when `to` is earlier, -1 for less than a month before. A month is whole once the same day of
+/// the month is reached, or the month's last day when it is shorter.
 ///
 /// ```
 /// # use chrono::NaiveDate;
@@ -201,10 +201,13 @@ fn overlaps(spans: &[Range<usize>], span: &Range<usize>) -> bool {
 /// assert_eq!(whole_months_between(day(2026, 1, 31), day(2026, 2, 28)), 1);
 /// assert_eq!(whole_months_between(day(2026, 1, 15), day(2026, 3, 14)), 1);
 /// assert_eq!(whole_months_between(day(2026, 3, 15), day(2026, 1, 15)), -2);
+/// assert_eq!(whole_months_between(day(2026, 3, 15), day(2026, 3, 1)), -1);
 /// ```
 pub fn whole_months_between(from: NaiveDate, to: NaiveDate) -> i32 {
     if to < from {
-        return -whole_months_between(to, from);
+        let back = whole_months_between(to, from);
+        let exact = from.checked_sub_months(Months::new(back as u32)) == Some(to);
+        return if exact { -back } else { -back - 1 };
     }
     let mut months = (to.year() - from.year()) * 12 + to.month() as i32 - from.month() as i32;
     let reaches_day =
@@ -333,8 +336,12 @@ mod test {
         // A shorter month's last day completes the month.
         assert_eq!(whole_months_between(day(2026, 1, 31), day(2026, 2, 28)), 1);
         assert_eq!(whole_months_between(day(2026, 1, 31), day(2026, 2, 27)), 0);
-        // Earlier dates count back.
+        // Earlier dates count back, rounded down.
         assert_eq!(whole_months_between(day(2026, 3, 15), day(2026, 1, 15)), -2);
-        assert_eq!(whole_months_between(day(2026, 3, 15), day(2026, 3, 1)), 0);
+        assert_eq!(whole_months_between(day(2026, 3, 15), day(2026, 1, 20)), -2);
+        assert_eq!(whole_months_between(day(2026, 3, 15), day(2026, 3, 14)), -1);
+        assert_eq!(whole_months_between(day(2026, 3, 15), day(2026, 3, 1)), -1);
+        assert_eq!(whole_months_between(day(2026, 3, 31), day(2026, 2, 28)), -1);
+        assert_eq!(whole_months_between(day(2026, 3, 31), day(2026, 2, 27)), -2);
     }
 }
