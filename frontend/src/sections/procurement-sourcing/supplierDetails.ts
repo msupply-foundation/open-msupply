@@ -70,20 +70,29 @@ export const windowTabs = (
 
 /**
  * The line under the supplier's name: its code, email, phone and the currency
- * it usually quotes in, from its record, such as "SUP01 · orders@example.com ·
- * +679 330 0000 · quotes in USD". A detail the record doesn't have is left out.
+ * it quotes in, such as "SUP01 · orders@example.com · +679 330 0000 · quotes
+ * in USD". Once the supplier has quotes, the currency is the ones they're in,
+ * in the order first quoted ("quotes in AUD, USD"): a supplier can quote in
+ * another currency than its record's, as on Health Supply Hub, where it picks
+ * the currency. Before that, the record's usual currency. A detail the record
+ * doesn't have is left out.
  */
-export const supplierLine = (supplier: InvitedSupplier['supplier']): string =>
-  [
+export const supplierLine = (
+  supplier: InvitedSupplier['supplier'],
+  quoteCurrencyCodes: readonly string[] = []
+): string => {
+  const quoted = [...new Set(quoteCurrencyCodes.filter(code => !!code))];
+  const currency =
+    quoted.length > 0 ? quoted.join(', ') : supplier.currency?.code;
+  return [
     supplier.code,
     supplier.email,
     supplier.phone,
-    supplier.currency
-      ? t('tender.sourcing.quotes-in', { currency: supplier.currency.code })
-      : undefined,
+    currency ? t('tender.sourcing.quotes-in', { currency }) : undefined,
   ]
     .filter((part): part is string => !!part?.trim())
     .join(' · ');
+};
 
 /**
  * The supplier's Health Supply Hub organisation, under its contact line, for a

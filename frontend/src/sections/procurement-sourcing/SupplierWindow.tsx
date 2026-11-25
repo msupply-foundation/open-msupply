@@ -83,10 +83,10 @@ const TEMPLATE_REASON_ID = 'supplier-window-quote-template-reason';
 
 /**
  * The supplier window (spec/procurement/sourcing ui-surface SR3): one invited
- * supplier's header (code, contact details, usual currency, Open supplier,
- * Quote template), its Details tab, kept by Save, and, with the "view
- * suppliers' quotes" ability, its Quotes tab, where quotes are loaded, and its
- * Documents tab.
+ * supplier's header (code, contact details, the currency it quotes in, Open
+ * supplier, Quote template), its Details tab, kept by Save, and, with the
+ * "view suppliers' quotes" ability, its Quotes tab, where quotes are loaded,
+ * and its Documents tab.
  */
 export const SupplierWindow = (props: {
   supplier: InvitedSupplier;
@@ -290,7 +290,10 @@ export const SupplierWindow = (props: {
       description={
         <>
           <Text variant="subtitle" as="span" class={styles.subtitle}>
-            {supplierLine(props.supplier.supplier)}
+            {supplierLine(
+              props.supplier.supplier,
+              (quotes() ?? []).map(quote => quote.currencyCode)
+            )}
           </Text>
           {/* HSH details, for a supplier linked to Health Supply Hub */}
           <Show when={hshSupplierLine(props.supplier.supplier)}>
