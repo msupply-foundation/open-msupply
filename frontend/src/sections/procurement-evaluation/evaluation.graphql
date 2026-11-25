@@ -162,6 +162,7 @@ fragment TenderEvaluationLineQuote on TenderEvaluationQuoteNode {
   totalInQuoteCurrency
   totalInStoreCurrency
   shelfLife
+  shelfLifeMonths
   manufacturer
   brandName
   countryOfOrigin
@@ -195,6 +196,7 @@ fragment TenderEvaluationPageLine on TenderEvaluationLineNode {
   internalComment
   evaluationNote
   isRankedByHand
+  requiredShelfLifeMonths
   quoteCount
   quotes {
     ...TenderEvaluationLineQuote

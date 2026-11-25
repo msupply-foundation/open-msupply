@@ -1,10 +1,10 @@
 //! Keeping a tender line's ranks whole (spec/procurement/evaluation/rules.md, "Ranking quotes").
 //!
 //! Only a line's acceptable quotes have a rank, and they are ranked 1, 2, 3 and so on with no
-//! gaps and no two the same. A line's ranks follow cost (the lowest adjusted unit cost first)
-//! until an evaluator ranks one of its quotes by hand; from then on it keeps the evaluators'
-//! order, closing up when a quote stops being acceptable and ranking a newly acceptable quote
-//! last.
+//! gaps and no two the same. The line's preferred quote is always ranked 1. The others follow
+//! cost (the lowest adjusted unit cost first) until an evaluator ranks one of them by hand;
+//! from then on the line keeps the evaluators' order, closing up when a quote stops being
+//! acceptable and ranking a newly acceptable quote last.
 //!
 //! Every function here writes inside the caller's transaction and logs nothing: a rank the
 //! server moves because of another change is recorded by that change's entry
@@ -62,6 +62,11 @@ fn cost_order(a: &RankedQuote, b: &RankedQuote) -> Ordering {
         (None, None) => Ordering::Equal,
     };
     by_cost.then_with(|| supplier_name_order(&a.supplier_name_key(), &b.supplier_name_key()))
+}
+
+/// The preferred quote before every other: it is always ranked 1.
+fn preferred_first(a: &RankedQuote, b: &RankedQuote) -> Ordering {
+    b.row.is_preferred.cmp(&a.row.is_preferred)
 }
 
 /// The tender's quotes that `filter` picks, each with its supplier and adjusted unit cost in
@@ -145,8 +150,9 @@ fn save_ranks(
     Ok(())
 }
 
-/// Ranks the line's acceptable quotes by cost, 1 to n, and takes the rank of every other
-/// quote. `leaving` is a quote about to be deleted: it is ranked as if already gone.
+/// Ranks the line's acceptable quotes 1 to n, the preferred quote first and the rest by cost,
+/// and takes the rank of every other quote. `leaving` is a quote about to be deleted: it is
+/// ranked as if already gone.
 fn rank_by_cost(
     connection: &StorageConnection,
     line: &TenderLineRow,
@@ -157,13 +163,13 @@ fn rank_by_cost(
         .iter()
         .filter(|quote| quote.is_acceptable() && Some(quote.row.id.as_str()) != leaving)
         .collect();
-    ranked.sort_by(|a, b| cost_order(a, b));
+    ranked.sort_by(|a, b| preferred_first(a, b).then_with(|| cost_order(a, b)));
     save_ranks(connection, &quotes, &ranked)
 }
 
-/// Keeps the evaluators' order on a line ranked by hand: its acceptable quotes keep their order
-/// and close up to 1 to n, a quote that became acceptable is ranked after them (in cost order,
-/// if there are several), and every other quote loses its rank.
+/// Keeps the evaluators' order on a line ranked by hand: the preferred quote first, then its
+/// acceptable quotes in their order, closed up to 1 to n, a quote that became acceptable ranked
+/// after them (in cost order, if there are several), and every other quote losing its rank.
 fn close_up_ranks(
     connection: &StorageConnection,
     line: &TenderLineRow,
@@ -174,11 +180,13 @@ fn close_up_ranks(
         .iter()
         .filter(|quote| quote.is_acceptable() && Some(quote.row.id.as_str()) != leaving)
         .collect();
-    ranked.sort_by(|a, b| match (a.row.rank, b.row.rank) {
-        (Some(a_rank), Some(b_rank)) => a_rank.cmp(&b_rank).then_with(|| cost_order(a, b)),
-        (Some(_), None) => Ordering::Less,
-        (None, Some(_)) => Ordering::Greater,
-        (None, None) => cost_order(a, b),
+    ranked.sort_by(|a, b| {
+        preferred_first(a, b).then_with(|| match (a.row.rank, b.row.rank) {
+            (Some(a_rank), Some(b_rank)) => a_rank.cmp(&b_rank).then_with(|| cost_order(a, b)),
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (None, None) => cost_order(a, b),
+        })
     });
     save_ranks(connection, &quotes, &ranked)
 }

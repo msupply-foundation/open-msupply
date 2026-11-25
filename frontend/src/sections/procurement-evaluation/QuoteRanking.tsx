@@ -3,6 +3,7 @@ import {
   createSignal,
   Match,
   on,
+  Show,
   Switch,
   untrack,
 } from 'solid-js';
@@ -17,6 +18,7 @@ import {
   EMPTY_ADJUSTMENT,
 } from './adjustment';
 import type { EvaluationMode } from './judging';
+import { PreferredStar } from './QuoteJudging';
 import {
   adjustmentText,
   rankText,
@@ -28,10 +30,12 @@ import styles from './EvaluateLine.module.css';
 
 /*
  * The line page's rank and price adjustment controls (spec/procurement/
- * evaluation ui-surface EV2 › quotes): each saved as it is made. They read the
- * quote from the page's store, so the line a save answers with changes them
- * in place rather than rebuilding the row (kdd/solid-reactivity-pitfalls › No
- * remounts on interaction).
+ * evaluation ui-surface EV2 › preferred and rank): each saved as it is made.
+ * The adjustment isn't offered in v1 (rules § adjusted price), so the line
+ * page's +/- % column, the only user of QuoteAdjustment, is commented out.
+ * They read the quote from the page's store, so the line a save answers with
+ * changes them in place rather than rebuilding the row
+ * (kdd/solid-reactivity-pitfalls › No remounts on interaction).
  */
 
 export interface QuoteRankProps {
@@ -39,34 +43,66 @@ export interface QuoteRankProps {
   quote: LineQuote;
   showPrices: boolean;
   mode: EvaluationMode;
+  /** Whether the Preferred star is offered (not on direct contracting). */
+  offersPreferred: boolean;
   onRank: (value: string) => void;
+  onPrefer: () => Promise<void> | void;
 }
 
 /**
- * The Rank cell: a choice of 1 to the number of acceptable quotes on an
- * acceptable quote of a line with two or more of them, while the ranks can be
- * changed; otherwise the rank, or "—". Nothing while price blind.
+ * The Pref · Rank cell (ui-surface EV2 › preferred and rank), for an
+ * acceptable quote: with prices, the Preferred star, then a choice of rank
+ * while the ranks can be changed, or the rank; price blind, "After prices",
+ * or "Preferred" on the preferred quote, with the reason on hover. Nothing for
+ * a quote that isn't acceptable.
  */
 export const QuoteRank = (props: QuoteRankProps) => {
   const cell = () =>
     rankCell(props.line, props.quote, props.showPrices, props.mode);
   return (
     <Switch>
-      <Match when={cell() === 'select'}>
-        <span class={styles.rank} onClick={event => event.stopPropagation()}>
-          <Select
-            label={t('tender.evaluation.rank')}
-            hideLabel
-            size="small"
-            testId="quote-rank"
-            options={rankOptions(props.line)}
-            value={rankSelectValue(props.quote)}
-            onValueChange={value => props.onRank(value)}
-          />
+      <Match when={cell() === 'after-prices'}>
+        <span
+          class={styles.afterPrices}
+          data-testid="quote-rank-after-prices"
+          title={t('tender.evaluation.after-prices-hint')}
+        >
+          {props.quote.isPreferred
+            ? t('tender.quote.preferred')
+            : t('tender.evaluation.after-prices')}
         </span>
       </Match>
-      <Match when={cell() === 'value'}>
-        <span data-testid="quote-rank">{rankText(props.quote)}</span>
+      <Match when={cell() === 'select' || cell() === 'value'}>
+        <span
+          class={styles.prefRank}
+          onClick={event => event.stopPropagation()}
+        >
+          <Show when={props.offersPreferred}>
+            <PreferredStar
+              quote={props.quote}
+              editable={props.mode === 'edit'}
+              onPress={() => props.onPrefer()}
+            />
+          </Show>
+          <Show
+            when={cell() === 'select'}
+            fallback={
+              <span data-testid="quote-rank">{rankText(props.quote)}</span>
+            }
+          >
+            <span class={styles.rank}>
+              <Select
+                label={t('tender.evaluation.rank')}
+                hideLabel
+                size="small"
+                testId="quote-rank"
+                options={rankOptions(props.line)}
+                value={rankSelectValue(props.quote)}
+                onValueChange={value => props.onRank(value)}
+              />
+            </span>
+          </Show>
+        </span>
       </Match>
     </Switch>
   );

@@ -9892,6 +9892,11 @@ export type PreferredQuoteMustBeAcceptable =
     description: Scalars['String']['output'];
   };
 
+export type PreferredQuoteRanksFirst = EvaluateTenderQuoteErrorInterface & {
+  __typename: 'PreferredQuoteRanksFirst';
+  description: Scalars['String']['output'];
+};
+
 export type PrescriptionLineInput = {
   id: Scalars['String']['input'];
   numberOfPacks: Scalars['Float']['input'];
@@ -14464,6 +14469,11 @@ export type TenderEvaluationLineNode = {
   quoteCount: Scalars['Int']['output'];
   /** The line's quotes: in the supplier-name order, or the order a line read asks for */
   quotes: Array<TenderEvaluationQuoteNode>;
+  /**
+   * The shelf life the supply conditions ask for, in whole months; empty when they name none
+   * that can be read
+   */
+  requiredShelfLifeMonths?: Maybe<Scalars['Int']['output']>;
   /** How many suppliers quoted */
   supplierCount: Scalars['Int']['output'];
   supplyConditions?: Maybe<Scalars['String']['output']>;
@@ -14547,6 +14557,11 @@ export type TenderEvaluationQuoteNode = {
   /** The rate the quote converts to the store's currency at: 1 in the store's own currency */
   rate?: Maybe<Scalars['Float']['output']>;
   shelfLife: Scalars['String']['output'];
+  /**
+   * The shelf life in whole months: to the expiry date from today when one is given
+   * (negative once it has passed), otherwise the period given. Empty when it can't be read
+   */
+  shelfLifeMonths?: Maybe<Scalars['Int']['output']>;
   supplierComment?: Maybe<Scalars['String']['output']>;
   /** The supplier's documents, for the whole quote */
   supplierDocumentsCount: Scalars['Int']['output'];
@@ -14570,16 +14585,25 @@ export enum TenderEvaluationQuoteSortFieldInput {
   AdjustedUnitCost = 'adjustedUnitCost',
   /** Preferred, acceptable, not evaluated, then disqualified */
   Decision = 'decision',
+  /** Air, road, then sea */
+  DeliveryMethod = 'deliveryMethod',
+  /** Manufacturer lead time plus delivery time */
+  DeliveryTime = 'deliveryTime',
   EvaluatorComment = 'evaluatorComment',
+  /** Offered pack size */
+  PackSize = 'packSize',
   PriceAdjustment = 'priceAdjustment',
   /** Manufacturer, then brand name */
   Product = 'product',
   /** Offered quantity */
   Quantity = 'quantity',
   Rank = 'rank',
+  /** Shelf life in months, read from the shelf life or expiry */
+  ShelfLife = 'shelfLife',
   SupplierComment = 'supplierComment',
   /** By supplier name, then a supplier's own quotes by manufacturer, then brand name */
   SupplierName = 'supplierName',
+  SupplierReference = 'supplierReference',
   /** Total in the store's currency */
   Total = 'total',
   UnitCost = 'unitCost',

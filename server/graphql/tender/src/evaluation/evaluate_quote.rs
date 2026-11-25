@@ -14,8 +14,8 @@ use service::{
 use super::{
     errors::{
         OutcomeNotAllowedForDirectContracting, PreferredQuoteMustBeAcceptable,
-        PriceAdjustmentTooLow, RankedQuoteMustBeAcceptable, TenderEvaluationNotStarted,
-        TenderQuoteRankOutOfRange, TenderResponseDeadlineNotPassed,
+        PreferredQuoteRanksFirst, PriceAdjustmentTooLow, RankedQuoteMustBeAcceptable,
+        TenderEvaluationNotStarted, TenderQuoteRankOutOfRange, TenderResponseDeadlineNotPassed,
     },
     evaluation_write_context,
     types::{TenderEvaluationLineNode, TenderQuoteEvaluationOutcome},
@@ -81,6 +81,7 @@ pub enum EvaluateTenderQuoteErrorInterface {
     PreferredQuoteMustBeAcceptable(PreferredQuoteMustBeAcceptable),
     RankedQuoteMustBeAcceptable(RankedQuoteMustBeAcceptable),
     TenderQuoteRankOutOfRange(TenderQuoteRankOutOfRange),
+    PreferredQuoteRanksFirst(PreferredQuoteRanksFirst),
     PriceAdjustmentTooLow(PriceAdjustmentTooLow),
 }
 
@@ -155,6 +156,9 @@ fn map_error(error: ServiceError) -> Result<EvaluateTenderQuoteErrorInterface> {
         } => Interface::TenderQuoteRankOutOfRange(TenderQuoteRankOutOfRange {
             acceptable_quote_count,
         }),
+        ServiceError::PreferredQuoteRanksFirst => {
+            Interface::PreferredQuoteRanksFirst(PreferredQuoteRanksFirst)
+        }
         ServiceError::PriceAdjustmentTooLow => {
             Interface::PriceAdjustmentTooLow(PriceAdjustmentTooLow)
         }

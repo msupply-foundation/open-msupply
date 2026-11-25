@@ -1,9 +1,9 @@
 use chrono::Utc;
 use repository::{
     PermissionType, StorageConnection, SyncFileReferenceRow, SyncFileReferenceRowRepository,
-    TenderDocumentPurpose, TenderDocumentRow, TenderDocumentRowRepository,
-    TenderQuoteEvaluationOutcome, TenderQuoteRow, TenderQuoteRowRepository, UserPermissionRow,
-    UserPermissionRowRepository,
+    TenderDeliveryMethod, TenderDocumentPurpose, TenderDocumentRow, TenderDocumentRowRepository,
+    TenderLineRowRepository, TenderQuoteEvaluationOutcome, TenderQuoteRow,
+    TenderQuoteRowRepository, UserPermissionRow, UserPermissionRowRepository,
     mock::{MockDataInserts, currency_a, currency_b, mock_store_a, mock_user_account_a},
     test_db::setup_all,
 };
@@ -364,6 +364,109 @@ async fn tender_evaluation_line_sorted_by_a_column() {
         sorted(3, Field::Decision, true),
         ["q3b", "q3c", "q3a", "q3d"]
     );
+}
+
+#[actix_rt::test]
+async fn tender_evaluation_line_sorted_by_what_was_offered() {
+    let (_, connection, connection_manager, _) = setup_all(
+        "tender_evaluation_line_sorted_by_what_was_offered",
+        MockDataInserts::all(),
+    )
+    .await;
+    seed_evaluation_tender(&connection);
+    // Line 5's quotes, in the supplier-name order: q5a (name_a), q5b and q5c (both name_b).
+    change_quote(&connection, "q5a", |quote| {
+        quote.offered_pack_size = 50.0;
+        quote.shelf_life = "18 months".to_string();
+        quote.manufacturer_lead_time_weeks = 4;
+        quote.delivery_time_weeks = 4;
+        quote.delivery_method = TenderDeliveryMethod::Sea;
+        quote.supplier_reference = Some("zeta".to_string());
+    });
+    change_quote(&connection, "q5b", |quote| {
+        quote.offered_pack_size = 20.0;
+        quote.shelf_life = "Long".to_string();
+        quote.manufacturer_lead_time_weeks = 2;
+        quote.delivery_time_weeks = 1;
+        quote.delivery_method = TenderDeliveryMethod::Air;
+        quote.supplier_reference = None;
+    });
+    change_quote(&connection, "q5c", |quote| {
+        quote.offered_pack_size = 10.0;
+        quote.shelf_life = "3 years".to_string();
+        quote.manufacturer_lead_time_weeks = 0;
+        quote.delivery_time_weeks = 8;
+        quote.delivery_method = TenderDeliveryMethod::Road;
+        quote.supplier_reference = Some("Alpha".to_string());
+    });
+    let lines = TenderLineRowRepository::new(&connection);
+    let mut line_5 = lines.find_one_by_id(&line(5)).unwrap().unwrap();
+    line_5.supply_conditions =
+        Some("Delivery within 3 months. Minimum 24 months shelf life.".to_string());
+    lines.upsert_one(&line_5).unwrap();
+
+    let service_provider = ServiceProvider::new(connection_manager);
+    let ctx = service_provider.basic_context().unwrap();
+    let service = &service_provider.tender_evaluation_service;
+    let read = |sort: Option<TenderEvaluationQuoteSort>| {
+        service
+            .get_tender_evaluation_line(
+                &ctx,
+                &mock_store_a().id,
+                TenderEvaluationLineInput {
+                    tender_id: TENDER.to_string(),
+                    tender_line_id: line(5),
+                    sort,
+                },
+            )
+            .unwrap()
+    };
+
+    // The shelf lives as months, and the line's as its supply conditions give it.
+    // covers: OMS-REG-PRCM-EVL-02.13
+    // covers: OMS-REG-PRCM-EVL-02.14
+    let detail = read(None);
+    let months: Vec<(&str, Option<i32>)> = detail
+        .line
+        .quotes
+        .iter()
+        .map(|quote| (quote.quote.id.as_str(), quote.shelf_life_months))
+        .collect();
+    assert_eq!(
+        months,
+        [("q5a", Some(18)), ("q5b", None), ("q5c", Some(36))]
+    );
+    assert_eq!(detail.line.required_shelf_life_months, Some(24));
+
+    // covers: OMS-REG-PRCM-EVL-08.11
+    let cases = [
+        (Field::PackSize, false, ["q5c", "q5b", "q5a"]),
+        (Field::PackSize, true, ["q5a", "q5b", "q5c"]),
+        // A shelf life that can't be read is last either way.
+        (Field::ShelfLife, false, ["q5a", "q5c", "q5b"]),
+        (Field::ShelfLife, true, ["q5c", "q5a", "q5b"]),
+        // Lead time and delivery together: 8, 3 and 8 weeks.
+        (Field::DeliveryTime, false, ["q5b", "q5a", "q5c"]),
+        (Field::DeliveryTime, true, ["q5a", "q5c", "q5b"]),
+        (Field::DeliveryMethod, false, ["q5b", "q5c", "q5a"]),
+        (Field::DeliveryMethod, true, ["q5a", "q5c", "q5b"]),
+        // No reference is last either way.
+        (Field::SupplierReference, false, ["q5c", "q5a", "q5b"]),
+        (Field::SupplierReference, true, ["q5a", "q5c", "q5b"]),
+    ];
+    for (key, desc, expected) in cases {
+        let detail = read(Some(TenderEvaluationQuoteSort {
+            key,
+            desc: Some(desc),
+        }));
+        assert_eq!(quote_ids(&detail), expected, "{key:?}, desc {desc}");
+    }
+
+    // Supply conditions that name no shelf life ask for none.
+    let mut line_5 = lines.find_one_by_id(&line(5)).unwrap().unwrap();
+    line_5.supply_conditions = Some("Delivery within 3 months".to_string());
+    lines.upsert_one(&line_5).unwrap();
+    assert_eq!(read(None).line.required_shelf_life_months, None);
 }
 
 #[actix_rt::test]

@@ -7,6 +7,7 @@ pub mod line;
 pub mod lines;
 pub mod read;
 pub mod rerank;
+pub mod shelf_life;
 pub mod update_line;
 pub mod write;
 

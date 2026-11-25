@@ -222,7 +222,8 @@ async fn graphql_update_tender_quote() {
         None,
     )
     .await;
-    // Quote A is now the dearest, keeps its outcome and mark, and holds the reason.
+    // Quote A is now the dearest, keeps its outcome and mark, and holds the reason. Preferred,
+    // it stays ranked first.
     assert_eq!(
         response(&result, "updateTenderQuote"),
         &json!({
@@ -233,12 +234,12 @@ async fn graphql_update_tender_quote() {
             "brandName": "Brand",
             "evaluationOutcome": "ACCEPTABLE",
             "isPreferred": true,
-            "rank": 2,
+            "rank": 1,
             "changeReason": "Supplier corrected the price",
         }),
         "{result:#}"
     );
-    assert_eq!(quote_row(&connection, "quote_b").unwrap().rank, Some(1));
+    assert_eq!(quote_row(&connection, "quote_b").unwrap().rank, Some(2));
 
     // Each rejection is its own error type.
     for (change, expected, field) in [

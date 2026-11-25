@@ -17,9 +17,14 @@ use repository::{
     TenderSupplierRepository,
 };
 
-use super::figures::{
-    ComparedQuote, QuoteFigures, SupplierNameKey, costs_equal, lowest_quote_ids, quote_figures,
-    store_currency_rate, supplier_name_order,
+use util::date_now;
+
+use super::{
+    figures::{
+        ComparedQuote, QuoteFigures, SupplierNameKey, costs_equal, lowest_quote_ids, quote_figures,
+        store_currency_rate, supplier_name_order,
+    },
+    shelf_life::{offered_shelf_life_months, required_shelf_life_months},
 };
 use crate::{
     service_provider::ServiceContext,
@@ -41,6 +46,9 @@ pub struct EvaluationQuote {
     pub documents_count: u32,
     /// The supplier's documents, for the whole quote.
     pub supplier_documents_count: u32,
+    /// The quote's shelf life in whole months, read from its shelf life or expiry; negative
+    /// once an expiry date has passed. `None` when it can't be read.
+    pub shelf_life_months: Option<i32>,
 }
 
 impl EvaluationQuote {
@@ -99,6 +107,9 @@ pub struct EvaluationLine {
     /// The line's preferred quote has a quote beside it, not disqualified, with a lower
     /// adjusted unit cost. A quote that can't be costed is compared with nothing.
     pub preferred_is_not_cheapest: bool,
+    /// The shelf life the line's supply conditions ask for, in whole months. `None` when they
+    /// name none that can be read.
+    pub required_shelf_life_months: Option<i32>,
 }
 
 impl EvaluationLine {
@@ -162,7 +173,13 @@ impl EvaluationLine {
                 })
             });
 
+        let required_shelf_life_months = line
+            .supply_conditions
+            .as_deref()
+            .and_then(required_shelf_life_months);
+
         EvaluationLine {
+            required_shelf_life_months,
             line,
             quotes,
             supplier_count,
@@ -264,6 +281,7 @@ fn tender_evaluation_quotes(
         }
     }
 
+    let today = date_now();
     let mut by_line: HashMap<String, Vec<EvaluationQuote>> = HashMap::new();
     for quote in quotes {
         let supplier_name_id = supplier_name_ids
@@ -287,6 +305,7 @@ fn tender_evaluation_quotes(
                 .get(&quote.tender_supplier_id)
                 .copied()
                 .unwrap_or_default(),
+            shelf_life_months: offered_shelf_life_months(&quote.shelf_life, today),
             quote,
         };
         by_line

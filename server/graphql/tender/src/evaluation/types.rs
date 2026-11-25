@@ -278,6 +278,12 @@ impl TenderEvaluationLineNode {
     pub async fn preferred_is_not_cheapest(&self) -> bool {
         self.line.preferred_is_not_cheapest
     }
+
+    /// The shelf life the supply conditions ask for, in whole months; empty when they name none
+    /// that can be read
+    pub async fn required_shelf_life_months(&self) -> Option<i32> {
+        self.line.required_shelf_life_months
+    }
 }
 
 /// A quote with its figures. Amounts in the store's currency are empty when the tender has no
@@ -396,6 +402,12 @@ impl TenderEvaluationQuoteNode {
 
     pub async fn shelf_life(&self) -> &str {
         &self.quote.quote.shelf_life
+    }
+
+    /// The shelf life in whole months: to the expiry date from today when one is given
+    /// (negative once it has passed), otherwise the period given. Empty when it can't be read
+    pub async fn shelf_life_months(&self) -> Option<i32> {
+        self.quote.shelf_life_months
     }
 
     pub async fn manufacturer(&self) -> &str {

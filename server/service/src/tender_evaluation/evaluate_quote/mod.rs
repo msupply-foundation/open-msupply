@@ -73,6 +73,9 @@ pub enum EvaluateTenderQuoteError {
     RankOutOfRange {
         acceptable_quote_count: i32,
     },
+    /// A line's preferred quote is ranked 1: it can't be given another rank, and no other quote
+    /// can be given 1.
+    PreferredQuoteRanksFirst,
     /// An adjustment of -100% or less would make the quote cost nothing or less.
     PriceAdjustmentTooLow,
     DatabaseError(RepositoryError),
@@ -80,11 +83,13 @@ pub enum EvaluateTenderQuoteError {
 
 /// Judges a quote and returns its line, with the marks and ranks the server moved.
 ///
-/// Marking a quote preferred marks it acceptable and takes the mark from the line's other
-/// preferred quote; any other outcome takes its own mark away. A quote that stops being
-/// acceptable loses its rank and the ranks after it close up; one that becomes acceptable is
-/// ranked by cost, or last on a line ranked by hand. A new price adjustment re-ranks a line that
-/// follows cost. A rank given by hand swaps two places. The first outcome recorded on a tender
+/// Marking a quote preferred marks it acceptable, takes the mark from the line's other
+/// preferred quote and ranks it 1; any other outcome takes its own mark away. Taking the mark
+/// off an acceptable quote leaves the ranks as they stand, and the line ranked by hand. A quote
+/// that stops being acceptable loses its rank and the ranks after it close up; one that becomes
+/// acceptable is ranked by cost, or last on a line ranked by hand. A new price adjustment
+/// re-ranks a line that follows cost. A rank given by hand swaps two places, never the
+/// preferred quote's 1. The first outcome recorded on a tender
 /// in Responses Received moves it to Evaluation. Judging needs no reason, and none of its log
 /// entries is high risk: the judged quote's entry holds every change to it, and a rank the
 /// server moved on another quote has none.
@@ -137,20 +142,38 @@ pub fn evaluate_tender_quote(
                 }
             }
 
-            // A quote that stops being acceptable loses its rank, and one that becomes
-            // acceptable is given one. A new adjustment changes the quote's cost.
             let is_acceptable = |quote: &TenderQuoteRow| {
                 quote.evaluation_outcome == TenderQuoteEvaluationOutcome::Acceptable
             };
+
+            // Taking the preferred mark off an acceptable quote keeps the order as it stands,
+            // so the quote stays first until the evaluators rank the line again.
+            let mut current_line = line.clone();
+            if quote.is_preferred
+                && !updated.is_preferred
+                && is_acceptable(&updated)
+                && !line.is_ranked_by_hand
+            {
+                current_line = TenderLineRow {
+                    is_ranked_by_hand: true,
+                    ..line.clone()
+                };
+                TenderLineRowRepository::new(connection).upsert_one(&current_line)?;
+            }
+
+            // A quote that stops being acceptable loses its rank, and one that becomes
+            // acceptable is given one. A newly preferred quote goes first. A new adjustment
+            // changes the quote's cost.
             if is_acceptable(&updated) != is_acceptable(&quote)
+                || updated.is_preferred != quote.is_preferred
                 || updated.price_adjustment_percent != quote.price_adjustment_percent
             {
-                settle_line_ranks(connection, &line)?;
+                settle_line_ranks(connection, &current_line)?;
             }
 
             let ranked_line = match input.rank {
-                Some(rank) => rank_by_hand(connection, &line, &updated.id, rank)?,
-                None => line.clone(),
+                Some(rank) => rank_by_hand(connection, &current_line, &updated.id, rank)?,
+                None => current_line,
             };
 
             let judged = repository
@@ -244,6 +267,11 @@ fn rank_by_hand(
     }
     if quote.rank == Some(rank) {
         return Ok(line.clone());
+    }
+    // The preferred quote holds 1: it can't move, and no other quote can take its place.
+    let has_preferred = quotes.iter().any(|quote| quote.is_preferred);
+    if quote.is_preferred || (has_preferred && rank == 1) {
+        return Err(EvaluateTenderQuoteError::PreferredQuoteRanksFirst);
     }
 
     let repository = TenderQuoteRowRepository::new(connection);

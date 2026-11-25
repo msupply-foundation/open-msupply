@@ -203,6 +203,112 @@ async fn acceptable_quotes_are_ranked_by_cost() {
     );
 }
 
+fn preferred(quote: &str, on: bool) -> EvaluateTenderQuoteInput {
+    EvaluateTenderQuoteInput {
+        is_preferred: Some(on),
+        ..input(quote)
+    }
+}
+
+#[actix_rt::test]
+async fn the_preferred_quote_is_ranked_first() {
+    let (connection, service_provider) =
+        setup("rank_preferred_first", TenderSourcingType::Competitive).await;
+    let context = store_a_context(&service_provider);
+    let [a1, a2, b, c] = QUOTES;
+    all_acceptable(&context);
+    assert_eq!(
+        ranks(&connection, TENDER),
+        [Some(2), Some(3), Some(1), Some(4)]
+    );
+
+    // name_c's quote, the dearest, goes to 1 as it is preferred; the rest follow cost.
+    // covers: OMS-REG-PRCM-EVL-05.26
+    let line = evaluate(&context, preferred(c, true)).unwrap();
+    assert_eq!(
+        ranks(&connection, TENDER),
+        [Some(3), Some(4), Some(2), Some(1)]
+    );
+    assert_eq!(returned_ranks(&line), [Some(3), Some(4), Some(2), Some(1)]);
+    assert!(!line_row(&connection, &q(LINE_1)).is_ranked_by_hand);
+
+    // Another quote preferred takes 1, and the one that lost the mark goes back among the rest.
+    evaluate(&context, preferred(a2, true)).unwrap();
+    assert_eq!(
+        ranks(&connection, TENDER),
+        [Some(3), Some(1), Some(2), Some(4)]
+    );
+    assert_ranks_whole(&connection);
+
+    // Ranked by hand, the rest keep their order behind a newly preferred quote.
+    evaluate(&context, rank(a1, 2)).unwrap();
+    assert_eq!(
+        ranks(&connection, TENDER),
+        [Some(2), Some(1), Some(3), Some(4)]
+    );
+    evaluate(&context, preferred(c, true)).unwrap();
+    assert_eq!(
+        ranks(&connection, TENDER),
+        [Some(3), Some(2), Some(4), Some(1)]
+    );
+    assert_ranks_whole(&connection);
+
+    // Neither the preferred quote's 1 nor another quote's way to it can be given by hand.
+    // covers: OMS-REG-PRCM-EVL-05.28
+    let before = ranks(&connection, TENDER);
+    assert_eq!(
+        evaluate(&context, rank(b, 1)),
+        Err(Error::PreferredQuoteRanksFirst)
+    );
+    assert_eq!(
+        evaluate(&context, rank(c, 3)),
+        Err(Error::PreferredQuoteRanksFirst)
+    );
+    assert_eq!(ranks(&connection, TENDER), before);
+    // Asking for the 1 it holds changes nothing.
+    evaluate(&context, rank(c, 1)).unwrap();
+    assert_eq!(ranks(&connection, TENDER), before);
+
+    // A preferred quote that stops being acceptable loses its mark and rank; the rest close up.
+    evaluate(&context, outcome(c, Disqualified)).unwrap();
+    assert_eq!(
+        ranks(&connection, TENDER),
+        [Some(2), Some(1), Some(3), None]
+    );
+    assert!(!quote_row(&connection, &q(c)).is_preferred);
+}
+
+#[actix_rt::test]
+async fn taking_the_preferred_mark_off_keeps_the_order() {
+    let (connection, service_provider) =
+        setup("rank_preferred_unmarked", TenderSourcingType::Competitive).await;
+    let context = store_a_context(&service_provider);
+    let [_, _, _, c] = QUOTES;
+    all_acceptable(&context);
+    evaluate(&context, preferred(c, true)).unwrap();
+    let with_preferred = ranks(&connection, TENDER);
+    assert_eq!(with_preferred, [Some(3), Some(4), Some(2), Some(1)]);
+    assert!(line_entries(&connection).is_empty());
+
+    // covers: OMS-REG-PRCM-EVL-05.27
+    evaluate(&context, preferred(c, false)).unwrap();
+    let unmarked = quote_row(&connection, &q(c));
+    assert!(!unmarked.is_preferred);
+    assert_eq!(unmarked.evaluation_outcome, Acceptable);
+    assert_eq!(ranks(&connection, TENDER), with_preferred);
+    assert!(line_row(&connection, &q(LINE_1)).is_ranked_by_hand);
+    // The line's entry says its ranks are now set by hand.
+    let lines = line_entries(&connection);
+    assert_eq!(lines.len(), 1);
+
+    // Without the mark it can be moved from 1 like any other quote.
+    evaluate(&context, rank(c, 2)).unwrap();
+    assert_eq!(
+        ranks(&connection, TENDER),
+        [Some(3), Some(4), Some(1), Some(2)]
+    );
+}
+
 #[actix_rt::test]
 async fn ranking_a_quote_by_hand() {
     let (connection, service_provider) =
@@ -569,6 +675,7 @@ async fn each_change_to_a_quotes_evaluation_is_logged() {
     // covers: OMS-REG-PRCM-EVL-04.18
     let changes: [(EvaluateTenderQuoteInput, &str); 5] = [
         (outcome(b, Acceptable), "evaluation-outcome"),
+        (rank(a2, 1), "rank"),
         (
             EvaluateTenderQuoteInput {
                 is_preferred: Some(true),
@@ -576,7 +683,6 @@ async fn each_change_to_a_quotes_evaluation_is_logged() {
             },
             "preferred",
         ),
-        (rank(a2, 1), "rank"),
         (adjustment(a1, 12.5), "price-adjustment-percent"),
         (
             EvaluateTenderQuoteInput {

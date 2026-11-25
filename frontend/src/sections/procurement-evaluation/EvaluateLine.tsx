@@ -30,7 +30,6 @@ import { Spinner } from '@/ui/elements/feedback/Spinner';
 import { DocumentUploadPanel } from '@/ui/elements/display/DocumentUploadPanel';
 import { FieldRow } from '@/ui/elements/inputs/FieldRow';
 import { TextArea } from '@/ui/elements/inputs/TextArea';
-import { ToggleSwitch } from '@/ui/elements/inputs/ToggleSwitch';
 import { DataTable, type Column } from '@/ui/elements/table/DataTable';
 import { getTextCell } from '@/ui/elements/table/tableHelpers';
 import { LabelledValue } from '@/ui/elements/typography/LabelledValue';
@@ -42,10 +41,16 @@ import {
   SidePanelSubheading,
 } from '@/ui/layout/SidePanel/SidePanel';
 import { createSidePanelOpen } from '@/ui/layout/SidePanel/createSidePanelOpen';
-import { ChevronLeftIcon, ChevronRightIcon, SidebarIcon } from '@/ui/icons';
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  EyeIcon,
+  EyeOffIcon,
+  SidebarIcon,
+} from '@/ui/icons';
 import { ALT_M } from '@/ui/utils/shortcuts';
 import { remToPx } from '@/ui/utils/rem';
-import { useIsCompact } from '@/ui/utils/createMediaQuery';
+import { smoothScrollOptions, useIsCompact } from '@/ui/utils/createMediaQuery';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { ChangeQuoteWindow } from '../procurement-sourcing/ChangeQuoteWindow';
 import {
@@ -65,6 +70,7 @@ import {
   movesTenderOn,
   msUntilEvaluationOpens,
   noteChange,
+  offersPreferred,
   pressDecision,
   rejectionText,
   savedLine,
@@ -75,43 +81,49 @@ import {
   type EvaluationRejection,
   type LineEvaluationInput,
 } from './judging';
-import { QuoteComment, QuoteDecision } from './QuoteJudging';
-import { QuoteAdjustment, QuoteRank } from './QuoteRanking';
 import {
-  ADJUSTMENT_WIDTH_REM,
+  PreferredStar,
+  QuoteComment,
+  QuoteDecision,
+  QuoteNote,
+} from './QuoteJudging';
+// TO-DO: the price adjustment isn't offered in v1 (#2608, rules § adjusted
+// price); restore these with its column if it returns.
+// import { QuoteAdjustment } from './QuoteRanking';
+// import { ADJUSTMENT_WIDTH_REM } from './ranking';
+// import { adjustmentChange } from './adjustment';
+import { QuoteRank } from './QuoteRanking';
+import {
   RANK_WIDTH_REM,
   rankChange,
   rereadsAfterRejection,
   returnToCostOrder,
 } from './ranking';
-import { adjustmentChange } from './adjustment';
 import {
   linePriceDetails,
   quotedPricePerPackText,
 } from './evaluateLineCurrency';
 import { createSaveQueue } from './saveQueue';
 import {
-  adjustedUnitCostHeader,
-  adjustedUnitCostText,
-  adjustmentText,
   changeQuoteAction,
   decisionText,
+  deliveryMethodText,
+  deliveryTimeText,
   detailText,
-  documentCount,
-  documentsButtonText,
   isShort,
-  leadTimeShortText,
-  leadTimeText,
   lineCrumb,
   lineReadKey,
   lineTitle,
+  offeredQuantityText,
   openQuote,
   opensLinePage,
   packDiffers,
+  packSizeText,
+  packsOfText,
+  packsText,
   pagerText,
-  productText,
-  quantityText,
   QUOTE_COLUMN,
+  QUOTE_PINNING,
   QUOTE_WIDTH_REM,
   QUOTE_SORT_KEY,
   quoteAccent,
@@ -124,13 +136,16 @@ import {
   quoteTint,
   rankText,
   requestedText,
+  shelfLifeShortOf,
   shelfLifeText,
+  showPricesIsNextStep,
   showsLowest,
   showsRankCheapestFirst,
   specificationText,
   supplierDocumentRows,
   totalHeader,
   totalText,
+  underMonthsText,
   unitCostHeader,
   unitCostText,
   type ChangeQuoteAction,
@@ -401,8 +416,10 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
       const now = untrack(line);
       return now ? rankChange(tenderId(), now, current, value) : undefined;
     });
-  const adjustQuote = (quote: LineQuote, value: number | undefined) =>
-    evaluate(quote, current => adjustmentChange(tenderId(), current, value));
+  // TO-DO: the price adjustment isn't offered in v1 (#2608, rules § adjusted
+  // price); restore with its column if it returns.
+  // const adjustQuote = (quote: LineQuote, value: number | undefined) =>
+  //   evaluate(quote, current => adjustmentChange(tenderId(), current, value));
   const sendLineEvaluation = async (
     change: (line: PageLine) => LineEvaluationInput | undefined
   ) => {
@@ -510,10 +527,13 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
   const [changingQuoteId, setChangingQuoteId] = createSignal<string>();
   const openChangeQuote = () => setChangingQuoteId(panelQuote()?.id);
 
+  // The supplier pinned at the start, and the decision, note and rank at the
+  // end (linePage.QUOTE_PINNING). Its own id, so a layout saved before the
+  // evaluators' columns were pinned doesn't hold them unpinned.
   const tableConfig = createTableConfig({
-    tableId: 'tender-evaluate-quotes',
+    tableId: 'tender-evaluate-line-quotes',
     defaultConfig: {
-      base: { columnPinning: { left: [QUOTE_COLUMN.supplier] } },
+      base: { columnPinning: QUOTE_PINNING },
       compact: {},
     },
   });
@@ -523,7 +543,7 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
   // was must not hand the table new columns, which would redraw every row and
   // take the focus from the control just pressed.
   const visible = createMemo(
-    () => quoteColumnVisibility(props.showPrices, quotes()),
+    () => quoteColumnVisibility(props.showPrices),
     undefined,
     {
       equals: (a, b) =>
@@ -531,6 +551,34 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     }
   );
   const pageLine = () => line();
+  const canPrefer = () => offersPreferred(props.sourcingType);
+
+  // Showing prices scrolls the table to Unit cost, as the price columns sit
+  // past the quote's details (ui-surface EV2 › quotes). The table gives its
+  // unpinned cells the pinned Supplier column's width as scroll margin, so
+  // Unit cost lands just after it. Two frames: the price columns are drawn
+  // first.
+  let tableBox: HTMLDivElement | undefined;
+  createEffect(
+    on(
+      () => props.showPrices,
+      shown => {
+        if (!shown) return;
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() =>
+            tableBox
+              ?.querySelector<HTMLElement>(
+                `thead [data-column-id="${QUOTE_COLUMN.unitCost}"]`
+              )
+              ?.scrollIntoView(
+                smoothScrollOptions({ inline: 'start', block: 'nearest' })
+              )
+          )
+        );
+      },
+      { defer: true }
+    )
+  );
 
   // The columns follow which are shown: the price columns come and go with
   // Show prices. Headers and cells read the rest as they render.
@@ -548,62 +596,56 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
         cell: info => {
           const quote = info.row.original;
           return (
-            <TwoLines
-              title={quote.supplierName}
-              first={
-                <span class={styles.nameWithBadge}>
-                  <span class={styles.supplierName}>{quote.supplierName}</span>
-                  <Show
-                    when={decisionBadgeText(
-                      quote,
-                      decisionShown() && decisionInView()
-                    )}
-                  >
-                    {text => (
-                      <span data-testid="quote-decision-badge">
-                        <Badge tone={decisionBadgeTone(quote)} label={text()} />
-                      </span>
-                    )}
-                  </Show>
-                </span>
-              }
-              second={
-                <>
-                  {quote.supplierReference ?? ''}
-                  <Show when={documentCount(quote) > 0}>
-                    {' '}
-                    <Button
-                      variant="ghost"
-                      size="small"
-                      data-testid="tender-evaluate-quote-documents"
-                      onClick={event => {
-                        event.stopPropagation();
-                        openQuoteDetails(quote);
-                      }}
-                    >
-                      {documentsButtonText(quote)}
-                    </Button>
-                  </Show>
-                </>
-              }
-            />
+            <span class={styles.nameWithBadge} title={quote.supplierName}>
+              <span class={styles.supplierName}>{quote.supplierName}</span>
+              <Show
+                when={decisionBadgeText(
+                  quote,
+                  decisionShown() && decisionInView()
+                )}
+              >
+                {text => (
+                  <span data-testid="quote-decision-badge">
+                    <Badge tone={decisionBadgeTone(quote)} label={text()} />
+                  </span>
+                )}
+              </Show>
+            </span>
           );
         },
       },
       {
-        id: QUOTE_COLUMN.product,
-        c: { id: QUOTE_COLUMN.product, accessor: productText },
-        sortKey: QUOTE_SORT_KEY.product,
-        header: () => t('tender.evaluation.product'),
+        id: QUOTE_COLUMN.manufacturer,
+        c: { id: QUOTE_COLUMN.manufacturer, accessor: q => q.manufacturer },
+        sortKey: QUOTE_SORT_KEY.manufacturer,
+        header: () => t('label.manufacturer'),
         ...getTextCell(),
-        size: remToPx(QUOTE_WIDTH_REM.product),
-        maxSize: remToPx(QUOTE_WIDTH_REM.product),
+        size: remToPx(QUOTE_WIDTH_REM.manufacturer),
+      },
+      {
+        id: QUOTE_COLUMN.packSize,
+        c: { id: QUOTE_COLUMN.packSize, accessor: q => q.offeredPackSize },
+        sortKey: QUOTE_SORT_KEY.packSize,
+        header: () => t('label.pack-size'),
+        ...getTextCell(),
+        size: remToPx(QUOTE_WIDTH_REM.packSize),
         cell: info => (
-          <TwoLines
-            first={productText(info.row.original)}
-            second={leadTimeShortText(info.row.original)}
-            title={info.row.original.leadTimeComment ?? undefined}
-          />
+          <Show when={pageLine()}>
+            {l => (
+              <TwoLines
+                first={packSizeText(l(), info.row.original)}
+                second={
+                  <Show when={packDiffers(l(), info.row.original)}>
+                    <StatusBadge
+                      tone="warning"
+                      testId="quote-flag-pack-differs"
+                      label={t('tender.evaluation.pack-differs')}
+                    />
+                  </Show>
+                }
+              />
+            )}
+          </Show>
         ),
       },
       {
@@ -613,24 +655,15 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
         header: () => t('label.quantity'),
         ...getTextCell(),
         size: remToPx(QUOTE_WIDTH_REM.quantity),
-        maxSize: remToPx(QUOTE_WIDTH_REM.quantity),
         cell: info => {
           const quote = info.row.original;
-          const current = pageLine();
           return (
-            <Show when={current}>
+            <Show when={pageLine()}>
               {l => (
                 <TwoLines
-                  first={quantityText(l(), quote)}
+                  first={offeredQuantityText(l(), quote)}
                   second={
                     <span class={styles.marks}>
-                      <Show when={packDiffers(l(), quote)}>
-                        <StatusBadge
-                          tone="warning"
-                          testId="quote-flag-pack-differs"
-                          label={t('tender.evaluation.pack-differs')}
-                        />
-                      </Show>
                       <Show when={isShort(l(), quote)}>
                         <StatusBadge
                           tone="warning"
@@ -638,7 +671,7 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
                           label={t('tender.evaluation.short')}
                         />
                       </Show>
-                      {shelfLifeText(quote)}
+                      {packsText(quote)}
                     </span>
                   }
                 />
@@ -646,6 +679,51 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
             </Show>
           );
         },
+      },
+      {
+        id: QUOTE_COLUMN.shelfLife,
+        c: { id: QUOTE_COLUMN.shelfLife, accessor: q => q.shelfLife },
+        sortKey: QUOTE_SORT_KEY.shelfLife,
+        header: () => t('tender.evaluation.product-expiry'),
+        ...getTextCell(),
+        size: remToPx(QUOTE_WIDTH_REM.shelfLife),
+        cell: info => (
+          <Show when={pageLine()}>
+            {l => (
+              <TwoLines
+                first={shelfLifeText(info.row.original)}
+                title={info.row.original.shelfLife}
+                second={
+                  <Show when={shelfLifeShortOf(l(), info.row.original)}>
+                    {months => (
+                      <StatusBadge
+                        tone="warning"
+                        testId="quote-flag-under-shelf-life"
+                        label={underMonthsText(months())}
+                      />
+                    )}
+                  </Show>
+                }
+              />
+            )}
+          </Show>
+        ),
+      },
+      {
+        id: QUOTE_COLUMN.deliveryTime,
+        c: { id: QUOTE_COLUMN.deliveryTime, accessor: deliveryTimeText },
+        sortKey: QUOTE_SORT_KEY.deliveryTime,
+        header: () => t('tender.evaluation.delivery-time'),
+        ...getTextCell(),
+        size: remToPx(QUOTE_WIDTH_REM.deliveryTime),
+      },
+      {
+        id: QUOTE_COLUMN.deliveryMethod,
+        c: { id: QUOTE_COLUMN.deliveryMethod, accessor: deliveryMethodText },
+        sortKey: QUOTE_SORT_KEY.deliveryMethod,
+        header: () => t('label.delivery-method'),
+        ...getTextCell(),
+        size: remToPx(QUOTE_WIDTH_REM.deliveryMethod),
       },
       {
         id: QUOTE_COLUMN.supplierComment,
@@ -657,7 +735,6 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
         header: () => t('label.supplier-comment'),
         ...getTextCell({ wrapLines: 2 }),
         size: remToPx(QUOTE_WIDTH_REM.supplierComment),
-        maxSize: remToPx(QUOTE_WIDTH_REM.supplierComment),
       },
       {
         id: QUOTE_COLUMN.unitCost,
@@ -667,7 +744,19 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
         ...getTextCell({ align: 'right' }),
         cell: info => (
           <TwoLines
-            first={unitCostText(info.row.original, home())}
+            first={
+              <span class={styles.marks}>
+                <Show when={showsLowest(info.row.original, props.showPrices)}>
+                  <span data-testid="quote-lowest">
+                    <Badge
+                      tone="neutral"
+                      label={t('tender.evaluation.lowest')}
+                    />
+                  </span>
+                </Show>
+                {unitCostText(info.row.original, home())}
+              </span>
+            }
             second={quotedPricePerPackText(info.row.original, home())}
           />
         ),
@@ -682,106 +771,64 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
         header: () => totalHeader(home()),
         ...getTextCell({ align: 'right' }),
       },
+      // TO-DO: the price adjustment isn't offered in v1 (#2608, rules §
+      // adjusted price). If it returns, it is a read-only comparison with a
+      // benchmark quote ("vs benchmark"), not this input.
+      // {
+      //   id: QUOTE_COLUMN.priceAdjustmentPercent,
+      //   c: {
+      //     id: QUOTE_COLUMN.priceAdjustmentPercent,
+      //     accessor: adjustmentText,
+      //   },
+      //   sortKey: QUOTE_SORT_KEY.priceAdjustmentPercent,
+      //   header: () => (
+      //     <HintedHeader
+      //       text={t('tender.evaluation.adjustment')}
+      //       hint={t('tender.evaluation.adjustment-hint')}
+      //     />
+      //   ),
+      //   ...getTextCell({ align: 'right' }),
+      //   size: remToPx(ADJUSTMENT_WIDTH_REM),
+      //   // Read from the row, so an adjustment a save changes shows in place.
+      //   cell: info => (
+      //     <QuoteAdjustment
+      //       quote={info.row.original}
+      //       showPrices={props.showPrices}
+      //       mode={mode()}
+      //       onSave={value => adjustQuote(info.row.original, value)}
+      //     />
+      //   ),
+      // },
+      // {
+      //   id: QUOTE_COLUMN.adjustedUnitCost,
+      //   c: {
+      //     id: QUOTE_COLUMN.adjustedUnitCost,
+      //     accessor: q => q.adjustedUnitCost,
+      //   },
+      //   sortKey: QUOTE_SORT_KEY.adjustedUnitCost,
+      //   header: () => adjustedUnitCostHeader(home()),
+      //   ...getTextCell({ align: 'right' }),
+      //   cell: info => adjustedUnitCostText(info.row.original, home()),
+      // },
       {
-        id: QUOTE_COLUMN.priceAdjustmentPercent,
+        id: QUOTE_COLUMN.supplierReference,
         c: {
-          id: QUOTE_COLUMN.priceAdjustmentPercent,
-          accessor: adjustmentText,
+          id: QUOTE_COLUMN.supplierReference,
+          accessor: q => q.supplierReference ?? '',
         },
-        sortKey: QUOTE_SORT_KEY.priceAdjustmentPercent,
-        header: () => (
-          <HintedHeader
-            text={t('tender.evaluation.adjustment')}
-            hint={t('tender.evaluation.adjustment-hint')}
-          />
-        ),
-        ...getTextCell({ align: 'right' }),
-        size: remToPx(ADJUSTMENT_WIDTH_REM),
-        // Read from the row, so an adjustment a save changes shows in place.
-        cell: info => (
-          <QuoteAdjustment
-            quote={info.row.original}
-            showPrices={props.showPrices}
-            mode={mode()}
-            onSave={value => adjustQuote(info.row.original, value)}
-          />
-        ),
-      },
-      {
-        id: QUOTE_COLUMN.adjustedUnitCost,
-        c: {
-          id: QUOTE_COLUMN.adjustedUnitCost,
-          accessor: q => q.adjustedUnitCost,
-        },
-        sortKey: QUOTE_SORT_KEY.adjustedUnitCost,
-        header: () => adjustedUnitCostHeader(home()),
-        ...getTextCell({ align: 'right' }),
-        cell: info => (
-          <span class={styles.marks}>
-            {adjustedUnitCostText(info.row.original, home())}
-            <Show when={showsLowest(info.row.original, props.showPrices)}>
-              <span data-testid="quote-lowest">
-                <Badge tone="neutral" label={t('tender.evaluation.lowest')} />
-              </span>
-            </Show>
-          </span>
-        ),
-      },
-      {
-        id: QUOTE_COLUMN.rank,
-        c: { id: QUOTE_COLUMN.rank, accessor: rankText },
-        sortKey: QUOTE_SORT_KEY.rank,
-        header: () => (
-          <HintedHeader
-            text={t('tender.evaluation.rank')}
-            hint={t('tender.evaluation.rank-hint')}
-          />
-        ),
-        ...getTextCell({ align: 'right' }),
-        size: remToPx(RANK_WIDTH_REM),
-        // Read from the row, so a rank a save moves shows in place.
-        cell: info => (
-          <Show when={pageLine()}>
-            {l => (
-              <QuoteRank
-                line={l()}
-                quote={info.row.original}
-                showPrices={props.showPrices}
-                mode={mode()}
-                onRank={value => rankQuote(info.row.original, value)}
-              />
-            )}
-          </Show>
-        ),
-      },
-      {
-        id: QUOTE_COLUMN.evaluatorComment,
-        c: {
-          id: QUOTE_COLUMN.evaluatorComment,
-          accessor: q => q.evaluatorComment ?? '',
-        },
-        sortKey: QUOTE_SORT_KEY.evaluatorComment,
-        header: () => t('tender.evaluation.evaluator-comment'),
-        ...getTextCell({ wrapLines: 4 }),
-        size: remToPx(QUOTE_WIDTH_REM.evaluatorComment),
-        maxSize: remToPx(QUOTE_WIDTH_REM.evaluatorComment),
-        cell: info => (
-          <QuoteComment
-            quote={info.row.original}
-            editable={mode() === 'edit'}
-            inRow
-            onSave={text => saveComment(info.row.original, text)}
-          />
-        ),
+        sortKey: QUOTE_SORT_KEY.supplierReference,
+        header: () => t('tender.evaluation.supplier-identifier'),
+        ...getTextCell(),
+        size: remToPx(QUOTE_WIDTH_REM.supplierReference),
       },
       {
         id: QUOTE_COLUMN.decision,
         c: { id: QUOTE_COLUMN.decision, accessor: decisionText },
         sortKey: QUOTE_SORT_KEY.decision,
-        header: () => t('tender.evaluation.decision'),
+        header: () => t('tender.evaluation.acceptable-question'),
         ...getTextCell(),
-        size: remToPx(decisionWidthRem(props.sourcingType)),
-        maxSize: remToPx(decisionWidthRem(props.sourcingType)),
+        size: remToPx(decisionWidthRem(narrow())),
+        maxSize: remToPx(decisionWidthRem(narrow())),
         cell: info => (
           <QuoteDecision
             quote={info.row.original}
@@ -793,6 +840,58 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
             onPress={option => pressQuote(info.row.original, option)}
             onSelect={value => void selectQuote(info.row.original, value)}
           />
+        ),
+      },
+      {
+        id: QUOTE_COLUMN.evaluatorComment,
+        c: {
+          id: QUOTE_COLUMN.evaluatorComment,
+          accessor: q => q.evaluatorComment ?? '',
+        },
+        sortKey: QUOTE_SORT_KEY.evaluatorComment,
+        header: () => (
+          <span title={t('tender.evaluation.evaluator-comment')}>
+            {t('tender.evaluation.note')}
+          </span>
+        ),
+        ...getTextCell(),
+        size: remToPx(QUOTE_WIDTH_REM.evaluatorComment),
+        maxSize: remToPx(QUOTE_WIDTH_REM.evaluatorComment),
+        cell: info => (
+          <QuoteNote
+            quote={info.row.original}
+            editable={mode() === 'edit'}
+            onSave={text => saveComment(info.row.original, text)}
+          />
+        ),
+      },
+      {
+        id: QUOTE_COLUMN.rank,
+        c: { id: QUOTE_COLUMN.rank, accessor: rankText },
+        sortKey: QUOTE_SORT_KEY.rank,
+        header: () => (
+          <HintedHeader
+            text={t('tender.evaluation.pref-rank')}
+            hint={t('tender.evaluation.rank-hint')}
+          />
+        ),
+        ...getTextCell(),
+        size: remToPx(RANK_WIDTH_REM),
+        // Read from the row, so a rank or mark a save moves shows in place.
+        cell: info => (
+          <Show when={pageLine()}>
+            {l => (
+              <QuoteRank
+                line={l()}
+                quote={info.row.original}
+                showPrices={props.showPrices}
+                mode={mode()}
+                offersPreferred={canPrefer()}
+                onRank={value => rankQuote(info.row.original, value)}
+                onPrefer={() => pressQuote(info.row.original, 'PREFERRED')}
+              />
+            )}
+          </Show>
         ),
       },
     ];
@@ -857,14 +956,6 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
                     {t('tender.evaluation.exchange-rates')}
                   </Button>
                 </Show>
-                <Show when={showsPriceSwitch(props.sourcingType)}>
-                  <ToggleSwitch
-                    label={t('tender.evaluation.show-prices')}
-                    checked={props.showPrices}
-                    testId="tender-evaluate-show-prices"
-                    onChange={props.onShowPrices}
-                  />
-                </Show>
                 <span class={styles.pager}>
                   <IconButton
                     icon={<ChevronLeftIcon />}
@@ -924,25 +1015,47 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
               </LabelledValue>
             </div>
             <div class={styles.body}>
-              <div class={styles.table}>
+              <div class={styles.table} ref={tableBox}>
                 <DataTable
                   filters={
-                    <Show
-                      when={showsRankCheapestFirst(
-                        current(),
-                        props.showPrices,
-                        mode() === 'edit'
-                      )}
-                    >
-                      <Button
-                        variant="secondary"
-                        size="small"
-                        data-testid="tender-evaluate-rank-cheapest-first"
-                        onClick={() => void rankCheapestFirst()}
+                    <>
+                      {/* Show prices first: what is left once every quote
+                          is judged needs prices, so the button is the
+                          primary one then (ui-surface EV2 › quotes). */}
+                      <Show when={showsPriceSwitch(props.sourcingType)}>
+                        <Button
+                          variant={
+                            !props.showPrices && showPricesIsNextStep(quotes())
+                              ? 'primary'
+                              : 'secondary'
+                          }
+                          size="small"
+                          icon={props.showPrices ? <EyeOffIcon /> : <EyeIcon />}
+                          data-testid="tender-evaluate-show-prices"
+                          onClick={() => props.onShowPrices(!props.showPrices)}
+                        >
+                          {props.showPrices
+                            ? t('tender.evaluation.hide-prices')
+                            : t('tender.evaluation.show-prices')}
+                        </Button>
+                      </Show>
+                      <Show
+                        when={showsRankCheapestFirst(
+                          current(),
+                          props.showPrices,
+                          mode() === 'edit'
+                        )}
                       >
-                        {t('tender.evaluation.rank-cheapest-first')}
-                      </Button>
-                    </Show>
+                        <Button
+                          variant="secondary"
+                          size="small"
+                          data-testid="tender-evaluate-rank-cheapest-first"
+                          onClick={() => void rankCheapestFirst()}
+                        >
+                          {t('tender.evaluation.rank-cheapest-first')}
+                        </Button>
+                      </Show>
+                    </>
                   }
                   columns={columns()}
                   rows={quotes()}
@@ -954,6 +1067,11 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
                   selectedIds={quoteId() ? [quoteId()!] : []}
                   rowTint={quoteTint}
                   rowAccent={quoteAccent}
+                  rowState={quote =>
+                    quote.evaluationOutcome === 'DISQUALIFIED'
+                      ? 'disabled'
+                      : undefined
+                  }
                   config={tableConfig.config()}
                   setConfig={tableConfig.setConfig}
                 />
@@ -986,8 +1104,14 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
                           showPrices={props.showPrices}
                           documents={gated(documents)}
                           changeQuote={changeQuote()}
-                          commentEditable={mode() === 'edit'}
+                          mode={mode()}
+                          sourcingType={props.sourcingType}
+                          narrow={narrow()}
+                          reason={notice()}
+                          onPress={option => pressQuote(quote(), option)}
+                          onSelect={value => void selectQuote(quote(), value)}
                           onSaveComment={text => saveComment(quote(), text)}
+                          onShowPrices={() => props.onShowPrices(true)}
                           onBack={() => setQuoteId(undefined)}
                           onChangeQuote={openChangeQuote}
                         />
@@ -1077,8 +1201,14 @@ const QuoteDetails = (props: {
   showPrices: boolean;
   documents: Parameters<typeof quoteDocumentRows>[0];
   changeQuote: ChangeQuoteAction;
-  commentEditable: boolean;
+  mode: EvaluationMode;
+  sourcingType: SourcingType;
+  narrow: boolean;
+  reason: string | undefined;
+  onPress: (option: DecisionOption) => Promise<void> | void;
+  onSelect: (value: DecisionOption | '') => void;
   onSaveComment: (text: string) => void;
+  onShowPrices: () => void;
   onBack: () => void;
   onChangeQuote: () => void;
 }) => (
@@ -1094,56 +1224,119 @@ const QuoteDetails = (props: {
         {t('tender.evaluation.line-details')}
       </Button>
     </div>
-    <SidePanelSection
-      value="quote"
-      title={t('tender.evaluation.section-quote')}
-    >
-      <FieldRow label={t('label.supplier')} readOnly>
-        {props.quote.supplierName}
-      </FieldRow>
-      <FieldRow label={t('label.supplier-reference')} readOnly>
-        {detailText(props.quote.supplierReference)}
-      </FieldRow>
-      <FieldRow label={t('tender.evaluation.decision')} readOnly>
-        {decisionText(props.quote)}
-      </FieldRow>
-      <FieldRow label={t('label.quantity')} readOnly>
-        {quantityText(props.line, props.quote)}
-      </FieldRow>
-      <FieldRow label={t('tender.quote.shelf-life-or-expiry')} readOnly>
-        {detailText(props.quote.shelfLife)}
-      </FieldRow>
-      <For
-        each={linePriceDetails(props.quote, props.showPrices, homeCurrency())}
+    {/* The row's decision buttons, then the Preferred star with its name,
+        shown with prices or on the preferred quote (ui-surface EV2 › quote
+        details). */}
+    <SidePanelSection value="decision" title={t('tender.evaluation.decision')}>
+      <FieldRow
+        label={t('tender.evaluation.acceptable-question')}
+        readOnly={props.mode === 'read'}
       >
-        {price => (
-          <FieldRow label={price.label} readOnly>
-            {price.value}
-          </FieldRow>
-        )}
-      </For>
+        <span
+          class={styles.panelDecision}
+          data-testid="tender-evaluate-quote-decision"
+        >
+          <QuoteDecision
+            quote={props.quote}
+            mode={props.mode}
+            sourcingType={props.sourcingType}
+            narrow={props.narrow}
+            reason={props.reason}
+            onPress={props.onPress}
+            onSelect={props.onSelect}
+          />
+          <Show
+            when={
+              offersPreferred(props.sourcingType) &&
+              props.mode !== 'read' &&
+              (props.showPrices || props.quote.isPreferred)
+            }
+          >
+            <PreferredStar
+              quote={props.quote}
+              editable={props.mode === 'edit' && props.showPrices}
+              labelled
+              onPress={() => props.onPress('PREFERRED')}
+            />
+          </Show>
+        </span>
+      </FieldRow>
+    </SidePanelSection>
+    <SidePanelSection value="offer" title={t('tender.sourcing.section-offer')}>
+      <FieldRow label={t('label.quantity')} readOnly>
+        <span class={styles.marks}>
+          <Show when={isShort(props.line, props.quote)}>
+            <StatusBadge tone="warning" label={t('tender.evaluation.short')} />
+          </Show>
+          {offeredQuantityText(props.line, props.quote)}
+        </span>
+      </FieldRow>
+      <FieldRow label={t('tender.evaluation.packs')} readOnly>
+        <span class={styles.marks}>
+          <Show when={packDiffers(props.line, props.quote)}>
+            <StatusBadge
+              tone="warning"
+              label={t('tender.evaluation.pack-differs')}
+            />
+          </Show>
+          {packsOfText(props.line, props.quote)}
+        </span>
+      </FieldRow>
+      <FieldRow label={t('tender.evaluation.product-expiry')} readOnly>
+        <span class={styles.marks}>
+          <Show when={shelfLifeShortOf(props.line, props.quote)}>
+            {months => (
+              <StatusBadge tone="warning" label={underMonthsText(months())} />
+            )}
+          </Show>
+          {shelfLifeText(props.quote)}
+        </span>
+      </FieldRow>
+      <FieldRow label={t('tender.evaluation.delivery-time')} readOnly>
+        {deliveryTimeText(props.quote)}
+      </FieldRow>
+      <FieldRow label={t('label.delivery-method')} readOnly>
+        {deliveryMethodText(props.quote)}
+      </FieldRow>
     </SidePanelSection>
     <SidePanelSection value="product" title={t('tender.evaluation.product')}>
       <FieldRow label={t('label.manufacturer')} readOnly>
         {detailText(props.quote.manufacturer)}
       </FieldRow>
-      <FieldRow label={t('tender.quote.brand')} readOnly>
-        {detailText(props.quote.brandName)}
-      </FieldRow>
-      <FieldRow label={t('tender.quote.country-of-origin')} readOnly>
-        {detailText(props.quote.countryOfOrigin)}
+      <FieldRow label={t('tender.evaluation.supplier-identifier')} readOnly>
+        {detailText(props.quote.supplierReference)}
       </FieldRow>
     </SidePanelSection>
-    <SidePanelSection
-      value="delivery"
-      title={t('tender.evaluation.section-delivery')}
-    >
-      <FieldRow label={t('tender.evaluation.lead-time')} readOnly>
-        {leadTimeText(props.quote)}
-      </FieldRow>
-      <FieldRow label={t('tender.quote.lead-time-comment')} readOnly>
-        {detailText(props.quote.leadTimeComment)}
-      </FieldRow>
+    <SidePanelSection value="price" title={t('label.price')}>
+      <Show
+        when={props.showPrices}
+        fallback={
+          <p class={styles.panelText}>
+            {t('tender.evaluation.prices-hidden')}{' '}
+            <Show when={showsPriceSwitch(props.sourcingType)}>
+              <Button
+                variant="secondary"
+                size="small"
+                icon={<EyeIcon />}
+                data-testid="tender-evaluate-quote-show-prices"
+                onClick={() => props.onShowPrices()}
+              >
+                {t('tender.evaluation.show-prices')}
+              </Button>
+            </Show>
+          </p>
+        }
+      >
+        <For
+          each={linePriceDetails(props.quote, props.showPrices, homeCurrency())}
+        >
+          {price => (
+            <FieldRow label={price.label} readOnly>
+              {price.value}
+            </FieldRow>
+          )}
+        </For>
+      </Show>
     </SidePanelSection>
     <SidePanelSection
       value="comments"
@@ -1156,11 +1349,11 @@ const QuoteDetails = (props: {
       </FieldRow>
       <FieldRow
         label={t('tender.evaluation.evaluator-comment')}
-        readOnly={!props.commentEditable}
+        readOnly={props.mode !== 'edit'}
       >
         <QuoteComment
           quote={props.quote}
-          editable={props.commentEditable}
+          editable={props.mode === 'edit'}
           onSave={text => props.onSaveComment(text)}
         />
       </FieldRow>

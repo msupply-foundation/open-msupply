@@ -8266,6 +8266,10 @@ type PreferredQuoteMustBeAcceptable implements EvaluateTenderQuoteErrorInterface
 	description: String!
 }
 
+type PreferredQuoteRanksFirst implements EvaluateTenderQuoteErrorInterface {
+	description: String!
+}
+
 input PrescriptionLineInput {
 	id: String!
 	numberOfPacks: Float!
@@ -12335,6 +12339,11 @@ type TenderEvaluationLineNode {
 	cost
 	"""
 	preferredIsNotCheapest: Boolean!
+	"""
+	The shelf life the supply conditions ask for, in whole months; empty when they name none
+	that can be read
+	"""
+	requiredShelfLifeMonths: Int
 }
 
 union TenderEvaluationLineResponse = NodeError | TenderEvaluationLineDetailNode
@@ -12431,6 +12440,11 @@ type TenderEvaluationQuoteNode {
 	totalInQuoteCurrency: Float!
 	totalInStoreCurrency: Float
 	shelfLife: String!
+	"""
+	The shelf life in whole months: to the expiry date from today when one is given
+	(negative once it has passed), otherwise the period given. Empty when it can't be read
+	"""
+	shelfLifeMonths: Int
 	manufacturer: String!
 	brandName: String
 	countryOfOrigin: String
@@ -12463,10 +12477,27 @@ enum TenderEvaluationQuoteSortFieldInput {
 	"""
 	product
 	"""
+	Offered pack size
+	"""
+	packSize
+	"""
 	Offered quantity
 	"""
 	quantity
+	"""
+	Shelf life in months, read from the shelf life or expiry
+	"""
+	shelfLife
+	"""
+	Manufacturer lead time plus delivery time
+	"""
+	deliveryTime
+	"""
+	Air, road, then sea
+	"""
+	deliveryMethod
 	supplierComment
+	supplierReference
 	unitCost
 	"""
 	Total in the store's currency

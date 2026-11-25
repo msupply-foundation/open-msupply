@@ -114,9 +114,18 @@ pub enum TenderEvaluationQuoteSortFieldInput {
     SupplierName,
     /// Manufacturer, then brand name
     Product,
+    /// Offered pack size
+    PackSize,
     /// Offered quantity
     Quantity,
+    /// Shelf life in months, read from the shelf life or expiry
+    ShelfLife,
+    /// Manufacturer lead time plus delivery time
+    DeliveryTime,
+    /// Air, road, then sea
+    DeliveryMethod,
     SupplierComment,
+    SupplierReference,
     UnitCost,
     /// Total in the store's currency
     Total,

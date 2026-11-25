@@ -14,21 +14,25 @@ import {
   canChangeQuote,
   changeQuoteAction,
   decisionText,
+  deliveryMethodText,
+  deliveryTimeText,
   detailText,
-  documentCount,
-  documentsButtonText,
   evaluateListPath,
   evaluationEditable,
   isShort,
   lineCrumb,
   linePath,
+  offeredQuantityText,
   openQuote,
   opensLinePage,
   packDiffers,
+  packSizeText,
+  packsOfText,
+  packsText,
   pagerTargets,
   pagerText,
-  quantityText,
   QUOTE_COLUMN,
+  QUOTE_PINNING,
   QUOTE_SORT_KEY,
   quoteAccent,
   quoteColumnVisibility,
@@ -38,11 +42,15 @@ import {
   quoteTint,
   rankText,
   requestedText,
+  shelfLifeShortOf,
+  shelfLifeText,
+  showPricesIsNextStep,
   showsLowest,
   showsRankCheapestFirst,
   specificationText,
   supplierDocumentRows,
   totalText,
+  underMonthsText,
   unitCostText,
   type EvaluationDocuments,
   type LinePage,
@@ -98,6 +106,7 @@ const quote = (over: Partial<LineQuote> = {}): LineQuote => ({
   supplierComment: null,
   documentsCount: 0,
   supplierDocumentsCount: 0,
+  shelfLifeMonths: null,
   ...over,
 });
 
@@ -115,6 +124,7 @@ const line = (over: Partial<PageLine> = {}): PageLine => ({
   internalComment: 'Last year short-shipped',
   evaluationNote: 'Panel met 12 Nov',
   isRankedByHand: false,
+  requiredShelfLifeMonths: null,
   quoteCount: 2,
   quotes: [quote(), quote({ id: 'q2', supplierName: 'Cipla' })],
   ...over,
@@ -188,8 +198,126 @@ describe('OMS-REG-PRCM-EVL-02.4 a quote in the store’s own currency', () => {
 });
 
 describe('OMS-REG-PRCM-EVL-02.5 a quote’s offered quantity', () => {
-  it('reads "offered quantity unit (pack size × packs)"', () => {
-    expect(quantityText(line(), quote())).toBe('500 Tablet (10 × 50)');
+  it('reads the quantity with the line’s unit, the packs beneath', () => {
+    expect(offeredQuantityText(line(), quote())).toBe('500 Tablet');
+    expect(packsText(quote())).toBe('50 packs');
+    expect(packsText(quote({ offeredNumberOfPacks: 1 }))).toBe('1 pack');
+  });
+  it('shows the pack size with the unit as it is set up, never pluralised', () => {
+    expect(packSizeText(line(), quote())).toBe('10 Tablet');
+    expect(packsOfText(line(), quote())).toBe('50 packs of 10 Tablet');
+  });
+});
+
+describe('the delivery time and method', () => {
+  it('reads the lead time and delivery time together, in weeks', () => {
+    expect(
+      deliveryTimeText(
+        quote({ manufacturerLeadTimeWeeks: 5, deliveryTimeWeeks: 3 })
+      )
+    ).toBe('8 weeks');
+    expect(
+      deliveryTimeText(
+        quote({ manufacturerLeadTimeWeeks: 1, deliveryTimeWeeks: 0 })
+      )
+    ).toBe('1 week');
+  });
+  it('names the delivery method', () => {
+    expect(deliveryMethodText(quote({ deliveryMethod: 'SEA' }))).toBe('Sea');
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-02.15 a quote with too little shelf life is flagged "Under n months"', () => {
+  it('flags a shelf life under the line’s required months', () => {
+    const asks24 = line({ requiredShelfLifeMonths: 24 });
+    expect(shelfLifeShortOf(asks24, quote({ shelfLifeMonths: 18 }))).toBe(24);
+    expect(underMonthsText(24)).toBe('Under 24 months');
+  });
+  it('doesn’t flag a shelf life of the required months or more', () => {
+    const asks24 = line({ requiredShelfLifeMonths: 24 });
+    expect(
+      shelfLifeShortOf(asks24, quote({ shelfLifeMonths: 24 }))
+    ).toBeUndefined();
+    expect(
+      shelfLifeShortOf(asks24, quote({ shelfLifeMonths: 36 }))
+    ).toBeUndefined();
+  });
+  it('flags an expiry already passed', () => {
+    const asks24 = line({ requiredShelfLifeMonths: 24 });
+    expect(shelfLifeShortOf(asks24, quote({ shelfLifeMonths: -1 }))).toBe(24);
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-02.16 a shelf life or requirement that can’t be read isn’t flagged', () => {
+  it('flags nothing when either can’t be read', () => {
+    expect(
+      shelfLifeShortOf(
+        line({ requiredShelfLifeMonths: null }),
+        quote({ shelfLifeMonths: 1 })
+      )
+    ).toBeUndefined();
+    expect(
+      shelfLifeShortOf(
+        line({ requiredShelfLifeMonths: 24 }),
+        quote({ shelfLifeMonths: null })
+      )
+    ).toBeUndefined();
+  });
+  it('shows the shelf life as the supplier gave it, or a dash', () => {
+    expect(shelfLifeText(quote({ shelfLife: 'Exp 03/2028' }))).toBe(
+      'Exp 03/2028'
+    );
+    expect(shelfLifeText(quote({ shelfLife: '' }))).toBe('—');
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-03.16 Show prices is the next step once every quote is judged', () => {
+  it('is the next step once every quote is acceptable or disqualified', () => {
+    expect(
+      showPricesIsNextStep([
+        quote({ evaluationOutcome: 'ACCEPTABLE' }),
+        quote({ evaluationOutcome: 'DISQUALIFIED' }),
+      ])
+    ).toBe(true);
+  });
+  it('isn’t while a quote is still to judge, or on a line with none', () => {
+    expect(
+      showPricesIsNextStep([
+        quote({ evaluationOutcome: 'ACCEPTABLE' }),
+        quote({ evaluationOutcome: 'NOT_EVALUATED' }),
+      ])
+    ).toBe(false);
+    expect(showPricesIsNextStep([])).toBe(false);
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-08.15 the columns are the quote template’s fields, in its order', () => {
+  it('lists the template’s fields, the prices before the supplier identifier, then the evaluators’', () => {
+    expect(Object.values(QUOTE_COLUMN)).toEqual([
+      'supplier',
+      'manufacturer',
+      'packSize',
+      'quantity',
+      'shelfLife',
+      'deliveryTime',
+      'deliveryMethod',
+      'supplierComment',
+      'unitCost',
+      'total',
+      'supplierReference',
+      'decision',
+      'evaluatorComment',
+      'rank',
+    ]);
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-08.16 the supplier and the evaluators’ columns stay in view', () => {
+  it('pins Supplier at the start, and Acceptable?, Note and Pref · Rank at the end', () => {
+    expect(QUOTE_PINNING).toEqual({
+      left: ['supplier'],
+      right: ['decision', 'evaluatorComment', 'rank'],
+    });
   });
 });
 
@@ -300,9 +428,9 @@ describe('OMS-REG-PRCM-EVL-08.2 one row per quote', () => {
 describe('OMS-REG-PRCM-EVL-08.11 sorting a column orders the quotes by it', () => {
   it('asks the server for the column’s sort', () => {
     expect(QUOTE_SORT_KEY[QUOTE_COLUMN.supplier]).toBe('supplierName');
-    expect(QUOTE_SORT_KEY[QUOTE_COLUMN.priceAdjustmentPercent]).toBe(
-      'priceAdjustment'
-    );
+    expect(QUOTE_SORT_KEY[QUOTE_COLUMN.manufacturer]).toBe('product');
+    expect(QUOTE_SORT_KEY[QUOTE_COLUMN.shelfLife]).toBe('shelfLife');
+    expect(QUOTE_SORT_KEY[QUOTE_COLUMN.deliveryTime]).toBe('deliveryTime');
     expect(
       quoteSort({ key: QUOTE_SORT_KEY[QUOTE_COLUMN.decision] }, false)
     ).toEqual({ key: 'decision' });
@@ -366,16 +494,6 @@ describe('OMS-REG-PRCM-EVL-08.1 a line with no quotes has no page', () => {
         page({ position: null, previousLineId: null, nextLineId: null })
       )
     ).toBe(false);
-  });
-});
-
-describe('OMS-REG-PRCM-EVL-08.9 the Documents button counts both lists', () => {
-  it('reads "Documents (n)" with the quote’s and its supplier’s documents', () => {
-    expect(
-      documentsButtonText(
-        quote({ documentsCount: 1, supplierDocumentsCount: 2 })
-      )
-    ).toBe('Documents (3)');
   });
 });
 
@@ -449,11 +567,6 @@ describe('OMS-REG-PRCM-EVL-08.9 a quote’s documents, and its supplier’s, can
     const rows = supplierDocumentRows(documents, quote());
     expect(rows.map(r => r.fileName)).toEqual(['v3.pdf']);
     expect(rows[0]!.url).toBe(tenderDocumentUrl('d3', 'v3'));
-  });
-  it('counts both in the Supplier cell', () => {
-    expect(
-      documentCount(quote({ documentsCount: 1, supplierDocumentsCount: 2 }))
-    ).toBe(3);
   });
 });
 
@@ -584,11 +697,8 @@ describe('OMS-REG-PRCM-EVL-08.8 a finalised tender’s line page is read only', 
 });
 
 describe('quote table columns', () => {
-  it('shows the rank with prices once a quote is acceptable', () => {
-    expect(quoteColumnVisibility(true, [quote()]).rank).toBe(false);
-    expect(
-      quoteColumnVisibility(true, [quote({ evaluationOutcome: 'ACCEPTABLE' })])
-        .rank
-    ).toBe(true);
+  it('keeps Pref · Rank in its place whether or not prices show', () => {
+    expect(quoteColumnVisibility(true).rank).toBe(true);
+    expect(quoteColumnVisibility(false).rank).toBe(true);
   });
 });
