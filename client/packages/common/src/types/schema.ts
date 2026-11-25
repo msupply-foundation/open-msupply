@@ -229,6 +229,7 @@ export enum ActivityLogNodeType {
   TenderLineEvaluationChanged = 'TENDER_LINE_EVALUATION_CHANGED',
   TenderNegotiationAndAward = 'TENDER_NEGOTIATION_AND_AWARD',
   TenderPublishedOnHsh = 'TENDER_PUBLISHED_ON_HSH',
+  TenderQuotesDownloadedFromHsh = 'TENDER_QUOTES_DOWNLOADED_FROM_HSH',
   TenderQuotesLoaded = 'TENDER_QUOTES_LOADED',
   TenderQuotesReplaced = 'TENDER_QUOTES_REPLACED',
   TenderQuoteChanged = 'TENDER_QUOTE_CHANGED',
@@ -3758,6 +3759,29 @@ export type DocumentsForSuppliersLocked =
     description: Scalars['String']['output'];
   };
 
+export type DownloadTenderQuotesFromHshError = {
+  __typename: 'DownloadTenderQuotesFromHshError';
+  error: DownloadTenderQuotesFromHshErrorInterface;
+};
+
+export type DownloadTenderQuotesFromHshErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type DownloadTenderQuotesFromHshInput = {
+  id: Scalars['String']['input'];
+};
+
+export type DownloadTenderQuotesFromHshResponse =
+  | DownloadTenderQuotesFromHshError
+  | TenderHshDownloadNode;
+
+export type DownloadedFromHsh = DeleteTenderQuoteErrorInterface &
+  RemoveTenderDocumentVersionErrorInterface & {
+    __typename: 'DownloadedFromHsh';
+    description: Scalars['String']['output'];
+  };
+
 export type DraftStockOutItemData = {
   __typename: 'DraftStockOutItemData';
   draftLines: Array<DraftStockOutLineNode>;
@@ -4752,6 +4776,13 @@ export type HshConnectionTestNode = {
   username: Scalars['String']['output'];
 };
 
+export type HshDownloadFailed = DownloadTenderQuotesFromHshErrorInterface & {
+  __typename: 'HshDownloadFailed';
+  description: Scalars['String']['output'];
+  /** What Health Supply Hub said, in its own words */
+  hshDescription: Scalars['String']['output'];
+};
+
 export type HshInvalidCredentials = TestHshConnectionErrorInterface & {
   __typename: 'HshInvalidCredentials';
   description: Scalars['String']['output'];
@@ -4769,10 +4800,47 @@ export type HshMissingDetails = TestHshConnectionErrorInterface &
     description: Scalars['String']['output'];
   };
 
-export type HshNotConnected = UploadTenderToHshErrorInterface & {
-  __typename: 'HshNotConnected';
-  description: Scalars['String']['output'];
+export type HshNotConnected = DownloadTenderQuotesFromHshErrorInterface &
+  UploadTenderToHshErrorInterface & {
+    __typename: 'HshNotConnected';
+    description: Scalars['String']['output'];
+  };
+
+/**
+ * One thing a download couldn't load, with what names it. Only the fields its reason uses are
+ * filled.
+ */
+export type HshNotLoadedNode = {
+  __typename: 'HshNotLoadedNode';
+  currency?: Maybe<Scalars['String']['output']>;
+  hshCode?: Maybe<Scalars['String']['output']>;
+  /** The HSH organisation's name and code */
+  hshName?: Maybe<Scalars['String']['output']>;
+  /** How many quote lines it holds back, or loaded without a manufacturer */
+  quoteCount?: Maybe<Scalars['Int']['output']>;
+  reason: HshNotLoadedReason;
+  /** The supplier in mSupply */
+  supplier?: Maybe<Scalars['String']['output']>;
+  /** The suppliers linked to one HSH organisation */
+  suppliers: Array<Scalars['String']['output']>;
 };
+
+/** Why a download left something out, or loaded it without a detail */
+export enum HshNotLoadedReason {
+  /** Quote lines in a currency mSupply doesn't have aren't loaded */
+  CurrencyMissing = 'CURRENCY_MISSING',
+  /** Quote lines naming a manufacturer HSH doesn't list load with no manufacturer */
+  ManufacturerNotListed = 'MANUFACTURER_NOT_LISTED',
+  /**
+   * More than one supplier is linked to the HSH organisation, to merge in legacy mSupply;
+   * its quotes aren't loaded
+   */
+  SeveralSuppliersLinked = 'SEVERAL_SUPPLIERS_LINKED',
+  /** The linked supplier isn't visible in the tender's store; its quotes aren't loaded */
+  SupplierNotVisible = 'SUPPLIER_NOT_VISIBLE',
+  /** No supplier is linked to the HSH organisation; its quotes aren't loaded */
+  UnlinkedOrganisation = 'UNLINKED_ORGANISATION',
+}
 
 export type HshOrganisationNode = {
   __typename: 'HshOrganisationNode';
@@ -4786,6 +4854,20 @@ export type HshPublishFailed = UploadTenderToHshErrorInterface & {
   description: Scalars['String']['output'];
   /** What Health Supply Hub said, in its own words */
   hshDescription: Scalars['String']['output'];
+};
+
+export type HshQuotesNotClosed = DownloadTenderQuotesFromHshErrorInterface & {
+  __typename: 'HshQuotesNotClosed';
+  /** When HSH closes quotes */
+  closingDatetime: Scalars['DateTime']['output'];
+  description: Scalars['String']['output'];
+  /** Where the tender is on HSH */
+  state: TenderHshState;
+};
+
+export type HshQuotesNotReleased = DownloadTenderQuotesFromHshErrorInterface & {
+  __typename: 'HshQuotesNotReleased';
+  description: Scalars['String']['output'];
 };
 
 export type HshRejected = TestHshConnectionErrorInterface & {
@@ -4810,6 +4892,11 @@ export type HshSettingsNode = {
   isEnabled: Scalars['Boolean']['output'];
   url: Scalars['String']['output'];
   username: Scalars['String']['output'];
+};
+
+export type HshTenderNotFound = DownloadTenderQuotesFromHshErrorInterface & {
+  __typename: 'HshTenderNotFound';
+  description: Scalars['String']['output'];
 };
 
 export type HshUnexpectedResponse = TestHshConnectionErrorInterface & {
@@ -7777,6 +7864,13 @@ export type Mutations = {
   deleteTenderSuppliers: Array<DeleteTenderSupplierResponseWithId>;
   /** One result per id */
   deleteTenders: Array<DeleteTenderResponseWithId>;
+  /**
+   * Downloads the quotes suppliers submitted on Health Supply Hub into the tender, once HSH
+   * has closed it. Loads only what the tender doesn't have yet, adds each linked supplier that
+   * isn't invited, and lists what it couldn't load. The first download that loads a quote
+   * moves the tender to Responses Received.
+   */
+  downloadTenderQuotesFromHsh: DownloadTenderQuotesFromHshResponse;
   duplicateInboundShipment: DuplicateInboundShipmentResponse;
   duplicateOutboundShipment: DuplicateOutboundShipmentResponse;
   /** One copy per id */
@@ -8257,6 +8351,12 @@ export type MutationsDeleteTenderSuppliersArgs = {
 export type MutationsDeleteTendersArgs = {
   ids: Array<Scalars['String']['input']>;
   storeId: Scalars['String']['input'];
+};
+
+export type MutationsDownloadTenderQuotesFromHshArgs = {
+  input: DownloadTenderQuotesFromHshInput;
+  storeId: Scalars['String']['input'];
+  timezoneOffset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type MutationsDuplicateInboundShipmentArgs = {
@@ -12008,6 +12108,7 @@ export type RecordBelongsToAnotherStore = CheckTenderOnHshErrorInterface &
   DeleteTenderErrorInterface &
   DeleteTenderLineErrorInterface &
   DeleteTenderSupplierErrorInterface &
+  DownloadTenderQuotesFromHshErrorInterface &
   DuplicateTenderErrorInterface &
   FinaliseTenderErrorInterface &
   ImportTenderLinesErrorInterface &
@@ -12065,6 +12166,7 @@ export type RecordNotFound = AddFromMasterListErrorInterface &
   DeleteTenderLineErrorInterface &
   DeleteTenderQuoteErrorInterface &
   DeleteTenderSupplierErrorInterface &
+  DownloadTenderQuotesFromHshErrorInterface &
   DuplicateTenderErrorInterface &
   EvaluateTenderQuoteErrorInterface &
   FinaliseTenderErrorInterface &
@@ -14447,6 +14549,11 @@ export type TenderDocumentFileMissing = UploadTenderToHshErrorInterface & {
 export type TenderDocumentNode = {
   __typename: 'TenderDocumentNode';
   id: Scalars['String']['output'];
+  /**
+   * Downloaded from Health Supply Hub: its first version, the file HSH sent, can't be
+   * removed
+   */
+  isFromHsh: Scalars['Boolean']['output'];
   purpose: TenderDocumentPurpose;
   /** The contract record the document belongs to, if it belongs to one */
   tenderContractId?: Maybe<Scalars['String']['output']>;
@@ -14817,6 +14924,27 @@ export type TenderHshCheckNode = {
   unlinkedSuppliers: Array<HshOrganisationNode>;
 };
 
+/** What a download loaded, and what it couldn't */
+export type TenderHshDownloadNode = {
+  __typename: 'TenderHshDownloadNode';
+  /** The suppliers this download added to the tender, by name */
+  addedSuppliers: Array<Scalars['String']['output']>;
+  /** How many of the suppliers' attachments this download added to their documents */
+  documentCount: Scalars['Int']['output'];
+  notLoaded: Array<HshNotLoadedNode>;
+  /** How many quotes this download loaded */
+  quoteCount: Scalars['Int']['output'];
+  /** How many suppliers submitted a quote on HSH */
+  submittedSupplierCount: Scalars['Int']['output'];
+  /** How many suppliers had quotes loaded by this download */
+  supplierCount: Scalars['Int']['output'];
+  /**
+   * The tender after the download: the first that loads a quote moves it to Responses
+   * Received
+   */
+  tender: TenderNode;
+};
+
 /** Where the tender has got to on Health Supply Hub, or why that isn't known */
 export enum TenderHshState {
   Cancelled = 'CANCELLED',
@@ -14866,6 +14994,7 @@ export type TenderInvitableSuppliersResponse =
 
 export type TenderIsFinalised = DeleteTenderQuoteErrorInterface &
   DeleteTenderSupplierErrorInterface &
+  DownloadTenderQuotesFromHshErrorInterface &
   EvaluateTenderQuoteErrorInterface &
   InsertTenderSuppliersErrorInterface &
   RemoveTenderDocumentVersionErrorInterface &
@@ -15183,10 +15312,11 @@ export type TenderNotInPlanning = DeleteTenderErrorInterface &
     description: Scalars['String']['output'];
   };
 
-export type TenderNotUploadedToHsh = CheckTenderOnHshErrorInterface & {
-  __typename: 'TenderNotUploadedToHsh';
-  description: Scalars['String']['output'];
-};
+export type TenderNotUploadedToHsh = CheckTenderOnHshErrorInterface &
+  DownloadTenderQuotesFromHshErrorInterface & {
+    __typename: 'TenderNotUploadedToHsh';
+    description: Scalars['String']['output'];
+  };
 
 /** The page of the tender a gap is fixed on */
 export enum TenderPage {
@@ -15280,6 +15410,11 @@ export type TenderQuoteNode = {
   documentCount: Scalars['Int']['output'];
   evaluationOutcome: TenderQuoteEvaluationOutcome;
   id: Scalars['String']['output'];
+  /**
+   * Downloaded from Health Supply Hub: it can be changed, with a reason, but not deleted or
+   * replaced
+   */
+  isFromHsh: Scalars['Boolean']['output'];
   isPreferred: Scalars['Boolean']['output'];
   itemCode: Scalars['String']['output'];
   itemId: Scalars['String']['output'];
