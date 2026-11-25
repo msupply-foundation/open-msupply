@@ -130,7 +130,7 @@ export type RemoveTenderDocumentVersionResult = {
   __typename: "RemoveTenderDocumentVersionError";
 } & {
   error: {
-  __typename: "DocumentsForSuppliersLocked" | "RecordBelongsToAnotherStore" | "RecordNotFound" | "TenderIsFinalised";
+  __typename: "DocumentsForSuppliersLocked" | "DownloadedFromHsh" | "RecordBelongsToAnotherStore" | "RecordNotFound" | "TenderIsFinalised";
   description: string;
 };
 });

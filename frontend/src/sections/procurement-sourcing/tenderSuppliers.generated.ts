@@ -305,7 +305,7 @@ export type DeleteTenderQuoteResult = {
   __typename: "DeleteTenderQuoteError";
 } & {
   error: {
-  __typename: "RecordNotFound" | "TenderIsFinalised" | "TenderQuoteChangeReasonRequired" | "TenderQuotesNotReceived";
+  __typename: "DownloadedFromHsh" | "RecordNotFound" | "TenderIsFinalised" | "TenderQuoteChangeReasonRequired" | "TenderQuotesNotReceived";
   description: string;
 };
 }) | ({
