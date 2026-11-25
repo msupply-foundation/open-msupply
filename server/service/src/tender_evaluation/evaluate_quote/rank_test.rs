@@ -473,6 +473,7 @@ async fn a_price_adjustment_changes_only_the_adjusted_unit_cost() {
     let context = store_a_context(&service_provider);
     let [a1, a2, b, c] = QUOTES;
     all_acceptable(&context);
+    let ranked_by_cost = ranks(&connection, TENDER);
     let entries_before = quote_entries(&connection).len();
     let figures = |line: &EvaluationLine, quote: &str| {
         line.quotes
@@ -500,24 +501,19 @@ async fn a_price_adjustment_changes_only_the_adjusted_unit_cost() {
     assert_eq!(adjusted.figures.total_in_quote_currency, 40.0);
     assert_eq!(adjusted.figures.total_in_store_currency, Some(40.0));
 
-    // It now costs more than name_a's second quote and name_c's: the line, ranked by cost,
-    // re-ranks.
+    // Quotes are compared on unit cost, so the line, ranked by cost, keeps its ranks.
     // covers: OMS-REG-PRCM-EVL-05.11
-    assert_eq!(
-        ranks(&connection, TENDER),
-        [Some(4), Some(2), Some(1), Some(3)]
-    );
+    assert_eq!(ranks(&connection, TENDER), ranked_by_cost);
+    assert_eq!(adjusted.figures.compared_unit_cost, Some(0.2));
 
-    // The judged quote's entry holds its adjustment and its new rank; the two quotes it moved
-    // up have no entry of their own.
+    // The judged quote's entry holds its adjustment.
     // covers: OMS-REG-PRCM-EVL-04.18
     let entries = quote_entries(&connection);
     assert_eq!(entries.len(), entries_before + 1);
     let (from, to) = entries.last().unwrap();
-    assert_eq!(*from, json!({ "price-adjustment-percent": 0.0, "rank": 2 }));
+    assert_eq!(*from, json!({ "price-adjustment-percent": 0.0 }));
     assert_eq!(to["supplier"], "name_a");
     assert_eq!(to["price-adjustment-percent"], 10.0);
-    assert_eq!(to["rank"], 4);
 
     // A negative adjustment makes a quote cost less than its unit cost: -60% on name_c's 0.2
     // is 0.08, the lowest on the line.
@@ -527,10 +523,17 @@ async fn a_price_adjustment_changes_only_the_adjusted_unit_cost() {
     assert!((adjusted - 0.08).abs() < 1e-12);
     assert!(adjusted < figures(&line, c).figures.unit_cost.unwrap());
     // covers: OMS-REG-PRCM-EVL-05.11
-    assert_eq!(
-        ranks(&connection, TENDER),
-        [Some(4), Some(3), Some(2), Some(1)]
-    );
+    assert_eq!(ranks(&connection, TENDER), ranked_by_cost);
+    // Nor is it the lowest: the quote ranked 1 by cost is.
+    // covers: OMS-REG-PRCM-EVL-02.7
+    let lowest: Vec<&str> = line
+        .quotes
+        .iter()
+        .filter(|quote| quote.is_lowest)
+        .map(|quote| quote.quote.id.as_str())
+        .collect();
+    let first_by_cost = QUOTES[ranked_by_cost.iter().position(|r| *r == Some(1)).unwrap()];
+    assert_eq!(lowest, [q(first_by_cost).as_str()]);
 
     // -100% or less is rejected, and changes nothing.
     // covers: OMS-REG-PRCM-EVL-06.4
@@ -605,16 +608,16 @@ async fn direct_contracting_quotes_are_ranked_and_adjusted_as_competitive_ones()
     evaluate(&context, outcome(a1, Acceptable)).unwrap();
     evaluate(&context, outcome(a2, Acceptable)).unwrap();
     assert_eq!(ranks(&connection, TENDER), [Some(1), Some(2), None, None]);
-    // An adjustment re-ranks them by cost.
+    // An adjustment is saved, and leaves the ranks: they compare unit costs.
     evaluate(&context, adjustment(a1, 10.0)).unwrap();
     assert_eq!(
         quote_row(&connection, &q(a1)).price_adjustment_percent,
         10.0
     );
-    assert_eq!(ranks(&connection, TENDER), [Some(2), Some(1), None, None]);
-    // And a rank by hand puts one first again.
-    evaluate(&context, rank(a1, 1)).unwrap();
     assert_eq!(ranks(&connection, TENDER), [Some(1), Some(2), None, None]);
+    // A rank by hand swaps them.
+    evaluate(&context, rank(a2, 1)).unwrap();
+    assert_eq!(ranks(&connection, TENDER), [Some(2), Some(1), None, None]);
     assert!(line_row(&connection, &q(LINE_1)).is_ranked_by_hand);
 }
 

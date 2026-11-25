@@ -48,8 +48,8 @@ pub enum TenderEvaluationLineView {
     QuotesStillToEvaluate,
     /// The lines with quotes and no preferred quote
     NoPreferredQuoteYet,
-    /// The lines with a preferred quote and another quote, not disqualified, with a lower
-    /// adjusted unit cost
+    /// The lines with a preferred quote and another quote, not disqualified, with a lower unit
+    /// cost
     CheapestQuoteNotPreferred,
 }
 
@@ -273,8 +273,7 @@ impl TenderEvaluationLineNode {
             .map(|quote| TenderEvaluationQuoteNode { quote })
     }
 
-    /// The preferred quote has a quote beside it, not disqualified, with a lower adjusted unit
-    /// cost
+    /// The preferred quote has a quote beside it, not disqualified, with a lower unit cost
     pub async fn preferred_is_not_cheapest(&self) -> bool {
         self.line.preferred_is_not_cheapest
     }
@@ -331,8 +330,8 @@ impl TenderEvaluationQuoteNode {
         self.quote.quote.rank
     }
 
-    /// One of its line's lowest quotes: the lowest adjusted unit cost among the quotes not
-    /// disqualified, on a line with at least two of them
+    /// One of its line's lowest quotes: the lowest unit cost among the quotes not disqualified,
+    /// on a line with at least two of them. The price adjustment isn't compared
     pub async fn is_lowest(&self) -> bool {
         self.quote.is_lowest
     }

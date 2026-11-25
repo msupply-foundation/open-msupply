@@ -12354,8 +12354,7 @@ type TenderEvaluationLineNode {
 	preferredQuoteState: TenderPreferredQuoteState!
 	preferredQuote: TenderEvaluationQuoteNode
 	"""
-	The preferred quote has a quote beside it, not disqualified, with a lower adjusted unit
-	cost
+	The preferred quote has a quote beside it, not disqualified, with a lower unit cost
 	"""
 	preferredIsNotCheapest: Boolean!
 	"""
@@ -12382,8 +12381,8 @@ enum TenderEvaluationLineView {
 	"""
 	NO_PREFERRED_QUOTE_YET
 	"""
-	The lines with a preferred quote and another quote, not disqualified, with a lower
-	adjusted unit cost
+	The lines with a preferred quote and another quote, not disqualified, with a lower unit
+	cost
 	"""
 	CHEAPEST_QUOTE_NOT_PREFERRED
 }
@@ -12419,8 +12418,8 @@ type TenderEvaluationQuoteNode {
 	"""
 	rank: Int
 	"""
-	One of its line's lowest quotes: the lowest adjusted unit cost among the quotes not
-	disqualified, on a line with at least two of them
+	One of its line's lowest quotes: the lowest unit cost among the quotes not disqualified,
+	on a line with at least two of them. The price adjustment isn't compared
 	"""
 	isLowest: Boolean!
 	evaluatorComment: String

@@ -2,7 +2,7 @@
 //!
 //! Only a line's acceptable quotes have a rank, and they are ranked 1, 2, 3 and so on with no
 //! gaps and no two the same. The line's preferred quote is always ranked 1. The others follow
-//! cost (the lowest adjusted unit cost first) until an evaluator ranks one of them by hand;
+//! cost (the lowest compared unit cost first, figures.rs) until an evaluator ranks one of them by hand;
 //! from then on the line keeps the evaluators' order, closing up when a quote stops being
 //! acceptable and ranking a newly acceptable quote last.
 //!
@@ -31,7 +31,7 @@ struct RankedQuote {
     supplier_name_id: String,
     /// `None` when the tender has no rate for its currency, or it has no pack size: it is
     /// ranked after every quote that can be costed.
-    adjusted_unit_cost: Option<f64>,
+    compared_unit_cost: Option<f64>,
 }
 
 impl RankedQuote {
@@ -50,11 +50,11 @@ impl RankedQuote {
     }
 }
 
-/// Cost order: the lowest adjusted unit cost first, a quote that can't be costed last, and
+/// Cost order: the lowest compared unit cost first, a quote that can't be costed last, and
 /// quotes with equal costs in the supplier-name order (supplier name, then manufacturer and
 /// brand).
 fn cost_order(a: &RankedQuote, b: &RankedQuote) -> Ordering {
-    let by_cost = match (a.adjusted_unit_cost, b.adjusted_unit_cost) {
+    let by_cost = match (a.compared_unit_cost, b.compared_unit_cost) {
         (Some(a), Some(b)) if costs_equal(a, b) => Ordering::Equal,
         (Some(a), Some(b)) => a.total_cmp(&b),
         (Some(_), None) => Ordering::Less,
@@ -69,7 +69,7 @@ fn preferred_first(a: &RankedQuote, b: &RankedQuote) -> Ordering {
     b.row.is_preferred.cmp(&a.row.is_preferred)
 }
 
-/// The tender's quotes that `filter` picks, each with its supplier and adjusted unit cost in
+/// The tender's quotes that `filter` picks, each with its supplier and compared unit cost in
 /// the store's currency.
 fn ranked_quotes(
     connection: &StorageConnection,
@@ -116,7 +116,7 @@ fn ranked_quotes(
                 .cloned()
                 .unwrap_or_default();
             RankedQuote {
-                adjusted_unit_cost: quote_figures(&row, rate).adjusted_unit_cost,
+                compared_unit_cost: quote_figures(&row, rate).compared_unit_cost,
                 supplier_name: names.get(&supplier_name_id).cloned().unwrap_or_default(),
                 supplier_name_id,
                 row,

@@ -76,8 +76,8 @@ impl ComparedQuote for EvaluationQuote {
         self.quote.evaluation_outcome
     }
 
-    fn adjusted_unit_cost(&self) -> Option<f64> {
-        self.figures.adjusted_unit_cost
+    fn compared_unit_cost(&self) -> Option<f64> {
+        self.figures.compared_unit_cost
     }
 }
 
@@ -105,7 +105,7 @@ pub struct EvaluationLine {
     pub disqualified_count: u32,
     pub preferred_quote_state: PreferredQuoteState,
     /// The line's preferred quote has a quote beside it, not disqualified, with a lower
-    /// adjusted unit cost. A quote that can't be costed is compared with nothing.
+    /// compared unit cost. A quote that can't be costed is compared with nothing.
     pub preferred_is_not_cheapest: bool,
     /// The shelf life the line's supply conditions ask for, in whole months. `None` when they
     /// name none that can be read.
@@ -161,13 +161,13 @@ impl EvaluationLine {
             (false, None, _) => PreferredQuoteState::NoPreferredQuote,
         };
         let preferred_is_not_cheapest = preferred
-            .and_then(|preferred| preferred.figures.adjusted_unit_cost)
+            .and_then(|preferred| preferred.figures.compared_unit_cost)
             .is_some_and(|preferred_cost| {
                 quotes.iter().any(|quote| {
                     !quote.quote.is_preferred
                         && quote.quote.evaluation_outcome
                             != TenderQuoteEvaluationOutcome::Disqualified
-                        && quote.figures.adjusted_unit_cost.is_some_and(|cost| {
+                        && quote.figures.compared_unit_cost.is_some_and(|cost| {
                             cost < preferred_cost && !costs_equal(cost, preferred_cost)
                         })
                 })

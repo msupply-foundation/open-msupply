@@ -88,7 +88,8 @@ pub enum EvaluateTenderQuoteError {
 /// off an acceptable quote leaves the ranks as they stand, and the line ranked by hand. A quote
 /// that stops being acceptable loses its rank and the ranks after it close up; one that becomes
 /// acceptable is ranked by cost, or last on a line ranked by hand. A new price adjustment
-/// re-ranks a line that follows cost. A rank given by hand swaps two places, never the
+/// re-ranks a line that follows cost when quotes are compared on the adjusted unit cost
+/// (figures.rs, `compared_unit_cost`). A rank given by hand swaps two places, never the
 /// preferred quote's 1. The first outcome recorded on a tender
 /// in Responses Received moves it to Evaluation. Judging needs no reason, and none of its log
 /// entries is high risk: the judged quote's entry holds every change to it, and a rank the
@@ -165,7 +166,7 @@ pub fn evaluate_tender_quote(
 
             // A quote that stops being acceptable loses its rank, and one that becomes
             // acceptable is given one. A newly preferred quote goes first. A new adjustment
-            // changes the quote's cost.
+            // changes the quote's adjusted unit cost.
             if is_acceptable(&updated) != is_acceptable(&quote)
                 || updated.is_preferred != quote.is_preferred
                 || updated.price_adjustment_percent != quote.price_adjustment_percent

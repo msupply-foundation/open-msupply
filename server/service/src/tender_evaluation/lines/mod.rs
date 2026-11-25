@@ -27,7 +27,7 @@ pub enum TenderEvaluationLineView {
     /// The lines with quotes and no preferred quote.
     NoPreferredQuoteYet,
     /// The lines with a preferred quote and another quote, not disqualified, with a lower
-    /// adjusted unit cost. ⚠️ VERIFY in the spec: a cheaper quote not yet evaluated counts, as
+    /// compared unit cost. ⚠️ VERIFY in the spec: a cheaper quote not yet evaluated counts, as
     /// the PRD has it.
     CheapestQuoteNotPreferred,
 }

@@ -14462,10 +14462,7 @@ export type TenderEvaluationLineNode = {
   numberOfPacks?: Maybe<Scalars['Int']['output']>;
   /** The requested pack size */
   packSize?: Maybe<Scalars['Float']['output']>;
-  /**
-   * The preferred quote has a quote beside it, not disqualified, with a lower adjusted unit
-   * cost
-   */
+  /** The preferred quote has a quote beside it, not disqualified, with a lower unit cost */
   preferredIsNotCheapest: Scalars['Boolean']['output'];
   preferredQuote?: Maybe<TenderEvaluationQuoteNode>;
   preferredQuoteState: TenderPreferredQuoteState;
@@ -14494,8 +14491,8 @@ export type TenderEvaluationLineResponse =
 export enum TenderEvaluationLineView {
   AllLines = 'ALL_LINES',
   /**
-   * The lines with a preferred quote and another quote, not disqualified, with a lower
-   * adjusted unit cost
+   * The lines with a preferred quote and another quote, not disqualified, with a lower unit
+   * cost
    */
   CheapestQuoteNotPreferred = 'CHEAPEST_QUOTE_NOT_PREFERRED',
   LinesWithNoQuotes = 'LINES_WITH_NO_QUOTES',
@@ -14539,8 +14536,8 @@ export type TenderEvaluationQuoteNode = {
   evaluatorComment?: Maybe<Scalars['String']['output']>;
   id: Scalars['String']['output'];
   /**
-   * One of its line's lowest quotes: the lowest adjusted unit cost among the quotes not
-   * disqualified, on a line with at least two of them
+   * One of its line's lowest quotes: the lowest unit cost among the quotes not disqualified,
+   * on a line with at least two of them. The price adjustment isn't compared
    */
   isLowest: Scalars['Boolean']['output'];
   isPreferred: Scalars['Boolean']['output'];
