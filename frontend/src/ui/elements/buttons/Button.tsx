@@ -24,8 +24,11 @@ export interface ButtonProps extends JSX.ButtonHTMLAttributes<HTMLButtonElement>
    *   'ghost'     — optional/low-priority + inline table actions; text only.
    *   'danger'    — a strong "be careful with this" action (delete, void);
    *                 filled brand-orange tone, not a hard error-red.
+   *   'link'      — an action inside a line of text (an alert's Dismiss):
+   *                 underlined action-blue text that takes the surrounding
+   *                 font and line, with no box. `size` does not apply.
    */
-  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'link';
   /**
    * Size (ui-standards #btn-sizes): 'medium' (default) for page/toolbar
    * actions, 'small' for dense tables and compact panels. Medium grows to the

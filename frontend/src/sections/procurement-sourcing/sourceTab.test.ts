@@ -777,15 +777,15 @@ describe('OMS-REG-PRCM-SRC-04.14 Confirm tender is offered only while the tender
   });
 });
 
-describe('OMS-REG-PRCM-SRC-04.10 after confirming on the Other route, a message says to send the quote template, then mark the tender as sent', () => {
-  it('shows the confirmed message at the top of the page while Confirmed', () => {
+describe('OMS-REG-PRCM-SRC-04.10 after confirming on the Other route, a message says Plan and Items are locked, then to send each supplier their quote template and mark the tender as sent', () => {
+  it('shows the confirmed message while Confirmed', () => {
     expect(confirmedNotice('OTHER')).toEqual({
       text: 'tender.sourcing.confirmed-success',
       testId: 'tender-source-confirmed-success',
       atStatus: 'CONFIRMED',
     });
     expect(en['tender.sourcing.confirmed-success']).toBe(
-      'Tender confirmed. Next, send suppliers the quote template, then mark the tender as sent.'
+      'Tender confirmed. Plan and Items are now locked. Next, send each supplier their quote template, then press Mark as sent.'
     );
   });
 

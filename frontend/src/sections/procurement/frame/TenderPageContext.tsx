@@ -25,10 +25,11 @@ export type StepFlag = { count: number; note?: string };
 export type NextAction = { label: string; testId: string; onPress: () => void };
 
 /**
- * A success message at the top of the page body after a status move pressed
- * on any tab ("Tender confirmed. …"), or after uploading to Health Supply Hub.
- * It shows while the tender is at `atStatus`, the status the move reached, so
- * the next status move clears it.
+ * A success message after a status move pressed on any tab ("Tender
+ * confirmed. …"), or after uploading to Health Supply Hub: at the top of the
+ * page body, or in the Source tab's own flow on Source. It shows while the
+ * tender is at `atStatus`, the status the move reached, so the next status
+ * move clears it, and until the user dismisses it.
  */
 export type PageNotice = {
   text: string;
@@ -58,8 +59,11 @@ export type PageNotice = {
  * - `priceBlind()`, `setPriceBlind(update)`: the Evaluate line page's Show
  *   prices choice, kept here so it lasts until the user leaves the tender,
  *   across tab switches (rules § price blind evaluation).
- * - `setNotice(notice | undefined)`: sets or clears the success message at the
- *   top of the page body, after a status move.
+ * - `setNotice(notice | undefined)`: sets or clears the success message after
+ *   a status move.
+ * - `notice()`: that message while it shows (the tender is still at the
+ *   status it names). The page draws it on every tab but Source, which draws
+ *   it in its own flow.
  */
 export interface TenderPage {
   storeId: string;
@@ -73,6 +77,7 @@ export interface TenderPage {
   priceBlind: Accessor<PriceBlindState>;
   setPriceBlind: (update: (state: PriceBlindState) => PriceBlindState) => void;
   setNotice: (notice: PageNotice | undefined) => void;
+  notice: Accessor<PageNotice | undefined>;
 }
 
 const TenderPageContext = createContext<TenderPage>();

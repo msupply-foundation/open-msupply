@@ -3,6 +3,7 @@ import { CardGrid } from '../ui/layout/CardGrid/CardGrid';
 import { Stack } from '../ui/layout/Stack/Stack';
 import { DashboardCard } from '../ui/elements/dashboard/DashboardCard';
 import { Button } from '../ui/elements/buttons/Button';
+import { Alert } from '../ui/elements/feedback/Alert';
 import { CheckboxButton } from '../ui/elements/buttons/CheckboxButton';
 import { IconButton } from '../ui/elements/buttons/IconButton';
 import { SplitButton } from '../ui/elements/buttons/SplitButton';
@@ -290,6 +291,20 @@ export const ButtonsShowcase = () => {
           </Note>
         </DashboardCard>
 
+        <DashboardCard title="Link — an action inside a line of text">
+          <Lead>
+            <code>variant="link"</code>: underlined <strong>action-blue</strong>{' '}
+            text with no box, taking the font and line of the text around it.
+            For an action that belongs to a sentence, such as the{' '}
+            <strong>Dismiss</strong> at the end of a success alert. It ignores{' '}
+            <code>size</code>.
+          </Lead>
+          <Alert severity="success">
+            <strong>Tender confirmed.</strong> Plan and Items are now locked.{' '}
+            <Button variant="link">Dismiss</Button>
+          </Alert>
+        </DashboardCard>
+
         <DashboardCard title="Danger — the high-caution action">
           <Lead>
             <code>variant="danger"</code>: a filled{' '}
@@ -429,7 +444,12 @@ export const ButtonsShowcase = () => {
               label="Delete"
             />
             {/* Large — a stepper's button, squared with a default field */}
-            <IconButton bordered size="large" icon={<SaveIcon />} label="Save" />
+            <IconButton
+              bordered
+              size="large"
+              icon={<SaveIcon />}
+              label="Save"
+            />
             {/* Bordered medium + disabled */}
             <IconButton bordered icon={<SaveIcon />} label="Save" />
             <IconButton

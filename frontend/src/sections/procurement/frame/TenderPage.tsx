@@ -24,8 +24,6 @@ import { Alert } from '@/ui/elements/feedback/Alert';
 import { ConfirmDialog } from '@/ui/elements/feedback/ConfirmDialog';
 import { Spinner } from '@/ui/elements/feedback/Spinner';
 import { HelpIcon } from '@/ui/icons';
-import { ContentContainer } from '@/ui/layout/ContentContainer/ContentContainer';
-import { Stack } from '@/ui/layout/Stack/Stack';
 import { ExportPrintButton } from '@/domain/reports';
 import { userGuideUrl } from '@/sections/help/helpLogic';
 import { TenderFrame, type TenderFrameFragment } from '../tender.generated';
@@ -35,6 +33,8 @@ import { browserTimezoneOffsetHours } from '../../procurement-overview/tenderOve
 import { TenderTermLine, TenderTitleStatus } from './TenderHeader';
 import { tenderCrumbLabel, tenderOfStore } from './tenderDetails';
 import { MarkAsSentReminder } from './MarkAsSentReminder';
+import { PageNoticeAlert } from './PageNoticeAlert';
+import { noticeSurface } from './pageNotice';
 import { TenderPageFooter } from './TenderPageFooter';
 import {
   TenderPageProvider,
@@ -122,7 +122,11 @@ const TenderPageView: Component = () => {
     priceBlind,
     setPriceBlind: update => setPriceBlind(update),
     setNotice,
+    notice: () => visibleNotice(notice(), tender()?.status),
   };
+
+  const openTab = (node: TenderFrameFragment) =>
+    resolveTab(search.tab, node.status, canViewLog());
 
   const listPath = () => `/${params.storeId}/replenishment/procurement`;
   const toList = () => navigate(listPath(), { replace: true });
@@ -225,40 +229,41 @@ const TenderPageView: Component = () => {
                 }
               >
                 {/* The page-level notices, at the top of the page body above
-                    the tab content, inset as each tab's own notices are (the
-                    body is full-bleed for the tables). Finalised: one notice
-                    (S5). After a status move pressed on any tab (confirming,
-                    marking as sent): its success message, while the tender is
-                    at the status it reached. */}
+                    the tab content, with the tenders prototype's padding
+                    (`.notice`), on the open tab's own ground: white over a
+                    table page, the shade over Plan's and Summary's panels.
+                    Finalised: one notice (S5), on every tab. After a status
+                    move pressed on any tab (confirming, uploading, marking as
+                    sent): its success message, until dismissed or the next
+                    status move, on every tab but Source, which shows it in
+                    its own flow as the prototype does. */}
                 <Show
                   when={
                     node().status === 'FINALISED' ||
-                    visibleNotice(notice(), node().status)
+                    (page.notice() && openTab(node()) !== 'source')
                   }
                 >
-                  <ContentContainer
-                    size="wide"
-                    align="start"
+                  <div
                     class={styles.notices}
+                    data-surface={noticeSurface(openTab(node()))}
                   >
-                    <Stack gap="sm">
-                      <Show when={node().status === 'FINALISED'}>
-                        <Alert
-                          severity="neutral"
-                          testId="tender-finalised-notice"
-                        >
-                          {t('messages.tender-finalised-notice')}
-                        </Alert>
-                      </Show>
-                      <Show when={visibleNotice(notice(), node().status)}>
-                        {shown => (
-                          <Alert severity="success" testId={shown().testId}>
-                            {shown().text}
-                          </Alert>
-                        )}
-                      </Show>
-                    </Stack>
-                  </ContentContainer>
+                    <Show when={node().status === 'FINALISED'}>
+                      <Alert
+                        severity="neutral"
+                        testId="tender-finalised-notice"
+                      >
+                        {t('messages.tender-finalised-notice')}
+                      </Alert>
+                    </Show>
+                    <Show when={openTab(node()) !== 'source' && page.notice()}>
+                      {shown => (
+                        <PageNoticeAlert
+                          notice={shown()}
+                          onDismiss={() => setNotice(undefined)}
+                        />
+                      )}
+                    </Show>
+                  </div>
                 </Show>
                 <TabPanel value="summary">
                   <SummaryTab />

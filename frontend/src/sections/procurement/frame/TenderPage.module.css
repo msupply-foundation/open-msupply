@@ -1,7 +1,17 @@
 /* The page-level notices (finalised, a status move's success) at the top of
-   the tab body. The body is full-bleed for the tables, so they take its edge
-   padding themselves, as each tab's own notices do; the open tab's own top
-   padding is the gap under them. */
+   the tab body, with the tenders prototype's padding (`.notice`: a gap above
+   and the body's edge padding at the sides; the open tab's own top padding
+   is the gap under them). On the open tab's own ground: the body's shade
+   over Plan's and Summary's panels, white over a table page, so a notice
+   above a white table is not in a grey band of its own. */
 .notices {
-  padding: var(--space-5) var(--space-5) 0;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5) 0;
+}
+
+.notices[data-surface='white'] {
+  background: var(--bg-white);
 }

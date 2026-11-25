@@ -45,6 +45,7 @@ import {
 } from '@/ui/icons';
 import { remToPx } from '@/ui/utils/rem';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
+import { PageNoticeAlert } from '../procurement/frame/PageNoticeAlert';
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
 import { AddSuppliersWindow } from './AddSuppliersWindow';
 import { ConfirmTenderWindow } from './ConfirmTenderWindow';
@@ -669,9 +670,10 @@ export const SourceTab: Component = () => {
             </>
           )}
         </Show>
-        {/* The step note; the success messages after confirming and marking
-            as sent are at the top of the page body, as Mark as sent is
-            pressed on any tab. */}
+        {/* The step note. The success message after confirming, uploading
+            or marking as sent is in the page's own flow below: above the
+            stage page's heading, or on its own row under the table's
+            toolbar. */}
         <Show when={stepNote()}>
           {note => (
             <Alert
@@ -687,6 +689,20 @@ export const SourceTab: Component = () => {
           <Alert severity="error">{error()}</Alert>
         </Show>
       </div>
+
+      {/* What just happened, above the page's heading, centred at the
+          page's measure, as the tenders prototype has it (Ling, 2026-11-20:
+          in a band under the steps it read as part of the frame). */}
+      <Show when={(choosingRoute() || onStagePage()) && page.notice()}>
+        {shown => (
+          <div class={styles.sourceNotice}>
+            <PageNoticeAlert
+              notice={shown()}
+              onDismiss={() => page.setNotice(undefined)}
+            />
+          </div>
+        )}
+      </Show>
 
       <Show when={choosingRoute()}>
         <RouteCards
@@ -808,55 +824,69 @@ export const SourceTab: Component = () => {
           onSort={onSort}
           onRowClick={openSupplier}
           filters={
-            <>
-              <SearchField
-                label={t('placeholder.search-by-name-or-code')}
-                placeholder={t('placeholder.search-by-name-or-code')}
-                debounceMs={0}
-                value={search()}
-                onSearch={setSearch}
-              />
-              <div class={styles.toolbarActions}>
-                <Show when={addAction().shown}>
-                  <Button
-                    icon={<PlusCircleIcon />}
-                    data-testid="tender-suppliers-add"
-                    disabled={!!addAction().disabledReason}
-                    aria-describedby={
-                      addAction().disabledReason ? ADD_REASON_ID : undefined
-                    }
-                    onClick={() => setAddOpen(true)}
-                  >
-                    {addAction().label}
-                  </Button>
-                  {/* A disabled button can't show a tooltip or take focus, so
+            <div class={styles.toolbarStack}>
+              <div class={styles.toolbarRow}>
+                <SearchField
+                  label={t('placeholder.search-by-name-or-code')}
+                  placeholder={t('placeholder.search-by-name-or-code')}
+                  debounceMs={0}
+                  value={search()}
+                  onSearch={setSearch}
+                />
+                <div class={styles.toolbarActions}>
+                  <Show when={addAction().shown}>
+                    <Button
+                      icon={<PlusCircleIcon />}
+                      data-testid="tender-suppliers-add"
+                      disabled={!!addAction().disabledReason}
+                      aria-describedby={
+                        addAction().disabledReason ? ADD_REASON_ID : undefined
+                      }
+                      onClick={() => setAddOpen(true)}
+                    >
+                      {addAction().label}
+                    </Button>
+                    {/* A disabled button can't show a tooltip or take focus, so
                     its reason sits beside it as text. */}
-                  <Show when={addAction().disabledReason}>
-                    <Text as="span" variant="bodySmall" id={ADD_REASON_ID}>
-                      {addAction().disabledReason}
+                    <Show when={addAction().disabledReason}>
+                      <Text as="span" variant="bodySmall" id={ADD_REASON_ID}>
+                        {addAction().disabledReason}
+                      </Text>
+                    </Show>
+                  </Show>
+                  <Button
+                    variant="secondary"
+                    data-testid="tender-suppliers-quote-template"
+                    disabled={!!templateAction().disabledReason}
+                    aria-describedby={
+                      templateAction().disabledReason
+                        ? TEMPLATE_REASON_ID
+                        : undefined
+                    }
+                    onClick={openQuoteTemplate}
+                  >
+                    {templateAction().label}
+                  </Button>
+                  <Show when={templateAction().disabledReason}>
+                    <Text as="span" variant="bodySmall" id={TEMPLATE_REASON_ID}>
+                      {templateAction().disabledReason}
                     </Text>
                   </Show>
-                </Show>
-                <Button
-                  variant="secondary"
-                  data-testid="tender-suppliers-quote-template"
-                  disabled={!!templateAction().disabledReason}
-                  aria-describedby={
-                    templateAction().disabledReason
-                      ? TEMPLATE_REASON_ID
-                      : undefined
-                  }
-                  onClick={openQuoteTemplate}
-                >
-                  {templateAction().label}
-                </Button>
-                <Show when={templateAction().disabledReason}>
-                  <Text as="span" variant="bodySmall" id={TEMPLATE_REASON_ID}>
-                    {templateAction().disabledReason}
-                  </Text>
-                </Show>
+                </div>
               </div>
-            </>
+              {/* What just happened, on its own row between the toolbar and
+                  the table, as the tenders prototype has it (Ling,
+                  2026-11-20: in the toolbar it pushed the buttons onto a
+                  second line). */}
+              <Show when={page.notice()}>
+                {shown => (
+                  <PageNoticeAlert
+                    notice={shown()}
+                    onDismiss={() => page.setNotice(undefined)}
+                  />
+                )}
+              </Show>
+            </div>
           }
           emptyTitle={
             noSuppliers() ? t('tender.sourcing.empty-title') : undefined

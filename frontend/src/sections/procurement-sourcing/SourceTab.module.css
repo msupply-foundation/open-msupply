@@ -137,3 +137,36 @@
   margin-block-start: auto;
   padding-block-start: var(--space-2);
 }
+
+/* The success notice above the stage page's heading (the tenders
+   prototype's `.sourceNotice`): centred, at most 40rem wide, in the page's
+   own flow; the stage page's own top padding is most of the gap under it. */
+.sourceNotice {
+  display: flex;
+  justify-content: center;
+  margin-block: var(--space-6) calc(-1 * var(--space-2));
+  padding-inline: var(--space-5);
+}
+
+.sourceNotice > * {
+  inline-size: 100%;
+  max-inline-size: 40rem;
+}
+
+/* The table toolbar's filters with the success notice on a row of its own
+   under them (the tenders prototype's `.toolbarStack`). */
+.toolbarStack {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+/* The search and the toolbar's actions, one row. */
+.toolbarRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}

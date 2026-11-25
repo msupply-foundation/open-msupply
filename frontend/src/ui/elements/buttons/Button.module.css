@@ -11,6 +11,8 @@
  *   secondary — outlined; supporting actions. Hover recolours edge + text.
  *   ghost     — text-only action blue (--secondary-main); inline/low-priority
  *               (ui-standards: ghost is blue, matching primary's tone).
+ *   link      — underlined action-blue text inside a line of text (an
+ *               alert's Dismiss): no box, the surrounding font and line.
  *   danger    — filled brand orange (--primary-main → --primary-dark on hover),
  *               matching the standard's literal CSS. Per Carl (2026-07-21) this
  *               is a "be careful with this" accent, NOT a hard destructive
@@ -307,6 +309,27 @@
     border-color: var(--secondary-main);
     color: var(--secondary-main);
   }
+}
+
+/* Link — an action that sits in a line of text (an alert's Dismiss), so it
+   drops the box: no padding, height or fill, the surrounding font, weight and
+   line-height, underlined in the action blue that links use. Keyed on
+   [data-size] too, so it outranks both sizes and the coarse-pointer growth
+   above whatever the source order. No ripple: there is no box for it to
+   fill. */
+.button[data-variant='link'][data-size] {
+  min-block-size: 0;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--secondary-main);
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  vertical-align: baseline;
+  text-decoration: underline;
+  --ripple-color: transparent;
 }
 
 /* Loading spinner — replaces the icon while the action is in flight. A ring
