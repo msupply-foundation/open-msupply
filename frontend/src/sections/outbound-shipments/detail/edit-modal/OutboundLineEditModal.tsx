@@ -1168,7 +1168,20 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
   const setVvmStatus = (id: string, status: VvmStatus | null) => {
     const index = draft.findIndex(line => line.id === id);
     if (index < 0) return;
-    setDraft(index, 'vvmStatus', status);
+    // A copy, not the picker's own option: the store merges a later choice
+    // into the object it holds, which would change the option list.
+    setDraft(
+      index,
+      'vvmStatus',
+      status
+        ? {
+            id: status.id,
+            description: status.description,
+            unusable: status.unusable,
+            priority: status.priority,
+          }
+        : null
+    );
     if (status?.unusable) {
       // The forced zero is a per-batch packs change like any other — the
       // Issue field mirrors it (OMS-REG-SMV-11.24/.25, OMS-REG-DIST-03.40).
