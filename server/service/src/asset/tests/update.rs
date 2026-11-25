@@ -355,14 +355,14 @@ mod query {
         };
 
         test_util_set_is_central_server(false);
-        // Store B's asset can't be edited, nor moved, from store A
+        // Store B's asset can't be edited, nor moved, from store A: it reads as not found
         assert_eq!(
             service.update_asset(&ctx, notes(&store_b_asset.id)),
-            Err(UpdateAssetError::AssetDoesNotBelongToCurrentStore)
+            Err(UpdateAssetError::AssetDoesNotExist)
         );
         assert_eq!(
             service.update_asset(&ctx, move_to(&store_b_asset.id, Some(mock_store_a().id))),
-            Err(UpdateAssetError::AssetDoesNotBelongToCurrentStore)
+            Err(UpdateAssetError::AssetDoesNotExist)
         );
         assert_eq!(stored(&store_b_asset.id), store_b_asset);
         // Nor can store A move its own asset into store B

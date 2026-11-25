@@ -38,10 +38,7 @@ pub mod update;
 mod validate;
 
 // The equipment store rule, shared with the routes and resolvers outside this module
-pub use self::validate::{
-    asset_store_scope, asset_store_scope_on, check_asset_store_is_allowed,
-    check_asset_store_is_allowed_on,
-};
+pub use self::validate::{asset_store_access, asset_store_scope, asset_store_scope_on};
 
 pub trait AssetServiceTrait: Sync + Send {
     fn get_assets(

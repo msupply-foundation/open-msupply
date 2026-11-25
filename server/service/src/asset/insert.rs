@@ -2,7 +2,7 @@ use super::{
     insert_log::create_logs_for_imported_mapping_dates,
     location::set_asset_location,
     query::get_asset,
-    validate::{check_asset_exists, check_asset_number_exists, check_asset_store_is_allowed},
+    validate::{asset_store_access, check_asset_exists, check_asset_number_exists},
 };
 use crate::sync::ActiveStoresOnSite;
 use crate::{
@@ -260,7 +260,7 @@ pub fn validate(
 
     // New equipment goes into the user's own store (or no store), unless this is the
     // central server, the same rule as deleting it
-    if !check_asset_store_is_allowed(input.store_id.as_deref(), store_id) {
+    if !asset_store_access(store_id).allows(input.store_id.as_deref()) {
         return Err(InsertAssetError::AssetDoesNotBelongToCurrentStore);
     }
 

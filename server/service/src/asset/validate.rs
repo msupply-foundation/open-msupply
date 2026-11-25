@@ -8,7 +8,7 @@ use repository::{
     asset_property_row::{AssetPropertyRow, AssetPropertyRowRepository},
     assets::{
         asset_log_row::{AssetLogRow, AssetLogRowRepository},
-        asset_row::{AssetRow, AssetRowRepository},
+        asset_row::{AssetRow, AssetRowRepository, StoreAccess},
     },
     location::{LocationFilter, LocationRepository},
 };
@@ -20,46 +20,23 @@ pub fn check_asset_exists(
     id: &str,
     connection: &StorageConnection,
 ) -> Result<Option<AssetRow>, RepositoryError> {
+    // Any store's: a new asset's id mustn't be taken in any store
     AssetRowRepository::new(connection).find_one_by_id_any_store(id)
 }
 
-/// An asset with no store can be used from any store, and a central server can
-/// manage every store's assets.
-pub fn check_asset_store(asset_row: &AssetRow, store_id: &str) -> bool {
-    check_asset_store_is_allowed(asset_row.store_id.as_deref(), store_id)
-}
-
-/// Whether a user working in `store_id` may manage equipment held by `asset_store_id`,
-/// or put equipment there: their own store's, equipment with no store, or (on a central
-/// server, which manages equipment for every store) any store's.
-pub fn check_asset_store_is_allowed(asset_store_id: Option<&str>, store_id: &str) -> bool {
-    check_asset_store_is_allowed_on(
-        asset_store_id,
+/// The equipment a user working in `store_id` may manage, or put equipment in: see
+/// [`StoreAccess`]. Lookups take it as `AssetRowRepository::find_one_by_id(access, id)`.
+pub fn asset_store_access(store_id: &str) -> StoreAccess<'_> {
+    StoreAccess {
         store_id,
-        CentralServerConfig::is_central_server(),
-    )
-}
-
-/// [`check_asset_store_is_allowed`] with whether this is the central server passed in.
-pub fn check_asset_store_is_allowed_on(
-    asset_store_id: Option<&str>,
-    store_id: &str,
-    is_central_server: bool,
-) -> bool {
-    match (
-        asset_store_id,
-        asset_store_scope_on(store_id, is_central_server),
-    ) {
-        (Some(asset_store_id), Some(scope)) => asset_store_id == scope,
-        // Equipment with no store, or the central server
-        _ => true,
+        central: CentralServerConfig::is_central_server(),
     }
 }
 
 /// The one store whose equipment a user working in `store_id` is limited to (along with
 /// equipment that has no store), or `None` on a central server, which manages equipment
 /// for every store. Lists filter by it, and changes check it through
-/// [`check_asset_store_is_allowed`].
+/// [`asset_store_access`].
 pub fn asset_store_scope(store_id: &str) -> Option<&str> {
     asset_store_scope_on(store_id, CentralServerConfig::is_central_server())
 }
@@ -215,31 +192,13 @@ pub fn check_asset_log_reason_exists(
 
 #[cfg(test)]
 mod test {
-    use super::{asset_store_scope_on, check_asset_store_is_allowed_on};
+    use super::asset_store_scope_on;
 
     #[test]
-    fn equipment_store_rule() {
-        // Off central: the signed-in store's equipment, and equipment with no store
+    fn equipment_list_scope() {
+        // Off central: lists are limited to the signed-in store's (and no store's) equipment
         assert_eq!(asset_store_scope_on("store_a", false), Some("store_a"));
-        assert!(check_asset_store_is_allowed_on(
-            Some("store_a"),
-            "store_a",
-            false
-        ));
-        assert!(check_asset_store_is_allowed_on(None, "store_a", false));
-        assert!(!check_asset_store_is_allowed_on(
-            Some("store_b"),
-            "store_a",
-            false
-        ));
-
-        // The central server manages every store's equipment
+        // The central server lists every store's equipment
         assert_eq!(asset_store_scope_on("store_a", true), None);
-        assert!(check_asset_store_is_allowed_on(
-            Some("store_b"),
-            "store_a",
-            true
-        ));
-        assert!(check_asset_store_is_allowed_on(None, "store_a", true));
     }
 }

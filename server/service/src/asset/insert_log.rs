@@ -2,8 +2,8 @@ use super::{
     insert::InsertAssetError,
     query_log::get_asset_log,
     validate::{
-        check_asset_exists, check_asset_log_exists, check_asset_store,
-        check_comment_required_for_reason, check_reason_matches_status,
+        asset_store_access, check_asset_log_exists, check_comment_required_for_reason,
+        check_reason_matches_status,
     },
 };
 use crate::{
@@ -28,7 +28,6 @@ pub const IMPORTED_FROM_CSV_COMMENT: &str = "Imported from CSV";
 pub enum InsertAssetLogError {
     AssetLogAlreadyExists,
     AssetDoesNotExist,
-    AssetDoesNotBelongToCurrentStore,
     StatusNotProvided,
     CreatedRecordNotFound,
     ReasonDoesNotExist,
@@ -118,12 +117,9 @@ pub fn validate(
         return Err(InsertAssetLogError::ReasonInvalidForStatus);
     }
 
-    let Some(asset_row) = check_asset_exists(&input.asset_id, connection)? else {
-        return Err(InsertAssetLogError::AssetDoesNotExist);
-    };
-    if !check_asset_store(&asset_row, store_id) {
-        return Err(InsertAssetLogError::AssetDoesNotBelongToCurrentStore);
-    }
+    AssetRowRepository::new(connection)
+        .find_one_by_id(asset_store_access(store_id), &input.asset_id)?
+        .ok_or(InsertAssetLogError::AssetDoesNotExist)?;
 
     if !check_comment_required_for_reason(&input.reason_id, &input.comment, connection) {
         return Err(InsertAssetLogError::CommentRequiredForReason);
@@ -179,6 +175,7 @@ pub fn recalculate_mapping_dates(
     let min_date = logs.iter().map(|l| l.log_datetime).min();
     let max_date = logs.iter().map(|l| l.log_datetime).max();
 
+    // Any store's read: validate already found this asset for the store
     let asset_row = AssetRowRepository::new(connection)
         .find_one_by_id_any_store(asset_id)?
         .ok_or(InsertAssetLogError::AssetDoesNotExist)?;

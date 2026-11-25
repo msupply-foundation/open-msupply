@@ -1,4 +1,4 @@
-use super::validate::{check_asset_exists, check_asset_store};
+use super::validate::asset_store_access;
 use crate::{activity_log::activity_log_entry, service_provider::ServiceContext};
 use repository::assets::asset_internal_location_row::AssetInternalLocationRowRepository;
 use repository::{
@@ -8,7 +8,6 @@ use repository::{
 #[derive(PartialEq, Debug)]
 pub enum DeleteAssetError {
     AssetDoesNotExist,
-    AssetDoesNotBelongToCurrentStore,
     DatabaseError(RepositoryError),
 }
 impl From<RepositoryError> for DeleteAssetError {
@@ -49,14 +48,9 @@ pub fn validate(
     ctx_store_id: &str,
     asset_id: &str,
 ) -> Result<(), DeleteAssetError> {
-    let asset_row = match check_asset_exists(asset_id, connection)? {
-        Some(asset_row) => asset_row,
-        None => return Err(DeleteAssetError::AssetDoesNotExist),
-    };
-
-    if !check_asset_store(&asset_row, ctx_store_id) {
-        return Err(DeleteAssetError::AssetDoesNotBelongToCurrentStore);
-    }
+    AssetRowRepository::new(connection)
+        .find_one_by_id(asset_store_access(ctx_store_id), asset_id)?
+        .ok_or(DeleteAssetError::AssetDoesNotExist)?;
 
     Ok(())
 }

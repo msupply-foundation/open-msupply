@@ -555,7 +555,7 @@ mod query {
                         log_datetime: Some(Utc::now() - Duration::days(1)),
                     },
                 ),
-                Err(InsertAssetLogError::AssetDoesNotBelongToCurrentStore)
+                Err(InsertAssetLogError::AssetDoesNotExist)
             );
         }
 

@@ -2,8 +2,8 @@ use super::{
     location::set_asset_location,
     query::get_asset,
     validate::{
-        check_asset_exists, check_asset_number_exists, check_asset_store,
-        check_asset_store_is_allowed, check_locations_are_assigned, check_locations_in_store,
+        asset_store_access, check_asset_number_exists, check_locations_are_assigned,
+        check_locations_in_store,
     },
 };
 use crate::{
@@ -90,21 +90,16 @@ pub fn validate(
     store_id: &str,
     input: &UpdateAsset,
 ) -> Result<AssetRow, UpdateAssetError> {
-    let asset_row = match check_asset_exists(&input.id, connection)? {
-        Some(asset_row) => asset_row,
-        None => return Err(UpdateAssetError::AssetDoesNotExist),
-    };
-
-    // The same rule as deleting equipment: the user's own store's, equipment with no
-    // store, or any store's on the central server. Moving it applies the rule to the
-    // store it moves to as well.
-    if !check_asset_store(&asset_row, store_id) {
-        return Err(UpdateAssetError::AssetDoesNotBelongToCurrentStore);
-    }
+    // Only equipment the store may use (see `StoreAccess`): any other reads as not found.
+    // Moving it applies the same rule to the store it moves to.
+    let access = asset_store_access(store_id);
+    let asset_row = AssetRowRepository::new(connection)
+        .find_one_by_id(access, &input.id)?
+        .ok_or(UpdateAssetError::AssetDoesNotExist)?;
     if let Some(NullableUpdate {
         value: new_store_id,
     }) = &input.store_id
-        && !check_asset_store_is_allowed(new_store_id.as_deref(), store_id)
+        && !access.allows(new_store_id.as_deref())
     {
         return Err(UpdateAssetError::AssetDoesNotBelongToCurrentStore);
     }
