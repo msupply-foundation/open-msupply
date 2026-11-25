@@ -21,6 +21,8 @@ export const LineItem: Component<{
     ReturnType<typeof createLineWindow>,
     'busy' | 'fields' | 'item' | 'pickItem' | 'refusals'
   >;
+  /** Called once an item is picked. */
+  onPicked?: () => void;
 }> = props => (
   <Show
     when={props.state.fields().item}
@@ -31,17 +33,17 @@ export const LineItem: Component<{
     }
   >
     <ItemSearch
-      label={t('label.item')}
+      label={t('tender.items.search-for-item')}
       storeId={props.storeId}
       width="full"
-      placeholder={t('tender.items.item-search-placeholder')}
+      placeholder={t('label.code-or-name')}
       focusTarget={props.focusTarget}
       clearable={false}
       disabled={props.state.busy()}
       error={props.state.refusals.item}
       value={props.state.item()?.id}
       selectedItem={props.state.item()}
-      onSelect={item =>
+      onSelect={item => {
         props.state.pickItem(
           item
             ? {
@@ -51,8 +53,9 @@ export const LineItem: Component<{
                 unitName: item.unitName,
               }
             : undefined
-        )
-      }
+        );
+        if (item) props.onPicked?.();
+      }}
     />
   </Show>
 );

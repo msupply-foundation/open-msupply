@@ -136,15 +136,23 @@ export const gapLinkSearch = (
 
 /**
  * The Source step's flag, once its gap has been listed: one thing to fix
- * while the tender is planned with no invited supplier. None before, and none
- * once a supplier is invited.
+ * while the tender is planned with no route chosen, or, sending it yourself,
+ * no invited supplier, its note saying which. None before, and none once the
+ * gap is filled.
  */
 export const sourceStepFlag = (
   listed: boolean,
-  hasGap: boolean
+  gap: SourceGap | undefined
 ): StepFlag | undefined =>
-  listed && hasGap
-    ? { count: 1, note: t('tender.plan.step-to-fix', { count: 1 }) }
+  listed && gap
+    ? {
+        count: 1,
+        note: t(
+          gap === 'route'
+            ? 'tender.steps.no-route'
+            : 'tender.steps.no-suppliers'
+        ),
+      }
     : undefined;
 
 /**

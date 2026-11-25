@@ -17,7 +17,6 @@ export type TenderConfirmSummaryFragment = {
   term: "ONE_OFF" | "CONTRACT_PERIOD" | "CONTRACT_END_DATE" | null;
   contractPeriodYears: number | null;
   contractPeriodMonths: number | null;
-  contractPeriodDays: number | null;
   contractEndDate: string | null;
   confirmGaps: Array<"DESCRIPTION" | "METHOD" | "INCOTERM" | "ADVERTISEMENT_DATE" | "RESPONSE_DEADLINE" | "CONTRACT_PERIOD_LENGTH" | "CONTRACT_END_DATE" | "RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT" | "NO_LINES" | "INCOMPLETE_LINES" | "NO_ADVERTISING_ROUTE" | "NO_INVITED_SUPPLIER">;
   documents: Array<{
@@ -59,7 +58,7 @@ export type TenderConfirmWindowResult = {
 };
 
 export const TenderConfirmWindow = {
-  query: "query tenderConfirmWindow($storeId: String!, $tenderId: String!) {\n  tenderConfirmPermission(storeId: $storeId, tenderId: $tenderId) {\n    __typename\n    ... on TenderConfirmPermissionNode {\n      canConfirm\n      reason\n    }\n  }\n  tender(storeId: $storeId, id: $tenderId) {\n    __typename\n    ... on TenderNode {\n      ...TenderConfirmSummary\n    }\n  }\n  tenderSuppliers(storeId: $storeId, tenderId: $tenderId) {\n    __typename\n    ... on TenderSupplierConnector {\n      nodes {\n        id\n        supplier {\n          id\n          code\n          name\n        }\n      }\n    }\n  }\n}\n\nfragment TenderConfirmSummary on TenderNode {\n  id\n  status\n  advertisingRoute\n  reference\n  description\n  sourcingType\n  method\n  incoterm\n  customFields\n  plannedAdvertisementDatetime\n  responseDeadlineDatetime\n  term\n  contractPeriodYears\n  contractPeriodMonths\n  contractPeriodDays\n  contractEndDate\n  confirmGaps\n  documents(purpose: FOR_SUPPLIERS) {\n    id\n    versions {\n      id\n      fileName\n    }\n  }\n}",
+  query: "query tenderConfirmWindow($storeId: String!, $tenderId: String!) {\n  tenderConfirmPermission(storeId: $storeId, tenderId: $tenderId) {\n    __typename\n    ... on TenderConfirmPermissionNode {\n      canConfirm\n      reason\n    }\n  }\n  tender(storeId: $storeId, id: $tenderId) {\n    __typename\n    ... on TenderNode {\n      ...TenderConfirmSummary\n    }\n  }\n  tenderSuppliers(storeId: $storeId, tenderId: $tenderId) {\n    __typename\n    ... on TenderSupplierConnector {\n      nodes {\n        id\n        supplier {\n          id\n          code\n          name\n        }\n      }\n    }\n  }\n}\n\nfragment TenderConfirmSummary on TenderNode {\n  id\n  status\n  advertisingRoute\n  reference\n  description\n  sourcingType\n  method\n  incoterm\n  customFields\n  plannedAdvertisementDatetime\n  responseDeadlineDatetime\n  term\n  contractPeriodYears\n  contractPeriodMonths\n  contractEndDate\n  confirmGaps\n  documents(purpose: FOR_SUPPLIERS) {\n    id\n    versions {\n      id\n      fileName\n    }\n  }\n}",
 } as TypedDocument<TenderConfirmWindowResult, TenderConfirmWindowVariables>;
 
 export type ConfirmTenderVariables = {

@@ -680,7 +680,6 @@ describe('hsh ui-surface H3: the Upload window lists what is sent and what suppl
     term: 'ONE_OFF' as const,
     contractPeriodYears: null,
     contractPeriodMonths: null,
-    contractPeriodDays: null,
     contractEndDate: null,
     responseDeadlineDatetime: '2026-12-18T01:00:00Z',
   };

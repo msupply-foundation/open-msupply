@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createRoot } from 'solid-js';
 import { setDictionaries, setLocale } from '@/intl/intl';
 import commonEn from '@/intl/locales/en/common.json';
+import { confirmedNotice } from '../procurement/frame/tenderDetails';
 import { parseCsv } from '@/domain/reportFiles/csv';
 import type { TenderStatus } from '../procurement/frame/tenderSteps';
 import {
@@ -14,12 +15,15 @@ import {
   dropLineNumber,
   dropPosition,
   duplicateBadge,
+  carriesFiles,
   emptyState,
-  exportDisabled,
+  itemsDownload,
+  itemsDownloadDisabled,
   gapLines,
   incompleteBadge,
   inLineOrder,
   itemsGaps,
+  itemsDone,
   itemsStepFlag,
   lineColumnValue,
   moveHint,
@@ -28,11 +32,13 @@ import {
   moveOneTarget,
   moveStart,
   moveTitle,
+  neededGapText,
   moveToValid,
   pressNextSource,
   rowWarning,
   selectionEnabled,
-  showsAddItem,
+  showsAddChoices,
+  showsAddItems,
   showsGapsNotice,
   showsGrip,
   showsLockedNotice,
@@ -343,13 +349,14 @@ describe('OMS-REG-PRCM-ITM-01.9 a duplicate line names the other lines', () => {
   });
 });
 
-describe('OMS-REG-PRCM-ITM-01.10 a tender with no lines shows "No items yet"', () => {
-  it('is the empty state, with Add item and Import from CSV in Planning', () => {
+describe('OMS-REG-PRCM-ITM-01.10 a tender with no lines shows "No items yet" after Planning, or to a user who can\'t add items', () => {
+  it('is the empty state after Planning and without the ability, the ways to add items in Planning', () => {
     expect(emptyState([], [])).toBe('noItems');
     expect(commonEn['tender.items.empty']).toBe('No items yet');
-    expect(showsAddItem('PLANNING', true)).toBe(true);
+    expect(showsAddChoices([], 'PLANNING', true)).toBe(true);
+    expect(showsAddChoices([], 'PLANNING', false)).toBe(false);
     for (const status of AFTER_PLANNING)
-      expect(showsAddItem(status, true)).toBe(false);
+      expect(showsAddChoices([], status, true)).toBe(false);
   });
 
   it('says no items match when the filters hide every line', () => {
@@ -413,22 +420,34 @@ describe('OMS-REG-PRCM-ITM-01.14 the first Next: Source with gaps stays and list
     expect(pressNextSource(false, gaps)).toEqual({ open: false, listed: true });
     expect(showsGapsNotice(true, 'PLANNING', gaps)).toBe(true);
     expect(showsGapsNotice(false, 'PLANNING', gaps)).toBe(false);
-    expect(commonEn['tender.items.gaps-heading']).toBe(
-      'To confirm this tender:'
-    );
+    expect(gaps.map(neededGapText)).toEqual([
+      '1 item is missing a total quantity',
+    ]);
+    expect(itemsGaps([]).map(neededGapText)).toEqual(['at least one item']);
   });
 
-  it('flags the Items step once listed, with how many are left', () => {
+  it('flags the Items step once listed, with how many are left and what they are', () => {
     const gaps = itemsGaps([
       line({ isIncomplete: true }),
       line({ isIncomplete: true }),
     ]);
     expect(itemsStepFlag(false, gaps)).toBeUndefined();
-    expect(itemsStepFlag(true, gaps)).toEqual({ count: 2, note: '2 to fix' });
+    expect(itemsStepFlag(true, gaps)).toEqual({
+      count: 2,
+      note: '2 items are missing a total quantity',
+    });
     expect(itemsStepFlag(true, itemsGaps([]))).toEqual({
       count: 1,
-      note: '1 to fix',
+      note: 'No items added',
     });
+  });
+
+  it('is done with at least one item and none missing anything', () => {
+    expect(itemsDone(itemsGaps([line()]))).toBe(true);
+    expect(itemsDone(itemsGaps([]))).toBe(false);
+    expect(itemsDone(itemsGaps([line(), line({ isIncomplete: true })]))).toBe(
+      false
+    );
   });
 
   it('shows Next: Source only while planning', () => {
@@ -867,14 +886,44 @@ describe('OMS-REG-PRCM-ITM-10.2 each export row has the line values', () => {
   });
 });
 
-describe('OMS-REG-PRCM-ITM-10.3 Export is available at every status, disabled with no lines', () => {
-  it('is disabled only while there are no lines', () => {
-    expect(exportDisabled([])).toBe(true);
-    expect(exportDisabled([amoxicillin])).toBe(false);
+describe('OMS-REG-PRCM-ITM-10.3 Download items list is available at every status, disabled with no lines', () => {
+  it('is disabled only while there are no lines, whatever the status', () => {
+    expect(itemsDownloadDisabled([])).toBe(true);
+    expect(itemsDownloadDisabled([amoxicillin])).toBe(false);
     expect(itemsToCsv([])).toBeNull();
-    // Nothing about Export depends on the status.
+    // Nothing about the download depends on the status.
     for (const _status of STATUSES)
       expect(itemsToCsv([amoxicillin])).not.toBeNull();
+    expect(commonEn['tender.items.download-list']).toBe('Download items list');
+  });
+});
+
+describe("OMS-REG-PRCM-ITM-10.5 a failed read of the tender's lines says so", () => {
+  it('is disabled with the unread line, unlike a tender with no lines', () => {
+    expect(itemsDownload(null)).toEqual({
+      lines: [],
+      disabled: true,
+      unread: true,
+    });
+    // No lines, or a read still pending: disabled, with nothing to explain.
+    expect(itemsDownload([])).toEqual({
+      lines: [],
+      disabled: true,
+      unread: false,
+    });
+    expect(itemsDownload(undefined)).toEqual({
+      lines: [],
+      disabled: true,
+      unread: false,
+    });
+    expect(itemsDownload([amoxicillin])).toEqual({
+      lines: [amoxicillin],
+      disabled: false,
+      unread: false,
+    });
+    expect(commonEn['tender.items.download-list-unread']).toBe(
+      "The tender's items could not be read. Close this window and open it again to try again."
+    );
   });
 });
 
@@ -1002,5 +1051,94 @@ describe('the locked notice (ui-surface I1 § states)', () => {
     expect(showsLockedNotice('FINALISED')).toBe(false);
     for (const status of STATUSES.slice(1, -1))
       expect(showsLockedNotice(status)).toBe(true);
+  });
+
+  it('says who confirmed the tender and when, and what can still change', () => {
+    const notice = confirmedNotice('tender.items.confirmed-notice', {
+      confirmedBy: { username: 'Josefa Ravai' },
+      confirmedDatetime: '2026-11-19T02:08:00Z',
+    });
+    expect(notice).toMatch(/^Confirmed by Josefa Ravai on .*2026/);
+    expect(notice).toContain(
+      'Items are locked; internal comments can still change.'
+    );
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-12.3 a planning tender with no lines shows the ways to add items in place of the table', () => {
+  it('shows them while there are no lines, in Planning, to a user who can add', () => {
+    expect(showsAddChoices([], 'PLANNING', true)).toBe(true);
+    expect(showsAddChoices([amoxicillin], 'PLANNING', true)).toBe(false);
+  });
+
+  it('says what to do, and names each way as Add items does', () => {
+    expect(commonEn['tender.items.add-heading']).toBe(
+      'Add the items for this tender'
+    );
+    expect(commonEn['tender.items.add-lead']).toBe(
+      'Press Add items above and choose one of these:'
+    );
+    expect(commonEn['tender.items.add-from-spreadsheet']).toBe(
+      'From a spreadsheet'
+    );
+    expect(commonEn['tender.items.add-one-at-a-time']).toBe('One at a time');
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-12.6 a file dropped on the empty page opens the import review', () => {
+  const transfer = (types: string[]) => ({ types });
+
+  it('takes a drag carrying files, not a row or text being dragged', () => {
+    expect(carriesFiles(transfer(['Files']))).toBe(true);
+    expect(carriesFiles(transfer(['text/plain']))).toBe(false);
+    expect(carriesFiles(null)).toBe(false);
+  });
+
+  it('says it will take the file while one is over the page', () => {
+    expect(commonEn['tender.items.drop-file']).toBe(
+      'Drop the file to add its items'
+    );
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-12.8 with no lines the toolbar holds only Add items', () => {
+  it('drops the search and Show while the empty page shows, and brings them back with the first line', () => {
+    // The toolbar shows the filter bar exactly when the empty page doesn't.
+    expect(showsAddChoices([], 'PLANNING', true)).toBe(true);
+    expect(showsAddChoices([amoxicillin], 'PLANNING', true)).toBe(false);
+    expect(showsAddItems('PLANNING', true)).toBe(true);
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-12.9 at Confirmed, Add items is disabled, saying that returning the tender to Planning lets items be added', () => {
+  it('is shown, disabled, while the tender can be returned to Planning', () => {
+    expect(showsAddItems('CONFIRMED', true)).toBe(true);
+    expect(canChangeLines('CONFIRMED', true)).toBe(false);
+    expect(commonEn['tender.items.add-disabled-reason']).toBe(
+      'To add items, return the tender to Planning from the Source tab.'
+    );
+  });
+
+  it('is enabled in Planning, and shown only to a user who can edit tenders', () => {
+    expect(showsAddItems('PLANNING', true)).toBe(true);
+    expect(canChangeLines('PLANNING', true)).toBe(true);
+    expect(showsAddItems('PLANNING', false)).toBe(false);
+    expect(showsAddItems('CONFIRMED', false)).toBe(false);
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-12.11 once the tender is marked as sent, Add items is not shown', () => {
+  it('is gone from Advertised on, when the tender can no longer return to Planning', () => {
+    for (const status of AFTER_PLANNING.filter(
+      status => status !== 'CONFIRMED'
+    ))
+      expect(showsAddItems(status, true)).toBe(false);
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-12.12 the empty page is not shown at any status after Planning', () => {
+  it('shows the ways to add only in Planning', () => {
+    for (const status of AFTER_PLANNING)
+      expect(showsAddChoices([], status, true)).toBe(false);
   });
 });

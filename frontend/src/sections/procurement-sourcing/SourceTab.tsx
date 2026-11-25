@@ -289,7 +289,7 @@ export const SourceTab: Component = () => {
     sourceGap(status(), page.tender()?.advertisingRoute, suppliers().length);
   createEffect(() => {
     if (!loaded()) return;
-    page.setStepFlag('source', sourceStepFlag(listed(), gap() !== undefined));
+    page.setStepFlag('source', sourceStepFlag(listed(), gap()));
   });
   const stepNote = () =>
     loaded() ? sourceStepNote(listed(), gap()) : undefined;

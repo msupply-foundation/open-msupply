@@ -94,12 +94,59 @@ export const selectionEnabled = canChangeLines;
 /** The drag grip in the Line cell. */
 export const showsGrip = canChangeLines;
 
-/** Add item and Import from CSV, in the toolbar and the empty state. */
-export const showsAddItem = canChangeLines;
+/**
+ * Add items, in the toolbar for a user who can edit tenders, while items can
+ * be added or the tender can still be returned to Planning to add them
+ * (core ui-surface S5): enabled in Planning ({@link canChangeLines}), disabled
+ * with its reason at Confirmed, and not shown once the tender is marked as
+ * sent.
+ */
+export const showsAddItems = (
+  status: TenderStatus,
+  canMutate: boolean
+): boolean => canMutate && (status === 'PLANNING' || status === 'CONFIRMED');
 
-/** Export is offered at every status, and only once there is a line. */
-export const exportDisabled = (lines: readonly TenderLine[]): boolean =>
+/**
+ * The items list download, in the page's Export/Print: offered at every
+ * status, and only once there is a line (rules § exporting the list).
+ */
+export const itemsDownloadDisabled = (lines: readonly TenderLine[]): boolean =>
   lines.length === 0;
+
+/**
+ * The items list download from the read of the tender's lines: `undefined`
+ * while it is pending, `null` when it failed. A failed read leaves the
+ * download disabled, as with no lines, and is the one that says so
+ * (items ui-surface › exporting the list).
+ */
+export const itemsDownload = (
+  read: readonly TenderLine[] | null | undefined
+): { lines: readonly TenderLine[]; disabled: boolean; unread: boolean } => {
+  const lines = read ?? [];
+  return {
+    lines,
+    disabled: itemsDownloadDisabled(lines),
+    unread: read === null,
+  };
+};
+
+/** A way to add items, as Add items' menu offers it. */
+export type AddChoice = 'spreadsheet' | 'master-list' | 'one';
+
+/**
+ * The empty page, the ways to add items in place of the table: while a
+ * planning tender has no lines and the user can add them.
+ */
+export const showsAddChoices = (
+  lines: readonly TenderLine[],
+  status: TenderStatus,
+  canMutate: boolean
+): boolean => lines.length === 0 && canChangeLines(status, canMutate);
+
+/** A drag carrying files from outside the page, not a row being dragged. */
+export const carriesFiles = (
+  transfer: Pick<DataTransfer, 'types'> | null
+): boolean => !!transfer && transfer.types.includes('Files');
 
 const LOCKED_STATUSES: readonly TenderStatus[] = [
   'CONFIRMED',
@@ -357,13 +404,26 @@ export const itemsGaps = (lines: readonly TenderLine[]): ItemsGap[] => {
   return count > 0 ? [{ kind: 'incomplete', count }] : [];
 };
 
-/** The notice's lines under "To confirm this tender:". */
+/**
+ * The lines the Review and confirm window lists under Items: "none added", or
+ * how many lines are missing a total quantity.
+ */
 export const gapLines = (gaps: readonly ItemsGap[]): string[] =>
   gaps.map(gap =>
     gap.kind === 'noLines'
       ? t('tender.items.gap-none-added')
       : tPlural('tender.items.gap-missing-quantity', gap.count)
   );
+
+/**
+ * A gap's words in the notice under the steps, "Needed before you confirm:
+ * _gap_." as Plan's reads: "at least one item", or "2 items are missing a
+ * total quantity". Each is a link in the notice (ItemsGapsNotice).
+ */
+export const neededGapText = (gap: ItemsGap): string =>
+  gap.kind === 'noLines'
+    ? t('tender.items.needed-an-item')
+    : tPlural('tender.items.gap-missing-quantity', gap.count);
 
 /** How many things to fix: the lines missing a total, or 1 for no lines. */
 const gapCount = (gaps: readonly ItemsGap[]): number =>
@@ -381,10 +441,25 @@ export const itemsStepFlag = (
   gaps: readonly ItemsGap[]
 ): StepFlag | undefined => {
   const count = gapCount(gaps);
-  return listed && count > 0
-    ? { count, note: t('tender.plan.step-to-fix', { count }) }
-    : undefined;
+  return listed && count > 0 ? { count, note: itemsStepNote(gaps) } : undefined;
 };
+
+/** The Items step's note: no items, or how many are missing a quantity. */
+export const itemsStepNote = (gaps: readonly ItemsGap[]): string =>
+  gaps
+    .map(gap =>
+      gap.kind === 'noLines'
+        ? t('tender.steps.no-items')
+        : tPlural('tender.items.gap-missing-quantity', gap.count)
+    )
+    .join('; ');
+
+/**
+ * The Items step's work is done: at least one item, and no line missing
+ * anything.
+ */
+export const itemsDone = (gaps: readonly ItemsGap[]): boolean =>
+  gaps.length === 0;
 
 /** The gaps stay listed until they have all been fixed. */
 export const gapsStillListed = (

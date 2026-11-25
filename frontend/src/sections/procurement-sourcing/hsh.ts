@@ -205,7 +205,6 @@ export const uploadSummary = (
     | 'term'
     | 'contractPeriodYears'
     | 'contractPeriodMonths'
-    | 'contractPeriodDays'
     | 'contractEndDate'
     | 'responseDeadlineDatetime'
   >,

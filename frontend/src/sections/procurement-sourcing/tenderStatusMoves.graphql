@@ -24,7 +24,6 @@ fragment TenderConfirmSummary on TenderNode {
   term
   contractPeriodYears
   contractPeriodMonths
-  contractPeriodDays
   contractEndDate
   confirmGaps
   documents(purpose: FOR_SUPPLIERS) {

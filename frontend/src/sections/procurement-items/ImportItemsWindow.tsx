@@ -1,15 +1,16 @@
-import { For, Match, Show, Switch, type Component } from 'solid-js';
+import { For, Match, onMount, Show, Switch, type Component } from 'solid-js';
 import { t, tPlural } from '@/intl';
-import { saveBlob } from '@/platform/openDocument';
+import { saveBlob, type SaveBlobResult } from '@/platform/openDocument';
 import { Button } from '@/ui/elements/buttons/Button';
 import { CancelButton } from '@/ui/elements/buttons/StandardButtons';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { Dialog } from '@/ui/elements/feedback/Dialog';
+import { ErrorDetails } from '@/ui/elements/feedback/ErrorDetails';
 import { UploadZone } from '@/ui/elements/inputs/UploadZone';
 import { DataTable, type Column } from '@/ui/elements/table/DataTable';
 import { getNumberCell, getTextCell } from '@/ui/elements/table/tableHelpers';
 import { Text } from '@/ui/elements/typography/Text';
-import { DownloadIcon, ExportIcon } from '@/ui/icons';
+import { ExportIcon } from '@/ui/icons';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { remToPx } from '@/ui/utils/rem';
 import {
@@ -22,12 +23,19 @@ import {
   rowTone,
   type ReviewRow,
 } from './importItems';
+import {
+  createFileDownload,
+  downloadIcon,
+  downloadLabel,
+} from '@/domain/reportFiles/fileDownload';
 import { createImportWindow, type ImportWindowOptions } from './importWindow';
 import styles from './ImportItemsWindow.module.css';
 
 export interface ImportItemsWindowProps extends ImportWindowOptions {
-  /** Downloads the blank template. */
-  downloadTemplate: () => void;
+  /** Downloads the blank template, resolving to whether it saved. */
+  downloadTemplate: () => Promise<SaveBlobResult>;
+  /** A file dropped on the empty Items page: read as the window opens. */
+  file?: File;
   onClose: () => void;
 }
 
@@ -40,16 +48,24 @@ export interface ImportItemsWindowProps extends ImportWindowOptions {
 export const ImportItemsWindow: Component<ImportItemsWindowProps> = props => {
   const state = createImportWindow(props);
   const { step, rows, summary, refusalOf } = state;
+  onMount(() => {
+    if (props.file) void state.upload(props.file);
+  });
+  const template = createFileDownload();
 
   const refusal = () => {
     const notice = state.notice();
     return notice.kind === 'refused' ? notice : undefined;
   };
 
+  // Says whether the file was saved, as Download the template does.
+  const issues = createFileDownload();
   const exportIssues = () =>
-    saveBlob(
-      new Blob([issuesCsv(rows())], { type: 'text/csv;charset=utf-8;' }),
-      `${t('filename.tender-items-import-issues')}.csv`
+    void issues.run(() =>
+      saveBlob(
+        new Blob([issuesCsv(rows())], { type: 'text/csv;charset=utf-8;' }),
+        `${t('filename.tender-items-import-issues')}.csv`
+      )
     );
 
   const columns: Column<ReviewRow, never>[] = [
@@ -136,11 +152,15 @@ export const ImportItemsWindow: Component<ImportItemsWindowProps> = props => {
         <Show when={step() === 'review' && hasIssues(rows())}>
           <Button
             variant="secondary"
-            icon={<ExportIcon />}
+            icon={downloadIcon(issues.outcome(), () => (
+              <ExportIcon />
+            ))}
+            aria-live="polite"
+            loading={issues.busy()}
             data-testid="dialog-button-export"
             onClick={exportIssues}
           >
-            {t('tender.items.export-issues')}
+            {downloadLabel(issues.outcome(), t('tender.items.export-issues'))}
           </Button>
         </Show>
       }
@@ -187,13 +207,30 @@ export const ImportItemsWindow: Component<ImportItemsWindowProps> = props => {
               {t('tender.items.import-explanation')}{' '}
               <Button
                 variant="ghost"
-                icon={<DownloadIcon />}
+                icon={downloadIcon(template.outcome())}
+                aria-live="polite"
+                loading={template.busy()}
                 data-testid="tender-items-import-template"
-                onClick={() => props.downloadTemplate()}
+                onClick={() => void template.run(props.downloadTemplate)}
               >
-                {t('tender.items.download-the-template')}
+                {downloadLabel(
+                  template.outcome(),
+                  t('tender.items.download-the-template')
+                )}
               </Button>
             </Text>
+            <Show when={template.failure()}>
+              {message => (
+                <Alert
+                  severity="error"
+                  compact
+                  testId="tender-items-import-template-failed"
+                >
+                  {t('messages.cannot-save-file')}
+                  <ErrorDetails detail={message()} />
+                </Alert>
+              )}
+            </Show>
             <UploadZone
               accept={IMPORT_ACCEPT}
               multiple={false}
@@ -251,6 +288,18 @@ export const ImportItemsWindow: Component<ImportItemsWindowProps> = props => {
               )}
             </Match>
           </Switch>
+          <Show when={issues.failure()}>
+            {message => (
+              <Alert
+                severity="error"
+                compact
+                testId="tender-items-import-issues-failed"
+              >
+                {t('messages.cannot-save-file')}
+                <ErrorDetails detail={message()} />
+              </Alert>
+            )}
+          </Show>
           <DataTable
             columns={columns}
             rows={rows()}

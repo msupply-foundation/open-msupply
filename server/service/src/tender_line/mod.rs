@@ -2,13 +2,15 @@
 //! quantity, notes, estimated price and number. Lines are added, changed, deleted and moved
 //! only while the tender is in Planning; the internal comment changes until it is finalised.
 
-use crate::{InputWithResult, service_provider::ServiceContext};
+use crate::{InputWithResult, PluginOrRepositoryError, service_provider::ServiceContext};
+use chrono::FixedOffset;
 use repository::TenderLineRow;
 
 pub(crate) mod common;
 pub mod delete;
 pub mod import;
 pub mod insert;
+pub mod item_history;
 pub(crate) mod log;
 pub mod move_lines;
 pub mod quantity;
@@ -26,6 +28,7 @@ pub use import::{
     ImportTenderLineInput, ImportTenderLinesError, ImportTenderLinesInput, import_tender_lines,
 };
 pub use insert::{InsertTenderLineError, InsertTenderLineInput, insert_tender_line};
+pub use item_history::{TenderItemHistory, TenderItemPeriod, get_tender_item_history};
 pub use move_lines::{MoveTenderLinesError, MoveTenderLinesInput, move_tender_lines};
 pub use quantity::{TenderLineQuantity, TenderLineQuantityError, TenderLineQuantityInput};
 pub use query::{TenderLineDetail, TenderLinesError, TenderLinesFilter, get_tender_lines};
@@ -40,6 +43,16 @@ pub trait TenderLineServiceTrait: Sync + Send {
         filter: TenderLinesFilter,
     ) -> Result<Vec<TenderLineDetail>, TenderLinesError> {
         get_tender_lines(ctx, store_id, tender_id, filter)
+    }
+
+    fn get_tender_item_history(
+        &self,
+        ctx: &ServiceContext,
+        store_id: &str,
+        item_id: &str,
+        time_zone: FixedOffset,
+    ) -> Result<TenderItemHistory, PluginOrRepositoryError> {
+        get_tender_item_history(ctx, store_id, item_id, time_zone)
     }
 
     fn insert_tender_line(

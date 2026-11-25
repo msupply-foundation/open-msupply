@@ -20,9 +20,11 @@ const TAG_COLOUR: Record<TenderTag['kind'], string> = {
 // (the breadcrumb's `wrapStatus`), the tags as one group.
 export const TenderTitleStatus: Component<{
   tender: TenderFrameFragment;
+  /** Opens the log, for a user who can view it. */
+  onViewLog?: () => void;
 }> = props => (
   <>
-    <TenderStatusBadge tender={props.tender} />
+    <TenderStatusBadge tender={props.tender} onViewLog={props.onViewLog} />
     <Show when={stageFact(props.tender, new Date())}>
       {fact => (
         <span class={styles.detail} data-testid="tender-stage-detail">

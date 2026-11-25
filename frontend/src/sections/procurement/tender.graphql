@@ -16,7 +16,6 @@ fragment TenderFrame on TenderNode {
   term
   contractPeriodYears
   contractPeriodMonths
-  contractPeriodDays
   contractEndDate
   reference
   responseDeadlineDatetime
@@ -31,6 +30,10 @@ fragment TenderFrame on TenderNode {
     username
   }
   hshUrl
+  confirmedDatetime
+  confirmedBy {
+    username
+  }
   statusHistory {
     status
     datetime

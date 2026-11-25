@@ -225,3 +225,56 @@ mutation importTenderLines($storeId: String!, $input: ImportTenderLinesInput!) {
     }
   }
 }
+
+# Add items from a master list (ui-surface I5): the chosen list's items, by
+# name. Only stock items are offered, as the line window's item search offers
+# them.
+query tenderMasterListItems($storeId: String!, $masterListId: String!) {
+  masterListLines(
+    storeId: $storeId
+    masterListId: $masterListId
+    sort: { key: name }
+  ) {
+    __typename
+    ... on MasterListLineConnector {
+      totalCount
+      nodes {
+        id
+        item {
+          id
+          code
+          name
+          type
+        }
+      }
+    }
+  }
+}
+
+# The line window's item history (ui-surface I2): the last purchase's pack size
+# and price, the 12-month average price, and the store's use of the item over
+# the last two years. A value with no data is null, and its line is left out.
+# `timezoneOffset` is the browser's offset in hours: the server counts "today",
+# and so the months the history covers, in it.
+query tenderItemHistory(
+  $storeId: String!
+  $itemId: String!
+  $timezoneOffset: Int
+) {
+  tenderItemHistory(
+    storeId: $storeId
+    itemId: $itemId
+    timezoneOffset: $timezoneOffset
+  ) {
+    lastPackSize
+    lastPurchasePricePerUnit
+    averagePricePerUnit12Months
+    averageMonthlyConsumption
+    usedLast12Months
+    usedPrior12Months
+    daysOutOfStockLast12Months
+    daysOutOfStockPrior12Months
+    last12MonthsStart
+    prior12MonthsStart
+  }
+}

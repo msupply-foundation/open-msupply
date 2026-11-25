@@ -54,7 +54,6 @@ describe('the page notice sits on the open tab’s own ground', () => {
   it('is on white over the table tabs, not in a grey band above them', () => {
     expect(noticeSurface('items')).toBe('white');
     expect(noticeSurface('evaluate')).toBe('white');
-    expect(noticeSurface('log')).toBe('white');
   });
 });
 

@@ -73,7 +73,6 @@ const tender = (extra: Partial<ConfirmTender> = {}): ConfirmTender => ({
   term: 'ONE_OFF',
   contractPeriodYears: null,
   contractPeriodMonths: null,
-  contractPeriodDays: null,
   contractEndDate: null,
   confirmGaps: [],
   documents: [],
@@ -231,19 +230,30 @@ describe('OMS-REG-PRCM-SRC-01.15 confirming a tender with no route is rejected, 
   });
 });
 
-describe('OMS-REG-PRCM-SRC-04.5 once the Confirm window has listed the Source gap, the Source step shows 1 to fix', () => {
-  it('lists the Source gap on opening, which sets the Source step’s flag to 1 to fix', () => {
+describe('OMS-REG-PRCM-SRC-04.5 once the Confirm window has listed the Source gap, the Source step is flagged', () => {
+  it('lists the Source gap on opening, which flags the Source step with what is missing', () => {
     expect(listsSourceGap(['NO_INVITED_SUPPLIER'])).toBe(true);
-    expect(sourceStepFlag(true, true)).toEqual({
+    expect(sourceStepFlag(true, 'supplier')).toEqual({
       count: 1,
-      note: 'tender.plan.step-to-fix',
+      note: 'tender.steps.no-suppliers',
     });
-    expect(en['tender.plan.step-to-fix']).toBe('{{count}} to fix');
+    expect(en['tender.steps.no-suppliers']).toBe('No suppliers invited');
+  });
+
+  it('says to choose how to send it while no route is chosen', () => {
+    expect(listsSourceGap(['NO_ADVERTISING_ROUTE'])).toBe(true);
+    expect(sourceStepFlag(true, 'route')).toEqual({
+      count: 1,
+      note: 'tender.steps.no-route',
+    });
+    expect(en['tender.steps.no-route']).toBe(
+      'Choose how to send it to suppliers'
+    );
   });
 
   it('sets no flag before the gap is listed, nor once a supplier is invited', () => {
-    expect(sourceStepFlag(false, true)).toBeUndefined();
-    expect(sourceStepFlag(true, false)).toBeUndefined();
+    expect(sourceStepFlag(false, 'supplier')).toBeUndefined();
+    expect(sourceStepFlag(true, undefined)).toBeUndefined();
     expect(listsSourceGap(['INCOTERM'])).toBe(false);
   });
 
@@ -493,7 +503,10 @@ describe('OMS-REG-PRCM-PLN-02.18 following the Plan gap opens the Plan tab with 
 
   it('sets the Plan step’s flag, which the tab takes as its gaps being listed', () => {
     const flags = openingStepFlags(['INCOTERM', 'NO_INVITED_SUPPLIER'], []);
-    expect(flags.plan).toEqual({ count: 1, note: 'tender.plan.step-to-fix' });
+    expect(flags.plan).toEqual({
+      count: 1,
+      note: 'tender.steps.missing-fields',
+    });
     expect(firstGapField(['INCOTERM'])).toBe('incoterm');
   });
 
