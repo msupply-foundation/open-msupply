@@ -94,12 +94,59 @@ export const selectionEnabled = canChangeLines;
 /** The drag grip in the Line cell. */
 export const showsGrip = canChangeLines;
 
-/** Add item and Import from CSV, in the toolbar and the empty state. */
-export const showsAddItem = canChangeLines;
+/**
+ * Add items, in the toolbar for a user who can edit tenders, while items can
+ * be added or the tender can still be returned to Planning to add them
+ * (core ui-surface S5): enabled in Planning ({@link canChangeLines}), disabled
+ * with its reason at Confirmed, and not shown once the tender is marked as
+ * sent.
+ */
+export const showsAddItems = (
+  status: TenderStatus,
+  canMutate: boolean
+): boolean => canMutate && (status === 'PLANNING' || status === 'CONFIRMED');
 
-/** Export is offered at every status, and only once there is a line. */
-export const exportDisabled = (lines: readonly TenderLine[]): boolean =>
+/**
+ * The items list download, in the page's Export/Print: offered at every
+ * status, and only once there is a line (rules § exporting the list).
+ */
+export const itemsDownloadDisabled = (lines: readonly TenderLine[]): boolean =>
   lines.length === 0;
+
+/**
+ * The items list download from the read of the tender's lines: `undefined`
+ * while it is pending, `null` when it failed. A failed read leaves the
+ * download disabled, as with no lines, and is the one that says so
+ * (items ui-surface › exporting the list).
+ */
+export const itemsDownload = (
+  read: readonly TenderLine[] | null | undefined
+): { lines: readonly TenderLine[]; disabled: boolean; unread: boolean } => {
+  const lines = read ?? [];
+  return {
+    lines,
+    disabled: itemsDownloadDisabled(lines),
+    unread: read === null,
+  };
+};
+
+/** A way to add items, as Add items' menu offers it. */
+export type AddChoice = 'spreadsheet' | 'master-list' | 'one';
+
+/**
+ * The empty page, the ways to add items in place of the table: while a
+ * planning tender has no lines and the user can add them.
+ */
+export const showsAddChoices = (
+  lines: readonly TenderLine[],
+  status: TenderStatus,
+  canMutate: boolean
+): boolean => lines.length === 0 && canChangeLines(status, canMutate);
+
+/** A drag carrying files from outside the page, not a row being dragged. */
+export const carriesFiles = (
+  transfer: Pick<DataTransfer, 'types'> | null
+): boolean => !!transfer && transfer.types.includes('Files');
 
 const LOCKED_STATUSES: readonly TenderStatus[] = [
   'CONFIRMED',

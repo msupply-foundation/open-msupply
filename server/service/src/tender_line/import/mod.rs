@@ -32,6 +32,9 @@ pub struct ImportTenderLinesInput {
     pub tender_id: String,
     /// The name of the file the lines came from, for the log.
     pub file_name: String,
+    /// The name of the master list the lines came from, when they did: the log names it in
+    /// place of the file name.
+    pub master_list_name: Option<String>,
     /// In the file's row order.
     pub lines: Vec<ImportTenderLineInput>,
 }
@@ -98,9 +101,17 @@ pub fn import_tender_lines(
                     ActivityLogType::TenderLinesImported,
                     Some(tender.id.clone()),
                     None,
-                    to_json(&TenderLinesImportedLog {
-                        file_name: input.file_name,
-                        number_of_lines: added.len(),
+                    to_json(&match input.master_list_name {
+                        Some(master_list) => TenderLinesImportedLog {
+                            file_name: None,
+                            master_list: Some(master_list),
+                            number_of_lines: added.len(),
+                        },
+                        None => TenderLinesImportedLog {
+                            file_name: Some(input.file_name),
+                            master_list: None,
+                            number_of_lines: added.len(),
+                        },
                     }),
                 )?;
             }
