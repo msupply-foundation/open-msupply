@@ -63,6 +63,8 @@ mod changelog_partitions;
 pub mod cold_chain;
 pub mod configuration;
 pub mod cors;
+#[cfg(test)]
+mod cross_store_routes;
 pub mod environment;
 mod logging;
 pub mod middleware;
