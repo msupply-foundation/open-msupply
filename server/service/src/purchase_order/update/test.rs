@@ -397,7 +397,7 @@ mod update {
 
         // Check the requested delivery date is now saved on the purchase order lines
         let lines = PurchaseOrderLineRowRepository::new(&context.connection)
-            .find_many_by_purchase_order_ids(&[purchase_order_id.clone()])
+            .find_many_by_purchase_order_ids(std::slice::from_ref(&purchase_order_id))
             .unwrap();
 
         assert_eq!(
@@ -408,7 +408,7 @@ mod update {
         // But not on line B which already had a date
         assert_eq!(
             lines[1].requested_delivery_date,
-            Some(NaiveDate::from_ymd_opt(2023, 12, 03).unwrap())
+            Some(NaiveDate::from_ymd_opt(2023, 12, 3).unwrap())
         );
 
         // Change Purchase Order status to Sent
@@ -426,7 +426,7 @@ mod update {
 
         // The lines will now both be at Sent status
         let lines = PurchaseOrderLineRowRepository::new(&context.connection)
-            .find_many_by_purchase_order_ids(&[purchase_order_id.clone()])
+            .find_many_by_purchase_order_ids(std::slice::from_ref(&purchase_order_id))
             .unwrap();
 
         assert_eq!(lines[0].status, PurchaseOrderLineStatus::Sent);

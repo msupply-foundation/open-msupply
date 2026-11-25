@@ -1261,7 +1261,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(err, sync_api_paused_error(&input().version));
         // Neither the legacy server nor a COMS sync was touched
-        assert_eq!(upgrade.hits(), 0);
+        assert_eq!(upgrade.calls(), 0);
         assert!(sync_receiver.try_recv().is_err());
 
         // An already v7 site still gets through, so it can report the pause

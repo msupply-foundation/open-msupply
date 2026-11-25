@@ -175,7 +175,6 @@ impl<'a> ChangelogRepository<'a> {
     ///
     /// Currently supports the variants in the `Row` enum. Other variants will
     /// trigger `unimplemented!()`. Callers should restrict `filter` accordingly.
-
     pub fn query_with_data(
         &self,
         filter: ChangelogCondition::Inner,
@@ -183,7 +182,7 @@ impl<'a> ChangelogRepository<'a> {
     ) -> Result<QueryWithData, RepositoryError> {
         let mut output_by_key: HashMap<(ChangelogTableName, String), RowOrDelete> = HashMap::new();
         let mut current_cursor = cursor;
-        let mut need = limit as i64;
+        let mut need = limit;
 
         let (max_cursor, last_cursor_in_batch) = loop {
             let ChangelogQuery {

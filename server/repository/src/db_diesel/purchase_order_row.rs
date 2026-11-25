@@ -347,7 +347,7 @@ mod test {
             };
             po_number += 1;
 
-            let _ = repo.upsert_one(&row).unwrap();
+            repo.upsert_one(&row).unwrap();
 
             let result = repo.find_one_by_id_any_store(&id).unwrap().unwrap();
             assert_eq!(result.status, row.status);

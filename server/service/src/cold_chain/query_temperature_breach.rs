@@ -56,13 +56,10 @@ pub fn get_max_or_min_log_temperature(
             min_or_max = log.temperature_log_row.temperature;
         }
 
-        if log.temperature_log_row.temperature < breach.threshold_minimum
-            && log.temperature_log_row.temperature < min_or_max
-        {
-            min_or_max = log.temperature_log_row.temperature;
-            min_or_max_option = Some(min_or_max);
-        } else if log.temperature_log_row.temperature > breach.threshold_maximum
-            && log.temperature_log_row.temperature > min_or_max
+        if (log.temperature_log_row.temperature < breach.threshold_minimum
+            && log.temperature_log_row.temperature < min_or_max)
+            || (log.temperature_log_row.temperature > breach.threshold_maximum
+                && log.temperature_log_row.temperature > min_or_max)
         {
             min_or_max = log.temperature_log_row.temperature;
             min_or_max_option = Some(min_or_max);

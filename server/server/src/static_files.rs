@@ -177,7 +177,7 @@ fn check_help_document_editable(
         .find_one_by_id(record_id)
         .map_err(|err| InternalError::new(err, StatusCode::INTERNAL_SERVER_ERROR))?;
 
-    if !help_document.is_some_and(|row| row.deleted_datetime.is_none()) {
+    if help_document.is_none_or(|row| row.deleted_datetime.is_some()) {
         return Err(InternalError::new("Help document not found", StatusCode::NOT_FOUND).into());
     }
 

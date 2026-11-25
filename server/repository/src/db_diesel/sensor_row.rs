@@ -164,7 +164,7 @@ impl Delete for SensorRowDelete {
             ChangelogSyncType::SyncTypeV5V6 { source_site_id } => {
                 let row = repo
                     .find_one_by_id_any_store(&self.0)?
-                    .ok_or_else(|| RepositoryError::NotFound)?;
+                    .ok_or(RepositoryError::NotFound)?;
                 row.generate_changelog(
                     con,
                     RowActionType::Upsert,

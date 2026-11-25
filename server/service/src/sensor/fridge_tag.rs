@@ -151,15 +151,16 @@ fn sensor_add_breach_if_new(
 
     // A breach still ongoing at the last import is imported again, so pick it up if it was
     // imported under the previous type, rather than adding it again as a new breach
-    if temperature_breach_option.is_none() && is_fridge_tag {
-        if let Some(previous_type) = previous_fridge_tag_breach_type(&breach_row_type) {
-            temperature_breach_option = get_matching_sensor_breach(
-                connection,
-                &sensor_row.id,
-                temperature_breach.start_timestamp,
-                &previous_type,
-            )?;
-        }
+    if temperature_breach_option.is_none()
+        && is_fridge_tag
+        && let Some(previous_type) = previous_fridge_tag_breach_type(&breach_row_type)
+    {
+        temperature_breach_option = get_matching_sensor_breach(
+            connection,
+            &sensor_row.id,
+            temperature_breach.start_timestamp,
+            &previous_type,
+        )?;
     }
 
     let temperature_breach_upsert = match temperature_breach_option {
