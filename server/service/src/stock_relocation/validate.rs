@@ -56,7 +56,7 @@ pub fn validate_line_movement(
         }
 
         let destination = LocationRowRepository::new(connection)
-            .find_one_by_id(destination_location_id)?
+            .find_one_by_id_any_store(destination_location_id)?
             .ok_or(DestinationLocationDoesNotExist)?;
         if destination.store_id != store_id {
             return Err(LocationDoesNotBelongToCurrentStore);

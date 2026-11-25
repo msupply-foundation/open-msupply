@@ -97,7 +97,7 @@ mod query {
             .iter()
             .map(|il| {
                 location_repo
-                    .find_one_by_id(&il.location_id)
+                    .find_one_by_id_any_store(&il.location_id)
                     .unwrap()
                     .unwrap()
             })
@@ -251,7 +251,7 @@ mod query {
 
         // Initial date should still be the CSV one - the bug would have replaced it.
         let asset_row = AssetRowRepository::new(&connection)
-            .find_one_by_id(&asset_id)
+            .find_one_by_id_any_store(&asset_id)
             .unwrap()
             .unwrap();
         let props: serde_json::Map<String, serde_json::Value> =
@@ -345,7 +345,7 @@ mod query {
         };
         let exists = |id: &str| {
             AssetRowRepository::new(&connection)
-                .find_one_by_id(id)
+                .find_one_by_id_any_store(id)
                 .unwrap()
                 .is_some()
         };

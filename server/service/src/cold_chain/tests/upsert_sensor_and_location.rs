@@ -320,7 +320,7 @@ mod test {
                 .unwrap();
             assert_eq!(
                 TemperatureBreachRowRepository::new(&connection)
-                    .find_one_by_id(&mock_temperature_breach_1().id)
+                    .find_one_by_id_any_store(&mock_temperature_breach_1().id)
                     .unwrap()
                     .unwrap()
                     .location_id,

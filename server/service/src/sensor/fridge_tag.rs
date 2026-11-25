@@ -1219,7 +1219,7 @@ mod test {
 
         // The older read didn't move the sensor's last connected time back
         let sensor_row = SensorRowRepository::new(&connection)
-            .find_one_by_id(&breach_row.sensor_id)
+            .find_one_by_id_any_store(&breach_row.sensor_id)
             .unwrap()
             .unwrap();
         assert_eq!(sensor_row.last_connection_datetime, Some(second_read));

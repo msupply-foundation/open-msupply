@@ -152,8 +152,9 @@ pub fn validate(
             .purchase_order_line_id
             .as_ref()
             .ok_or(PurchaseOrderLineIdRequired)?;
+        // Any store's read, but the line must be on the shipment's own order, checked next
         let pol = PurchaseOrderLineRowRepository::new(connection)
-            .find_one_by_id(pol_id)?
+            .find_one_by_id_any_store(pol_id)?
             .ok_or(PurchaseOrderLineDoesNotExist)?;
         if &pol.purchase_order_id != purchase_order_id {
             return Err(PurchaseOrderLineNotFromLinkedOrder);

@@ -417,7 +417,7 @@ mod query {
 
         // After one mapping log, both dates should be the same
         let asset_row = AssetRowRepository::new(&connection)
-            .find_one_by_id(&asset_id)
+            .find_one_by_id_any_store(&asset_id)
             .unwrap()
             .unwrap();
         let properties: serde_json::Map<String, serde_json::Value> =
@@ -451,7 +451,7 @@ mod query {
 
         // Now initial should be earlier, most_recent should be later
         let asset_row = AssetRowRepository::new(&connection)
-            .find_one_by_id(&asset_id)
+            .find_one_by_id_any_store(&asset_id)
             .unwrap()
             .unwrap();
         let properties: serde_json::Map<String, serde_json::Value> =
@@ -485,7 +485,7 @@ mod query {
             .unwrap();
 
         let asset_row = AssetRowRepository::new(&connection)
-            .find_one_by_id(&asset_id)
+            .find_one_by_id_any_store(&asset_id)
             .unwrap()
             .unwrap();
         let properties: serde_json::Map<String, serde_json::Value> =
@@ -537,7 +537,7 @@ mod query {
                 .unwrap()
         };
         let asset_before = AssetRowRepository::new(&connection)
-            .find_one_by_id(&store_b_asset.id)
+            .find_one_by_id_any_store(&store_b_asset.id)
             .unwrap();
 
         // Store B's asset, from store A
@@ -563,7 +563,7 @@ mod query {
         assert!(asset_logs(&store_b_asset.id).is_empty());
         assert_eq!(
             AssetRowRepository::new(&connection)
-                .find_one_by_id(&store_b_asset.id)
+                .find_one_by_id_any_store(&store_b_asset.id)
                 .unwrap(),
             asset_before
         );

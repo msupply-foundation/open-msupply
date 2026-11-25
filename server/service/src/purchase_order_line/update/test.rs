@@ -70,7 +70,7 @@ mod update {
 
         // NotThisStorePurchaseOrder: store A's line, edited as store B
         let line_before = PurchaseOrderLineRowRepository::new(&context.connection)
-            .find_one_by_id("purchase_order_line_id_1")
+            .find_one_by_id_any_store("purchase_order_line_id_1")
             .unwrap()
             .unwrap();
         assert_eq!(
@@ -91,7 +91,7 @@ mod update {
         // The line is unchanged
         assert_eq!(
             PurchaseOrderLineRowRepository::new(&context.connection)
-                .find_one_by_id("purchase_order_line_id_1")
+                .find_one_by_id_any_store("purchase_order_line_id_1")
                 .unwrap()
                 .unwrap(),
             line_before
@@ -529,7 +529,7 @@ mod update {
         let service = service_provider.purchase_order_line_service;
         let repo = PurchaseOrderLineRowRepository::new(&context.connection);
         let line_total = || {
-            repo.find_one_by_id("po_line_total")
+            repo.find_one_by_id_any_store("po_line_total")
                 .unwrap()
                 .unwrap()
                 .line_total

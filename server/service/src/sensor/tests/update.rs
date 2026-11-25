@@ -81,7 +81,7 @@ mod query {
         let service = service_provider.sensor_service;
         let sensor_id = mock_sensor_1().id;
         let sensor_before = SensorRowRepository::new(&connection)
-            .find_one_by_id(&sensor_id)
+            .find_one_by_id_any_store(&sensor_id)
             .unwrap();
         let logs = || {
             TemperatureLogRepository::new(&connection)
@@ -126,7 +126,7 @@ mod query {
         // Nothing moved
         assert_eq!(
             SensorRowRepository::new(&connection)
-                .find_one_by_id(&sensor_id)
+                .find_one_by_id_any_store(&sensor_id)
                 .unwrap(),
             sensor_before
         );

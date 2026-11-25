@@ -66,7 +66,7 @@ fn validate(
     use UpsertStockRelocationLineError::*;
 
     let sr = StockRelocationRowRepository::new(connection)
-        .find_one_by_id(&input.stock_relocation_id)?
+        .find_one_by_id_any_store(&input.stock_relocation_id)?
         .ok_or(StockRelocationDoesNotExist)?;
     if sr.store_id != store_id {
         return Err(NotThisStoreRelocation);

@@ -61,7 +61,7 @@ mod delete {
         // The line is still there and nothing was logged against its order
         assert_eq!(
             PurchaseOrderLineRowRepository::new(&context.connection)
-                .find_one_by_id(&other_store_line.id)
+                .find_one_by_id_any_store(&other_store_line.id)
                 .unwrap(),
             Some(other_store_line.clone())
         );

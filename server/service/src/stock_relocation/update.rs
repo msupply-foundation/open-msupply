@@ -47,7 +47,7 @@ pub fn update_stock_relocation(
             use UpdateStockRelocationError::*;
 
             let mut row = StockRelocationRowRepository::new(connection)
-                .find_one_by_id(&input.id)?
+                .find_one_by_id_any_store(&input.id)?
                 .ok_or(StockRelocationDoesNotExist)?;
             if row.store_id != store_id {
                 return Err(NotThisStoreRelocation);
@@ -330,7 +330,7 @@ mod test {
 
         // Partial move creates a repack invoice so it shows in the stock ledger
         let relocation = StockRelocationRowRepository::new(&ctx.connection)
-            .find_one_by_id(&partial_movement)
+            .find_one_by_id_any_store(&partial_movement)
             .unwrap()
             .unwrap();
         let repack_invoices_for = |stock_line_id: &str| {

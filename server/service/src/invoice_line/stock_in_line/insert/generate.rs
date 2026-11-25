@@ -183,8 +183,9 @@ fn generate_line(
     let donor_id = match donor_id.or(default_donor_id) {
         Some(donor_id) => Some(donor_id),
         None => match &purchase_order_id {
+            // Any store's read: the shipment's own order, checked when the shipment was linked to it
             Some(po_id) => PurchaseOrderRowRepository::new(connection)
-                .find_one_by_id(po_id)?
+                .find_one_by_id_any_store(po_id)?
                 .and_then(|po| po.donor_id),
             None => None,
         },

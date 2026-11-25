@@ -40,7 +40,7 @@ fn validate(
         .ok_or(LineDoesNotExist)?;
 
     let sr = StockRelocationRowRepository::new(connection)
-        .find_one_by_id(&line.stock_relocation_id)?
+        .find_one_by_id_any_store(&line.stock_relocation_id)?
         .ok_or(LineDoesNotExist)?;
     if sr.store_id != store_id {
         return Err(NotThisStoreRelocation);

@@ -264,7 +264,7 @@ mod query {
         // Manually create a duplicate by updating both assets' serials in the database directly
         // This simulates duplicates that came via CSV import or sync
         let mut asset_a_row = repository::assets::asset_row::AssetRowRepository::new(&connection)
-            .find_one_by_id(&asset_a_with_duplicate_serial_id)
+            .find_one_by_id_any_store(&asset_a_with_duplicate_serial_id)
             .unwrap()
             .unwrap();
         asset_a_row.serial_number = Some("duplicate_test_serial".to_string());
@@ -349,7 +349,7 @@ mod query {
         };
         let stored = |id: &str| {
             AssetRowRepository::new(&connection)
-                .find_one_by_id(id)
+                .find_one_by_id_any_store(id)
                 .unwrap()
                 .unwrap()
         };

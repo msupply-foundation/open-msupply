@@ -180,7 +180,7 @@ pub fn recalculate_mapping_dates(
     let max_date = logs.iter().map(|l| l.log_datetime).max();
 
     let asset_row = AssetRowRepository::new(connection)
-        .find_one_by_id(asset_id)?
+        .find_one_by_id_any_store(asset_id)?
         .ok_or(InsertAssetLogError::AssetDoesNotExist)?;
 
     let mut properties: serde_json::Map<String, serde_json::Value> = match &asset_row.properties {

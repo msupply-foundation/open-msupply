@@ -13,14 +13,15 @@ pub fn validate(
     store_id: &str,
     connection: &StorageConnection,
 ) -> Result<PurchaseOrderLineRow, DeletePurchaseOrderLineError> {
-    let purchase_order_line = PurchaseOrderLineRowRepository::new(connection).find_one_by_id(id)?;
+    let purchase_order_line =
+        PurchaseOrderLineRowRepository::new(connection).find_one_by_id_any_store(id)?;
     let purchase_order_line = match purchase_order_line {
         Some(line) => line,
         None => return Err(DeletePurchaseOrderLineError::PurchaseOrderLineDoesNotExist),
     };
 
     let purchase_order = PurchaseOrderRowRepository::new(connection)
-        .find_one_by_id(&purchase_order_line.purchase_order_id)?;
+        .find_one_by_id_any_store(&purchase_order_line.purchase_order_id)?;
     let purchase_order = match purchase_order {
         Some(po) => po,
         None => return Err(DeletePurchaseOrderLineError::PurchaseOrderDoesNotExist),

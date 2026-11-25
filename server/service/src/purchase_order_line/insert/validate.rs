@@ -18,14 +18,14 @@ pub fn validate(
     connection: &StorageConnection,
 ) -> Result<ItemRow, InsertPurchaseOrderLineError> {
     if PurchaseOrderLineRowRepository::new(connection)
-        .find_one_by_id(&input.id)?
+        .find_one_by_id_any_store(&input.id)?
         .is_some()
     {
         return Err(InsertPurchaseOrderLineError::PurchaseOrderLineAlreadyExists);
     }
 
     let purchase_order = PurchaseOrderRowRepository::new(connection)
-        .find_one_by_id(&input.purchase_order_id)?
+        .find_one_by_id_any_store(&input.purchase_order_id)?
         .ok_or(InsertPurchaseOrderLineError::PurchaseOrderDoesNotExist)?;
 
     if purchase_order.store_id != store_id {

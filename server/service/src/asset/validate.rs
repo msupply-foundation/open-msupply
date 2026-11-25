@@ -20,7 +20,7 @@ pub fn check_asset_exists(
     id: &str,
     connection: &StorageConnection,
 ) -> Result<Option<AssetRow>, RepositoryError> {
-    AssetRowRepository::new(connection).find_one_by_id(id)
+    AssetRowRepository::new(connection).find_one_by_id_any_store(id)
 }
 
 /// An asset with no store can be used from any store, and a central server can

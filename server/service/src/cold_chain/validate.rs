@@ -39,7 +39,7 @@ pub fn check_temperature_breach_exists(
     id: &str,
     connection: &StorageConnection,
 ) -> Result<Option<TemperatureBreachRow>, RepositoryError> {
-    TemperatureBreachRowRepository::new(connection).find_one_by_id(id)
+    TemperatureBreachRowRepository::new(connection).find_one_by_id_any_store(id)
 }
 
 pub fn check_sensor_in_store(

@@ -177,7 +177,7 @@ mod graphql {
         // test entry has been deleted
         assert_eq!(
             PurchaseOrderRowRepository::new(&connection)
-                .find_one_by_id(&mock_purchase_order_a().id)
+                .find_one_by_id_any_store(&mock_purchase_order_a().id)
                 .unwrap(),
             None
         );

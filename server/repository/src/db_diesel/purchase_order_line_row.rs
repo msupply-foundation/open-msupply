@@ -142,7 +142,7 @@ impl<'a> PurchaseOrderLineRowRepository<'a> {
     }
 
     pub fn delete(&self, purchase_order_line_id: &str) -> Result<(), RepositoryError> {
-        let old_row = match self.find_one_by_id(purchase_order_line_id)? {
+        let old_row = match self.find_one_by_id_any_store(purchase_order_line_id)? {
             Some(row) => row,
             None => return Ok(()),
         };
@@ -170,7 +170,27 @@ impl<'a> PurchaseOrderLineRowRepository<'a> {
         Ok(())
     }
 
+    /// The store's line with this id, by its order's store. `None` when there's no such line
+    /// or it's another store's: a request can't tell those apart.
     pub fn find_one_by_id(
+        &self,
+        store_id: &str,
+        id: &str,
+    ) -> Result<Option<PurchaseOrderLineRow>, RepositoryError> {
+        let result = purchase_order_line::table
+            .inner_join(purchase_order::table)
+            .filter(purchase_order_line::id.eq(id))
+            .filter(purchase_order::store_id.eq(store_id))
+            .select(purchase_order_line::all_columns)
+            .first(self.connection.lock().connection())
+            .optional()?;
+        Ok(result)
+    }
+
+    /// Reads any store's row. Request code reads within its store with `find_one_by_id`;
+    /// call this directly only from sync, transfer processors, loaders, migrations, or with
+    /// a comment saying why.
+    pub fn find_one_by_id_any_store(
         &self,
         id: &str,
     ) -> Result<Option<PurchaseOrderLineRow>, RepositoryError> {
@@ -215,7 +235,10 @@ impl<'a> PurchaseOrderLineRowRepository<'a> {
         Ok(result)
     }
 
-    pub fn find_many_by_id(
+    /// Reads any store's row. Request code reads within its store with `find_one_by_id`;
+    /// call this directly only from sync, transfer processors, loaders, migrations, or with
+    /// a comment saying why.
+    pub fn find_many_by_id_any_store(
         &self,
         ids: &[String],
     ) -> Result<Vec<PurchaseOrderLineRow>, RepositoryError> {
@@ -262,7 +285,7 @@ impl Upsert for PurchaseOrderLineRow {
     // Test only
     fn assert_upserted(&self, con: &StorageConnection) {
         assert_eq!(
-            PurchaseOrderLineRowRepository::new(con).find_one_by_id(&self.id),
+            PurchaseOrderLineRowRepository::new(con).find_one_by_id_any_store(&self.id),
             Ok(Some(self.clone()))
         )
     }
@@ -303,7 +326,7 @@ impl Delete for PurchaseOrderLineDelete {
     // Test only
     fn assert_deleted(&self, con: &StorageConnection) {
         assert_eq!(
-            PurchaseOrderLineRowRepository::new(con).find_one_by_id(&self.0),
+            PurchaseOrderLineRowRepository::new(con).find_one_by_id_any_store(&self.0),
             Ok(None)
         )
     }
@@ -356,7 +379,7 @@ mod tests {
 
         let _ = repo.upsert_one(&line);
 
-        let result = repo.find_one_by_id(&line.id).unwrap().unwrap();
+        let result = repo.find_one_by_id_any_store(&line.id).unwrap().unwrap();
         assert_eq!(result.id, "test-line-1".to_string());
         assert_eq!(result.comment, Some("Test comment".to_string()));
     }

@@ -29,5 +29,5 @@ pub fn check_location_exists(
     id: &str,
     connection: &StorageConnection,
 ) -> Result<Option<LocationRow>, RepositoryError> {
-    LocationRowRepository::new(connection).find_one_by_id(id)
+    LocationRowRepository::new(connection).find_one_by_id_any_store(id)
 }

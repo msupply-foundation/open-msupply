@@ -182,7 +182,7 @@ mod test {
         // Test entry has been deleted
         assert_eq!(
             PurchaseOrderRowRepository::new(&connection)
-                .find_one_by_id(&purchase_order_id)
+                .find_one_by_id_any_store(&purchase_order_id)
                 .unwrap(),
             None
         );

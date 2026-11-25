@@ -792,7 +792,7 @@ mod test {
         );
         assert_eq!(
             PurchaseOrderLineRowRepository::new(&connection)
-                .find_one_by_id(&other_store_order_line().id)
+                .find_one_by_id_any_store(&other_store_order_line().id)
                 .unwrap(),
             Some(other_store_order_line())
         );

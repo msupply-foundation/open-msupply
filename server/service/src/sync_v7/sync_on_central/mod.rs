@@ -1825,7 +1825,7 @@ mod tests {
         // The ordinary record still integrates.
         assert_eq!(
             LocationRowRepository::new(&connection)
-                .find_one_by_id(&location.id)
+                .find_one_by_id_any_store(&location.id)
                 .unwrap(),
             Some(location)
         );

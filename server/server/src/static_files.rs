@@ -288,9 +288,11 @@ fn record_file_access(
         })
     };
 
+    // Each record is read from any store: the file permission is then checked in the
+    // record's own store
     let file_access = match table_name {
         "purchase_order" => PurchaseOrderRowRepository::new(connection)
-            .find_one_by_id(record_id)?
+            .find_one_by_id_any_store(record_id)?
             .and_then(|row| {
                 in_store(
                     row.store_id,
@@ -337,11 +339,11 @@ fn record_file_access(
                 store_id: row.store_id,
             }),
         "asset" => AssetRowRepository::new(connection)
-            .find_one_by_id(record_id)?
+            .find_one_by_id_any_store(record_id)?
             .map(|row| asset_file_access(row.store_id, access)),
         "asset_log" => match AssetLogRowRepository::new(connection).find_one_by_id(record_id)? {
             Some(log) => AssetRowRepository::new(connection)
-                .find_one_by_id(&log.asset_id)?
+                .find_one_by_id_any_store(&log.asset_id)?
                 .map(|asset| asset_file_access(asset.store_id, access)),
             None => None,
         },

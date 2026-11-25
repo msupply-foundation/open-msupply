@@ -95,7 +95,25 @@ impl<'a> SensorRowRepository<'a> {
         ChangelogRepository::new(self.connection).insert(&changelog)
     }
 
-    pub fn find_one_by_id(&self, id: &str) -> Result<Option<SensorRow>, RepositoryError> {
+    /// The store's row with this id. `None` when there's no such row or it's another store's:
+    /// a request can't tell those apart.
+    pub fn find_one_by_id(
+        &self,
+        store_id: &str,
+        id: &str,
+    ) -> Result<Option<SensorRow>, RepositoryError> {
+        let result = sensor::table
+            .filter(sensor::id.eq(id))
+            .filter(sensor::store_id.eq(store_id))
+            .first(self.connection.lock().connection())
+            .optional()?;
+        Ok(result)
+    }
+
+    /// Reads any store's row. Request code reads within its store with `find_one_by_id`;
+    /// call this directly only from sync, transfer processors, loaders, migrations, or with
+    /// a comment saying why.
+    pub fn find_one_by_id_any_store(&self, id: &str) -> Result<Option<SensorRow>, RepositoryError> {
         let result = sensor::table
             .filter(sensor::id.eq(id))
             .first(self.connection.lock().connection())
@@ -103,7 +121,13 @@ impl<'a> SensorRowRepository<'a> {
         Ok(result)
     }
 
-    pub fn find_many_by_id(&self, ids: &[String]) -> Result<Vec<SensorRow>, RepositoryError> {
+    /// Reads any store's row. Request code reads within its store with `find_one_by_id`;
+    /// call this directly only from sync, transfer processors, loaders, migrations, or with
+    /// a comment saying why.
+    pub fn find_many_by_id_any_store(
+        &self,
+        ids: &[String],
+    ) -> Result<Vec<SensorRow>, RepositoryError> {
         Ok(sensor::table
             .filter(sensor::id.eq_any(ids))
             .load(self.connection.lock().connection())?)
@@ -139,7 +163,7 @@ impl Delete for SensorRowDelete {
         let changelog = match sync_type {
             ChangelogSyncType::SyncTypeV5V6 { source_site_id } => {
                 let row = repo
-                    .find_one_by_id(&self.0)?
+                    .find_one_by_id_any_store(&self.0)?
                     .ok_or_else(|| RepositoryError::NotFound)?;
                 row.generate_changelog(
                     con,
@@ -158,7 +182,7 @@ impl Delete for SensorRowDelete {
     // Test only
     fn assert_deleted(&self, con: &StorageConnection) {
         let row = SensorRowRepository::new(con)
-            .find_one_by_id(&self.0)
+            .find_one_by_id_any_store(&self.0)
             .expect("sensor lookup");
         assert_eq!(row.map(|r| r.is_active), Some(false));
     }
@@ -188,7 +212,7 @@ impl Upsert for SensorRow {
     // Test only
     fn assert_upserted(&self, con: &StorageConnection) {
         assert_eq!(
-            SensorRowRepository::new(con).find_one_by_id(&self.id),
+            SensorRowRepository::new(con).find_one_by_id_any_store(&self.id),
             Ok(Some(self.clone()))
         )
     }
