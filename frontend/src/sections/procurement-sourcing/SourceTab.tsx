@@ -78,10 +78,10 @@ import {
   sourceStepNote,
 } from './confirmWindow';
 import { confirmTenderAction, showsReturnToPlanning } from './statusMoves';
+import { confirmedNotice } from '../procurement/frame/tenderDetails';
 import {
   addSuppliersAction,
   canChangeSuppliers,
-  confirmedLine,
   deadlinePassed,
   DEFAULT_SORT,
   keptSelection,
@@ -367,16 +367,6 @@ export const SourceTab: Component = () => {
       : undefined;
   };
 
-  const confirmedBy = () => {
-    const confirmed = confirmedTender();
-    return {
-      user: confirmed?.confirmedBy?.username ?? '',
-      datetime: confirmed?.confirmedDatetime
-        ? localisedDateTime(confirmed.confirmedDatetime)
-        : '',
-    };
-  };
-
   // Where the tender has got to on HSH: the stage page's heading, line and
   // dates, and a chip beside Open on Health Supply Hub when HSH couldn't be
   // read or holds it withdrawn or cancelled.
@@ -580,7 +570,10 @@ export const SourceTab: Component = () => {
             <>
               <Show when={row().kind === 'confirmed'}>
                 <Text data-testid="tender-source-confirmed-line">
-                  {confirmedLine(confirmedBy().user, confirmedBy().datetime)}
+                  {confirmedNotice(
+                    'tender.sourcing.confirmed-line',
+                    page.tender()
+                  )}
                 </Text>
               </Show>
               <Show

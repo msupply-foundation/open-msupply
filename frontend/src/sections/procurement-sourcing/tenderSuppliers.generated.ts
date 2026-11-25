@@ -101,10 +101,6 @@ export type TenderSourceSetupResult = {
   __typename: "TenderNode";
 } & {
   id: string;
-  confirmedDatetime: string | null;
-  confirmedBy: {
-  username: string;
-} | null;
   incoterm: "EXW" | "FCA" | "CPT" | "CIP" | "DAP" | "DPU" | "DDP" | "FAS" | "FOB" | "CFR" | "CIF" | null;
   documents: Array<{
   id: string;
@@ -118,7 +114,7 @@ export type TenderSourceSetupResult = {
 };
 
 export const TenderSourceSetup = {
-  query: "query tenderSourceSetup($storeId: String!, $tenderId: String!) {\n  tenderHshConnected(storeId: $storeId)\n  tender(storeId: $storeId, id: $tenderId) {\n    __typename\n    ... on TenderNode {\n      id\n      confirmedDatetime\n      confirmedBy {\n        username\n      }\n      incoterm\n      documents(purpose: FOR_SUPPLIERS) {\n        id\n      }\n    }\n  }\n  tenderLines(storeId: $storeId, tenderId: $tenderId) {\n    __typename\n    ... on TenderLineConnector {\n      totalCount\n    }\n  }\n}",
+  query: "query tenderSourceSetup($storeId: String!, $tenderId: String!) {\n  tenderHshConnected(storeId: $storeId)\n  tender(storeId: $storeId, id: $tenderId) {\n    __typename\n    ... on TenderNode {\n      id\n      incoterm\n      documents(purpose: FOR_SUPPLIERS) {\n        id\n      }\n    }\n  }\n  tenderLines(storeId: $storeId, tenderId: $tenderId) {\n    __typename\n    ... on TenderLineConnector {\n      totalCount\n    }\n  }\n}",
 } as TypedDocument<TenderSourceSetupResult, TenderSourceSetupVariables>;
 
 export type TenderQuoteTemplatePreviewVariables = {

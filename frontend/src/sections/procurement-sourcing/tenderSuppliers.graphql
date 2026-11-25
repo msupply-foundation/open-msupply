@@ -62,10 +62,6 @@ query tenderSourceSetup($storeId: String!, $tenderId: String!) {
     __typename
     ... on TenderNode {
       id
-      confirmedDatetime
-      confirmedBy {
-        username
-      }
       incoterm
       documents(purpose: FOR_SUPPLIERS) {
         id

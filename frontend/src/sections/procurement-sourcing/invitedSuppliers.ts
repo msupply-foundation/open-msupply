@@ -145,9 +145,6 @@ export const routeInput = (
   advertisingRoute: route,
 });
 
-export const confirmedLine = (username: string, datetime: string): string =>
-  t('tender.sourcing.confirmed-line', { user: username, datetime });
-
 /**
  * "Sent _date_ · Quotes due _date and time_", or "Quotes closed …" once the
  * response deadline has passed.

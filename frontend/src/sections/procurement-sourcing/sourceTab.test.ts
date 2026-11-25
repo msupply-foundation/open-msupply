@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setDictionaries, setLocale } from '@/intl/intl';
 import commonEn from '@/intl/locales/en/common.json';
 import type { ActivityLogFragment } from '@/domain/activityLog/activityLog.generated';
 import {
@@ -38,6 +39,7 @@ import {
   showsReturnToPlanning,
 } from './statusMoves';
 import { visibleNotice } from '../procurement/frame/TenderPageContext';
+import { confirmedNotice as confirmedByLine } from '../procurement/frame/tenderDetails';
 import { CheckIcon } from '@/ui/icons';
 
 const catalogue: Record<string, string> = commonEn;
@@ -875,6 +877,24 @@ describe('OMS-REG-PRCM-SRC-05.7 once the response deadline has passed, the Sourc
     );
     expect(en['tender.sourcing.sent-quotes-closed']).toBe(
       'Sent {{date}} · Quotes closed {{datetime}}'
+    );
+  });
+});
+
+describe('sourcing ui-surface § the top of the tab: at Confirmed, who confirmed it and what to do next', () => {
+  // The other tests here read keys; this one reads the English words.
+  afterEach(() => setDictionaries({}));
+
+  it('says who confirmed the tender and when, then to send the templates and mark it as sent', () => {
+    setDictionaries({ en: commonEn });
+    setLocale('en');
+    const line = confirmedByLine('tender.sourcing.confirmed-line', {
+      confirmedBy: { username: 'Josefa Ravai' },
+      confirmedDatetime: '2026-11-19T02:08:00Z',
+    });
+    expect(line).toMatch(/^Confirmed by Josefa Ravai on .*2026/);
+    expect(line).toContain(
+      'Send each supplier their quote template, then mark the tender as sent.'
     );
   });
 });
