@@ -576,6 +576,7 @@ export const SupplierWindow = (props: {
               storeId={props.storeId}
               tenderId={props.tenderId}
               status={props.status}
+              advertisingRoute={props.advertisingRoute}
               responseDeadline={props.responseDeadline}
               quotes={quotes()}
               canMutate={canMutate()}

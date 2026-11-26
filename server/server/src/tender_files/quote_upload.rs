@@ -305,6 +305,9 @@ fn load_error_response(error: LoadTenderQuotesError) -> Refusal {
         E::QuotesDownloadedFromHsh => {
             error_response(StatusCode::BAD_REQUEST, "QUOTES_DOWNLOADED_FROM_HSH")
         }
+        E::TenderAdvertisedThroughHsh => {
+            error_response(StatusCode::BAD_REQUEST, "TENDER_ADVERTISED_THROUGH_HSH")
+        }
         E::ReplaceReasonRequired => {
             error_response(StatusCode::BAD_REQUEST, "REPLACE_REASON_REQUIRED")
         }

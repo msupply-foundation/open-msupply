@@ -5178,6 +5178,8 @@
   "tender.sourcing.load-n-quotes_other": "Load {{count}} quotes",
   "tender.sourcing.load-refused-finalised": "The tender has been finalised, so quotes can no longer be loaded.",
   "tender.sourcing.load-refused-finalised_bid": "The tender has been finalised, so bids can no longer be loaded.",
+  "tender.sourcing.load-refused-hsh": "This tender is on Health Supply Hub, so its quotes come from there. A quote template can't be loaded.",
+  "tender.sourcing.load-refused-hsh_bid": "This tender is on Health Supply Hub, so its bids come from there. A bid template can't be loaded.",
   "tender.sourcing.load-refused-quotes-changed": "Quotes have been loaded for {{supplier}} since {{file}} was checked. Choose the file again to check it against them.",
   "tender.sourcing.load-refused-quotes-changed_bid": "Bids have been loaded for {{supplier}} since {{file}} was checked. Choose the file again to check it against them.",
   "tender.sourcing.load-refused-supplier-removed": "{{supplier}} is no longer invited to this tender, so their quotes can't be loaded.",

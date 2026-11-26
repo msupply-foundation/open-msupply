@@ -15,10 +15,11 @@ use std::collections::{HashMap, HashSet};
 use chrono::{NaiveDate, NaiveDateTime, Utc};
 use repository::{
     ActivityLogType, CurrencyFilter, CurrencyRepository, CurrencyRow, EqualFilter, ItemRow,
-    ItemRowRepository, NameRowRepository, RepositoryError, StorageConnection, TenderLineFilter,
-    TenderLineRepository, TenderQuoteEvaluationOutcome, TenderQuoteFilter, TenderQuoteRepository,
-    TenderQuoteRow, TenderQuoteRowRepository, TenderRow, TenderRowRepository, TenderStatus,
-    TenderSupplierRow, TenderSupplierRowRepository, TransactionError,
+    ItemRowRepository, NameRowRepository, RepositoryError, StorageConnection,
+    TenderAdvertisingRoute, TenderLineFilter, TenderLineRepository, TenderQuoteEvaluationOutcome,
+    TenderQuoteFilter, TenderQuoteRepository, TenderQuoteRow, TenderQuoteRowRepository, TenderRow,
+    TenderRowRepository, TenderStatus, TenderSupplierRow, TenderSupplierRowRepository,
+    TransactionError,
 };
 use serde::Serialize;
 use util::uuid::uuid;
@@ -128,6 +129,9 @@ pub enum LoadTenderQuotesError {
     QuotesAlreadyEvaluated,
     /// Quotes downloaded from Health Supply Hub are never replaced by a quote template.
     QuotesDownloadedFromHsh,
+    /// A tender advertised through Health Supply Hub gets its quotes from HSH, never from a quote
+    /// template, so a supplier can't end up with both.
+    TenderAdvertisedThroughHsh,
     /// Replacing the supplier's quotes needs a reason.
     ReplaceReasonRequired,
     /// The supplier's quotes were loaded after the file was checked, so the check no longer
@@ -304,6 +308,9 @@ fn check_file(
     supplier: &TenderSupplierRow,
     file: &TenderQuotesFile,
 ) -> Result<(TenderQuotesFileCheck, Vec<TenderQuoteRow>), LoadTenderQuotesError> {
+    if tender.advertising_route == Some(TenderAdvertisingRoute::Hsh) {
+        return Err(LoadTenderQuotesError::TenderAdvertisedThroughHsh);
+    }
     match tender.status {
         TenderStatus::Planning | TenderStatus::Confirmed => {
             return Err(LoadTenderQuotesError::TenderNotAdvertised);

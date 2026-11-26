@@ -21,7 +21,11 @@ import { Text } from '@/ui/elements/typography/Text';
 import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
-import type { InvitedSupplier, TenderStatus } from './invitedSuppliers';
+import type {
+  AdvertisingRoute,
+  InvitedSupplier,
+  TenderStatus,
+} from './invitedSuppliers';
 import { QuoteWindow } from './QuoteWindow';
 import styles from './SupplierWindow.module.css';
 import {
@@ -64,6 +68,8 @@ export const SupplierQuotesTab = (props: {
   storeId: string;
   tenderId: string;
   status: TenderStatus;
+  /** On Health Supply Hub, quotes come only from HSH: no template upload. */
+  advertisingRoute: AdvertisingRoute | null | undefined;
   /** The tender's response deadline: quotes are uploaded only after it. */
   responseDeadline: string | null | undefined;
   /** The supplier's quotes, once read; undefined until the read lands. */
@@ -111,7 +117,8 @@ export const SupplierQuotesTab = (props: {
       : undefined;
   };
   // Quotes downloaded from Health Supply Hub are changed one by one, never
-  // replaced by a template, so the upload area isn't offered over them.
+  // replaced by a template, and a tender on HSH gets its quotes only from
+  // HSH, so the upload area isn't offered for either.
   const fromHsh = () => quotesFromHsh(props.quotes);
   const uploadShown = () =>
     canLoadQuotes(
@@ -121,7 +128,7 @@ export const SupplierQuotesTab = (props: {
         mutate: props.canMutate,
         changeQuotes: props.canChangeQuotes,
       },
-      fromHsh()
+      fromHsh() || props.advertisingRoute === 'HSH'
     ) &&
     !review() &&
     refusal()?.severity !== 'warning';

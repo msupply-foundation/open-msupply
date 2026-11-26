@@ -3,12 +3,12 @@ use std::io::Cursor;
 use chrono::{Duration, NaiveDate, SubsecRound, Utc};
 use repository::{
     ActivityLogType, CurrencyRow, CurrencyRowRepository, EqualFilter, StorageConnection,
-    SyncFileReferenceRowRepository, TenderDocumentFilter, TenderDocumentPurpose,
-    TenderDocumentRepository, TenderDocumentRow, TenderDocumentRowRepository,
-    TenderExchangeRateRowRepository, TenderLineRowRepository, TenderQuoteEvaluationOutcome,
-    TenderQuoteFilter, TenderQuoteRepository, TenderQuoteRow, TenderQuoteRowRepository, TenderRow,
-    TenderRowRepository, TenderStatus, TenderSupplierAddedBy, TenderSupplierRow,
-    TenderSupplierRowRepository,
+    SyncFileReferenceRowRepository, TenderAdvertisingRoute, TenderDocumentFilter,
+    TenderDocumentPurpose, TenderDocumentRepository, TenderDocumentRow,
+    TenderDocumentRowRepository, TenderExchangeRateRowRepository, TenderLineRowRepository,
+    TenderQuoteEvaluationOutcome, TenderQuoteFilter, TenderQuoteRepository, TenderQuoteRow,
+    TenderQuoteRowRepository, TenderRow, TenderRowRepository, TenderStatus, TenderSupplierAddedBy,
+    TenderSupplierRow, TenderSupplierRowRepository,
     mock::{
         MockDataInserts, currency_a, currency_b, mock_item_a, mock_item_b, mock_name_a,
         mock_name_b, mock_store_a, mock_user_account_a,
@@ -1561,6 +1561,39 @@ async fn of_two_first_loads_checked_together_the_second_is_refused() {
     );
     assert_eq!(fixture.quotes(SUPPLIER_A), quotes);
     assert_eq!(fixture.returned_templates(SUPPLIER_A).len(), 1);
+}
+
+#[actix_rt::test]
+async fn a_tender_advertised_through_hsh_loads_no_quote_template() {
+    let fixture = setup(
+        "tender_quotes_load_refused_on_hsh",
+        TenderStatus::ResponsesReceived,
+    )
+    .await;
+    let mut template = fixture.template(SUPPLIER_A);
+    fill(&mut template, LINE_1_ROW, &offer());
+    let tenders = TenderRowRepository::new(&fixture.connection);
+    let tender = tenders.find_one_by_id(TENDER).unwrap().unwrap();
+    tenders
+        .upsert_one(&TenderRow {
+            advertising_route: Some(TenderAdvertisingRoute::Hsh),
+            ..tender
+        })
+        .unwrap();
+
+    // covers: OMS-REG-PRCM-HSH-05.16 — on a tender advertised through HSH, checking and loading a
+    // quote template are both refused, so a supplier's quotes come only from HSH, and nothing is
+    // loaded
+    assert_eq!(
+        fixture.prepare(SUPPLIER_A, xlsx(&template)).unwrap_err(),
+        LoadTenderQuotesError::TenderAdvertisedThroughHsh
+    );
+    assert_eq!(
+        fixture.load(SUPPLIER_A, xlsx(&template), None).unwrap_err(),
+        LoadTenderQuotesError::TenderAdvertisedThroughHsh
+    );
+    assert!(fixture.quotes(SUPPLIER_A).is_empty());
+    assert!(fixture.returned_templates(SUPPLIER_A).is_empty());
 }
 
 #[actix_rt::test]

@@ -49,8 +49,9 @@ export const canLoadQuotes = (
   abilities: { mutate: boolean; changeQuotes: boolean },
   fromHsh = false
 ): boolean =>
-  // Quotes downloaded from Health Supply Hub are never replaced by a template
-  // (hsh rules § what HSH locks)
+  // A tender on Health Supply Hub gets its quotes from HSH, and quotes
+  // downloaded from it are never replaced by a template (hsh rules § what
+  // HSH locks): `fromHsh` is either
   !fromHsh &&
   !quotesLocked(status) &&
   status !== 'FINALISED' &&
@@ -174,6 +175,7 @@ export type LoadRefusalCode =
   | 'NO_LOADABLE_ROWS'
   | 'QUOTES_ALREADY_EVALUATED'
   | 'QUOTES_DOWNLOADED_FROM_HSH'
+  | 'TENDER_ADVERTISED_THROUGH_HSH'
   | 'REPLACE_REASON_REQUIRED'
   | 'QUOTES_CHANGED_SINCE_CHECK'
   | 'FILE_TOO_LARGE'
@@ -191,6 +193,7 @@ const REFUSAL_CODES: readonly string[] = [
   'NO_LOADABLE_ROWS',
   'QUOTES_ALREADY_EVALUATED',
   'QUOTES_DOWNLOADED_FROM_HSH',
+  'TENDER_ADVERTISED_THROUGH_HSH',
   'REPLACE_REASON_REQUIRED',
   'QUOTES_CHANGED_SINCE_CHECK',
   'FILE_TOO_LARGE',
@@ -514,6 +517,8 @@ export const loadRefusal = (
       };
     case 'QUOTES_DOWNLOADED_FROM_HSH':
       return error(t('tender.sourcing.cannot-replace-hsh'));
+    case 'TENDER_ADVERTISED_THROUGH_HSH':
+      return error(t('tender.sourcing.load-refused-hsh'));
     case 'TENDER_NOT_ADVERTISED':
       return error(t('tender.sourcing.quotes-before-sent'));
     case 'RESPONSE_DEADLINE_NOT_PASSED':

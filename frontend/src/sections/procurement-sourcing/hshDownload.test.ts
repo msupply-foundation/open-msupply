@@ -10,7 +10,7 @@ import {
   showsDownloadAction,
 } from './hsh';
 import type { TenderStatus } from './invitedSuppliers';
-import { canLoadQuotes, quotesFromHsh } from './loadQuotes';
+import { canLoadQuotes, loadRefusal, quotesFromHsh } from './loadQuotes';
 import { showsDeleteQuote } from './quoteDetails';
 import { hshSupplierLine } from './supplierDetails';
 import type { DownloadTenderQuotesFromHshResult } from './tenderHsh.generated';
@@ -413,6 +413,32 @@ describe('OMS-REG-PRCM-HSH-05.9 quotes downloaded from HSH are never replaced by
     expect(quotesFromHsh(undefined)).toBe(false);
     expect(canLoadQuotes('RESPONSES_RECEIVED', 4, abilities, true)).toBe(false);
     expect(canLoadQuotes('RESPONSES_RECEIVED', 4, abilities, false)).toBe(true);
+  });
+});
+
+describe('OMS-REG-PRCM-HSH-05.16 a tender on HSH loads no quote template', () => {
+  it('offers no upload area, and shows the refusal if one is sent', () => {
+    const abilities = { mutate: true, changeQuotes: true };
+    // The Quotes tab passes a tender on HSH as from HSH
+    expect(canLoadQuotes('RESPONSES_RECEIVED', 0, abilities, true)).toBe(false);
+    expect(
+      loadRefusal(
+        {
+          kind: 'refused',
+          code: 'TENDER_ADVERTISED_THROUGH_HSH',
+          refusedRows: [],
+        },
+        'quotes.xlsx',
+        'Pacific'
+      )
+    ).toEqual({
+      severity: 'error',
+      message: 'tender.sourcing.load-refused-hsh',
+      refusedRows: [],
+    });
+    expect(catalogue['tender.sourcing.load-refused-hsh_bid']).toContain(
+      'Health Supply Hub'
+    );
   });
 });
 
