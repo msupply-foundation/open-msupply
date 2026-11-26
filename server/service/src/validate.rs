@@ -8,6 +8,8 @@
 //! records. Equipment has its own rule, read with
 //! `AssetRowRepository::find_one_by_id(asset_store_access(store_id), id)`: equipment with no
 //! store is usable from any store, and on the central server so is every store's.
+//! A query repository read that filters on the record's own store is store-scoped the same
+//! way, e.g. the stock-out line's `check_batch_exists`, which needs the stock line's item too.
 //!
 //! Those repositories read across stores only with `find_one_by_id_any_store` (and
 //! `find_many_by_id_any_store`). Call those from sync, transfer processors, loaders and
