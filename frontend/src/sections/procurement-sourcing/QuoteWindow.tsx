@@ -45,6 +45,7 @@ import {
   DeleteTenderQuote,
   TenderQuoteChanges,
 } from './tenderSuppliers.generated';
+import { useWindowSaves } from '../procurement/frame/windowSaves';
 
 /**
  * The quote window (spec/procurement/sourcing ui-surface SR4): one quote in
@@ -253,14 +254,20 @@ const DeleteQuoteWindow = (props: {
   const [reason, setReason] = createSignal('');
   const [deleting, setDeleting] = createSignal(false);
   const [rejection, setRejection] = createSignal<string>();
+  const track = useWindowSaves('source:delete-quote');
 
   const confirm = async () => {
     if (!canDeleteQuote(reason(), deleting())) return;
     setDeleting(true);
     setRejection(undefined);
-    const result = await graphqlFetch(
-      DeleteTenderQuote,
-      deleteQuoteVariables(props.storeId, props.quote.id, reason())
+    const result = await track(
+      graphqlFetch(
+        DeleteTenderQuote,
+        deleteQuoteVariables(props.storeId, props.quote.id, reason())
+      ),
+      sent =>
+        sent.kind === 'success' &&
+        deleteOutcome(sent.data.deleteTenderQuote).kind === 'deleted'
     );
     setDeleting(false);
     if (result.kind === 'graphqlError') {

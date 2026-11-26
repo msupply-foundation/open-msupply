@@ -1,4 +1,10 @@
-import { createResource, createSignal, Show, type Component } from 'solid-js';
+import {
+  createResource,
+  createSignal,
+  onCleanup,
+  Show,
+  type Component,
+} from 'solid-js';
 import { formatFileSize, t } from '@/intl';
 import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
@@ -24,6 +30,7 @@ import {
   type TenderDocumentPurpose,
 } from './tenderDocuments';
 import { TenderOwnedDocuments } from './tenderOwnedDocuments.generated';
+import { useTenderPage } from '../frame/TenderPageContext';
 
 export interface TenderDocumentsPanelProps {
   storeId: string;
@@ -60,6 +67,13 @@ export const TenderDocumentsPanel: Component<
   TenderDocumentsPanelProps
 > = props => {
   const [errorMessage, setErrorMessage] = createSignal<string>();
+  // Uploads and removals count for the header's save status, under these
+  // documents' own key. A failed one is forgotten once the panel goes (its
+  // window closed): the files it held went with it.
+  const page = useTenderPage();
+  const saveKey = () =>
+    `documents:${props.purpose}:${JSON.stringify(props.owner ?? null)}`;
+  onCleanup(() => page.saves.discard(saveKey()));
 
   // Keyed by value, so a re-render handing the same owner never re-reads.
   const [documents, { refetch }] = createResource(
@@ -119,12 +133,16 @@ export const TenderDocumentsPanel: Component<
       );
       return;
     }
-    const result = await uploadTenderDocuments(
-      props.storeId,
-      props.tenderId,
-      props.purpose,
-      files,
-      props.owner
+    const result = await page.saves.track(
+      saveKey(),
+      uploadTenderDocuments(
+        props.storeId,
+        props.tenderId,
+        props.purpose,
+        files,
+        props.owner
+      ),
+      sent => sent.ok
     );
     if (result.ok) await changed();
     else showFailure(result.message);
@@ -132,10 +150,17 @@ export const TenderDocumentsPanel: Component<
 
   const onRemove = async (version: { id: string }) => {
     setErrorMessage(undefined);
-    const result = await graphqlFetch(RemoveTenderDocumentVersion, {
-      storeId: props.storeId,
-      input: { id: version.id },
-    });
+    const result = await page.saves.track(
+      saveKey(),
+      graphqlFetch(RemoveTenderDocumentVersion, {
+        storeId: props.storeId,
+        input: { id: version.id },
+      }),
+      removed =>
+        removed.kind === 'success' &&
+        removed.data.removeTenderDocumentVersion.__typename !==
+          'RemoveTenderDocumentVersionError'
+    );
     if (result.kind !== 'success') return;
     const response = result.data.removeTenderDocumentVersion;
     if (response.__typename === 'RemoveTenderDocumentVersionError')

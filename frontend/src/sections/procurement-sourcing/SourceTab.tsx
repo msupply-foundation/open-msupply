@@ -111,6 +111,9 @@ const REMOVE_REASON_ID = 'tender-suppliers-remove-reason';
 const ADD_REASON_ID = 'tender-suppliers-add-reason';
 const ROW_TEMPLATE_REASON_ID = 'tender-supplier-template-reason';
 
+/** The route's save, for the header's save status. */
+const ROUTE_SAVE_KEY = 'source:route';
+
 /**
  * The Source tab of the tender page (spec/procurement/sourcing ui-surface
  * SR1): the route row with Return to Planning at Confirmed, the step note, the
@@ -308,9 +311,16 @@ export const SourceTab: Component = () => {
   const saveRoute = async (next: Route): Promise<string | undefined> => {
     setError(undefined);
     setChoosing(true);
-    const result = await graphqlFetch(
-      UpdateTenderAdvertisingRoute,
-      routeVariables(page.storeId, page.tenderId, next)
+    const result = await page.saves.track(
+      ROUTE_SAVE_KEY,
+      graphqlFetch(
+        UpdateTenderAdvertisingRoute,
+        routeVariables(page.storeId, page.tenderId, next)
+      ),
+      sent =>
+        sent.kind === 'success' &&
+        sent.data.updateTenderAdvertisingRoute.__typename !==
+          'UpdateTenderAdvertisingRouteError'
     );
     setChoosing(false);
     if (result.kind !== 'success') return;
@@ -331,10 +341,16 @@ export const SourceTab: Component = () => {
     setBusy(true);
     setError(undefined);
     const before = suppliers();
-    const result = await graphqlFetch(DeleteTenderSuppliers, {
-      storeId: page.storeId,
-      ids: selectedIds(),
-    });
+    const result = await page.saves.track(
+      'source:remove-suppliers',
+      graphqlFetch(DeleteTenderSuppliers, {
+        storeId: page.storeId,
+        ids: selectedIds(),
+      }),
+      sent =>
+        sent.kind === 'success' &&
+        !removeRefusals(sent.data.deleteTenderSuppliers, before).reason
+    );
     setBusy(false);
     if (result.kind !== 'success') return;
     const refused = removeRefusals(result.data.deleteTenderSuppliers, before);
@@ -865,7 +881,10 @@ export const SourceTab: Component = () => {
             current={current()}
             suppliers={suppliers()}
             canConfirm={canConfirm()}
-            onClose={() => setRouteWindowOpen(false)}
+            onClose={() => {
+              setRouteWindowOpen(false);
+              page.saves.discard(ROUTE_SAVE_KEY);
+            }}
             onSave={saveRoute}
           />
         )}

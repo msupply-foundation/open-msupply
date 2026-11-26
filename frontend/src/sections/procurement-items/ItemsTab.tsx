@@ -97,6 +97,12 @@ import styles from './ItemsTab.module.css';
 
 type Lines = { totalCount: number; nodes: TenderLine[] };
 
+// What the tab's saves change, for the header's save status. A window's key
+// is forgotten when the window closes: its change was given up.
+const LINE_SAVE_KEY = 'items:line';
+const MOVE_SAVE_KEY = 'items:move';
+const DELETE_SAVE_KEY = 'items:delete';
+
 /** The id of Add items' reason while it is disabled. */
 const ADD_REASON_ID = 'tender-items-add-reason';
 
@@ -183,7 +189,7 @@ export const ItemsTab: Component = () => {
 
   // Saves the line window's line, then re-reads the list, so its numbers,
   // marks and the window's next line are the server's.
-  const saveLine = (request: LineSave): Promise<WindowOutcome<LineError>> =>
+  const sendLine = (request: LineSave): Promise<WindowOutcome<LineError>> =>
     saveTenderLine(
       {
         refetch,
@@ -208,6 +214,12 @@ export const ItemsTab: Component = () => {
         },
       },
       request
+    );
+  const saveLine = (request: LineSave): Promise<WindowOutcome<LineError>> =>
+    page.saves.track(
+      LINE_SAVE_KEY,
+      sendLine(request),
+      outcome => outcome.kind === 'done'
     );
 
   // ── Importing ──────────────────────────────────────────────────────────
@@ -334,10 +346,16 @@ export const ItemsTab: Component = () => {
   ): Promise<WindowOutcome<string>> => {
     if (saving) return { kind: 'failed' };
     saving = true;
-    const result = await graphqlFetch(MoveTenderLines, {
-      storeId: page.storeId,
-      input: moveInput(page.tenderId, ids, lineNumber),
-    });
+    const result = await page.saves.track(
+      MOVE_SAVE_KEY,
+      graphqlFetch(MoveTenderLines, {
+        storeId: page.storeId,
+        input: moveInput(page.tenderId, ids, lineNumber),
+      }),
+      moved =>
+        moved.kind === 'success' &&
+        moved.data.moveTenderLines.__typename !== 'MoveTenderLinesError'
+    );
     saving = false;
     if (result.kind !== 'success') return { kind: 'failed' };
     const response = result.data.moveTenderLines;
@@ -368,10 +386,13 @@ export const ItemsTab: Component = () => {
     toDelete: readonly TenderLine[]
   ): Promise<WindowOutcome<string[]>> => {
     const ids = toDelete.map(line => line.id);
-    const result = await graphqlFetch(DeleteTenderLines, {
-      storeId: page.storeId,
-      ids,
-    });
+    const result = await page.saves.track(
+      DELETE_SAVE_KEY,
+      graphqlFetch(DeleteTenderLines, { storeId: page.storeId, ids }),
+      deleted =>
+        deleted.kind === 'success' &&
+        deleteRefusals(deleted.data.deleteTenderLines).length === 0
+    );
     if (result.kind !== 'success') return { kind: 'failed' };
     const refusals = deleteRefusals(result.data.deleteTenderLines);
     const deleted = new Set(
@@ -752,7 +773,10 @@ export const ItemsTab: Component = () => {
             lines={movingLines()}
             lineCount={lines().length}
             onMove={lineNumber => moveTo(movingLines(), lineNumber)}
-            onClose={() => setMoveWindow(undefined)}
+            onClose={() => {
+              setMoveWindow(undefined);
+              page.saves.discard(MOVE_SAVE_KEY);
+            }}
           />
         )}
       </Show>
@@ -772,7 +796,10 @@ export const ItemsTab: Component = () => {
             }
             lineById={id => lines().find(line => line.id === id)}
             save={saveLine}
-            onClose={() => setLineWindow(undefined)}
+            onClose={() => {
+              setLineWindow(undefined);
+              page.saves.discard(LINE_SAVE_KEY);
+            }}
           />
         )}
       </Show>
@@ -807,7 +834,10 @@ export const ItemsTab: Component = () => {
           <DeleteLinesWindow
             lines={deletingLines()}
             onDelete={() => deleteLines(deletingLines())}
-            onClose={() => setDeleteWindow(undefined)}
+            onClose={() => {
+              setDeleteWindow(undefined);
+              page.saves.discard(DELETE_SAVE_KEY);
+            }}
           />
         )}
       </Show>

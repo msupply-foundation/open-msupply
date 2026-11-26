@@ -57,6 +57,14 @@ import {
 } from './planDetails';
 import { TenderPlan, UpdateTenderDetails } from './tenderPlan.generated';
 
+/** What a Plan change saves, for the header's save status: its field, and
+ * which category. */
+const planSaveKey = (change: PlanChange): string =>
+  change.field === 'category'
+    ? `plan:category:${change.key}`
+    : `plan:${change.field}`;
+const BASICS_SAVE_KEY = 'plan:basics';
+
 /**
  * The Plan tab of the tender page (spec/procurement/plan ui-surface P1):
  * notices, the Tender details card and the two document cards, with Next:
@@ -90,26 +98,32 @@ export const PlanTab: Component = () => {
     {}
   );
   let saves: Promise<void> = Promise.resolve();
-  const runSave = async (change: PlanChange) => {
+  // Resolves to whether the change was kept, for the header's save status.
+  const runSave = async (change: PlanChange): Promise<boolean> => {
     setErrors(change.field, undefined);
     const result = await graphqlFetch(UpdateTenderDetails, {
       storeId: page.storeId,
       input: updateInput(page.tenderId, change),
     });
-    if (result.kind !== 'success') return;
+    if (result.kind !== 'success') return false;
     const response = result.data.updateTender;
     if (response.__typename === 'UpdateTenderError') {
       setErrors(
         rejectionField(response.error, change.field),
         response.error.description
       );
-      return;
+      return false;
     }
     mutate(response);
     page.refetch();
+    return true;
   };
+  // Counted as saving from the moment it is queued, so the status doesn't
+  // flicker to Saved between two queued saves.
   const save = (change: PlanChange) => {
-    saves = saves.then(() => runSave(change));
+    const run = saves.then(() => runSave(change));
+    saves = run.then(() => undefined);
+    void page.saves.track(planSaveKey(change), run, kept => kept);
   };
 
   // The Edit tender window changes the description and method, which aren't
@@ -143,7 +157,11 @@ export const PlanTab: Component = () => {
   const saveBasics = async (form: TenderBasics): Promise<BasicsSaveResult> => {
     const run = saves.then(() => runBasicsSave(form));
     saves = run.then(() => undefined);
-    const result = await run;
+    const result = await page.saves.track(
+      BASICS_SAVE_KEY,
+      run,
+      outcome => outcome.saved
+    );
     if (result.saved && basicsFromGap) focusFirstGap();
     return result;
   };
@@ -248,7 +266,11 @@ export const PlanTab: Component = () => {
                 tenderId: page.tenderId,
                 basics: basicsOf(node()),
               }}
-              onClose={() => setEditingBasics(false)}
+              onClose={() => {
+                setEditingBasics(false);
+                // A refused change the window held is given up, not lost.
+                page.saves.discard(BASICS_SAVE_KEY);
+              }}
               onSave={saveBasics}
             />
 

@@ -18,6 +18,7 @@ import {
   showsNoPurchaseOrderWarning,
   type FinaliseReason,
 } from './finalise';
+import { useWindowSaves } from '../frame/windowSaves';
 
 // The Finalise window (spec/procurement ui-surface S2): a modal at the form
 // measure. A rejection from the server shows in the window, which stays open.
@@ -27,6 +28,7 @@ export const FinaliseWindow: Component<{
   onClose: () => void;
   onFinalised: () => void;
 }> = props => {
+  const track = useWindowSaves('status-move:finalise');
   const [reason, setReason] = createSignal<FinaliseReason>();
   const [explanation, setExplanation] = createSignal('');
   const [working, setWorking] = createSignal(false);
@@ -46,12 +48,15 @@ export const FinaliseWindow: Component<{
     if (chosen === undefined || !canSubmit()) return;
     setWorking(true);
     setRejection(undefined);
-    const result = await finaliseTender(
-      props.storeId,
-      finaliseInput(props.tender.id, {
-        reason: chosen,
-        explanation: explanation(),
-      })
+    const result = await track(
+      finaliseTender(
+        props.storeId,
+        finaliseInput(props.tender.id, {
+          reason: chosen,
+          explanation: explanation(),
+        })
+      ),
+      finalised => finalised.kind === 'finalised'
     );
     setWorking(false);
     if (result.kind === 'finalised') {

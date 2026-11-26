@@ -366,13 +366,15 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     if (rereadsAfterRejection(response.error)) await rereadLine();
     return false;
   };
+  // Each send resolves to whether its change was kept (nothing to send
+  // counts as kept), for the header's save status.
   const sendEvaluation = async (
     id: string,
     change: (quote: LineQuote) => EvaluateQuoteInput | undefined
-  ) => {
+  ): Promise<boolean> => {
     const quote = shown.line?.quotes.find(candidate => candidate.id === id);
     const input = quote && change(quote);
-    if (!input) return;
+    if (!input) return true;
     setSaveError(undefined);
     const statusBefore = status();
     const result = await graphqlFetch(EvaluateTenderQuote, {
@@ -382,38 +384,49 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     });
     if (result.kind !== 'success') {
       setSaveError(t('error.problem-saving'));
-      return;
+      return false;
     }
+    const kept = await saved(result.data.evaluateTenderQuote);
     // The first outcome at Responses Received moves the tender to Evaluation:
     // the frame re-reads it, so its status and steps follow (core 02.8).
-    if (
-      (await saved(result.data.evaluateTenderQuote)) &&
-      movesTenderOn(statusBefore, input)
-    )
-      page.refetch();
+    if (kept && movesTenderOn(statusBefore, input)) page.refetch();
+    return kept;
   };
-  /** Resolves once the save is answered (or there was nothing to save). */
-  const evaluate = (
+  /**
+   * Resolves once the save is answered (or there was nothing to save). Counted
+   * as saving for the header from the moment it is queued, under the quote and
+   * what it changes on it.
+   */
+  const evaluate = async (
     quote: LineQuote,
+    what: 'decision' | 'comment' | 'rank',
     change: (quote: LineQuote) => EvaluateQuoteInput | undefined
   ): Promise<void> => {
     const id = quote.id;
     // Runs later, from the queue: an untracked one-off, never an effect.
-    return queueSave(lineKey(), () =>
-      untrack(() => sendEvaluation(id, change))
+    await page.saves.track(
+      `evaluate:quote:${id}:${what}`,
+      queueSave(lineKey(), () => untrack(() => sendEvaluation(id, change))),
+      kept => kept
     );
   };
   const tenderId = () => page.tenderId;
   const pressQuote = (quote: LineQuote, option: DecisionOption) =>
-    evaluate(quote, current => pressDecision(tenderId(), current, option));
+    evaluate(quote, 'decision', current =>
+      pressDecision(tenderId(), current, option)
+    );
   const selectQuote = (quote: LineQuote, value: DecisionOption | '') =>
-    evaluate(quote, current => selectDecision(tenderId(), current, value));
+    evaluate(quote, 'decision', current =>
+      selectDecision(tenderId(), current, value)
+    );
   const saveComment = (quote: LineQuote, text: string) =>
-    void evaluate(quote, current => commentChange(tenderId(), current, text));
+    void evaluate(quote, 'comment', current =>
+      commentChange(tenderId(), current, text)
+    );
   // A rank given by hand: the server swaps it with the quote that held the
   // place, and the line answers with every rank as it now stands.
   const rankQuote = (quote: LineQuote, value: string) =>
-    void evaluate(quote, current => {
+    void evaluate(quote, 'rank', current => {
       // The line as the queue reaches this save: its count of acceptable
       // quotes bounds the rank.
       const now = untrack(line);
@@ -421,10 +434,10 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     });
   const sendLineEvaluation = async (
     change: (line: PageLine) => LineEvaluationInput | undefined
-  ) => {
+  ): Promise<boolean> => {
     const current = shown.line;
     const input = current && change(current);
-    if (!input) return;
+    if (!input) return true;
     setSaveError(undefined);
     const result = await graphqlFetch(UpdateTenderLineEvaluation, {
       storeId: page.storeId,
@@ -433,19 +446,25 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     });
     if (result.kind !== 'success') {
       setSaveError(t('error.problem-saving'));
-      return;
+      return false;
     }
-    await saved(result.data.updateTenderLineEvaluation);
+    return saved(result.data.updateTenderLineEvaluation);
   };
   /** Queued with the line's other saves; works out its change in its turn. */
-  const evaluateLine = (
+  const evaluateLine = async (
+    what: 'note' | 'rank',
     change: (line: PageLine) => LineEvaluationInput | undefined
-  ): Promise<void> =>
-    queueSave(lineKey(), () => untrack(() => sendLineEvaluation(change)));
+  ): Promise<void> => {
+    await page.saves.track(
+      `evaluate:line:${lineKey()}:${what}`,
+      queueSave(lineKey(), () => untrack(() => sendLineEvaluation(change))),
+      kept => kept
+    );
+  };
   const saveNote = (text: string) =>
-    evaluateLine(current => noteChange(tenderId(), current, text));
+    evaluateLine('note', current => noteChange(tenderId(), current, text));
   const rankCheapestFirst = () =>
-    evaluateLine(current => returnToCostOrder(tenderId(), current));
+    evaluateLine('rank', current => returnToCostOrder(tenderId(), current));
 
   // The decision badge under the supplier's name shows while the Decision
   // column is scrolled out of sight (ui-surface EV2 › decision). Each

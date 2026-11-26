@@ -1,4 +1,4 @@
-import { Match, Show, Switch, type Component } from 'solid-js';
+import { Match, mergeProps, Show, Switch, type Component } from 'solid-js';
 import { t, tPlural } from '@/intl';
 import { MasterListSelect } from '@/domain/masterList';
 import { Button } from '@/ui/elements/buttons/Button';
@@ -17,6 +17,7 @@ import {
   createMasterListWindow,
   type MasterListWindowOptions,
 } from './masterListWindowState';
+import { useWindowSaves } from '../procurement/frame/windowSaves';
 
 export interface MasterListWindowProps extends MasterListWindowOptions {
   onClose: () => void;
@@ -33,7 +34,10 @@ type Row = { item: MasterListItem; skipped: boolean };
  * masterListWindowState.ts's.
  */
 export const MasterListWindow: Component<MasterListWindowProps> = props => {
-  const state = createMasterListWindow(props);
+  const options = mergeProps(props, {
+    track: useWindowSaves('items:master-list'),
+  });
+  const state = createMasterListWindow(options);
   const { listId, chosen, read, count, busy, refusal, choose, add } = state;
   const picker = createFocusTarget();
 

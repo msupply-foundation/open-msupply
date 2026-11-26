@@ -44,6 +44,7 @@ import {
   TenderInvitableSuppliers,
   type TenderInvitableSuppliersVariables,
 } from './tenderSuppliers.generated';
+import { useWindowSaves } from '../procurement/frame/windowSaves';
 
 export interface AddSuppliersWindowProps {
   open: boolean;
@@ -69,6 +70,7 @@ export const AddSuppliersWindow: Component<AddSuppliersWindowProps> = props => (
 );
 
 const Body: Component<AddSuppliersWindowProps> = props => {
+  const track = useWindowSaves('source:add-suppliers');
   const initial = openWindowState();
   const [narrowing, setNarrowing] = createSignal<AddSuppliersNarrowing>(
     initial.narrowing
@@ -126,14 +128,18 @@ const Body: Component<AddSuppliersWindowProps> = props => {
     if (addDisabled(nameIds.length) || saving()) return;
     setSaving(true);
     setError(undefined);
-    const result = await graphqlFetch(
-      InsertTenderSuppliers,
-      insertVariables(
-        props.storeId,
-        props.tenderId,
-        nameIds,
-        browserTimezoneOffsetHours()
-      )
+    const result = await track(
+      graphqlFetch(
+        InsertTenderSuppliers,
+        insertVariables(
+          props.storeId,
+          props.tenderId,
+          nameIds,
+          browserTimezoneOffsetHours()
+        )
+      ),
+      sent =>
+        sent.kind === 'success' && !inviteError(sent.data.insertTenderSuppliers)
     );
     setSaving(false);
     if (result.kind !== 'success') return;

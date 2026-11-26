@@ -42,6 +42,8 @@ import {
   tenderOfStore,
 } from './tenderDetails';
 import { MarkAsSentReminder } from './MarkAsSentReminder';
+import { SaveStatus } from './SaveStatus';
+import { createSaveTracker } from './saveTracker';
 import { TenderPageFooter } from './TenderPageFooter';
 import {
   TenderPageProvider,
@@ -87,6 +89,7 @@ const TenderPageView: Component = () => {
   const { stepsDone, setStepDone, clearStepsDone } = createStepsDone();
   const { setNextAction, nextAction } = createNextActions();
   const [lineCrumb, setLineCrumb] = createSignal<string>();
+  const saves = createSaveTracker();
   // The Evaluate line page's Show prices choice: held here, not in the tab,
   // so it lasts until the user leaves the tender (a different tender starts
   // afresh).
@@ -123,6 +126,7 @@ const TenderPageView: Component = () => {
       () => {
         setLogOpen(false);
         clearStepsDone();
+        saves.reset();
       },
       { defer: true }
     )
@@ -175,6 +179,7 @@ const TenderPageView: Component = () => {
     setNotice,
     logOpen,
     closeLog: () => setLogOpen(false),
+    saves,
   };
 
   const listPath = () => `/${params.storeId}/replenishment/procurement`;
@@ -270,6 +275,7 @@ const TenderPageView: Component = () => {
                       wrapStatus
                     />
                     <HeaderButtons>
+                      <SaveStatus state={saves.state()} />
                       <ExportPrintButton
                         context="TENDER"
                         dataId={node().id}

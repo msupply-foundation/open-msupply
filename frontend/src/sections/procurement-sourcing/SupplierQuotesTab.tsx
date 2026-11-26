@@ -49,6 +49,7 @@ import {
   type QuoteTableRow,
   type SupplierQuote,
 } from './supplierQuotes';
+import { useWindowSaves } from '../procurement/frame/windowSaves';
 
 /**
  * The supplier window's Quotes tab (spec/procurement/sourcing ui-surface SR3):
@@ -77,6 +78,9 @@ export const SupplierQuotesTab = (props: {
    * have: the supplier's quotes, documents and counts are read again. */
   onQuoteChanged: () => void;
 }) => {
+  // Loading quotes counts for the header's save status; checking a file
+  // first keeps nothing, so it doesn't.
+  const track = useWindowSaves('source:load-quotes');
   // The quote whose window is open, by id, so it follows a re-read of the
   // quotes and closes once the quote is gone.
   const [openQuoteId, setOpenQuoteId] = createSignal<string>();
@@ -212,9 +216,16 @@ export const SupplierQuotesTab = (props: {
     if (!current || !canConfirmLoad(current.check, reason(), loading())) return;
     setLoading(true);
     setRefusal(undefined);
-    const answer = await sendQuotesFile(
-      url(false),
-      loadQuotesBody(current.file, reason(), current.check.quotesLoadedDatetime)
+    const answer = await track(
+      sendQuotesFile(
+        url(false),
+        loadQuotesBody(
+          current.file,
+          reason(),
+          current.check.quotesLoadedDatetime
+        )
+      ),
+      sent => sent.kind === 'loaded'
     );
     setLoading(false);
     settleLoad(answer, current.file.name, {

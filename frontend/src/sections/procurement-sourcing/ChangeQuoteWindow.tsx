@@ -39,6 +39,7 @@ import {
   TenderLineQuotes,
   UpdateTenderQuote,
 } from './tenderSuppliers.generated';
+import { useWindowSaves } from '../procurement/frame/windowSaves';
 
 /**
  * The Change quote window (spec/procurement/sourcing ui-surface SR5): the
@@ -137,6 +138,7 @@ const ChangeQuoteForm = (props: {
   onClose: () => void;
   onSaved: (quote: QuoteDetail) => void;
 }) => {
+  const track = useWindowSaves('source:change-quote');
   // The draft is a store written by field, so typing never rebuilds an
   // input. It opens with the quote as read, and a re-read doesn't touch it.
   const [draft, setDraft] = createStore<QuoteDraft>(
@@ -164,10 +166,12 @@ const ChangeQuoteForm = (props: {
     if (!saveEnabled() || !input) return;
     props.setSaving(true);
     setServerError(undefined);
-    const result = await graphqlFetch(UpdateTenderQuote, {
-      storeId: props.storeId,
-      input,
-    });
+    const result = await track(
+      graphqlFetch(UpdateTenderQuote, { storeId: props.storeId, input }),
+      sent =>
+        sent.kind === 'success' &&
+        saveOutcome(sent.data.updateTenderQuote).kind === 'saved'
+    );
     props.setSaving(false);
     if (result.kind === 'graphqlError') {
       setServerError({ message: result.errors[0]?.message ?? '' });

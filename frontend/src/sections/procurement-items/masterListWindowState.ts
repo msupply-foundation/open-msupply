@@ -2,6 +2,7 @@ import { createSignal } from 'solid-js';
 import { t } from '@/intl';
 import { graphqlFetch } from '@/api/graphql';
 import { generateUUID } from '@/uuid';
+import { untracked, type TrackSave } from '../procurement/frame/saveTracker';
 import { masterListsResource } from '@/domain/masterList';
 import { importOutcome, type Added, type ImportResponse } from './importItems';
 import type { TenderLine } from './itemsList';
@@ -48,6 +49,11 @@ export interface MasterListWindowOptions {
   ) => Promise<ImportResponse | undefined>;
   /** A new line id; a UUID by default. */
   newId?: () => string;
+  /**
+   * Counts the import for the tender header's save status; uncounted by
+   * default.
+   */
+  track?: TrackSave;
 }
 
 /** The chosen list's items, once read. */
@@ -95,6 +101,7 @@ export const createMasterListWindow = (options: MasterListWindowOptions) => {
   const loadItems = options.loadItems ?? fetchListItems;
   const listName = options.listName ?? cachedListName;
   const send = options.send ?? sendImport;
+  const track = options.track ?? untracked;
   const newId = options.newId ?? generateUUID;
 
   const [listId, setListId] = createSignal<string>();
@@ -135,12 +142,13 @@ export const createMasterListWindow = (options: MasterListWindowOptions) => {
       list.name,
       list.adding.map(({ id, item }) => ({ id, itemId: item.id }))
     );
-    const response = await send(options.storeId, input);
-    setBusy(false);
-    const outcome = importOutcome(
-      response,
-      input.lines.map(line => line.id)
+    const ids = input.lines.map(line => line.id);
+    const response = await track(
+      send(options.storeId, input),
+      sent => importOutcome(sent, ids).kind === 'added'
     );
+    setBusy(false);
+    const outcome = importOutcome(response, ids);
     switch (outcome.kind) {
       case 'added':
         options.onAdded(outcome);

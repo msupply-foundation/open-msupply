@@ -1,0 +1,87 @@
+/* The tender header's save status (SaveStatus.tsx). Every state sits in the
+   one grid cell, so the status keeps the width of its widest state and the
+   header doesn't move as it changes; the shown state is visible, the others
+   hidden from sight and from screen readers. Clear of Export/Print beside it:
+   the header's gap alone set it against the button. */
+.status {
+  display: inline-grid;
+  place-items: center end;
+  margin-inline-end: var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
+.state {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  visibility: hidden;
+}
+
+.state[data-shown='true'] {
+  visibility: visible;
+}
+
+.mark,
+.tick {
+  display: inline-flex;
+}
+
+.mark svg,
+.tick svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+/* Saved: the done green, its words toned toward the body text (as an
+   Alert's are) so they read in both themes, the tick in the green itself. */
+.status[data-state='saved'] {
+  color: color-mix(in srgb, var(--status-finalised) 80%, var(--text-body));
+}
+
+.tick {
+  color: var(--status-finalised);
+}
+
+.status[data-state='saving'] {
+  color: var(--text-secondary);
+}
+
+.status[data-state='failed'] {
+  color: color-mix(in srgb, var(--error-main) 70%, var(--text-body));
+}
+
+/* Holds the info mark's room while it isn't shown: its 1rem icon and the
+   small gap before it. */
+.infoSpace {
+  display: inline-block;
+  inline-size: calc(1rem + var(--space-1));
+}
+
+.announcer {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Below laptop width (breakpoints.navOverlay) the marks alone, as the
+   header's buttons shed their labels: the words stay for screen readers. */
+@media (max-width: 1023px) {
+  .status {
+    margin-inline-end: 0;
+  }
+
+  .text {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
