@@ -3,23 +3,22 @@ import { t } from '@/intl';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { InlineLinkButton } from '@/ui/elements/buttons/InlineLinkButton';
 import type { PageNotice } from './TenderPageContext';
-import { noticeHeadline } from './pageNotice';
 
 /**
  * What just happened, as the tenders prototype draws it: a success alert
- * with the first sentence in bold as the headline, the rest after it, and
- * Dismiss, which clears it. Where it sits is the host's: the top of the page
+ * with its headline in bold, what that means after it, and Dismiss, which
+ * clears it. The two are separate strings, so no language's sentence is cut
+ * apart. Where it sits is the host's: the top of the page
  * body on most tabs, and in the Source tab's own flow there.
  */
 export const PageNoticeAlert: Component<{
   notice: PageNotice;
   onDismiss: () => void;
 }> = props => {
-  const parts = () => noticeHeadline(props.notice.text);
   return (
     <Alert severity="success" testId={props.notice.testId}>
-      <strong>{parts().lead}</strong>
-      <Show when={parts().rest}>{rest => <> {rest()}</>}</Show>{' '}
+      <strong>{props.notice.headline}</strong>
+      <Show when={props.notice.detail}>{detail => <> {detail()}</>}</Show>{' '}
       <InlineLinkButton
         tone="action"
         testId="tender-notice-dismiss"

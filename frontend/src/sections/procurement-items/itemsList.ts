@@ -441,7 +441,7 @@ export const itemsToConfirm = (
     onAddItem: () => void;
   }
 ): ToConfirmContent => ({
-  sentence: 'tender.items.to-confirm-note',
+  sentence: 'tender.items.to-confirm',
   gaps: gaps.map(gap =>
     gap.kind === 'incomplete'
       ? {

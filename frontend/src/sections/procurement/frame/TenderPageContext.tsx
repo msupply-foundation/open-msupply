@@ -42,7 +42,10 @@ export type NextAction = {
  * move clears it, and until the user dismisses it.
  */
 export type PageNotice = {
-  text: string;
+  /** What happened, in bold ("Tender confirmed."). */
+  headline: string;
+  /** What that means, after it, if anything. */
+  detail?: string;
   testId: string;
   atStatus: TenderStatus;
 };

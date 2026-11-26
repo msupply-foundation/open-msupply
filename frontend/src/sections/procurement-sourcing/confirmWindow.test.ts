@@ -163,8 +163,8 @@ describe('OMS-REG-PRCM-SRC-04.4 following the Source gap opens the Source tab wi
     expect(showsSourceStepNote(true, 'CONFIRMED', 'OTHER', 0)).toBe(false);
     // On HSH, suppliers are invited there: no supplier is needed here.
     expect(showsSourceStepNote(true, 'PLANNING', 'HSH', 0)).toBe(false);
-    expect(en['tender.sourcing.step-note']).toBe(
-      'To confirm: no suppliers added.'
+    expect(en['tender.sourcing.to-confirm-suppliers']).toBe(
+      '{{start}}To confirm:{{end}} no suppliers added.'
     );
   });
 

@@ -419,7 +419,7 @@ describe('OMS-REG-PRCM-HSH-03.24 a completed upload shows one success message, a
   it('says only that it was uploaded, while the tender is Advertised', () => {
     const notice = uploadedNotice();
     expect(notice).toEqual({
-      text: 'tender.sourcing.uploaded-to-hsh',
+      headline: 'tender.sourcing.uploaded-to-hsh',
       testId: 'tender-source-uploaded-success',
       atStatus: 'ADVERTISED',
     });
@@ -714,12 +714,11 @@ describe('hsh ui-surface H2: the band at the top of the tab', () => {
 
 describe('OMS-REG-PRCM-HSH-03.15 on the HSH route, confirming says only what changed', () => {
   it('says the tender is confirmed and the plan and items are locked, not to send the quote template', () => {
-    expect(confirmedNotice()).toEqual({
-      text: 'tender.sourcing.confirmed-notice',
-      testId: 'tender-source-confirmed-success',
-      atStatus: 'CONFIRMED',
+    expect(confirmedNotice()).toMatchObject({
+      headline: 'tender.sourcing.confirmed-headline',
+      detail: 'tender.sourcing.confirmed-detail',
     });
-    expect(catalogue['tender.sourcing.confirmed-notice']).not.toMatch(
+    expect(catalogue['tender.sourcing.confirmed-detail']).not.toMatch(
       /template/i
     );
   });

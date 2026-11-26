@@ -31,8 +31,9 @@ export const ToConfirmNotice: Component<
   const words = () => toConfirmWords(props.sentence);
   return (
     <Alert severity="warning" compact class={props.class} testId={props.testId}>
+      {words().before}
       <Show when={words().lead}>
-        <strong>{words().lead}</strong>{' '}
+        <strong>{words().lead}</strong>
       </Show>
       {words().rest}
       <For each={props.gaps}>

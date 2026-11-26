@@ -323,7 +323,7 @@ export const uploadResult = (
  * Advertised, which uploading makes it.
  */
 export const uploadedNotice = (): PageNotice => ({
-  text: t('tender.sourcing.uploaded-to-hsh'),
+  headline: t('tender.sourcing.uploaded-to-hsh'),
   testId: 'tender-source-uploaded-success',
   atStatus: 'ADVERTISED',
 });

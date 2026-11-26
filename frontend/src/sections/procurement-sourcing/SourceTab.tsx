@@ -824,7 +824,7 @@ export const SourceTab: Component = () => {
             is pressed on any tab. */}
         <Show when={showsStepNote()}>
           <ToConfirmNotice
-            sentence="tender.sourcing.step-note"
+            sentence="tender.sourcing.to-confirm-suppliers"
             gaps={[]}
             class={styles.note}
             testId="tender-source-step-note"

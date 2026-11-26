@@ -894,12 +894,16 @@ describe('OMS-REG-PRCM-SRC-04.14 Confirm tender is offered only while the tender
 describe('OMS-REG-PRCM-SRC-04.10 after confirming, a message says only what changed', () => {
   it('shows the confirmed message at the top of the page while Confirmed', () => {
     expect(confirmedNotice()).toEqual({
-      text: 'tender.sourcing.confirmed-notice',
+      headline: 'tender.sourcing.confirmed-headline',
+      detail: 'tender.sourcing.confirmed-detail',
       testId: 'tender-source-confirmed-success',
       atStatus: 'CONFIRMED',
     });
-    expect(en['tender.sourcing.confirmed-notice']).toBe(
-      'Tender confirmed. The plan and items can no longer be changed.'
+    // The headline and what it means are separate strings, so the bold
+    // headline is never cut out of a translated sentence.
+    expect(en['tender.sourcing.confirmed-headline']).toBe('Tender confirmed.');
+    expect(en['tender.sourcing.confirmed-detail']).toBe(
+      'The plan and items can no longer be changed.'
     );
   });
 

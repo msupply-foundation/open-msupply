@@ -169,7 +169,8 @@ export const markTenderAsSent = async (
  * at the top of the page while the tender is Confirmed.
  */
 export const confirmedNotice = (): PageNotice => ({
-  text: t('tender.sourcing.confirmed-notice'),
+  headline: t('tender.sourcing.confirmed-headline'),
+  detail: t('tender.sourcing.confirmed-detail'),
   testId: 'tender-source-confirmed-success',
   atStatus: 'CONFIRMED',
 });
@@ -179,7 +180,7 @@ export const confirmedNotice = (): PageNotice => ({
  * while the tender is Advertised.
  */
 export const sentNotice = (): PageNotice => ({
-  text: t('tender.sourcing.marked-sent-notice'),
+  headline: t('tender.sourcing.marked-sent-notice'),
   testId: 'tender-source-sent-success',
   atStatus: 'ADVERTISED',
 });
