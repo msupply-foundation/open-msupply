@@ -24,7 +24,7 @@
       <th class="number">{{ t(k="report.pack-size-times-packs", f="Pack size × packs") }}</th>
       <th class="number">{{ t(k="label.quantity", f="Quantity") }}</th>
       <th>{{ t(k="report.shelf-life", f="Shelf life") }}</th>
-      <th class="number">{{ t(k="report.lead-and-delivery-weeks", f="Lead + delivery (weeks)") }}</th>
+      <th>{{ t(k="report.delivery-time", f="Delivery time") }}</th>
       {% if prices -%}
       <th class="number">{{ t(k="label.price-per-pack", f="Price per pack") }}</th>
       <th class="number">{{ t(k="label.total", f="Total") }}{{ store }}</th>
@@ -77,7 +77,7 @@
       <td class="number">{{ quote.packsText }}</td>
       <td class="number">{{ quote.offeredQuantityText }}</td>
       <td>{{ quote.shelfLife }}</td>
-      <td class="number">{{ quote.leadAndDeliveryText }}</td>
+      <td>{{ quote.deliveryTime }}</td>
       {% if prices -%}
       <td class="number">{{ quote.pricePerPackText }}</td>
       <td class="number">{{ quote.totalInStoreCurrencyText }}</td>

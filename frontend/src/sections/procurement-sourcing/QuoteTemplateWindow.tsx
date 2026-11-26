@@ -3,7 +3,6 @@ import { t } from '@/intl';
 import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
 import { saveBlob } from '@/platform/openDocument';
-import { currentStoreName } from '@/store/storeContext';
 import { Button } from '@/ui/elements/buttons/Button';
 import { DialogCloseButton } from '@/ui/elements/buttons/StandardButtons';
 import { Alert } from '@/ui/elements/feedback/Alert';
@@ -11,13 +10,11 @@ import { Dialog } from '@/ui/elements/feedback/Dialog';
 import { Select } from '@/ui/elements/selectors/Select';
 import { Table } from '@/ui/elements/table/Table';
 import { LabelledValue } from '@/ui/elements/typography/LabelledValue';
-import { Text } from '@/ui/elements/typography/Text';
 import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import type { InvitedSupplier, TenderStatus } from './invitedSuppliers';
 import {
   canDownload,
-  columnHeading,
   fetchQuoteTemplate,
   fetchTemplate,
   firstSupplierId,
@@ -30,6 +27,7 @@ import {
   supplierOptions,
   templateColumns,
   templateFileName,
+  templateSections,
   topBlock,
 } from './quoteTemplate';
 import { TenderQuoteTemplatePreview } from './tenderSuppliers.generated';
@@ -121,9 +119,11 @@ export const QuoteTemplateWindow = (props: {
   const columns = () => templateColumns(read()?.tender.incoterm);
   const top = () => {
     const tender = read()?.tender;
-    return tender
-      ? topBlock(currentStoreName() ?? '', tender, chosen())
-      : undefined;
+    return tender ? topBlock(tender, chosen()) : undefined;
+  };
+  const sections = () => {
+    const tender = read()?.tender;
+    return tender ? templateSections(tender) : [];
   };
 
   const download = async () => {
@@ -200,31 +200,38 @@ export const QuoteTemplateWindow = (props: {
         </Show>
         <Show when={top()}>
           {block => (
-            <Stack gap="sm">
-              <Text variant="subtitle">{block().organisation}</Text>
-              <HStack gap="lg" align="start" wrap>
-                <For each={block().rows}>
-                  {row => (
-                    <LabelledValue label={row.label} variant="field">
-                      {row.value}
-                    </LabelledValue>
-                  )}
-                </For>
-              </HStack>
-            </Stack>
+            <HStack gap="lg" align="start" wrap>
+              <For each={block()}>
+                {row => (
+                  <LabelledValue label={row.label} variant="field">
+                    {row.value}
+                  </LabelledValue>
+                )}
+              </For>
+            </HStack>
           )}
         </Show>
         <Show when={!showsNoItems(read()?.lines.length)}>
           <Table label={t('tender.sourcing.quote-template')}>
             <thead>
+              <For each={sections()}>
+                {row => (
+                  <tr>
+                    <For each={row}>
+                      {section => (
+                        <th colSpan={section.span} class={styles.section}>
+                          {section.label}
+                        </th>
+                      )}
+                    </For>
+                  </tr>
+                )}
+              </For>
               <tr>
                 <For each={columns()}>
                   {column => (
                     <th data-numeric={column.numeric ? '' : undefined}>
-                      {columnHeading(column)}
-                      <Show when={column.hint}>
-                        <span class={styles.hint}>{column.hint}</span>
-                      </Show>
+                      {column.heading}
                     </th>
                   )}
                 </For>

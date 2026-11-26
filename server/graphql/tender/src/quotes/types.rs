@@ -1,7 +1,23 @@
-use async_graphql::*;
+use async_graphql::{dataloader::DataLoader, *};
+use graphql_core::{ContextExt, loader::NameRowLoader};
+use repository::TenderQuoteRow;
 use service::tender_quote::TenderQuoteDetail;
 
-use crate::evaluation::types::{TenderDeliveryMethod, TenderQuoteEvaluationOutcome};
+use crate::evaluation::types::TenderQuoteEvaluationOutcome;
+
+/// The linked manufacturer's name, or the manufacturer as the supplier wrote it when the quote
+/// has no link (spec/procurement/sourcing/rules.md, "Manufacturers").
+pub(crate) async fn manufacturer_name(ctx: &Context<'_>, quote: &TenderQuoteRow) -> Result<String> {
+    let Some(manufacturer_id) = &quote.manufacturer_id else {
+        return Ok(quote.manufacturer.clone());
+    };
+    let loader = ctx.get_loader::<DataLoader<NameRowLoader>>();
+    Ok(loader
+        .load_one(manufacturer_id.clone())
+        .await?
+        .map(|name| name.name)
+        .unwrap_or_else(|| quote.manufacturer.clone()))
+}
 
 /// A supplier's quote for a tender line: what the supplier offers, with the evaluators' marks
 pub struct TenderQuoteNode {
@@ -87,34 +103,31 @@ impl TenderQuoteNode {
         &self.quote.quote.shelf_life
     }
 
+    /// As the supplier wrote it
     pub async fn manufacturer(&self) -> &str {
         &self.quote.quote.manufacturer
     }
 
-    pub async fn brand_name(&self) -> &Option<String> {
-        &self.quote.quote.brand_name
+    /// The manufacturer name the quote's manufacturer links to: the one of that name, ignoring
+    /// capitals and extra spaces, when there is exactly one
+    pub async fn manufacturer_id(&self) -> &Option<String> {
+        &self.quote.quote.manufacturer_id
     }
 
-    pub async fn country_of_origin(&self) -> &Option<String> {
-        &self.quote.quote.country_of_origin
+    /// What to show for the manufacturer: the linked manufacturer's name, or as the supplier
+    /// wrote it when there is no link
+    pub async fn manufacturer_name(&self, ctx: &Context<'_>) -> Result<String> {
+        manufacturer_name(ctx, &self.quote.quote).await
     }
 
-    pub async fn manufacturer_lead_time_weeks(&self) -> i32 {
-        self.quote.quote.manufacturer_lead_time_weeks
+    /// How long the goods take to arrive, as the supplier gave it
+    pub async fn delivery_time(&self) -> &str {
+        &self.quote.quote.delivery_time
     }
 
-    pub async fn delivery_time_weeks(&self) -> i32 {
-        self.quote.quote.delivery_time_weeks
-    }
-
-    /// Blank when the supplier gave none that reads as sea, air or road, as a quote from Health
-    /// Supply Hub can be
-    pub async fn delivery_method(&self) -> Option<TenderDeliveryMethod> {
-        self.quote.quote.delivery_method.map(Into::into)
-    }
-
-    pub async fn lead_time_comment(&self) -> &Option<String> {
-        &self.quote.quote.lead_time_comment
+    /// SEA, AIR or ROAD, or any other method as the supplier gave it
+    pub async fn delivery_method(&self) -> &str {
+        &self.quote.quote.delivery_method
     }
 
     pub async fn supplier_comment(&self) -> &Option<String> {

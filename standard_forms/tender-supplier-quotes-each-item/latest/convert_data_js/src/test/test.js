@@ -19,8 +19,10 @@ const quote = (id, supplierName, unitCost, overrides) => ({
   id,
   supplierName,
   evaluationOutcome: 'NOT_EVALUATED',
-  manufacturer: 'Maker Ltd',
-  brandName: null,
+  // As the supplier wrote it, and as open mSupply names the manufacturer it
+  // links to
+  manufacturer: 'MAKER LTD.',
+  manufacturerName: 'Maker Ltd',
   offeredPackSize: 100,
   offeredNumberOfPacks: 20,
   offeredQuantity: 2000,
@@ -29,8 +31,7 @@ const quote = (id, supplierName, unitCost, overrides) => ({
   pricePerPackInStoreCurrency: unitCost * 100,
   unitCost,
   totalInStoreCurrency: unitCost * 2000,
-  manufacturerLeadTimeWeeks: 6,
-  deliveryTimeWeeks: 3,
+  deliveryTime: '12 weeks',
   shelfLife: '24 months',
   ...overrides,
 });
@@ -124,8 +125,8 @@ describe("OMS-REG-PRCM-EVL-10.5: each line's quotes from the cheapest unit cost,
     tied.data.tenderEvaluationLines.lines = [
       line('line-1', 1, 'AMX500', 'Amoxicillin', 10, [
         quote('q-z', 'Zeta Pharma', 0.05),
-        quote('q-a2', 'Alpha Medical', 0.05, { manufacturer: 'Zed Labs' }),
-        quote('q-a1', 'Alpha Medical', 0.05, { manufacturer: 'Acme Labs' }),
+        quote('q-a2', 'Alpha Medical', 0.05, { manufacturerName: 'Zed Labs' }),
+        quote('q-a1', 'Alpha Medical', 0.05, { manufacturerName: 'Acme Labs' }),
       ]),
     ];
     const rows = convert_data(tied).data.supplierQuotes.groups[0].quotes;
@@ -149,26 +150,39 @@ describe("OMS-REG-PRCM-EVL-10.5: each line's quotes from the cheapest unit cost,
       pricePerPackInStoreCurrencyText: '5.00',
       unitCostText: '0.05',
       totalInStoreCurrencyText: '100.00',
-      leadAndDeliveryText: '6 + 3',
+      deliveryTime: '12 weeks',
       shelfLife: '24 months',
       isCheapestAsQuoted: true,
     });
   });
 
-  it('reads a lead or delivery time not given as "-", and neither as blank', () => {
+  it('shows the manufacturer as open mSupply names it, or as the supplier wrote it when not linked', () => {
+    const named = response();
+    named.data.tenderEvaluationLines.lines = [
+      line('line-1', 1, 'AMX500', 'Amoxicillin', 10, [
+        quote('q-a', 'Alpha Medical', 0.05),
+        quote('q-b', 'Beta Supplies', 0.06, { manufacturer: 'Unlisted Labs', manufacturerName: 'Unlisted Labs' }),
+      ]),
+    ];
+    const rows = convert_data(named).data.supplierQuotes.groups[0].quotes;
+    expect(rows.map(q => q.manufacturer)).toEqual(['Maker Ltd', 'Unlisted Labs']);
+  });
+
+  it('shows the delivery time as the supplier gave it, and never orders by it', () => {
     const times = response();
     times.data.tenderEvaluationLines.lines = [
       line('line-1', 1, 'AMX500', 'Amoxicillin', 10, [
-        quote('q-a', 'Alpha Medical', 0.05, { manufacturerLeadTimeWeeks: 0 }),
-        quote('q-b', 'Beta Supplies', 0.06, { deliveryTimeWeeks: null }),
-        quote('q-c', 'Cardinal', 0.07, {
-          manufacturerLeadTimeWeeks: null,
-          deliveryTimeWeeks: null,
-        }),
+        quote('q-a', 'Alpha Medical', 0.05, { deliveryTime: '12 weeks' }),
+        quote('q-b', 'Beta Supplies', 0.06, { deliveryTime: '2 weeks' }),
+        quote('q-c', 'Cardinal', 0.07, { deliveryTime: '' }),
       ]),
     ];
     const rows = convert_data(times).data.supplierQuotes.groups[0].quotes;
-    expect(rows.map(q => q.leadAndDeliveryText)).toEqual(['0 + 3', '6 + -', '']);
+    expect(rows.map(q => [q.supplierName, q.deliveryTime])).toEqual([
+      ['Alpha Medical', '12 weeks'],
+      ['Beta Supplies', '2 weeks'],
+      ['Cardinal', ''],
+    ]);
   });
 
   it('names the store currency for the amounts in it', () => {

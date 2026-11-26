@@ -105,7 +105,6 @@ import {
   decisionText,
   deliveryMethodText,
   deliveryTimeText,
-  leadTimeCommentText,
   detailText,
   isShort,
   lineCrumb,
@@ -117,6 +116,7 @@ import {
   packDiffers,
   packSizeText,
   packsOfText,
+  productText,
   packsText,
   pagerText,
   QUOTE_COLUMN,
@@ -617,7 +617,7 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
       },
       {
         id: QUOTE_COLUMN.manufacturer,
-        c: { id: QUOTE_COLUMN.manufacturer, accessor: q => q.manufacturer },
+        c: { id: QUOTE_COLUMN.manufacturer, accessor: productText },
         sortKey: QUOTE_SORT_KEY.manufacturer,
         header: () => t('label.manufacturer'),
         ...getTextCell(),
@@ -713,20 +713,9 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
       {
         id: QUOTE_COLUMN.deliveryTime,
         c: { id: QUOTE_COLUMN.deliveryTime, accessor: deliveryTimeText },
-        sortKey: QUOTE_SORT_KEY.deliveryTime,
         header: () => t('tender.evaluation.delivery-time'),
         ...getTextCell(),
         size: remToPx(QUOTE_WIDTH_REM.deliveryTime),
-        // The lead time comment beneath: for a quote from Health Supply Hub
-        // it holds HSH's own words wherever the weeks were read from text
-        // that wasn't just a number of weeks (hsh rules § downloading).
-        cell: info => (
-          <TwoLines
-            first={deliveryTimeText(info.row.original)}
-            second={leadTimeCommentText(info.row.original)}
-            title={leadTimeCommentText(info.row.original)}
-          />
-        ),
       },
       {
         id: QUOTE_COLUMN.deliveryMethod,
@@ -1271,19 +1260,13 @@ const QuoteDetails = (props: {
       <FieldRow label={t('tender.evaluation.delivery-time')} readOnly>
         {deliveryTimeText(props.quote)}
       </FieldRow>
-      <FieldRow label={t('tender.quote.lead-time-comment')} readOnly>
-        {detailText(props.quote.leadTimeComment)}
-      </FieldRow>
       <FieldRow label={t('label.delivery-method')} readOnly>
         {deliveryMethodText(props.quote)}
       </FieldRow>
     </SidePanelSection>
     <SidePanelSection value="product" title={t('tender.evaluation.product')}>
       <FieldRow label={t('label.manufacturer')} readOnly>
-        {detailText(props.quote.manufacturer)}
-      </FieldRow>
-      <FieldRow label={t('tender.quote.country-of-origin')} readOnly>
-        {detailText(props.quote.countryOfOrigin)}
+        {detailText(props.quote.manufacturerName)}
       </FieldRow>
       <FieldRow label={t('tender.evaluation.supplier-identifier')} readOnly>
         {detailText(props.quote.supplierReference)}

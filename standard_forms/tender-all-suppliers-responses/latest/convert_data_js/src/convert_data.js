@@ -36,11 +36,10 @@ const compareText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const lower = text => (text || '').toLowerCase();
 
 // A supplier's quotes in line-number order, its quotes on one line by
-// manufacturer, then brand name, then a fixed order
+// manufacturer, then a fixed order
 const byLine = (a, b) =>
   (a.lineNumber || 0) - (b.lineNumber || 0) ||
-  compareText(lower(a.manufacturer), lower(b.manufacturer)) ||
-  compareText(lower(a.brandName), lower(b.brandName)) ||
+  compareText(lower(a.manufacturerName), lower(b.manufacturerName)) ||
   compareText(a.id || '', b.id || '');
 
 // One of the supplier's quotes: its line, then every detail of the quote, in
@@ -55,18 +54,14 @@ function quoteRow(quote) {
     offeredPackSizeText: formatQuantity(quote.offeredPackSize),
     pricePerPackText: formatPrice(quote.pricePerPack),
     currencyCode: quote.currencyCode || '',
-    manufacturer: quote.manufacturer || '',
-    brandName: quote.brandName || '',
-    countryOfOrigin: quote.countryOfOrigin || '',
     shelfLife: quote.shelfLife || '',
-    manufacturerLeadTimeWeeks: isNumber(quote.manufacturerLeadTimeWeeks)
-      ? quote.manufacturerLeadTimeWeeks
-      : '',
-    deliveryTimeWeeks: isNumber(quote.deliveryTimeWeeks)
-      ? quote.deliveryTimeWeeks
-      : '',
+    // Free text as the supplier gave it
+    deliveryTime: quote.deliveryTime || '',
+    // The linked manufacturer's name in open mSupply, or the supplier's text
+    manufacturer: quote.manufacturerName || '',
+    // SEA, AIR or ROAD, which the template prints in the user's language, or
+    // the method as the supplier gave it
     deliveryMethod: quote.deliveryMethod || '',
-    leadTimeComment: quote.leadTimeComment || '',
     supplierComment: quote.supplierComment || '',
   };
 }

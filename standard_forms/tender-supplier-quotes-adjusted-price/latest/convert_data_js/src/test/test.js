@@ -21,8 +21,10 @@ const quote = (id, supplierName, unitCost, priceAdjustmentPercent, overrides) =>
   id,
   supplierName,
   evaluationOutcome: 'NOT_EVALUATED',
-  manufacturer: 'Maker Ltd',
-  brandName: null,
+  // As the supplier wrote it, and as open mSupply names the manufacturer it
+  // links to
+  manufacturer: 'MAKER LTD.',
+  manufacturerName: 'Maker Ltd',
   offeredPackSize: 100,
   offeredNumberOfPacks: 20,
   offeredQuantity: 2000,
@@ -34,8 +36,7 @@ const quote = (id, supplierName, unitCost, priceAdjustmentPercent, overrides) =>
   adjustedUnitCost: unitCost * (1 + priceAdjustmentPercent / 100),
   isLowest: false,
   totalInStoreCurrency: unitCost * 2000,
-  manufacturerLeadTimeWeeks: 6,
-  deliveryTimeWeeks: 3,
+  deliveryTime: '12 weeks',
   shelfLife: '24 months',
   ...overrides,
 });
@@ -108,6 +109,10 @@ describe("OMS-REG-PRCM-EVL-10.7: each line's quotes with their adjustment and ad
       priceAdjustmentText: '+25%',
       adjustedUnitCostText: '0.05',
     });
+  });
+
+  it('shows the manufacturer as open mSupply names it and the delivery time as the supplier gave it', () => {
+    expect(group(1).quotes[0]).toMatchObject({ manufacturer: 'Maker Ltd', deliveryTime: '12 weeks' });
   });
 
   it('marks the lowest adjusted unit cost, not the server\'s lowest unit cost', () => {

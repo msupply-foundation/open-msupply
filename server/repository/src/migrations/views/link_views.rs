@@ -48,6 +48,7 @@ impl ViewMigrationFragment for ViewMigration {
                 DROP VIEW IF EXISTS changelog_view;
                 DROP VIEW IF EXISTS tender_line_view;
                 DROP VIEW IF EXISTS tender_supplier_view;
+                DROP VIEW IF EXISTS tender_quote_view;
             "#
         )?;
 
@@ -435,6 +436,15 @@ impl ViewMigrationFragment for ViewMigration {
                     tender_supplier
                 JOIN
                     name_link AS supplier_link ON tender_supplier.supplier_name_link_id = supplier_link.id;
+
+                CREATE VIEW tender_quote_view AS
+                SELECT
+                    tender_quote.*,
+                    manufacturer_link.name_id as manufacturer_id
+                FROM
+                    tender_quote
+                LEFT JOIN
+                    name_link AS manufacturer_link ON tender_quote.manufacturer_link_id = manufacturer_link.id;
             "#
         )?;
 

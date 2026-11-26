@@ -18,7 +18,10 @@ use repository::{
     TenderQuoteRepository, TenderQuoteRow, TenderQuoteRowRepository, TenderRow,
     TenderRowRepository, TenderStatus, TenderSupplierAddedBy, TenderSupplierRow,
     TenderSupplierRowRepository,
-    mock::{MockDataInserts, mock_item_a, mock_item_b, mock_store_a, mock_user_account_a},
+    mock::{
+        MockDataInserts, mock_item_a, mock_item_b, mock_name_store_b, mock_store_a,
+        mock_user_account_a,
+    },
     test_db::setup_all,
 };
 use serde_json::{Value, json};
@@ -366,11 +369,8 @@ async fn hsh_download_loads_submitted_quotes() {
     assert_eq!(first.supplier_reference.as_deref(), Some("REF-pacific_1"));
     assert_eq!(first.manufacturer, "Global Generics");
     assert_eq!(first.shelf_life, "24 months");
-    assert_eq!(first.delivery_time_weeks, 6);
-    assert_eq!(
-        first.delivery_method,
-        Some(repository::TenderDeliveryMethod::Sea)
-    );
+    assert_eq!(first.delivery_time, "6 weeks");
+    assert_eq!(first.delivery_method, "Sea freight");
     assert_eq!(
         first.supplier_comment.as_deref(),
         Some("Notes on pacific_1")
@@ -1113,7 +1113,7 @@ async fn hsh_download_holds_back_lines_it_cant_use() {
 }
 
 #[actix_rt::test]
-async fn hsh_download_keeps_hshs_words_where_it_cant_read_them() {
+async fn hsh_download_loads_delivery_and_manufacturer_as_the_supplier_wrote_them() {
     let (service_provider, connection) =
         setup("hsh_download_keeps_hshs_words", TenderStatus::Advertised).await;
     let mut courier = line("pacific_courier", "q_pacific", 1, 4.5, "USD");
@@ -1122,6 +1122,10 @@ async fn hsh_download_keeps_hshs_words_where_it_cant_read_them() {
     let mut on_request = line("pacific_on_request", "q_pacific", 2, 4.5, "USD");
     on_request.delivery_lead_time = "On request".to_string();
     on_request.method_of_delivery = "".to_string();
+    let mut by_air = line("pacific_by_air", "q_pacific", 3, 4.5, "USD");
+    by_air.delivery_lead_time = " 10 days ".to_string();
+    by_air.method_of_delivery = " air ".to_string();
+    by_air.manufacturer_id = "hsh_store_b".to_string();
     let submitted = HshSubmittedQuotes {
         quotes: vec![quote(
             "q_pacific",
@@ -1129,32 +1133,39 @@ async fn hsh_download_keeps_hshs_words_where_it_cant_read_them() {
             "Pacific Pharma Supplies",
             "2026-11-22T23:30:00Z",
         )],
-        lines: vec![courier, on_request],
-        manufacturers: HashMap::from([(MANUFACTURER.to_string(), "Global Generics".to_string())]),
+        lines: vec![courier, on_request, by_air],
+        manufacturers: HashMap::from([
+            (MANUFACTURER.to_string(), "Global Generics".to_string()),
+            ("hsh_store_b".to_string(), "store  B".to_string()),
+        ]),
         ..Default::default()
     };
     apply(&service_provider, &submitted, &[]);
     let quotes = quotes_of(&connection, &invited(&connection)[SUPPLIER_A].id);
 
-    // covers: OMS-REG-PRCM-HSH-06.26 — a lead time in months is read as whole weeks, rounded up;
-    // a method that isn't sea, air or road is left blank rather than guessed; HSH's own words are
-    // kept in the lead-time comment
-    let courier = &quotes[0];
-    assert_eq!(
-        courier.hsh_quote_line_id.as_deref(),
-        Some("pacific_courier")
-    );
-    assert_eq!(courier.delivery_time_weeks, 13);
-    assert_eq!(courier.delivery_method, None);
-    assert_eq!(
-        courier.lead_time_comment.as_deref(),
-        Some("3 months; Courier")
-    );
-    // No number reads as 0, with HSH's words beside it; no method given is blank
-    let on_request = &quotes[1];
-    assert_eq!(on_request.delivery_time_weeks, 0);
-    assert_eq!(on_request.delivery_method, None);
-    assert_eq!(on_request.lead_time_comment.as_deref(), Some("On request"));
+    // covers: OMS-REG-PRCM-HSH-06.26 — the lead time and the method load as the supplier wrote
+    // them, as a template's do: the method as SEA, AIR or ROAD when it names one of them
+    let downloaded = |hsh_line: &str| {
+        quotes
+            .iter()
+            .find(|quote| quote.hsh_quote_line_id.as_deref() == Some(hsh_line))
+            .unwrap()
+    };
+    let courier = downloaded("pacific_courier");
+    assert_eq!(courier.delivery_time, "3 months");
+    assert_eq!(courier.delivery_method, "Courier");
+    let on_request = downloaded("pacific_on_request");
+    assert_eq!(on_request.delivery_time, "On request");
+    assert_eq!(on_request.delivery_method, "");
+    let by_air = downloaded("pacific_by_air");
+    assert_eq!(by_air.delivery_time, "10 days");
+    assert_eq!(by_air.delivery_method, "AIR");
+
+    // covers: OMS-REG-PRCM-SRC-07.36 — the manufacturer links to open mSupply's of that name,
+    // ignoring capitals and extra spaces, and keeps HSH's words; one with no such name has no link
+    assert_eq!(by_air.manufacturer, "store  B");
+    assert_eq!(by_air.manufacturer_id, Some(mock_name_store_b().id));
+    assert_eq!(courier.manufacturer_id, None);
 }
 
 #[actix_rt::test]
@@ -1419,12 +1430,8 @@ async fn hsh_download_against_a_mock_hsh() {
     let suppliers = invited(&connection);
     assert_eq!(suppliers.len(), 1);
     let quotes = quotes_of(&connection, &suppliers[SUPPLIER_A].id);
-    assert_eq!(quotes[0].delivery_time_weeks, 2);
-    assert_eq!(
-        quotes[0].delivery_method,
-        Some(repository::TenderDeliveryMethod::Air)
-    );
-    assert_eq!(quotes[0].lead_time_comment.as_deref(), Some("14 days"));
+    assert_eq!(quotes[0].delivery_time, "14 days");
+    assert_eq!(quotes[0].delivery_method, "AIR");
 
     // covers: OMS-REG-PRCM-HSH-06.17 — the attachment's file is kept on this server, under its
     // document, with the bytes HSH gave

@@ -80,7 +80,7 @@ async fn supplier_quotes_adjusted_price_lists_quotes_from_the_lowest_adjusted_un
             "Price per pack (NZD)",
             "Unit cost (NZD)",
             "Total (NZD)",
-            "Lead + delivery (weeks)",
+            "Delivery time",
             "Shelf life",
             "+/- %",
             "Adjusted unit cost (NZD)",

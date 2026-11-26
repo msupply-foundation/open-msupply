@@ -15,7 +15,6 @@ import {
   changeQuoteAction,
   decisionText,
   deliveryMethodText,
-  leadTimeCommentText,
   deliveryTimeText,
   detailText,
   evaluateListPath,
@@ -32,6 +31,7 @@ import {
   packsText,
   pagerTargets,
   pagerText,
+  productText,
   QUOTE_COLUMN,
   QUOTE_PINNING,
   QUOTE_SORT_KEY,
@@ -99,12 +99,9 @@ const quote = (over: Partial<LineQuote> = {}): LineQuote => ({
   totalInStoreCurrency: 550,
   shelfLife: '24 months',
   manufacturer: 'Aspen',
-  brandName: 'Amoxil',
-  countryOfOrigin: 'South Africa',
-  manufacturerLeadTimeWeeks: 4,
-  deliveryTimeWeeks: 6,
+  manufacturerName: 'Aspen',
+  deliveryTime: '10 weeks',
   deliveryMethod: 'SEA',
-  leadTimeComment: null,
   supplierComment: null,
   documentsCount: 0,
   supplierDocumentsCount: 0,
@@ -212,34 +209,14 @@ describe('OMS-REG-PRCM-EVL-02.5 a quote’s offered quantity', () => {
 });
 
 describe('the delivery time and method', () => {
-  it('reads the lead time and delivery time together, in weeks', () => {
-    expect(
-      deliveryTimeText(
-        quote({ manufacturerLeadTimeWeeks: 5, deliveryTimeWeeks: 3 })
-      )
-    ).toBe('8 weeks');
-    expect(
-      deliveryTimeText(
-        quote({ manufacturerLeadTimeWeeks: 1, deliveryTimeWeeks: 0 })
-      )
-    ).toBe('1 week');
+  it('reads the delivery time as the supplier gave it, or a dash', () => {
+    expect(deliveryTimeText(quote({ deliveryTime: 'About 3 months' }))).toBe(
+      'About 3 months'
+    );
+    expect(deliveryTimeText(quote({ deliveryTime: '' }))).toBe('—');
   });
   it('names the delivery method', () => {
     expect(deliveryMethodText(quote({ deliveryMethod: 'SEA' }))).toBe('Sea');
-  });
-  // OMS-REG-PRCM-HSH-06.26
-  it('reads a blank method, from Health Supply Hub, as Not given', () => {
-    expect(deliveryMethodText(quote({ deliveryMethod: null }))).toBe(
-      'Not given'
-    );
-  });
-  it('gives the lead time comment to show beneath the weeks', () => {
-    expect(
-      leadTimeCommentText(quote({ leadTimeComment: ' 3 months; Courier ' }))
-    ).toBe('3 months; Courier');
-    expect(leadTimeCommentText(quote({ leadTimeComment: null }))).toBe(
-      undefined
-    );
   });
 });
 
@@ -446,7 +423,10 @@ describe('OMS-REG-PRCM-EVL-08.11 sorting a column orders the quotes by it', () =
     expect(QUOTE_SORT_KEY[QUOTE_COLUMN.supplier]).toBe('supplierName');
     expect(QUOTE_SORT_KEY[QUOTE_COLUMN.manufacturer]).toBe('product');
     expect(QUOTE_SORT_KEY[QUOTE_COLUMN.shelfLife]).toBe('shelfLife');
-    expect(QUOTE_SORT_KEY[QUOTE_COLUMN.deliveryTime]).toBe('deliveryTime');
+    // Free text, so not sorted (sourcing rules § a quote's details).
+    expect(Object.hasOwn(QUOTE_SORT_KEY, QUOTE_COLUMN.deliveryTime)).toBe(
+      false
+    );
     expect(
       quoteSort({ key: QUOTE_SORT_KEY[QUOTE_COLUMN.decision] }, false)
     ).toEqual({ key: 'decision' });
@@ -461,9 +441,11 @@ describe('OMS-REG-PRCM-EVL-08.11 sorting a column orders the quotes by it', () =
     );
     expect(sortOffered(QUOTE_SORT_KEY[QUOTE_COLUMN.rank], true)).toBe(true);
   });
-  it('every column of the table has a sort', () => {
+  it('every column of the table but Delivery time has a sort', () => {
     expect(Object.keys(QUOTE_SORT_KEY).sort()).toEqual(
-      Object.values(QUOTE_COLUMN).sort()
+      Object.values(QUOTE_COLUMN)
+        .filter(id => id !== QUOTE_COLUMN.deliveryTime)
+        .sort()
     );
   });
 });
@@ -719,6 +701,27 @@ describe('OMS-REG-PRCM-EVL-08.8 a finalised tender’s line page is read only', 
         now
       )
     ).toBe(true);
+  });
+});
+
+describe('the Manufacturer and Delivery method columns (evaluation ui-surface EV2)', () => {
+  it("shows the linked manufacturer's name in open mSupply, or as the supplier wrote it", () => {
+    expect(
+      productText(
+        quote({ manufacturer: 'aspen  pharma', manufacturerName: 'Aspen' })
+      )
+    ).toBe('Aspen');
+    expect(
+      productText(
+        quote({ manufacturer: 'Zeta Labs', manufacturerName: 'Zeta Labs' })
+      )
+    ).toBe('Zeta Labs');
+  });
+
+  it('OMS-REG-PRCM-SRC-07.40 shows a method other than Sea, Air or Road as the supplier gave it', () => {
+    const courier = quote({ deliveryMethod: 'Courier' });
+    expect(deliveryMethodText(courier)).toBe('Courier');
+    expect(deliveryMethodText(quote({ deliveryMethod: 'ROAD' }))).toBe('Road');
   });
 });
 

@@ -3,14 +3,13 @@
 use chrono::{NaiveDate, NaiveDateTime};
 
 use crate::{
-    EqualFilter, NameRow, NameRowRepository, Pagination, StringFilter, TenderDeliveryMethod,
-    TenderExchangeRateFilter, TenderExchangeRateRepository, TenderExchangeRateRow,
-    TenderExchangeRateRowRepository, TenderLineFilter, TenderLineRepository, TenderLineRow,
-    TenderLineRowRepository, TenderLineSort, TenderLineSortField, TenderQuoteEvaluationOutcome,
-    TenderQuoteFilter, TenderQuoteRepository, TenderQuoteRow, TenderQuoteRowRepository,
-    TenderQuoteSort, TenderQuoteSortField, TenderRow, TenderRowRepository, TenderSupplierAddedBy,
-    TenderSupplierFilter, TenderSupplierRepository, TenderSupplierRow, TenderSupplierRowRepository,
-    TenderSupplierSort, TenderSupplierSortField,
+    EqualFilter, NameRow, NameRowRepository, Pagination, StringFilter, TenderExchangeRateFilter,
+    TenderExchangeRateRepository, TenderExchangeRateRow, TenderExchangeRateRowRepository,
+    TenderLineFilter, TenderLineRepository, TenderLineRow, TenderLineRowRepository, TenderLineSort,
+    TenderLineSortField, TenderQuoteEvaluationOutcome, TenderQuoteFilter, TenderQuoteRepository,
+    TenderQuoteRow, TenderQuoteRowRepository, TenderQuoteSort, TenderQuoteSortField, TenderRow,
+    TenderRowRepository, TenderSupplierAddedBy, TenderSupplierFilter, TenderSupplierRepository,
+    TenderSupplierRow, TenderSupplierRowRepository, TenderSupplierSort, TenderSupplierSortField,
     mock::{
         MockDataInserts, currency_a, currency_b, mock_item_a, mock_item_b, mock_name_a,
         mock_name_b, mock_store_a, mock_user_account_a,
@@ -66,8 +65,8 @@ fn quote(id: &str, supplier_id: &str, line_id: &str) -> TenderQuoteRow {
         currency_id: currency_a().id,
         shelf_life: "24 months".to_string(),
         manufacturer: "Maker".to_string(),
-        manufacturer_lead_time_weeks: 4,
-        delivery_time_weeks: 2,
+        delivery_time: "6 weeks".to_string(),
+        delivery_method: "SEA".to_string(),
         ..Default::default()
     }
 }
@@ -152,13 +151,11 @@ async fn tender_rows_keep_every_column() {
         price_per_pack: 14.75,
         currency_id: currency_b().id,
         shelf_life: "Expiry 2028-01".to_string(),
-        manufacturer: "Pharma Co".to_string(),
-        brand_name: Some("Brand".to_string()),
-        country_of_origin: Some("India".to_string()),
-        manufacturer_lead_time_weeks: 6,
-        delivery_time_weeks: 3,
-        delivery_method: Some(TenderDeliveryMethod::Air),
-        lead_time_comment: Some("Holiday shutdown".to_string()),
+        manufacturer: "pharma co ".to_string(),
+        // The manufacturer link reads back through the name link
+        manufacturer_id: Some(mock_name_b().id),
+        delivery_time: "9 weeks, by courier".to_string(),
+        delivery_method: "Courier".to_string(),
         supplier_comment: Some("Bulk discount".to_string()),
         price_adjustment_percent: 12.5,
         evaluator_comment: Some("Freight included".to_string()),
