@@ -89,6 +89,7 @@ fn connect_to_hsh(connection: &repository::StorageConnection) {
             url: "https://hsh.example.org".to_string(),
             username: "integration".to_string(),
             password: "secret".to_string(),
+            ..Default::default()
         },
     )
     .unwrap();

@@ -10,9 +10,9 @@ use graphql_core::{
 use service::{
     auth::{Resource, ResourceAccessRequest},
     hsh::{
-        HshConnection, HshError, HshSettingsInput, TestHshConnectionError as ServiceTestError,
-        UpdateHshSettingsError as ServiceUpdateError, get_hsh_connection, hsh_settings_to_test,
-        test_hsh_connection, update_hsh_settings,
+        DEFAULT_HSH_URL, HshConnection, HshError, HshSettingsInput,
+        TestHshConnectionError as ServiceTestError, UpdateHshSettingsError as ServiceUpdateError,
+        get_hsh_connection, hsh_settings_to_test, test_hsh_connection, update_hsh_settings,
     },
 };
 
@@ -38,10 +38,16 @@ fn server_admin(ctx: &Context<'_>) -> Result<()> {
 pub struct HshSettingsNode {
     /// Whether tenders may use HSH
     pub is_enabled: bool,
+    /// HSH's address: `defaultUrl` when none is saved
     pub url: String,
+    /// The live HSH's address, used unless another is saved. Any other `url` is a custom server.
+    pub default_url: String,
     pub username: String,
     /// Whether tenders can be advertised through HSH: turned on, with every detail filled in
     pub is_connected: bool,
+    /// The HSH organisation the user belonged to when the connection was last saved turned on.
+    /// Null for a connection saved before it was kept, or never saved turned on.
+    pub organisation_name: Option<String>,
 }
 
 impl From<HshConnection> for HshSettingsNode {
@@ -51,12 +57,15 @@ impl From<HshConnection> for HshSettingsNode {
             url,
             username,
             is_connected,
+            organisation_name,
         } = connection;
         HshSettingsNode {
             is_enabled,
             url,
+            default_url: DEFAULT_HSH_URL.to_string(),
             username,
             is_connected,
+            organisation_name,
         }
     }
 }
@@ -64,9 +73,11 @@ impl From<HshConnection> for HshSettingsNode {
 #[derive(InputObject)]
 pub struct HshSettingsInputNode {
     pub is_enabled: bool,
+    /// Blank for the live HSH
     pub url: String,
     pub username: String,
-    /// Entered every time: the saved password is never sent back, so it can't stand in
+    /// Entered for every save turned on and every test: the saved password is never sent back,
+    /// so it can't stand in. A save turned off keeps the saved one when this is blank.
     pub password: String,
 }
 
@@ -99,7 +110,7 @@ pub struct HshMissingDetails;
 #[Object]
 impl HshMissingDetails {
     pub async fn description(&self) -> &str {
-        "The password is needed, and so are the address and user name to connect"
+        "The user name and password are needed to connect"
     }
 }
 
@@ -130,6 +141,14 @@ impl HshUserHasNoOrganisation {
     }
 }
 
+pub struct HshNotIntegrationUser;
+#[Object]
+impl HshNotIntegrationUser {
+    pub async fn description(&self) -> &str {
+        "The Health Supply Hub user isn't an integration user. Use the organisation's integration user."
+    }
+}
+
 /// Something answered at the address, but not as HSH's API does
 pub struct HshUnexpectedResponse(pub String);
 #[Object]
@@ -153,6 +172,31 @@ impl HshRejected {
 pub enum UpdateHshSettingsErrorInterface {
     HshInvalidUrl(HshInvalidUrl),
     HshMissingDetails(HshMissingDetails),
+    HshCannotReach(HshCannotReach),
+    HshUnexpectedResponse(HshUnexpectedResponse),
+    HshInvalidCredentials(HshInvalidCredentials),
+    HshUserHasNoOrganisation(HshUserHasNoOrganisation),
+    HshNotIntegrationUser(HshNotIntegrationUser),
+    HshRejected(HshRejected),
+}
+
+impl From<HshError> for UpdateHshSettingsErrorInterface {
+    fn from(error: HshError) -> Self {
+        use UpdateHshSettingsErrorInterface as Error;
+        let description = error.to_string();
+        match error {
+            HshError::CannotReach(_) => Error::HshCannotReach(HshCannotReach(description)),
+            HshError::UnexpectedResponse(_) => {
+                Error::HshUnexpectedResponse(HshUnexpectedResponse(description))
+            }
+            HshError::InvalidCredentials(_) => {
+                Error::HshInvalidCredentials(HshInvalidCredentials(description))
+            }
+            HshError::NoOrganisation => Error::HshUserHasNoOrganisation(HshUserHasNoOrganisation),
+            HshError::NotIntegrationUser => Error::HshNotIntegrationUser(HshNotIntegrationUser),
+            HshError::Rejected { .. } => Error::HshRejected(HshRejected(description)),
+        }
+    }
 }
 
 #[derive(SimpleObject)]
@@ -185,6 +229,7 @@ pub enum TestHshConnectionErrorInterface {
     HshUnexpectedResponse(HshUnexpectedResponse),
     HshInvalidCredentials(HshInvalidCredentials),
     HshUserHasNoOrganisation(HshUserHasNoOrganisation),
+    HshNotIntegrationUser(HshNotIntegrationUser),
     HshRejected(HshRejected),
 }
 
@@ -217,15 +262,15 @@ pub struct HshCentralMutations;
 
 #[Object]
 impl HshCentralMutations {
-    /// Saves the HSH connection. Doesn't sign in to HSH: `testConnection` does.
+    /// Saves the HSH connection. Turned on, it signs in to HSH first, and saves only details HSH
+    /// accepts for an integration user.
     pub async fn update_settings(
         &self,
         ctx: &Context<'_>,
         input: HshSettingsInputNode,
     ) -> Result<UpdateHshSettingsResponse> {
         server_admin(ctx)?;
-        let service_context = ctx.service_provider().basic_context()?;
-        match update_hsh_settings(&service_context.connection, input.into()) {
+        match update_hsh_settings(ctx.service_provider(), input.into()).await {
             Ok(connection) => Ok(UpdateHshSettingsResponse::Response(connection.into())),
             Err(error) => {
                 use UpdateHshSettingsErrorInterface as Error;
@@ -234,6 +279,7 @@ impl HshCentralMutations {
                     ServiceUpdateError::MissingDetails => {
                         Error::HshMissingDetails(HshMissingDetails)
                     }
+                    ServiceUpdateError::Hsh(error) => error.into(),
                     ServiceUpdateError::NotACentralServer => {
                         return Err(StandardGraphqlError::BadUserInput(
                             "Not a central server".to_string(),
@@ -289,6 +335,9 @@ impl HshCentralMutations {
                     }
                     HshError::NoOrganisation => {
                         Error::HshUserHasNoOrganisation(HshUserHasNoOrganisation)
+                    }
+                    HshError::NotIntegrationUser => {
+                        Error::HshNotIntegrationUser(HshNotIntegrationUser)
                     }
                     HshError::Rejected { .. } => Error::HshRejected(HshRejected(description)),
                 }

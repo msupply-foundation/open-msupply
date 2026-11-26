@@ -4,6 +4,7 @@ query Me {
       id
       username
       displayName
+      permissions
       organisation {
         id
         code

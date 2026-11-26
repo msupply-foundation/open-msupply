@@ -4169,13 +4169,14 @@ type HelpDocumentNode {
 
 union HelpDocumentsResponse = HelpDocumentConnector
 
-type HshCannotReach implements TestHshConnectionErrorInterface {
+type HshCannotReach implements UpdateHshSettingsErrorInterface & TestHshConnectionErrorInterface {
 	description: String!
 }
 
 type HshCentralMutations {
 	"""
-	Saves the HSH connection. Doesn't sign in to HSH: `testConnection` does.
+	Saves the HSH connection. Turned on, it signs in to HSH first, and saves only details HSH
+	accepts for an integration user.
 	"""
 	updateSettings(input: HshSettingsInputNode!): UpdateHshSettingsResponse!
 	"""
@@ -4211,7 +4212,7 @@ type HshDownloadFailed implements DownloadTenderQuotesFromHshErrorInterface {
 	hshDescription: String!
 }
 
-type HshInvalidCredentials implements TestHshConnectionErrorInterface {
+type HshInvalidCredentials implements UpdateHshSettingsErrorInterface & TestHshConnectionErrorInterface {
 	description: String!
 }
 
@@ -4224,6 +4225,10 @@ type HshMissingDetails implements UpdateHshSettingsErrorInterface & TestHshConne
 }
 
 type HshNotConnected implements UploadTenderToHshErrorInterface & DownloadTenderQuotesFromHshErrorInterface {
+	description: String!
+}
+
+type HshNotIntegrationUser implements UpdateHshSettingsErrorInterface & TestHshConnectionErrorInterface {
 	description: String!
 }
 
@@ -4328,16 +4333,20 @@ type HshQuotesNotReleased implements DownloadTenderQuotesFromHshErrorInterface {
 	description: String!
 }
 
-type HshRejected implements TestHshConnectionErrorInterface {
+type HshRejected implements UpdateHshSettingsErrorInterface & TestHshConnectionErrorInterface {
 	description: String!
 }
 
 input HshSettingsInputNode {
 	isEnabled: Boolean!
+	"""
+	Blank for the live HSH
+	"""
 	url: String!
 	username: String!
 	"""
-	Entered every time: the saved password is never sent back, so it can't stand in
+	Entered for every save turned on and every test: the saved password is never sent back,
+	so it can't stand in. A save turned off keeps the saved one when this is blank.
 	"""
 	password: String!
 }
@@ -4350,19 +4359,31 @@ type HshSettingsNode {
 	Whether tenders may use HSH
 	"""
 	isEnabled: Boolean!
+	"""
+	HSH's address: `defaultUrl` when none is saved
+	"""
 	url: String!
+	"""
+	The live HSH's address, used unless another is saved. Any other `url` is a custom server.
+	"""
+	defaultUrl: String!
 	username: String!
 	"""
 	Whether tenders can be advertised through HSH: turned on, with every detail filled in
 	"""
 	isConnected: Boolean!
+	"""
+	The HSH organisation the user belonged to when the connection was last saved turned on.
+	Null for a connection saved before it was kept, or never saved turned on.
+	"""
+	organisationName: String
 }
 
 type HshTenderNotFound implements DownloadTenderQuotesFromHshErrorInterface {
 	description: String!
 }
 
-type HshUnexpectedResponse implements TestHshConnectionErrorInterface {
+type HshUnexpectedResponse implements UpdateHshSettingsErrorInterface & TestHshConnectionErrorInterface {
 	description: String!
 }
 
@@ -4374,7 +4395,7 @@ type HshUploadFailed implements UploadTenderToHshErrorInterface {
 	hshDescription: String!
 }
 
-type HshUserHasNoOrganisation implements TestHshConnectionErrorInterface {
+type HshUserHasNoOrganisation implements UpdateHshSettingsErrorInterface & TestHshConnectionErrorInterface {
 	description: String!
 }
 

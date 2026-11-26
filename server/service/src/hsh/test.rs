@@ -1,18 +1,20 @@
-use httpmock::{Method::POST, MockServer};
-use repository::{mock::MockDataInserts, test_db::setup_all};
+use httpmock::{Method::POST, Mock, MockServer};
+use repository::{
+    KeyType, KeyValueStoreRepository, StorageConnection, mock::MockDataInserts, test_db::setup_all,
+};
 use serde_json::json;
 
 use super::{
-    HshClient, HshConnection, HshError, HshSettings, HshSettingsInput, TestHshConnectionError,
-    UpdateHshSettingsError, get_hsh_connection, hsh_settings_to_test,
-    is_central_server_connected_to_hsh,
+    DEFAULT_HSH_URL, HshClient, HshConnection, HshError, HshSettings, HshSettingsInput,
+    TestHshConnectionError, UpdateHshSettingsError, get_hsh_connection, get_hsh_settings,
+    hsh_settings_to_test, is_central_server_connected_to_hsh,
     types::{
         HshTenderRequest, HshTenderRequestStatus, HshUpdateTenderRequest, HshWorkflowType,
         HshWorkflowTypeInput,
     },
     update_hsh_settings,
 };
-use crate::sync::test_util_set_is_central_server;
+use crate::{service_provider::ServiceProvider, sync::test_util_set_is_central_server};
 
 fn settings(url: &str) -> HshSettings {
     HshSettings {
@@ -20,6 +22,7 @@ fn settings(url: &str) -> HshSettings {
         url: url.to_string(),
         username: "integration".to_string(),
         password: "secret".to_string(),
+        ..Default::default()
     }
 }
 
@@ -32,57 +35,95 @@ fn input(is_enabled: bool, password: &str) -> HshSettingsInput {
     }
 }
 
-fn me_body() -> serde_json::Value {
+/// The input for a save or test against a mock HSH
+fn input_for(server: &MockServer, is_enabled: bool, password: &str) -> HshSettingsInput {
+    HshSettingsInput {
+        url: server.base_url(),
+        ..input(is_enabled, password)
+    }
+}
+
+fn me_with_permissions(permissions: &[&str]) -> serde_json::Value {
     json!({ "data": { "me": {
         "id": "user", "username": "integration", "displayName": "Integration",
+        "permissions": permissions,
         "organisation": { "id": "org", "code": "MOH", "name": "Ministry of Health" }
     } } })
+}
+
+fn me_body() -> serde_json::Value {
+    me_with_permissions(&["ORGANISATION_INTEGRATION"])
 }
 
 fn token_body(token: &str) -> serde_json::Value {
     json!({ "data": { "authToken": { "__typename": "AuthToken", "token": token } } })
 }
 
+/// An HSH that accepts the sign-in, with `me` as the user it reports. Returns the sign-in mock.
+fn hsh_answering(server: &MockServer, me: serde_json::Value) -> Mock<'_> {
+    let sign_in = server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("authToken")
+            .body_includes("\"password\":\"secret\"");
+        then.status(200).json_body(token_body("t1"));
+    });
+    server.mock(|when, then| {
+        when.method(POST).path("/graphql").body_includes("query Me");
+        then.status(200).json_body(me);
+    });
+    sign_in
+}
+
+fn saved(connection: &StorageConnection) -> HshSettings {
+    get_hsh_settings(connection).unwrap().unwrap()
+}
+
 #[actix_rt::test]
 async fn hsh_settings_saved_and_connected() {
-    let (_, connection, _, _) =
+    let (_, connection, connection_manager, _) =
         setup_all("hsh_settings_saved_and_connected", MockDataInserts::none()).await;
-    let saved_password = || {
-        super::get_hsh_settings(&connection)
-            .unwrap()
-            .map(|settings| settings.password)
-    };
+    let service_provider = ServiceProvider::new(connection_manager);
+    let hsh = MockServer::start();
+    let sign_in = hsh_answering(&hsh, me_body());
 
     // covers: OMS-REG-PRCM-HSH-01.1
     test_util_set_is_central_server(false);
     assert_eq!(
-        update_hsh_settings(&connection, input(true, "secret")),
+        update_hsh_settings(&service_provider, input_for(&hsh, true, "secret")).await,
         Err(UpdateHshSettingsError::NotACentralServer)
     );
 
+    // covers: OMS-REG-PRCM-HSH-01.16
+    // With nothing saved, the connection is to the live HSH
     test_util_set_is_central_server(true);
     assert_eq!(
         get_hsh_connection(&connection).unwrap(),
-        HshConnection::default()
+        HshConnection {
+            is_enabled: false,
+            url: DEFAULT_HSH_URL.to_string(),
+            username: "".to_string(),
+            is_connected: false,
+            organisation_name: None,
+        }
     );
     assert!(!is_central_server_connected_to_hsh(&connection).unwrap());
 
-    // covers: OMS-REG-PRCM-HSH-01.3
+    // covers: OMS-REG-PRCM-HSH-01.23
+    // Turning it on needs the user name and password, and nothing is sent to HSH without them
     for missing in [
         HshSettingsInput {
-            url: "".to_string(),
-            ..input(true, "secret")
-        },
-        HshSettingsInput {
             username: " ".to_string(),
-            ..input(true, "secret")
+            ..input_for(&hsh, true, "secret")
         },
+        input_for(&hsh, true, ""),
     ] {
         assert_eq!(
-            update_hsh_settings(&connection, missing),
+            update_hsh_settings(&service_provider, missing).await,
             Err(UpdateHshSettingsError::MissingDetails)
         );
     }
+    sign_in.assert_calls(0);
 
     // covers: OMS-REG-PRCM-HSH-01.8
     for url in [
@@ -96,12 +137,13 @@ async fn hsh_settings_saved_and_connected() {
     ] {
         assert_eq!(
             update_hsh_settings(
-                &connection,
+                &service_provider,
                 HshSettingsInput {
                     url: url.to_string(),
                     ..input(false, "secret")
                 }
-            ),
+            )
+            .await,
             Err(UpdateHshSettingsError::InvalidUrl),
             "{url}"
         );
@@ -113,79 +155,209 @@ async fn hsh_settings_saved_and_connected() {
     ] {
         assert!(
             update_hsh_settings(
-                &connection,
+                &service_provider,
                 HshSettingsInput {
                     url: url.to_string(),
                     ..input(false, "secret")
                 }
             )
+            .await
             .is_ok(),
             "{url}"
         );
     }
 
-    // covers: OMS-REG-PRCM-HSH-01.2
-    let saved = update_hsh_settings(&connection, input(true, "secret")).unwrap();
+    // covers: OMS-REG-PRCM-HSH-01.2, OMS-REG-PRCM-HSH-01.18, OMS-REG-PRCM-HSH-01.19
+    // Saving it on signs in, and keeps the user's organisation
+    let on = update_hsh_settings(&service_provider, input_for(&hsh, true, "secret"))
+        .await
+        .unwrap();
     assert_eq!(
-        saved,
+        on,
         HshConnection {
             is_enabled: true,
-            url: "https://hsh.example.org".to_string(),
+            url: hsh.base_url(),
             username: "integration".to_string(),
             is_connected: true,
+            organisation_name: Some("Ministry of Health".to_string()),
         }
     );
+    sign_in.assert_calls(1);
+    assert_eq!(saved(&connection).organisation_id, Some("org".to_string()));
     assert!(is_central_server_connected_to_hsh(&connection).unwrap());
 
-    // covers: OMS-REG-PRCM-HSH-01.12
-    // Every save needs the password, whether the connection is on or off, so a saved one is
-    // never kept for another address or user, or dropped by a save that leaves it out
-    for without_password in [
-        input(true, ""),
-        input(false, ""),
+    // covers: OMS-REG-PRCM-HSH-01.5, OMS-REG-PRCM-HSH-01.20
+    // Turned off without the password, nothing is sent to HSH, and the address, user name,
+    // password and organisation are kept for turning it back on
+    let off = update_hsh_settings(&service_provider, input_for(&hsh, false, ""))
+        .await
+        .unwrap();
+    sign_in.assert_calls(1);
+    assert_eq!(
+        off,
+        HshConnection {
+            is_enabled: false,
+            is_connected: false,
+            ..on.clone()
+        }
+    );
+    assert_eq!(saved(&connection).password, "secret");
+    assert!(!is_central_server_connected_to_hsh(&connection).unwrap());
+
+    // covers: OMS-REG-PRCM-HSH-01.23
+    // Turning it back on still needs the password
+    assert_eq!(
+        update_hsh_settings(&service_provider, input_for(&hsh, true, "")).await,
+        Err(UpdateHshSettingsError::MissingDetails)
+    );
+
+    // covers: OMS-REG-PRCM-HSH-01.20
+    // Saved off with another address, the organisation no longer describes it, so it is dropped
+    let elsewhere = update_hsh_settings(&service_provider, input(false, ""))
+        .await
+        .unwrap();
+    assert_eq!(elsewhere.url, "https://hsh.example.org");
+    assert_eq!(elsewhere.organisation_name, None);
+    assert_eq!(saved(&connection).password, "secret");
+
+    // covers: OMS-REG-PRCM-HSH-01.16
+    // A blank address is the live HSH's
+    let live = update_hsh_settings(
+        &service_provider,
         HshSettingsInput {
-            url: "https://other-hsh.example.org".to_string(),
+            url: "".to_string(),
             ..input(false, "")
         },
-    ] {
-        assert_eq!(
-            update_hsh_settings(&connection, without_password),
-            Err(UpdateHshSettingsError::MissingDetails)
-        );
-    }
-    assert_eq!(saved_password(), Some("secret".to_string()));
-
-    // covers: OMS-REG-PRCM-HSH-01.5
-    // Turned off, the details are kept but the server isn't connected
-    let off = update_hsh_settings(&connection, input(false, "secret")).unwrap();
-    assert!(!off.is_connected);
-    assert_eq!(off.url, "https://hsh.example.org");
-    assert_eq!(saved_password(), Some("secret".to_string()));
-    assert!(!is_central_server_connected_to_hsh(&connection).unwrap());
+    )
+    .await
+    .unwrap();
+    assert_eq!(live.url, DEFAULT_HSH_URL);
+    assert_eq!(saved(&connection).url, DEFAULT_HSH_URL);
 
     // covers: OMS-REG-PRCM-HSH-01.9
     // A remote site is never connected, even with settings saved
-    update_hsh_settings(&connection, input(true, "secret")).unwrap();
+    update_hsh_settings(&service_provider, input_for(&hsh, true, "secret"))
+        .await
+        .unwrap();
     test_util_set_is_central_server(false);
     assert!(!is_central_server_connected_to_hsh(&connection).unwrap());
 }
 
 #[actix_rt::test]
-async fn hsh_settings_to_test_need_the_password() {
+async fn hsh_settings_save_refused_by_hsh() {
+    let (_, connection, connection_manager, _) =
+        setup_all("hsh_settings_save_refused_by_hsh", MockDataInserts::none()).await;
+    let service_provider = ServiceProvider::new(connection_manager);
+    test_util_set_is_central_server(true);
+    update_hsh_settings(&service_provider, input(false, "kept"))
+        .await
+        .unwrap();
+    let before = saved(&connection);
+
+    // covers: OMS-REG-PRCM-HSH-01.22
+    // A person's account, rather than the organisation's integration user, is refused
+    let person = MockServer::start();
+    hsh_answering(&person, me_with_permissions(&["ORGANISATION_ADMIN"]));
+    assert_eq!(
+        update_hsh_settings(&service_provider, input_for(&person, true, "secret")).await,
+        Err(UpdateHshSettingsError::Hsh(HshError::NotIntegrationUser))
+    );
+
+    // covers: OMS-REG-PRCM-HSH-01.18
+    // Details HSH refuses, or an HSH that can't be reached, save nothing
+    let refusing = MockServer::start();
+    refusing.mock(|when, then| {
+        when.method(POST).path("/graphql");
+        then.status(200).json_body(json!({ "data": { "authToken": {
+            "__typename": "AuthTokenError",
+            "error": { "__typename": "InvalidCredentials", "description": "Invalid credentials" }
+        } } }));
+    });
+    assert!(matches!(
+        update_hsh_settings(&service_provider, input_for(&refusing, true, "secret")).await,
+        Err(UpdateHshSettingsError::Hsh(HshError::InvalidCredentials(_)))
+    ));
+    assert!(matches!(
+        update_hsh_settings(
+            &service_provider,
+            HshSettingsInput {
+                url: "http://127.0.0.1:9".to_string(),
+                ..input(true, "secret")
+            }
+        )
+        .await,
+        Err(UpdateHshSettingsError::Hsh(HshError::CannotReach(_)))
+    ));
+    assert_eq!(saved(&connection), before);
+}
+
+#[actix_rt::test]
+async fn hsh_settings_saved_before_the_default_read_back() {
     let (_, connection, _, _) = setup_all(
+        "hsh_settings_saved_before_the_default_read_back",
+        MockDataInserts::none(),
+    )
+    .await;
+    test_util_set_is_central_server(true);
+    let store = |value: &str| {
+        KeyValueStoreRepository::new(&connection)
+            .set_string(KeyType::SettingsHsh, Some(value.to_string()))
+            .unwrap()
+    };
+
+    // covers: OMS-REG-PRCM-HSH-01.17, OMS-REG-PRCM-HSH-01.19
+    // A connection saved before there was a default keeps its address, and has no organisation
+    // to show until it is saved again
+    store(
+        r#"{"is_enabled":true,"url":"https://hsh-test.example.org","username":"oms","password":"secret"}"#,
+    );
+    assert_eq!(
+        get_hsh_connection(&connection).unwrap(),
+        HshConnection {
+            is_enabled: true,
+            url: "https://hsh-test.example.org".to_string(),
+            username: "oms".to_string(),
+            is_connected: true,
+            organisation_name: None,
+        }
+    );
+
+    // covers: OMS-REG-PRCM-HSH-01.16
+    // One saved off with the address blank is the live HSH's
+    store(r#"{"is_enabled":false,"url":"","username":"","password":"secret"}"#);
+    assert_eq!(
+        get_hsh_connection(&connection).unwrap().url,
+        DEFAULT_HSH_URL
+    );
+}
+
+#[actix_rt::test]
+async fn hsh_settings_to_test_need_the_password() {
+    let (_, _, connection_manager, _) = setup_all(
         "hsh_settings_to_test_need_the_password",
         MockDataInserts::none(),
     )
     .await;
+    let service_provider = ServiceProvider::new(connection_manager);
     test_util_set_is_central_server(true);
 
     let to_test = hsh_settings_to_test(input(true, "secret")).unwrap();
     assert_eq!(to_test.password, "secret");
     assert_eq!(to_test.url, "https://hsh.example.org");
 
+    // covers: OMS-REG-PRCM-HSH-01.16
+    let to_test = hsh_settings_to_test(HshSettingsInput {
+        url: " ".to_string(),
+        ..input(true, "secret")
+    })
+    .unwrap();
+    assert_eq!(to_test.url, DEFAULT_HSH_URL);
+
     // covers: OMS-REG-PRCM-HSH-02.9
     // A blank password is refused, even with one saved: the saved password is never sent
-    update_hsh_settings(&connection, input(false, "secret")).unwrap();
+    update_hsh_settings(&service_provider, input(false, "secret"))
+        .await
+        .unwrap();
     assert_eq!(
         hsh_settings_to_test(input(true, "")),
         Err(TestHshConnectionError::MissingDetails)
@@ -277,6 +449,22 @@ async fn hsh_client_user_without_organisation() {
         client.test_connection().await,
         Err(HshError::NoOrganisation)
     );
+}
+
+#[actix_rt::test]
+async fn hsh_client_user_not_an_integration_user() {
+    // covers: OMS-REG-PRCM-HSH-02.13
+    // A person's account, even an organisation admin's, isn't the integration user
+    for permissions in [vec![], vec!["ORGANISATION_ADMIN", "GOVERNANCE"]] {
+        let server = MockServer::start();
+        hsh_answering(&server, me_with_permissions(&permissions));
+        let client = HshClient::new(settings(&server.base_url())).unwrap();
+        assert_eq!(
+            client.test_connection().await,
+            Err(HshError::NotIntegrationUser),
+            "{permissions:?}"
+        );
+    }
 }
 
 #[actix_rt::test]
@@ -420,6 +608,7 @@ async fn hsh_client_against_real_hsh() {
         url,
         username,
         password,
+        ..Default::default()
     })
     .unwrap();
     let user = client.test_connection().await.unwrap();

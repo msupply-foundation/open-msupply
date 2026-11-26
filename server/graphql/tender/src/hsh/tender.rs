@@ -106,6 +106,7 @@ impl HshUploadFailed {
                 "Health Supply Hub refused the user name or password"
             }
             HshError::NoOrganisation => "The Health Supply Hub user belongs to no organisation",
+            HshError::NotIntegrationUser => "The Health Supply Hub user isn't an integration user",
             HshError::Rejected { .. } => "Health Supply Hub refused the upload",
             HshError::UnexpectedResponse(_) => "Health Supply Hub sent an unexpected response",
         }
@@ -595,6 +596,7 @@ impl HshDownloadFailed {
                 "Health Supply Hub refused the user name or password"
             }
             HshError::NoOrganisation => "The Health Supply Hub user belongs to no organisation",
+            HshError::NotIntegrationUser => "The Health Supply Hub user isn't an integration user",
             HshError::Rejected { .. } => "Health Supply Hub refused the download",
             HshError::UnexpectedResponse(_) => "Health Supply Hub sent an unexpected response",
         }
