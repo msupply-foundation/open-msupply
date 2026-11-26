@@ -5,8 +5,8 @@ use super::{
     delete::{DELETE, DELETE_COLUMN, already_deleted, check_delete, is_delete},
     field_changes,
     lookup::{
-        InMemory, LookupError, NOT_FOUND, NamesOfType, active_first, find_record, find_reference,
-        lookup_reference, record_conflict,
+        InMemory, LookupError, NamesOfType, active_first, find_record, find_reference,
+        lookup_reference_record, not_found, record_conflict,
     },
     name_with_code,
     sheet::Value,
@@ -143,7 +143,7 @@ impl ImportTable for NameTable {
         filter: &ExportFilter,
     ) -> Result<Vec<Vec<Value>>, RepositoryError> {
         let references = References::load(connection)?;
-        // One query: the export has already checked the row count against the import cap.
+        // Read whole, not paged: the export has already checked the row cap.
         Ok(NameRowRepository::new(connection)
             .query_by_filter(name_filter(filter))?
             .into_iter()
@@ -308,6 +308,17 @@ impl SheetImport for NameSheet {
                 id.as_deref(),
             )? {
                 Ok(store_id) => Some(store_id),
+                // Without a store sheet, a store no code or id finds is saved by its id, as sync
+                // saves it: the store may arrive later.
+                Err((true, _))
+                    if !self.store_sheet_follows
+                        && id.is_some()
+                        && code.as_deref().is_none_or(|code| {
+                            self.references.stores.with_key(code).is_empty()
+                        }) =>
+                {
+                    Some(id.clone())
+                }
                 Err((true, _)) if !delete && self.store_sheet_follows => {
                     later_store = Some((code, id));
                     None
@@ -495,7 +506,10 @@ impl NameSheet {
                     sheet: later.sheet,
                     row: Some(later.row),
                     column: Some(SUPPLYING_STORE_ID.to_string()),
-                    message: NOT_FOUND.to_string(),
+                    message: not_found(
+                        SUPPLYING_STORE_ID,
+                        name.supplying_store_id.as_deref().unwrap_or_default(),
+                    ),
                 }),
             }
         }
@@ -513,7 +527,13 @@ impl NameSheet {
         let Some(saved) = existing.filter(|saved| saved.deleted_datetime.is_none()) else {
             return already_deleted(row, CODE, errors);
         };
-        check_delete(row, COLUMNS, cells(&saved, &self.references), errors)?;
+        check_delete(
+            row,
+            COLUMNS,
+            &[TYPE],
+            cells(&saved, &self.references),
+            errors,
+        )?;
 
         let record = name_with_code(&saved.name, &saved.code);
         delete_name(connection, &saved.id).map_err(|error| match error {
@@ -569,12 +589,21 @@ fn find_supplying_store(
     id: Option<&str>,
 ) -> Result<Result<Option<String>, (bool, RowError)>, RepositoryError> {
     Ok(
-        lookup_reference(stores, id, code, std::convert::identity)?.map_err(|error| {
-            (
-                error.error == LookupError::NotFound,
-                error.to_row_error(sheet, row, SUPPLYING_STORE_CODE, SUPPLYING_STORE_ID, code),
-            )
-        }),
+        lookup_reference_record(stores, id, code, std::convert::identity)?
+            .map(|store| store.map(|store| store.id))
+            .map_err(|error| {
+                (
+                    error.error == LookupError::NotFound,
+                    error.to_row_error(
+                        sheet,
+                        row,
+                        SUPPLYING_STORE_CODE,
+                        SUPPLYING_STORE_ID,
+                        code,
+                        id,
+                    ),
+                )
+            }),
     )
 }
 
@@ -629,8 +658,9 @@ fn upsert_failure(row: &Row, name: &NameRow, error: UpsertNameError) -> RowFailu
             .error(CUSTOM_DATA, "custom_data must be JSON, or blank")
             .into(),
         // Not checked here: `find_reference` finds them among the saved records.
-        UpsertNameError::SupplyingStoreNotFound => row.error(SUPPLYING_STORE_ID, NOT_FOUND).into(),
-        UpsertNameError::CurrencyNotFound => row.error(CURRENCY_ID, NOT_FOUND).into(),
+        UpsertNameError::CurrencyNotFound => row
+            .not_found(row.reference_column(CURRENCY_CODE, CURRENCY_ID))
+            .into(),
         UpsertNameError::DatabaseError(error) => RowFailure::Database(error),
     }
 }

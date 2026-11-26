@@ -1404,6 +1404,7 @@ const CLASSIFICATION: &[(&str, &[(&str, Class)])] = &[
     ]),
     ("CentralReportMutations.updateReport", &[
         ("input.id", Shared),
+        ("input.storeTagIds", Shared),
     ]),
     ("CentralSiteMutations.upsertSite", &[
         ("input.id", Shared),
