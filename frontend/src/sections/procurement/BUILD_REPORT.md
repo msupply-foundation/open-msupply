@@ -169,7 +169,7 @@ Every behaviour in `spec/procurement/cases/`, built by grepping the integration 
 ## Not covered, and why
 
 - **No test at any layer (8):** 02.9, 02.12, 03.8, 05.9, 05.16, 07.19, 08.7, 08.10. Each is `(pending: #1957)`: they need purchase orders raised from a tender, contract records, the item's product specifications or HSH, none of which is built (award/, hsh/ and the core `data.md` `item` VERIFY).
-- **UI test held until #1843 (7):** 05.1, .3, .4, .5, .7, .10, .17. While the tender permissions are provisional every user has every tender ability, so no screen can show a refusal. Each has its server test.
+- **UI test held until #1843 (7):** 05.1, .3, .4, .5, .7, .10, .17. The e2e datafile gives every user every tender ability, so no screen can show a refusal. Each has its server test.
 - **Pending with a server test only:** 07.17 (no contract UI until award/), and the report behaviours 09.1, .3, .4 (the report selector is shared; no tender-specific UI test).
 - **e2e:** 07.15 and 07.16 need a user without a tender permission (#1843), so the server route tests in `server/server/src/static_files.rs` stand in. 02.14 is covered at every status except Negotiation & Award, which no operation reaches yet.
 - **Exploratory:** `not-exercised` means the walk didn't reach it: the run walked the anchors block J3 built and the lifecycle of five tenders.
@@ -179,7 +179,7 @@ Every behaviour in `spec/procurement/cases/`, built by grepping the integration 
 - ⚠️ VERIFY (ui-surface S1): at Negotiation & Award the current step is Award, as the table says. Built as written.
 - ⚠️ VERIFY (ui-surface S2): what else the Summary tab shows. It holds the Finalise card only: the action, or the reason and explanation once finalised.
 - ⚠️ VERIFY (rules § direct contracting; 04.6, 04.7): a direct-contracting quote can be marked acceptable but not disqualified or preferred. Built as the rule reads.
-- ⚠️ VERIFY (data.md § permissions): the six provisional permissions. `permissions_to_domain` gives every user all six until the 4D mapping is agreed (#1843).
+- ⚠️ VERIFY (data.md § permissions): the six permissions and their interim map from 4D permissions, `TENDER_PERMISSIONS_FROM_4D`, until the mapping is agreed (#1843).
 - ⚠️ VERIFY (data.md § item): where an item's product specifications live. Not built, so 03.8 stays pending.
 - Gaps the exploratory run found, each now built and waiting on a spec line: Log details read as words with no record ids (fx1, fx3; Q1), an empty details-row value shows a dash (fx3), an unauthenticated download answers 401 (fx4; Q10), separate accessible names in the New tender window (fx3), and the menu entry's name (Q5).
 
