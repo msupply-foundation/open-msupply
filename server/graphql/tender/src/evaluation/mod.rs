@@ -133,9 +133,9 @@ pub struct TenderEvaluationLineFilterInput {
 #[graphql(rename_items = "camelCase")]
 #[graphql(remote = "service::tender_evaluation::TenderEvaluationQuoteSortField")]
 pub enum TenderEvaluationQuoteSortFieldInput {
-    /// By supplier name, then a supplier's own quotes by manufacturer, then brand name
+    /// By supplier name, then a supplier's own quotes by manufacturer
     SupplierName,
-    /// Manufacturer, then brand name
+    /// Manufacturer, as the supplier wrote it
     Product,
     /// Offered pack size
     PackSize,
@@ -143,9 +143,7 @@ pub enum TenderEvaluationQuoteSortFieldInput {
     Quantity,
     /// Shelf life in months, read from the shelf life or expiry
     ShelfLife,
-    /// Manufacturer lead time plus delivery time
-    DeliveryTime,
-    /// Fastest first: air, road, then sea
+    /// Fastest first: air, road, then sea, then any other method by its text
     DeliveryMethod,
     SupplierComment,
     SupplierReference,

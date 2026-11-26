@@ -5,6 +5,7 @@ import {
   tPlural,
   type LocaleKey,
 } from '@/intl';
+import { deliveryMethodText as deliveryMethod } from '../procurement/deliveryMethod';
 import { quotedAmount } from './quotedAmount';
 import type { TenderFrameFragment } from '../procurement/tender.generated';
 import type {
@@ -201,7 +202,7 @@ export const preferredQuote = (line: EvaluationLine): PreferredQuote | null =>
 /** The preferred quote's manufacturer, packs, pack size and quantity: from
  *  the line's preferred quote, and blank on a line with none. */
 export const manufacturerText = (line: EvaluationLine) =>
-  preferredQuote(line)?.manufacturer;
+  preferredQuote(line)?.manufacturerName;
 export const offeredPacks = (line: EvaluationLine) =>
   preferredQuote(line)?.offeredNumberOfPacks;
 export const offeredPackSize = (line: EvaluationLine) =>
@@ -209,14 +210,12 @@ export const offeredPackSize = (line: EvaluationLine) =>
 export const offeredQuantity = (line: EvaluationLine) =>
   preferredQuote(line)?.offeredQuantity;
 
-/** The preferred quote's currency, shelf life and brand, for the columns that
- *  can be added. */
+/** The preferred quote's currency and shelf life, for the columns that can
+ *  be added. */
 export const quotedCurrency = (line: EvaluationLine) =>
   preferredQuote(line)?.currencyCode;
 export const shelfLifeText = (line: EvaluationLine) =>
   preferredQuote(line)?.shelfLife;
-export const brandNameText = (line: EvaluationLine) =>
-  preferredQuote(line)?.brandName;
 
 /** "Not the cheapest" beside the preferred supplier, once the rates are
  *  confirmed. */
@@ -267,26 +266,15 @@ export const totalQuotedText = (line: EvaluationLine): string => {
     : '';
 };
 
-/** The preferred quote's lead time and delivery, in weeks. */
-export const leadAndDeliveryText = (line: EvaluationLine): string => {
-  const quote = preferredQuote(line);
-  return quote
-    ? tPlural(
-        'tender.quote.weeks',
-        quote.manufacturerLeadTimeWeeks + quote.deliveryTimeWeeks
-      )
-    : '';
-};
+/** The preferred quote's delivery time, as the supplier gave it. */
+export const deliveryTimeText = (line: EvaluationLine): string =>
+  preferredQuote(line)?.deliveryTime ?? '';
 
-const DELIVERY_METHOD: Record<PreferredQuote['deliveryMethod'], LocaleKey> = {
-  AIR: 'tender.quote.delivery-method-air',
-  ROAD: 'tender.quote.delivery-method-road',
-  SEA: 'tender.quote.delivery-method-sea',
-};
-
+/** The preferred quote's delivery method: Sea, Air or Road in the user's
+ *  language, or as the supplier gave it. */
 export const deliveryMethodText = (line: EvaluationLine): string => {
   const quote = preferredQuote(line);
-  return quote ? t(DELIVERY_METHOD[quote.deliveryMethod]) : '';
+  return quote ? deliveryMethod(quote.deliveryMethod) : '';
 };
 
 /** Row marks: no quotes a warning, a preferred quote a success. */
@@ -318,10 +306,9 @@ export const EXTRA_COLUMN = {
   pricePerPack: 'pricePerPack',
   currency: 'currency',
   totalQuoted: 'totalQuoted',
-  leadAndDelivery: 'leadAndDelivery',
+  deliveryTime: 'deliveryTime',
   deliveryMethod: 'deliveryMethod',
   shelfLife: 'shelfLife',
-  brandName: 'brandName',
 } as const;
 
 export const EXTRA_COLUMN_IDS = Object.values(EXTRA_COLUMN);

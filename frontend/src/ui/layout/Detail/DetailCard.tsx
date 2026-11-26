@@ -39,9 +39,9 @@ export interface DetailCardProps {
    * separation only needs stating once per edge. `panel` is a group of fields
    * on a shaded page body (Page `shaded`): the raised fill, a hairline, a
    * small radius and no shadow (spec/procurement/ui-surface.md § S1).
-   * TO-DO: only the tender page uses `panel`. Once stakeholders approve the
-   * look, it becomes the surface for every group of fields on a page body
-   * (#2172).
+   * TO-DO: only the tender page and the Simple dispensing screen use
+   * `panel`. Once stakeholders approve the look, it becomes the surface for
+   * every group of fields on a page body (#2172).
    */
   surface?: 'raised' | 'bordered' | 'panel';
   /**
@@ -91,6 +91,14 @@ export interface DetailCardProps {
    * title is the `<h2>`, takes 3. The look doesn't change.
    */
   headingLevel?: 2 | 3 | 4;
+  /**
+   * Keep the title to one line, cut short with an ellipsis, the whole of it
+   * on hover (`title`). For a grid of cards that should share one shape
+   * whatever their names (the Simple dispensing screen's medicines). The
+   * heading's text stays the whole title, so assistive technology reads it
+   * all. Off by default: a title wraps.
+   */
+  truncateTitle?: boolean;
   /** `data-testid` on the card's root (e2e/TESTIDS.md). */
   testId?: string;
 }
@@ -149,6 +157,8 @@ export const DetailCard = (props: DetailCardProps): JSX.Element => {
                         component={heading()}
                         class={styles.title}
                         dir="auto"
+                        data-truncate={props.truncateTitle ? '' : undefined}
+                        title={props.truncateTitle ? shownTitle() : undefined}
                       >
                         {shownTitle()}
                       </Dynamic>

@@ -8,7 +8,6 @@ import {
 } from './invitedSuppliers';
 import {
   canDownload,
-  columnHeading,
   fetchQuoteTemplate,
   fetchTemplate,
   fileNameFromDisposition,
@@ -17,13 +16,14 @@ import {
   genericFileName,
   genericTemplateUrl,
   previewRows,
+  priceHeading,
   quoteTemplateUrl,
-  respondBy,
   showsDraftNote,
   showsNoItems,
   supplierOptions,
   templateColumns,
   templateFileName,
+  templateSections,
   topBlock,
   type PreviewLine,
 } from './quoteTemplate';
@@ -135,45 +135,18 @@ describe('OMS-REG-PRCM-SRC-06.1 a quote template is produced for the invited sup
     );
   });
 
-  it('shows the chosen supplier in the preview’s top block', () => {
-    const block = topBlock('Central Medical Store', TENDER, BETA);
-    expect(block.organisation).toBe('Central Medical Store');
-    expect(block.rows).toEqual([
-      { label: 'Tender', value: '42 Antimalarials 2027' },
-      { label: 'Supplier', value: 'BET02 Beta Medical' },
-      { label: 'Respond by', value: respondBy('2027-03-01T09:30:00Z') },
-      { label: 'Incoterm', value: 'tender.plan.incoterm-cif' },
-      { label: 'Tender ID', value: 'tender-1' },
-      { label: 'Supplier ID', value: 'b' },
+  it('shows the chosen supplier in the preview’s top block, with the identifiers loading reads back', () => {
+    expect(topBlock(TENDER, BETA)).toEqual([
+      { label: 'Supplier code :', value: 'BET02' },
+      { label: 'Supplier Name :', value: 'Beta Medical' },
+      { label: 'Supplier ID :', value: 'b' },
+      { label: 'Tender ID :', value: 'tender-1' },
     ]);
-    expect(en['tender.plan.incoterm-cif']).toBe(
-      'CIF (Cost, Insurance and Freight)'
-    );
   });
 
-  it('OMS-REG-PRCM-SRC-06.18 writes Respond by in the user’s time zone, with its offset from UTC', () => {
-    const LA = 'America/Los_Angeles';
-    // Standard time (UTC-8) on 1 March; daylight time (UTC-7) in summer, when
-    // 03:00 UTC is still the day before.
-    expect(respondBy('2027-03-01T09:30:00Z', LA)).toBe(
-      '2027-03-01 01:30 (UTC-08:00)'
-    );
-    expect(respondBy('2027-08-01T03:00:00Z', LA)).toBe(
-      '2027-07-31 20:00 (UTC-07:00)'
-    );
-    // Auckland's daylight time (UTC+13) runs past 31 March.
-    expect(respondBy('2027-03-31T17:00:00Z', 'Pacific/Auckland')).toBe(
-      '2027-04-01 06:00 (UTC+13:00)'
-    );
-    expect(respondBy('2027-03-31T17:00:00Z', 'UTC')).toBe(
-      '2027-03-31 17:00 (UTC+00:00)'
-    );
-    expect(respondBy(null)).toBe('');
-  });
-
-  it('OMS-REG-PRCM-SRC-06.18 sends the user’s time zone with the download', () => {
-    expect(quoteTemplateUrl('store 1', 'z', 'Pacific/Auckland')).toBe(
-      '/tender_quote_template/store%201/z?timezone=Pacific%2FAuckland'
+  it('downloads from the template route for the store and the invited supplier', () => {
+    expect(quoteTemplateUrl('store 1', 'z')).toBe(
+      '/tender_quote_template/store%201/z'
     );
   });
 
@@ -181,36 +154,6 @@ describe('OMS-REG-PRCM-SRC-06.1 a quote template is produced for the invited sup
     expect(
       previewRows([line(3), line(1), line(2)]).map(l => l.lineNumber)
     ).toEqual([1, 2, 3]);
-  });
-
-  it('previews the columns in the template’s order, required ones marked', () => {
-    const headings = templateColumns('CIF').map(columnHeading);
-    expect(headings).toEqual([
-      'Line ID',
-      'Line',
-      'Code',
-      'Item',
-      'Specifications',
-      'Unit',
-      'Requested pack size',
-      'Requested packs',
-      'Requested total',
-      'Supply conditions',
-      'Supplier identifier',
-      'Offered number of packs *',
-      'Offered pack size *',
-      'Price per pack (CIF) *',
-      'Currency *',
-      'Product expiry / shelf life after manufacture *',
-      'Manufacturer *',
-      'Product brand / trade name',
-      'Country of origin',
-      'Manufacturer lead time (weeks) *',
-      'Delivery time (weeks) *',
-      'Delivery method *',
-      'Lead time comment',
-      'Comments',
-    ]);
   });
 
   it('fills the tender’s columns from the line and leaves the supplier’s blank', () => {
@@ -221,24 +164,107 @@ describe('OMS-REG-PRCM-SRC-06.1 a quote template is produced for the invited sup
     expect(
       templateColumns('CIF').map(column => column.value?.(row) ?? '')
     ).toEqual([
-      'line-1',
       '1',
+      'line-1',
       'ITM1',
       'Item 1',
       '500 mg',
-      'Tablet',
-      '100',
       '10',
+      '100',
       '1000',
       'Cold chain',
-      ...Array(14).fill(''),
+      'Tablet',
+      ...Array(10).fill(''),
     ]);
   });
 
-  it('leaves Specifications blank while the line has none kept', () => {
+  it('leaves Product Specifications blank while the line has none kept', () => {
     const specifications = templateColumns(null)[4];
-    expect(specifications.heading).toBe('Specifications');
+    expect(specifications.heading).toBe('Product Specifications');
     expect(specifications.value?.(line(1))).toBe('');
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-06.23 the preview has the MVP template’s section rows, headings and column order, word for word', () => {
+  // ui-surface SR6 › the template's columns, A to T.
+  const MVP_HEADINGS = [
+    'Line#',
+    'Internal Line ID',
+    'Item Code#',
+    'Item Name',
+    'Product Specifications',
+    'Requested Number of Packs',
+    'Requested Pack Size',
+    'Requested Total Qty',
+    'Conditions',
+    'Units',
+    'Offered Number of Packs',
+    'Offered Pack Size',
+    'Offered price per pack [CIF - Cost, Insurance and Freight]',
+    'Currency',
+    'Product expiry',
+    'Delivery Time',
+    'Manufacturer',
+    'Method of delivery',
+    'Supplier Identifier [Inventory item code / name]',
+    'Comments',
+  ];
+
+  it('heads the columns A to T as the MVP template does', () => {
+    expect(templateColumns('CIF').map(column => column.heading)).toEqual(
+      MVP_HEADINGS
+    );
+  });
+
+  it('marks no heading as required and gives none a hint: the section row says which are mandatory', () => {
+    for (const column of templateColumns('CIF')) {
+      expect(column.heading).not.toContain('*');
+      expect(column).not.toHaveProperty('hint');
+    }
+  });
+
+  it('fills A to J from the tender, and leaves K to T to the supplier', () => {
+    const filled = templateColumns('CIF').map(column => !!column.value);
+    expect(filled).toEqual([...Array(10).fill(true), ...Array(10).fill(false)]);
+  });
+
+  it('labels the two section rows over the columns they name', () => {
+    expect(templateSections(TENDER)).toEqual([
+      [
+        { label: 'Prefilled by mSupply Tender module', span: 10 },
+        { label: 'To be completed by supplier', span: 10 },
+      ],
+      [
+        { label: 'Antimalarials 2027', span: 10 },
+        { label: 'Mandatory fields', span: 8 },
+        { label: 'Non Mandatory fields', span: 2 },
+      ],
+    ]);
+  });
+
+  it('spans each section row across all twenty columns', () => {
+    for (const row of templateSections(TENDER))
+      expect(row.reduce((sum, section) => sum + section.span, 0)).toBe(
+        templateColumns('CIF').length
+      );
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-06.23 the preview’s price heading names the tender’s Incoterm, as the template’s does', () => {
+  it('names the Incoterm by its code and name', () => {
+    expect(priceHeading('CIF')).toBe(
+      'Offered price per pack [CIF - Cost, Insurance and Freight]'
+    );
+    expect(priceHeading('EXW')).toBe('Offered price per pack [EXW - Ex Works]');
+    expect(priceHeading('DDP')).toBe(
+      'Offered price per pack [DDP - Delivered Duty Paid]'
+    );
+  });
+
+  it('reads "Offered price per pack" with no Incoterm', () => {
+    expect(priceHeading(null)).toBe('Offered price per pack');
+    expect(priceHeading(undefined)).toBe('Offered price per pack');
+    expect(templateColumns(null)[12]?.heading).toBe('Offered price per pack');
   });
 });
 
@@ -323,8 +349,8 @@ describe('OMS-REG-PRCM-SRC-06.19 the window offers the generic template, for any
   });
 
   it('downloads it from the tender’s generic route', async () => {
-    expect(genericTemplateUrl('store-1', 'tender 1', 'Pacific/Auckland')).toBe(
-      '/tender_quote_template/store-1/generic/tender%201?timezone=Pacific%2FAuckland'
+    expect(genericTemplateUrl('store-1', 'tender 1')).toBe(
+      '/tender_quote_template/store-1/generic/tender%201'
     );
     const fetcher = vi.fn(async () => okResponse(null));
     await fetchTemplate(genericTemplateUrl('store-1', 't'), 'f.xlsx', fetcher);
@@ -336,9 +362,8 @@ describe('OMS-REG-PRCM-SRC-06.19 the window offers the generic template, for any
     );
   });
 
-  it('previews "Filled in by the supplier" and the generic Supplier ID', () => {
+  it('previews no code, "Filled in by the supplier" and the generic Supplier ID', () => {
     const block = topBlock(
-      'Org',
       {
         __typename: 'TenderNode',
         id: 't1',
@@ -349,12 +374,12 @@ describe('OMS-REG-PRCM-SRC-06.19 the window offers the generic template, for any
       },
       undefined
     );
-    expect(block.rows.find(row => row.label === 'Supplier')?.value).toBe(
-      'Filled in by the supplier'
-    );
-    expect(block.rows.find(row => row.label === 'Supplier ID')?.value).toBe(
-      GENERIC_TEMPLATE
-    );
+    expect(block).toEqual([
+      { label: 'Supplier code :', value: '' },
+      { label: 'Supplier Name :', value: 'Filled in by the supplier' },
+      { label: 'Supplier ID :', value: GENERIC_TEMPLATE },
+      { label: 'Tender ID :', value: 't1' },
+    ]);
   });
 });
 
@@ -404,7 +429,9 @@ describe('OMS-REG-PRCM-SRC-06.16 the supplier window’s Quote template download
 });
 
 describe('OMS-REG-PRCM-PLN-01.19 a supplier’s quote template doesn’t include the notes', () => {
-  const STAFF_ONLY = /\bnotes?\b|internal|estimated/i;
+  // The line's identifier (Internal Line ID) is the tender's, read back on
+  // loading; a line's internal comment is staff only.
+  const STAFF_ONLY = /\bnotes?\b|internal comment|estimated/i;
 
   it('previews no staff-only column', () => {
     for (const column of templateColumns('CIF'))
@@ -412,7 +439,7 @@ describe('OMS-REG-PRCM-PLN-01.19 a supplier’s quote template doesn’t include
   });
 
   it('previews neither the tender’s nor the supplier’s notes', () => {
-    const shown = JSON.stringify(topBlock('Store', TENDER, ACME));
+    const shown = JSON.stringify(topBlock(TENDER, ACME));
     expect(shown).not.toContain('Only for staff');
   });
 

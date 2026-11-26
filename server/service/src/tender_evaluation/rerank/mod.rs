@@ -44,15 +44,13 @@ impl RankedQuote {
             supplier_name: &self.supplier_name,
             supplier_name_id: &self.supplier_name_id,
             manufacturer: &self.row.manufacturer,
-            brand_name: self.row.brand_name.as_deref(),
             quote_id: &self.row.id,
         }
     }
 }
 
 /// Cost order: the lowest compared unit cost first, a quote that can't be costed last, and
-/// quotes with equal costs in the supplier-name order (supplier name, then manufacturer and
-/// brand).
+/// quotes with equal costs in the supplier-name order (supplier name, then manufacturer).
 fn cost_order(a: &RankedQuote, b: &RankedQuote) -> Ordering {
     let by_cost = match (a.compared_unit_cost, b.compared_unit_cost) {
         (Some(a), Some(b)) if costs_equal(a, b) => Ordering::Equal,

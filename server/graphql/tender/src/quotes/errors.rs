@@ -13,8 +13,8 @@ pub enum TenderQuoteDetailField {
     PricePerPack,
     ShelfLife,
     Manufacturer,
-    ManufacturerLeadTimeWeeks,
-    DeliveryTimeWeeks,
+    DeliveryTime,
+    DeliveryMethod,
 }
 
 pub struct TenderQuotesNotReceived;
@@ -56,11 +56,7 @@ detail_error!(
 );
 detail_error!(
     TenderQuoteDetailRequired,
-    "The shelf life or expiry and the manufacturer can't be blank"
-);
-detail_error!(
-    TenderQuoteWeeksNegative,
-    "The manufacturer lead time and delivery time are 0 weeks or more"
+    "The shelf life or expiry, manufacturer, delivery time and delivery method can't be blank"
 );
 
 pub struct TenderQuoteCurrencyNotFound;

@@ -2,12 +2,13 @@
 //! supplier's quotes" and "A quote's details"; spec/procurement/rules.md, "Activity log").
 
 use repository::{
-    ActivityLogType, CurrencyRowRepository, RepositoryError, TenderDeliveryMethod, TenderQuoteRow,
+    ActivityLogType, CurrencyRowRepository, RepositoryError, TenderQuoteRow,
     TenderQuoteRowRepository, TransactionError,
 };
 
 use super::{
     TenderQuoteDetail,
+    details::{Manufacturers, delivery_method},
     log::{QUOTE_CHANGE_KEPT_KEYS, QuoteIdentity, QuoteLog},
     query::quote_details,
     write::{QuoteWriteCheckError, check_quote_changeable, reason_given},
@@ -33,12 +34,8 @@ pub struct UpdateTenderQuoteInput {
     pub currency_id: Option<String>,
     pub shelf_life: Option<String>,
     pub manufacturer: Option<String>,
-    pub brand_name: Option<NullableUpdate<String>>,
-    pub country_of_origin: Option<NullableUpdate<String>>,
-    pub manufacturer_lead_time_weeks: Option<i32>,
-    pub delivery_time_weeks: Option<i32>,
-    pub delivery_method: Option<TenderDeliveryMethod>,
-    pub lead_time_comment: Option<NullableUpdate<String>>,
+    pub delivery_time: Option<String>,
+    pub delivery_method: Option<String>,
     pub supplier_comment: Option<NullableUpdate<String>>,
     pub reason: String,
 }
@@ -51,8 +48,8 @@ pub enum TenderQuoteDetailField {
     PricePerPack,
     ShelfLife,
     Manufacturer,
-    ManufacturerLeadTimeWeeks,
-    DeliveryTimeWeeks,
+    DeliveryTime,
+    DeliveryMethod,
 }
 
 #[derive(Debug, PartialEq)]
@@ -66,10 +63,8 @@ pub enum UpdateTenderQuoteError {
     ReasonRequired,
     /// The offered number of packs, offered pack size and price per pack are more than 0.
     NotMoreThanZero(TenderQuoteDetailField),
-    /// The shelf life and the manufacturer can't be blank.
+    /// The shelf life, manufacturer, delivery time and delivery method can't be blank.
     DetailRequired(TenderQuoteDetailField),
-    /// The lead and delivery times are 0 weeks or more.
-    NegativeWeeks(TenderQuoteDetailField),
     /// Not one of open mSupply's currencies.
     CurrencyDoesNotExist,
     DatabaseError(RepositoryError),
@@ -77,7 +72,8 @@ pub enum UpdateTenderQuoteError {
 
 /// Changes the quote's details, keeping its evaluation outcome and preferred mark. A change to
 /// its price, pack size or currency re-ranks its line while the line's ranks follow cost, and a
-/// currency the tender has no rate for gets open mSupply's. The change is logged twice, against
+/// currency the tender has no rate for gets open mSupply's. A change to its manufacturer links
+/// it to the manufacturer of that name again. The change is logged twice, against
 /// the tender and against the quote, as a diff of the quote that always names the supplier, the
 /// line and the reason. A change that leaves every detail as it was changes nothing and isn't
 /// logged.
@@ -96,6 +92,10 @@ pub fn update_tender_quote(
 
             let old = checked.quote;
             let mut new = generate(&old, &input);
+            if new.manufacturer != old.manufacturer {
+                new.manufacturer_id =
+                    Manufacturers::load(connection, store_id)?.link(&new.manufacturer);
+            }
             if same_details(&old, &new) {
                 return Ok(());
             }
@@ -167,24 +167,13 @@ fn validate(
     for (field, value) in [
         (ShelfLife, &input.shelf_life),
         (Manufacturer, &input.manufacturer),
+        (DeliveryTime, &input.delivery_time),
+        (DeliveryMethod, &input.delivery_method),
     ] {
         if let Some(value) = value
             && value.trim().is_empty()
         {
             return Err(DetailRequired(field));
-        }
-    }
-    for (field, value) in [
-        (
-            ManufacturerLeadTimeWeeks,
-            input.manufacturer_lead_time_weeks,
-        ),
-        (DeliveryTimeWeeks, input.delivery_time_weeks),
-    ] {
-        if let Some(value) = value
-            && value < 0
-        {
-            return Err(NegativeWeeks(field));
         }
     }
     if let Some(currency_id) = &input.currency_id
@@ -228,14 +217,12 @@ fn generate(old: &TenderQuoteRow, input: &UpdateTenderQuoteInput) -> TenderQuote
             .unwrap_or_else(|| old.currency_id.clone()),
         shelf_life: text(&input.shelf_life, &old.shelf_life),
         manufacturer: text(&input.manufacturer, &old.manufacturer),
-        brand_name: optional_text(&input.brand_name, &old.brand_name),
-        country_of_origin: optional_text(&input.country_of_origin, &old.country_of_origin),
-        manufacturer_lead_time_weeks: input
-            .manufacturer_lead_time_weeks
-            .unwrap_or(old.manufacturer_lead_time_weeks),
-        delivery_time_weeks: input.delivery_time_weeks.unwrap_or(old.delivery_time_weeks),
-        delivery_method: input.delivery_method.unwrap_or(old.delivery_method),
-        lead_time_comment: optional_text(&input.lead_time_comment, &old.lead_time_comment),
+        delivery_time: text(&input.delivery_time, &old.delivery_time),
+        delivery_method: input
+            .delivery_method
+            .as_deref()
+            .map(delivery_method)
+            .unwrap_or_else(|| old.delivery_method.clone()),
         supplier_comment: optional_text(&input.supplier_comment, &old.supplier_comment),
         ..old.clone()
     }

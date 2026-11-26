@@ -23,6 +23,7 @@ mod add_user_deleted_datetime;
 mod add_user_lower_trim_username_index;
 mod drop_unused_name_indexes;
 mod make_tender_advertising_route_optional;
+mod move_standalone_central_sites_to_v7;
 mod record_standalone_central_admin;
 mod reintegrate_user_store_for_tender_permissions;
 mod requeue_failed_v7_central_data_deletes;
@@ -61,6 +62,7 @@ impl Migration for V3_05_00 {
             Box::new(add_instant_to_calendar_date_function::Migrate),
             Box::new(add_name_hsh_id::Migrate),
             Box::new(make_tender_advertising_route_optional::Migrate),
+            Box::new(move_standalone_central_sites_to_v7::Migrate),
             Box::new(requeue_failed_v7_central_data_deletes::Migrate),
             Box::new(reintegrate_user_store_for_tender_permissions::Migrate),
             Box::new(add_tender_hsh_upload::Migrate),
@@ -166,8 +168,7 @@ mod test {
             ("currency_id", "'tender_currency'"),
             ("shelf_life", "'24 months'"),
             ("manufacturer", "'Maker'"),
-            ("manufacturer_lead_time_weeks", "4"),
-            ("delivery_time_weeks", "2"),
+            ("delivery_time", "'6 weeks'"),
             ("delivery_method", "'SEA'"),
         ];
         let insert_quote = |id: &str, skip: Option<&str>| {
@@ -199,7 +200,7 @@ mod test {
         }
         // A quote's currency is one open mSupply has
         assert!(
-            run("INSERT INTO tender_quote (id, tender_supplier_id, tender_line_id, evaluation_outcome, offered_number_of_packs, offered_pack_size, price_per_pack, currency_id, shelf_life, manufacturer, manufacturer_lead_time_weeks, delivery_time_weeks, delivery_method) VALUES ('tender_quote_bad_currency', 'tender_supplier_a', 'tender_line_a', 'NOT_EVALUATED', 1, 1, 1, 'no_such_currency', 'x', 'x', 1, 1, 'AIR');").is_err()
+            run("INSERT INTO tender_quote (id, tender_supplier_id, tender_line_id, evaluation_outcome, offered_number_of_packs, offered_pack_size, price_per_pack, currency_id, shelf_life, manufacturer, delivery_time, delivery_method) VALUES ('tender_quote_bad_currency', 'tender_supplier_a', 'tender_line_a', 'NOT_EVALUATED', 1, 1, 1, 'no_such_currency', 'x', 'x', '1 week', 'AIR');").is_err()
         );
     }
 }

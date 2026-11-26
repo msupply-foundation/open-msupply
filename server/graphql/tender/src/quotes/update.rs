@@ -14,13 +14,12 @@ use service::{
 use super::{
     errors::{
         TenderQuoteChangeReasonRequired, TenderQuoteCurrencyNotFound,
-        TenderQuoteDetailNotMoreThanZero, TenderQuoteDetailRequired, TenderQuoteWeeksNegative,
-        TenderQuotesNotReceived,
+        TenderQuoteDetailNotMoreThanZero, TenderQuoteDetailRequired, TenderQuotesNotReceived,
     },
     quote_write_context,
     types::TenderQuoteNode,
 };
-use crate::{errors::TenderIsFinalised, evaluation::types::TenderDeliveryMethod};
+use crate::errors::TenderIsFinalised;
 
 /// A change to one quote's details, with the reason for it. A detail left out is not changed;
 /// a nullable update with no value, or blank text, clears an optional detail
@@ -34,13 +33,12 @@ pub struct UpdateTenderQuoteInput {
     pub price_per_pack: Option<f64>,
     pub currency_id: Option<String>,
     pub shelf_life: Option<String>,
+    /// As the supplier wrote it: the quote links to the manufacturer of that name again
     pub manufacturer: Option<String>,
-    pub brand_name: Option<NullableUpdateInput<String>>,
-    pub country_of_origin: Option<NullableUpdateInput<String>>,
-    pub manufacturer_lead_time_weeks: Option<i32>,
-    pub delivery_time_weeks: Option<i32>,
-    pub delivery_method: Option<TenderDeliveryMethod>,
-    pub lead_time_comment: Option<NullableUpdateInput<String>>,
+    /// How long the goods take to arrive, as the supplier gave it
+    pub delivery_time: Option<String>,
+    /// Sea, Air or Road, matched ignoring capitals and spaces, or any other method as given
+    pub delivery_method: Option<String>,
     pub supplier_comment: Option<NullableUpdateInput<String>>,
     /// Why the quote is changed: kept on the quote and in the log
     pub reason: String,
@@ -63,12 +61,8 @@ impl UpdateTenderQuoteInput {
             currency_id,
             shelf_life,
             manufacturer,
-            brand_name,
-            country_of_origin,
-            manufacturer_lead_time_weeks,
-            delivery_time_weeks,
+            delivery_time,
             delivery_method,
-            lead_time_comment,
             supplier_comment,
             reason,
         } = self;
@@ -81,12 +75,8 @@ impl UpdateTenderQuoteInput {
             currency_id,
             shelf_life,
             manufacturer,
-            brand_name: nullable(brand_name),
-            country_of_origin: nullable(country_of_origin),
-            manufacturer_lead_time_weeks,
-            delivery_time_weeks,
-            delivery_method: delivery_method.map(Into::into),
-            lead_time_comment: nullable(lead_time_comment),
+            delivery_time,
+            delivery_method,
             supplier_comment: nullable(supplier_comment),
             reason,
         }
@@ -103,7 +93,6 @@ pub enum UpdateTenderQuoteErrorInterface {
     TenderQuoteChangeReasonRequired(TenderQuoteChangeReasonRequired),
     TenderQuoteDetailNotMoreThanZero(TenderQuoteDetailNotMoreThanZero),
     TenderQuoteDetailRequired(TenderQuoteDetailRequired),
-    TenderQuoteWeeksNegative(TenderQuoteWeeksNegative),
     TenderQuoteCurrencyNotFound(TenderQuoteCurrencyNotFound),
 }
 
@@ -165,9 +154,6 @@ fn map_error(error: ServiceError) -> Result<UpdateTenderQuoteErrorInterface> {
         }
         ServiceError::DetailRequired(field) => {
             Interface::TenderQuoteDetailRequired(TenderQuoteDetailRequired(field))
-        }
-        ServiceError::NegativeWeeks(field) => {
-            Interface::TenderQuoteWeeksNegative(TenderQuoteWeeksNegative(field))
         }
         ServiceError::CurrencyDoesNotExist => {
             Interface::TenderQuoteCurrencyNotFound(TenderQuoteCurrencyNotFound)

@@ -62,13 +62,9 @@ query TenderAllSuppliersResponses(
         pricePerPack
         currencyCode
         shelfLife
-        manufacturer
-        brandName
-        countryOfOrigin
-        manufacturerLeadTimeWeeks
-        deliveryTimeWeeks
+        manufacturerName
+        deliveryTime
         deliveryMethod
-        leadTimeComment
         supplierComment
       }
     }

@@ -161,24 +161,45 @@ const plan = (id, deadlineDays) =>
 
 const move = (name, id) => mutate(name, { id });
 
+/** The quote template's headings, columns A to T (quote_template/layout.rs). */
+const HEADINGS = [
+  "Line#",
+  "Internal Line ID",
+  "Item Code#",
+  "Item Name",
+  "Product Specifications",
+  "Requested Number of Packs",
+  "Requested Pack Size",
+  "Requested Total Qty",
+  "Conditions",
+  "Units",
+  "Offered Number of Packs",
+  "Offered Pack Size",
+  "Offered price per pack",
+  "Currency",
+  "Product expiry",
+  "Delivery Time",
+  "Manufacturer",
+  "Method of delivery",
+  "Supplier Identifier [Inventory item code / name]",
+  "Comments",
+];
+
 /** A quote row of the returned template (quote_template/layout.rs). */
 const quoteRow = (lineId, q) => {
-  const row = Array(24).fill("");
+  const row = Array(HEADINGS.length).fill("");
   const set = (column, value) => (row[column - 1] = value ?? "");
-  set(1, lineId);
-  set(11, q.ref);
-  set(12, String(q.packs));
-  set(13, String(q.packSize));
-  set(14, String(q.price));
-  set(15, q.currency);
-  set(16, q.shelfLife);
+  set(2, lineId);
+  set(11, String(q.packs));
+  set(12, String(q.packSize));
+  set(13, String(q.price));
+  set(14, q.currency);
+  set(15, q.shelfLife);
+  set(16, q.deliveryTime);
   set(17, q.maker);
-  set(18, q.brand);
-  set(19, q.country);
-  set(20, String(q.lead));
-  set(21, String(q.delivery));
-  set(22, q.method);
-  set(24, q.comment);
+  set(18, q.method);
+  set(19, q.ref);
+  set(20, q.comment);
   return row;
 };
 
@@ -186,11 +207,16 @@ const csvCell = (value) =>
   /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 
 const loadQuotes = async (tenderId, supplier, rows) => {
-  const sheet = Array.from({ length: 11 }, () => Array(24).fill(""));
-  sheet[6][0] = "Tender ID";
-  sheet[6][1] = tenderId;
-  sheet[7][0] = "Supplier ID";
-  sheet[7][1] = supplier.id;
+  // The supplier's id in E4, the tender's in E5, the headings on row 10 and
+  // the quotes from row 11.
+  const sheet = Array.from({ length: 10 }, () =>
+    Array(HEADINGS.length).fill(""),
+  );
+  sheet[3][3] = "Supplier ID :";
+  sheet[3][4] = supplier.id;
+  sheet[4][3] = "Tender ID :";
+  sheet[4][4] = tenderId;
+  sheet[9] = [...HEADINGS];
   const csv = [...sheet, ...rows]
     .map((r) => r.map(csvCell).join(","))
     .join("\r\n");
@@ -243,10 +269,7 @@ const bidsFor = (line, cur, index) => {
       currency: cur.home,
       shelfLife: "24 months",
       maker: "Cipla",
-      brand: "Ciplamed",
-      country: "India",
-      lead: 4,
-      delivery: 4,
+      deliveryTime: "8 weeks",
       method: "Sea",
       comment: "Stock available now; price held for 90 days.",
     },
@@ -258,10 +281,7 @@ const bidsFor = (line, cur, index) => {
       currency: cur.home,
       shelfLife: "36 months",
       maker: "Aspen",
-      brand: "",
-      country: "South Africa",
-      lead: 2,
-      delivery: 1,
+      deliveryTime: "3 weeks",
       method: "Air",
       comment: "Can supply 80% now, the rest next quarter.",
     },
@@ -273,10 +293,7 @@ const bidsFor = (line, cur, index) => {
       currency: cur.other,
       shelfLife: "12 months",
       maker: "Sandoz",
-      brand: "Sandoz generic",
-      country: "Germany",
-      lead: 6,
-      delivery: 6,
+      deliveryTime: "12 weeks",
       method: "Sea",
       comment: "",
     },
@@ -288,10 +305,7 @@ const bidsFor = (line, cur, index) => {
       currency: cur.home,
       shelfLife: "Exp 31/03/2029",
       maker: "Pfizer",
-      brand: "Pfizer",
-      country: "Belgium",
-      lead: 0,
-      delivery: 12,
+      deliveryTime: "About 3 months",
       method: "Road",
       comment: "Batch already made; expiry as stated.",
     },

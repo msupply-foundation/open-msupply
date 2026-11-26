@@ -1,6 +1,5 @@
-use std::io::Cursor;
+use std::{collections::BTreeSet, io::Cursor};
 
-use chrono::NaiveDate;
 use repository::{
     CurrencyRow, CurrencyRowRepository, Incoterm, ItemRow, ItemRowRepository, ItemType, NameRow,
     NameRowRepository, NameRowType, StorageConnection, TenderLineRowRepository, TenderMethod,
@@ -22,12 +21,40 @@ use crate::{
 const TENDER: &str = "quote_template_tender";
 const SUPPLIER_ONE: &str = "quote_template_supplier_one";
 const SUPPLIER_TWO: &str = "quote_template_supplier_two";
+const MANUFACTURER: &str = "quote_template_manufacturer";
+const LOWER_CASE_MANUFACTURER: &str = "quote_template_lower_case_manufacturer";
 const TENDER_NOTES: &str = "Staff only: budget is tight";
 const SUPPLIER_NOTES: &str = "Staff only: slow to reply";
 const INTERNAL_COMMENT: &str = "Staff only: check stock first";
 
+/// The MVP template's headings in row 10, columns A to T, with the CIF Incoterm
+/// (spec/procurement/sourcing/ui-surface.md, "The template's columns").
+const MVP_HEADINGS: [&str; 20] = [
+    "Line#",
+    "Internal Line ID",
+    "Item Code#",
+    "Item Name",
+    "Product Specifications",
+    "Requested Number of Packs",
+    "Requested Pack Size",
+    "Requested Total Qty",
+    "Conditions",
+    "Units",
+    "Offered Number of Packs",
+    "Offered Pack Size",
+    "Offered price per pack [CIF - Cost, Insurance and Freight]",
+    "Currency",
+    "Product expiry",
+    "Delivery Time",
+    "Manufacturer",
+    "Method of delivery",
+    "Supplier Identifier [Inventory item code / name]",
+    "Comments",
+];
+
 /// A planning tender in store A with an Incoterm, notes, two invited suppliers and three lines,
-/// one with an internal comment. The lines are inserted out of line-number order.
+/// one with an internal comment. The lines are inserted out of line-number order. Two
+/// manufacturers are added to the ones the mock data has, one named in lower case.
 fn seed(connection: &StorageConnection) {
     UnitRowRepository::new(connection)
         .upsert_one(&UnitRow {
@@ -71,7 +98,22 @@ fn seed(connection: &StorageConnection) {
             })
             .unwrap();
     }
-    // An inactive currency isn't one the lists offer.
+    for (id, code, name) in [
+        (MANUFACTURER, "GSK", "GlaxoSmithKline"),
+        (LOWER_CASE_MANUFACTURER, "ACME", "acme labs"),
+    ] {
+        names
+            .upsert_one(&NameRow {
+                id: id.to_string(),
+                code: code.to_string(),
+                name: name.to_string(),
+                r#type: NameRowType::Facility,
+                is_manufacturer: true,
+                ..Default::default()
+            })
+            .unwrap();
+    }
+    // An inactive currency isn't one the list offers.
     CurrencyRowRepository::new(connection)
         .upsert_one(&CurrencyRow {
             id: "quote_template_old_currency".to_string(),
@@ -87,9 +129,6 @@ fn seed(connection: &StorageConnection) {
             description: Some("Antibiotics 2027".to_string()),
             incoterm: Some(Incoterm::Cif),
             notes: Some(TENDER_NOTES.to_string()),
-            response_deadline_datetime: NaiveDate::from_ymd_opt(2027, 3, 31)
-                .unwrap()
-                .and_hms_opt(17, 0, 0),
             ..tender_at_status(TENDER, 42, TenderStatus::Planning)
         })
         .unwrap();
@@ -160,6 +199,12 @@ fn set_status(connection: &StorageConnection, status: TenderStatus) {
     .unwrap();
 }
 
+fn update_tender(connection: &StorageConnection, update: impl FnOnce(TenderRow) -> TenderRow) {
+    let repo = TenderRowRepository::new(connection);
+    let tender = repo.find_one_by_id(TENDER).unwrap().unwrap();
+    repo.upsert_one(&update(tender)).unwrap();
+}
+
 struct Harness {
     connection: StorageConnection,
     service_provider: ServiceProvider,
@@ -187,7 +232,7 @@ impl Harness {
             .unwrap();
         self.service_provider
             .tender_quote_service
-            .generate_quote_template(&context, store_id, tender_supplier_id, None)
+            .generate_quote_template(&context, store_id, tender_supplier_id)
     }
 
     /// The supplier's template, read back.
@@ -205,8 +250,9 @@ fn quote_sheet(book: &Spreadsheet) -> &Worksheet {
     book.get_sheet_by_name(QUOTE_SHEET_NAME).unwrap()
 }
 
-fn lists_sheet(book: &Spreadsheet) -> &Worksheet {
-    book.get_sheet_by_name(LISTS_SHEET_NAME).unwrap()
+/// The value at a cell named as Excel names it, such as "E4".
+fn cell(sheet: &Worksheet, coordinate: &str) -> String {
+    sheet.get_value(coordinate)
 }
 
 fn value(sheet: &Worksheet, column: u32, row: u32) -> String {
@@ -217,23 +263,31 @@ fn line_value(sheet: &Worksheet, column: QuoteTemplateColumn, row: u32) -> Strin
     sheet.get_value((column.number(), row))
 }
 
-fn top_block_value(sheet: &Worksheet, row: u32) -> String {
-    value(sheet, TOP_BLOCK_VALUE_COLUMN, row)
+/// A row's values from column A, `count` columns across.
+fn row_values(sheet: &Worksheet, row: u32, count: u32) -> Vec<String> {
+    (1..=count)
+        .map(|column| value(sheet, column, row))
+        .collect()
 }
 
-/// Whether every sheet is marked DRAFT, in its banner row and its page header, or none is.
-fn draft_marks(book: &Spreadsheet) -> Vec<(bool, bool)> {
+/// A list sheet's rows under its headings, `columns` across, until the first blank row.
+fn list_rows(sheet: &Worksheet, columns: u32) -> Vec<Vec<String>> {
+    (LIST_FIRST_ROW..)
+        .map(|row| row_values(sheet, row, columns))
+        .take_while(|values| !values.iter().all(String::is_empty))
+        .collect()
+}
+
+/// Whether each sheet's printed page header says DRAFT, in sheet order.
+fn draft_headers(book: &Spreadsheet) -> Vec<bool> {
     book.get_sheet_collection()
         .iter()
         .map(|sheet| {
-            (
-                sheet.get_value((1, DRAFT_ROW)).starts_with(DRAFT_MARK),
-                sheet
-                    .get_header_footer()
-                    .get_odd_header()
-                    .get_value()
-                    .contains(DRAFT_MARK),
-            )
+            sheet
+                .get_header_footer()
+                .get_odd_header()
+                .get_value()
+                .contains(DRAFT_MARK)
         })
         .collect()
 }
@@ -246,12 +300,34 @@ fn header_prints(book: &Spreadsheet) -> bool {
     })
 }
 
-fn is_locked(sheet: &Worksheet, column: u32, row: u32) -> bool {
-    // A cell with no protection of its own is locked, as Excel treats it.
+fn fill(sheet: &Worksheet, coordinate: &str) -> String {
     sheet
-        .get_style((column, row))
-        .get_protection()
-        .is_none_or(|protection| *protection.get_locked())
+        .get_style(coordinate)
+        .get_background_color()
+        .map(|color| color.get_argb().to_string())
+        .unwrap_or_default()
+}
+
+/// Every cell value, the page headers and the sheet names of the workbook.
+fn all_values(book: &Spreadsheet) -> Vec<String> {
+    book.get_sheet_collection()
+        .iter()
+        .flat_map(|sheet| {
+            sheet
+                .get_cell_collection()
+                .into_iter()
+                .map(|cell| cell.get_value().to_string())
+                .chain([
+                    sheet.get_name().to_string(),
+                    sheet
+                        .get_header_footer()
+                        .get_odd_header()
+                        .get_value()
+                        .to_string(),
+                ])
+                .collect::<Vec<_>>()
+        })
+        .collect()
 }
 
 #[actix_rt::test]
@@ -259,15 +335,16 @@ async fn tender_quote_template_is_the_chosen_suppliers() {
     let harness = Harness::new("tender_quote_template_is_the_chosen_suppliers").await;
 
     // covers: OMS-REG-PRCM-SRC-06.1
-    for (tender_supplier_id, supplier) in [
-        (SUPPLIER_ONE, "PHX Pharmax Ltd"),
-        (SUPPLIER_TWO, "MEDS Meds Direct"),
+    for (tender_supplier_id, code, name) in [
+        (SUPPLIER_ONE, "PHX", "Pharmax Ltd"),
+        (SUPPLIER_TWO, "MEDS", "Meds Direct"),
     ] {
         let (_, book) = harness.template(tender_supplier_id);
         let sheet = quote_sheet(&book);
-        assert_eq!(top_block_value(sheet, SUPPLIER_ROW), supplier);
-        assert_eq!(top_block_value(sheet, SUPPLIER_ID_ROW), tender_supplier_id);
-        assert_eq!(top_block_value(sheet, TENDER_ID_ROW), TENDER);
+        assert_eq!(cell(sheet, "E2"), code);
+        assert_eq!(cell(sheet, "E3"), name);
+        assert_eq!(cell(sheet, "E4"), tender_supplier_id);
+        assert_eq!(cell(sheet, "E5"), TENDER);
         assert_eq!(
             sheet.get_value(SUPPLIER_ID_CELL),
             tender_supplier_id,
@@ -302,21 +379,20 @@ async fn tender_quote_template_generic() {
         harness
             .service_provider
             .tender_quote_service
-            .generate_generic_quote_template(&context, store_id, tender_id, None)
+            .generate_generic_quote_template(&context, store_id, tender_id)
     };
 
     // covers: OMS-REG-PRCM-SRC-06.19
-    // For any supplier: the supplier writes their name in, and the Supplier ID says it is the
-    // generic one. The tender's lines are the same as on a supplier's template.
+    // For any supplier: no code, the supplier writes their name in, and the Supplier ID says it
+    // is the generic one. The tender's lines are the same as on a supplier's template.
     let file = generate(&mock_store_a().id, TENDER).unwrap();
     assert_eq!(file.file_name, "42 quote template DRAFT.xlsx");
     let book = umya_spreadsheet::reader::xlsx::read_reader(Cursor::new(file.bytes), true).unwrap();
     let sheet = quote_sheet(&book);
-    assert_eq!(top_block_value(sheet, SUPPLIER_ROW), GENERIC_SUPPLIER_NAME);
-    assert!(!is_locked(sheet, TOP_BLOCK_VALUE_COLUMN, SUPPLIER_ROW));
-    assert_eq!(sheet.get_value(SUPPLIER_ID_CELL), GENERIC_SUPPLIER_ID);
-    assert!(is_locked(sheet, SUPPLIER_ID_CELL.0, SUPPLIER_ID_CELL.1));
-    assert_eq!(sheet.get_value(TENDER_ID_CELL), TENDER);
+    assert_eq!(sheet.get_value("E2"), "");
+    assert_eq!(sheet.get_value("E3"), GENERIC_SUPPLIER_NAME);
+    assert_eq!(sheet.get_value("E4"), GENERIC_SUPPLIER_ID);
+    assert_eq!(sheet.get_value("E5"), TENDER);
     let (_, supplier_book) = harness.template(SUPPLIER_ONE);
     let supplier_sheet = quote_sheet(&supplier_book);
     for row in FIRST_LINE_ROW..FIRST_LINE_ROW + 3 {
@@ -372,7 +448,7 @@ async fn tender_quote_template_file_name_on_an_rft() {
     let generic = harness
         .service_provider
         .tender_quote_service
-        .generate_generic_quote_template(&context, &mock_store_a().id, TENDER, None)
+        .generate_generic_quote_template(&context, &mock_store_a().id, TENDER)
         .unwrap();
     assert_eq!(generic.file_name, "42 bid template DRAFT.xlsx");
 }
@@ -383,27 +459,25 @@ async fn tender_quote_template_draft_by_status() {
 
     // covers: OMS-REG-PRCM-SRC-06.2
     let (_, book) = harness.template(SUPPLIER_ONE);
-    assert_eq!(book.get_sheet_count(), 2);
-    assert_eq!(draft_marks(&book), vec![(true, true), (true, true)]);
+    assert_eq!(book.get_sheet_count(), 3);
+    assert_eq!(draft_headers(&book), [true, true, true], "every sheet");
     assert!(header_prints(&book), "the DRAFT header has room to print");
     assert_eq!(
-        value(quote_sheet(&book), 1, DRAFT_ROW),
+        cell(quote_sheet(&book), "A1"),
         DRAFT_BANNER,
         "the banner says why"
     );
+    assert!(DRAFT_BANNER.starts_with("DRAFT"));
 
     // covers: OMS-REG-PRCM-SRC-06.3
     for status in TenderStatus::iter().filter(|status| *status != TenderStatus::Planning) {
         set_status(&harness.connection, status);
         let (_, book) = harness.template(SUPPLIER_ONE);
-        assert_eq!(
-            draft_marks(&book),
-            vec![(false, false), (false, false)],
-            "{status:?}"
-        );
+        assert_eq!(draft_headers(&book), [false, false, false], "{status:?}");
+        assert_eq!(cell(quote_sheet(&book), "A1"), "", "{status:?}");
         let all_values = all_values(&book);
         assert!(
-            !all_values.iter().any(|value| value.contains(DRAFT_MARK)),
+            !all_values.iter().any(|value| value.contains("DRAFT")),
             "{status:?}: {all_values:?}"
         );
     }
@@ -411,7 +485,8 @@ async fn tender_quote_template_draft_by_status() {
     // covers: OMS-REG-PRCM-SRC-06.4
     set_status(&harness.connection, TenderStatus::Planning);
     let (_, book) = harness.template(SUPPLIER_ONE);
-    assert_eq!(draft_marks(&book), vec![(true, true), (true, true)]);
+    assert_eq!(draft_headers(&book), [true, true, true]);
+    assert_eq!(cell(quote_sheet(&book), "A1"), DRAFT_BANNER);
 }
 
 #[actix_rt::test]
@@ -422,157 +497,266 @@ async fn tender_quote_template_at_finalised() {
     // covers: OMS-REG-PRCM-SRC-06.15
     let (file_name, book) = harness.template(SUPPLIER_ONE);
     assert_eq!(file_name, "42-PHX quote template.xlsx");
+    assert_eq!(cell(quote_sheet(&book), "C11"), "AMOX500");
+}
+
+#[actix_rt::test]
+async fn tender_quote_template_sheets() {
+    let harness = Harness::new("tender_quote_template_sheets").await;
+
+    // covers: OMS-REG-PRCM-SRC-06.23
+    let (_, book) = harness.template(SUPPLIER_ONE);
+    let names: Vec<&str> = book
+        .get_sheet_collection()
+        .iter()
+        .map(|sheet| sheet.get_name())
+        .collect();
+    assert_eq!(names, ["TenderItems", "ManufacturerList", "CurrencyList"]);
+    let manufacturers = book.get_sheet_by_name("ManufacturerList").unwrap();
     assert_eq!(
-        line_value(
-            quote_sheet(&book),
-            QuoteTemplateColumn::ItemCode,
-            FIRST_LINE_ROW
-        ),
-        "AMOX500"
+        row_values(manufacturers, 1, 3),
+        ["Manufacturer Id", "Manufacturer Code", "Manufacturer"]
     );
+    let currencies = book.get_sheet_by_name("CurrencyList").unwrap();
+    assert_eq!(cell(currencies, "A1"), "Currency List");
 }
 
 #[actix_rt::test]
 async fn tender_quote_template_top_block() {
     let harness = Harness::new("tender_quote_template_top_block").await;
-    let organisation_name = NameRowRepository::new(&harness.connection)
-        .find_one_by_id(&mock_store_a().name_id)
-        .unwrap()
-        .unwrap()
-        .name;
 
-    // covers: OMS-REG-PRCM-SRC-06.5
+    // covers: OMS-REG-PRCM-SRC-06.24
     let (_, book) = harness.template(SUPPLIER_ONE);
     let sheet = quote_sheet(&book);
-    assert_eq!(
-        value(sheet, TOP_BLOCK_LABEL_COLUMN, ORGANISATION_ROW),
-        organisation_name
-    );
-    let labels_and_values: Vec<(String, String)> = TOP_BLOCK_ROWS
-        .iter()
-        .map(|(row, _)| {
+    let labels_and_values: Vec<(String, String)> = (2..=5)
+        .map(|row| {
             (
-                value(sheet, TOP_BLOCK_LABEL_COLUMN, *row),
-                top_block_value(sheet, *row),
+                cell(sheet, &format!("D{row}")),
+                cell(sheet, &format!("E{row}")),
             )
         })
         .collect();
     assert_eq!(
         labels_and_values,
         [
-            ("Tender", "42 Antibiotics 2027"),
-            ("Supplier", "PHX Pharmax Ltd"),
-            ("Respond by", "2027-03-31 17:00 (UTC+00:00)"),
-            ("Incoterm", "CIF (Cost, Insurance and Freight)"),
-            ("Tender ID", TENDER),
-            ("Supplier ID", SUPPLIER_ONE),
+            ("Supplier code : ", "PHX"),
+            ("Supplier Name : ", "Pharmax Ltd"),
+            ("Supplier ID :", SUPPLIER_ONE),
+            ("Tender ID :", TENDER),
         ]
         .map(|(label, value)| (label.to_string(), value.to_string()))
     );
+    // Nothing else is above the section rows but the instructions in G2 and their link in G7:
+    // no response deadline, no Incoterm, no organisation name.
+    for row in 2..8 {
+        for column in (1..=20).filter(|column| ![4, 5].contains(column)) {
+            if (column, row) == (7, 2) || (column, row) == (7, 7) {
+                continue;
+            }
+            assert_eq!(value(sheet, column, row), "", "column {column}, row {row}");
+        }
+    }
+
+    // covers: OMS-REG-PRCM-SRC-06.27
+    assert_eq!(
+        cell(sheet, "G2"),
+        "How to fill in your quote\n\
+         1. Fill in the green columns for each line.\n\
+         2. To offer more than one product for a line, copy the whole row, paste it below, and \
+         change the green columns. Do not drag the row down. See the link below for help.\n\
+         3. Do not change the grey columns or anything above the column headings, and do not \
+         add, move or delete columns. If you do, we cannot upload your quote."
+    );
+    assert_eq!(
+        cell(sheet, "G7"),
+        "How to offer more than one product for a line"
+    );
+    assert_eq!(
+        sheet
+            .get_cell("G7")
+            .unwrap()
+            .get_hyperlink()
+            .unwrap()
+            .get_url(),
+        "https://docs.msupply.foundation/health-supply-hub/supplier/faq/\
+         #i-want-to-offer-more-than-one-product-for-a-particular-quote-item-how-do-i-do-that"
+    );
+    for coordinate in ["G2", "P6", "G7", "P7"] {
+        assert_eq!(fill(sheet, coordinate), "FFFFF2CC", "{coordinate}");
+    }
 }
 
-#[test]
-fn tender_quote_template_respond_by_in_the_users_time_zone() {
-    // covers: OMS-REG-PRCM-SRC-06.18
-    let deadline = NaiveDate::from_ymd_opt(2027, 3, 31)
-        .unwrap()
-        .and_hms_opt(17, 0, 0)
+#[actix_rt::test]
+async fn tender_quote_template_section_rows() {
+    let harness = Harness::new("tender_quote_template_section_rows").await;
+
+    // covers: OMS-REG-PRCM-SRC-06.23
+    // covers: OMS-REG-PRCM-SRC-06.9
+    let (_, book) = harness.template(SUPPLIER_ONE);
+    let sheet = quote_sheet(&book);
+    // The tender's columns dark grey, the supplier's dark green, each label in white bold.
+    let (grey, green) = ("FF595959", "FF2E7D32");
+    let sections = [
+        ("A8", "J8", "Prefilled by mSupply Tender module", grey),
+        ("K8", "T8", "To be completed by supplier", green),
+        ("A9", "J9", "Antibiotics 2027", grey),
+        ("K9", "R9", "Mandatory fields", green),
+        ("S9", "T9", "Non Mandatory fields", green),
+    ];
+    for (first, last, label, colour) in sections {
+        assert_eq!(cell(sheet, first), label);
+        assert_eq!(fill(sheet, first), colour, "{first}");
+        assert_eq!(fill(sheet, last), colour, "{last}");
+        let font = sheet.get_style(first).get_font().unwrap();
+        assert!(*font.get_bold(), "{first} bold");
+        assert_eq!(font.get_color().get_argb(), "FFFFFFFF", "{first} white");
+    }
+    let merged: BTreeSet<String> = sheet
+        .get_merge_cells()
+        .iter()
+        .map(|range| range.get_range())
+        .collect();
+    assert_eq!(
+        merged,
+        sections
+            .iter()
+            .map(|(first, last, _, _)| format!("{first}:{last}"))
+            .chain(["G2:P6".to_string(), "G7:P7".to_string()])
+            .collect()
+    );
+    // The mandatory fields are the details a quote can't be loaded without (rules.md, "A
+    // quote's details"); the supplier reference and the comment aren't.
+    assert_eq!(
+        row_values(sheet, HEADING_ROW, 20)[10..18],
+        MVP_HEADINGS[10..18]
+    );
+    assert_eq!(
+        (cell(sheet, "S10"), cell(sheet, "T10")),
+        (
+            "Supplier Identifier [Inventory item code / name]".to_string(),
+            "Comments".to_string()
+        )
+    );
+
+    // A tender with no description is named by its number.
+    update_tender(&harness.connection, |tender| TenderRow {
+        description: Some("  ".to_string()),
+        ..tender
+    });
+    let (_, book) = harness.template(SUPPLIER_ONE);
+    assert_eq!(cell(quote_sheet(&book), "A9"), "Tender 42");
+    update_tender(&harness.connection, |tender| TenderRow {
+        description: None,
+        ..tender
+    });
+    let (_, book) = harness.template(SUPPLIER_ONE);
+    assert_eq!(cell(quote_sheet(&book), "A9"), "Tender 42");
+}
+
+#[actix_rt::test]
+async fn tender_quote_template_headings() {
+    let harness = Harness::new("tender_quote_template_headings").await;
+
+    // covers: OMS-REG-PRCM-SRC-06.23
+    let (_, book) = harness.template(SUPPLIER_ONE);
+    let sheet = quote_sheet(&book);
+    assert_eq!(row_values(sheet, HEADING_ROW, 21), {
+        let mut headings = MVP_HEADINGS.map(str::to_string).to_vec();
+        headings.push(String::new());
+        headings
+    });
+
+    // The headings stay in view as the lines scroll.
+    let pane = sheet.get_sheets_views().get_sheet_view_list()[0]
+        .get_pane()
         .unwrap();
-    // Auckland is on daylight time (UTC+13) until 4 April 2027, so the deadline is the next day.
-    assert_eq!(
-        super::respond_by(deadline, Some(chrono_tz::Pacific::Auckland)),
-        "2027-04-01 06:00 (UTC+13:00)"
-    );
-    assert_eq!(
-        super::respond_by(deadline, Some(chrono_tz::America::Los_Angeles)),
-        "2027-03-31 10:00 (UTC-07:00)"
-    );
-    assert_eq!(
-        super::respond_by(deadline, None),
-        "2027-03-31 17:00 (UTC+00:00)"
-    );
+    assert_eq!(*pane.get_vertical_split(), 10.0, "rows 1 to 10 frozen");
+    assert_eq!(*pane.get_horizontal_split(), 0.0, "no columns frozen");
+    assert_eq!(pane.get_state().get_value_string(), "frozen");
+    assert_eq!(pane.get_top_left_cell().to_string(), "A11");
+    // No filter on the headings: a filtered sheet makes copying a line's row easy to get wrong.
+    assert!(sheet.get_auto_filter().is_none());
 }
 
 #[actix_rt::test]
 async fn tender_quote_template_lines() {
-    use QuoteTemplateColumn::*;
     let harness = Harness::new("tender_quote_template_lines").await;
 
     // covers: OMS-REG-PRCM-SRC-06.6
     let (_, book) = harness.template(SUPPLIER_ONE);
     let sheet = quote_sheet(&book);
-    let headings: Vec<String> = QuoteTemplateColumn::iter()
-        .take_while(|column| !column.is_supplier_column())
-        .map(|column| value(sheet, column.number(), HEADING_ROW))
-        .collect();
-    assert_eq!(
-        headings,
-        [
-            "Line ID",
-            "Line",
-            "Code",
-            "Item",
-            "Specifications",
-            "Unit",
-            "Requested pack size",
-            "Requested packs",
-            "Requested total",
-            "Supply conditions",
-        ]
-    );
-    let row = |row: u32| -> Vec<String> {
-        QuoteTemplateColumn::iter()
-            .take_while(|column| !column.is_supplier_column())
-            .map(|column| line_value(sheet, column, row))
-            .collect()
+    assert_eq!(FIRST_LINE_ROW, 11);
+    // Columns A to J are the tender's; K to T are blank for the supplier.
+    let blank = vec![String::new(); 10];
+    let line = |values: [&str; 10]| -> Vec<String> {
+        let mut row: Vec<String> = values.map(str::to_string).to_vec();
+        row.extend(blank.clone());
+        row
     };
     assert_eq!(
-        row(FIRST_LINE_ROW),
-        [
-            "quote_template_line_1",
+        row_values(sheet, 11, 20),
+        line([
             "1",
+            "quote_template_line_1",
             "AMOX500",
             "Amoxicillin 500mg",
             "",
-            "Tablet",
-            "100",
             "20",
+            "100",
             "2000",
-            "Blister packs only"
-        ]
+            "Blister packs only",
+            "Tablet",
+        ])
     );
     assert_eq!(
-        row(FIRST_LINE_ROW + 1),
-        [
-            "quote_template_line_2",
+        row_values(sheet, 12, 20),
+        line([
             "2",
+            "quote_template_line_2",
             "PARA500",
             "Paracetamol 500mg",
             "",
-            "Tablet",
+            "",
             "1000",
             "",
             "",
-            ""
-        ]
+            "Tablet",
+        ])
     );
     assert_eq!(
-        row(FIRST_LINE_ROW + 2),
-        [
-            "quote_template_line_3",
+        row_values(sheet, 13, 20),
+        line([
             "3",
+            "quote_template_line_3",
             "ORS",
             "Oral rehydration salts",
             "",
-            "Tablet",
             "",
             "",
             "5000",
-            ""
-        ]
+            "",
+            "Tablet",
+        ])
     );
     // One row per line, and nothing after them.
-    assert_eq!(line_value(sheet, LineId, FIRST_LINE_ROW + 3), "");
+    assert_eq!(row_values(sheet, 14, 20), vec![String::new(); 20]);
+
+    // covers: OMS-REG-PRCM-SRC-06.28
+    // The tender's columns are grey and the supplier's green, on every line.
+    for row in 11..=13 {
+        for (column, colour) in [
+            ("A", "FFEDEDED"),
+            ("J", "FFEDEDED"),
+            ("K", "FFE2F0D9"),
+            ("T", "FFE2F0D9"),
+        ] {
+            assert_eq!(
+                fill(sheet, &format!("{column}{row}")),
+                colour,
+                "{column}{row}"
+            );
+        }
+    }
 }
 
 #[actix_rt::test]
@@ -673,104 +857,36 @@ async fn tender_quote_template_frozen_item_details() {
 }
 
 #[actix_rt::test]
-async fn tender_quote_template_only_supplier_columns_unlocked() {
-    let harness = Harness::new("tender_quote_template_only_supplier_columns_unlocked").await;
+async fn tender_quote_template_is_not_locked() {
+    let harness = Harness::new("tender_quote_template_is_not_locked").await;
 
-    // covers: OMS-REG-PRCM-SRC-06.8
-    let (_, book) = harness.template(SUPPLIER_ONE);
-    for sheet in book.get_sheet_collection() {
-        assert!(
-            *sheet.get_sheet_protection().unwrap().get_sheet(),
-            "{} is protected",
-            sheet.get_name()
-        );
-    }
-    let sheet = quote_sheet(&book);
-    for row in FIRST_LINE_ROW..FIRST_LINE_ROW + 3 {
-        for column in QuoteTemplateColumn::iter() {
-            assert_eq!(
-                is_locked(sheet, column.number(), row),
-                !column.is_supplier_column(),
-                "{column:?} on row {row}"
+    // covers: OMS-REG-PRCM-SRC-06.25
+    for status in [TenderStatus::Planning, TenderStatus::Confirmed] {
+        set_status(&harness.connection, status);
+        let (_, book) = harness.template(SUPPLIER_ONE);
+        assert!(book.get_workbook_protection().is_none(), "{status:?}");
+        for sheet in book.get_sheet_collection() {
+            assert!(
+                sheet
+                    .get_sheet_protection()
+                    .is_none_or(|protection| !*protection.get_sheet()),
+                "{} at {status:?}",
+                sheet.get_name()
             );
         }
-    }
-    // The identifiers, the headings and the hints are locked.
-    for (column, row) in [TENDER_ID_CELL, SUPPLIER_ID_CELL] {
-        assert!(is_locked(sheet, column, row));
-    }
-    for column in QuoteTemplateColumn::iter() {
-        assert!(is_locked(sheet, column.number(), HEADING_ROW));
-        assert!(is_locked(sheet, column.number(), HINT_ROW));
-    }
-}
-
-#[actix_rt::test]
-async fn tender_quote_template_required_marks() {
-    let harness = Harness::new("tender_quote_template_required_marks").await;
-
-    // covers: OMS-REG-PRCM-SRC-06.9
-    let (_, book) = harness.template(SUPPLIER_ONE);
-    let sheet = quote_sheet(&book);
-    let supplier_headings: Vec<(String, String)> = QuoteTemplateColumn::iter()
-        .filter(|column| column.is_supplier_column())
-        .map(|column| {
-            (
-                value(sheet, column.number(), HEADING_ROW),
-                value(sheet, column.number(), HINT_ROW),
-            )
-        })
-        .collect();
-    assert_eq!(
-        supplier_headings,
-        [
-            ("Supplier identifier", "Your own reference for this line"),
-            ("Offered number of packs *", ""),
-            ("Offered pack size *", ""),
-            ("Price per pack (CIF) *", ""),
-            ("Currency *", "Chosen from the list"),
-            (
-                "Product expiry / shelf life after manufacture *",
-                "An expiry date for stock already made, or the shelf life after manufacture"
-            ),
-            ("Manufacturer *", ""),
-            ("Product brand / trade name", ""),
-            ("Country of origin", ""),
-            (
-                "Manufacturer lead time (weeks) *",
-                "Order to product ready for shipment; 0 for existing stock"
-            ),
-            (
-                "Delivery time (weeks) *",
-                "After the manufacturer lead time"
-            ),
-            ("Delivery method *", "Chosen from the list"),
-            ("Lead time comment", ""),
-            ("Comments", ""),
-        ]
-        .map(|(heading, hint)| (heading.to_string(), hint.to_string()))
-    );
-    // No tender column is marked.
-    for column in QuoteTemplateColumn::iter().filter(|column| !column.is_supplier_column()) {
-        assert!(!value(sheet, column.number(), HEADING_ROW).ends_with(REQUIRED_MARK));
     }
 }
 
 #[actix_rt::test]
 async fn tender_quote_template_lists() {
-    use QuoteTemplateColumn::*;
     let harness = Harness::new("tender_quote_template_lists").await;
+    let (_, book) = harness.template(SUPPLIER_ONE);
 
     // covers: OMS-REG-PRCM-SRC-06.10
-    let (_, book) = harness.template(SUPPLIER_ONE);
-    let lists = lists_sheet(&book);
-    let list = |column: u32| -> Vec<String> {
-        (LISTS_FIRST_ROW..)
-            .map(|row| value(lists, column, row))
-            .take_while(|value| !value.is_empty())
-            .collect()
-    };
-    let currencies = list(CURRENCY_LIST_COLUMN);
+    let currencies: Vec<String> = list_rows(book.get_sheet_by_name("CurrencyList").unwrap(), 1)
+        .into_iter()
+        .map(|row| row[0].clone())
+        .collect();
     let active_currencies: Vec<String> = repository::CurrencyRepository::new(&harness.connection)
         .query_by_filter(repository::CurrencyFilter::new().is_active(true))
         .unwrap()
@@ -780,10 +896,35 @@ async fn tender_quote_template_lists() {
     assert!(!currencies.is_empty());
     assert_eq!(currencies, active_currencies);
     assert!(!currencies.contains(&"ZWD".to_string()));
-    assert_eq!(list(DELIVERY_METHOD_LIST_COLUMN), ["Sea", "Air", "Road"]);
 
-    let sheet = quote_sheet(&book);
-    let validations: Vec<(String, String, String)> = sheet
+    // covers: OMS-REG-PRCM-SRC-06.26
+    let manufacturers = list_rows(book.get_sheet_by_name("ManufacturerList").unwrap(), 3);
+    assert!(manufacturers.contains(&vec![
+        MANUFACTURER.to_string(),
+        "GSK".to_string(),
+        "GlaxoSmithKline".to_string()
+    ]));
+    assert!(manufacturers.contains(&vec![
+        LOWER_CASE_MANUFACTURER.to_string(),
+        "ACME".to_string(),
+        "acme labs".to_string()
+    ]));
+    let names = NameRowRepository::new(&harness.connection);
+    for manufacturer in &manufacturers {
+        let name = names.find_one_by_id(&manufacturer[0]).unwrap().unwrap();
+        assert!(name.is_manufacturer, "{manufacturer:?}");
+        assert_eq!(manufacturer[1..], [name.code, name.name]);
+    }
+    let listed_names: Vec<&str> = manufacturers.iter().map(|row| row[2].as_str()).collect();
+    assert!(!listed_names.contains(&"Pharmax Ltd"), "not a manufacturer");
+    let mut by_name = listed_names.clone();
+    by_name.sort_by_key(|name| name.to_lowercase());
+    assert_eq!(listed_names, by_name, "by name, ignoring case");
+
+    // covers: OMS-REG-PRCM-SRC-06.10
+    // covers: OMS-REG-PRCM-SRC-06.26
+    // covers: OMS-REG-PRCM-SRC-06.22
+    let validations: Vec<(String, String, String, bool)> = quote_sheet(&book)
         .get_data_validations()
         .unwrap()
         .get_data_validation_list()
@@ -793,27 +934,53 @@ async fn tender_quote_template_lists() {
                 validation.get_type().get_value_string().to_string(),
                 validation.get_sequence_of_references().get_sqref(),
                 validation.get_formula1().to_string(),
+                *validation.get_show_error_message(),
             )
         })
         .collect();
-    let last_currency_row = LISTS_FIRST_ROW + currencies.len() as u32 - 1;
+    // Each list is on every row from the first line to the sheet's last, so a row the supplier
+    // adds offers it too. Only the currency list refuses a value that isn't on it.
+    let list = |range: &str, formula: String, refuses_others: bool| {
+        (
+            "list".to_string(),
+            range.to_string(),
+            formula,
+            refuses_others,
+        )
+    };
     assert_eq!(
         validations,
         [
-            (
-                "list".to_string(),
-                format!("O{FIRST_LINE_ROW}:O{}", FIRST_LINE_ROW + 2),
-                format!("Lists!$A${LISTS_FIRST_ROW}:$A${last_currency_row}"),
+            // Currency
+            list(
+                "N11:N1048576",
+                format!("CurrencyList!$A$2:$A${}", 1 + currencies.len()),
+                true,
             ),
-            (
-                "list".to_string(),
-                format!("V{FIRST_LINE_ROW}:V{}", FIRST_LINE_ROW + 2),
-                format!("Lists!$B${LISTS_FIRST_ROW}:$B${}", LISTS_FIRST_ROW + 2),
+            // Manufacturer
+            list(
+                "Q11:Q1048576",
+                format!("ManufacturerList!$C$2:$C${}", 1 + manufacturers.len()),
+                false,
             ),
+            // Method of delivery
+            list("R11:R1048576", "\"Sea,Air,Road\"".to_string(), false),
         ]
     );
-    assert_eq!(Currency.number(), 15, "column O");
-    assert_eq!(DeliveryMethod.number(), 22, "column V");
+    let sheet = quote_sheet(&book);
+    // Refusing a currency says why.
+    let currency = &sheet
+        .get_data_validations()
+        .unwrap()
+        .get_data_validation_list()[0];
+    assert_eq!(currency.get_error_title(), "Currency");
+    assert_eq!(
+        currency.get_error_message(),
+        "Choose a currency from the list."
+    );
+    assert_eq!(cell(sheet, "N10"), "Currency");
+    assert_eq!(cell(sheet, "Q10"), "Manufacturer");
+    assert_eq!(cell(sheet, "R10"), "Method of delivery");
 }
 
 #[actix_rt::test]
@@ -844,47 +1011,26 @@ async fn tender_quote_template_has_nothing_for_staff_only() {
 #[actix_rt::test]
 async fn tender_quote_template_price_heading_names_the_incoterm() {
     let harness = Harness::new("tender_quote_template_price_heading_names_the_incoterm").await;
-    let price = QuoteTemplateColumn::PricePerPack.number();
 
     // covers: OMS-REG-PRCM-SRC-06.14
     let (_, book) = harness.template(SUPPLIER_ONE);
     assert_eq!(
-        value(quote_sheet(&book), price, HEADING_ROW),
-        "Price per pack (CIF) *"
+        cell(quote_sheet(&book), "M10"),
+        "Offered price per pack [CIF - Cost, Insurance and Freight]"
     );
-    let tenders = TenderRowRepository::new(&harness.connection);
-    let tender = tenders.find_one_by_id(TENDER).unwrap().unwrap();
-    tenders
-        .upsert_one(&TenderRow {
-            incoterm: Some(Incoterm::Exw),
-            ..tender
-        })
-        .unwrap();
+    update_tender(&harness.connection, |tender| TenderRow {
+        incoterm: Some(Incoterm::Exw),
+        ..tender
+    });
     let (_, book) = harness.template(SUPPLIER_ONE);
     assert_eq!(
-        value(quote_sheet(&book), price, HEADING_ROW),
-        "Price per pack (EXW) *"
+        cell(quote_sheet(&book), "M10"),
+        "Offered price per pack [EXW - Ex Works]"
     );
-}
-
-/// Every cell value, the page headers and the sheet names of the workbook.
-fn all_values(book: &Spreadsheet) -> Vec<String> {
-    book.get_sheet_collection()
-        .iter()
-        .flat_map(|sheet| {
-            sheet
-                .get_cell_collection()
-                .into_iter()
-                .map(|cell| cell.get_value().to_string())
-                .chain([
-                    sheet.get_name().to_string(),
-                    sheet
-                        .get_header_footer()
-                        .get_odd_header()
-                        .get_value()
-                        .to_string(),
-                ])
-                .collect::<Vec<_>>()
-        })
-        .collect()
+    update_tender(&harness.connection, |tender| TenderRow {
+        incoterm: None,
+        ..tender
+    });
+    let (_, book) = harness.template(SUPPLIER_ONE);
+    assert_eq!(cell(quote_sheet(&book), "M10"), "Offered price per pack");
 }
