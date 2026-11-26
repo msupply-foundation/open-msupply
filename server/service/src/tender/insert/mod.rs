@@ -105,14 +105,10 @@ fn generate(
         tender_number: next_number(connection, &NumberRowType::Tender, store_id)?,
         status: TenderStatus::Planning,
         sourcing_type,
-        // Chosen on the Source tab where the central server is connected to HSH, and Other where
-        // it isn't, as there is nothing to choose (spec/procurement/sourcing/rules.md,
-        // "Advertising route").
-        advertising_route: if is_central_server_connected_to_hsh(connection)? {
-            None
-        } else {
-            Some(TenderAdvertisingRoute::Other)
-        },
+        advertising_route: new_tender_route(
+            sourcing_type,
+            is_central_server_connected_to_hsh(connection)?,
+        ),
         description: description.filter(|description| !description.is_empty()),
         method,
         term,
@@ -126,5 +122,18 @@ fn generate(
 impl From<RepositoryError> for InsertTenderError {
     fn from(error: RepositoryError) -> Self {
         InsertTenderError::DatabaseError(error)
+    }
+}
+
+/// A new tender's route (spec/procurement/sourcing/rules.md, "Advertising route"): a competitive
+/// tender on a central server connected to HSH has none until the Source tab asks how it will
+/// reach suppliers. Without HSH, and for direct contracting, it is sent by the user.
+pub(crate) fn new_tender_route(
+    sourcing_type: TenderSourcingType,
+    hsh_connected: bool,
+) -> Option<TenderAdvertisingRoute> {
+    match sourcing_type {
+        TenderSourcingType::Competitive if hsh_connected => None,
+        _ => Some(TenderAdvertisingRoute::Other),
     }
 }

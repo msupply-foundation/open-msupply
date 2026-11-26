@@ -37,147 +37,99 @@
   gap: var(--space-2) var(--space-3);
 }
 
-/* The empty state's Add suppliers is its filled main button, on its own line
-   under the message rather than run on after it as a text action is. */
-.emptyAction {
+/* The route question in place of the table, centred on the grey page. */
+.question {
   display: flex;
-  flex-basis: 100%;
+  flex: 1;
   justify-content: center;
-  margin-block-start: var(--space-3);
-}
-
-/* A supplier's name with its HSH badges beside it (hsh ui-surface H2). */
-.name {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-2);
-}
-
-/* The route line, "Sending it yourself · Change", at the start of the band
-   until the tender is sent: the tenders prototype's caption, small text in
-   the secondary colour with the route in bold and Change a link. */
-.routeLine {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-2);
-  font-size: var(--text-sm);
-  color: var(--text-secondary);
-}
-
-/* A page in place of the table while there is no list to show: the route
-   question, or the Health Supply Hub stage page, as the prototype's
-   `.addChoices` (its spacing, heading and line). */
-.stage {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  max-inline-size: 72rem;
-  margin: 0 auto;
   padding: var(--space-6) var(--space-4);
+  background: var(--bg-drawer);
+}
+
+.questionBody {
+  align-items: center;
+  inline-size: 100%;
+  max-inline-size: 48rem;
   text-align: center;
 }
 
-.stageHeading {
-  margin: 0 0 var(--space-4);
-  font-size: var(--text-xl);
-  font-weight: var(--weight-semibold);
-}
-
-.stageLead {
-  margin: calc(-1 * var(--space-2)) 0 var(--space-5);
-  color: var(--text-body);
-}
-
-/* The step's buttons under the dates card, or under the line when there is
-   none. */
-.stageActions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-3);
-  margin-block: var(--space-2) var(--space-2);
-}
-
-dl + .stageActions {
-  margin-block-start: var(--space-5);
-}
-
-.stageActions:empty {
-  display: none;
-}
-
-/* The two routes side by side, each a card with its button at its foot,
-   both the same weight so neither reads as the default (the prototype's
-   `.routeChoices` and `.addChoice`). */
-.routeCards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-  gap: var(--space-4);
-  inline-size: 100%;
-  max-inline-size: 48rem;
-  margin: 0 auto;
-  padding: 0;
-  list-style: none;
-}
-
+/* A route's card: its button at the foot, so both line up across the
+   equal-height grid. */
 .routeCard {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-5);
-  border: 1px solid var(--color-border-value);
-  border-radius: var(--radius-lg);
-  background: var(--surface-raised);
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--bg-group-dark);
+  border-radius: var(--radius-md);
+  background: var(--bg-white);
   text-align: start;
 }
 
-.routeCardTitle {
-  margin: 0;
-  font-size: var(--text-md);
-  font-weight: var(--weight-bold);
-  color: var(--text-body);
-}
-
-.routeCardText {
-  margin: 0;
-  color: var(--text-secondary);
-}
-
 .routeCardAction {
+  display: flex;
   margin-block-start: auto;
+  padding-block-start: var(--space-2);
 }
 
-/* The success notice above the stage page's heading (the tenders
-   prototype's `.sourceNotice`): centred, at most 40rem wide, in the page's
-   own flow; the stage page's own top padding is most of the gap under it. */
-.sourceNotice {
-  display: flex;
-  justify-content: center;
-  margin-block: var(--space-6) calc(-1 * var(--space-2));
-  padding-inline: var(--space-5);
-}
-
-.sourceNotice > * {
-  inline-size: 100%;
-  max-inline-size: 40rem;
-}
-
-/* The table toolbar's filters with the success notice on a row of its own
-   under them (the tenders prototype's `.toolbarStack`). */
-.toolbarStack {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-inline-size: 0;
-}
-
-/* The search and the toolbar's actions, one row. */
-.toolbarRow {
-  display: flex;
-  flex-wrap: wrap;
+/* A route's page in place of the table (DataTable's emptyPage): the heading,
+   the line and anything under them, centred at the top of the table's
+   room. */
+.emptyPage {
   align-items: center;
-  gap: var(--space-2);
+  padding: var(--space-6) var(--space-5);
+  text-align: center;
+}
+
+/* Sending it yourself, the arrow hangs from Add suppliers into the page
+   (4rem tall, a --space-1 below the button), so the heading starts clear of
+   it whatever its width in the user's language. */
+.emptyPage[data-arrow] {
+  padding-block-start: calc(4rem + var(--space-1) + var(--space-4));
+}
+
+/* The dates card: a white card of label-beside-value rows. */
+.datesCard {
+  margin-block-start: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--bg-group-dark);
+  border-radius: var(--radius-md);
+  background: var(--bg-white);
+  text-align: start;
+}
+
+/* Add suppliers, holding the arrow that points at it. */
+.addAnchor {
+  position: relative;
+  display: inline-flex;
+}
+
+/* The dotted arrow, hung under Add suppliers from just before its inline
+   start, its head reaching up to the button. It falls into the page in
+   place of the table, which has no header row, so it needs no stacking of
+   its own; out of the way of the pointer. Mirrored right to left, where the
+   button's inline start is on its right. */
+.arrow {
+  position: absolute;
+  inset-block-start: calc(100% + var(--space-1));
+  inset-inline-end: calc(100% - 1.5rem);
+  inline-size: 3rem;
+  block-size: 4rem;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+[dir='rtl'] .arrow {
+  transform: scaleX(-1);
+}
+
+/* Text for screen readers only: whose row a Download is on. As SyncStatus's
+   srOnly. */
+.visuallyHidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

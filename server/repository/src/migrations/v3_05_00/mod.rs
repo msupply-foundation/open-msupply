@@ -16,14 +16,16 @@ mod add_standalone_central_admin_key_pg_enum;
 mod add_tender_activity_log_types;
 mod add_tender_hsh_download;
 mod add_tender_hsh_upload;
+mod add_tender_hsh_upload_started;
 mod add_tender_report_context;
 mod add_tender_tables;
 mod add_unit_lower_trim_name_index;
 mod add_user_deleted_datetime;
 mod add_user_lower_trim_username_index;
 mod drop_unused_name_indexes;
+mod make_tender_advertising_route_optional;
 mod record_standalone_central_admin;
-mod tender_advertising_route_optional;
+mod requeue_failed_v7_central_data_deletes;
 
 pub(crate) struct V3_05_00;
 
@@ -58,8 +60,10 @@ impl Migration for V3_05_00 {
             Box::new(add_hsh_settings_key_type::Migrate),
             Box::new(add_instant_to_calendar_date_function::Migrate),
             Box::new(add_name_hsh_id::Migrate),
+            Box::new(make_tender_advertising_route_optional::Migrate),
+            Box::new(requeue_failed_v7_central_data_deletes::Migrate),
             Box::new(add_tender_hsh_upload::Migrate),
-            Box::new(tender_advertising_route_optional::Migrate),
+            Box::new(add_tender_hsh_upload_started::Migrate),
             Box::new(add_tender_hsh_download::Migrate),
         ]
     }
@@ -108,6 +112,14 @@ mod test {
             "INSERT INTO tender (id, store_id, tender_number, status, sourcing_type, advertising_route, workflow, created_datetime, created_by) VALUES ('tender_a', 'tender_store', 1, 'PLANNING', 'COMPETITIVE', 'OTHER', 'STANDARD', '2026-01-01 00:00:00', 'tender_user');",
         )
         .unwrap();
+        // A tender's route is blank until it is chosen, and a tender keeps the route it had
+        run("INSERT INTO tender (id, store_id, tender_number, status, sourcing_type, workflow, created_datetime, created_by) VALUES ('tender_no_route', 'tender_store', 2, 'PLANNING', 'COMPETITIVE', 'STANDARD', '2026-01-01 00:00:00', 'tender_user');").unwrap();
+        assert_eq!(
+            run(
+                "UPDATE tender SET description = 'Kept' WHERE id = 'tender_a' AND advertising_route = 'OTHER';"
+            ),
+            Ok(1)
+        );
         run("INSERT INTO tender_supplier (id, tender_id, supplier_name_link_id, added_by) VALUES ('tender_supplier_a', 'tender_a', 'tender_supplier_name', 'USER');").unwrap();
         run("INSERT INTO tender_contract (id, tender_supplier_id) VALUES ('tender_contract_a', 'tender_supplier_a');").unwrap();
 
@@ -131,8 +143,8 @@ mod test {
         run("UPDATE tender SET exchange_rates_confirmed_datetime = '2026-01-02 00:00:00' WHERE id = 'tender_a';").unwrap();
         // When the tender's upload to HSH completed, and who uploaded it
         run("UPDATE tender SET hsh_uploaded_datetime = '2026-01-02 00:00:00', hsh_uploaded_by = 'tender_user' WHERE id = 'tender_a';").unwrap();
-        // A tender's route is blank until chosen, and an existing route is kept
-        run("INSERT INTO tender (id, store_id, tender_number, status, sourcing_type, workflow, created_datetime, created_by) VALUES ('tender_no_route', 'tender_store', 2, 'PLANNING', 'COMPETITIVE', 'STANDARD', '2026-01-01 00:00:00', 'tender_user');").unwrap();
+        // When the tender's upload to HSH started
+        run("UPDATE tender SET hsh_upload_started_datetime = '2026-01-02 00:00:00' WHERE id = 'tender_a';").unwrap();
         run("UPDATE tender SET advertising_route = 'HSH' WHERE id = 'tender_no_route';").unwrap();
         run("INSERT INTO item (id, name, code, default_pack_size, type, legacy_record) VALUES ('tender_item', 'Item', 'ITEM', 1, 'STOCK', '');").unwrap();
         run("INSERT INTO item_link (id, item_id) VALUES ('tender_item', 'tender_item');").unwrap();

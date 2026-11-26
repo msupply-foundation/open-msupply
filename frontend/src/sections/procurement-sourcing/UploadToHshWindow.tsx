@@ -3,15 +3,18 @@ import { t } from '@/intl';
 import { graphqlFetch } from '@/api/graphql';
 import { Button } from '@/ui/elements/buttons/Button';
 import { CancelButton } from '@/ui/elements/buttons/StandardButtons';
+import { Divider } from '@/ui/elements/display/Divider';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { Dialog } from '@/ui/elements/feedback/Dialog';
 import { ErrorDetails } from '@/ui/elements/feedback/ErrorDetails';
+import { LabelledValue } from '@/ui/elements/typography/LabelledValue';
 import { Text } from '@/ui/elements/typography/Text';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { UploadIcon } from '@/ui/icons';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import type { Incoterm } from '../procurement-plan/planDetails';
 import {
+  afterUpload,
   blockerText,
   canPressUpload,
   isUploadedToHsh,
@@ -20,11 +23,10 @@ import {
   uploadResult,
   uploadSummary,
   type UploadBlocker,
+  type UploadFact,
   type UploadOutcome,
 } from './hsh';
 import { UploadTenderToHsh } from './tenderHsh.generated';
-import { FactList } from './FactList';
-import styles from './UploadToHshWindow.module.css';
 
 /** Each blocker once, whether the window or the server found it. */
 const distinct = (blockers: UploadBlocker[]): UploadBlocker[] => {
@@ -36,6 +38,26 @@ const distinct = (blockers: UploadBlocker[]): UploadBlocker[] => {
     return true;
   });
 };
+
+/** One of the window's two short lists: a small heading, label-value rows. */
+const FactGroup = (props: { heading: string; facts: UploadFact[] }) => (
+  <Stack gap="sm">
+    <Text variant="subtitle" as="h3">
+      {props.heading}
+    </Text>
+    <For each={props.facts}>
+      {fact => (
+        <LabelledValue
+          layout="inline"
+          label={fact.label}
+          data-testid={fact.testId}
+        >
+          {fact.value}
+        </LabelledValue>
+      )}
+    </For>
+  </Stack>
+);
 
 /**
  * The Upload to Health Supply Hub window (spec/procurement/hsh ui-surface
@@ -101,18 +123,11 @@ export const UploadToHshWindow: Component<{
       )
     );
     setUploading(false);
-    if (answer.kind === 'uploaded') {
-      page.setNotice(uploadedNotice());
-      page.refetch();
-      props.onClose();
-    } else if (answer.kind === 'already') {
-      page.refetch();
-      props.onClose();
-    } else {
-      // Every part reached HSH: the tender is uploaded now, still to publish
-      if (answer.kind === 'not-published') page.refetch();
-      setOutcome(answer);
-    }
+    const next = afterUpload(answer);
+    if (next.notice) page.setNotice(uploadedNotice());
+    if (next.reread) page.refetch();
+    if (next.close) props.onClose();
+    else setOutcome(answer);
   };
 
   const summary = () => {
@@ -156,28 +171,22 @@ export const UploadToHshWindow: Component<{
       }
     >
       <Stack gap="md">
-        {/* As the tenders prototype draws it: two short labelled lists,
-            their headings small and secondary, then the next step under a
-            rule. */}
         <Show when={summary()}>
           {lists => (
-            <div class={styles.summary} data-testid="tender-upload-summary">
-              <section>
-                <h3 class={styles.heading}>
-                  {t('tender.sourcing.upload-what-is-sent')}
-                </h3>
-                <FactList facts={lists().sent} />
-              </section>
-              <section>
-                <h3 class={styles.heading}>
-                  {t('tender.sourcing.upload-what-suppliers-see')}
-                </h3>
-                <FactList facts={lists().seen} />
-              </section>
-            </div>
+            <Stack gap="lg" data-testid="tender-upload-summary">
+              <FactGroup
+                heading={t('tender.sourcing.upload-what-is-sent')}
+                facts={lists().sent}
+              />
+              <FactGroup
+                heading={t('tender.sourcing.upload-what-suppliers-see')}
+                facts={lists().seen}
+              />
+            </Stack>
           )}
         </Show>
-        <Text class={styles.next} data-testid="tender-upload-notice">
+        <Divider />
+        <Text data-testid="tender-upload-notice">
           {t('tender.sourcing.upload-next')}
         </Text>
         <For each={blockers()}>
@@ -195,13 +204,15 @@ export const UploadToHshWindow: Component<{
         <Show when={failure()}>
           {failed => (
             <Alert severity="error" testId="tender-upload-error">
-              <div>{failed().reason}</div>
-              <ErrorDetails detail={failed().hshWords} />
-              <div>
-                {failed().kind === 'not-published'
-                  ? t('tender.sourcing.upload-publish-again')
-                  : t('tender.sourcing.upload-again')}
-              </div>
+              <Stack gap="sm">
+                <Text as="span">{failed().reason}</Text>
+                <ErrorDetails detail={failed().hshWords} />
+                <Text as="span">
+                  {failed().kind === 'not-published'
+                    ? t('tender.sourcing.upload-publish-again')
+                    : t('tender.sourcing.upload-again')}
+                </Text>
+              </Stack>
             </Alert>
           )}
         </Show>

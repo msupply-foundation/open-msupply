@@ -1,14 +1,14 @@
 use crate::migrations::*;
 
-/// A tender's advertising route can be blank: on a central server connected to Health Supply
-/// Hub, a new tender has no route until a user chooses one on the Source tab
-/// (spec/procurement/data.md § tender, spec/procurement/sourcing/rules.md § advertising route).
-/// Every existing tender keeps its route.
 pub(crate) struct Migrate;
 
+/// A tender's advertising route is blank until it is chosen: on a central server connected to
+/// HSH, a competitive tender starts with no route, and the Source tab asks how it will reach
+/// suppliers (spec/procurement/sourcing/rules.md, "Advertising route"). Every tender so far keeps
+/// the route it has.
 impl MigrationFragment for Migrate {
     fn identifier(&self) -> &'static str {
-        "tender_advertising_route_optional"
+        "make_tender_advertising_route_optional"
     }
 
     fn migrate(&self, connection: &StorageConnection) -> anyhow::Result<()> {
@@ -20,7 +20,8 @@ impl MigrationFragment for Migrate {
                 "#
             )?;
         } else {
-            // SQLite can't drop NOT NULL from a column, so the column is made again
+            // SQLite can't drop a NOT NULL constraint, so the column is replaced. Other tables
+            // refer to the tender's id, not this column, so the table itself stays.
             sql!(
                 connection,
                 r#"
@@ -31,6 +32,7 @@ impl MigrationFragment for Migrate {
                 "#
             )?;
         }
+
         Ok(())
     }
 }

@@ -6,13 +6,11 @@ import {
 } from '@/api/graphql';
 import { localisedDateTime, t, tPlural } from '@/intl';
 import { methodChoiceLabel } from '../procurement/basics/tenderBasics';
-import {
-  calendarDaysUntil,
-  termText,
-} from '../procurement/frame/tenderDetails';
+import { termText } from '../procurement/frame/tenderDetails';
 import type { Incoterm } from '../procurement-plan/planDetails';
 import type { TenderFrameFragment } from '../procurement/tender.generated';
 import type { PageNotice } from '../procurement/frame/TenderPageContext';
+import type { HshStage, HshUpload } from './routeChoice';
 import {
   deadlinePassed,
   type AdvertisingRoute,
@@ -41,6 +39,25 @@ export type HshState = HshCheck['state'];
 export const isUploadedToHsh = (
   tender: Pick<TenderFrameFragment, 'hshUploadedDatetime'> | undefined
 ): boolean => !!tender?.hshUploadedDatetime;
+
+/**
+ * How far the upload has got: not started, started (part of it may be on
+ * HSH, so the tender is held as it is), or uploaded (hsh rules § what HSH
+ * locks).
+ */
+export const hshUploadProgress = (
+  tender:
+    | Pick<
+        TenderFrameFragment,
+        'hshUploadedDatetime' | 'hshUploadStartedDatetime'
+      >
+    | undefined
+): HshUpload =>
+  tender?.hshUploadedDatetime
+    ? 'uploaded'
+    : tender?.hshUploadStartedDatetime
+      ? 'started'
+      : 'none';
 
 // ── Upload to Health Supply Hub ─────────────────────────────────────────────
 
@@ -161,27 +178,12 @@ export const uploadOutcome = (
   }
 };
 
-/** One row of a list of facts: a label beside its value. */
-/**
- * A labelled fact in the Upload window or the stage page's dates card. `note`
- * follows the value in the muted text colour, as the tenders prototype draws
- * the days left: "20/12/2026, 15:00 (in 25 days)".
- */
+/** A labelled value in the Upload window's lists. */
 export type UploadFact = {
   label: string;
   value: string;
-  note?: string;
   testId: string;
 };
-
-/**
- * "Quotes close", or "Quotes closed" once closed; "Bids …" on an RFT, by the
- * tender page's wording context.
- */
-export const closesLabel = (closed: boolean): string =>
-  closed
-    ? t('tender.sourcing.quotes-closed')
-    : t('tender.sourcing.quotes-close');
 
 /**
  * The Upload window's two lists, as the tenders prototype lays them out: what
@@ -255,12 +257,12 @@ export const uploadSummary = (
     ],
     seen: [
       {
-        label: t('tender.sourcing.upload-advertised-from'),
-        value: t('tender.sourcing.hsh-when-uploaded'),
+        label: t('tender.sourcing.dates-advertised-from'),
+        value: t('tender.sourcing.dates-when-uploaded'),
         testId: 'tender-upload-advertised-from',
       },
       {
-        label: closesLabel(false),
+        label: t('tender.sourcing.dates-quotes-close'),
         value: tender.responseDeadlineDatetime
           ? localisedDateTime(tender.responseDeadlineDatetime)
           : t('label.not-set'),
@@ -268,6 +270,36 @@ export const uploadSummary = (
       },
     ],
   };
+};
+
+/**
+ * What the Upload window does with an answer:
+ *
+ * - `uploaded`, and `already`: the window closes, the page shows "Uploaded
+ *   to Health Supply Hub." and the tender is read again. `already` is what
+ *   pressing Upload again gets after a reply was lost on the way back: the
+ *   first press uploaded it, so it says so too.
+ * - `failed` and `not-published`: the window stays, saying why, and the
+ *   tender is read again, as part of it, or all of it, may now be on HSH.
+ * - `none`: no answer reached the window, so it may have uploaded or not.
+ *   The window stays, with Upload, and the tender is read again, so the page
+ *   shows it uploaded if it was; pressing Upload again finds out, as `already`.
+ * - Anything else: the window stays, saying why.
+ */
+export const afterUpload = (
+  outcome: UploadOutcome
+): { close: boolean; notice: boolean; reread: boolean } => {
+  switch (outcome.kind) {
+    case 'uploaded':
+    case 'already':
+      return { close: true, notice: true, reread: true };
+    case 'failed':
+    case 'not-published':
+    case 'none':
+      return { close: false, notice: false, reread: true };
+    default:
+      return { close: false, notice: false, reread: false };
+  }
 };
 
 /** The answer to the request as a whole, for `uploadOutcome`. */
@@ -292,141 +324,10 @@ export const uploadResult = (
  * Advertised, which uploading makes it.
  */
 export const uploadedNotice = (): PageNotice => ({
-  text: t('tender.sourcing.uploaded-to-hsh'),
+  headline: t('tender.sourcing.uploaded-to-hsh'),
   testId: 'tender-source-uploaded-success',
   atStatus: 'ADVERTISED',
 });
-
-// ── The stage page ──────────────────────────────────────────────────────────
-
-/**
- * Where a tender on the HSH route has got to, for the page the Source tab
- * shows while no supplier is listed (the tenders prototype's stages):
- *
- * - `planning`: still planned; suppliers are invited on HSH once uploaded.
- * - `upload`: Confirmed, to upload.
- * - `publish`: uploaded, but publishing it stopped: to upload again.
- * - `waiting`: published, before the deadline.
- * - `closed`: the deadline has passed, or HSH closed it.
- */
-export type HshStage = 'planning' | 'upload' | 'publish' | 'waiting' | 'closed';
-
-export const hshStage = (
-  tender: Pick<TenderFrameFragment, 'status' | 'responseDeadlineDatetime'>,
-  uploaded: boolean,
-  check: Pick<HshCheck, 'state'> | undefined,
-  now: Date
-): HshStage => {
-  if (tender.status === 'PLANNING') return 'planning';
-  if (tender.status === 'CONFIRMED') return uploaded ? 'publish' : 'upload';
-  return check?.state === 'CLOSED' ||
-    deadlinePassed(tender.responseDeadlineDatetime, now)
-    ? 'closed'
-    : 'waiting';
-};
-
-/** The stage page's heading: the step to do now, or what is awaited. */
-export const hshStageHeading = (stage: HshStage): string => {
-  switch (stage) {
-    case 'planning':
-      return t('tender.sourcing.hsh-stage-planning');
-    case 'upload':
-    case 'publish':
-      return t('tender.sourcing.hsh-stage-upload');
-    case 'waiting':
-      return t('tender.sourcing.hsh-stage-waiting-quotes');
-    case 'closed':
-      return t('tender.sourcing.hsh-stage-closed-quotes');
-  }
-};
-
-/**
- * The line under the heading: what happens next. Once uploaded it says to
- * invite suppliers on HSH, as open mSupply invites no one there.
- */
-export const hshStageLead = (stage: HshStage): string => {
-  switch (stage) {
-    case 'planning':
-      return t('tender.sourcing.hsh-lead-planning');
-    case 'upload':
-      return t('tender.sourcing.hsh-lead-upload');
-    case 'publish':
-      return t('tender.sourcing.hsh-lead-publish');
-    case 'waiting':
-      return t('tender.sourcing.hsh-lead-waiting-quotes');
-    case 'closed':
-      return t('tender.sourcing.hsh-lead-closed-quotes');
-  }
-};
-
-// Stands in for the date in the countdown strings, so the countdown can be
-// split off it and drawn muted after the date.
-const DATE_MARK = '\u0001';
-
-/**
- * A deadline and how many calendar days are left, as the header counts them:
- * "(today)", "(tomorrow)", "(in 3 days)", split so the count follows the date
- * in a muted note. No note once it has passed.
- */
-const withDaysLeft = (
-  iso: string,
-  now: Date
-): Pick<UploadFact, 'value' | 'note'> => {
-  const value = localisedDateTime(iso);
-  const due = new Date(iso);
-  if (due.getTime() <= now.getTime()) return { value };
-  const days = calendarDaysUntil(due, now);
-  const full =
-    days === 0
-      ? t('tender.details.due-today', { datetime: DATE_MARK })
-      : days === 1
-        ? t('tender.details.due-tomorrow', { datetime: DATE_MARK })
-        : tPlural('tender.details.due-in-days', days, { datetime: DATE_MARK });
-  return { value, note: full.replace(DATE_MARK, '').trim() };
-};
-
-/**
- * The stage page's dates card, from confirming on (none while planning):
- * when suppliers can see it (as soon as it is uploaded, then the date HSH
- * published it), until the deadline passes, and when bids or quotes close,
- * with the days left. The closing date is HSH's once a check has read it.
- */
-export const hshStageDates = (
-  stage: HshStage,
-  tender: Pick<
-    TenderFrameFragment,
-    | 'sourcingType'
-    | 'method'
-    | 'advertisedDatetime'
-    | 'responseDeadlineDatetime'
-  >,
-  check: Pick<HshCheck, 'closingDatetime'> | undefined,
-  now: Date
-): UploadFact[] => {
-  if (stage === 'planning') return [];
-  const closing = check?.closingDatetime ?? tender.responseDeadlineDatetime;
-  const advertised: UploadFact[] =
-    stage === 'closed'
-      ? []
-      : [
-          {
-            label: t('tender.sourcing.upload-advertised-from'),
-            value:
-              stage === 'waiting' && tender.advertisedDatetime
-                ? localisedDateTime(tender.advertisedDatetime)
-                : t('tender.sourcing.hsh-when-uploaded'),
-            testId: 'tender-source-hsh-advertised-from',
-          },
-        ];
-  return [
-    ...advertised,
-    {
-      label: closesLabel(stage === 'closed'),
-      ...(closing ? withDaysLeft(closing, now) : { value: t('label.not-set') }),
-      testId: 'tender-source-hsh-closes',
-    },
-  ];
-};
 
 // ── Download bids ───────────────────────────────────────────────────────────
 
@@ -463,7 +364,7 @@ export const showsDownloadAction = (
 export const downloadLocked = (
   status: TenderStatus | undefined,
   stage: HshStage | undefined
-): boolean => status === 'ADVERTISED' && stage !== 'closed';
+): boolean => status === 'ADVERTISED' && stage !== 'ready';
 
 /**
  * Why Download bids is greyed out: "Available after the deadline, …". None
@@ -573,12 +474,16 @@ export const downloadNotice = (download: DownloadNode): PageNotice => {
       )
     );
   }
+  // The first sentence is the headline, each its own string, so no
+  // translation is cut apart to find it.
+  const [headline = '', ...rest] = sentences;
   return {
-    text: sentences.join(' '),
+    headline,
+    detail: rest.length > 0 ? rest.join(' ') : undefined,
     testId: 'tender-source-downloaded',
     atStatus: download.tender.status,
     severity: details.length > 0 ? 'warning' : 'success',
-    details,
+    lines: details,
   };
 };
 

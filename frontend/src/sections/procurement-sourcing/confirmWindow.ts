@@ -1,13 +1,10 @@
-import { localisedDateTime, t, tPlural, type LocaleKey } from '@/intl';
-import { EMPTY_FIELD_VALUE } from '@/domain/customFields/display';
+import { formatList, t, tPlural, type LocaleKey } from '@/intl';
 import type { StepFlag } from '../procurement/frame/TenderPageContext';
 import type { StepKey } from '../procurement/frame/tenderSteps';
-import type { AdvertisingRoute } from './invitedSuppliers';
-import { closesLabel } from './hsh';
 import { methodChoiceLabel } from '../procurement/basics/tenderBasics';
-import { termText } from '../procurement/frame/tenderDetails';
 import {
   GAP_LABEL,
+  incotermLabel,
   planGaps,
   planStepFlag,
   type ConfirmGap,
@@ -25,8 +22,8 @@ import type {
 
 // The Confirm window's rules as pure functions (spec/procurement/sourcing
 // ui-surface SR7, rules § confirming): why the user can't confirm, each page's
-// gaps as links, what the approver reads by step, the step flags opening the
-// window sets, and where each gap's link goes.
+// gaps as links, the summary the approver reads when nothing is missing, the
+// step flags opening the window sets, and where each gap's link goes.
 
 export type ConfirmPermission =
   TenderConfirmWindowResult['tenderConfirmPermission'];
@@ -69,17 +66,11 @@ export type GapLine = {
   vars?: Record<string, string>;
 };
 
-/** A gap's words after its page's name start with a capital, as the tenders
- * prototype writes them: "Items: 1 item is missing a total quantity". */
-const capitalised = (text: string): string =>
-  text.charAt(0).toLocaleUpperCase() + text.slice(1);
-
 /**
  * Every page's gaps, one per line, each starting with its page: the plan's
- * (one line per missing detail, by its field label in field order, so the
- * count matches the step's; then the deadline order), then the Items tab's in
- * its own wording, then Source's. The Items wording is worked out from the
- * lines, as the Items tab does.
+ * (the missing details by their field labels in field order, then the
+ * deadline order), then the Items tab's in its own wording, then Source's.
+ * The Items wording is worked out from the lines, as the Items tab does.
  */
 export const confirmGapLines = (
   gaps: readonly ConfirmGap[],
@@ -90,36 +81,25 @@ export const confirmGapLines = (
   const missing = plan.filter(
     (gap): gap is keyof typeof GAP_LABEL => gap in GAP_LABEL
   );
-  for (const gap of missing)
+  if (missing.length > 0)
     result.push({
       step: 'plan',
       key: 'tender.sourcing.gap-plan-missing',
-      vars: { fields: t(GAP_LABEL[gap]) },
+      vars: { fields: formatList(missing.map(gap => t(GAP_LABEL[gap]))) },
     });
   if (plan.includes('RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'))
     result.push({ step: 'plan', key: 'tender.sourcing.gap-plan-deadline' });
-  if (gaps.includes('NO_LINES') || gaps.includes('INCOMPLETE_LINES')) {
-    for (const gap of itemsGaps(lines))
-      result.push(
-        gap.kind === 'noLines'
-          ? { step: 'items', key: 'tender.sourcing.gap-items-none' }
-          : {
-              step: 'items',
-              key: 'tender.sourcing.gap-items',
-              vars: { gap: capitalised(gapLines([gap])[0] ?? '') },
-            }
-      );
-  }
-  if (gaps.includes('NO_ADVERTISING_ROUTE'))
-    result.push({ step: 'source', key: 'tender.sourcing.gap-source-route' });
+  if (gaps.includes('NO_LINES') || gaps.includes('INCOMPLETE_LINES'))
+    for (const gap of gapLines(itemsGaps(lines)))
+      result.push({
+        step: 'items',
+        key: 'tender.sourcing.gap-items',
+        vars: { gap },
+      });
   if (gaps.includes('NO_INVITED_SUPPLIER'))
     result.push({ step: 'source', key: 'tender.sourcing.gap-source' });
   return result;
 };
-
-/** How many gaps a step has, for its "· 2 to fix". */
-export const gapCount = (lines: readonly GapLine[], step: GapStep): number =>
-  lines.filter(line => line.step === step).length;
 
 export const gapText = (line: GapLine): string => t(line.key, line.vars);
 
@@ -136,23 +116,15 @@ export const gapLinkSearch = (
 
 /**
  * The Source step's flag, once its gap has been listed: one thing to fix
- * while the tender is planned with no route chosen, or, sending it yourself,
- * no invited supplier, its note saying which. None before, and none once the
- * gap is filled.
+ * while the tender is planned with no invited supplier. None before, and none
+ * once a supplier is invited.
  */
 export const sourceStepFlag = (
   listed: boolean,
-  gap: SourceGap | undefined
+  hasGap: boolean
 ): StepFlag | undefined =>
-  listed && gap
-    ? {
-        count: 1,
-        note: t(
-          gap === 'route'
-            ? 'tender.steps.no-route'
-            : 'tender.steps.no-suppliers'
-        ),
-      }
+  listed && hasGap
+    ? { count: 1, note: t('tender.steps.no-suppliers') }
     : undefined;
 
 /**
@@ -171,11 +143,12 @@ export const openingStepFlags = (
 });
 
 /**
- * Whether the window's gaps list a Source gap: no route chosen, or no invited
- * supplier when sending it yourself.
+ * Whether the window's gaps list the Source gap (no invited supplier). A
+ * tender with no route has no Confirm tender to open the window from (the
+ * server still refuses confirming it), so that gap is never listed.
  */
 export const listsSourceGap = (gaps: readonly ConfirmGap[]): boolean =>
-  gaps.includes('NO_ADVERTISING_ROUTE') || gaps.includes('NO_INVITED_SUPPLIER');
+  gaps.includes('NO_INVITED_SUPPLIER');
 
 /**
  * Whether the Source gap stays listed after the tab reads its suppliers
@@ -191,36 +164,26 @@ export const sourceGapStillListed = (
 ): boolean => listed && !(count > 0 && (previous ?? 0) === 0);
 
 /**
- * What the Source tab holds that confirming refuses, while planning: no
- * route chosen, or, sending it yourself, no invited supplier. On HSH
- * suppliers are invited there, so none is needed.
+ * Whether the Source tab holds up confirming: while planning, when the user
+ * sends it, until a supplier is invited. On HSH suppliers are invited there,
+ * and with no route chosen there is no Confirm tender yet.
  */
-export type SourceGap = 'route' | 'supplier';
-
-export const sourceGap = (
+export const hasSourceGap = (
   status: ConfirmTender['status'],
-  route: AdvertisingRoute | undefined,
+  route: 'HSH' | 'OTHER' | null,
   invitedCount: number
-): SourceGap | undefined => {
-  if (status !== 'PLANNING') return undefined;
-  if (!route) return 'route';
-  return route === 'OTHER' && invitedCount === 0 ? 'supplier' : undefined;
-};
+): boolean => status === 'PLANNING' && route === 'OTHER' && invitedCount === 0;
 
 /**
- * The Source tab's "To confirm" notice shows while the gap is listed (its
- * flag is set, or the tab was opened from the window's link) and the tab
- * still holds it. Its sentence says which.
+ * The Source tab's step note shows while the gap is listed (its flag is set,
+ * or the tab was opened from the window's link) and the tab still has it.
  */
-export const sourceStepNote = (
+export const showsSourceStepNote = (
   listed: boolean,
-  gap: SourceGap | undefined
-): LocaleKey | undefined =>
-  listed && gap
-    ? gap === 'route'
-      ? 'tender.sourcing.step-note-route'
-      : 'tender.sourcing.step-note'
-    : undefined;
+  status: ConfirmTender['status'],
+  route: 'HSH' | 'OTHER' | null,
+  invitedCount: number
+): boolean => listed && hasSourceGap(status, route, invitedCount);
 
 // ── Confirm ─────────────────────────────────────────────────────────────────
 
@@ -234,167 +197,100 @@ export const canPressConfirm = (
   working: boolean
 ): boolean => !working && gaps.length === 0 && !!permission?.canConfirm;
 
-// ── What is being confirmed ─────────────────────────────────────────────────
+// ── Summary ─────────────────────────────────────────────────────────────────
 
-/** A labelled fact in a step of the window; "—" when it isn't set. */
-export type ReviewFact = { label: string; value: string; testId: string };
-
-/** The suppliers invited by hand, by code and name. */
-export type ReviewSupplier = { code: string; name: string };
-
-/**
- * What the approver reads, by step, as the tenders prototype lays it out
- * (shown whether or not anything is missing):
- *
- * - Plan: the description, "Competitive · _method_" (or "Direct
- *   contracting"), then Our reference, Category (only where the deployment
- *   shows the field), Incoterm, Advertised from, Bids or Quotes close and
- *   Term, then the documents for suppliers by file name.
- * - Items: how many, then with product specifications, with supply
- *   conditions, and asking for a total quantity only, each "_n_ of _total_".
- * - Source: the route, and when sending it yourself the invited suppliers.
- */
-export type ConfirmReview = {
-  plan: {
-    description: string;
-    sourcing: string;
-    facts: ReviewFact[];
-    documents: string[];
+export type ConfirmSummary = {
+  description: string;
+  /** "Competitive · _method_", or "Direct contracting". */
+  sourcing: string;
+  incoterm: string;
+  /** The response deadline, unformatted; the screen formats it. */
+  closes: string | null;
+  items: {
+    total: number;
+    withSpecifications: number;
+    withSupplyConditions: number;
+    totalOnly: number;
   };
-  items: { total: number; counts: ReviewFact[] };
-  source: { route: AdvertisingRoute | null; suppliers: ReviewSupplier[] };
+  /** How it reaches suppliers: through HSH, or sent by the user. */
+  route: 'HSH' | 'OTHER';
+  suppliers: string[];
+  /** The documents for suppliers by file name; empty shows "None". */
+  documents: string[];
 };
 
 const filled = (value: string | null | undefined): boolean =>
   !!value && value.trim() !== '';
 
-const orDash = (value: string | null | undefined): string =>
-  filled(value) ? value! : EMPTY_FIELD_VALUE;
-
 /**
- * The window's review. `category` is the category's name, '' when none is
- * chosen, or undefined where the deployment doesn't show the field.
+ * What the approver reads when nothing is missing: the description, the
+ * sourcing type with a competitive tender's method, the Incoterm and
+ * deadline, the item counts (with product specifications, with supply
+ * conditions, and asking for a total in any pack size), the invited suppliers
+ * by name and the documents for suppliers by file name (their latest
+ * version's).
  */
-export const confirmReview = (
+export const confirmSummary = (
   tender: ConfirmTender,
   lines: readonly TenderLine[],
-  suppliers: readonly ConfirmSupplier[],
-  category: string | undefined
-): ConfirmReview => {
-  const total = lines.length;
-  const of = (count: number) => ofTotal(count, total);
-  const date = (iso: string | null) =>
-    iso ? localisedDateTime(iso) : EMPTY_FIELD_VALUE;
-  return {
-    plan: {
-      description: tender.description ?? '',
-      sourcing:
-        tender.sourcingType === 'DIRECT_CONTRACTING'
-          ? t('label.direct-contracting')
-          : t('tender.sourcing.summary-competitive', {
-              method: tender.method ? methodChoiceLabel(tender.method) : '',
-            }),
-      facts: [
-        {
-          label: t('label.our-reference'),
-          value: orDash(tender.reference),
-          testId: 'tender-confirm-reference',
-        },
-        ...(category === undefined
-          ? []
-          : [
-              {
-                label: t('label.category'),
-                value: orDash(category),
-                testId: 'tender-confirm-category',
-              },
-            ]),
-        {
-          label: t('tender.plan.incoterm'),
-          value: orDash(tender.incoterm),
-          testId: 'tender-confirm-incoterm',
-        },
-        {
-          label: t('tender.sourcing.upload-advertised-from'),
-          value: date(tender.plannedAdvertisementDatetime),
-          testId: 'tender-confirm-advertised-from',
-        },
-        {
-          label: closesLabel(false),
-          value: date(tender.responseDeadlineDatetime),
-          testId: 'tender-confirm-closes',
-        },
-        {
-          label: t('label.term'),
-          value: termText(tender) || t('tender.plan.term-none'),
-          testId: 'tender-confirm-term',
-        },
-      ],
-      documents: tender.documents.flatMap(document => {
-        const latest = document.versions[document.versions.length - 1];
-        return latest ? [latest.fileName] : [];
-      }),
-    },
-    items: {
-      total,
-      counts: [
-        {
-          label: t('tender.sourcing.summary-with-specifications'),
-          value: of(
-            lines.filter(line => filled(line.productSpecifications)).length
-          ),
-          testId: 'tender-confirm-with-specifications',
-        },
-        {
-          label: t('tender.sourcing.summary-with-supply-conditions'),
-          value: of(lines.filter(line => filled(line.supplyConditions)).length),
-          testId: 'tender-confirm-with-supply-conditions',
-        },
-        {
-          label: t('tender.sourcing.summary-total-only'),
-          value: of(
-            lines.filter(
-              line => line.totalQuantity != null && line.packSize == null
-            ).length
-          ),
-          testId: 'tender-confirm-total-only',
-        },
-      ],
-    },
-    source: {
-      route: tender.advertisingRoute ?? null,
-      suppliers: suppliers.map(row => ({
-        code: row.supplier.code,
-        name: row.supplier.name,
-      })),
-    },
-  };
-};
-
-/** The Source step's heading: the route, or how many it is sent to. */
-export const sourceReviewTitle = (source: ConfirmReview['source']): string =>
-  source.route === 'HSH'
-    ? t('heading.health-supply-hub')
-    : source.route === 'OTHER'
-      ? tPlural('tender.sourcing.review-sent-yourself', source.suppliers.length)
-      : t('tender.sourcing.suppliers');
+  suppliers: readonly ConfirmSupplier[]
+): ConfirmSummary => ({
+  description: tender.description ?? '',
+  sourcing:
+    tender.sourcingType === 'DIRECT_CONTRACTING'
+      ? t('label.direct-contracting')
+      : t('tender.sourcing.summary-competitive', {
+          method: tender.method ? methodChoiceLabel(tender.method) : '',
+        }),
+  incoterm: tender.incoterm ? incotermLabel(tender.incoterm) : '',
+  closes: tender.responseDeadlineDatetime,
+  items: {
+    total: lines.length,
+    withSpecifications: lines.filter(line => filled(line.productSpecifications))
+      .length,
+    withSupplyConditions: lines.filter(line => filled(line.supplyConditions))
+      .length,
+    totalOnly: lines.filter(
+      line => line.totalQuantity != null && line.packSize == null
+    ).length,
+  },
+  route: tender.advertisingRoute === 'HSH' ? 'HSH' : 'OTHER',
+  suppliers: suppliers.map(row => row.supplier.name),
+  documents: tender.documents.flatMap(document => {
+    const latest = document.versions[document.versions.length - 1];
+    return latest ? [latest.fileName] : [];
+  }),
+});
 
 /**
- * The Source step's link back to its page: "Review suppliers" when sending
- * it yourself to someone, none on Health Supply Hub for a user who can't take
- * the tender off it (nothing there they can change), "Review Source"
- * otherwise.
+ * The summary's Source section names the route: on HSH, what happens after
+ * confirming; sent by the user, how many suppliers it is sent to.
  */
-export const sourceReviewLink = (
-  source: ConfirmReview['source'],
-  canChangeRoute: boolean
-): LocaleKey | undefined => {
-  if (source.route === 'OTHER' && source.suppliers.length > 0)
-    return 'tender.sourcing.review-suppliers';
-  if (source.route === 'HSH' && !canChangeRoute) return undefined;
-  return 'tender.sourcing.review-source';
-};
+export const routeSummary = (
+  summary: Pick<ConfirmSummary, 'route' | 'suppliers'>
+): string =>
+  summary.route === 'HSH'
+    ? t('tender.sourcing.summary-hsh')
+    : tPlural(
+        'tender.sourcing.summary-sent-yourself',
+        summary.suppliers.length
+      );
 
-/** A count of the review's items, as "_n_ of _total_". */
+/**
+ * The link back to Source: Review suppliers when the user sends it; on HSH,
+ * Review Source only for a user who can confirm tenders, as only they can
+ * change the route back.
+ */
+export const reviewSourceLink = (
+  route: ConfirmSummary['route'],
+  canConfirm: boolean
+): LocaleKey | undefined =>
+  route === 'OTHER'
+    ? 'tender.sourcing.review-suppliers'
+    : canConfirm
+      ? 'tender.sourcing.review-source'
+      : undefined;
+
+/** A count of the summary's items, as "_n_ of _total_". */
 export const ofTotal = (count: number, total: number): string =>
   t('tender.n-of-total', { count, total });

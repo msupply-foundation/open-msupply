@@ -93,6 +93,27 @@ export const TenderSuppliers = {
   query: "query tenderSuppliers($storeId: String!, $tenderId: String!) {\n  tenderSuppliers(storeId: $storeId, tenderId: $tenderId) {\n    __typename\n    ... on TenderSupplierConnector {\n      totalCount\n      nodes {\n        ...TenderSupplierRow\n      }\n    }\n  }\n}\n\nfragment TenderSupplierRow on TenderSupplierNode {\n  id\n  addedBy\n  dateSent\n  dateResponded\n  supplierReference\n  validUntilDate\n  supplierComment\n  notes\n  quotesFileName\n  quotesLoadedDatetime\n  canBeRemoved\n  supplier {\n    id\n    code\n    name\n    email\n    phone\n    hshId\n    hshCode\n    hshName\n    currency {\n      code\n    }\n  }\n  counts {\n    linesBid\n    quotes\n    preferred\n    acceptable\n    disqualified\n  }\n}",
 } as TypedDocument<TenderSuppliersResult, TenderSuppliersVariables>;
 
+export type TenderSupplierContactsVariables = {
+  storeId: string;
+  nameId: string;
+};
+
+export type TenderSupplierContactsResult = {
+  contacts: ({
+  __typename: "ContactConnector";
+} & {
+  nodes: Array<{
+  id: string;
+  firstName: string;
+  lastName: string;
+}>;
+});
+};
+
+export const TenderSupplierContacts = {
+  query: "query tenderSupplierContacts($storeId: String!, $nameId: String!) {\n  contacts(storeId: $storeId, nameId: $nameId) {\n    __typename\n    ... on ContactConnector {\n      nodes {\n        id\n        firstName\n        lastName\n      }\n    }\n  }\n}",
+} as TypedDocument<TenderSupplierContactsResult, TenderSupplierContactsVariables>;
+
 export type TenderSourceSetupVariables = {
   storeId: string;
   tenderId: string;
@@ -104,6 +125,10 @@ export type TenderSourceSetupResult = {
   __typename: "TenderNode";
 } & {
   id: string;
+  confirmedDatetime: string | null;
+  confirmedBy: {
+  username: string;
+} | null;
   incoterm: "EXW" | "FCA" | "CPT" | "CIP" | "DAP" | "DPU" | "DDP" | "FAS" | "FOB" | "CFR" | "CIF" | null;
   documents: Array<{
   id: string;
@@ -117,7 +142,7 @@ export type TenderSourceSetupResult = {
 };
 
 export const TenderSourceSetup = {
-  query: "query tenderSourceSetup($storeId: String!, $tenderId: String!) {\n  tenderHshConnected(storeId: $storeId)\n  tender(storeId: $storeId, id: $tenderId) {\n    __typename\n    ... on TenderNode {\n      id\n      incoterm\n      documents(purpose: FOR_SUPPLIERS) {\n        id\n      }\n    }\n  }\n  tenderLines(storeId: $storeId, tenderId: $tenderId) {\n    __typename\n    ... on TenderLineConnector {\n      totalCount\n    }\n  }\n}",
+  query: "query tenderSourceSetup($storeId: String!, $tenderId: String!) {\n  tenderHshConnected(storeId: $storeId)\n  tender(storeId: $storeId, id: $tenderId) {\n    __typename\n    ... on TenderNode {\n      id\n      confirmedDatetime\n      confirmedBy {\n        username\n      }\n      incoterm\n      documents(purpose: FOR_SUPPLIERS) {\n        id\n      }\n    }\n  }\n  tenderLines(storeId: $storeId, tenderId: $tenderId) {\n    __typename\n    ... on TenderLineConnector {\n      totalCount\n    }\n  }\n}",
 } as TypedDocument<TenderSourceSetupResult, TenderSourceSetupVariables>;
 
 export type TenderQuoteTemplatePreviewVariables = {
@@ -391,7 +416,7 @@ export type UpdateTenderAdvertisingRouteResult = {
   __typename: "UpdateTenderAdvertisingRouteError";
 } & {
   error: {
-  __typename: "AdvertisingRouteLocked" | "NotConnectedToHsh" | "OnlyApproverCanLeaveHsh" | "RecordBelongsToAnotherStore" | "RecordNotFound";
+  __typename: "AdvertisingRouteLocked" | "DirectContractingIsSentByUser" | "NotConnectedToHsh" | "OnlyApproverCanLeaveHsh" | "RecordBelongsToAnotherStore" | "RecordNotFound" | "TenderSentToSupplier";
   description: string;
 };
 }) | ({

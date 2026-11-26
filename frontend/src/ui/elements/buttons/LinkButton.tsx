@@ -75,6 +75,17 @@ export const LinkButton = (props: LinkButtonProps): JSX.Element => {
     </>
   );
 
+  // The router's own props mean nothing on a plain link, so `external` leaves
+  // them off it.
+  const [, anchor] = splitProps(rest, [
+    'end',
+    'activeClass',
+    'inactiveClass',
+    'replace',
+    'state',
+    'noScroll',
+  ]);
+
   return (
     <Show
       when={local.external}
@@ -85,7 +96,7 @@ export const LinkButton = (props: LinkButtonProps): JSX.Element => {
       }
     >
       <a
-        {...(rest as JSX.AnchorHTMLAttributes<HTMLAnchorElement>)}
+        {...(anchor as JSX.AnchorHTMLAttributes<HTMLAnchorElement>)}
         {...shared()}
         target="_blank"
         rel="noopener noreferrer"

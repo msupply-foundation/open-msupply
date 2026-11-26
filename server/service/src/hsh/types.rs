@@ -272,7 +272,8 @@ pub struct HshFile {
     pub file_name: String,
     pub description: String,
     pub mime_type: Option<String>,
-    pub bytes: Vec<u8>,
+    /// Read from disk once; each send shares them rather than copying
+    pub bytes: bytes::Bytes,
 }
 
 /// Hand-written so a file's contents never reach a log through `{:?}`

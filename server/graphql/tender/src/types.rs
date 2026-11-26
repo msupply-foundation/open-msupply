@@ -138,8 +138,8 @@ pub enum TenderConfirmGap {
     ResponseDeadlineBeforeAdvertisement,
     NoLines,
     IncompleteLines,
-    NoAdvertisingRoute,
     NoInvitedSupplier,
+    NoAdvertisingRoute,
 }
 
 /// A plan detail, named by an error when a change to it is rejected
@@ -231,11 +231,10 @@ impl TenderNode {
         self.row().sourcing_type.into()
     }
 
-    /// Blank until a user chooses the route, on a central server connected to Health Supply Hub
+    /// How the tender reaches suppliers: blank until it is chosen, which only a competitive
+    /// tender on a central server connected to HSH starts without
     pub async fn advertising_route(&self) -> Option<TenderAdvertisingRoute> {
-        self.row()
-            .advertising_route
-            .map(TenderAdvertisingRoute::from)
+        self.row().advertising_route.map(Into::into)
     }
 
     pub async fn description(&self) -> &Option<String> {
@@ -361,6 +360,12 @@ impl TenderNode {
     /// When the tender's upload to Health Supply Hub completed; blank until it has
     pub async fn hsh_uploaded_datetime(&self) -> Option<DateTime<Utc>> {
         self.row().hsh_uploaded_datetime.map(utc)
+    }
+
+    /// When the tender's upload to Health Supply Hub started; blank until it has. From then on
+    /// part of it may be on HSH, so the tender is held as it is
+    pub async fn hsh_upload_started_datetime(&self) -> Option<DateTime<Utc>> {
+        self.row().hsh_upload_started_datetime.map(utc)
     }
 
     pub async fn hsh_uploaded_by(&self, ctx: &Context<'_>) -> Result<Option<UserNode>> {

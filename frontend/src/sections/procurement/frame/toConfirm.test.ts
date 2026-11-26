@@ -82,12 +82,13 @@ describe('OMS-REG-PRCM-10.13 the page notice leads "To confirm", its label in bo
       toConfirmText(itemsToConfirm([{ kind: 'noLines' }], NO_ACTIONS))
     ).toBe('To confirm: no items added.');
     const source: ToConfirmContent = {
-      sentence: 'tender.sourcing.step-note',
+      sentence: 'tender.sourcing.to-confirm-suppliers',
       gaps: [],
     };
     expect(toConfirmWords(source.sentence)).toEqual({
+      before: '',
       lead: 'To confirm:',
-      rest: 'no suppliers added.',
+      rest: ' no suppliers added.',
       tail: '',
     });
     expect(toConfirmText(source)).toBe('To confirm: no suppliers added.');
@@ -162,5 +163,26 @@ describe("OMS-REG-PRCM-10.15 Items' gap in the notice is a link to where it is f
         itemsToConfirm([{ kind: 'noLines' }], { ...NO_ACTIONS, canAdd: false })
       )
     ).toEqual([]);
+  });
+});
+
+describe('OMS-REG-PRCM-10.13 the bold label is marked in the string, not found by its punctuation', () => {
+  it('takes the label from its marks, wherever a language puts it and whatever punctuation comes before', () => {
+    // An abbreviation's full stop and a colon before the label: cutting at
+    // either would bold the wrong words.
+    setDictionaries({
+      en: {
+        ...commonEn,
+        'tender.items.to-confirm':
+          'Hinweis: z. B. {{start}}zum Bestätigen fehlt{{end}} {{gaps}}.',
+      },
+    });
+    expect(toConfirmWords('tender.items.to-confirm')).toEqual({
+      before: 'Hinweis: z. B. ',
+      lead: 'zum Bestätigen fehlt',
+      rest: ' ',
+      tail: '.',
+    });
+    setDictionaries({ en: commonEn });
   });
 });

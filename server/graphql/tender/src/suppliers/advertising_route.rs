@@ -5,15 +5,16 @@ use graphql_core::{
     standard_graphql_error::{StandardGraphqlError::InternalError, validate_auth},
 };
 use repository::TenderRow;
-use service::{
-    auth::{Resource, ResourceAccessRequest},
-    tender_supplier::{
-        UpdateTenderAdvertisingRouteError as ServiceError,
-        UpdateTenderAdvertisingRouteInput as ServiceInput,
-    },
+use service::auth::{Resource, ResourceAccessRequest};
+use service::tender_supplier::{
+    UpdateTenderAdvertisingRouteError as ServiceError,
+    UpdateTenderAdvertisingRouteInput as ServiceInput,
 };
 
-use super::errors::{AdvertisingRouteLocked, NotConnectedToHsh, OnlyApproverCanLeaveHsh};
+use super::errors::{
+    AdvertisingRouteLocked, DirectContractingIsSentByUser, NotConnectedToHsh,
+    OnlyApproverCanLeaveHsh, TenderSentToSupplier,
+};
 use crate::{
     mutations::mutate_tender_context,
     queries::parse_time_zone,
@@ -33,6 +34,8 @@ pub enum UpdateTenderAdvertisingRouteErrorInterface {
     RecordBelongsToAnotherStore(RecordBelongsToAnotherStore),
     AdvertisingRouteLocked(AdvertisingRouteLocked),
     NotConnectedToHsh(NotConnectedToHsh),
+    TenderSentToSupplier(TenderSentToSupplier),
+    DirectContractingIsSentByUser(DirectContractingIsSentByUser),
     OnlyApproverCanLeaveHsh(OnlyApproverCanLeaveHsh),
 }
 
@@ -53,9 +56,8 @@ pub fn update_tender_advertising_route(
     input: UpdateTenderAdvertisingRouteInput,
 ) -> Result<UpdateTenderAdvertisingRouteResponse> {
     let service_context = mutate_tender_context(ctx, store_id)?;
-    // A procurement approver holds the "confirm tenders" ability, and alone can take a tender off
-    // Health Supply Hub
-    let is_approver = validate_auth(
+    // A procurement approver is a user who can confirm tenders in the store.
+    let user_can_confirm = validate_auth(
         ctx,
         &ResourceAccessRequest {
             resource: Resource::ConfirmTender,
@@ -73,7 +75,7 @@ pub fn update_tender_advertising_route(
             ServiceInput {
                 tender_id: input.tender_id,
                 advertising_route: input.advertising_route.into(),
-                is_approver,
+                user_can_confirm,
             },
         );
     map_response(result)
@@ -105,6 +107,10 @@ fn map_error(error: ServiceError) -> Result<UpdateTenderAdvertisingRouteErrorInt
         }
         ServiceError::RouteLocked => Interface::AdvertisingRouteLocked(AdvertisingRouteLocked),
         ServiceError::NotConnectedToHsh => Interface::NotConnectedToHsh(NotConnectedToHsh),
+        ServiceError::TenderSentToSupplier => Interface::TenderSentToSupplier(TenderSentToSupplier),
+        ServiceError::DirectContractingIsSentByUser => {
+            Interface::DirectContractingIsSentByUser(DirectContractingIsSentByUser)
+        }
         ServiceError::OnlyApproverCanLeaveHsh => {
             Interface::OnlyApproverCanLeaveHsh(OnlyApproverCanLeaveHsh)
         }

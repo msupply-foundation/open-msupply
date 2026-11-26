@@ -36,19 +36,22 @@ export type NextAction = {
 
 /**
  * A success message after a status move pressed on any tab ("Tender
- * confirmed. …"), or after uploading to Health Supply Hub: at the top of the
- * page body, or in the Source tab's own flow on Source. It shows while the
+ * confirmed. …"), or after uploading to Health Supply Hub, at the top of the
+ * page body. It shows while the
  * tender is at `atStatus`, the status the move reached, so the next status
  * move clears it, and until the user dismisses it.
  */
 export type PageNotice = {
-  text: string;
+  /** What happened, in bold ("Tender confirmed."). */
+  headline: string;
+  /** What that means, after it, if anything. */
+  detail?: string;
   testId: string;
   atStatus: TenderStatus;
   /** `warning` when it also lists what didn't happen; `success` otherwise. */
   severity?: 'success' | 'warning';
   /** Lines listed under the text, such as what a download couldn't load. */
-  details?: readonly string[];
+  lines?: readonly string[];
 };
 
 /**
@@ -85,8 +88,7 @@ export type PageNotice = {
  * - `setNotice(notice | undefined)`: sets or clears the success message after
  *   a status move.
  * - `notice()`: that message while it shows (the tender is still at the
- *   status it names). The page draws it on every tab but Source, which draws
- *   it in its own flow.
+ *   status it names).
  * - `logOpen()`, `closeLog()`: whether the log is open in the page's side
  *   panel, and closing it. A tab with a side panel of its own hides it while
  *   the log is open, so the log takes the panel over and closing it returns to

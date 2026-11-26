@@ -35,16 +35,21 @@ export const openingTab = (
   canViewQuotes && quoteCount > 0 ? 'quotes' : 'details';
 
 /**
- * The tabs, in order: Details always; Quotes, with its count, and Documents,
- * with the number of the supplier's documents once read, only with the "view
- * suppliers' quotes" ability. `testId` is the shared `tab-<value>` id.
+ * The tabs, in order: Dates and notes always; Quotes, with its count, and
+ * Documents, with the number of the supplier's documents once read, only with
+ * the "view suppliers' quotes" ability. `testId` is the shared `tab-<value>`
+ * id.
  */
 export const windowTabs = (
   quoteCount: number,
   canViewQuotes: boolean,
   documentCount?: number
 ): { value: SupplierWindowTab; label: string; testId: string }[] => [
-  { value: 'details', label: t('label.details'), testId: 'tab-details' },
+  {
+    value: 'details',
+    label: t('tender.sourcing.dates-and-notes'),
+    testId: 'tab-details',
+  },
   ...(canViewQuotes
     ? [
         {
@@ -69,16 +74,17 @@ export const windowTabs = (
 // ── Header ──────────────────────────────────────────────────────────────────
 
 /**
- * The line under the supplier's name: its code, email, phone and the currency
- * it quotes in, such as "SUP01 · orders@example.com · +679 330 0000 · quotes
- * in USD". Once the supplier has quotes, the currency is the ones they're in,
- * in the order first quoted ("quotes in AUD, USD"): a supplier can quote in
- * another currency than its record's, as on Health Supply Hub, where it picks
- * the currency. Before that, the record's usual currency. A detail the record
- * doesn't have is left out.
+ * The line under the supplier's name: its code, its contact's name, email,
+ * phone and the currency it quotes in, such as "SUP01 · Hannah Cole ·
+ * orders@example.com · +679 330 0000 · quotes in USD". Once the supplier has
+ * quotes, the currency is the ones they're in, in the order first quoted
+ * ("quotes in AUD, USD"): a supplier can quote in another currency than its
+ * record's, as on Health Supply Hub, where it picks the currency. Before that,
+ * the record's usual currency. A detail the record doesn't have is left out.
  */
 export const supplierLine = (
   supplier: InvitedSupplier['supplier'],
+  contactName?: string,
   quoteCurrencyCodes: readonly string[] = []
 ): string => {
   const quoted = [...new Set(quoteCurrencyCodes.filter(code => !!code))];
@@ -86,6 +92,7 @@ export const supplierLine = (
     quoted.length > 0 ? quoted.join(', ') : supplier.currency?.code;
   return [
     supplier.code,
+    contactName,
     supplier.email,
     supplier.phone,
     currency ? t('tender.sourcing.quotes-in', { currency }) : undefined,
@@ -111,11 +118,33 @@ export const hshSupplierLine = (
   });
 };
 
+/**
+ * The supplier's contact, as the header names it: the first of its contacts
+ * with a name, "first last". Undefined when it has none.
+ */
+export const contactName = (
+  contacts: readonly { firstName: string; lastName: string }[]
+): string | undefined =>
+  contacts
+    .map(contact => `${contact.firstName.trim()} ${contact.lastName.trim()}`)
+    .map(name => name.trim())
+    .find(name => name !== '');
+
 /** Open supplier's target: the supplier's page under Replenishment. */
 export const supplierPageHref = (storeId: string, nameId: string): string =>
   `/${storeId}/replenishment/suppliers/${nameId}`;
 
 // ── Details ─────────────────────────────────────────────────────────────────
+
+/**
+ * On a tender sent through HSH, a supplier that responded there has its dates,
+ * reference, valid-until date and comment filled in by HSH, so they are read
+ * only. Notes stay the team's own.
+ */
+export const detailsFromHsh = (
+  route: AdvertisingRoute | null | undefined,
+  addedBy: InvitedSupplier['addedBy']
+): boolean => route === 'HSH' && addedBy === 'HSH';
 
 /**
  * The details are read-only values, with Close as the footer, at Finalised
@@ -125,25 +154,6 @@ export const detailsReadOnly = (
   status: TenderStatus,
   canMutate: boolean
 ): boolean => status === 'FINALISED' || !canMutate;
-
-/**
- * How the Details tab shows the date sent and the date responded. On a tender
- * advertised through HSH they come from HSH (hsh rules § what HSH locks): not
- * shown before the tender is uploaded, read only once it is, and at
- * Finalised. Otherwise they follow the rest of the details.
- */
-export type ResponseDates = 'editable' | 'readOnly' | 'hidden';
-
-export const responseDates = (
-  status: TenderStatus,
-  route: AdvertisingRoute,
-  uploadedToHsh: boolean,
-  readOnly: boolean
-): ResponseDates => {
-  if (route === 'HSH')
-    return uploadedToHsh || status === 'FINALISED' ? 'readOnly' : 'hidden';
-  return readOnly ? 'readOnly' : 'editable';
-};
 
 /** The Details tab's values, as edited. Text is kept as typed. */
 export type SupplierDraft = {

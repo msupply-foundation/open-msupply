@@ -10,6 +10,7 @@ import { SplitButton } from '../ui/elements/buttons/SplitButton';
 import { MenuButton } from '../ui/elements/buttons/MenuButton';
 import { DisclosureToggle } from '../ui/elements/buttons/DisclosureToggle';
 import { InlineLinkButton } from '../ui/elements/buttons/InlineLinkButton';
+import { LinkButton } from '../ui/elements/buttons/LinkButton';
 import { NumberField } from '../ui/elements/inputs/NumberField';
 import {
   OkButton,
@@ -29,6 +30,7 @@ import {
   MaximiseIcon,
   UploadIcon,
   CatalogueIcon,
+  ExternalLinkIcon,
 } from '../ui/icons';
 import { Text } from '../ui/elements/typography/Text';
 import { Lead, Note, Row, SectionTOC } from './common';
@@ -118,6 +120,11 @@ export const buttonsMetadata: PageMetadata = {
       id: 'buttons-inline-link',
       title: 'Inline link button',
       searchTerms: ['inline', 'link', 'text', 'underline', 'sentence', 'focus'],
+    },
+    {
+      id: 'buttons-external-link',
+      title: 'Link button to another site',
+      searchTerms: ['external', 'link', 'new tab', 'another site', 'website'],
     },
   ],
 };
@@ -787,6 +794,31 @@ export const ButtonsShowcase = () => {
               Dismiss
             </InlineLinkButton>
           </Alert>
+        </DashboardCard>
+        <DashboardCard
+          id="buttons-external-link"
+          title="Link button to another site — opens in a new tab"
+        >
+          <Lead>
+            <code>LinkButton external</code> is a plain <code>&lt;a&gt;</code>{' '}
+            to a page on another site, opening in a new tab with no opener or
+            referrer, outside the router, so the app stays where it is. With{' '}
+            <code>ExternalLinkIcon</code>, an arrow out of a box, so it reads as
+            leaving the app. Live on a tender's Source tab once it is on Health
+            Supply Hub.
+          </Lead>
+          <Row>
+            <LinkButton
+              external
+              href="https://example.org/tenders/1"
+              variant="ghost"
+              size="small"
+              icon={<ExternalLinkIcon />}
+              data-testid="showcase-external-link"
+            >
+              Open on Health Supply Hub
+            </LinkButton>
+          </Row>
         </DashboardCard>
       </CardGrid>
     </Stack>

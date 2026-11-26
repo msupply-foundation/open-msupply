@@ -132,8 +132,8 @@ type PlanGap = Exclude<
   ConfirmGap,
   | 'NO_LINES'
   | 'INCOMPLETE_LINES'
-  | 'NO_ADVERTISING_ROUTE'
   | 'NO_INVITED_SUPPLIER'
+  | 'NO_ADVERTISING_ROUTE'
 >;
 
 /** The description and method first, then the card's fields in order. */
@@ -275,11 +275,11 @@ export const planToConfirm = (
     : undefined;
   if (notice.missing.length === 0)
     return {
-      sentence: 'tender.plan.to-confirm-order',
+      sentence: 'tender.plan.to-confirm-deadline',
       gaps: order ? [order] : [],
     };
   return {
-    sentence: 'tender.plan.to-confirm-note',
+    sentence: 'tender.plan.to-confirm-fill-in',
     gaps: notice.missing.map(missing =>
       gap(missing.field, `tender-plan-gap-link-${missing.field}`, missing.label)
     ),

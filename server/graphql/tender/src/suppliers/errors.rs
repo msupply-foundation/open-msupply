@@ -11,19 +11,35 @@ impl AdvertisingRouteLocked {
     }
 }
 
-pub struct OnlyApproverCanLeaveHsh;
-#[Object]
-impl OnlyApproverCanLeaveHsh {
-    pub async fn description(&self) -> &str {
-        "Only a procurement approver can take a tender off Health Supply Hub"
-    }
-}
-
 pub struct NotConnectedToHsh;
 #[Object]
 impl NotConnectedToHsh {
     pub async fn description(&self) -> &str {
         "Health Supply Hub can be chosen only when the central server is connected to it"
+    }
+}
+
+pub struct TenderSentToSupplier;
+#[Object]
+impl TenderSentToSupplier {
+    pub async fn description(&self) -> &str {
+        "A supplier has already been sent this tender, so it can't move to Health Supply Hub"
+    }
+}
+
+pub struct DirectContractingIsSentByUser;
+#[Object]
+impl DirectContractingIsSentByUser {
+    pub async fn description(&self) -> &str {
+        "A direct-contracting tender is sent by you, to its one supplier"
+    }
+}
+
+pub struct OnlyApproverCanLeaveHsh;
+#[Object]
+impl OnlyApproverCanLeaveHsh {
+    pub async fn description(&self) -> &str {
+        "Only a procurement approver can change a tender away from Health Supply Hub"
     }
 }
 

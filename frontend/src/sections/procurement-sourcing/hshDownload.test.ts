@@ -14,6 +14,10 @@ import { canLoadQuotes, quotesFromHsh } from './loadQuotes';
 import { showsDeleteQuote } from './quoteDetails';
 import { hshSupplierLine } from './supplierDetails';
 import type { DownloadTenderQuotesFromHshResult } from './tenderHsh.generated';
+
+/** A notice as it reads: its headline, then what follows. */
+const noticeText = (notice: { headline: string; detail?: string }) =>
+  [notice.headline, notice.detail].filter(Boolean).join(' ');
 import { documentRows } from '../procurement/documents/tenderDocuments';
 
 // Downloading bids from Health Supply Hub (spec/procurement/hsh rules
@@ -112,7 +116,7 @@ describe('OMS-REG-PRCM-HSH-06.13 downloading before HSH has closed the tender is
     expect(downloadHint(true, '2026-12-20T03:00:00Z')).toBe(
       'tender.sourcing.download-after-deadline'
     );
-    expect(downloadLocked('ADVERTISED', 'closed')).toBe(false);
+    expect(downloadLocked('ADVERTISED', 'ready')).toBe(false);
     expect(downloadHint(false, '2026-12-20T03:00:00Z')).toBeUndefined();
   });
 
@@ -175,7 +179,7 @@ describe('OMS-REG-PRCM-HSH-04.4 a download that loads bids says how many, and op
     expect(outcome.kind).toBe('downloaded');
     if (outcome.kind !== 'downloaded') return;
     expect(outcome.openEvaluate).toBe(true);
-    expect(outcome.notice.text).toBe('tender.sourcing.hsh-downloaded');
+    expect(noticeText(outcome.notice)).toBe('tender.sourcing.hsh-downloaded');
     expect(outcome.notice.atStatus).toBe('RESPONSES_RECEIVED');
     expect(outcome.notice.severity).toBe('success');
     expect(catalogue['tender.sourcing.hsh-downloaded_bid_other']).toBe(
@@ -189,7 +193,7 @@ describe('OMS-REG-PRCM-HSH-06.9 a supplier that bid without an invitation is add
     const notice = downloadNotice(
       node({ addedSuppliers: ['Pacific Pharma Supplies'] })
     );
-    expect(notice.text).toBe(
+    expect(noticeText(notice)).toBe(
       'tender.sourcing.hsh-downloaded tender.sourcing.hsh-added'
     );
     expect(catalogue['tender.sourcing.hsh-added_bid_one']).toBe(
@@ -211,7 +215,7 @@ describe('OMS-REG-PRCM-HSH-04.5 a download that finds no submitted bids leaves t
       )
     );
     expect(outcome.kind === 'downloaded' && outcome.openEvaluate).toBe(false);
-    expect(outcome.kind === 'downloaded' && outcome.notice.text).toBe(
+    expect(outcome.kind === 'downloaded' && noticeText(outcome.notice)).toBe(
       'tender.sourcing.hsh-none-submitted'
     );
     expect(outcome.kind === 'downloaded' && outcome.notice.atStatus).toBe(
@@ -231,9 +235,9 @@ describe('OMS-REG-PRCM-HSH-06.14 downloading again loads only what is new, and s
         notLoaded: [notLoaded({ hshName: 'Reef Health', hshCode: 'REEF' })],
       })
     );
-    expect(unlinked.text).toBe('tender.sourcing.hsh-none-loaded');
+    expect(noticeText(unlinked)).toBe('tender.sourcing.hsh-none-loaded');
     expect(unlinked.severity).toBe('warning');
-    expect(unlinked.details).toEqual(['tender.sourcing.hsh-not-linked']);
+    expect(unlinked.lines).toEqual(['tender.sourcing.hsh-not-linked']);
 
     // A supplier was added, but its bids are all in a missing currency
     const added = downloadNotice(
@@ -252,21 +256,21 @@ describe('OMS-REG-PRCM-HSH-06.14 downloading again loads only what is new, and s
         ],
       })
     );
-    expect(added.text).toBe(
+    expect(noticeText(added)).toBe(
       'tender.sourcing.hsh-none-loaded tender.sourcing.hsh-added'
     );
   });
 
   it('says nothing was new', () => {
     const notice = downloadNotice(node({ supplierCount: 0, quoteCount: 0 }));
-    expect(notice.text).toBe('tender.sourcing.hsh-nothing-new');
+    expect(noticeText(notice)).toBe('tender.sourcing.hsh-nothing-new');
   });
 
   it('leads with who was added, not "nothing new", when only a supplier came', () => {
     const notice = downloadNotice(
       node({ supplierCount: 0, quoteCount: 0, addedSuppliers: ['Island'] })
     );
-    expect(notice.text).toBe('tender.sourcing.hsh-added');
+    expect(noticeText(notice)).toBe('tender.sourcing.hsh-added');
   });
 });
 
@@ -297,7 +301,7 @@ describe("OMS-REG-PRCM-HSH-06.7, .8, .10, .18 the notice lists what wasn't loade
       })
     );
     expect(notice.severity).toBe('warning');
-    expect(notice.details).toEqual([
+    expect(notice.lines).toEqual([
       'tender.sourcing.hsh-not-linked',
       'tender.sourcing.hsh-not-visible',
       'tender.sourcing.hsh-currency-missing',

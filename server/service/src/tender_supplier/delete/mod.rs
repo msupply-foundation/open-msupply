@@ -28,8 +28,8 @@ pub enum DeleteTenderSupplierError {
     NotThisStoreTender,
     /// Nothing on a finalised tender can change.
     TenderIsFinalised,
-    /// Health Supply Hub can't withdraw an invitation, so once the tender is uploaded its invited
-    /// suppliers stay.
+    /// Health Supply Hub can't withdraw an invitation, so once an upload has started the tender's
+    /// invited suppliers stay.
     TenderUploadedToHsh,
     /// A supplier HSH added stays on the tender.
     SupplierAddedByHsh,
@@ -71,7 +71,7 @@ pub fn delete_tender_supplier(
             if suppliers_locked(&tender) {
                 return Err(DeleteTenderSupplierError::TenderIsFinalised);
             }
-            if tender.hsh_uploaded_datetime.is_some() {
+            if tender.hsh_upload_started() {
                 return Err(DeleteTenderSupplierError::TenderUploadedToHsh);
             }
             if supplier.added_by == TenderSupplierAddedBy::Hsh {

@@ -1,5 +1,4 @@
-import { listSeparators, tAround, type LocaleKey } from '@/intl';
-import { labelLead } from './pageNotice';
+import { listSeparators, t, type LocaleKey } from '@/intl';
 
 /**
  * One thing still needed, as the notice names it: its words, and what
@@ -13,10 +12,12 @@ export type ToConfirmGap = {
 };
 
 /**
- * What a page's "To confirm" notice says: a sentence opening with its label
- * ("To confirm, fill in:" on Plan, "To confirm:" elsewhere), the gaps where
- * its `{{gaps}}` token is, joined as the language joins a list, and an
- * optional sentence after it (Plan's deadline order).
+ * What a page's "To confirm" notice says: a sentence with its label marked
+ * by `{{start}}` and `{{end}}` ("{{start}}To confirm, fill in:{{end}}
+ * {{gaps}}." on Plan), so each language places the bold label where its word
+ * order puts it, the gaps where its `{{gaps}}` token is, joined as the
+ * language joins a list, and an optional sentence after it (Plan's deadline
+ * order).
  */
 export type ToConfirmContent = {
   sentence: LocaleKey;
@@ -24,18 +25,32 @@ export type ToConfirmContent = {
   after?: ToConfirmGap;
 };
 
-const GAPS_TOKEN = 'gaps';
+// Stand in for the marks and the gaps while the sentence is cut up.
+const START = '\u0001';
+const END = '\u0002';
+const GAPS = '\u0003';
 
 /**
- * The sentence's words around its gaps: the bold label, the words after it
- * up to the gaps, and the words after them. A sentence with no `{{gaps}}`
- * token (Source's) is all label and rest.
+ * The sentence's words around its marks: any words before the label, the
+ * bold label, the words after it up to the gaps, and the words after them.
+ * A sentence with no `{{gaps}}` token (Source's) is all label and rest; one
+ * with no marks has no bold label.
  */
 export const toConfirmWords = (
   sentence: LocaleKey
-): { lead: string; rest: string; tail: string } => {
-  const [before, tail] = tAround(sentence, GAPS_TOKEN);
-  return { ...labelLead(before), tail };
+): { before: string; lead: string; rest: string; tail: string } => {
+  const text = t(sentence, { start: START, end: END, gaps: GAPS });
+  const [upToGaps = '', tail = ''] = text.split(GAPS);
+  const start = upToGaps.indexOf(START);
+  const end = upToGaps.indexOf(END);
+  if (start === -1 || end < start)
+    return { before: '', lead: '', rest: upToGaps, tail };
+  return {
+    before: upToGaps.slice(0, start),
+    lead: upToGaps.slice(start + 1, end),
+    rest: upToGaps.slice(end + 1),
+    tail,
+  };
 };
 
 /** The notice's whole text, as it reads. */
@@ -43,7 +58,8 @@ export const toConfirmText = (content: ToConfirmContent): string => {
   const words = toConfirmWords(content.sentence);
   const separators = listSeparators(content.gaps.length);
   return [
-    words.lead ? `${words.lead} ` : '',
+    words.before,
+    words.lead,
     words.rest,
     ...content.gaps.map((gap, index) => `${separators[index]}${gap.text}`),
     words.tail,

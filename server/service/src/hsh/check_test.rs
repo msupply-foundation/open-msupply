@@ -310,6 +310,24 @@ async fn hsh_check_publishes_a_draft() {
         } } }));
     });
 
+    // covers: OMS-REG-PRCM-HSH-04.12 — a user who can only view tenders reads HSH: nothing is
+    // published, and the tender stays as it was
+    let check = check_tender_on_hsh(
+        &service_provider,
+        &mock_store_a().id,
+        &mock_user_account_a().id,
+        TENDER,
+        FixedOffset::east_opt(0).unwrap(),
+        false,
+    )
+    .await
+    .unwrap();
+    publish.assert_calls(0);
+    assert_eq!(check.tender, uploaded_tender());
+    assert_eq!(tender(&connection), uploaded_tender());
+    assert!(matches!(check.state, HshTenderState::Found(ref found)
+        if found.status == HshTenderRequestStatus::Draft));
+
     // covers: OMS-REG-PRCM-HSH-04.11 — the upload reached HSH and publishing stopped, so the
     // check publishes it, and the tender is Advertised, dated when HSH published it
     let check = check_tender_on_hsh(
@@ -318,6 +336,7 @@ async fn hsh_check_publishes_a_draft() {
         &mock_user_account_a().id,
         TENDER,
         FixedOffset::east_opt(0).unwrap(),
+        true,
     )
     .await
     .unwrap();
@@ -347,6 +366,7 @@ async fn hsh_check_unreachable_changes_nothing() {
         &mock_user_account_a().id,
         TENDER,
         FixedOffset::east_opt(0).unwrap(),
+        true,
     )
     .await
     .unwrap();
@@ -419,7 +439,7 @@ async fn hsh_locks_an_uploaded_tender() {
         .unwrap();
     tenders.upsert_one(&uploaded_tender()).unwrap();
 
-    // covers: OMS-REG-PRCM-HSH-05.2
+    // covers: OMS-REG-PRCM-HSH-05.13
     assert_eq!(
         return_to_planning(),
         Err(ReturnTenderToPlanningError::TenderUploadedToHsh)
@@ -431,7 +451,7 @@ async fn hsh_locks_an_uploaded_tender() {
         Err(InsertTenderSuppliersError::TenderAdvertisedThroughHsh)
     );
 
-    // covers: OMS-REG-PRCM-HSH-05.5
+    // covers: OMS-REG-PRCM-HSH-05.14
     assert_eq!(
         delete_tender_supplier(&ctx, &store, "invited_a"),
         Err(DeleteTenderSupplierError::TenderUploadedToHsh)

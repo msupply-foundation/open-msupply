@@ -9,7 +9,7 @@ import {
   type JSX,
 } from 'solid-js';
 import { reportUnauthenticated } from '@/auth/authContext';
-import { t } from '@/intl';
+import { localisedDateTime, t } from '@/intl';
 import { Button } from '@/ui/elements/buttons/Button';
 import { CancelButton } from '@/ui/elements/buttons/StandardButtons';
 import { Alert } from '@/ui/elements/feedback/Alert';
@@ -37,6 +37,7 @@ import {
   QUOTE_FILE_ACCEPT,
   QUOTE_FILE_MAX_BYTES,
   quotesLocked,
+  quotesWaitForDeadline,
   quotesTabFocus,
   sendQuotesFile,
   settleLoad,
@@ -63,6 +64,8 @@ export const SupplierQuotesTab = (props: {
   storeId: string;
   tenderId: string;
   status: TenderStatus;
+  /** The tender's response deadline: quotes are uploaded only after it. */
+  responseDeadline: string | null | undefined;
   /** The supplier's quotes, once read; undefined until the read lands. */
   quotes: readonly SupplierQuote[] | undefined;
   canMutate: boolean;
@@ -242,12 +245,21 @@ export const SupplierQuotesTab = (props: {
     </Show>
   );
 
+  // Read when the tab opens: the line names the deadline, and a load sent
+  // after it passes is accepted by the server.
+  const waitsFor = () =>
+    quotesWaitForDeadline(props.status, props.responseDeadline, new Date());
+
   return (
     <Show
-      when={!quotesLocked(props.status)}
+      when={!quotesLocked(props.status) && !waitsFor()}
       fallback={
         <Text data-testid="supplier-window-quotes-locked">
-          {t('tender.sourcing.quotes-before-sent')}
+          {waitsFor()
+            ? t('tender.sourcing.quotes-after-deadline', {
+                datetime: localisedDateTime(waitsFor()!),
+              })
+            : t('tender.sourcing.quotes-before-sent')}
         </Text>
       }
     >

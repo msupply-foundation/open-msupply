@@ -28,7 +28,7 @@ pub enum ReturnTenderToPlanningError {
     /// Only a confirmed tender can be returned to Planning: once it is Advertised, suppliers
     /// have seen it.
     TenderNotConfirmed,
-    /// What was uploaded to Health Supply Hub can't be corrected there.
+    /// An upload to Health Supply Hub has started, and what HSH holds can't be corrected there.
     TenderUploadedToHsh,
     UpdatedRecordNotFound,
     DatabaseError(RepositoryError),
@@ -48,7 +48,9 @@ pub fn return_tender_to_planning(
             if tender.status != TenderStatus::Confirmed {
                 return Err(ReturnTenderToPlanningError::TenderNotConfirmed);
             }
-            if tender.hsh_uploaded_datetime.is_some() {
+            // Once an upload has started, part of the tender may be on HSH, which can't be
+            // corrected there
+            if tender.hsh_upload_started() {
                 return Err(ReturnTenderToPlanningError::TenderUploadedToHsh);
             }
 

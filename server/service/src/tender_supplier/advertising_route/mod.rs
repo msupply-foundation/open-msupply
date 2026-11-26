@@ -1,15 +1,15 @@
 use repository::{
     ActivityLogType, EqualFilter, RepositoryError, TenderAdvertisingRoute, TenderRow,
-    TenderRowRepository, TenderStatus, TenderSupplierAddedBy, TenderSupplierFilter,
-    TenderSupplierRepository, TransactionError,
+    TenderRowRepository, TenderSourcingType, TenderStatus, TenderSupplierAddedBy,
+    TenderSupplierFilter, TenderSupplierRepository, TransactionError,
 };
 use serde::Serialize;
 
+use super::delete::{DeleteTenderSupplierError, delete_tender_supplier};
 use crate::{
     activity_log::activity_log_entry_with_diff,
     service_provider::ServiceContext,
     tender::common::{TenderLookupError, find_store_tender_for_update},
-    tender_supplier::delete::{DeleteTenderSupplierError, delete_tender_supplier},
 };
 
 #[cfg(test)]
@@ -19,9 +19,9 @@ mod test;
 pub struct UpdateTenderAdvertisingRouteInput {
     pub tender_id: String,
     pub advertising_route: TenderAdvertisingRoute,
-    /// Whether the user is a procurement approver (the "confirm tenders" ability), who alone can
-    /// take a tender off HSH
-    pub is_approver: bool,
+    /// Whether the user can confirm tenders in the store, as a procurement approver can: only
+    /// they can take a tender off HSH.
+    pub user_can_confirm: bool,
 }
 
 #[derive(PartialEq, Debug)]
@@ -33,19 +33,25 @@ pub enum UpdateTenderAdvertisingRouteError {
     RouteLocked,
     /// HSH can be chosen only when the central server is connected to HSH.
     NotConnectedToHsh,
-    /// Only a procurement approver can take a tender off HSH.
+    /// A supplier has been sent the tender (its date sent is recorded), so it can't be moved
+    /// onto HSH, which would remove that supplier with its dates, reference and documents.
+    TenderSentToSupplier,
+    /// A direct-contracting tender is always sent by the user, to its one supplier.
+    DirectContractingIsSentByUser,
+    /// Only a user who can confirm tenders takes a tender off HSH.
     OnlyApproverCanLeaveHsh,
     UpdatedRecordNotFound,
     DatabaseError(RepositoryError),
 }
 
-/// Whether the central server is connected to Health Supply Hub. A new tender's route is HSH
-/// when it is, and choosing HSH is rejected when it isn't. How it is connected is
-/// spec/procurement/hsh/'s.
+/// Whether the central server is connected to Health Supply Hub. On a connected server a new
+/// competitive tender starts with no route, and choosing HSH is rejected when it isn't connected.
+/// How it is connected is spec/procurement/hsh/'s.
 pub use crate::hsh::is_central_server_connected_to_hsh;
 
 /// The route as a "advertising route changed" log entry holds it, keyed by the kebab-case name
 /// of its `label.*` translation key, as the plan details' entries are.
+/// A blank route is logged as blank.
 #[derive(Serialize)]
 #[serde(rename_all = "kebab-case")]
 struct AdvertisingRouteLog {
@@ -63,18 +69,20 @@ impl From<&TenderRow> for AdvertisingRouteLog {
     }
 }
 
-/// Whether the route can still change: until the tender is sent. A tender uploaded to HSH is
-/// held there, even while it is still Confirmed because publishing it hasn't finished.
+/// Whether the route can still change: until the tender is sent. Once an upload to HSH has
+/// started the tender is held there, as part of it may be on HSH, even while it is still
+/// Confirmed because the upload or publishing it hasn't finished.
 pub fn route_can_change(tender: &TenderRow) -> bool {
     matches!(
         tender.status,
         TenderStatus::Planning | TenderStatus::Confirmed
-    ) && tender.hsh_uploaded_datetime.is_none()
+    ) && !tender.hsh_upload_started()
 }
 
 /// Chooses or changes how suppliers are reached (spec/procurement/sourcing/rules.md,
 /// "Advertising route"). Choosing the route the tender already has changes nothing and logs
-/// nothing. Choosing HSH removes the suppliers a user invited, as suppliers are invited on HSH.
+/// nothing. Moving a tender onto HSH removes the suppliers a user invited, as suppliers are
+/// invited on HSH; each removal is logged as removing a supplier is.
 pub fn update_tender_advertising_route(
     ctx: &ServiceContext,
     store_id: &str,
@@ -89,19 +97,26 @@ pub fn update_tender_advertising_route(
             if tender.advertising_route == Some(input.advertising_route) {
                 return Ok(tender);
             }
-            if input.advertising_route == TenderAdvertisingRoute::Hsh
-                && !is_central_server_connected_to_hsh(connection)?
-            {
-                return Err(UpdateTenderAdvertisingRouteError::NotConnectedToHsh);
+            if input.advertising_route == TenderAdvertisingRoute::Hsh {
+                if tender.sourcing_type == TenderSourcingType::DirectContracting {
+                    return Err(UpdateTenderAdvertisingRouteError::DirectContractingIsSentByUser);
+                }
+                if !is_central_server_connected_to_hsh(connection)? {
+                    return Err(UpdateTenderAdvertisingRouteError::NotConnectedToHsh);
+                }
+                if any_supplier_sent(connection, &tender.id)? {
+                    return Err(UpdateTenderAdvertisingRouteError::TenderSentToSupplier);
+                }
             }
-            if tender.advertising_route == Some(TenderAdvertisingRoute::Hsh) && !input.is_approver {
+            if tender.advertising_route == Some(TenderAdvertisingRoute::Hsh)
+                && !input.user_can_confirm
+            {
                 return Err(UpdateTenderAdvertisingRouteError::OnlyApproverCanLeaveHsh);
             }
 
             if input.advertising_route == TenderAdvertisingRoute::Hsh {
-                remove_suppliers_invited_by_hand(ctx, store_id, &tender.id)?;
+                remove_suppliers_invited_by_users(ctx, store_id, &tender.id)?;
             }
-
             let updated = TenderRow {
                 advertising_route: Some(input.advertising_route),
                 ..tender.clone()
@@ -126,24 +141,41 @@ pub fn update_tender_advertising_route(
         )
 }
 
-/// On HSH, suppliers are invited on HSH, so the ones a user invited here are removed, each logged
-/// as removed. Before the tender is sent none has quotes, so each can be removed.
-fn remove_suppliers_invited_by_hand(
+/// Whether any invited supplier has been sent the tender: its date sent is recorded, as it can
+/// be at Confirmed before the tender is marked as sent.
+fn any_supplier_sent(
+    connection: &repository::StorageConnection,
+    tender_id: &str,
+) -> Result<bool, RepositoryError> {
+    Ok(TenderSupplierRepository::new(connection)
+        .query_by_filter(
+            TenderSupplierFilter::new().tender_id(EqualFilter::equal_to(tender_id.to_string())),
+        )?
+        .iter()
+        .any(|supplier| supplier.date_sent.is_some()))
+}
+
+/// The tender isn't sent yet, so its suppliers have no quotes and each one a user invited can be
+/// removed.
+fn remove_suppliers_invited_by_users(
     ctx: &ServiceContext,
     store_id: &str,
     tender_id: &str,
 ) -> Result<(), UpdateTenderAdvertisingRouteError> {
-    let invited = TenderSupplierRepository::new(&ctx.connection).query_by_filter(
+    let suppliers = TenderSupplierRepository::new(&ctx.connection).query_by_filter(
         TenderSupplierFilter::new().tender_id(EqualFilter::equal_to(tender_id.to_string())),
     )?;
-    for supplier in invited {
-        if supplier.added_by != TenderSupplierAddedBy::User {
-            continue;
-        }
+    for supplier in suppliers
+        .into_iter()
+        .filter(|supplier| supplier.added_by == TenderSupplierAddedBy::User)
+    {
         delete_tender_supplier(ctx, store_id, &supplier.id).map_err(|error| match error {
-            DeleteTenderSupplierError::DatabaseError(error) => error,
-            other => {
-                RepositoryError::as_db_error("Removing an invited supplier", format!("{other:?}"))
+            DeleteTenderSupplierError::DatabaseError(error) => error.into(),
+            error => {
+                UpdateTenderAdvertisingRouteError::DatabaseError(RepositoryError::as_db_error(
+                    "Couldn't remove an invited supplier",
+                    format!("{error:?}"),
+                ))
             }
         })?;
     }

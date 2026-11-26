@@ -45,8 +45,8 @@ describe('OMS-REG-PRCM-02.2 confirming a tender in Planning moves it to Confirme
     expect(
       moveOutcome({ __typename: 'TenderNode', status: 'CONFIRMED' })
     ).toEqual({ kind: 'moved', status: 'CONFIRMED' });
-    expect(visibleNotice(confirmedNotice('OTHER'), 'CONFIRMED')).toEqual(
-      confirmedNotice('OTHER')
+    expect(visibleNotice(confirmedNotice(), 'CONFIRMED')).toEqual(
+      confirmedNotice()
     );
   });
 });
@@ -80,7 +80,7 @@ describe('OMS-REG-PRCM-02.4 marking a confirmed tender as sent moves it to Adver
       moveOutcome({ __typename: 'TenderNode', status: 'ADVERTISED' })
     ).toEqual({ kind: 'moved', status: 'ADVERTISED' });
     expect(visibleNotice(sentNotice(), 'ADVERTISED')).toEqual(sentNotice());
-    expect(routeRow('ADVERTISED', 'OTHER')).toEqual({
+    expect(routeRow('ADVERTISED')).toEqual({
       kind: 'sent',
     });
   });
@@ -121,14 +121,14 @@ describe('OMS-REG-PRCM-02.16 returning a confirmed tender to Planning moves it t
     expect(
       moveOutcome({ __typename: 'TenderNode', status: 'PLANNING' })
     ).toEqual({ kind: 'moved', status: 'PLANNING' });
-    expect(routeRow('PLANNING', 'OTHER').kind).toBe('none');
+    expect(routeRow('PLANNING').kind).toBe('planning');
   });
 });
 
 describe('OMS-REG-PRCM-02.17 returning a tender to Planning clears when and by whom it was confirmed', () => {
   it('drops the confirmed line and the confirmed message', () => {
-    expect(routeRow('PLANNING', 'OTHER').kind).not.toBe('confirmed');
-    expect(visibleNotice(confirmedNotice('OTHER'), 'PLANNING')).toBeUndefined();
+    expect(routeRow('PLANNING').kind).not.toBe('confirmed');
+    expect(visibleNotice(confirmedNotice(), 'PLANNING')).toBeUndefined();
   });
 });
 
@@ -143,10 +143,10 @@ describe('OMS-REG-PRCM-02.18 confirming a returned tender again moves it to Conf
         open
       )
     ).toBeDefined();
-    expect(routeRow('CONFIRMED', 'OTHER')).toEqual({
+    expect(routeRow('CONFIRMED')).toEqual({
       kind: 'confirmed',
     });
-    expect(visibleNotice(confirmedNotice('OTHER'), 'CONFIRMED')).toBeDefined();
+    expect(visibleNotice(confirmedNotice(), 'CONFIRMED')).toBeDefined();
   });
 });
 
@@ -276,15 +276,15 @@ describe('OMS-REG-PRCM-SRC-05.3 Mark as sent asks first, saying it records today
   });
 });
 
-describe('OMS-REG-PRCM-SRC-05.4 after marking as sent, a message says to upload each supplier’s quotes', () => {
+describe('OMS-REG-PRCM-SRC-05.4 after marking as sent, a message says only what changed', () => {
   it('shows the sent message at Advertised, and clears it on the next move', () => {
     expect(sentNotice()).toEqual({
-      text: 'tender.sourcing.marked-sent-success',
+      headline: 'tender.sourcing.marked-sent-notice',
       testId: 'tender-source-sent-success',
       atStatus: 'ADVERTISED',
     });
-    expect(en['tender.sourcing.marked-sent-success']).toBe(
-      'Marked as sent to suppliers. Upload their quotes on each supplier as they come back.'
+    expect(en['tender.sourcing.marked-sent-notice']).toBe(
+      'Marked as sent to suppliers.'
     );
     expect(visibleNotice(sentNotice(), 'RESPONSES_RECEIVED')).toBeUndefined();
   });

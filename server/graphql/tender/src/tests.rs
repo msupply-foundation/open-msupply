@@ -10,10 +10,10 @@ use graphql_core::{
 };
 use repository::{
     ActivityLogRow, ActivityLogRowRepository, ActivityLogType, Incoterm, PermissionType,
-    StorageConnection, SyncFileReferenceRow, SyncFileReferenceRowRepository, TenderDocumentPurpose,
-    TenderDocumentRow, TenderDocumentRowRepository, TenderRow, TenderRowRepository,
-    TenderSourcingType, TenderStatus, TenderTerm, TenderWorkflow, UserAccountRow,
-    UserPermissionRow,
+    StorageConnection, SyncFileReferenceRow, SyncFileReferenceRowRepository,
+    TenderAdvertisingRoute, TenderDocumentPurpose, TenderDocumentRow, TenderDocumentRowRepository,
+    TenderRow, TenderRowRepository, TenderSourcingType, TenderStatus, TenderTerm, TenderWorkflow,
+    UserAccountRow, UserPermissionRow,
     mock::{MockData, MockDataInserts, mock_store_a, mock_store_b, mock_user_account_a},
 };
 use serde_json::{Value, json};
@@ -65,6 +65,7 @@ async fn setup(
                 user("no_tenders"),
                 user("viewer"),
                 user("editor"),
+                user("approver"),
                 user("other_store"),
             ],
             user_permissions: {
@@ -77,6 +78,11 @@ async fn setup(
                         "editor",
                         &store_a,
                         &[StoreAccess, TenderQuery, TenderMutate],
+                    ),
+                    grants(
+                        "approver",
+                        &store_a,
+                        &[StoreAccess, TenderQuery, TenderMutate, TenderConfirm],
                     ),
                     grants(
                         "other_store",
@@ -1018,4 +1024,85 @@ async fn each_tender_operation_needs_its_ability_in_the_store() {
     assert!(!written("by_other_store"));
     forbidden(&run_as(&settings, "other_store", update, describe("By other store")).await);
     assert_eq!(description().as_deref(), Some("By editor"));
+
+    // Uploading to HSH changes the tender, so it needs "create and edit tenders"; checking it
+    // there needs only "view tenders". The tender is sent yourself and not uploaded, so each that
+    // gets through is refused for that, not for the user.
+    let upload = r#"mutation upload($storeId: String!, $id: String!) {
+        uploadTenderToHsh(storeId: $storeId, input: { id: $id }) {
+            __typename
+            ... on UploadTenderToHshError { error { __typename } }
+        }
+    }"#;
+    let check = r#"mutation check($storeId: String!, $id: String!) {
+        checkTenderOnHsh(storeId: $storeId, input: { id: $id }, timezoneOffset: 0) {
+            __typename
+            ... on CheckTenderOnHshError { error { __typename } }
+        }
+    }"#;
+    let tender_vars = json!({ "storeId": store_a, "id": "tender" });
+    // covers: OMS-REG-PRCM-HSH-03.18
+    forbidden(&run_as(&settings, "viewer", upload, tender_vars.clone()).await);
+    forbidden(&run_as(&settings, "other_store", upload, tender_vars.clone()).await);
+    let uploaded = run_as(&settings, "editor", upload, tender_vars.clone()).await;
+    assert_eq!(
+        uploaded["data"]["uploadTenderToHsh"]["error"]["__typename"],
+        "TenderNotAdvertisedThroughHsh",
+        "{uploaded}"
+    );
+    // covers: OMS-REG-PRCM-HSH-04.12
+    forbidden(&run_as(&settings, "no_tenders", check, tender_vars.clone()).await);
+    forbidden(&run_as(&settings, "other_store", check, tender_vars.clone()).await);
+    let checked = run_as(&settings, "viewer", check, tender_vars).await;
+    assert_eq!(
+        checked["data"]["checkTenderOnHsh"]["error"]["__typename"], "TenderNotUploadedToHsh",
+        "{checked}"
+    );
+}
+
+/// spec/procurement/sourcing/cases/OMS-REG-PRCM-SRC-01.14, through GraphQL: the resolver works out
+/// whether the user is a procurement approver from the "confirm tenders" ability in the store
+#[actix_rt::test]
+async fn only_an_approver_takes_a_tender_off_hsh() {
+    let (connection, settings) = setup("graphql_tender_only_an_approver_leaves_hsh").await;
+    TenderRowRepository::new(&connection)
+        .upsert_one(&TenderRow {
+            advertising_route: Some(TenderAdvertisingRoute::Hsh),
+            ..tender_row("on_hsh", 1, TenderStatus::Planning)
+        })
+        .unwrap();
+    let change = r#"mutation change($storeId: String!, $input: UpdateTenderAdvertisingRouteInput!) {
+        updateTenderAdvertisingRoute(storeId: $storeId, input: $input) {
+            __typename
+            ... on TenderNode { advertisingRoute }
+            ... on UpdateTenderAdvertisingRouteError { error { __typename } }
+        }
+    }"#;
+    let to_other = json!({
+        "storeId": mock_store_a().id,
+        "input": { "tenderId": "on_hsh", "advertisingRoute": "OTHER" }
+    });
+    let route = || {
+        TenderRowRepository::new(&connection)
+            .find_one_by_id("on_hsh")
+            .unwrap()
+            .unwrap()
+            .advertising_route
+    };
+
+    // covers: OMS-REG-PRCM-SRC-01.14
+    forbidden(&run_as(&settings, "viewer", change, to_other.clone()).await);
+    let refused = run_as(&settings, "editor", change, to_other.clone()).await;
+    assert_eq!(
+        refused["data"]["updateTenderAdvertisingRoute"]["error"]["__typename"],
+        "OnlyApproverCanLeaveHsh",
+        "{refused}"
+    );
+    assert_eq!(route(), Some(TenderAdvertisingRoute::Hsh));
+    let moved = run_as(&settings, "approver", change, to_other).await;
+    assert_eq!(
+        moved["data"]["updateTenderAdvertisingRoute"]["advertisingRoute"], "OTHER",
+        "{moved}"
+    );
+    assert_eq!(route(), Some(TenderAdvertisingRoute::Other));
 }

@@ -7,7 +7,6 @@ import type {
   DeleteTenderSuppliersResult,
   InsertTenderSuppliersVariables,
   TenderSupplierRowFragment,
-  UpdateTenderAdvertisingRouteVariables,
 } from './tenderSuppliers.generated';
 
 // The Source tab's rules as pure functions (spec/procurement/sourcing
@@ -25,129 +24,55 @@ const atOrAfter = (status: TenderStatus, from: TenderStatus): boolean =>
 
 // ── How the tender reaches suppliers ────────────────────────────────────────
 
-/** The route the tender can still be changed to, or none once it is sent. */
-export type ChosenRoute = NonNullable<AdvertisingRoute>;
-
 /**
- * Whether the route can still change: until the tender is sent, that is, in
- * Planning, or Confirmed and not yet uploaded to HSH (sourcing rules
- * § advertising route).
- */
-export const routeCanChange = (
-  status: TenderStatus,
-  uploadedToHsh: boolean
-): boolean =>
-  (status === 'PLANNING' || status === 'CONFIRMED') && !uploadedToHsh;
-
-/**
- * With no route chosen yet, the Source tab asks how the tender is sent, with
- * a card for each route. Only while planning: confirming needs a route.
- */
-export const showsRouteChoice = (
-  status: TenderStatus,
-  route: AdvertisingRoute | undefined
-): boolean => status === 'PLANNING' && !route;
-
-/**
- * The route line, "Sending through Health Supply Hub · Change" or "Sending it
- * yourself · Change", once a route is chosen and until the tender is sent:
+ * The row at the top of the tab, by status:
  *
- * - `change`: Change opens the route window.
- * - `approver-only`: on HSH, a user without the confirm-tenders ability reads
- *   "Only a procurement approver can change this": only an approver takes a
- *   tender off HSH.
- * - `none`: no Change, for a user who can't edit the tender, or sending it
- *   yourself on a server not connected to HSH, where there is nothing else
- *   to choose.
- */
-export type RouteLine = {
-  route: ChosenRoute;
-  change: 'change' | 'approver-only' | 'none';
-};
-
-export const routeLine = (
-  status: TenderStatus,
-  route: AdvertisingRoute | undefined,
-  uploadedToHsh: boolean,
-  hshConnected: boolean,
-  abilities: { mutate: boolean; confirm: boolean }
-): RouteLine | undefined => {
-  if (!route || !routeCanChange(status, uploadedToHsh)) return undefined;
-  const change = !abilities.mutate
-    ? 'none'
-    : route === 'HSH'
-      ? abilities.confirm
-        ? 'change'
-        : 'approver-only'
-      : hshConnected
-        ? 'change'
-        : 'none';
-  return { route, change };
-};
-
-/**
- * In the route window, the notes under the choice: an officer moving a tender
- * onto HSH is told only an approver can take it off again, and moving onto
- * HSH says how many suppliers invited here are removed.
- */
-export const routeWindowNotes = (input: {
-  current: AdvertisingRoute | undefined;
-  chosen: ChosenRoute;
-  isApprover: boolean;
-  invitedCount: number;
-}): { approverOnly: boolean; removed: number } => {
-  const ontoHsh = input.chosen === 'HSH' && input.current !== 'HSH';
-  return {
-    approverOnly: ontoHsh && !input.isApprover,
-    removed: ontoHsh ? input.invitedCount : 0,
-  };
-};
-
-/**
- * The band at the top of the tab, by status, once the route line is
- * accounted for:
- *
- * - `confirmed`: sending it yourself at Confirmed: the confirmed line, with
- *   Return to Planning at its end.
- * - `hsh-confirmed`: on HSH at Confirmed: Return to Planning, until it is
- *   uploaded.
- * - `sent`: sent yourself: the Sent to suppliers chip and its dates.
- * - `hsh-uploaded`: uploaded to HSH: Open on Health Supply Hub, with a chip
- *   when HSH couldn't be read or holds it withdrawn or cancelled.
- * - `none`: Planning, which has the route line only, and Finalised, which
- *   shows the core's finalised notice only.
+ * - `planning`: nothing; the route line is in the toolbar (sourceRoute.ts).
+ * - `confirmed`: the confirmed line, with Return to Planning.
+ * - `sent`: the Sent to suppliers chip and its dates.
+ * - `hsh`: on Health Supply Hub once uploaded: Open on Health Supply Hub,
+ *   and what a check found there (hsh ui-surface H2). The stage page says the
+ *   rest, so there is no Sent to suppliers chip.
+ * - `none`: Finalised shows the core's finalised notice only.
  */
 export type RouteRow =
+  | { kind: 'planning' }
   | { kind: 'confirmed' }
   | { kind: 'sent' }
-  | { kind: 'hsh-confirmed' }
-  | { kind: 'hsh-uploaded' }
+  | { kind: 'hsh' }
   | { kind: 'none' };
 
 export const routeRow = (
   status: TenderStatus,
-  route: AdvertisingRoute | undefined,
+  route: AdvertisingRoute | undefined = 'OTHER',
   uploadedToHsh = false
 ): RouteRow => {
-  if (status === 'PLANNING' || status === 'FINALISED') return { kind: 'none' };
-  if (route === 'HSH' && uploadedToHsh) return { kind: 'hsh-uploaded' };
-  if (status === 'CONFIRMED')
-    return { kind: route === 'HSH' ? 'hsh-confirmed' : 'confirmed' };
+  if (status === 'PLANNING') return { kind: 'planning' };
+  if (status === 'FINALISED') return { kind: 'none' };
+  if (route === 'HSH' && uploadedToHsh) return { kind: 'hsh' };
+  if (status === 'CONFIRMED') return { kind: 'confirmed' };
   return { kind: 'sent' };
 };
 
-/** The route the line's window, or a route card, asks for. */
-export const routeInput = (
-  tenderId: string,
-  route: ChosenRoute
-): UpdateTenderAdvertisingRouteVariables['input'] => ({
-  tenderId,
-  advertisingRoute: route,
-});
+/**
+ * "Confirmed by _user_ on _date and time_.", then, when the user sends it,
+ * what to do next. On Health Supply Hub the stage's page says what's next.
+ */
+export const confirmedLine = (
+  username: string,
+  datetime: string,
+  route: AdvertisingRoute | undefined = 'OTHER'
+): string =>
+  t(
+    route === 'HSH'
+      ? 'tender.sourcing.confirmed-line-hsh'
+      : 'tender.sourcing.confirmed-line',
+    { user: username, datetime }
+  );
 
 /**
- * "Sent _date_ · Quotes due _date and time_", or "Quotes closed …" once the
- * response deadline has passed.
+ * "Sent on _date_ · Upload quotes after _date and time_", or "Sent _date_ ·
+ * Quotes closed …" once the response deadline has passed.
  */
 export const sentLine = (
   sent: string,
@@ -157,7 +82,7 @@ export const sentLine = (
   t(
     deadlinePassed
       ? 'tender.sourcing.sent-quotes-closed'
-      : 'tender.sourcing.sent-quotes-due',
+      : 'tender.sourcing.sent-load-after',
     { date: sent, datetime: deadline }
   );
 
@@ -173,16 +98,13 @@ export const showsCounts = (status: TenderStatus): boolean =>
   atOrAfter(status, 'RESPONSES_RECEIVED');
 
 /**
- * Removing suppliers stays open until Finalised, and needs the create-and-edit
- * ability; without either the list is read only. Once the tender is uploaded
- * to HSH it stops: HSH can't withdraw an invitation (hsh rules § what HSH
- * locks). Inviting is `addSuppliersAction`'s.
+ * Inviting and removing suppliers stay open until Finalised, and need the
+ * create-and-edit ability; without either the list is read only.
  */
 export const canChangeSuppliers = (
   status: TenderStatus,
-  canMutate: boolean,
-  uploadedToHsh = false
-): boolean => canMutate && status !== 'FINALISED' && !uploadedToHsh;
+  canMutate: boolean
+): boolean => canMutate && status !== 'FINALISED';
 
 /** The list's columns, in order; their ids are the e2e column ids. */
 export const SUPPLIER_COLUMNS = [
@@ -280,6 +202,19 @@ export const shownSuppliers = (
 };
 
 /**
+ * The list's empty state. With no supplier invited, "No suppliers yet": a
+ * user who can add suppliers sees the route's page instead, so this is for a
+ * user who can't, and says nothing about adding them. Otherwise the search
+ * hides every supplier: "No suppliers match."
+ */
+export const suppliersEmptyState = (
+  invited: number
+): { title: string | undefined; message: string } =>
+  invited === 0
+    ? { title: t('tender.sourcing.empty-title'), message: '' }
+    : { title: undefined, message: t('tender.sourcing.no-suppliers-match') };
+
+/**
  * Remove is disabled, with its reason, while any selected supplier can't be
  * removed: one added from HSH, or one with quotes. The server says which.
  */
@@ -353,20 +288,19 @@ export type ToolbarAction = {
 
 /**
  * Add suppliers, or Add supplier on a direct-contracting tender, where it is
- * disabled once its one supplier is invited. Only when sending it yourself:
- * on the HSH route suppliers are invited on HSH, and before a route is chosen
- * the tab asks for one.
+ * disabled once its one supplier is invited. Not on Health Supply Hub, where
+ * suppliers are invited there.
  */
 export const addSuppliersAction = (
   status: TenderStatus,
   sourcingType: SourcingType,
   invitedCount: number,
   canMutate: boolean,
-  route: AdvertisingRoute | undefined
+  route?: AdvertisingRoute
 ): ToolbarAction => {
   const direct = sourcingType === 'DIRECT_CONTRACTING';
   return {
-    shown: route === 'OTHER' && canChangeSuppliers(status, canMutate),
+    shown: route !== 'HSH' && canChangeSuppliers(status, canMutate),
     label: t(
       direct ? 'tender.sourcing.add-supplier' : 'tender.sourcing.add-suppliers'
     ),
@@ -378,31 +312,31 @@ export const addSuppliersAction = (
 };
 
 /**
- * Quote template, at every status. Disabled while the tender has no tender
- * lines, or no invited supplier. `lineCount` is undefined while it isn't known.
+ * Quote template in the toolbar, at every status, when the user sends the
+ * tender: it always opens its window, which offers the generic template and
+ * says when there are no items yet. Not on Health Supply Hub, where suppliers
+ * quote there.
  */
 export const quoteTemplateAction = (
-  lineCount: number | undefined,
-  invitedCount: number
+  route: AdvertisingRoute
+): ToolbarAction => ({
+  shown: route === 'OTHER',
+  label: t('tender.sourcing.quote-template'),
+});
+
+/**
+ * A supplier's own Quote template (their window's header, their row's
+ * Download): disabled while the tender has no lines, as a template with none
+ * has nothing to quote on. `lineCount` is undefined while it isn't known.
+ */
+export const supplierTemplateAction = (
+  lineCount: number | undefined
 ): ToolbarAction => ({
   shown: true,
   label: t('tender.sourcing.quote-template'),
   disabledReason:
-    lineCount === 0
-      ? t('tender.sourcing.quote-template-no-lines')
-      : invitedCount === 0
-        ? t('tender.sourcing.quote-template-no-suppliers')
-        : undefined,
+    lineCount === 0 ? t('tender.sourcing.quote-template-no-lines') : undefined,
 });
-
-/**
- * With no supplier invited, the list shows its empty state (with Add
- * suppliers where inviting is open). Not while the first read is pending.
- */
-export const showsEmptyState = (
-  loaded: boolean,
-  invitedCount: number
-): boolean => loaded && invitedCount === 0;
 
 /** Next: Evaluate ends the tab from Responses Received. */
 export const showsNextEvaluate = (status: TenderStatus): boolean =>

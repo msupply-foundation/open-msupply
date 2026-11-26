@@ -311,12 +311,24 @@ pub async fn check_tender(
 ) -> Result<CheckTenderOnHshResponse> {
     let user_id = user_id(ctx, store_id, Resource::QueryTender)?;
     let time_zone = parse_time_zone(timezone_offset)?;
+    // Publishing on HSH and moving the tender on change it, so they need the "create and edit
+    // tenders" ability, as uploading does; anyone else's check only reads
+    let can_publish = validate_auth(
+        ctx,
+        &ResourceAccessRequest {
+            resource: Resource::MutateTender,
+            store_id: Some(store_id.to_string()),
+            require_central_standalone: false,
+        },
+    )
+    .is_ok();
     let result = check_tender_on_hsh(
         ctx.service_provider(),
         store_id,
         &user_id,
         &input.id,
         time_zone,
+        can_publish,
     )
     .await;
     use CheckTenderOnHshErrorInterface as Interface;
@@ -682,9 +694,10 @@ impl TenderHshMutations {
         upload_tender(ctx, &store_id, input).await
     }
 
-    /// Reads where an uploaded tender has got to on Health Supply Hub. Publishes it if its upload
-    /// stopped before publishing, moves it to Advertised once HSH has published it, and fills
-    /// each invited supplier's date sent from HSH. Needs only the "view tenders" ability.
+    /// Reads where an uploaded tender has got to on Health Supply Hub. Needs only the "view
+    /// tenders" ability. With the "create and edit tenders" ability it also publishes the tender
+    /// if its upload stopped before publishing, moves it to Advertised once HSH has published it,
+    /// and fills each invited supplier's date sent from HSH; anyone else's check only reads.
     pub async fn check_tender_on_hsh(
         &self,
         ctx: &Context<'_>,
