@@ -8387,6 +8387,7 @@ export type MutationsDuplicateTendersArgs = {
 export type MutationsEvaluateTenderQuoteArgs = {
   input: EvaluateTenderQuoteInput;
   storeId: Scalars['String']['input'];
+  timezoneOffset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type MutationsFinaliseRnrFormArgs = {
@@ -9003,6 +9004,7 @@ export type MutationsUpdateTenderLineArgs = {
 export type MutationsUpdateTenderLineEvaluationArgs = {
   input: UpdateTenderLineEvaluationInput;
   storeId: Scalars['String']['input'];
+  timezoneOffset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type MutationsUpdateTenderQuoteArgs = {
@@ -10093,6 +10095,11 @@ export type PreferredQuoteMustBeAcceptable =
     __typename: 'PreferredQuoteMustBeAcceptable';
     description: Scalars['String']['output'];
   };
+
+export type PreferredQuoteRanksFirst = EvaluateTenderQuoteErrorInterface & {
+  __typename: 'PreferredQuoteRanksFirst';
+  description: Scalars['String']['output'];
+};
 
 export type PrescriptionLineInput = {
   id: Scalars['String']['input'];
@@ -11950,12 +11957,14 @@ export type QueriesTenderEvaluationLineArgs = {
   storeId: Scalars['String']['input'];
   tenderId: Scalars['String']['input'];
   tenderLineId: Scalars['String']['input'];
+  timezoneOffset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type QueriesTenderEvaluationLinesArgs = {
   filter?: InputMaybe<TenderEvaluationLineFilterInput>;
   storeId: Scalars['String']['input'];
   tenderId: Scalars['String']['input'];
+  timezoneOffset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type QueriesTenderExchangeRatesArgs = {
@@ -14701,10 +14710,7 @@ export type TenderEvaluationLineNode = {
   numberOfPacks?: Maybe<Scalars['Int']['output']>;
   /** The requested pack size */
   packSize?: Maybe<Scalars['Float']['output']>;
-  /**
-   * The preferred quote has a quote beside it, not disqualified, with a lower adjusted unit
-   * cost
-   */
+  /** The preferred quote has a quote beside it, not disqualified, with a lower unit cost */
   preferredIsNotCheapest: Scalars['Boolean']['output'];
   preferredQuote?: Maybe<TenderEvaluationQuoteNode>;
   preferredQuoteState: TenderPreferredQuoteState;
@@ -14712,6 +14718,11 @@ export type TenderEvaluationLineNode = {
   quoteCount: Scalars['Int']['output'];
   /** The line's quotes: in the supplier-name order, or the order a line read asks for */
   quotes: Array<TenderEvaluationQuoteNode>;
+  /**
+   * The shelf life the supply conditions ask for, in whole months; empty when they name none
+   * that can be read
+   */
+  requiredShelfLifeMonths?: Maybe<Scalars['Int']['output']>;
   /** How many suppliers quoted */
   supplierCount: Scalars['Int']['output'];
   supplyConditions?: Maybe<Scalars['String']['output']>;
@@ -14728,8 +14739,8 @@ export type TenderEvaluationLineResponse =
 export enum TenderEvaluationLineView {
   AllLines = 'ALL_LINES',
   /**
-   * The lines with a preferred quote and another quote, not disqualified, with a lower
-   * adjusted unit cost
+   * The lines with a preferred quote and another quote, not disqualified, with a lower unit
+   * cost
    */
   CheapestQuoteNotPreferred = 'CHEAPEST_QUOTE_NOT_PREFERRED',
   LinesWithNoQuotes = 'LINES_WITH_NO_QUOTES',
@@ -14773,8 +14784,8 @@ export type TenderEvaluationQuoteNode = {
   evaluatorComment?: Maybe<Scalars['String']['output']>;
   id: Scalars['String']['output'];
   /**
-   * One of its line's lowest quotes: the lowest adjusted unit cost among the quotes not
-   * disqualified, on a line with at least two of them
+   * One of its line's lowest quotes: the lowest unit cost among the quotes not disqualified,
+   * on a line with at least two of them. The price adjustment isn't compared
    */
   isLowest: Scalars['Boolean']['output'];
   isPreferred: Scalars['Boolean']['output'];
@@ -14795,6 +14806,11 @@ export type TenderEvaluationQuoteNode = {
   /** The rate the quote converts to the store's currency at: 1 in the store's own currency */
   rate?: Maybe<Scalars['Float']['output']>;
   shelfLife: Scalars['String']['output'];
+  /**
+   * The shelf life in whole months: to the expiry date from today when one is given
+   * (negative once it has passed), otherwise the period given. Empty when it can't be read
+   */
+  shelfLifeMonths?: Maybe<Scalars['Int']['output']>;
   supplierComment?: Maybe<Scalars['String']['output']>;
   /** The supplier's documents, for the whole quote */
   supplierDocumentsCount: Scalars['Int']['output'];
@@ -14818,16 +14834,25 @@ export enum TenderEvaluationQuoteSortFieldInput {
   AdjustedUnitCost = 'adjustedUnitCost',
   /** Preferred, acceptable, not evaluated, then disqualified */
   Decision = 'decision',
+  /** Fastest first: air, road, then sea */
+  DeliveryMethod = 'deliveryMethod',
+  /** Manufacturer lead time plus delivery time */
+  DeliveryTime = 'deliveryTime',
   EvaluatorComment = 'evaluatorComment',
+  /** Offered pack size */
+  PackSize = 'packSize',
   PriceAdjustment = 'priceAdjustment',
   /** Manufacturer, then brand name */
   Product = 'product',
   /** Offered quantity */
   Quantity = 'quantity',
   Rank = 'rank',
+  /** Shelf life in months, read from the shelf life or expiry */
+  ShelfLife = 'shelfLife',
   SupplierComment = 'supplierComment',
   /** By supplier name, then a supplier's own quotes by manufacturer, then brand name */
   SupplierName = 'supplierName',
+  SupplierReference = 'supplierReference',
   /** Total in the store's currency */
   Total = 'total',
   UnitCost = 'unitCost',

@@ -114,7 +114,7 @@
 }
 
 /* The decision badge under the supplier's name, on its own line (ui-surface
-   EV2 › Decision), as the supplier reference is. */
+   EV2 › Decision). */
 .nameWithBadge {
   display: flex;
   flex-direction: column;
@@ -168,33 +168,117 @@
   padding: var(--space-2) var(--space-4) 0;
 }
 
-/* The decision: Disqualified and Acceptable joined, then the star
-   (ui-surface EV2 › decision). The cell's own clicks don't open the row. */
+/* Acceptable?: the cross and the tick, joined (ui-surface EV2 › decision).
+   Red and green before one is chosen, so they differ by colour as well as
+   shape; filled once chosen. The cell's own clicks don't open the row. */
 .decision {
   display: inline-flex;
 }
 
-.decisionGroup {
+.verdicts {
+  display: inline-flex;
+}
+
+.verdict[data-verdict='reject'] {
+  color: var(--error-main);
+}
+
+.verdict[data-verdict='accept'] {
+  color: var(--success-main);
+}
+
+.verdicts > .verdict:first-child:not(:last-child) {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.verdicts > .verdict:last-child:not(:first-child) {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  margin-inline-start: -1px;
+}
+
+.verdict[data-verdict='reject'][data-lit] {
+  background: var(--error-main);
+  border-color: var(--error-main);
+  color: var(--primary-contrast);
+}
+
+.verdict[data-verdict='accept'][data-lit] {
+  background: var(--success-main);
+  border-color: var(--success-main);
+  color: var(--primary-contrast);
+}
+
+/* The star lit: the brand colour, as the Note's comment and a ticked box. */
+.star[data-lit] {
+  color: var(--primary-main);
+}
+
+/* Pref · Rank: the star, then the rank (ui-surface EV2 › preferred and
+   rank). */
+.prefRank {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  inline-size: 100%;
 }
 
-.decisionToggles {
+.afterPrices {
+  color: var(--text-secondary);
+}
+
+/* The quote details panel's decision: the cross and tick, then the labelled
+   star. */
+.panelDecision {
   display: inline-flex;
-  gap: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
 }
 
-/* The toggles' own padding is the library's 1rem each side; a row of
-   Disqualified, Acceptable and the star needs the room (ui-surface EV2 ›
-   Quotes: the row fits without scrolling sideways). */
-.decisionToggles .toggle {
-  padding-inline: var(--space-2);
+/* The Note: an icon button the size of the cross and tick, outlined with no
+   comment and in the brand colour with one (ui-surface EV2 › evaluator
+   comment). */
+.note {
+  display: inline-flex;
 }
 
-/* The star lit: the brand colour, as a ticked toggle's box. */
-.star[data-lit] {
+.noteTrigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border: 1px solid var(--color-border-value);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+}
+
+.noteTrigger svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.noteFilled {
+  border-color: var(--primary-main);
+  background: color-mix(in srgb, var(--primary-main) 12%, transparent);
   color: var(--primary-main);
+}
+
+/* The box the Note opens: the comment, then the common comments. */
+.noteBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  inline-size: 20rem;
+  max-inline-size: 100%;
+}
+
+.noteText {
+  display: block;
+  max-inline-size: 20rem;
+  white-space: pre-wrap;
 }
 
 /* The evaluator comment, typed in place, with Add a common comment at its
@@ -235,10 +319,21 @@
   gap: var(--space-1);
 }
 
-/* The rank select and the +/- % input fill their cells (ui-surface EV2 ›
-   quotes). The cells' own clicks don't open the row. */
-.rank,
+/* The rank select fills what the star leaves of its cell, and the +/- %
+   input its cell (ui-surface EV2 › preferred and rank). The cells' own clicks
+   don't open the row. */
+.rank {
+  display: block;
+  flex: 1;
+  min-inline-size: 0;
+}
+
 .adjustment {
   display: block;
   inline-size: 100%;
+}
+
+/* The common comments in the Note's box, as a list down its start edge. */
+.noteBox .commonList {
+  align-items: flex-start;
 }

@@ -11439,6 +11439,7 @@ dependencies = [
  "env_logger",
  "fs-lock",
  "log",
+ "regex",
  "reqwest",
  "rlimit",
  "rustls 0.23.37",

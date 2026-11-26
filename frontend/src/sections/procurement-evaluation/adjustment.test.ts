@@ -70,6 +70,7 @@ const quote = (over: Partial<LineQuote> = {}): LineQuote => ({
   supplierComment: null,
   documentsCount: 0,
   supplierDocumentsCount: 0,
+  shelfLifeMonths: null,
   ...over,
 });
 

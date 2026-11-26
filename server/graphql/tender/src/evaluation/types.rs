@@ -48,8 +48,8 @@ pub enum TenderEvaluationLineView {
     QuotesStillToEvaluate,
     /// The lines with quotes and no preferred quote
     NoPreferredQuoteYet,
-    /// The lines with a preferred quote and another quote, not disqualified, with a lower
-    /// adjusted unit cost
+    /// The lines with a preferred quote and another quote, not disqualified, with a lower unit
+    /// cost
     CheapestQuoteNotPreferred,
 }
 
@@ -273,10 +273,15 @@ impl TenderEvaluationLineNode {
             .map(|quote| TenderEvaluationQuoteNode { quote })
     }
 
-    /// The preferred quote has a quote beside it, not disqualified, with a lower adjusted unit
-    /// cost
+    /// The preferred quote has a quote beside it, not disqualified, with a lower unit cost
     pub async fn preferred_is_not_cheapest(&self) -> bool {
         self.line.preferred_is_not_cheapest
+    }
+
+    /// The shelf life the supply conditions ask for, in whole months; empty when they name none
+    /// that can be read
+    pub async fn required_shelf_life_months(&self) -> Option<i32> {
+        self.line.required_shelf_life_months
     }
 }
 
@@ -325,8 +330,8 @@ impl TenderEvaluationQuoteNode {
         self.quote.quote.rank
     }
 
-    /// One of its line's lowest quotes: the lowest adjusted unit cost among the quotes not
-    /// disqualified, on a line with at least two of them
+    /// One of its line's lowest quotes: the lowest unit cost among the quotes not disqualified,
+    /// on a line with at least two of them. The price adjustment isn't compared
     pub async fn is_lowest(&self) -> bool {
         self.quote.is_lowest
     }
@@ -396,6 +401,12 @@ impl TenderEvaluationQuoteNode {
 
     pub async fn shelf_life(&self) -> &str {
         &self.quote.quote.shelf_life
+    }
+
+    /// The shelf life in whole months: to the expiry date from today when one is given
+    /// (negative once it has passed), otherwise the period given. Empty when it can't be read
+    pub async fn shelf_life_months(&self) -> Option<i32> {
+        self.quote.shelf_life_months
     }
 
     pub async fn manufacturer(&self) -> &str {

@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use reqwest::header::AUTHORIZATION;
+use reqwest::{StatusCode, header::AUTHORIZATION};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use tokio::sync::Mutex;
@@ -38,7 +38,8 @@ const QUOTE_UPLOADS: &str = include_str!("operations/quote_uploads.graphql");
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum HshError {
-    /// The address couldn't be reached, or what came back wasn't HSH's API
+    /// Nothing answered at the address, it redirected elsewhere, or it answered with an error
+    /// of its own, such as HSH being down behind a proxy
     CannotReach(String),
     /// HSH refused the user name and password
     InvalidCredentials(String),
@@ -50,7 +51,8 @@ pub enum HshError {
         message: String,
         details: Option<String>,
     },
-    /// HSH answered in a shape this client doesn't know
+    /// Something answered at the address, but not as HSH's API does: a web page, nothing at
+    /// that path, or JSON without HSH's fields
     UnexpectedResponse(String),
 }
 
@@ -159,13 +161,24 @@ impl HshClient {
             .await
             .map_err(|error| HshError::CannotReach(error.to_string()))?;
         let status = response.status();
+        // Nothing at that path, or a path that takes no POST (a web server serving pages), means
+        // the address is wrong rather than HSH being down
+        if status == StatusCode::NOT_FOUND || status == StatusCode::METHOD_NOT_ALLOWED {
+            return Err(HshError::UnexpectedResponse(format!(
+                "HTTP status {status}"
+            )));
+        }
         if !status.is_success() {
             return Err(HshError::CannotReach(format!("HTTP status {status}")));
         }
-        response
-            .json::<GraphqlResponse>()
+        let body = response
+            .bytes()
             .await
-            .map_err(|error| HshError::CannotReach(format!("not a GraphQL response: {error}")))
+            .map_err(|error| HshError::CannotReach(error.to_string()))?;
+        // A 200 that isn't JSON is a web page, such as HSH's web app, not its API
+        serde_json::from_slice::<GraphqlResponse>(&body).map_err(|error| {
+            HshError::UnexpectedResponse(format!("not a GraphQL response: {error}"))
+        })
     }
 
     /// Signs in with the saved user name and password, and keeps the token for later calls

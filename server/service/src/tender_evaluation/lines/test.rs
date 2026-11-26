@@ -47,6 +47,7 @@ async fn tender_evaluation_lines_states_and_counts() {
                 tender_id: TENDER.to_string(),
                 ..Default::default()
             },
+            util::date_now(),
         )
         .unwrap();
 
@@ -160,6 +161,7 @@ async fn tender_evaluation_lines_views_and_search() {
                     view,
                     item_code_or_name: search.map(str::to_string),
                 },
+                util::date_now(),
             )
             .unwrap()
     };
@@ -245,11 +247,21 @@ async fn tender_evaluation_lines_only_for_the_stores_tender() {
         ..Default::default()
     };
     assert_eq!(
-        service.get_tender_evaluation_lines(&ctx, &mock_store_b().id, input("other_store_tender")),
+        service.get_tender_evaluation_lines(
+            &ctx,
+            &mock_store_b().id,
+            input("other_store_tender"),
+            util::date_now()
+        ),
         Err(TenderEvaluationReadError::NotThisStoreTender)
     );
     assert_eq!(
-        service.get_tender_evaluation_lines(&ctx, &mock_store_b().id, input("no_such_tender")),
+        service.get_tender_evaluation_lines(
+            &ctx,
+            &mock_store_b().id,
+            input("no_such_tender"),
+            util::date_now()
+        ),
         Err(TenderEvaluationReadError::TenderDoesNotExist)
     );
 }

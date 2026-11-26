@@ -67,6 +67,16 @@ impl TenderQuoteRankOutOfRange {
     }
 }
 
+/// A line's preferred quote is ranked 1: it can't be given another rank, and no other quote
+/// can be given 1
+pub struct PreferredQuoteRanksFirst;
+#[Object]
+impl PreferredQuoteRanksFirst {
+    pub async fn description(&self) -> &str {
+        "The line's preferred quote is ranked first"
+    }
+}
+
 pub struct PriceAdjustmentTooLow;
 #[Object]
 impl PriceAdjustmentTooLow {

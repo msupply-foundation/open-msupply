@@ -253,18 +253,6 @@ async fn hsh_client_refused_and_unreachable() {
         client.test_connection().await,
         Err(HshError::CannotReach(_))
     ));
-
-    // A server that isn't HSH's API
-    let not_hsh = MockServer::start();
-    not_hsh.mock(|when, then| {
-        when.method(POST).path("/graphql");
-        then.status(404).body("not found");
-    });
-    let client = HshClient::new(settings(&not_hsh.base_url())).unwrap();
-    assert!(matches!(
-        client.test_connection().await,
-        Err(HshError::CannotReach(_))
-    ));
 }
 
 #[actix_rt::test]
@@ -516,6 +504,106 @@ async fn hsh_client_reports_an_unexpected_response() {
         client.test_connection().await,
         Err(HshError::UnexpectedResponse(_))
     ));
+}
+
+/// What Test connection reports when the address answers with the given status and body
+async fn test_connection_answered_with(status: u16, body: &str) -> Result<(), HshError> {
+    let server = MockServer::start();
+    server.mock(|when, then| {
+        when.method(POST).path("/graphql");
+        then.status(status)
+            .header("content-type", "text/html")
+            .body(body);
+    });
+    let client = HshClient::new(settings(&server.base_url())).unwrap();
+    client.test_connection().await.map(|_| ())
+}
+
+#[actix_rt::test]
+async fn hsh_client_reports_a_web_page_or_missing_api_as_unexpected() {
+    // covers: OMS-REG-PRCM-HSH-02.12
+    // A web page, such as HSH's web app at the address instead of its API
+    assert!(matches!(
+        test_connection_answered_with(200, "<!doctype html><html><body>HSH</body></html>").await,
+        Err(HshError::UnexpectedResponse(_))
+    ));
+    // Nothing at that path
+    assert!(matches!(
+        test_connection_answered_with(404, "<html><body>Not Found</body></html>").await,
+        Err(HshError::UnexpectedResponse(_))
+    ));
+    // A web server that serves pages, and takes no POST there
+    assert!(matches!(
+        test_connection_answered_with(405, "<html><body>Not Allowed</body></html>").await,
+        Err(HshError::UnexpectedResponse(_))
+    ));
+}
+
+#[actix_rt::test]
+async fn hsh_client_reports_an_error_status_as_cannot_reach() {
+    // covers: OMS-REG-PRCM-HSH-02.3
+    // HSH down behind a proxy, or a proxy refusing the request, is still HSH not being reached
+    for status in [500, 502, 503, 401, 403] {
+        assert!(
+            matches!(
+                test_connection_answered_with(status, "<html><body>Error</body></html>").await,
+                Err(HshError::CannotReach(_))
+            ),
+            "status {status}"
+        );
+    }
+}
+
+#[actix_rt::test]
+async fn hsh_client_reports_a_reply_that_stops_part_way_as_cannot_reach() {
+    // covers: OMS-REG-PRCM-HSH-02.3
+    // A 200 whose body stops before its stated length: the connection dropped, so HSH wasn't
+    // reached, rather than HSH answering unexpectedly
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        // Read the whole request before replying, however many pieces it arrives in, so the
+        // error can only come from reading the reply's body, not from sending the request
+        let mut request = Vec::new();
+        let mut buffer = [0u8; 4096];
+        let headers_end = loop {
+            if let Some(end) = request.windows(4).position(|window| window == b"\r\n\r\n") {
+                break end + 4;
+            }
+            let read = stream.read(&mut buffer).unwrap();
+            assert!(read > 0, "the request ended before its headers did");
+            request.extend_from_slice(&buffer[..read]);
+        };
+        let content_length = String::from_utf8_lossy(&request[..headers_end])
+            .lines()
+            .find_map(|line| {
+                let (name, value) = line.split_once(':')?;
+                name.eq_ignore_ascii_case("content-length")
+                    .then(|| value.trim().parse::<usize>().unwrap())
+            })
+            .unwrap_or(0);
+        while request.len() < headers_end + content_length {
+            let read = stream.read(&mut buffer).unwrap();
+            assert!(read > 0, "the request ended before its body did");
+            request.extend_from_slice(&buffer[..read]);
+        }
+        stream
+            .write_all(
+                b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 100\r\n\r\n{\"data\":",
+            )
+            .unwrap();
+        // Dropping the stream closes the connection part-way through the body
+    });
+    let client = HshClient::new(settings(&format!("http://127.0.0.1:{port}"))).unwrap();
+    let result = client.test_connection().await;
+    server.join().unwrap();
+    assert!(
+        matches!(&result, Err(HshError::CannotReach(_))),
+        "{:?}",
+        result.as_ref().err()
+    );
 }
 
 #[test]

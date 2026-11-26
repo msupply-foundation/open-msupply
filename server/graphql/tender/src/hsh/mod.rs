@@ -103,7 +103,9 @@ impl HshMissingDetails {
     }
 }
 
-/// HSH couldn't be reached at the address, or didn't answer as HSH does
+/// Nothing answered at the address, it redirected elsewhere, or it answered with an error of its
+/// own, such as HSH being down behind a proxy. Something that answered, but not as HSH does, is
+/// `HshUnexpectedResponse`
 pub struct HshCannotReach(pub String);
 #[Object]
 impl HshCannotReach {

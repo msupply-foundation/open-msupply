@@ -10,6 +10,7 @@ import {
   commonComments,
   decisionBadgeText,
   decisionBadgeTone,
+  decisionHint,
   decisionOptions,
   decisionOptionText,
   decisionSelectOptions,
@@ -22,17 +23,15 @@ import {
   movesTenderOn,
   msUntilEvaluationOpens,
   noteChange,
+  noteHoverText,
+  offersPreferred,
   pressDecision,
   rejectionText,
   selectDecision,
+  verdictOptions,
   type DecisionOption,
 } from './judging';
-import {
-  decisionText,
-  QUOTE_WIDTH_REM,
-  type LineQuote,
-  type PageLine,
-} from './linePage';
+import { decisionText, type LineQuote, type PageLine } from './linePage';
 import type { TenderStatus } from './evaluateList';
 
 // Judging quotes on the line page (spec/procurement/evaluation EV2), from the
@@ -86,6 +85,7 @@ const quote = (over: Partial<LineQuote> = {}): LineQuote => ({
   supplierComment: null,
   documentsCount: 0,
   supplierDocumentsCount: 0,
+  shelfLifeMonths: null,
   ...over,
 });
 
@@ -110,6 +110,7 @@ const line = (over: Partial<PageLine> = {}): PageLine => ({
   internalComment: null,
   evaluationNote: null,
   isRankedByHand: false,
+  requiredShelfLifeMonths: null,
   quoteCount: 1,
   quotes: [quote()],
   ...over,
@@ -606,22 +607,53 @@ describe('OMS-REG-PRCM-EVL-04.21 a saved quote stays where the page shows it', (
   });
 });
 
-// ui-surface EV2 › Quotes: the row fits without scrolling sideways while price
-// blind. The table's space at 1440 wide, app menu open, panel closed, is 1180px
-// (73.75rem at 16px).
-describe('EV2 the price-blind row fits at 1440 wide with the app menu open', () => {
-  const priceBlindRem = (sourcing: 'COMPETITIVE' | 'DIRECT_CONTRACTING') =>
-    Object.values(QUOTE_WIDTH_REM).reduce((sum, width) => sum + width, 0) +
-    decisionWidthRem(sourcing);
-
-  it('holds the price-blind columns, with the Decision column, within 73.75rem', () => {
-    expect(priceBlindRem('COMPETITIVE')).toBeLessThanOrEqual(73.75);
+// ui-surface EV2 › decision: the cross and tick side by side, or a
+// single-select on a narrow screen.
+describe('EV2 the Acceptable? column', () => {
+  it('is wider on a narrow screen, where the decision is a single-select', () => {
+    expect(decisionWidthRem(true)).toBeGreaterThan(decisionWidthRem(false));
   });
 
-  it('sizes the Decision column to what it holds: narrower when only Acceptable is offered', () => {
-    expect(decisionWidthRem('DIRECT_CONTRACTING')).toBeLessThan(
-      decisionWidthRem('COMPETITIVE')
+  it('offers the cross and the tick, and the star apart from them', () => {
+    expect(verdictOptions('COMPETITIVE')).toEqual([
+      'DISQUALIFIED',
+      'ACCEPTABLE',
+    ]);
+    expect(offersPreferred('COMPETITIVE')).toBe(true);
+  });
+
+  it('offers the tick alone, and no star, on a direct-contracting tender', () => {
+    expect(verdictOptions('DIRECT_CONTRACTING')).toEqual(['ACCEPTABLE']);
+    expect(offersPreferred('DIRECT_CONTRACTING')).toBe(false);
+  });
+
+  it('says what the cross and the tick mean, on hover and to screen readers', () => {
+    expect(decisionHint('ACCEPTABLE')).toBe(
+      'Acceptable: meets the requirements'
     );
-    expect(priceBlindRem('DIRECT_CONTRACTING')).toBeLessThanOrEqual(73.75);
+    expect(decisionHint('DISQUALIFIED')).toBe(
+      "Disqualified: doesn't meet the requirements"
+    );
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-04.29 the Note shows the comment on hover', () => {
+  it('shows the comment', () => {
+    expect(
+      noteHoverText(quote({ evaluatorComment: 'Cold chain checked' }))
+    ).toBe('Cold chain checked');
+  });
+  it('cuts a long comment to its first 160 characters', () => {
+    const long = 'x'.repeat(200);
+    const shown = noteHoverText(quote({ evaluatorComment: long }));
+    expect(shown).toBe(`${'x'.repeat(160)}…`);
+  });
+  it('asks for a comment when there is none', () => {
+    expect(noteHoverText(quote({ evaluatorComment: null }))).toBe(
+      'Add an evaluator comment'
+    );
+    expect(noteHoverText(quote({ evaluatorComment: '  ' }))).toBe(
+      'Add an evaluator comment'
+    );
   });
 });
