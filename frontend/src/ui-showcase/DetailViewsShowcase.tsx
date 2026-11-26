@@ -10,6 +10,7 @@ import { CardGrid } from '../ui/layout/CardGrid/CardGrid';
 import { FormSection } from '../ui/layout/Form/FormSection';
 import { Table } from '../ui/elements/table/Table';
 import { For } from 'solid-js';
+import { MemoryRouter, Route } from '@solidjs/router';
 import { IconButton } from '../ui/elements/buttons/IconButton';
 import { Button } from '../ui/elements/buttons/Button';
 import { StatusBadge } from '../ui/elements/feedback/StatusBadge';
@@ -332,69 +333,84 @@ export const DetailViewsShowcase = () => (
           The counts are <code>LabelledValue layout="spread"</code>: label at
           the start, figure at the end, the figures lined up down the edge.
         </Lead>
-        <Stack gap="md">
-          <DetailCard
-            step={1}
-            title="Plan"
-            header="band"
-            surface="bordered"
-            headingLevel={3}
-            actions={
-              <LinkButton
-                href="/demo"
-                variant="ghost"
-                size="small"
-                icon={<ChevronRightIcon />}
-                iconPosition="end"
-              >
-                Review Plan
-              </LinkButton>
-            }
-          >
-            <Text variant="heading" level={4}>
-              Laboratory consumables 2027
-            </Text>
-            <CardGrid minColumnWidth="9rem">
-              <LabelledValue label="Our reference">MOH/CMP/01</LabelledValue>
-              <LabelledValue label="Incoterm">CIP</LabelledValue>
-              <LabelledValue label="Bids close">
-                06/12/2026, 17:46
-              </LabelledValue>
-              <LabelledValue label="Term">One-off purchase</LabelledValue>
-            </CardGrid>
-          </DetailCard>
-          <DetailCard
-            step={2}
-            title="Items"
-            header="band"
-            surface="bordered"
-            headingLevel={3}
-            actions={
-              <LinkButton
-                href="/demo"
-                variant="ghost"
-                size="small"
-                icon={<ChevronRightIcon />}
-                iconPosition="end"
-              >
-                Review Items
-              </LinkButton>
-            }
-          >
-            <Text variant="subtitle">12 items</Text>
-            <Stack gap="sm">
-              <LabelledValue
-                layout="spread"
-                label="With product specifications"
-              >
-                10 of 12
-              </LabelledValue>
-              <LabelledValue layout="spread" label="With supply conditions">
-                2 of 12
-              </LabelledValue>
-            </Stack>
-          </DetailCard>
-        </Stack>
+        {/* MemoryRouter: the review links are the router's <A>, which needs a
+            router context to render; here they resolve but go nowhere (the
+            standalone showcase has no app router), as on the Typography page. */}
+        <MemoryRouter>
+          <Route
+            path="*"
+            component={() => (
+              <Stack gap="md">
+                <DetailCard
+                  step={1}
+                  title="Plan"
+                  header="band"
+                  surface="bordered"
+                  headingLevel={3}
+                  actions={
+                    <LinkButton
+                      href="/demo"
+                      variant="ghost"
+                      size="small"
+                      icon={<ChevronRightIcon />}
+                      iconPosition="end"
+                    >
+                      Review Plan
+                    </LinkButton>
+                  }
+                >
+                  <Text variant="heading" level={4}>
+                    Laboratory consumables 2027
+                  </Text>
+                  <CardGrid minColumnWidth="9rem">
+                    <LabelledValue label="Our reference">
+                      MOH/CMP/01
+                    </LabelledValue>
+                    <LabelledValue label="Incoterm">CIP</LabelledValue>
+                    <LabelledValue label="Bids close">
+                      06/12/2026, 17:46
+                    </LabelledValue>
+                    <LabelledValue label="Term">One-off purchase</LabelledValue>
+                  </CardGrid>
+                </DetailCard>
+                <DetailCard
+                  step={2}
+                  title="Items"
+                  header="band"
+                  surface="bordered"
+                  headingLevel={3}
+                  actions={
+                    <LinkButton
+                      href="/demo"
+                      variant="ghost"
+                      size="small"
+                      icon={<ChevronRightIcon />}
+                      iconPosition="end"
+                    >
+                      Review Items
+                    </LinkButton>
+                  }
+                >
+                  <Text variant="subtitle">12 items</Text>
+                  <Stack gap="sm">
+                    <LabelledValue
+                      layout="spread"
+                      label="With product specifications"
+                    >
+                      10 of 12
+                    </LabelledValue>
+                    <LabelledValue
+                      layout="spread"
+                      label="With supply conditions"
+                    >
+                      2 of 12
+                    </LabelledValue>
+                  </Stack>
+                </DetailCard>
+              </Stack>
+            )}
+          />
+        </MemoryRouter>
       </DashboardCard>
       <DashboardCard
         id="detail-views-panel"
