@@ -546,15 +546,43 @@ async fn tender_quote_template_top_block() {
         ]
         .map(|(label, value)| (label.to_string(), value.to_string()))
     );
-    // Nothing else is above the section rows: no response deadline, no Incoterm, no
-    // organisation name.
+    // Nothing else is above the section rows but the instructions in G2 and their link in G7:
+    // no response deadline, no Incoterm, no organisation name.
     for row in 2..8 {
         for column in (1..=20).filter(|column| ![4, 5].contains(column)) {
+            if (column, row) == (7, 2) || (column, row) == (7, 7) {
+                continue;
+            }
             assert_eq!(value(sheet, column, row), "", "column {column}, row {row}");
         }
     }
-    for row in 6..8 {
-        assert_eq!(row_values(sheet, row, 20), vec![String::new(); 20]);
+
+    // covers: OMS-REG-PRCM-SRC-06.27
+    assert_eq!(
+        cell(sheet, "G2"),
+        "How to fill in your quote\n\
+         1. Fill in the green columns for each line.\n\
+         2. To offer more than one product for a line, copy the whole row, paste it below, and \
+         change the green columns. Do not drag the row down. See the link below for help.\n\
+         3. Do not change the grey columns or anything above the column headings, and do not \
+         add, move or delete columns. If you do, we cannot upload your quote."
+    );
+    assert_eq!(
+        cell(sheet, "G7"),
+        "How to offer more than one product for a line"
+    );
+    assert_eq!(
+        sheet
+            .get_cell("G7")
+            .unwrap()
+            .get_hyperlink()
+            .unwrap()
+            .get_url(),
+        "https://docs.msupply.foundation/health-supply-hub/supplier/faq/\
+         #i-want-to-offer-more-than-one-product-for-a-particular-quote-item-how-do-i-do-that"
+    );
+    for coordinate in ["G2", "P6", "G7", "P7"] {
+        assert_eq!(fill(sheet, coordinate), "FFFFF2CC", "{coordinate}");
     }
 }
 
@@ -566,17 +594,22 @@ async fn tender_quote_template_section_rows() {
     // covers: OMS-REG-PRCM-SRC-06.9
     let (_, book) = harness.template(SUPPLIER_ONE);
     let sheet = quote_sheet(&book);
+    // The tender's columns dark grey, the supplier's dark green, each label in white bold.
+    let (grey, green) = ("FF595959", "FF2E7D32");
     let sections = [
-        ("A8", "J8", "Prefilled by mSupply Tender module", "FFFEF1C7"),
-        ("K8", "T8", "To be completed by supplier", "FFD4DCEF"),
-        ("A9", "J9", "Antibiotics 2027", "FFFEF1C7"),
-        ("K9", "R9", "Mandatory fields", "FFCAC7C7"),
-        ("S9", "T9", "Non Mandatory fields", "FFA3B0C2"),
+        ("A8", "J8", "Prefilled by mSupply Tender module", grey),
+        ("K8", "T8", "To be completed by supplier", green),
+        ("A9", "J9", "Antibiotics 2027", grey),
+        ("K9", "R9", "Mandatory fields", green),
+        ("S9", "T9", "Non Mandatory fields", green),
     ];
     for (first, last, label, colour) in sections {
         assert_eq!(cell(sheet, first), label);
         assert_eq!(fill(sheet, first), colour, "{first}");
         assert_eq!(fill(sheet, last), colour, "{last}");
+        let font = sheet.get_style(first).get_font().unwrap();
+        assert!(*font.get_bold(), "{first} bold");
+        assert_eq!(font.get_color().get_argb(), "FFFFFFFF", "{first} white");
     }
     let merged: BTreeSet<String> = sheet
         .get_merge_cells()
@@ -588,6 +621,7 @@ async fn tender_quote_template_section_rows() {
         sections
             .iter()
             .map(|(first, last, _, _)| format!("{first}:{last}"))
+            .chain(["G2:P6".to_string(), "G7:P7".to_string()])
             .collect()
     );
     // The mandatory fields are the details a quote can't be loaded without (rules.md, "A
@@ -640,11 +674,8 @@ async fn tender_quote_template_headings() {
     assert_eq!(*pane.get_horizontal_split(), 0.0, "no columns frozen");
     assert_eq!(pane.get_state().get_value_string(), "frozen");
     assert_eq!(pane.get_top_left_cell().to_string(), "A11");
-    // Each heading can filter its column.
-    assert_eq!(
-        sheet.get_auto_filter().unwrap().get_range().get_range(),
-        "A10:T13"
-    );
+    // No filter on the headings: a filtered sheet makes copying a line's row easy to get wrong.
+    assert!(sheet.get_auto_filter().is_none());
 }
 
 #[actix_rt::test]
@@ -709,6 +740,23 @@ async fn tender_quote_template_lines() {
     );
     // One row per line, and nothing after them.
     assert_eq!(row_values(sheet, 14, 20), vec![String::new(); 20]);
+
+    // covers: OMS-REG-PRCM-SRC-06.28
+    // The tender's columns are grey and the supplier's green, on every line.
+    for row in 11..=13 {
+        for (column, colour) in [
+            ("A", "FFEDEDED"),
+            ("J", "FFEDEDED"),
+            ("K", "FFE2F0D9"),
+            ("T", "FFE2F0D9"),
+        ] {
+            assert_eq!(
+                fill(sheet, &format!("{column}{row}")),
+                colour,
+                "{column}{row}"
+            );
+        }
+    }
 }
 
 #[actix_rt::test]
@@ -920,6 +968,16 @@ async fn tender_quote_template_lists() {
         ]
     );
     let sheet = quote_sheet(&book);
+    // Refusing a currency says why.
+    let currency = &sheet
+        .get_data_validations()
+        .unwrap()
+        .get_data_validation_list()[0];
+    assert_eq!(currency.get_error_title(), "Currency");
+    assert_eq!(
+        currency.get_error_message(),
+        "Choose a currency from the list."
+    );
     assert_eq!(cell(sheet, "N10"), "Currency");
     assert_eq!(cell(sheet, "Q10"), "Manufacturer");
     assert_eq!(cell(sheet, "R10"), "Method of delivery");

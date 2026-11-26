@@ -8,7 +8,7 @@
 //! | Row                   | What it holds                                                   |
 //! | --------------------- | --------------------------------------------------------------- |
 //! | [`DRAFT_ROW`]         | The DRAFT banner while the tender is in Planning, blank after   |
-//! | [`TOP_BLOCK_ROWS`]    | A label in column D and its value in column E                   |
+//! | [`TOP_BLOCK_ROWS`]    | A label in column D and its value in column E; instructions G–P |
 //! | [`SECTION_ROW`]       | Who fills in each part: the tender's columns, the supplier's    |
 //! | [`SUBSECTION_ROW`]    | The tender's description; the mandatory and optional columns   |
 //! | [`HEADING_ROW`]       | The column headings                                             |
@@ -65,7 +65,31 @@ pub const SUBSECTION_ROW: u32 = 9;
 pub const HEADING_ROW: u32 = 10;
 pub const FIRST_LINE_ROW: u32 = 11;
 /// The heading row's height, so each heading shows whole when it wraps.
-pub const HEADING_ROW_HEIGHT: f64 = 58.0;
+pub const HEADING_ROW_HEIGHT: f64 = 52.0;
+/// The top block's rows are taller, so the instructions beside them fit.
+pub const TOP_BLOCK_ROW_HEIGHT: f64 = 21.0;
+
+/// How to fill in the template, in a box beside the top block, its title in bold.
+pub const INSTRUCTIONS_RANGE: &str = "G2:P6";
+pub const INSTRUCTIONS_TITLE: &str = "How to fill in your quote";
+pub const INSTRUCTIONS: &str = "1. Fill in the green columns for each line.
+2. To offer more than one product for a line, copy the whole row, paste it below, and change the green columns. Do not drag the row down. See the link below for help.
+3. Do not change the grey columns or anything above the column headings, and do not add, move or delete columns. If you do, we cannot upload your quote.";
+/// The link under the instructions, to the help on offering more than one product.
+pub const HELP_LINK_RANGE: &str = "G7:P7";
+pub const HELP_LINK_TEXT: &str = "How to offer more than one product for a line";
+pub const HELP_LINK_URL: &str = "https://docs.msupply.foundation/health-supply-hub/supplier/faq/#i-want-to-offer-more-than-one-product-for-a-particular-quote-item-how-do-i-do-that";
+/// The instructions box's fill and border, as ARGB.
+pub const INSTRUCTIONS_FILL: &str = "FFFFF2CC";
+pub const INSTRUCTIONS_BORDER: &str = "FFBF9000";
+
+/// The fills that tell the tender's columns (grey) from the supplier's (green): dark behind the
+/// section rows, which carry white bold text, and light on every line row.
+pub const TENDER_SECTION_FILL: &str = "FF595959";
+pub const SUPPLIER_SECTION_FILL: &str = "FF2E7D32";
+pub const SECTION_TEXT_COLOUR: &str = "FFFFFFFF";
+pub const TENDER_LINE_FILL: &str = "FFEDEDED";
+pub const SUPPLIER_LINE_FILL: &str = "FFE2F0D9";
 
 /// A label over a run of columns, as the MVP template fills it.
 pub struct Section {
@@ -78,42 +102,41 @@ pub struct Section {
     pub fill: &'static str,
 }
 
-const TENDER_FILL: &str = "FFFEF1C7";
 pub const SECTIONS: [Section; 5] = [
     Section {
         row: SECTION_ROW,
         first: QuoteTemplateColumn::LineNumber,
         last: QuoteTemplateColumn::Unit,
         label: Some("Prefilled by mSupply Tender module"),
-        fill: TENDER_FILL,
+        fill: TENDER_SECTION_FILL,
     },
     Section {
         row: SECTION_ROW,
         first: QuoteTemplateColumn::OfferedNumberOfPacks,
         last: QuoteTemplateColumn::SupplierComment,
         label: Some("To be completed by supplier"),
-        fill: "FFD4DCEF",
+        fill: SUPPLIER_SECTION_FILL,
     },
     Section {
         row: SUBSECTION_ROW,
         first: QuoteTemplateColumn::LineNumber,
         last: QuoteTemplateColumn::Unit,
         label: None,
-        fill: TENDER_FILL,
+        fill: TENDER_SECTION_FILL,
     },
     Section {
         row: SUBSECTION_ROW,
         first: QuoteTemplateColumn::OfferedNumberOfPacks,
         last: QuoteTemplateColumn::DeliveryMethod,
         label: Some("Mandatory fields"),
-        fill: "FFCAC7C7",
+        fill: SUPPLIER_SECTION_FILL,
     },
     Section {
         row: SUBSECTION_ROW,
         first: QuoteTemplateColumn::SupplierReference,
         last: QuoteTemplateColumn::SupplierComment,
         label: Some("Non Mandatory fields"),
-        fill: "FFA3B0C2",
+        fill: SUPPLIER_SECTION_FILL,
     },
 ];
 
@@ -234,27 +257,24 @@ impl QuoteTemplateColumn {
         }
     }
 
-    /// The MVP template's column width.
+    /// The template's column width.
     pub fn width(self) -> f64 {
         use QuoteTemplateColumn::*;
         match self {
-            LineNumber => 6.6328125,
-            LineId => 12.36328125,
-            ItemCode => 9.6328125,
-            ItemName => 30.6328125,
-            Specifications => 16.6328125,
-            RequestedPacks => 22.6328125,
-            RequestedPackSize | RequestedTotal => 16.6328125,
-            SupplyConditions => 9.36328125,
-            Unit => 8.6328125,
-            OfferedNumberOfPacks => 15.6328125,
-            OfferedPackSize => 16.6328125,
-            PricePerPack => 18.36328125,
-            Currency => 8.6328125,
-            ShelfLife | DeliveryTime => 12.6328125,
-            Manufacturer | DeliveryMethod => 16.6328125,
-            SupplierReference => 18.36328125,
-            SupplierComment => 16.6328125,
+            LineNumber | Unit => 8.0,
+            LineId => 15.0,
+            ItemCode => 12.0,
+            ItemName => 23.0,
+            Specifications => 30.0,
+            RequestedPacks | RequestedPackSize | RequestedTotal => 13.0,
+            SupplyConditions => 14.0,
+            OfferedNumberOfPacks | OfferedPackSize => 11.0,
+            PricePerPack => 27.0,
+            Currency | DeliveryMethod => 12.0,
+            ShelfLife => 29.0,
+            DeliveryTime => 14.0,
+            Manufacturer | SupplierComment => 24.0,
+            SupplierReference => 23.0,
         }
     }
 }

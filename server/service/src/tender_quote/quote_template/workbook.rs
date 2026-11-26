@@ -4,8 +4,10 @@ use std::io::Cursor;
 
 use strum::IntoEnumIterator;
 use umya_spreadsheet::{
-    Coordinate, DataValidation, DataValidationValues, DataValidations, HorizontalAlignmentValues,
-    Pane, PaneStateValues, PaneValues, Worksheet, helper::coordinate::string_from_column_index,
+    Border, Coordinate, DataValidation, DataValidationValues, DataValidations, Font,
+    HorizontalAlignmentValues, Pane, PaneStateValues, PaneValues, RichText, TextElement,
+    VerticalAlignmentValues, Worksheet,
+    helper::coordinate::{index_from_coordinate, string_from_column_index},
     writer::xlsx,
 };
 
@@ -13,11 +15,14 @@ use super::{
     QuoteTemplate, QuoteTemplateLine,
     layout::{
         CURRENCY_LIST_HEADING, CURRENCY_LIST_SHEET_NAME, DRAFT_BANNER, DRAFT_MARK, DRAFT_ROW,
-        FIRST_LINE_ROW, HEADING_ROW, HEADING_ROW_HEIGHT, LIST_FIRST_ROW,
-        MANUFACTURER_LIST_HEADINGS, MANUFACTURER_LIST_NAME_COLUMN, MANUFACTURER_LIST_SHEET_NAME,
-        QUOTE_SHEET_NAME, QuoteTemplateColumn, SECTIONS, SUPPLIER_CODE_ROW, SUPPLIER_ID_ROW,
-        SUPPLIER_NAME_ROW, TENDER_ID_ROW, TOP_BLOCK_LABEL_COLUMN, TOP_BLOCK_ROWS,
-        TOP_BLOCK_VALUE_COLUMN, price_heading,
+        FIRST_LINE_ROW, HEADING_ROW, HEADING_ROW_HEIGHT, HELP_LINK_RANGE, HELP_LINK_TEXT,
+        HELP_LINK_URL, INSTRUCTIONS, INSTRUCTIONS_BORDER, INSTRUCTIONS_FILL, INSTRUCTIONS_RANGE,
+        INSTRUCTIONS_TITLE, LIST_FIRST_ROW, MANUFACTURER_LIST_HEADINGS,
+        MANUFACTURER_LIST_NAME_COLUMN, MANUFACTURER_LIST_SHEET_NAME, QUOTE_SHEET_NAME,
+        QuoteTemplateColumn, SECTION_TEXT_COLOUR, SECTIONS, SUPPLIER_CODE_ROW, SUPPLIER_ID_ROW,
+        SUPPLIER_LINE_FILL, SUPPLIER_NAME_ROW, TENDER_ID_ROW, TENDER_LINE_FILL,
+        TOP_BLOCK_LABEL_COLUMN, TOP_BLOCK_ROW_HEIGHT, TOP_BLOCK_ROWS, TOP_BLOCK_VALUE_COLUMN,
+        price_heading,
     },
 };
 use crate::tender_quote::details::DELIVERY_METHODS;
@@ -54,6 +59,7 @@ fn write_quote_sheet(sheet: &mut Worksheet, template: &QuoteTemplate) {
     set_page_margins(sheet);
     mark_draft(sheet, template.is_draft);
     write_top_block(sheet, template);
+    write_instructions(sheet);
     write_sections(sheet, template);
 
     for column in QuoteTemplateColumn::iter() {
@@ -67,7 +73,9 @@ fn write_quote_sheet(sheet: &mut Worksheet, template: &QuoteTemplate) {
             .set_value_string(heading);
         let style = sheet.get_style_mut((number, HEADING_ROW));
         style.get_font_mut().set_bold(true);
-        style.get_alignment_mut().set_wrap_text(true);
+        let alignment = style.get_alignment_mut();
+        alignment.set_wrap_text(true);
+        alignment.set_vertical(VerticalAlignmentValues::Top);
         sheet
             .get_column_dimension_mut(&string_from_column_index(&number))
             .set_width(column.width());
@@ -82,9 +90,6 @@ fn write_quote_sheet(sheet: &mut Worksheet, template: &QuoteTemplate) {
     }
 
     freeze_headings(sheet);
-    let last_line_row = FIRST_LINE_ROW + (template.lines.len().max(1) as u32) - 1;
-    let last_letter = string_from_column_index(&QuoteTemplateColumn::SupplierComment.number());
-    sheet.set_auto_filter(format!("A{HEADING_ROW}:{last_letter}{last_line_row}"));
     sheet.set_data_validations(validations(template));
 }
 
@@ -108,9 +113,92 @@ fn write_top_block(sheet: &mut Worksheet, template: &QuoteTemplate) {
             .get_cell_mut((TOP_BLOCK_VALUE_COLUMN, row))
             .set_value_string(value);
     }
+    for row in SUPPLIER_CODE_ROW..=INSTRUCTIONS_LAST_ROW {
+        sheet
+            .get_row_dimension_mut(&row)
+            .set_height(TOP_BLOCK_ROW_HEIGHT)
+            .set_custom_height(true);
+    }
 }
 
-/// Each section's label across its columns, filled as the MVP template fills it.
+/// The last row of the instructions box, before the help link under it.
+const INSTRUCTIONS_LAST_ROW: u32 = 6;
+
+/// How to fill in the template, in a box beside the top block, with the link to the help on
+/// offering more than one product under it. Both are filled and edged as one box.
+fn write_instructions(sheet: &mut Worksheet) {
+    let mut title = TextElement::default();
+    title.set_text(format!("{INSTRUCTIONS_TITLE}\n"));
+    title.get_run_properties_mut().set_bold(true);
+    let mut body = TextElement::default();
+    body.set_text(INSTRUCTIONS);
+    body.set_run_properties(Font::default());
+    let mut text = RichText::default();
+    text.add_rich_text_elements(title);
+    text.add_rich_text_elements(body);
+    let (first_column, first_row) = range_start(INSTRUCTIONS_RANGE);
+    sheet
+        .get_cell_mut((first_column, first_row))
+        .set_rich_text(text);
+
+    let (link_column, link_row) = range_start(HELP_LINK_RANGE);
+    let link = sheet.get_cell_mut((link_column, link_row));
+    link.set_value_string(HELP_LINK_TEXT);
+    link.get_hyperlink_mut().set_url(HELP_LINK_URL);
+    let font = sheet.get_style_mut((link_column, link_row)).get_font_mut();
+    font.set_underline("single");
+    font.get_color_mut().set_argb("FF0563C1");
+
+    let last_column = range_end(HELP_LINK_RANGE).0;
+    for row in first_row..=link_row {
+        for column in first_column..=last_column {
+            let style = sheet.get_style_mut((column, row));
+            style.set_background_color(INSTRUCTIONS_FILL);
+            if row == first_row {
+                let alignment = style.get_alignment_mut();
+                alignment.set_wrap_text(true);
+                alignment.set_vertical(VerticalAlignmentValues::Top);
+            }
+            let borders = style.get_borders_mut();
+            if row == first_row {
+                thin(borders.get_top_mut());
+            }
+            if row == link_row {
+                thin(borders.get_bottom_mut());
+            }
+            if column == first_column {
+                thin(borders.get_left_mut());
+            }
+            if column == last_column {
+                thin(borders.get_right_mut());
+            }
+        }
+    }
+    sheet.add_merge_cells(INSTRUCTIONS_RANGE);
+    sheet.add_merge_cells(HELP_LINK_RANGE);
+}
+
+fn thin(border: &mut Border) {
+    border.set_border_style(Border::BORDER_THIN);
+    border.get_color_mut().set_argb(INSTRUCTIONS_BORDER);
+}
+
+/// The column and row of a range's first cell, such as (7, 2) for "G2:P6".
+fn range_start(range: &str) -> (u32, u32) {
+    cell_of(range.split(':').next().unwrap_or(range))
+}
+
+/// The column and row of a range's last cell, such as (16, 6) for "G2:P6".
+fn range_end(range: &str) -> (u32, u32) {
+    cell_of(range.split(':').next_back().unwrap_or(range))
+}
+
+fn cell_of(coordinate: &str) -> (u32, u32) {
+    let (column, row, _, _) = index_from_coordinate(coordinate);
+    (column.unwrap_or(1), row.unwrap_or(1))
+}
+
+/// Each section's label across its columns, in white bold on the section's fill.
 fn write_sections(sheet: &mut Worksheet, template: &QuoteTemplate) {
     for section in &SECTIONS {
         let label = section.label.unwrap_or(&template.tender_name);
@@ -120,7 +208,9 @@ fn write_sections(sheet: &mut Worksheet, template: &QuoteTemplate) {
         for number in section.first.number()..=section.last.number() {
             let style = sheet.get_style_mut((number, section.row));
             style.set_background_color(section.fill);
-            style.get_font_mut().set_bold(true);
+            let font = style.get_font_mut();
+            font.set_bold(true);
+            font.get_color_mut().set_argb(SECTION_TEXT_COLOUR);
             style
                 .get_alignment_mut()
                 .set_horizontal(HorizontalAlignmentValues::Center);
@@ -165,6 +255,14 @@ fn write_line(sheet: &mut Worksheet, row: u32, line: &QuoteTemplateLine) {
             }
             _ => {}
         }
+        let fill = if column.is_supplier_column() {
+            SUPPLIER_LINE_FILL
+        } else {
+            TENDER_LINE_FILL
+        };
+        sheet
+            .get_style_mut((column.number(), row))
+            .set_background_color(fill);
     }
 }
 
@@ -204,7 +302,7 @@ fn validations(template: &QuoteTemplate) -> DataValidations {
         validations.add_data_validation_list(list(
             QuoteTemplateColumn::Currency,
             format!("{CURRENCY_LIST_SHEET_NAME}!$A${LIST_FIRST_ROW}:$A${last}"),
-            true,
+            Some("Choose a currency from the list."),
         ));
     }
     if !template.manufacturers.is_empty() {
@@ -213,32 +311,32 @@ fn validations(template: &QuoteTemplate) -> DataValidations {
         validations.add_data_validation_list(list(
             QuoteTemplateColumn::Manufacturer,
             format!("{MANUFACTURER_LIST_SHEET_NAME}!${letter}${LIST_FIRST_ROW}:${letter}${last}"),
-            false,
+            None,
         ));
     }
     let methods: Vec<&str> = DELIVERY_METHODS.iter().map(|(_, word)| *word).collect();
     validations.add_data_validation_list(list(
         QuoteTemplateColumn::DeliveryMethod,
         format!("\"{}\"", methods.join(",")),
-        false,
+        None,
     ));
     validations
 }
 
-/// A dropdown of `values` on the column's cells; `refuses_others` makes Excel refuse a value
-/// that isn't one of them.
-fn list(column: QuoteTemplateColumn, values: String, refuses_others: bool) -> DataValidation {
+/// A dropdown of `values` on the column's cells. With a `refusal`, Excel refuses a value that
+/// isn't one of them and says why; without one, it takes any value with no message.
+fn list(column: QuoteTemplateColumn, values: String, refusal: Option<&str>) -> DataValidation {
     let letter = string_from_column_index(&column.number());
     let mut validation = DataValidation::default();
     validation
         .set_type(DataValidationValues::List)
         .set_allow_blank(true)
-        .set_show_error_message(refuses_others)
+        .set_show_error_message(refusal.is_some())
         .set_formula1(values);
-    if refuses_others {
+    if let Some(refusal) = refusal {
         validation
             .set_error_title(column.heading())
-            .set_error_message("Choose a value from the list");
+            .set_error_message(refusal);
     }
     validation
         .get_sequence_of_references_mut()
