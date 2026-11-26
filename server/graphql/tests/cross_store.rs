@@ -35,16 +35,20 @@ use async_graphql::parser::{
 use graphql::{Mutations, Queries, operational_schema_sdl};
 use graphql_core::test_helpers::{run_test_gql_query, setup_graphql_test_with_data};
 use repository::{
-    StockRelocationLineRowRepository, StockRelocationRowRepository,
+    InvoiceLineRowRepository, StockRelocationLineRowRepository, StockRelocationRowRepository,
     mock::{
         MockDataInserts, mock_asset_b, mock_cross_store_data, mock_inbound_shipment_c, mock_item_a,
         mock_item_b_stock_line_a, mock_location_1, mock_location_in_another_store,
-        mock_outbound_shipment_a_invoice_lines, mock_purchase_order_d, mock_sensor_1,
-        mock_sensor_in_another_store, mock_stock_line_a, mock_store_a_stock_relocation,
-        mock_store_b, mock_store_b_asset, mock_store_b_purchase_order_line,
-        mock_store_b_response_requisition, mock_store_b_stock_relocation,
-        mock_store_b_stock_relocation_line, mock_temperature_breach_2,
+        mock_outbound_shipment_a_invoice_lines, mock_outbound_shipment_e, mock_prescription_a,
+        mock_prescription_a_invoice_line_a, mock_purchase_order_d, mock_sensor_1,
+        mock_sensor_in_another_store, mock_stock_line_a, mock_store_a_outbound_shipment_line,
+        mock_store_a_stock_relocation, mock_store_b, mock_store_b_asset,
+        mock_store_b_purchase_order_line, mock_store_b_response_requisition,
+        mock_store_b_stock_relocation, mock_store_b_stock_relocation_line,
+        mock_store_b_vvm_status_log, mock_supplier_return_a, mock_temperature_breach_2,
+        mock_vvm_status_a,
     },
+    vvm_status::vvm_status_log_row::VVMStatusLogRowRepository,
 };
 use serde_json::Value;
 
@@ -1475,7 +1479,6 @@ const NOT_YET_EXECUTED: &[(&str, &str, Kind)] = &[
     ("Queries.repack", "invoiceId", K::Invoice),
     ("Queries.repacksByStockLine", "stockLineId", K::StockLine),
     ("Queries.rAndRForm", "rnrFormId", K::RnRForm),
-    ("Queries.getVvmStatusLogByStockLine", "stockLineId", K::StockLine),
     ("Queries.purchaseOrder", "id", K::PurchaseOrder),
     ("Queries.purchaseOrderLine", "id", K::PurchaseOrderLine),
     ("Mutations.updateOutboundShipment", "input.id", K::Invoice),
@@ -1495,12 +1498,10 @@ const NOT_YET_EXECUTED: &[(&str, &str, Kind)] = &[
     ("Mutations.updatePrescription", "input.id", K::Invoice),
     ("Mutations.deletePrescription", "id", K::Invoice),
     ("Mutations.insertSupplierReturn", "input.inboundShipmentId", K::Invoice),
-    ("Mutations.insertSupplierReturn", "input.supplierReturnLines.stockLineId", K::StockLine),
     ("Mutations.updateSupplierReturn", "input.id", K::Invoice),
     ("Mutations.updateSupplierReturnOtherParty", "input.id", K::Invoice),
     ("Mutations.updateSupplierReturnLines", "input.supplierReturnId", K::Invoice),
     ("Mutations.updateSupplierReturnLines", "input.supplierReturnLines.id", K::InvoiceLine),
-    ("Mutations.updateSupplierReturnLines", "input.supplierReturnLines.stockLineId", K::StockLine),
     ("Mutations.deleteSupplierReturn", "id", K::Invoice),
     ("Mutations.insertCustomerReturn", "input.outboundShipmentId", K::Invoice),
     ("Mutations.updateCustomerReturn", "input.id", K::Invoice),
@@ -1508,9 +1509,7 @@ const NOT_YET_EXECUTED: &[(&str, &str, Kind)] = &[
     ("Mutations.updateCustomerReturnLines", "input.customerReturnLines.id", K::InvoiceLine),
     ("Mutations.deleteCustomerReturn", "id", K::Invoice),
     ("Mutations.insertOutboundShipmentLine", "input.invoiceId", K::Invoice),
-    ("Mutations.insertOutboundShipmentLine", "input.stockLineId", K::StockLine),
     ("Mutations.updateOutboundShipmentLine", "input.id", K::InvoiceLine),
-    ("Mutations.updateOutboundShipmentLine", "input.stockLineId", K::StockLine),
     ("Mutations.deleteOutboundShipmentLine", "input.id", K::InvoiceLine),
     ("Mutations.insertOutboundShipmentServiceLine", "input.invoiceId", K::Invoice),
     ("Mutations.updateOutboundShipmentServiceLine", "input.id", K::InvoiceLine),
@@ -1543,9 +1542,7 @@ const NOT_YET_EXECUTED: &[(&str, &str, Kind)] = &[
     ("Mutations.deleteInboundShipmentServiceLine", "input.id", K::InvoiceLine),
     ("Mutations.deleteInboundShipmentExternalServiceLine", "input.id", K::InvoiceLine),
     ("Mutations.insertPrescriptionLine", "input.invoiceId", K::Invoice),
-    ("Mutations.insertPrescriptionLine", "input.stockLineId", K::StockLine),
     ("Mutations.updatePrescriptionLine", "input.id", K::InvoiceLine),
-    ("Mutations.updatePrescriptionLine", "input.stockLineId", K::StockLine),
     ("Mutations.deletePrescriptionLine", "input.id", K::InvoiceLine),
     ("Mutations.insertStocktake", "input.locationId", K::Location),
     ("Mutations.updateStocktake", "input.id", K::Stocktake),
@@ -1665,8 +1662,6 @@ const NOT_YET_EXECUTED: &[(&str, &str, Kind)] = &[
     ("Mutations.updatePluginData", "input.storeId", K::Store),
     ("Mutations.deletePluginData", "id", K::PluginData),
     ("Mutations.createInventoryAdjustment", "input.stockLineId", K::StockLine),
-    ("Mutations.insertVvmStatusLog", "input.stockLineId", K::StockLine),
-    ("Mutations.updateVvmStatusLog", "input.id", K::VvmStatusLog),
     ("ItemNode.stats", "storeId", K::Store),
     ("ItemNode.availableBatches", "storeId", K::Store),
     ("ItemNode.availableStockOnHand", "storeId", K::Store),
@@ -1679,7 +1674,7 @@ const NOT_YET_EXECUTED: &[(&str, &str, Kind)] = &[
 ];
 
 /// The most entries [`NOT_YET_EXECUTED`] may have. Lower it as entries are removed.
-const NOT_YET_EXECUTED_MAX: usize = 220;
+const NOT_YET_EXECUTED_MAX: usize = 211;
 
 #[derive(Debug, Clone, Copy)]
 enum Expect {
@@ -1719,12 +1714,23 @@ fn mock_ids() -> Vec<(&'static str, String)> {
             mock_outbound_shipment_a_invoice_lines()[0].id.clone(),
         ),
         ("@b_store", mock_store_b().id),
+        ("@b_vvm_log", mock_store_b_vvm_status_log().id),
         ("@a_relocation", mock_store_a_stock_relocation().id),
         ("@a_sensor", mock_sensor_1().id),
         ("@a_asset", mock_asset_b().id),
         ("@a_shipment", mock_inbound_shipment_c().id),
         ("@a_location", mock_location_1().id),
         ("@a_stock_line", mock_stock_line_a().id),
+        // `…_line` before the id it starts with, as tokens are replaced in order
+        ("@a_outbound_line", mock_store_a_outbound_shipment_line().id),
+        ("@a_outbound", mock_outbound_shipment_e().id),
+        (
+            "@a_prescription_line",
+            mock_prescription_a_invoice_line_a().id,
+        ),
+        ("@a_prescription", mock_prescription_a().id),
+        ("@a_supplier_return", mock_supplier_return_a().id),
+        ("@vvm_status", mock_vvm_status_a().id),
         ("@item_a", mock_item_a().id),
     ]
 }
@@ -1911,6 +1917,60 @@ const EXECUTED: &[Case] = &[
         arg: "input.locationIds",
         query: r#"mutation { updateAsset(storeId: "store_a", input: { id: "@a_asset", locationIds: ["@b_location"] }) { __typename ... on UpdateAssetError { error { __typename } } } }"#,
         expect: Expect::Refused("LocationDoesNotBelongToCurrentStore"),
+    },
+    Case {
+        field: "Queries.getVvmStatusLogByStockLine",
+        arg: "stockLineId",
+        query: r#"query { getVvmStatusLogByStockLine(storeId: "store_a", stockLineId: "@b_stock_line") { __typename ... on VvmstatusLogConnector { nodes { id } } } }"#,
+        expect: Expect::Empty,
+    },
+    Case {
+        field: "Mutations.insertVvmStatusLog",
+        arg: "input.stockLineId",
+        query: r#"mutation { insertVvmStatusLog(storeId: "store_a", input: { id: "new_vvm_status_log", statusId: "@vvm_status", stockLineId: "@b_stock_line" }) { __typename } }"#,
+        expect: Expect::Refused("StockLineDoesNotExist"),
+    },
+    Case {
+        field: "Mutations.updateVvmStatusLog",
+        arg: "input.id",
+        query: r#"mutation { updateVvmStatusLog(storeId: "store_a", input: { id: "@b_vvm_log", comment: "changed" }) { __typename } }"#,
+        expect: Expect::Refused("VVMStatusLogDoesNotExist"),
+    },
+    Case {
+        field: "Mutations.insertOutboundShipmentLine",
+        arg: "input.stockLineId",
+        query: r#"mutation { insertOutboundShipmentLine(storeId: "store_a", input: { id: "new_outbound_line", invoiceId: "@a_outbound", stockLineId: "@b_stock_line", numberOfPacks: 1 }) { __typename ... on InsertOutboundShipmentLineError { error { __typename ... on ForeignKeyError { key } } } } }"#,
+        expect: Expect::Refused(r#""key":"stockLineId""#),
+    },
+    Case {
+        field: "Mutations.updateOutboundShipmentLine",
+        arg: "input.stockLineId",
+        query: r#"mutation { updateOutboundShipmentLine(storeId: "store_a", input: { id: "@a_outbound_line", stockLineId: "@b_stock_line" }) { __typename ... on UpdateOutboundShipmentLineError { error { __typename ... on ForeignKeyError { key } } } } }"#,
+        expect: Expect::Refused(r#""key":"stockLineId""#),
+    },
+    Case {
+        field: "Mutations.insertPrescriptionLine",
+        arg: "input.stockLineId",
+        query: r#"mutation { insertPrescriptionLine(storeId: "store_a", input: { id: "new_prescription_line", invoiceId: "@a_prescription", stockLineId: "@b_stock_line", numberOfPacks: 1 }) { __typename ... on InsertPrescriptionLineError { error { __typename ... on ForeignKeyError { key } } } } }"#,
+        expect: Expect::Refused(r#""key":"stockLineId""#),
+    },
+    Case {
+        field: "Mutations.updatePrescriptionLine",
+        arg: "input.stockLineId",
+        query: r#"mutation { updatePrescriptionLine(storeId: "store_a", input: { id: "@a_prescription_line", stockLineId: "@b_stock_line" }) { __typename ... on UpdatePrescriptionLineError { error { __typename ... on ForeignKeyError { key } } } } }"#,
+        expect: Expect::Refused(r#""key":"stockLineId""#),
+    },
+    Case {
+        field: "Mutations.insertSupplierReturn",
+        arg: "input.supplierReturnLines.stockLineId",
+        query: r#"mutation { insertSupplierReturn(storeId: "store_a", input: { id: "new_supplier_return", supplierId: "name_a", supplierReturnLines: [{ id: "new_supplier_return_line", stockLineId: "@b_stock_line", numberOfPacksToReturn: 1 }] }) { __typename ... on InsertSupplierReturnError { error { __typename } } } }"#,
+        expect: Expect::Refused("StockLineNotFound"),
+    },
+    Case {
+        field: "Mutations.updateSupplierReturnLines",
+        arg: "input.supplierReturnLines.stockLineId",
+        query: r#"mutation { updateSupplierReturnLines(storeId: "store_a", input: { supplierReturnId: "@a_supplier_return", supplierReturnLines: [{ id: "new_supplier_return_line", stockLineId: "@b_stock_line", numberOfPacksToReturn: 1 }] }) { __typename } }"#,
+        expect: Expect::Refused("StockLineNotFound"),
     },
 ];
 
@@ -2226,6 +2286,13 @@ async fn store_owned_ids_refuse_another_store() {
         .unwrap();
     StockRelocationLineRowRepository::new(&connection)
         .upsert_one(&mock_store_b_stock_relocation_line())
+        .unwrap();
+    // Nor are VVM status logs; store A's line is inserted here, as it isn't store B's
+    VVMStatusLogRowRepository::new(&connection)
+        .upsert_one(&mock_store_b_vvm_status_log())
+        .unwrap();
+    InvoiceLineRowRepository::new(&connection)
+        .upsert_one(&mock_store_a_outbound_shipment_line())
         .unwrap();
 
     let ids = mock_ids();
