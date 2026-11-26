@@ -5065,7 +5065,6 @@
   "tender.sourcing.delete-quote-title": "Delete this quote?",
   "tender.sourcing.delete-quote-title_bid": "Delete this bid?",
   "tender.sourcing.delete-quote_bid": "Delete bid",
-  "tender.sourcing.details-from-hsh": "Dates and reference come from Health Supply Hub.",
   "tender.sourcing.download-after-deadline": "Available after the deadline, {{datetime}}.",
   "tender.sourcing.download-quotes": "Download quotes",
   "tender.sourcing.download-quotes_bid": "Download bids",

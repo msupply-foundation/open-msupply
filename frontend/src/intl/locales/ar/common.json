@@ -3158,7 +3158,6 @@
   "tender.sourcing.delete-quote-title": "حذف عرض السعر هذا؟",
   "tender.sourcing.delete-quote-title_bid": "حذف هذا العطاء؟",
   "tender.sourcing.delete-quote_bid": "حذف العطاء",
-  "tender.sourcing.details-from-hsh": "تأتي التواريخ والمرجع من Health Supply Hub.",
   "tender.sourcing.download-after-deadline": "يُتاح التنزيل بعد الموعد النهائي، {{datetime}}.",
   "tender.sourcing.download-quotes": "تنزيل عروض الأسعار",
   "tender.sourcing.download-quotes_bid": "تنزيل العطاءات",

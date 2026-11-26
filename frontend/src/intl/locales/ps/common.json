@@ -5143,7 +5143,6 @@
   "tender.sourcing.delete-quote-title": "دا د نرخ وړاندیز ړنګ کړئ؟",
   "tender.sourcing.delete-quote-title_bid": "دا د داوطلبۍ وړاندیز ړنګ کړئ؟",
   "tender.sourcing.delete-quote_bid": "د داوطلبۍ وړاندیز ړنګ کړئ",
-  "tender.sourcing.details-from-hsh": "نیټې او حواله له Health Supply Hub څخه راځي.",
   "tender.sourcing.download-after-deadline": "د وروستۍ نیټې، {{datetime}}، وروسته شتون لري.",
   "tender.sourcing.download-quotes": "د نرخ وړاندیزونه ډاونلوډ کړئ",
   "tender.sourcing.download-quotes_bid": "د داوطلبۍ وړاندیزونه ډاونلوډ کړئ",

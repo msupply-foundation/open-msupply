@@ -2620,7 +2620,6 @@
   "tender.sourcing.delete-quote-title": "¿Eliminar esta cotización?",
   "tender.sourcing.delete-quote-title_bid": "¿Eliminar esta oferta?",
   "tender.sourcing.delete-quote_bid": "Eliminar oferta",
-  "tender.sourcing.details-from-hsh": "Las fechas y la referencia vienen de Health Supply Hub.",
   "tender.sourcing.download-after-deadline": "Disponible después de la fecha límite, el {{datetime}}.",
   "tender.sourcing.download-quotes": "Descargar cotizaciones",
   "tender.sourcing.download-quotes_bid": "Descargar ofertas",

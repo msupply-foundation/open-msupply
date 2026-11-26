@@ -3257,7 +3257,6 @@
   "tender.sourcing.delete-quote-title": "Удалить это предложение?",
   "tender.sourcing.delete-quote-title_bid": "Удалить эту заявку?",
   "tender.sourcing.delete-quote_bid": "Удалить заявку",
-  "tender.sourcing.details-from-hsh": "Даты и номер берутся из Health Supply Hub.",
   "tender.sourcing.download-after-deadline": "Будет доступно после окончания срока ({{datetime}}).",
   "tender.sourcing.download-quotes": "Скачать предложения",
   "tender.sourcing.download-quotes_bid": "Скачать тендерные предложения",

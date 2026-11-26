@@ -5143,7 +5143,6 @@
   "tender.sourcing.delete-quote-title": "این آفر حذف شود؟",
   "tender.sourcing.delete-quote-title_bid": "این آفر داوطلبی حذف شود؟",
   "tender.sourcing.delete-quote_bid": "حذف آفر داوطلبی",
-  "tender.sourcing.details-from-hsh": "تاریخ‌ها و مرجع از Health Supply Hub گرفته می‌شوند.",
   "tender.sourcing.download-after-deadline": "پس از پایان مهلت، {{datetime}}، در دسترس است.",
   "tender.sourcing.download-quotes": "دانلود آفرها",
   "tender.sourcing.download-quotes_bid": "دانلود آفرهای داوطلبی",

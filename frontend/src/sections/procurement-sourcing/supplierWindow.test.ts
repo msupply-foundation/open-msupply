@@ -607,9 +607,9 @@ describe('OMS-REG-PRCM-SRC-03.20 what HSH fills in is read only for a supplier t
     expect(detailsFromHsh(null, 'USER')).toBe(false);
   });
 
-  it('says where the values come from', () => {
-    expect(en['tender.sourcing.details-from-hsh']).toBe(
-      'Dates and reference come from Health Supply Hub.'
+  it('says the dates come from HSH, as HSH sends no reference', () => {
+    expect(en['tender.sourcing.dates-from-hsh']).toBe(
+      'Dates come from Health Supply Hub.'
     );
   });
 });

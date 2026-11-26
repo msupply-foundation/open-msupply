@@ -4921,7 +4921,6 @@
   "tender.sourcing.delete-quote-title": "ລຶບໃບສະເໜີລາຄານີ້ບໍ?",
   "tender.sourcing.delete-quote-title_bid": "ລຶບຂໍ້ສະເໜີປະມູນນີ້ບໍ?",
   "tender.sourcing.delete-quote_bid": "ລຶບຂໍ້ສະເໜີປະມູນ",
-  "tender.sourcing.details-from-hsh": "ວັນທີ ແລະ ເອກະສານອ້າງອີງມາຈາກ Health Supply Hub.",
   "tender.sourcing.download-after-deadline": "ດາວໂຫຼດໄດ້ຫຼັງຈາກກຳນົດເວລາ, {{datetime}}.",
   "tender.sourcing.download-quotes": "ດາວໂຫຼດໃບສະເໜີລາຄາ",
   "tender.sourcing.download-quotes_bid": "ດາວໂຫຼດຂໍ້ສະເໜີປະມູນ",
