@@ -334,17 +334,22 @@ export const SupplierWindow = (props: {
               (quotes() ?? []).map(quote => quote.currencyCode)
             )}
           </Text>
-          {/* HSH details, for a supplier linked to Health Supply Hub */}
+          {/* HSH details, for a supplier linked to Health Supply Hub, on a
+              line of their own: <br /> not a block, as the Dialog renders the
+              description inside a <p>. */}
           <Show when={hshSupplierLine(props.supplier.supplier)}>
             {line => (
-              <Text
-                variant="subtitle"
-                as="span"
-                class={`${styles.subtitle} ${styles.hshLine}`}
-                data-testid="supplier-window-hsh"
-              >
-                {line()}
-              </Text>
+              <>
+                <br />
+                <Text
+                  variant="subtitle"
+                  as="span"
+                  class={styles.subtitle}
+                  data-testid="supplier-window-hsh"
+                >
+                  {line()}
+                </Text>
+              </>
             )}
           </Show>
         </>

@@ -5,12 +5,6 @@
   color: var(--text-secondary);
 }
 
-/* The supplier's Health Supply Hub organisation, on its own line under the
-   contact line. */
-.hshLine {
-  display: block;
-}
-
 /* The quotes table's row-opening button (ui-surface SR3 › the quotes table).
    DataTable.module.css turns pointer events off on every [data-row-link] (its
    own cells' link overlay), which also catches the Table shell's row button;
