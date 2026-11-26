@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  needsReasonMark,
   optionPickable,
   optionReason,
   splitButtonState,
@@ -55,6 +56,30 @@ describe('the option in the menu', () => {
   it('treats an empty reason as no reason', () => {
     expect(optionPickable({ disabledReason: '' })).toBe(true);
     expect(splitButtonState({}, { disabledReason: '' }).mainInert).toBe(false);
+    expect(optionReason({ disabledReason: '' })).toBeUndefined();
+    // A disabled option still shows its title when its reason is empty.
+    expect(
+      optionReason({ disabledReason: '', disabled: true, title: 'Hover text' })
+    ).toBe('Hover text');
+  });
+});
+
+describe('the info mark beside the control', () => {
+  it('is set up when the control has a reason, even an undefined one', () => {
+    expect(needsReasonMark({ disabledReason: undefined }, [])).toBe(true);
+  });
+
+  it('is set up when only an option has a reason', () => {
+    expect(needsReasonMark({}, [{}, { disabledReason: 'Not allowed' }])).toBe(
+      true
+    );
+    expect(needsReasonMark({}, [{ disabledReason: undefined }])).toBe(true);
+  });
+
+  it('is left out when neither the control nor any option has a reason', () => {
+    expect(needsReasonMark({}, [{ disabled: true, title: 'Hover' }])).toBe(
+      false
+    );
   });
 });
 

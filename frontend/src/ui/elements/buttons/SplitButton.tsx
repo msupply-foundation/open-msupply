@@ -18,6 +18,7 @@ import { ariaKeyshortcuts, type Shortcut } from '../../utils/shortcuts';
 import { collapseTier, type Collapsible } from './collapsible';
 import {
   optionPickable,
+  needsReasonMark,
   optionReason,
   splitButtonState,
 } from './splitButtonState';
@@ -45,8 +46,8 @@ export interface SplitButtonOption {
    * selected option, the MAIN half is disabled and the reason shows beside the
    * control behind the same info mark as `disabledReason`; the caret stays
    * live, so another option can still be picked (ui-standards/validation §
-   * permission gating). Pass `disabledReason` (even `undefined`) on the button
-   * too, so the mark has its wrapper from the start.
+   * permission gating). An option that passes the key at all, even as
+   * `undefined`, gives the control the mark's wrapper from the start.
    */
   disabledReason?: string | undefined;
 }
@@ -332,7 +333,7 @@ export const SplitButton = (props: SplitButtonProps) => {
     </div>
   );
   // Wrapped with its reason's mark by WithDisabledReason (see there).
-  const wrapped = 'disabledReason' in props;
+  const wrapped = needsReasonMark(props, props.options);
   return (
     <WithDisabledReason
       wrapped={wrapped}

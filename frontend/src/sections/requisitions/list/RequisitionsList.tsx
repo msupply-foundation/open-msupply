@@ -219,6 +219,12 @@ const RequisitionsList: Component = () => {
     hasPermission('REQUISITION_MUTATE')
       ? undefined
       : t('messages.edit-requisitions-not-allowed');
+  // Create order makes an internal order, so its reason names internal orders,
+  // as New order on the internal orders list does (same permission).
+  const createOrderReason = () =>
+    hasPermission('REQUISITION_MUTATE')
+      ? undefined
+      : t('messages.edit-internal-orders-not-allowed');
 
   createAddAction({
     name: 'button.new-requisition',
@@ -427,7 +433,7 @@ const RequisitionsList: Component = () => {
             <Show when={canCreateOrder()}>
               <CreateOrderAction
                 storeId={params.storeId}
-                disabledReason={editReason()}
+                disabledReason={createOrderReason()}
                 onCreated={id =>
                   navigate(
                     `/${params.storeId}/replenishment/internal-order/${id}`

@@ -24,10 +24,25 @@ export const optionPickable = (option: SplitOptionGate): boolean =>
 
 /**
  * The text shown under a disabled option's label: its own reason, else the
- * `title` of an option disabled without one.
+ * `title` of an option disabled without one. An empty reason counts as none.
  */
 export const optionReason = (option: SplitOptionGate): string | undefined =>
-  option.disabledReason ?? (option.disabled ? option.title : undefined);
+  option.disabledReason ||
+  (option.disabled ? option.title || undefined : undefined);
+
+/**
+ * Whether the control needs the wrapper that holds its reason's info mark. It
+ * does when the caller passes a reason for the control, or for any option: an
+ * option's reason shows beside the control while that option is selected.
+ * Decided once, when the control is created, so the button is the same node
+ * whether or not a reason shows.
+ */
+export const needsReasonMark = (
+  control: object,
+  options: readonly object[]
+): boolean =>
+  'disabledReason' in control ||
+  options.some(option => 'disabledReason' in option);
 
 /**
  * Both halves' state. The control's own reason (or `disabled`, or busy)
