@@ -111,6 +111,7 @@ mutation downloadTenderQuotesFromHsh(
           closingDatetime
         }
         ... on HshDownloadFailed {
+          kind
           hshDescription
         }
         # Selected so each is its own member of the generated union.

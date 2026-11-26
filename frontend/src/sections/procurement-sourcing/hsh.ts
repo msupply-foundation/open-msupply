@@ -69,6 +69,10 @@ type CheckError = Extract<
   CheckTenderOnHshResult['checkTenderOnHsh'],
   { __typename: 'CheckTenderOnHshError' }
 >['error'];
+type DownloadError = Extract<
+  DownloadTenderQuotesFromHshResult['downloadTenderQuotesFromHsh'],
+  { __typename: 'DownloadTenderQuotesFromHshError' }
+>['error'];
 
 /** Why a request to Health Supply Hub failed, as the server names it. */
 export type HshFailureKind = Extract<
@@ -85,13 +89,22 @@ const HSH_FAILURE_KEYS: Record<HshFailureKind, LocaleKey> = {
 };
 
 /**
- * Each refusal the upload and the check can return, but a failure HSH
- * answered (which has its kind) and a missing document (which names its
- * file). A later HSH action adds its own refusals here.
+ * Each refusal the upload, the check and the download can return, but a
+ * failure HSH answered (which has its kind), a missing document (which names
+ * its file) and the download's refusals that say when bids can come (which
+ * name the closing time, or the release). A later HSH action adds its own
+ * refusals here.
  */
 type HshRefusalType = Exclude<
-  UploadError['__typename'] | CheckError['__typename'],
-  'HshUploadFailed' | 'HshPublishFailed' | 'TenderDocumentFileMissing'
+  | UploadError['__typename']
+  | CheckError['__typename']
+  | DownloadError['__typename'],
+  | 'HshUploadFailed'
+  | 'HshPublishFailed'
+  | 'HshDownloadFailed'
+  | 'TenderDocumentFileMissing'
+  | 'HshQuotesNotClosed'
+  | 'HshQuotesNotReleased'
 >;
 
 const HSH_REFUSAL_KEYS: Record<HshRefusalType, LocaleKey> = {
@@ -101,6 +114,9 @@ const HSH_REFUSAL_KEYS: Record<HshRefusalType, LocaleKey> = {
   UploadTenderNotConfirmed: 'tender.sourcing.upload-not-confirmed',
   TenderAlreadyUploadedToHsh: 'tender.sourcing.upload-already',
   TenderNotUploadedToHsh: 'tender.sourcing.hsh-not-uploaded',
+  HshTenderNotFound: 'tender.sourcing.hsh-tender-not-found',
+  DownloadTenderInPlanning: 'tender.sourcing.hsh-download-in-planning',
+  TenderIsFinalised: 'messages.tender-finalised-notice',
   RecordNotFound: 'messages.record-not-found',
   RecordBelongsToAnotherStore: 'tender.items.refusal-another-store',
 };
@@ -607,7 +623,8 @@ export const downloadNotice = (download: DownloadNode): PageNotice => {
  *
  * - `downloaded`: its notice, and whether to open Evaluate, as the tenders
  *   prototype does once bids have arrived.
- * - `refused`: why, with Health Supply Hub's own words when it gave any.
+ * - `refused`: why, in the user's language, with Health Supply Hub's own
+ *   words, or the server's, as the detail (`hshRefusalText`).
  * - `none`: no answer to show (the request didn't reach the server, its
  *   reply was lost, or the user lacks an ability, which the app reports
  *   itself). The download may have finished all the same, so the Source tab
@@ -615,7 +632,7 @@ export const downloadNotice = (download: DownloadNode): PageNotice => {
  */
 export type DownloadOutcome =
   | { kind: 'downloaded'; notice: PageNotice; openEvaluate: boolean }
-  | { kind: 'refused'; message: string; hshWords?: string }
+  | { kind: 'refused'; message: string; detail?: string }
   | { kind: 'none' };
 
 export const downloadOutcome = (
@@ -626,7 +643,11 @@ export const downloadOutcome = (
       reportPermissionDenied(missingPermissions(result.errors));
       return { kind: 'none' };
     }
-    return { kind: 'refused', message: result.errors[0]?.message ?? '' };
+    return {
+      kind: 'refused',
+      message: t('error.something-wrong'),
+      detail: result.errors[0]?.message || undefined,
+    };
   }
   if (result.kind !== 'success') return { kind: 'none' };
   const response = result.data.downloadTenderQuotesFromHsh;
@@ -655,23 +676,14 @@ export const downloadOutcome = (
         message: t('tender.sourcing.hsh-download-not-released'),
       };
     case 'HshDownloadFailed':
-      return {
-        kind: 'refused',
-        message: error.description,
-        hshWords: error.hshDescription,
-      };
     case 'HshNotConnected':
-      return {
-        kind: 'refused',
-        message: t('tender.sourcing.upload-blocked-not-connected'),
-      };
     case 'HshTenderNotFound':
     case 'TenderNotUploadedToHsh':
     case 'TenderIsFinalised':
     case 'DownloadTenderInPlanning':
     case 'RecordNotFound':
     case 'RecordBelongsToAnotherStore':
-      return { kind: 'refused', message: error.description };
+      return { kind: 'refused', ...hshRefusalText(error) };
   }
 };
 

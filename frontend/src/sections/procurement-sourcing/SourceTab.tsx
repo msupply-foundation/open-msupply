@@ -20,6 +20,7 @@ import { hasPermission } from '@/store/storeContext';
 import { Button } from '@/ui/elements/buttons/Button';
 import { LinkButton } from '@/ui/elements/buttons/LinkButton';
 import { Alert } from '@/ui/elements/feedback/Alert';
+import { ErrorDetails } from '@/ui/elements/feedback/ErrorDetails';
 import { ConfirmDialog } from '@/ui/elements/feedback/ConfirmDialog';
 import { StatusBadge } from '@/ui/elements/feedback/StatusBadge';
 import { StatusChip } from '@/ui/elements/feedback/StatusChip';
@@ -665,7 +666,7 @@ export const SourceTab: Component = () => {
   const [downloading, setDownloading] = createSignal(false);
   const [downloadError, setDownloadError] = createSignal<{
     message: string;
-    hshWords?: string;
+    detail?: string;
   }>();
   // After a download that got no answer, the status the tender had when it
   // was pressed, until reading it again shows whether the download finished
@@ -933,10 +934,12 @@ export const SourceTab: Component = () => {
         <Show when={downloadError()}>
           {refusal => (
             <Alert severity="error" testId="tender-source-download-error">
-              {refusal().message}
-              <Show when={refusal().hshWords}>
-                {words => <Text variant="bodySmall">{words()}</Text>}
-              </Show>
+              <Stack gap="sm">
+                <Text as="span">{refusal().message}</Text>
+                <Show when={refusal().detail}>
+                  {detail => <ErrorDetails detail={detail()} />}
+                </Show>
+              </Stack>
             </Alert>
           )}
         </Show>

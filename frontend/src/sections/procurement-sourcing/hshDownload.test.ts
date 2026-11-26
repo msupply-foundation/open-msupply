@@ -159,7 +159,7 @@ describe('OMS-REG-PRCM-HSH-06.16 a Governance tender whose quotes are not releas
   });
 
   // OMS-REG-PRCM-HSH-06.23
-  it('shows the refusal of a download while the tender is in Planning', () => {
+  it("says in the user's language that a tender in Planning can't download", () => {
     expect(
       downloadOutcome(
         refusal({
@@ -167,22 +167,78 @@ describe('OMS-REG-PRCM-HSH-06.16 a Governance tender whose quotes are not releas
           description: 'in planning',
         })
       )
-    ).toEqual({ kind: 'refused', message: 'in planning' });
+    ).toEqual({
+      kind: 'refused',
+      message: 'tender.sourcing.hsh-download-in-planning',
+    });
+    expect(catalogue['tender.sourcing.hsh-download-in-planning_bid']).toBe(
+      "The tender is in Planning, so its bids can't be downloaded from Health Supply Hub."
+    );
   });
+});
 
-  it("keeps HSH's own words when it can't be reached", () => {
+describe("hsh ui-surface H4: a refused download is said in the user's language, with the words behind it as detail", () => {
+  it("says HSH can't be reached in the user's language, with HSH's own words as the detail", () => {
     expect(
       downloadOutcome(
         refusal({
           __typename: 'HshDownloadFailed',
+          kind: 'CANNOT_REACH',
           description: "Health Supply Hub can't be reached",
           hshDescription: 'connection refused',
         })
       )
     ).toEqual({
       kind: 'refused',
-      message: "Health Supply Hub can't be reached",
-      hshWords: 'connection refused',
+      message: 'error.hsh-unreachable',
+      detail: 'connection refused',
+    });
+  });
+
+  it("says HSH refused the download in the user's language, with HSH's own words as the detail", () => {
+    expect(
+      downloadOutcome(
+        refusal({
+          __typename: 'HshDownloadFailed',
+          kind: 'REJECTED',
+          description: 'Health Supply Hub refused the download',
+          hshDescription: 'Bad user input: NotAuthorised',
+        })
+      )
+    ).toEqual({
+      kind: 'refused',
+      message: 'error.hsh-rejected',
+      detail: 'Bad user input: NotAuthorised',
+    });
+  });
+
+  it.each([
+    ['HshTenderNotFound', 'tender.sourcing.hsh-tender-not-found'],
+    ['HshNotConnected', 'tender.sourcing.upload-blocked-not-connected'],
+    ['TenderNotUploadedToHsh', 'tender.sourcing.hsh-not-uploaded'],
+    ['TenderIsFinalised', 'messages.tender-finalised-notice'],
+    ['RecordNotFound', 'messages.record-not-found'],
+    ['RecordBelongsToAnotherStore', 'tender.items.refusal-another-store'],
+  ])("says %s in the user's language, with no detail", (typename, key) => {
+    expect(
+      downloadOutcome(refusal({ __typename: typename, description: 'English' }))
+    ).toEqual({ kind: 'refused', message: key });
+    expect(catalogue[key]).toBeTruthy();
+  });
+
+  it("says a server error went wrong, with the server's words as the detail", () => {
+    expect(
+      downloadOutcome({
+        kind: 'graphqlError',
+        message: 'internal',
+        errors: [
+          { message: "The server's folder for attachments couldn't be used" },
+        ],
+      } as GraphqlResult<DownloadTenderQuotesFromHshResult>)
+    ).toEqual({
+      kind: 'refused',
+      message: 'error.something-wrong',
+      detail: "The server's folder for attachments couldn't be used",
     });
   });
 });
