@@ -638,6 +638,11 @@ impl HshDownloadFailed {
         }
     }
 
+    /// Why it failed
+    pub async fn kind(&self) -> HshFailureKind {
+        HshFailureKind::from(&self.0)
+    }
+
     /// What Health Supply Hub said, in its own words
     pub async fn hsh_description(&self) -> String {
         self.0.to_string()

@@ -4796,6 +4796,8 @@ export type HshDownloadFailed = DownloadTenderQuotesFromHshErrorInterface & {
   description: Scalars['String']['output'];
   /** What Health Supply Hub said, in its own words */
   hshDescription: Scalars['String']['output'];
+  /** Why it failed */
+  kind: HshFailureKind;
 };
 
 /**

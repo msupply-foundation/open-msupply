@@ -4206,6 +4206,10 @@ type HshConnectionTestNode {
 type HshDownloadFailed implements DownloadTenderQuotesFromHshErrorInterface {
 	description: String!
 	"""
+	Why it failed
+	"""
+	kind: HshFailureKind!
+	"""
 	What Health Supply Hub said, in its own words
 	"""
 	hshDescription: String!
