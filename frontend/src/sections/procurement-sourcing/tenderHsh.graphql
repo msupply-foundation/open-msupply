@@ -21,9 +21,11 @@ mutation uploadTenderToHsh($storeId: String!, $input: UploadTenderToHshInput!) {
           fileName
         }
         ... on HshUploadFailed {
+          kind
           hshDescription
         }
         ... on HshPublishFailed {
+          kind
           hshDescription
         }
         # Selected so each is its own member of the generated union.
@@ -109,6 +111,7 @@ mutation downloadTenderQuotesFromHsh(
           closingDatetime
         }
         ... on HshDownloadFailed {
+          kind
           hshDescription
         }
         # Selected so each is its own member of the generated union.

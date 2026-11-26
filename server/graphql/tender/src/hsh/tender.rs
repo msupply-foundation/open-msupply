@@ -94,6 +94,37 @@ impl TenderDocumentFileMissing {
     }
 }
 
+/// Why a request to Health Supply Hub failed, for the front end to say in the user's language.
+/// HSH's own words go with it, in `hshDescription`.
+#[derive(Enum, Copy, Clone, PartialEq, Eq, Debug)]
+pub enum HshFailureKind {
+    /// Nothing answered, or HSH answered with an error of its own, such as being down
+    CannotReach,
+    /// HSH refused the integration user's name or password
+    InvalidCredentials,
+    /// The integration user belongs to no organisation on HSH
+    NoOrganisation,
+    /// The saved user isn't one of HSH's integration users
+    NotIntegrationUser,
+    /// HSH refused the request
+    Rejected,
+    /// Something answered, but not as HSH's API does
+    UnexpectedResponse,
+}
+
+impl From<&HshError> for HshFailureKind {
+    fn from(error: &HshError) -> Self {
+        match error {
+            HshError::CannotReach(_) => HshFailureKind::CannotReach,
+            HshError::InvalidCredentials(_) => HshFailureKind::InvalidCredentials,
+            HshError::NoOrganisation => HshFailureKind::NoOrganisation,
+            HshError::NotIntegrationUser => HshFailureKind::NotIntegrationUser,
+            HshError::Rejected { .. } => HshFailureKind::Rejected,
+            HshError::UnexpectedResponse(_) => HshFailureKind::UnexpectedResponse,
+        }
+    }
+}
+
 /// Health Supply Hub couldn't be reached, or refused part of the upload. What was sent stays on
 /// HSH, and uploading again carries on from it.
 pub struct HshUploadFailed(pub HshError);
@@ -110,6 +141,11 @@ impl HshUploadFailed {
             HshError::Rejected { .. } => "Health Supply Hub refused the upload",
             HshError::UnexpectedResponse(_) => "Health Supply Hub sent an unexpected response",
         }
+    }
+
+    /// Why it failed
+    pub async fn kind(&self) -> HshFailureKind {
+        HshFailureKind::from(&self.0)
     }
 
     /// What Health Supply Hub said, in its own words
@@ -130,6 +166,11 @@ impl HshPublishFailed {
             }
             _ => "Uploaded, but Health Supply Hub didn't publish it",
         }
+    }
+
+    /// Why publishing failed
+    pub async fn kind(&self) -> HshFailureKind {
+        HshFailureKind::from(&self.0)
     }
 
     /// What Health Supply Hub said, in its own words
@@ -602,6 +643,11 @@ impl HshDownloadFailed {
         }
     }
 
+    /// Why it failed
+    pub async fn kind(&self) -> HshFailureKind {
+        HshFailureKind::from(&self.0)
+    }
+
     /// What Health Supply Hub said, in its own words
     pub async fn hsh_description(&self) -> String {
         self.0.to_string()
@@ -771,5 +817,40 @@ impl TenderHshMutations {
         timezone_offset: Option<i32>,
     ) -> Result<DownloadTenderQuotesFromHshResponse> {
         download_quotes(ctx, &store_id, input, timezone_offset).await
+    }
+}
+
+#[cfg(test)]
+mod failure_kind_tests {
+    use super::*;
+
+    /// Each HSH failure has its own kind, so the front end can say each in the user's language
+    #[test]
+    fn hsh_failure_kind_names_each_hsh_error() {
+        let cases = [
+            (
+                HshError::CannotReach("connection refused".into()),
+                HshFailureKind::CannotReach,
+            ),
+            (
+                HshError::InvalidCredentials("bad password".into()),
+                HshFailureKind::InvalidCredentials,
+            ),
+            (HshError::NoOrganisation, HshFailureKind::NoOrganisation),
+            (
+                HshError::Rejected {
+                    message: "Bad user input".into(),
+                    details: Some("NotAuthorised".into()),
+                },
+                HshFailureKind::Rejected,
+            ),
+            (
+                HshError::UnexpectedResponse("<html>".into()),
+                HshFailureKind::UnexpectedResponse,
+            ),
+        ];
+        for (error, kind) in cases {
+            assert_eq!(HshFailureKind::from(&error), kind, "{error:?}");
+        }
     }
 }
