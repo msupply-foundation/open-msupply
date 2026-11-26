@@ -12,7 +12,7 @@ pub(crate) const DELIVERY_METHODS: [(&str, &str); 3] =
 
 /// Text compared ignoring capitals and extra spaces: trimmed, each run of spaces one space,
 /// lower case.
-fn match_key(text: &str) -> String {
+pub(crate) fn match_key(text: &str) -> String {
     text.split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
@@ -66,6 +66,14 @@ impl Manufacturers {
             _ => None,
         }
     }
+
+    /// Whether more than one manufacturer has the name, ignoring capitals and extra spaces, so
+    /// a quote naming it can't be linked to one of them.
+    pub(crate) fn has_several(&self, manufacturer: &str) -> bool {
+        self.by_key
+            .get(&match_key(manufacturer))
+            .is_some_and(|ids| ids.len() > 1)
+    }
 }
 
 #[cfg(test)]
@@ -100,5 +108,8 @@ mod test {
         );
         assert_eq!(manufacturers.link("Maker"), None);
         assert_eq!(manufacturers.link("Someone new"), None);
+        assert!(manufacturers.has_several(" MAKER"));
+        assert!(!manufacturers.has_several("Acorus, UK"));
+        assert!(!manufacturers.has_several("Someone new"));
     }
 }

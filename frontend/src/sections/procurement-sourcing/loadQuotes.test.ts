@@ -82,6 +82,7 @@ const check = (extra: Partial<QuotesFileCheck> = {}): QuotesFileCheck => ({
   quotes: [quote()],
   refusedRows: [],
   newManufacturers: [],
+  ambiguousManufacturers: [],
   replacedQuoteCount: 0,
   quotesLoadedDatetime: null,
   ...extra,
@@ -527,12 +528,21 @@ describe("OMS-REG-PRCM-SRC-07.38 before any quote is kept, the check lists each 
       }),
       'Acme Pharma'
     );
-    expect(review.newManufacturers).toBe(
-      'tender.sourcing.new-manufacturers(Zeta Pharma, Beta Labs)'
-    );
+    expect(review.newManufacturers).toEqual({
+      heading: 'tender.sourcing.new-manufacturers',
+      names: ['Zeta Pharma', 'Beta Labs'],
+    });
     expect(en['tender.sourcing.new-manufacturers']).toBe(
-      'New manufacturers, loaded as written: {{names}}'
+      'New manufacturers, loaded as written:'
     );
+  });
+
+  it('keeps a name with a comma in it as one name', () => {
+    const review = loadReview(
+      check({ newManufacturers: ['Acorus, UK', 'Maker'] }),
+      'Acme Pharma'
+    );
+    expect(review.newManufacturers?.names).toEqual(['Acorus, UK', 'Maker']);
   });
 
   it('says nothing when open mSupply has every manufacturer the file names', () => {
@@ -554,6 +564,46 @@ describe("OMS-REG-PRCM-SRC-07.38 before any quote is kept, the check lists each 
   it('reads a check without the list as an unexpected answer', () => {
     const withoutList: Partial<QuotesFileCheck> = check();
     delete withoutList.newManufacturers;
+    expect(loadAnswer(true, 200, withoutList).kind).toBe('failed');
+  });
+});
+
+describe("OMS-REG-PRCM-SRC-07.42 before any quote is kept, the check lists apart each manufacturer the file names that matches more than one of open mSupply's", () => {
+  it('lists them apart from the new manufacturers', () => {
+    const review = loadReview(
+      check({
+        quotes: [
+          quote({ manufacturer: 'Pfizer', manufacturerId: null }),
+          quote({
+            rowNumber: 9,
+            manufacturer: 'Zeta Pharma',
+            manufacturerId: null,
+          }),
+        ],
+        newManufacturers: ['Zeta Pharma'],
+        ambiguousManufacturers: ['Pfizer'],
+      }),
+      'Acme Pharma'
+    );
+    expect(review.newManufacturers?.names).toEqual(['Zeta Pharma']);
+    expect(review.ambiguousManufacturers).toEqual({
+      heading: 'tender.sourcing.ambiguous-manufacturers',
+      names: ['Pfizer'],
+    });
+    expect(en['tender.sourcing.ambiguous-manufacturers']).toBe(
+      'Manufacturers that match more than one in open mSupply, loaded with no link:'
+    );
+  });
+
+  it('says nothing when no name matches more than one', () => {
+    expect(
+      loadReview(check(), 'Acme Pharma').ambiguousManufacturers
+    ).toBeUndefined();
+  });
+
+  it('reads a check without the list as an unexpected answer', () => {
+    const withoutList: Partial<QuotesFileCheck> = check();
+    delete withoutList.ambiguousManufacturers;
     expect(loadAnswer(true, 200, withoutList).kind).toBe('failed');
   });
 });

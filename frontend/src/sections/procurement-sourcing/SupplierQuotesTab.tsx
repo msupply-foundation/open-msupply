@@ -228,7 +228,7 @@ export const SupplierQuotesTab = (props: {
     moveFocus();
   };
 
-  const refusedList = (items: readonly string[]): JSX.Element => (
+  const itemList = (items: readonly string[]): JSX.Element => (
     <Show when={items.length > 0}>
       <ul>
         <Index each={items}>{item => <li>{item()}</li>}</Index>
@@ -276,7 +276,7 @@ export const SupplierQuotesTab = (props: {
               <Stack gap="sm">
                 <Alert severity={current().severity} testId="quote-load-error">
                   {current().message}
-                  {refusedList(current().refusedRows)}
+                  {itemList(current().refusedRows)}
                 </Alert>
                 <Show when={current().severity === 'warning'}>
                   <HStack gap="sm">
@@ -297,16 +297,28 @@ export const SupplierQuotesTab = (props: {
                 <Show when={current().leftOut}>
                   <Alert severity="warning">
                     {current().leftOut}
-                    {refusedList(current().refusedRows)}
+                    {itemList(current().refusedRows)}
                   </Alert>
                 </Show>
                 <Show when={current().newManufacturers}>
-                  {text => (
+                  {note => (
                     <Alert
                       severity="info"
                       testId="quote-load-new-manufacturers"
                     >
-                      {text()}
+                      {note().heading}
+                      {itemList(note().names)}
+                    </Alert>
+                  )}
+                </Show>
+                <Show when={current().ambiguousManufacturers}>
+                  {note => (
+                    <Alert
+                      severity="warning"
+                      testId="quote-load-ambiguous-manufacturers"
+                    >
+                      {note().heading}
+                      {itemList(note().names)}
                     </Alert>
                   )}
                 </Show>

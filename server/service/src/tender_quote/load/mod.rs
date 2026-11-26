@@ -36,8 +36,10 @@ use crate::{
     },
     tender_exchange_rate::{add_tender_exchange_rate_for_currency, seed_tender_exchange_rates},
     tender_quote::{
-        delete_quotes::delete_quotes_with_documents, details::Manufacturers,
-        query::document_counts, quote_template::layout::GENERIC_SUPPLIER_ID,
+        delete_quotes::delete_quotes_with_documents,
+        details::{Manufacturers, match_key},
+        query::document_counts,
+        quote_template::layout::GENERIC_SUPPLIER_ID,
     },
 };
 
@@ -71,6 +73,9 @@ pub struct TenderQuotesFileCheck {
     /// Each manufacturer the loading rows name that matches none of open mSupply's, in the order
     /// the file first gives it: those quotes load with no manufacturer linked.
     pub new_manufacturers: Vec<String>,
+    /// Each manufacturer the loading rows name that matches more than one of open mSupply's, in
+    /// the order the file first gives it: those quotes load with no manufacturer linked either.
+    pub ambiguous_manufacturers: Vec<String>,
     /// The supplier's quotes the load replaces: none on its first load.
     pub replaced_quote_count: usize,
     /// When the supplier's quotes were last loaded, as the check found it: none when they never
@@ -363,7 +368,12 @@ fn check_file(
     Ok((
         TenderQuotesFileCheck {
             file_name: file.file_name.clone(),
-            new_manufacturers: new_manufacturers(&quotes),
+            new_manufacturers: unlinked_manufacturers(&quotes, |name| {
+                !manufacturers.has_several(name)
+            }),
+            ambiguous_manufacturers: unlinked_manufacturers(&quotes, |name| {
+                manufacturers.has_several(name)
+            }),
             quotes,
             refused_rows,
             replaced_quote_count: existing.len(),
@@ -373,14 +383,14 @@ fn check_file(
     ))
 }
 
-/// The manufacturers the quotes name with no link, each once, ignoring capitals, in the order the
-/// file first gives them.
-fn new_manufacturers(quotes: &[QuoteFromFile]) -> Vec<String> {
+/// The manufacturers the quotes name with no link that `include` keeps, each once, ignoring
+/// capitals and extra spaces as linking does, in the order the file first gives them.
+fn unlinked_manufacturers(quotes: &[QuoteFromFile], include: impl Fn(&str) -> bool) -> Vec<String> {
     let mut seen = HashSet::new();
     quotes
         .iter()
-        .filter(|quote| quote.manufacturer_id.is_none())
-        .filter(|quote| seen.insert(quote.manufacturer.to_lowercase()))
+        .filter(|quote| quote.manufacturer_id.is_none() && include(&quote.manufacturer))
+        .filter(|quote| seen.insert(match_key(&quote.manufacturer)))
         .map(|quote| quote.manufacturer.clone())
         .collect()
 }

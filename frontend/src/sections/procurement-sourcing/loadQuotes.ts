@@ -149,6 +149,9 @@ export type QuotesFileCheck = {
   /** Each manufacturer the file names that open mSupply doesn't have, in the
    * order the file first gives it. */
   newManufacturers: string[];
+  /** Each manufacturer the file names that matches more than one of open
+   * mSupply's, in the order the file first gives it. */
+  ambiguousManufacturers: string[];
   replacedQuoteCount: number;
   /** When the supplier's quotes were last loaded, as the check found it:
    * null when they never have been. Sent back as it is with the load. */
@@ -211,6 +214,7 @@ const isCheck = (value: Record<string, unknown>): boolean =>
   Array.isArray(value.quotes) &&
   Array.isArray(value.refusedRows) &&
   Array.isArray(value.newManufacturers) &&
+  Array.isArray(value.ambiguousManufacturers) &&
   typeof value.replacedQuoteCount === 'number' &&
   (value.quotesLoadedDatetime === null ||
     typeof value.quotesLoadedDatetime === 'string');
@@ -352,14 +356,24 @@ export const inLineOrder = <
   );
 
 /** What the check shows before anything is kept. */
+/** A note with the names it lists, each shown on its own: a name may hold a
+ * comma, so joined names wouldn't read apart. */
+export type NamesNote = { heading: string; names: string[] };
+
+const namesNote = (heading: string, names: string[]): NamesNote | undefined =>
+  names.length > 0 ? { heading, names } : undefined;
+
 export type LoadReview = {
   /** "_file_: _n_ quotes, matched to this tender and to _supplier_." */
   matched: string;
   /** "_m_ rows cannot be loaded and are left out.", when some can't. */
   leftOut?: string;
-  /** "New manufacturers, loaded as written: _names_", when the file names
-   * any open mSupply doesn't have. */
-  newManufacturers?: string;
+  /** "New manufacturers, loaded as written:" and the names, when the file
+   * names any open mSupply doesn't have. */
+  newManufacturers?: NamesNote;
+  /** "Manufacturers that match more than one in open mSupply, loaded with no
+   * link:" and the names, when the file names any. */
+  ambiguousManufacturers?: NamesNote;
   /** Each row that can't be loaded, with its line number and reason. */
   refusedRows: string[];
   /** "Loading replaces the _k_ quotes already here.", when it replaces. */
@@ -384,12 +398,14 @@ export const loadReview = (
     leftOut:
       left > 0 ? tPlural('tender.sourcing.rows-left-out', left) : undefined,
     refusedRows: check.refusedRows.map(refusedRowText),
-    newManufacturers:
-      check.newManufacturers.length > 0
-        ? t('tender.sourcing.new-manufacturers', {
-            names: check.newManufacturers.join(', '),
-          })
-        : undefined,
+    newManufacturers: namesNote(
+      t('tender.sourcing.new-manufacturers'),
+      check.newManufacturers
+    ),
+    ambiguousManufacturers: namesNote(
+      t('tender.sourcing.ambiguous-manufacturers'),
+      check.ambiguousManufacturers
+    ),
     replaces:
       check.replacedQuoteCount > 0
         ? tPlural('tender.sourcing.replaces', check.replacedQuoteCount)

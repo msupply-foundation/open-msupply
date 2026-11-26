@@ -63,6 +63,7 @@ const revised = (): QuotesFileCheck => ({
   quotes: [fromFile(1), fromFile(2)],
   refusedRows: [],
   newManufacturers: [],
+  ambiguousManufacturers: [],
   replacedQuoteCount: 3,
   quotesLoadedDatetime: null,
 });

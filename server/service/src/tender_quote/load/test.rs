@@ -2,8 +2,8 @@ use std::io::Cursor;
 
 use chrono::{Duration, NaiveDate, SubsecRound, Utc};
 use repository::{
-    ActivityLogType, CurrencyRow, CurrencyRowRepository, EqualFilter, StorageConnection,
-    SyncFileReferenceRowRepository, TenderDocumentFilter, TenderDocumentPurpose,
+    ActivityLogType, CurrencyRow, CurrencyRowRepository, EqualFilter, NameRow, NameRowRepository,
+    StorageConnection, SyncFileReferenceRowRepository, TenderDocumentFilter, TenderDocumentPurpose,
     TenderDocumentRepository, TenderDocumentRow, TenderDocumentRowRepository,
     TenderExchangeRateRowRepository, TenderLineRowRepository, TenderQuoteEvaluationOutcome,
     TenderQuoteFilter, TenderQuoteRepository, TenderQuoteRow, TenderQuoteRowRepository, TenderRow,
@@ -210,6 +210,7 @@ impl Fixture {
                     quotes: Vec::new(),
                     refused_rows: Vec::new(),
                     new_manufacturers: Vec::new(),
+                    ambiguous_manufacturers: Vec::new(),
                     replaced_quote_count: 0,
                     quotes_loaded_datetime: TenderSupplierRowRepository::new(&self.connection)
                         .find_one_by_id(tender_supplier_id)
@@ -796,10 +797,10 @@ async fn manufacturers_link_to_open_msupplys() {
         &mut book,
         LINE_2_ROW + 1,
         LINE_1,
-        &with(offer(), Manufacturer, "new maker"),
+        &with(offer(), Manufacturer, "new  maker"),
     );
 
-    // covers: OMS-REG-PRCM-SRC-07.38
+    // covers: OMS-REG-PRCM-SRC-07.38: listed once, as linking reads names.
     let check = fixture.prepare(SUPPLIER_A, xlsx(&book)).unwrap().check;
     assert_eq!(check.new_manufacturers, vec!["New Maker".to_string()]);
 
@@ -817,6 +818,46 @@ async fn manufacturers_link_to_open_msupplys() {
         .find(|q| q.manufacturer == "New Maker")
         .unwrap();
     assert_eq!(new.manufacturer_id, None);
+}
+
+#[actix_rt::test]
+async fn a_manufacturer_matching_two_of_open_msupplys_is_listed_apart_from_new_ones() {
+    let fixture = setup(
+        "tender_quotes_load_ambiguous_manufacturers",
+        TenderStatus::Advertised,
+    )
+    .await;
+    // A second manufacturer with Store B's name, as duplicate records in real data have.
+    NameRowRepository::new(&fixture.connection)
+        .upsert_one(&NameRow {
+            id: "load_second_store_b".to_string(),
+            name: "STORE B".to_string(),
+            code: "store_b_2".to_string(),
+            is_manufacturer: true,
+            ..Default::default()
+        })
+        .unwrap();
+    let mut book = fixture.template(SUPPLIER_A);
+    fill(
+        &mut book,
+        LINE_1_ROW,
+        &with(offer(), Manufacturer, "Store B"),
+    );
+    fill(
+        &mut book,
+        LINE_2_ROW,
+        &with(offer(), Manufacturer, "New Maker"),
+    );
+
+    // covers: OMS-REG-PRCM-SRC-07.38, .42
+    let check = fixture.prepare(SUPPLIER_A, xlsx(&book)).unwrap().check;
+    assert_eq!(check.new_manufacturers, vec!["New Maker".to_string()]);
+    assert_eq!(check.ambiguous_manufacturers, vec!["Store B".to_string()]);
+
+    fixture.load(SUPPLIER_A, xlsx(&book), None).unwrap();
+    let quotes = fixture.quotes(SUPPLIER_A);
+    let shared = quotes.iter().find(|q| q.manufacturer == "Store B").unwrap();
+    assert_eq!(shared.manufacturer_id, None);
 }
 
 #[actix_rt::test]
