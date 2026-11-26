@@ -105,23 +105,45 @@ function formatAboveLowest(value) {
   return `${value >= 0 ? '+' : ''}${withSeparators(value.toFixed(1))}%`;
 }
 
-// A line's lowest adjusted unit cost: that of its lowest quotes, which the
-// server marks (the lowest adjusted unit cost among the quotes that aren't
-// disqualified, on a line with two or more of them); none when it has none
-function lowestAdjustedUnitCost(quotes) {
-  const costs = quotes
-    .filter(quote => quote.isLowest)
-    .map(quote => quote.adjustedUnitCost)
-    .filter(isNumber);
-  return costs.length === 0 ? null : Math.min(...costs);
+// Two costs worked out different ways are equal when they differ by less than
+// this share of the larger, as the server compares them
+const RELATIVE_TOLERANCE = 1e-9;
+const costsEqual = (a, b) =>
+  Math.abs(a - b) <= RELATIVE_TOLERANCE * Math.max(Math.abs(a), Math.abs(b));
+
+// A line's lowest quotes once adjusted: the lowest adjusted unit cost among the
+// quotes that aren't disqualified, and the ids of the quotes at it. None on a
+// line with fewer than two such quotes, or with one that has no adjusted unit
+// cost (no rate for its currency), since then the lowest can't be told. Worked
+// out here because the server's lowest mark (isLowest) compares unit costs,
+// before any adjustment.
+function lowestAdjusted(quotes) {
+  const inTheRunning = quotes.filter(
+    quote => quote.evaluationOutcome !== 'DISQUALIFIED'
+  );
+  const none = { cost: null, ids: new Set() };
+  if (inTheRunning.length < 2) return none;
+  if (!inTheRunning.every(quote => isNumber(quote.adjustedUnitCost))) {
+    return none;
+  }
+  const cost = Math.min(...inTheRunning.map(quote => quote.adjustedUnitCost));
+  return {
+    cost,
+    ids: new Set(
+      inTheRunning
+        .filter(quote => costsEqual(quote.adjustedUnitCost, cost))
+        .map(quote => quote.id)
+    ),
+  };
 }
 
 // How much more than the lowest the quote costs, as a percentage of the lowest;
 // blank for a lowest quote, and on a line with none
 function aboveLowest(quote, lowest) {
-  if (!isNumber(lowest) || lowest <= 0 || quote.isLowest) return null;
+  if (!isNumber(lowest.cost) || lowest.cost <= 0) return null;
+  if (lowest.ids.has(quote.id)) return null;
   if (!isNumber(quote.adjustedUnitCost)) return null;
-  return ((quote.adjustedUnitCost - lowest) / lowest) * 100;
+  return ((quote.adjustedUnitCost - lowest.cost) / lowest.cost) * 100;
 }
 
 function quoteRow(quote, lowest) {
@@ -142,7 +164,7 @@ function quoteRow(quote, lowest) {
     // Free text as the supplier gave it
     deliveryTime: quote.deliveryTime || '',
     shelfLife: quote.shelfLife || '',
-    isLowest: quote.isLowest === true,
+    isLowest: lowest.ids.has(quote.id),
   };
 }
 
@@ -155,7 +177,7 @@ function convert_data(queryResponse) {
   const groups = lines
     .map(line => {
       const quotes = asArray(line.quotes);
-      const lowest = lowestAdjustedUnitCost(quotes);
+      const lowest = lowestAdjusted(quotes);
       return {
         lineNumber: line.lineNumber,
         itemCode: (line.item && line.item.code) || '',

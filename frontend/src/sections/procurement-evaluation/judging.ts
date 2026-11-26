@@ -82,7 +82,7 @@ export const msUntilEvaluationOpens = (
 
 // ── The decision ────────────────────────────────────────────────────────────
 
-/** A decision control: the two joined toggles and the star. */
+/** A decision control: the cross, the tick and the Preferred star. */
 export type DecisionOption = 'DISQUALIFIED' | 'ACCEPTABLE' | 'PREFERRED';
 
 /**
@@ -97,16 +97,25 @@ export const decisionOptions = (
     ? ['ACCEPTABLE']
     : ['DISQUALIFIED', 'ACCEPTABLE', 'PREFERRED'];
 
+/** The Acceptable? column's cross and tick: the decisions less the star,
+ *  which is in Pref · Rank. */
+export const verdictOptions = (
+  sourcingType: SourcingType
+): readonly DecisionOption[] =>
+  decisionOptions(sourcingType).filter(option => option !== 'PREFERRED');
+
+/** Whether the Preferred star is offered: not on a direct-contracting
+ *  tender. */
+export const offersPreferred = (sourcingType: SourcingType): boolean =>
+  decisionOptions(sourcingType).includes('PREFERRED');
+
 /**
- * The Decision column's width (rem), sized to what it holds: Disqualified,
- * Acceptable and the star; Acceptable alone on a direct-contracting tender.
+ * The Acceptable? column's width (rem): as narrow as its heading allows, with
+ * the cross and tick side by side; wider on a narrow screen, where the
+ * decision is a single-select.
  */
-export const decisionWidthRem = (sourcingType: SourcingType): number =>
-  decisionSelectOptions(sourcingType).some(
-    option => option.value === 'PREFERRED'
-  )
-    ? 19.5
-    : 10.5;
+export const decisionWidthRem = (narrow: boolean): number =>
+  narrow ? 10.5 : 8.5;
 
 /**
  * Whether a decision control is lit. A preferred quote is acceptable, so it
@@ -158,10 +167,21 @@ const OPTION_WORD: Record<DecisionOption, LocaleKey> = {
   PREFERRED: 'tender.quote.preferred',
 };
 
-/** A decision control's words: the toggles' labels, and the star's name on
- *  hover and to screen readers. */
+/** A decision's word: the single-select's options and the star's name. */
 export const decisionOptionText = (option: DecisionOption): string =>
   t(OPTION_WORD[option]);
+
+const OPTION_HINT: Record<DecisionOption, LocaleKey> = {
+  DISQUALIFIED: 'tender.evaluation.disqualified-hint',
+  ACCEPTABLE: 'tender.evaluation.acceptable-hint',
+  PREFERRED: 'tender.quote.preferred',
+};
+
+/** A decision button's name, on hover and to screen readers: what the cross
+ *  and the tick mean ("Acceptable: meets the requirements"), the star's
+ *  "Preferred". */
+export const decisionHint = (option: DecisionOption): string =>
+  t(OPTION_HINT[option]);
 
 /** The narrow screen's single-select options, as the toggles offer them. */
 export const decisionSelectOptions = (
@@ -199,7 +219,7 @@ export const selectDecision = (
 };
 
 /**
- * The badge under the supplier's name while the Decision column is scrolled
+ * The badge under the supplier's name while the Acceptable? column is scrolled
  * out of sight: the decision in words, so it is never told by the row's
  * colour alone. A quote not yet evaluated has none.
  */
@@ -246,6 +266,22 @@ export const COMMON_COMMENT_KEYS: readonly LocaleKey[] = [
 
 export const commonComments = (): string[] =>
   COMMON_COMMENT_KEYS.map(key => t(key));
+
+/** The most of a comment the Note shows on hover. */
+const NOTE_PREVIEW_LENGTH = 160;
+
+/**
+ * What the Note shows on hover: the comment, its first 160 characters, or
+ * "Add an evaluator comment" when there is none (ui-surface EV2 › evaluator
+ * comment).
+ */
+export const noteHoverText = (quote: LineQuote): string => {
+  const comment = normalised(quote.evaluatorComment);
+  if (!comment) return t('tender.evaluation.add-evaluator-comment');
+  return comment.length > NOTE_PREVIEW_LENGTH
+    ? `${comment.slice(0, NOTE_PREVIEW_LENGTH).trimEnd()}…`
+    : comment;
+};
 
 /**
  * Picking a common comment adds it to the end of the comment, after "; "
@@ -373,6 +409,7 @@ const REJECTION_KEY: Record<string, LocaleKey | undefined> = {
     'tender.evaluation.preferred-must-be-acceptable',
   RankedQuoteMustBeAcceptable:
     'tender.evaluation.ranked-quote-must-be-acceptable',
+  PreferredQuoteRanksFirst: 'tender.evaluation.preferred-ranks-first',
   PriceAdjustmentTooLow: 'tender.evaluation.price-adjustment-too-low',
   RecordNotFound: 'messages.record-not-found',
 };

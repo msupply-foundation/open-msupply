@@ -214,7 +214,7 @@ describe('OMS-REG-PRCM-EVL-09.7 two acceptable direct-contracting quotes are ran
 
   it('shows the two quotes ranked, with prices, and offers the rank select on each', () => {
     expect(showPrices).toBe(true);
-    expect(quoteColumnVisibility(showPrices, line.quotes).rank).toBe(true);
+    expect(quoteColumnVisibility(showPrices).rank).toBe(true);
     expect(line.quotes.map(rankText)).toEqual(['1', '2']);
     expect(rankCell(line, first, showPrices, 'edit')).toBe('select');
     expect(rankCell(line, second, showPrices, 'edit')).toBe('select');
@@ -247,10 +247,13 @@ describe('OMS-REG-PRCM-EVL-09.7 two acceptable direct-contracting quotes are ran
     ).toBe(true);
   });
 
-  it('takes a price adjustment and shows the adjusted unit cost and Lowest mark the server answers with', () => {
-    expect(
-      quoteColumnVisibility(showPrices, line.quotes).priceAdjustmentPercent
-    ).toBe(true);
+  // The line page doesn't offer the adjustment in v1 (rules § adjusted price);
+  // a quote adjusted through the API still shows the Lowest mark and ranks the
+  // server answers with.
+  it('shows the Lowest mark and ranks the server answers with for an adjusted quote', () => {
+    expect(Object.keys(quoteColumnVisibility(showPrices))).not.toContain(
+      'priceAdjustmentPercent'
+    );
     expect(adjustmentEditable(showPrices, 'edit')).toBe(true);
     expect(adjustmentChange('t1', first, 30)).toEqual({
       tenderId: 't1',

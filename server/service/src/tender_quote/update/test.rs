@@ -380,37 +380,47 @@ async fn a_cost_change_reranks_a_line_whose_ranks_follow_cost() {
     };
     assert_eq!(fixture.line_1_ranks(), ranked(1, 2, 3));
 
-    // covers: OMS-REG-PRCM-EVL-05.12
+    // Quote A, preferred, stays first though it is now the dearest.
+    // covers: OMS-REG-PRCM-EVL-05.26
     fixture
         .update(UpdateTenderQuoteInput {
             price_per_pack: Some(6.0),
             ..change(QUOTE_1A, "Supplier corrected the price")
         })
         .unwrap();
-    // Quote A is now the dearest, and stays preferred.
-    assert_eq!(fixture.line_1_ranks(), ranked(3, 1, 2));
+    assert_eq!(fixture.line_1_ranks(), ranked(1, 2, 3));
+
+    // covers: OMS-REG-PRCM-EVL-05.12
+    fixture
+        .update(UpdateTenderQuoteInput {
+            price_per_pack: Some(6.0),
+            ..change(QUOTE_1B, "Supplier corrected the price")
+        })
+        .unwrap();
+    // Quote B is now dearer than C.
+    assert_eq!(fixture.line_1_ranks(), ranked(1, 3, 2));
     // The entry holds the rank the re-ranking moved.
-    let to = parse(&fixture.logs(QUOTE_1A, ActivityLogType::TenderQuoteChanged)[0].changed_to);
+    let to = parse(&fixture.logs(QUOTE_1B, ActivityLogType::TenderQuoteChanged)[0].changed_to);
     assert_eq!(to["price-per-pack"], json!(6.0));
     assert_eq!(to["rank"], json!(3));
 
-    // A pack size that halves C's unit cost makes it the cheapest.
+    // A pack size that halves B's unit cost makes it cheaper than C again.
     fixture
         .update(UpdateTenderQuoteInput {
             offered_pack_size: Some(40.0),
-            ..change(QUOTE_1C, "Pack size corrected")
+            ..change(QUOTE_1B, "Pack size corrected")
         })
         .unwrap();
-    assert_eq!(fixture.line_1_ranks(), ranked(3, 2, 1));
+    assert_eq!(fixture.line_1_ranks(), ranked(1, 2, 3));
 
-    // A currency change too: 4.5 EUR at 2.0 makes B the dearest.
+    // A currency change too: 6 EUR at 2.0 makes B the dearer.
     fixture
         .update(UpdateTenderQuoteInput {
             currency_id: Some(currency_b().id),
             ..change(QUOTE_1B, "Quoted in euros")
         })
         .unwrap();
-    assert_eq!(fixture.line_1_ranks(), ranked(2, 3, 1));
+    assert_eq!(fixture.line_1_ranks(), ranked(1, 3, 2));
 
     // A change to anything else leaves the ranks.
     fixture
@@ -419,7 +429,7 @@ async fn a_cost_change_reranks_a_line_whose_ranks_follow_cost() {
             ..change(QUOTE_1C, "Fewer packs")
         })
         .unwrap();
-    assert_eq!(fixture.line_1_ranks(), ranked(2, 3, 1));
+    assert_eq!(fixture.line_1_ranks(), ranked(1, 3, 2));
 
     // A line ranked by hand keeps the evaluators' order.
     let line = TenderLineRowRepository::new(&fixture.connection)
@@ -438,7 +448,7 @@ async fn a_cost_change_reranks_a_line_whose_ranks_follow_cost() {
             ..change(QUOTE_1B, "Big discount")
         })
         .unwrap();
-    assert_eq!(fixture.line_1_ranks(), ranked(2, 3, 1));
+    assert_eq!(fixture.line_1_ranks(), ranked(1, 3, 2));
 }
 
 #[actix_rt::test]

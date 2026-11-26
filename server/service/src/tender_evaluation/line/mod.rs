@@ -4,6 +4,8 @@
 
 use std::cmp::Ordering;
 
+use chrono::NaiveDate;
+
 use repository::{TenderQuoteEvaluationOutcome, TenderRow};
 
 use super::{
@@ -20,11 +22,18 @@ mod test;
 pub enum TenderEvaluationQuoteSortField {
     /// The supplier-name order (spec/procurement/evaluation/rules.md, "Comparing quotes").
     SupplierName,
-    /// Manufacturer, then brand name.
+    /// Manufacturer, as the supplier wrote it.
     Product,
+    /// Offered pack size.
+    PackSize,
     /// Offered quantity.
     Quantity,
+    /// Shelf life in months (spec/procurement/evaluation/rules.md, "Comparing quotes").
+    ShelfLife,
+    /// Fastest first: air, road, then sea, then any other method by its text.
+    DeliveryMethod,
     SupplierComment,
+    SupplierReference,
     UnitCost,
     /// Total in the store's currency.
     Total,
@@ -69,8 +78,9 @@ pub fn get_tender_evaluation_line(
     ctx: &ServiceContext,
     store_id: &str,
     input: TenderEvaluationLineInput,
+    today: NaiveDate,
 ) -> Result<TenderEvaluationLineDetail, TenderEvaluationReadError> {
-    let (tender, lines) = tender_evaluation_lines(ctx, store_id, &input.tender_id)?;
+    let (tender, lines) = tender_evaluation_lines(ctx, store_id, &input.tender_id, today)?;
 
     let with_quotes: Vec<&EvaluationLine> = lines.iter().filter(|line| line.has_quotes()).collect();
     let index = with_quotes
@@ -114,14 +124,34 @@ pub fn sort_quotes(quotes: &mut [EvaluationQuote], sort: TenderEvaluationQuoteSo
         let by_column = match sort.key {
             Field::SupplierName => Ordering::Equal,
             Field::Product => directed(compare_text(&a.quote.manufacturer, &b.quote.manufacturer)),
+            Field::PackSize => directed(
+                a.quote
+                    .offered_pack_size
+                    .total_cmp(&b.quote.offered_pack_size),
+            ),
             Field::Quantity => directed(
                 a.figures
                     .offered_quantity
                     .total_cmp(&b.figures.offered_quantity),
             ),
+            Field::ShelfLife => by_number(
+                a.shelf_life_months.map(f64::from),
+                b.shelf_life_months.map(f64::from),
+                desc,
+            ),
+            Field::DeliveryMethod => directed(
+                delivery_method_place(a)
+                    .cmp(&delivery_method_place(b))
+                    .then_with(|| compare_text(&a.quote.delivery_method, &b.quote.delivery_method)),
+            ),
             Field::SupplierComment => {
                 by_text(&a.quote.supplier_comment, &b.quote.supplier_comment, desc)
             }
+            Field::SupplierReference => by_text(
+                &a.quote.supplier_reference,
+                &b.quote.supplier_reference,
+                desc,
+            ),
             Field::UnitCost => by_number(a.figures.unit_cost, b.figures.unit_cost, desc),
             Field::Total => by_number(
                 a.figures.total_in_store_currency,
@@ -183,6 +213,16 @@ fn by_text(a: &Option<String>, b: &Option<String>, desc: bool) -> Ordering {
         (Some(_), None) => Ordering::Less,
         (None, Some(_)) => Ordering::Greater,
         (None, None) => Ordering::Equal,
+    }
+}
+
+/// The delivery methods, fastest first: air, road, sea, then any other.
+fn delivery_method_place(quote: &EvaluationQuote) -> u8 {
+    match quote.quote.delivery_method.as_str() {
+        "AIR" => 0,
+        "ROAD" => 1,
+        "SEA" => 2,
+        _ => 3,
     }
 }
 

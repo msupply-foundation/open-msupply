@@ -29,6 +29,11 @@ pub struct QuoteFigures {
     pub unit_cost: Option<f64>,
     /// Unit cost × (1 + price adjustment ÷ 100).
     pub adjusted_unit_cost: Option<f64>,
+    /// What quotes are compared on: the ranks, the lowest mark and whether the preferred
+    /// quote is the cheapest. The unit cost, since the price adjustment isn't offered in v1
+    /// (spec/procurement/evaluation/rules.md, "Adjusted price"). TO-DO: compare on the
+    /// adjusted unit cost if the adjustment is offered again.
+    pub compared_unit_cost: Option<f64>,
     /// Price per pack × offered number of packs.
     pub total_in_quote_currency: f64,
     /// Total in the quote's currency × the rate.
@@ -52,6 +57,7 @@ pub fn quote_figures(quote: &TenderQuoteRow, rate: Option<f64>) -> QuoteFigures 
         price_per_pack_in_store_currency,
         unit_cost,
         adjusted_unit_cost,
+        compared_unit_cost: unit_cost,
         total_in_quote_currency,
         total_in_store_currency: rate.map(|rate| total_in_quote_currency * rate),
     }
@@ -75,14 +81,14 @@ pub fn costs_equal(a: f64, b: f64) -> bool {
     (a - b).abs() <= RELATIVE_TOLERANCE * a.abs().max(b.abs())
 }
 
-/// A quote as comparing needs it: its id, outcome and adjusted unit cost.
+/// A quote as comparing needs it: its id, outcome and compared unit cost.
 pub trait ComparedQuote {
     fn quote_id(&self) -> &str;
     fn evaluation_outcome(&self) -> TenderQuoteEvaluationOutcome;
-    fn adjusted_unit_cost(&self) -> Option<f64>;
+    fn compared_unit_cost(&self) -> Option<f64>;
 }
 
-/// The ids of a line's lowest quotes: those with the lowest adjusted unit cost among the
+/// The ids of a line's lowest quotes: those with the lowest compared unit cost among the
 /// quotes that aren't disqualified. None when fewer than two quotes aren't disqualified, or
 /// when one of them can't be costed (the tender has no rate for its currency), since then the
 /// lowest can't be told. Quotes with equal lowest costs are all lowest.
@@ -96,7 +102,7 @@ pub fn lowest_quote_ids<Q: ComparedQuote>(quotes: &[Q]) -> Vec<String> {
     }
     let Some(costs) = in_the_running
         .iter()
-        .map(|quote| quote.adjusted_unit_cost())
+        .map(|quote| quote.compared_unit_cost())
         .collect::<Option<Vec<f64>>>()
     else {
         return Vec::new();
@@ -229,7 +235,7 @@ mod test {
         fn evaluation_outcome(&self) -> TenderQuoteEvaluationOutcome {
             self.1
         }
-        fn adjusted_unit_cost(&self) -> Option<f64> {
+        fn compared_unit_cost(&self) -> Option<f64> {
             self.2
         }
     }

@@ -4,6 +4,7 @@
 
 use std::collections::HashSet;
 
+use chrono::NaiveDate;
 use repository::{EqualFilter, StringFilter, TenderLineFilter, TenderLineRepository};
 
 use super::read::{
@@ -26,7 +27,7 @@ pub enum TenderEvaluationLineView {
     /// The lines with quotes and no preferred quote.
     NoPreferredQuoteYet,
     /// The lines with a preferred quote and another quote, not disqualified, with a lower
-    /// adjusted unit cost. ⚠️ VERIFY in the spec: a cheaper quote not yet evaluated counts, as
+    /// compared unit cost. ⚠️ VERIFY in the spec: a cheaper quote not yet evaluated counts, as
     /// the PRD has it.
     CheapestQuoteNotPreferred,
 }
@@ -81,8 +82,9 @@ pub fn get_tender_evaluation_lines(
     ctx: &ServiceContext,
     store_id: &str,
     input: TenderEvaluationLinesInput,
+    today: NaiveDate,
 ) -> Result<TenderEvaluationLines, TenderEvaluationReadError> {
-    let (_, lines) = tender_evaluation_lines(ctx, store_id, &input.tender_id)?;
+    let (_, lines) = tender_evaluation_lines(ctx, store_id, &input.tender_id, today)?;
     let summary = summary(&lines);
 
     let searched: Option<HashSet<String>> = match input
