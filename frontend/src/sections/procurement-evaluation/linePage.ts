@@ -158,9 +158,10 @@ export const QUOTE_COLUMN = {
   total: 'total',
   // TO-DO: the price adjustment isn't offered in v1 (#2608, rules § adjusted
   // price). If it returns, it is a read-only comparison with a benchmark
-  // quote ("vs benchmark"), not an input.
-  // priceAdjustmentPercent: 'priceAdjustmentPercent',
-  // adjustedUnitCost: 'adjustedUnitCost',
+  // quote ("vs benchmark"), not an input. The +/- % and Adjusted unit cost
+  // columns, with the input, are in EvaluateLine.tsx at 861e35e1a5; the
+  // helpers they used (QuoteAdjustment, adjustment.ts, adjustedUnitCostText)
+  // are still here.
   supplierReference: 'supplierReference',
   decision: 'decision',
   evaluatorComment: 'evaluatorComment',

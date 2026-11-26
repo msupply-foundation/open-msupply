@@ -88,11 +88,6 @@ import {
   QuoteDecision,
   QuoteNote,
 } from './QuoteJudging';
-// TO-DO: the price adjustment isn't offered in v1 (#2608, rules § adjusted
-// price); restore these with its column if it returns.
-// import { QuoteAdjustment } from './QuoteRanking';
-// import { ADJUSTMENT_WIDTH_REM } from './ranking';
-// import { adjustmentChange } from './adjustment';
 import { QuoteRank } from './QuoteRanking';
 import {
   RANK_WIDTH_REM,
@@ -423,10 +418,6 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
       const now = untrack(line);
       return now ? rankChange(tenderId(), now, current, value) : undefined;
     });
-  // TO-DO: the price adjustment isn't offered in v1 (#2608, rules § adjusted
-  // price); restore with its column if it returns.
-  // const adjustQuote = (quote: LineQuote, value: number | undefined) =>
-  //   evaluate(quote, current => adjustmentChange(tenderId(), current, value));
   const sendLineEvaluation = async (
     change: (line: PageLine) => LineEvaluationInput | undefined
   ) => {
@@ -779,45 +770,6 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
         header: () => totalHeader(home()),
         ...getTextCell({ align: 'right' }),
       },
-      // TO-DO: the price adjustment isn't offered in v1 (#2608, rules §
-      // adjusted price). If it returns, it is a read-only comparison with a
-      // benchmark quote ("vs benchmark"), not this input.
-      // {
-      //   id: QUOTE_COLUMN.priceAdjustmentPercent,
-      //   c: {
-      //     id: QUOTE_COLUMN.priceAdjustmentPercent,
-      //     accessor: adjustmentText,
-      //   },
-      //   sortKey: QUOTE_SORT_KEY.priceAdjustmentPercent,
-      //   header: () => (
-      //     <HintedHeader
-      //       text={t('tender.evaluation.adjustment')}
-      //       hint={t('tender.evaluation.adjustment-hint')}
-      //     />
-      //   ),
-      //   ...getTextCell({ align: 'right' }),
-      //   size: remToPx(ADJUSTMENT_WIDTH_REM),
-      //   // Read from the row, so an adjustment a save changes shows in place.
-      //   cell: info => (
-      //     <QuoteAdjustment
-      //       quote={info.row.original}
-      //       showPrices={props.showPrices}
-      //       mode={mode()}
-      //       onSave={value => adjustQuote(info.row.original, value)}
-      //     />
-      //   ),
-      // },
-      // {
-      //   id: QUOTE_COLUMN.adjustedUnitCost,
-      //   c: {
-      //     id: QUOTE_COLUMN.adjustedUnitCost,
-      //     accessor: q => q.adjustedUnitCost,
-      //   },
-      //   sortKey: QUOTE_SORT_KEY.adjustedUnitCost,
-      //   header: () => adjustedUnitCostHeader(home()),
-      //   ...getTextCell({ align: 'right' }),
-      //   cell: info => adjustedUnitCostText(info.row.original, home()),
-      // },
       {
         id: QUOTE_COLUMN.supplierReference,
         c: {

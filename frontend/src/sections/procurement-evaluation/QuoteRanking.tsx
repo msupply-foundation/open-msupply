@@ -32,7 +32,8 @@ import styles from './EvaluateLine.module.css';
  * The line page's rank and price adjustment controls (spec/procurement/
  * evaluation ui-surface EV2 › preferred and rank): each saved as it is made.
  * The adjustment isn't offered in v1 (rules § adjusted price), so the line
- * page's +/- % column, the only user of QuoteAdjustment, is commented out.
+ * page has no +/- % column and nothing uses QuoteAdjustment (see the TO-DO
+ * on QUOTE_COLUMN in linePage.ts).
  * They read the quote from the page's store, so the line a save answers with
  * changes them in place rather than rebuilding the row
  * (kdd/solid-reactivity-pitfalls › No remounts on interaction).
