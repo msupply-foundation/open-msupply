@@ -130,8 +130,10 @@ export const UploadToHshWindow: Component<{
       page.refetch();
       props.onClose();
     } else {
-      // Every part reached HSH: the tender is uploaded now, still to publish
-      if (answer.kind === 'not-published') page.refetch();
+      // Part of it may have reached HSH, which holds the tender as it is; or
+      // every part did, and it is uploaded now, still to publish
+      if (answer.kind === 'failed' || answer.kind === 'not-published')
+        page.refetch();
       setOutcome(answer);
     }
   };

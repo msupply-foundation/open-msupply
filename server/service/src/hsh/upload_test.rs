@@ -8,7 +8,8 @@ use httpmock::{Method::POST, MockServer};
 use repository::{
     ActivityLogType, SyncFileReferenceRow, SyncFileReferenceRowRepository, TenderAdvertisingRoute,
     TenderDocumentPurpose, TenderDocumentRow, TenderDocumentRowRepository, TenderLineRow,
-    TenderLineRowRepository, TenderRow, TenderRowRepository, TenderStatus, TenderWorkflow,
+    TenderLineRowRepository, TenderRow, TenderRowRepository, TenderStatus, TenderSupplierAddedBy,
+    TenderSupplierRow, TenderSupplierRowRepository, TenderWorkflow,
     mock::{MockDataInserts, mock_item_a, mock_store_a, mock_user_account_a},
     test_db::setup_all,
 };
@@ -17,15 +18,26 @@ use serde_json::json;
 use super::{
     HshSettings,
     settings::set_hsh_settings,
-    upload::{UploadTenderToHshError as Error, prepare_hsh_upload, upload_tender_to_hsh},
+    upload::{
+        HshUploadSent, UploadTenderToHshError as Error, prepare_hsh_upload, record_hsh_upload,
+        start_hsh_upload, upload_tender_to_hsh,
+    },
 };
 use crate::{
+    NullableUpdate,
     service_provider::ServiceProvider,
     static_files::{StaticFileCategory, StaticFileService},
     sync::test_util_set_is_central_server,
-    tender::test_util::{tender_logs, tender_row},
+    tender::{
+        ReturnTenderToPlanningError, ReturnTenderToPlanningInput,
+        test_util::{tender_logs, tender_row},
+    },
     tender_document::TENDER_DOCUMENT_TABLE_NAME,
-    tender_supplier::test_util::seed_supplier_names,
+    tender_supplier::{
+        DeleteTenderSupplierError, UpdateTenderAdvertisingRouteError,
+        UpdateTenderAdvertisingRouteInput, UpdateTenderSupplierError, UpdateTenderSupplierInput,
+        test_util::{SUPPLIER_A, seed_supplier_names},
+    },
 };
 
 const TENDER: &str = "hsh_tender";
@@ -700,10 +712,14 @@ async fn hsh_upload_against_real_hsh() {
 
     // covers: OMS-REG-PRCM-HSH-03.18, OMS-REG-PRCM-HSH-03.11 — a second run finds every part on
     // HSH and sends nothing twice
-    send_hsh_upload(&client, &plan).await.unwrap();
-    send_hsh_upload(&client, &plan).await.unwrap();
-
     let organisation = client.organisation().await.unwrap();
+    send_hsh_upload(&client, &organisation.id, &plan)
+        .await
+        .unwrap();
+    send_hsh_upload(&client, &organisation.id, &plan)
+        .await
+        .unwrap();
+
     let request = client
         .tender_request(&organisation.id, &id)
         .await
@@ -729,4 +745,242 @@ async fn hsh_upload_against_real_hsh() {
     assert_eq!(uploads[0].file_name, "terms.txt");
     // covers: OMS-REG-PRCM-HSH-03.23
     assert!(client.quote_summaries(&id).await.unwrap().is_empty());
+}
+
+/// The tender as the database has it
+fn read_tender(connection: &repository::StorageConnection) -> TenderRow {
+    TenderRowRepository::new(connection)
+        .find_one_by_id(TENDER)
+        .unwrap()
+        .unwrap()
+}
+
+/// What a held tender refuses: returning to Planning, a route change, removing a supplier and
+/// changing its dates. Each is refused and changes nothing.
+fn assert_held(service_provider: &ServiceProvider, connection: &repository::StorageConnection) {
+    let ctx = service_provider
+        .context(mock_store_a().id, mock_user_account_a().id)
+        .unwrap();
+    let store_id = mock_store_a().id;
+    assert_eq!(
+        service_provider.tender_service.return_tender_to_planning(
+            &ctx,
+            &store_id,
+            ReturnTenderToPlanningInput {
+                id: TENDER.to_string()
+            }
+        ),
+        Err(ReturnTenderToPlanningError::TenderUploadedToHsh)
+    );
+    assert_eq!(
+        service_provider
+            .tender_supplier_service
+            .update_tender_advertising_route(
+                &ctx,
+                &store_id,
+                UpdateTenderAdvertisingRouteInput {
+                    tender_id: TENDER.to_string(),
+                    advertising_route: TenderAdvertisingRoute::Other,
+                    user_can_confirm: true,
+                }
+            ),
+        Err(UpdateTenderAdvertisingRouteError::RouteLocked)
+    );
+    let removed = service_provider
+        .tender_supplier_service
+        .delete_tender_suppliers(&ctx, &store_id, vec!["held_supplier".to_string()]);
+    assert_eq!(
+        removed[0].result,
+        Err(DeleteTenderSupplierError::TenderUploadedToHsh)
+    );
+    assert_eq!(
+        service_provider
+            .tender_supplier_service
+            .update_tender_supplier(
+                &ctx,
+                &store_id,
+                UpdateTenderSupplierInput {
+                    id: "held_supplier".to_string(),
+                    date_sent: Some(NullableUpdate {
+                        value: Some(now().date())
+                    }),
+                    ..Default::default()
+                },
+                now().date(),
+            ),
+        Err(UpdateTenderSupplierError::DatesFromHsh)
+    );
+    let tender = read_tender(connection);
+    assert_eq!(tender.status, TenderStatus::Confirmed);
+    assert_eq!(tender.advertising_route, Some(TenderAdvertisingRoute::Hsh));
+    assert!(
+        TenderSupplierRowRepository::new(connection)
+            .find_one_by_id("held_supplier")
+            .unwrap()
+            .is_some()
+    );
+}
+
+/// A supplier invited before the tender moved onto HSH, as a database from before the HSH route
+/// can hold, so removing one can be tried
+fn add_held_supplier(connection: &repository::StorageConnection) {
+    TenderSupplierRowRepository::new(connection)
+        .upsert_one(&TenderSupplierRow {
+            id: "held_supplier".to_string(),
+            tender_id: TENDER.to_string(),
+            supplier_name_id: SUPPLIER_A.to_string(),
+            added_by: TenderSupplierAddedBy::User,
+            ..Default::default()
+        })
+        .unwrap();
+}
+
+#[actix_rt::test]
+async fn hsh_upload_stopped_part_way_holds_the_tender() {
+    let (service_provider, connection, base_dir) =
+        setup("hsh_upload_stopped_part_way_holds_the_tender").await;
+    let server = MockServer::start();
+    connect(&connection, &server.base_url());
+    TenderRowRepository::new(&connection)
+        .upsert_one(&confirmed_hsh_tender())
+        .unwrap();
+    add_line(&connection);
+    add_document(&connection, &base_dir);
+    add_held_supplier(&connection);
+    mock_sign_in(&server);
+    let (store_id, user_id) = (mock_store_a().id, mock_user_account_a().id);
+
+    // HSH takes the tender request and its line, then stops answering before the documents
+    server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("mutation InsertTenderRequest(");
+        then.status(200)
+            .json_body(tender_request_body("insertTenderRequest", "STANDARD"));
+    });
+    server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("mutation InsertTenderRequestLine(");
+        then.status(200)
+            .json_body(json!({ "data": { "insertTenderRequestLine": { "id": "hsh_line" } } }));
+    });
+    server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("query TenderRequestUploads(");
+        then.status(503).body("Service Unavailable");
+    });
+
+    let result =
+        upload_tender_to_hsh(&service_provider, &store_id, &user_id, TENDER, &base_dir).await;
+    assert!(matches!(result, Err(Error::Hsh(_))));
+
+    // covers: OMS-REG-PRCM-HSH-03.26, OMS-REG-PRCM-HSH-05.13, OMS-REG-PRCM-HSH-05.14,
+    // OMS-REG-PRCM-HSH-05.15, OMS-REG-PRCM-SRC-01.22
+    // Part of the tender is on HSH, which can't be corrected there: the upload is marked started,
+    // not uploaded, and the tender is held as it is until it is uploaded again
+    let tender = read_tender(&connection);
+    assert!(tender.hsh_upload_started_datetime.is_some());
+    assert_eq!(tender.hsh_uploaded_datetime, None);
+    assert_held(&service_provider, &connection);
+}
+
+#[actix_rt::test]
+async fn hsh_upload_that_reaches_nothing_leaves_the_tender_free() {
+    let (service_provider, connection, base_dir) =
+        setup("hsh_upload_that_reaches_nothing_leaves_the_tender_free").await;
+    let server = MockServer::start();
+    connect(&connection, &server.base_url());
+    TenderRowRepository::new(&connection)
+        .upsert_one(&confirmed_hsh_tender())
+        .unwrap();
+    add_line(&connection);
+    // HSH can't be reached: not even the sign-in answers
+    server.mock(|when, then| {
+        when.method(POST).path("/graphql");
+        then.status(503).body("Service Unavailable");
+    });
+    let (store_id, user_id) = (mock_store_a().id, mock_user_account_a().id);
+
+    let result =
+        upload_tender_to_hsh(&service_provider, &store_id, &user_id, TENDER, &base_dir).await;
+    assert!(matches!(result, Err(Error::Hsh(_))));
+
+    // covers: OMS-REG-PRCM-HSH-03.27
+    // Nothing reached HSH, so nothing is held: the tender can go back to Planning
+    assert_eq!(read_tender(&connection).hsh_upload_started_datetime, None);
+    let ctx = service_provider.context(store_id.clone(), user_id).unwrap();
+    let returned = service_provider
+        .tender_service
+        .return_tender_to_planning(
+            &ctx,
+            &store_id,
+            ReturnTenderToPlanningInput {
+                id: TENDER.to_string(),
+            },
+        )
+        .unwrap();
+    assert_eq!(returned.status, TenderStatus::Planning);
+}
+
+#[actix_rt::test]
+async fn hsh_upload_stops_when_the_tender_changed() {
+    let (service_provider, connection, base_dir) =
+        setup("hsh_upload_stops_when_the_tender_changed").await;
+    let server = MockServer::start();
+    connect(&connection, &server.base_url());
+    let tenders = TenderRowRepository::new(&connection);
+    tenders.upsert_one(&confirmed_hsh_tender()).unwrap();
+    add_line(&connection);
+    add_held_supplier(&connection);
+    let ctx = service_provider
+        .context(mock_store_a().id, mock_user_account_a().id)
+        .unwrap();
+    let plan = prepare_hsh_upload(&ctx, &mock_store_a().id, TENDER, &base_dir, now()).unwrap();
+    let sent = HshUploadSent {
+        lines: 1,
+        documents_for_suppliers: 0,
+    };
+
+    // covers: OMS-REG-PRCM-HSH-03.28
+    // Returned to Planning between reading the tender and sending it: the upload doesn't start,
+    // and marks nothing
+    tenders
+        .upsert_one(&TenderRow {
+            status: TenderStatus::Planning,
+            ..confirmed_hsh_tender()
+        })
+        .unwrap();
+    assert_eq!(
+        start_hsh_upload(&ctx, &plan, now()),
+        Err(Error::TenderNotConfirmed)
+    );
+    assert_eq!(read_tender(&connection).hsh_upload_started_datetime, None);
+
+    // Moved off HSH while the upload was sending: it isn't recorded, so it isn't published
+    tenders.upsert_one(&confirmed_hsh_tender()).unwrap();
+    start_hsh_upload(&ctx, &plan, now()).unwrap();
+    tenders
+        .upsert_one(&TenderRow {
+            advertising_route: Some(TenderAdvertisingRoute::Other),
+            ..read_tender(&connection)
+        })
+        .unwrap();
+    assert_eq!(
+        record_hsh_upload(&ctx, &plan, sent, now()),
+        Err(Error::NotAdvertisedThroughHsh)
+    );
+    assert_eq!(read_tender(&connection).hsh_uploaded_datetime, None);
+    assert!(tender_logs(&connection, TENDER, ActivityLogType::TenderUploadedToHsh).is_empty());
+
+    // covers: OMS-REG-PRCM-HSH-03.26
+    // While an upload is sending, it holds the tender: an approver's Return to Planning or route
+    // change made meanwhile is refused, so the upload records and publishes what it read
+    tenders.upsert_one(&confirmed_hsh_tender()).unwrap();
+    start_hsh_upload(&ctx, &plan, now()).unwrap();
+    assert_held(&service_provider, &connection);
+    let recorded = record_hsh_upload(&ctx, &plan, sent, now()).unwrap();
+    assert!(recorded.hsh_uploaded_datetime.is_some());
+    assert_eq!(recorded.status, TenderStatus::Confirmed);
 }

@@ -362,6 +362,12 @@ impl TenderNode {
         self.row().hsh_uploaded_datetime.map(utc)
     }
 
+    /// When the tender's upload to Health Supply Hub started; blank until it has. From then on
+    /// part of it may be on HSH, so the tender is held as it is
+    pub async fn hsh_upload_started_datetime(&self) -> Option<DateTime<Utc>> {
+        self.row().hsh_upload_started_datetime.map(utc)
+    }
+
     pub async fn hsh_uploaded_by(&self, ctx: &Context<'_>) -> Result<Option<UserNode>> {
         load_user(ctx, self.row().hsh_uploaded_by.as_ref()).await
     }

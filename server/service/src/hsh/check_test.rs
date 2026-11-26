@@ -419,7 +419,7 @@ async fn hsh_locks_an_uploaded_tender() {
         .unwrap();
     tenders.upsert_one(&uploaded_tender()).unwrap();
 
-    // covers: OMS-REG-PRCM-HSH-05.2
+    // covers: OMS-REG-PRCM-HSH-05.13
     assert_eq!(
         return_to_planning(),
         Err(ReturnTenderToPlanningError::TenderUploadedToHsh)
@@ -431,7 +431,7 @@ async fn hsh_locks_an_uploaded_tender() {
         Err(InsertTenderSuppliersError::TenderAdvertisedThroughHsh)
     );
 
-    // covers: OMS-REG-PRCM-HSH-05.5
+    // covers: OMS-REG-PRCM-HSH-05.14
     assert_eq!(
         delete_tender_supplier(&ctx, &store, "invited_a"),
         Err(DeleteTenderSupplierError::TenderUploadedToHsh)

@@ -537,7 +537,7 @@ async fn hsh_upload_and_check_answers() {
         })
         .unwrap();
 
-    // covers: OMS-REG-PRCM-HSH-05.2
+    // covers: OMS-REG-PRCM-HSH-05.13
     let data = run(&settings, RETURN, ids("hsh")).await;
     assert_eq!(
         data["returnTenderToPlanning"]["error"]["__typename"],

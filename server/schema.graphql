@@ -13136,6 +13136,11 @@ type TenderNode {
 	When the tender's upload to Health Supply Hub completed; blank until it has
 	"""
 	hshUploadedDatetime: DateTime
+	"""
+	When the tender's upload to Health Supply Hub started; blank until it has. From then on
+	part of it may be on HSH, so the tender is held as it is
+	"""
+	hshUploadStartedDatetime: DateTime
 	hshUploadedBy: UserNode
 	"""
 	The tender's page on Health Supply Hub, once it is uploaded and while the server has an

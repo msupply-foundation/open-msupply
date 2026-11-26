@@ -66,13 +66,14 @@ impl From<&TenderRow> for AdvertisingRouteLog {
     }
 }
 
-/// Whether the route can still change: until the tender is sent. A tender uploaded to HSH is
-/// held there, even while it is still Confirmed because publishing it hasn't finished.
+/// Whether the route can still change: until the tender is sent. Once an upload to HSH has
+/// started the tender is held there, as part of it may be on HSH, even while it is still
+/// Confirmed because the upload or publishing it hasn't finished.
 pub fn route_can_change(tender: &TenderRow) -> bool {
     matches!(
         tender.status,
         TenderStatus::Planning | TenderStatus::Confirmed
-    ) && tender.hsh_uploaded_datetime.is_none()
+    ) && !tender.hsh_upload_started()
 }
 
 /// Chooses or changes how suppliers are reached (spec/procurement/sourcing/rules.md,

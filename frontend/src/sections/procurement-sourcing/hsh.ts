@@ -10,6 +10,7 @@ import { termText } from '../procurement/frame/tenderDetails';
 import type { Incoterm } from '../procurement-plan/planDetails';
 import type { TenderFrameFragment } from '../procurement/tender.generated';
 import type { PageNotice } from '../procurement/frame/TenderPageContext';
+import type { HshUpload } from './routeChoice';
 import {
   deadlinePassed,
   type AdvertisingRoute,
@@ -37,6 +38,25 @@ export type HshState = HshCheck['state'];
 export const isUploadedToHsh = (
   tender: Pick<TenderFrameFragment, 'hshUploadedDatetime'> | undefined
 ): boolean => !!tender?.hshUploadedDatetime;
+
+/**
+ * How far the upload has got: not started, started (part of it may be on
+ * HSH, so the tender is held as it is), or uploaded (hsh rules § what HSH
+ * locks).
+ */
+export const hshUploadProgress = (
+  tender:
+    | Pick<
+        TenderFrameFragment,
+        'hshUploadedDatetime' | 'hshUploadStartedDatetime'
+      >
+    | undefined
+): HshUpload =>
+  tender?.hshUploadedDatetime
+    ? 'uploaded'
+    : tender?.hshUploadStartedDatetime
+      ? 'started'
+      : 'none';
 
 // ── Upload to Health Supply Hub ─────────────────────────────────────────────
 

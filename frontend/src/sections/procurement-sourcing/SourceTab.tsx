@@ -89,6 +89,7 @@ import {
   hshChipColour,
   hshChipLabel,
   hshClosesOn,
+  hshUploadProgress,
   isUploadedToHsh,
   showsUploadAction,
 } from './hsh';
@@ -212,7 +213,7 @@ export const SourceTab: Component = () => {
 
   // How far the upload to HSH has got (hsh rules § uploading a tender).
   const uploaded = () => isUploadedToHsh(page.tender());
-  const hshUpload = (): HshUpload => (uploaded() ? 'uploaded' : 'none');
+  const hshUpload = (): HshUpload => hshUploadProgress(page.tender());
   const uploadStarted = () => hshUpload() !== 'none';
 
   // Where an uploaded tender has got to on HSH (hsh rules § checking HSH):

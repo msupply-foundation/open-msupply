@@ -15163,6 +15163,11 @@ export type TenderNode = {
   /** The reasons the tender can be finalised with at its status; none once finalised */
   finaliseReasons: Array<TenderFinaliseReason>;
   finalisedDatetime?: Maybe<Scalars['DateTime']['output']>;
+  /**
+   * When the tender's upload to Health Supply Hub started; blank until it has. From then on
+   * part of it may be on HSH, so the tender is held as it is
+   */
+  hshUploadStartedDatetime?: Maybe<Scalars['DateTime']['output']>;
   hshUploadedBy?: Maybe<UserNode>;
   /** When the tender's upload to Health Supply Hub completed; blank until it has */
   hshUploadedDatetime?: Maybe<Scalars['DateTime']['output']>;

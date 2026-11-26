@@ -37,7 +37,8 @@ pub enum UpdateTenderSupplierError {
     NotThisStoreTender,
     /// Nothing on a finalised tender can change.
     TenderIsFinalised,
-    /// Once the tender is on Health Supply Hub, the dates sent and responded come from HSH.
+    /// Once an upload to Health Supply Hub has started, the dates sent and responded come from
+    /// HSH.
     DatesFromHsh,
     /// The date sent can't be later than today.
     DateSentInFuture,
@@ -105,7 +106,7 @@ pub fn update_tender_supplier(
             if updated == supplier {
                 return Ok(supplier);
             }
-            if tender.hsh_uploaded_datetime.is_some()
+            if tender.hsh_upload_started()
                 && (updated.date_sent != supplier.date_sent
                     || updated.date_responded != supplier.date_responded)
             {

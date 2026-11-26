@@ -9,6 +9,7 @@ import {
   hshChip,
   hshChipLabel,
   hshClosesOn,
+  hshUploadProgress,
   isUploadedToHsh,
   showsUploadAction,
   uploadBlockers,
@@ -28,6 +29,7 @@ import {
   datesCard,
   HSH_STAGE_TEXT,
   hshStage,
+  routeChange,
   stageUploads,
 } from './routeChoice';
 import { confirmedNotice, showsReturnToPlanning } from './statusMoves';
@@ -258,12 +260,45 @@ describe('OMS-REG-PRCM-HSH-03.10 an upload that stopped part way leaves the tend
     });
   });
 
-  it('leaves Upload and Return to Planning available, to carry on', () => {
+  it('leaves Upload available, to carry on', () => {
     expect(showsUploadAction('CONFIRMED', 'HSH', true)).toBe(true);
-    expect(showsReturnToPlanning('CONFIRMED', true, false)).toBe(true);
     expect(catalogue['tender.sourcing.upload-again']).toBe(
       'Upload again to carry on.'
     );
+  });
+});
+
+describe('OMS-REG-PRCM-HSH-03.26 an upload that stopped after part of it reached HSH holds the tender as it is', () => {
+  const started = {
+    hshUploadStartedDatetime: NOW.toISOString(),
+    hshUploadedDatetime: null,
+  };
+
+  it('counts the upload as started, not uploaded', () => {
+    expect(hshUploadProgress(started)).toBe('started');
+    expect(isUploadedToHsh(started)).toBe(false);
+  });
+
+  it('offers no Return to Planning and no route change, and says to upload again', () => {
+    expect(showsReturnToPlanning('CONFIRMED', true, true)).toBe(false);
+    expect(routeChange('HSH', 'CONFIRMED', true, true, true)).toBe('none');
+    expect(hshStage('CONFIRMED', false, 'started')).toBe('resume');
+    expect(stageUploads('resume')).toBe(true);
+    expect(catalogue[HSH_STAGE_TEXT.resume.line]).toBe(
+      'Part of the tender reached Health Supply Hub before the upload stopped. Upload again to send the rest: nothing is sent twice.'
+    );
+  });
+});
+
+describe('OMS-REG-PRCM-HSH-03.27 an upload that reached nothing leaves the tender free to change', () => {
+  it('keeps Return to Planning and Change', () => {
+    const untouched = {
+      hshUploadStartedDatetime: null,
+      hshUploadedDatetime: null,
+    };
+    expect(hshUploadProgress(untouched)).toBe('none');
+    expect(showsReturnToPlanning('CONFIRMED', true, false)).toBe(true);
+    expect(routeChange('HSH', 'CONFIRMED', true, true, false)).toBe('change');
   });
 });
 
@@ -444,8 +479,8 @@ describe('OMS-REG-PRCM-HSH-05.1 before upload, a confirmed tender on the HSH rou
   });
 });
 
-describe('OMS-REG-PRCM-HSH-05.2 once uploaded, returning the tender to Planning is rejected', () => {
-  it('offers no Return to Planning once uploaded', () => {
+describe('OMS-REG-PRCM-HSH-05.13 once an upload has started, returning the tender to Planning is rejected', () => {
+  it('offers no Return to Planning once the upload has started', () => {
     expect(showsReturnToPlanning('CONFIRMED', true, true)).toBe(false);
   });
 });
@@ -465,7 +500,7 @@ describe('OMS-REG-PRCM-HSH-05.12 on the HSH route, inviting a supplier by hand i
   });
 });
 
-describe('OMS-REG-PRCM-HSH-05.5 once uploaded, removing an invited supplier is rejected', () => {
+describe('OMS-REG-PRCM-HSH-05.14 once an upload has started, removing an invited supplier is rejected', () => {
   it('a supplier HSH added has Remove disabled, with the reason', () => {
     const fromHsh = supplier('Pacific Pharma', {
       addedBy: 'HSH',

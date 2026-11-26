@@ -30,8 +30,8 @@ impl MethodNotAllowedForDirectContracting {
     }
 }
 
-/// Once a tender is uploaded to Health Supply Hub, HSH holds what suppliers see: its lines and
-/// invited suppliers can't change, as HSH can't change them
+/// Once a tender's upload to Health Supply Hub has started, HSH may hold part of what suppliers
+/// see: its lines and invited suppliers can't change, as HSH can't change them
 pub struct TenderUploadedToHsh;
 #[Object]
 impl TenderUploadedToHsh {

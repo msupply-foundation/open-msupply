@@ -15,6 +15,7 @@ mod add_patient_search_indexes;
 mod add_standalone_central_admin_key_pg_enum;
 mod add_tender_activity_log_types;
 mod add_tender_hsh_upload;
+mod add_tender_hsh_upload_started;
 mod add_tender_report_context;
 mod add_tender_tables;
 mod add_unit_lower_trim_name_index;
@@ -61,6 +62,7 @@ impl Migration for V3_05_00 {
             Box::new(make_tender_advertising_route_optional::Migrate),
             Box::new(requeue_failed_v7_central_data_deletes::Migrate),
             Box::new(add_tender_hsh_upload::Migrate),
+            Box::new(add_tender_hsh_upload_started::Migrate),
         ]
     }
 }
@@ -139,6 +141,8 @@ mod test {
         run("UPDATE tender SET exchange_rates_confirmed_datetime = '2026-01-02 00:00:00' WHERE id = 'tender_a';").unwrap();
         // When the tender's upload to HSH completed, and who uploaded it
         run("UPDATE tender SET hsh_uploaded_datetime = '2026-01-02 00:00:00', hsh_uploaded_by = 'tender_user' WHERE id = 'tender_a';").unwrap();
+        // When the tender's upload to HSH started
+        run("UPDATE tender SET hsh_upload_started_datetime = '2026-01-02 00:00:00' WHERE id = 'tender_a';").unwrap();
         run("UPDATE tender SET advertising_route = 'HSH' WHERE id = 'tender_no_route';").unwrap();
         run("INSERT INTO item (id, name, code, default_pack_size, type, legacy_record) VALUES ('tender_item', 'Item', 'ITEM', 1, 'STOCK', '');").unwrap();
         run("INSERT INTO item_link (id, item_id) VALUES ('tender_item', 'tender_item');").unwrap();
