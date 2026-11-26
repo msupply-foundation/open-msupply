@@ -14641,15 +14641,13 @@ export enum TenderEvaluationQuoteSortFieldInput {
   AdjustedUnitCost = 'adjustedUnitCost',
   /** Preferred, acceptable, not evaluated, then disqualified */
   Decision = 'decision',
-  /** Fastest first: air, road, then sea */
+  /** Fastest first: air, road, then sea, then any other method by its text */
   DeliveryMethod = 'deliveryMethod',
-  /** Manufacturer lead time plus delivery time */
-  DeliveryTime = 'deliveryTime',
   EvaluatorComment = 'evaluatorComment',
   /** Offered pack size */
   PackSize = 'packSize',
   PriceAdjustment = 'priceAdjustment',
-  /** Manufacturer, then brand name */
+  /** Manufacturer, as the supplier wrote it */
   Product = 'product',
   /** Offered quantity */
   Quantity = 'quantity',
@@ -14657,7 +14655,7 @@ export enum TenderEvaluationQuoteSortFieldInput {
   /** Shelf life in months, read from the shelf life or expiry */
   ShelfLife = 'shelfLife',
   SupplierComment = 'supplierComment',
-  /** By supplier name, then a supplier's own quotes by manufacturer, then brand name */
+  /** By supplier name, then a supplier's own quotes by manufacturer */
   SupplierName = 'supplierName',
   SupplierReference = 'supplierReference',
   /** Total in the store's currency */
