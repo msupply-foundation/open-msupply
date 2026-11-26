@@ -370,7 +370,7 @@ fn fetch_rows_for_table(
                 }
             }
             ChangelogTableName::StockLine => {
-                for r in StockLineRowRepository::new(connection).find_many_by_ids(chunk)? {
+                for r in StockLineRowRepository::new(connection).find_many_by_id_any_store(chunk)? {
                     out.insert(r.id.clone(), Row::StockLine(r));
                 }
             }

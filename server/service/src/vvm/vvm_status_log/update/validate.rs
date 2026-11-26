@@ -16,8 +16,8 @@ pub fn validate(
 
     // Check the store of the stock the entry is for: the entry's own store_id
     // is only the store the request that created it named
-    let stock_line =
-        StockLineRowRepository::new(connection).find_one_by_id(&vvm_status_log.stock_line_id)?;
+    let stock_line = StockLineRowRepository::new(connection)
+        .find_one_by_id_any_store(&vvm_status_log.stock_line_id)?;
     if stock_line.is_none_or(|stock_line| stock_line.store_id != store_id) {
         return Err(UpdateVVMStatusLogError::VVMStatusLogDoesNotBelongToStore);
     }

@@ -279,7 +279,7 @@ mod test {
         assert!(confirmed.confirmed_datetime.is_some());
         assert_eq!(confirmed.finalised_datetime, None);
         let confirm_source = stock_line_repo
-            .find_one_by_id("confirm_sl")
+            .find_one_by_id_any_store("confirm_sl")
             .unwrap()
             .unwrap();
         assert_eq!(confirm_source.available_number_of_packs, 10.0);
@@ -297,7 +297,10 @@ mod test {
             .unwrap();
         assert_eq!(finalised.status, StockRelocationStatus::Finalised);
         assert!(finalised.finalised_datetime.is_some());
-        let full_source = stock_line_repo.find_one_by_id("full_sl").unwrap().unwrap();
+        let full_source = stock_line_repo
+            .find_one_by_id_any_store("full_sl")
+            .unwrap()
+            .unwrap();
         assert_eq!(full_source.available_number_of_packs, 10.0);
         assert_eq!(full_source.location_id, Some(mock_location_1().id));
 
@@ -312,14 +315,17 @@ mod test {
             )
             .unwrap();
         let partial_source = stock_line_repo
-            .find_one_by_id("partial_sl")
+            .find_one_by_id_any_store("partial_sl")
             .unwrap()
             .unwrap();
         assert_eq!(partial_source.available_number_of_packs, 6.0);
         let line = line_repo.find_one_by_id(&line_id).unwrap().unwrap();
         let new_id = line.destination_stock_line_id.clone().unwrap();
         assert_ne!(new_id, "partial_sl");
-        let new_line = stock_line_repo.find_one_by_id(&new_id).unwrap().unwrap();
+        let new_line = stock_line_repo
+            .find_one_by_id_any_store(&new_id)
+            .unwrap()
+            .unwrap();
         assert_eq!(new_line.pack_size, 1.0);
         assert_eq!(new_line.available_number_of_packs, 4.0);
         assert_eq!(new_line.location_id, Some(mock_location_1().id));
@@ -448,7 +454,7 @@ mod test {
             .unwrap();
         let fraction_new_id = fraction_line.destination_stock_line_id.clone().unwrap();
         let fraction_new_line = stock_line_repo
-            .find_one_by_id(&fraction_new_id)
+            .find_one_by_id_any_store(&fraction_new_id)
             .unwrap()
             .unwrap();
         assert_eq!(fraction_new_line.total_number_of_packs, 2.5);
@@ -477,13 +483,13 @@ mod test {
             .unwrap();
         let reserved_new_id = reserved_line.destination_stock_line_id.clone().unwrap();
         let reserved_source = stock_line_repo
-            .find_one_by_id("reserved_sl")
+            .find_one_by_id_any_store("reserved_sl")
             .unwrap()
             .unwrap();
         assert_eq!(reserved_source.available_number_of_packs, 0.0);
         assert_eq!(reserved_source.total_number_of_packs, 4.0);
         let reserved_new = stock_line_repo
-            .find_one_by_id(&reserved_new_id)
+            .find_one_by_id_any_store(&reserved_new_id)
             .unwrap()
             .unwrap();
         assert_eq!(reserved_new.total_number_of_packs, 6.0);

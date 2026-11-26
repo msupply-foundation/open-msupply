@@ -192,7 +192,7 @@ impl StockLineRow {
         let row = match row_or_id {
             RowOrId::Row(row) => row,
             RowOrId::Id(row_id) => &StockLineRowRepository::new(con)
-                .find_one_by_id(row_id)?
+                .find_one_by_id_any_store(row_id)?
                 .ok_or(RepositoryError::NotFound)?,
         };
         Ok(ChangeLogInsertRow {

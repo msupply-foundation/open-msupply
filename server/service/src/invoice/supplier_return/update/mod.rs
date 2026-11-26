@@ -337,7 +337,7 @@ mod test {
             .unwrap();
 
         let original_stock_line = stock_line_row_repo
-            .find_one_by_id(&stock_line_id)
+            .find_one_by_id_any_store(&stock_line_id)
             .unwrap()
             .unwrap();
 
@@ -358,7 +358,7 @@ mod test {
         assert!(result.invoice_row.shipped_datetime.is_some());
 
         let updated_stock_line = stock_line_row_repo
-            .find_one_by_id(&stock_line_id)
+            .find_one_by_id_any_store(&stock_line_id)
             .unwrap()
             .unwrap();
 
@@ -387,7 +387,7 @@ mod test {
             .unwrap();
 
         let original_stock_line = stock_line_row_repo
-            .find_one_by_id(&stock_line_id)
+            .find_one_by_id_any_store(&stock_line_id)
             .unwrap()
             .unwrap();
 
@@ -407,7 +407,7 @@ mod test {
         assert!(result.invoice_row.shipped_datetime.is_some());
 
         let updated_stock_line = stock_line_row_repo
-            .find_one_by_id(&stock_line_id)
+            .find_one_by_id_any_store(&stock_line_id)
             .unwrap()
             .unwrap();
 

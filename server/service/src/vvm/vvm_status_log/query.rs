@@ -9,7 +9,8 @@ pub fn get_vvm_status_logs_by_stock_line(
     store_id: &str,
     stock_line_id: &str,
 ) -> Result<Vec<VVMStatusLogRow>, RepositoryError> {
-    let stock_line = StockLineRowRepository::new(connection).find_one_by_id(stock_line_id)?;
+    let stock_line =
+        StockLineRowRepository::new(connection).find_one_by_id_any_store(stock_line_id)?;
     if stock_line.is_none_or(|stock_line| stock_line.store_id != store_id) {
         return Ok(Vec::new());
     }

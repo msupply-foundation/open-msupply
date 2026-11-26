@@ -375,7 +375,7 @@ mod test {
             None
         );
         let stock_line = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&other_store_stock_line.id)
+            .find_one_by_id_any_store(&other_store_stock_line.id)
             .unwrap()
             .unwrap();
         assert_eq!(
@@ -440,7 +440,7 @@ mod test {
         let stock_line_for_invoice_line = |invoice_line: &InvoiceLineRow| {
             let stock_line_id = invoice_line.stock_line_id.clone().unwrap();
             StockLineRowRepository::new(&connection)
-                .find_one_by_id(&stock_line_id)
+                .find_one_by_id_any_store(&stock_line_id)
                 .unwrap()
                 .unwrap()
         };
@@ -454,7 +454,7 @@ mod test {
 
         // New line on New Outbound invoice
         let available_number_of_packs = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&mock_stock_line_si_d()[0].id.clone())
+            .find_one_by_id_any_store(&mock_stock_line_si_d()[0].id.clone())
             .unwrap()
             .unwrap()
             .available_number_of_packs;
@@ -514,7 +514,7 @@ mod test {
             )
             .unwrap();
         let stock_line = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&stock_line_with_volume().id)
+            .find_one_by_id_any_store(&stock_line_with_volume().id)
             .unwrap()
             .unwrap();
         assert_eq!(
@@ -524,7 +524,7 @@ mod test {
 
         // New line on Allocated Invoice
         let available_number_of_packs = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&mock_stock_line_b().id.clone())
+            .find_one_by_id_any_store(&mock_stock_line_b().id.clone())
             .unwrap()
             .unwrap()
             .available_number_of_packs;
@@ -569,7 +569,7 @@ mod test {
 
         // New line on Picked invoice
         let stock_line = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&mock_item_b_lines()[0].id.clone())
+            .find_one_by_id_any_store(&mock_item_b_lines()[0].id.clone())
             .unwrap()
             .unwrap();
 
@@ -620,7 +620,7 @@ mod test {
         // Prescription
         context.store_id = mock_store_a().id;
         let available_number_of_packs = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&mock_stock_line_a().id.clone())
+            .find_one_by_id_any_store(&mock_stock_line_a().id.clone())
             .unwrap()
             .unwrap()
             .available_number_of_packs;

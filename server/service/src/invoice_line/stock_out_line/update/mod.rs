@@ -411,7 +411,7 @@ mod test {
         );
         assert_eq!(
             StockLineRowRepository::new(&connection)
-                .find_one_by_id(&other_store_stock_line.id)
+                .find_one_by_id_any_store(&other_store_stock_line.id)
                 .unwrap(),
             Some(other_store_stock_line)
         );
@@ -443,7 +443,7 @@ mod test {
         let stock_line_for_invoice_line = |invoice_line: &InvoiceLineRow| {
             let stock_line_id = invoice_line.stock_line_id.as_ref().unwrap();
             StockLineRowRepository::new(&connection)
-                .find_one_by_id(stock_line_id)
+                .find_one_by_id_any_store(stock_line_id)
                 .unwrap()
                 .unwrap()
         };
@@ -482,7 +482,7 @@ mod test {
 
         // New line on new outbound invoice
         let previous_available_number_of_packs = StockLineRowRepository::new(&connection)
-            .find_one_by_id(
+            .find_one_by_id_any_store(
                 &mock_outbound_shipment_c_invoice_lines()[0]
                     .stock_line_id
                     .clone()
@@ -538,7 +538,7 @@ mod test {
 
         // Update line for Allocated invoices with different stock line
         let previous_available_number_of_packs = StockLineRowRepository::new(&connection)
-            .find_one_by_id(
+            .find_one_by_id_any_store(
                 &mock_outbound_shipment_c_invoice_lines()[0]
                     .stock_line_id
                     .clone()
@@ -548,7 +548,7 @@ mod test {
             .unwrap()
             .available_number_of_packs;
         let new_available_number_of_packs = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&mock_stock_line_b().id.clone())
+            .find_one_by_id_any_store(&mock_stock_line_b().id.clone())
             .unwrap()
             .unwrap()
             .available_number_of_packs;
@@ -600,7 +600,7 @@ mod test {
 
         // Update line for Picked invoices
         let previous_totals = StockLineRowRepository::new(&connection)
-            .find_one_by_id(
+            .find_one_by_id_any_store(
                 &mock_outbound_shipment_a_invoice_lines()[0]
                     .stock_line_id
                     .clone()
@@ -661,7 +661,7 @@ mod test {
             )
             .unwrap();
         let stock_line = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&stock_line_with_volume().id)
+            .find_one_by_id_any_store(&stock_line_with_volume().id)
             .unwrap()
             .unwrap();
         assert_eq!(
@@ -681,7 +681,7 @@ mod test {
             )
             .unwrap();
         let stock_line = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&stock_line_with_volume().id)
+            .find_one_by_id_any_store(&stock_line_with_volume().id)
             .unwrap()
             .unwrap();
         assert_eq!(
@@ -1199,7 +1199,10 @@ mod test {
             )
             .unwrap();
 
-        let after = stock_line_repo.find_one_by_id(&batch.id).unwrap().unwrap();
+        let after = stock_line_repo
+            .find_one_by_id_any_store(&batch.id)
+            .unwrap()
+            .unwrap();
         assert_eq!(after.vvm_status_id, Some(mock_vvm_status_a().id));
         assert_eq!(
             after.available_number_of_packs,
@@ -1271,7 +1274,10 @@ mod test {
             )
             .unwrap();
 
-        let after = stock_line_repo.find_one_by_id(&batch.id).unwrap().unwrap();
+        let after = stock_line_repo
+            .find_one_by_id_any_store(&batch.id)
+            .unwrap()
+            .unwrap();
         assert_eq!(after.vvm_status_id, None);
     }
 
@@ -1337,7 +1343,10 @@ mod test {
             )
             .unwrap();
 
-        let after = stock_line_repo.find_one_by_id(&batch.id).unwrap().unwrap();
+        let after = stock_line_repo
+            .find_one_by_id_any_store(&batch.id)
+            .unwrap()
+            .unwrap();
         assert_eq!(after.vvm_status_id, Some(mock_vvm_status_b().id));
 
         let logs = VVMStatusLogRepository::new(&connection)

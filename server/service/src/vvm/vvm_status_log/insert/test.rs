@@ -92,7 +92,7 @@ mod insert {
         );
         // Nothing is changed on store B's stock
         let other_store_stock_line = StockLineRowRepository::new(&context.connection)
-            .find_one_by_id(&mock_item_b_stock_line_a().id)
+            .find_one_by_id_any_store(&mock_item_b_stock_line_a().id)
             .unwrap()
             .unwrap();
         assert_eq!(
@@ -166,7 +166,7 @@ mod insert {
 
         // Check if the VVM Status Id is updated in the stock line
         let updated_stock_line = StockLineRowRepository::new(&context.connection)
-            .find_one_by_id(&result.stock_line_id)
+            .find_one_by_id_any_store(&result.stock_line_id)
             .unwrap()
             .unwrap();
 

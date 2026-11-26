@@ -213,7 +213,8 @@ fn record_scanned_barcode(
     for mut line in lines {
         // The box's barcode labels its stock, but never replaces one it has
         if let Some(stock_line_id) = &line.stock_line_id {
-            if let Some(mut stock_line) = stock_repo.find_one_by_id(stock_line_id)? {
+            // The line's own stock, on the store's invoice
+            if let Some(mut stock_line) = stock_repo.find_one_by_id_any_store(stock_line_id)? {
                 if stock_line.barcode.is_none() {
                     stock_line.barcode = Some(value.to_string());
                     stock_repo.upsert_one(&stock_line)?;
@@ -761,7 +762,7 @@ mod test {
         let stock = StockLineRowRepository::new(&connection);
         assert_eq!(
             stock
-                .find_one_by_id(&mock_stock_line_a().id)
+                .find_one_by_id_any_store(&mock_stock_line_a().id)
                 .unwrap()
                 .unwrap()
                 .barcode,
@@ -769,7 +770,7 @@ mod test {
         );
         assert_eq!(
             stock
-                .find_one_by_id("labelled_stock")
+                .find_one_by_id_any_store("labelled_stock")
                 .unwrap()
                 .unwrap()
                 .barcode,

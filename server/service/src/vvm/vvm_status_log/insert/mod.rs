@@ -42,7 +42,7 @@ pub fn insert_vvm_status_log(
 
             let stock_line_repository = StockLineRowRepository::new(connection);
             let mut stock_line = stock_line_repository
-                .find_one_by_id(&input.stock_line_id.to_string())?
+                .find_one_by_id_any_store(&input.stock_line_id.to_string())?
                 .ok_or(InsertVVMStatusLogError::StockLineDoesNotExist)?;
 
             stock_line.vvm_status_id = Some(vvm_status_log.status_id.clone());
