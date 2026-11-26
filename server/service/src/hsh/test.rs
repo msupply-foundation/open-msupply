@@ -564,8 +564,31 @@ async fn hsh_client_reports_a_reply_that_stops_part_way_as_cannot_reach() {
     let port = listener.local_addr().unwrap().port();
     let server = std::thread::spawn(move || {
         let (mut stream, _) = listener.accept().unwrap();
-        let mut request = [0u8; 4096];
-        let _ = stream.read(&mut request);
+        // Read the whole request before replying, however many pieces it arrives in, so the
+        // error can only come from reading the reply's body, not from sending the request
+        let mut request = Vec::new();
+        let mut buffer = [0u8; 4096];
+        let headers_end = loop {
+            if let Some(end) = request.windows(4).position(|window| window == b"\r\n\r\n") {
+                break end + 4;
+            }
+            let read = stream.read(&mut buffer).unwrap();
+            assert!(read > 0, "the request ended before its headers did");
+            request.extend_from_slice(&buffer[..read]);
+        };
+        let content_length = String::from_utf8_lossy(&request[..headers_end])
+            .lines()
+            .find_map(|line| {
+                let (name, value) = line.split_once(':')?;
+                name.eq_ignore_ascii_case("content-length")
+                    .then(|| value.trim().parse::<usize>().unwrap())
+            })
+            .unwrap_or(0);
+        while request.len() < headers_end + content_length {
+            let read = stream.read(&mut buffer).unwrap();
+            assert!(read > 0, "the request ended before its body did");
+            request.extend_from_slice(&buffer[..read]);
+        }
         stream
             .write_all(
                 b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 100\r\n\r\n{\"data\":",
