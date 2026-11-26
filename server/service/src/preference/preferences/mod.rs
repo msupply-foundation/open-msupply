@@ -102,6 +102,8 @@ pub mod decimal_places_for_numbers;
 pub use decimal_places_for_numbers::*;
 pub mod tender_price_blind_methods;
 pub use tender_price_blind_methods::*;
+pub mod report_store_tags;
+pub use report_store_tags::*;
 
 pub struct PreferenceProvider {
     // Global preferences
