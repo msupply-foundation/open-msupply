@@ -129,6 +129,7 @@ import {
   quoteRows,
   pagerTargets,
   quoteSort,
+  sortOffered,
   quoteTint,
   rankText,
   requestedText,
@@ -828,7 +829,11 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
       {
         id: QUOTE_COLUMN.rank,
         c: { id: QUOTE_COLUMN.rank, accessor: rankText },
-        sortKey: QUOTE_SORT_KEY.rank,
+        // Price blind, the rank's sort isn't offered: it would give the order
+        // of costs away, so the header takes no click.
+        sortKey: sortOffered(QUOTE_SORT_KEY.rank, props.showPrices)
+          ? QUOTE_SORT_KEY.rank
+          : undefined,
         header: () => (
           <HintedHeader
             text={t('tender.evaluation.pref-rank')}

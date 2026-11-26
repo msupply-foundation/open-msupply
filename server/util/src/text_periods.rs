@@ -206,7 +206,11 @@ fn overlaps(spans: &[Range<usize>], span: &Range<usize>) -> bool {
 pub fn whole_months_between(from: NaiveDate, to: NaiveDate) -> i32 {
     if to < from {
         let back = whole_months_between(to, from);
-        let exact = from.checked_sub_months(Months::new(back as u32)) == Some(to);
+        // Exact when counting back the whole months lands on `to`, or past it from a month's
+        // last day (28 Feb back one month is 28 Jan, past 31 Jan).
+        let exact = from
+            .checked_sub_months(Months::new(back as u32))
+            .is_some_and(|date| date <= to);
         return if exact { -back } else { -back - 1 };
     }
     let mut months = (to.year() - from.year()) * 12 + to.month() as i32 - from.month() as i32;
@@ -343,5 +347,9 @@ mod test {
         assert_eq!(whole_months_between(day(2026, 3, 15), day(2026, 3, 1)), -1);
         assert_eq!(whole_months_between(day(2026, 3, 31), day(2026, 2, 28)), -1);
         assert_eq!(whole_months_between(day(2026, 3, 31), day(2026, 2, 27)), -2);
+        // Counting back from a shorter month's last day agrees with counting forward.
+        assert_eq!(whole_months_between(day(2026, 2, 28), day(2026, 1, 31)), -1);
+        assert_eq!(whole_months_between(day(2026, 2, 28), day(2026, 1, 28)), -1);
+        assert_eq!(whole_months_between(day(2026, 2, 28), day(2026, 1, 27)), -2);
     }
 }

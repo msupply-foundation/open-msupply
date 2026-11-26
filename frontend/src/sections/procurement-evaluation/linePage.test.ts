@@ -39,6 +39,7 @@ import {
   quoteDocumentRows,
   quoteRows,
   quoteSort,
+  sortOffered,
   quoteTint,
   rankText,
   requestedText,
@@ -434,6 +435,16 @@ describe('OMS-REG-PRCM-EVL-08.11 sorting a column orders the quotes by it', () =
     expect(
       quoteSort({ key: QUOTE_SORT_KEY[QUOTE_COLUMN.decision] }, false)
     ).toEqual({ key: 'decision' });
+  });
+  it('price blind, Pref · Rank and the price columns offer no sort', () => {
+    expect(sortOffered(QUOTE_SORT_KEY[QUOTE_COLUMN.rank], false)).toBe(false);
+    expect(sortOffered(QUOTE_SORT_KEY[QUOTE_COLUMN.unitCost], false)).toBe(
+      false
+    );
+    expect(sortOffered(QUOTE_SORT_KEY[QUOTE_COLUMN.supplier], false)).toBe(
+      true
+    );
+    expect(sortOffered(QUOTE_SORT_KEY[QUOTE_COLUMN.rank], true)).toBe(true);
   });
   it('every column of the table has a sort', () => {
     expect(Object.keys(QUOTE_SORT_KEY).sort()).toEqual(

@@ -262,6 +262,10 @@ export const QUOTE_PINNING = {
   ],
 };
 
+/** Whether a sort can be used: a sort that needs prices only with prices. */
+export const sortOffered = (key: QuoteSortKey, showPrices: boolean): boolean =>
+  showPrices || !PRICE_SORT_KEYS.includes(key);
+
 /**
  * The order the quotes are read in: the user's sort, unless it needs prices
  * while price blind; otherwise by Pref · Rank with prices, the preferred
@@ -271,8 +275,7 @@ export const quoteSort = (
   userSort: QuoteSort | undefined,
   showPrices: boolean
 ): QuoteSort => {
-  if (userSort && (showPrices || !PRICE_SORT_KEYS.includes(userSort.key)))
-    return userSort;
+  if (userSort && sortOffered(userSort.key, showPrices)) return userSort;
   return showPrices
     ? { key: 'rank', desc: false }
     : { key: 'supplierName', desc: false };
