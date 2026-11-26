@@ -7,35 +7,42 @@ import { isAcceptable, type LineQuote, type PageLine } from './linePage';
 
 /*
  * Ranking a tender line's quotes on the line page (spec/procurement/evaluation
- * rules § ranking quotes; ui-surface EV2 › quotes). Plain functions, so the
- * rules are tested without a DOM. The server owns the order: it ranks by cost,
- * swaps a rank given by hand, ranks a newly acceptable quote last and closes
- * the ranks up. The page shows the ranks the server answers with and decides
- * only what to ask it for and which control to offer.
+ * rules § ranking quotes; ui-surface EV2 › preferred and rank). Plain
+ * functions, so the rules are tested without a DOM. The server owns the order:
+ * it ranks the preferred quote 1 and the rest by cost, swaps a rank given by
+ * hand, ranks a newly acceptable quote last and closes the ranks up. The page
+ * shows the ranks the server answers with and decides only what to ask it for
+ * and which control to offer.
  */
 
 /** How many of the line's quotes are acceptable: the highest rank. */
 export const acceptableQuoteCount = (line: Pick<PageLine, 'quotes'>): number =>
   line.quotes.filter(isAcceptable).length;
 
+/** Whether the line has a preferred quote, which holds rank 1. */
+export const hasPreferredQuote = (line: Pick<PageLine, 'quotes'>): boolean =>
+  line.quotes.some(quote => quote.isPreferred);
+
 /**
  * A rank can be chosen only for an acceptable quote on a line with at least
  * two acceptable quotes (EVL-05.20): with one there is nothing to put it
- * ahead of.
+ * ahead of. The preferred quote's 1 can't be changed (EVL-05.28).
  */
 export const canChooseRank = (
   line: Pick<PageLine, 'quotes'>,
   quote: LineQuote
-): boolean => isAcceptable(quote) && acceptableQuoteCount(line) >= 2;
+): boolean =>
+  isAcceptable(quote) && !quote.isPreferred && acceptableQuoteCount(line) >= 2;
 
 /**
- * What a quote's Rank cell shows (ui-surface EV2 › quotes):
- * - `hidden`: price blind, where a rank would give away the order of costs.
- * - `select`: the choice of 1 to the number of acceptable quotes, while the
- *   ranks can be changed, on an acceptable quote of a line with two or more.
- * - `value`: the rank, or "—" for a quote that has none.
+ * What a quote's Pref · Rank cell shows (ui-surface EV2 › preferred and rank):
+ * - `none`: nothing, for a quote that isn't acceptable.
+ * - `after-prices`: price blind, where a rank would give away the order of
+ *   costs: "After prices", or "Preferred" on the preferred quote.
+ * - `select`: the star and a choice of rank, while the ranks can be changed.
+ * - `value`: the star and the rank.
  */
-export type RankCell = 'hidden' | 'select' | 'value';
+export type RankCell = 'none' | 'after-prices' | 'select' | 'value';
 
 export const rankCell = (
   line: Pick<PageLine, 'quotes'>,
@@ -43,18 +50,27 @@ export const rankCell = (
   showPrices: boolean,
   mode: EvaluationMode
 ): RankCell => {
-  if (!showPrices) return 'hidden';
+  if (!isAcceptable(quote)) return 'none';
+  if (!showPrices) return 'after-prices';
   return mode === 'edit' && canChooseRank(line, quote) ? 'select' : 'value';
 };
 
-/** The rank select's choices: 1 to the number of acceptable quotes. */
+/**
+ * The rank select's choices: 1 to the number of acceptable quotes, less 1
+ * while the line has a preferred quote, which holds it.
+ */
 export const rankOptions = (
   line: Pick<PageLine, 'quotes'>
-): { value: string; label: string }[] =>
-  Array.from({ length: acceptableQuoteCount(line) }, (_, index) => {
-    const rank = String(index + 1);
-    return { value: rank, label: rank };
-  });
+): { value: string; label: string }[] => {
+  const first = hasPreferredQuote(line) ? 2 : 1;
+  return Array.from(
+    { length: acceptableQuoteCount(line) - first + 1 },
+    (_, index) => {
+      const rank = String(first + index);
+      return { value: rank, label: rank };
+    }
+  );
+};
 
 /** The rank as the select holds it: '' for a quote with none. */
 export const rankSelectValue = (quote: LineQuote): string =>
@@ -75,12 +91,14 @@ export const rankChange = (
   const rank = Number(value);
   if (!Number.isInteger(rank) || rank === quote.rank) return undefined;
   if (rank < 1 || rank > acceptableQuoteCount(line)) return undefined;
+  if (quote.isPreferred || (rank === 1 && hasPreferredQuote(line)))
+    return undefined;
   return { tenderId, id: quote.id, rank };
 };
 
 /**
- * Rank cheapest first: the line returns to cost order and follows cost from
- * then on (EVL-05.15, 05.16).
+ * Rank cheapest first: the line returns to cost order, after its preferred
+ * quote, and follows cost from then on (EVL-05.15, 05.16).
  */
 export const returnToCostOrder = (
   tenderId: string,
@@ -90,18 +108,19 @@ export const returnToCostOrder = (
 /**
  * Whether a rank rejection means the page's line is out of date, so it is read
  * again: the server counted a different number of acceptable quotes than the
- * page shows, or the quote is no longer acceptable (another session judged it
- * since). Read again, the rank choices match what the rejection says.
+ * page shows, the quote is no longer acceptable, or the line has a preferred
+ * quote the page doesn't show (another session judged it since). Read again,
+ * the rank choices match what the rejection says.
  */
 export const rereadsAfterRejection = (error: { __typename: string }): boolean =>
   error.__typename === 'TenderQuoteRankOutOfRange' ||
-  error.__typename === 'RankedQuoteMustBeAcceptable';
+  error.__typename === 'RankedQuoteMustBeAcceptable' ||
+  error.__typename === 'PreferredQuoteRanksFirst';
 
 /**
- * The Rank and +/- % columns' widths (rem): the rank select and the
- * adjustment input at their small size. They show only with prices, so they
- * don't count against the price-blind row's 1180px budget
- * (linePage.QUOTE_WIDTH_REM).
+ * The Pref · Rank column's width (rem): the star and the rank select at their
+ * small size, or "After prices" while price blind.
  */
-export const RANK_WIDTH_REM = 5.5;
+export const RANK_WIDTH_REM = 9.5;
+/** The +/- % column's width (rem): the adjustment input at its small size. */
 export const ADJUSTMENT_WIDTH_REM = 7;

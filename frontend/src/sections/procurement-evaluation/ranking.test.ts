@@ -4,7 +4,6 @@ import commonEn from '@/intl/locales/en/common.json';
 import { rejectionText, savedLine } from './judging';
 import {
   lineReadKey,
-  quoteColumnVisibility,
   quoteSort,
   rankText,
   showsRankCheapestFirst,
@@ -70,6 +69,7 @@ const quote = (over: Partial<LineQuote> = {}): LineQuote => ({
   supplierComment: null,
   documentsCount: 0,
   supplierDocumentsCount: 0,
+  shelfLifeMonths: null,
   ...over,
 });
 
@@ -122,6 +122,7 @@ const line = (over: Partial<PageLine> = {}): PageLine => ({
   internalComment: null,
   evaluationNote: null,
   isRankedByHand: false,
+  requiredShelfLifeMonths: null,
   quoteCount: 5,
   quotes: [A, B, C, D, E],
   ...over,
@@ -135,13 +136,13 @@ const afterSave = (shown: PageLine, answer: PageLine): LineQuote[] =>
 const ranksById = (quotes: readonly LineQuote[]) =>
   Object.fromEntries(quotes.map(q => [q.id, rankText(q)]));
 
-describe('OMS-REG-PRCM-EVL-05.1 acceptable quotes are ranked from the lowest adjusted unit cost', () => {
-  it('reads the quotes cheapest first with prices, and shows the rank the server gave each', () => {
+describe('OMS-REG-PRCM-EVL-05.1 acceptable quotes are ranked from the lowest unit cost', () => {
+  it('reads the quotes by rank with prices, and shows the rank the server gave each', () => {
     expect(quoteSort(undefined, true)).toEqual({
-      key: 'adjustedUnitCost',
+      key: 'rank',
       desc: false,
     });
-    // Read in cost order, each row shows the rank the server gave it.
+    // Read in rank order, each row shows the rank the server gave it.
     expect(line().quotes.map(q => q.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
     expect(ranksById(line().quotes)).toEqual({
       a: '1',
@@ -152,10 +153,9 @@ describe('OMS-REG-PRCM-EVL-05.1 acceptable quotes are ranked from the lowest adj
     });
   });
   it('shows ranks only with prices', () => {
-    expect(quoteColumnVisibility(true, line().quotes).rank).toBe(true);
-    expect(quoteColumnVisibility(false, line().quotes).rank).toBe(false);
-    expect(rankCell(line(), A, false, 'edit')).toBe('hidden');
-    expect(rankCell(line(), A, false, 'read')).toBe('hidden');
+    expect(rankCell(line(), A, false, 'edit')).toBe('after-prices');
+    expect(rankCell(line(), A, false, 'read')).toBe('after-prices');
+    expect(rankCell(line(), A, true, 'edit')).not.toBe('after-prices');
   });
 });
 
@@ -557,10 +557,9 @@ describe('OMS-REG-PRCM-EVL-05.20 a rank can be chosen only on a line with at lea
     expect(canChooseRank(one, one.quotes[0])).toBe(false);
     expect(rankCell(one, one.quotes[0], true, 'edit')).toBe('value');
   });
-  it('shows "—" for a quote that isn\'t acceptable', () => {
+  it("shows nothing for a quote that isn't acceptable", () => {
     expect(canChooseRank(line(), E)).toBe(false);
-    expect(rankCell(line(), E, true, 'edit')).toBe('value');
-    expect(rankText(E)).toBe('—');
+    expect(rankCell(line(), E, true, 'edit')).toBe('none');
   });
   it("shows the rank as a value when the ranks can't be changed", () => {
     expect(rankCell(line(), A, true, 'read')).toBe('value');
@@ -580,5 +579,73 @@ describe('OMS-REG-PRCM-EVL-05.23 a line\'s first rank by hand adds a "ranks now 
   it('offers Rank cheapest first once the answer says the line is ranked by hand', () => {
     const answer = line({ isRankedByHand: true });
     expect(showsRankCheapestFirst(answer, true, true)).toBe(true);
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-05.26 the preferred quote is ranked 1, the rest after it', () => {
+  // The server ranks; the page shows the ranks it answers with. C, the
+  // third cheapest, preferred: it is 1 and the others keep their order.
+  const answer = line({
+    quotes: [
+      { ...A, rank: 2 },
+      { ...B, rank: 3 },
+      { ...C, rank: 1, isPreferred: true },
+      { ...D, rank: 4 },
+      E,
+    ],
+  });
+  it('shows the ranks the server answers with, the preferred quote 1', () => {
+    expect(ranksById(afterSave(line(), answer))).toEqual({
+      a: '2',
+      b: '3',
+      c: '1',
+      d: '4',
+      e: '—',
+    });
+  });
+  it('shows the preferred quote’s 1 as a number, not a choice', () => {
+    const preferred = answer.quotes[2]!;
+    expect(canChooseRank(answer, preferred)).toBe(false);
+    expect(rankCell(answer, preferred, true, 'edit')).toBe('value');
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-05.28 neither the preferred quote’s 1 nor a way to it is offered by hand', () => {
+  const withPreferred = line({
+    quotes: [{ ...A, isPreferred: true }, B, C, D, E],
+  });
+  it('offers 2 to the number of acceptable quotes while the line has a preferred quote', () => {
+    expect(rankOptions(withPreferred).map(option => option.value)).toEqual([
+      '2',
+      '3',
+      '4',
+    ]);
+    expect(rankOptions(line()).map(option => option.value)).toEqual([
+      '1',
+      '2',
+      '3',
+      '4',
+    ]);
+  });
+  it('asks for no rank that would move the preferred quote, or give 1 to another', () => {
+    expect(rankChange('t1', withPreferred, B, '1')).toBeUndefined();
+    expect(
+      rankChange('t1', withPreferred, withPreferred.quotes[0]!, '3')
+    ).toBeUndefined();
+    expect(rankChange('t1', withPreferred, C, '2')).toEqual({
+      tenderId: 't1',
+      id: 'c',
+      rank: 2,
+    });
+  });
+  it('reads the line again when the server refuses, its preferred quote unseen', () => {
+    const refused = {
+      __typename: 'PreferredQuoteRanksFirst',
+      description: "The line's preferred quote is ranked first",
+    };
+    expect(rereadsAfterRejection(refused)).toBe(true);
+    expect(rejectionText(refused)).toBe(
+      'The preferred quote is always ranked first.'
+    );
   });
 });

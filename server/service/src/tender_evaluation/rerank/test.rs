@@ -36,7 +36,7 @@ fn q(name: &str) -> String {
 }
 
 fn evaluate(context: &ServiceContext, input: EvaluateTenderQuoteInput) {
-    evaluate_tender_quote(context, &context.store_id, input).unwrap();
+    evaluate_tender_quote(context, &context.store_id, input, util::date_now()).unwrap();
 }
 
 fn acceptable(context: &ServiceContext, quote: &str) {
@@ -220,11 +220,11 @@ async fn a_deleted_quote_leaves_the_ranks_and_preferred_mark() {
     );
     assert_eq!(
         ranks(&connection, TENDER),
-        [Some(2), Some(3), Some(1), Some(4)]
+        [Some(1), Some(3), Some(2), Some(4)]
     );
 
-    // name_a's first quote, preferred and ranked 2nd, is taken out before it is deleted: those
-    // after it move up, and the line has no preferred quote.
+    // name_a's first quote, preferred and so ranked 1st, is taken out before it is deleted:
+    // those after it move up, and the line has no preferred quote.
     take_quote_out_of_ranks(&connection, &q(a1)).unwrap();
     let taken_out = quote_row(&connection, &q(a1));
     assert_eq!(taken_out.rank, None);

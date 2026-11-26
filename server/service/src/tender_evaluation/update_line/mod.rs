@@ -1,7 +1,7 @@
 //! A tender line's evaluation: its evaluation note, and returning its ranks to cost order
 //! (spec/procurement/evaluation/rules.md, "Comments and notes" and "Ranking quotes").
 
-use chrono::Utc;
+use chrono::{NaiveDate, Utc};
 use repository::{RepositoryError, TenderLineRow, TenderLineRowRepository, TransactionError};
 
 use super::{
@@ -49,6 +49,7 @@ pub fn update_tender_line_evaluation(
     ctx: &ServiceContext,
     store_id: &str,
     input: UpdateTenderLineEvaluationInput,
+    today: NaiveDate,
 ) -> Result<EvaluationLine, UpdateTenderLineEvaluationError> {
     ctx.connection
         .transaction_sync(|connection| {
@@ -96,6 +97,7 @@ pub fn update_tender_line_evaluation(
         store_id,
         &input.tender_id,
         &input.id,
+        today,
     )?)
 }
 

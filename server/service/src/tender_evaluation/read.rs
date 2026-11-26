@@ -17,9 +17,14 @@ use repository::{
     TenderSupplierRepository,
 };
 
-use super::figures::{
-    ComparedQuote, QuoteFigures, SupplierNameKey, costs_equal, lowest_quote_ids, quote_figures,
-    store_currency_rate, supplier_name_order,
+use chrono::NaiveDate;
+
+use super::{
+    figures::{
+        ComparedQuote, QuoteFigures, SupplierNameKey, costs_equal, lowest_quote_ids, quote_figures,
+        store_currency_rate, supplier_name_order,
+    },
+    shelf_life::{offered_shelf_life_months, required_shelf_life_months},
 };
 use crate::{
     service_provider::ServiceContext,
@@ -41,6 +46,9 @@ pub struct EvaluationQuote {
     pub documents_count: u32,
     /// The supplier's documents, for the whole quote.
     pub supplier_documents_count: u32,
+    /// The quote's shelf life in whole months, read from its shelf life or expiry; negative
+    /// once an expiry date has passed. `None` when it can't be read.
+    pub shelf_life_months: Option<i32>,
 }
 
 impl EvaluationQuote {
@@ -68,8 +76,8 @@ impl ComparedQuote for EvaluationQuote {
         self.quote.evaluation_outcome
     }
 
-    fn adjusted_unit_cost(&self) -> Option<f64> {
-        self.figures.adjusted_unit_cost
+    fn compared_unit_cost(&self) -> Option<f64> {
+        self.figures.compared_unit_cost
     }
 }
 
@@ -97,8 +105,11 @@ pub struct EvaluationLine {
     pub disqualified_count: u32,
     pub preferred_quote_state: PreferredQuoteState,
     /// The line's preferred quote has a quote beside it, not disqualified, with a lower
-    /// adjusted unit cost. A quote that can't be costed is compared with nothing.
+    /// compared unit cost. A quote that can't be costed is compared with nothing.
     pub preferred_is_not_cheapest: bool,
+    /// The shelf life the line's supply conditions ask for, in whole months. `None` when they
+    /// name none that can be read.
+    pub required_shelf_life_months: Option<i32>,
 }
 
 impl EvaluationLine {
@@ -150,19 +161,25 @@ impl EvaluationLine {
             (false, None, _) => PreferredQuoteState::NoPreferredQuote,
         };
         let preferred_is_not_cheapest = preferred
-            .and_then(|preferred| preferred.figures.adjusted_unit_cost)
+            .and_then(|preferred| preferred.figures.compared_unit_cost)
             .is_some_and(|preferred_cost| {
                 quotes.iter().any(|quote| {
                     !quote.quote.is_preferred
                         && quote.quote.evaluation_outcome
                             != TenderQuoteEvaluationOutcome::Disqualified
-                        && quote.figures.adjusted_unit_cost.is_some_and(|cost| {
+                        && quote.figures.compared_unit_cost.is_some_and(|cost| {
                             cost < preferred_cost && !costs_equal(cost, preferred_cost)
                         })
                 })
             });
 
+        let required_shelf_life_months = line
+            .supply_conditions
+            .as_deref()
+            .and_then(required_shelf_life_months);
+
         EvaluationLine {
+            required_shelf_life_months,
             line,
             quotes,
             supplier_count,
@@ -185,11 +202,13 @@ pub enum TenderEvaluationReadError {
 }
 
 /// The tender's lines, in line-number order, each with its quotes. The tender must be the
-/// store's.
+/// store's. `today` is the user's date, which a shelf life given as an expiry date is counted
+/// from.
 pub(crate) fn tender_evaluation_lines(
     ctx: &ServiceContext,
     store_id: &str,
     tender_id: &str,
+    today: NaiveDate,
 ) -> Result<(TenderRow, Vec<EvaluationLine>), TenderEvaluationReadError> {
     let connection = &ctx.connection;
     let tender = find_store_tender(connection, store_id, tender_id)?;
@@ -197,7 +216,7 @@ pub(crate) fn tender_evaluation_lines(
     let lines = TenderLineRepository::new(connection).query_by_filter(
         TenderLineFilter::new().tender_id(EqualFilter::equal_to(tender_id.to_string())),
     )?;
-    let mut quotes_by_line = tender_evaluation_quotes(ctx, store_id, &tender)?;
+    let mut quotes_by_line = tender_evaluation_quotes(ctx, store_id, &tender, today)?;
 
     let lines = lines
         .into_iter()
@@ -215,6 +234,7 @@ fn tender_evaluation_quotes(
     ctx: &ServiceContext,
     store_id: &str,
     tender: &TenderRow,
+    today: NaiveDate,
 ) -> Result<HashMap<String, Vec<EvaluationQuote>>, TenderEvaluationReadError> {
     let connection = &ctx.connection;
     let tender_id = EqualFilter::equal_to(tender.id.clone());
@@ -287,6 +307,7 @@ fn tender_evaluation_quotes(
                 .get(&quote.tender_supplier_id)
                 .copied()
                 .unwrap_or_default(),
+            shelf_life_months: offered_shelf_life_months(&quote.shelf_life, today),
             quote,
         };
         by_line

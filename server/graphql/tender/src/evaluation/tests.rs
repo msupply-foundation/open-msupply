@@ -392,3 +392,48 @@ async fn graphql_tender_evaluation_line() {
         "RecordNotFound"
     );
 }
+
+const SHELF_LIFE: &str = r#"
+query line($storeId: String!, $tenderId: String!, $tenderLineId: String!, $timezoneOffset: Int) {
+    tenderEvaluationLine(storeId: $storeId, tenderId: $tenderId, tenderLineId: $tenderLineId, timezoneOffset: $timezoneOffset) {
+        ... on TenderEvaluationLineDetailNode { line { quotes { id shelfLifeMonths } } }
+    }
+}"#;
+
+#[actix_rt::test]
+async fn graphql_tender_evaluation_shelf_life_counts_from_the_users_date() {
+    let (connection, settings) =
+        setup("graphql_tender_evaluation_shelf_life_counts_from_the_users_date").await;
+    // UTC-12 and UTC+14 are always on different dates. An expiry 24 months from the date
+    // in UTC-12 is 24 months off there, and less than 24 months off in UTC+14.
+    let behind = Utc::now().with_timezone(&chrono::FixedOffset::west_opt(12 * 3600).unwrap());
+    let expiry = behind
+        .date_naive()
+        .checked_add_months(chrono::Months::new(24))
+        .unwrap();
+    let repository = TenderQuoteRowRepository::new(&connection);
+    let mut q2a = repository.find_one_by_id("q2a").unwrap().unwrap();
+    q2a.shelf_life = format!("Exp {}", expiry.format("%Y-%m-%d"));
+    repository.upsert_one(&q2a).unwrap();
+
+    let months = |data: Value| {
+        data["tenderEvaluationLine"]["line"]["quotes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|quote| quote["id"] == "q2a")
+            .unwrap()["shelfLifeMonths"]
+            .clone()
+    };
+    let variables = |offset: i32| {
+        json!({
+            "storeId": mock_store_a().id,
+            "tenderId": TENDER,
+            "tenderLineId": "line_2",
+            "timezoneOffset": offset
+        })
+    };
+    // covers: OMS-REG-PRCM-EVL-02.13
+    assert_eq!(months(run(&settings, SHELF_LIFE, variables(-12)).await), 24);
+    assert_eq!(months(run(&settings, SHELF_LIFE, variables(14)).await), 23);
+}

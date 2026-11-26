@@ -14,11 +14,12 @@ use service::{
 use super::{
     errors::{
         OutcomeNotAllowedForDirectContracting, PreferredQuoteMustBeAcceptable,
-        PriceAdjustmentTooLow, RankedQuoteMustBeAcceptable, TenderEvaluationNotStarted,
-        TenderQuoteRankOutOfRange, TenderResponseDeadlineNotPassed,
+        PreferredQuoteRanksFirst, PriceAdjustmentTooLow, RankedQuoteMustBeAcceptable,
+        TenderEvaluationNotStarted, TenderQuoteRankOutOfRange, TenderResponseDeadlineNotPassed,
     },
     evaluation_write_context,
     types::{TenderEvaluationLineNode, TenderQuoteEvaluationOutcome},
+    user_today,
 };
 use crate::errors::TenderIsFinalised;
 
@@ -81,6 +82,7 @@ pub enum EvaluateTenderQuoteErrorInterface {
     PreferredQuoteMustBeAcceptable(PreferredQuoteMustBeAcceptable),
     RankedQuoteMustBeAcceptable(RankedQuoteMustBeAcceptable),
     TenderQuoteRankOutOfRange(TenderQuoteRankOutOfRange),
+    PreferredQuoteRanksFirst(PreferredQuoteRanksFirst),
     PriceAdjustmentTooLow(PriceAdjustmentTooLow),
 }
 
@@ -101,12 +103,14 @@ pub fn evaluate_tender_quote(
     ctx: &Context<'_>,
     store_id: &str,
     input: EvaluateTenderQuoteInput,
+    timezone_offset: Option<i32>,
 ) -> Result<EvaluateTenderQuoteResponse> {
     let service_context = evaluation_write_context(ctx, store_id)?;
+    let today = user_today(timezone_offset)?;
     map_response(
         ctx.service_provider()
             .tender_evaluation_service
-            .evaluate_tender_quote(&service_context, store_id, input.to_domain()),
+            .evaluate_tender_quote(&service_context, store_id, input.to_domain(), today),
     )
 }
 
@@ -155,6 +159,9 @@ fn map_error(error: ServiceError) -> Result<EvaluateTenderQuoteErrorInterface> {
         } => Interface::TenderQuoteRankOutOfRange(TenderQuoteRankOutOfRange {
             acceptable_quote_count,
         }),
+        ServiceError::PreferredQuoteRanksFirst => {
+            Interface::PreferredQuoteRanksFirst(PreferredQuoteRanksFirst)
+        }
         ServiceError::PriceAdjustmentTooLow => {
             Interface::PriceAdjustmentTooLow(PriceAdjustmentTooLow)
         }

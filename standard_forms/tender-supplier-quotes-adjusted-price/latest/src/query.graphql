@@ -50,7 +50,6 @@ query TenderSupplierQuotesAdjustedPrice($dataId: String!, $storeId: String!) {
           unitCost
           priceAdjustmentPercent
           adjustedUnitCost
-          isLowest
           totalInStoreCurrency
           manufacturerLeadTimeWeeks
           deliveryTimeWeeks

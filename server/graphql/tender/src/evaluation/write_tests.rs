@@ -532,6 +532,16 @@ fn evaluator_with(
     service_provider
 }
 
+/// Takes the seed's preferred mark off name_a's quote, so either quote can be ranked first.
+fn no_preferred_quote(connection: &StorageConnection) {
+    TenderQuoteRowRepository::new(connection)
+        .upsert_one(&TenderQuoteRow {
+            is_preferred: false,
+            ..quote_row(connection, "quote_a")
+        })
+        .unwrap();
+}
+
 #[actix_rt::test]
 async fn graphql_evaluation_write_abilities() {
     let (connection, connection_manager, settings) =
@@ -542,6 +552,7 @@ async fn graphql_evaluation_write_abilities() {
         TenderSourcingType::Competitive,
         a_minute_ago(),
     );
+    no_preferred_quote(&connection);
     let store_id = mock_store_a().id;
     let judge = || {
         evaluate_input(
@@ -703,6 +714,7 @@ async fn graphql_rank_and_adjust_tender_quotes() {
         TenderSourcingType::Competitive,
         a_minute_ago(),
     );
+    no_preferred_quote(&connection);
     let store_id = mock_store_a().id;
     let error = |result: &Value| result["error"]["__typename"].clone();
 
@@ -812,6 +824,27 @@ async fn graphql_rank_and_adjust_tender_quotes() {
         returned_ranks(&result),
         vec![(json!("quote_a"), json!(1)), (json!("quote_b"), json!(2))]
     );
+
+    // name_b's preferred: it goes first, and holds 1 against a rank given by hand.
+    // covers: OMS-REG-PRCM-EVL-05.26
+    let result = data(
+        &settings,
+        RANK,
+        evaluate_input(&store_id, json!({ "id": "quote_b", "isPreferred": true })),
+    )
+    .await;
+    assert_eq!(
+        returned_ranks(&result),
+        vec![(json!("quote_a"), json!(2)), (json!("quote_b"), json!(1))]
+    );
+    // covers: OMS-REG-PRCM-EVL-05.28
+    let result = data(
+        &settings,
+        RANK,
+        evaluate_input(&store_id, json!({ "id": "quote_a", "rank": 1 })),
+    )
+    .await;
+    assert_eq!(error(&result), "PreferredQuoteRanksFirst");
 
     // Before the response deadline, ranking, adjusting and returning to cost order wait.
     // covers: OMS-REG-PRCM-EVL-04.27

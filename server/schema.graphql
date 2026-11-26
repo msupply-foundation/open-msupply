@@ -7288,12 +7288,22 @@ type Mutations {
 	comment. Returns the quote's line with all its quotes, so a preferred mark or ranks the
 	server moved are returned too
 	"""
-	evaluateTenderQuote(storeId: String!, input: EvaluateTenderQuoteInput!): EvaluateTenderQuoteResponse!
+	evaluateTenderQuote(		storeId: String!,		input: EvaluateTenderQuoteInput!,
+		"""
+		Timezone offset, in hours, today is counted in
+		"""
+		timezoneOffset: Int
+	): EvaluateTenderQuoteResponse!
 	"""
 	Changes a tender line's evaluation note, or returns its ranks to cost order. Returns the
 	line with all its quotes
 	"""
-	updateTenderLineEvaluation(storeId: String!, input: UpdateTenderLineEvaluationInput!): UpdateTenderLineEvaluationResponse!
+	updateTenderLineEvaluation(		storeId: String!,		input: UpdateTenderLineEvaluationInput!,
+		"""
+		Timezone offset, in hours, today is counted in
+		"""
+		timezoneOffset: Int
+	): UpdateTenderLineEvaluationResponse!
 	"""
 	Changes one quote's details, with a reason, keeping how it was judged. Needs the "change
 	suppliers' quotes" and "view suppliers' quotes" permissions
@@ -8350,6 +8360,10 @@ type PreferencesNode {
 }
 
 type PreferredQuoteMustBeAcceptable implements EvaluateTenderQuoteErrorInterface {
+	description: String!
+}
+
+type PreferredQuoteRanksFirst implements EvaluateTenderQuoteErrorInterface {
 	description: String!
 }
 
@@ -9900,7 +9914,12 @@ type Queries {
 	The tender's lines as the Evaluate tab lists them, each with its quotes and counts,
 	and the tender's counts
 	"""
-	tenderEvaluationLines(storeId: String!, tenderId: String!, filter: TenderEvaluationLineFilterInput): TenderEvaluationLinesResponse!
+	tenderEvaluationLines(		storeId: String!,		tenderId: String!,		filter: TenderEvaluationLineFilterInput,
+		"""
+		Timezone offset, in hours, today is counted in
+		"""
+		timezoneOffset: Int
+	): TenderEvaluationLinesResponse!
 	"""
 	One tender line with its quotes, for its line page
 	"""
@@ -9908,7 +9927,11 @@ type Queries {
 		"""
 		The supplier-name order when not given
 		"""
-		sort: TenderEvaluationQuoteSortInput
+		sort: TenderEvaluationQuoteSortInput,
+		"""
+		Timezone offset, in hours, today is counted in
+		"""
+		timezoneOffset: Int
 	): TenderEvaluationLineResponse!
 	"""
 	The tender's quotes, in line-number then supplier-name order: every quote, an invited
@@ -12448,10 +12471,14 @@ type TenderEvaluationLineNode {
 	preferredQuoteState: TenderPreferredQuoteState!
 	preferredQuote: TenderEvaluationQuoteNode
 	"""
-	The preferred quote has a quote beside it, not disqualified, with a lower adjusted unit
-	cost
+	The preferred quote has a quote beside it, not disqualified, with a lower unit cost
 	"""
 	preferredIsNotCheapest: Boolean!
+	"""
+	The shelf life the supply conditions ask for, in whole months; empty when they name none
+	that can be read
+	"""
+	requiredShelfLifeMonths: Int
 }
 
 union TenderEvaluationLineResponse = NodeError | TenderEvaluationLineDetailNode
@@ -12471,8 +12498,8 @@ enum TenderEvaluationLineView {
 	"""
 	NO_PREFERRED_QUOTE_YET
 	"""
-	The lines with a preferred quote and another quote, not disqualified, with a lower
-	adjusted unit cost
+	The lines with a preferred quote and another quote, not disqualified, with a lower unit
+	cost
 	"""
 	CHEAPEST_QUOTE_NOT_PREFERRED
 }
@@ -12508,8 +12535,8 @@ type TenderEvaluationQuoteNode {
 	"""
 	rank: Int
 	"""
-	One of its line's lowest quotes: the lowest adjusted unit cost among the quotes not
-	disqualified, on a line with at least two of them
+	One of its line's lowest quotes: the lowest unit cost among the quotes not disqualified,
+	on a line with at least two of them. The price adjustment isn't compared
 	"""
 	isLowest: Boolean!
 	evaluatorComment: String
@@ -12548,6 +12575,11 @@ type TenderEvaluationQuoteNode {
 	totalInQuoteCurrency: Float!
 	totalInStoreCurrency: Float
 	shelfLife: String!
+	"""
+	The shelf life in whole months: to the expiry date from today when one is given
+	(negative once it has passed), otherwise the period given. Empty when it can't be read
+	"""
+	shelfLifeMonths: Int
 	manufacturer: String!
 	brandName: String
 	countryOfOrigin: String
@@ -12580,10 +12612,27 @@ enum TenderEvaluationQuoteSortFieldInput {
 	"""
 	product
 	"""
+	Offered pack size
+	"""
+	packSize
+	"""
 	Offered quantity
 	"""
 	quantity
+	"""
+	Shelf life in months, read from the shelf life or expiry
+	"""
+	shelfLife
+	"""
+	Manufacturer lead time plus delivery time
+	"""
+	deliveryTime
+	"""
+	Fastest first: air, road, then sea
+	"""
+	deliveryMethod
 	supplierComment
+	supplierReference
 	unitCost
 	"""
 	Total in the store's currency

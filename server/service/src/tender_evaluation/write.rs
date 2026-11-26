@@ -4,7 +4,7 @@
 //! [`check_evaluation_open`] also locks the tender, so it must be called inside the write's
 //! transaction.
 
-use chrono::NaiveDateTime;
+use chrono::{NaiveDate, NaiveDateTime};
 use repository::{
     ActivityLogType, ItemRowRepository, NameRowRepository, RepositoryError, StorageConnection,
     TenderLineRow, TenderQuoteRow, TenderRow, TenderRowRepository, TenderStatus,
@@ -142,6 +142,7 @@ pub(crate) fn line_after_write(
     store_id: &str,
     tender_id: &str,
     tender_line_id: &str,
+    today: NaiveDate,
 ) -> Result<EvaluationLine, TenderEvaluationReadError> {
     get_tender_evaluation_line(
         ctx,
@@ -151,6 +152,7 @@ pub(crate) fn line_after_write(
             tender_line_id: tender_line_id.to_string(),
             sort: None,
         },
+        today,
     )
     .map(|detail| detail.line)
 }
