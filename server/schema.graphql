@@ -3218,6 +3218,10 @@ type DocumentsForSuppliersLocked implements RemoveTenderDocumentVersionErrorInte
 	description: String!
 }
 
+type DownloadTenderInPlanning implements DownloadTenderQuotesFromHshErrorInterface {
+	description: String!
+}
+
 type DownloadTenderQuotesFromHshError {
 	error: DownloadTenderQuotesFromHshErrorInterface!
 }
@@ -4247,6 +4251,10 @@ type HshNotLoadedNode {
 	How many quote lines it holds back, or loaded without a manufacturer
 	"""
 	quoteCount: Int
+	"""
+	The attachment's file name
+	"""
+	fileName: String
 }
 
 """
@@ -4274,6 +4282,20 @@ enum HshNotLoadedReason {
 	Quote lines naming a manufacturer HSH doesn't list load with no manufacturer
 	"""
 	MANUFACTURER_NOT_LISTED
+	"""
+	Quote lines whose packs or pack size aren't more than 0, or whose price is less than 0,
+	aren't loaded
+	"""
+	FIGURES_NOT_USABLE
+	"""
+	Quote lines for a tender line the tender doesn't have aren't loaded
+	"""
+	TENDER_LINE_NOT_FOUND
+	"""
+	An attachment HSH didn't give, or that couldn't be kept, isn't loaded; the supplier's
+	quotes are
+	"""
+	ATTACHMENT_NOT_LOADED
 }
 
 type HshOrganisationNode {

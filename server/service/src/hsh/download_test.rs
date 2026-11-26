@@ -11,10 +11,11 @@ use httpmock::{
 };
 use repository::{
     ActivityLogType, CurrencyRow, CurrencyRowRepository, EqualFilter, NameRow, NameRowRepository,
-    StorageConnection, SyncFileReferenceRow, SyncFileReferenceRowRepository,
-    TenderAdvertisingRoute, TenderDocumentFilter, TenderDocumentPurpose, TenderDocumentRepository,
-    TenderExchangeRateFilter, TenderExchangeRateRepository, TenderLineRowRepository,
-    TenderQuoteFilter, TenderQuoteRepository, TenderQuoteRow, TenderQuoteRowRepository, TenderRow,
+    StorageConnection, SyncFileReferenceFilter, SyncFileReferenceRepository, SyncFileReferenceRow,
+    SyncFileReferenceRowRepository, TenderAdvertisingRoute, TenderDocumentFilter,
+    TenderDocumentPurpose, TenderDocumentRepository, TenderExchangeRateFilter,
+    TenderExchangeRateRepository, TenderLineRowRepository, TenderQuoteFilter,
+    TenderQuoteRepository, TenderQuoteRow, TenderQuoteRowRepository, TenderRow,
     TenderRowRepository, TenderStatus, TenderSupplierAddedBy, TenderSupplierRow,
     TenderSupplierRowRepository,
     mock::{MockDataInserts, mock_item_a, mock_item_b, mock_store_a, mock_user_account_a},
@@ -36,6 +37,7 @@ use super::{
 };
 use crate::{
     service_provider::{ServiceContext, ServiceProvider},
+    static_files::{StaticFileCategory, StaticFileService},
     sync::test_util_set_is_central_server,
     tender::test_util::{LineQuantity, tender_line_row, tender_logs, tender_row},
     tender_document::{
@@ -262,6 +264,7 @@ fn submitted() -> HshSubmittedQuotes {
         ],
         manufacturers: HashMap::from([(MANUFACTURER.to_string(), "Global Generics".to_string())]),
         attachments: Vec::new(),
+        failed_attachments: Vec::new(),
     }
 }
 
@@ -460,7 +463,7 @@ async fn hsh_download_loads_submitted_quotes() {
     assert!(!suppliers.contains_key(NOT_VISIBLE));
     // covers: OMS-REG-PRCM-HSH-06.19 — an organisation linked to two suppliers is listed with
     // both, to unlink the wrong one or merge them in legacy mSupply, and nothing is loaded
-    // against either
+    // against either. The suppliers are in the order of their ids.
     assert!(
         download
             .not_loaded
@@ -469,13 +472,6 @@ async fn hsh_download_loads_submitted_quotes() {
                 hsh_code: "TWICE LINKED-CODE".to_string(),
                 suppliers: vec!["Name SUPC".to_string(), "Name HOLD".to_string()],
             })
-            || download
-                .not_loaded
-                .contains(&HshNotLoaded::SeveralSuppliersLinked {
-                    hsh_name: "Twice Linked".to_string(),
-                    hsh_code: "TWICE LINKED-CODE".to_string(),
-                    suppliers: vec!["Name HOLD".to_string(), "Name SUPC".to_string()],
-                })
     );
     assert!(!suppliers.contains_key(SUPPLIER_C));
     assert!(!suppliers.contains_key(SUPPLIER_ON_HOLD));
@@ -663,7 +659,7 @@ async fn hsh_download_lists_a_linked_name_that_isnt_a_supplier_of_the_store() {
             "2026-11-15T01:00:00Z",
         )],
         manufacturers: HashMap::from([(MANUFACTURER.to_string(), "Global Generics".to_string())]),
-        attachments: Vec::new(),
+        ..Default::default()
     };
     let download = apply(&service_provider, &submitted, &[]);
 
@@ -699,7 +695,7 @@ async fn hsh_download_that_loads_nothing_but_adds_a_supplier_is_logged() {
             "2026-11-15T01:00:00Z",
         )],
         manufacturers: HashMap::from([(MANUFACTURER.to_string(), "Global Generics".to_string())]),
-        attachments: Vec::new(),
+        ..Default::default()
     };
     let download = apply(&service_provider, &aud_only, &[]);
 
@@ -798,6 +794,7 @@ fn with_attachment() -> (HshSubmittedQuotes, Vec<StoredHshAttachment>) {
         document_id: "hsh_document_1".to_string(),
         file_id: "hsh_document_1_v1".to_string(),
         total_bytes: 4,
+        path: "unused".to_string(),
     };
     (
         HshSubmittedQuotes {
@@ -911,6 +908,246 @@ async fn hsh_download_is_refused_on_a_finalised_tender() {
         ),
         Err(DownloadHshQuotesError::TenderIsFinalised)
     );
+}
+
+#[actix_rt::test]
+async fn hsh_download_is_refused_on_a_tender_in_planning() {
+    let (service_provider, connection) =
+        setup("hsh_download_refused_planning", TenderStatus::Planning).await;
+    // covers: OMS-REG-PRCM-HSH-06.23 — a tender in Planning isn't on HSH to download from, even
+    // if it was uploaded once: nothing is asked of HSH, and nothing is loaded
+    connect(&connection, "http://localhost:1");
+    assert_eq!(
+        download_hsh_quotes(
+            &service_provider,
+            &mock_store_a().id,
+            &mock_user_account_a().id,
+            TENDER,
+            "unused",
+            fiji(),
+        )
+        .await,
+        Err(DownloadHshQuotesError::TenderInPlanning)
+    );
+    assert_eq!(
+        apply_hsh_download(
+            &context(&service_provider),
+            &mock_store_a().id,
+            TENDER,
+            &submitted(),
+            &[],
+            &fiji(),
+        ),
+        Err(DownloadHshQuotesError::TenderInPlanning)
+    );
+    assert!(invited(&connection).is_empty());
+    assert_eq!(tender(&connection).status, TenderStatus::Planning);
+}
+
+/// A quote on another tender that already holds `hsh_quote_line_id`, so saving that HSH quote line
+/// again fails part way through a download (a quote line's id is unique across every tender)
+fn hold_quote_line_on_another_tender(connection: &StorageConnection, hsh_quote_line_id: &str) {
+    TenderRowRepository::new(connection)
+        .upsert_one(&tender_row(
+            "hsh_download_other",
+            2,
+            TenderStatus::Evaluation,
+        ))
+        .unwrap();
+    let packs = LineQuantity::Packs {
+        pack_size: 10.0,
+        number_of_packs: 5,
+    };
+    TenderLineRowRepository::new(connection)
+        .upsert_one(&tender_line_row(
+            "hsh_download_other_line",
+            "hsh_download_other",
+            1,
+            &mock_item_a().id,
+            packs,
+        ))
+        .unwrap();
+    TenderSupplierRowRepository::new(connection)
+        .upsert_one(&TenderSupplierRow {
+            id: "hsh_download_other_supplier".to_string(),
+            tender_id: "hsh_download_other".to_string(),
+            supplier_name_id: SUPPLIER_A.to_string(),
+            added_by: TenderSupplierAddedBy::Hsh,
+            ..Default::default()
+        })
+        .unwrap();
+    TenderQuoteRowRepository::new(connection)
+        .upsert_one(&TenderQuoteRow {
+            id: "hsh_download_other_quote".to_string(),
+            tender_supplier_id: "hsh_download_other_supplier".to_string(),
+            tender_line_id: "hsh_download_other_line".to_string(),
+            offered_number_of_packs: 5.0,
+            offered_pack_size: 10.0,
+            price_per_pack: 1.0,
+            currency_id: "currency_a".to_string(),
+            hsh_quote_line_id: Some(hsh_quote_line_id.to_string()),
+            ..Default::default()
+        })
+        .unwrap();
+}
+
+#[actix_rt::test]
+async fn hsh_download_loads_every_supplier_or_none() {
+    let (service_provider, connection) = setup(
+        "hsh_download_every_supplier_or_none",
+        TenderStatus::Advertised,
+    )
+    .await;
+    // Island's lines save first, by its HSH name; Pacific's last line then fails to save
+    hold_quote_line_on_another_tender(&connection, "pacific_4");
+    let (with_attachment, stored) = with_attachment();
+    let result = apply_hsh_download(
+        &context(&service_provider),
+        &mock_store_a().id,
+        TENDER,
+        &with_attachment,
+        &stored,
+        &fiji(),
+    );
+
+    // covers: OMS-REG-PRCM-HSH-06.24 — a download that fails after the bids and lines are read
+    // loads nothing: no supplier, quote or document is kept, the tender stays where it was and
+    // nothing is logged
+    assert!(
+        matches!(result, Err(DownloadHshQuotesError::DatabaseError(_))),
+        "{result:?}"
+    );
+    assert!(invited(&connection).is_empty());
+    let on_tender = TenderQuoteRepository::new(&connection)
+        .query_by_filter(
+            TenderQuoteFilter::new().tender_id(EqualFilter::equal_to(TENDER.to_string())),
+        )
+        .unwrap();
+    assert!(on_tender.is_empty());
+    let documents = TenderDocumentRepository::new(&connection)
+        .query_by_filter(
+            TenderDocumentFilter::new().tender_id(EqualFilter::equal_to(TENDER.to_string())),
+        )
+        .unwrap();
+    assert!(documents.is_empty());
+    assert_eq!(tender(&connection).status, TenderStatus::Advertised);
+    assert!(
+        tender_logs(
+            &connection,
+            TENDER,
+            ActivityLogType::TenderQuotesDownloadedFromHsh
+        )
+        .is_empty()
+    );
+    assert!(tender_logs(&connection, TENDER, ActivityLogType::TenderSupplierAdded).is_empty());
+}
+
+#[actix_rt::test]
+async fn hsh_download_holds_back_lines_it_cant_use() {
+    let (service_provider, connection) =
+        setup("hsh_download_lines_it_cant_use", TenderStatus::Advertised).await;
+    let mut no_packs = line("pacific_none", "q_pacific", 1, 4.5, "USD");
+    no_packs.number_of_packs = 0;
+    let mut empty_packs = line("pacific_empty", "q_pacific", 2, 4.5, "USD");
+    empty_packs.pack_size = 0.0;
+    let mut negative = line("pacific_negative", "q_pacific", 3, -1.0, "USD");
+    negative.pack_size = -10.0;
+    let not_a_number = line("pacific_nan", "q_pacific", 4, f64::NAN, "USD");
+    let mut not_on_tender = line("pacific_gone", "q_pacific", 1, 4.5, "USD");
+    not_on_tender.tender_request_line_id = "a_line_hsh_made_up".to_string();
+    let submitted = HshSubmittedQuotes {
+        quotes: vec![quote(
+            "q_pacific",
+            PACIFIC,
+            "Pacific Pharma Supplies",
+            "2026-11-22T23:30:00Z",
+        )],
+        lines: vec![
+            no_packs,
+            empty_packs,
+            negative,
+            not_a_number,
+            not_on_tender,
+            line("pacific_donated", "q_pacific", 5, 0.0, "USD"),
+        ],
+        manufacturers: HashMap::from([(MANUFACTURER.to_string(), "Global Generics".to_string())]),
+        ..Default::default()
+    };
+    let download = apply(&service_provider, &submitted, &[]);
+
+    // covers: OMS-REG-PRCM-HSH-06.21 — lines with no packs, an empty or negative pack size, or a
+    // price that is negative or not a number aren't loaded, and are listed; a price of 0 loads
+    // covers: OMS-REG-PRCM-HSH-06.22 — a line for a tender line the tender doesn't have isn't
+    // loaded, and is listed
+    let quotes = quotes_of(&connection, &invited(&connection)[SUPPLIER_A].id);
+    let loaded: Vec<&str> = quotes
+        .iter()
+        .filter_map(|quote| quote.hsh_quote_line_id.as_deref())
+        .collect();
+    assert_eq!(loaded, vec!["pacific_donated"]);
+    assert_eq!(quotes[0].price_per_pack, 0.0);
+    assert_eq!(
+        download.not_loaded,
+        vec![
+            HshNotLoaded::TenderLineNotFound {
+                supplier: "Name SUPA".to_string(),
+                quote_count: 1,
+            },
+            HshNotLoaded::FiguresNotUsable {
+                supplier: "Name SUPA".to_string(),
+                quote_count: 4,
+            },
+        ]
+    );
+    let logs = tender_logs(
+        &connection,
+        TENDER,
+        ActivityLogType::TenderQuotesDownloadedFromHsh,
+    );
+    let logged = logs[0].changed_to.as_deref().unwrap_or_default();
+    assert!(logged.contains("figures-not-usable"), "{logged}");
+    assert!(logged.contains("tender-line-not-found"), "{logged}");
+}
+
+#[actix_rt::test]
+async fn hsh_download_into_evaluation_and_negotiation_adds_each_new_rate() {
+    for status in [TenderStatus::Evaluation, TenderStatus::NegotiationAndAward] {
+        let (service_provider, connection) = setup(
+            &format!("hsh_download_into_{status:?}").to_lowercase(),
+            status,
+        )
+        .await;
+        let confirmed = Utc::now().naive_utc().with_nanosecond(0).unwrap();
+        TenderRowRepository::new(&connection)
+            .upsert_one(&TenderRow {
+                exchange_rates_confirmed_datetime: Some(confirmed),
+                ..tender(&connection)
+            })
+            .unwrap();
+        let download = apply(&service_provider, &submitted(), &[]);
+
+        // covers: OMS-REG-PRCM-HSH-06.25 — a download after Responses Received leaves the tender
+        // at its status, adds a rate for each new currency, and the rates must be confirmed again
+        assert_eq!(download.quote_count, 8, "{status:?}");
+        let after = tender(&connection);
+        assert_eq!(after.status, status);
+        assert_eq!(after.exchange_rates_confirmed_datetime, None, "{status:?}");
+        let rates = TenderExchangeRateRepository::new(&connection)
+            .query_by_filter(
+                TenderExchangeRateFilter::new()
+                    .tender_id(EqualFilter::equal_to(TENDER.to_string())),
+            )
+            .unwrap();
+        assert!(rates.iter().any(|rate| rate.currency_id == "currency_b"));
+        assert!(
+            tender_logs(
+                &connection,
+                TENDER,
+                ActivityLogType::TenderResponsesReceived
+            )
+            .is_empty()
+        );
+    }
 }
 
 fn tender_request(
@@ -1069,25 +1306,41 @@ fn mock_hsh(server: &MockServer, status: &str) {
             "manufacturers": { "totalCount": 1, "nodes": [organisation(MANUFACTURER, true)] }
         } } }));
     });
+}
+
+/// The attachments HSH lists for the submitted quote: each file's id and name, and the status HSH
+/// answers its file with
+fn mock_attachments(server: &MockServer, files: &[(&str, &str, u16)]) {
+    let nodes: Vec<Value> = files
+        .iter()
+        .map(|(id, file_name, _)| {
+            json!({
+                "id": id, "quoteId": "q_pacific", "fileName": file_name,
+                "contentType": "application/pdf", "description": "Certificate"
+            })
+        })
+        .collect();
     server.mock(|when, then| {
         when.method(POST)
             .path("/graphql")
             .body_includes("query QuoteUploads(");
         then.status(200)
             .json_body(json!({ "data": { "quoteUploadsByTenderRequestId": {
-            "totalCount": 1, "nodes": [{
-                "id": "hsh_file_1", "quoteId": "q_pacific", "fileName": "certificate.pdf",
-                "contentType": "application/pdf", "description": "Certificate"
-            }]
+            "totalCount": nodes.len(), "nodes": nodes
         } } }));
     });
-    server.mock(|when, then| {
-        when.method(GET)
-            .path("/files/quotes/q_pacific")
-            .query_param("id", "hsh_file_1");
-        then.status(200).body("%PDF-1.4");
-    });
+    for (id, _, status) in files {
+        server.mock(|when, then| {
+            when.method(GET)
+                .path("/files/quotes/q_pacific")
+                .query_param("id", *id);
+            then.status(*status).body("%PDF-1.4");
+        });
+    }
 }
+
+/// The certificate HSH gives with the submitted quote
+const CERTIFICATE: (&str, &str, u16) = ("hsh_file_1", "certificate.pdf", 200);
 
 #[actix_rt::test]
 async fn hsh_download_against_a_mock_hsh() {
@@ -1096,6 +1349,7 @@ async fn hsh_download_against_a_mock_hsh() {
     let server = MockServer::start();
     connect(&connection, &server.base_url());
     mock_hsh(&server, "CLOSED");
+    mock_attachments(&server, &[CERTIFICATE]);
     let base_dir = tempfile::tempdir().unwrap();
 
     let download = download_hsh_quotes(
@@ -1124,8 +1378,36 @@ async fn hsh_download_against_a_mock_hsh() {
     );
     assert_eq!(quotes[0].lead_time_comment.as_deref(), Some("14 days"));
 
-    // The attachment's file is kept on this server
+    // covers: OMS-REG-PRCM-HSH-06.17 — the attachment's file is kept on this server, under its
+    // document, with the bytes HSH gave
     assert_eq!(download.document_count, 1);
+    let document = TenderDocumentRepository::new(&connection)
+        .query_by_filter(
+            TenderDocumentFilter::new()
+                .tender_supplier_id(EqualFilter::equal_to(suppliers[SUPPLIER_A].id.clone())),
+        )
+        .unwrap()
+        .pop()
+        .unwrap();
+    assert_eq!(document.hsh_file_id.as_deref(), Some("hsh_file_1"));
+    let version = SyncFileReferenceRepository::new(&connection)
+        .query_by_filter(
+            SyncFileReferenceFilter::new().record_id(EqualFilter::equal_to(document.id.clone())),
+        )
+        .unwrap()
+        .pop()
+        .unwrap()
+        .sync_file_reference_row;
+    assert_eq!(version.file_name, "certificate.pdf");
+    let file = StaticFileService::new(base_dir.path().to_str().unwrap())
+        .unwrap()
+        .find_file(
+            &version.id,
+            StaticFileCategory::SyncFile(TENDER_DOCUMENT_TABLE_NAME.to_string(), document.id),
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(std::fs::read(file.path).unwrap(), b"%PDF-1.4");
 
     // covers: OMS-REG-PRCM-HSH-04.6 — a tender HSH has published, not yet checked, moves through
     // Advertised to Responses Received
@@ -1143,6 +1425,111 @@ async fn hsh_download_against_a_mock_hsh() {
         .len(),
         1
     );
+}
+
+#[actix_rt::test]
+async fn hsh_download_lists_an_attachment_it_couldnt_load_and_tries_it_again() {
+    let (service_provider, connection) = setup(
+        "hsh_download_attachment_not_loaded",
+        TenderStatus::Advertised,
+    )
+    .await;
+    let base_dir = tempfile::tempdir().unwrap();
+    let (store_id, user_id) = (mock_store_a().id, mock_user_account_a().id);
+    let download = |url: String| {
+        connect(&connection, &url);
+        download_hsh_quotes(
+            &service_provider,
+            &store_id,
+            &user_id,
+            TENDER,
+            base_dir.path().to_str().unwrap(),
+            fiji(),
+        )
+    };
+    // HSH no longer has the certificate, and the other file's name is empty once cleaned up
+    let server = MockServer::start();
+    mock_hsh(&server, "CLOSED");
+    mock_attachments(
+        &server,
+        &[
+            ("hsh_file_1", "certificate.pdf", 404),
+            ("hsh_file_2", "???", 200),
+        ],
+    );
+    let first = download(server.base_url()).await.unwrap();
+
+    // covers: OMS-REG-PRCM-HSH-06.20 — an attachment HSH doesn't give, or that can't be kept, is
+    // listed, and the supplier's quotes still load
+    assert_eq!(first.quote_count, 1);
+    assert_eq!(first.document_count, 0);
+    assert_eq!(
+        first.not_loaded,
+        vec![
+            HshNotLoaded::AttachmentNotLoaded {
+                supplier: "Name SUPA".to_string(),
+                file_name: "certificate.pdf".to_string(),
+            },
+            HshNotLoaded::AttachmentNotLoaded {
+                supplier: "Name SUPA".to_string(),
+                file_name: "???".to_string(),
+            },
+        ]
+    );
+
+    // covers: OMS-REG-PRCM-HSH-06.20 — a later download loads it once HSH gives it
+    let server = MockServer::start();
+    mock_hsh(&server, "CLOSED");
+    mock_attachments(&server, &[CERTIFICATE]);
+    let again = download(server.base_url()).await.unwrap();
+    assert_eq!(again.quote_count, 0);
+    assert_eq!(again.document_count, 1);
+    assert!(again.not_loaded.is_empty(), "{:?}", again.not_loaded);
+}
+
+#[actix_rt::test]
+async fn hsh_download_that_fails_leaves_no_file_behind() {
+    let (service_provider, connection) =
+        setup("hsh_download_fails_no_file", TenderStatus::Advertised).await;
+    hold_quote_line_on_another_tender(&connection, "pacific_1");
+    let server = MockServer::start();
+    connect(&connection, &server.base_url());
+    mock_hsh(&server, "CLOSED");
+    mock_attachments(&server, &[CERTIFICATE]);
+    let base_dir = tempfile::tempdir().unwrap();
+    let result = download_hsh_quotes(
+        &service_provider,
+        &mock_store_a().id,
+        &mock_user_account_a().id,
+        TENDER,
+        base_dir.path().to_str().unwrap(),
+        fiji(),
+    )
+    .await;
+
+    // covers: OMS-REG-PRCM-HSH-06.24 — the attachment written before the download failed is
+    // removed, so no file is left that no document refers to
+    assert!(
+        matches!(result, Err(DownloadHshQuotesError::DatabaseError(_))),
+        "{result:?}"
+    );
+    assert!(invited(&connection).is_empty());
+    let files: Vec<_> = walk_files(base_dir.path());
+    assert!(files.is_empty(), "{files:?}");
+}
+
+/// Every file under `dir`
+fn walk_files(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            files.extend(walk_files(&path));
+        } else {
+            files.push(path);
+        }
+    }
+    files
 }
 
 #[actix_rt::test]

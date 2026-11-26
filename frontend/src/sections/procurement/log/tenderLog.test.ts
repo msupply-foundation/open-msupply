@@ -359,4 +359,21 @@ describe("OMS-REG-PRCM-HSH-06.15 a download is logged with what it loaded and wh
     expect(text).not.toContain('reason: currency-missing');
     expect(text).toContain('AUD');
   });
+
+  // OMS-REG-PRCM-HSH-06.20, .21, .22: the reasons a download adds read as
+  // words too
+  it.each([
+    ['attachment-not-loaded', 'log.hsh-not-loaded-attachment-not-loaded'],
+    ['figures-not-usable', 'log.hsh-not-loaded-figures-not-usable'],
+    ['tender-line-not-found', 'log.hsh-not-loaded-tender-line-not-found'],
+  ])('reads the %s reason as its words', (reason, key) => {
+    const text = valueText(
+      'not-loaded',
+      [{ reason, supplier: 'Pacific Pharma Supplies', 'file-name': 'a.pdf' }],
+      'TENDER_QUOTES_DOWNLOADED_FROM_HSH'
+    );
+    expect(catalogue[key]).toBeTruthy();
+    expect(text.includes(catalogue[key]!) || text.includes(key)).toBe(true);
+    expect(text).not.toContain(`reason: ${reason}`);
+  });
 });

@@ -178,6 +178,12 @@ export type DownloadTenderQuotesFromHshResult = {
 } & {
   description: string;
 }) | ({
+  __typename: "DownloadTenderInPlanning";
+} & {
+  description: string;
+} & {
+  description: string;
+}) | ({
   __typename: "RecordNotFound";
 } & {
   description: string;
@@ -199,13 +205,14 @@ export type DownloadTenderQuotesFromHshResult = {
   documentCount: number;
   addedSuppliers: Array<string>;
   notLoaded: Array<{
-  reason: "UNLINKED_ORGANISATION" | "SEVERAL_SUPPLIERS_LINKED" | "SUPPLIER_NOT_VISIBLE" | "CURRENCY_MISSING" | "MANUFACTURER_NOT_LISTED";
+  reason: "UNLINKED_ORGANISATION" | "SEVERAL_SUPPLIERS_LINKED" | "SUPPLIER_NOT_VISIBLE" | "CURRENCY_MISSING" | "MANUFACTURER_NOT_LISTED" | "FIGURES_NOT_USABLE" | "TENDER_LINE_NOT_FOUND" | "ATTACHMENT_NOT_LOADED";
   hshName: string | null;
   hshCode: string | null;
   supplier: string | null;
   suppliers: Array<string>;
   currency: string | null;
   quoteCount: number | null;
+  fileName: string | null;
 }>;
   tender: {
   id: string;
@@ -215,5 +222,5 @@ export type DownloadTenderQuotesFromHshResult = {
 };
 
 export const DownloadTenderQuotesFromHsh = {
-  query: "mutation downloadTenderQuotesFromHsh($storeId: String!, $input: DownloadTenderQuotesFromHshInput!, $timezoneOffset: Int) {\n  downloadTenderQuotesFromHsh(\n    storeId: $storeId\n    input: $input\n    timezoneOffset: $timezoneOffset\n  ) {\n    __typename\n    ... on DownloadTenderQuotesFromHshError {\n      error {\n        __typename\n        description\n        ... on HshQuotesNotClosed {\n          state\n          closingDatetime\n        }\n        ... on HshDownloadFailed {\n          hshDescription\n        }\n        ... on HshQuotesNotReleased {\n          description\n        }\n        ... on HshTenderNotFound {\n          description\n        }\n        ... on HshNotConnected {\n          description\n        }\n        ... on TenderNotUploadedToHsh {\n          description\n        }\n        ... on TenderIsFinalised {\n          description\n        }\n        ... on RecordNotFound {\n          description\n        }\n        ... on RecordBelongsToAnotherStore {\n          description\n        }\n      }\n    }\n    ... on TenderHshDownloadNode {\n      submittedSupplierCount\n      supplierCount\n      quoteCount\n      documentCount\n      addedSuppliers\n      notLoaded {\n        reason\n        hshName\n        hshCode\n        supplier\n        suppliers\n        currency\n        quoteCount\n      }\n      tender {\n        id\n        status\n      }\n    }\n  }\n}",
+  query: "mutation downloadTenderQuotesFromHsh($storeId: String!, $input: DownloadTenderQuotesFromHshInput!, $timezoneOffset: Int) {\n  downloadTenderQuotesFromHsh(\n    storeId: $storeId\n    input: $input\n    timezoneOffset: $timezoneOffset\n  ) {\n    __typename\n    ... on DownloadTenderQuotesFromHshError {\n      error {\n        __typename\n        description\n        ... on HshQuotesNotClosed {\n          state\n          closingDatetime\n        }\n        ... on HshDownloadFailed {\n          hshDescription\n        }\n        ... on HshQuotesNotReleased {\n          description\n        }\n        ... on HshTenderNotFound {\n          description\n        }\n        ... on HshNotConnected {\n          description\n        }\n        ... on TenderNotUploadedToHsh {\n          description\n        }\n        ... on TenderIsFinalised {\n          description\n        }\n        ... on DownloadTenderInPlanning {\n          description\n        }\n        ... on RecordNotFound {\n          description\n        }\n        ... on RecordBelongsToAnotherStore {\n          description\n        }\n      }\n    }\n    ... on TenderHshDownloadNode {\n      submittedSupplierCount\n      supplierCount\n      quoteCount\n      documentCount\n      addedSuppliers\n      notLoaded {\n        reason\n        hshName\n        hshCode\n        supplier\n        suppliers\n        currency\n        quoteCount\n        fileName\n      }\n      tender {\n        id\n        status\n      }\n    }\n  }\n}",
 } as TypedDocument<DownloadTenderQuotesFromHshResult, DownloadTenderQuotesFromHshVariables>;

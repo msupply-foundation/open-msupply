@@ -5,13 +5,16 @@
 //! It runs in steps, so no database connection is held while HSH is called:
 //! [`prepare_hsh_download`] checks the tender can be downloaded, the HSH reads fetch the
 //! submitted quotes, their lines, the manufacturers and the attachments not held yet, and
-//! [`apply_hsh_download`] keeps what can be loaded, in one transaction.
+//! [`apply_hsh_download`] keeps what can be loaded, in one transaction. The database steps and
+//! the attachments' file writes run off the async workers.
 //!
 //! A download loads only what the tender doesn't have yet: a quote line or file already
 //! downloaded is skipped, so a quote a user has changed keeps the change. Each quote is matched
 //! to a supplier by its HSH organisation id. An organisation linked to no live supplier, to more
 //! than one, or to one not visible in the tender's store, has nothing loaded and is listed, as is
-//! each currency open mSupply doesn't have. Open mSupply creates no suppliers in v1.
+//! each line in a currency open mSupply doesn't have, with figures it can't use or for a line the
+//! tender doesn't have, and each attachment HSH didn't give. Open mSupply creates no suppliers in
+//! v1.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -68,6 +71,8 @@ pub enum DownloadHshQuotesError {
     /// The central server isn't connected to HSH
     NotConnectedToHsh,
     TenderIsFinalised,
+    /// The tender is in Planning, so it isn't on HSH to download from
+    TenderInPlanning,
     /// HSH has no tender request for the tender
     NotFoundOnHsh,
     /// HSH hasn't closed the tender request, so its quotes can't be read yet. `closing_datetime`
@@ -80,7 +85,7 @@ pub enum DownloadHshQuotesError {
     QuotesNotReleased,
     /// HSH couldn't be reached, or refused a read. Nothing was loaded.
     Hsh(HshError),
-    /// A supplier's attachment couldn't be kept on this server. Nothing was loaded.
+    /// The server's folder for attachments couldn't be used. Nothing was loaded.
     FileNotStored(String),
     DatabaseError(RepositoryError),
 }
@@ -122,6 +127,24 @@ pub enum HshNotLoaded {
         supplier: String,
         quote_count: usize,
     },
+    /// Quote lines whose number of packs or pack size isn't more than 0, or whose price is less
+    /// than 0, or any of them not a number. Every other way of creating a quote refuses them. A
+    /// price of 0 loads: HSH allows it for donated stock.
+    #[serde(rename_all = "kebab-case")]
+    FiguresNotUsable {
+        supplier: String,
+        quote_count: usize,
+    },
+    /// Quote lines answering a tender line the tender doesn't have
+    #[serde(rename_all = "kebab-case")]
+    TenderLineNotFound {
+        supplier: String,
+        quote_count: usize,
+    },
+    /// An attachment HSH didn't give, or that couldn't be kept on this server. The supplier's
+    /// quotes load, and a later download tries the attachment again.
+    #[serde(rename_all = "kebab-case")]
+    AttachmentNotLoaded { supplier: String, file_name: String },
 }
 
 /// What a download loaded, and what it couldn't
@@ -178,6 +201,16 @@ pub struct HshSubmittedQuotes {
     pub manufacturers: HashMap<String, String>,
     /// The attachments not held yet, each with its file
     pub attachments: Vec<HshAttachment>,
+    /// The attachments not held yet that HSH didn't give, or that couldn't be kept on this
+    /// server
+    pub failed_attachments: Vec<HshFailedAttachment>,
+}
+
+/// An attachment a download couldn't fetch from HSH or keep on this server
+#[derive(Debug, Clone, PartialEq)]
+pub struct HshFailedAttachment {
+    pub quote_id: String,
+    pub file_name: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -201,9 +234,11 @@ pub async fn download_hsh_quotes(
     time_zone: FixedOffset,
 ) -> Result<HshQuotesDownload, DownloadHshQuotesError> {
     let _downloading = DOWNLOADING.lock().await;
+    let context = || service_provider.context(store_id.to_string(), user_id.to_string());
+    let (store, tender) = (store_id.to_string(), tender_id.to_string());
     let plan = {
-        let ctx = service_provider.context(store_id.to_string(), user_id.to_string())?;
-        prepare_hsh_download(&ctx.connection, store_id, tender_id)?
+        let (ctx, store, tender) = (context()?, store.clone(), tender.clone());
+        blocking(move || prepare_hsh_download(&ctx.connection, &store, &tender)).await?
     };
     let client = HshClient::new(plan.settings.clone()).map_err(DownloadHshQuotesError::Hsh)?;
     let organisation = client
@@ -223,15 +258,20 @@ pub async fn download_hsh_quotes(
     // A tender HSH has published, not yet checked, becomes Advertised first, so no status is
     // skipped; the check also fills each invited supplier's date sent
     {
-        let ctx = service_provider.context(store_id.to_string(), user_id.to_string())?;
-        apply_hsh_check(
-            &ctx,
-            store_id,
-            tender_id,
-            &tender_request,
-            &summaries,
-            &time_zone,
-        )?;
+        let (ctx, store, tender) = (context()?, store.clone(), tender.clone());
+        let (tender_request, summaries) = (tender_request.clone(), summaries.clone());
+        blocking(move || {
+            apply_hsh_check(
+                &ctx,
+                &store,
+                &tender,
+                &tender_request,
+                &summaries,
+                &time_zone,
+            )?;
+            Ok(())
+        })
+        .await?;
     }
     check_downloadable(&tender_request)?;
 
@@ -239,10 +279,10 @@ pub async fn download_hsh_quotes(
         .await
         .map_err(DownloadHshQuotesError::Hsh)?;
     let loadable_organisations = {
-        let ctx = service_provider.context(store_id.to_string(), user_id.to_string())?;
-        loadable_organisations(&ctx.connection, store_id, &submitted.quotes)?
+        let (ctx, store, quotes) = (context()?, store.clone(), submitted.quotes.clone());
+        blocking(move || Ok(loadable_organisations(&ctx.connection, &store, &quotes)?)).await?
     };
-    let attachments = read_attachments(
+    let (attachments, mut failed_attachments) = read_attachments(
         &client,
         &organisation.id,
         tender_id,
@@ -252,14 +292,44 @@ pub async fn download_hsh_quotes(
     )
     .await
     .map_err(DownloadHshQuotesError::Hsh)?;
+    let (attachments, stored, not_stored) = {
+        let base_dir = base_dir.to_string();
+        blocking(move || {
+            let (stored, not_stored) = store_attachments(&base_dir, &attachments)?;
+            Ok((attachments, stored, not_stored))
+        })
+        .await?
+    };
+    failed_attachments.extend(not_stored);
     let submitted = HshSubmittedQuotes {
         attachments,
+        failed_attachments,
         ..submitted
     };
 
-    let stored = store_attachments(base_dir, &submitted.attachments)?;
-    let ctx = service_provider.context(store_id.to_string(), user_id.to_string())?;
-    apply_hsh_download(&ctx, store_id, tender_id, &submitted, &stored, &time_zone)
+    let ctx = context()?;
+    blocking(move || {
+        let result = apply_hsh_download(&ctx, &store, &tender, &submitted, &stored, &time_zone);
+        if result.is_err() {
+            // Rolled back, so no document refers to them
+            remove_stored_files(&stored);
+        }
+        result
+    })
+    .await
+}
+
+/// Runs `work` on the blocking thread pool: the database steps and the attachments' file writes
+/// hold a thread until they finish, which mustn't be one of the server's async workers
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, DownloadHshQuotesError> + Send + 'static,
+) -> Result<T, DownloadHshQuotesError> {
+    tokio::task::spawn_blocking(work).await.map_err(|error| {
+        DownloadHshQuotesError::DatabaseError(RepositoryError::as_db_error(
+            "Downloading quotes from Health Supply Hub",
+            error.to_string(),
+        ))
+    })?
 }
 
 /// Checks the tender can be downloaded, and reads what the download needs from it
@@ -288,16 +358,21 @@ pub fn prepare_hsh_download(
     })
 }
 
-/// Uploaded, and not Finalised. A tender still Confirmed may be published on HSH already: the
-/// download's check moves it to Advertised.
+/// Uploaded, and Confirmed through Negotiation and Award. A tender still Confirmed may be
+/// published on HSH already: the download's check moves it to Advertised.
 fn check_tender_status(tender: &TenderRow) -> Result<(), DownloadHshQuotesError> {
     if tender.hsh_uploaded_datetime.is_none() {
         return Err(DownloadHshQuotesError::NotUploaded);
     }
-    if tender.status == TenderStatus::Finalised {
-        return Err(DownloadHshQuotesError::TenderIsFinalised);
+    match tender.status {
+        TenderStatus::Planning => Err(DownloadHshQuotesError::TenderInPlanning),
+        TenderStatus::Finalised => Err(DownloadHshQuotesError::TenderIsFinalised),
+        TenderStatus::Confirmed
+        | TenderStatus::Advertised
+        | TenderStatus::ResponsesReceived
+        | TenderStatus::Evaluation
+        | TenderStatus::NegotiationAndAward => Ok(()),
     }
-    Ok(())
 }
 
 /// HSH gives a tender request's quotes only once it has closed it, and a Governance tender's
@@ -351,7 +426,7 @@ async fn read_submitted_quotes(
         lines,
         summaries,
         manufacturers,
-        attachments: Vec::new(),
+        ..Default::default()
     })
 }
 
@@ -395,7 +470,8 @@ fn is_supplier_of_store(
 }
 
 /// The attachments to the loadable suppliers' quotes that the tender doesn't hold yet, each with
-/// its file
+/// its file, and those HSH didn't give. One file HSH won't give, such as one deleted there, is
+/// listed rather than stopping the download, so it can't hold back every supplier's quotes.
 async fn read_attachments(
     client: &HshClient,
     organisation_id: &str,
@@ -403,31 +479,44 @@ async fn read_attachments(
     quotes: &[HshQuote],
     loadable_organisations: &HashSet<String>,
     held_file_ids: &HashSet<String>,
-) -> Result<Vec<HshAttachment>, HshError> {
+) -> Result<(Vec<HshAttachment>, Vec<HshFailedAttachment>), HshError> {
     let loadable_quotes: HashSet<&str> = quotes
         .iter()
         .filter(|quote| loadable_organisations.contains(&quote.organisation_id))
         .map(|quote| quote.id.as_str())
         .collect();
     if loadable_quotes.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Vec::new()));
     }
     let mut attachments = Vec::new();
+    let mut failed = Vec::new();
     for upload in client.quote_uploads(organisation_id, tender_id).await? {
         if !loadable_quotes.contains(upload.quote_id.as_str()) || held_file_ids.contains(&upload.id)
         {
             continue;
         }
-        let bytes = client.quote_file(&upload.quote_id, &upload.id).await?;
-        attachments.push(HshAttachment {
-            hsh_file_id: upload.id,
-            quote_id: upload.quote_id,
-            file_name: upload.file_name,
-            mime_type: upload.content_type.filter(|mime| !mime.is_empty()),
-            bytes,
-        });
+        match client.quote_file(&upload.quote_id, &upload.id).await {
+            Ok(bytes) => attachments.push(HshAttachment {
+                hsh_file_id: upload.id,
+                quote_id: upload.quote_id,
+                file_name: upload.file_name,
+                mime_type: upload.content_type.filter(|mime| !mime.is_empty()),
+                bytes,
+            }),
+            Err(error) => {
+                log::warn!(
+                    "Health Supply Hub didn't give the attachment {} to quote {}: {error}",
+                    upload.id,
+                    upload.quote_id
+                );
+                failed.push(HshFailedAttachment {
+                    quote_id: upload.quote_id,
+                    file_name: upload.file_name,
+                });
+            }
+        }
     }
-    Ok(attachments)
+    Ok((attachments, failed))
 }
 
 /// An attachment kept on this server, under the document it will be the first version of
@@ -437,39 +526,67 @@ pub struct StoredHshAttachment {
     pub document_id: String,
     pub file_id: String,
     pub total_bytes: i32,
+    /// Where the file is, to remove it if the download is rolled back
+    pub path: String,
 }
 
+/// Keeps each attachment's file on this server, and lists those it couldn't keep, such as one
+/// whose name is empty once cleaned up
 fn store_attachments(
     base_dir: &str,
     attachments: &[HshAttachment],
-) -> Result<Vec<StoredHshAttachment>, DownloadHshQuotesError> {
+) -> Result<(Vec<StoredHshAttachment>, Vec<HshFailedAttachment>), DownloadHshQuotesError> {
     if attachments.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Vec::new()));
     }
     let files = StaticFileService::new(base_dir)
         .map_err(|error| DownloadHshQuotesError::FileNotStored(error.to_string()))?;
-    attachments
-        .iter()
-        .map(|attachment| {
-            let document_id = uuid();
-            let file = files
-                .store_file(
-                    &attachment.file_name,
-                    StaticFileCategory::SyncFile(
-                        TENDER_DOCUMENT_TABLE_NAME.to_string(),
-                        document_id.clone(),
-                    ),
-                    &attachment.bytes,
-                )
-                .map_err(|error| DownloadHshQuotesError::FileNotStored(error.to_string()))?;
-            Ok(StoredHshAttachment {
+    let mut stored = Vec::new();
+    let mut failed = Vec::new();
+    for attachment in attachments {
+        let document_id = uuid();
+        let file = files.store_file(
+            &attachment.file_name,
+            StaticFileCategory::SyncFile(
+                TENDER_DOCUMENT_TABLE_NAME.to_string(),
+                document_id.clone(),
+            ),
+            &attachment.bytes,
+        );
+        match file {
+            Ok(file) => stored.push(StoredHshAttachment {
                 hsh_file_id: attachment.hsh_file_id.clone(),
                 document_id,
                 file_id: file.id,
                 total_bytes: i32::try_from(attachment.bytes.len()).unwrap_or(i32::MAX),
-            })
-        })
-        .collect()
+                path: file.path,
+            }),
+            Err(error) => {
+                log::warn!(
+                    "The attachment {} from Health Supply Hub couldn't be kept: {error}",
+                    attachment.hsh_file_id
+                );
+                failed.push(HshFailedAttachment {
+                    quote_id: attachment.quote_id.clone(),
+                    file_name: attachment.file_name.clone(),
+                });
+            }
+        }
+    }
+    Ok((stored, failed))
+}
+
+/// Removes the files of a download that was rolled back. One that can't be removed is only
+/// logged: nothing refers to it.
+fn remove_stored_files(stored: &[StoredHshAttachment]) {
+    for file in stored {
+        if let Err(error) = std::fs::remove_file(&file.path) {
+            log::warn!(
+                "Couldn't remove {} after a download failed: {error}",
+                file.path
+            );
+        }
+    }
 }
 
 /// Keeps every submitted quote line the tender doesn't have yet that can be loaded, with each
@@ -709,7 +826,9 @@ fn apply_supplier(
     };
 
     let quote_ids: HashSet<&str> = lines.quotes.iter().map(|quote| quote.id.as_str()).collect();
+    let mut not_on_tender = 0;
     let mut missing_currencies: BTreeMap<String, usize> = BTreeMap::new();
+    let mut not_usable = 0;
     let mut unlisted_manufacturers = 0;
     let mut loaded = 0;
     let quote_rows = TenderQuoteRowRepository::new(connection);
@@ -718,9 +837,11 @@ fn apply_supplier(
         .iter()
         .filter(|line| quote_ids.contains(line.quote_id.as_str()))
     {
-        if lines.held_lines.contains(&line.id)
-            || !lines.tender_line_ids.contains(&line.tender_request_line_id)
-        {
+        if lines.held_lines.contains(&line.id) {
+            continue;
+        }
+        if !lines.tender_line_ids.contains(&line.tender_request_line_id) {
+            not_on_tender += 1;
             continue;
         }
         let code = line.currency.trim().to_uppercase();
@@ -728,6 +849,10 @@ fn apply_supplier(
             *missing_currencies.entry(code).or_default() += 1;
             continue;
         };
+        if !figures_are_usable(line) {
+            not_usable += 1;
+            continue;
+        }
         let manufacturer = lines.manufacturers.get(&line.manufacturer_id);
         if manufacturer.is_none() {
             unlisted_manufacturers += 1;
@@ -741,11 +866,23 @@ fn apply_supplier(
         applied.currency_ids.insert(currency.id.clone());
         loaded += 1;
     }
+    if not_on_tender > 0 {
+        applied.not_loaded.push(HshNotLoaded::TenderLineNotFound {
+            supplier: supplier.name.clone(),
+            quote_count: not_on_tender,
+        });
+    }
     for (currency, quote_count) in missing_currencies {
         applied.not_loaded.push(HshNotLoaded::CurrencyMissing {
             currency,
             supplier: supplier.name.clone(),
             quote_count,
+        });
+    }
+    if not_usable > 0 {
+        applied.not_loaded.push(HshNotLoaded::FiguresNotUsable {
+            supplier: supplier.name.clone(),
+            quote_count: not_usable,
         });
     }
     if unlisted_manufacturers > 0 {
@@ -799,6 +936,16 @@ fn apply_supplier(
             ..Default::default()
         })?;
         applied.document_count += 1;
+    }
+    for failed in submitted
+        .failed_attachments
+        .iter()
+        .filter(|failed| quote_ids.contains(failed.quote_id.as_str()))
+    {
+        applied.not_loaded.push(HshNotLoaded::AttachmentNotLoaded {
+            supplier: supplier.name.clone(),
+            file_name: failed.file_name.clone(),
+        });
     }
 
     supplier_rows.upsert_one(&response_details(
@@ -856,6 +1003,17 @@ fn response_details(
             .or(row.supplier_comment);
     }
     row
+}
+
+/// Whether a quote line's figures can make a quote, as template load and changing a quote
+/// require: packs and pack size more than 0, a price of 0 or more, each a finite number. Unlike a
+/// template, a price of 0 loads: HSH allows it for donated stock.
+fn figures_are_usable(line: &HshQuoteLine) -> bool {
+    line.number_of_packs > 0
+        && line.pack_size.is_finite()
+        && line.pack_size > 0.0
+        && line.price_per_pack.is_finite()
+        && line.price_per_pack >= 0.0
 }
 
 /// One HSH quote line as a quote on the tender line it answers

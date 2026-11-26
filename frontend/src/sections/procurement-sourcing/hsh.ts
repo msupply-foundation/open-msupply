@@ -422,6 +422,23 @@ export const notLoadedText = (item: NotLoaded): string => {
         item.quoteCount ?? 0,
         { supplier: item.supplier ?? '' }
       );
+    case 'FIGURES_NOT_USABLE':
+      return tPlural(
+        'tender.sourcing.hsh-figures-not-usable',
+        item.quoteCount ?? 0,
+        { supplier: item.supplier ?? '' }
+      );
+    case 'TENDER_LINE_NOT_FOUND':
+      return tPlural(
+        'tender.sourcing.hsh-tender-line-not-found',
+        item.quoteCount ?? 0,
+        { supplier: item.supplier ?? '' }
+      );
+    case 'ATTACHMENT_NOT_LOADED':
+      return t('tender.sourcing.hsh-attachment-not-loaded', {
+        file: item.fileName ?? '',
+        supplier: item.supplier ?? '',
+      });
   }
 };
 
@@ -551,6 +568,7 @@ export const downloadOutcome = (
     case 'HshTenderNotFound':
     case 'TenderNotUploadedToHsh':
     case 'TenderIsFinalised':
+    case 'DownloadTenderInPlanning':
     case 'RecordNotFound':
     case 'RecordBelongsToAnotherStore':
       return { kind: 'refused', message: error.description };

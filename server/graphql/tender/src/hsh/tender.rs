@@ -406,6 +406,14 @@ pub enum HshNotLoadedReason {
     CurrencyMissing,
     /// Quote lines naming a manufacturer HSH doesn't list load with no manufacturer
     ManufacturerNotListed,
+    /// Quote lines whose packs or pack size aren't more than 0, or whose price is less than 0,
+    /// aren't loaded
+    FiguresNotUsable,
+    /// Quote lines for a tender line the tender doesn't have aren't loaded
+    TenderLineNotFound,
+    /// An attachment HSH didn't give, or that couldn't be kept, isn't loaded; the supplier's
+    /// quotes are
+    AttachmentNotLoaded,
 }
 
 /// One thing a download couldn't load, with what names it. Only the fields its reason uses are
@@ -423,6 +431,8 @@ pub struct HshNotLoadedNode {
     pub currency: Option<String>,
     /// How many quote lines it holds back, or loaded without a manufacturer
     pub quote_count: Option<u32>,
+    /// The attachment's file name
+    pub file_name: Option<String>,
 }
 
 impl From<HshNotLoaded> for HshNotLoadedNode {
@@ -435,6 +445,7 @@ impl From<HshNotLoaded> for HshNotLoadedNode {
             suppliers: Vec::new(),
             currency: None,
             quote_count: None,
+            file_name: None,
         };
         match not_loaded {
             HshNotLoaded::UnlinkedOrganisation { hsh_name, hsh_code } => {
@@ -478,6 +489,30 @@ impl From<HshNotLoaded> for HshNotLoadedNode {
                 node.reason = HshNotLoadedReason::ManufacturerNotListed;
                 node.supplier = Some(supplier);
                 node.quote_count = Some(quote_count as u32);
+            }
+            HshNotLoaded::FiguresNotUsable {
+                supplier,
+                quote_count,
+            } => {
+                node.reason = HshNotLoadedReason::FiguresNotUsable;
+                node.supplier = Some(supplier);
+                node.quote_count = Some(quote_count as u32);
+            }
+            HshNotLoaded::TenderLineNotFound {
+                supplier,
+                quote_count,
+            } => {
+                node.reason = HshNotLoadedReason::TenderLineNotFound;
+                node.supplier = Some(supplier);
+                node.quote_count = Some(quote_count as u32);
+            }
+            HshNotLoaded::AttachmentNotLoaded {
+                supplier,
+                file_name,
+            } => {
+                node.reason = HshNotLoadedReason::AttachmentNotLoaded;
+                node.supplier = Some(supplier);
+                node.file_name = Some(file_name);
             }
         }
         node
@@ -533,6 +568,14 @@ impl HshQuotesNotClosed {
     }
 }
 
+pub struct DownloadTenderInPlanning;
+#[Object]
+impl DownloadTenderInPlanning {
+    pub async fn description(&self) -> &str {
+        "The tender is in Planning, so its quotes can't be downloaded from Health Supply Hub"
+    }
+}
+
 pub struct HshQuotesNotReleased;
 #[Object]
 impl HshQuotesNotReleased {
@@ -571,6 +614,7 @@ pub enum DownloadTenderQuotesFromHshErrorInterface {
     TenderNotUploadedToHsh(TenderNotUploadedToHsh),
     HshNotConnected(HshNotConnected),
     TenderIsFinalised(TenderIsFinalised),
+    DownloadTenderInPlanning(DownloadTenderInPlanning),
     HshTenderNotFound(HshTenderNotFound),
     HshQuotesNotClosed(HshQuotesNotClosed),
     HshQuotesNotReleased(HshQuotesNotReleased),
@@ -650,6 +694,9 @@ pub async fn download_quotes(
         }
         ServiceDownloadError::NotConnectedToHsh => Interface::HshNotConnected(HshNotConnected),
         ServiceDownloadError::TenderIsFinalised => Interface::TenderIsFinalised(TenderIsFinalised),
+        ServiceDownloadError::TenderInPlanning => {
+            Interface::DownloadTenderInPlanning(DownloadTenderInPlanning)
+        }
         ServiceDownloadError::NotFoundOnHsh => Interface::HshTenderNotFound(HshTenderNotFound),
         ServiceDownloadError::NotClosedOnHsh {
             status,
@@ -664,7 +711,7 @@ pub async fn download_quotes(
         ServiceDownloadError::Hsh(error) => Interface::HshDownloadFailed(HshDownloadFailed(error)),
         ServiceDownloadError::FileNotStored(reason) => {
             return Err(StandardGraphqlError::InternalError(format!(
-                "A supplier's attachment couldn't be kept: {reason}"
+                "The server's folder for attachments couldn't be used: {reason}"
             ))
             .extend());
         }

@@ -71,6 +71,7 @@ const notLoaded = (
   suppliers: [],
   currency: null,
   quoteCount: null,
+  fileName: null,
   ...extra,
 });
 
@@ -154,6 +155,18 @@ describe('OMS-REG-PRCM-HSH-06.16 a Governance tender whose quotes are not releas
     expect(catalogue['tender.sourcing.hsh-download-not-released_bid']).toBe(
       'A governance user must release the bids on Health Supply Hub before they can be downloaded.'
     );
+  });
+
+  // OMS-REG-PRCM-HSH-06.23
+  it('shows the refusal of a download while the tender is in Planning', () => {
+    expect(
+      downloadOutcome(
+        refusal({
+          __typename: 'DownloadTenderInPlanning',
+          description: 'in planning',
+        })
+      )
+    ).toEqual({ kind: 'refused', message: 'in planning' });
   });
 
   it("keeps HSH's own words when it can't be reached", () => {
@@ -308,6 +321,56 @@ describe("OMS-REG-PRCM-HSH-06.7, .8, .10, .18 the notice lists what wasn't loade
       'tender.sourcing.hsh-manufacturer-not-listed',
       'tender.sourcing.hsh-linked-twice',
     ]);
+  });
+
+  // OMS-REG-PRCM-HSH-06.20, .21, .22: what the download held back, or an
+  // attachment HSH didn't give, each with its supplier.
+  it('lists an attachment it couldn’t load, and lines it couldn’t use or place', () => {
+    const notice = downloadNotice(
+      node({
+        notLoaded: [
+          notLoaded({
+            reason: 'TENDER_LINE_NOT_FOUND',
+            supplier: 'Pacific',
+            quoteCount: 1,
+          }),
+          notLoaded({
+            reason: 'FIGURES_NOT_USABLE',
+            supplier: 'Pacific',
+            quoteCount: 2,
+          }),
+          notLoaded({
+            reason: 'ATTACHMENT_NOT_LOADED',
+            supplier: 'Pacific',
+            fileName: 'certificate.pdf',
+          }),
+        ],
+      })
+    );
+    expect(notice.severity).toBe('warning');
+    expect(notice.lines).toEqual([
+      'tender.sourcing.hsh-tender-line-not-found',
+      'tender.sourcing.hsh-figures-not-usable',
+      'tender.sourcing.hsh-attachment-not-loaded',
+    ]);
+    // The attachment is named with its supplier, and the user is told a
+    // later download tries it again
+    const attachment = catalogue['tender.sourcing.hsh-attachment-not-loaded'];
+    expect(attachment).toContain('{{file}}');
+    expect(attachment).toContain('{{supplier}}');
+    expect(attachment).toContain('Download again');
+    for (const key of [
+      'tender.sourcing.hsh-figures-not-usable_one',
+      'tender.sourcing.hsh-figures-not-usable_other',
+      'tender.sourcing.hsh-figures-not-usable_bid_one',
+      'tender.sourcing.hsh-figures-not-usable_bid_other',
+      'tender.sourcing.hsh-tender-line-not-found_one',
+      'tender.sourcing.hsh-tender-line-not-found_other',
+      'tender.sourcing.hsh-tender-line-not-found_bid_one',
+      'tender.sourcing.hsh-tender-line-not-found_bid_other',
+    ]) {
+      expect(catalogue[key]).toContain('{{supplier}}');
+    }
   });
 
   it('names an unlinked organisation by its HSH name and code', () => {

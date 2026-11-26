@@ -196,6 +196,9 @@ const TENDER_VALUE_KEY: Record<string, Partial<Record<string, LocaleKey>>> = {
     'supplier-not-visible': 'log.hsh-not-loaded-supplier-not-visible',
     'currency-missing': 'log.hsh-not-loaded-currency-missing',
     'manufacturer-not-listed': 'log.hsh-not-loaded-manufacturer-not-listed',
+    'figures-not-usable': 'log.hsh-not-loaded-figures-not-usable',
+    'tender-line-not-found': 'log.hsh-not-loaded-tender-line-not-found',
+    'attachment-not-loaded': 'log.hsh-not-loaded-attachment-not-loaded',
   },
   'added-by': {
     HSH: 'heading.health-supply-hub',

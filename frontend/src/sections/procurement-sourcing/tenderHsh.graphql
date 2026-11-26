@@ -127,6 +127,9 @@ mutation downloadTenderQuotesFromHsh(
         ... on TenderIsFinalised {
           description
         }
+        ... on DownloadTenderInPlanning {
+          description
+        }
         ... on RecordNotFound {
           description
         }
@@ -149,6 +152,7 @@ mutation downloadTenderQuotesFromHsh(
         suppliers
         currency
         quoteCount
+        fileName
       }
       tender {
         id
