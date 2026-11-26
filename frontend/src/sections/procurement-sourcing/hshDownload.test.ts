@@ -221,6 +221,42 @@ describe('OMS-REG-PRCM-HSH-04.5 a download that finds no submitted bids leaves t
 });
 
 describe('OMS-REG-PRCM-HSH-06.14 downloading again loads only what is new, and says when nothing is', () => {
+  it('says no bids were loaded, not "nothing new", when bids were submitted but none could load', () => {
+    // The only bidder is unlinked: bids came in, none loaded
+    const unlinked = downloadNotice(
+      node({
+        submittedSupplierCount: 1,
+        supplierCount: 0,
+        quoteCount: 0,
+        notLoaded: [notLoaded({ hshName: 'Reef Health', hshCode: 'REEF' })],
+      })
+    );
+    expect(unlinked.text).toBe('tender.sourcing.hsh-none-loaded');
+    expect(unlinked.severity).toBe('warning');
+    expect(unlinked.details).toEqual(['tender.sourcing.hsh-not-linked']);
+
+    // A supplier was added, but its bids are all in a missing currency
+    const added = downloadNotice(
+      node({
+        submittedSupplierCount: 1,
+        supplierCount: 0,
+        quoteCount: 0,
+        addedSuppliers: ['Island'],
+        notLoaded: [
+          notLoaded({
+            reason: 'CURRENCY_MISSING',
+            currency: 'AUD',
+            supplier: 'Island',
+            quoteCount: 4,
+          }),
+        ],
+      })
+    );
+    expect(added.text).toBe(
+      'tender.sourcing.hsh-none-loaded tender.sourcing.hsh-added'
+    );
+  });
+
   it('says nothing was new', () => {
     const notice = downloadNotice(node({ supplierCount: 0, quoteCount: 0 }));
     expect(notice.text).toBe('tender.sourcing.hsh-nothing-new');

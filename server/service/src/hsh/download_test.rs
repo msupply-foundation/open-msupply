@@ -47,7 +47,8 @@ use crate::{
         update::{UpdateTenderQuoteInput, update_tender_quote},
     },
     tender_supplier::test_util::{
-        NOT_VISIBLE, SUPPLIER_A, SUPPLIER_B, SUPPLIER_C, SUPPLIER_ON_HOLD, seed_supplier_names,
+        CUSTOMER_ONLY, NOT_VISIBLE, SUPPLIER_A, SUPPLIER_B, SUPPLIER_C, SUPPLIER_ON_HOLD,
+        seed_supplier_names,
     },
 };
 
@@ -458,7 +459,8 @@ async fn hsh_download_loads_submitted_quotes() {
     );
     assert!(!suppliers.contains_key(NOT_VISIBLE));
     // covers: OMS-REG-PRCM-HSH-06.19 — an organisation linked to two suppliers is listed with
-    // both, to merge in legacy mSupply, and nothing is loaded against either
+    // both, to unlink the wrong one or merge them in legacy mSupply, and nothing is loaded
+    // against either
     assert!(
         download
             .not_loaded
@@ -636,6 +638,43 @@ async fn hsh_download_again_loads_only_whats_new() {
         .len(),
         3
     );
+}
+
+#[actix_rt::test]
+async fn hsh_download_lists_a_linked_name_that_isnt_a_supplier_of_the_store() {
+    let (service_provider, connection) = setup(
+        "hsh_download_linked_name_not_a_supplier",
+        TenderStatus::Advertised,
+    )
+    .await;
+    // Visible in the store, but joined to it as a customer only
+    link(&connection, CUSTOMER_ONLY, "org_customer");
+    let submitted = HshSubmittedQuotes {
+        quotes: vec![quote(
+            "q_customer",
+            "org_customer",
+            "Customer Pharmacy",
+            "2026-11-23T02:00:00Z",
+        )],
+        lines: vec![line("customer_1", "q_customer", 1, 1.0, "USD")],
+        summaries: vec![summary(
+            "org_customer",
+            "Customer Pharmacy",
+            "2026-11-15T01:00:00Z",
+        )],
+        manufacturers: HashMap::from([(MANUFACTURER.to_string(), "Global Generics".to_string())]),
+        attachments: Vec::new(),
+    };
+    let download = apply(&service_provider, &submitted, &[]);
+
+    // covers: OMS-REG-PRCM-HSH-06.18 — a linked name that is visible in the store but isn't
+    // marked as a supplier there is listed the same way, with nothing loaded
+    assert_eq!(download.quote_count, 0);
+    assert!(download.not_loaded.iter().any(|reason| matches!(
+        reason,
+        HshNotLoaded::SupplierNotVisible { supplier, .. } if supplier == "Name CUST"
+    )));
+    assert!(!invited(&connection).contains_key(CUSTOMER_ONLY));
 }
 
 #[actix_rt::test]

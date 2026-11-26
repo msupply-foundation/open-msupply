@@ -529,7 +529,8 @@ export const notLoadedText = (item: NotLoaded): string => {
  * bids came from how many suppliers, and who was added from Health Supply
  * Hub; then, listed under it, what wasn't loaded. With nothing loaded it says
  * whether no one submitted (the tender can be finalised with No Quotes
- * Received, hsh rules § statuses) or nothing was new.
+ * Received, hsh rules § statuses), that bids were submitted but none could
+ * load (the reasons listed under it), or that nothing was new.
  */
 export const downloadNotice = (download: DownloadNode): PageNotice => {
   const details = download.notLoaded.map(notLoadedText);
@@ -545,6 +546,10 @@ export const downloadNotice = (download: DownloadNode): PageNotice => {
     );
   } else if (download.submittedSupplierCount === 0) {
     sentences.push(t('tender.sourcing.hsh-none-submitted'));
+  } else if (details.length > 0) {
+    // Bids were submitted but none could load: say so, with the reasons
+    // listed under it, rather than that nothing was new.
+    sentences.push(t('tender.sourcing.hsh-none-loaded'));
   } else if (
     download.addedSuppliers.length === 0 &&
     download.documentCount === 0
