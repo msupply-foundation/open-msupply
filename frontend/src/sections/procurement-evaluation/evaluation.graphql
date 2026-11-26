@@ -8,8 +8,7 @@
 fragment TenderEvaluationPreferredQuote on TenderEvaluationQuoteNode {
   id
   supplierName
-  manufacturer
-  brandName
+  manufacturerName
   offeredNumberOfPacks
   offeredPackSize
   offeredQuantity
@@ -17,8 +16,7 @@ fragment TenderEvaluationPreferredQuote on TenderEvaluationQuoteNode {
   currencyCode
   totalInQuoteCurrency
   totalInStoreCurrency
-  manufacturerLeadTimeWeeks
-  deliveryTimeWeeks
+  deliveryTime
   deliveryMethod
   shelfLife
 }
@@ -165,12 +163,9 @@ fragment TenderEvaluationLineQuote on TenderEvaluationQuoteNode {
   shelfLife
   shelfLifeMonths
   manufacturer
-  brandName
-  countryOfOrigin
-  manufacturerLeadTimeWeeks
-  deliveryTimeWeeks
+  manufacturerName
+  deliveryTime
   deliveryMethod
-  leadTimeComment
   supplierComment
   documentsCount
   supplierDocumentsCount

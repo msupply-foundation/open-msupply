@@ -7,8 +7,8 @@ use std::{collections::HashMap, io::Cursor};
 use strum::IntoEnumIterator;
 
 use crate::tender_quote::quote_template::layout::{
-    QUOTE_SHEET_NAME, QuoteTemplateColumn, SUPPLIER_ID_CELL, SUPPLIER_ID_ROW, TENDER_ID_CELL,
-    TENDER_ID_ROW, TOP_BLOCK_LABEL_COLUMN, TOP_BLOCK_ROWS,
+    HEADING_ROW, QUOTE_SHEET_NAME, QuoteTemplateColumn, SUPPLIER_ID_CELL, SUPPLIER_ID_ROW,
+    TENDER_ID_CELL, TENDER_ID_ROW, TOP_BLOCK_LABEL_COLUMN, TOP_BLOCK_ROWS,
 };
 
 /// The quote sheet's cells by (column, row), both from 1, each value trimmed. A blank cell has
@@ -26,6 +26,9 @@ pub(crate) enum ReadQuoteSheetError {
     Unreadable(String),
     /// A readable file without the template's identifier labels.
     NotAQuoteTemplate,
+    /// A quote template whose identifier labels have moved, because rows or columns were added
+    /// or removed above or before them.
+    LayoutChanged,
 }
 
 impl QuoteSheet {
@@ -50,19 +53,41 @@ impl QuoteSheet {
         self.last_row = self.last_row.max(row);
     }
 
-    /// A quote template labels its identifier cells, so a sheet without the labels isn't one.
-    fn is_quote_template(&self) -> bool {
-        let label = |row: u32| {
-            TOP_BLOCK_ROWS
-                .iter()
-                .find(|(label_row, _)| *label_row == row)
-                .map(|(_, label)| *label)
-        };
-        [TENDER_ID_ROW, SUPPLIER_ID_ROW].iter().all(|row| {
-            self.value((TOP_BLOCK_LABEL_COLUMN, *row))
-                .is_some_and(|value| Some(value) == label(*row))
+    /// A quote template labels its identifier cells, so a sheet without the labels where the
+    /// template puts them isn't one, or has been changed.
+    fn identifiers_in_place(&self) -> bool {
+        [TENDER_ID_ROW, SUPPLIER_ID_ROW]
+            .iter()
+            .all(|row| self.value((TOP_BLOCK_LABEL_COLUMN, *row)) == Some(label(*row)))
+    }
+
+    /// Whether the tender ID label is anywhere on the sheet: a template whose rows or columns
+    /// have been moved still has it.
+    fn has_tender_id_label(&self) -> bool {
+        let tender_id_label = label(TENDER_ID_ROW);
+        self.cells.values().any(|value| value == tender_id_label)
+    }
+
+    /// Whether every column has the template's heading in the heading row, so each value is read
+    /// as the detail its column holds. The price heading is checked up to the Incoterm it names.
+    pub fn has_template_headings(&self) -> bool {
+        QuoteTemplateColumn::iter().all(|column| {
+            self.value((column.number(), HEADING_ROW))
+                .is_some_and(|heading| match column {
+                    QuoteTemplateColumn::PricePerPack => heading.starts_with(column.heading()),
+                    _ => heading == column.heading(),
+                })
         })
     }
+}
+
+/// A top block label as the reader sees it: trimmed, as every value is.
+fn label(row: u32) -> &'static str {
+    TOP_BLOCK_ROWS
+        .iter()
+        .find(|(label_row, _)| *label_row == row)
+        .map(|(_, label)| label.trim())
+        .unwrap_or_default()
 }
 
 /// The quote sheet of the file: an Excel workbook (a zip file) or, failing that, a CSV.
@@ -72,8 +97,12 @@ pub(crate) fn read_quote_sheet(bytes: &[u8]) -> Result<QuoteSheet, ReadQuoteShee
     } else {
         read_csv(bytes)?
     };
-    if !sheet.is_quote_template() {
-        return Err(ReadQuoteSheetError::NotAQuoteTemplate);
+    if !sheet.identifiers_in_place() {
+        return Err(if sheet.has_tender_id_label() {
+            ReadQuoteSheetError::LayoutChanged
+        } else {
+            ReadQuoteSheetError::NotAQuoteTemplate
+        });
     }
     Ok(sheet)
 }

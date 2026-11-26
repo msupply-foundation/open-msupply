@@ -1,6 +1,8 @@
 import {
   createResource,
   createSignal,
+  createUniqueId,
+  For,
   Show,
   untrack,
   type JSX,
@@ -34,7 +36,11 @@ import {
   type QuoteDraft,
   type QuoteField,
 } from './changeQuote';
-import { deliveryMethodText, type QuoteDetail } from './quoteDetails';
+import {
+  DELIVERY_METHODS,
+  deliveryMethodText,
+} from '@/sections/procurement/deliveryMethod';
+import type { QuoteDetail } from './quoteDetails';
 import {
   TenderLineQuotes,
   UpdateTenderQuote,
@@ -208,15 +214,10 @@ const ChangeQuoteForm = (props: {
           ...options,
         ];
   };
-  const deliveryOptions = (): SelectOption[] =>
-    (['SEA', 'AIR', 'ROAD'] as const).map(method => ({
-      value: method,
-      label: deliveryMethodText(method),
-    }));
-  const isDeliveryMethod = (
-    value: string
-  ): value is QuoteDraft['deliveryMethod'] =>
-    value === 'SEA' || value === 'AIR' || value === 'ROAD';
+  // Method of delivery is short text that suggests the three methods the
+  // template lists, so a supplier's other method can be kept (rules § a
+  // quote's details).
+  const deliveryMethodListId = createUniqueId();
 
   // Named after its field, so the hint buttons are told apart by tab order and
   // by a screen reader's button list.
@@ -337,6 +338,34 @@ const ChangeQuoteForm = (props: {
             testId="quote-field-currencyId"
           />
           <TextField
+            label={t('tender.quote.shelf-life-or-expiry')}
+            labelInfo={hint(
+              t('tender.quote.hint-shelf-life-or-expiry'),
+              t('tender.quote.shelf-life-or-expiry')
+            )}
+            width="full"
+            required
+            value={draft.shelfLife}
+            error={fieldError('shelfLife')}
+            onInput={event => edit('shelfLife', event.currentTarget.value)}
+            data-testid="quote-field-shelfLife"
+          />
+        </FormRow>
+        <FormRow>
+          <TextField
+            label={t('tender.quote.delivery-time')}
+            labelInfo={hint(
+              t('tender.quote.hint-delivery-time'),
+              t('tender.quote.delivery-time')
+            )}
+            width="full"
+            required
+            value={draft.deliveryTime}
+            error={fieldError('deliveryTime')}
+            onInput={event => edit('deliveryTime', event.currentTarget.value)}
+            data-testid="quote-field-deliveryTime"
+          />
+          <TextField
             label={t('label.manufacturer')}
             labelInfo={hint(
               t('tender.quote.hint-manufacturer'),
@@ -352,73 +381,6 @@ const ChangeQuoteForm = (props: {
         </FormRow>
         <FormRow>
           <TextField
-            label={t('tender.quote.brand')}
-            labelInfo={hint(
-              t('tender.quote.hint-brand'),
-              t('tender.quote.brand')
-            )}
-            width="full"
-            value={draft.brandName}
-            onInput={event => edit('brandName', event.currentTarget.value)}
-            data-testid="quote-field-brandName"
-          />
-          <TextField
-            label={t('tender.quote.country-of-origin')}
-            labelInfo={hint(
-              t('tender.quote.hint-country-of-origin'),
-              t('tender.quote.country-of-origin')
-            )}
-            width="full"
-            value={draft.countryOfOrigin}
-            onInput={event =>
-              edit('countryOfOrigin', event.currentTarget.value)
-            }
-            data-testid="quote-field-countryOfOrigin"
-          />
-        </FormRow>
-        <FormRow>
-          <TextField
-            label={t('tender.quote.shelf-life-or-expiry')}
-            labelInfo={hint(
-              t('tender.quote.hint-shelf-life-or-expiry'),
-              t('tender.quote.shelf-life-or-expiry')
-            )}
-            width="full"
-            required
-            value={draft.shelfLife}
-            error={fieldError('shelfLife')}
-            onInput={event => edit('shelfLife', event.currentTarget.value)}
-            data-testid="quote-field-shelfLife"
-          />
-          <NumberField
-            label={t('tender.quote.manufacturer-lead-time')}
-            labelInfo={hint(
-              t('tender.quote.hint-manufacturer-lead-time'),
-              t('tender.quote.manufacturer-lead-time')
-            )}
-            width="full"
-            required
-            value={draft.manufacturerLeadTimeWeeks}
-            error={fieldError('manufacturerLeadTimeWeeks')}
-            onChange={value => edit('manufacturerLeadTimeWeeks', value)}
-            data-testid="quote-field-manufacturerLeadTimeWeeks"
-          />
-        </FormRow>
-        <FormRow>
-          <NumberField
-            label={t('tender.quote.delivery-time')}
-            labelInfo={hint(
-              t('tender.quote.hint-delivery-time'),
-              t('tender.quote.delivery-time')
-            )}
-            width="full"
-            required
-            value={draft.deliveryTimeWeeks}
-            error={fieldError('deliveryTimeWeeks')}
-            onChange={value => edit('deliveryTimeWeeks', value)}
-            data-testid="quote-field-deliveryTimeWeeks"
-          />
-          <Select
             label={t('tender.quote.delivery-method')}
             labelInfo={hint(
               t('tender.quote.hint-delivery-method'),
@@ -426,26 +388,18 @@ const ChangeQuoteForm = (props: {
             )}
             width="full"
             required
-            options={deliveryOptions()}
+            list={deliveryMethodListId}
             value={draft.deliveryMethod}
-            onValueChange={value => {
-              if (isDeliveryMethod(value)) edit('deliveryMethod', value);
-            }}
-            testId="quote-field-deliveryMethod"
+            error={fieldError('deliveryMethod')}
+            onInput={event => edit('deliveryMethod', event.currentTarget.value)}
+            data-testid="quote-field-deliveryMethod"
           />
+          <datalist id={deliveryMethodListId}>
+            <For each={DELIVERY_METHODS}>
+              {method => <option value={deliveryMethodText(method)} />}
+            </For>
+          </datalist>
         </FormRow>
-        <TextArea
-          label={t('tender.quote.lead-time-comment')}
-          labelInfo={hint(
-            t('tender.quote.hint-lead-time-comment'),
-            t('tender.quote.lead-time-comment')
-          )}
-          width="full"
-          rows={2}
-          value={draft.leadTimeComment}
-          onInput={event => edit('leadTimeComment', event.currentTarget.value)}
-          data-testid="quote-field-leadTimeComment"
-        />
         <TextArea
           label={t('label.supplier-comment')}
           labelInfo={hint(

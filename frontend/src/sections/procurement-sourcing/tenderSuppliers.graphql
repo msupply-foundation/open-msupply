@@ -142,12 +142,9 @@ fragment TenderQuoteDetail on TenderQuoteNode {
   currencyCode
   shelfLife
   manufacturer
-  brandName
-  countryOfOrigin
-  manufacturerLeadTimeWeeks
-  deliveryTimeWeeks
+  manufacturerName
+  deliveryTime
   deliveryMethod
-  leadTimeComment
   supplierComment
   evaluationOutcome
   changeReason
@@ -238,9 +235,6 @@ mutation updateTenderQuote($storeId: String!, $input: UpdateTenderQuoteInput!) {
           field
         }
         ... on TenderQuoteDetailRequired {
-          field
-        }
-        ... on TenderQuoteWeeksNegative {
           field
         }
         # Selected so each is its own member of the generated union.

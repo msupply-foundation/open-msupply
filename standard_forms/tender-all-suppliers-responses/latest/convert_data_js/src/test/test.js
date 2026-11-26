@@ -31,13 +31,12 @@ const quote = (id, tenderSupplierId, lineNumber, itemCode, overrides) => ({
   pricePerPack: 4.5,
   currencyCode: 'USD',
   shelfLife: '24 months',
-  manufacturer: 'Maker Ltd',
-  brandName: null,
-  countryOfOrigin: 'India',
-  manufacturerLeadTimeWeeks: 6,
-  deliveryTimeWeeks: 3,
+  // As the supplier wrote it, and as open mSupply names the manufacturer it
+  // links to
+  manufacturer: 'MAKER LTD.',
+  manufacturerName: 'Maker Ltd',
+  deliveryTime: '12 weeks',
   deliveryMethod: 'SEA',
-  leadTimeComment: null,
   supplierComment: null,
   ...overrides,
 });
@@ -55,13 +54,12 @@ const suppliers = () => [
 // Zeta's quotes out of line order, two of them on line 1
 const quotes = () => [
   quote('q-z3', 'ts-zeta', 3, 'PCM500'),
-  quote('q-z1b', 'ts-zeta', 1, 'AMX500', { manufacturer: 'Zed Labs' }),
-  quote('q-z1a', 'ts-zeta', 1, 'AMX500', { manufacturer: 'Acme Labs', currencyCode: 'EUR' }),
+  quote('q-z1b', 'ts-zeta', 1, 'AMX500', { manufacturerName: 'Zed Labs' }),
+  quote('q-z1a', 'ts-zeta', 1, 'AMX500', { manufacturerName: 'Acme Labs', currencyCode: 'EUR' }),
   quote('q-a1', 'ts-alpha', 1, 'AMX500', {
     pricePerPack: 0.0125,
-    brandName: 'Amoxil',
-    deliveryMethod: 'AIR',
-    leadTimeComment: 'Stock on hand',
+    deliveryTime: '2 weeks, stock on hand',
+    deliveryMethod: 'Courier',
     supplierComment: 'Price held for 90 days',
   }),
 ];
@@ -135,17 +133,32 @@ describe('OMS-REG-PRCM-EVL-10.2: each invited supplier with its response details
       offeredPackSizeText: '100',
       pricePerPackText: '0.0125',
       currencyCode: 'USD',
-      manufacturer: 'Maker Ltd',
-      brandName: 'Amoxil',
-      countryOfOrigin: 'India',
       shelfLife: '24 months',
-      manufacturerLeadTimeWeeks: 6,
-      deliveryTimeWeeks: 3,
-      deliveryMethod: 'AIR',
-      leadTimeComment: 'Stock on hand',
+      deliveryTime: '2 weeks, stock on hand',
+      manufacturer: 'Maker Ltd',
+      deliveryMethod: 'Courier',
       supplierComment: 'Price held for 90 days',
     });
     expect(report().suppliers[2].quotes[0]).toMatchObject({ pricePerPackText: '4.50', currencyCode: 'EUR' });
+  });
+
+  it('prints Sea, Air and Road in the user\'s language, and any other method as the supplier gave it', () => {
+    const template = readFileSync(join(__dirname, '../../../src/template.html'), 'utf8');
+    expect(template).toMatch(/quote.deliveryMethod == "SEA" -%\}\{\{ t\(k="report.delivery-method-sea", f="Sea"\) \}\}/);
+    expect(template).toMatch(/quote.deliveryMethod == "AIR" -%\}\{\{ t\(k="report.delivery-method-air", f="Air"\) \}\}/);
+    expect(template).toMatch(/quote.deliveryMethod == "ROAD" -%\}\{\{ t\(k="report.delivery-method-road", f="Road"\) \}\}/);
+    expect(template).toMatch(/\{%- else -%\}\{\{ quote.deliveryMethod \}\}/);
+  });
+
+  it('shows the manufacturer the supplier wrote when it links to none in open mSupply', () => {
+    const input = response();
+    input.data.tenderQuotes.nodes = [
+      quote('q-0', 'ts-alpha', 1, 'AMX500', {
+        manufacturer: 'Unlisted Labs',
+        manufacturerName: 'Unlisted Labs',
+      }),,
+    ];
+    expect(convert_data(input).data.supplierResponses.suppliers[0].quotes[0].manufacturer).toBe('Unlisted Labs');
   });
 
   it("starts with the tender's number, description and response deadline", () => {

@@ -39,7 +39,13 @@ export type QuoteTableRow = Pick<
   | 'currencyCode'
   | 'manufacturer'
   | 'shelfLife'
-> & { id?: string; documentCount?: number };
+> & {
+  id?: string;
+  documentCount?: number;
+  /** A kept quote's linked manufacturer's name; a quote from a file being
+   * checked has only what the supplier wrote. */
+  manufacturerName?: string;
+};
 
 export type QuoteColumn = {
   id: string;
@@ -89,7 +95,7 @@ export const quoteColumns = (home: string = homeCurrency()): QuoteColumn[] => [
     id: 'manufacturer',
     header: t('label.manufacturer'),
     numeric: false,
-    value: row => row.manufacturer,
+    value: row => row.manufacturerName ?? row.manufacturer,
   },
   {
     id: 'shelfLife',

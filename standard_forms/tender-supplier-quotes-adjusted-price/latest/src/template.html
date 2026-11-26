@@ -23,7 +23,7 @@
       <th class="number">{{ t(k="label.price-per-pack", f="Price per pack") }}{{ store }}</th>
       <th class="number">{{ t(k="report.unit-cost", f="Unit cost") }}{{ store }}</th>
       <th class="number">{{ t(k="label.total", f="Total") }}{{ store }}</th>
-      <th class="number">{{ t(k="report.lead-and-delivery-weeks", f="Lead + delivery (weeks)") }}</th>
+      <th>{{ t(k="report.delivery-time", f="Delivery time") }}</th>
       <th>{{ t(k="report.shelf-life", f="Shelf life") }}</th>
       <th class="number">{{ t(k="report.price-adjustment-percent", f="+/- %") }}</th>
       <th class="number">{{ t(k="report.adjusted-unit-cost", f="Adjusted unit cost") }}{{ store }}</th>
@@ -66,7 +66,7 @@
       <td class="number">{{ quote.pricePerPackInStoreCurrencyText }}</td>
       <td class="number">{{ quote.unitCostText }}</td>
       <td class="number">{{ quote.totalInStoreCurrencyText }}</td>
-      <td class="number">{{ quote.leadAndDeliveryText }}</td>
+      <td>{{ quote.deliveryTime }}</td>
       <td>{{ quote.shelfLife }}</td>
       <td class="number">{{ quote.priceAdjustmentText }}</td>
       <td class="number">{{ quote.adjustedUnitCostText }}</td>

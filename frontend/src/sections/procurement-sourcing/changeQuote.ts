@@ -1,4 +1,8 @@
 import { t } from '@/intl';
+import {
+  deliveryMethodFromText,
+  deliveryMethodText,
+} from '@/sections/procurement/deliveryMethod';
 import type { QuoteDetail } from './quoteDetails';
 import type {
   UpdateTenderQuoteResult,
@@ -19,14 +23,11 @@ export type QuoteDraft = {
   offeredPackSize: number | undefined;
   pricePerPack: number | undefined;
   currencyId: string;
-  manufacturer: string;
-  brandName: string;
-  countryOfOrigin: string;
   shelfLife: string;
-  manufacturerLeadTimeWeeks: number | undefined;
-  deliveryTimeWeeks: number | undefined;
-  deliveryMethod: QuoteDetail['deliveryMethod'];
-  leadTimeComment: string;
+  deliveryTime: string;
+  manufacturer: string;
+  /** As the user reads and types it: Sea, Air and Road in their language. */
+  deliveryMethod: string;
   supplierComment: string;
 };
 
@@ -39,14 +40,10 @@ export const quoteDraft = (quote: QuoteDetail): QuoteDraft => ({
   offeredPackSize: quote.offeredPackSize,
   pricePerPack: quote.pricePerPack,
   currencyId: quote.currencyId,
-  manufacturer: quote.manufacturer,
-  brandName: quote.brandName ?? '',
-  countryOfOrigin: quote.countryOfOrigin ?? '',
   shelfLife: quote.shelfLife,
-  manufacturerLeadTimeWeeks: quote.manufacturerLeadTimeWeeks,
-  deliveryTimeWeeks: quote.deliveryTimeWeeks,
-  deliveryMethod: quote.deliveryMethod,
-  leadTimeComment: quote.leadTimeComment ?? '',
+  deliveryTime: quote.deliveryTime,
+  manufacturer: quote.manufacturer,
+  deliveryMethod: deliveryMethodText(quote.deliveryMethod),
   supplierComment: quote.supplierComment ?? '',
 });
 
@@ -65,15 +62,19 @@ const MORE_THAN_ZERO = [
   'offeredPackSize',
   'pricePerPack',
 ] as const;
-const REQUIRED_TEXT = ['manufacturer', 'shelfLife'] as const;
-const WHOLE_WEEKS = ['manufacturerLeadTimeWeeks', 'deliveryTimeWeeks'] as const;
+const REQUIRED_TEXT = [
+  'shelfLife',
+  'deliveryTime',
+  'manufacturer',
+  'deliveryMethod',
+] as const;
 
 export type QuoteFieldErrors = Partial<Record<QuoteField, string>>;
 
 /**
  * Each detail outside its rule, at its field, as the server would reject it
  * (rules § a quote's details): the packs, pack size and price more than 0;
- * the manufacturer and shelf life given; the weeks whole, 0 or more.
+ * the shelf life, delivery time, manufacturer and delivery method given.
  */
 export const quoteFieldErrors = (draft: QuoteDraft): QuoteFieldErrors => {
   const errors: QuoteFieldErrors = {};
@@ -84,12 +85,6 @@ export const quoteFieldErrors = (draft: QuoteDraft): QuoteFieldErrors => {
   }
   for (const field of REQUIRED_TEXT)
     if (draft[field].trim() === '') errors[field] = t('error.field-required');
-  for (const field of WHOLE_WEEKS) {
-    const value = draft[field];
-    if (value === undefined) errors[field] = t('error.field-required');
-    else if (!Number.isInteger(value) || value < 0)
-      errors[field] = t('tender.quote.zero-or-more');
-  }
   if (draft.currencyId === '') errors.currencyId = t('error.field-required');
   return errors;
 };
@@ -119,24 +114,14 @@ export const quoteChange = (
     changed = true;
   };
   const nullable = (
-    key:
-      | 'supplierReference'
-      | 'brandName'
-      | 'countryOfOrigin'
-      | 'leadTimeComment'
-      | 'supplierComment',
+    key: 'supplierReference' | 'supplierComment',
     was: string | null
   ) => {
     const now = optional(draft[key]);
     if (now !== (was ?? null)) set(key, { value: now });
   };
   const number = (
-    key:
-      | 'offeredNumberOfPacks'
-      | 'offeredPackSize'
-      | 'pricePerPack'
-      | 'manufacturerLeadTimeWeeks'
-      | 'deliveryTimeWeeks'
+    key: 'offeredNumberOfPacks' | 'offeredPackSize' | 'pricePerPack'
   ) => {
     const now = draft[key];
     if (now !== undefined && now !== quote[key]) set(key, now);
@@ -148,17 +133,18 @@ export const quoteChange = (
   number('pricePerPack');
   if (draft.currencyId !== quote.currencyId)
     set('currencyId', draft.currencyId);
-  if (text(draft.manufacturer) !== quote.manufacturer)
-    set('manufacturer', text(draft.manufacturer));
-  nullable('brandName', quote.brandName);
-  nullable('countryOfOrigin', quote.countryOfOrigin);
   if (text(draft.shelfLife) !== quote.shelfLife)
     set('shelfLife', text(draft.shelfLife));
-  number('manufacturerLeadTimeWeeks');
-  number('deliveryTimeWeeks');
-  if (draft.deliveryMethod !== quote.deliveryMethod)
-    set('deliveryMethod', draft.deliveryMethod);
-  nullable('leadTimeComment', quote.leadTimeComment);
+  if (text(draft.deliveryTime) !== quote.deliveryTime)
+    set('deliveryTime', text(draft.deliveryTime));
+  if (text(draft.manufacturer) !== quote.manufacturer)
+    set('manufacturer', text(draft.manufacturer));
+  // A method left as the window showed it is no change: a stored method that
+  // happens to be the user's word for Sea, Air or Road would otherwise convert.
+  if (text(draft.deliveryMethod) !== deliveryMethodText(quote.deliveryMethod)) {
+    const method = deliveryMethodFromText(draft.deliveryMethod);
+    if (method !== quote.deliveryMethod) set('deliveryMethod', method);
+  }
   nullable('supplierComment', quote.supplierComment);
   return changed ? input : undefined;
 };
@@ -194,9 +180,9 @@ const DETAIL_FIELD: Record<DetailField, QuoteField> = {
   OFFERED_PACK_SIZE: 'offeredPackSize',
   PRICE_PER_PACK: 'pricePerPack',
   SHELF_LIFE: 'shelfLife',
+  DELIVERY_TIME: 'deliveryTime',
   MANUFACTURER: 'manufacturer',
-  MANUFACTURER_LEAD_TIME_WEEKS: 'manufacturerLeadTimeWeeks',
-  DELIVERY_TIME_WEEKS: 'deliveryTimeWeeks',
+  DELIVERY_METHOD: 'deliveryMethod',
 };
 
 export type SaveOutcome =
@@ -230,12 +216,6 @@ export const saveOutcome = (
         kind: 'field',
         field: DETAIL_FIELD[error.field],
         message: t('error.field-required'),
-      };
-    case 'TenderQuoteWeeksNegative':
-      return {
-        kind: 'field',
-        field: DETAIL_FIELD[error.field],
-        message: t('tender.quote.zero-or-more'),
       };
     case 'TenderQuoteCurrencyNotFound':
       return {

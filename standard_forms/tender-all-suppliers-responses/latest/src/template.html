@@ -25,14 +25,10 @@
       <th class="number">{{ t(k="report.offered-pack-size", f="Offered pack size") }}</th>
       <th class="number">{{ t(k="label.price-per-pack", f="Price per pack") }}</th>
       <th>{{ t(k="label.currency", f="Currency") }}</th>
-      <th>{{ t(k="label.manufacturer", f="Manufacturer") }}</th>
-      <th>{{ t(k="report.brand-or-trade-name", f="Brand or trade name") }}</th>
-      <th>{{ t(k="report.country-of-origin", f="Country of origin") }}</th>
       <th>{{ t(k="report.shelf-life-or-expiry", f="Shelf life or expiry") }}</th>
-      <th class="number">{{ t(k="report.manufacturer-lead-time-weeks", f="Manufacturer lead time (weeks)") }}</th>
-      <th class="number">{{ t(k="report.delivery-time-weeks", f="Delivery time (weeks)") }}</th>
+      <th>{{ t(k="report.delivery-time", f="Delivery time") }}</th>
+      <th>{{ t(k="label.manufacturer", f="Manufacturer") }}</th>
       <th>{{ t(k="report.method-of-delivery", f="Method of delivery") }}</th>
-      <th class="text">{{ t(k="report.lead-time-comment", f="Lead time comment") }}</th>
       <th class="text">{{ t(k="label.supplier-comment", f="Supplier comment") }}</th>
     </tr>
   </thead>
@@ -52,10 +48,10 @@
       <td class="line-column">{{ supplier.quoteCount }}</td>
       <th colspan="3">{{ supplier.supplierName }}</th>
       <th colspan="2">{{ t(k="report.date-sent", f="Date sent") }}: {{ date_sent }}</th>
-      <th colspan="3">{{ t(k="report.date-responded", f="Date responded") }}: {{ date_responded }}</th>
-      <th colspan="3">{{ t(k="report.reference", f="Reference") }}: {{ supplier.supplierReference }}</th>
-      <th colspan="3">{{ t(k="report.valid-until", f="Valid until") }}: {{ valid_until }}</th>
-      <th class="counts" colspan="3">
+      <th colspan="2">{{ t(k="report.date-responded", f="Date responded") }}: {{ date_responded }}</th>
+      <th colspan="2">{{ t(k="report.reference", f="Reference") }}: {{ supplier.supplierReference }}</th>
+      <th colspan="2">{{ t(k="report.valid-until", f="Valid until") }}: {{ valid_until }}</th>
+      <th class="counts" colspan="2">
         {%- if supplier.quoteCount == 0 -%}
         {{ t(k="report.no-quotes", f="No quotes") }}
         {%- else -%}
@@ -80,19 +76,15 @@
       <td class="number">{{ quote.offeredPackSizeText }}</td>
       <td class="number">{{ quote.pricePerPackText }}</td>
       <td>{{ quote.currencyCode }}</td>
-      <td>{{ quote.manufacturer }}</td>
-      <td>{{ quote.brandName }}</td>
-      <td>{{ quote.countryOfOrigin }}</td>
       <td>{{ quote.shelfLife }}</td>
-      <td class="number">{{ quote.manufacturerLeadTimeWeeks }}</td>
-      <td class="number">{{ quote.deliveryTimeWeeks }}</td>
+      <td>{{ quote.deliveryTime }}</td>
+      <td>{{ quote.manufacturer }}</td>
       <td>
         {%- if quote.deliveryMethod == "SEA" -%}{{ t(k="report.delivery-method-sea", f="Sea") }}
         {%- elif quote.deliveryMethod == "AIR" -%}{{ t(k="report.delivery-method-air", f="Air") }}
         {%- elif quote.deliveryMethod == "ROAD" -%}{{ t(k="report.delivery-method-road", f="Road") }}
         {%- else -%}{{ quote.deliveryMethod }}{%- endif -%}
       </td>
-      <td class="text">{{ quote.leadTimeComment }}</td>
       <td class="text">{{ quote.supplierComment }}</td>
     </tr>
     {%- endfor %}

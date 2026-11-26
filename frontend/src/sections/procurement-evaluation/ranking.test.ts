@@ -60,12 +60,9 @@ const quote = (over: Partial<LineQuote> = {}): LineQuote => ({
   totalInStoreCurrency: 500,
   shelfLife: '24 months',
   manufacturer: 'Aspen',
-  brandName: null,
-  countryOfOrigin: null,
-  manufacturerLeadTimeWeeks: 4,
-  deliveryTimeWeeks: 6,
+  manufacturerName: 'Aspen',
+  deliveryTime: '10 weeks',
   deliveryMethod: 'SEA',
-  leadTimeComment: null,
   supplierComment: null,
   documentsCount: 0,
   supplierDocumentsCount: 0,
@@ -194,11 +191,21 @@ describe('OMS-REG-PRCM-EVL-05.2 equal adjusted unit costs are ranked by supplier
 
 describe("OMS-REG-PRCM-EVL-05.25 a supplier's equal-cost quotes are ranked by manufacturer, A to Z", () => {
   it("keeps the server's ranks for one supplier's two equal-cost quotes, whatever order the rows are in", () => {
-    const byAbbott = quote({ id: 'm1', manufacturer: 'Abbott', rank: 1 });
-    const byZydus = quote({ id: 'm2', manufacturer: 'Zydus', rank: 2 });
+    const byAbbott = quote({
+      id: 'm1',
+      manufacturer: 'Abbott',
+      manufacturerName: 'Abbott',
+      rank: 1,
+    });
+    const byZydus = quote({
+      id: 'm2',
+      manufacturer: 'Zydus',
+      manufacturerName: 'Zydus',
+      rank: 2,
+    });
     const shown = line({ quotes: [byZydus, byAbbott] });
     const merged = afterSave(shown, line({ quotes: [byAbbott, byZydus] }));
-    expect(merged.map(q => q.manufacturer)).toEqual(['Zydus', 'Abbott']);
+    expect(merged.map(q => q.manufacturerName)).toEqual(['Zydus', 'Abbott']);
     expect(ranksById(merged)).toEqual({ m1: '1', m2: '2' });
   });
 });

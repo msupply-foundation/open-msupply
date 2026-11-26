@@ -6,7 +6,7 @@ use std::cmp::Ordering;
 
 use chrono::NaiveDate;
 
-use repository::{TenderDeliveryMethod, TenderQuoteEvaluationOutcome, TenderRow};
+use repository::{TenderQuoteEvaluationOutcome, TenderRow};
 
 use super::{
     figures::{compare_text, supplier_name_order},
@@ -22,7 +22,7 @@ mod test;
 pub enum TenderEvaluationQuoteSortField {
     /// The supplier-name order (spec/procurement/evaluation/rules.md, "Comparing quotes").
     SupplierName,
-    /// Manufacturer, then brand name.
+    /// Manufacturer, as the supplier wrote it.
     Product,
     /// Offered pack size.
     PackSize,
@@ -30,9 +30,7 @@ pub enum TenderEvaluationQuoteSortField {
     Quantity,
     /// Shelf life in months (spec/procurement/evaluation/rules.md, "Comparing quotes").
     ShelfLife,
-    /// Manufacturer lead time plus delivery time, in weeks.
-    DeliveryTime,
-    /// Fastest first: air, road, then sea.
+    /// Fastest first: air, road, then sea, then any other method by its text.
     DeliveryMethod,
     SupplierComment,
     SupplierReference,
@@ -125,14 +123,7 @@ pub fn sort_quotes(quotes: &mut [EvaluationQuote], sort: TenderEvaluationQuoteSo
     quotes.sort_by(|a, b| {
         let by_column = match sort.key {
             Field::SupplierName => Ordering::Equal,
-            Field::Product => directed(
-                compare_text(&a.quote.manufacturer, &b.quote.manufacturer).then_with(|| {
-                    compare_text(
-                        a.quote.brand_name.as_deref().unwrap_or(""),
-                        b.quote.brand_name.as_deref().unwrap_or(""),
-                    )
-                }),
-            ),
+            Field::Product => directed(compare_text(&a.quote.manufacturer, &b.quote.manufacturer)),
             Field::PackSize => directed(
                 a.quote
                     .offered_pack_size
@@ -148,10 +139,11 @@ pub fn sort_quotes(quotes: &mut [EvaluationQuote], sort: TenderEvaluationQuoteSo
                 b.shelf_life_months.map(f64::from),
                 desc,
             ),
-            Field::DeliveryTime => directed(delivery_weeks(a).cmp(&delivery_weeks(b))),
-            Field::DeliveryMethod => {
-                directed(delivery_method_place(a).cmp(&delivery_method_place(b)))
-            }
+            Field::DeliveryMethod => directed(
+                delivery_method_place(a)
+                    .cmp(&delivery_method_place(b))
+                    .then_with(|| compare_text(&a.quote.delivery_method, &b.quote.delivery_method)),
+            ),
             Field::SupplierComment => {
                 by_text(&a.quote.supplier_comment, &b.quote.supplier_comment, desc)
             }
@@ -224,16 +216,13 @@ fn by_text(a: &Option<String>, b: &Option<String>, desc: bool) -> Ordering {
     }
 }
 
-fn delivery_weeks(quote: &EvaluationQuote) -> i32 {
-    quote.quote.manufacturer_lead_time_weeks + quote.quote.delivery_time_weeks
-}
-
-/// The delivery methods, fastest first: air, road, sea.
+/// The delivery methods, fastest first: air, road, sea, then any other.
 fn delivery_method_place(quote: &EvaluationQuote) -> u8 {
-    match quote.quote.delivery_method {
-        TenderDeliveryMethod::Air => 0,
-        TenderDeliveryMethod::Road => 1,
-        TenderDeliveryMethod::Sea => 2,
+    match quote.quote.delivery_method.as_str() {
+        "AIR" => 0,
+        "ROAD" => 1,
+        "SEA" => 2,
+        _ => 3,
     }
 }
 
