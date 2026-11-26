@@ -36,14 +36,8 @@
  */
 import { createTableConfig } from '../api/createTableConfig';
 import type { TableConfigController } from '../api/createTableConfig';
-import {
-  hostSearchParam,
-  setHostSearchParams,
-} from '../nav/hostSearchParams';
-import {
-  createUrlQueryState,
-  QUERY_PARAM,
-} from '../list/urlQueryStateCore';
+import { hostSearchParam, setHostSearchParams } from '../nav/hostSearchParams';
+import { createUrlQueryState, QUERY_PARAM } from '../list/urlQueryStateCore';
 import type { UrlQueryState } from '../list/urlQueryStateCore';
 import type { LayeredConfig } from '../ui/elements/table/tableConfig';
 
@@ -96,10 +90,12 @@ export const pluginTableId = (pluginCode: string, tableId: string): string =>
  * namespaced id.
  *
  * Feed the result straight into DataTable: `config`, `setConfig`,
- * `configIsDefault`, and `onSaveGlobalDefault` gated on
- * `canSaveGlobalDefault()` (pass the action only when that is true — the table
- * offers the control only when given the callback, and the server enforces the
- * permission regardless).
+ * `configIsDefault`, `onSaveGlobalDefault` when `offerGlobalDefault()` is true
+ * (the central server only), and `saveGlobalDefaultReason` from
+ * `globalDefaultReason()`. Without the permission the control stays in the
+ * menu, disabled, with the reason beside it, as on the host's own lists
+ * (ui-standards › validation § permission gating). The server enforces the
+ * permission regardless.
  *
  * `tableId` is the plugin's own name for the table, unique within the plugin
  * and STABLE — it is the storage key.

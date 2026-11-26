@@ -129,6 +129,14 @@ query storeContext($storeId: String!) {
           permissions
         }
       }
+      # The same, across every store the user has. Some writes to central data
+      # are checked by the server against all the user's stores, not the
+      # entered one (hasPermissionInAnyStore).
+      permissionsInAnyStore: permissions {
+        nodes {
+          permissions
+        }
+      }
     }
   }
 }

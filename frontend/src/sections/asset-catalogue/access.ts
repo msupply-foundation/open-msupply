@@ -1,6 +1,10 @@
 import { isCentralServer } from '@/api/serverInfo';
 import { t } from '@/intl';
-import { hasPermission, type UserPermission } from '@/store/storeContext';
+import {
+  holdsIn,
+  type PermissionScope,
+  type UserPermission,
+} from '@/store/storeContext';
 
 // Who may write the asset catalogue (spec/asset-catalogue › rules § access).
 //
@@ -67,9 +71,10 @@ export const reasonFor = (
 
 const writeReason = (
   required: readonly Requirement[],
+  scope: PermissionScope,
   areaReason: () => string
 ): string | undefined => {
-  switch (reasonFor(required, hasPermission)) {
+  switch (reasonFor(required, holdsIn(scope))) {
     case 'central':
       return t('messages.edit-central-data-not-allowed');
     case 'area':
@@ -79,16 +84,26 @@ const writeReason = (
   }
 };
 
-/** Why the user can't add or delete catalogue items, or undefined when they
+// Which store's permissions the server checks each write against: adding a
+// catalogue item in the entered store; deleting one, and creating or deleting
+// a log reason, across all the user's stores (the server passes no store).
+
+/** Why the user can't add catalogue items (Import), or undefined when they
  *  can. */
-export const catalogueWriteReason = (): string | undefined =>
-  writeReason(CATALOGUE_WRITE, () =>
+export const catalogueAddReason = (): string | undefined =>
+  writeReason(CATALOGUE_WRITE, 'entered-store', () =>
+    t('messages.edit-equipment-catalogue-not-allowed')
+  );
+
+/** Why the user can't delete catalogue items, or undefined when they can. */
+export const catalogueDeleteReason = (): string | undefined =>
+  writeReason(CATALOGUE_WRITE, 'any-store', () =>
     t('messages.edit-equipment-catalogue-not-allowed')
   );
 
 /** Why the user can't create or delete log reasons, or undefined when they
  *  can. */
 export const reasonWriteReason = (): string | undefined =>
-  writeReason(REASON_WRITE, () =>
+  writeReason(REASON_WRITE, 'any-store', () =>
     t('messages.edit-asset-log-reasons-not-allowed')
   );

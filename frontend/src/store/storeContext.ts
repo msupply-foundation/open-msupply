@@ -381,6 +381,29 @@ const hasPermission = (permission: UserPermission): boolean => {
   );
 };
 
+// Whether the current user holds a permission in ANY of their stores. Some
+// writes to central data are checked by the server with no store, against the
+// permissions from all the user's stores together (a rule needing two
+// permissions is met even when they come from different stores). A gate on
+// one of those writes reads this, not hasPermission, so it doesn't block a
+// user the server would let through. Reactive, like hasPermission.
+const hasPermissionInAnyStore = (permission: UserPermission): boolean => {
+  const me = storeContext()?.me;
+  if (!me || me.__typename !== 'UserNode') return false;
+  return me.permissionsInAnyStore.nodes.some(node =>
+    node.permissions.includes(permission)
+  );
+};
+
+/** Which store's permissions the server checks a write against: the entered
+ *  one, or all the user's stores (it passes no store). */
+type PermissionScope = 'entered-store' | 'any-store';
+
+const holdsIn = (
+  scope: PermissionScope
+): ((permission: UserPermission) => boolean) =>
+  scope === 'any-store' ? hasPermissionInAnyStore : hasPermission;
+
 /**
  * Why the user can't write central data, or undefined when they can: the
  * standing-capability mirror the central screens share (ui-standards ›
@@ -390,10 +413,13 @@ const hasPermission = (permission: UserPermission): boolean => {
  *
  * Used by Manage › Activities (campaigns), Manage › Demographics,
  * Programs › Immunizations and the tables' Save as default for all stores.
- * The server stays the real guard.
+ * Pass the scope the server checks that write in (`any-store` where it
+ * passes no store). The server stays the real guard.
  */
-const centralDataEditReason = (): string | undefined =>
-  hasPermission('EDIT_CENTRAL_DATA')
+const centralDataEditReason = (
+  scope: PermissionScope = 'entered-store'
+): string | undefined =>
+  holdsIn(scope)('EDIT_CENTRAL_DATA')
     ? undefined
     : t('messages.edit-central-data-not-allowed');
 
@@ -416,6 +442,8 @@ export {
   hasProgramModule,
   purchaseOrderPreferences,
   hasPermission,
+  hasPermissionInAnyStore,
+  holdsIn,
   centralDataEditReason,
 };
-export type { UserPermission, StoreMode };
+export type { UserPermission, StoreMode, PermissionScope };

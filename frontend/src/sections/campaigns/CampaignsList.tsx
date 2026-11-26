@@ -78,7 +78,8 @@ const CampaignsList: Component = () => {
   // them, and Alt+N is listed as unavailable. A row still opens, read-only: the
   // editor shows the campaign with its fields closed and Save disabled with
   // the same reason. The server enforces the same resource.
-  const editReason = centralDataEditReason;
+  // The server checks campaign writes against all the user's stores.
+  const editReason = () => centralDataEditReason('any-store');
 
   const openCreate = () => setEditing(null);
   const openEdit = (campaign: Campaign) => setEditing(campaign);

@@ -15,15 +15,12 @@ import {
   setUserTableConfig,
   isEmptyLayeredConfig,
 } from '../appData';
-import {
-  centralDataEditReason,
-  currentStoreId,
-  hasPermission,
-} from '../store/storeContext';
+import { centralDataEditReason, currentStoreId } from '../store/storeContext';
 import { currentUserId } from '../auth/authContext';
 import { isCentralServer } from './serverInfo';
 import { createStoreScopedResource } from './storeScopedResource';
 import { graphqlFetch } from './graphql';
+import { globalDefaultGate } from './globalDefaultGate';
 import {
   GlobalTableConfigs,
   SaveGlobalTableConfigs,
@@ -67,13 +64,12 @@ export type TableConfigController = {
   isConfigDefault: () => boolean;
   /**
    * Whether the current user may save this table's layout as the shared
-   * global default — central server AND EDIT_CENTRAL_DATA (the same gate the
-   * reference client uses; the server enforces it regardless). REACTIVE: reads
-   * the central-server + permission signals, so it flips when either resolves
-   * after construction (isCentralServer starts false and is set by an async
-   * startup probe). Kept for the plugin SDK, which offers the action only when
-   * this is true; the app's own lists use `offerGlobalDefault` and
-   * `globalDefaultReason` instead.
+   * global default — central server AND EDIT_CENTRAL_DATA (the server enforces
+   * it regardless). REACTIVE: reads the central-server + permission signals, so
+   * it flips when either resolves after construction (isCentralServer starts
+   * false and is set by an async startup probe). Kept for plugins built
+   * against the older SDK; the host's lists and the bundled plugins use
+   * `offerGlobalDefault` and `globalDefaultReason` instead.
    */
   canSaveGlobalDefault: () => boolean;
   /**
@@ -91,8 +87,9 @@ export type TableConfigController = {
   /**
    * Promote this user's current layout (the whole layered user config for this
    * table — all bands) to the store's GLOBAL default, shared install-wide via
-   * sync. Central-server + EDIT_CENTRAL_DATA only (gate this on
-   * `canSaveGlobalDefault`); the server enforces both. Resolves to `true` on
+   * sync. Central-server + EDIT_CENTRAL_DATA only (offer it on
+   * `offerGlobalDefault`, with `globalDefaultReason`); the server enforces
+   * both. Resolves to `true` on
    * success, `false` on any failure. On success the shared global-config
    * resource is refetched so the new default is live immediately for every
    * table (including this one, whose user layer still wins on top).
@@ -122,25 +119,21 @@ const globalConfigsResource = createStoreScopedResource<GlobalTableConfigsMap>(
 const globalConfigs = (): GlobalTableConfigsMap =>
   globalConfigsResource.noSuspense()[0] ?? {};
 
-// The gate for promoting a layout to the shared global default (central server
-// AND EDIT_CENTRAL_DATA) — the same rule the reference client uses; the server
-// enforces it regardless. Reactive (both sources are signals). Internal to this
-// module: exposed per-controller as `canSaveGlobalDefault` so a page reads the
-// gate off the same object it gets the save action from, rather than importing
-// a free function and re-deriving the rule. Not table-specific, so it's defined
-// once at module scope.
-const canSaveGlobalDefault = (): boolean =>
-  isCentralServer() && hasPermission('EDIT_CENTRAL_DATA');
-
-// Whether the control is offered at all: on the central server only, since a
-// remote site can't hold the shared default whoever is signed in. There,
-// without the permission it stays in the menu, disabled, with
-// `globalDefaultReason` beside it (ui-standards › validation § permission
-// gating) — not hidden. `canSaveGlobalDefault` keeps its meaning for the
-// plugin SDK, which still offers the control only when it can be used.
-const offerGlobalDefault = (): boolean => isCentralServer();
-const globalDefaultReason = (): string | undefined =>
-  isCentralServer() ? centralDataEditReason() : undefined;
+// The gate for promoting a layout to the shared global default
+// (globalDefaultGate.ts): offered on the central server only, and there
+// disabled with the reason without EDIT_CENTRAL_DATA; the server enforces it
+// regardless. Reactive (both sources are signals). Exposed per-controller so a
+// page reads the gate off the same object it gets the save action from. The
+// save upserts preferences for the entered store, so the permission is the
+// entered store's. Not table-specific, so it's defined once at module scope.
+const gate = () =>
+  globalDefaultGate(isCentralServer(), centralDataEditReason('entered-store'));
+const offerGlobalDefault = (): boolean => gate().offered;
+const globalDefaultReason = (): string | undefined => gate().reason;
+// Whether the save can be used. The host's lists and the bundled plugins use
+// `offerGlobalDefault` and `globalDefaultReason`; this stays for plugins built
+// against the SDK before the control was kept with a reason.
+const canSaveGlobalDefault = (): boolean => gate().canSave;
 
 export function createTableConfig(options: {
   tableId: string;

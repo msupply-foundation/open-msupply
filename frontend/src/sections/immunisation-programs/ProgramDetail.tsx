@@ -74,7 +74,10 @@ const ProgramDetail: Component = () => {
   // unavailable. Opening a course from its row is a read and is not gated: the
   // editor opens read-only, its Save disabled with the same reason. The
   // server stays the real guard.
-  const editReason = centralDataEditReason;
+  // Creating and saving a course are checked in the entered store; deleting
+  // one across all the user's stores.
+  const editReason = () => centralDataEditReason('entered-store');
+  const deleteReason = () => centralDataEditReason('any-store');
 
   const openCreate = () => setEditing(null);
   const openEdit = (row: CourseRow) => setEditing(row.id);
@@ -265,7 +268,7 @@ const ProgramDetail: Component = () => {
               // In list order: a run deletes in the order the rows are shown
               // (rules § deleting courses).
               orderedIds={() => inListOrder(selectedIds(), rows())}
-              disabledReason={editReason()}
+              disabledReason={deleteReason()}
               onRun={onDeleteRun}
               onClosed={onDeleteClosed}
             />

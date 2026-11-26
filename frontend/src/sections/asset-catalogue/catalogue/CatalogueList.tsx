@@ -42,7 +42,11 @@ import { nextSelection, type CatalogueSelection } from './selection';
 import type { CatalogueRow } from './catalogueToCsv';
 import { ExportCatalogueAction } from './actions/ExportCatalogueAction';
 import { ImportCatalogueModal } from '../import/ImportCatalogueModal';
-import { catalogueWriteReason, writesOffered } from '../access';
+import {
+  catalogueAddReason,
+  catalogueDeleteReason,
+  writesOffered,
+} from '../access';
 import { DeleteSelectedAction, outcomeOf } from '@/domain/selection';
 
 // Catalogue › Assets — the catalogue list (spec/asset-catalogue S1), on the
@@ -149,7 +153,7 @@ const CatalogueList: Component = () => {
   // Without the catalogue's two write permissions, Import, the empty state's
   // create and Delete stay on screen, disabled, with this reason beside them
   // (rules § access).
-  const editReason = catalogueWriteReason;
+  const editReason = catalogueAddReason;
   const openImport = () => setImportOpen(true);
 
   const deleteOne = async (item: CatalogueSelection) =>
@@ -248,7 +252,7 @@ const CatalogueList: Component = () => {
             </strong>
             <DeleteSelectedAction
               selected={selection}
-              disabledReason={editReason()}
+              disabledReason={catalogueDeleteReason()}
               deleteOne={deleteOne}
               nameOf={item => item.code}
               confirmMessage={records =>

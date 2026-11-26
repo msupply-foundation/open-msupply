@@ -128,7 +128,8 @@ export const createDemographicsEditor = (
   // Save and every cell with it, the two buttons showing it beside them; the
   // writes below also refuse on it, so nothing is added or sent. The server
   // stays the real guard (store/storeContext § centralDataEditReason).
-  const editReason = centralDataEditReason;
+  // The server checks demographic writes against all the user's stores.
+  const editReason = () => centralDataEditReason('any-store');
 
   const baseline = () => baselineOf(draft.indicators);
 
