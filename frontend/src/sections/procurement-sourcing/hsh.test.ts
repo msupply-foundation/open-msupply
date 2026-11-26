@@ -10,6 +10,7 @@ import {
   hshChip,
   hshChipLabel,
   hshClosesOn,
+  hshRefusalText,
   hshUploadProgress,
   isUploadedToHsh,
   showsUploadAction,
@@ -17,6 +18,8 @@ import {
   uploadedNotice,
   uploadSummary,
   uploadOutcome,
+  uploadResult,
+  type HshFailureKind,
   type HshCheck,
 } from './hsh';
 import {
@@ -104,7 +107,7 @@ const ready = {
   route: 'HSH' as const,
   hshConnected: true,
   responseDeadline: TOMORROW,
-  uploaded: false,
+  upload: 'none' as const,
   now: NOW,
 };
 
@@ -251,15 +254,16 @@ describe('OMS-REG-PRCM-HSH-03.10 an upload that stopped part way leaves the tend
     __typename: 'UploadTenderToHshError',
     error: {
       __typename: 'HshUploadFailed',
+      kind: 'CANNOT_REACH',
       description: "Health Supply Hub can't be reached",
       hshDescription: 'connection refused',
     },
   });
 
-  it("shows the reason with HSH's own words", () => {
+  it("shows the reason in the user's language, with HSH's own words", () => {
     expect(failed).toEqual({
       kind: 'failed',
-      reason: "Health Supply Hub can't be reached",
+      reason: 'error.hsh-unreachable',
       hshWords: 'connection refused',
     });
   });
@@ -294,6 +298,24 @@ describe('OMS-REG-PRCM-HSH-03.26 an upload that stopped after part of it reached
   });
 });
 
+describe("OMS-REG-PRCM-HSH-03.29 uploading again after an upload stopped part way isn't refused once the deadline has passed", () => {
+  it('lets a started upload carry on after the deadline', () => {
+    const blockers = uploadBlockers({
+      ...ready,
+      upload: 'started',
+      responseDeadline: YESTERDAY,
+    });
+    expect(blockers).toEqual([]);
+    expect(canPressUpload(blockers, false)).toBe(true);
+  });
+
+  it('still stops an upload that has not started', () => {
+    expect(
+      uploadBlockers({ ...ready, upload: 'none', responseDeadline: YESTERDAY })
+    ).toEqual([{ kind: 'deadline' }]);
+  });
+});
+
 describe('OMS-REG-PRCM-HSH-03.27 an upload that reached nothing leaves the tender free to change', () => {
   it('keeps Return to Planning and Change', () => {
     const untouched = {
@@ -311,6 +333,7 @@ describe('OMS-REG-PRCM-HSH-03.20 an upload whose publishing fails leaves the ten
     __typename: 'UploadTenderToHshError',
     error: {
       __typename: 'HshPublishFailed',
+      kind: 'REJECTED',
       description: "Uploaded, but Health Supply Hub didn't publish it",
       hshDescription: 'NotAuthorised',
     },
@@ -319,8 +342,23 @@ describe('OMS-REG-PRCM-HSH-03.20 an upload whose publishing fails leaves the ten
   it("says it wasn't published, with HSH's own words", () => {
     expect(notPublished).toEqual({
       kind: 'not-published',
-      reason: "Uploaded, but Health Supply Hub didn't publish it",
+      reason: 'tender.sourcing.upload-not-published',
       hshWords: 'NotAuthorised',
+    });
+    expect(
+      uploadOutcome({
+        __typename: 'UploadTenderToHshError',
+        error: {
+          __typename: 'HshPublishFailed',
+          kind: 'CANNOT_REACH',
+          description: "Uploaded, but Health Supply Hub couldn't be reached",
+          hshDescription: 'connection refused',
+        },
+      })
+    ).toEqual({
+      kind: 'not-published',
+      reason: 'tender.sourcing.upload-not-published-unreachable',
+      hshWords: 'connection refused',
     });
     expect(catalogue['tender.sourcing.upload-publish-again']).toBe(
       'Upload again to publish it. Nothing is sent twice.'
@@ -330,7 +368,11 @@ describe('OMS-REG-PRCM-HSH-03.20 an upload whose publishing fails leaves the ten
   it('keeps Upload available, and the deadline no longer stops it', () => {
     expect(showsUploadAction('CONFIRMED', 'HSH', true)).toBe(true);
     expect(
-      uploadBlockers({ ...ready, uploaded: true, responseDeadline: YESTERDAY })
+      uploadBlockers({
+        ...ready,
+        upload: 'uploaded',
+        responseDeadline: YESTERDAY,
+      })
     ).toEqual([]);
   });
 
@@ -793,5 +835,87 @@ describe('hsh ui-surface H3: the Upload window lists what is sent and what suppl
         null
       ).seen[1]!.value
     ).toBe('label.not-set');
+  });
+});
+
+describe("hsh ui-surface H3: a refusal is said in the user's language, with the words behind it as detail", () => {
+  const FAILURES = [
+    ['CANNOT_REACH', 'error.hsh-unreachable'],
+    ['INVALID_CREDENTIALS', 'error.hsh-invalid-credentials'],
+    ['NO_ORGANISATION', 'error.hsh-no-organisation'],
+    ['REJECTED', 'error.hsh-rejected'],
+    ['UNEXPECTED_RESPONSE', 'error.hsh-unexpected-answer'],
+  ] as const satisfies readonly (readonly [HshFailureKind, string])[];
+
+  it.each(FAILURES)(
+    "says a %s failure in the user's language, with HSH's words as the detail",
+    (kind, key) => {
+      expect(
+        hshRefusalText({
+          __typename: 'HshUploadFailed',
+          kind,
+          description: 'English',
+          hshDescription: 'HSH said',
+        })
+      ).toEqual({ message: key, detail: 'HSH said' });
+      expect(catalogue[key]).toBeTruthy();
+    }
+  );
+
+  it.each([
+    ['TenderNotAdvertisedThroughHsh', 'tender.sourcing.upload-blocked-route'],
+    ['HshNotConnected', 'tender.sourcing.upload-blocked-not-connected'],
+    ['TenderResponseDeadlinePassed', 'tender.sourcing.upload-blocked-deadline'],
+    ['UploadTenderNotConfirmed', 'tender.sourcing.upload-not-confirmed'],
+    ['TenderAlreadyUploadedToHsh', 'tender.sourcing.upload-already'],
+    ['TenderNotUploadedToHsh', 'tender.sourcing.hsh-not-uploaded'],
+    ['RecordNotFound', 'messages.record-not-found'],
+    ['RecordBelongsToAnotherStore', 'tender.items.refusal-another-store'],
+  ])("says %s in the user's language, with no detail", (typename, key) => {
+    expect(
+      hshRefusalText({ __typename: typename, description: 'English' })
+    ).toEqual({ message: key });
+    expect(catalogue[key]).toBeTruthy();
+  });
+
+  it("keeps the server's words as the detail of a refusal it doesn't know", () => {
+    expect(
+      hshRefusalText({
+        __typename: 'HshSomethingNew',
+        description: 'Something new went wrong',
+      })
+    ).toEqual({
+      message: 'error.something-wrong',
+      detail: 'Something new went wrong',
+    });
+  });
+
+  it("shows the upload's own refusals in the user's language", () => {
+    expect(
+      uploadOutcome({
+        __typename: 'UploadTenderToHshError',
+        error: {
+          __typename: 'UploadTenderNotConfirmed',
+          description: 'Only a confirmed tender can be uploaded',
+        },
+      })
+    ).toEqual({
+      kind: 'refused',
+      message: 'tender.sourcing.upload-not-confirmed',
+    });
+  });
+
+  it("shows a GraphQL error as something went wrong, with the server's words as the detail", () => {
+    expect(
+      uploadResult({
+        kind: 'graphqlError',
+        message: 'Internal error',
+        errors: [{ message: 'Internal error' }],
+      })
+    ).toEqual({
+      kind: 'refused',
+      message: 'error.something-wrong',
+      detail: 'Internal error',
+    });
   });
 });

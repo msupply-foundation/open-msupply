@@ -651,6 +651,94 @@ async fn hsh_upload_carries_on_after_stopping() {
     );
 }
 
+#[actix_rt::test]
+async fn hsh_upload_stopped_part_way_carries_on_after_the_deadline() {
+    let (service_provider, connection, base_dir) =
+        setup("hsh_upload_stopped_part_way_carries_on_after_the_deadline").await;
+    let server = MockServer::start();
+    connect(&connection, &server.base_url());
+    TenderRowRepository::new(&connection)
+        .upsert_one(&confirmed_hsh_tender())
+        .unwrap();
+    add_line(&connection);
+    add_document(&connection, &base_dir);
+    mock_sign_in(&server);
+    let (store_id, user_id) = (mock_store_a().id, mock_user_account_a().id);
+    let upload = || upload_tender_to_hsh(&service_provider, &store_id, &user_id, TENDER, &base_dir);
+
+    // HSH takes the tender request, then stops answering before its line
+    let mut insert = server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("mutation InsertTenderRequest(");
+        then.status(200)
+            .json_body(tender_request_body("insertTenderRequest", "STANDARD"));
+    });
+    let mut down = server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("mutation InsertTenderRequestLine(");
+        then.status(503).body("Service Unavailable");
+    });
+    let result = upload().await;
+    assert!(matches!(result, Err(Error::Hsh(_))), "{result:?}");
+    assert!(
+        read_tender(&connection)
+            .hsh_upload_started_datetime
+            .is_some()
+    );
+
+    // The deadline passes before anyone uploads again
+    TenderRowRepository::new(&connection)
+        .upsert_one(&TenderRow {
+            response_deadline_datetime: Some(now() - Duration::minutes(1)),
+            ..read_tender(&connection)
+        })
+        .unwrap();
+
+    // covers: OMS-REG-PRCM-HSH-03.29
+    // The upload started, so the tender is held and can't go back to Planning. Uploading again
+    // isn't refused for the deadline: it sends the rest and publishes the tender
+    insert.delete();
+    down.delete();
+    server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("mutation InsertTenderRequest(");
+        then.status(200)
+            .json_body(already("TenderRequestAlreadyExists"));
+    });
+    let found = mock_publish(&server, "STANDARD");
+    let line = server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("mutation InsertTenderRequestLine(");
+        then.status(200)
+            .json_body(json!({ "data": { "insertTenderRequestLine": { "id": "hsh_line" } } }));
+    });
+    server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("query TenderRequestUploads(");
+        then.status(200)
+            .json_body(json!({ "data": { "tenderRequestUploads": {
+            "totalCount": 0, "nodes": []
+        } } }));
+    });
+    let file = server.mock(|when, then| {
+        when.method(POST)
+            .path(format!("/files/tender_requests/{TENDER}"));
+        then.status(200).json_body(json!([]));
+    });
+
+    let tender = upload().await.unwrap();
+    found.assert();
+    line.assert_calls(1);
+    file.assert_calls(1);
+    assert!(tender.hsh_uploaded_datetime.is_some());
+    assert_eq!(tender.status, TenderStatus::Advertised);
+}
+
 /// The upload and publishing against a real HSH, when one is named (scripts/hsh/README.md, "The
 /// client's live test"). Without the variables it does nothing, so CI skips it. Each run leaves a
 /// published test tender on that HSH.

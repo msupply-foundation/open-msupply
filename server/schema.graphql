@@ -4211,6 +4211,33 @@ type HshDownloadFailed implements DownloadTenderQuotesFromHshErrorInterface {
 	hshDescription: String!
 }
 
+"""
+Why a request to Health Supply Hub failed, for the front end to say in the user's language.
+HSH's own words go with it, in `hshDescription`.
+"""
+enum HshFailureKind {
+	"""
+	Nothing answered, or HSH answered with an error of its own, such as being down
+	"""
+	CANNOT_REACH
+	"""
+	HSH refused the integration user's name or password
+	"""
+	INVALID_CREDENTIALS
+	"""
+	The integration user belongs to no organisation on HSH
+	"""
+	NO_ORGANISATION
+	"""
+	HSH refused the request
+	"""
+	REJECTED
+	"""
+	Something answered, but not as HSH's API does
+	"""
+	UNEXPECTED_RESPONSE
+}
+
 type HshInvalidCredentials implements TestHshConnectionErrorInterface {
 	description: String!
 }
@@ -4307,6 +4334,10 @@ type HshOrganisationNode {
 type HshPublishFailed implements UploadTenderToHshErrorInterface {
 	description: String!
 	"""
+	Why publishing failed
+	"""
+	kind: HshFailureKind!
+	"""
 	What Health Supply Hub said, in its own words
 	"""
 	hshDescription: String!
@@ -4368,6 +4399,10 @@ type HshUnexpectedResponse implements TestHshConnectionErrorInterface {
 
 type HshUploadFailed implements UploadTenderToHshErrorInterface {
 	description: String!
+	"""
+	Why it failed
+	"""
+	kind: HshFailureKind!
 	"""
 	What Health Supply Hub said, in its own words
 	"""

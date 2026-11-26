@@ -19,7 +19,8 @@
 //!
 //! An upload that stops part way can be run again: what HSH says it already has is left as it
 //! is, and only the rest is sent. Nothing HSH has can be out of date, because nothing on the
-//! tender can change once the upload has started. The tender counts as uploaded only once every
+//! tender can change once the upload has started. Nor is the deadline checked again, so a tender
+//! whose deadline passes while its upload is stopped isn't stuck. The tender counts as uploaded only once every
 //! part is sent. An upload whose publishing stopped is finished by uploading again, or by the
 //! next check, without sending anything twice.
 
@@ -232,7 +233,8 @@ pub async fn publish_on_hsh(
 }
 
 /// Checks the tender can be uploaded at `now`, and reads what to send. An uploaded tender still
-/// Confirmed, because publishing it stopped, needs only publishing.
+/// Confirmed, because publishing it stopped, needs only publishing. The deadline is checked only
+/// before the upload starts.
 pub fn prepare_hsh_upload(
     ctx: &ServiceContext,
     store_id: &str,
@@ -267,15 +269,23 @@ fn prepare_upload_plan(
         return Err(Error::TenderNotConfirmed);
     }
     let is_governance = tender.workflow == TenderWorkflow::Governance;
+    // Once the upload has started its deadline isn't checked again: part of the tender may be on
+    // HSH, and the tender can't go back to Planning or change, so carrying on is the only way on
+    let closing_datetime = match tender.response_deadline_datetime {
+        Some(deadline) if tender.hsh_upload_started() => deadline,
+        // A confirmed tender always has a deadline
+        deadline => deadline
+            .filter(|deadline| *deadline > now)
+            .ok_or(Error::ResponseDeadlinePassed)?,
+    };
     if already_uploaded {
-        // Only publishing is left. Its deadline isn't checked again: the tender is on HSH, and
-        // can't be taken back to Planning, so publishing it is the way on
+        // Only publishing is left
         return Ok(HshUploadPlan {
             store_id: store_id.to_string(),
             tender_id: tender.id.clone(),
             settings,
             description: tender.description.clone().unwrap_or_default(),
-            closing_datetime: tender.response_deadline_datetime.unwrap_or(now).and_utc(),
+            closing_datetime: closing_datetime.and_utc(),
             incoterm: None,
             is_governance,
             already_uploaded,
@@ -283,12 +293,6 @@ fn prepare_upload_plan(
             documents: Vec::new(),
         });
     }
-    // A confirmed tender always has a deadline
-    let closing_datetime = tender
-        .response_deadline_datetime
-        .filter(|deadline| *deadline > now)
-        .ok_or(Error::ResponseDeadlinePassed)?;
-
     Ok(HshUploadPlan {
         store_id: store_id.to_string(),
         tender_id: tender.id.clone(),
