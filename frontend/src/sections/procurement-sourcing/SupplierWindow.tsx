@@ -289,7 +289,12 @@ export const SupplierWindow = (props: {
       title={props.supplier.supplier.name}
       description={
         <>
-          <Text variant="subtitle" as="span" class={styles.subtitle}>
+          <Text
+            variant="subtitle"
+            as="span"
+            class={styles.subtitle}
+            data-testid="supplier-window-contact"
+          >
             {supplierLine(
               props.supplier.supplier,
               (quotes() ?? []).map(quote => quote.currencyCode)
