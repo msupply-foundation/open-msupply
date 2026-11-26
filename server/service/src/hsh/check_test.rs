@@ -224,6 +224,8 @@ async fn hsh_check_moves_a_published_tender_to_advertised() {
 #[actix_rt::test]
 async fn hsh_check_leaves_a_withdrawn_tender() {
     let (service_provider, connection) = setup("hsh_check_leaves_a_withdrawn_tender").await;
+    // As stored, since the row is built from the time it was made
+    let before = tender(&connection);
     let ctx = service_provider
         .context(mock_store_a().id, mock_user_account_a().id)
         .unwrap();
@@ -246,12 +248,14 @@ async fn hsh_check_leaves_a_withdrawn_tender() {
         panic!("HSH was read");
     };
     assert_eq!(found.status, HshTenderRequestStatus::Withdrawn);
-    assert_eq!(tender(&connection), uploaded_tender());
+    assert_eq!(tender(&connection), before);
 }
 
 #[actix_rt::test]
 async fn hsh_check_publishes_a_draft() {
     let (service_provider, connection) = setup("hsh_check_publishes_a_draft").await;
+    // As stored, since the row is built from the time it was made
+    let before = tender(&connection);
     let server = MockServer::start();
     connect(&connection, &server.base_url());
     let node = |status: &str, published: serde_json::Value| {
@@ -323,8 +327,8 @@ async fn hsh_check_publishes_a_draft() {
     .await
     .unwrap();
     publish.assert_calls(0);
-    assert_eq!(check.tender, uploaded_tender());
-    assert_eq!(tender(&connection), uploaded_tender());
+    assert_eq!(check.tender, before);
+    assert_eq!(tender(&connection), before);
     assert!(matches!(check.state, HshTenderState::Found(ref found)
         if found.status == HshTenderRequestStatus::Draft));
 
@@ -353,6 +357,8 @@ async fn hsh_check_publishes_a_draft() {
 #[actix_rt::test]
 async fn hsh_check_unreachable_changes_nothing() {
     let (service_provider, connection) = setup("hsh_check_unreachable_changes_nothing").await;
+    // As stored, since the row is built from the time it was made
+    let before = tender(&connection);
     let server = MockServer::start();
     server.mock(|_, then| {
         then.status(503).body("Service Unavailable");
@@ -374,8 +380,8 @@ async fn hsh_check_unreachable_changes_nothing() {
         check.state,
         HshTenderState::Failed(super::HshError::CannotReach(_))
     ));
-    assert_eq!(check.tender, uploaded_tender());
-    assert_eq!(tender(&connection), uploaded_tender());
+    assert_eq!(check.tender, before);
+    assert_eq!(tender(&connection), before);
 }
 
 #[actix_rt::test]
