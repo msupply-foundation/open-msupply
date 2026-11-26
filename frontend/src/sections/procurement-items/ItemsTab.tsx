@@ -97,11 +97,14 @@ import styles from './ItemsTab.module.css';
 
 type Lines = { totalCount: number; nodes: TenderLine[] };
 
-// What the tab's saves change, for the header's save status. A window's key
-// is forgotten when the window closes: its change was given up.
+// What the tab's saves change, for the header's save status (saveTracker.ts).
+// A window's key is forgotten when the window closes: its change was given
+// up. A move or a delete changes the list, so a re-read of the list (or a
+// move's answer, which is the whole list) shows what is kept again.
 const LINE_SAVE_KEY = 'items:line';
-const MOVE_SAVE_KEY = 'items:move';
-const DELETE_SAVE_KEY = 'items:delete';
+const ITEMS_LIST = 'items:list';
+const MOVE_SAVE_KEY = `${ITEMS_LIST}:move`;
+const DELETE_SAVE_KEY = `${ITEMS_LIST}:delete`;
 
 /** The id of Add items' reason while it is disabled. */
 const ADD_REASON_ID = 'tender-items-add-reason';
@@ -130,10 +133,16 @@ export const ItemsTab: Component = () => {
   const [data, { mutate, refetch }] = createResource(
     () => ({ storeId: page.storeId, tenderId: page.tenderId }),
     async (variables): Promise<Lines | undefined> => {
-      const result = await graphqlFetch(TenderLines, variables);
+      const result = await page.saves.refresh(
+        ITEMS_LIST,
+        graphqlFetch(TenderLines, variables),
+        read => read.kind === 'success'
+      );
       return result.kind === 'success' ? result.data.tenderLines : undefined;
     }
   );
+  // Leaving the tab drops a refusal shown under the list.
+  onCleanup(() => page.saves.discard(ITEMS_LIST));
   const lines = (): TenderLine[] => gated(data)?.nodes ?? [];
 
   // Arriving from the Confirm window's Items link (`?gaps=1`) shows the
@@ -362,6 +371,7 @@ export const ItemsTab: Component = () => {
     if (response.__typename === 'MoveTenderLinesError')
       return { kind: 'refused', refusal: response.error.description };
     mutate({ totalCount: response.totalCount, nodes: response.nodes });
+    page.saves.refreshed(ITEMS_LIST);
     return { kind: 'done' };
   };
 

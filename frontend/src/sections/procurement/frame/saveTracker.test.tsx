@@ -149,6 +149,91 @@ describe('createSaveTracker', () => {
   });
 });
 
+describe('createSaveTracker › clearing on a refresh (#2444)', () => {
+  const fail = (
+    saves: ReturnType<typeof createSaveTracker>,
+    key: string
+  ): Promise<boolean> => saves.track(key, Promise.resolve(false), kept);
+
+  it('forgets a failure once its area is re-read from the server after it', async () => {
+    const saves = createSaveTracker();
+    await fail(saves, 'items:list:move');
+    await saves.refresh('items:list', Promise.resolve('lines'), () => true);
+    expect(saves.state()).toBe('saved');
+  });
+
+  it('keeps a failure when the re-read could not be read', async () => {
+    const saves = createSaveTracker();
+    await fail(saves, 'items:list:move');
+    await saves.refresh('items:list', Promise.resolve(undefined), read =>
+      Boolean(read)
+    );
+    expect(saves.state()).toBe('failed');
+  });
+
+  it('keeps a failure outside the area re-read', async () => {
+    const saves = createSaveTracker();
+    await fail(saves, 'items:line');
+    await fail(saves, 'plan:typed:reference');
+    await saves.refresh('items:list', Promise.resolve('lines'), () => true);
+    expect(saves.state()).toBe('failed');
+    saves.discard('items:line');
+    expect(saves.state()).toBe('failed');
+  });
+
+  it('keeps a failure that came while the re-read was going', async () => {
+    const saves = createSaveTracker();
+    const reread = deferred<string>();
+    const refreshing = saves.refresh('source:tab', reread.promise, () => true);
+    await fail(saves, 'source:tab:remove-suppliers');
+    reread.resolve('suppliers');
+    await refreshing;
+    expect(saves.state()).toBe('failed');
+  });
+
+  it('keeps a failure that came again after the re-read began', async () => {
+    const saves = createSaveTracker();
+    await fail(saves, 'source:tab:route');
+    const reread = deferred<string>();
+    const refreshing = saves.refresh('source:tab', reread.promise, () => true);
+    await fail(saves, 'source:tab:route');
+    reread.resolve('suppliers');
+    await refreshing;
+    expect(saves.state()).toBe('failed');
+  });
+
+  it("forgets the failures in an area another save's answer just redrew", async () => {
+    const saves = createSaveTracker();
+    await fail(saves, 'plan:shown:incoterm');
+    await fail(saves, 'plan:typed:reference');
+    saves.refreshed('plan:shown');
+    // Our reference still holds what was typed.
+    expect(saves.state()).toBe('failed');
+    saves.discard('plan');
+    expect(saves.state()).toBe('saved');
+  });
+
+  it('names an area by whole parts of its keys only', async () => {
+    const saves = createSaveTracker();
+    await fail(saves, 'evaluate:line-10:shown:quote:q1:rank');
+    saves.refreshed('evaluate:line-1');
+    expect(saves.state()).toBe('failed');
+    saves.refreshed('evaluate:line-10:shown');
+    expect(saves.state()).toBe('saved');
+  });
+
+  it("ignores a re-read from the last tender's page", async () => {
+    const saves = createSaveTracker();
+    const reread = deferred<string>();
+    const refreshing = saves.refresh('items:list', reread.promise, () => true);
+    saves.reset();
+    await fail(saves, 'items:list:move');
+    reread.resolve('lines');
+    await refreshing;
+    expect(saves.state()).toBe('failed');
+  });
+});
+
 describe('createSaveAnnouncement', () => {
   beforeEach(() => {
     vi.useFakeTimers();

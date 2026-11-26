@@ -111,8 +111,14 @@ const REMOVE_REASON_ID = 'tender-suppliers-remove-reason';
 const ADD_REASON_ID = 'tender-suppliers-add-reason';
 const ROW_TEMPLATE_REASON_ID = 'tender-supplier-template-reason';
 
-/** The route's save, for the header's save status. */
-const ROUTE_SAVE_KEY = 'source:route';
+// The tab's saves, for the header's save status (saveTracker.ts). The route
+// chosen on the tab and Remove hold nothing once refused, so a re-read of the
+// suppliers (which every answer to them starts) shows what is kept again. The
+// Change route window holds its choice: its key is forgotten when it closes.
+const SOURCE_TAB = 'source:tab';
+const TAB_ROUTE_KEY = `${SOURCE_TAB}:route`;
+const REMOVE_SUPPLIERS_KEY = `${SOURCE_TAB}:remove-suppliers`;
+const ROUTE_WINDOW_KEY = 'source:route-window';
 
 /**
  * The Source tab of the tender page (spec/procurement/sourcing ui-surface
@@ -166,10 +172,11 @@ export const SourceTab: Component = () => {
     () => JSON.stringify([page.storeId, page.tenderId, status()]),
     async key => {
       const [storeId, tenderId] = JSON.parse(key) as [string, string];
-      const result = await graphqlFetch(TenderSuppliers, {
-        storeId,
-        tenderId,
-      });
+      const result = await page.saves.refresh(
+        SOURCE_TAB,
+        graphqlFetch(TenderSuppliers, { storeId, tenderId }),
+        read => read.kind === 'success'
+      );
       return result.kind === 'success' &&
         result.data.tenderSuppliers.__typename === 'TenderSupplierConnector'
         ? result.data.tenderSuppliers.nodes
@@ -177,6 +184,8 @@ export const SourceTab: Component = () => {
     }
   );
   const suppliers = (): InvitedSupplier[] => gated(suppliersData) ?? [];
+  // Leaving the tab drops a refusal shown on it.
+  onCleanup(() => page.saves.discard(SOURCE_TAB));
   const loaded = () => gated(suppliersData) !== undefined;
 
   const [search, setSearch] = createSignal('');
@@ -308,11 +317,14 @@ export const SourceTab: Component = () => {
    * here when the tender moves onto HSH. Resolves to the server's reason when
    * it refuses, for the question to show on the tab and the Change window
    * inside itself, where the tab's alert would be behind the window. */
-  const saveRoute = async (next: Route): Promise<string | undefined> => {
+  const saveRoute = async (
+    next: Route,
+    saveKey: string
+  ): Promise<string | undefined> => {
     setError(undefined);
     setChoosing(true);
     const result = await page.saves.track(
-      ROUTE_SAVE_KEY,
+      saveKey,
       graphqlFetch(
         UpdateTenderAdvertisingRoute,
         routeVariables(page.storeId, page.tenderId, next)
@@ -342,7 +354,7 @@ export const SourceTab: Component = () => {
     setError(undefined);
     const before = suppliers();
     const result = await page.saves.track(
-      'source:remove-suppliers',
+      REMOVE_SUPPLIERS_KEY,
       graphqlFetch(DeleteTenderSuppliers, {
         storeId: page.storeId,
         ids: selectedIds(),
@@ -824,7 +836,9 @@ export const SourceTab: Component = () => {
             busy={choosing()}
             canChoose={canMutate()}
             onChoose={next =>
-              void saveRoute(next).then(refused => setError(refused))
+              void saveRoute(next, TAB_ROUTE_KEY).then(refused =>
+                setError(refused)
+              )
             }
           />
         </Match>
@@ -883,9 +897,9 @@ export const SourceTab: Component = () => {
             canConfirm={canConfirm()}
             onClose={() => {
               setRouteWindowOpen(false);
-              page.saves.discard(ROUTE_SAVE_KEY);
+              page.saves.discard(ROUTE_WINDOW_KEY);
             }}
-            onSave={saveRoute}
+            onSave={next => saveRoute(next, ROUTE_WINDOW_KEY)}
           />
         )}
       </Show>

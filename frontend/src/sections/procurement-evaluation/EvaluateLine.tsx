@@ -204,6 +204,14 @@ const HintedHeader = (props: { text: string; hint: string }) => (
   </span>
 );
 
+// The line page's saves, for the header's save status (saveTracker.ts). A
+// decision or a rank shows the line as the server keeps it, so a re-read of
+// the line, or a save's answer (the whole line), redraws it. A comment or the
+// note keeps the user's typing when refused, so only saving it again or
+// leaving the line puts it right.
+const shownScope = (lineId: string) => `evaluate:${lineId}:shown`;
+const typedScope = (lineId: string) => `evaluate:${lineId}:typed`;
+
 /**
  * The line page (spec/procurement/evaluation ui-surface EV2), in the tab's
  * body in place of the list: the title row with Show prices and the pager,
@@ -221,6 +229,11 @@ const HintedHeader = (props: { text: string; hint: string }) => (
  */
 export const EvaluateLine: Component<EvaluateLineProps> = props => {
   const page = useTenderPage();
+  // Leaving a line drops what its comments and note held.
+  createEffect(() => {
+    const lineId = props.lineId;
+    onCleanup(() => page.saves.discard(`evaluate:${lineId}`));
+  });
   const [, setParams] = useSearchParams<{ line?: string; tab?: string }>();
   const home = () => homeCurrency();
 
@@ -242,10 +255,14 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
       const { rates: _rates, ...variables } = JSON.parse(serialised);
       // The offset is the browser's: a shelf life given as an expiry date is
       // counted from the user's today.
-      const result = await graphqlFetch(TenderEvaluationLine, {
-        ...variables,
-        timezoneOffset: browserTimezoneOffsetHours(),
-      });
+      const result = await page.saves.refresh(
+        shownScope(variables.tenderLineId),
+        graphqlFetch(TenderEvaluationLine, {
+          ...variables,
+          timezoneOffset: browserTimezoneOffsetHours(),
+        }),
+        read => read.kind === 'success'
+      );
       if (result.kind !== 'success') return undefined;
       // `null`: the server answered the id as no line of this tender, as
       // against `undefined`, a failed read (api/gated.ts › notFound).
@@ -357,6 +374,8 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
       const { __typename: _typename, ...answer } = response;
       const next = savedLine(shown.line, answer);
       if (next) mergeLine(next);
+      // The answer is the whole line, every decision and rank redrawn.
+      page.saves.refreshed(shownScope(lineKey()));
       return true;
     }
     if (!('error' in response)) return false;
@@ -405,7 +424,7 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     const id = quote.id;
     // Runs later, from the queue: an untracked one-off, never an effect.
     await page.saves.track(
-      `evaluate:quote:${id}:${what}`,
+      `${what === 'comment' ? typedScope(lineKey()) : shownScope(lineKey())}:quote:${id}:${what}`,
       queueSave(lineKey(), () => untrack(() => sendEvaluation(id, change))),
       kept => kept
     );
@@ -456,7 +475,7 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     change: (line: PageLine) => LineEvaluationInput | undefined
   ): Promise<void> => {
     await page.saves.track(
-      `evaluate:line:${lineKey()}:${what}`,
+      `${what === 'note' ? typedScope(lineKey()) : shownScope(lineKey())}:line:${what}`,
       queueSave(lineKey(), () => untrack(() => sendLineEvaluation(change))),
       kept => kept
     );

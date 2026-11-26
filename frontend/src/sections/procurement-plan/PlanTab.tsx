@@ -57,12 +57,27 @@ import {
 } from './planDetails';
 import { TenderPlan, UpdateTenderDetails } from './tenderPlan.generated';
 
-/** What a Plan change saves, for the header's save status: its field, and
- * which category. */
-const planSaveKey = (change: PlanChange): string =>
-  change.field === 'category'
-    ? `plan:category:${change.key}`
-    : `plan:${change.field}`;
+// The header's save status (saveTracker.ts). The fields whose box keeps the
+// user's typing when a save is refused (createCommitDraft, the months box):
+// a later answer from the server doesn't redraw them, so their failure stays
+// until they are saved or the tab is left. Every other field shows the
+// tender's value, which each answer redraws.
+const TYPED_FIELDS: ReadonlySet<PlanChange['field']> = new Set([
+  'reference',
+  'description',
+  'notes',
+  'contractPeriod',
+]);
+const PLAN_SHOWN = 'plan:shown';
+
+/** What a Plan change saves: its field, and which category. */
+const planSaveKey = (change: PlanChange): string => {
+  const field =
+    change.field === 'category' ? `category:${change.key}` : change.field;
+  return TYPED_FIELDS.has(change.field)
+    ? `plan:typed:${field}`
+    : `${PLAN_SHOWN}:${field}`;
+};
 const BASICS_SAVE_KEY = 'plan:basics';
 
 /**
@@ -115,6 +130,8 @@ export const PlanTab: Component = () => {
       return false;
     }
     mutate(response);
+    // The answer is the whole plan as the server keeps it, redrawn.
+    page.saves.refreshed(PLAN_SHOWN);
     page.refetch();
     return true;
   };
@@ -144,6 +161,8 @@ export const PlanTab: Component = () => {
     if (response.__typename === 'UpdateTenderError')
       return { saved: false, message: response.error.description };
     mutate(response);
+    // The answer is the whole plan as the server keeps it, redrawn.
+    page.saves.refreshed(PLAN_SHOWN);
     page.refetch();
     return { saved: true };
   };
@@ -223,6 +242,8 @@ export const PlanTab: Component = () => {
     page.setNextAction('plan', nextItemsAction(plan()?.status, nextItems))
   );
   onCleanup(() => page.setNextAction('plan', undefined));
+  // Leaving the tab drops what its boxes held.
+  onCleanup(() => page.saves.discard('plan'));
 
   return (
     <Show when={plan()}>

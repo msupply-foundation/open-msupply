@@ -21,11 +21,22 @@ export type SaveState = 'saved' | 'saving' | 'failed';
 
 /**
  * Follows the tender page's saves for the header's status. Each save is
- * handed to `track` as it starts, under a key naming what it changes (a Plan
- * field, a line, a supplier). A save that isn't kept leaves the page "Not
- * saved" until the same thing is saved again: a later save of something else
- * doesn't put it right. A window's saves are forgotten with `discard` when the
- * window closes without saving, since its change was given up, not lost.
+ * handed to `track` as it starts, under a key naming what it changes, as a
+ * path of `:`-separated parts (`plan:shown:incoterm`, `items:list:move`), so a
+ * whole area can be named by the start of its keys: its scope (`plan`,
+ * `items:list`).
+ *
+ * A save that isn't kept leaves the page "Not saved" until one of these:
+ *
+ * - the same thing is saved again, and kept;
+ * - the place holding the change goes: its window closes or its tab is left,
+ *   and the typing goes with it (`discard`);
+ * - the area re-reads what it shows from the server after the failure, so the
+ *   screen shows what is kept again (`refresh`). Each area names only the
+ *   keys whose values that re-read redraws: a field still holding the user's
+ *   typing isn't redrawn by it, so its failure stays.
+ *
+ * A later save of something else doesn't put a failure right on its own.
  */
 export interface SaveTracker {
   state: Accessor<SaveState>;
@@ -40,8 +51,25 @@ export interface SaveTracker {
     work: Promise<T>,
     kept: (value: T) => boolean
   ) => Promise<T>;
-  /** Forgets that a save of `key` wasn't kept. */
-  discard: (key: string) => void;
+  /** Forgets every failed save in `scope`: a key, or the start of keys. */
+  discard: (scope: string) => void;
+  /**
+   * Re-reads `scope`'s data from the server: once `work` resolves to a value
+   * `fresh(value)` accepts as read, forgets the failed saves in `scope` that
+   * had failed before the re-read began. One that failed while it was going
+   * stays: the re-read may have been answered before the failure was shown.
+   * Resolves (or rejects) as `work` does.
+   */
+  refresh: <T>(
+    scope: string,
+    work: Promise<T>,
+    fresh: (value: T) => boolean
+  ) => Promise<T>;
+  /**
+   * Forgets the failed saves in `scope` so far: what it shows was just
+   * replaced by the server's answer to another save.
+   */
+  refreshed: (scope: string) => void;
   /** Starts afresh, for another tender: saves still going in are ignored. */
   reset: () => void;
 }
@@ -56,21 +84,41 @@ export type TrackSave = <T>(
 /** Counts nothing: for state built outside the tender page (a unit test). */
 export const untracked: TrackSave = work => work;
 
+/** Whether `key` is in `scope`: the key itself, or a key under it. */
+export const inScope = (key: string, scope: string): boolean =>
+  key === scope || key.startsWith(`${scope}:`);
+
 export const createSaveTracker = (): SaveTracker => {
   const [pending, setPending] = createSignal(0);
-  const [failed, setFailed] = createSignal<ReadonlySet<string>>(new Set());
+  // The keys whose last save wasn't kept, each with the number of its
+  // failure, in the order failures happened.
+  const [failed, setFailed] = createSignal<ReadonlyMap<string, number>>(
+    new Map()
+  );
   // Per key, the number of the save started last: only it decides.
   const latest = new Map<string, number>();
   let started = 0;
+  let failures = 0;
   let generation = 0;
 
   const setFailure = (key: string, failure: boolean) => {
     const current = untrack(failed);
-    if (current.has(key) === failure) return;
-    const next = new Set(current);
-    if (failure) next.add(key);
+    if (!failure && !current.has(key)) return;
+    const next = new Map(current);
+    if (failure) next.set(key, ++failures);
     else next.delete(key);
     setFailed(next);
+  };
+
+  /** Forgets the failures in `scope` numbered `upTo` or lower. */
+  const forget = (scope: string, upTo: number) => {
+    const current = untrack(failed);
+    const next = new Map(
+      [...current].filter(
+        ([key, number]) => !(inScope(key, scope) && number <= upTo)
+      )
+    );
+    if (next.size !== current.size) setFailed(next);
   };
 
   const track: SaveTracker['track'] = async (key, work, kept) => {
@@ -95,17 +143,27 @@ export const createSaveTracker = (): SaveTracker => {
     }
   };
 
+  const refresh: SaveTracker['refresh'] = async (scope, work, fresh) => {
+    const mine = generation;
+    const before = failures;
+    const value = await work;
+    if (mine === generation && fresh(value)) forget(scope, before);
+    return value;
+  };
+
   return {
     state: () =>
       pending() > 0 ? 'saving' : failed().size > 0 ? 'failed' : 'saved',
     track,
-    discard: key => setFailure(key, false),
+    discard: scope => forget(scope, Infinity),
+    refresh,
+    refreshed: scope => forget(scope, failures),
     reset: () => {
       generation += 1;
       latest.clear();
       batch(() => {
         setPending(0);
-        setFailed(new Set<string>());
+        setFailed(new Map<string, number>());
       });
     },
   };
