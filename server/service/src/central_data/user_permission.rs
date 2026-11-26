@@ -2,21 +2,21 @@ use super::{
     CentralDataTable, Change, ExportFilter, ImportTable, RecordCount, RowFailure, RowOutcome,
     SheetImport, SheetStart,
     cells::{Row, RowError, collect},
-    delete::{DELETE_COLUMN, already_deleted_as, check_delete, is_delete},
+    delete::{DELETE_COLUMN, already_deleted_by, check_delete, is_delete},
     lookup::{
-        Found, InMemory, NOT_FOUND, active_first, find_by_id_or_composite_key, find_reference,
-        new_id_conflict, read_contexts, record_conflict, reference_conflict,
+        InMemory, KeyPart, SavedCode, active_first, differs, find_by_id_or_composite_key,
+        find_reference, key_conflict, key_or, read_contexts,
     },
     sheet::Value,
-    stores_with_names,
+    sorted_by, stores_with_names,
     user_refs::{
-        ID, STORE_CODE, STORE_ID, USER_ID, USERNAME, check_not_protected, exportable_users,
-        protected_error, store_code, username, users_by_id,
+        ID, STORE_CODE, STORE_ID, SetupAdmin, USER_ID, USERNAME, check_not_protected,
+        exportable_users, locked_users, protected_error, users_by_id,
     },
 };
 use crate::{
     i64_to_u32,
-    user_account::upsert::protected_user_ids,
+    user_account::upsert::{protected_user_ids, server_user_ids},
     user_permission::{
         DeleteUserPermissionError, UpsertUserPermissionError, delete_user_permission,
         find_user_permission, new_user_permission_id, upsert_user_permission,
@@ -89,11 +89,11 @@ impl ImportTable for UserPermissionTable {
         connection: &StorageConnection,
         filter: &ExportFilter,
     ) -> Result<Vec<Vec<Value>>, RepositoryError> {
-        // One query: the export has already checked the row cap.
-        let permissions = UserPermissionRepository::new(connection)
-            .query_by_filter(exportable(connection, filter)?)?;
+        // Read whole, not paged: the export has already checked the row cap.
+        let permissions =
+            UserPermissionRepository::new(connection).query_by_filter(exportable(filter))?;
         let records = References::read(connection)?;
-        let mut rows: Vec<_> = permissions
+        let rows = permissions
             .iter()
             .map(|permission| {
                 let user = records.users.get(&permission.user_id);
@@ -117,8 +117,7 @@ impl ImportTable for UserPermissionTable {
                 (order, cells)
             })
             .collect();
-        rows.sort_by(|(a, _), (b, _)| a.cmp(b));
-        Ok(rows.into_iter().map(|(_, cells)| cells).collect())
+        Ok(sorted_by(rows))
     }
 
     fn count(
@@ -128,8 +127,8 @@ impl ImportTable for UserPermissionTable {
     ) -> Result<RecordCount, RepositoryError> {
         let repo = UserPermissionRepository::new(connection);
         Ok(RecordCount {
-            matching: i64_to_u32(repo.count(Some(exportable(connection, filter)?))?),
-            total: i64_to_u32(repo.count(Some(exportable(connection, &ExportFilter::default())?))?),
+            matching: i64_to_u32(repo.count(Some(exportable(filter)))?),
+            total: i64_to_u32(repo.count(Some(exportable(&ExportFilter::default())))?),
         })
     }
 
@@ -144,6 +143,8 @@ impl ImportTable for UserPermissionTable {
             stores: InMemory::new(StoreRowRepository::new(connection).all()?),
             contexts: read_contexts(connection)?,
             protected: protected_user_ids(connection)?,
+            server_users: server_user_ids(),
+            setup_admin: SetupAdmin::read(connection)?,
             importer: start.user_id.to_string(),
         }))
     }
@@ -154,7 +155,11 @@ struct UserPermissionSheet {
     users: InMemory<UserAccountRow>,
     stores: InMemory<StoreRow>,
     contexts: InMemory<ContextRow>,
+    /// No `DELETE` row takes their permissions away.
     protected: Vec<String>,
+    /// No row gives them permissions: the users the server records its own work as.
+    server_users: Vec<String>,
+    setup_admin: Option<SetupAdmin>,
     importer: String,
 }
 
@@ -201,14 +206,16 @@ impl SheetImport for UserPermissionSheet {
             .map(|saved| saved.user_id.as_str())
             .or(key.user_id.as_deref())
         {
-            check_not_protected(row, &self.protected, &self.users, user_id, "permissions")?;
+            let (locked, change) =
+                locked_users(&self.protected, &self.server_users, delete, "permissions");
+            check_not_protected(row, locked, &self.users, user_id, &change)?;
         }
         if delete {
-            // Named by the row's user, store, permission and context, as found.
-            let missing = key
-                .record()
-                .map_or_else(|| id.clone().unwrap_or_default(), |key| self.record(&key));
-            return self.delete(connection, row, existing, missing);
+            let Some(saved) = existing else {
+                // Named by the row's user, store, permission and context, as found.
+                return already_deleted_by(row, key.record(), |key| self.record(&key));
+            };
+            return self.delete(connection, row, saved);
         }
         if let Some(saved) = existing {
             return Ok(RowOutcome {
@@ -242,7 +249,13 @@ impl SheetImport for UserPermissionSheet {
             context_id: key.context_id.flatten(),
         };
         new.id = id.unwrap_or_else(|| new_user_permission_id(&new));
-        upsert_user_permission(connection, &self.protected, &new)
+        if let (Some(admin), Some(store)) = (
+            &self.setup_admin,
+            new.store_id.as_deref().and_then(|id| self.stores.get(id)),
+        ) {
+            admin.check_store(row, &self.users, &new.user_id, store, "permissions")?;
+        }
+        upsert_user_permission(connection, &self.server_users, &new)
             .map_err(|error| upsert_failure(row, &new, self.users.get(&new.user_id), error))?;
         Ok(RowOutcome {
             record: self.record(&new),
@@ -275,10 +288,6 @@ impl Key {
 }
 
 impl UserPermissionSheet {
-    fn username<'a>(&'a self, user_id: &'a str) -> &'a str {
-        username(&self.users, user_id)
-    }
-
     /// With an id the row's key MUST match, but a `DELETE` row's blank cells aren't compared.
     fn find_permission(
         &self,
@@ -293,11 +302,12 @@ impl UserPermissionSheet {
             None => Ok(Vec::new()),
         };
         // Blank context is none, except on a `DELETE` row. Blank store keeps the saved one.
-        let differs = |given: &Reference, saved: &Option<String>, blank_keeps: bool| match given {
-            None => false,
-            Some(None) if blank_keeps => false,
-            Some(given) => given != saved,
-        };
+        let reference_differs =
+            |given: &Reference, saved: &Option<String>, blank_keeps: bool| match given {
+                None => false,
+                Some(None) if blank_keeps => false,
+                Some(given) => given != saved,
+            };
         find_by_id_or_composite_key(
             row,
             id,
@@ -305,100 +315,55 @@ impl UserPermissionSheet {
             |permission| &permission.id,
             |id| UserPermissionRowRepository::new(connection).find_one_by_id(id),
             |saved, found, id| {
-                let column = match found {
-                    Found::NewIdBesideKey => {
-                        return Ok(Some(new_id_conflict(
-                            row,
-                            &self.record(saved),
-                            &saved.id,
-                            id,
-                        )));
-                    }
-                    Found::ById
-                        if key
-                            .user_id
-                            .as_ref()
-                            .is_some_and(|user| *user != saved.user_id) =>
-                    {
-                        Some(USERNAME)
-                    }
-                    Found::ById if differs(&key.store_id, &saved.store_id, true) => {
-                        Some(STORE_CODE)
-                    }
-                    Found::ById
-                        if key
+                let saved_store = saved.store_id.as_deref().unwrap_or_default();
+                let saved_context = saved.context_id.as_deref().unwrap_or_default();
+                let parts = [
+                    KeyPart::in_memory(
+                        &self.users,
+                        differs(key.user_id.as_deref(), &saved.user_id),
+                        USERNAME,
+                        USER_ID,
+                        &saved.user_id,
+                    ),
+                    KeyPart::in_memory(
+                        &self.stores,
+                        reference_differs(&key.store_id, &saved.store_id, true),
+                        STORE_CODE,
+                        STORE_ID,
+                        saved_store,
+                    ),
+                    // No id column: a permission is its own code.
+                    KeyPart {
+                        changed: key
                             .permission
                             .as_ref()
-                            .is_some_and(|permission| *permission != saved.permission) =>
-                    {
-                        Some(PERMISSION)
-                    }
-                    Found::ById if differs(&key.context_id, &saved.context_id, delete) => {
-                        Some(CONTEXT_NAME)
-                    }
-                    Found::ById => None,
-                };
-                Ok(column.map(|column| self.conflict(row, saved, id, column)))
+                            .is_some_and(|permission| *permission != saved.permission),
+                        code_column: PERMISSION,
+                        id_column: PERMISSION,
+                        saved_id: saved.permission.as_ref(),
+                        saved_code: SavedCode::Known(saved.permission.as_ref()),
+                    },
+                    KeyPart::in_memory(
+                        &self.contexts,
+                        reference_differs(&key.context_id, &saved.context_id, delete),
+                        CONTEXT_NAME,
+                        CONTEXT_ID,
+                        saved_context,
+                    ),
+                ];
+                key_conflict(row, found, &saved.id, id, &parts, || {
+                    Ok((self.record(saved), ()))
+                })
             },
         )
-    }
-
-    /// On `key_column`, or its id column when the row fills only that.
-    fn conflict(
-        &self,
-        row: &Row,
-        saved: &UserPermissionRow,
-        id: &str,
-        key_column: &str,
-    ) -> RowError {
-        let record = self.record(saved);
-        let conflict = |code, reference_id| {
-            reference_conflict(row, code, reference_id, &record, &saved.id, id)
-        };
-        let saved_store = saved.store_id.as_deref().unwrap_or_default();
-        let saved_context = saved.context_id.as_deref().unwrap_or_default();
-        match key_column {
-            USERNAME => conflict(
-                (USERNAME, self.username(&saved.user_id)),
-                (USER_ID, &saved.user_id),
-            ),
-            STORE_CODE => conflict(
-                (STORE_CODE, store_code(&self.stores, saved_store)),
-                (STORE_ID, saved_store),
-            ),
-            CONTEXT_NAME => conflict(
-                (
-                    CONTEXT_NAME,
-                    self.contexts
-                        .get(saved_context)
-                        .map_or("", |context| context.name.as_str()),
-                ),
-                (CONTEXT_ID, saved_context),
-            ),
-            _ => row.error(
-                PERMISSION,
-                record_conflict(
-                    PERMISSION,
-                    &record,
-                    saved.permission.as_ref(),
-                    &saved.id,
-                    &row.text(PERMISSION).unwrap_or_default(),
-                    id,
-                ),
-            ),
-        }
     }
 
     fn delete(
         &self,
         connection: &StorageConnection,
         row: &Row,
-        existing: Option<UserPermissionRow>,
-        missing: String,
+        saved: UserPermissionRow,
     ) -> Result<RowOutcome, RowFailure> {
-        let Some(saved) = existing else {
-            return already_deleted_as(row, missing, Vec::new());
-        };
         check_delete(
             row,
             COLUMNS,
@@ -420,9 +385,12 @@ impl UserPermissionSheet {
                 DeleteUserPermissionError::LocksOutSelf => row
                     .error(DELETE_COLUMN, locks_out_message(&saved.permission))
                     .into(),
-                DeleteUserPermissionError::Protected => {
-                    protected_error(row, self.username(&saved.user_id), "permissions").into()
-                }
+                DeleteUserPermissionError::Protected => protected_error(
+                    row,
+                    self.users.key_or_id(&saved.user_id),
+                    "take away their permissions",
+                )
+                .into(),
                 DeleteUserPermissionError::DatabaseError(error) => RowFailure::Database(error),
             },
         )?;
@@ -459,7 +427,7 @@ fn record(
 ) -> String {
     let mut record = format!(
         "{}: {}",
-        user.map_or(permission.user_id.as_str(), |user| &user.username),
+        key_or(user, &permission.user_id),
         permission.permission.as_ref()
     );
     if let Some(context_id) = &permission.context_id {
@@ -470,7 +438,7 @@ fn record(
         record.push_str(&format!(" for {name}"));
     }
     if let Some(store_id) = &permission.store_id {
-        let code = store.map_or(store_id.as_str(), |store| &store.code);
+        let code = key_or(store, store_id);
         record.push_str(&format!(" in store {code}"));
     }
     record
@@ -500,7 +468,7 @@ fn upsert_failure(
     error: UpsertUserPermissionError,
 ) -> RowFailure {
     let user_column = row.reference_column(USERNAME, USER_ID);
-    let username = user.map_or(permission.user_id.as_str(), |user| &user.username);
+    let username = key_or(user, &permission.user_id);
     match error {
         UpsertUserPermissionError::UserDeleted => row
             .error(
@@ -508,12 +476,12 @@ fn upsert_failure(
                 format!("{username} is deleted, so they can't be given a permission"),
             )
             .into(),
-        UpsertUserPermissionError::UserNotFound => row.error(user_column, NOT_FOUND).into(),
+        UpsertUserPermissionError::UserNotFound => row.not_found(user_column).into(),
         UpsertUserPermissionError::StoreNotFound => row
-            .error(row.reference_column(STORE_CODE, STORE_ID), NOT_FOUND)
+            .not_found(row.reference_column(STORE_CODE, STORE_ID))
             .into(),
         UpsertUserPermissionError::ContextNotFound => row
-            .error(row.reference_column(CONTEXT_NAME, CONTEXT_ID), NOT_FOUND)
+            .not_found(row.reference_column(CONTEXT_NAME, CONTEXT_ID))
             .into(),
         UpsertUserPermissionError::StoreRequired => row
             .error(
@@ -522,7 +490,7 @@ fn upsert_failure(
             )
             .into(),
         UpsertUserPermissionError::Protected => {
-            protected_error(row, username, "permissions").into()
+            protected_error(row, username, "change their permissions").into()
         }
         UpsertUserPermissionError::UnknownPermission => row
             .error(PERMISSION, "This server doesn't know this permission")
@@ -545,19 +513,16 @@ fn upsert_failure(
 }
 
 /// The permissions an export holds, searched by `filter`: those the server checks.
-fn exportable(
-    connection: &StorageConnection,
-    filter: &ExportFilter,
-) -> Result<UserPermissionFilter, RepositoryError> {
-    let (user_id, user_on_store) = exportable_users(connection, filter)?;
-    Ok(UserPermissionFilter {
+fn exportable(filter: &ExportFilter) -> UserPermissionFilter {
+    let (user_id, user_on_store) = exportable_users(filter);
+    UserPermissionFilter {
         user_id: Some(user_id),
         permission: Some(EqualFilter::equal_any(
             PermissionType::known_iter().collect(),
         )),
         user_on_store,
         ..Default::default()
-    })
+    }
 }
 
 /// What exported permissions refer to.

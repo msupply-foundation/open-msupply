@@ -525,6 +525,30 @@ async fn update_tender_sourcing_type_while_planning() {
     assert_eq!(competitive.sourcing_type, TenderSourcingType::Competitive);
     assert_eq!(competitive.method, None);
 
+    // covers: OMS-REG-PRCM-SRC-01.15
+    // A tender whose route isn't chosen yet is sent by the user once it is direct contracting.
+    seed(
+        &connection,
+        TenderRow {
+            advertising_route: None,
+            ..tender_row("unrouted", 2, TenderStatus::Planning)
+        },
+    );
+    let direct = service
+        .update_tender(
+            &context,
+            &store_id,
+            UpdateTenderInput {
+                sourcing_type: Some(TenderSourcingType::DirectContracting),
+                ..update("unrouted")
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        direct.advertising_route,
+        Some(repository::TenderAdvertisingRoute::Other)
+    );
+
     // covers: OMS-REG-PRCM-04.9
     let suppliers = TenderSupplierRowRepository::new(&connection);
     for (id, name_id) in [

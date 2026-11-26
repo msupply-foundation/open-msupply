@@ -278,6 +278,9 @@ fn load_error_response(error: LoadTenderQuotesError) -> Refusal {
             error_response(StatusCode::NOT_FOUND, "TENDER_SUPPLIER_NOT_FOUND")
         }
         E::TenderNotAdvertised => error_response(StatusCode::BAD_REQUEST, "TENDER_NOT_ADVERTISED"),
+        E::ResponseDeadlineNotPassed => {
+            error_response(StatusCode::BAD_REQUEST, "RESPONSE_DEADLINE_NOT_PASSED")
+        }
         E::TenderIsFinalised => error_response(StatusCode::BAD_REQUEST, "TENDER_IS_FINALISED"),
         E::FileNameRequired => error_response(StatusCode::BAD_REQUEST, "FILE_NAME_REQUIRED"),
         E::FileUnreadable(reason) => {

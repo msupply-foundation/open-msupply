@@ -19,6 +19,22 @@ impl NotConnectedToHsh {
     }
 }
 
+pub struct DirectContractingIsSentByUser;
+#[Object]
+impl DirectContractingIsSentByUser {
+    pub async fn description(&self) -> &str {
+        "A direct-contracting tender is sent by you, to its one supplier"
+    }
+}
+
+pub struct OnlyApproverCanLeaveHsh;
+#[Object]
+impl OnlyApproverCanLeaveHsh {
+    pub async fn description(&self) -> &str {
+        "Only a procurement approver can change a tender away from Health Supply Hub"
+    }
+}
+
 /// A rejection about one of the suppliers named in the request
 macro_rules! supplier_error {
     ($name:ident, $description:literal) => {

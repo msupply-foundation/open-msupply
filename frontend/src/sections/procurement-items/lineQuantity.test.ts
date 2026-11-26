@@ -7,8 +7,9 @@ import {
   quantityFromLine,
   quantityInput,
   quantityState,
+  roundingNote,
+  shownRoundingNote,
   totalEntered,
-  totalOnlyToggled,
   wholePacks,
   type QuantityDraft,
 } from './lineQuantity';
@@ -42,26 +43,37 @@ describe('OMS-REG-PRCM-ITM-03.1 packs with a total of pack size × packs are sav
 
 describe('OMS-REG-PRCM-ITM-03.2 a total with no pack size and no packs is saved', () => {
   it('sends the total alone', () => {
-    const entered = totalEntered(totalOnlyToggled(draft(), true), 100);
-    expect(quantityInput(entered)).toEqual({ totalQuantity: 100 });
+    const entered = totalEntered(draft(), 100);
+    expect(quantityInput(entered)).toEqual({
+      packSize: null,
+      numberOfPacks: null,
+      totalQuantity: 100,
+    });
     expect(quantityState(quantityInput(entered))).toBe('totalOnly');
   });
 });
 
-describe('OMS-REG-PRCM-ITM-03.3 total quantity only clears the pack size and packs', () => {
-  it('drops both and keeps the total', () => {
-    const packs = draft({ packSize: 10, numberOfPacks: 5, totalQuantity: 50 });
-    const ticked = totalOnlyToggled(packs, true);
-    expect(ticked.packSize).toBeUndefined();
-    expect(ticked.numberOfPacks).toBeUndefined();
-    expect(ticked.totalQuantity).toBe(50);
-    expect(quantityInput(ticked)).toEqual({ totalQuantity: 50 });
+describe('OMS-REG-PRCM-ITM-03.29 clearing the pack size leaves a total only', () => {
+  it('drops the packs and keeps the total as entered', () => {
+    const packs = packsEntered(packSizeEntered(draft(), 10), 5);
+    const cleared = packSizeEntered(packs, undefined);
+    expect(cleared.packSize).toBeUndefined();
+    expect(cleared.numberOfPacks).toBeUndefined();
+    expect(cleared.totalQuantity).toBe(50);
+    expect(quantityInput(cleared)).toEqual({
+      packSize: null,
+      numberOfPacks: null,
+      totalQuantity: 50,
+    });
   });
 
-  it('drops a rounding notice with the packs', () => {
+  it('goes back to the total typed, not the one rounded up, and drops the note', () => {
     const rounded = totalEntered(draft({ packSize: 12 }), 125);
     expect(rounded.roundedTo).toBe(132);
-    expect(totalOnlyToggled(rounded, true).roundedTo).toBeUndefined();
+    const cleared = packSizeEntered(rounded, undefined);
+    expect(cleared.totalQuantity).toBe(125);
+    expect(cleared.roundedTo).toBeUndefined();
+    expect(roundingNote(cleared)).toBeUndefined();
   });
 });
 
@@ -147,9 +159,28 @@ describe('OMS-REG-PRCM-ITM-03.9 a pack size of zero is left for the server to re
   });
 });
 
-describe('OMS-REG-PRCM-ITM-03.6 rounding up gives the new total', () => {
+describe('OMS-REG-PRCM-ITM-03.6 rounding up says what the total was rounded from and to', () => {
   it('sets the notice to the rounded total', () => {
     expect(totalEntered(draft({ packSize: 12 }), 125).roundedTo).toBe(132);
+  });
+
+  it('gives the total typed, the rounded total, and the packs it makes', () => {
+    expect(roundingNote(totalEntered(draft({ packSize: 100 }), 2001))).toEqual({
+      from: 2001,
+      to: 2100,
+      packs: 21,
+      packSize: 100,
+    });
+  });
+
+  it('is worked from the total typed when the pack size changes after', () => {
+    const rounded = totalEntered(draft({ packSize: 12 }), 125);
+    expect(roundingNote(packSizeEntered(rounded, 50))).toEqual({
+      from: 125,
+      to: 150,
+      packs: 3,
+      packSize: 50,
+    });
   });
 
   it('gives no notice when the total divides exactly', () => {
@@ -158,9 +189,22 @@ describe('OMS-REG-PRCM-ITM-03.6 rounding up gives the new total', () => {
     );
   });
 
+  it('waits until the cursor leaves Total', () => {
+    const rounded = totalEntered(draft({ packSize: 100 }), 2001);
+    // Still in the box, which keeps 2,001 as typed: no note yet.
+    expect(shownRoundingNote(rounded, true)).toBeUndefined();
+    expect(shownRoundingNote(rounded, false)).toEqual({
+      from: 2001,
+      to: 2100,
+      packs: 21,
+      packSize: 100,
+    });
+  });
+
   it('clears the notice on the next change', () => {
     const rounded = totalEntered(draft({ packSize: 12 }), 125);
     expect(packsEntered(rounded, 2).roundedTo).toBeUndefined();
+    expect(roundingNote(packsEntered(rounded, 2))).toBeUndefined();
   });
 });
 
@@ -240,20 +284,14 @@ describe('OMS-REG-PRCM-ITM-03.21 a total of 1.1 at a pack size of 0.1 is 11 pack
   });
 });
 
-describe('OMS-REG-PRCM-ITM-03.22 total quantity only is ticked for a total with no pack size', () => {
-  const quantity = (
-    packSize: number | null,
-    numberOfPacks: number | null,
-    totalQuantity: number | null
-  ) => quantityFromLine({ packSize, numberOfPacks, totalQuantity });
-
-  it('is ticked on a total-only line', () => {
-    expect(quantity(null, null, 100).totalOnly).toBe(true);
-  });
-
-  it('is not ticked on a line with no quantity, packs or a pack size only', () => {
-    expect(quantity(null, null, null).totalOnly).toBe(false);
-    expect(quantity(10, 5, 50).totalOnly).toBe(false);
-    expect(quantity(10, null, null).totalOnly).toBe(false);
+describe('OMS-REG-PRCM-ITM-03.30 what is saved is the total the box shows', () => {
+  it('sends the rounded total, not the one typed', () => {
+    const entered = totalEntered(draft({ packSize: 100 }), 2001);
+    expect(entered.totalQuantity).toBe(2100);
+    expect(quantityInput(entered)).toEqual({
+      packSize: 100,
+      numberOfPacks: 21,
+      totalQuantity: 2100,
+    });
   });
 });

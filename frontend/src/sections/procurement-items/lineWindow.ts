@@ -15,13 +15,13 @@ import {
   quantityInput,
   sameQuantity,
   totalEntered,
-  totalOnlyToggled,
   type QuantityDraft,
 } from './lineQuantity';
 import type { WindowOutcome } from './lineWindows';
 import type {
   InsertTenderLineResult,
   InsertTenderLineVariables,
+  TenderItemHistoryResult,
   UpdateTenderLineResult,
   UpdateTenderLineVariables,
 } from './tenderItems.generated';
@@ -58,10 +58,10 @@ export const estimatedPriceText = (
     : formatCurrency(price, undefined, ESTIMATED_PRICE_FIELD.decimalLimit);
 
 /**
- * The internal comment's hint: suppliers never see the comment
- * (OMS-REG-PRCM-ITM-04.7).
+ * The store's history of the line's item: the last purchase, the average
+ * price and its use over two years. A value with no data is null.
  */
-export const INTERNAL_COMMENT_HINT = 'tender.items.internal-comment-hint';
+export type ItemHistory = TenderItemHistoryResult['tenderItemHistory'];
 
 /** The item a new line is for, as the item search picks it. */
 export type PickedItem = {
@@ -125,29 +125,124 @@ export const showsItemSearch = (isNew: boolean): boolean => isNew;
 /** The window's locked notice runs from Confirmed until Finalised. */
 export const showsLineLockedNotice = showsLockedNotice;
 
-export type OpeningField = 'item' | 'packSize' | 'total' | 'internalComment';
+export type OpeningField = 'item' | 'total' | 'internalComment';
 
 /**
  * Where the window opens: a new line on the item search, an existing line on
- * its first quantity field, and a line of a confirmed tender on the internal
- * comment. A window with nothing to change opens on no field.
+ * its total, the number to enter, and a line of a confirmed tender on the
+ * internal comment. A window with nothing to change opens on no field.
  */
 export const openingField = (
   isNew: boolean,
-  fields: LineFieldStates,
-  totalOnly: boolean
+  fields: LineFieldStates
 ): OpeningField | undefined => {
   if (isNew) return fields.item ? 'item' : undefined;
-  if (fields.quantity) return totalOnly ? 'total' : 'packSize';
+  if (fields.quantity) return 'total';
   if (fields.internalComment) return 'internalComment';
   return undefined;
 };
 
-/** The product specifications, marked as set on the item, even when empty. */
-export const specificationsText = (
-  specifications: string | null,
-  source: string
-): string => [specifications?.trim(), source].filter(Boolean).join(' ');
+/**
+ * Whether the window is at its working size: a new line opens small, the item
+ * search alone, and grows once an item is picked; a line already on the tender
+ * opens grown. It never shrinks back while open, so Save & next on a new line
+ * keeps the size (OMS-REG-PRCM-ITM-02.12).
+ */
+export const windowGrown = (
+  grown: boolean,
+  isNew: boolean,
+  picked: boolean
+): boolean => grown || !isNew || picked;
+
+/** Where the line is in the tender: "Line 5 of 8", or "Line 9" if new. */
+export type LinePosition = { line: number; of?: number };
+
+export const linePosition = (
+  line: Pick<TenderLine, 'lineNumber'> | undefined,
+  lineCount: number
+): LinePosition =>
+  line ? { line: line.lineNumber, of: lineCount } : { line: lineCount + 1 };
+
+/**
+ * The "Last bought in packs of n" hint offers Use when that pack size isn't
+ * the one entered and the quantity can still change.
+ */
+export const offersLastPackSize = (
+  lastPackSize: number | null | undefined,
+  packSize: number | undefined,
+  canChange: boolean
+): lastPackSize is number =>
+  canChange && lastPackSize != null && lastPackSize !== packSize;
+
+/** A history price offered as a link that fills the estimated price. */
+export type PriceReference = {
+  kind: 'last-purchase' | 'average';
+  price: number;
+};
+
+/**
+ * The prices under the estimated price: the last purchase's and the 12-month
+ * average, each left out when there is none.
+ */
+export const priceReferences = (
+  history: ItemHistory | undefined
+): PriceReference[] => {
+  const references: PriceReference[] = [];
+  if (history?.lastPurchasePricePerUnit != null)
+    references.push({
+      kind: 'last-purchase',
+      price: history.lastPurchasePricePerUnit,
+    });
+  if (history?.averagePricePerUnit12Months != null)
+    references.push({
+      kind: 'average',
+      price: history.averagePricePerUnit12Months,
+    });
+  return references;
+};
+
+/**
+ * The change in use from the earlier year to the later, as a whole percentage,
+ * or `undefined` when either year has no record or nothing was used the year
+ * before.
+ */
+export const usageChange = (
+  history: Pick<ItemHistory, 'usedLast12Months' | 'usedPrior12Months'>
+): number | undefined => {
+  const { usedLast12Months: last, usedPrior12Months: prior } = history;
+  if (last == null || prior == null || prior === 0) return undefined;
+  return Math.round((last / prior - 1) * 100);
+};
+
+/** Whether the store has any record of the item's use to show. */
+export const hasUsageHistory = (history: ItemHistory | undefined): boolean =>
+  history != null &&
+  (history.averageMonthlyConsumption != null ||
+    history.usedLast12Months != null ||
+    history.usedPrior12Months != null);
+
+/** Where the read of the item's history stands. */
+export type HistoryRead = 'loading' | 'failed' | 'read';
+
+/**
+ * What Usage history shows: that the history is loading or couldn't be read,
+ * rather than that no use is recorded (OMS-REG-PRCM-ITM-11.13); the figures;
+ * or, with no record of use, that none is recorded (OMS-REG-PRCM-ITM-11.9).
+ */
+export const usageShown = (
+  read: HistoryRead | undefined,
+  history: ItemHistory | undefined
+): 'loading' | 'failed' | 'none' | 'history' => {
+  if (read === 'loading' || read === 'failed') return read;
+  return hasUsageHistory(history) ? 'history' : 'none';
+};
+
+/**
+ * Whether the closed Estimated price card shows the price: once one is set,
+ * a price of 0 included (OMS-REG-PRCM-ITM-04.18).
+ */
+export const showsClosedPrice = (price: number | undefined): price is number =>
+  price !== undefined;
 
 export const draftFromLine = (line: TenderLine): LineDraft => ({
   quantity: quantityFromLine(line),
@@ -258,23 +353,16 @@ export type LineError =
 
 /**
  * The field a server refusal concerns. A quantity refusal goes to the value
- * its problem names; one about a value the window doesn't show (the pack size
- * or packs of a total-only line) goes to the banner, as do refusals about the
- * tender itself.
+ * its problem names; refusals about the tender itself go to the banner.
  */
-export const refusalPlace = (
-  error: LineError,
-  totalOnly: boolean
-): RefusalPlace => {
+export const refusalPlace = (error: LineError): RefusalPlace => {
   switch (error.__typename) {
-    case 'TenderLineInvalidQuantity': {
-      const place: RefusalPlace = error.problem.startsWith('TOTAL_QUANTITY_')
+    case 'TenderLineInvalidQuantity':
+      return error.problem.startsWith('TOTAL_QUANTITY_')
         ? 'total'
         : error.problem === 'PACK_SIZE_NOT_POSITIVE'
           ? 'packSize'
           : 'packs';
-      return totalOnly && place !== 'total' ? 'window' : place;
-    }
     case 'TenderLineNegativeEstimatedPrice':
       return 'estimatedPrice';
     case 'TenderLineItemNotVisible':
@@ -336,7 +424,10 @@ export const refusalKey = (error: LineError): LocaleKey => {
 
 export type StepDirection = 'previous' | 'next';
 
-/** A footer action that saves the line: Add line or Save, or a step. */
+/**
+ * A footer action that saves the line: Save, or a step. Save & next on a new
+ * line adds it and clears the window for the next item.
+ */
 export type LineAction = 'ok' | StepDirection;
 
 /**
@@ -362,12 +453,14 @@ export interface LineWindowOptions {
   /** The line to open, or none for a new line. */
   line?: TenderLine;
   /**
-   * The id a new line is added under, one per window: read once when the
-   * window opens, so a retried Add sends the same id and the server refuses a
-   * second line rather than adding one.
+   * Makes the id a new line is added under: called when the window opens and
+   * after each line Save & next adds, so a retried save sends the same id and
+   * the server refuses a second line rather than adding one.
    */
-  newLineId: string;
+  createLineId: () => string;
   tenderId: string;
+  /** The tender's number of lines, for "Line 5 of 8". */
+  lineCount: Accessor<number>;
   status: Accessor<TenderStatus>;
   canMutate: Accessor<boolean>;
   /** The line before or after a line in the list as shown. */
@@ -376,21 +469,32 @@ export interface LineWindowOptions {
   lineById: (id: string) => TenderLine | undefined;
   /** Sends the save; resolves to how it went. */
   save: (request: LineSave) => Promise<WindowOutcome<LineError>>;
-  /** Called when the window moves on to another line. */
-  onStepped?: (line: TenderLine) => void;
+  /** Reads the item's history in the store; `undefined` when it can't. */
+  loadHistory: (itemId: string) => Promise<ItemHistory | undefined>;
+  /**
+   * Called when the window moves on: to another line, or, after Save & next
+   * on a new line, to a blank one.
+   */
+  onStepped?: (line: TenderLine | undefined) => void;
   onClose: () => void;
 }
 
 /**
- * The line window. Nothing is saved until Add line, Save, Save & previous or
- * Save & next; an untouched line saves nothing. A refusal keeps the window
- * open with the user's values and the refusal on its field; a failed request
- * keeps it open as it was. Cancel saves nothing.
+ * The line window. Nothing is saved until Save, Save & previous or Save &
+ * next; an untouched line saves nothing. A refusal keeps the window open with
+ * the user's values and the refusal on its field; a failed request keeps it
+ * open as it was. Cancel saves nothing.
  */
 export const createLineWindow = (options: LineWindowOptions) => {
-  const newLineId = options.newLineId;
+  let newLineId = options.createLineId();
   const [line, setLine] = createSignal<TenderLine | undefined>(options.line);
   const [item, setItem] = createSignal<PickedItem | undefined>();
+  // The history of the item the window is on, once read.
+  const [history, setHistory] = createSignal<ItemHistory>();
+  const [historyRead, setHistoryRead] = createSignal<HistoryRead>();
+  // True while the quantity is only the pack size filled in from the picked
+  // item's history, so picking another item replaces it.
+  let packSizeFilled = false;
   const [draft, setDraft] = createStore<LineDraft>(
     options.line ? draftFromLine(options.line) : newLineDraft()
   );
@@ -418,25 +522,64 @@ export const createLineWindow = (options: LineWindowOptions) => {
     places.forEach(clearRefusal);
   };
 
+  // Reads the item's history. Only the answer for the item still open is
+  // kept, so a slow answer for an earlier item never lands on a later one.
+  const loadHistory = (itemId: string, then?: (h: ItemHistory) => void) => {
+    setHistory(undefined);
+    setHistoryRead('loading');
+    // eslint-disable-next-line solid/reactivity -- reads once, as it lands
+    void options.loadHistory(itemId).then(loaded => {
+      const current = line()?.itemId ?? item()?.id;
+      if (current !== itemId) return;
+      setHistoryRead(loaded ? 'read' : 'failed');
+      if (!loaded) return;
+      setHistory(loaded);
+      then?.(loaded);
+    });
+  };
+  const clearHistory = () => {
+    setHistory(undefined);
+    setHistoryRead(undefined);
+  };
+  if (options.line) loadHistory(options.line.itemId);
+
+  /**
+   * Picking an item fills in the pack size it was last bought in, when there
+   * is one and no quantity has been entered yet (OMS-REG-PRCM-ITM-02.13).
+   * Picking another item replaces a pack size filled in that way while the
+   * quantity hasn't been changed (OMS-REG-PRCM-ITM-02.16).
+   */
   const pickItem = (picked: PickedItem | undefined) => {
     setItem(picked);
     clearRefusal('item');
+    if (packSizeFilled) {
+      packSizeFilled = false;
+      setQuantity(emptyQuantity(), 'packSize');
+    }
+    if (!picked) return clearHistory();
+    // eslint-disable-next-line solid/reactivity -- reads once, as it lands
+    loadHistory(picked.id, loaded => {
+      const quantity = draft.quantity;
+      const untouched =
+        quantity.packSize === undefined && quantity.totalQuantity === undefined;
+      if (loaded.lastPackSize == null || !untouched) return;
+      setQuantity(packSizeEntered(quantity, loaded.lastPackSize), 'packSize');
+      packSizeFilled = true;
+    });
   };
-  const setPackSize = (value: number | undefined) =>
+  // The user's own changes to the quantity: from then on it is theirs.
+  const setPackSize = (value: number | undefined) => {
+    packSizeFilled = false;
     setQuantity(packSizeEntered(draft.quantity, value), 'packSize');
-  const setPacks = (value: number | undefined) =>
+  };
+  const setPacks = (value: number | undefined) => {
+    packSizeFilled = false;
     setQuantity(packsEntered(draft.quantity, value), 'packs');
-  const setTotal = (value: number | undefined) =>
+  };
+  const setTotal = (value: number | undefined) => {
+    packSizeFilled = false;
     setQuantity(totalEntered(draft.quantity, value), 'total');
-  // Ticking or unticking changes which quantities the line has, so every
-  // quantity refusal is about values that are no longer what was sent.
-  const setTotalOnly = (totalOnly: boolean) =>
-    setQuantity(
-      totalOnlyToggled(draft.quantity, totalOnly),
-      'packSize',
-      'packs',
-      'total'
-    );
+  };
   const setSupplyConditions = (text: string) =>
     setDraft('supplyConditions', text);
   const setInternalComment = (text: string) =>
@@ -489,7 +632,7 @@ export const createLineWindow = (options: LineWindowOptions) => {
     setRunning(undefined);
     if (outcome.kind === 'refused')
       setRefusals(
-        refusalPlace(outcome.refusal, draft.quantity.totalOnly),
+        refusalPlace(outcome.refusal),
         t(refusalKey(outcome.refusal))
       );
     if (outcome.kind !== 'done') return false;
@@ -497,24 +640,56 @@ export const createLineWindow = (options: LineWindowOptions) => {
     return true;
   };
 
-  /** Add line or Save: saves the line and closes the window. */
+  /** Save: saves the line and closes the window. */
   const ok = async () => {
     if (await submit('ok')) options.onClose();
   };
 
-  const canStep = (direction: StepDirection): boolean => {
+  /**
+   * A new line can be saved once an item is chosen (OMS-REG-PRCM-ITM-02.10),
+   * and only in Planning, when the server takes new lines
+   * (OMS-REG-PRCM-ITM-02.6).
+   */
+  const canAdd = () =>
+    item() !== undefined &&
+    !busy() &&
+    canChangeLines(options.status(), options.canMutate());
+
+  /** The window is on a line with a line before or after it. */
+  const hasNeighbour = (direction: StepDirection): boolean => {
     const open = line();
     return (
-      open !== undefined &&
-      !busy() &&
-      options.neighbour(open.id, direction) !== undefined
+      open !== undefined && options.neighbour(open.id, direction) !== undefined
     );
+  };
+
+  const canStep = (direction: StepDirection): boolean => {
+    const open = line();
+    if (!open) return direction === 'next' && canAdd();
+    return !busy() && hasNeighbour(direction);
+  };
+
+  /**
+   * Save & next on a new line: adds it, then clears the window for the next
+   * item under a new id (OMS-REG-PRCM-ITM-02.14).
+   */
+  const addAndNext = async () => {
+    if (!canAdd()) return;
+    if (!(await submit('next'))) return;
+    newLineId = options.createLineId();
+    setItem(undefined);
+    clearHistory();
+    packSizeFilled = false;
+    setSaved(newLineDraft());
+    setDraft(newLineDraft());
+    options.onStepped?.(undefined);
   };
 
   /** Save & previous or Save & next: save, then open the line before/after. */
   const step = async (direction: StepDirection) => {
     const open = line();
-    if (!open || busy()) return;
+    if (!open) return direction === 'next' ? addAndNext() : undefined;
+    if (busy()) return;
     const targetId = options.neighbour(open.id, direction);
     if (targetId === undefined) return;
     if (!(await submit(direction))) return;
@@ -523,6 +698,7 @@ export const createLineWindow = (options: LineWindowOptions) => {
     setLine(target);
     setSaved(draftFromLine(target));
     setDraft(draftFromLine(target));
+    loadHistory(target.itemId);
     options.onStepped?.(target);
   };
 
@@ -537,20 +713,22 @@ export const createLineWindow = (options: LineWindowOptions) => {
     isNew,
     fields,
     unitName,
-    /**
-     * Add is disabled until an item is chosen (OMS-REG-PRCM-ITM-02.10), and
-     * once the tender has left Planning, when the server refuses every new
-     * line (OMS-REG-PRCM-ITM-02.6).
-     */
-    canAdd: () =>
-      item() !== undefined &&
-      !busy() &&
-      canChangeLines(options.status(), options.canMutate()),
+    history,
+    historyRead,
+    position: () => linePosition(line(), options.lineCount()),
+    /** Whether the quantity hint offers Use for the last pack size. */
+    offersLastPackSize: () =>
+      offersLastPackSize(
+        history()?.lastPackSize,
+        draft.quantity.packSize,
+        fields().quantity && !busy()
+      ),
+    canAdd,
+    hasNeighbour,
     pickItem,
     setPackSize,
     setPacks,
     setTotal,
-    setTotalOnly,
     setSupplyConditions,
     setInternalComment,
     setEstimatedPrice,

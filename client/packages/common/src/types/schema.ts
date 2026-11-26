@@ -1841,8 +1841,11 @@ export type CentralDataTableChangesNode = {
 export enum CentralDataTableNode {
   Currency = 'CURRENCY',
   Item = 'ITEM',
+  ItemStoreJoin = 'ITEM_STORE_JOIN',
   LocationType = 'LOCATION_TYPE',
   MasterList = 'MASTER_LIST',
+  MasterListLine = 'MASTER_LIST_LINE',
+  MasterListNameJoin = 'MASTER_LIST_NAME_JOIN',
   Name = 'NAME',
   NameStoreJoin = 'NAME_STORE_JOIN',
   Store = 'STORE',
@@ -3588,6 +3591,12 @@ export type DiagnosisNode = {
   id: Scalars['String']['output'];
 };
 
+export type DirectContractingIsSentByUser =
+  UpdateTenderAdvertisingRouteErrorInterface & {
+    __typename: 'DirectContractingIsSentByUser';
+    description: Scalars['String']['output'];
+  };
+
 /** Which screen dispensing opens on (the `dispensingScreen` preference). */
 export enum DispensingScreenNode {
   /** The Simple dispensing screen */
@@ -4824,6 +4833,11 @@ export type ImportTenderLinesInput = {
   fileName: Scalars['String']['input'];
   /** In the file's row order */
   lines: Array<ImportTenderLineInput>;
+  /**
+   * The name of the master list the rows came from, when they did: the tender's log names
+   * it in place of the file name
+   */
+  masterListName?: InputMaybe<Scalars['String']['input']>;
   tenderId: Scalars['String']['input'];
 };
 
@@ -9012,6 +9026,18 @@ export type NameStoreJoinNode = {
   storeId: Scalars['String']['output'];
 };
 
+export type NameTagConnector = {
+  __typename: 'NameTagConnector';
+  nodes: Array<NameTagNode>;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type NameTagNode = {
+  __typename: 'NameTagNode';
+  id: Scalars['String']['output'];
+  name: Scalars['String']['output'];
+};
+
 export type NamesResponse = NameConnector;
 
 export type NoPermissionForReportData = PrintReportErrorInterface & {
@@ -9231,6 +9257,12 @@ export type OkResponse = {
   __typename: 'OkResponse';
   ok: Scalars['Boolean']['output'];
 };
+
+export type OnlyApproverCanLeaveHsh =
+  UpdateTenderAdvertisingRouteErrorInterface & {
+    __typename: 'OnlyApproverCanLeaveHsh';
+    description: Scalars['String']['output'];
+  };
 
 export type OrderingTooManyItems = UpdateRequestRequisitionErrorInterface &
   UpdateResponseRequisitionErrorInterface & {
@@ -9742,6 +9774,7 @@ export enum PreferenceKey {
   PreventTransfersMonthsBeforeInitialisation = 'preventTransfersMonthsBeforeInitialisation',
   PromptForBatchAndExpiryOnInboundShipments = 'promptForBatchAndExpiryOnInboundShipments',
   ReceivePaymentsFromPrescriptions = 'receivePaymentsFromPrescriptions',
+  ReportStoreTags = 'reportStoreTags',
   RequisitionAutoFinalise = 'requisitionAutoFinalise',
   SecondThresholdForExpiringItems = 'secondThresholdForExpiringItems',
   SelectDestinationStoreForAnInternalOrder = 'selectDestinationStoreForAnInternalOrder',
@@ -10766,6 +10799,8 @@ export type Queries = {
   /** Available without authorisation in all states (Operational, Initialisation and MigratingDatabase) */
   migrationStatus: MigrationStatusNode;
   nameProperties: NamePropertyResponse;
+  /** Every name tag (maintained in legacy mSupply), sorted by name */
+  nameTags: NameTagConnector;
   /** Query omSupply "name" entries */
   names: NamesResponse;
   numberOfRecordsInPushQueue: Scalars['Int']['output'];
@@ -10889,6 +10924,11 @@ export type Queries = {
    * not stores, not on hold and not already invited
    */
   tenderInvitableSuppliers: TenderInvitableSuppliersResponse;
+  /**
+   * The item's history in the store, for the tender line window: what the store last paid,
+   * its average price, AMC, use and days out of stock in the last two 12-month periods
+   */
+  tenderItemHistory: TenderItemHistoryNode;
   /** The tender's lines in line-number order, each with its incomplete and duplicate marks */
   tenderLines: TenderLinesResponse;
   /**
@@ -11369,6 +11409,10 @@ export type QueriesMasterListsArgs = {
   storeId: Scalars['String']['input'];
 };
 
+export type QueriesNameTagsArgs = {
+  storeId: Scalars['String']['input'];
+};
+
 export type QueriesNamesArgs = {
   filter?: InputMaybe<NameFilterInput>;
   page?: InputMaybe<PaginationInput>;
@@ -11759,6 +11803,12 @@ export type QueriesTenderInvitableSuppliersArgs = {
   page?: InputMaybe<PaginationInput>;
   storeId: Scalars['String']['input'];
   tenderId: Scalars['String']['input'];
+};
+
+export type QueriesTenderItemHistoryArgs = {
+  itemId: Scalars['String']['input'];
+  storeId: Scalars['String']['input'];
+  timezoneOffset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type QueriesTenderLinesArgs = {
@@ -12217,8 +12267,20 @@ export type ReportNode = {
   id: Scalars['String']['output'];
   isActive: Scalars['Boolean']['output'];
   isCustom: Scalars['Boolean']['output'];
+  /**
+   * Whether the queried store sees this report on the Reports page without
+   * pressing its category's "Show more": it has no store tags, or the store has one
+   * of them. A report that isn't displayed can still be run.
+   */
+  isDisplayed: Scalars['Boolean']['output'];
   /** Human readable name of the report */
   name: Scalars['String']['output'];
+  /**
+   * The store tags this report is displayed for on the Reports page. Set
+   * per report code, so every version of a report has the same tags. Empty
+   * means every store.
+   */
+  storeTagIds: Array<Scalars['String']['output']>;
   subContext?: Maybe<Scalars['String']['output']>;
   version: Scalars['String']['output'];
 };
@@ -14281,6 +14343,7 @@ export enum TenderConfirmGap {
   IncompleteLines = 'INCOMPLETE_LINES',
   Incoterm = 'INCOTERM',
   Method = 'METHOD',
+  NoAdvertisingRoute = 'NO_ADVERTISING_ROUTE',
   NoInvitedSupplier = 'NO_INVITED_SUPPLIER',
   NoLines = 'NO_LINES',
   ResponseDeadline = 'RESPONSE_DEADLINE',
@@ -14734,6 +14797,43 @@ export type TenderIsFinalised = DeleteTenderQuoteErrorInterface &
     description: Scalars['String']['output'];
   };
 
+export type TenderItemHistoryNode = {
+  __typename: 'TenderItemHistoryNode';
+  /**
+   * Average monthly consumption, as the item's stats give it for the store, consumption
+   * estimates included. Null when it is 0 and the store used none of the item in the two
+   * 12-month periods
+   */
+  averageMonthlyConsumption?: Maybe<Scalars['Float']['output']>;
+  /** Average price per unit over purchases received in the last 12 months, or null */
+  averagePricePerUnit12Months?: Maybe<Scalars['Float']['output']>;
+  /**
+   * Whole days out of stock in the later period, or null when the store had no stock
+   * movement of the item up to its end (it never held the item). 0 when it was in stock
+   * every day. Days before the store first held the item aren't counted
+   */
+  daysOutOfStockLast12Months?: Maybe<Scalars['Float']['output']>;
+  /** Whole days out of stock in the earlier period, or null likewise */
+  daysOutOfStockPrior12Months?: Maybe<Scalars['Float']['output']>;
+  /** First day of the later period, so the window can label it (e.g. Nov 2025 – Oct 2026) */
+  last12MonthsStart: Scalars['NaiveDate']['output'];
+  /** Pack size of the item's most recent purchase, or null with none */
+  lastPackSize?: Maybe<Scalars['Float']['output']>;
+  /** Price per unit of the most recent purchase, in the store's currency, or null */
+  lastPurchasePricePerUnit?: Maybe<Scalars['Float']['output']>;
+  /** First day of the earlier period */
+  prior12MonthsStart: Scalars['NaiveDate']['output'];
+  /**
+   * Units the store used in the 12 whole months to the end of last month: its own issues, not
+   * consumption estimates. Null when the store has no record of the item in that period: no
+   * use in it and no stock movement of the item up to its end. 0 when the store had held the
+   * item and used none
+   */
+  usedLast12Months?: Maybe<Scalars['Float']['output']>;
+  /** Units used in the 12 months before those, or null likewise */
+  usedPrior12Months?: Maybe<Scalars['Float']['output']>;
+};
+
 export type TenderLineConnector = {
   __typename: 'TenderLineConnector';
   nodes: Array<TenderLineNode>;
@@ -14898,7 +14998,11 @@ export type TenderNode = {
   __typename: 'TenderNode';
   /** When the tender reached Advertised */
   advertisedDatetime?: Maybe<Scalars['DateTime']['output']>;
-  advertisingRoute: TenderAdvertisingRoute;
+  /**
+   * How the tender reaches suppliers: blank until it is chosen, which only a competitive
+   * tender on a central server connected to HSH starts without
+   */
+  advertisingRoute?: Maybe<TenderAdvertisingRoute>;
   /** Whether the tender needs attention today, in the time zone the query asked for */
   attention?: Maybe<TenderAttention>;
   /** What the tender is missing before it can be confirmed */
@@ -16152,12 +16256,19 @@ export type UpdatePurchaseOrderResponse = IdResponse | UpdatePurchaseOrderError;
 export type UpdateReportInput = {
   id: Scalars['String']['input'];
   isActive: Scalars['Boolean']['input'];
+  /**
+   * The store tags the report is displayed for on the Reports page. Applies
+   * to the report's code, so to every version of it. An empty list displays
+   * it for every store. Leave out to keep the current tags.
+   */
+  storeTagIds?: InputMaybe<Array<Scalars['String']['input']>>;
 };
 
 export type UpdateReportNode = {
   __typename: 'UpdateReportNode';
   id: Scalars['String']['output'];
   isActive: Scalars['Boolean']['output'];
+  storeTagIds: Array<Scalars['String']['output']>;
 };
 
 export type UpdateRequestRequisitionError = {

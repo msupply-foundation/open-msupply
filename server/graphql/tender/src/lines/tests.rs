@@ -6,19 +6,21 @@ use actix_web::{
 };
 use async_graphql::{EmptySubscription, Schema};
 use async_graphql_actix_web::{GraphQLRequest, GraphQLResponse};
-use chrono::{Timelike, Utc};
+use chrono::{Duration, Timelike, Utc};
 use graphql_core::{
     auth_data_from_request,
     loader::{LoaderRegistry, get_loaders},
     test_helpers::{TestGraphqlSettings, run_test_gql_query, setup_graphql_test_with_data},
 };
 use repository::{
-    ItemRow, MasterListLineRow, MasterListNameJoinRow, MasterListRow, PermissionType,
-    StorageConnection, TenderLineRow, TenderLineRowRepository, TenderRow, TenderRowRepository,
-    TenderSourcingType, TenderStatus, UserAccountRow, UserPermissionRow,
+    InvoiceLineRow, InvoiceLineRowRepository, InvoiceLineType, InvoiceRow, InvoiceRowRepository,
+    InvoiceStatus, InvoiceType, ItemRow, ItemRowRepository, MasterListLineRow,
+    MasterListNameJoinRow, MasterListRow, PermissionType, StorageConnection, TenderLineRow,
+    TenderLineRowRepository, TenderRow, TenderRowRepository, TenderSourcingType, TenderStatus,
+    UserAccountRow, UserPermissionRow,
     mock::{
         MockData, MockDataInserts, common::FullMockMasterList, mock_item_a, mock_item_b,
-        mock_store_a, mock_user_account_a,
+        mock_name_a, mock_store_a, mock_user_account_a,
     },
 };
 use serde_json::{Value, json};
@@ -26,6 +28,7 @@ use service::{
     auth_data::AuthData, service_provider::ServiceProvider, session_store::SessionStore,
     sync::test_util_set_is_central_server,
 };
+use util::date_with_months_offset;
 
 use crate::{TenderMutations, TenderQueries};
 
@@ -684,4 +687,91 @@ async fn graphql_tender_line_changes_need_create_and_edit_tenders() {
     )
     .await;
     assert_eq!(listed["data"]["tenderLines"]["totalCount"], 1);
+}
+
+// covers: OMS-REG-PRCM-ITM-11.9
+// covers: OMS-REG-PRCM-ITM-11.12
+#[actix_rt::test]
+async fn graphql_tender_item_history() {
+    let (connection, settings) = setup("graphql_tender_item_history").await;
+    let item_id = "graphql_tender_history_item";
+    ItemRowRepository::new(&connection)
+        .upsert_one(&ItemRow {
+            id: item_id.to_string(),
+            name: item_id.to_string(),
+            code: item_id.to_string(),
+            ..Default::default()
+        })
+        .unwrap();
+    // One purchase, at midday UTC on the first of last month: in the later period and the last
+    // 12 months whenever the test runs. Today is counted at UTC+12, where it's sometimes
+    // already next month, which leaves the purchase in the same periods.
+    let today_utc = Utc::now().naive_utc();
+    let today = (today_utc + Duration::hours(12)).date();
+    let last_month = date_with_months_offset(&today_utc.date(), -1);
+    let received = last_month.and_hms_opt(12, 0, 0).unwrap();
+    InvoiceRowRepository::new(&connection)
+        .upsert_one(&InvoiceRow {
+            id: "history_purchase".to_string(),
+            store_id: mock_store_a().id,
+            name_id: mock_name_a().id,
+            r#type: InvoiceType::InboundShipment,
+            status: InvoiceStatus::Verified,
+            created_datetime: received,
+            received_datetime: Some(received),
+            verified_datetime: Some(received),
+            currency_rate: 1.0,
+            ..Default::default()
+        })
+        .unwrap();
+    InvoiceLineRowRepository::new(&connection)
+        .upsert_one(&InvoiceLineRow {
+            id: "history_purchase_line".to_string(),
+            invoice_id: "history_purchase".to_string(),
+            item_id: item_id.to_string(),
+            item_name: item_id.to_string(),
+            item_code: item_id.to_string(),
+            r#type: InvoiceLineType::StockIn,
+            pack_size: 10.0,
+            cost_price_per_pack: 25.0,
+            number_of_packs: 4.0,
+            ..Default::default()
+        })
+        .unwrap();
+
+    let query = r#"query history($storeId: String!, $itemId: String!, $timezoneOffset: Int) {
+        tenderItemHistory(storeId: $storeId, itemId: $itemId, timezoneOffset: $timezoneOffset) {
+            lastPackSize lastPurchasePricePerUnit averagePricePerUnit12Months
+            averageMonthlyConsumption usedLast12Months usedPrior12Months
+            daysOutOfStockLast12Months daysOutOfStockPrior12Months
+            last12MonthsStart prior12MonthsStart
+        }
+    }"#;
+    let variables = json!({
+        "storeId": mock_store_a().id,
+        "itemId": item_id,
+        "timezoneOffset": 12,
+    });
+    let history = run_as(&settings, "viewer", query, variables.clone()).await;
+    // Held since last month and never used: zeros for the later period, no data for the
+    // earlier one or the AMC.
+    assert_eq!(
+        history["data"]["tenderItemHistory"],
+        json!({
+            "lastPackSize": 10.0,
+            "lastPurchasePricePerUnit": 2.5,
+            "averagePricePerUnit12Months": 2.5,
+            "averageMonthlyConsumption": null,
+            "usedLast12Months": 0.0,
+            "usedPrior12Months": null,
+            "daysOutOfStockLast12Months": 0.0,
+            "daysOutOfStockPrior12Months": null,
+            "last12MonthsStart": date_with_months_offset(&today, -12).to_string(),
+            "prior12MonthsStart": date_with_months_offset(&today, -24).to_string(),
+        })
+    );
+
+    // Viewing tenders is needed to see it.
+    let refused = run_as(&settings, "dummy_user", query, variables).await;
+    assert_eq!(refused["errors"][0]["message"], "Forbidden");
 }

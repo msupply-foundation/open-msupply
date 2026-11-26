@@ -436,6 +436,7 @@ pub enum PreferenceKey {
     GlobalLogo,
     DecimalPlacesForNumbers,
     TenderPriceBlindMethods,
+    ReportStoreTags,
     // Store preferences
     BlindStocktake,
     ManageVaccinesInDoses,

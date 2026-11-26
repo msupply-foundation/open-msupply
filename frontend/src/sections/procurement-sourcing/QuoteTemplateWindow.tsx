@@ -1,4 +1,4 @@
-import { createResource, createSignal, For, Show, untrack } from 'solid-js';
+import { createResource, createSignal, For, Show } from 'solid-js';
 import { t } from '@/intl';
 import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
@@ -19,9 +19,14 @@ import {
   canDownload,
   columnHeading,
   fetchQuoteTemplate,
+  fetchTemplate,
   firstSupplierId,
+  GENERIC_TEMPLATE,
+  genericFileName,
+  genericTemplateUrl,
   previewRows,
   showsDraftNote,
+  showsNoItems,
   supplierOptions,
   templateColumns,
   templateFileName,
@@ -52,8 +57,29 @@ export const downloadQuoteTemplate = async (
 };
 
 /**
+ * Downloads the tender's generic quote template, for any supplier. Resolves
+ * to what to show when it fails, or undefined.
+ */
+export const downloadGenericTemplate = async (
+  storeId: string,
+  tenderId: string,
+  tenderNumber: number | undefined,
+  draft: boolean
+): Promise<string | undefined> => {
+  const fetched = await fetchTemplate(
+    genericTemplateUrl(storeId, tenderId),
+    genericFileName(tenderNumber ?? 0, draft)
+  );
+  if (fetched.kind === 'error')
+    return `${t('error.something-wrong')}: ${fetched.message}`;
+  const saved = await saveBlob(fetched.blob, fetched.fileName);
+  return saved.ok ? undefined : saved.message;
+};
+
+/**
  * The Quote template window (spec/procurement/sourcing ui-surface SR6): For
- * supplier, the DRAFT note in Planning, the preview of the template's top
+ * supplier, starting on All suppliers (generic), the DRAFT note in Planning,
+ * "No items yet" while the tender has none, the preview of the template's top
  * block and columns with a row per tender line, and Download.
  */
 export const QuoteTemplateWindow = (props: {
@@ -85,10 +111,8 @@ export const QuoteTemplateWindow = (props: {
   );
   const read = () => gated(preview);
 
-  // The first supplier is chosen when the window opens.
-  const [chosenId, setChosenId] = createSignal(
-    untrack(() => firstSupplierId(props.suppliers))
-  );
+  // The generic template is chosen when the window opens.
+  const [chosenId, setChosenId] = createSignal(firstSupplierId());
   const chosen = () => props.suppliers.find(row => row.id === chosenId());
   const [downloading, setDownloading] = createSignal(false);
   const [error, setError] = createSignal<string>();
@@ -97,23 +121,29 @@ export const QuoteTemplateWindow = (props: {
   const columns = () => templateColumns(read()?.tender.incoterm);
   const top = () => {
     const tender = read()?.tender;
-    const supplier = chosen();
-    return tender && supplier
-      ? topBlock(currentStoreName() ?? '', tender, supplier)
+    return tender
+      ? topBlock(currentStoreName() ?? '', tender, chosen())
       : undefined;
   };
 
   const download = async () => {
     const supplier = chosen();
-    if (!supplier) return;
+    if (!supplier && chosenId() !== GENERIC_TEMPLATE) return;
     setDownloading(true);
     setError(undefined);
-    const message = await downloadQuoteTemplate(
-      props.storeId,
-      supplier,
-      read()?.tender.number,
-      showsDraftNote(props.status)
-    );
+    const message = supplier
+      ? await downloadQuoteTemplate(
+          props.storeId,
+          supplier,
+          read()?.tender.number,
+          showsDraftNote(props.status)
+        )
+      : await downloadGenericTemplate(
+          props.storeId,
+          props.tenderId,
+          read()?.tender.number,
+          showsDraftNote(props.status)
+        );
     setDownloading(false);
     setError(message);
   };
@@ -163,6 +193,11 @@ export const QuoteTemplateWindow = (props: {
         <Show when={error()}>
           <Alert severity="error">{error()}</Alert>
         </Show>
+        <Show when={showsNoItems(read()?.lines.length)}>
+          <Alert severity="info" testId="tender-quote-template-no-items">
+            {t('tender.sourcing.template-no-items')}
+          </Alert>
+        </Show>
         <Show when={top()}>
           {block => (
             <Stack gap="sm">
@@ -179,37 +214,39 @@ export const QuoteTemplateWindow = (props: {
             </Stack>
           )}
         </Show>
-        <Table label={t('tender.sourcing.quote-template')}>
-          <thead>
-            <tr>
-              <For each={columns()}>
-                {column => (
-                  <th data-numeric={column.numeric ? '' : undefined}>
-                    {columnHeading(column)}
-                    <Show when={column.hint}>
-                      <span class={styles.hint}>{column.hint}</span>
-                    </Show>
-                  </th>
+        <Show when={!showsNoItems(read()?.lines.length)}>
+          <Table label={t('tender.sourcing.quote-template')}>
+            <thead>
+              <tr>
+                <For each={columns()}>
+                  {column => (
+                    <th data-numeric={column.numeric ? '' : undefined}>
+                      {columnHeading(column)}
+                      <Show when={column.hint}>
+                        <span class={styles.hint}>{column.hint}</span>
+                      </Show>
+                    </th>
+                  )}
+                </For>
+              </tr>
+            </thead>
+            <tbody>
+              <For each={lines()}>
+                {line => (
+                  <tr>
+                    <For each={columns()}>
+                      {column => (
+                        <td data-numeric={column.numeric ? '' : undefined}>
+                          {column.value?.(line) ?? ''}
+                        </td>
+                      )}
+                    </For>
+                  </tr>
                 )}
               </For>
-            </tr>
-          </thead>
-          <tbody>
-            <For each={lines()}>
-              {line => (
-                <tr>
-                  <For each={columns()}>
-                    {column => (
-                      <td data-numeric={column.numeric ? '' : undefined}>
-                        {column.value?.(line) ?? ''}
-                      </td>
-                    )}
-                  </For>
-                </tr>
-              )}
-            </For>
-          </tbody>
-        </Table>
+            </tbody>
+          </Table>
+        </Show>
       </Stack>
     </Dialog>
   );

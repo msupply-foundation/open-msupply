@@ -14,7 +14,7 @@ use service::{
     auth::{AuthDeniedKind, AuthError, Resource},
     auth_data::AuthData,
     service_provider::ServiceProvider,
-    tender_quote::GenerateQuoteTemplateError,
+    tender_quote::{GenerateQuoteTemplateError, QuoteTemplateFile},
 };
 
 use crate::authentication::validate_store_resource;
@@ -29,7 +29,42 @@ struct QuoteTemplateQuery {
 const XLSX_CONTENT_TYPE: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 pub fn config(cfg: &mut web::ServiceConfig) {
-    cfg.service(download_quote_template);
+    cfg.service(download_generic_quote_template)
+        .service(download_quote_template);
+}
+
+/// The tender's generic quote template, for any supplier, for a user who can view tenders in the
+/// tender's store, at any of the tender's statuses.
+#[get("/{store_id}/generic/{tender_id}")]
+async fn download_generic_quote_template(
+    service_provider: Data<ServiceProvider>,
+    path: web::Path<(String, String)>,
+    query: web::Query<QuoteTemplateQuery>,
+    request: HttpRequest,
+    auth_data: Data<AuthData>,
+) -> Result<HttpResponse, Error> {
+    let (store_id, tender_id) = path.into_inner();
+    let user = validate_store_resource(
+        &request,
+        &service_provider,
+        &auth_data,
+        Resource::QueryTender,
+        &store_id,
+    )
+    .map_err(auth_error_response)?;
+
+    let context = service_provider
+        .context(store_id.clone(), user.user_id)
+        .map_err(|error| {
+            log::error!("Error producing a quote template: {error}");
+            internal_error()
+        })?;
+    let file = service_provider
+        .tender_quote_service
+        .generate_generic_quote_template(&context, &store_id, &tender_id, query.timezone.as_deref())
+        .map_err(generate_error_response)?;
+
+    Ok(xlsx_response(file))
 }
 
 /// The invited supplier's quote template, for a user who can view tenders in the tender's store
@@ -70,13 +105,17 @@ async fn download_quote_template(
         )
         .map_err(generate_error_response)?;
 
-    Ok(HttpResponse::Ok()
+    Ok(xlsx_response(file))
+}
+
+fn xlsx_response(file: QuoteTemplateFile) -> HttpResponse {
+    HttpResponse::Ok()
         .content_type(XLSX_CONTENT_TYPE)
         .insert_header(ContentDisposition {
             disposition: DispositionType::Attachment,
             parameters: vec![DispositionParam::Filename(file.file_name)],
         })
-        .body(file.bytes))
+        .body(file.bytes)
 }
 
 fn generate_error_response(error: GenerateQuoteTemplateError) -> Error {
@@ -84,6 +123,9 @@ fn generate_error_response(error: GenerateQuoteTemplateError) -> Error {
     match error {
         TenderSupplierDoesNotExist | NotThisStoreTender => {
             InternalError::new("The invited supplier doesn't exist", StatusCode::NOT_FOUND).into()
+        }
+        TenderDoesNotExist => {
+            InternalError::new("The tender doesn't exist", StatusCode::NOT_FOUND).into()
         }
         error => {
             log::error!("Error producing a quote template: {error:?}");
@@ -317,6 +359,24 @@ mod test {
         let (status, _, _) = download(None, &store_a, SUPPLIER).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
         let (status, _, _) = download(Some("viewer"), &store_a, "not_invited").await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
+        // The generic template, for any supplier, is named for the tender alone.
+        // covers: OMS-REG-PRCM-SRC-06.19
+        harness.set_status(TenderStatus::Confirmed);
+        let generic = format!("generic/{TENDER}");
+        let (status, headers, body) = download(Some("viewer"), &store_a, &generic).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            headers.get(header::CONTENT_DISPOSITION).unwrap(),
+            "attachment; filename=\"7 quote template.xlsx\""
+        );
+        assert!(body.starts_with(b"PK"));
+        let (status, _, _) = download(Some("no_tenders"), &store_a, &generic).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, _, _) = download(Some("elsewhere"), &store_b, &generic).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (status, _, _) = download(Some("viewer"), &store_a, "generic/no_tender").await;
         assert_eq!(status, StatusCode::NOT_FOUND);
     }
 }

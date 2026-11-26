@@ -38,6 +38,8 @@ pub enum PrefKey {
     GlobalLogo,
     DecimalPlacesForNumbers,
     TenderPriceBlindMethods,
+    // Edited through updateReport, not listed with the other preferences (#2033)
+    ReportStoreTags,
 
     // Store preferences
     BlindStocktake,

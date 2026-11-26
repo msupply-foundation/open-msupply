@@ -3,9 +3,9 @@ use std::io::Cursor;
 use chrono::NaiveDate;
 use repository::{
     CurrencyRow, CurrencyRowRepository, Incoterm, ItemRow, ItemRowRepository, ItemType, NameRow,
-    NameRowRepository, NameRowType, StorageConnection, TenderLineRowRepository, TenderRow,
-    TenderRowRepository, TenderStatus, TenderSupplierAddedBy, TenderSupplierRowRepository, UnitRow,
-    UnitRowRepository,
+    NameRowRepository, NameRowType, StorageConnection, TenderLineRowRepository, TenderMethod,
+    TenderRow, TenderRowRepository, TenderStatus, TenderSupplierAddedBy,
+    TenderSupplierRowRepository, UnitRow, UnitRowRepository,
     mock::{MockDataInserts, mock_store_a, mock_store_b, mock_user_account_a},
     test_db::setup_all,
 };
@@ -292,6 +292,52 @@ async fn tender_quote_template_is_the_chosen_suppliers() {
 }
 
 #[actix_rt::test]
+async fn tender_quote_template_generic() {
+    let harness = Harness::new("tender_quote_template_generic").await;
+    let context = harness
+        .service_provider
+        .context(mock_store_a().id, mock_user_account_a().id)
+        .unwrap();
+    let generate = |store_id: &str, tender_id: &str| {
+        harness
+            .service_provider
+            .tender_quote_service
+            .generate_generic_quote_template(&context, store_id, tender_id, None)
+    };
+
+    // covers: OMS-REG-PRCM-SRC-06.19
+    // For any supplier: the supplier writes their name in, and the Supplier ID says it is the
+    // generic one. The tender's lines are the same as on a supplier's template.
+    let file = generate(&mock_store_a().id, TENDER).unwrap();
+    assert_eq!(file.file_name, "42 quote template DRAFT.xlsx");
+    let book = umya_spreadsheet::reader::xlsx::read_reader(Cursor::new(file.bytes), true).unwrap();
+    let sheet = quote_sheet(&book);
+    assert_eq!(top_block_value(sheet, SUPPLIER_ROW), GENERIC_SUPPLIER_NAME);
+    assert!(!is_locked(sheet, TOP_BLOCK_VALUE_COLUMN, SUPPLIER_ROW));
+    assert_eq!(sheet.get_value(SUPPLIER_ID_CELL), GENERIC_SUPPLIER_ID);
+    assert!(is_locked(sheet, SUPPLIER_ID_CELL.0, SUPPLIER_ID_CELL.1));
+    assert_eq!(sheet.get_value(TENDER_ID_CELL), TENDER);
+    let (_, supplier_book) = harness.template(SUPPLIER_ONE);
+    let supplier_sheet = quote_sheet(&supplier_book);
+    for row in FIRST_LINE_ROW..FIRST_LINE_ROW + 3 {
+        assert_eq!(
+            line_value(sheet, QuoteTemplateColumn::LineId, row),
+            line_value(supplier_sheet, QuoteTemplateColumn::LineId, row)
+        );
+    }
+
+    // Only a tender in the store has one.
+    assert_eq!(
+        generate(&mock_store_a().id, "no_tender").unwrap_err(),
+        GenerateQuoteTemplateError::TenderDoesNotExist
+    );
+    assert_eq!(
+        generate(&mock_store_b().id, TENDER).unwrap_err(),
+        GenerateQuoteTemplateError::NotThisStoreTender
+    );
+}
+
+#[actix_rt::test]
 async fn tender_quote_template_file_name() {
     let harness = Harness::new("tender_quote_template_file_name").await;
 
@@ -301,6 +347,34 @@ async fn tender_quote_template_file_name() {
     set_status(&harness.connection, TenderStatus::Confirmed);
     let (file_name, _) = harness.template(SUPPLIER_TWO);
     assert_eq!(file_name, "42-MEDS quote template.xlsx");
+}
+
+#[actix_rt::test]
+async fn tender_quote_template_file_name_on_an_rft() {
+    let harness = Harness::new("tender_quote_template_file_name_on_an_rft").await;
+    let repo = TenderRowRepository::new(&harness.connection);
+    let tender = repo.find_one_by_id(TENDER).unwrap().unwrap();
+    repo.upsert_one(&TenderRow {
+        method: Some(TenderMethod::Rft),
+        ..tender
+    })
+    .unwrap();
+    let context = harness
+        .service_provider
+        .context(mock_store_a().id, mock_user_account_a().id)
+        .unwrap();
+
+    // covers: OMS-REG-PRCM-SRC-06.13
+    // On an RFT a supplier's response is a bid, so both downloads are bid templates, as the
+    // Source tab names them there.
+    let (file_name, _) = harness.template(SUPPLIER_TWO);
+    assert_eq!(file_name, "42-MEDS bid template DRAFT.xlsx");
+    let generic = harness
+        .service_provider
+        .tender_quote_service
+        .generate_generic_quote_template(&context, &mock_store_a().id, TENDER, None)
+        .unwrap();
+    assert_eq!(generic.file_name, "42 bid template DRAFT.xlsx");
 }
 
 #[actix_rt::test]

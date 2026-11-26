@@ -126,7 +126,10 @@ export const contractPeriodHelp = (months: number | undefined): string =>
 /** The plan's own gaps; the Items and Source tabs' gaps are theirs to show. */
 type PlanGap = Exclude<
   ConfirmGap,
-  'NO_LINES' | 'INCOMPLETE_LINES' | 'NO_INVITED_SUPPLIER'
+  | 'NO_LINES'
+  | 'INCOMPLETE_LINES'
+  | 'NO_INVITED_SUPPLIER'
+  | 'NO_ADVERTISING_ROUTE'
 >;
 
 /** The description and method first, then the card's fields in order. */

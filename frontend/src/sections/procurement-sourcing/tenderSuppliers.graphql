@@ -54,6 +54,22 @@ query tenderSuppliers($storeId: String!, $tenderId: String!) {
   }
 }
 
+# The supplier window's header: the supplier's contacts, the first named one
+# shown as its contact (ui-surface SR3). Needs only store access, so a user who
+# can open the window can read it.
+query tenderSupplierContacts($storeId: String!, $nameId: String!) {
+  contacts(storeId: $storeId, nameId: $nameId) {
+    __typename
+    ... on ContactConnector {
+      nodes {
+        id
+        firstName
+        lastName
+      }
+    }
+  }
+}
+
 query tenderSourceSetup($storeId: String!, $tenderId: String!) {
   tenderHshConnected(storeId: $storeId)
   tender(storeId: $storeId, id: $tenderId) {
