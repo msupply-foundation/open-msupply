@@ -86,7 +86,9 @@ import {
   type InboundLineErrors,
 } from './inboundShipmentUpdate';
 import {
+  inboundAuthoriseReason,
   inboundEditReason,
+  inboundVerifyReason,
   isExternalScope,
   scopeFromParam,
 } from '../inboundShipmentScope';
@@ -455,6 +457,10 @@ const InboundShipmentDetailView: Component = () => {
   // A user who edits only the other kind of shipment is told which kind
   // this is (inboundEditReason).
   const editReason = () => inboundEditReason(scope());
+  // Verified, and passing or rejecting a line, each take a permission of
+  // their own beyond the edit one (rules → permissions).
+  const verifyReason = () => inboundVerifyReason(scope());
+  const authoriseReason = () => editReason() ?? inboundAuthoriseReason();
   // A copy is a new plain-scope shipment, whatever this one's scope.
   const copyReason = () => inboundEditReason('INBOUND_SHIPMENT');
   const storeBlocked = () => {
@@ -732,7 +738,8 @@ const InboundShipmentDetailView: Component = () => {
     // the status flow. Offered only when the store enables manual IO linking (a
     // preference gate → offer-shaping, omitted otherwise). When offered,
     // disable-with-reason for the per-shipment state (M5): needs a manually
-    // linked internal order and an editable shipment.
+    // linked internal order and an editable shipment. Without the edit
+    // permission the whole Add item button is disabled, so this menu can't open.
     if (prefs().manuallyLinkInternalOrderToInboundShipment) {
       const ioReason = !node
         ? undefined
@@ -740,11 +747,9 @@ const InboundShipmentDetailView: Component = () => {
           ? t('messages.internal-order-add-needs-order')
           : node.linkedShipment
             ? t('messages.internal-order-add-not-on-transfer')
-            : editReason() !== undefined
-              ? editReason()
-              : isDisabled()
-                ? t('error.inbound-shipment-not-editable')
-                : undefined;
+            : isDisabled()
+              ? t('error.inbound-shipment-not-editable')
+              : undefined;
       opts.push({
         value: 'internalOrder',
         label: t('label.add-from-internal-order'),
@@ -1337,6 +1342,7 @@ const InboundShipmentDetailView: Component = () => {
                       node={node()}
                       disabled={statusLocked()}
                       disabledReason={editReason()}
+                      verifyReason={verifyReason()}
                       isExternal={isExternal()}
                       onSetHold={setHold}
                       onAdvanced={onAdvanced}
@@ -1401,6 +1407,7 @@ const InboundShipmentDetailView: Component = () => {
                         selectedIds={selectedIds}
                         disabled={bulkLocked()}
                         disabledReason={editReason()}
+                        authoriseReason={authoriseReason()}
                         onChanged={onLinesChanged}
                         onError={stampErrors}
                       />

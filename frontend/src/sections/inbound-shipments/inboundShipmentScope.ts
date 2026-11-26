@@ -82,12 +82,42 @@ export const mutatePermissionFor = (scope: InboundScope): UserPermission =>
 export const canMutateInboundScope = (scope: InboundScope): boolean =>
   hasPermission(mutatePermissionFor(scope));
 
-// The reason a write in this scope is withheld (ui-standards/validation §
-// permission gating), or undefined when the user may write. A user without
-// either edit permission is told the plain "…edit inbound shipments"; one who
-// holds only the OTHER scope's permission is told which kind they can't edit,
-// because "…edit inbound shipments" would be wrong for someone who edits the
-// other kind (spec/inbound-shipments/rules.md § permissions).
+// Advancing a shipment to Verified takes the scope's own verify permission,
+// the same split as the edit permissions (rules → permissions).
+export const verifyPermissionFor = (scope: InboundScope): UserPermission =>
+  scope === 'INBOUND_SHIPMENT_EXTERNAL'
+    ? 'INBOUND_SHIPMENT_EXTERNAL_VERIFY'
+    : 'INBOUND_SHIPMENT_VERIFY';
+
+// The three wordings of one scoped reason: the plain one, and the two that
+// name a kind of shipment.
+interface ScopedReasonKeys<K extends string> {
+  plain: K;
+  external: K;
+  manual: K;
+}
+
+// The reason an action in this scope is withheld (ui-standards/validation §
+// permission gating), or undefined when the user holds the scope's permission.
+// A user without the permission in either scope is told the plain "…inbound
+// shipments"; one who holds only the OTHER scope's is told which kind they
+// can't act on, because the plain wording would be wrong for someone who can
+// act on the other kind (spec/inbound-shipments/rules.md § permissions).
+const scopedReasonKey = <K extends string>(
+  scope: InboundScope,
+  holds: (permission: UserPermission) => boolean,
+  permissionFor: (scope: InboundScope) => UserPermission,
+  keys: ScopedReasonKeys<K>
+): K | undefined => {
+  if (holds(permissionFor(scope))) return undefined;
+  const other: InboundScope =
+    scope === 'INBOUND_SHIPMENT_EXTERNAL'
+      ? 'INBOUND_SHIPMENT'
+      : 'INBOUND_SHIPMENT_EXTERNAL';
+  if (!holds(permissionFor(other))) return keys.plain;
+  return scope === 'INBOUND_SHIPMENT_EXTERNAL' ? keys.external : keys.manual;
+};
+
 export type InboundEditReasonKey =
   | 'messages.edit-inbound-shipments-not-allowed'
   | 'messages.edit-external-inbound-shipments-not-allowed'
@@ -96,21 +126,44 @@ export type InboundEditReasonKey =
 export const inboundEditReasonKey = (
   scope: InboundScope,
   holds: (permission: UserPermission) => boolean
-): InboundEditReasonKey | undefined => {
-  if (holds(mutatePermissionFor(scope))) return undefined;
-  const other: InboundScope =
-    scope === 'INBOUND_SHIPMENT_EXTERNAL'
-      ? 'INBOUND_SHIPMENT'
-      : 'INBOUND_SHIPMENT_EXTERNAL';
-  if (!holds(mutatePermissionFor(other)))
-    return 'messages.edit-inbound-shipments-not-allowed';
-  return scope === 'INBOUND_SHIPMENT_EXTERNAL'
-    ? 'messages.edit-external-inbound-shipments-not-allowed'
-    : 'messages.edit-manual-inbound-shipments-not-allowed';
-};
+): InboundEditReasonKey | undefined =>
+  scopedReasonKey(scope, holds, mutatePermissionFor, {
+    plain: 'messages.edit-inbound-shipments-not-allowed',
+    external: 'messages.edit-external-inbound-shipments-not-allowed',
+    manual: 'messages.edit-manual-inbound-shipments-not-allowed',
+  });
 
-// Reactive: reads hasPermission (scoped to the entered store).
+export type InboundVerifyReasonKey =
+  | 'messages.verify-inbound-shipments-not-allowed'
+  | 'messages.verify-external-inbound-shipments-not-allowed'
+  | 'messages.verify-manual-inbound-shipments-not-allowed';
+
+export const inboundVerifyReasonKey = (
+  scope: InboundScope,
+  holds: (permission: UserPermission) => boolean
+): InboundVerifyReasonKey | undefined =>
+  scopedReasonKey(scope, holds, verifyPermissionFor, {
+    plain: 'messages.verify-inbound-shipments-not-allowed',
+    external: 'messages.verify-external-inbound-shipments-not-allowed',
+    manual: 'messages.verify-manual-inbound-shipments-not-allowed',
+  });
+
+// Reactive: these read hasPermission (scoped to the entered store).
 export const inboundEditReason = (scope: InboundScope): string | undefined => {
   const key = inboundEditReasonKey(scope, hasPermission);
   return key === undefined ? undefined : t(key);
 };
+
+export const inboundVerifyReason = (
+  scope: InboundScope
+): string | undefined => {
+  const key = inboundVerifyReasonKey(scope, hasPermission);
+  return key === undefined ? undefined : t(key);
+};
+
+// Passing or rejecting a line is the sign-off, and only purchase-order
+// shipments have it (rules → line authorisation).
+export const inboundAuthoriseReason = (): string | undefined =>
+  hasPermission('INBOUND_SHIPMENT_EXTERNAL_AUTHORISE')
+    ? undefined
+    : t('messages.authorise-inbound-shipment-lines-not-allowed');

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   inboundEditReasonKey,
   inboundShipmentHref,
+  inboundVerifyReasonKey,
   mutatePermissionFor,
   scopeFromParam,
   scopeOf,
@@ -126,5 +127,53 @@ describe('inboundEditReasonKey', () => {
         holding('INBOUND_SHIPMENT_EXTERNAL_MUTATE')
       )
     ).toBe('messages.edit-manual-inbound-shipments-not-allowed');
+  });
+});
+
+// Verified takes the scope's own verify permission, with the same three
+// wordings as the edit reason (rules § permissions).
+describe('inboundVerifyReasonKey', () => {
+  const holding =
+    (...held: string[]) =>
+    (permission: string) =>
+      held.includes(permission);
+
+  it('gives no reason when the scope is held', () => {
+    expect(
+      inboundVerifyReasonKey(
+        'INBOUND_SHIPMENT',
+        holding('INBOUND_SHIPMENT_VERIFY')
+      )
+    ).toBeUndefined();
+    expect(
+      inboundVerifyReasonKey(
+        'INBOUND_SHIPMENT_EXTERNAL',
+        holding('INBOUND_SHIPMENT_EXTERNAL_VERIFY')
+      )
+    ).toBeUndefined();
+  });
+
+  it('does not take the edit permission as the verify one', () => {
+    expect(
+      inboundVerifyReasonKey(
+        'INBOUND_SHIPMENT',
+        holding('INBOUND_SHIPMENT_MUTATE', 'INBOUND_SHIPMENT_EXTERNAL_MUTATE')
+      )
+    ).toBe('messages.verify-inbound-shipments-not-allowed');
+  });
+
+  it('names the kind when only the other scope is held', () => {
+    expect(
+      inboundVerifyReasonKey(
+        'INBOUND_SHIPMENT_EXTERNAL',
+        holding('INBOUND_SHIPMENT_VERIFY')
+      )
+    ).toBe('messages.verify-external-inbound-shipments-not-allowed');
+    expect(
+      inboundVerifyReasonKey(
+        'INBOUND_SHIPMENT',
+        holding('INBOUND_SHIPMENT_EXTERNAL_VERIFY')
+      )
+    ).toBe('messages.verify-manual-inbound-shipments-not-allowed');
   });
 });
