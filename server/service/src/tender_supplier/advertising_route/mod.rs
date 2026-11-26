@@ -33,6 +33,9 @@ pub enum UpdateTenderAdvertisingRouteError {
     RouteLocked,
     /// HSH can be chosen only when the central server is connected to HSH.
     NotConnectedToHsh,
+    /// A supplier has been sent the tender (its date sent is recorded), so it can't be moved
+    /// onto HSH, which would remove that supplier with its dates, reference and documents.
+    TenderSentToSupplier,
     /// A direct-contracting tender is always sent by the user, to its one supplier.
     DirectContractingIsSentByUser,
     /// Only a user who can confirm tenders takes a tender off HSH.
@@ -101,6 +104,9 @@ pub fn update_tender_advertising_route(
                 if !is_central_server_connected_to_hsh(connection)? {
                     return Err(UpdateTenderAdvertisingRouteError::NotConnectedToHsh);
                 }
+                if any_supplier_sent(connection, &tender.id)? {
+                    return Err(UpdateTenderAdvertisingRouteError::TenderSentToSupplier);
+                }
             }
             if tender.advertising_route == Some(TenderAdvertisingRoute::Hsh)
                 && !input.user_can_confirm
@@ -133,6 +139,20 @@ pub fn update_tender_advertising_route(
         .map_err(
             |error: TransactionError<UpdateTenderAdvertisingRouteError>| error.to_inner_error(),
         )
+}
+
+/// Whether any invited supplier has been sent the tender: its date sent is recorded, as it can
+/// be at Confirmed before the tender is marked as sent.
+fn any_supplier_sent(
+    connection: &repository::StorageConnection,
+    tender_id: &str,
+) -> Result<bool, RepositoryError> {
+    Ok(TenderSupplierRepository::new(connection)
+        .query_by_filter(
+            TenderSupplierFilter::new().tender_id(EqualFilter::equal_to(tender_id.to_string())),
+        )?
+        .iter()
+        .any(|supplier| supplier.date_sent.is_some()))
 }
 
 /// The tender isn't sent yet, so its suppliers have no quotes and each one a user invited can be

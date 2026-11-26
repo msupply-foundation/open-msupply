@@ -13365,6 +13365,10 @@ type TenderResponseDeadlinePassed implements UploadTenderToHshErrorInterface {
 	description: String!
 }
 
+type TenderSentToSupplier implements UpdateTenderAdvertisingRouteErrorInterface {
+	description: String!
+}
+
 enum TenderSortFieldInput {
 	number
 	"""

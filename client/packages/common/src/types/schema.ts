@@ -15392,6 +15392,12 @@ export type TenderResponseDeadlinePassed = UploadTenderToHshErrorInterface & {
   description: Scalars['String']['output'];
 };
 
+export type TenderSentToSupplier =
+  UpdateTenderAdvertisingRouteErrorInterface & {
+    __typename: 'TenderSentToSupplier';
+    description: Scalars['String']['output'];
+  };
+
 export enum TenderSortFieldInput {
   CreatedDatetime = 'createdDatetime',
   Description = 'description',

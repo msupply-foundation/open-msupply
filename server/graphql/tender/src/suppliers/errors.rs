@@ -19,6 +19,14 @@ impl NotConnectedToHsh {
     }
 }
 
+pub struct TenderSentToSupplier;
+#[Object]
+impl TenderSentToSupplier {
+    pub async fn description(&self) -> &str {
+        "A supplier has already been sent this tender, so it can't move to Health Supply Hub"
+    }
+}
+
 pub struct DirectContractingIsSentByUser;
 #[Object]
 impl DirectContractingIsSentByUser {
