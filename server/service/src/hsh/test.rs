@@ -554,6 +554,35 @@ async fn hsh_client_reports_an_error_status_as_cannot_reach() {
     }
 }
 
+#[actix_rt::test]
+async fn hsh_client_reports_a_reply_that_stops_part_way_as_cannot_reach() {
+    // covers: OMS-REG-PRCM-HSH-02.3
+    // A 200 whose body stops before its stated length: the connection dropped, so HSH wasn't
+    // reached, rather than HSH answering unexpectedly
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut request = [0u8; 4096];
+        let _ = stream.read(&mut request);
+        stream
+            .write_all(
+                b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 100\r\n\r\n{\"data\":",
+            )
+            .unwrap();
+        // Dropping the stream closes the connection part-way through the body
+    });
+    let client = HshClient::new(settings(&format!("http://127.0.0.1:{port}"))).unwrap();
+    let result = client.test_connection().await;
+    server.join().unwrap();
+    assert!(
+        matches!(&result, Err(HshError::CannotReach(_))),
+        "{:?}",
+        result.as_ref().err()
+    );
+}
+
 #[test]
 fn hsh_reads_a_workflow_type_it_does_not_know() {
     let tender_request = |workflow_type: &str| -> HshTenderRequest {
