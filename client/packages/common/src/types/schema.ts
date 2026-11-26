@@ -4761,6 +4761,23 @@ export type HshConnectionTestNode = {
   username: Scalars['String']['output'];
 };
 
+/**
+ * Why a request to Health Supply Hub failed, for the front end to say in the user's language.
+ * HSH's own words go with it, in `hshDescription`.
+ */
+export enum HshFailureKind {
+  /** Nothing answered, or HSH answered with an error of its own, such as being down */
+  CannotReach = 'CANNOT_REACH',
+  /** HSH refused the integration user's name or password */
+  InvalidCredentials = 'INVALID_CREDENTIALS',
+  /** The integration user belongs to no organisation on HSH */
+  NoOrganisation = 'NO_ORGANISATION',
+  /** HSH refused the request */
+  Rejected = 'REJECTED',
+  /** Something answered, but not as HSH's API does */
+  UnexpectedResponse = 'UNEXPECTED_RESPONSE',
+}
+
 export type HshInvalidCredentials = TestHshConnectionErrorInterface & {
   __typename: 'HshInvalidCredentials';
   description: Scalars['String']['output'];
@@ -4795,6 +4812,8 @@ export type HshPublishFailed = UploadTenderToHshErrorInterface & {
   description: Scalars['String']['output'];
   /** What Health Supply Hub said, in its own words */
   hshDescription: Scalars['String']['output'];
+  /** Why publishing failed */
+  kind: HshFailureKind;
 };
 
 export type HshRejected = TestHshConnectionErrorInterface & {
@@ -4831,6 +4850,8 @@ export type HshUploadFailed = UploadTenderToHshErrorInterface & {
   description: Scalars['String']['output'];
   /** What Health Supply Hub said, in its own words */
   hshDescription: Scalars['String']['output'];
+  /** Why it failed */
+  kind: HshFailureKind;
 };
 
 export type HshUserHasNoOrganisation = TestHshConnectionErrorInterface & {
@@ -7725,9 +7746,10 @@ export type Mutations = {
   batchStocktake: BatchStocktakeResponse;
   centralServer: CentralServerMutationNode;
   /**
-   * Reads where an uploaded tender has got to on Health Supply Hub. Publishes it if its upload
-   * stopped before publishing, moves it to Advertised once HSH has published it, and fills
-   * each invited supplier's date sent from HSH. Needs only the "view tenders" ability.
+   * Reads where an uploaded tender has got to on Health Supply Hub. Needs only the "view
+   * tenders" ability. With the "create and edit tenders" ability it also publishes the tender
+   * if its upload stopped before publishing, moves it to Advertised once HSH has published it,
+   * and fills each invited supplier's date sent from HSH; anyone else's check only reads.
    */
   checkTenderOnHsh: CheckTenderOnHshResponse;
   /** Moves a tender in Planning to Confirmed */
