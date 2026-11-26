@@ -53,6 +53,12 @@ export interface InboundShipmentStatusFooterProps {
    * field, is just disabled.
    */
   disabledReason?: string | undefined;
+  /**
+   * Why the user may not advance to Verified — the scope's verify permission
+   * they lack. The Verified option stays offered, disabled with this under it;
+   * when it is the only stage left, the whole button is disabled with it.
+   */
+  verifyReason?: string | undefined;
   /** Which update twin the advance writes through — the route's scope. */
   isExternal: boolean;
   onSetHold: (hold: boolean) => void;
@@ -136,11 +142,21 @@ export const InboundShipmentStatusFooter: Component<
     } else if (result.kind === 'error') setErrorMessage(result.message);
   };
 
+  const withheld = (status: string) =>
+    status === 'VERIFIED' && props.verifyReason !== undefined;
   const options = () =>
     reachable().map(status => ({
       value: status,
       label: `${t('button.confirm')} ${STATUS_LABELS[status]}`,
+      disabled: withheld(status),
+      title: withheld(status) ? props.verifyReason : undefined,
     }));
+  // The button's own reason: the edit permission first, then — when every
+  // stage left is one the user can't reach — the verify permission. Verified
+  // is always the last stage, so the preselected option is withheld only then.
+  const buttonReason = () =>
+    props.disabledReason ??
+    (reachable().every(withheld) ? props.verifyReason : undefined);
 
   return (
     <ContentFooter testId="status-footer">
@@ -191,7 +207,7 @@ export const InboundShipmentStatusFooter: Component<
             value={reachable()[0]}
             testId="status-change-button"
             menuLabel={t('label.status')}
-            disabledReason={props.disabledReason}
+            disabledReason={buttonReason()}
             onAction={status => void advance(status)}
           />
         </Show>

@@ -449,7 +449,7 @@ const CustomerReturnDetailView: Component = () => {
   // source).
   // Without the permission every change control stays on screen, disabled,
   // with this reason (spec/ui-standards/validation.md § permission gating);
-  // the status lock still hides them as before.
+  // the status lock hides them.
   const editReason = () =>
     hasPermission('CUSTOMER_RETURN_MUTATE')
       ? undefined
