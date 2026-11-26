@@ -14,7 +14,6 @@ mod test;
 #[derive(PartialEq, Debug)]
 pub enum UpdateVVMStatusLogError {
     VVMStatusLogDoesNotExist,
-    VVMStatusLogDoesNotBelongToStore,
     UpdatedRecordNotFound,
     DatabaseError(RepositoryError),
 }

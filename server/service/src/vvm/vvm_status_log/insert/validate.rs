@@ -1,17 +1,16 @@
-use repository::{RepositoryError, StorageConnection};
+use repository::{StockLineRow, StockLineRowRepository, StorageConnection};
 
-use crate::{
-    common::{CommonStockLineError, check_stock_line_exists},
-    vvm::vvm_status_log::validate::{check_vvm_status_exists, get_vvm_status_log},
-};
+use crate::vvm::vvm_status_log::validate::{check_vvm_status_exists, get_vvm_status_log};
 
 use super::{InsertVVMStatusLogError, InsertVVMStatusLogInput};
 
+/// The stock line the status is for, read within the store: another store's stock line is
+/// `StockLineDoesNotExist`, as an unknown id is.
 pub fn validate(
     input: &InsertVVMStatusLogInput,
     store_id: &str,
     connection: &StorageConnection,
-) -> Result<(), InsertVVMStatusLogError> {
+) -> Result<StockLineRow, InsertVVMStatusLogError> {
     let vvm_status_log = get_vvm_status_log(&input.id, connection)?;
     if vvm_status_log.is_some() {
         return Err(InsertVVMStatusLogError::VVMStatusLogAlreadyExists);
@@ -21,19 +20,7 @@ pub fn validate(
         return Err(InsertVVMStatusLogError::VVMStatusDoesNotExist);
     }
 
-    check_stock_line_exists(connection, store_id, &input.stock_line_id).map_err(
-        |error| match error {
-            CommonStockLineError::DatabaseError(RepositoryError::NotFound) => {
-                InsertVVMStatusLogError::StockLineDoesNotExist
-            }
-            CommonStockLineError::StockLineDoesNotBelongToStore => {
-                InsertVVMStatusLogError::StockLineDoesNotBelongToStore
-            }
-            CommonStockLineError::DatabaseError(error) => {
-                InsertVVMStatusLogError::DatabaseError(error)
-            }
-        },
-    )?;
-
-    Ok(())
+    StockLineRowRepository::new(connection)
+        .find_one_by_id(store_id, &input.stock_line_id)?
+        .ok_or(InsertVVMStatusLogError::StockLineDoesNotExist)
 }

@@ -79,8 +79,7 @@ fn map_error(error: ServiceError) -> Result<InsertResponse> {
     let graphql_error = match error {
         ServiceError::VVMStatusLogAlreadyExists
         | ServiceError::VVMStatusDoesNotExist
-        | ServiceError::StockLineDoesNotExist
-        | ServiceError::StockLineDoesNotBelongToStore => BadUserInput(formatted_error),
+        | ServiceError::StockLineDoesNotExist => BadUserInput(formatted_error),
         ServiceError::DatabaseError(_) => InternalError(formatted_error),
     };
 

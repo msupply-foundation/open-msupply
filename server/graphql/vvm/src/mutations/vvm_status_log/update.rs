@@ -74,9 +74,9 @@ fn map_error(error: ServiceError) -> Result<UpdateVVMStatusResponse> {
     let formatted_error = format!("{error:#?}");
 
     let graphql_error = match error {
-        ServiceError::VVMStatusLogDoesNotExist
-        | ServiceError::VVMStatusLogDoesNotBelongToStore
-        | ServiceError::UpdatedRecordNotFound => BadUserInput(formatted_error),
+        ServiceError::VVMStatusLogDoesNotExist | ServiceError::UpdatedRecordNotFound => {
+            BadUserInput(formatted_error)
+        }
         ServiceError::DatabaseError(_) => InternalError(formatted_error),
     };
 

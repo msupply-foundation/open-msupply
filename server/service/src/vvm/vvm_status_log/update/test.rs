@@ -38,8 +38,8 @@ mod update {
             Err(UpdateVVMStatusLogError::VVMStatusLogDoesNotExist)
         );
 
-        // VVMStatusLogDoesNotBelongToStore: an entry for store A's stock,
-        // edited as store B
+        // VVMStatusLogDoesNotExist: an entry for store A's stock, edited as store B, reads as
+        // not found
         service_provider
             .vvm_service
             .insert_vvm_status_log(
@@ -64,7 +64,7 @@ mod update {
                     comment: Some("updated_comment".to_string()),
                 }
             ),
-            Err(UpdateVVMStatusLogError::VVMStatusLogDoesNotBelongToStore)
+            Err(UpdateVVMStatusLogError::VVMStatusLogDoesNotExist)
         );
         // The entry's comment is unchanged
         let vvm_status_log = VVMStatusLogRowRepository::new(&context.connection)

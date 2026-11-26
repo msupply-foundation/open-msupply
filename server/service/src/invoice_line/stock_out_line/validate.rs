@@ -16,6 +16,8 @@ pub fn adjust_for_residual_packs(available_packs: f64, requested_number_of_packs
     requested_number_of_packs
 }
 
+/// The store's stock line with this id, with its item, read within the store as
+/// `crate::validate` describes: another store's stock line is `None`, as an unknown id is.
 pub fn check_batch_exists(
     store_id: &str,
     batch_id: &str,
@@ -23,8 +25,8 @@ pub fn check_batch_exists(
 ) -> Result<Option<StockLine>, RepositoryError> {
     Ok(StockLineRepository::new(connection)
         .query_by_filter(
-            // The store_id argument below only scopes the item search, so
-            // filter on the stock line's own store too
+            // The stock line's own store: query_by_filter's store_id argument below only
+            // scopes the item search
             StockLineFilter::new()
                 .id(EqualFilter::equal_to(batch_id.to_string()))
                 .store_id(EqualFilter::equal_to(store_id.to_string())),

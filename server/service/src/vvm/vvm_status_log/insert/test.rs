@@ -76,7 +76,7 @@ mod insert {
             Err(InsertVVMStatusLogError::StockLineDoesNotExist)
         );
 
-        // StockLineDoesNotBelongToStore: store B's stock line, requested as store A
+        // StockLineDoesNotExist: store B's stock line, requested as store A, reads as not found
         assert_eq!(
             service.insert_vvm_status_log(
                 &context,
@@ -88,7 +88,7 @@ mod insert {
                     comment: Some("comment".to_string())
                 },
             ),
-            Err(InsertVVMStatusLogError::StockLineDoesNotBelongToStore)
+            Err(InsertVVMStatusLogError::StockLineDoesNotExist)
         );
         // Nothing is changed on store B's stock
         let other_store_stock_line = StockLineRowRepository::new(&context.connection)
