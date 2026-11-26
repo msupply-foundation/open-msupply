@@ -84,6 +84,12 @@ Counts are Russian renderings among the strings whose English contains the term.
 | choose / select          | выбрать / выберите                            | 41 of 46                                                                                         |
 | clear (filter)           | очистить                                      | 2 of 2                                                                                           |
 
+### Terms settled for the Health Supply Hub settings (2026-11-27)
+
+- **integration user** → _пользователь интеграции_
+- **custom server** → _другой сервер_ (not _пользовательский_, which beside _пользователь интеграции_ reads as "the user's server": to confirm)
+- **live (HSH, against a test server)** → _рабочий сервер_
+
 ## Open questions
 
 - **bid vs quote** (tenders, 2026-11): an RFT's responses are bids and an RFQ's quotes, on screen. Drafts use _тендерное предложение_ for bid (the catalog calls an RFT _запрос тендерных предложений_) and _предложение_ for quote. `tender.sourcing.lines-bid` uses the quote word.

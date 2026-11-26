@@ -82,6 +82,12 @@ Don't introduce new abbreviations (_Qtd._, _Cód._, _Ref._): none appear in the 
 | "Unable to …"               | Não foi possível …                  | 46 of 51                                                                                                                         |
 | "… contains" (search label) | … contém                            | `label.code-or-name-contains` _Código ou nome contém_                                                                            |
 
+### Terms settled for the Health Supply Hub settings (2026-11-27)
+
+- **integration user** → _usuário de integração_
+- **custom server** → _servidor personalizado_
+- **live (HSH, against a test server)** → _em produção_
+
 ## Open questions
 
 - **bid vs quote** (tenders, 2026-11): an RFT's responses are bids and an RFQ's quotes, on screen. Drafts use _proposta_ for bid (the catalog calls an RFT a _pedido de propostas_) and _cotação_ for quote. `tender.sourcing.lines-bid` (_Linhas cotadas_) uses the quote word.
