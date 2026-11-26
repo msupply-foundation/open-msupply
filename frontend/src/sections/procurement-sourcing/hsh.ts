@@ -510,8 +510,10 @@ export const downloadNotice = (download: DownloadNode): PageNotice => {
  * - `downloaded`: its notice, and whether to open Evaluate, as the tenders
  *   prototype does once bids have arrived.
  * - `refused`: why, with Health Supply Hub's own words when it gave any.
- * - `none`: no answer to show (the request didn't reach the server, or the
- *   user lacks an ability, which the app reports itself).
+ * - `none`: no answer to show (the request didn't reach the server, its
+ *   reply was lost, or the user lacks an ability, which the app reports
+ *   itself). The download may have finished all the same, so the Source tab
+ *   reads the tender and its suppliers again (`lostDownloadLanded`).
  */
 export type DownloadOutcome =
   | { kind: 'downloaded'; notice: PageNotice; openEvaluate: boolean }
@@ -574,6 +576,20 @@ export const downloadOutcome = (
       return { kind: 'refused', message: error.description };
   }
 };
+
+/**
+ * Whether a download that got no answer finished, by the tender's status
+ * before it was pressed and once the tender has been read again. A finished
+ * download that loads bids moves an Advertised tender to Responses Received,
+ * so that move means it did, and the page opens Evaluate as a download that
+ * answered does. Otherwise the tab stays on Source, showing the tender and
+ * suppliers as they now are; pressing Download bids again loads only what is
+ * new.
+ */
+export const lostDownloadLanded = (
+  before: TenderStatus | undefined,
+  now: TenderStatus | undefined
+): boolean => before === 'ADVERTISED' && now === 'RESPONSES_RECEIVED';
 
 /**
  * "Download quotes", or "Download bids" on an RFT by the tender page's

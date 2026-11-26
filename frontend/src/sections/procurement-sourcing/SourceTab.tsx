@@ -94,6 +94,7 @@ import {
   hshClosesOn,
   hshUploadProgress,
   isUploadedToHsh,
+  lostDownloadLanded,
   showsUploadAction,
 } from './hsh';
 import {
@@ -131,6 +132,7 @@ import {
   type InvitedSupplier,
   type SupplierColumn,
   type SupplierSort,
+  type TenderStatus,
 } from './invitedSuppliers';
 import {
   DeleteTenderSuppliers,
@@ -665,8 +667,26 @@ export const SourceTab: Component = () => {
     message: string;
     hshWords?: string;
   }>();
+  // After a download that got no answer, the status the tender had when it
+  // was pressed, until reading it again shows whether the download finished
+  // (frontend/REVIEW.md › a save with an unknown outcome).
+  const [lostAt, setLostAt] = createSignal<TenderStatus>();
+  createEffect(
+    on(
+      status,
+      now => {
+        const before = lostAt();
+        if (!before || now === before) return;
+        setLostAt(undefined);
+        if (lostDownloadLanded(before, now)) openEvaluate();
+      },
+      { defer: true }
+    )
+  );
   const download = async () => {
     if (downloading() || locked()) return;
+    const before = status();
+    setLostAt(undefined);
     setDownloading(true);
     setDownloadError(undefined);
     const result = await graphqlFetch(DownloadTenderQuotesFromHsh, {
@@ -676,7 +696,14 @@ export const SourceTab: Component = () => {
     });
     setDownloading(false);
     const outcome = downloadOutcome(result);
-    if (outcome.kind === 'none') return;
+    if (outcome.kind === 'none') {
+      // It may have finished on the server: read the tender and its
+      // suppliers again, and open Evaluate if it moved the tender there.
+      setLostAt(before);
+      page.refetch();
+      void refetchSuppliers();
+      return;
+    }
     if (outcome.kind === 'refused') {
       setDownloadError(outcome);
       return;

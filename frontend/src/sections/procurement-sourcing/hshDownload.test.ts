@@ -6,6 +6,7 @@ import {
   downloadLocked,
   downloadNotice,
   downloadOutcome,
+  lostDownloadLanded,
   notLoadedText,
   showsDownloadAction,
 } from './hsh';
@@ -284,6 +285,28 @@ describe('OMS-REG-PRCM-HSH-06.14 downloading again loads only what is new, and s
       node({ supplierCount: 0, quoteCount: 0, addedSuppliers: ['Island'] })
     );
     expect(noticeText(notice)).toBe('tender.sourcing.hsh-added');
+  });
+});
+
+describe('OMS-REG-PRCM-HSH-06.27 a download that gets no answer reads the tender again, and opens Evaluate if it finished', () => {
+  it('has no answer to show when the reply is lost, so the tab reads the tender again', () => {
+    expect(downloadOutcome({ kind: 'unexpectedError' }).kind).toBe('none');
+    expect(downloadOutcome({ kind: 'aborted' }).kind).toBe('none');
+  });
+
+  it('opens Evaluate when the tender read again has moved from Advertised to Responses Received', () => {
+    expect(lostDownloadLanded('ADVERTISED', 'RESPONSES_RECEIVED')).toBe(true);
+  });
+
+  it('stays on Source when the tender read again has not moved', () => {
+    expect(lostDownloadLanded('ADVERTISED', 'ADVERTISED')).toBe(false);
+    // Downloading during Evaluation keeps the status, so a move can't tell
+    expect(lostDownloadLanded('EVALUATION', 'EVALUATION')).toBe(false);
+  });
+
+  it('stays on Source when the tender moved some other way', () => {
+    expect(lostDownloadLanded('ADVERTISED', 'FINALISED')).toBe(false);
+    expect(lostDownloadLanded(undefined, 'RESPONSES_RECEIVED')).toBe(false);
   });
 });
 
