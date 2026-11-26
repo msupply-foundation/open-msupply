@@ -139,8 +139,12 @@ export const quoteChange = (
     set('deliveryTime', text(draft.deliveryTime));
   if (text(draft.manufacturer) !== quote.manufacturer)
     set('manufacturer', text(draft.manufacturer));
-  const method = deliveryMethodFromText(draft.deliveryMethod);
-  if (method !== quote.deliveryMethod) set('deliveryMethod', method);
+  // A method left as the window showed it is no change: a stored method that
+  // happens to be the user's word for Sea, Air or Road would otherwise convert.
+  if (text(draft.deliveryMethod) !== deliveryMethodText(quote.deliveryMethod)) {
+    const method = deliveryMethodFromText(draft.deliveryMethod);
+    if (method !== quote.deliveryMethod) set('deliveryMethod', method);
+  }
   nullable('supplierComment', quote.supplierComment);
   return changed ? input : undefined;
 };

@@ -259,6 +259,16 @@ describe('OMS-REG-PRCM-SRC-08.17 Save is disabled until a field has changed and 
     ).toBe(false);
   });
 
+  it("counts a stored method that is the user's word for Sea, left as shown, as no change", () => {
+    // `t` answers with the key, so the key stands in for the user's word.
+    const was = quote({ deliveryMethod: 'tender.quote.delivery-method-sea' });
+    expect(quoteChange(was, quoteDraft(was), 'x')).toBeUndefined();
+    expect(canSaveQuote(was, quoteDraft(was), 'x', false)).toBe(false);
+    expect(
+      quoteChange(was, { ...quoteDraft(was), offeredPackSize: 10 }, 'x')
+    ).toEqual({ id: 'q-1', reason: 'x', offeredPackSize: 10 });
+  });
+
   it("asks for the reason with the spec's placeholder", () => {
     expect(en['tender.sourcing.reason-for-change']).toBe(
       'Reason for the change'
