@@ -328,14 +328,8 @@ const TenderPageView: Component = () => {
                     Finalised: one notice (S5), on every tab. After a status
                     move pressed on any tab (confirming, uploading, marking as
                     sent): its success message, until dismissed or the next
-                    status move, on every tab but Source, which shows it in
-                    its own flow as the prototype does. */}
-                <Show
-                  when={
-                    node().status === 'FINALISED' ||
-                    (page.notice() && openTab(node()) !== 'source')
-                  }
-                >
+                    status move. */}
+                <Show when={node().status === 'FINALISED' || page.notice()}>
                   <div
                     class={styles.notices}
                     data-surface={noticeSurface(openTab(node()))}
@@ -348,7 +342,7 @@ const TenderPageView: Component = () => {
                         {t('messages.tender-finalised-notice')}
                       </Alert>
                     </Show>
-                    <Show when={openTab(node()) !== 'source' && page.notice()}>
+                    <Show when={page.notice()}>
                       {shown => (
                         <PageNoticeAlert
                           notice={shown()}

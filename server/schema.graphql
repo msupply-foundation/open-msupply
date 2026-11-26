@@ -1519,7 +1519,10 @@ enum CentralDataTableNode {
 	USER
 	ITEM
 	MASTER_LIST
+	MASTER_LIST_LINE
+	MASTER_LIST_NAME_JOIN
 	NAME_STORE_JOIN
+	ITEM_STORE_JOIN
 	USER_STORE_JOIN
 	USER_PERMISSION
 }
@@ -3054,6 +3057,10 @@ union DemographicsResponse = DemographicConnector
 type DiagnosisNode {
 	id: String!
 	code: String!
+	description: String!
+}
+
+type DirectContractingIsSentByUser implements UpdateTenderAdvertisingRouteErrorInterface {
 	description: String!
 }
 
@@ -7513,6 +7520,16 @@ type NameStoreJoinNode {
 	nameId: String!
 }
 
+type NameTagConnector {
+	totalCount: Int!
+	nodes: [NameTagNode!]!
+}
+
+type NameTagNode {
+	id: String!
+	name: String!
+}
+
 union NamesResponse = NameConnector
 
 type NoPermissionForReportData implements PrintReportErrorInterface {
@@ -8179,6 +8196,7 @@ enum PreferenceKey {
 	globalLogo
 	decimalPlacesForNumbers
 	tenderPriceBlindMethods
+	reportStoreTags
 	blindStocktake
 	manageVaccinesInDoses
 	manageVvmStatusForStock
@@ -9185,6 +9203,10 @@ type Queries {
 		"""
 		sort: [NameSortInput!]
 	): NamesResponse!
+	"""
+	Every name tag (maintained in legacy mSupply), sorted by name
+	"""
+	nameTags(storeId: String!): NameTagConnector!
 	store(id: String!): StoreResponse!
 	stores(
 		"""
@@ -10183,6 +10205,18 @@ type ReportNode {
 	isActive: Boolean!
 	argumentSchema: FormSchemaNode
 	version: String!
+	"""
+	The store tags this report is displayed for on the Reports page. Set
+	per report code, so every version of a report has the same tags. Empty
+	means every store.
+	"""
+	storeTagIds: [String!]!
+	"""
+	Whether the queried store sees this report on the Reports page without
+	pressing its category's "Show more": it has no store tags, or the store has one
+	of them. A report that isn't displayed can still be run.
+	"""
+	isDisplayed: Boolean!
 }
 
 union ReportResponse = ReportNode | QueryReportError
@@ -12195,8 +12229,8 @@ enum TenderConfirmGap {
 	RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT
 	NO_LINES
 	INCOMPLETE_LINES
-	NO_ADVERTISING_ROUTE
 	NO_INVITED_SUPPLIER
+	NO_ADVERTISING_ROUTE
 }
 
 type TenderConfirmPermissionNode {
@@ -13044,7 +13078,8 @@ type TenderNode {
 	type: TenderType!
 	sourcingType: TenderSourcingType!
 	"""
-	Blank until a user chooses the route, on a central server connected to Health Supply Hub
+	How the tender reaches suppliers: blank until it is chosen, which only a competitive
+	tender on a central server connected to HSH starts without
 	"""
 	advertisingRoute: TenderAdvertisingRoute
 	description: String
@@ -14308,11 +14343,18 @@ union UpdatePurchaseOrderResponse = IdResponse | UpdatePurchaseOrderError
 input UpdateReportInput {
 	id: String!
 	isActive: Boolean!
+	"""
+	The store tags the report is displayed for on the Reports page. Applies
+	to the report's code, so to every version of it. An empty list displays
+	it for every store. Leave out to keep the current tags.
+	"""
+	storeTagIds: [String!]
 }
 
 type UpdateReportNode {
 	id: String!
 	isActive: Boolean!
+	storeTagIds: [String!]!
 }
 
 type UpdateRequestRequisitionError {

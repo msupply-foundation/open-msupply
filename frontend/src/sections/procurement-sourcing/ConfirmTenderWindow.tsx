@@ -1,64 +1,49 @@
 import {
   createEffect,
-  createMemo,
   createResource,
   createSignal,
   For,
-  Match,
-  on,
   Show,
-  Switch,
   type Component,
-  type JSX,
 } from 'solid-js';
 import { useLocation } from '@solidjs/router';
-import { t, tPlural } from '@/intl';
-import {
-  customFieldDefinitions,
-  customFieldValue,
-  resolveOptionName,
-  shownCustomFields,
-} from '@/domain/customFields';
-import { hasPermission } from '@/store/storeContext';
+import { localisedDateTime, t, tPlural } from '@/intl';
 import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { Dialog } from '@/ui/elements/feedback/Dialog';
 import { Button } from '@/ui/elements/buttons/Button';
 import { CancelButton } from '@/ui/elements/buttons/StandardButtons';
+import { LabelledValue } from '@/ui/elements/typography/LabelledValue';
 import { RecordLink } from '@/ui/elements/typography/RecordLink';
-import { ChevronRightIcon, LockIcon } from '@/ui/icons';
+import { Text } from '@/ui/elements/typography/Text';
+import { LockIcon } from '@/ui/icons';
+import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
+import { hasPermission } from '@/store/storeContext';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { TenderLines } from '../procurement-items/tenderItems.generated';
-import { STEP_LABEL_KEY } from '../procurement/frame/tenderSteps';
 import {
   canPressConfirm,
   cannotConfirmMessage,
   confirmGapLines,
-  confirmReview,
-  gapCount,
+  confirmSummary,
   gapLinkSearch,
   gapText,
   listsSourceGap,
+  ofTotal,
   openingStepFlags,
-  sourceReviewLink,
-  sourceReviewTitle,
-  type GapStep,
+  reviewSourceLink,
+  routeSummary,
 } from './confirmWindow';
 import { confirmTender, confirmedNotice } from './statusMoves';
 import { TenderConfirmWindow } from './tenderStatusMoves.generated';
 import styles from './ConfirmTenderWindow.module.css';
 
-/** The tender scope's category custom field, as the Plan tab reads it. */
-const CATEGORY_KEY = 'tender_category';
-
 /**
- * The Review and confirm window (spec/procurement/sourcing ui-surface SR7), as
- * the tenders prototype lays it out: why the user can't confirm, every gap as
- * a link to its tab (the first focused), then what is being confirmed, one
- * block per step (Plan, Items, Source), each with its "to fix" count and a
- * link back to its page; then the lock note. Opening it
+ * The Confirm window (spec/procurement/sourcing ui-surface SR7): why the user
+ * can't confirm, every page's gaps as links to their tabs, or, with nothing
+ * missing, the summary the approver reads; then the lock note. Opening it
  * lists every page's gaps on its step. Confirming closes it and leaves the
  * success message at the top of the page; a rejection shows here, and the
  * window stays open and re-reads what is missing.
@@ -110,37 +95,12 @@ export const ConfirmTenderWindow: Component<{
   const lines = () => loaded()?.lines ?? [];
   const gapList = () => confirmGapLines(gaps(), lines());
   const cannot = () => cannotConfirmMessage(loaded()?.permission);
-  // The category's name where the deployment shows the field, as Plan does.
-  const categoryDefinitions = customFieldDefinitions('tender');
-  const category = (): string | undefined => {
-    const definition = shownCustomFields(categoryDefinitions.noSuspense()).find(
-      field => field.key === CATEGORY_KEY
-    );
-    if (!definition) return undefined;
-    const value = customFieldValue(loaded()?.tender.customFields, CATEGORY_KEY);
-    return typeof value === 'string' && value
-      ? resolveOptionName(definition, value)
-      : '';
-  };
-  const review = createMemo(() => {
+  const summary = () => {
     const read = loaded();
-    return read
-      ? confirmReview(read.tender, read.lines, read.suppliers, category())
+    return read && gaps().length === 0
+      ? confirmSummary(read.tender, read.lines, read.suppliers)
       : undefined;
-  });
-  const toFix = (step: GapStep) => gapCount(gapList(), step);
-
-  // The first gap has focus once the window has read them, so Enter goes to
-  // it, as the prototype does.
-  let firstGap: HTMLAnchorElement | undefined;
-  createEffect(
-    on(
-      () => gapList().length > 0,
-      some => {
-        if (some) queueMicrotask(() => firstGap?.focus());
-      }
-    )
-  );
+  };
 
   // Opening the window lists every page's gaps on its step.
   createEffect(() => {
@@ -161,7 +121,7 @@ export const ConfirmTenderWindow: Component<{
     const outcome = await confirmTender(page.storeId, page.tenderId);
     setWorking(false);
     if (outcome.kind === 'moved') {
-      page.setNotice(confirmedNotice(page.tender()?.advertisingRoute));
+      page.setNotice(confirmedNotice());
       page.refetch();
       props.onClose();
     } else if (outcome.kind === 'rejected') {
@@ -171,51 +131,8 @@ export const ConfirmTenderWindow: Component<{
     }
   };
 
-  const gapHref = (step: GapStep) =>
+  const gapHref = (step: Parameters<typeof gapLinkSearch>[0]) =>
     `${location.pathname}?${new URLSearchParams(gapLinkSearch(step))}`;
-  const stepHref = (step: GapStep) =>
-    `${location.pathname}?${new URLSearchParams({ tab: step })}`;
-
-  // One block per step: its number, title, " · n to fix", and the link back
-  // to its page, which closes the window.
-  const step = (
-    n: number,
-    key: GapStep,
-    reviewLabel: string | undefined,
-    body: () => JSX.Element
-  ) => (
-    <section
-      class={styles.step}
-      aria-label={t(STEP_LABEL_KEY[key])}
-      data-testid={`tender-confirm-step-${key}`}
-    >
-      <div class={styles.stepHead}>
-        <span class={styles.stepNumber} aria-hidden="true">
-          {n}
-        </span>
-        <h3 class={styles.stepTitle}>{t(STEP_LABEL_KEY[key])}</h3>
-        <Show when={toFix(key) > 0}>
-          <span class={styles.toFix}>
-            · {t('tender.plan.step-to-fix', { count: toFix(key) })}
-          </span>
-        </Show>
-        <Show when={reviewLabel}>
-          {label => (
-            <RecordLink
-              href={stepHref(key)}
-              class={styles.review}
-              testId={`tender-confirm-review-${key}`}
-              onClick={() => props.onClose()}
-            >
-              {label()}
-              <ChevronRightIcon aria-hidden="true" />
-            </RecordLink>
-          )}
-        </Show>
-      </div>
-      <div class={styles.stepBody}>{body()}</div>
-    </section>
-  );
 
   return (
     <Dialog
@@ -223,8 +140,7 @@ export const ConfirmTenderWindow: Component<{
       onClose={props.onClose}
       dismissable={!working()}
       width="form"
-      closeButton
-      title={t('tender.sourcing.review-and-confirm-title')}
+      title={t('tender.sourcing.confirm-tender')}
       testId="tender-confirm-window"
       actions={
         <>
@@ -241,36 +157,27 @@ export const ConfirmTenderWindow: Component<{
             loading={working()}
             onClick={() => void confirm()}
           >
-            {t('tender.sourcing.confirm-tender')}
+            {t('button.confirm')}
           </Button>
         </>
       }
     >
       <Stack gap="md">
-        {/* Information, not a problem: blue, so the window's one amber box
-            is what still needs fixing. */}
         <Show when={cannot()}>
           {message => (
-            <Alert severity="info" testId="tender-confirm-cannot">
+            <Alert severity="warning" testId="tender-confirm-cannot">
               {message()}
             </Alert>
           )}
         </Show>
-        {/* Amber, as the pages' notices are: these block confirming, they
-            aren't errors. Each names its step and links to it. */}
         <Show when={gapList().length > 0}>
-          <Alert severity="warning" testId="tender-confirm-gaps">
-            <span>
-              {tPlural('tender.sourcing.gaps-heading', gapList().length)}
-            </span>
+          <Alert severity="error" testId="tender-confirm-gaps">
+            <Text>{t('tender.sourcing.gaps-heading')}</Text>
             <ul class={styles.gaps}>
               <For each={gapList()}>
-                {(line, index) => (
+                {line => (
                   <li>
                     <RecordLink
-                      ref={(el: HTMLAnchorElement) => {
-                        if (index() === 0) firstGap = el;
-                      }}
                       href={gapHref(line.step)}
                       testId={`tender-confirm-gap-${line.step}`}
                       onClick={() => props.onClose()}
@@ -283,114 +190,91 @@ export const ConfirmTenderWindow: Component<{
             </ul>
           </Alert>
         </Show>
-        {/* What is being confirmed, to read before confirming, whether or not
-            anything is missing. */}
-        <Show when={review()}>
+        <Show when={summary()}>
           {read => (
-            <div class={styles.steps} data-testid="tender-confirm-summary">
-              {step(1, 'plan', t('tender.sourcing.review-plan'), () => (
-                <>
-                  <div class={styles.head}>
-                    <strong class={styles.description}>
-                      {read().plan.description}
-                    </strong>
-                    <span class={styles.secondary}>{read().plan.sourcing}</span>
-                  </div>
-                  <dl class={styles.facts}>
-                    <For each={read().plan.facts}>
-                      {fact => (
-                        <div class={styles.fact} data-testid={fact.testId}>
-                          <dt>{fact.label}</dt>
-                          <dd>{fact.value}</dd>
-                        </div>
-                      )}
-                    </For>
-                  </dl>
-                  <div class={styles.group}>
-                    <h4 class={styles.groupTitle}>
-                      {t('tender.plan.suppliers-title')}
-                    </h4>
-                    <Show
-                      when={read().plan.documents.length > 0}
-                      fallback={<p class={styles.muted}>{t('label.none')}</p>}
-                    >
-                      <ul class={styles.list}>
-                        <For each={read().plan.documents}>
-                          {name => <li>{name}</li>}
-                        </For>
-                      </ul>
-                    </Show>
-                  </div>
-                </>
-              ))}
-              {step(2, 'items', t('tender.sourcing.review-items'), () => (
-                <div class={styles.group}>
-                  <h4 class={styles.groupTitle}>
-                    {tPlural(
-                      'tender.sourcing.summary-items',
-                      read().items.total
-                    )}
-                  </h4>
-                  <Show when={read().items.total > 0}>
-                    <dl class={styles.counts}>
-                      <For each={read().items.counts}>
-                        {count => (
-                          <div class={styles.count} data-testid={count.testId}>
-                            <dt>{count.label}</dt>
-                            <dd>{count.value}</dd>
-                          </div>
-                        )}
+            <HStack
+              gap="lg"
+              align="start"
+              justify="between"
+              wrap
+              data-testid="tender-confirm-summary"
+            >
+              <Stack gap="md">
+                <Stack gap="sm">
+                  <Text variant="heading" level={3}>
+                    {read().description}
+                  </Text>
+                  <Text>{read().sourcing}</Text>
+                </Stack>
+                <HStack gap="lg" wrap>
+                  <LabelledValue label={t('tender.plan.incoterm')}>
+                    {read().incoterm}
+                  </LabelledValue>
+                  <LabelledValue label={t('tender.sourcing.closes')}>
+                    {read().closes ? localisedDateTime(read().closes!) : ''}
+                  </LabelledValue>
+                </HStack>
+                <LabelledValue label={t('tender.sourcing.suppliers')}>
+                  <Stack gap="sm" data-testid="tender-confirm-source">
+                    <Text variant="bodySmall">{routeSummary(read())}</Text>
+                    <Show when={read().route === 'OTHER'}>
+                      <For each={read().suppliers}>
+                        {name => <Text>{name}</Text>}
                       </For>
-                    </dl>
-                  </Show>
-                </div>
-              ))}
-              {step(
-                3,
-                'source',
-                (() => {
-                  const key = sourceReviewLink(
-                    read().source,
-                    hasPermission('TENDER_CONFIRM')
-                  );
-                  return key ? t(key) : undefined;
-                })(),
-                () => (
-                  <div class={styles.group}>
-                    <h4 class={styles.groupTitle}>
-                      {sourceReviewTitle(read().source)}
-                    </h4>
-                    <Switch>
-                      <Match when={!read().source.route}>
-                        <p class={styles.muted}>
-                          {t('tender.sourcing.review-route-not-chosen')}
-                        </p>
-                      </Match>
-                      <Match when={read().source.route === 'HSH'}>
-                        <p
-                          class={styles.muted}
-                          data-testid="tender-confirm-hsh-suppliers"
+                    </Show>
+                    <Show
+                      when={reviewSourceLink(
+                        read().route,
+                        hasPermission('TENDER_CONFIRM')
+                      )}
+                    >
+                      {key => (
+                        <RecordLink
+                          href={gapHref('source')}
+                          testId="tender-confirm-review-source"
+                          onClick={() => props.onClose()}
                         >
-                          {t('tender.sourcing.confirm-hsh-suppliers')}
-                        </p>
-                      </Match>
-                      <Match when={read().source.suppliers.length > 0}>
-                        <ul class={styles.list}>
-                          <For each={read().source.suppliers}>
-                            {supplier => (
-                              <li class={styles.supplier}>
-                                <span class={styles.code}>{supplier.code}</span>
-                                <span>{supplier.name}</span>
-                              </li>
-                            )}
-                          </For>
-                        </ul>
-                      </Match>
-                    </Switch>
-                  </div>
-                )
-              )}
-            </div>
+                          {t(key())}
+                        </RecordLink>
+                      )}
+                    </Show>
+                  </Stack>
+                </LabelledValue>
+                <LabelledValue label={t('tender.plan.suppliers-title')}>
+                  <Show
+                    when={read().documents.length > 0}
+                    fallback={t('label.none')}
+                  >
+                    <Stack gap="sm">
+                      <For each={read().documents}>
+                        {name => <Text>{name}</Text>}
+                      </For>
+                    </Stack>
+                  </Show>
+                </LabelledValue>
+              </Stack>
+              <Stack gap="md">
+                <Text variant="subtitle">
+                  {tPlural('tender.sourcing.summary-items', read().items.total)}
+                </Text>
+                <LabelledValue
+                  label={t('tender.sourcing.summary-with-specifications')}
+                >
+                  {ofTotal(read().items.withSpecifications, read().items.total)}
+                </LabelledValue>
+                <LabelledValue
+                  label={t('tender.sourcing.summary-with-supply-conditions')}
+                >
+                  {ofTotal(
+                    read().items.withSupplyConditions,
+                    read().items.total
+                  )}
+                </LabelledValue>
+                <LabelledValue label={t('tender.sourcing.summary-total-only')}>
+                  {ofTotal(read().items.totalOnly, read().items.total)}
+                </LabelledValue>
+              </Stack>
+            </HStack>
           )}
         </Show>
         <Show when={rejection()}>
@@ -403,7 +287,6 @@ export const ConfirmTenderWindow: Component<{
         <Alert
           severity="neutral"
           icon={LockIcon}
-          compact
           testId="tender-confirm-lock-note"
         >
           {t('tender.sourcing.lock-note')}

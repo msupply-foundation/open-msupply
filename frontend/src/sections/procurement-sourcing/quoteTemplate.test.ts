@@ -1,17 +1,26 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import commonEn from '@/intl/locales/en/common.json';
-import { quoteTemplateAction, type InvitedSupplier } from './invitedSuppliers';
+import {
+  quoteTemplateAction,
+  supplierTemplateAction,
+  type InvitedSupplier,
+} from './invitedSuppliers';
 import {
   canDownload,
   columnHeading,
   fetchQuoteTemplate,
+  fetchTemplate,
   fileNameFromDisposition,
   firstSupplierId,
+  GENERIC_TEMPLATE,
+  genericFileName,
+  genericTemplateUrl,
   previewRows,
   quoteTemplateUrl,
   respondBy,
   showsDraftNote,
+  showsNoItems,
   supplierOptions,
   templateColumns,
   templateFileName,
@@ -43,7 +52,6 @@ const invited = (id: string, name: string, code: string): InvitedSupplier => ({
     name,
     email: null,
     phone: null,
-    hshId: null,
     currency: null,
   },
   counts: {
@@ -93,13 +101,14 @@ const okResponse = (disposition: string | null) =>
   }) as unknown as Response;
 
 describe('OMS-REG-PRCM-SRC-06.1 a quote template is produced for the invited supplier chosen', () => {
-  it('offers each invited supplier, in name order, with the first chosen', () => {
+  it('offers the generic template, then each invited supplier in name order, starting on the generic one', () => {
     expect(supplierOptions([ZED, ACME, BETA]).map(o => o.value)).toEqual([
+      GENERIC_TEMPLATE,
       'a',
       'b',
       'z',
     ]);
-    expect(firstSupplierId([ZED, ACME, BETA])).toBe('a');
+    expect(firstSupplierId()).toBe(GENERIC_TEMPLATE);
     expect(en['tender.sourcing.for-supplier']).toBe('For supplier');
   });
 
@@ -299,16 +308,71 @@ describe('OMS-REG-PRCM-SRC-06.12 Download is disabled with no lines or no suppli
     expect(canDownload('a', 0)).toBe(false);
     expect(canDownload(undefined, 2)).toBe(false);
     expect(canDownload('a', undefined)).toBe(false);
-    expect(firstSupplierId([])).toBeUndefined();
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-06.19 the window offers the generic template, for any supplier', () => {
+  it('reads "All suppliers (generic)" and needs no invited supplier', () => {
+    expect(supplierOptions([])).toEqual([
+      { value: GENERIC_TEMPLATE, label: 'tender.sourcing.template-generic' },
+    ]);
+    expect(en['tender.sourcing.template-generic']).toBe(
+      'All suppliers (generic)'
+    );
+    expect(canDownload(GENERIC_TEMPLATE, 2)).toBe(true);
+  });
+
+  it('downloads it from the tender’s generic route', async () => {
+    expect(genericTemplateUrl('store-1', 'tender 1', 'Pacific/Auckland')).toBe(
+      '/tender_quote_template/store-1/generic/tender%201?timezone=Pacific%2FAuckland'
+    );
+    const fetcher = vi.fn(async () => okResponse(null));
+    await fetchTemplate(genericTemplateUrl('store-1', 't'), 'f.xlsx', fetcher);
+    expect(fetcher).toHaveBeenCalledWith(genericTemplateUrl('store-1', 't'), {
+      credentials: 'same-origin',
+    });
+    expect(genericFileName(42, true)).toBe(
+      'tender.sourcing.template-generic-file-name-draft'
+    );
+  });
+
+  it('previews "Filled in by the supplier" and the generic Supplier ID', () => {
+    const block = topBlock(
+      'Org',
+      {
+        __typename: 'TenderNode',
+        id: 't1',
+        number: 42,
+        description: 'Gloves',
+        incoterm: null,
+        responseDeadlineDatetime: null,
+      },
+      undefined
+    );
+    expect(block.rows.find(row => row.label === 'Supplier')?.value).toBe(
+      'Filled in by the supplier'
+    );
+    expect(block.rows.find(row => row.label === 'Supplier ID')?.value).toBe(
+      GENERIC_TEMPLATE
+    );
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-06.20 with no items the window says so, in place of the preview', () => {
+  it('shows "No items yet" at 0 lines only', () => {
+    expect(showsNoItems(0)).toBe(true);
+    expect(showsNoItems(2)).toBe(false);
+    expect(showsNoItems(undefined)).toBe(false);
+    expect(en['tender.sourcing.template-no-items']).toBe(
+      "No items yet. The template lists the tender's items, so add them on Items first."
+    );
   });
 });
 
 describe('OMS-REG-PRCM-SRC-06.15 a quote template can be produced for a finalised tender', () => {
   it('offers Quote template and Download at Finalised, with no DRAFT', () => {
-    expect(quoteTemplateAction(3, 2)).toMatchObject({
-      shown: true,
-      disabledReason: undefined,
-    });
+    expect(quoteTemplateAction('OTHER').shown).toBe(true);
+    expect(quoteTemplateAction('OTHER').disabledReason).toBeUndefined();
     expect(canDownload('a', 3)).toBe(true);
     expect(showsDraftNote('FINALISED')).toBe(false);
   });
@@ -333,7 +397,7 @@ describe('OMS-REG-PRCM-SRC-06.16 the supplier window’s Quote template download
   });
 
   it('is disabled with "Add items first." while the tender has no lines', () => {
-    expect(quoteTemplateAction(0, 1).disabledReason).toBe(
+    expect(supplierTemplateAction(0).disabledReason).toBe(
       'tender.sourcing.quote-template-no-lines'
     );
   });

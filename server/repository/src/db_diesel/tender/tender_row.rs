@@ -160,7 +160,8 @@ pub struct TenderRow {
     pub tender_number: i64,
     pub status: TenderStatus,
     pub sourcing_type: TenderSourcingType,
-    /// Blank until a user chooses the route, on a central server connected to Health Supply Hub
+    /// How the tender reaches suppliers. Blank until it is chosen: a competitive tender on a
+    /// central server connected to HSH starts without one.
     pub advertising_route: Option<TenderAdvertisingRoute>,
     pub description: Option<String>,
     /// Blank for direct contracting, and for a competitive tender until a method is chosen.

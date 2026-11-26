@@ -132,8 +132,8 @@ type PlanGap = Exclude<
   ConfirmGap,
   | 'NO_LINES'
   | 'INCOMPLETE_LINES'
-  | 'NO_ADVERTISING_ROUTE'
   | 'NO_INVITED_SUPPLIER'
+  | 'NO_ADVERTISING_ROUTE'
 >;
 
 /** The description and method first, then the card's fields in order. */

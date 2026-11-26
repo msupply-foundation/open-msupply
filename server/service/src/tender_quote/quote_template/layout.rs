@@ -56,6 +56,12 @@ pub const TOP_BLOCK_VALUE_COLUMN: u32 = 2;
 pub const TENDER_ID_CELL: (u32, u32) = (TOP_BLOCK_VALUE_COLUMN, TENDER_ID_ROW);
 /// The invited supplier's id, read back to check a returned template is this supplier's.
 pub const SUPPLIER_ID_CELL: (u32, u32) = (TOP_BLOCK_VALUE_COLUMN, SUPPLIER_ID_ROW);
+/// The Supplier ID of the generic template, made for no one supplier: a returned one loads for
+/// whichever invited supplier it is uploaded on.
+pub const GENERIC_SUPPLIER_ID: &str = "ANY";
+/// What the generic template shows in place of a supplier's name, in a cell the supplier can
+/// fill in.
+pub const GENERIC_SUPPLIER_NAME: &str = "Filled in by the supplier";
 
 pub const HEADING_ROW: u32 = 10;
 pub const HINT_ROW: u32 = 11;

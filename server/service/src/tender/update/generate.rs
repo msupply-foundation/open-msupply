@@ -1,4 +1,4 @@
-use repository::{TenderRow, TenderSourcingType, TenderTerm};
+use repository::{TenderAdvertisingRoute, TenderRow, TenderSourcingType, TenderTerm};
 
 use super::UpdateTenderInput;
 use crate::{custom_field::apply_custom_fields_patch, nullable_update};
@@ -34,6 +34,8 @@ pub(super) fn generate(tender: &TenderRow, input: &UpdateTenderInput) -> TenderR
     // Direct contracting has no method; one given with the change is rejected by validation.
     if became_direct {
         updated.method = None;
+        // A direct-contracting tender is always sent by the user, to its one supplier.
+        updated.advertising_route = Some(TenderAdvertisingRoute::Other);
     }
 
     updated.reference = nullable_update(&reference, updated.reference);
