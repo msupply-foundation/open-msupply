@@ -14,7 +14,10 @@ import { IconButton } from '../ui/elements/buttons/IconButton';
 import { Button } from '../ui/elements/buttons/Button';
 import { StatusBadge } from '../ui/elements/feedback/StatusBadge';
 import { NumberField } from '../ui/elements/inputs/NumberField';
-import { EditIcon, TrashIcon } from '../ui/icons';
+import { LinkButton } from '../ui/elements/buttons/LinkButton';
+import { LabelledValue } from '../ui/elements/typography/LabelledValue';
+import { Text } from '../ui/elements/typography/Text';
+import { ChevronRightIcon, EditIcon, TrashIcon } from '../ui/icons';
 import { Page } from '../ui/layout/Page/Page';
 import { FormPreview, Lead, PageFrame, SectionTOC } from './common';
 import type { PageMetadata } from './metadata';
@@ -58,6 +61,20 @@ export const detailViewsMetadata: PageMetadata = {
         'density',
         'data-control',
         'controls',
+      ],
+    },
+    {
+      id: 'detail-views-steps',
+      title: 'Numbered step cards',
+      searchTerms: [
+        'step',
+        'number',
+        'band',
+        'header',
+        'review',
+        'confirm',
+        'tender',
+        'sequence',
       ],
     },
     {
@@ -294,6 +311,90 @@ export const DetailViewsShowcase = () => (
             )}
           </For>
         </CardGrid>
+      </DashboardCard>
+      <DashboardCard
+        id="detail-views-steps"
+        title="Numbered step cards — a record's steps, one card each"
+      >
+        <Lead>
+          For a window that walks a record's steps in order (the tender's Review
+          and confirm window). <code>step</code> puts the step's number in a
+          ring before the title, drawn as the step tabs draw it;{' '}
+          <code>header="band"</code> lays the header on a lightly tinted strip
+          edged by a hairline, so each step's header reads as its top edge; with{' '}
+          <code>surface="bordered"</code> the band's hairline meets the card's.
+          The <code>actions</code> slot takes the link back to the step's page,
+          a ghost <code>LinkButton</code> with a chevron.{' '}
+          <code>headingLevel</code> keeps the outline right inside a dialog,
+          whose own title is the <code>h2</code>.
+        </Lead>
+        <Lead>
+          The counts are <code>LabelledValue layout="spread"</code>: label at
+          the start, figure at the end, the figures lined up down the edge.
+        </Lead>
+        <Stack gap="md">
+          <DetailCard
+            step={1}
+            title="Plan"
+            header="band"
+            surface="bordered"
+            headingLevel={3}
+            actions={
+              <LinkButton
+                href="/demo"
+                variant="ghost"
+                size="small"
+                icon={<ChevronRightIcon />}
+                iconPosition="end"
+              >
+                Review Plan
+              </LinkButton>
+            }
+          >
+            <Text variant="heading" level={4}>
+              Laboratory consumables 2027
+            </Text>
+            <CardGrid minColumnWidth="9rem">
+              <LabelledValue label="Our reference">MOH/CMP/01</LabelledValue>
+              <LabelledValue label="Incoterm">CIP</LabelledValue>
+              <LabelledValue label="Bids close">
+                06/12/2026, 17:46
+              </LabelledValue>
+              <LabelledValue label="Term">One-off purchase</LabelledValue>
+            </CardGrid>
+          </DetailCard>
+          <DetailCard
+            step={2}
+            title="Items"
+            header="band"
+            surface="bordered"
+            headingLevel={3}
+            actions={
+              <LinkButton
+                href="/demo"
+                variant="ghost"
+                size="small"
+                icon={<ChevronRightIcon />}
+                iconPosition="end"
+              >
+                Review Items
+              </LinkButton>
+            }
+          >
+            <Text variant="subtitle">12 items</Text>
+            <Stack gap="sm">
+              <LabelledValue
+                layout="spread"
+                label="With product specifications"
+              >
+                10 of 12
+              </LabelledValue>
+              <LabelledValue layout="spread" label="With supply conditions">
+                2 of 12
+              </LabelledValue>
+            </Stack>
+          </DetailCard>
+        </Stack>
       </DashboardCard>
       <DashboardCard
         id="detail-views-panel"

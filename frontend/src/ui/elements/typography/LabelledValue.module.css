@@ -50,6 +50,23 @@
   overflow-wrap: anywhere;
 }
 
+/* layout="spread" — one line, the label at the inline start and the value
+   at the inline end, so a column of them lines its figures up down the right
+   edge (a window's item counts). Even-width figures keep "2 of 3" under
+   "10 of 30" aligned. A long value wraps to its own line, still at the end. */
+.field[data-layout='spread'] {
+  flex-flow: row wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+}
+
+.field[data-layout='spread'] .value {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
 /* Small size — 13px label AND value (--input-font-sm), mirroring the input
    components' `size="small"` (TextField/DateField), so a read-only value reads
    the same as the small inputs it sits beside in a dense row like the header
