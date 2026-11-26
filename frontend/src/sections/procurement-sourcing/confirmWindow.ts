@@ -1,7 +1,15 @@
-import { formatList, t, tPlural, type LocaleKey } from '@/intl';
+import {
+  formatList,
+  localisedDateTime,
+  t,
+  tPlural,
+  type LocaleKey,
+} from '@/intl';
+import { EMPTY_FIELD_VALUE } from '@/domain/customFields/display';
 import type { StepFlag } from '../procurement/frame/TenderPageContext';
 import type { StepKey } from '../procurement/frame/tenderSteps';
 import { methodChoiceLabel } from '../procurement/basics/tenderBasics';
+import { termText } from '../procurement/frame/tenderDetails';
 import {
   GAP_LABEL,
   incotermLabel,
@@ -199,78 +207,157 @@ export const canPressConfirm = (
 
 // ── Summary ─────────────────────────────────────────────────────────────────
 
+/** A labelled fact in the summary; "—" when it isn't filled in. */
+export type SummaryFact = { label: string; value: string; testId: string };
+
+/** An invited supplier, by code and name. */
+export type SummarySupplier = { code: string; name: string };
+
+/**
+ * What the approver reads when nothing is missing, one part per step, as the
+ * tenders prototype lays it out:
+ *
+ * - Plan: the description, "Competitive · _method_" (or "Direct
+ *   contracting"), then Our reference, Category (only where the deployment
+ *   shows the field), Incoterm, Advertised from, Bids or Quotes close and
+ *   Term, then the documents for suppliers by file name (their latest
+ *   version's).
+ * - Items: how many, then with product specifications, with supply
+ *   conditions, and asking for a total quantity in any pack size, each
+ *   "_n_ of _total_".
+ * - Source: the route, and when sending it yourself the invited suppliers.
+ */
 export type ConfirmSummary = {
-  description: string;
-  /** "Competitive · _method_", or "Direct contracting". */
-  sourcing: string;
-  incoterm: string;
-  /** The response deadline, unformatted; the screen formats it. */
-  closes: string | null;
-  items: {
-    total: number;
-    withSpecifications: number;
-    withSupplyConditions: number;
-    totalOnly: number;
+  plan: {
+    description: string;
+    /** "Competitive · _method_", or "Direct contracting". */
+    sourcing: string;
+    facts: SummaryFact[];
+    /** The documents for suppliers by file name; empty shows "None". */
+    documents: string[];
   };
+  items: { total: number; counts: SummaryFact[] };
   /** How it reaches suppliers: through HSH, or sent by the user. */
   route: 'HSH' | 'OTHER';
-  suppliers: string[];
-  /** The documents for suppliers by file name; empty shows "None". */
-  documents: string[];
+  suppliers: SummarySupplier[];
 };
 
 const filled = (value: string | null | undefined): boolean =>
   !!value && value.trim() !== '';
 
+const orDash = (value: string | null | undefined): string =>
+  filled(value) ? value! : EMPTY_FIELD_VALUE;
+
 /**
- * What the approver reads when nothing is missing: the description, the
- * sourcing type with a competitive tender's method, the Incoterm and
- * deadline, the item counts (with product specifications, with supply
- * conditions, and asking for a total in any pack size), the invited suppliers
- * by name and the documents for suppliers by file name (their latest
- * version's).
+ * The summary. `category` is the category's name, '' when none is chosen, or
+ * undefined where the deployment doesn't show the field (so it isn't listed).
  */
 export const confirmSummary = (
   tender: ConfirmTender,
   lines: readonly TenderLine[],
-  suppliers: readonly ConfirmSupplier[]
-): ConfirmSummary => ({
-  description: tender.description ?? '',
-  sourcing:
-    tender.sourcingType === 'DIRECT_CONTRACTING'
-      ? t('label.direct-contracting')
-      : t('tender.sourcing.summary-competitive', {
-          method: tender.method ? methodChoiceLabel(tender.method) : '',
-        }),
-  incoterm: tender.incoterm ? incotermLabel(tender.incoterm) : '',
-  closes: tender.responseDeadlineDatetime,
-  items: {
-    total: lines.length,
-    withSpecifications: lines.filter(line => filled(line.productSpecifications))
-      .length,
-    withSupplyConditions: lines.filter(line => filled(line.supplyConditions))
-      .length,
-    totalOnly: lines.filter(
-      line => line.totalQuantity != null && line.packSize == null
-    ).length,
-  },
-  route: tender.advertisingRoute === 'HSH' ? 'HSH' : 'OTHER',
-  suppliers: suppliers.map(row => row.supplier.name),
-  documents: tender.documents.flatMap(document => {
-    const latest = document.versions[document.versions.length - 1];
-    return latest ? [latest.fileName] : [];
-  }),
-});
+  suppliers: readonly ConfirmSupplier[],
+  category?: string
+): ConfirmSummary => {
+  const total = lines.length;
+  const of = (count: number) => ofTotal(count, total);
+  const date = (iso: string | null) =>
+    iso ? localisedDateTime(iso) : EMPTY_FIELD_VALUE;
+  return {
+    plan: {
+      description: tender.description ?? '',
+      sourcing:
+        tender.sourcingType === 'DIRECT_CONTRACTING'
+          ? t('label.direct-contracting')
+          : t('tender.sourcing.summary-competitive', {
+              method: tender.method ? methodChoiceLabel(tender.method) : '',
+            }),
+      facts: [
+        {
+          label: t('label.our-reference'),
+          value: orDash(tender.reference),
+          testId: 'tender-confirm-reference',
+        },
+        ...(category === undefined
+          ? []
+          : [
+              {
+                label: t('label.category'),
+                value: orDash(category),
+                testId: 'tender-confirm-category',
+              },
+            ]),
+        {
+          label: t('tender.plan.incoterm'),
+          value: tender.incoterm
+            ? incotermLabel(tender.incoterm)
+            : EMPTY_FIELD_VALUE,
+          testId: 'tender-confirm-incoterm',
+        },
+        {
+          label: t('tender.sourcing.dates-advertised-from'),
+          value: date(tender.plannedAdvertisementDatetime),
+          testId: 'tender-confirm-advertised-from',
+        },
+        {
+          label: t('tender.sourcing.dates-quotes-close'),
+          value: date(tender.responseDeadlineDatetime),
+          testId: 'tender-confirm-closes',
+        },
+        {
+          label: t('label.term'),
+          value: termText(tender) || t('tender.plan.term-none'),
+          testId: 'tender-confirm-term',
+        },
+      ],
+      documents: tender.documents.flatMap(document => {
+        const latest = document.versions[document.versions.length - 1];
+        return latest ? [latest.fileName] : [];
+      }),
+    },
+    items: {
+      total,
+      counts: [
+        {
+          label: t('tender.sourcing.summary-with-specifications'),
+          value: of(
+            lines.filter(line => filled(line.productSpecifications)).length
+          ),
+          testId: 'tender-confirm-with-specifications',
+        },
+        {
+          label: t('tender.sourcing.summary-with-supply-conditions'),
+          value: of(lines.filter(line => filled(line.supplyConditions)).length),
+          testId: 'tender-confirm-with-supply-conditions',
+        },
+        {
+          label: t('tender.sourcing.summary-total-only'),
+          value: of(
+            lines.filter(
+              line => line.totalQuantity != null && line.packSize == null
+            ).length
+          ),
+          testId: 'tender-confirm-total-only',
+        },
+      ],
+    },
+    route: tender.advertisingRoute === 'HSH' ? 'HSH' : 'OTHER',
+    suppliers: suppliers.map(row => ({
+      code: row.supplier.code,
+      name: row.supplier.name,
+    })),
+  };
+};
 
 /**
- * The summary's Source section names the route: on HSH, what happens after
- * confirming; sent by the user, how many suppliers it is sent to.
+ * The Source part's heading names the route: "Health Supply Hub", or, sent
+ * by the user, how many suppliers it is sent to. On HSH the line under it
+ * (`tender.sourcing.summary-hsh`) says what happens after confirming.
  */
 export const routeSummary = (
   summary: Pick<ConfirmSummary, 'route' | 'suppliers'>
 ): string =>
   summary.route === 'HSH'
-    ? t('tender.sourcing.summary-hsh')
+    ? t('heading.health-supply-hub')
     : tPlural(
         'tender.sourcing.summary-sent-yourself',
         summary.suppliers.length
@@ -290,6 +377,16 @@ export const reviewSourceLink = (
     : canConfirm
       ? 'tender.sourcing.review-source'
       : undefined;
+
+/**
+ * Where a step's Review link goes: the step's tab. Source's arrives with its
+ * gaps listed (`gaps=1`), as its link always has; Plan's and Items' open the
+ * page to read, as the tenders prototype's do.
+ */
+export const reviewLinkSearch = (
+  step: GapStep
+): { tab: GapStep; gaps?: string } =>
+  step === 'source' ? gapLinkSearch(step) : { tab: step };
 
 /** A count of the summary's items, as "_n_ of _total_". */
 export const ofTotal = (count: number, total: number): string =>

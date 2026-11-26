@@ -1,7 +1,7 @@
 # The Confirm window's read and the tender's status moves from the Source tab
 # and the mark-as-sent reminder (spec/procurement/sourcing ui-surface SR7,
 # SR8): whether the user can confirm and why not, what is missing, the summary
-# the approver reads, and the confirm, return-to-Planning and mark-as-sent
+# the approver reads by step, and the confirm, return-to-Planning and mark-as-sent
 # mutations. The tender's lines come from the Items tab's `tenderLines` read.
 # A rejected confirm re-reads the window, so its gaps are the node's
 # `confirmGaps` rather than the error's pages.
@@ -12,12 +12,19 @@
 fragment TenderConfirmSummary on TenderNode {
   id
   status
+  reference
   description
   sourcingType
   advertisingRoute
   method
   incoterm
+  customFields
+  plannedAdvertisementDatetime
   responseDeadlineDatetime
+  term
+  contractPeriodYears
+  contractPeriodMonths
+  contractEndDate
   confirmGaps
   documents(purpose: FOR_SUPPLIERS) {
     id
@@ -49,6 +56,7 @@ query tenderConfirmWindow($storeId: String!, $tenderId: String!) {
         id
         supplier {
           id
+          code
           name
         }
       }
