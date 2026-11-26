@@ -79,13 +79,16 @@ struct PublishedLog {
 }
 
 /// Checks the uploaded tender on HSH, as the user in the store. `time_zone` is the user's, which
-/// a supplier's date sent is counted in.
+/// a supplier's date sent is counted in. `can_publish` is whether the user may change the tender
+/// (the "create and edit tenders" ability): only then does the check publish a tender whose
+/// publishing stopped and record what HSH says. Anyone else's check only reads.
 pub async fn check_tender_on_hsh(
     service_provider: &ServiceProvider,
     store_id: &str,
     user_id: &str,
     tender_id: &str,
     time_zone: FixedOffset,
+    can_publish: bool,
 ) -> Result<HshTenderCheck, CheckTenderOnHshError> {
     let (tender, settings) = {
         let ctx = service_provider.context(store_id.to_string(), user_id.to_string())?;
@@ -116,7 +119,8 @@ pub async fn check_tender_on_hsh(
             return Ok(None);
         };
         // Uploaded and still a draft: publishing stopped, so finish it, one at a time with uploads
-        if tender_request.status == HshTenderRequestStatus::Draft
+        if can_publish
+            && tender_request.status == HshTenderRequestStatus::Draft
             && tender.status == TenderStatus::Confirmed
         {
             let _uploading = UPLOADING.lock().await;
@@ -135,6 +139,15 @@ pub async fn check_tender_on_hsh(
         Ok(None) => HshTenderState::NotFound,
         Ok(Some((tender_request, summaries))) => {
             let ctx = service_provider.context(store_id.to_string(), user_id.to_string())?;
+            if !can_publish {
+                return Ok(HshTenderCheck {
+                    state: found_state(
+                        &tender_request,
+                        unlinked_suppliers(&ctx.connection, &summaries)?,
+                    ),
+                    tender,
+                });
+            }
             return apply_hsh_check(
                 &ctx,
                 store_id,
@@ -205,32 +218,37 @@ pub fn apply_hsh_check(
                 tender: repository
                     .find_one_by_id(&tender.id)?
                     .ok_or(RepositoryError::NotFound)?,
-                state: HshTenderState::Found(HshTenderFound {
-                    status: tender_request.status,
-                    published_datetime: tender_request.published_datetime,
-                    closing_datetime: tender_request.closing_datetime,
-                    quotes_downloadable: tender_request.quotes_downloadable,
-                    unlinked_suppliers,
-                }),
+                state: found_state(tender_request, unlinked_suppliers),
             })
         })
         .map_err(|error: TransactionError<CheckTenderOnHshError>| error.to_inner_error())
 }
 
-/// Gives each invited supplier HSH's date sent, where that keeps its response details valid, and
-/// returns the HSH organisations on the tender linked to no supplier
-fn fill_dates_sent(
+/// What HSH said about the tender request
+fn found_state(
+    tender_request: &HshTenderRequest,
+    unlinked_suppliers: Vec<HshOrganisationRef>,
+) -> HshTenderState {
+    HshTenderState::Found(HshTenderFound {
+        status: tender_request.status,
+        published_datetime: tender_request.published_datetime,
+        closing_datetime: tender_request.closing_datetime,
+        quotes_downloadable: tender_request.quotes_downloadable,
+        unlinked_suppliers,
+    })
+}
+
+/// The HSH organisations on the tender linked to no supplier in open mSupply
+fn unlinked_suppliers(
     connection: &repository::StorageConnection,
-    tender: &TenderRow,
     summaries: &[HshQuoteSummary],
-    time_zone: &FixedOffset,
 ) -> Result<Vec<HshOrganisationRef>, RepositoryError> {
     let organisation_ids: Vec<String> = summaries
         .iter()
         .map(|summary| summary.organisation_id.clone())
         .collect();
     let linked = suppliers_by_hsh_id(connection, &organisation_ids)?;
-    let unlinked_suppliers = summaries
+    Ok(summaries
         .iter()
         .filter(|summary| !linked.contains_key(&summary.organisation_id))
         .map(|summary| {
@@ -243,7 +261,18 @@ fn fill_dates_sent(
                     name: summary.organisation_id.clone(),
                 })
         })
-        .collect();
+        .collect())
+}
+
+/// Gives each invited supplier HSH's date sent, where that keeps its response details valid, and
+/// returns the HSH organisations on the tender linked to no supplier
+fn fill_dates_sent(
+    connection: &repository::StorageConnection,
+    tender: &TenderRow,
+    summaries: &[HshQuoteSummary],
+    time_zone: &FixedOffset,
+) -> Result<Vec<HshOrganisationRef>, RepositoryError> {
+    let unlinked_suppliers = unlinked_suppliers(connection, summaries)?;
 
     let sent_by_organisation: HashMap<&str, DateTime<Utc>> = summaries
         .iter()

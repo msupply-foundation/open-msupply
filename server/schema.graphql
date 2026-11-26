@@ -7311,9 +7311,10 @@ type Mutations {
 	"""
 	uploadTenderToHsh(storeId: String!, input: UploadTenderToHshInput!): UploadTenderToHshResponse!
 	"""
-	Reads where an uploaded tender has got to on Health Supply Hub. Publishes it if its upload
-	stopped before publishing, moves it to Advertised once HSH has published it, and fills
-	each invited supplier's date sent from HSH. Needs only the "view tenders" ability.
+	Reads where an uploaded tender has got to on Health Supply Hub. Needs only the "view
+	tenders" ability. With the "create and edit tenders" ability it also publishes the tender
+	if its upload stopped before publishing, moves it to Advertised once HSH has published it,
+	and fills each invited supplier's date sent from HSH; anyone else's check only reads.
 	"""
 	checkTenderOnHsh(		storeId: String!,		input: CheckTenderOnHshInput!,
 		"""
