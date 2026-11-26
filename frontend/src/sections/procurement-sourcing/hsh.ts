@@ -79,19 +79,21 @@ export type UploadBlocker =
 /**
  * What stops the upload, in the window's order: the route isn't HSH, the
  * server isn't connected to HSH, and the response deadline has passed. The
- * deadline doesn't stop an upload that only has publishing left: the tender
- * is on HSH already, and can't go back to Planning.
+ * deadline doesn't stop an upload that has started, whether it stopped part
+ * way or only has publishing left: part of the tender may be on HSH, and it
+ * can't go back to Planning, so carrying on is the only way on.
  */
 export const uploadBlockers = (input: {
   route: AdvertisingRoute | undefined;
   hshConnected: boolean;
   responseDeadline: string | null | undefined;
-  uploaded: boolean;
+  upload: HshUpload;
   now: Date;
 }): UploadBlocker[] => [
   ...(input.route !== 'HSH' ? [{ kind: 'route' } as const] : []),
   ...(!input.hshConnected ? [{ kind: 'not-connected' } as const] : []),
-  ...(!input.uploaded && deadlinePassed(input.responseDeadline, input.now)
+  ...(input.upload === 'none' &&
+  deadlinePassed(input.responseDeadline, input.now)
     ? [{ kind: 'deadline' } as const]
     : []),
 ];

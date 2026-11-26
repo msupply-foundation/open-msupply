@@ -17,7 +17,7 @@ import {
   afterUpload,
   blockerText,
   canPressUpload,
-  isUploadedToHsh,
+  hshUploadProgress,
   uploadBlockers,
   uploadedNotice,
   uploadResult,
@@ -93,7 +93,7 @@ export const UploadToHshWindow: Component<{
             route: tender.advertisingRoute,
             hshConnected: props.hshConnected,
             responseDeadline: tender.responseDeadlineDatetime,
-            uploaded: isUploadedToHsh(tender),
+            upload: hshUploadProgress(tender),
             now: new Date(),
           })
         : []),

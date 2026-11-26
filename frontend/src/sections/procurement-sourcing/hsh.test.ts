@@ -101,7 +101,7 @@ const ready = {
   route: 'HSH' as const,
   hshConnected: true,
   responseDeadline: TOMORROW,
-  uploaded: false,
+  upload: 'none' as const,
   now: NOW,
 };
 
@@ -291,6 +291,24 @@ describe('OMS-REG-PRCM-HSH-03.26 an upload that stopped after part of it reached
   });
 });
 
+describe("OMS-REG-PRCM-HSH-03.29 uploading again after an upload stopped part way isn't refused once the deadline has passed", () => {
+  it('lets a started upload carry on after the deadline', () => {
+    const blockers = uploadBlockers({
+      ...ready,
+      upload: 'started',
+      responseDeadline: YESTERDAY,
+    });
+    expect(blockers).toEqual([]);
+    expect(canPressUpload(blockers, false)).toBe(true);
+  });
+
+  it('still stops an upload that has not started', () => {
+    expect(
+      uploadBlockers({ ...ready, upload: 'none', responseDeadline: YESTERDAY })
+    ).toEqual([{ kind: 'deadline' }]);
+  });
+});
+
 describe('OMS-REG-PRCM-HSH-03.27 an upload that reached nothing leaves the tender free to change', () => {
   it('keeps Return to Planning and Change', () => {
     const untouched = {
@@ -327,7 +345,11 @@ describe('OMS-REG-PRCM-HSH-03.20 an upload whose publishing fails leaves the ten
   it('keeps Upload available, and the deadline no longer stops it', () => {
     expect(showsUploadAction('CONFIRMED', 'HSH', true)).toBe(true);
     expect(
-      uploadBlockers({ ...ready, uploaded: true, responseDeadline: YESTERDAY })
+      uploadBlockers({
+        ...ready,
+        upload: 'uploaded',
+        responseDeadline: YESTERDAY,
+      })
     ).toEqual([]);
   });
 
