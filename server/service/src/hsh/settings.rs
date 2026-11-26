@@ -58,8 +58,6 @@ impl HshSettings {
         )
     }
 
-    /// The purchaser's page for a tender request on HSH's web app, which HSH's server serves
-    /// at the same address as its API
     /// A supplier's attachment to its quote, as HSH's file route serves it
     pub fn quote_file_url(&self, quote_id: &str, file_id: &str) -> String {
         format!(
@@ -70,6 +68,8 @@ impl HshSettings {
         )
     }
 
+    /// The purchaser's page for a tender request on HSH's web app, which HSH's server serves
+    /// at the same address as its API
     pub fn tender_request_page_url(&self, tender_request_id: &str) -> String {
         format!(
             "{}/tenders/{}",

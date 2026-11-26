@@ -916,7 +916,8 @@ fn weeks(lead_time: &str) -> i32 {
         return 0;
     };
     if text.contains("day") {
-        (number + 6) / 7
+        // Free text: a typo can be a huge number, which mustn't overflow
+        number.saturating_add(6) / 7
     } else if text.contains("month") || text.contains("year") {
         0
     } else {
@@ -932,18 +933,26 @@ fn reads_as_weeks(lead_time: &str) -> bool {
     unit.len() < text.len() && matches!(unit, "" | "week" | "weeks" | "wk" | "wks")
 }
 
-/// Sea, air or road, when HSH's free-text method of delivery names exactly one of them
+/// Sea, air or road, when HSH's free-text method of delivery names exactly one of them. Whole
+/// words only, so "overseas" isn't sea and "abroad" isn't road.
 fn delivery_method(method: &str) -> Option<TenderDeliveryMethod> {
     let text = method.to_lowercase();
+    let words: Vec<&str> = text
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect();
     let named: Vec<TenderDeliveryMethod> = [
         ("sea", TenderDeliveryMethod::Sea),
+        ("seafreight", TenderDeliveryMethod::Sea),
         ("ocean", TenderDeliveryMethod::Sea),
+        ("ship", TenderDeliveryMethod::Sea),
         ("air", TenderDeliveryMethod::Air),
+        ("airfreight", TenderDeliveryMethod::Air),
         ("road", TenderDeliveryMethod::Road),
         ("truck", TenderDeliveryMethod::Road),
     ]
     .into_iter()
-    .filter(|(word, _)| text.contains(word))
+    .filter(|(word, _)| words.contains(word))
     .map(|(_, method)| method)
     .collect();
     match named.as_slice() {
@@ -1007,6 +1016,8 @@ mod test {
         assert_eq!(weeks("3 months"), 0);
         assert_eq!(weeks("on request"), 0);
         assert_eq!(weeks(""), 0);
+        // A typo with a huge number of days doesn't overflow
+        assert_eq!(weeks("2147483647 days"), i32::MAX / 7);
         assert!(reads_as_weeks("6 weeks"));
         assert!(reads_as_weeks("4"));
         assert!(!reads_as_weeks("10 days"));
@@ -1027,6 +1038,14 @@ mod test {
         );
         assert_eq!(delivery_method("Sea or air"), None);
         assert_eq!(delivery_method("Courier"), None);
+        // Whole words only: "overseas" isn't sea, "abroad" and "railroad" aren't road
+        assert_eq!(delivery_method("Overseas courier"), None);
+        assert_eq!(delivery_method("Shipped from abroad"), None);
+        assert_eq!(delivery_method("Rail / railroad"), None);
+        assert_eq!(
+            delivery_method("Airfreight"),
+            Some(TenderDeliveryMethod::Air)
+        );
         assert_eq!(delivery_method(""), None);
     }
 }
