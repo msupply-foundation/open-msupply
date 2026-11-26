@@ -211,7 +211,7 @@ const ChangeQuoteForm = (props: {
     }));
   const isDeliveryMethod = (
     value: string
-  ): value is QuoteDraft['deliveryMethod'] =>
+  ): value is NonNullable<QuoteDraft['deliveryMethod']> =>
     value === 'SEA' || value === 'AIR' || value === 'ROAD';
 
   // Named after its field, so the hint buttons are told apart by tab order and
@@ -421,9 +421,13 @@ const ChangeQuoteForm = (props: {
               t('tender.quote.delivery-method')
             )}
             width="full"
-            required
+            // A quote from Health Supply Hub can have none: it stays blank
+            // until one is chosen, so changing another detail doesn't need
+            // one.
+            required={props.quote.deliveryMethod !== null}
+            placeholder={t('tender.quote.delivery-method-not-given')}
             options={deliveryOptions()}
-            value={draft.deliveryMethod}
+            value={draft.deliveryMethod ?? undefined}
             onValueChange={value => {
               if (isDeliveryMethod(value)) edit('deliveryMethod', value);
             }}

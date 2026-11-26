@@ -49,11 +49,17 @@ export type QuoteSections = {
 export const weeksText = (weeks: number): string =>
   tPlural('tender.quote.weeks', weeks);
 
-/** A delivery method as it reads: Sea, Air or Road. */
+/**
+ * A delivery method as it reads: Sea, Air or Road, or Not given for a quote
+ * from Health Supply Hub whose method reads as none of them (hsh rules
+ * § downloading quotes).
+ */
 export const deliveryMethodText = (
   method: QuoteDetail['deliveryMethod']
 ): string => {
   switch (method) {
+    case null:
+      return t('tender.quote.delivery-method-not-given');
     case 'SEA':
       return t('tender.quote.delivery-method-sea');
     case 'AIR':

@@ -150,7 +150,7 @@ pub(crate) fn tender_quote_row(
         country_of_origin: Some("New Zealand".to_string()),
         manufacturer_lead_time_weeks: 4,
         delivery_time_weeks: 2,
-        delivery_method: TenderDeliveryMethod::Sea,
+        delivery_method: Some(TenderDeliveryMethod::Sea),
         lead_time_comment: Some("Lead time comment".to_string()),
         supplier_comment: Some("Supplier comment".to_string()),
         price_adjustment_percent: 0.0,

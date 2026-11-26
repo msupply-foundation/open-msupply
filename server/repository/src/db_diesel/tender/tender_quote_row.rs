@@ -47,7 +47,7 @@ table! {
         country_of_origin -> Nullable<Text>,
         manufacturer_lead_time_weeks -> Integer,
         delivery_time_weeks -> Integer,
-        delivery_method -> Text,
+        delivery_method -> Nullable<Text>,
         lead_time_comment -> Nullable<Text>,
         supplier_comment -> Nullable<Text>,
         price_adjustment_percent -> Double,
@@ -90,7 +90,9 @@ pub struct TenderQuoteRow {
     pub country_of_origin: Option<String>,
     pub manufacturer_lead_time_weeks: i32,
     pub delivery_time_weeks: i32,
-    pub delivery_method: TenderDeliveryMethod,
+    /// Blank when the supplier gave none that reads as sea, air or road, as a quote from Health
+    /// Supply Hub can be.
+    pub delivery_method: Option<TenderDeliveryMethod>,
     pub lead_time_comment: Option<String>,
     pub supplier_comment: Option<String>,
     /// The evaluators' adjustment to the price, as a percentage; 0 unless changed.

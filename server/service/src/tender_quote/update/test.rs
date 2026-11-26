@@ -57,7 +57,7 @@ async fn changing_a_quote() {
     assert_eq!(after.offered_number_of_packs, 12.0);
     assert_eq!(after.manufacturer, "Other Labs");
     assert_eq!(after.brand_name, None);
-    assert_eq!(after.delivery_method, TenderDeliveryMethod::Air);
+    assert_eq!(after.delivery_method, Some(TenderDeliveryMethod::Air));
     assert_eq!(after.change_reason.as_deref(), Some(reason));
     // Every other detail is as it was.
     assert_eq!(after.price_per_pack, before.price_per_pack);

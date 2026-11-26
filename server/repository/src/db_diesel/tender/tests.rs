@@ -157,7 +157,7 @@ async fn tender_rows_keep_every_column() {
         country_of_origin: Some("India".to_string()),
         manufacturer_lead_time_weeks: 6,
         delivery_time_weeks: 3,
-        delivery_method: TenderDeliveryMethod::Air,
+        delivery_method: Some(TenderDeliveryMethod::Air),
         lead_time_comment: Some("Holiday shutdown".to_string()),
         supplier_comment: Some("Bulk discount".to_string()),
         price_adjustment_percent: 12.5,

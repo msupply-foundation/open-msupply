@@ -105,6 +105,7 @@ import {
   decisionText,
   deliveryMethodText,
   deliveryTimeText,
+  leadTimeCommentText,
   detailText,
   isShort,
   lineCrumb,
@@ -716,6 +717,16 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
         header: () => t('tender.evaluation.delivery-time'),
         ...getTextCell(),
         size: remToPx(QUOTE_WIDTH_REM.deliveryTime),
+        // The lead time comment beneath: for a quote from Health Supply Hub
+        // it holds HSH's own words wherever the weeks were read from text
+        // that wasn't just a number of weeks (hsh rules § downloading).
+        cell: info => (
+          <TwoLines
+            first={deliveryTimeText(info.row.original)}
+            second={leadTimeCommentText(info.row.original)}
+            title={leadTimeCommentText(info.row.original)}
+          />
+        ),
       },
       {
         id: QUOTE_COLUMN.deliveryMethod,

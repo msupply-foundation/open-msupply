@@ -234,7 +234,7 @@ fn generate(old: &TenderQuoteRow, input: &UpdateTenderQuoteInput) -> TenderQuote
             .manufacturer_lead_time_weeks
             .unwrap_or(old.manufacturer_lead_time_weeks),
         delivery_time_weeks: input.delivery_time_weeks.unwrap_or(old.delivery_time_weeks),
-        delivery_method: input.delivery_method.unwrap_or(old.delivery_method),
+        delivery_method: input.delivery_method.or(old.delivery_method),
         lead_time_comment: optional_text(&input.lead_time_comment, &old.lead_time_comment),
         supplier_comment: optional_text(&input.supplier_comment, &old.supplier_comment),
         ..old.clone()

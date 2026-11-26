@@ -59,7 +59,7 @@ pub(crate) struct QuoteLog {
     country_of_origin: Option<String>,
     manufacturer_lead_time_weeks: i32,
     delivery_time_weeks: i32,
-    delivery_method: String,
+    delivery_method: Option<String>,
     lead_time_comment: Option<String>,
     supplier_comment: Option<String>,
     evaluation_outcome: String,
@@ -93,7 +93,9 @@ impl QuoteLog {
             country_of_origin: quote.country_of_origin.clone(),
             manufacturer_lead_time_weeks: quote.manufacturer_lead_time_weeks,
             delivery_time_weeks: quote.delivery_time_weeks,
-            delivery_method: quote.delivery_method.as_ref().to_string(),
+            delivery_method: quote
+                .delivery_method
+                .map(|method| method.as_ref().to_string()),
             lead_time_comment: quote.lead_time_comment.clone(),
             supplier_comment: quote.supplier_comment.clone(),
             evaluation_outcome: quote.evaluation_outcome.as_ref().to_string(),

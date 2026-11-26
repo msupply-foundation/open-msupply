@@ -4984,6 +4984,7 @@
   "tender.quote.country-of-origin": "Country of origin",
   "tender.quote.delivery-method": "Method of delivery",
   "tender.quote.delivery-method-air": "Air",
+  "tender.quote.delivery-method-not-given": "Not given",
   "tender.quote.delivery-method-road": "Road",
   "tender.quote.delivery-method-sea": "Sea",
   "tender.quote.delivery-time": "Delivery time (weeks)",

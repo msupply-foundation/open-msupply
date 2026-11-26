@@ -12724,7 +12724,11 @@ type TenderEvaluationQuoteNode {
 	countryOfOrigin: String
 	manufacturerLeadTimeWeeks: Int!
 	deliveryTimeWeeks: Int!
-	deliveryMethod: TenderDeliveryMethod!
+	"""
+	Blank when the supplier gave none that reads as sea, air or road, as a quote from Health
+	Supply Hub can be
+	"""
+	deliveryMethod: TenderDeliveryMethod
 	leadTimeComment: String
 	supplierComment: String
 	"""
@@ -13537,7 +13541,11 @@ type TenderQuoteNode {
 	countryOfOrigin: String
 	manufacturerLeadTimeWeeks: Int!
 	deliveryTimeWeeks: Int!
-	deliveryMethod: TenderDeliveryMethod!
+	"""
+	Blank when the supplier gave none that reads as sea, air or road, as a quote from Health
+	Supply Hub can be
+	"""
+	deliveryMethod: TenderDeliveryMethod
 	leadTimeComment: String
 	supplierComment: String
 	evaluationOutcome: TenderQuoteEvaluationOutcome!

@@ -429,8 +429,10 @@ impl TenderEvaluationQuoteNode {
         self.quote.quote.delivery_time_weeks
     }
 
-    pub async fn delivery_method(&self) -> TenderDeliveryMethod {
-        self.quote.quote.delivery_method.into()
+    /// Blank when the supplier gave none that reads as sea, air or road, as a quote from Health
+    /// Supply Hub can be
+    pub async fn delivery_method(&self) -> Option<TenderDeliveryMethod> {
+        self.quote.quote.delivery_method.map(Into::into)
     }
 
     pub async fn lead_time_comment(&self) -> &Option<String> {

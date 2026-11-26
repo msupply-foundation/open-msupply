@@ -448,7 +448,7 @@ fn new_quote(tender_supplier_id: &str, quote: &QuoteFromFile) -> TenderQuoteRow 
         country_of_origin: quote.country_of_origin.clone(),
         manufacturer_lead_time_weeks: quote.manufacturer_lead_time_weeks,
         delivery_time_weeks: quote.delivery_time_weeks,
-        delivery_method: quote.delivery_method,
+        delivery_method: Some(quote.delivery_method),
         lead_time_comment: quote.lead_time_comment.clone(),
         supplier_comment: quote.supplier_comment.clone(),
         price_adjustment_percent: 0.0,
@@ -539,7 +539,7 @@ struct ReplacedQuoteLog {
     country_of_origin: Option<String>,
     manufacturer_lead_time_weeks: i32,
     delivery_time_weeks: i32,
-    delivery_method: String,
+    delivery_method: Option<String>,
     lead_time_comment: Option<String>,
     supplier_comment: Option<String>,
     price_adjustment_percent: f64,
@@ -592,7 +592,9 @@ fn replaced_quotes_log(
                 country_of_origin: quote.country_of_origin.clone(),
                 manufacturer_lead_time_weeks: quote.manufacturer_lead_time_weeks,
                 delivery_time_weeks: quote.delivery_time_weeks,
-                delivery_method: quote.delivery_method.as_ref().to_string(),
+                delivery_method: quote
+                    .delivery_method
+                    .map(|method| method.as_ref().to_string()),
                 lead_time_comment: quote.lead_time_comment.clone(),
                 supplier_comment: quote.supplier_comment.clone(),
                 price_adjustment_percent: quote.price_adjustment_percent,

@@ -228,12 +228,13 @@ fn delivery_weeks(quote: &EvaluationQuote) -> i32 {
     quote.quote.manufacturer_lead_time_weeks + quote.quote.delivery_time_weeks
 }
 
-/// The delivery methods, fastest first: air, road, sea.
+/// The delivery methods, fastest first: air, road, sea, then none given.
 fn delivery_method_place(quote: &EvaluationQuote) -> u8 {
     match quote.quote.delivery_method {
-        TenderDeliveryMethod::Air => 0,
-        TenderDeliveryMethod::Road => 1,
-        TenderDeliveryMethod::Sea => 2,
+        Some(TenderDeliveryMethod::Air) => 0,
+        Some(TenderDeliveryMethod::Road) => 1,
+        Some(TenderDeliveryMethod::Sea) => 2,
+        None => 3,
     }
 }
 

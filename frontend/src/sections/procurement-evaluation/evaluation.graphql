@@ -20,6 +20,7 @@ fragment TenderEvaluationPreferredQuote on TenderEvaluationQuoteNode {
   manufacturerLeadTimeWeeks
   deliveryTimeWeeks
   deliveryMethod
+  leadTimeComment
   shelfLife
 }
 

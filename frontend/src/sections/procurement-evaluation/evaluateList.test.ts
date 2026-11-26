@@ -13,6 +13,8 @@ import {
   inLineNumberOrder,
   isBeforeQuotes,
   showsFilterBar,
+  deliveryMethodText,
+  leadAndDeliveryText,
   lineTint,
   linesFilter,
   lineTotal,
@@ -76,6 +78,7 @@ const quote = (over: Partial<PreferredQuote> = {}): PreferredQuote => ({
   manufacturerLeadTimeWeeks: 4,
   deliveryTimeWeeks: 6,
   deliveryMethod: 'SEA',
+  leadTimeComment: null,
   shelfLife: '24 months',
   ...over,
 });
@@ -598,5 +601,30 @@ describe('OMS-REG-PRCM-EVL-01.20 the rates can change at Negotiation & Award', (
 describe('Without "view suppliers’ quotes" the list shows no quotes (rules § abilities)', () => {
   it('says the data can’t be viewed', () => {
     expect(emptyListText(false)).toBe('No permission to view this data');
+  });
+});
+
+// OMS-REG-PRCM-HSH-06.26: a quote from Health Supply Hub keeps HSH's own words
+// where its lead time or method was read from other text, and the list shows
+// them beside the weeks; a method that reads as none is Not given.
+describe('OMS-REG-PRCM-HSH-06.26 the list shows HSH’s words beside a lead time read from them', () => {
+  const preferred = (over: Partial<PreferredQuote>) =>
+    line({ preferredQuoteState: 'PREFERRED', preferredQuote: quote(over) });
+  it('puts the lead time comment beside the weeks', () => {
+    expect(
+      leadAndDeliveryText(
+        preferred({
+          manufacturerLeadTimeWeeks: 0,
+          deliveryTimeWeeks: 13,
+          leadTimeComment: '3 months; Courier',
+        })
+      )
+    ).toBe('13 weeks · 3 months; Courier');
+    expect(leadAndDeliveryText(preferred({}))).toBe('10 weeks');
+  });
+  it('reads a blank method as Not given', () => {
+    expect(deliveryMethodText(preferred({ deliveryMethod: null }))).toBe(
+      'Not given'
+    );
   });
 });

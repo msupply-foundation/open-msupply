@@ -15,6 +15,7 @@ import {
   changeQuoteAction,
   decisionText,
   deliveryMethodText,
+  leadTimeCommentText,
   deliveryTimeText,
   detailText,
   evaluateListPath,
@@ -225,6 +226,20 @@ describe('the delivery time and method', () => {
   });
   it('names the delivery method', () => {
     expect(deliveryMethodText(quote({ deliveryMethod: 'SEA' }))).toBe('Sea');
+  });
+  // OMS-REG-PRCM-HSH-06.26
+  it('reads a blank method, from Health Supply Hub, as Not given', () => {
+    expect(deliveryMethodText(quote({ deliveryMethod: null }))).toBe(
+      'Not given'
+    );
+  });
+  it('gives the lead time comment to show beneath the weeks', () => {
+    expect(
+      leadTimeCommentText(quote({ leadTimeComment: ' 3 months; Courier ' }))
+    ).toBe('3 months; Courier');
+    expect(leadTimeCommentText(quote({ leadTimeComment: null }))).toBe(
+      undefined
+    );
   });
 });
 

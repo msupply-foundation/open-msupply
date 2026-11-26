@@ -3,8 +3,8 @@ use crate::migrations::*;
 /// Marks the quotes and documents a download from Health Supply Hub brought, by HSH's own ids,
 /// and adds the activity log event for a download (spec/procurement/data.md § tender_quote,
 /// § tender_document; spec/procurement/hsh/data.md § activity_log). A second download skips a
-/// quote line or file it already has, so each id is unique within its tender: a quote line or
-/// file belongs to one tender on HSH.
+/// quote line or file it already has. Each id is unique across the whole table, not only within
+/// its tender: HSH's ids are its own, and a quote line or file belongs to one tender on HSH.
 pub(crate) struct Migrate;
 
 impl MigrationFragment for Migrate {

@@ -24,6 +24,7 @@ mod add_user_deleted_datetime;
 mod add_user_lower_trim_username_index;
 mod drop_unused_name_indexes;
 mod make_tender_advertising_route_optional;
+mod make_tender_quote_delivery_method_optional;
 mod record_standalone_central_admin;
 mod reintegrate_user_store_for_tender_permissions;
 mod requeue_failed_v7_central_data_deletes;
@@ -67,6 +68,7 @@ impl Migration for V3_05_00 {
             Box::new(add_tender_hsh_upload::Migrate),
             Box::new(add_tender_hsh_upload_started::Migrate),
             Box::new(add_tender_hsh_download::Migrate),
+            Box::new(make_tender_quote_delivery_method_optional::Migrate),
         ]
     }
 }
@@ -170,7 +172,6 @@ mod test {
             ("manufacturer", "'Maker'"),
             ("manufacturer_lead_time_weeks", "4"),
             ("delivery_time_weeks", "2"),
-            ("delivery_method", "'SEA'"),
         ];
         let insert_quote = |id: &str, skip: Option<&str>| {
             let (names, values): (Vec<&str>, Vec<&str>) = quote_columns
@@ -185,6 +186,14 @@ mod test {
             ))
         };
         insert_quote("tender_quote_a", None).unwrap();
+        // The delivery method is blank where the supplier gave none that reads as sea, air or
+        // road, and keeps a method it is given
+        assert_eq!(
+            run(
+                "UPDATE tender_quote SET delivery_method = 'SEA' WHERE id = 'tender_quote_a' AND delivery_method IS NULL;"
+            ),
+            Ok(1)
+        );
         // The adjustment starts at 0
         assert_eq!(
             run(

@@ -383,7 +383,7 @@ async fn tender_evaluation_line_sorted_by_what_was_offered() {
         quote.shelf_life = "18 months".to_string();
         quote.manufacturer_lead_time_weeks = 4;
         quote.delivery_time_weeks = 4;
-        quote.delivery_method = TenderDeliveryMethod::Sea;
+        quote.delivery_method = Some(TenderDeliveryMethod::Sea);
         quote.supplier_reference = Some("zeta".to_string());
     });
     change_quote(&connection, "q5b", |quote| {
@@ -391,7 +391,7 @@ async fn tender_evaluation_line_sorted_by_what_was_offered() {
         quote.shelf_life = "Long".to_string();
         quote.manufacturer_lead_time_weeks = 2;
         quote.delivery_time_weeks = 1;
-        quote.delivery_method = TenderDeliveryMethod::Air;
+        quote.delivery_method = Some(TenderDeliveryMethod::Air);
         quote.supplier_reference = None;
     });
     change_quote(&connection, "q5c", |quote| {
@@ -399,7 +399,7 @@ async fn tender_evaluation_line_sorted_by_what_was_offered() {
         quote.shelf_life = "3 years".to_string();
         quote.manufacturer_lead_time_weeks = 0;
         quote.delivery_time_weeks = 8;
-        quote.delivery_method = TenderDeliveryMethod::Road;
+        quote.delivery_method = Some(TenderDeliveryMethod::Road);
         quote.supplier_reference = Some("Alpha".to_string());
     });
     let lines = TenderLineRowRepository::new(&connection);

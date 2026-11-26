@@ -56,7 +56,7 @@ export type TenderQuoteDetailFragment = {
   countryOfOrigin: string | null;
   manufacturerLeadTimeWeeks: number;
   deliveryTimeWeeks: number;
-  deliveryMethod: "SEA" | "AIR" | "ROAD";
+  deliveryMethod: "SEA" | "AIR" | "ROAD" | null;
   leadTimeComment: string | null;
   supplierComment: string | null;
   evaluationOutcome: "NOT_EVALUATED" | "ACCEPTABLE" | "DISQUALIFIED";

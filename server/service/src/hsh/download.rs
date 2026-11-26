@@ -1053,7 +1053,7 @@ fn quote_from_hsh(
         manufacturer,
         manufacturer_lead_time_weeks: 0,
         delivery_time_weeks: weeks(lead_time),
-        delivery_method: delivery_method.unwrap_or_default(),
+        delivery_method,
         lead_time_comment: (!comment.is_empty()).then(|| comment.join("; ")),
         supplier_comment: Some(line.supplier_notes.trim().to_string())
             .filter(|notes| !notes.is_empty()),
@@ -1062,24 +1062,71 @@ fn quote_from_hsh(
     }
 }
 
-/// Whole weeks from HSH's free-text lead time: a number of weeks, or of days rounded up to
-/// weeks. Anything else is 0, with HSH's words kept in the lead-time comment.
+/// Whole weeks from HSH's free-text lead time: its first number, in figures or spelled out up
+/// to twelve, read in the unit after it. Days, months and years are rounded up to whole weeks,
+/// and a number with no unit is weeks. Anything with no number is 0. HSH's words are kept in the
+/// lead-time comment unless they are just a number of weeks, so the evaluator sees what the
+/// supplier wrote.
 fn weeks(lead_time: &str) -> i32 {
-    let text = lead_time.to_lowercase();
-    let Some(number) = text
-        .split(|c: char| !c.is_ascii_digit())
-        .find(|part| !part.is_empty())
-        .and_then(|part| part.parse::<i32>().ok())
+    let words = lead_time_words(lead_time);
+    let Some((index, number)) = words
+        .iter()
+        .enumerate()
+        .find_map(|(index, word)| number_in(word).map(|number| (index, number)))
     else {
         return 0;
     };
-    if text.contains("day") {
-        // Free text: a typo can be a huge number, which mustn't overflow
-        number.saturating_add(6) / 7
-    } else if text.contains("month") || text.contains("year") {
-        0
-    } else {
-        number
+    let days_per_unit = words[index + 1..]
+        .iter()
+        .find_map(|word| days_in_unit(word))
+        .unwrap_or(7);
+    // Free text: a typo can be a huge number, which mustn't overflow
+    let weeks = (number.saturating_mul(days_per_unit)).saturating_add(6) / 7;
+    i32::try_from(weeks).unwrap_or(i32::MAX)
+}
+
+/// The words of a lead time, figures apart from letters, so "6weeks" is "6" and "weeks"
+fn lead_time_words(lead_time: &str) -> Vec<String> {
+    let mut words: Vec<String> = Vec::new();
+    let mut previous: Option<bool> = None;
+    for character in lead_time.to_lowercase().chars() {
+        if !character.is_alphanumeric() {
+            previous = None;
+            continue;
+        }
+        let is_digit = character.is_ascii_digit();
+        match words.last_mut() {
+            Some(word) if previous == Some(is_digit) => word.push(character),
+            _ => words.push(character.to_string()),
+        }
+        previous = Some(is_digit);
+    }
+    words
+}
+
+fn number_in(word: &str) -> Option<i64> {
+    if word.chars().all(|character| character.is_ascii_digit()) {
+        // More digits than an i64 holds is a typo: read it as the largest
+        return Some(word.parse().unwrap_or(i64::MAX));
+    }
+    const SPELLED: [&str; 12] = [
+        "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
+        "twelve",
+    ];
+    SPELLED
+        .iter()
+        .position(|spelled| *spelled == word)
+        .map(|index| index as i64 + 1)
+}
+
+/// How many days a unit of time is, with a month as 52 weeks over 12
+fn days_in_unit(word: &str) -> Option<i64> {
+    match word {
+        "d" | "day" | "days" => Some(1),
+        "w" | "wk" | "wks" | "week" | "weeks" => Some(7),
+        "m" | "mo" | "mos" | "month" | "months" => Some(52 * 7 / 12),
+        "y" | "yr" | "yrs" | "year" | "years" => Some(52 * 7),
+        _ => None,
     }
 }
 
@@ -1169,13 +1216,23 @@ mod test {
     fn hsh_lead_time_reads_as_whole_weeks() {
         assert_eq!(weeks("4"), 4);
         assert_eq!(weeks("6 weeks"), 6);
+        assert_eq!(weeks("6weeks"), 6);
+        assert_eq!(weeks("4-6 weeks"), 4);
         assert_eq!(weeks("10 days"), 2);
         assert_eq!(weeks("14 Days"), 2);
-        assert_eq!(weeks("3 months"), 0);
+        // Months and years are rounded up to whole weeks, a month as 52 weeks over 12
+        assert_eq!(weeks("3 months"), 13);
+        assert_eq!(weeks("1 month"), 5);
+        assert_eq!(weeks("1 year"), 52);
+        assert_eq!(weeks("2 yrs"), 104);
+        // Spelled-out numbers read too
+        assert_eq!(weeks("Six weeks"), 6);
+        assert_eq!(weeks("three months"), 13);
         assert_eq!(weeks("on request"), 0);
         assert_eq!(weeks(""), 0);
-        // A typo with a huge number of days doesn't overflow
-        assert_eq!(weeks("2147483647 days"), i32::MAX / 7);
+        // A typo with a huge number doesn't overflow
+        assert_eq!(weeks("2147483647 days"), i32::MAX / 7 + 1);
+        assert_eq!(weeks("99999999999999999999999 years"), i32::MAX);
         assert!(reads_as_weeks("6 weeks"));
         assert!(reads_as_weeks("4"));
         assert!(!reads_as_weeks("10 days"));

@@ -516,7 +516,7 @@ export const EvaluateTab: Component = () => {
     {
       c: { id: EXTRA_COLUMN.leadAndDelivery, accessor: leadAndDeliveryText },
       header: () => t('tender.evaluation.lead-and-delivery'),
-      ...getTextCell(),
+      ...getTextCell({ wrapLines: 2 }),
     },
     {
       c: { id: EXTRA_COLUMN.deliveryMethod, accessor: deliveryMethodText },

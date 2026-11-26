@@ -315,14 +315,28 @@ export const deliveryTimeText = (quote: LineQuote): string => {
   return tPlural('tender.quote.weeks', weeks, { count: quantity(weeks) });
 };
 
-const DELIVERY_METHOD: Record<LineQuote['deliveryMethod'], LocaleKey> = {
+/** The lead time comment, when the quote has one. A quote from Health Supply
+ *  Hub keeps HSH's own words here wherever its lead time or method was read
+ *  from other text, so the evaluator sees what the supplier wrote. */
+export const leadTimeCommentText = (quote: LineQuote): string | undefined =>
+  quote.leadTimeComment?.trim() || undefined;
+
+const DELIVERY_METHOD: Record<
+  NonNullable<LineQuote['deliveryMethod']>,
+  LocaleKey
+> = {
   AIR: 'tender.quote.delivery-method-air',
   ROAD: 'tender.quote.delivery-method-road',
   SEA: 'tender.quote.delivery-method-sea',
 };
 
+/** Sea, Air or Road; Not given for a quote from Health Supply Hub with none. */
 export const deliveryMethodText = (quote: LineQuote): string =>
-  t(DELIVERY_METHOD[quote.deliveryMethod]);
+  t(
+    quote.deliveryMethod
+      ? DELIVERY_METHOD[quote.deliveryMethod]
+      : 'tender.quote.delivery-method-not-given'
+  );
 
 /** The quote offers another pack size than the line asks for. */
 export const packDiffers = (line: PageLine, quote: LineQuote): boolean =>

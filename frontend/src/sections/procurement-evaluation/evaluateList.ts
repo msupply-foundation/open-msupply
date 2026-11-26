@@ -267,26 +267,40 @@ export const totalQuotedText = (line: EvaluationLine): string => {
     : '';
 };
 
-/** The preferred quote's lead time and delivery, in weeks. */
+/**
+ * The preferred quote's lead time and delivery, in weeks, then its lead time
+ * comment: for a quote from Health Supply Hub that holds HSH's own words
+ * wherever the weeks were read from other text (hsh rules § downloading).
+ */
 export const leadAndDeliveryText = (line: EvaluationLine): string => {
   const quote = preferredQuote(line);
-  return quote
-    ? tPlural(
-        'tender.quote.weeks',
-        quote.manufacturerLeadTimeWeeks + quote.deliveryTimeWeeks
-      )
-    : '';
+  if (!quote) return '';
+  const weeks = tPlural(
+    'tender.quote.weeks',
+    quote.manufacturerLeadTimeWeeks + quote.deliveryTimeWeeks
+  );
+  const comment = quote.leadTimeComment?.trim();
+  return comment ? `${weeks} · ${comment}` : weeks;
 };
 
-const DELIVERY_METHOD: Record<PreferredQuote['deliveryMethod'], LocaleKey> = {
+const DELIVERY_METHOD: Record<
+  NonNullable<PreferredQuote['deliveryMethod']>,
+  LocaleKey
+> = {
   AIR: 'tender.quote.delivery-method-air',
   ROAD: 'tender.quote.delivery-method-road',
   SEA: 'tender.quote.delivery-method-sea',
 };
 
+/** Sea, Air or Road; Not given for a quote from Health Supply Hub with none. */
 export const deliveryMethodText = (line: EvaluationLine): string => {
   const quote = preferredQuote(line);
-  return quote ? t(DELIVERY_METHOD[quote.deliveryMethod]) : '';
+  if (!quote) return '';
+  return t(
+    quote.deliveryMethod
+      ? DELIVERY_METHOD[quote.deliveryMethod]
+      : 'tender.quote.delivery-method-not-given'
+  );
 };
 
 /** Row marks: no quotes a warning, a preferred quote a success. */

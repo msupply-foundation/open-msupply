@@ -456,13 +456,16 @@ async fn loading_a_returned_template() {
     assert_eq!(first.manufacturer, "Maker Labs");
     assert_eq!(first.manufacturer_lead_time_weeks, 4);
     assert_eq!(first.delivery_time_weeks, 2);
-    assert_eq!(first.delivery_method, repository::TenderDeliveryMethod::Sea);
+    assert_eq!(
+        first.delivery_method,
+        Some(repository::TenderDeliveryMethod::Sea)
+    );
     assert_eq!(first.brand_name, None);
     assert_eq!(first.price_adjustment_percent, 0.0);
     let line_2 = quotes.iter().find(|q| q.tender_line_id == LINE_2).unwrap();
     assert_eq!(
         line_2.delivery_method,
-        repository::TenderDeliveryMethod::Air
+        Some(repository::TenderDeliveryMethod::Air)
     );
 
     // covers: OMS-REG-PRCM-01.13

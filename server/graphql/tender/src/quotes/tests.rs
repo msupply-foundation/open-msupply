@@ -157,7 +157,7 @@ async fn setup(db_name: &str) -> TestGraphqlSettings<TenderQueries, TenderMutati
                 country_of_origin: Some("India".to_string()),
                 manufacturer_lead_time_weeks: 4,
                 delivery_time_weeks: 2,
-                delivery_method: repository::TenderDeliveryMethod::Air,
+                delivery_method: Some(repository::TenderDeliveryMethod::Air),
                 lead_time_comment: Some("Lead".to_string()),
                 supplier_comment: Some("Comment".to_string()),
                 ..Default::default()
