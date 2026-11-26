@@ -278,7 +278,7 @@ export const ConfirmTenderWindow: Component<{
                     <Text>{read().plan.sourcing}</Text>
                   </div>
                 </Stack>
-                <CardGrid minColumnWidth="9rem">
+                <CardGrid minColumnWidth="10rem">
                   <For each={read().plan.facts}>
                     {fact => (
                       <LabelledValue

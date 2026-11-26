@@ -12,7 +12,6 @@ import { methodChoiceLabel } from '../procurement/basics/tenderBasics';
 import { termText } from '../procurement/frame/tenderDetails';
 import {
   GAP_LABEL,
-  incotermLabel,
   planGaps,
   planStepFlag,
   type ConfirmGap,
@@ -288,9 +287,8 @@ export const confirmSummary = (
             ]),
         {
           label: t('tender.plan.incoterm'),
-          value: tender.incoterm
-            ? incotermLabel(tender.incoterm)
-            : EMPTY_FIELD_VALUE,
+          // By its code ("CIP"), as the prototype shows it; Plan names it.
+          value: orDash(tender.incoterm),
           testId: 'tender-confirm-incoterm',
         },
         {

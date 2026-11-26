@@ -285,7 +285,8 @@ describe('OMS-REG-PRCM-SRC-04.6 with no gaps, the window summarises the tender',
     expect(en['tender.sourcing.dates-advertised-from']).toBe('Advertised from');
     expect(en['tender.sourcing.dates-quotes-close_bid']).toBe('Bids close');
     expect(facts[0]?.value).toBe('MOH/2027/04');
-    expect(facts[1]?.value).toBe('tender.plan.incoterm-cif');
+    // The Incoterm by its code, as the prototype shows it.
+    expect(facts[1]?.value).toBe('CIF');
     // The dates are shown, not left empty.
     expect(facts[2]?.value).not.toBe('—');
     expect(facts[3]?.value).not.toBe('—');
