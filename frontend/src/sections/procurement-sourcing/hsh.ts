@@ -271,6 +271,36 @@ export const uploadSummary = (
   };
 };
 
+/**
+ * What the Upload window does with an answer:
+ *
+ * - `uploaded`, and `already`: the window closes, the page shows "Uploaded
+ *   to Health Supply Hub." and the tender is read again. `already` is what
+ *   pressing Upload again gets after a reply was lost on the way back: the
+ *   first press uploaded it, so it says so too.
+ * - `failed` and `not-published`: the window stays, saying why, and the
+ *   tender is read again, as part of it, or all of it, may now be on HSH.
+ * - `none`: no answer reached the window, so it may have uploaded or not.
+ *   The window stays, with Upload, and the tender is read again, so the page
+ *   shows it uploaded if it was; pressing Upload again finds out, as `already`.
+ * - Anything else: the window stays, saying why.
+ */
+export const afterUpload = (
+  outcome: UploadOutcome
+): { close: boolean; notice: boolean; reread: boolean } => {
+  switch (outcome.kind) {
+    case 'uploaded':
+    case 'already':
+      return { close: true, notice: true, reread: true };
+    case 'failed':
+    case 'not-published':
+    case 'none':
+      return { close: false, notice: false, reread: true };
+    default:
+      return { close: false, notice: false, reread: false };
+  }
+};
+
 /** The answer to the request as a whole, for `uploadOutcome`. */
 export const uploadResult = (
   result: GraphqlResult<UploadTenderToHshResult>

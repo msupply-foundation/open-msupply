@@ -14,6 +14,7 @@ import { UploadIcon } from '@/ui/icons';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import type { Incoterm } from '../procurement-plan/planDetails';
 import {
+  afterUpload,
   blockerText,
   canPressUpload,
   isUploadedToHsh,
@@ -122,20 +123,11 @@ export const UploadToHshWindow: Component<{
       )
     );
     setUploading(false);
-    if (answer.kind === 'uploaded') {
-      page.setNotice(uploadedNotice());
-      page.refetch();
-      props.onClose();
-    } else if (answer.kind === 'already') {
-      page.refetch();
-      props.onClose();
-    } else {
-      // Part of it may have reached HSH, which holds the tender as it is; or
-      // every part did, and it is uploaded now, still to publish
-      if (answer.kind === 'failed' || answer.kind === 'not-published')
-        page.refetch();
-      setOutcome(answer);
-    }
+    const next = afterUpload(answer);
+    if (next.notice) page.setNotice(uploadedNotice());
+    if (next.reread) page.refetch();
+    if (next.close) props.onClose();
+    else setOutcome(answer);
   };
 
   const summary = () => {

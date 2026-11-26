@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import commonEn from '@/intl/locales/en/common.json';
 import {
+  afterUpload,
   blockerText,
   canPressUpload,
   checkMovedTender,
@@ -344,6 +345,29 @@ describe('OMS-REG-PRCM-HSH-03.20 an upload whose publishing fails leaves the ten
 describe('OMS-REG-PRCM-HSH-03.22 uploading a tender already uploaded and published is rejected', () => {
   it('offers no Upload once it is Advertised', () => {
     expect(showsUploadAction('ADVERTISED', 'HSH', true)).toBe(false);
+  });
+
+  it('after a lost reply, Upload again answers already: the window closes with the uploaded message', () => {
+    const already = uploadOutcome({
+      __typename: 'UploadTenderToHshError',
+      error: {
+        __typename: 'TenderAlreadyUploadedToHsh',
+        description: 'already',
+      },
+    });
+    expect(afterUpload(already)).toEqual({
+      close: true,
+      notice: true,
+      reread: true,
+    });
+  });
+
+  it('with no answer, the window stays open with Upload, and the tender is read again', () => {
+    expect(afterUpload({ kind: 'none' })).toEqual({
+      close: false,
+      notice: false,
+      reread: true,
+    });
   });
 
   it('closes the window and re-reads the tender when someone else uploaded it first', () => {
