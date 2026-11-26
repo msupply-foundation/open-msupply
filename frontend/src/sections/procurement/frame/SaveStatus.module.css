@@ -2,14 +2,14 @@
    one grid cell, so the status keeps the width of its widest state and the
    header doesn't move as it changes; the shown state is visible, the others
    hidden from sight and from screen readers. Clear of Export/Print beside it:
-   the header's gap alone set it against the button. */
+   the header's gap alone set it against the button. As tall as the
+   buttons, so the header's fit check (Header.tsx) sees one row, not a
+   control that wrapped, and keeps the buttons' labels while they fit. */
 .status {
   display: inline-grid;
+  align-self: stretch;
   place-items: center end;
   margin-inline-end: var(--space-3);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  white-space: nowrap;
 }
 
 .state {
@@ -35,6 +35,14 @@
   height: 1rem;
 }
 
+/* On the words alone: the info mark's popover renders inside the status
+   and would inherit them, holding its help to one cut-off line. */
+.text {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
 /* Saved: the done green, its words toned toward the body text (as an
    Alert's are) so they read in both themes, the tick in the green itself. */
 .status[data-state='saved'] {
@@ -51,13 +59,6 @@
 
 .status[data-state='failed'] {
   color: color-mix(in srgb, var(--error-main) 70%, var(--text-body));
-}
-
-/* Holds the info mark's room while it isn't shown: its 1rem icon and the
-   small gap before it. */
-.infoSpace {
-  display: inline-block;
-  inline-size: calc(1rem + var(--space-1));
 }
 
 .announcer {

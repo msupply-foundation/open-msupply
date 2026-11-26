@@ -53,19 +53,14 @@ export const SaveStatus: Component<{ state: SaveState }> = props => {
           <AlertCircleIcon />
         </span>
         <span class={styles.text}>{t('tender.save-status.not-saved')}</span>
-        {/* Rendered in every state so its width is held, but reachable only
-            while the page is not saved. */}
-        <Show
-          when={props.state === 'failed'}
-          fallback={<span class={styles.infoSpace} aria-hidden="true" />}
-        >
-          <InfoTooltip
-            text={t('tender.save-status.not-saved-help')}
-            label={t('tender.save-status.not-saved-help-label')}
-            placement="bottom"
-            triggerTestId="tender-save-status-help"
-          />
-        </Show>
+        {/* In every state, so its width is held; like the rest of a hidden
+            state it can't be seen, reached or pressed until Not saved. */}
+        <InfoTooltip
+          text={t('tender.save-status.not-saved-help')}
+          label={t('tender.save-status.not-saved-help-label')}
+          placement="bottom"
+          triggerTestId="tender-save-status-help"
+        />
       </span>
       <span class={styles.announcer} role="status" aria-live="polite">
         <Show when={announced()}>{said => words[said()]()}</Show>
