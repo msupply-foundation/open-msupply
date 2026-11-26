@@ -108,7 +108,7 @@ export const UploadToHshWindow: Component<{
   };
   const refusal = () => {
     const found = outcome();
-    return found?.kind === 'refused' ? found.message : undefined;
+    return found?.kind === 'refused' ? found : undefined;
   };
 
   const upload = async () => {
@@ -217,9 +217,14 @@ export const UploadToHshWindow: Component<{
           )}
         </Show>
         <Show when={refusal()}>
-          {message => (
+          {refused => (
             <Alert severity="error" testId="tender-upload-error">
-              {message()}
+              <Stack gap="sm">
+                <Text as="span">{refused().message}</Text>
+                <Show when={refused().detail}>
+                  {detail => <ErrorDetails detail={detail()} />}
+                </Show>
+              </Stack>
             </Alert>
           )}
         </Show>

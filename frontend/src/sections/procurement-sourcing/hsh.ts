@@ -4,7 +4,7 @@ import {
   reportPermissionDenied,
   type GraphqlResult,
 } from '@/api/graphql';
-import { localisedDateTime, t, tPlural } from '@/intl';
+import { localisedDateTime, t, tPlural, type LocaleKey } from '@/intl';
 import { methodChoiceLabel } from '../procurement/basics/tenderBasics';
 import { termText } from '../procurement/frame/tenderDetails';
 import type { Incoterm } from '../procurement-plan/planDetails';
@@ -57,6 +57,91 @@ export const hshUploadProgress = (
     : tender?.hshUploadStartedDatetime
       ? 'started'
       : 'none';
+
+// ── What Health Supply Hub's refusals say ───────────────────────────────────
+
+type UploadError = Extract<
+  UploadTenderToHshResult['uploadTenderToHsh'],
+  { __typename: 'UploadTenderToHshError' }
+>['error'];
+type CheckError = Extract<
+  CheckTenderOnHshResult['checkTenderOnHsh'],
+  { __typename: 'CheckTenderOnHshError' }
+>['error'];
+
+/** Why a request to Health Supply Hub failed, as the server names it. */
+export type HshFailureKind = Extract<
+  UploadError,
+  { __typename: 'HshUploadFailed' }
+>['kind'];
+
+const HSH_FAILURE_KEYS: Record<HshFailureKind, LocaleKey> = {
+  CANNOT_REACH: 'error.hsh-unreachable',
+  INVALID_CREDENTIALS: 'error.hsh-invalid-credentials',
+  NO_ORGANISATION: 'error.hsh-no-organisation',
+  REJECTED: 'error.hsh-rejected',
+  UNEXPECTED_RESPONSE: 'error.hsh-unexpected-answer',
+};
+
+/**
+ * Each refusal the upload and the check can return, but a failure HSH
+ * answered (which has its kind) and a missing document (which names its
+ * file). A later HSH action adds its own refusals here.
+ */
+type HshRefusalType = Exclude<
+  UploadError['__typename'] | CheckError['__typename'],
+  'HshUploadFailed' | 'HshPublishFailed' | 'TenderDocumentFileMissing'
+>;
+
+const HSH_REFUSAL_KEYS: Record<HshRefusalType, LocaleKey> = {
+  TenderNotAdvertisedThroughHsh: 'tender.sourcing.upload-blocked-route',
+  HshNotConnected: 'tender.sourcing.upload-blocked-not-connected',
+  TenderResponseDeadlinePassed: 'tender.sourcing.upload-blocked-deadline',
+  UploadTenderNotConfirmed: 'tender.sourcing.upload-not-confirmed',
+  TenderAlreadyUploadedToHsh: 'tender.sourcing.upload-already',
+  TenderNotUploadedToHsh: 'tender.sourcing.hsh-not-uploaded',
+  RecordNotFound: 'messages.record-not-found',
+  RecordBelongsToAnotherStore: 'tender.items.refusal-another-store',
+};
+
+/** A refusal of an HSH action, as its error's fields come from the server. */
+export type HshRefusal = {
+  __typename: string;
+  description: string;
+  kind?: HshFailureKind;
+  hshDescription?: string;
+};
+
+/**
+ * A refusal of an HSH action, said in the user's language, with the words
+ * behind it as `detail`, for an expandable "More information" under the
+ * message, as Settings › Health Supply Hub shows Test connection's failures.
+ *
+ * - A failure HSH answered (it has a `kind`): what went wrong, such as HSH
+ *   can't be reached, with HSH's own words as the detail.
+ * - A refusal this server made: its own message, and no detail.
+ * - Anything else, such as a refusal added after this was written: "Something
+ *   went wrong", with the server's description as the detail.
+ *
+ * Shared by every HSH action (upload, check, download), so each says the
+ * same thing the same way.
+ */
+export const hshRefusalText = (
+  error: HshRefusal
+): { message: string; detail?: string } => {
+  if (error.kind)
+    return {
+      message: t(HSH_FAILURE_KEYS[error.kind]),
+      detail: error.hshDescription || undefined,
+    };
+  const key: LocaleKey | undefined =
+    error.__typename in HSH_REFUSAL_KEYS
+      ? HSH_REFUSAL_KEYS[error.__typename as HshRefusalType]
+      : undefined;
+  return key
+    ? { message: t(key) }
+    : { message: t('error.something-wrong'), detail: error.description };
+};
 
 // ── Upload to Health Supply Hub ─────────────────────────────────────────────
 
@@ -126,7 +211,10 @@ export const canPressUpload = (
  * - `not-published`: every part reached HSH, but publishing failed. Uploading
  *   again, or reopening the Source tab, publishes it.
  * - `already`: someone else uploaded and published it in the meantime.
- * - `refused`: anything else, with the server's reason.
+ * - `refused`: anything else, with the reason.
+ *
+ * Every reason is in the user's language; HSH's own words, or the server's,
+ * go with it as the detail (`hshRefusalText`).
  * - `none`: no answer to show (the request didn't reach the server, or the
  *   user lacks the ability, which the app reports itself).
  */
@@ -136,7 +224,7 @@ export type UploadOutcome =
   | { kind: 'failed'; reason: string; hshWords: string }
   | { kind: 'not-published'; reason: string; hshWords: string }
   | { kind: 'already' }
-  | { kind: 'refused'; message: string }
+  | { kind: 'refused'; message: string; detail?: string }
   | { kind: 'none' };
 
 export const uploadOutcome = (
@@ -154,13 +242,17 @@ export const uploadOutcome = (
     case 'HshUploadFailed':
       return {
         kind: 'failed',
-        reason: error.description,
+        reason: hshRefusalText(error).message,
         hshWords: error.hshDescription,
       };
     case 'HshPublishFailed':
       return {
         kind: 'not-published',
-        reason: error.description,
+        reason: t(
+          error.kind === 'CANNOT_REACH'
+            ? 'tender.sourcing.upload-not-published-unreachable'
+            : 'tender.sourcing.upload-not-published'
+        ),
         hshWords: error.hshDescription,
       };
     case 'TenderAlreadyUploadedToHsh':
@@ -175,7 +267,7 @@ export const uploadOutcome = (
     case 'RecordNotFound':
     case 'RecordBelongsToAnotherStore':
     case 'UploadTenderNotConfirmed':
-      return { kind: 'refused', message: error.description };
+      return { kind: 'refused', ...hshRefusalText(error) };
   }
 };
 
@@ -312,7 +404,11 @@ export const uploadResult = (
       reportPermissionDenied(missingPermissions(result.errors));
       return { kind: 'none' };
     }
-    return { kind: 'refused', message: result.errors[0]?.message ?? '' };
+    return {
+      kind: 'refused',
+      message: t('error.something-wrong'),
+      detail: result.errors[0]?.message || undefined,
+    };
   }
   if (result.kind !== 'success') return { kind: 'none' };
   return uploadOutcome(result.data.uploadTenderToHsh);
