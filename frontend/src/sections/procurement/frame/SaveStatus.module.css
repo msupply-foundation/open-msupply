@@ -2,14 +2,23 @@
    one grid cell, so the status keeps the width of its widest state and the
    header doesn't move as it changes; the shown state is visible, the others
    hidden from sight and from screen readers. Clear of Export/Print beside it:
-   the header's gap alone set it against the button. As tall as the
-   buttons, so the header's fit check (Header.tsx) sees one row, not a
-   control that wrapped, and keeps the buttons' labels while they fit. */
+   the header's gap alone set it against the button.
+
+   Exactly a button's height, centred as the buttons are: the header's fit
+   check (Header.tsx) reads a control whose top isn't the buttons' top as a
+   row that wrapped, and sheds every button's label to an icon. */
 .status {
   display: inline-grid;
-  align-self: stretch;
   place-items: center end;
+  block-size: var(--button-height);
   margin-inline-end: var(--space-3);
+}
+
+/* As Button's own touch height (Button.module.css). */
+@media (pointer: coarse) {
+  .status {
+    block-size: var(--touch-target);
+  }
 }
 
 .state {
