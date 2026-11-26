@@ -3768,6 +3768,12 @@ export type DocumentsForSuppliersLocked =
     description: Scalars['String']['output'];
   };
 
+export type DownloadTenderInPlanning =
+  DownloadTenderQuotesFromHshErrorInterface & {
+    __typename: 'DownloadTenderInPlanning';
+    description: Scalars['String']['output'];
+  };
+
 export type DownloadTenderQuotesFromHshError = {
   __typename: 'DownloadTenderQuotesFromHshError';
   error: DownloadTenderQuotesFromHshErrorInterface;
@@ -4822,6 +4828,8 @@ export type HshNotConnected = DownloadTenderQuotesFromHshErrorInterface &
 export type HshNotLoadedNode = {
   __typename: 'HshNotLoadedNode';
   currency?: Maybe<Scalars['String']['output']>;
+  /** The attachment's file name */
+  fileName?: Maybe<Scalars['String']['output']>;
   hshCode?: Maybe<Scalars['String']['output']>;
   /** The HSH organisation's name and code */
   hshName?: Maybe<Scalars['String']['output']>;
@@ -4836,8 +4844,18 @@ export type HshNotLoadedNode = {
 
 /** Why a download left something out, or loaded it without a detail */
 export enum HshNotLoadedReason {
+  /**
+   * An attachment HSH didn't give, or that couldn't be kept, isn't loaded; the supplier's
+   * quotes are
+   */
+  AttachmentNotLoaded = 'ATTACHMENT_NOT_LOADED',
   /** Quote lines in a currency mSupply doesn't have aren't loaded */
   CurrencyMissing = 'CURRENCY_MISSING',
+  /**
+   * Quote lines whose packs or pack size aren't more than 0, or whose price is less than 0,
+   * aren't loaded
+   */
+  FiguresNotUsable = 'FIGURES_NOT_USABLE',
   /** Quote lines naming a manufacturer HSH doesn't list load with no manufacturer */
   ManufacturerNotListed = 'MANUFACTURER_NOT_LISTED',
   /**
@@ -4847,6 +4865,8 @@ export enum HshNotLoadedReason {
   SeveralSuppliersLinked = 'SEVERAL_SUPPLIERS_LINKED',
   /** The linked supplier isn't visible in the tender's store; its quotes aren't loaded */
   SupplierNotVisible = 'SUPPLIER_NOT_VISIBLE',
+  /** Quote lines for a tender line the tender doesn't have aren't loaded */
+  TenderLineNotFound = 'TENDER_LINE_NOT_FOUND',
   /** No supplier is linked to the HSH organisation; its quotes aren't loaded */
   UnlinkedOrganisation = 'UNLINKED_ORGANISATION',
 }
@@ -14776,7 +14796,11 @@ export type TenderEvaluationQuoteNode = {
   countryOfOrigin?: Maybe<Scalars['String']['output']>;
   currencyCode: Scalars['String']['output'];
   currencyId: Scalars['String']['output'];
-  deliveryMethod: TenderDeliveryMethod;
+  /**
+   * Blank when the supplier gave none that reads as sea, air or road, as a quote from Health
+   * Supply Hub can be
+   */
+  deliveryMethod?: Maybe<TenderDeliveryMethod>;
   deliveryTimeWeeks: Scalars['Int']['output'];
   /** The quote's own documents: its photos and attachments for this line */
   documentsCount: Scalars['Int']['output'];
@@ -15478,7 +15502,11 @@ export type TenderQuoteNode = {
   countryOfOrigin?: Maybe<Scalars['String']['output']>;
   currencyCode: Scalars['String']['output'];
   currencyId: Scalars['String']['output'];
-  deliveryMethod: TenderDeliveryMethod;
+  /**
+   * Blank when the supplier gave none that reads as sea, air or road, as a quote from Health
+   * Supply Hub can be
+   */
+  deliveryMethod?: Maybe<TenderDeliveryMethod>;
   deliveryTimeWeeks: Scalars['Int']['output'];
   /** The quote's photos and attachments with a version not removed */
   documentCount: Scalars['Int']['output'];
