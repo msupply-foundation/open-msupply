@@ -504,7 +504,7 @@ impl HshClient {
     pub async fn upload_tender_request_file(
         &self,
         tender_request_id: &str,
-        file: HshFile,
+        file: &HshFile,
     ) -> Result<Vec<HshTenderRequestUpload>, HshError> {
         let url = self.settings.tender_request_files_url(tender_request_id);
         let saved_token = self.token.lock().await.clone();
@@ -512,11 +512,11 @@ impl HshClient {
             Some(token) => token,
             None => self.authenticate().await?,
         };
-        let mut response = self.post_file(&url, &file, &token).await?;
+        let mut response = self.post_file(&url, file, &token).await?;
         // HSH answers an expired or unknown token on its file routes with 401
         if response.status() == reqwest::StatusCode::UNAUTHORIZED {
             let token = self.authenticate().await?;
-            response = self.post_file(&url, &file, &token).await?;
+            response = self.post_file(&url, file, &token).await?;
         }
         let status = response.status();
         if !status.is_success() {
@@ -550,8 +550,12 @@ impl HshClient {
         file: &HshFile,
         token: &str,
     ) -> Result<reqwest::Response, HshError> {
-        let mut part =
-            reqwest::multipart::Part::bytes(file.bytes.clone()).file_name(file.file_name.clone());
+        // The bytes are shared, not copied, so a retry after a new sign-in costs nothing more
+        let mut part = reqwest::multipart::Part::stream_with_length(
+            reqwest::Body::from(file.bytes.clone()),
+            file.bytes.len() as u64,
+        )
+        .file_name(file.file_name.clone());
         if let Some(mime_type) = &file.mime_type {
             part = part
                 .mime_str(mime_type)

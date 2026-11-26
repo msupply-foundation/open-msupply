@@ -9694,6 +9694,7 @@ dependencies = [
  "base64",
  "bcrypt",
  "boa_engine",
+ "bytes",
  "calamine",
  "chrono",
  "chrono-tz",

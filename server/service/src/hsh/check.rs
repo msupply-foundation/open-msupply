@@ -19,7 +19,7 @@ use super::{
     settings::{get_hsh_settings, is_central_server_connected_to_hsh},
     suppliers::suppliers_by_hsh_id,
     types::{HshOrganisationRef, HshQuoteSummary, HshTenderRequest, HshTenderRequestStatus},
-    upload::{UPLOADING, publish_on_hsh},
+    upload::{lock_tender_upload, publish_on_hsh},
 };
 use crate::{
     activity_log::activity_log_entry_with_diff,
@@ -123,7 +123,7 @@ pub async fn check_tender_on_hsh(
             && tender_request.status == HshTenderRequestStatus::Draft
             && tender.status == TenderStatus::Confirmed
         {
-            let _uploading = UPLOADING.lock().await;
+            let _uploading = lock_tender_upload(tender_id).await;
             tender_request = publish_on_hsh(
                 &client,
                 tender_id,

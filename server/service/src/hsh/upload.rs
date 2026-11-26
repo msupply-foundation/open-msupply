@@ -31,7 +31,11 @@ use repository::{
     TenderWorkflow, TransactionError,
 };
 use serde::Serialize;
-use tokio::sync::Mutex;
+use std::{
+    collections::HashMap,
+    sync::{Arc, LazyLock, Mutex as SyncMutex},
+};
+use tokio::sync::{Mutex, OwnedMutexGuard};
 
 use super::{
     HshClient, HshError,
@@ -54,9 +58,23 @@ use crate::{
 const TENDER_REQUEST_ALREADY_EXISTS: &str = "TenderRequestAlreadyExists";
 const TENDER_REQUEST_LINE_ALREADY_EXISTS: &str = "TenderRequestLineAlreadyExists";
 
-/// One upload, or publishing, at a time on this server, so two presses of Upload can't send a
-/// tender's documents twice, and a check can't publish a tender an upload is publishing
-pub(super) static UPLOADING: Mutex<()> = Mutex::const_new(());
+/// A lock per tender: one upload, or publishing, of a tender at a time, so two presses of Upload
+/// can't send its documents twice, and a check can't publish a tender an upload is publishing.
+/// Uploads of other tenders don't wait.
+static UPLOADING: LazyLock<SyncMutex<HashMap<String, Arc<Mutex<()>>>>> =
+    LazyLock::new(Default::default);
+
+/// Waits for, and holds, the tender's upload lock. Locks no one holds are dropped as it goes.
+pub(super) async fn lock_tender_upload(tender_id: &str) -> OwnedMutexGuard<()> {
+    let lock = {
+        let mut locks = UPLOADING
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        locks.retain(|_, lock| Arc::strong_count(lock) > 1);
+        locks.entry(tender_id.to_string()).or_default().clone()
+    };
+    lock.lock_owned().await
+}
 
 #[derive(Debug, PartialEq)]
 pub enum UploadTenderToHshError {
@@ -78,8 +96,9 @@ pub enum UploadTenderToHshError {
     /// HSH refused a part of the upload or couldn't be reached. What was sent stays on HSH, and
     /// uploading again carries on from it.
     Hsh(HshError),
-    /// Every part reached HSH, and the tender is uploaded, but HSH didn't publish it. Uploading
-    /// again, or the next check, publishes it.
+    /// Every part reached HSH, and the tender is uploaded, but HSH didn't publish it: the publish
+    /// failed, or HSH holds the tender at a status other than open or closed, such as withdrawn.
+    /// Uploading again, or the next check, publishes a draft.
     PublishFailed(HshError),
     DatabaseError(RepositoryError),
 }
@@ -118,10 +137,32 @@ pub async fn upload_tender_to_hsh(
     tender_id: &str,
     base_dir: &str,
 ) -> Result<TenderRow, UploadTenderToHshError> {
-    let _uploading = UPLOADING.lock().await;
+    let _uploading = lock_tender_upload(tender_id).await;
+    // Database reads and every document's file, read off the async workers
     let plan = {
-        let ctx = service_provider.context(store_id.to_string(), user_id.to_string())?;
-        prepare_hsh_upload(&ctx, store_id, tender_id, base_dir, Utc::now().naive_utc())?
+        let connection_manager = service_provider.connection_manager.clone();
+        let (store_id, tender_id, base_dir) = (
+            store_id.to_string(),
+            tender_id.to_string(),
+            base_dir.to_string(),
+        );
+        tokio::task::spawn_blocking(move || {
+            let connection = connection_manager.connection()?;
+            prepare_upload_plan(
+                &connection,
+                &store_id,
+                &tender_id,
+                &base_dir,
+                Utc::now().naive_utc(),
+            )
+        })
+        .await
+        .map_err(|error| {
+            UploadTenderToHshError::DatabaseError(RepositoryError::as_db_error(
+                "Reading the tender to upload",
+                error.to_string(),
+            ))
+        })??
     };
     let client = HshClient::new(plan.settings.clone()).map_err(UploadTenderToHshError::Hsh)?;
     if !plan.already_uploaded {
@@ -143,6 +184,19 @@ pub async fn upload_tender_to_hsh(
     let published = publish_on_hsh(&client, &plan.tender_id, plan.is_governance)
         .await
         .map_err(UploadTenderToHshError::PublishFailed)?;
+    // Published means open, or closed already. Anything else, such as withdrawn on HSH, leaves the
+    // tender Confirmed, and saying it was uploaded would be wrong
+    if !matches!(
+        published.status,
+        HshTenderRequestStatus::Open | HshTenderRequestStatus::Closed
+    ) {
+        return Err(UploadTenderToHshError::PublishFailed(
+            HshError::UnexpectedResponse(format!(
+                "Health Supply Hub holds the tender as {:?}, not published",
+                published.status
+            )),
+        ));
+    }
     let ctx = service_provider.context(store_id.to_string(), user_id.to_string())?;
     // No supplier is invited on this route, so no date sent is filled and the time zone isn't
     // used
@@ -186,8 +240,17 @@ pub fn prepare_hsh_upload(
     base_dir: &str,
     now: NaiveDateTime,
 ) -> Result<HshUploadPlan, UploadTenderToHshError> {
+    prepare_upload_plan(&ctx.connection, store_id, tender_id, base_dir, now)
+}
+
+fn prepare_upload_plan(
+    connection: &StorageConnection,
+    store_id: &str,
+    tender_id: &str,
+    base_dir: &str,
+    now: NaiveDateTime,
+) -> Result<HshUploadPlan, UploadTenderToHshError> {
     use UploadTenderToHshError as Error;
-    let connection = &ctx.connection;
     let tender = find_store_tender(connection, store_id, tender_id)?;
     if tender.advertising_route != Some(TenderAdvertisingRoute::Hsh) {
         return Err(Error::NotAdvertisedThroughHsh);
@@ -324,7 +387,7 @@ fn documents(
             description: version.file_name.clone(),
             file_name: version.file_name.clone(),
             mime_type: version.mime_type.clone(),
-            bytes,
+            bytes: bytes.into(),
         });
     }
     Ok(uploads)
@@ -361,7 +424,7 @@ pub async fn send_hsh_upload(
             continue;
         }
         client
-            .upload_tender_request_file(&tender_request.id, document.clone())
+            .upload_tender_request_file(&tender_request.id, document)
             .await?;
     }
 

@@ -705,7 +705,7 @@ async fn hsh_upload_against_real_hsh() {
             file_name: "terms.txt".to_string(),
             description: "terms.txt".to_string(),
             mime_type: Some("text/plain".to_string()),
-            bytes: b"Terms and conditions".to_vec(),
+            bytes: bytes::Bytes::from_static(b"Terms and conditions"),
         }],
     };
     let client = HshClient::new(settings).unwrap();
@@ -983,4 +983,44 @@ async fn hsh_upload_stops_when_the_tender_changed() {
     let recorded = record_hsh_upload(&ctx, &plan, sent, now()).unwrap();
     assert!(recorded.hsh_uploaded_datetime.is_some());
     assert_eq!(recorded.status, TenderStatus::Confirmed);
+}
+
+#[actix_rt::test]
+async fn hsh_upload_answered_withdrawn_is_not_published() {
+    let (service_provider, connection, base_dir) =
+        setup("hsh_upload_answered_withdrawn_is_not_published").await;
+    let server = MockServer::start();
+    connect(&connection, &server.base_url());
+    // Every part reached HSH, and publishing is all that is left
+    TenderRowRepository::new(&connection)
+        .upsert_one(&TenderRow {
+            hsh_upload_started_datetime: Some(now()),
+            hsh_uploaded_datetime: Some(now()),
+            hsh_uploaded_by: Some(mock_user_account_a().id),
+            ..confirmed_hsh_tender()
+        })
+        .unwrap();
+    mock_sign_in(&server);
+    // Someone withdrew it on HSH in the meantime
+    server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("query TenderRequests(");
+        then.status(200)
+            .json_body(tender_requests_body("WITHDRAWN"));
+    });
+
+    // covers: OMS-REG-PRCM-HSH-03.20
+    // HSH holds it withdrawn, not published: the upload says it wasn't published, and the
+    // tender stays Confirmed
+    let result = upload_tender_to_hsh(
+        &service_provider,
+        &mock_store_a().id,
+        &mock_user_account_a().id,
+        TENDER,
+        &base_dir,
+    )
+    .await;
+    assert!(matches!(result, Err(Error::PublishFailed(_))));
+    assert_eq!(read_tender(&connection).status, TenderStatus::Confirmed);
 }
