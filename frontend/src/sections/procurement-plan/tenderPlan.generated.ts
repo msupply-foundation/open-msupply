@@ -8,7 +8,7 @@ export type TenderPlanFieldsFragment = {
   status: "PLANNING" | "CONFIRMED" | "ADVERTISED" | "RESPONSES_RECEIVED" | "EVALUATION" | "NEGOTIATION_AND_AWARD" | "FINALISED";
   type: "SUPPLIES";
   sourcingType: "COMPETITIVE" | "DIRECT_CONTRACTING";
-  advertisingRoute: "HSH" | "OTHER";
+  advertisingRoute: "HSH" | "OTHER" | null;
   reference: string | null;
   description: string | null;
   method: "RFQ" | "RFT" | null;
@@ -25,7 +25,7 @@ export type TenderPlanFieldsFragment = {
   confirmedBy: {
   username: string;
 } | null;
-  confirmGaps: Array<"DESCRIPTION" | "METHOD" | "INCOTERM" | "ADVERTISEMENT_DATE" | "RESPONSE_DEADLINE" | "CONTRACT_PERIOD_LENGTH" | "CONTRACT_END_DATE" | "RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT" | "NO_LINES" | "INCOMPLETE_LINES" | "NO_INVITED_SUPPLIER">;
+  confirmGaps: Array<"DESCRIPTION" | "METHOD" | "INCOTERM" | "ADVERTISEMENT_DATE" | "RESPONSE_DEADLINE" | "CONTRACT_PERIOD_LENGTH" | "CONTRACT_END_DATE" | "RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT" | "NO_LINES" | "INCOMPLETE_LINES" | "NO_INVITED_SUPPLIER" | "NO_ADVERTISING_ROUTE">;
 };
 
 export type TenderPlanVariables = {

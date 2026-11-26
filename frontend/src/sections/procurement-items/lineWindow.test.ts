@@ -4,7 +4,7 @@ import { formatCurrency, formatNumber, t } from '@/intl';
 import commonEn from '@/intl/locales/en/common.json';
 import { processInput } from '@/ui/elements/inputs/numberFieldLogic';
 import type { TenderStatus } from '../procurement/frame/tenderSteps';
-import { showsAddItem, type TenderLine } from './itemsList';
+import { canChangeLines, showsAddItems, type TenderLine } from './itemsList';
 import {
   createLineWindow,
   draftFromLine,
@@ -357,11 +357,13 @@ describe('OMS-REG-PRCM-ITM-02.6 a new line’s item picker is disabled once the 
   });
 });
 
-describe('OMS-REG-PRCM-ITM-02.7 Add item is not shown once the tender is confirmed', () => {
-  it('is shown in Planning only', () => {
-    expect(showsAddItem('PLANNING', true)).toBe(true);
-    for (const status of STATUSES.slice(1))
-      expect(showsAddItem(status, true)).toBe(false);
+describe('OMS-REG-PRCM-ITM-02.7 Add items is disabled at Confirmed and not shown once the tender is marked as sent', () => {
+  it('is enabled in Planning only, shown disabled at Confirmed, and gone after', () => {
+    expect(canChangeLines('PLANNING', true)).toBe(true);
+    for (const status of STATUSES.slice(1)) {
+      expect(canChangeLines(status, true)).toBe(false);
+      expect(showsAddItems(status, true)).toBe(status === 'CONFIRMED');
+    }
   });
 });
 

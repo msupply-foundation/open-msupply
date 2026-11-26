@@ -1,8 +1,8 @@
 //! Printing a tender report through `generateReport`, as the front end does: the server's own
 //! schema with access control on, a signed-in user's session cookie, and the report's GraphQL
 //! query run back through the schema as that user. A server test rather than an e2e case: the
-//! hermetic stack's provisional permissions grant every tender ability at login (#1843), so the
-//! refusal can't be reached in the app.
+//! e2e datafile gives every user every tender ability (#1843), so the refusal can't be reached
+//! in the app.
 
 use std::sync::{Arc, Mutex, RwLock};
 

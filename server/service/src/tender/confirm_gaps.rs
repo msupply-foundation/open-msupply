@@ -31,6 +31,8 @@ pub enum TenderConfirmGap {
     IncompleteLines,
     /// No supplier is invited.
     NoInvitedSupplier,
+    /// How the tender reaches suppliers isn't chosen yet.
+    NoAdvertisingRoute,
 }
 
 /// Everything that holds up confirming the tender: the Plan tab's, then the Items tab's, then
@@ -64,14 +66,16 @@ fn items_gaps(
     })
 }
 
-/// A tender not advertised through HSH needs an invited supplier. HSH adds its suppliers as
-/// they respond, after the tender is confirmed and uploaded.
+/// The tender needs its route chosen. One the user sends needs an invited supplier; HSH adds its
+/// suppliers as they respond, after the tender is confirmed and uploaded.
 fn source_gaps(
     connection: &StorageConnection,
     tender: &TenderRow,
 ) -> Result<Vec<TenderConfirmGap>, RepositoryError> {
-    if tender.advertising_route == TenderAdvertisingRoute::Hsh {
-        return Ok(vec![]);
+    match tender.advertising_route {
+        None => return Ok(vec![TenderConfirmGap::NoAdvertisingRoute]),
+        Some(TenderAdvertisingRoute::Hsh) => return Ok(vec![]),
+        Some(TenderAdvertisingRoute::Other) => {}
     }
     let invited = TenderSupplierRepository::new(connection).count(Some(
         TenderSupplierFilter::new().tender_id(EqualFilter::equal_to(tender.id.clone())),
@@ -153,6 +157,47 @@ mod test {
             term: Some(TenderTerm::OneOff),
             ..Default::default()
         }
+    }
+
+    // covers: OMS-REG-PRCM-SRC-04.15
+    #[actix_rt::test]
+    async fn a_tender_with_no_route_lists_choosing_one() {
+        use repository::{
+            TenderAdvertisingRoute, TenderRowRepository, mock::MockDataInserts, test_db::setup_all,
+        };
+
+        use super::tender_confirm_gaps;
+        use crate::tender::test_util::tender_row;
+
+        let (_, connection, _, _) =
+            setup_all("tender_confirm_gap_no_route", MockDataInserts::all()).await;
+        let no_route = TenderRow {
+            advertising_route: None,
+            ..tender_row("no_route", 1, TenderStatus::Planning)
+        };
+        TenderRowRepository::new(&connection)
+            .upsert_one(&no_route)
+            .unwrap();
+        let gaps = tender_confirm_gaps(&connection, &no_route).unwrap();
+        assert_eq!(gaps.last(), Some(&Gap::NoAdvertisingRoute));
+        assert!(!gaps.contains(&Gap::NoInvitedSupplier));
+
+        // Sending it yourself, it needs a supplier; on HSH it doesn't.
+        let yourself = TenderRow {
+            advertising_route: Some(TenderAdvertisingRoute::Other),
+            ..no_route.clone()
+        };
+        assert_eq!(
+            tender_confirm_gaps(&connection, &yourself).unwrap().last(),
+            Some(&Gap::NoInvitedSupplier)
+        );
+        let hsh = TenderRow {
+            advertising_route: Some(TenderAdvertisingRoute::Hsh),
+            ..no_route
+        };
+        let gaps = tender_confirm_gaps(&connection, &hsh).unwrap();
+        assert!(!gaps.contains(&Gap::NoInvitedSupplier));
+        assert!(!gaps.contains(&Gap::NoAdvertisingRoute));
     }
 
     #[test]

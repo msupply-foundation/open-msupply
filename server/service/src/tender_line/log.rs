@@ -60,11 +60,15 @@ impl TenderLineLog {
     }
 }
 
-/// The lines imported from one file.
+/// The lines imported from one file, or added from one master list: the entry names one or
+/// the other, under its own key.
 #[derive(Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) struct TenderLinesImportedLog {
-    pub(crate) file_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) file_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) master_list: Option<String>,
     pub(crate) number_of_lines: usize,
 }
 

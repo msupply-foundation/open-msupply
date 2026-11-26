@@ -8,7 +8,7 @@ export type TenderFrameFragment = {
   number: number;
   status: "PLANNING" | "CONFIRMED" | "ADVERTISED" | "RESPONSES_RECEIVED" | "EVALUATION" | "NEGOTIATION_AND_AWARD" | "FINALISED";
   sourcingType: "COMPETITIVE" | "DIRECT_CONTRACTING";
-  advertisingRoute: "HSH" | "OTHER";
+  advertisingRoute: "HSH" | "OTHER" | null;
   description: string | null;
   method: "RFQ" | "RFT" | null;
   term: "ONE_OFF" | "CONTRACT_PERIOD" | "CONTRACT_END_DATE" | null;

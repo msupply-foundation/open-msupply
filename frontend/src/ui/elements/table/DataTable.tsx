@@ -319,6 +319,17 @@ export type DataTableProps<T, K extends string, G extends string = never> = {
    */
   empty?: JSX.Element;
   /**
+   * A page of its own in place of the table, its header row included, while
+   * there are no rows and nothing is loading: for a list whose empty state
+   * explains how to start (the tender's Items tab). The toolbar stays, and its
+   * icon controls keep their room without showing, so an action in the
+   * toolbar's filter slot sits where it will be once there are rows. Pass it
+   * only while the list holds nothing at all; a list filtered to nothing
+   * keeps the table and its empty state. The one exception to the headers-stay
+   * rule (ui-standards › tables § empty & loading).
+   */
+  emptyPage?: JSX.Element;
+  /**
    * Show the empty state's illustration and "Nothing here" heading. Default
    * true. Pass false for a table that sits among other content — a dialog's
    * search results — where the full empty state would dwarf it; the message
@@ -540,6 +551,8 @@ export function DataTable<T, K extends string, G extends string = never>(
   // signals, focus targets and debounce timers with it
   // (kdd/solid-reactivity-pitfalls §3).
   const filters = children(() => props.filters);
+  // Resolved once for the same reason: it is read to test and to render.
+  const emptyPage = children(() => props.emptyPage);
 
   // --- Sort (manual: the page provides ordered rows and owns the sort state)
   // --- Controlled: the SortingState mirrors the page's props.sort, and a
@@ -1638,8 +1651,17 @@ export function DataTable<T, K extends string, G extends string = never>(
   const floatingRefetch = () =>
     refetching() && refetchIndicatorHome(toolbarInputs()) === 'floating';
 
+  // The empty page shows in place of the table (see `emptyPage`).
+  const showsEmptyPage = () =>
+    !!emptyPage() && !props.loading && table.getRowModel().rows.length === 0;
+
   const controls = (): JSX.Element => (
-    <div class={styles.toolbarControls}>
+    <div
+      class={styles.toolbarControls}
+      // Kept for its room while the empty page shows, but neither seen nor
+      // reachable: there is nothing for it to act on.
+      data-placeholder={showsEmptyPage() ? '' : undefined}
+    >
       <Show when={refetching()}>
         <span class={styles.toolbarLoading}>{refetchSpinner()}</span>
       </Show>
@@ -1902,9 +1924,15 @@ export function DataTable<T, K extends string, G extends string = never>(
         <Show when={floatingRefetch()}>
           <span class={styles.floatingLoading}>{refetchSpinner()}</span>
         </Show>
+        <Show when={showsEmptyPage()}>
+          <div class={styles.emptyPage}>{emptyPage()}</div>
+        </Show>
         <div
           class={styles.tableScroll}
           ref={scrollBox}
+          // Hidden rather than unmounted, so its measurements and scroll
+          // state carry on once rows arrive.
+          hidden={showsEmptyPage()}
           data-view={viewMode()}
           data-empty={table.getRowModel().rows.length === 0 ? '' : undefined}
           data-hidden-left={hiddenLeft() ? '' : undefined}

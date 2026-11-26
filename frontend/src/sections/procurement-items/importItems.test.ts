@@ -28,7 +28,7 @@ import {
   type StoreItem,
 } from './importItems';
 import { createImportWindow, type ImportWindowOptions } from './importWindow';
-import { showsAddItem, type TenderLine } from './itemsList';
+import { canChangeLines, type TenderLine } from './itemsList';
 import { itemsToCsv } from './itemsToCsv';
 import type { ImportTenderLinesVariables } from './tenderItems.generated';
 
@@ -424,9 +424,9 @@ describe('OMS-REG-PRCM-ITM-07.8 adding is all or nothing', () => {
 });
 
 describe('OMS-REG-PRCM-ITM-07.9 adding rows to a confirmed tender is rejected', () => {
-  it('has no Add item, so no import, once the tender is confirmed', () => {
-    expect(showsAddItem('PLANNING', true)).toBe(true);
-    expect(showsAddItem('CONFIRMED', true)).toBe(false);
+  it('has Add items disabled, so no import, once the tender is confirmed', () => {
+    expect(canChangeLines('PLANNING', true)).toBe(true);
+    expect(canChangeLines('CONFIRMED', true)).toBe(false);
   });
 
   const wholeRefusal = (

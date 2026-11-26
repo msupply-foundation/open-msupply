@@ -55,6 +55,7 @@ import {
 import { evaluateListPath } from '../../procurement-evaluation/linePage';
 import { INITIAL_PRICE_BLIND } from '../../procurement-evaluation/priceBlind';
 import { STAGE_TABS } from './stageTabs';
+import { TenderItemsDownload } from '../../procurement-items/TenderItemsDownload';
 import styles from './TenderPage.module.css';
 import { finishedStep, stepDef, visibleFlag } from './stepFlags';
 import {
@@ -269,7 +270,16 @@ const TenderPageView: Component = () => {
                       wrapStatus
                     />
                     <HeaderButtons>
-                      <ExportPrintButton context="TENDER" dataId={node().id} />
+                      <ExportPrintButton
+                        context="TENDER"
+                        dataId={node().id}
+                        extra={
+                          <TenderItemsDownload
+                            storeId={params.storeId}
+                            tenderId={node().id}
+                          />
+                        }
+                      />
                       {/* The log: a reference opened now and then, like the
                           reports, not a step. Hidden while it is open. */}
                       <Show when={showsLog(canViewLog()) && !logOpen()}>

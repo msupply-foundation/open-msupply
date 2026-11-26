@@ -33,6 +33,9 @@ pub struct ImportTenderLinesInput {
     pub tender_id: String,
     /// The name of the file the rows came from, for the tender's log
     pub file_name: String,
+    /// The name of the master list the rows came from, when they did: the tender's log names
+    /// it in place of the file name
+    pub master_list_name: Option<String>,
     /// In the file's row order
     pub lines: Vec<ImportTenderLineInput>,
 }
@@ -42,11 +45,13 @@ impl ImportTenderLinesInput {
         let ImportTenderLinesInput {
             tender_id,
             file_name,
+            master_list_name,
             lines,
         } = self;
         ServiceInput {
             tender_id,
             file_name,
+            master_list_name,
             lines: lines
                 .into_iter()
                 .map(

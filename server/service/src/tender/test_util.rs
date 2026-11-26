@@ -4,9 +4,9 @@
 use chrono::{NaiveDate, Timelike, Utc};
 use repository::{
     ActivityLogRow, ActivityLogRowRepository, ActivityLogType, EqualFilter, StorageConnection,
-    TenderDeliveryMethod, TenderExchangeRateRow, TenderLineRow, TenderQuoteEvaluationOutcome,
-    TenderQuoteRow, TenderRow, TenderSourcingType, TenderStatus, TenderSupplierAddedBy,
-    TenderSupplierRow,
+    TenderAdvertisingRoute, TenderDeliveryMethod, TenderExchangeRateRow, TenderLineRow,
+    TenderQuoteEvaluationOutcome, TenderQuoteRow, TenderRow, TenderSourcingType, TenderStatus,
+    TenderSupplierAddedBy, TenderSupplierRow,
     activity_log::{ActivityLogFilter, ActivityLogRepository},
     mock::{currency_a, mock_store_a, mock_user_account_a},
 };
@@ -23,6 +23,7 @@ pub(crate) fn tender_row(id: &str, number: i64, status: TenderStatus) -> TenderR
         tender_number: number,
         status,
         sourcing_type: TenderSourcingType::Competitive,
+        advertising_route: Some(TenderAdvertisingRoute::Other),
         created_datetime: now,
         created_by: mock_user_account_a().id,
         confirmed_datetime: reached_confirmed.then_some(now),

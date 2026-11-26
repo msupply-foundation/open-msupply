@@ -15,14 +15,18 @@ import {
   gapLinkSearch,
   listsSourceGap,
   openingStepFlags,
-  showsSourceStepNote,
+  hasSourceGap,
+  reviewSourceLink,
+  routeSummary,
   sourceGapStillListed,
   sourceStepFlag,
+  showsSourceStepNote,
   type ConfirmPermission,
   type ConfirmSupplier,
   type ConfirmTender,
   type GapLine,
 } from './confirmWindow';
+import { confirmPlacement } from './routeChoice';
 import { moveOutcome } from './statusMoves';
 
 /*
@@ -59,6 +63,7 @@ const tender = (extra: Partial<ConfirmTender> = {}): ConfirmTender => ({
   status: 'PLANNING',
   description: 'Antibiotics 2027',
   sourcingType: 'COMPETITIVE',
+  advertisingRoute: 'OTHER',
   method: 'RFQ',
   incoterm: 'CIF',
   responseDeadlineDatetime: '2027-03-01T10:00:00Z',
@@ -154,10 +159,12 @@ describe('OMS-REG-PRCM-SRC-04.4 following the Source gap opens the Source tab wi
   });
 
   it('shows the step note on arrival while no supplier is invited', () => {
-    expect(showsSourceStepNote(true, 'PLANNING', 0)).toBe(true);
-    expect(showsSourceStepNote(false, 'PLANNING', 0)).toBe(false);
-    expect(showsSourceStepNote(true, 'PLANNING', 1)).toBe(false);
-    expect(showsSourceStepNote(true, 'CONFIRMED', 0)).toBe(false);
+    expect(showsSourceStepNote(true, 'PLANNING', 'OTHER', 0)).toBe(true);
+    expect(showsSourceStepNote(false, 'PLANNING', 'OTHER', 0)).toBe(false);
+    expect(showsSourceStepNote(true, 'PLANNING', 'OTHER', 1)).toBe(false);
+    expect(showsSourceStepNote(true, 'CONFIRMED', 'OTHER', 0)).toBe(false);
+    // On HSH, suppliers are invited there: no supplier is needed here.
+    expect(showsSourceStepNote(true, 'PLANNING', 'HSH', 0)).toBe(false);
     expect(en['tender.sourcing.needed-note']).toBe(
       'Needed before you confirm: {{gaps}}.'
     );
@@ -454,5 +461,48 @@ describe('OMS-REG-PRCM-03.5 confirming succeeds once every field required to con
   it('enables Confirm with nothing listed', () => {
     expect(planFields([])).toBeUndefined();
     expect(canPressConfirm([], can, false)).toBe(true);
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-04.15 Confirm tender appears only once a route is chosen; the server refuses confirming a tender with no route', () => {
+  it('offers no Confirm tender, so the window lists no route gap', () => {
+    expect(confirmPlacement(null)).toBe('none');
+    expect(listsSourceGap(['NO_ADVERTISING_ROUTE'])).toBe(false);
+    expect(confirmGapLines(['NO_ADVERTISING_ROUTE'], COMPLETE)).toEqual([]);
+  });
+
+  it('holds no Source gap of its own until a route is chosen, nor on HSH', () => {
+    expect(hasSourceGap('PLANNING', null, 0)).toBe(false);
+    expect(hasSourceGap('PLANNING', 'HSH', 0)).toBe(false);
+    expect(hasSourceGap('PLANNING', 'OTHER', 0)).toBe(true);
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-04.16 the summary’s Source section names the route', () => {
+  it('sent yourself: how many suppliers, with Review suppliers', () => {
+    expect(routeSummary({ route: 'OTHER', suppliers: ['Acme', 'Beta'] })).toBe(
+      'tender.sourcing.summary-sent-yourself'
+    );
+    expect(en['tender.sourcing.summary-sent-yourself_other']).toBe(
+      'Sent yourself to {{count}} suppliers'
+    );
+    expect(reviewSourceLink('OTHER', false)).toBe(
+      'tender.sourcing.review-suppliers'
+    );
+  });
+
+  it('on HSH: what happens after confirming, with Review Source for an approver only', () => {
+    expect(routeSummary({ route: 'HSH', suppliers: [] })).toBe(
+      'tender.sourcing.summary-hsh'
+    );
+    expect(reviewSourceLink('HSH', true)).toBe('tender.sourcing.review-source');
+    expect(reviewSourceLink('HSH', false)).toBeUndefined();
+  });
+
+  it('reads the route from the tender', () => {
+    expect(
+      confirmSummary(tender({ advertisingRoute: 'HSH' }), COMPLETE, []).route
+    ).toBe('HSH');
+    expect(confirmSummary(tender(), COMPLETE, []).route).toBe('OTHER');
   });
 });

@@ -31,6 +31,15 @@ use repository::{
     },
     test_db::setup_all,
 };
+use repository::{
+    ItemLinkRow, ItemLinkRowRepository, MasterListLineFilter, MasterListLineRepository,
+    MasterListLineRow, MasterListLineRowRepository, MasterListNameJoinFilter,
+    MasterListNameJoinRepository, MasterListNameJoinRow, NameLinkRow, NameLinkRowRepository,
+};
+use repository::{
+    ItemStoreJoinFilter, ItemStoreJoinRow, ItemStoreJoinRowRepository,
+    ItemStoreJoinRowRepositoryTrait, LocationRow, LocationRowRepository,
+};
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, RwLock},
@@ -3003,13 +3012,13 @@ async fn item_references_are_found_by_code_or_id() {
                 Some("unit_name"),
                 "unit_name and unit_id conflict: Vial resolves to vial but unit_id contains tab"
             ),
-            (3, Some("unit_name"), "referenced record not found"),
+            (3, Some("unit_name"), "unit_name \"Box\" not found"),
             (
                 3,
                 Some("restricted_location_type_code"),
-                "referenced record not found"
+                "restricted_location_type_code \"WARM\" not found"
             ),
-            (4, Some("unit_id"), "referenced record not found"),
+            (4, Some("unit_id"), "unit_id \"missing_unit\" not found"),
         ]
     );
 
@@ -5327,11 +5336,15 @@ async fn name_references_are_found_by_code_or_id() {
             (
                 2,
                 Some("supplying_store_code"),
-                "referenced record not found"
+                "supplying_store_code \"NOPE\" not found"
             ),
             // Row 3's id alone is saved as given, as sync saves it.
-            (4, Some("supplying_store_id"), "referenced record not found"),
-            (5, Some("currency_code"), "referenced record not found"),
+            (
+                4,
+                Some("supplying_store_id"),
+                "supplying_store_id \"other\" not found"
+            ),
+            (5, Some("currency_code"), "currency_code \"EUR\" not found"),
             (6, Some("custom_data"), "custom_data must be JSON, or blank"),
             (
                 7,
@@ -5923,7 +5936,7 @@ async fn a_store_finds_a_store_name_by_code_or_by_id() {
     assert_eq!(
         row_errors(&summary),
         vec![
-            (2, Some("name_code"), "referenced record not found"),
+            (2, Some("name_code"), "name_code \"NOPE\" not found"),
             (
                 3,
                 Some("name_id"),
@@ -6232,7 +6245,7 @@ async fn a_name_finds_a_supplying_store_the_store_sheet_adds() {
     let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
     let not_found: Vec<_> = row_errors(&summary)
         .into_iter()
-        .filter(|(_, _, message)| *message == "referenced record not found")
+        .filter(|(_, _, message)| message.ends_with("not found"))
         .collect();
     assert_eq!(
         not_found,
@@ -6240,14 +6253,18 @@ async fn a_name_finds_a_supplying_store_the_store_sheet_adds() {
             (
                 2,
                 Some("supplying_store_code"),
-                "referenced record not found"
+                "supplying_store_code \"GONE\" not found"
             ),
             (
                 3,
                 Some("supplying_store_code"),
-                "referenced record not found"
+                "supplying_store_code \"NEW2\" not found"
             ),
-            (4, Some("supplying_store_id"), "referenced record not found"),
+            (
+                4,
+                Some("supplying_store_id"),
+                "supplying_store_id \"not_synced_yet\" not found"
+            ),
         ]
     );
     // Counted against the name sheet, though found after the store sheet ran.
@@ -6294,7 +6311,7 @@ async fn without_a_store_sheet_a_missing_supplying_store_is_saved_by_its_id() {
         vec![(
             2,
             Some("supplying_store_code"),
-            "referenced record not found"
+            "supplying_store_code \"GONE\" not found"
         )]
     );
     assert_eq!(summary.tables[0].inserted, 2);
@@ -6809,7 +6826,7 @@ async fn a_name_store_join_finds_its_store_and_name_by_code_or_id() {
     assert_eq!(
         row_errors(&summary),
         vec![
-            (2, Some("store_code"), "referenced record not found"),
+            (2, Some("store_code"), "store_code \"NOPE\" not found"),
             (
                 3,
                 Some("name_code"),
@@ -6818,14 +6835,14 @@ async fn a_name_store_join_finds_its_store_and_name_by_code_or_id() {
             (
                 4,
                 Some("name_id"),
-                "Moreau, Anna (P001) is a patient. Which stores see a patient isn't imported"
+                "Moreau, Anna (P001) is a patient, so import doesn't change which stores see a patient"
             ),
             (
                 5,
                 Some("name_id"),
                 "Inventory adjustments (invad) is a system name, as the server needs it, so import can't change which stores see it"
             ),
-            (6, Some("name_code"), "referenced record not found"),
+            (6, Some("name_code"), "name_code \"invad\" not found"),
             (
                 7,
                 Some("name_type"),
@@ -6864,6 +6881,14 @@ async fn a_name_store_join_row_cannot_change_its_store_or_name() {
     let ctx = service_provider.basic_context().unwrap();
     // Two joins for one store and name, as legacy data can have.
     add_join(&connection, "join_clinic_2", "store_main", "clinic");
+    StoreRowRepository::new(&connection)
+        .upsert_one(&StoreRow {
+            id: "store_ward".to_string(),
+            code: "WD".to_string(),
+            name_id: "clinic".to_string(),
+            ..Default::default()
+        })
+        .unwrap();
 
     let path = write_file(
         dir.path(),
@@ -6887,6 +6912,7 @@ async fn a_name_store_join_row_cannot_change_its_store_or_name() {
                 ("name_code", "CL1"),
                 ("name_is_supplier", "TRUE"),
             ]),
+            join_row(&[("id", "join_own"), ("store_code", "WD")]),
         ]),
     );
     let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
@@ -6908,9 +6934,50 @@ async fn a_name_store_join_row_cannot_change_its_store_or_name() {
                 Some("id"),
                 "ambiguous reference, please provide id instead"
             ),
+            (
+                6,
+                Some("store_code"),
+                "store_code and id conflict: Main store (MAIN) in store MS has store_code MS and id join_own, but this row has store_code WD and id join_own"
+            ),
         ]
     );
     assert_eq!(summary.tables[0].updated, 1);
+}
+
+// covers: OMS-REG-CDIO-01.148
+
+#[actix_rt::test]
+async fn a_name_store_join_row_with_only_an_id_cannot_touch_a_patients_or_system_names_record() {
+    let (connection, service_provider, dir) = join_setup("central_data_join_id_only_patient").await;
+    let ctx = service_provider.basic_context().unwrap();
+    let before = joins_of(&connection, "store_main");
+
+    let path = write_file(
+        dir.path(),
+        join_sheet(vec![
+            join_row(&[("id", "join_patient"), ("delete", "DELETE")]),
+            join_row(&[("id", "join_invad"), ("delete", "DELETE")]),
+            join_row(&[("id", "join_patient"), ("name_is_supplier", "TRUE")]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    let patient =
+        "Moreau, Anna (P001) is a patient, so import doesn't change which stores see a patient";
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (2, Some("name_id"), patient),
+            (
+                3,
+                Some("name_id"),
+                "Inventory adjustments (invad) is a system name, as the server needs it, so import can't change which stores see it"
+            ),
+            (4, Some("name_id"), patient),
+        ]
+    );
+    assert_eq!(joins_of(&connection, "store_main"), before);
 }
 
 // covers: OMS-REG-CDIO-01.150
@@ -6977,7 +7044,7 @@ async fn a_name_store_join_finds_a_store_the_store_sheet_adds_and_a_missing_refe
         .unwrap();
     assert_eq!(
         row_errors(&summary),
-        vec![(3, Some("store_code"), "referenced record not found")]
+        vec![(3, Some("store_code"), "store_code \"NOPE\" not found")]
     );
     assert_eq!(joins_of(&connection, "store_main"), before);
 }
@@ -7281,7 +7348,10 @@ async fn user_permissions_export_then_import_makes_no_changes() {
     let (connection, service_provider, dir) =
         permission_setup("central_data_permission_round_trip").await;
     let ctx = as_user(&service_provider, IMPORTER);
-    let before = permissions_of(&connection, "anna");
+    let before = (
+        permissions_of(&connection, "anna"),
+        permissions_of(&connection, "admin"),
+    );
     // Sorted in any letter case, so after anna.
     UserAccountRowRepository::new(&connection)
         .upsert_one(&UserAccountRow {
@@ -7302,7 +7372,7 @@ async fn user_permissions_export_then_import_makes_no_changes() {
         sheet.headers,
         [PERMISSION_HEADERS.as_slice(), &["store_name"]].concat()
     );
-    // Not the unknown permission, Carl's, the setup admin's or the importer's (no user row). By
+    // The setup admin's, but not the unknown permission, Carl's or the importer's (no user row). By
     // username, store code, permission, then context name.
     let rows: Vec<&[String]> = sheet.rows.iter().map(|row| row.cells.as_slice()).collect();
     let row = |id, username, permission, context_name, context_id| {
@@ -7323,6 +7393,7 @@ async fn user_permissions_export_then_import_makes_no_changes() {
     assert_eq!(
         rows,
         [
+            row("admin_report", "admin", "REPORT", "", ""),
             row(
                 "anna_documents",
                 "anna",
@@ -7359,9 +7430,15 @@ async fn user_permissions_export_then_import_makes_no_changes() {
         .import(&ctx, &path, &no_sessions(), today())
         .unwrap();
     assert_eq!(summary.errors, vec![]);
-    assert_eq!(summary.tables[0].unchanged, 5);
+    assert_eq!(summary.tables[0].unchanged, 6);
     assert_eq!(summary.changes, vec![]);
-    assert_eq!(permissions_of(&connection, "anna"), before);
+    assert_eq!(
+        (
+            permissions_of(&connection, "anna"),
+            permissions_of(&connection, "admin"),
+        ),
+        before
+    );
 }
 
 // covers: OMS-REG-CDIO-01.46, .153
@@ -7377,16 +7454,18 @@ async fn a_user_permission_export_searches_username_and_store_code() {
             .count
     };
 
+    // The setup admin's too.
     assert_eq!(
         count(None),
         RecordCount {
-            matching: 5,
-            total: 5
+            matching: 6,
+            total: 6
         }
     );
     assert_eq!(count(Some(" ANNA ")).matching, 4);
     assert_eq!(count(Some("ben")).matching, 1);
-    assert_eq!(count(Some("ms")).matching, 5);
+    assert_eq!(count(Some("admin")).matching, 1);
+    assert_eq!(count(Some("ms")).matching, 6);
     // Not the store's name or the permission.
     assert_eq!(count(Some("Main")).matching, 0);
     assert_eq!(count(Some("REPORT")).matching, 0);
@@ -7533,6 +7612,14 @@ async fn a_user_permission_finds_its_references_and_cannot_change_them() {
         permission_setup("central_data_permission_references").await;
     let ctx = as_user(&service_provider, IMPORTER);
     let before = permissions_of(&connection, "anna");
+    StoreRowRepository::new(&connection)
+        .upsert_one(&StoreRow {
+            id: "store_wd".to_string(),
+            code: "WD".to_string(),
+            name_id: "ms_name".to_string(),
+            ..Default::default()
+        })
+        .unwrap();
 
     let path = write_file(
         dir.path(),
@@ -7610,6 +7697,18 @@ async fn a_user_permission_finds_its_references_and_cannot_change_them() {
                 ("store_code", "XX"),
                 ("permission", "REPORT"),
             ]),
+            permission_row(&[
+                ("id", "anna_stocktake"),
+                ("username", "anna"),
+                ("store_code", "WD"),
+                ("permission", "STOCKTAKE_QUERY"),
+            ]),
+            permission_row(&[
+                ("id", "anna_stocktake"),
+                ("username", "anna"),
+                ("store_code", "MS"),
+                ("permission", "REPORT"),
+            ]),
         ]),
     );
     let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
@@ -7636,16 +7735,99 @@ async fn a_user_permission_finds_its_references_and_cannot_change_them() {
                 Some("context_id"),
                 "context_id and id conflict: anna: DOCUMENT_QUERY for Immunisation in store MS has context_id immunisation and id anna_documents, but this row has a blank context_id and id anna_documents"
             ),
-            (6, Some("store_code"), "referenced record not found"),
+            (6, Some("store_code"), "store_code \"XX\" not found"),
+            (
+                7,
+                Some("store_code"),
+                "store_code and id conflict: anna: STOCKTAKE_QUERY in store MS has store_code MS and id anna_stocktake, but this row has store_code WD and id anna_stocktake"
+            ),
+            (
+                8,
+                Some("permission"),
+                "permission and id conflict: anna: STOCKTAKE_QUERY in store MS has permission STOCKTAKE_QUERY and id anna_stocktake, but this row has permission REPORT and id anna_stocktake"
+            ),
         ]
     );
     assert_eq!(permissions_of(&connection, "anna"), before);
 }
 
+// covers: OMS-REG-CDIO-01.157, .205
+
+#[actix_rt::test]
+async fn a_user_permission_row_can_give_the_setup_admin_a_permission_but_not_take_one_away() {
+    let (connection, service_provider, dir) =
+        permission_setup("central_data_permission_setup_admin").await;
+    // MS is on this server's site, store_a on another.
+    KeyValueStoreRepository::new(&connection)
+        .set_i32(KeyType::SettingsSyncSiteId, Some(0))
+        .unwrap();
+    let ctx = as_user(&service_provider, IMPORTER);
+
+    let path = write_file(
+        dir.path(),
+        permission_sheet(vec![permission_row(&[
+            ("username", "admin"),
+            ("store_code", "MS"),
+            ("permission", "STOCKTAKE_QUERY"),
+        ])]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(summary.tables[0].inserted, 1);
+    assert_eq!(permissions_of(&connection, "admin").len(), 2);
+
+    let path = write_file(
+        dir.path(),
+        permission_sheet(vec![
+            permission_row(&[("id", "admin_report"), ("delete", "DELETE")]),
+            permission_row(&[
+                ("username", "admin"),
+                ("store_code", "MS"),
+                ("permission", "STOCKTAKE_QUERY"),
+                ("delete", "DELETE"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    let message =
+        "admin is protected, as the server needs it, so import can't take away their permissions";
+    assert_eq!(
+        row_errors(&summary),
+        vec![(2, Some("id"), message), (3, Some("username"), message)]
+    );
+    assert_eq!(permissions_of(&connection, "admin").len(), 2);
+
+    // Their account isn't on store_a's site, so that site couldn't apply the record.
+    let path = write_file(
+        dir.path(),
+        permission_sheet(vec![permission_row(&[
+            ("username", "admin"),
+            ("store_id", "store_a"),
+            ("permission", "STOCKTAKE_QUERY"),
+        ])]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("store_id"),
+            "admin is only on this server, so import can't give them permissions in another site's store: code is on site 100"
+        )]
+    );
+    assert_eq!(permissions_of(&connection, "admin").len(), 2);
+}
+
 // covers: OMS-REG-CDIO-01.157
 
 #[actix_rt::test]
-async fn a_user_permission_row_cannot_touch_a_protected_or_deleted_user_or_lock_you_out() {
+async fn a_user_permission_row_cannot_touch_a_server_user_or_deleted_user_or_lock_you_out() {
     let (connection, service_provider, dir) =
         permission_setup("central_data_permission_protected").await;
     grant_server_admin(&connection, "anna");
@@ -7666,11 +7848,10 @@ async fn a_user_permission_row_cannot_touch_a_protected_or_deleted_user_or_lock_
         dir.path(),
         permission_sheet(vec![
             permission_row(&[
-                ("username", "admin"),
+                ("user_id", SYSTEM_USER_ID),
                 ("store_code", "MS"),
                 ("permission", "STOCKTAKE_QUERY"),
             ]),
-            permission_row(&[("id", "admin_report"), ("delete", "DELETE")]),
             permission_row(&[
                 ("username", "carl"),
                 ("store_code", "MS"),
@@ -7684,42 +7865,42 @@ async fn a_user_permission_row_cannot_touch_a_protected_or_deleted_user_or_lock_
     let summary = CentralDataService
         .import(&ctx, &path, &no_sessions(), today())
         .unwrap();
+    let errors = row_errors(&summary);
+    // The users the server records its own work as get no permissions.
+    assert_eq!((errors[0].0, errors[0].1), (2, Some("user_id")));
+    assert!(
+        errors[0].2.ends_with(
+            "is protected, as the server needs it, so import can't change their permissions"
+        ),
+        "{}",
+        errors[0].2
+    );
     assert_eq!(
-        row_errors(&summary),
-        vec![
-            (
-                2,
-                Some("username"),
-                "admin is protected, as the server needs it, so import can't change their permissions"
-            ),
+        errors[1..],
+        [
             (
                 3,
-                Some("id"),
-                "admin is protected, as the server needs it, so import can't change their permissions"
-            ),
-            (
-                4,
                 Some("username"),
                 "carl is deleted, so they can't be given a permission"
             ),
             (
-                5,
+                4,
                 Some("delete"),
                 "This is your last server-admin permission. You can't take it away, or you couldn't give it back"
             ),
             (
-                6,
+                5,
                 Some("delete"),
                 "This is your last central-data edit permission. You can't take it away, or you couldn't import again to give it back"
             ),
             (
-                7,
+                6,
                 Some("delete"),
                 "This is your access to your last store on this server. You can't take it away, or you couldn't log in again"
             ),
         ]
     );
-    assert_eq!(permissions_of(&connection, "admin").len(), 1);
+    assert!(permissions_of(&connection, SYSTEM_USER_ID).is_empty());
     assert!(
         permissions_of(&connection, "anna")
             .iter()
@@ -7877,9 +8058,13 @@ async fn a_delete_row_with_a_missing_reference_applies_nothing() {
     assert_eq!(
         row_errors(&summary),
         vec![
-            (3, Some("username"), "referenced record not found"),
-            (4, Some("store_code"), "referenced record not found"),
-            (5, Some("context_name"), "referenced record not found"),
+            (3, Some("username"), "username \"nobody\" not found"),
+            (4, Some("store_code"), "store_code \"NOPE\" not found"),
+            (
+                5,
+                Some("context_name"),
+                "context_name \"No such program\" not found"
+            ),
         ]
     );
     // Row 2's delete is rolled back with the rest.
@@ -7918,11 +8103,11 @@ async fn a_name_delete_row_with_a_missing_reference_applies_nothing() {
     assert_eq!(
         row_errors(&summary),
         vec![
-            (3, Some("currency_code"), "referenced record not found"),
+            (3, Some("currency_code"), "currency_code \"XXX\" not found"),
             (
                 4,
                 Some("supplying_store_code"),
-                "referenced record not found"
+                "supplying_store_code \"NOPE\" not found"
             ),
         ]
     );
@@ -8024,7 +8209,10 @@ async fn user_stores_export_then_import_makes_no_changes() {
     let (connection, service_provider, dir) =
         user_store_setup("central_data_user_store_round_trip").await;
     let ctx = as_user(&service_provider, IMPORTER);
-    let before = store_joins_of(&connection, "anna");
+    let before = (
+        store_joins_of(&connection, "anna"),
+        store_joins_of(&connection, "admin"),
+    );
 
     let bytes = CentralDataService
         .export(&ctx, &[user_stores_containing(None)])
@@ -8039,11 +8227,22 @@ async fn user_stores_export_then_import_makes_no_changes() {
         sheet.headers,
         [USER_STORE_HEADERS.as_slice(), &["store_name"]].concat()
     );
-    // Not deleted Carl's or the setup admin's. By username, then store code.
+    // The setup admin's, but not deleted Carl's. By username, then store code.
     let rows: Vec<&[String]> = sheet.rows.iter().map(|row| row.cells.as_slice()).collect();
     assert_eq!(
         rows,
         [
+            [
+                "admin_store_ms",
+                "admin",
+                "admin",
+                "MS",
+                "store_ms",
+                "true",
+                "",
+                "Main store"
+            ]
+            .map(String::from),
             [
                 "anna_store_ms",
                 "anna",
@@ -8073,9 +8272,15 @@ async fn user_stores_export_then_import_makes_no_changes() {
         .import(&ctx, &path, &no_sessions(), today())
         .unwrap();
     assert_eq!(summary.errors, vec![]);
-    assert_eq!(summary.tables[0].unchanged, 2);
+    assert_eq!(summary.tables[0].unchanged, 3);
     assert_eq!(summary.changes, vec![]);
-    assert_eq!(store_joins_of(&connection, "anna"), before);
+    assert_eq!(
+        (
+            store_joins_of(&connection, "anna"),
+            store_joins_of(&connection, "admin"),
+        ),
+        before
+    );
 }
 
 // covers: OMS-REG-CDIO-01.46, .162
@@ -8100,15 +8305,17 @@ async fn a_user_store_export_searches_username_and_store_code() {
             .count
     };
 
+    // The setup admin's join too, but not deleted Carl's.
     assert_eq!(
         count(None),
         RecordCount {
-            matching: 3,
-            total: 3
+            matching: 4,
+            total: 4
         }
     );
     assert_eq!(count(Some(" ANNA ")).matching, 2);
-    assert_eq!(count(Some("ms")).matching, 2);
+    assert_eq!(count(Some("admin")).matching, 1);
+    assert_eq!(count(Some("ms")).matching, 3);
     // Not the store's name.
     assert_eq!(count(Some("Main")).matching, 0);
 }
@@ -8389,18 +8596,93 @@ async fn a_user_store_finds_its_references_and_cannot_change_them() {
                 Some("id"),
                 "id conflict: anna in store MS has id anna_store_ms, but this row has id copy"
             ),
-            (7, Some("store_code"), "referenced record not found"),
+            (7, Some("store_code"), "store_code \"XX\" not found"),
         ]
     );
     assert_eq!(summary.tables[0].unchanged, 1);
     assert_eq!(store_joins_of(&connection, "anna"), before);
 }
 
+// covers: OMS-REG-CDIO-01.167, .204
+
+#[actix_rt::test]
+async fn a_user_store_row_can_give_the_setup_admin_a_store_but_not_take_one_away() {
+    let (connection, service_provider, dir) =
+        user_store_setup("central_data_user_store_setup_admin").await;
+    // store_a is on this server's site, store_b on another.
+    KeyValueStoreRepository::new(&connection)
+        .set_i32(KeyType::SettingsSyncSiteId, Some(mock_store_a().site_id))
+        .unwrap();
+    let ctx = as_user(&service_provider, IMPORTER);
+
+    let path = write_file(
+        dir.path(),
+        user_store_sheet(vec![user_store_row(&[
+            ("username", "admin"),
+            ("store_id", "store_a"),
+            ("is_default", "FALSE"),
+        ])]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(summary.tables[0].inserted, 1);
+    // With store access there, so they can log in to it.
+    assert_eq!(
+        store_access_of(&connection, "admin"),
+        [mock_store_a().id, "store_ms".to_string()]
+    );
+
+    let path = write_file(
+        dir.path(),
+        user_store_sheet(vec![
+            user_store_row(&[("id", "admin_store_ms"), ("delete", "DELETE")]),
+            user_store_row(&[
+                ("username", "admin"),
+                ("store_id", "store_a"),
+                ("delete", "DELETE"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    let message =
+        "admin is protected, as the server needs it, so import can't take away their stores";
+    assert_eq!(
+        row_errors(&summary),
+        vec![(2, Some("id"), message), (3, Some("username"), message)]
+    );
+    assert_eq!(store_joins_of(&connection, "admin").len(), 2);
+
+    // Their account isn't on store_b's site, so that site couldn't apply the record.
+    let path = write_file(
+        dir.path(),
+        user_store_sheet(vec![user_store_row(&[
+            ("username", "admin"),
+            ("store_id", "store_b"),
+            ("is_default", "FALSE"),
+        ])]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("store_id"),
+            "admin is only on this server, so import can't give them stores in another site's store: code is on site 2"
+        )]
+    );
+    assert_eq!(store_joins_of(&connection, "admin").len(), 2);
+}
+
 // covers: OMS-REG-CDIO-01.167
 
 #[actix_rt::test]
-async fn a_user_store_row_cannot_touch_a_protected_user_give_a_deleted_user_a_store_or_lock_you_out()
- {
+async fn a_user_store_row_cannot_touch_a_server_user_give_a_deleted_user_a_store_or_lock_you_out() {
     let (connection, service_provider, dir) =
         user_store_setup("central_data_user_store_protected").await;
     grant_server_admin(&connection, "anna");
@@ -8414,11 +8696,15 @@ async fn a_user_store_row_cannot_touch_a_protected_user_give_a_deleted_user_a_st
         dir.path(),
         user_store_sheet(vec![
             user_store_row(&[
-                ("username", "admin"),
+                ("user_id", SYSTEM_USER_ID),
                 ("store_id", "store_a"),
                 ("is_default", "FALSE"),
             ]),
-            user_store_row(&[("id", "admin_store_ms"), ("delete", "DELETE")]),
+            user_store_row(&[
+                ("user_id", PLUGIN_USER_ID),
+                ("store_id", "store_a"),
+                ("is_default", "FALSE"),
+            ]),
             user_store_row(&[
                 ("username", "carl"),
                 ("store_id", "store_a"),
@@ -8430,19 +8716,10 @@ async fn a_user_store_row_cannot_touch_a_protected_user_give_a_deleted_user_a_st
     let summary = CentralDataService
         .import(&ctx, &path, &no_sessions(), today())
         .unwrap();
+    let errors = row_errors(&summary);
     assert_eq!(
-        row_errors(&summary),
-        vec![
-            (
-                2,
-                Some("username"),
-                "admin is protected, as the server needs it, so import can't change their stores"
-            ),
-            (
-                3,
-                Some("id"),
-                "admin is protected, as the server needs it, so import can't change their stores"
-            ),
+        errors[2..],
+        [
             (
                 4,
                 Some("username"),
@@ -8455,7 +8732,18 @@ async fn a_user_store_row_cannot_touch_a_protected_user_give_a_deleted_user_a_st
             ),
         ]
     );
-    assert_eq!(store_joins_of(&connection, "admin").len(), 1);
+    // The users the server records its own work as get no stores.
+    for (error, row) in errors[..2].iter().zip([2, 3]) {
+        assert_eq!((error.0, error.1), (row, Some("user_id")));
+        assert!(
+            error.2.ends_with(
+                "is protected, as the server needs it, so import can't change their stores"
+            ),
+            "{}",
+            error.2
+        );
+    }
+    assert_eq!(store_joins_of(&connection, SYSTEM_USER_ID).len(), 0);
     assert_eq!(store_joins_of(&connection, "carl").len(), 1);
     assert_eq!(store_joins_of(&connection, "anna").len(), 2);
 }
@@ -8853,8 +9141,8 @@ async fn a_user_store_delete_row_with_a_missing_reference_applies_nothing() {
     assert_eq!(
         row_errors(&summary),
         vec![
-            (3, Some("username"), "referenced record not found"),
-            (4, Some("store_code"), "referenced record not found"),
+            (3, Some("username"), "username \"nobody\" not found"),
+            (4, Some("store_code"), "store_code \"NOPE\" not found"),
         ]
     );
     // Row 2's delete is rolled back with the rest.
@@ -8925,4 +9213,2571 @@ async fn a_user_store_finds_a_user_the_user_sheet_adds_who_can_then_log_in() {
         .collect();
     assert_eq!(offered, ["store_ms"]);
     assert_eq!(store_access_of(&connection, &dina.id), ["store_ms"]);
+}
+
+// Master list lines
+
+const LINE_HEADERS: [&str; 7] = [
+    "id",
+    "master_list_name",
+    "master_list_id",
+    "item_code",
+    "item_id",
+    "price_per_unit",
+    "delete",
+];
+
+fn line_sheet_data(rows: Vec<Vec<Value>>) -> SheetData {
+    sheet_data("master_list_line", &LINE_HEADERS, rows)
+}
+
+fn line_sheet(rows: Vec<Vec<Value>>) -> Vec<u8> {
+    sheet::write(vec![line_sheet_data(rows)]).unwrap()
+}
+
+/// A row of `LINE_HEADERS` with the given cells; the others are blank.
+fn line_row(cells: &[(&str, &str)]) -> Vec<Value> {
+    LINE_HEADERS
+        .iter()
+        .map(
+            |header| match cells.iter().find(|(column, _)| column == header) {
+                Some((_, cell)) if !cell.is_empty() => Value::Text(cell.to_string()),
+                _ => Value::Empty,
+            },
+        )
+        .collect()
+}
+
+fn add_line(
+    connection: &StorageConnection,
+    id: &str,
+    master_list_id: &str,
+    item_id: &str,
+    price_per_unit: Option<f64>,
+) {
+    MasterListLineRowRepository::new(connection)
+        .upsert_one(&MasterListLineRow {
+            id: id.to_string(),
+            master_list_id: master_list_id.to_string(),
+            price_per_unit,
+            item_id: item_id.to_string(),
+        })
+        .unwrap();
+}
+
+/// Each of the master list's lines, as (id, item id, price), in id order.
+fn lines_of(
+    connection: &StorageConnection,
+    master_list_id: &str,
+) -> Vec<(String, String, Option<f64>)> {
+    MasterListLineRepository::new(connection)
+        .query_by_filter(
+            MasterListLineFilter::new()
+                .master_list_id(EqualFilter::equal_to(master_list_id.to_string())),
+            None,
+        )
+        .unwrap()
+        .into_iter()
+        .map(|line| (line.id, line.item_id, line.price_per_unit))
+        .collect()
+}
+
+fn lines_containing(contains: Option<&str>) -> ExportTable {
+    ExportTable {
+        table: CentralDataTable::MasterListLine,
+        filter: ExportFilter {
+            contains: contains.map(str::to_string),
+            ..Default::default()
+        },
+    }
+}
+
+/// `item_setup`, with Ibuprofen, the master lists Essential medicines and Clinic list, and lines
+/// putting Paracetamol on both, Ibuprofen on Essential medicines, and Ibuprofen on the placeholder
+/// master list.
+async fn line_setup(name: &str) -> (StorageConnection, ServiceProvider, TempDir) {
+    let (connection, service_provider, dir) = item_setup(name).await;
+    ItemRowRepository::new(&connection)
+        .upsert_one(&ItemRow {
+            id: "ibuprofen".to_string(),
+            code: "IBU".to_string(),
+            name: "Ibuprofen".to_string(),
+            is_active: true,
+            ..Default::default()
+        })
+        .unwrap();
+    let master_lists = MasterListRowRepository::new(&connection);
+    master_lists.upsert_one(&essential_medicines()).unwrap();
+    master_lists
+        .upsert_one(&MasterListRow {
+            id: "clinic".to_string(),
+            name: "Clinic list".to_string(),
+            is_active: true,
+            ..Default::default()
+        })
+        .unwrap();
+    add_line(
+        &connection,
+        "line_eml_para",
+        "eml",
+        "paracetamol",
+        Some(2.5),
+    );
+    add_line(&connection, "line_eml_ibu", "eml", "ibuprofen", None);
+    add_line(
+        &connection,
+        "line_clinic_para",
+        "clinic",
+        "paracetamol",
+        Some(3.0),
+    );
+    add_line(
+        &connection,
+        "line_missing",
+        MISSING_PROGRAM,
+        "ibuprofen",
+        None,
+    );
+    (connection, service_provider, dir)
+}
+
+// covers: OMS-REG-CDIO-01.10, .11, .175, .180
+
+#[actix_rt::test]
+async fn master_list_lines_export_then_import_makes_no_changes() {
+    let (connection, service_provider, dir) = line_setup("central_data_line_round_trip").await;
+    let ctx = service_provider.basic_context().unwrap();
+    // A lower-case name, which sorts after Essential medicines when letter case counts.
+    MasterListRowRepository::new(&connection)
+        .upsert_one(&MasterListRow {
+            id: "antenatal".to_string(),
+            name: "antenatal".to_string(),
+            is_active: true,
+            ..Default::default()
+        })
+        .unwrap();
+    add_line(
+        &connection,
+        "line_antenatal_para",
+        "antenatal",
+        "paracetamol",
+        None,
+    );
+    let before = (
+        lines_of(&connection, "antenatal"),
+        lines_of(&connection, "eml"),
+        lines_of(&connection, "clinic"),
+    );
+
+    let bytes = CentralDataService
+        .export(&ctx, &[lines_containing(None)])
+        .unwrap();
+    let path = write_file(dir.path(), bytes);
+    let Ok(sheets) = sheet::read(&path, MAX_IMPORT_ROWS) else {
+        panic!("the export reads back")
+    };
+    let sheet = &sheets[0];
+    assert_eq!(
+        sheet.headers,
+        [LINE_HEADERS.as_slice(), &["item_name"]].concat()
+    );
+    // By master list name in any letter case, then item code; not the placeholder master list's.
+    let rows: Vec<&[String]> = sheet.rows.iter().map(|row| row.cells.as_slice()).collect();
+    assert_eq!(
+        rows,
+        [
+            [
+                "line_antenatal_para",
+                "antenatal",
+                "antenatal",
+                "PARA",
+                "paracetamol",
+                "",
+                "",
+                "Paracetamol"
+            ],
+            [
+                "line_clinic_para",
+                "Clinic list",
+                "clinic",
+                "PARA",
+                "paracetamol",
+                "3",
+                "",
+                "Paracetamol"
+            ],
+            [
+                "line_eml_ibu",
+                "Essential medicines",
+                "eml",
+                "IBU",
+                "ibuprofen",
+                "",
+                "",
+                "Ibuprofen"
+            ],
+            [
+                "line_eml_para",
+                "Essential medicines",
+                "eml",
+                "PARA",
+                "paracetamol",
+                "2.5",
+                "",
+                "Paracetamol"
+            ],
+        ]
+    );
+
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(summary.tables[0].unchanged, 4);
+    assert_eq!(summary.changes, vec![]);
+    assert_eq!(
+        (
+            lines_of(&connection, "antenatal"),
+            lines_of(&connection, "eml"),
+            lines_of(&connection, "clinic")
+        ),
+        before
+    );
+}
+
+// covers: OMS-REG-CDIO-01.46, .176
+
+#[actix_rt::test]
+async fn a_master_list_line_export_searches_master_list_name_and_item_code() {
+    let (_, service_provider, _) = line_setup("central_data_line_filter").await;
+    let ctx = service_provider.basic_context().unwrap();
+    let count = |contains: Option<&str>| {
+        CentralDataService
+            .export_counts(&ctx, &[lines_containing(contains)])
+            .unwrap()[0]
+            .count
+    };
+
+    assert_eq!(
+        count(None),
+        RecordCount {
+            matching: 3,
+            total: 3
+        }
+    );
+    assert_eq!(count(Some(" para ")).matching, 2);
+    assert_eq!(count(Some("essential")).matching, 2);
+    assert_eq!(count(Some("clinic")).matching, 1);
+    // Not the placeholder master list's line, whose item has the code too: the search's two
+    // sides are grouped, so the placeholder is left out whichever side matches.
+    assert_eq!(count(Some("IBU")).matching, 1);
+    // Not the item's name, nor the master list's code.
+    assert_eq!(count(Some("ibuprofen")).matching, 0);
+    assert_eq!(count(Some("EML")).matching, 0);
+}
+
+// covers: OMS-REG-CDIO-01.12, .25, .26, .36, .55, .177
+
+#[actix_rt::test]
+async fn master_list_line_rows_add_update_and_delete_by_master_list_and_item() {
+    let (connection, service_provider, dir) = line_setup("central_data_line_upsert").await;
+    let ctx = service_provider.basic_context().unwrap();
+
+    let path = write_file(
+        dir.path(),
+        line_sheet(vec![
+            line_row(&[("master_list_name", "Clinic list")]),
+            line_row(&[("item_code", "IBU"), ("price_per_unit", "1.5")]),
+            line_row(&[
+                ("master_list_name", "Clinic list"),
+                ("item_code", "PARA"),
+                ("delete", "delete"),
+            ]),
+            line_row(&[
+                ("master_list_name", "Clinic list"),
+                ("item_code", "IBU"),
+                ("price_per_unit", "cheap"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (
+                2,
+                Some("item_code"),
+                "item_code is required for a new master list line"
+            ),
+            (
+                3,
+                Some("master_list_name"),
+                "master_list_name is required for a new master list line"
+            ),
+            (
+                4,
+                Some("delete"),
+                "\"delete\" is not valid. Type DELETE to delete this row, or leave it blank"
+            ),
+            (5, Some("price_per_unit"), "\"cheap\" must be a number"),
+        ]
+    );
+
+    let path = write_file(
+        dir.path(),
+        line_sheet(vec![
+            // A new line, with no price.
+            line_row(&[("master_list_name", "Clinic list"), ("item_code", "IBU")]),
+            // No id: found by its master list and item.
+            line_row(&[
+                ("master_list_name", "Essential medicines"),
+                ("item_code", "PARA"),
+                ("price_per_unit", "2.75"),
+            ]),
+            line_row(&[
+                ("id", "line_clinic_para"),
+                ("master_list_name", "Clinic list"),
+                ("item_code", "PARA"),
+                ("price_per_unit", "3"),
+                ("delete", "DELETE"),
+            ]),
+            // Already gone: unchanged.
+            line_row(&[("id", "gone"), ("delete", "DELETE")]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(
+        summary.tables,
+        vec![TableChanges {
+            table: CentralDataTable::MasterListLine,
+            inserted: 1,
+            updated: 1,
+            deleted: 1,
+            unchanged: 1,
+            error_count: 0,
+        }]
+    );
+    assert_eq!(
+        summary
+            .changes
+            .iter()
+            .map(|change| (change.record.as_str(), change.change))
+            .collect::<Vec<_>>(),
+        [
+            ("Ibuprofen (IBU) on Clinic list", Change::Inserted),
+            ("Paracetamol (PARA) on Essential medicines", Change::Updated),
+            ("Paracetamol (PARA) on Clinic list", Change::Deleted),
+        ]
+    );
+    assert_eq!(
+        summary.changes[1].fields,
+        vec![FieldChange {
+            column: "price_per_unit",
+            from: "2.5".to_string(),
+            to: "2.75".to_string(),
+        }]
+    );
+    let clinic = lines_of(&connection, "clinic");
+    assert_eq!(clinic.len(), 1);
+    assert_eq!((clinic[0].1.as_str(), clinic[0].2), ("ibuprofen", None));
+    assert_eq!(
+        lines_of(&connection, "eml"),
+        [
+            ("line_eml_ibu".to_string(), "ibuprofen".to_string(), None),
+            (
+                "line_eml_para".to_string(),
+                "paracetamol".to_string(),
+                Some(2.75)
+            ),
+        ]
+    );
+
+    // A blank price clears it; a DELETE row may keep the saved values, but not change them.
+    let path = write_file(
+        dir.path(),
+        line_sheet(vec![
+            line_row(&[("id", "line_eml_para"), ("price_per_unit", "")]),
+            line_row(&[
+                ("master_list_name", "Essential medicines"),
+                ("item_code", "IBU"),
+                ("price_per_unit", "4"),
+                ("delete", "DELETE"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            3,
+            Some("delete"),
+            "A row marked DELETE can't also change price_per_unit. Clear it or put back the saved value"
+        )]
+    );
+    assert_eq!(summary.tables[0].updated, 1);
+}
+
+// covers: OMS-REG-CDIO-01.183
+
+#[actix_rt::test]
+async fn a_master_list_line_price_cannot_be_negative() {
+    let (connection, service_provider, dir) = line_setup("central_data_line_negative_price").await;
+    let ctx = service_provider.basic_context().unwrap();
+    // A saved negative price, as legacy mSupply could send it.
+    add_line(
+        &connection,
+        "line_clinic_ibu",
+        "clinic",
+        "ibuprofen",
+        Some(-1.0),
+    );
+
+    let path = write_file(
+        dir.path(),
+        line_sheet(vec![
+            line_row(&[("id", "line_eml_para"), ("price_per_unit", "-0.5")]),
+            // 0 is a price.
+            line_row(&[("id", "line_eml_ibu"), ("price_per_unit", "0")]),
+            // A saved negative price stays editable while the row leaves it as it is.
+            line_row(&[
+                ("id", "line_clinic_ibu"),
+                ("master_list_name", "Clinic list"),
+                ("price_per_unit", "-1"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("price_per_unit"),
+            "price_per_unit can't be negative"
+        )]
+    );
+    assert_eq!(
+        (summary.tables[0].updated, summary.tables[0].unchanged),
+        (1, 1)
+    );
+}
+
+// covers: OMS-REG-CDIO-01.184
+
+#[actix_rt::test]
+async fn two_saved_lines_for_one_master_list_and_item_are_found_by_id() {
+    let (connection, service_provider, dir) = line_setup("central_data_line_shared_pair").await;
+    let ctx = service_provider.basic_context().unwrap();
+    // A line for another item, merged into Paracetamol since: both lines now hold Paracetamol.
+    ItemRowRepository::new(&connection)
+        .upsert_one(&ItemRow {
+            id: "old_para".to_string(),
+            code: "PARA-OLD".to_string(),
+            name: "Paracetamol (old)".to_string(),
+            is_active: true,
+            ..Default::default()
+        })
+        .unwrap();
+    add_line(
+        &connection,
+        "line_eml_old_para",
+        "eml",
+        "old_para",
+        Some(3.0),
+    );
+    ItemLinkRowRepository::new(&connection)
+        .upsert_one(&ItemLinkRow {
+            id: "old_para".to_string(),
+            item_id: "paracetamol".to_string(),
+        })
+        .unwrap();
+    let ids = |connection: &StorageConnection| -> Vec<(String, String)> {
+        lines_of(connection, "eml")
+            .into_iter()
+            .map(|(id, item_id, _)| (id, item_id))
+            .collect()
+    };
+    let shared = |id: &str| (id.to_string(), "paracetamol".to_string());
+    assert_eq!(
+        ids(&connection),
+        [
+            ("line_eml_ibu".to_string(), "ibuprofen".to_string()),
+            shared("line_eml_old_para"),
+            shared("line_eml_para"),
+        ]
+    );
+
+    // An export writes both, and imports unchanged.
+    let bytes = CentralDataService
+        .export(&ctx, &[lines_containing(None)])
+        .unwrap();
+    let path = write_file(dir.path(), bytes);
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(summary.tables[0].unchanged, 4);
+
+    let path = write_file(
+        dir.path(),
+        line_sheet(vec![
+            // Without an id, the pair finds both.
+            line_row(&[
+                ("master_list_name", "Essential medicines"),
+                ("item_code", "PARA"),
+                ("price_per_unit", "9"),
+            ]),
+            line_row(&[
+                ("master_list_name", "Essential medicines"),
+                ("item_code", "PARA"),
+                ("delete", "DELETE"),
+            ]),
+            // With one, it settles which.
+            line_row(&[
+                ("id", "line_eml_old_para"),
+                ("master_list_name", "Essential medicines"),
+                ("item_code", "PARA"),
+                ("price_per_unit", "4"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    let ambiguous = "ambiguous reference, please provide id instead";
+    assert_eq!(
+        row_errors(&summary),
+        vec![(2, Some("id"), ambiguous), (3, Some("id"), ambiguous)]
+    );
+    assert_eq!(summary.tables[0].updated, 1);
+
+    // A DELETE row with an id removes that line alone.
+    let path = write_file(
+        dir.path(),
+        line_sheet(vec![line_row(&[
+            ("id", "line_eml_old_para"),
+            ("delete", "DELETE"),
+        ])]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(summary.tables[0].deleted, 1);
+    assert_eq!(
+        ids(&connection),
+        [
+            ("line_eml_ibu".to_string(), "ibuprofen".to_string()),
+            shared("line_eml_para"),
+        ]
+    );
+}
+
+// covers: OMS-REG-CDIO-01.24, .39, .178, .179
+
+#[actix_rt::test]
+async fn a_master_list_line_finds_its_references_and_cannot_change_them() {
+    let (connection, service_provider, dir) = line_setup("central_data_line_references").await;
+    let ctx = service_provider.basic_context().unwrap();
+    // An inactive list with an active one's name doesn't make the name ambiguous; two active
+    // ones sharing a name, as legacy mSupply can send them, do.
+    let master_lists = MasterListRowRepository::new(&connection);
+    master_lists
+        .upsert_one(&MasterListRow {
+            id: "old_clinic".to_string(),
+            name: "Clinic list".to_string(),
+            is_active: false,
+            ..Default::default()
+        })
+        .unwrap();
+    for id in ["ward_a", "ward_b"] {
+        master_lists
+            .upsert_one(&MasterListRow {
+                id: id.to_string(),
+                name: "Ward list".to_string(),
+                is_active: true,
+                ..Default::default()
+            })
+            .unwrap();
+    }
+
+    let path = write_file(
+        dir.path(),
+        line_sheet(vec![
+            line_row(&[("master_list_name", "Nope"), ("item_code", "IBU")]),
+            line_row(&[("master_list_name", "Ward list"), ("item_code", "IBU")]),
+            line_row(&[("master_list_id", "clinic"), ("item_code", "NOPE")]),
+            line_row(&[
+                ("id", "line_eml_para"),
+                ("master_list_name", "Clinic list"),
+                ("item_code", "PARA"),
+            ]),
+            line_row(&[("id", "line_eml_para"), ("item_id", "ibuprofen")]),
+            line_row(&[
+                ("id", "copied"),
+                ("master_list_name", "Essential medicines"),
+                ("item_code", "PARA"),
+            ]),
+            line_row(&[
+                ("master_list_name", "Clinic list"),
+                ("item_code", "PARA"),
+                ("item_id", "ibuprofen"),
+            ]),
+            // The id settles the ambiguous name.
+            line_row(&[
+                ("master_list_name", "Ward list"),
+                ("master_list_id", "ward_b"),
+                ("item_code", "IBU"),
+            ]),
+            // The same item on the same list again changes the record the row above added.
+            line_row(&[
+                ("master_list_id", "ward_b"),
+                ("item_code", "IBU"),
+                ("price_per_unit", "1"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (
+                2,
+                Some("master_list_name"),
+                "master_list_name \"Nope\" not found"
+            ),
+            (
+                3,
+                Some("master_list_name"),
+                "ambiguous reference, please provide id instead"
+            ),
+            (4, Some("item_code"), "item_code \"NOPE\" not found"),
+            (
+                5,
+                Some("master_list_name"),
+                "master_list_name and id conflict: Paracetamol (PARA) on Essential medicines has master_list_name Essential medicines and id line_eml_para, but this row has master_list_name Clinic list and id line_eml_para"
+            ),
+            (
+                6,
+                Some("item_id"),
+                "item_id and id conflict: Paracetamol (PARA) on Essential medicines has item_id paracetamol and id line_eml_para, but this row has item_id ibuprofen and id line_eml_para"
+            ),
+            (
+                7,
+                Some("id"),
+                "id conflict: Paracetamol (PARA) on Essential medicines has id line_eml_para, but this row has id copied"
+            ),
+            (
+                8,
+                Some("item_code"),
+                "item_code and item_id conflict: PARA resolves to paracetamol but item_id contains ibuprofen"
+            ),
+            (10, None, "Row 9 already changes this record"),
+        ]
+    );
+    assert_eq!(summary.tables[0].inserted, 1);
+}
+
+// covers: OMS-REG-CDIO-01.180
+
+#[actix_rt::test]
+async fn a_master_list_line_row_cannot_touch_the_placeholder_master_list() {
+    let (connection, service_provider, dir) = line_setup("central_data_line_protected").await;
+    let ctx = service_provider.basic_context().unwrap();
+
+    let path = write_file(
+        dir.path(),
+        line_sheet(vec![
+            line_row(&[("master_list_id", MISSING_PROGRAM), ("item_code", "PARA")]),
+            line_row(&[("id", "line_missing"), ("delete", "DELETE")]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    let message =
+        "missing_program is protected, as the server needs it, so import can't change its items";
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (2, Some("master_list_id"), message),
+            (3, Some("master_list_id"), message),
+        ]
+    );
+    assert_eq!(lines_of(&connection, MISSING_PROGRAM).len(), 1);
+}
+
+// covers: OMS-REG-CDIO-01.181
+
+#[actix_rt::test]
+async fn a_master_list_line_delete_row_with_a_missing_reference_applies_nothing() {
+    let (connection, service_provider, dir) = line_setup("central_data_line_delete_missing").await;
+    let ctx = service_provider.basic_context().unwrap();
+    let before = lines_of(&connection, "eml");
+
+    let path = write_file(
+        dir.path(),
+        line_sheet(vec![
+            line_row(&[
+                ("master_list_name", "Essential medicines"),
+                ("item_code", "PARA"),
+                ("delete", "DELETE"),
+            ]),
+            line_row(&[
+                ("master_list_name", "Essential medicines"),
+                ("item_code", "NOPE"),
+                ("delete", "DELETE"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(3, Some("item_code"), "item_code \"NOPE\" not found")]
+    );
+    assert_eq!(lines_of(&connection, "eml"), before);
+}
+
+// covers: OMS-REG-CDIO-01.182
+
+#[actix_rt::test]
+async fn a_master_list_line_finds_a_master_list_and_item_earlier_sheets_add() {
+    let (connection, service_provider, dir) = line_setup("central_data_line_earlier_sheets").await;
+    let ctx = service_provider.basic_context().unwrap();
+
+    // Sheets run in table order, not file order.
+    let path = write_file(
+        dir.path(),
+        sheet::write(vec![
+            line_sheet_data(vec![line_row(&[
+                ("master_list_name", "Hospital list"),
+                ("item_code", "AMOX"),
+                ("price_per_unit", "0.5"),
+            ])]),
+            sheet_data(
+                "master_list",
+                &MASTER_LIST_HEADERS,
+                vec![master_list_row([
+                    "hospital",
+                    "",
+                    "Hospital list",
+                    "",
+                    "TRUE",
+                    "FALSE",
+                    "",
+                ])],
+            ),
+            sheet_data("item", &ITEM_HEADERS, vec![new_item("AMOX", "Tab", "", "")]),
+        ])
+        .unwrap(),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    let amoxicillin = find_item(&connection, "AMOX");
+    let lines = lines_of(&connection, "hospital");
+    assert_eq!(lines.len(), 1);
+    assert_eq!((&lines[0].1, lines[0].2), (&amoxicillin.id, Some(0.5)));
+}
+
+// Names on master lists
+
+const NAME_JOIN_HEADERS: [&str; 7] = [
+    "id",
+    "master_list_name",
+    "master_list_id",
+    "name_code",
+    "name_type",
+    "name_id",
+    "delete",
+];
+
+fn name_join_sheet_data(rows: Vec<Vec<Value>>) -> SheetData {
+    sheet_data("master_list_name_join", &NAME_JOIN_HEADERS, rows)
+}
+
+fn name_join_sheet(rows: Vec<Vec<Value>>) -> Vec<u8> {
+    sheet::write(vec![name_join_sheet_data(rows)]).unwrap()
+}
+
+/// A row of `NAME_JOIN_HEADERS` with the given cells; the others are blank.
+fn name_join_row(cells: &[(&str, &str)]) -> Vec<Value> {
+    NAME_JOIN_HEADERS
+        .iter()
+        .map(
+            |header| match cells.iter().find(|(column, _)| column == header) {
+                Some((_, cell)) if !cell.is_empty() => Value::Text(cell.to_string()),
+                _ => Value::Empty,
+            },
+        )
+        .collect()
+}
+
+fn add_name_join(connection: &StorageConnection, id: &str, master_list_id: &str, name_id: &str) {
+    MasterListNameJoinRepository::new(connection)
+        .upsert_one(&MasterListNameJoinRow {
+            id: id.to_string(),
+            master_list_id: master_list_id.to_string(),
+            name_id: name_id.to_string(),
+        })
+        .unwrap();
+}
+
+/// Each of the master list's joins, as (id, name id), in id order.
+fn name_joins_of(connection: &StorageConnection, master_list_id: &str) -> Vec<(String, String)> {
+    MasterListNameJoinRepository::new(connection)
+        .query_by_filter(MasterListNameJoinFilter {
+            master_list_id: Some(EqualFilter::equal_to(master_list_id.to_string())),
+            ..Default::default()
+        })
+        .unwrap()
+        .into_iter()
+        .map(|(join, _)| (join.id, join.name_id))
+        .collect()
+}
+
+fn name_joins_containing(contains: Option<&str>) -> ExportTable {
+    ExportTable {
+        table: CentralDataTable::MasterListNameJoin,
+        filter: ExportFilter {
+            contains: contains.map(str::to_string),
+            ..Default::default()
+        },
+    }
+}
+
+/// `name_setup`, with the master lists Essential medicines and Clinic list. Essential medicines is
+/// given to the clinic, the main store's name, the deleted clinic, the patient and the system name
+/// `invad`; Clinic list to the clinic; the placeholder master list to the clinic.
+async fn name_join_setup(name: &str) -> (StorageConnection, ServiceProvider, TempDir) {
+    let (connection, service_provider, dir) = name_setup(name).await;
+    let master_lists = MasterListRowRepository::new(&connection);
+    master_lists.upsert_one(&essential_medicines()).unwrap();
+    master_lists
+        .upsert_one(&MasterListRow {
+            id: "clinic_list".to_string(),
+            name: "Clinic list".to_string(),
+            is_active: true,
+            ..Default::default()
+        })
+        .unwrap();
+    for (id, master_list_id, name_id) in [
+        ("mlnj_eml_clinic", "eml", "clinic"),
+        ("mlnj_eml_main", "eml", "main_store_name"),
+        ("mlnj_eml_closed", "eml", "closed"),
+        ("mlnj_eml_patient", "eml", "patient"),
+        ("mlnj_eml_invad", "eml", "invad"),
+        ("mlnj_clinic_list_clinic", "clinic_list", "clinic"),
+        ("mlnj_missing", MISSING_PROGRAM, "clinic"),
+    ] {
+        add_name_join(&connection, id, master_list_id, name_id);
+    }
+    (connection, service_provider, dir)
+}
+
+// covers: OMS-REG-CDIO-01.10, .11, .185, .189
+
+#[actix_rt::test]
+async fn master_list_name_joins_export_then_import_makes_no_changes() {
+    let (connection, service_provider, dir) =
+        name_join_setup("central_data_name_join_round_trip").await;
+    let ctx = service_provider.basic_context().unwrap();
+    let before = (
+        name_joins_of(&connection, "eml"),
+        name_joins_of(&connection, "clinic_list"),
+    );
+
+    let bytes = CentralDataService
+        .export(&ctx, &[name_joins_containing(None)])
+        .unwrap();
+    let path = write_file(dir.path(), bytes);
+    let Ok(sheets) = sheet::read(&path, MAX_IMPORT_ROWS) else {
+        panic!("the export reads back")
+    };
+    let sheet = &sheets[0];
+    assert_eq!(
+        sheet.headers,
+        [NAME_JOIN_HEADERS.as_slice(), &["name_name"]].concat()
+    );
+    // By master list name in any letter case, then name code. Not the placeholder master list's,
+    // the patient's or the system name's; the deleted name's is.
+    let rows: Vec<&[String]> = sheet.rows.iter().map(|row| row.cells.as_slice()).collect();
+    assert_eq!(
+        rows,
+        [
+            [
+                "mlnj_clinic_list_clinic",
+                "Clinic list",
+                "clinic_list",
+                "CL1",
+                "FACILITY",
+                "clinic",
+                "",
+                "Central clinic"
+            ],
+            [
+                "mlnj_eml_clinic",
+                "Essential medicines",
+                "eml",
+                "CL1",
+                "FACILITY",
+                "clinic",
+                "",
+                "Central clinic"
+            ],
+            [
+                "mlnj_eml_closed",
+                "Essential medicines",
+                "eml",
+                "CL2",
+                "FACILITY",
+                "closed",
+                "",
+                "Closed clinic"
+            ],
+            [
+                "mlnj_eml_main",
+                "Essential medicines",
+                "eml",
+                "MAIN",
+                "STORE",
+                "main_store_name",
+                "",
+                "Main store"
+            ],
+        ]
+    );
+
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(summary.tables[0].unchanged, 4);
+    assert_eq!(summary.changes, vec![]);
+    assert_eq!(
+        (
+            name_joins_of(&connection, "eml"),
+            name_joins_of(&connection, "clinic_list")
+        ),
+        before
+    );
+}
+
+// covers: OMS-REG-CDIO-01.46, .186
+
+#[actix_rt::test]
+async fn a_master_list_name_join_export_searches_master_list_name_and_name_code() {
+    let (_, service_provider, _) = name_join_setup("central_data_name_join_filter").await;
+    let ctx = service_provider.basic_context().unwrap();
+    let count = |contains: Option<&str>| {
+        CentralDataService
+            .export_counts(&ctx, &[name_joins_containing(contains)])
+            .unwrap()[0]
+            .count
+    };
+
+    assert_eq!(
+        count(None),
+        RecordCount {
+            matching: 4,
+            total: 4
+        }
+    );
+    assert_eq!(count(Some(" essential ")).matching, 3);
+    assert_eq!(count(Some("clinic")).matching, 1);
+    // Not the placeholder master list's join, whose name has the code too: the search's two
+    // sides are grouped, so the placeholder is left out whichever side matches.
+    assert_eq!(count(Some("cl1")).matching, 2);
+    // Not the patient's, nor the name's name, nor the master list's code.
+    assert_eq!(count(Some("P001")).matching, 0);
+    assert_eq!(count(Some("central")).matching, 0);
+    assert_eq!(count(Some("EML")).matching, 0);
+}
+
+// covers: OMS-REG-CDIO-01.12, .25, .26, .36, .55, .187
+
+#[actix_rt::test]
+async fn master_list_name_join_rows_add_and_delete_by_master_list_and_name() {
+    let (connection, service_provider, dir) =
+        name_join_setup("central_data_name_join_upsert").await;
+    let ctx = service_provider.basic_context().unwrap();
+
+    let path = write_file(
+        dir.path(),
+        name_join_sheet(vec![
+            name_join_row(&[("master_list_name", "Clinic list")]),
+            name_join_row(&[("name_code", "MAIN")]),
+            name_join_row(&[
+                ("master_list_name", "Clinic list"),
+                ("name_code", "CL1"),
+                ("delete", "Delete"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (
+                2,
+                Some("name_code"),
+                "name_code is required for a new name on a master list"
+            ),
+            (
+                3,
+                Some("master_list_name"),
+                "master_list_name is required for a new name on a master list"
+            ),
+            (
+                4,
+                Some("delete"),
+                "\"Delete\" is not valid. Type DELETE to delete this row, or leave it blank"
+            ),
+        ]
+    );
+
+    let path = write_file(
+        dir.path(),
+        name_join_sheet(vec![
+            // A new join.
+            name_join_row(&[("master_list_name", "Clinic list"), ("name_code", "MAIN")]),
+            // No id: found by its master list and name.
+            name_join_row(&[
+                ("master_list_name", "Essential medicines"),
+                ("name_code", "CL1"),
+                ("name_type", "FACILITY"),
+            ]),
+            name_join_row(&[
+                ("id", "mlnj_clinic_list_clinic"),
+                ("master_list_name", "Clinic list"),
+                ("name_code", "CL1"),
+                ("name_type", "facility"),
+                ("delete", "DELETE"),
+            ]),
+            // Already gone: unchanged.
+            name_join_row(&[("id", "gone"), ("delete", "DELETE")]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(
+        summary.tables,
+        vec![TableChanges {
+            table: CentralDataTable::MasterListNameJoin,
+            inserted: 1,
+            updated: 0,
+            deleted: 1,
+            unchanged: 2,
+            error_count: 0,
+        }]
+    );
+    assert_eq!(
+        summary
+            .changes
+            .iter()
+            .map(|change| (change.record.as_str(), change.change))
+            .collect::<Vec<_>>(),
+        [
+            ("Main store (MAIN) on Clinic list", Change::Inserted),
+            ("Central clinic (CL1) on Clinic list", Change::Deleted),
+        ]
+    );
+    let clinic_list = name_joins_of(&connection, "clinic_list");
+    assert_eq!(clinic_list.len(), 1);
+    assert_eq!(clinic_list[0].1, "main_store_name");
+}
+
+// covers: OMS-REG-CDIO-01.24, .39, .188, .190
+
+#[actix_rt::test]
+async fn a_master_list_name_join_finds_its_references_and_cannot_change_them() {
+    let (connection, service_provider, dir) =
+        name_join_setup("central_data_name_join_references").await;
+    let ctx = service_provider.basic_context().unwrap();
+    // An inactive list with an active one's name doesn't make the name ambiguous; two active
+    // ones sharing a name, as legacy mSupply can send them, do.
+    let master_lists = MasterListRowRepository::new(&connection);
+    master_lists
+        .upsert_one(&MasterListRow {
+            id: "old_clinic_list".to_string(),
+            name: "Clinic list".to_string(),
+            is_active: false,
+            ..Default::default()
+        })
+        .unwrap();
+    for id in ["ward_a", "ward_b"] {
+        master_lists
+            .upsert_one(&MasterListRow {
+                id: id.to_string(),
+                name: "Ward list".to_string(),
+                is_active: true,
+                ..Default::default()
+            })
+            .unwrap();
+    }
+    // CL1 is a store's code too, so a code with no type is ambiguous.
+    NameRowRepository::new(&connection)
+        .upsert_one(&NameRow {
+            id: "cl1_store".to_string(),
+            code: "CL1".to_string(),
+            name: "Clinic store".to_string(),
+            r#type: NameRowType::Store,
+            ..Default::default()
+        })
+        .unwrap();
+
+    let path = write_file(
+        dir.path(),
+        name_join_sheet(vec![
+            name_join_row(&[("master_list_name", "Nope"), ("name_code", "MAIN")]),
+            name_join_row(&[("master_list_name", "Ward list"), ("name_code", "MAIN")]),
+            name_join_row(&[("master_list_id", "clinic_list"), ("name_code", "CL1")]),
+            name_join_row(&[("master_list_name", "Clinic list"), ("name_id", "patient")]),
+            name_join_row(&[("master_list_name", "Clinic list"), ("name_id", "invad")]),
+            // A code alone never finds a system name.
+            name_join_row(&[("master_list_name", "Clinic list"), ("name_code", "invad")]),
+            name_join_row(&[
+                ("master_list_name", "Clinic list"),
+                ("name_id", "cl1_store"),
+                ("name_type", "FACILITY"),
+            ]),
+            name_join_row(&[
+                ("id", "mlnj_eml_clinic"),
+                ("master_list_name", "Clinic list"),
+                ("name_code", "CL1"),
+                ("name_type", "FACILITY"),
+            ]),
+            name_join_row(&[("id", "mlnj_eml_clinic"), ("name_id", "main_store_name")]),
+            name_join_row(&[
+                ("id", "copied"),
+                ("master_list_name", "Essential medicines"),
+                ("name_code", "MAIN"),
+            ]),
+            // The ids settle the ambiguous master list name and name code.
+            name_join_row(&[
+                ("master_list_name", "Ward list"),
+                ("master_list_id", "ward_b"),
+                ("name_code", "CL1"),
+                ("name_id", "clinic"),
+            ]),
+            // Repeating it changes nothing.
+            name_join_row(&[("master_list_id", "ward_b"), ("name_id", "clinic")]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (
+                2,
+                Some("master_list_name"),
+                "master_list_name \"Nope\" not found"
+            ),
+            (
+                3,
+                Some("master_list_name"),
+                "ambiguous reference, please provide id instead"
+            ),
+            (
+                4,
+                Some("name_code"),
+                "ambiguous reference, please provide id instead"
+            ),
+            (
+                5,
+                Some("name_id"),
+                "Moreau, Anna (P001) is a patient, so import doesn't change which master lists are given to a patient"
+            ),
+            (
+                6,
+                Some("name_id"),
+                "Inventory adjustments (invad) is a system name, as the server needs it, so import can't change which master lists are given to it"
+            ),
+            (7, Some("name_code"), "name_code \"invad\" not found"),
+            (
+                8,
+                Some("name_type"),
+                "Clinic store (CL1) is of type STORE, not FACILITY"
+            ),
+            (
+                9,
+                Some("master_list_name"),
+                "master_list_name and id conflict: Central clinic (CL1) on Essential medicines has master_list_name Essential medicines and id mlnj_eml_clinic, but this row has master_list_name Clinic list and id mlnj_eml_clinic"
+            ),
+            (
+                10,
+                Some("name_id"),
+                "name_id and id conflict: Central clinic (CL1) on Essential medicines has name_id clinic and id mlnj_eml_clinic, but this row has name_id main_store_name and id mlnj_eml_clinic"
+            ),
+            (
+                11,
+                Some("id"),
+                "id conflict: Main store (MAIN) on Essential medicines has id mlnj_eml_main, but this row has id copied"
+            ),
+        ]
+    );
+    assert_eq!(
+        (summary.tables[0].inserted, summary.tables[0].unchanged),
+        (1, 1)
+    );
+}
+
+// covers: OMS-REG-CDIO-01.189
+
+#[actix_rt::test]
+async fn a_master_list_cannot_be_given_to_a_deleted_name_or_twice() {
+    let (connection, service_provider, dir) =
+        name_join_setup("central_data_name_join_deleted_name").await;
+    let ctx = service_provider.basic_context().unwrap();
+    // The deleted clinic's join is saved, so a new one is the service's check.
+    MasterListNameJoinRepository::new(&connection)
+        .delete("mlnj_eml_closed")
+        .unwrap();
+
+    let path = write_file(
+        dir.path(),
+        name_join_sheet(vec![
+            name_join_row(&[
+                ("master_list_name", "Essential medicines"),
+                ("name_code", "CL2"),
+                ("name_type", "FACILITY"),
+            ]),
+            name_join_row(&[
+                ("id", "first"),
+                ("master_list_name", "Clinic list"),
+                ("name_code", "MAIN"),
+            ]),
+            // Another id for the record the row above adds.
+            name_join_row(&[
+                ("id", "second"),
+                ("master_list_name", "Clinic list"),
+                ("name_code", "MAIN"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (
+                2,
+                Some("name_code"),
+                "Closed clinic (CL2) is deleted, so it can't be given a master list"
+            ),
+            (
+                4,
+                Some("id"),
+                "id conflict: Main store (MAIN) on Clinic list has id first, but this row has id second"
+            ),
+        ]
+    );
+    assert_eq!(summary.tables[0].inserted, 1);
+}
+
+// covers: OMS-REG-CDIO-01.190
+
+#[actix_rt::test]
+async fn a_master_list_name_join_row_cannot_touch_the_placeholder_master_list() {
+    let (connection, service_provider, dir) =
+        name_join_setup("central_data_name_join_protected").await;
+    let ctx = service_provider.basic_context().unwrap();
+
+    let path = write_file(
+        dir.path(),
+        name_join_sheet(vec![
+            name_join_row(&[("master_list_id", MISSING_PROGRAM), ("name_code", "MAIN")]),
+            name_join_row(&[("id", "mlnj_missing"), ("delete", "DELETE")]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    let message = "missing_program is protected, as the server needs it, so import can't change which names it's given to";
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (2, Some("master_list_id"), message),
+            (3, Some("master_list_id"), message),
+        ]
+    );
+    assert_eq!(name_joins_of(&connection, MISSING_PROGRAM).len(), 1);
+}
+
+// covers: OMS-REG-CDIO-01.191
+
+#[actix_rt::test]
+async fn a_master_list_name_join_delete_row_with_a_missing_reference_applies_nothing() {
+    let (connection, service_provider, dir) =
+        name_join_setup("central_data_name_join_delete_missing").await;
+    let ctx = service_provider.basic_context().unwrap();
+    let before = name_joins_of(&connection, "eml");
+
+    let path = write_file(
+        dir.path(),
+        name_join_sheet(vec![
+            name_join_row(&[
+                ("master_list_name", "Essential medicines"),
+                ("name_code", "MAIN"),
+                ("delete", "DELETE"),
+            ]),
+            name_join_row(&[
+                ("master_list_name", "Essential medicines"),
+                ("name_code", "NOPE"),
+                ("delete", "DELETE"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(3, Some("name_code"), "name_code \"NOPE\" not found")]
+    );
+    assert_eq!(name_joins_of(&connection, "eml"), before);
+}
+
+// covers: OMS-REG-CDIO-01.192
+
+#[actix_rt::test]
+async fn a_master_list_name_join_finds_a_master_list_and_name_earlier_sheets_add() {
+    let (connection, service_provider, dir) =
+        name_join_setup("central_data_name_join_earlier_sheets").await;
+    let ctx = service_provider.basic_context().unwrap();
+
+    // Sheets run in table order, not file order.
+    let path = write_file(
+        dir.path(),
+        sheet::write(vec![
+            name_join_sheet_data(vec![name_join_row(&[
+                ("master_list_name", "Hospital list"),
+                ("name_code", "WARD"),
+                ("name_type", "FACILITY"),
+            ])]),
+            sheet_data(
+                "master_list",
+                &MASTER_LIST_HEADERS,
+                vec![master_list_row([
+                    "hospital",
+                    "",
+                    "Hospital list",
+                    "",
+                    "TRUE",
+                    "FALSE",
+                    "",
+                ])],
+            ),
+            sheet_data(
+                "name",
+                &NAME_HEADERS,
+                vec![new_name_row(&[
+                    ("id", "ward"),
+                    ("code", "WARD"),
+                    ("type", "FACILITY"),
+                    ("name", "Ward"),
+                ])],
+            ),
+        ])
+        .unwrap(),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    let joins = name_joins_of(&connection, "hospital");
+    assert_eq!(joins.len(), 1);
+    assert_eq!(joins[0].1, "ward");
+}
+
+// covers: OMS-REG-CDIO-01.193
+
+#[actix_rt::test]
+async fn two_saved_joins_for_one_master_list_and_name_are_found_by_id() {
+    let (connection, service_provider, dir) =
+        name_join_setup("central_data_name_join_shared_pair").await;
+    let ctx = service_provider.basic_context().unwrap();
+    // A join for another name, merged into the clinic since: both joins now give it the list.
+    NameRowRepository::new(&connection)
+        .upsert_one(&NameRow {
+            id: "old_clinic".to_string(),
+            code: "CL1-OLD".to_string(),
+            name: "Central clinic (old)".to_string(),
+            r#type: NameRowType::Facility,
+            ..Default::default()
+        })
+        .unwrap();
+    add_name_join(&connection, "mlnj_eml_old_clinic", "eml", "old_clinic");
+    NameLinkRowRepository::new(&connection)
+        .upsert_one(&NameLinkRow {
+            id: "old_clinic".to_string(),
+            name_id: "clinic".to_string(),
+        })
+        .unwrap();
+    let shared = |id: &str| (id.to_string(), "clinic".to_string());
+    assert!(name_joins_of(&connection, "eml").contains(&shared("mlnj_eml_old_clinic")));
+
+    // An export writes both, and imports unchanged.
+    let bytes = CentralDataService
+        .export(&ctx, &[name_joins_containing(None)])
+        .unwrap();
+    let path = write_file(dir.path(), bytes);
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(summary.tables[0].unchanged, 5);
+
+    let path = write_file(
+        dir.path(),
+        name_join_sheet(vec![
+            // Without an id, the pair finds both.
+            name_join_row(&[
+                ("master_list_name", "Essential medicines"),
+                ("name_code", "CL1"),
+                ("name_type", "FACILITY"),
+                ("delete", "DELETE"),
+            ]),
+            // With one, it settles which.
+            name_join_row(&[("id", "mlnj_eml_old_clinic"), ("delete", "DELETE")]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("id"),
+            "ambiguous reference, please provide id instead"
+        )]
+    );
+
+    let path = write_file(
+        dir.path(),
+        name_join_sheet(vec![name_join_row(&[
+            ("id", "mlnj_eml_old_clinic"),
+            ("delete", "DELETE"),
+        ])]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(summary.tables[0].deleted, 1);
+    let eml = name_joins_of(&connection, "eml");
+    assert!(eml.contains(&shared("mlnj_eml_clinic")));
+    assert!(!eml.contains(&shared("mlnj_eml_old_clinic")));
+}
+
+// covers: OMS-REG-CDIO-01.190
+
+#[actix_rt::test]
+async fn a_master_list_name_join_row_with_only_an_id_cannot_touch_a_patients_or_system_names_record()
+ {
+    let (connection, service_provider, dir) =
+        name_join_setup("central_data_name_join_id_only_patient").await;
+    let ctx = service_provider.basic_context().unwrap();
+    let before = name_joins_of(&connection, "eml");
+
+    let path = write_file(
+        dir.path(),
+        name_join_sheet(vec![
+            name_join_row(&[("id", "mlnj_eml_patient"), ("delete", "DELETE")]),
+            name_join_row(&[("id", "mlnj_eml_invad"), ("delete", "DELETE")]),
+            name_join_row(&[("id", "mlnj_eml_patient")]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    let patient = "Moreau, Anna (P001) is a patient, so import doesn't change which master lists are given to a patient";
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (2, Some("name_id"), patient),
+            (
+                3,
+                Some("name_id"),
+                "Inventory adjustments (invad) is a system name, as the server needs it, so import can't change which master lists are given to it"
+            ),
+            (4, Some("name_id"), patient),
+        ]
+    );
+    assert_eq!(name_joins_of(&connection, "eml"), before);
+}
+
+// Items in stores
+
+const ITEM_STORE_HEADERS: [&str; 11] = [
+    "id",
+    "item_code",
+    "item_id",
+    "store_code",
+    "store_id",
+    "default_sell_price_per_pack",
+    "ignore_for_orders",
+    "margin",
+    "default_location_code",
+    "default_location_id",
+    "delete",
+];
+
+fn item_store_sheet_data(rows: Vec<Vec<Value>>) -> SheetData {
+    sheet_data("item_store_join", &ITEM_STORE_HEADERS, rows)
+}
+
+fn item_store_sheet(rows: Vec<Vec<Value>>) -> Vec<u8> {
+    sheet::write(vec![item_store_sheet_data(rows)]).unwrap()
+}
+
+/// A row of `ITEM_STORE_HEADERS` with the given cells; the others are blank.
+fn item_store_row(cells: &[(&str, &str)]) -> Vec<Value> {
+    ITEM_STORE_HEADERS
+        .iter()
+        .map(
+            |header| match cells.iter().find(|(column, _)| column == header) {
+                Some((_, cell)) if !cell.is_empty() => Value::Text(cell.to_string()),
+                _ => Value::Empty,
+            },
+        )
+        .collect()
+}
+
+/// A row with the given cells, and a price of 1, orders not ignoring it and a margin of 0 unless
+/// they say otherwise.
+fn new_item_store_row(cells: &[(&'static str, &'static str)]) -> Vec<Value> {
+    let defaults = [
+        ("default_sell_price_per_pack", "1"),
+        ("ignore_for_orders", "FALSE"),
+        ("margin", "0"),
+    ];
+    let defaults: Vec<_> = defaults
+        .into_iter()
+        .filter(|(column, _)| !cells.iter().any(|(given, _)| given == column))
+        .collect();
+    item_store_row(&[cells, &defaults].concat())
+}
+
+fn add_item_store_join(connection: &StorageConnection, row: ItemStoreJoinRow) {
+    ItemStoreJoinRowRepository::new(connection)
+        .upsert_one(&row)
+        .unwrap();
+}
+
+/// Each of the store's joins, in id order.
+fn item_store_joins_of(connection: &StorageConnection, store_id: &str) -> Vec<ItemStoreJoinRow> {
+    ItemStoreJoinRowRepository::new(connection)
+        .query_with_names(ItemStoreJoinFilter::default())
+        .unwrap()
+        .into_iter()
+        .map(|join| join.item_store_join)
+        .filter(|join| join.store_id == store_id)
+        .collect()
+}
+
+fn item_stores_containing(contains: Option<&str>) -> ExportTable {
+    ExportTable {
+        table: CentralDataTable::ItemStoreJoin,
+        filter: ExportFilter {
+            contains: contains.map(str::to_string),
+            ..Default::default()
+        },
+    }
+}
+
+/// `store_setup`, with the store Ward 1, coded W1; the items Paracetamol and Ibuprofen; the
+/// locations SHELF and FRIDGE in Main store and SHELF in Ward 1; Paracetamol in both stores, each
+/// on its store's shelf; and Ibuprofen in Main store, which orders ignore.
+async fn item_store_setup(name: &str) -> (StorageConnection, ServiceProvider, TempDir) {
+    let (connection, service_provider, dir) = store_setup(name).await;
+    NameRowRepository::new(&connection)
+        .upsert_one(&NameRow {
+            id: "ward_1_name".to_string(),
+            code: "WARD1".to_string(),
+            name: "Ward 1".to_string(),
+            r#type: NameRowType::Store,
+            ..Default::default()
+        })
+        .unwrap();
+    StoreRowRepository::new(&connection)
+        .upsert_one(&StoreRow {
+            id: "store_ward".to_string(),
+            name_id: "ward_1_name".to_string(),
+            code: "W1".to_string(),
+            ..Default::default()
+        })
+        .unwrap();
+    for (id, code, name) in [
+        ("paracetamol", "PARA", "Paracetamol"),
+        ("ibuprofen", "IBU", "Ibuprofen"),
+    ] {
+        ItemRowRepository::new(&connection)
+            .upsert_one(&ItemRow {
+                id: id.to_string(),
+                code: code.to_string(),
+                name: name.to_string(),
+                is_active: true,
+                ..Default::default()
+            })
+            .unwrap();
+    }
+    for (id, code, name, store_id) in [
+        ("shelf_main", "SHELF", "Main shelf", "store_main"),
+        ("fridge_main", "FRIDGE", "Main fridge", "store_main"),
+        ("shelf_ward", "SHELF", "Ward shelf", "store_ward"),
+    ] {
+        LocationRowRepository::new(&connection)
+            .upsert_one(&LocationRow {
+                id: id.to_string(),
+                code: code.to_string(),
+                name: name.to_string(),
+                store_id: store_id.to_string(),
+                ..Default::default()
+            })
+            .unwrap();
+    }
+    for row in [
+        ItemStoreJoinRow {
+            id: "isj_main_para".to_string(),
+            item_id: "paracetamol".to_string(),
+            store_id: "store_main".to_string(),
+            default_sell_price_per_pack: 2.5,
+            ignore_for_orders: false,
+            margin: 10.0,
+            default_location_id: Some("shelf_main".to_string()),
+        },
+        ItemStoreJoinRow {
+            id: "isj_main_ibu".to_string(),
+            item_id: "ibuprofen".to_string(),
+            store_id: "store_main".to_string(),
+            default_sell_price_per_pack: 0.0,
+            ignore_for_orders: true,
+            margin: 0.0,
+            default_location_id: None,
+        },
+        ItemStoreJoinRow {
+            id: "isj_ward_para".to_string(),
+            item_id: "paracetamol".to_string(),
+            store_id: "store_ward".to_string(),
+            default_sell_price_per_pack: 3.0,
+            ignore_for_orders: false,
+            margin: 0.0,
+            default_location_id: Some("shelf_ward".to_string()),
+        },
+    ] {
+        add_item_store_join(&connection, row);
+    }
+    (connection, service_provider, dir)
+}
+
+// covers: OMS-REG-CDIO-01.10, .11, .194
+
+#[actix_rt::test]
+async fn item_store_joins_export_then_import_makes_no_changes() {
+    let (connection, service_provider, dir) =
+        item_store_setup("central_data_item_store_round_trip").await;
+    let ctx = service_provider.basic_context().unwrap();
+    let before = (
+        item_store_joins_of(&connection, "store_main"),
+        item_store_joins_of(&connection, "store_ward"),
+    );
+
+    let bytes = CentralDataService
+        .export(&ctx, &[item_stores_containing(None)])
+        .unwrap();
+    let path = write_file(dir.path(), bytes);
+    let Ok(sheets) = sheet::read(&path, MAX_IMPORT_ROWS) else {
+        panic!("the export reads back")
+    };
+    let sheet = &sheets[0];
+    assert_eq!(
+        sheet.headers,
+        [
+            ITEM_STORE_HEADERS.as_slice(),
+            &["item_name", "store_name", "default_location_name"]
+        ]
+        .concat()
+    );
+    // By store code, then item code.
+    let rows: Vec<&[String]> = sheet.rows.iter().map(|row| row.cells.as_slice()).collect();
+    assert_eq!(
+        rows,
+        [
+            [
+                "isj_main_ibu",
+                "IBU",
+                "ibuprofen",
+                "MS",
+                "store_main",
+                "0",
+                "true",
+                "0",
+                "",
+                "",
+                "",
+                "Ibuprofen",
+                "Main store",
+                ""
+            ],
+            [
+                "isj_main_para",
+                "PARA",
+                "paracetamol",
+                "MS",
+                "store_main",
+                "2.5",
+                "false",
+                "10",
+                "SHELF",
+                "shelf_main",
+                "",
+                "Paracetamol",
+                "Main store",
+                "Main shelf"
+            ],
+            [
+                "isj_ward_para",
+                "PARA",
+                "paracetamol",
+                "W1",
+                "store_ward",
+                "3",
+                "false",
+                "0",
+                "SHELF",
+                "shelf_ward",
+                "",
+                "Paracetamol",
+                "Ward 1",
+                "Ward shelf"
+            ],
+        ]
+    );
+
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(summary.tables[0].unchanged, 3);
+    assert_eq!(summary.changes, vec![]);
+    assert_eq!(
+        (
+            item_store_joins_of(&connection, "store_main"),
+            item_store_joins_of(&connection, "store_ward"),
+        ),
+        before
+    );
+}
+
+// covers: OMS-REG-CDIO-01.46, .195
+
+#[actix_rt::test]
+async fn an_item_store_join_export_searches_item_code_and_store_code() {
+    let (_, service_provider, _) = item_store_setup("central_data_item_store_filter").await;
+    let ctx = service_provider.basic_context().unwrap();
+    let count = |contains: Option<&str>| {
+        CentralDataService
+            .export_counts(&ctx, &[item_stores_containing(contains)])
+            .unwrap()[0]
+            .count
+    };
+
+    assert_eq!(
+        count(None),
+        RecordCount {
+            matching: 3,
+            total: 3
+        }
+    );
+    assert_eq!(count(Some(" para ")).matching, 2);
+    assert_eq!(count(Some("ms")).matching, 2);
+    assert_eq!(count(Some("w1")).matching, 1);
+    // Not the item's name, nor the store's name.
+    assert_eq!(count(Some("ibuprofen")).matching, 0);
+    assert_eq!(count(Some("ward")).matching, 0);
+}
+
+// covers: OMS-REG-CDIO-01.12, .25, .26, .36, .55, .63, .196
+
+#[actix_rt::test]
+async fn item_store_join_rows_add_update_and_delete_by_item_and_store() {
+    let (connection, service_provider, dir) =
+        item_store_setup("central_data_item_store_upsert").await;
+    let ctx = service_provider.basic_context().unwrap();
+
+    let path = write_file(
+        dir.path(),
+        item_store_sheet(vec![
+            new_item_store_row(&[("store_code", "W1")]),
+            item_store_row(&[("item_code", "IBU"), ("store_code", "W1")]),
+            item_store_row(&[
+                ("item_code", "PARA"),
+                ("store_code", "MS"),
+                ("delete", "Delete"),
+            ]),
+            item_store_row(&[
+                ("item_code", "IBU"),
+                ("store_code", "MS"),
+                ("margin", "lots"),
+                ("ignore_for_orders", "maybe"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (
+                2,
+                Some("item_code"),
+                "item_code is required for a new item in a store"
+            ),
+            (
+                3,
+                Some("default_sell_price_per_pack"),
+                "default_sell_price_per_pack is required for a new item in a store"
+            ),
+            (
+                3,
+                Some("ignore_for_orders"),
+                "ignore_for_orders is required for a new item in a store"
+            ),
+            (
+                3,
+                Some("margin"),
+                "margin is required for a new item in a store"
+            ),
+            (
+                4,
+                Some("delete"),
+                "\"Delete\" is not valid. Type DELETE to delete this row, or leave it blank"
+            ),
+            (
+                5,
+                Some("ignore_for_orders"),
+                "\"maybe\" must be TRUE, FALSE, 1 or 0"
+            ),
+            (5, Some("margin"), "\"lots\" must be a number"),
+        ]
+    );
+
+    let path = write_file(
+        dir.path(),
+        item_store_sheet(vec![
+            // A new join, on the store's fridge.
+            new_item_store_row(&[
+                ("item_code", "IBU"),
+                ("store_code", "W1"),
+                ("default_sell_price_per_pack", "4.5"),
+                ("ignore_for_orders", "TRUE"),
+                ("margin", "20"),
+            ]),
+            // No id: found by its item and store. Blank required cells keep the saved values.
+            item_store_row(&[
+                ("item_code", "PARA"),
+                ("store_code", "MS"),
+                ("default_sell_price_per_pack", "2.75"),
+                ("default_location_code", "FRIDGE"),
+            ]),
+            item_store_row(&[
+                ("id", "isj_main_ibu"),
+                ("item_code", "IBU"),
+                ("store_code", "MS"),
+                ("ignore_for_orders", "TRUE"),
+                ("delete", "DELETE"),
+            ]),
+            // Already gone: unchanged.
+            item_store_row(&[("id", "gone"), ("delete", "DELETE")]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(
+        summary.tables,
+        vec![TableChanges {
+            table: CentralDataTable::ItemStoreJoin,
+            inserted: 1,
+            updated: 1,
+            deleted: 1,
+            unchanged: 1,
+            error_count: 0,
+        }]
+    );
+    assert_eq!(
+        summary
+            .changes
+            .iter()
+            .map(|change| (change.record.as_str(), change.change))
+            .collect::<Vec<_>>(),
+        [
+            ("Ibuprofen (IBU) in store W1", Change::Inserted),
+            ("Paracetamol (PARA) in store MS", Change::Updated),
+            ("Ibuprofen (IBU) in store MS", Change::Deleted),
+        ]
+    );
+    assert_eq!(
+        summary.changes[1].fields,
+        vec![
+            FieldChange {
+                column: "default_sell_price_per_pack",
+                from: "2.5".to_string(),
+                to: "2.75".to_string(),
+            },
+            FieldChange {
+                column: "default_location_code",
+                from: "SHELF".to_string(),
+                to: "FRIDGE".to_string(),
+            },
+            FieldChange {
+                column: "default_location_id",
+                from: "shelf_main".to_string(),
+                to: "fridge_main".to_string(),
+            },
+        ]
+    );
+    let ward = item_store_joins_of(&connection, "store_ward");
+    let added = ward
+        .iter()
+        .find(|join| join.item_id == "ibuprofen")
+        .unwrap();
+    assert_eq!(
+        (
+            added.default_sell_price_per_pack,
+            added.ignore_for_orders,
+            added.margin,
+            added.default_location_id.as_deref()
+        ),
+        (4.5, true, 20.0, None)
+    );
+    assert_eq!(
+        item_store_joins_of(&connection, "store_main"),
+        [ItemStoreJoinRow {
+            id: "isj_main_para".to_string(),
+            item_id: "paracetamol".to_string(),
+            store_id: "store_main".to_string(),
+            default_sell_price_per_pack: 2.75,
+            ignore_for_orders: false,
+            margin: 10.0,
+            default_location_id: Some("fridge_main".to_string()),
+        }]
+    );
+
+    // Both location cells blank clear it; a DELETE row may keep the saved values, but not change
+    // them.
+    let path = write_file(
+        dir.path(),
+        item_store_sheet(vec![
+            item_store_row(&[("id", "isj_main_para")]),
+            item_store_row(&[
+                ("id", "isj_ward_para"),
+                ("margin", "5"),
+                ("delete", "DELETE"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            3,
+            Some("delete"),
+            "A row marked DELETE can't also change margin. Clear it or put back the saved value"
+        )]
+    );
+    assert_eq!(
+        summary.changes[0].fields,
+        vec![
+            FieldChange {
+                column: "default_location_code",
+                from: "FRIDGE".to_string(),
+                to: "".to_string(),
+            },
+            FieldChange {
+                column: "default_location_id",
+                from: "fridge_main".to_string(),
+                to: "".to_string(),
+            },
+        ]
+    );
+
+    // A sheet without the location columns keeps the saved location.
+    let path = write_file(
+        dir.path(),
+        sheet::write(vec![sheet_data(
+            "item_store_join",
+            &["id", "margin"],
+            vec![vec![
+                Value::Text("isj_ward_para".to_string()),
+                Value::Text("7".to_string()),
+            ]],
+        )])
+        .unwrap(),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    let ward_para = ItemStoreJoinRowRepository::new(&connection)
+        .find_one_by_id("isj_ward_para")
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (ward_para.margin, ward_para.default_location_id.as_deref()),
+        (7.0, Some("shelf_ward"))
+    );
+}
+
+// covers: OMS-REG-CDIO-01.23, .24, .39, .197
+
+#[actix_rt::test]
+async fn an_item_store_join_finds_its_references_and_cannot_change_them() {
+    let (_, service_provider, dir) = item_store_setup("central_data_item_store_references").await;
+    let ctx = service_provider.basic_context().unwrap();
+
+    let path = write_file(
+        dir.path(),
+        item_store_sheet(vec![
+            new_item_store_row(&[("item_code", "NOPE"), ("store_code", "W1")]),
+            new_item_store_row(&[("item_code", "IBU"), ("store_code", "NOPE")]),
+            new_item_store_row(&[("item_id", "nope"), ("store_code", "W1")]),
+            item_store_row(&[("id", "isj_main_para"), ("store_code", "W1")]),
+            item_store_row(&[("id", "isj_main_para"), ("item_id", "ibuprofen")]),
+            item_store_row(&[
+                ("id", "copied"),
+                ("item_code", "PARA"),
+                ("store_code", "MS"),
+            ]),
+            new_item_store_row(&[
+                ("item_code", "PARA"),
+                ("item_id", "ibuprofen"),
+                ("store_code", "W1"),
+            ]),
+            // By id alone.
+            new_item_store_row(&[("item_id", "ibuprofen"), ("store_id", "store_ward")]),
+            // The same item in the same store again changes the record the row above added.
+            item_store_row(&[("item_code", "IBU"), ("store_code", "W1"), ("margin", "1")]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (2, Some("item_code"), "item_code \"NOPE\" not found"),
+            (3, Some("store_code"), "store_code \"NOPE\" not found"),
+            (4, Some("item_id"), "item_id \"nope\" not found"),
+            (
+                5,
+                Some("store_code"),
+                "store_code and id conflict: Paracetamol (PARA) in store MS has store_code MS and id isj_main_para, but this row has store_code W1 and id isj_main_para"
+            ),
+            (
+                6,
+                Some("item_id"),
+                "item_id and id conflict: Paracetamol (PARA) in store MS has item_id paracetamol and id isj_main_para, but this row has item_id ibuprofen and id isj_main_para"
+            ),
+            (
+                7,
+                Some("id"),
+                "id conflict: Paracetamol (PARA) in store MS has id isj_main_para, but this row has id copied"
+            ),
+            (
+                8,
+                Some("item_code"),
+                "item_code and item_id conflict: PARA resolves to paracetamol but item_id contains ibuprofen"
+            ),
+            (10, None, "Row 9 already changes this record"),
+        ]
+    );
+    assert_eq!(summary.tables[0].inserted, 1);
+}
+
+// covers: OMS-REG-CDIO-01.198
+
+#[actix_rt::test]
+async fn an_item_store_join_finds_its_default_location_among_its_stores() {
+    let (connection, service_provider, dir) =
+        item_store_setup("central_data_item_store_location").await;
+    let ctx = service_provider.basic_context().unwrap();
+    NameRowRepository::new(&connection)
+        .upsert_one(&NameRow {
+            id: "ward_2_name".to_string(),
+            code: "WARD2".to_string(),
+            name: "Ward 2".to_string(),
+            r#type: NameRowType::Store,
+            ..Default::default()
+        })
+        .unwrap();
+    StoreRowRepository::new(&connection)
+        .upsert_one(&StoreRow {
+            id: "store_ward_2".to_string(),
+            name_id: "ward_2_name".to_string(),
+            code: "W2".to_string(),
+            ..Default::default()
+        })
+        .unwrap();
+    for (id, store_id) in [("cold_main", "store_main"), ("cold_ward_2", "store_ward_2")] {
+        LocationRowRepository::new(&connection)
+            .upsert_one(&LocationRow {
+                id: id.to_string(),
+                code: "COLD".to_string(),
+                store_id: store_id.to_string(),
+                ..Default::default()
+            })
+            .unwrap();
+    }
+
+    let path = write_file(
+        dir.path(),
+        item_store_sheet(vec![
+            // SHELF is coded in both stores: each row finds its own store's.
+            new_item_store_row(&[
+                ("item_code", "IBU"),
+                ("store_code", "W1"),
+                ("default_location_code", "SHELF"),
+            ]),
+            item_store_row(&[("id", "isj_main_ibu"), ("default_location_code", "SHELF")]),
+            // FRIDGE is only Main store's.
+            item_store_row(&[("id", "isj_ward_para"), ("default_location_code", "FRIDGE")]),
+            // Another store's location, by id.
+            item_store_row(&[
+                ("id", "isj_ward_para"),
+                ("default_location_id", "fridge_main"),
+            ]),
+            item_store_row(&[
+                ("id", "isj_main_para"),
+                ("default_location_code", "SHELF"),
+                ("default_location_id", "fridge_main"),
+            ]),
+            item_store_row(&[("id", "isj_main_para"), ("default_location_id", "nowhere")]),
+            item_store_row(&[("id", "isj_ward_para"), ("default_location_code", "COLD")]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (
+                4,
+                Some("default_location_code"),
+                "FRIDGE is a location of store MS, not of store W1"
+            ),
+            (
+                5,
+                Some("default_location_id"),
+                "FRIDGE is a location of store MS, not of store W1"
+            ),
+            (
+                6,
+                Some("default_location_code"),
+                "default_location_code and default_location_id conflict: SHELF resolves to shelf_main but default_location_id contains fridge_main"
+            ),
+            (
+                7,
+                Some("default_location_id"),
+                "default_location_id \"nowhere\" not found"
+            ),
+            (
+                8,
+                Some("default_location_code"),
+                "COLD is a location of stores MS, W2, not of store W1"
+            ),
+        ]
+    );
+
+    // A DELETE row whose location isn't found stops the whole import.
+    let before = item_store_joins_of(&connection, "store_main");
+    let path = write_file(
+        dir.path(),
+        item_store_sheet(vec![
+            item_store_row(&[("id", "isj_main_ibu"), ("delete", "DELETE")]),
+            item_store_row(&[
+                ("id", "isj_main_para"),
+                ("default_location_code", "ATTIC"),
+                ("delete", "DELETE"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            3,
+            Some("default_location_code"),
+            "default_location_code \"ATTIC\" not found"
+        )]
+    );
+    assert_eq!(item_store_joins_of(&connection, "store_main"), before);
+}
+
+// covers: OMS-REG-CDIO-01.203
+
+#[actix_rt::test]
+async fn a_saved_default_location_of_another_store_imports_unchanged_and_can_be_deleted() {
+    let (connection, service_provider, dir) =
+        item_store_setup("central_data_item_store_other_store_location").await;
+    let ctx = service_provider.basic_context().unwrap();
+    // As legacy mSupply can send it: Ward 1's join, on Main store's fridge.
+    let ward_ibu = ItemStoreJoinRow {
+        id: "isj_ward_ibu".to_string(),
+        item_id: "ibuprofen".to_string(),
+        store_id: "store_ward".to_string(),
+        default_sell_price_per_pack: 1.0,
+        ignore_for_orders: false,
+        margin: 0.0,
+        default_location_id: Some("fridge_main".to_string()),
+    };
+    add_item_store_join(&connection, ward_ibu.clone());
+    let find = || {
+        ItemStoreJoinRowRepository::new(&connection)
+            .find_one_by_id("isj_ward_ibu")
+            .unwrap()
+    };
+
+    // An unedited export imports unchanged.
+    let bytes = CentralDataService
+        .export(&ctx, &[item_stores_containing(None)])
+        .unwrap();
+    let path = write_file(dir.path(), bytes);
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(summary.tables[0].unchanged, 4);
+
+    // A row that keeps the location can change the rest.
+    let exported = [
+        ("id", "isj_ward_ibu"),
+        ("item_code", "IBU"),
+        ("store_code", "W1"),
+        ("default_location_code", "FRIDGE"),
+        ("default_location_id", "fridge_main"),
+    ];
+    let path = write_file(
+        dir.path(),
+        item_store_sheet(vec![item_store_row(
+            &[exported.as_slice(), &[("margin", "5")]].concat(),
+        )]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(summary.tables[0].updated, 1);
+    assert_eq!(
+        find(),
+        Some(ItemStoreJoinRow {
+            margin: 5.0,
+            ..ward_ibu
+        })
+    );
+
+    // A DELETE row as exported deletes it.
+    let path = write_file(
+        dir.path(),
+        item_store_sheet(vec![item_store_row(
+            &[exported.as_slice(), &[("delete", "DELETE")]].concat(),
+        )]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(summary.tables[0].deleted, 1);
+    assert_eq!(find(), None);
+}
+
+// covers: OMS-REG-CDIO-01.199
+
+#[actix_rt::test]
+async fn an_item_store_join_price_cannot_be_negative() {
+    let (connection, service_provider, dir) =
+        item_store_setup("central_data_item_store_negative_price").await;
+    let ctx = service_provider.basic_context().unwrap();
+    // A saved negative price, as legacy mSupply could send it.
+    add_item_store_join(
+        &connection,
+        ItemStoreJoinRow {
+            id: "isj_ward_ibu".to_string(),
+            item_id: "ibuprofen".to_string(),
+            store_id: "store_ward".to_string(),
+            default_sell_price_per_pack: -1.0,
+            ..Default::default()
+        },
+    );
+
+    let path = write_file(
+        dir.path(),
+        item_store_sheet(vec![
+            item_store_row(&[
+                ("id", "isj_main_para"),
+                ("default_sell_price_per_pack", "-0.5"),
+            ]),
+            // 0 is a price.
+            item_store_row(&[
+                ("id", "isj_ward_para"),
+                ("default_sell_price_per_pack", "0"),
+            ]),
+            // A saved negative price stays editable while the row leaves it as it is.
+            item_store_row(&[("id", "isj_ward_ibu"), ("margin", "3")]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("default_sell_price_per_pack"),
+            "default_sell_price_per_pack can't be negative"
+        )]
+    );
+    assert_eq!(summary.tables[0].updated, 2);
+}
+
+// covers: OMS-REG-CDIO-01.207
+
+#[actix_rt::test]
+async fn an_item_store_join_row_lists_all_its_errors_at_once() {
+    let (_, service_provider, dir) = item_store_setup("central_data_item_store_all_errors").await;
+    let ctx = service_provider.basic_context().unwrap();
+
+    let path = write_file(
+        dir.path(),
+        item_store_sheet(vec![
+            item_store_row(&[
+                ("id", "isj_ward_para"),
+                ("ignore_for_orders", "maybe"),
+                ("default_location_code", "FRIDGE"),
+                ("default_sell_price_per_pack", "-1"),
+            ]),
+            item_store_row(&[
+                ("item_code", "IBU"),
+                ("store_code", "W1"),
+                ("margin", "x"),
+                ("default_location_id", "fridge_main"),
+                ("default_sell_price_per_pack", "-2"),
+            ]),
+            // A missing item still leaves the location and price to check.
+            new_item_store_row(&[
+                ("item_code", "NOPE"),
+                ("store_code", "W1"),
+                ("default_location_code", "FRIDGE"),
+                ("default_sell_price_per_pack", "-3"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    let fridge = "FRIDGE is a location of store MS, not of store W1";
+    let negative = "default_sell_price_per_pack can't be negative";
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (
+                2,
+                Some("ignore_for_orders"),
+                "\"maybe\" must be TRUE, FALSE, 1 or 0"
+            ),
+            (2, Some("default_location_code"), fridge),
+            (2, Some("default_sell_price_per_pack"), negative),
+            (3, Some("margin"), "\"x\" must be a number"),
+            (3, Some("default_location_id"), fridge),
+            (3, Some("default_sell_price_per_pack"), negative),
+            (4, Some("item_code"), "item_code \"NOPE\" not found"),
+            (4, Some("default_location_code"), fridge),
+            (4, Some("default_sell_price_per_pack"), negative),
+        ]
+    );
+}
+
+// covers: OMS-REG-CDIO-01.200
+
+#[actix_rt::test]
+async fn an_item_store_join_delete_row_with_a_missing_reference_applies_nothing() {
+    let (connection, service_provider, dir) =
+        item_store_setup("central_data_item_store_delete_missing").await;
+    let ctx = service_provider.basic_context().unwrap();
+    let before = item_store_joins_of(&connection, "store_main");
+
+    let path = write_file(
+        dir.path(),
+        item_store_sheet(vec![
+            item_store_row(&[
+                ("item_code", "PARA"),
+                ("store_code", "MS"),
+                ("delete", "DELETE"),
+            ]),
+            item_store_row(&[
+                ("item_code", "IBU"),
+                ("store_code", "NOPE"),
+                ("delete", "DELETE"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(3, Some("store_code"), "store_code \"NOPE\" not found")]
+    );
+    assert_eq!(item_store_joins_of(&connection, "store_main"), before);
+}
+
+// covers: OMS-REG-CDIO-01.201
+
+#[actix_rt::test]
+async fn an_item_store_join_finds_an_item_and_store_earlier_sheets_add() {
+    let (connection, service_provider, dir) =
+        item_store_setup("central_data_item_store_earlier_sheets").await;
+    let ctx = service_provider.basic_context().unwrap();
+
+    // Sheets run in table order, not file order.
+    let path = write_file(
+        dir.path(),
+        sheet::write(vec![
+            item_store_sheet_data(vec![new_item_store_row(&[
+                ("item_code", "AMOX"),
+                ("store_code", "W2"),
+                ("default_sell_price_per_pack", "0.5"),
+            ])]),
+            sheet_data(
+                "store",
+                &STORE_HEADERS,
+                vec![new_store_row(&[
+                    ("code", "W2"),
+                    ("name_code", "WARD"),
+                    ("name_type", "STORE"),
+                ])],
+            ),
+            sheet_data("item", &ITEM_HEADERS, vec![new_item("AMOX", "", "", "")]),
+        ])
+        .unwrap(),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    let amoxicillin = find_item(&connection, "AMOX");
+    let joins = item_store_joins_of(&connection, &store_by_code(&connection, "W2").id);
+    assert_eq!(joins.len(), 1);
+    assert_eq!(
+        (&joins[0].item_id, joins[0].default_sell_price_per_pack),
+        (&amoxicillin.id, 0.5)
+    );
+}
+
+// covers: OMS-REG-CDIO-01.202
+
+#[actix_rt::test]
+async fn two_saved_item_store_joins_for_one_item_and_store_are_found_by_id() {
+    let (connection, service_provider, dir) =
+        item_store_setup("central_data_item_store_shared_pair").await;
+    let ctx = service_provider.basic_context().unwrap();
+    // A join for another item, merged into Paracetamol since: both joins now hold Paracetamol.
+    ItemRowRepository::new(&connection)
+        .upsert_one(&ItemRow {
+            id: "old_para".to_string(),
+            code: "PARA-OLD".to_string(),
+            name: "Paracetamol (old)".to_string(),
+            is_active: true,
+            ..Default::default()
+        })
+        .unwrap();
+    add_item_store_join(
+        &connection,
+        ItemStoreJoinRow {
+            id: "isj_main_old_para".to_string(),
+            item_id: "old_para".to_string(),
+            store_id: "store_main".to_string(),
+            default_sell_price_per_pack: 3.0,
+            ..Default::default()
+        },
+    );
+    ItemLinkRowRepository::new(&connection)
+        .upsert_one(&ItemLinkRow {
+            id: "old_para".to_string(),
+            item_id: "paracetamol".to_string(),
+        })
+        .unwrap();
+    let ids = |connection: &StorageConnection| -> Vec<(String, String)> {
+        item_store_joins_of(connection, "store_main")
+            .into_iter()
+            .map(|join| (join.id, join.item_id))
+            .collect()
+    };
+    let shared = |id: &str| (id.to_string(), "paracetamol".to_string());
+    assert_eq!(
+        ids(&connection),
+        [
+            ("isj_main_ibu".to_string(), "ibuprofen".to_string()),
+            shared("isj_main_old_para"),
+            shared("isj_main_para"),
+        ]
+    );
+
+    // An export writes both, and imports unchanged.
+    let bytes = CentralDataService
+        .export(&ctx, &[item_stores_containing(None)])
+        .unwrap();
+    let path = write_file(dir.path(), bytes);
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(summary.tables[0].unchanged, 4);
+
+    let path = write_file(
+        dir.path(),
+        item_store_sheet(vec![
+            // Without an id, the pair finds both.
+            item_store_row(&[("item_code", "PARA"), ("store_code", "MS"), ("margin", "9")]),
+            item_store_row(&[
+                ("item_code", "PARA"),
+                ("store_code", "MS"),
+                ("delete", "DELETE"),
+            ]),
+            // With one, it settles which.
+            item_store_row(&[
+                ("id", "isj_main_old_para"),
+                ("item_code", "PARA"),
+                ("store_code", "MS"),
+                ("margin", "4"),
+            ]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    let ambiguous = "ambiguous reference, please provide id instead";
+    assert_eq!(
+        row_errors(&summary),
+        vec![(2, Some("id"), ambiguous), (3, Some("id"), ambiguous)]
+    );
+    assert_eq!(summary.tables[0].updated, 1);
+
+    // A DELETE row with an id removes that join alone.
+    let path = write_file(
+        dir.path(),
+        item_store_sheet(vec![item_store_row(&[
+            ("id", "isj_main_old_para"),
+            ("delete", "DELETE"),
+        ])]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(summary.tables[0].deleted, 1);
+    assert_eq!(
+        ids(&connection),
+        [
+            ("isj_main_ibu".to_string(), "ibuprofen".to_string()),
+            shared("isj_main_para"),
+        ]
+    );
 }

@@ -62,6 +62,7 @@ fn complete_plan(id: &str, number: i64) -> TenderRow {
         tender_number: number,
         status: TenderStatus::Planning,
         sourcing_type: TenderSourcingType::Competitive,
+        advertising_route: Some(TenderAdvertisingRoute::Other),
         created_datetime: Utc::now().naive_utc().with_nanosecond(0).unwrap(),
         created_by: mock_user_account_a().id,
         description: Some("Antimalarials".to_string()),
@@ -424,7 +425,7 @@ async fn mark_tender_as_sent_needs_a_supplier_and_a_route_other_than_hsh() {
     seed_ready_tender(&connection, "hsh", 2);
     TenderRowRepository::new(&connection)
         .upsert_one(&TenderRow {
-            advertising_route: TenderAdvertisingRoute::Hsh,
+            advertising_route: Some(TenderAdvertisingRoute::Hsh),
             ..complete_plan("hsh", 2)
         })
         .unwrap();
