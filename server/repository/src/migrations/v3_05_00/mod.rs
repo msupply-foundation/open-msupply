@@ -1,6 +1,7 @@
 use super::{Migration, MigrationFragment, version::Version};
 use crate::StorageConnection;
 
+mod add_common_medicine_table;
 mod add_consumption_estimate_table;
 mod add_hsh_settings_key_type;
 mod add_instant_to_calendar_date_function;
@@ -58,6 +59,7 @@ impl Migration for V3_05_00 {
             Box::new(add_name_hsh_id::Migrate),
             Box::new(move_standalone_central_sites_to_v7::Migrate),
             Box::new(requeue_failed_v7_central_data_deletes::Migrate),
+            Box::new(add_common_medicine_table::Migrate),
             Box::new(reintegrate_user_store_for_tender_permissions::Migrate),
         ]
     }
