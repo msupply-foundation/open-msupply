@@ -10,13 +10,21 @@ impl MigrationFragment for Migrate {
     // The tender tables never sync (tenders are run only on the central server), so they have
     // no changelog triggers or sync registration. Their enums are stored as TEXT.
     //
-    // The `hsh_` columns hold what Health Supply Hub (HSH) knows of a tender. `hsh_upload_started_datetime`
-    // is set when the tender's upload to HSH starts: from then on part of it may be on HSH, so
-    // what HSH holds can't be corrected and the tender is held as it is
-    // (spec/procurement/hsh/rules.md § what HSH locks). A quote's `hsh_quote_line_id` and a
-    // document's `hsh_file_id` mark what a download from HSH brought, so a second download skips
-    // what it already has. Each is unique across the whole table, not only within its tender:
-    // HSH's ids are its own, and a quote line or file belongs to one tender on HSH.
+    // A tender's `advertising_route` is blank until it is chosen: on a central server connected
+    // to HSH, a competitive tender starts with no route, and the Source tab asks how it will
+    // reach suppliers (spec/procurement/sourcing/rules.md, "Advertising route").
+    //
+    // The `hsh_` columns hold what Health Supply Hub (HSH) knows of a tender
+    // (spec/procurement/data.md § tender, § tender_quote, § tender_document).
+    // - `hsh_upload_started_datetime` is set when the tender's upload to HSH starts: from then on
+    //   part of it may be on HSH, so what HSH holds can't be corrected and the tender is held as
+    //   it is (spec/procurement/hsh/rules.md § what HSH locks).
+    // - `hsh_uploaded_datetime` and `hsh_uploaded_by` record when the upload completed and who
+    //   uploaded it.
+    // - A quote's `hsh_quote_line_id` and a document's `hsh_file_id` mark what a download from
+    //   HSH brought, so a second download skips what it already has. Each is unique across the
+    //   whole table, not only within its tender: HSH's ids are its own, and a quote line or file
+    //   belongs to one tender on HSH.
     fn migrate(&self, connection: &StorageConnection) -> anyhow::Result<()> {
         sql!(
             connection,
