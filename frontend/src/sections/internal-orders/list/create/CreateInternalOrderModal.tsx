@@ -22,7 +22,7 @@ import { Stack } from '../../../../ui/layout/Stack/Stack';
 import { HStack } from '../../../../ui/layout/Stack/HStack';
 import { StatusMarker } from '../../../../ui/elements/feedback/StatusMarker';
 import { AlertTriangleIcon } from '../../../../ui/icons';
-import { NameSearch } from '../../../../domain/name';
+import { NameSearch, type NameOption } from '../../../../domain/name';
 import { NonProgramMasterLists } from '../../../../domain/masterList/masterList.generated';
 import { InternalOrderProgramSettings } from './createInternalOrder.generated';
 import { createGeneralOrder, createProgramOrder } from './createInternalOrder';
@@ -110,7 +110,9 @@ export const CreateInternalOrderModal: Component<
 
   // Selections. Program, order type and period cascade: each choice clears the
   // ones below it (OMS-REG-REPL-04.47).
-  const [supplierId, setSupplierId] = createSignal<string>();
+  // Held whole so the picker is controlled and clears on reopen.
+  const [supplier, setSupplier] = createSignal<NameOption>();
+  const supplierId = () => supplier()?.id;
   const [programId, setProgramId] = createSignal<string>();
   const [orderTypeId, setOrderTypeId] = createSignal<string>();
   const [periodId, setPeriodId] = createSignal<string>();
@@ -121,7 +123,7 @@ export const CreateInternalOrderModal: Component<
   // Fresh modal, fresh state (a reopen must not resurrect a prior choice).
   createEffect(() => {
     if (props.open) {
-      setSupplierId();
+      setSupplier();
       setProgramId();
       setOrderTypeId();
       setPeriodId();
@@ -151,11 +153,12 @@ export const CreateInternalOrderModal: Component<
 
   // A new supplier keeps the chosen program only if it supplies it too
   // (OMS-REG-REPL-04.102).
-  const onSupplier = (id: string | undefined) => {
-    setSupplierId(id);
+  const onSupplier = (name: NameOption | undefined) => {
+    setSupplier(name);
     setError();
     const program = programId();
-    if (program && !programsFor(id).some(p => p.id === program)) clearProgram();
+    if (program && !programsFor(name?.id).some(p => p.id === program))
+      clearProgram();
   };
 
   const selectedSetting = () =>
@@ -255,7 +258,8 @@ export const CreateInternalOrderModal: Component<
               clearable={false}
               disabled={submitting()}
               focusTarget={supplierSearch}
-              onSelect={supplier => onSupplier(supplier?.id)}
+              selected={supplier()}
+              onSelect={name => onSupplier(name ?? undefined)}
             />
           </FieldRow>
           <Show when={programCapable()}>
