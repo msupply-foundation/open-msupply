@@ -104,8 +104,10 @@ export const buildHshInput = (
  * Nothing for one saved before the organisation was kept, until it's saved
  * again (OMS-REG-PRCM-HSH-01.19).
  */
-export const hshConnectedText = (saved: HshSettings): string | undefined =>
-  saved.isConnected && saved.organisationName
+export const hshConnectedText = (
+  saved: HshSettings | undefined
+): string | undefined =>
+  saved?.isConnected && saved.organisationName
     ? t('messages.hsh-connected', {
         organisation: saved.organisationName,
         username: saved.username,

@@ -133,6 +133,8 @@ describe('HSH connection form (spec/procurement/hsh/rules.md § Connecting to HS
     expect(
       hshConnectedText({ ...saved, isEnabled: false, isConnected: false })
     ).toBeUndefined();
+    // Nothing while the saved connection is still loading
+    expect(hshConnectedText(undefined)).toBeUndefined();
   });
 
   it('gives each refusal its own message', () => {

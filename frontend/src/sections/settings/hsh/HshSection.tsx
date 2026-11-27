@@ -5,6 +5,7 @@ import { TextField } from '../../../ui/elements/inputs/TextField';
 import { PasswordField } from '../../../ui/elements/inputs/PasswordField';
 import { ToggleSwitch } from '../../../ui/elements/inputs/ToggleSwitch';
 import { Text } from '../../../ui/elements/typography/Text';
+import { LabelledValue } from '../../../ui/elements/typography/LabelledValue';
 import { Button } from '../../../ui/elements/buttons/Button';
 import { Alert } from '../../../ui/elements/feedback/Alert';
 import { ErrorDetails } from '../../../ui/elements/feedback/ErrorDetails';
@@ -182,13 +183,9 @@ export const HshSection = () => {
           />
           {/* Which HSH organisation the saved connection acts for, so
               support can see it without the password. Plain text, not a
-              green status: the save's own success shows under the fields. */}
-          <Show
-            when={(() => {
-              const settings = saved();
-              return settings && hshConnectedText(settings);
-            })()}
-          >
+              green status: the save's own success shows under the fields.
+              Hidden while the switch is off, saved or not. */}
+          <Show when={form().isEnabled && hshConnectedText(saved())}>
             {text => (
               <Text variant="bodySmall" data-testid="hsh-settings-connected">
                 {text()}
@@ -205,11 +202,15 @@ export const HshSection = () => {
           <Show
             when={form().useCustomServer}
             fallback={
-              <Text variant="bodySmall" data-testid="hsh-settings-default-url">
-                {t('messages.hsh-default-server', {
-                  url: saved()?.defaultUrl ?? '',
-                })}
-              </Text>
+              /* The live address stands where the address field goes, so
+                 the form keeps its shape when Use custom server flips. */
+              <LabelledValue
+                variant="field"
+                label={t('label.hsh-url')}
+                data-testid="hsh-settings-default-url"
+              >
+                {saved()?.defaultUrl}
+              </LabelledValue>
             }
           >
             <TextField

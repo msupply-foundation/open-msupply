@@ -163,9 +163,9 @@ fn is_valid_url(url: &str) -> bool {
 /// Turned on, it signs in to HSH first, as "Test connection" does, and saves only details HSH
 /// accepts for an integration user, keeping the user's organisation with them.
 ///
-/// Turned off, it doesn't sign in, and a blank password keeps the saved one, so turning the
-/// connection back on needs only the password again. The organisation is kept while the
-/// address and user name are unchanged.
+/// Turned off, it doesn't sign in. While the address and user name are unchanged, a blank
+/// password keeps the saved one and the organisation is kept too. Once either changes, both
+/// are dropped, so a password is never kept for another address or user.
 pub async fn update_hsh_settings(
     service_provider: &ServiceProvider,
     input: HshSettingsInput,
@@ -193,7 +193,7 @@ pub async fn update_hsh_settings(
         let saved = get_hsh_settings(&service_provider.connection()?)?.unwrap_or_default();
         let same_user = saved.address() == settings.url && saved.username == settings.username;
         HshSettings {
-            password: match settings.password.is_empty() {
+            password: match settings.password.is_empty() && same_user {
                 true => saved.password,
                 false => settings.password,
             },

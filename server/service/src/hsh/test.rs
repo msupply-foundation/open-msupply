@@ -212,13 +212,31 @@ async fn hsh_settings_saved_and_connected() {
     );
 
     // covers: OMS-REG-PRCM-HSH-01.20
-    // Saved off with another address, the organisation no longer describes it, so it is dropped
+    // Saved off with another address, neither the organisation nor the password belongs to it,
+    // so both are dropped
     let elsewhere = update_hsh_settings(&service_provider, input(false, ""))
         .await
         .unwrap();
     assert_eq!(elsewhere.url, "https://hsh.example.org");
     assert_eq!(elsewhere.organisation_name, None);
-    assert_eq!(saved(&connection).password, "secret");
+    assert_eq!(saved(&connection).password, "");
+
+    // covers: OMS-REG-PRCM-HSH-01.20
+    // So are they for another user at the same address
+    update_hsh_settings(&service_provider, input_for(&hsh, true, "secret"))
+        .await
+        .unwrap();
+    let other_user = update_hsh_settings(
+        &service_provider,
+        HshSettingsInput {
+            username: "someone-else".to_string(),
+            ..input_for(&hsh, false, "")
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(other_user.organisation_name, None);
+    assert_eq!(saved(&connection).password, "");
 
     // covers: OMS-REG-PRCM-HSH-01.16
     // A blank address is the live HSH's
