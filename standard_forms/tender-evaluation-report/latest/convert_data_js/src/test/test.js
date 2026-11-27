@@ -25,14 +25,15 @@ const line = (id, lineNumber, code, name, quotes, overrides) => ({
 const quote = (id, supplierName, evaluationOutcome, rank, overrides) => ({
   id,
   supplierName,
-  manufacturer: 'Maker Ltd',
-  brandName: null,
+  // As the supplier wrote it, and as open mSupply names the manufacturer it
+  // links to
+  manufacturer: 'MAKER LTD.',
+  manufacturerName: 'Maker Ltd',
   offeredPackSize: 100,
   offeredNumberOfPacks: 20,
   offeredQuantity: 2000,
   shelfLife: '24 months',
-  manufacturerLeadTimeWeeks: 6,
-  deliveryTimeWeeks: 3,
+  deliveryTime: '12 weeks',
   pricePerPack: 4.5,
   currencyCode: 'USD',
   pricePerPackInStoreCurrency: 7.5,
@@ -129,7 +130,7 @@ describe("OMS-REG-PRCM-EVL-10.9: each line's quotes with their outcome, rank and
       packsText: '100 × 20',
       offeredQuantityText: '2,000',
       shelfLife: '24 months',
-      leadAndDeliveryText: '6 + 3',
+      deliveryTime: '12 weeks',
       // In the quote's currency, with the store's amount in brackets
       pricePerPackText: '4.50 USD (7.50 NZD)',
       totalInStoreCurrencyText: '150.00',
@@ -244,7 +245,7 @@ describe('OMS-REG-PRCM-EVL-10.11: without prices, no price, total, rank or rate'
           'packsText',
           'offeredQuantityText',
           'shelfLife',
-          'leadAndDeliveryText',
+          'deliveryTime',
           'evaluationOutcome',
           'isPreferred',
           'evaluatorComment',
@@ -291,9 +292,9 @@ describe("OMS-REG-PRCM-EVL-09.4: a direct-contracting tender's Evaluation Report
     direct.data.tenderSuppliers.nodes = [{ id: 's1', dateResponded: '2026-12-20', counts: { quotes: 3 } }];
     direct.data.tenderEvaluationLines.lines = [
       line('line-1', 1, 'AMX500', 'Amoxicillin', [
-        quote('q-3', 'Solo Pharma', 'NOT_EVALUATED', null, { manufacturer: 'Third Labs' }),
-        quote('q-2', 'Solo Pharma', 'ACCEPTABLE', 2, { manufacturer: 'Alpha Labs' }),
-        quote('q-1', 'Solo Pharma', 'ACCEPTABLE', 1, { manufacturer: 'Beta Labs' }),
+        quote('q-3', 'Solo Pharma', 'NOT_EVALUATED', null, { manufacturerName: 'Third Labs' }),
+        quote('q-2', 'Solo Pharma', 'ACCEPTABLE', 2, { manufacturerName: 'Alpha Labs' }),
+        quote('q-1', 'Solo Pharma', 'ACCEPTABLE', 1, { manufacturerName: 'Beta Labs' }),
       ]),
     ];
     const evaluation = convert_data(direct).data.evaluation;

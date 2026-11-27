@@ -91,7 +91,7 @@ async fn evaluation_report_lists_quotes_with_outcome_rank_and_comment() {
             "Pack size × packs",
             "Quantity",
             "Shelf life",
-            "Lead + delivery (weeks)",
+            "Delivery time",
             "Price per pack",
             "Total (NZD)",
             "Evaluation",
@@ -109,7 +109,7 @@ async fn evaluation_report_lists_quotes_with_outcome_rank_and_comment() {
             "100 × 20",
             "2,000",
             "24 months",
-            "6 + 3",
+            "12 weeks",
             "4.50 USD (7.50 NZD)",
             "150.00",
             "Acceptable",
@@ -219,7 +219,7 @@ async fn evaluation_report_without_prices_shows_no_price_total_rank_or_rate() {
             "Pack size × packs",
             "Quantity",
             "Shelf life",
-            "Lead + delivery (weeks)",
+            "Delivery time",
             "Evaluation",
             "Evaluator comment"
         ]
@@ -304,9 +304,9 @@ async fn evaluation_report_of_a_direct_contracting_tender_lists_each_quote_with_
         { "id": "line_1", "lineNumber": 1, "item": { "code": "AMX500", "name": "Amoxicillin" },
           "itemName": "Amoxicillin", "unitName": null, "packSize": null, "numberOfPacks": null,
           "totalQuantity": 2000.0, "supplyConditions": null, "evaluationNote": null, "quotes": [
-            judged("q_3", "Solo Pharma", "NOT_EVALUATED", None, json!({ "manufacturer": "Third Labs" })),
-            judged("q_2", "Solo Pharma", "ACCEPTABLE", Some(2), json!({ "manufacturer": "Alpha Labs" })),
-            judged("q_1", "Solo Pharma", "ACCEPTABLE", Some(1), json!({ "manufacturer": "Beta Labs" }))
+            judged("q_3", "Solo Pharma", "NOT_EVALUATED", None, json!({ "manufacturerName": "Third Labs" })),
+            judged("q_2", "Solo Pharma", "ACCEPTABLE", Some(2), json!({ "manufacturerName": "Alpha Labs" })),
+            judged("q_1", "Solo Pharma", "ACCEPTABLE", Some(1), json!({ "manufacturerName": "Beta Labs" }))
         ] }
     ]);
     let mut data = evaluation_data(lines, CONFIRMED);

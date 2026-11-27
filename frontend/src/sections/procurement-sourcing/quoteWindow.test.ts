@@ -44,12 +44,9 @@ const quote = (extra: Partial<QuoteDetail> = {}): QuoteDetail => ({
   currencyCode: 'USD',
   shelfLife: '24 months',
   manufacturer: 'Acme',
-  brandName: 'Amoxil',
-  countryOfOrigin: 'India',
-  manufacturerLeadTimeWeeks: 6,
-  deliveryTimeWeeks: 2,
+  manufacturerName: 'Acme',
+  deliveryTime: '12 weeks',
   deliveryMethod: 'SEA',
-  leadTimeComment: 'Faster by air',
   supplierComment: 'Stock on hand',
   evaluationOutcome: 'NOT_EVALUATED',
   changeReason: null,
@@ -113,20 +110,34 @@ describe('the quote window shows the quote in full', () => {
     ]);
     expect(sections.product.map(value => [value.field, value.value])).toEqual([
       ['manufacturer', 'Acme'],
-      ['brandName', 'Amoxil'],
-      ['countryOfOrigin', 'India'],
       ['shelfLife', '24 months'],
     ]);
     expect(sections.logistics.map(value => [value.field, value.value])).toEqual(
       [
-        ['manufacturerLeadTimeWeeks', 'tender.quote.weeks(6)'],
-        ['deliveryTimeWeeks', 'tender.quote.weeks(2)'],
+        ['deliveryTime', '12 weeks'],
         ['deliveryMethod', 'tender.quote.delivery-method-sea'],
-        ['leadTimeComment', 'Faster by air'],
       ]
     );
     expect(sections.supplierComment.value).toBe('Stock on hand');
-    expect(en['tender.quote.weeks_other']).toBe('{{count}} weeks');
+    expect(en['tender.quote.delivery-time']).toBe('Delivery time');
+    expect(en['tender.quote.delivery-method']).toBe('Method of delivery');
+  });
+
+  it("shows the linked manufacturer's name in open mSupply, or as the supplier wrote it", () => {
+    const product = (extra: Partial<QuoteDetail>) =>
+      quoteSections(quote(extra)).product[0]?.value;
+    expect(
+      product({ manufacturer: 'acme  labs', manufacturerName: 'Acme Labs' })
+    ).toBe('Acme Labs');
+    expect(
+      product({ manufacturer: 'Zeta Pharma', manufacturerName: 'Zeta Pharma' })
+    ).toBe('Zeta Pharma');
+  });
+
+  it('OMS-REG-PRCM-SRC-07.40 shows a delivery method other than Sea, Air or Road as the supplier gave it', () => {
+    expect(
+      quoteSections(quote({ deliveryMethod: 'Courier' })).logistics[1]?.value
+    ).toBe('Courier');
   });
 
   it('labels each value as the Change quote window labels its field', () => {
@@ -139,23 +150,18 @@ describe('the quote window shows the quote in full', () => {
       'label.price-per-pack',
       'label.supplier-reference',
       'label.manufacturer',
-      'tender.quote.brand',
-      'tender.quote.country-of-origin',
       'tender.quote.shelf-life-or-expiry',
-      'tender.quote.manufacturer-lead-time',
       'tender.quote.delivery-time',
       'tender.quote.delivery-method',
-      'tender.quote.lead-time-comment',
       'label.supplier-comment',
     ]);
   });
 
   it('reads an optional detail the supplier left out as nothing', () => {
     const sections = quoteSections(
-      quote({ supplierReference: null, brandName: null, supplierComment: null })
+      quote({ supplierReference: null, supplierComment: null })
     );
     expect(sections.offer[3]?.value).toBe('');
-    expect(sections.product[1]?.value).toBe('');
     expect(sections.supplierComment.value).toBe('');
   });
 
@@ -272,14 +278,29 @@ describe('OMS-REG-PRCM-06.9 the entry for a quote change shows each changed valu
       changeLog(
         'log-1',
         '2027-03-01T09:00:00Z',
-        { manufacturer: 'Acme', 'manufacturer-lead-time-weeks': 6 },
-        { manufacturer: 'Acme Ltd', 'manufacturer-lead-time-weeks': 4 },
+        { manufacturer: 'Acme', 'delivery-time': '12 weeks' },
+        { manufacturer: 'Acme Ltd', 'delivery-time': '8 weeks' },
         'Corrected'
       ),
     ]);
     expect(change?.lines[0]).toContain('label.manufacturer|Acme|Acme Ltd|');
     expect(change?.lines[1]).toContain(
-      'tender.quote.manufacturer-lead-time|tender.quote.weeks(6)|tender.quote.weeks(4)|'
+      'tender.quote.delivery-time|12 weeks|8 weeks|'
+    );
+  });
+
+  it('shows a delivery method other than Sea, Air or Road as given', () => {
+    const [change] = quoteChanges([
+      changeLog(
+        'log-1',
+        '2027-03-01T09:00:00Z',
+        { 'delivery-method': 'SEA' },
+        { 'delivery-method': 'Courier' },
+        'Corrected'
+      ),
+    ]);
+    expect(change?.lines[0]).toContain(
+      'tender.quote.delivery-method|tender.quote.delivery-method-sea|Courier|'
     );
   });
 
@@ -301,12 +322,14 @@ describe('OMS-REG-PRCM-06.9 the entry for a quote change shows each changed valu
       changeLog(
         'log-1',
         '2027-03-01T09:00:00Z',
-        { 'brand-name': 'Amoxil' },
-        { 'brand-name': null },
-        'No brand'
+        { 'supplier-comment': 'Stock on hand' },
+        { 'supplier-comment': null },
+        'No comment'
       ),
     ]);
-    expect(change?.lines[0]).toContain('tender.quote.brand|Amoxil|—|');
+    expect(change?.lines[0]).toContain(
+      'label.supplier-comment|Stock on hand|—|'
+    );
   });
 });
 

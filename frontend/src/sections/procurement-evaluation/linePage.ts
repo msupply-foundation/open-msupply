@@ -6,6 +6,7 @@ import {
   type LocaleKey,
 } from '@/intl';
 import type { DocumentFile } from '@/ui/elements/display/DocumentUploadPanel';
+import { deliveryMethodText as deliveryMethod } from '@/sections/procurement/deliveryMethod';
 import { EMPTY_FIELD_VALUE } from '@/domain/customFields/display';
 import { documentRows } from '../procurement/documents/tenderDocuments';
 import type {
@@ -186,14 +187,17 @@ export const QUOTE_WIDTH_REM = {
 export type QuoteColumnId = (typeof QUOTE_COLUMN)[keyof typeof QUOTE_COLUMN];
 
 /** Each column's sort, by what its cell shows first (the server's sort
- *  fields). */
-export const QUOTE_SORT_KEY: Record<QuoteColumnId, QuoteSortKey> = {
+ *  fields). The delivery time is free text, so it isn't sorted (sourcing
+ *  rules § a quote's details). */
+export const QUOTE_SORT_KEY: Record<
+  Exclude<QuoteColumnId, 'deliveryTime'>,
+  QuoteSortKey
+> = {
   supplier: 'supplierName',
   manufacturer: 'product',
   packSize: 'packSize',
   quantity: 'quantity',
   shelfLife: 'shelfLife',
-  deliveryTime: 'deliveryTime',
   deliveryMethod: 'deliveryMethod',
   supplierComment: 'supplierComment',
   unitCost: 'unitCost',
@@ -205,7 +209,10 @@ export const QUOTE_SORT_KEY: Record<QuoteColumnId, QuoteSortKey> = {
 };
 
 /** The columns shown only with prices. */
-const PRICE_COLUMNS: readonly QuoteColumnId[] = ['unitCost', 'total'];
+const PRICE_COLUMNS = [
+  'unitCost',
+  'total',
+] as const satisfies readonly QuoteColumnId[];
 
 /**
  * The sorts that need prices: the price columns', and the rank's, which
@@ -246,7 +253,7 @@ export const quoteColumnVisibility = (
 
 /** Whether a column is shown with prices only. */
 export const isPriceColumn = (id: QuoteColumnId): boolean =>
-  PRICE_COLUMNS.includes(id);
+  (PRICE_COLUMNS as readonly QuoteColumnId[]).includes(id);
 
 /**
  * The columns pinned while the rest scroll sideways: the supplier at the
@@ -284,6 +291,11 @@ export const quoteSort = (
 // The cells. A number shows with the line's unit as it is set up, never
 // pluralised (#666).
 
+/** The product's maker: the linked manufacturer's name, or as the supplier
+ *  wrote it (sourcing rules § manufacturers). */
+export const productText = (quote: LineQuote): string =>
+  quote.manufacturerName || DASH;
+
 /** An amount of the item: "4,000 Vial". */
 const amountText = (line: PageLine, amount: number): string =>
   `${quantity(amount)} ${line.unitName ?? ''}`.trim();
@@ -309,34 +321,13 @@ export const packsOfText = (line: PageLine, quote: LineQuote): string =>
     packSize: packSizeText(line, quote),
   });
 
-/** The manufacturer lead time and delivery time together: "8 weeks". */
-export const deliveryTimeText = (quote: LineQuote): string => {
-  const weeks = quote.manufacturerLeadTimeWeeks + quote.deliveryTimeWeeks;
-  return tPlural('tender.quote.weeks', weeks, { count: quantity(weeks) });
-};
+/** The delivery time as the supplier gave it, or a dash. */
+export const deliveryTimeText = (quote: LineQuote): string =>
+  quote.deliveryTime || DASH;
 
-/** The lead time comment, when the quote has one. A quote from Health Supply
- *  Hub keeps HSH's own words here wherever its lead time or method was read
- *  from other text, so the evaluator sees what the supplier wrote. */
-export const leadTimeCommentText = (quote: LineQuote): string | undefined =>
-  quote.leadTimeComment?.trim() || undefined;
-
-const DELIVERY_METHOD: Record<
-  NonNullable<LineQuote['deliveryMethod']>,
-  LocaleKey
-> = {
-  AIR: 'tender.quote.delivery-method-air',
-  ROAD: 'tender.quote.delivery-method-road',
-  SEA: 'tender.quote.delivery-method-sea',
-};
-
-/** Sea, Air or Road; Not given for a quote from Health Supply Hub with none. */
+/** Sea, Air or Road in the user's language, or as the supplier gave it. */
 export const deliveryMethodText = (quote: LineQuote): string =>
-  t(
-    quote.deliveryMethod
-      ? DELIVERY_METHOD[quote.deliveryMethod]
-      : 'tender.quote.delivery-method-not-given'
-  );
+  deliveryMethod(quote.deliveryMethod);
 
 /** The quote offers another pack size than the line asks for. */
 export const packDiffers = (line: PageLine, quote: LineQuote): boolean =>

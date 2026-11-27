@@ -1,9 +1,9 @@
 use chrono::Utc;
 use repository::{
     PermissionType, StorageConnection, SyncFileReferenceRow, SyncFileReferenceRowRepository,
-    TenderDeliveryMethod, TenderDocumentPurpose, TenderDocumentRow, TenderDocumentRowRepository,
-    TenderLineRowRepository, TenderQuoteEvaluationOutcome, TenderQuoteRow,
-    TenderQuoteRowRepository, UserPermissionRow, UserPermissionRowRepository,
+    TenderDocumentPurpose, TenderDocumentRow, TenderDocumentRowRepository, TenderLineRowRepository,
+    TenderQuoteEvaluationOutcome, TenderQuoteRow, TenderQuoteRowRepository, UserPermissionRow,
+    UserPermissionRowRepository,
     mock::{MockDataInserts, currency_a, currency_b, mock_store_a, mock_user_account_a},
     test_db::setup_all,
 };
@@ -273,8 +273,7 @@ async fn tender_evaluation_line_sorted_by_a_column() {
         quote.rank = Some(2);
     });
     change_quote(&connection, "q5b", |quote| {
-        quote.manufacturer = "Acme".to_string();
-        quote.brand_name = Some("B".to_string());
+        quote.manufacturer = "Acme Labs".to_string();
         quote.supplier_comment = None;
         quote.evaluator_comment = None;
         quote.evaluation_outcome = TenderQuoteEvaluationOutcome::Acceptable;
@@ -282,7 +281,6 @@ async fn tender_evaluation_line_sorted_by_a_column() {
     });
     change_quote(&connection, "q5c", |quote| {
         quote.manufacturer = "acme".to_string();
-        quote.brand_name = Some("A".to_string());
         quote.supplier_comment = Some("apple".to_string());
         quote.evaluator_comment = Some("apple".to_string());
         quote.offered_number_of_packs = 5.0;
@@ -318,7 +316,7 @@ async fn tender_evaluation_line_sorted_by_a_column() {
     // Totals in the store's currency: q5a 45, q5b 20, q5c 2.5.
     // Quantities: q5a and q5b 200, q5c 100.
     let cases = [
-        // name_b's quotes by manufacturer ("Acme" and "acme" alike), then brand.
+        // name_b's quotes by manufacturer, without regard to case: "acme" before "Acme Labs".
         (Field::SupplierName, false, ["q5a", "q5c", "q5b"]),
         (Field::SupplierName, true, ["q5b", "q5c", "q5a"]),
         (Field::Product, false, ["q5c", "q5b", "q5a"]),
@@ -381,25 +379,22 @@ async fn tender_evaluation_line_sorted_by_what_was_offered() {
     change_quote(&connection, "q5a", |quote| {
         quote.offered_pack_size = 50.0;
         quote.shelf_life = "18 months".to_string();
-        quote.manufacturer_lead_time_weeks = 4;
-        quote.delivery_time_weeks = 4;
-        quote.delivery_method = Some(TenderDeliveryMethod::Sea);
+        quote.delivery_time = "8 weeks".to_string();
+        quote.delivery_method = "SEA".to_string();
         quote.supplier_reference = Some("zeta".to_string());
     });
     change_quote(&connection, "q5b", |quote| {
         quote.offered_pack_size = 20.0;
         quote.shelf_life = "Long".to_string();
-        quote.manufacturer_lead_time_weeks = 2;
-        quote.delivery_time_weeks = 1;
-        quote.delivery_method = Some(TenderDeliveryMethod::Air);
+        quote.delivery_time = "3 weeks".to_string();
+        quote.delivery_method = "AIR".to_string();
         quote.supplier_reference = None;
     });
     change_quote(&connection, "q5c", |quote| {
         quote.offered_pack_size = 10.0;
         quote.shelf_life = "3 years".to_string();
-        quote.manufacturer_lead_time_weeks = 0;
-        quote.delivery_time_weeks = 8;
-        quote.delivery_method = Some(TenderDeliveryMethod::Road);
+        quote.delivery_time = "8 weeks".to_string();
+        quote.delivery_method = "Courier".to_string();
         quote.supplier_reference = Some("Alpha".to_string());
     });
     let lines = TenderLineRowRepository::new(&connection);
@@ -449,11 +444,9 @@ async fn tender_evaluation_line_sorted_by_what_was_offered() {
         // A shelf life that can't be read is last either way.
         (Field::ShelfLife, false, ["q5a", "q5c", "q5b"]),
         (Field::ShelfLife, true, ["q5c", "q5a", "q5b"]),
-        // Lead time and delivery together: 8, 3 and 8 weeks.
-        (Field::DeliveryTime, false, ["q5b", "q5a", "q5c"]),
-        (Field::DeliveryTime, true, ["q5a", "q5c", "q5b"]),
-        (Field::DeliveryMethod, false, ["q5b", "q5c", "q5a"]),
-        (Field::DeliveryMethod, true, ["q5a", "q5c", "q5b"]),
+        // Air, road and sea, then a method the supplier named.
+        (Field::DeliveryMethod, false, ["q5b", "q5a", "q5c"]),
+        (Field::DeliveryMethod, true, ["q5c", "q5a", "q5b"]),
         // No reference is last either way.
         (Field::SupplierReference, false, ["q5c", "q5a", "q5b"]),
         (Field::SupplierReference, true, ["q5a", "q5c", "q5b"]),

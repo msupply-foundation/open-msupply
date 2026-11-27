@@ -22,12 +22,11 @@ use chrono::{DateTime, FixedOffset, NaiveDate, Utc};
 use repository::{
     ActivityLogType, CurrencyRow, EqualFilter, NameFilter, NameRepository, NameRow,
     RepositoryError, StorageConnection, SyncFileDirection, SyncFileReferenceRow,
-    SyncFileReferenceRowRepository, SyncFileStatus, TenderDeliveryMethod, TenderDocumentFilter,
-    TenderDocumentPurpose, TenderDocumentRepository, TenderDocumentRow,
-    TenderDocumentRowRepository, TenderLineFilter, TenderLineRepository,
-    TenderQuoteEvaluationOutcome, TenderQuoteFilter, TenderQuoteRepository, TenderQuoteRow,
-    TenderQuoteRowRepository, TenderRow, TenderRowRepository, TenderStatus, TenderSupplierAddedBy,
-    TenderSupplierRow, TenderSupplierRowRepository, TransactionError,
+    SyncFileReferenceRowRepository, SyncFileStatus, TenderDocumentFilter, TenderDocumentPurpose,
+    TenderDocumentRepository, TenderDocumentRow, TenderDocumentRowRepository, TenderLineFilter,
+    TenderLineRepository, TenderQuoteEvaluationOutcome, TenderQuoteFilter, TenderQuoteRepository,
+    TenderQuoteRow, TenderQuoteRowRepository, TenderRow, TenderRowRepository, TenderStatus,
+    TenderSupplierAddedBy, TenderSupplierRow, TenderSupplierRowRepository, TransactionError,
 };
 use serde::Serialize;
 use tokio::sync::Mutex;
@@ -53,8 +52,9 @@ use crate::{
     },
     tender_document::TENDER_DOCUMENT_TABLE_NAME,
     tender_exchange_rate::add_tender_exchange_rate_for_currency,
-    tender_quote::load::{
-        currencies_by_code, date_responded_keeps_rules, move_to_responses_received,
+    tender_quote::{
+        details::{Manufacturers, delivery_method},
+        load::{currencies_by_code, date_responded_keeps_rules, move_to_responses_received},
     },
 };
 
@@ -628,6 +628,7 @@ pub fn apply_hsh_download(
                 .filter_map(|document| document.hsh_file_id)
                 .collect();
             let currencies = currencies_by_code(connection)?;
+            let msupply_manufacturers = Manufacturers::load(connection, store_id)?;
 
             // Each supplier's submitted quotes, in its HSH name's order, so the outcome reads the
             // same on every download
@@ -689,6 +690,7 @@ pub fn apply_hsh_download(
                     held_lines: &held_lines,
                     currencies: &currencies,
                     manufacturers: &submitted.manufacturers,
+                    msupply_manufacturers: &msupply_manufacturers,
                 };
                 apply_supplier(
                     ctx,
@@ -774,6 +776,8 @@ struct SupplierLines<'a> {
     held_lines: &'a HashSet<String>,
     currencies: &'a HashMap<String, CurrencyRow>,
     manufacturers: &'a HashMap<String, String>,
+    /// Open mSupply's manufacturers, each quote's manufacturer linked to the one of its name
+    msupply_manufacturers: &'a Manufacturers,
 }
 
 /// Loads one linked, visible supplier's new quote lines and attachments, adding it to the
@@ -857,11 +861,14 @@ fn apply_supplier(
         if manufacturer.is_none() {
             unlisted_manufacturers += 1;
         }
+        let manufacturer = manufacturer.cloned().unwrap_or_default();
+        let manufacturer_id = lines.msupply_manufacturers.link(&manufacturer);
         quote_rows.upsert_one(&quote_from_hsh(
             &tender_supplier.id,
             line,
             &currency.id,
-            manufacturer.cloned().unwrap_or_default(),
+            manufacturer,
+            manufacturer_id,
         ))?;
         applied.currency_ids.insert(currency.id.clone());
         loaded += 1;
@@ -1016,24 +1023,16 @@ fn figures_are_usable(line: &HshQuoteLine) -> bool {
         && line.price_per_pack >= 0.0
 }
 
-/// One HSH quote line as a quote on the tender line it answers
+/// One HSH quote line as a quote on the tender line it answers. HSH holds the lead time and
+/// the method of delivery as free text, so they load as the supplier wrote them, as a template's
+/// do: the method as `SEA`, `AIR` or `ROAD` when it names one of them.
 fn quote_from_hsh(
     tender_supplier_id: &str,
     line: &HshQuoteLine,
     currency_id: &str,
     manufacturer: String,
+    manufacturer_id: Option<String>,
 ) -> TenderQuoteRow {
-    let lead_time = line.delivery_lead_time.trim();
-    let method = line.method_of_delivery.trim();
-    let delivery_method = delivery_method(method);
-    // HSH holds both as free text: its words are kept where they don't read exactly
-    let mut comment = Vec::new();
-    if !lead_time.is_empty() && !reads_as_weeks(lead_time) {
-        comment.push(lead_time.to_string());
-    }
-    if delivery_method.is_none() && !method.is_empty() {
-        comment.push(method.to_string());
-    }
     TenderQuoteRow {
         id: uuid(),
         tender_supplier_id: tender_supplier_id.to_string(),
@@ -1051,118 +1050,13 @@ fn quote_from_hsh(
         currency_id: currency_id.to_string(),
         shelf_life: line.expiry_period.trim().to_string(),
         manufacturer,
-        manufacturer_lead_time_weeks: 0,
-        delivery_time_weeks: weeks(lead_time),
-        delivery_method,
-        lead_time_comment: (!comment.is_empty()).then(|| comment.join("; ")),
+        manufacturer_id,
+        delivery_time: line.delivery_lead_time.trim().to_string(),
+        delivery_method: delivery_method(&line.method_of_delivery),
         supplier_comment: Some(line.supplier_notes.trim().to_string())
             .filter(|notes| !notes.is_empty()),
         hsh_quote_line_id: Some(line.id.clone()),
         ..Default::default()
-    }
-}
-
-/// Whole weeks from HSH's free-text lead time: its first number, in figures or spelled out up
-/// to twelve, read in the unit after it. Days, months and years are rounded up to whole weeks,
-/// and a number with no unit is weeks. Anything with no number is 0. HSH's words are kept in the
-/// lead-time comment unless they are just a number of weeks, so the evaluator sees what the
-/// supplier wrote.
-fn weeks(lead_time: &str) -> i32 {
-    let words = lead_time_words(lead_time);
-    let Some((index, number)) = words
-        .iter()
-        .enumerate()
-        .find_map(|(index, word)| number_in(word).map(|number| (index, number)))
-    else {
-        return 0;
-    };
-    let days_per_unit = words[index + 1..]
-        .iter()
-        .find_map(|word| days_in_unit(word))
-        .unwrap_or(7);
-    // Free text: a typo can be a huge number, which mustn't overflow
-    let weeks = (number.saturating_mul(days_per_unit)).saturating_add(6) / 7;
-    i32::try_from(weeks).unwrap_or(i32::MAX)
-}
-
-/// The words of a lead time, figures apart from letters, so "6weeks" is "6" and "weeks"
-fn lead_time_words(lead_time: &str) -> Vec<String> {
-    let mut words: Vec<String> = Vec::new();
-    let mut previous: Option<bool> = None;
-    for character in lead_time.to_lowercase().chars() {
-        if !character.is_alphanumeric() {
-            previous = None;
-            continue;
-        }
-        let is_digit = character.is_ascii_digit();
-        match words.last_mut() {
-            Some(word) if previous == Some(is_digit) => word.push(character),
-            _ => words.push(character.to_string()),
-        }
-        previous = Some(is_digit);
-    }
-    words
-}
-
-fn number_in(word: &str) -> Option<i64> {
-    if word.chars().all(|character| character.is_ascii_digit()) {
-        // More digits than an i64 holds is a typo: read it as the largest
-        return Some(word.parse().unwrap_or(i64::MAX));
-    }
-    const SPELLED: [&str; 12] = [
-        "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
-        "twelve",
-    ];
-    SPELLED
-        .iter()
-        .position(|spelled| *spelled == word)
-        .map(|index| index as i64 + 1)
-}
-
-/// How many days a unit of time is, with a month as 52 weeks over 12
-fn days_in_unit(word: &str) -> Option<i64> {
-    match word {
-        "d" | "day" | "days" => Some(1),
-        "w" | "wk" | "wks" | "week" | "weeks" => Some(7),
-        "m" | "mo" | "mos" | "month" | "months" => Some(52 * 7 / 12),
-        "y" | "yr" | "yrs" | "year" | "years" => Some(52 * 7),
-        _ => None,
-    }
-}
-
-/// Whether HSH's lead time is exactly a number of weeks ("6", "6 weeks"), so whole weeks say
-/// all of it
-fn reads_as_weeks(lead_time: &str) -> bool {
-    let text = lead_time.trim().to_lowercase();
-    let unit = text.trim_start_matches(|c: char| c.is_ascii_digit()).trim();
-    unit.len() < text.len() && matches!(unit, "" | "week" | "weeks" | "wk" | "wks")
-}
-
-/// Sea, air or road, when HSH's free-text method of delivery names exactly one of them. Whole
-/// words only, so "overseas" isn't sea and "abroad" isn't road.
-fn delivery_method(method: &str) -> Option<TenderDeliveryMethod> {
-    let text = method.to_lowercase();
-    let words: Vec<&str> = text
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .collect();
-    let named: Vec<TenderDeliveryMethod> = [
-        ("sea", TenderDeliveryMethod::Sea),
-        ("seafreight", TenderDeliveryMethod::Sea),
-        ("ocean", TenderDeliveryMethod::Sea),
-        ("ship", TenderDeliveryMethod::Sea),
-        ("air", TenderDeliveryMethod::Air),
-        ("airfreight", TenderDeliveryMethod::Air),
-        ("road", TenderDeliveryMethod::Road),
-        ("truck", TenderDeliveryMethod::Road),
-    ]
-    .into_iter()
-    .filter(|(word, _)| words.contains(word))
-    .map(|(_, method)| method)
-    .collect();
-    match named.as_slice() {
-        [first, rest @ ..] if rest.iter().all(|method| method == first) => Some(*first),
-        _ => None,
     }
 }
 
@@ -1203,64 +1097,5 @@ impl From<CheckTenderOnHshError> for DownloadHshQuotesError {
                 DownloadHshQuotesError::DatabaseError(error)
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod test {
-    use repository::TenderDeliveryMethod;
-
-    use super::{delivery_method, reads_as_weeks, weeks};
-
-    #[test]
-    fn hsh_lead_time_reads_as_whole_weeks() {
-        assert_eq!(weeks("4"), 4);
-        assert_eq!(weeks("6 weeks"), 6);
-        assert_eq!(weeks("6weeks"), 6);
-        assert_eq!(weeks("4-6 weeks"), 4);
-        assert_eq!(weeks("10 days"), 2);
-        assert_eq!(weeks("14 Days"), 2);
-        // Months and years are rounded up to whole weeks, a month as 52 weeks over 12
-        assert_eq!(weeks("3 months"), 13);
-        assert_eq!(weeks("1 month"), 5);
-        assert_eq!(weeks("1 year"), 52);
-        assert_eq!(weeks("2 yrs"), 104);
-        // Spelled-out numbers read too
-        assert_eq!(weeks("Six weeks"), 6);
-        assert_eq!(weeks("three months"), 13);
-        assert_eq!(weeks("on request"), 0);
-        assert_eq!(weeks(""), 0);
-        // A typo with a huge number doesn't overflow
-        assert_eq!(weeks("2147483647 days"), i32::MAX / 7 + 1);
-        assert_eq!(weeks("99999999999999999999999 years"), i32::MAX);
-        assert!(reads_as_weeks("6 weeks"));
-        assert!(reads_as_weeks("4"));
-        assert!(!reads_as_weeks("10 days"));
-        assert!(!reads_as_weeks("4-6 weeks"));
-        assert!(!reads_as_weeks("weeks"));
-    }
-
-    #[test]
-    fn hsh_delivery_method_reads_one_named_method() {
-        assert_eq!(
-            delivery_method("Sea freight"),
-            Some(TenderDeliveryMethod::Sea)
-        );
-        assert_eq!(delivery_method("AIR"), Some(TenderDeliveryMethod::Air));
-        assert_eq!(
-            delivery_method("Road / truck"),
-            Some(TenderDeliveryMethod::Road)
-        );
-        assert_eq!(delivery_method("Sea or air"), None);
-        assert_eq!(delivery_method("Courier"), None);
-        // Whole words only: "overseas" isn't sea, "abroad" and "railroad" aren't road
-        assert_eq!(delivery_method("Overseas courier"), None);
-        assert_eq!(delivery_method("Shipped from abroad"), None);
-        assert_eq!(delivery_method("Rail / railroad"), None);
-        assert_eq!(
-            delivery_method("Airfreight"),
-            Some(TenderDeliveryMethod::Air)
-        );
-        assert_eq!(delivery_method(""), None);
     }
 }

@@ -25,10 +25,9 @@ fn quote(id: &str, line_id: &str, name_id: &str, name: &str, overrides: Value) -
         "supplierName": name, "supplierCode": name_id.to_uppercase(),
         "supplierReference": format!("{id}-ref"),
         "offeredNumberOfPacks": 20.0, "offeredPackSize": 100.0, "pricePerPack": 4.5,
-        "currencyCode": "USD", "shelfLife": "24 months", "manufacturer": "Maker Ltd",
-        "brandName": null, "countryOfOrigin": "India",
-        "manufacturerLeadTimeWeeks": 6, "deliveryTimeWeeks": 3, "deliveryMethod": "SEA",
-        "leadTimeComment": null, "supplierComment": null
+        "currencyCode": "USD", "shelfLife": "24 months",
+        "manufacturer": "MAKER LTD.", "manufacturerName": "Maker Ltd",
+        "deliveryTime": "12 weeks", "deliveryMethod": "SEA", "supplierComment": null
     });
     if let (Value::Object(quote), Value::Object(overrides)) = (&mut quote, overrides) {
         quote.extend(overrides);
@@ -50,12 +49,14 @@ fn quotes_data() -> Value {
               "itemName": "Oral rehydration salts", "totalQuantity": 3000.0 }
         ] },
         "tenderQuotes": { "nodes": [
-            quote("q_3z", "line_3", "zeta", "Zeta Pharma", json!({})),
+            quote("q_3z", "line_3", "zeta", "Zeta Pharma", json!({
+                "manufacturer": "Unlisted Labs", "manufacturerName": "Unlisted Labs",
+                "deliveryMethod": "Courier"
+            })),
             quote("q_1z", "line_1", "zeta", "Zeta Pharma", json!({ "currencyCode": "EUR" })),
             quote("q_1a", "line_1", "alpha", "Alpha Medical", json!({
-                "pricePerPack": 0.0125, "brandName": "Amoxil", "deliveryMethod": "AIR",
-                "manufacturerLeadTimeWeeks": 0, "leadTimeComment": "Stock on hand",
-                "supplierComment": "Price held for 90 days"
+                "pricePerPack": 0.0125, "deliveryTime": "2 weeks, stock on hand",
+                "deliveryMethod": "AIR", "supplierComment": "Price held for 90 days"
             }))
         ] }
     })
@@ -121,14 +122,10 @@ async fn lines_with_supplier_quote_lists_each_quote_under_its_line() {
             "Offered pack size",
             "Price per pack",
             "Currency",
-            "Manufacturer",
-            "Brand or trade name",
-            "Country of origin",
             "Shelf life or expiry",
-            "Manufacturer lead time (weeks)",
-            "Delivery time (weeks)",
+            "Delivery time",
+            "Manufacturer",
             "Method of delivery",
-            "Lead time comment",
             "Supplier comment"
         ]
     );
@@ -141,19 +138,18 @@ async fn lines_with_supplier_quote_lists_each_quote_under_its_line() {
             "100",
             "0.0125",
             "USD",
-            "Maker Ltd",
-            "Amoxil",
-            "India",
             "24 months",
-            "0",
-            "3",
+            "2 weeks, stock on hand",
+            "Maker Ltd",
             "Air",
-            "Stock on hand",
             "Price held for 90 days"
         ]
     );
     assert_eq!(rows[3][4..6], ["4.50", "EUR"]);
-    assert_eq!(rows[3][12], "Sea");
+    assert_eq!(rows[3][9], "Sea");
+    // A manufacturer with no link reads as the supplier wrote it, and a method other than
+    // Sea, Air or Road as the supplier gave it
+    assert_eq!(rows[6][8..10], ["Unlisted Labs", "Courier"]);
     assert!(html.contains("Tender lines with supplier quotes: Essential medicines 2027"));
 }
 
@@ -258,7 +254,7 @@ async fn lines_with_supplier_quote_export_as_excel_keeps_one_meaning_for_each_co
     assert_eq!(sheet.values(["A3", "B3"]), vec!["Supplier", "All"]);
     // The columns: the row's tender line, then the quote as printed
     assert_eq!(
-        sheet.values(["A5", "B5", "C5", "D5", "E5", "F5", "G5", "H5", "I5", "S5"]),
+        sheet.values(["A5", "B5", "C5", "D5", "E5", "F5", "G5", "H5", "I5", "O5"]),
         vec![
             "Line",
             "Code",

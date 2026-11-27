@@ -54,12 +54,9 @@ const quote = (extra: Partial<QuoteDetail> = {}): QuoteDetail => ({
   currencyCode: 'USD',
   shelfLife: '24 months',
   manufacturer: 'Acme',
-  brandName: null,
-  countryOfOrigin: 'India',
-  manufacturerLeadTimeWeeks: 6,
-  deliveryTimeWeeks: 2,
+  manufacturerName: 'Acme Laboratories',
+  deliveryTime: '12 weeks',
   deliveryMethod: 'SEA',
-  leadTimeComment: null,
   supplierComment: null,
   evaluationOutcome: 'ACCEPTABLE',
   changeReason: null,
@@ -116,23 +113,26 @@ describe("OMS-REG-PRCM-SRC-08.1 changing a quote's offered pack size to 0 is rej
     });
   });
 
-  it('needs the manufacturer, shelf life and whole weeks, as the server does', () => {
+  it('needs the shelf life, delivery time, manufacturer and delivery method, as the server does', () => {
     expect(
       quoteFieldErrors(
         draft({
-          manufacturer: '  ',
           shelfLife: '',
-          manufacturerLeadTimeWeeks: undefined,
-          deliveryTimeWeeks: 1.5,
+          deliveryTime: '  ',
+          manufacturer: '  ',
+          deliveryMethod: '',
         })
       )
     ).toEqual({
-      manufacturer: 'error.field-required',
       shelfLife: 'error.field-required',
-      manufacturerLeadTimeWeeks: 'error.field-required',
-      deliveryTimeWeeks: 'tender.quote.zero-or-more',
+      deliveryTime: 'error.field-required',
+      manufacturer: 'error.field-required',
+      deliveryMethod: 'error.field-required',
     });
-    expect(quoteFieldErrors(draft({ manufacturerLeadTimeWeeks: 0 }))).toEqual(
+  });
+
+  it('takes any delivery time as text', () => {
+    expect(quoteFieldErrors(draft({ deliveryTime: 'Within a month' }))).toEqual(
       {}
     );
   });
@@ -142,9 +142,9 @@ describe("OMS-REG-PRCM-SRC-08.1 changing a quote's offered pack size to 0 is rej
       ['OFFERED_NUMBER_OF_PACKS', 'offeredNumberOfPacks'],
       ['PRICE_PER_PACK', 'pricePerPack'],
       ['SHELF_LIFE', 'shelfLife'],
+      ['DELIVERY_TIME', 'deliveryTime'],
       ['MANUFACTURER', 'manufacturer'],
-      ['MANUFACTURER_LEAD_TIME_WEEKS', 'manufacturerLeadTimeWeeks'],
-      ['DELIVERY_TIME_WEEKS', 'deliveryTimeWeeks'],
+      ['DELIVERY_METHOD', 'deliveryMethod'],
     ] as const)
       expect(
         saveOutcome(
@@ -260,6 +260,16 @@ describe('OMS-REG-PRCM-SRC-08.17 Save is disabled until a field has changed and 
     ).toBe(false);
   });
 
+  it("counts a stored method that is the user's word for Sea, left as shown, as no change", () => {
+    // `t` answers with the key, so the key stands in for the user's word.
+    const was = quote({ deliveryMethod: 'tender.quote.delivery-method-sea' });
+    expect(quoteChange(was, quoteDraft(was), 'x')).toBeUndefined();
+    expect(canSaveQuote(was, quoteDraft(was), 'x', false)).toBe(false);
+    expect(
+      quoteChange(was, { ...quoteDraft(was), offeredPackSize: 10 }, 'x')
+    ).toEqual({ id: 'q-1', reason: 'x', offeredPackSize: 10 });
+  });
+
   it("asks for the reason with the spec's placeholder", () => {
     expect(en['tender.sourcing.reason-for-change']).toBe(
       'Reason for the change'
@@ -297,7 +307,7 @@ describe("OMS-REG-PRCM-05.14 changing a supplier's quote with a reason succeeds"
     expect(
       quoteChange(
         quote(),
-        draft({ offeredPackSize: 10, deliveryMethod: 'AIR' }),
+        draft({ offeredPackSize: 10, deliveryMethod: 'Air' }),
         '  Corrected by email  '
       )
     ).toEqual({
@@ -313,17 +323,16 @@ describe("OMS-REG-PRCM-05.14 changing a supplier's quote with a reason succeeds"
       quoteChange(
         quote(),
         draft({
-          countryOfOrigin: '',
-          brandName: 'Amoxil',
-          supplierReference: 'AC-778',
+          supplierReference: '',
+          supplierComment: 'Stock on hand',
         }),
         'x'
       )
     ).toEqual({
       id: 'q-1',
       reason: 'x',
-      countryOfOrigin: { value: null },
-      brandName: { value: 'Amoxil' },
+      supplierReference: { value: null },
+      supplierComment: { value: 'Stock on hand' },
     });
   });
 
@@ -333,6 +342,53 @@ describe("OMS-REG-PRCM-05.14 changing a supplier's quote with a reason succeeds"
       reason: 'x',
       currencyId: 'aud',
     });
+  });
+});
+
+describe("OMS-REG-PRCM-SRC-08.22 a quote's delivery method can be changed to one other than Sea, Air or Road", () => {
+  it('opens the method as it reads: Sea, Air or Road in words, any other as given', () => {
+    expect(draft().deliveryMethod).toBe('tender.quote.delivery-method-sea');
+    expect(
+      quoteDraft(quote({ deliveryMethod: 'Courier' })).deliveryMethod
+    ).toBe('Courier');
+  });
+
+  it('sends a typed method other than Sea, Air or Road as typed, trimmed', () => {
+    const changed = draft({ deliveryMethod: ' Courier ' });
+    expect(quoteChange(quote(), changed, 'By email')).toEqual({
+      id: 'q-1',
+      reason: 'By email',
+      deliveryMethod: 'Courier',
+    });
+    expect(canSaveQuote(quote(), changed, 'By email', false)).toBe(true);
+  });
+
+  it('sends "sea" in any capitals as SEA', () => {
+    const was = quote({ deliveryMethod: 'Courier' });
+    expect(
+      quoteChange(was, { ...quoteDraft(was), deliveryMethod: ' sea ' }, 'x')
+    ).toEqual({ id: 'q-1', reason: 'x', deliveryMethod: 'SEA' });
+  });
+
+  it('counts a listed method typed in other capitals as no change', () => {
+    expect(quoteChange(quote(), draft({ deliveryMethod: 'SEA' }), 'x')).toBe(
+      undefined
+    );
+  });
+
+  it('leaves a quote opened with another method unchanged until it is changed', () => {
+    const was = quote({ deliveryMethod: 'Courier' });
+    expect(quoteChange(was, quoteDraft(was), 'x')).toBeUndefined();
+  });
+
+  it('sends a changed delivery time as typed, trimmed', () => {
+    expect(
+      quoteChange(quote(), draft({ deliveryTime: ' 8 weeks ' }), 'x')
+    ).toEqual({ id: 'q-1', reason: 'x', deliveryTime: '8 weeks' });
+  });
+
+  it('opens the manufacturer as the supplier wrote it, not the linked name', () => {
+    expect(draft().manufacturer).toBe('Acme');
   });
 });
 

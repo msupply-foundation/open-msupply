@@ -18,6 +18,9 @@
      floor (minBodyHeightRem, holdHeight) is clamped to it, because min-block-size beats
      max-block-size and a floor taller than the screen would push the box off it. */
   --dialog-viewport-cap: calc(100vh - 2rem);
+  /* A dialog declared inside a form row or card doesn't inherit the row's
+     input-line flag (FormRow.module.css): its values line up with its own rows. */
+  --on-input-line: 0;
 
   /* Fixed width (steady box), clamped down to the viewport on narrow screens. */
   width: min(var(--dialog-width), calc(100vw - 2rem));

@@ -49,7 +49,7 @@ const node = (
     offeredNumberOfPacks: 40,
     pricePerPack: 12.5,
     currencyCode: 'USD',
-    manufacturer: 'Acme Pharma',
+    manufacturerName: 'Acme Pharma',
     evaluationOutcome: 'NOT_EVALUATED',
     isPreferred: false,
     ...quote,

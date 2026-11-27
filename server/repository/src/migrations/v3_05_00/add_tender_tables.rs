@@ -102,12 +102,9 @@ impl MigrationFragment for Migrate {
                     currency_id TEXT NOT NULL REFERENCES currency(id),
                     shelf_life TEXT NOT NULL,
                     manufacturer TEXT NOT NULL,
-                    brand_name TEXT,
-                    country_of_origin TEXT,
-                    manufacturer_lead_time_weeks INTEGER NOT NULL,
-                    delivery_time_weeks INTEGER NOT NULL,
+                    manufacturer_link_id TEXT REFERENCES name_link(id),
+                    delivery_time TEXT NOT NULL,
                     delivery_method TEXT NOT NULL,
-                    lead_time_comment TEXT,
                     supplier_comment TEXT,
                     price_adjustment_percent {DOUBLE} NOT NULL DEFAULT 0,
                     evaluator_comment TEXT
@@ -115,6 +112,8 @@ impl MigrationFragment for Migrate {
                 CREATE INDEX index_tender_quote_tender_supplier_id ON tender_quote (tender_supplier_id);
                 CREATE INDEX index_tender_quote_tender_line_id ON tender_quote (tender_line_id);
                 CREATE INDEX index_tender_quote_currency_id ON tender_quote (currency_id);
+                CREATE INDEX index_tender_quote_manufacturer_link_id
+                    ON tender_quote (manufacturer_link_id) WHERE manufacturer_link_id IS NOT NULL;
 
                 CREATE TABLE tender_exchange_rate (
                     id TEXT NOT NULL PRIMARY KEY,
