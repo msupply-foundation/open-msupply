@@ -1220,7 +1220,7 @@ mod test {
 
         // Inventory adjustment applied exactly once: 5 -> 10 packs (not 15).
         let adjusted_stock_line = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&stock_line.id)
+            .find_one_by_id_any_store(&stock_line.id)
             .unwrap()
             .unwrap();
         assert_eq!(adjusted_stock_line.total_number_of_packs, 10.0);
