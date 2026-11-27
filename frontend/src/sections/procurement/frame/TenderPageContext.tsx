@@ -94,8 +94,8 @@ export type PageNotice = {
  *   panel, and closing it. A tab with a side panel of its own hides it while
  *   the log is open, so the log takes the panel over and closing it returns to
  *   the tab's (S3). Opening the tab's own panel closes the log.
- * - `saves`: every change saved on the page goes through `saves.track`, for
- *   the header's save status (saveTracker.ts).
+ * - `saves`: each change saved as it is made, straight on the page, goes
+ *   through `saves.track`, for the header's save status (saveTracker.ts).
  */
 export interface TenderPage {
   storeId: string;

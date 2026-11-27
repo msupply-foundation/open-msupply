@@ -51,7 +51,6 @@ import {
 import { confirmTender, confirmedNotice } from './statusMoves';
 import { TenderConfirmWindow } from './tenderStatusMoves.generated';
 import styles from './ConfirmTenderWindow.module.css';
-import { useWindowSaves } from '../procurement/frame/windowSaves';
 
 /** The tender scope's category custom field, as the Plan tab reads it. */
 const CATEGORY_KEY = 'tender_category';
@@ -144,16 +143,12 @@ export const ConfirmTenderWindow: Component<{
 
   const [working, setWorking] = createSignal(false);
   const [rejection, setRejection] = createSignal<string>();
-  const track = useWindowSaves('status-move:confirm');
 
   const confirm = async () => {
     if (!canPressConfirm(gaps(), loaded()?.permission, working())) return;
     setWorking(true);
     setRejection(undefined);
-    const outcome = await track(
-      confirmTender(page.storeId, page.tenderId),
-      moved => moved.kind === 'moved'
-    );
+    const outcome = await confirmTender(page.storeId, page.tenderId);
     setWorking(false);
     if (outcome.kind === 'moved') {
       page.setNotice(confirmedNotice());

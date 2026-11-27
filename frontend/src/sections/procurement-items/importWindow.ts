@@ -2,7 +2,6 @@ import { createSignal } from 'solid-js';
 import { t } from '@/intl';
 import { graphqlFetch } from '@/api/graphql';
 import { generateUUID } from '@/uuid';
-import { untracked, type TrackSave } from '../procurement/frame/saveTracker';
 import {
   canAdd,
   fileRows,
@@ -46,11 +45,6 @@ export interface ImportWindowOptions {
     storeId: string,
     input: ImportTenderLinesVariables['input']
   ) => Promise<ImportResponse | undefined>;
-  /**
-   * Counts the import for the tender header's save status; uncounted by
-   * default.
-   */
-  track?: TrackSave;
   /** The lines were added. */
   onImported: (added: Added) => void;
   /** An earlier attempt did add the lines, so the list is re-read. */
@@ -111,7 +105,6 @@ export const createImportWindow = (options: ImportWindowOptions) => {
   const readTable = options.readTable ?? readFileTable;
   const loadItems = options.loadItems ?? fetchStoreItems;
   const send = options.send ?? sendImport;
-  const track = options.track ?? untracked;
   const newId = options.newId ?? generateUUID;
   const [step, setStep] = createSignal<'upload' | 'review'>('upload');
   const [fileName, setFileName] = createSignal('');
@@ -176,13 +169,12 @@ export const createImportWindow = (options: ImportWindowOptions) => {
     setBusy(true);
     setWindowRefusal(undefined);
     const input = importInput(options.tenderId, fileName(), rows());
-    const ids = input.lines.map(line => line.id);
-    const response = await track(
-      send(options.storeId, input),
-      sent => importOutcome(sent, ids).kind === 'added'
-    );
+    const response = await send(options.storeId, input);
     setBusy(false);
-    const outcome = importOutcome(response, ids);
+    const outcome = importOutcome(
+      response,
+      input.lines.map(line => line.id)
+    );
     switch (outcome.kind) {
       case 'added':
         options.onImported(outcome);

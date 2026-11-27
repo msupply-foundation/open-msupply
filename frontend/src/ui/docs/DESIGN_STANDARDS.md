@@ -79,6 +79,10 @@ Follow-on rulings from the same review (Aneesh, 2026-08-13): the reference's **d
 
 The standard auto-dismisses a success or info confirmation after **~5 seconds**. The status footer's success chip ([`ContentFooterMessage`](../layout/ContentFooter/ContentFooterMessage.tsx)) clears after the shared `FLASH_MS`, **2 seconds** — a product decision in the issue's review: the chip confirms the action the user just took, beside the control they used, so a short read is enough. Keep it at 2s unless that decision is revisited. It is also not a toast in the standard's sense: it sits in the bar the action started from, never detached from it. Refusals are unaffected — they keep the full-width error banner (`#fb-banner`).
 
+### Save status for a record that saves as you go _(2026-11-27, issue #2444)_
+
+A record with no Save button shows _Saving…_ / _Saved_ / _Not saved_ in its header (the tender page first); a window with its own Save keeps its button's busy state instead: [ui-standards › controls § action feedback](../../../../spec/ui-standards/controls.md#action-feedback).
+
 ### Two primary buttons on the tender route question (`#btn-variants`) — _deliberate exception, 2026-11-24 (issue #2487)_
 
 The rule is one **primary** action per region, with any alternative secondary or low-emphasis ([ui-standards › controls § buttons](../../../../spec/ui-standards/controls.md#buttons)). The tender Source tab's route question breaks it on purpose: its two cards, **Health Supply Hub** and **Send it yourself**, each end in a filled primary button (`RouteQuestion` in [`SourceRoute.tsx`](../../sections/procurement-sourcing/SourceRoute.tsx)). The two are equal choices, not a main action and an alternative. A secondary button on either card would read as the route we'd rather the user didn't take, and product asked for both to look the same in #2487 (UI review on #2559). The exception covers that one question only. The same choice made later in the Change window stays a single primary Save over radio cards, which is where the two places differ.

@@ -12,7 +12,6 @@ import {
   sentNotice,
   type MoveOutcome,
 } from './statusMoves';
-import { useWindowSaves } from '../procurement/frame/windowSaves';
 
 /**
  * A status move's confirmation (spec/procurement/sourcing ui-surface SR8): a
@@ -32,14 +31,12 @@ const StatusMoveWindow: Component<{
 }> = props => {
   const [working, setWorking] = createSignal(false);
   const [rejection, setRejection] = createSignal<string>();
-  // One status move window is open at a time.
-  const track = useWindowSaves('status-move');
 
   const confirm = async () => {
     if (working()) return;
     setWorking(true);
     setRejection(undefined);
-    const outcome = await track(props.move(), moved => moved.kind === 'moved');
+    const outcome = await props.move();
     setWorking(false);
     if (outcome.kind === 'moved') {
       props.onMoved();

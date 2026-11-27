@@ -20,17 +20,21 @@ import {
 export type SaveState = 'saved' | 'saving' | 'failed';
 
 /**
- * Follows the tender page's saves for the header's status. Each save is
- * handed to `track` as it starts, under a key naming what it changes, as a
- * path of `:`-separated parts (`plan:shown:incoterm`, `items:list:move`), so a
- * whole area can be named by the start of its keys: its scope (`plan`,
- * `items:list`).
+ * Follows the tender page's saves for the header's status: the changes saved
+ * as they are made, straight on the page, with no Save button (Plan's
+ * fields and documents, Evaluate's decisions, ranks, comments and notes, the
+ * Items list's moves and deletes, Source's route and Remove). A window with
+ * its own Save or confirm button shows its own busy state and refusal, and
+ * isn't counted. Each save is handed to `track` as it starts, under a key
+ * naming what it changes, as a path of `:`-separated parts
+ * (`plan:shown:incoterm`, `items:list:move`), so a whole area can be named by
+ * the start of its keys: its scope (`plan`, `items:list`).
  *
  * A save that isn't kept leaves the page "Not saved" until one of these:
  *
  * - the same thing is saved again, and kept;
- * - the place holding the change goes: its window closes or its tab is left,
- *   and the typing goes with it (`discard`);
+ * - the place holding the change goes: its tab is left, or its Evaluate line
+ *   closed, and the typing goes with it (`discard`);
  * - the area re-reads what it shows from the server after the failure, so the
  *   screen shows what is kept again (`refresh`). Each area names only the
  *   keys whose values that re-read redraws: a field still holding the user's
@@ -81,7 +85,7 @@ export type TrackSave = <T>(
   kept: (value: T) => boolean
 ) => Promise<T>;
 
-/** Counts nothing: for state built outside the tender page (a unit test). */
+/** Counts nothing: a save the header's status doesn't follow. */
 export const untracked: TrackSave = work => work;
 
 /** Whether `key` is in `scope`: the key itself, or a key under it. */

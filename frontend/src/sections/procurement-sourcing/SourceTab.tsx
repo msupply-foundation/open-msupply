@@ -48,6 +48,7 @@ import {
   UploadIcon,
 } from '@/ui/icons';
 import { remToPx } from '@/ui/utils/rem';
+import { untracked, type TrackSave } from '../procurement/frame/saveTracker';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { ToConfirmNotice } from '../procurement/frame/ToConfirmNotice';
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
@@ -148,14 +149,14 @@ const ADD_REASON_ID = 'tender-suppliers-add-reason';
 const ROW_TEMPLATE_REASON_ID = 'tender-supplier-template-reason';
 const DOWNLOAD_REASON_ID = 'tender-source-download-reason';
 
-// The tab's saves, for the header's save status (saveTracker.ts). The route
-// chosen on the tab and Remove hold nothing once refused, so a re-read of the
-// suppliers (which every answer to them starts) shows what is kept again. The
-// Change route window holds its choice: its key is forgotten when it closes.
+// The tab's own changes, for the header's save status (saveTracker.ts): the
+// route chosen on the tab, and Remove. The Change route window keeps its own
+// Save button instead. Neither change holds anything once refused, so a
+// re-read of the suppliers (which every answer to them starts) shows what is
+// kept again.
 const SOURCE_TAB = 'source:tab';
 const TAB_ROUTE_KEY = `${SOURCE_TAB}:route`;
 const REMOVE_SUPPLIERS_KEY = `${SOURCE_TAB}:remove-suppliers`;
-const ROUTE_WINDOW_KEY = 'source:route-window';
 
 /**
  * The Source tab of the tender page (spec/procurement/sourcing ui-surface
@@ -425,12 +426,11 @@ export const SourceTab: Component = () => {
    * inside itself, where the tab's alert would be behind the window. */
   const saveRoute = async (
     next: Route,
-    saveKey: string
+    track: TrackSave = untracked
   ): Promise<string | undefined> => {
     setError(undefined);
     setChoosing(true);
-    const result = await page.saves.track(
-      saveKey,
+    const result = await track(
       graphqlFetch(
         UpdateTenderAdvertisingRoute,
         routeVariables(page.storeId, page.tenderId, next)
@@ -1167,9 +1167,9 @@ export const SourceTab: Component = () => {
             busy={choosing()}
             canChoose={canMutate()}
             onChoose={next =>
-              void saveRoute(next, TAB_ROUTE_KEY).then(refused =>
-                setError(refused)
-              )
+              void saveRoute(next, (work, kept) =>
+                page.saves.track(TAB_ROUTE_KEY, work, kept)
+              ).then(refused => setError(refused))
             }
           />
         </Match>
@@ -1226,11 +1226,8 @@ export const SourceTab: Component = () => {
             current={current()}
             suppliers={suppliers()}
             canConfirm={canConfirm()}
-            onClose={() => {
-              setRouteWindowOpen(false);
-              page.saves.discard(ROUTE_WINDOW_KEY);
-            }}
-            onSave={next => saveRoute(next, ROUTE_WINDOW_KEY)}
+            onClose={() => setRouteWindowOpen(false)}
+            onSave={saveRoute}
           />
         )}
       </Show>

@@ -98,11 +98,10 @@ import styles from './ItemsTab.module.css';
 
 type Lines = { totalCount: number; nodes: TenderLine[] };
 
-// What the tab's saves change, for the header's save status (saveTracker.ts).
-// A window's key is forgotten when the window closes: its change was given
-// up. A move or a delete changes the list, so a re-read of the list (or a
-// move's answer, which is the whole list) shows what is kept again.
-const LINE_SAVE_KEY = 'items:line';
+// The list's own changes, for the header's save status (saveTracker.ts): a
+// move or a delete. The line, import and master list windows keep their own
+// Save button instead. A re-read of the list (or a move's answer, which is
+// the whole list) shows what is kept again.
 const ITEMS_LIST = 'items:list';
 const MOVE_SAVE_KEY = `${ITEMS_LIST}:move`;
 const DELETE_SAVE_KEY = `${ITEMS_LIST}:delete`;
@@ -199,7 +198,7 @@ export const ItemsTab: Component = () => {
 
   // Saves the line window's line, then re-reads the list, so its numbers,
   // marks and the window's next line are the server's.
-  const sendLine = (request: LineSave): Promise<WindowOutcome<LineError>> =>
+  const saveLine = (request: LineSave): Promise<WindowOutcome<LineError>> =>
     saveTenderLine(
       {
         refetch,
@@ -224,12 +223,6 @@ export const ItemsTab: Component = () => {
         },
       },
       request
-    );
-  const saveLine = (request: LineSave): Promise<WindowOutcome<LineError>> =>
-    page.saves.track(
-      LINE_SAVE_KEY,
-      sendLine(request),
-      outcome => outcome.kind === 'done'
     );
 
   // ── Importing ──────────────────────────────────────────────────────────
@@ -786,10 +779,7 @@ export const ItemsTab: Component = () => {
             lines={movingLines()}
             lineCount={lines().length}
             onMove={lineNumber => moveTo(movingLines(), lineNumber)}
-            onClose={() => {
-              setMoveWindow(undefined);
-              page.saves.discard(MOVE_SAVE_KEY);
-            }}
+            onClose={() => setMoveWindow(undefined)}
           />
         )}
       </Show>
@@ -809,10 +799,7 @@ export const ItemsTab: Component = () => {
             }
             lineById={id => lines().find(line => line.id === id)}
             save={saveLine}
-            onClose={() => {
-              setLineWindow(undefined);
-              page.saves.discard(LINE_SAVE_KEY);
-            }}
+            onClose={() => setLineWindow(undefined)}
           />
         )}
       </Show>
@@ -847,10 +834,7 @@ export const ItemsTab: Component = () => {
           <DeleteLinesWindow
             lines={deletingLines()}
             onDelete={() => deleteLines(deletingLines())}
-            onClose={() => {
-              setDeleteWindow(undefined);
-              page.saves.discard(DELETE_SAVE_KEY);
-            }}
+            onClose={() => setDeleteWindow(undefined)}
           />
         )}
       </Show>

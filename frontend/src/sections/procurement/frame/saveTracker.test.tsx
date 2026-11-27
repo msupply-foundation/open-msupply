@@ -55,7 +55,7 @@ describe('createSaveTracker', () => {
     const saves = createSaveTracker();
     const failure = new Error('offline');
     await expect(
-      saves.track('items:line', Promise.reject(failure), () => true)
+      saves.track('items:list:move', Promise.reject(failure), () => true)
     ).rejects.toBe(failure);
     expect(saves.state()).toBe('failed');
   });
@@ -129,10 +129,10 @@ describe('createSaveTracker', () => {
     expect(saves.state()).toBe('failed');
   });
 
-  it("forgets a closed window's refused save", async () => {
+  it('forgets a refused change once the tab holding it is left', async () => {
     const saves = createSaveTracker();
-    await saves.track('items:line', Promise.resolve(false), kept);
-    saves.discard('items:line');
+    await saves.track('plan:typed:reference', Promise.resolve(false), kept);
+    saves.discard('plan');
     expect(saves.state()).toBe('saved');
   });
 
@@ -173,11 +173,11 @@ describe('createSaveTracker › clearing on a refresh (#2444)', () => {
 
   it('keeps a failure outside the area re-read', async () => {
     const saves = createSaveTracker();
-    await fail(saves, 'items:line');
+    await fail(saves, 'plan:shown:incoterm');
     await fail(saves, 'plan:typed:reference');
     await saves.refresh('items:list', Promise.resolve('lines'), () => true);
     expect(saves.state()).toBe('failed');
-    saves.discard('items:line');
+    saves.discard('plan:shown:incoterm');
     expect(saves.state()).toBe('failed');
   });
 

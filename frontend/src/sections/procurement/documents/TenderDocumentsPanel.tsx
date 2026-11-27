@@ -1,10 +1,4 @@
-import {
-  createResource,
-  createSignal,
-  onCleanup,
-  Show,
-  type Component,
-} from 'solid-js';
+import { createResource, createSignal, Show, type Component } from 'solid-js';
 import { formatFileSize, t } from '@/intl';
 import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
@@ -30,7 +24,7 @@ import {
   type TenderDocumentPurpose,
 } from './tenderDocuments';
 import { TenderOwnedDocuments } from './tenderOwnedDocuments.generated';
-import { useTenderPage } from '../frame/TenderPageContext';
+import { untracked, type TrackSave } from '../frame/saveTracker';
 
 export interface TenderDocumentsPanelProps {
   storeId: string;
@@ -52,6 +46,11 @@ export interface TenderDocumentsPanelProps {
   testId?: string;
   /** Called after an upload or a removal has landed and the list re-read. */
   onChanged?: () => void;
+  /**
+   * Counts each upload and removal for the tender header's save status, for
+   * a panel straight on the page (Plan's); a window's panel isn't counted.
+   */
+  track?: TrackSave;
 }
 
 /**
@@ -67,13 +66,8 @@ export const TenderDocumentsPanel: Component<
   TenderDocumentsPanelProps
 > = props => {
   const [errorMessage, setErrorMessage] = createSignal<string>();
-  // Uploads and removals count for the header's save status, under these
-  // documents' own key. A failed one is forgotten once the panel goes (its
-  // window closed): the files it held went with it.
-  const page = useTenderPage();
-  const saveKey = () =>
-    `documents:${props.purpose}:${JSON.stringify(props.owner ?? null)}`;
-  onCleanup(() => page.saves.discard(saveKey()));
+  const track: TrackSave = (work, kept) =>
+    (props.track ?? untracked)(work, kept);
 
   // Keyed by value, so a re-render handing the same owner never re-reads.
   const [documents, { refetch }] = createResource(
@@ -133,8 +127,7 @@ export const TenderDocumentsPanel: Component<
       );
       return;
     }
-    const result = await page.saves.track(
-      saveKey(),
+    const result = await track(
       uploadTenderDocuments(
         props.storeId,
         props.tenderId,
@@ -150,8 +143,7 @@ export const TenderDocumentsPanel: Component<
 
   const onRemove = async (version: { id: string }) => {
     setErrorMessage(undefined);
-    const result = await page.saves.track(
-      saveKey(),
+    const result = await track(
       graphqlFetch(RemoveTenderDocumentVersion, {
         storeId: props.storeId,
         input: { id: version.id },

@@ -78,7 +78,6 @@ import {
   UpdateTenderSupplier,
 } from './tenderSuppliers.generated';
 import styles from './SupplierWindow.module.css';
-import { useWindowSaves } from '../procurement/frame/windowSaves';
 
 const TEMPLATE_REASON_ID = 'supplier-window-quote-template-reason';
 const TEAM_ONLY_ID = 'supplier-window-notes-team-only';
@@ -108,7 +107,6 @@ export const SupplierWindow = (props: {
    * tender (its status, on the first load) are re-read. */
   onQuotesLoaded: () => void;
 }) => {
-  const track = useWindowSaves('source:supplier');
   const canMutate = () => hasPermission('TENDER_MUTATE');
   const canViewQuotes = () => hasPermission('TENDER_QUOTE_QUERY');
   const canChangeQuotes = () => hasPermission('TENDER_QUOTE_MUTATE');
@@ -259,20 +257,15 @@ export const SupplierWindow = (props: {
     if (!saveEnabled()) return;
     setSaving(true);
     setServerError(undefined);
-    const result = await track(
-      graphqlFetch(
-        UpdateTenderSupplier,
-        updateVariables(
-          props.storeId,
-          props.supplier.id,
-          { ...draft },
-          saved(),
-          browserTimezoneOffsetHours()
-        )
-      ),
-      sent =>
-        sent.kind === 'success' &&
-        saveOutcome(sent.data.updateTenderSupplier, draft).kind === 'saved'
+    const result = await graphqlFetch(
+      UpdateTenderSupplier,
+      updateVariables(
+        props.storeId,
+        props.supplier.id,
+        { ...draft },
+        saved(),
+        browserTimezoneOffsetHours()
+      )
     );
     setSaving(false);
     if (result.kind === 'graphqlError') {

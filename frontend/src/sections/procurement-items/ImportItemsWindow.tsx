@@ -1,12 +1,4 @@
-import {
-  For,
-  Match,
-  mergeProps,
-  onMount,
-  Show,
-  Switch,
-  type Component,
-} from 'solid-js';
+import { For, Match, onMount, Show, Switch, type Component } from 'solid-js';
 import { t, tPlural } from '@/intl';
 import { saveBlob, type SaveBlobResult } from '@/platform/openDocument';
 import { Button } from '@/ui/elements/buttons/Button';
@@ -37,7 +29,6 @@ import {
   downloadLabel,
 } from '@/domain/reportFiles/fileDownload';
 import { createImportWindow, type ImportWindowOptions } from './importWindow';
-import { useWindowSaves } from '../procurement/frame/windowSaves';
 import styles from './ImportItemsWindow.module.css';
 
 export interface ImportItemsWindowProps extends ImportWindowOptions {
@@ -55,8 +46,7 @@ export interface ImportItemsWindowProps extends ImportWindowOptions {
  * the window's state is importWindow.ts's.
  */
 export const ImportItemsWindow: Component<ImportItemsWindowProps> = props => {
-  const options = mergeProps(props, { track: useWindowSaves('items:import') });
-  const state = createImportWindow(options);
+  const state = createImportWindow(props);
   const { step, rows, summary, refusalOf } = state;
   onMount(() => {
     if (props.file) void state.upload(props.file);

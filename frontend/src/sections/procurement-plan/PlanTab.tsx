@@ -79,7 +79,8 @@ const planSaveKey = (change: PlanChange): string => {
     ? `plan:typed:${field}`
     : `${PLAN_SHOWN}:${field}`;
 };
-const BASICS_SAVE_KEY = 'plan:basics';
+/** An upload or removal in one of the tab's document panels. */
+const documentsSaveKey = (purpose: string) => `plan:documents:${purpose}`;
 
 /**
  * The Plan tab of the tender page (spec/procurement/plan ui-surface P1):
@@ -177,11 +178,7 @@ export const PlanTab: Component = () => {
   const saveBasics = async (form: TenderBasics): Promise<BasicsSaveResult> => {
     const run = saves.then(() => runBasicsSave(form));
     saves = run.then(() => undefined);
-    const result = await page.saves.track(
-      BASICS_SAVE_KEY,
-      run,
-      outcome => outcome.saved
-    );
+    const result = await run;
     if (result.saved && basicsFromGap) focusFirstGap();
     return result;
   };
@@ -287,11 +284,7 @@ export const PlanTab: Component = () => {
                 tenderId: page.tenderId,
                 basics: basicsOf(node()),
               }}
-              onClose={() => {
-                setEditingBasics(false);
-                // A refused change the window held is given up, not lost.
-                page.saves.discard(BASICS_SAVE_KEY);
-              }}
+              onClose={() => setEditingBasics(false)}
               onSave={saveBasics}
             />
 
@@ -312,6 +305,9 @@ export const PlanTab: Component = () => {
                   storeId={page.storeId}
                   tenderId={page.tenderId}
                   purpose="INTERNAL"
+                  track={(work, kept) =>
+                    page.saves.track(documentsSaveKey('INTERNAL'), work, kept)
+                  }
                   {...internalDocumentsPanel(node().status, canMutate())}
                   emptyText={t('tender.plan.internal-empty')}
                 />
@@ -341,6 +337,13 @@ export const PlanTab: Component = () => {
                   storeId={page.storeId}
                   tenderId={page.tenderId}
                   purpose="FOR_SUPPLIERS"
+                  track={(work, kept) =>
+                    page.saves.track(
+                      documentsSaveKey('FOR_SUPPLIERS'),
+                      work,
+                      kept
+                    )
+                  }
                   {...suppliersDocumentsPanel(node().status, canMutate())}
                   emptyText={t('tender.plan.suppliers-empty')}
                 />

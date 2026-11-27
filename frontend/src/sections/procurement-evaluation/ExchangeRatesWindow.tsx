@@ -42,7 +42,6 @@ import {
   type DraftRate,
   type ExchangeRate,
 } from './exchangeRates';
-import { useWindowSaves } from '../procurement/frame/windowSaves';
 
 type Rejection = ReturnType<typeof rejection>;
 
@@ -63,7 +62,6 @@ export const ExchangeRatesWindow = (props: {
   onClose: () => void;
   onConfirmed: (rates: TenderExchangeRatesFragment) => void;
 }) => {
-  const track = useWindowSaves('evaluate:exchange-rates');
   const today = todayCalendarDate();
   const ordered = createMemo(() => orderRates(props.rates?.nodes ?? []));
 
@@ -115,18 +113,12 @@ export const ExchangeRatesWindow = (props: {
     if (confirmDisabled()) return;
     setSaving(true);
     setRejected(undefined);
-    const result = await track(
-      graphqlFetch(
-        UpdateTenderExchangeRates,
-        confirmRatesVariables(
-          props.storeId,
-          ratesInput(props.tenderId, editing() ? draft.rows : [], ordered())
-        )
-      ),
-      sent =>
-        sent.kind === 'success' &&
-        sent.data.updateTenderExchangeRates.__typename ===
-          'TenderExchangeRatesNode'
+    const result = await graphqlFetch(
+      UpdateTenderExchangeRates,
+      confirmRatesVariables(
+        props.storeId,
+        ratesInput(props.tenderId, editing() ? draft.rows : [], ordered())
+      )
     );
     setSaving(false);
     if (result.kind !== 'success') return;
