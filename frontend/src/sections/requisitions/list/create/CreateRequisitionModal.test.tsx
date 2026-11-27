@@ -90,13 +90,15 @@ describe('OMS-FUN-DIS-03.24 — each opening starts empty', () => {
       );
     });
 
-    shown.customerPicker!.onSelect(customer);
+    const firstPicker = shown.customerPicker;
+    firstPicker!.onSelect(customer);
     await settle();
     expect(shown.customerPicker?.selected?.id).toBe('customer-1');
     expect(createGeneral).toHaveBeenCalledTimes(1);
 
     setOpen(false);
     setOpen(true);
+    expect(shown.customerPicker).not.toBe(firstPicker);
     expect(shown.customerPicker?.selected).toBeUndefined();
 
     // Same customer again (#2777).
