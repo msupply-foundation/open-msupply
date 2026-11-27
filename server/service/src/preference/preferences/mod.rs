@@ -84,8 +84,6 @@ pub mod prompt_for_batch_and_expiry_on_inbound_shipments;
 pub use prompt_for_batch_and_expiry_on_inbound_shipments::*;
 pub mod can_confirm_own_tender;
 pub use can_confirm_own_tender::*;
-pub mod common_medicines;
-pub use common_medicines::*;
 pub mod dispensing_screen;
 pub use dispensing_screen::*;
 pub mod use_unnamed_patient;
@@ -162,7 +160,6 @@ pub struct PreferenceProvider {
     pub do_not_print_placeholder_line_labels: DoNotPrintPlaceholderLineLabels,
     pub prompt_for_batch_and_expiry_on_inbound_shipments: PromptForBatchAndExpiryOnInboundShipments,
     pub can_confirm_own_tender: CanConfirmOwnTender,
-    pub common_medicines: CommonMedicines,
 
     // Dispensing (#2188): global, and a store may have its own value
     pub dispensing_screen: DispensingScreen,
@@ -229,7 +226,6 @@ pub fn get_preference_provider() -> PreferenceProvider {
         do_not_print_placeholder_line_labels: DoNotPrintPlaceholderLineLabels,
         prompt_for_batch_and_expiry_on_inbound_shipments: PromptForBatchAndExpiryOnInboundShipments,
         can_confirm_own_tender: CanConfirmOwnTender,
-        common_medicines: CommonMedicines,
         dispensing_screen: DispensingScreen,
         use_unnamed_patient: UseUnnamedPatient,
         start_with_unnamed_patient: StartWithUnnamedPatient,

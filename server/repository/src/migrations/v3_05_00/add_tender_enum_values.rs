@@ -4,9 +4,11 @@ pub(crate) struct Migrate;
 
 impl MigrationFragment for Migrate {
     fn identifier(&self) -> &'static str {
-        "add_tender_activity_log_types"
+        "add_tender_enum_values"
     }
 
+    /// The Postgres enum values tenders use: their activity log entries, and the report context
+    /// that tender reports run in. SQLite stores these enums as text.
     fn migrate(&self, connection: &StorageConnection) -> anyhow::Result<()> {
         if cfg!(feature = "postgres") {
             sql!(
@@ -40,6 +42,10 @@ impl MigrationFragment for Migrate {
                     ALTER TYPE activity_log_type ADD VALUE IF NOT EXISTS 'TENDER_EXCHANGE_RATES_CONFIRMED';
                     ALTER TYPE activity_log_type ADD VALUE IF NOT EXISTS 'TENDER_QUOTE_EVALUATED';
                     ALTER TYPE activity_log_type ADD VALUE IF NOT EXISTS 'TENDER_LINE_EVALUATION_CHANGED';
+                    ALTER TYPE activity_log_type ADD VALUE IF NOT EXISTS 'TENDER_UPLOADED_TO_HSH';
+                    ALTER TYPE activity_log_type ADD VALUE IF NOT EXISTS 'TENDER_PUBLISHED_ON_HSH';
+                    ALTER TYPE activity_log_type ADD VALUE IF NOT EXISTS 'TENDER_QUOTES_DOWNLOADED_FROM_HSH';
+                    ALTER TYPE context_type ADD VALUE IF NOT EXISTS 'TENDER';
                 "#
             )?;
         }
