@@ -43,49 +43,8 @@
   max-block-size: min(28rem, 55vh);
   /* `stable` reserves the gutter so rows don't shift sideways as filtering
      takes the list above and below the scrolling threshold. The rail itself is
-     styled below. */
+     the shared one (data-scroll-rail, ui/styles/scrollRail.css). */
   scrollbar-gutter: stable;
-}
-
-/* --- The scroll rail --------------------------------------------------
-   A floating pill rather than the platform's full-height rail, which lands
-   flush against the group's border and reads as a second frame beside it.
-   The thumb is inset from the gutter by a transparent border that
-   `background-clip: content-box` keeps unpainted, so it appears to float in
-   the margin; the track paints nothing at all.
-
-   Quiet by default rather than invisible: an overlay bar that only appears on
-   hover leaves a touch user with no signal that the list scrolls, and hides
-   how far down it they are. Hover deepens it instead.
-
-   These are the WebKit/Blink pseudo-elements deliberately, NOT
-   `scrollbar-width`/`scrollbar-color`: Chromium ignores the pseudos entirely
-   once either standard property is set, and neither can round or inset a
-   thumb. The enforced floor is Chromium (scripts/check-min-browser.mjs), and
-   MenuBar.module.css already takes this route; off-Blink the list falls back
-   to the native bar, which is a look, not a defect. */
-.list::-webkit-scrollbar {
-  inline-size: 0.875rem;
-}
-
-.list::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.list::-webkit-scrollbar-thumb {
-  background-color: color-mix(
-    in srgb,
-    var(--color-border-value) 70%,
-    transparent
-  );
-  background-clip: content-box;
-  border: 0.3125rem solid transparent;
-  border-radius: 999px;
-  transition: background-color var(--motion-fast);
-}
-
-.list:hover::-webkit-scrollbar-thumb {
-  background-color: var(--text-secondary);
 }
 
 /* The full-page host's allowance (the routed sign-in screen): the login frame
