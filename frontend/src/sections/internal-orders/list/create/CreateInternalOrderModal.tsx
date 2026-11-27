@@ -1,5 +1,4 @@
 import {
-  createEffect,
   createMemo,
   createResource,
   createSignal,
@@ -80,13 +79,20 @@ export interface CreateInternalOrderModalProps {
 
 export const CreateInternalOrderModal: Component<
   CreateInternalOrderModalProps
-> = props => {
+> = props => (
+  // Mount-while-open so each opening starts fresh (OMS-REG-REPL-04.111).
+  <Show when={props.open}>
+    <Body {...props} />
+  </Show>
+);
+
+const Body: Component<CreateInternalOrderModalProps> = props => {
   // The program settings (and the program-field gate) and the store's own
   // master lists load when the modal opens; a spinner shows until the settings
   // settle. Both read non-suspending (gated on state) so the open modal never
   // suspends the list screen behind it (kdd/solid-reactivity-pitfalls).
   const [settings] = createResource(
-    () => (props.open ? props.storeId : false),
+    () => props.storeId,
     async storeId => {
       const result = await graphqlFetch(InternalOrderProgramSettings, {
         storeId,
@@ -96,7 +102,7 @@ export const CreateInternalOrderModal: Component<
     }
   );
   const [masterLists] = createResource(
-    () => (props.open ? props.storeId : false),
+    () => props.storeId,
     async storeId => {
       const result = await graphqlFetch(NonProgramMasterLists, { storeId });
       if (result.kind !== 'success') return undefined;
@@ -110,28 +116,16 @@ export const CreateInternalOrderModal: Component<
 
   // Selections. Program, order type and period cascade: each choice clears the
   // ones below it (OMS-REG-REPL-04.47).
-  // Held whole so the picker is controlled and clears on reopen.
-  const [supplier, setSupplier] = createSignal<NameOption>();
-  const supplierId = () => supplier()?.id;
   const [programId, setProgramId] = createSignal<string>();
   const [orderTypeId, setOrderTypeId] = createSignal<string>();
   const [periodId, setPeriodId] = createSignal<string>();
+  // Held whole: the picker keeps showing a pick only when passed back as
+  // `selected`.
+  const [supplier, setSupplier] = createSignal<NameOption>();
+  const supplierId = () => supplier()?.id;
   const [masterListId, setMasterListId] = createSignal<string>();
   const [error, setError] = createSignal<string>();
   const [submitting, setSubmitting] = createSignal(false);
-
-  // Fresh modal, fresh state (a reopen must not resurrect a prior choice).
-  createEffect(() => {
-    if (props.open) {
-      setSupplier();
-      setProgramId();
-      setOrderTypeId();
-      setPeriodId();
-      setMasterListId();
-      setError();
-      setSubmitting(false);
-    }
-  });
 
   const clearProgram = () => {
     setProgramId();
@@ -153,8 +147,8 @@ export const CreateInternalOrderModal: Component<
 
   // A new supplier keeps the chosen program only if it supplies it too
   // (OMS-REG-REPL-04.102).
-  const onSupplier = (name: NameOption | undefined) => {
-    setSupplier(name);
+  const onSupplier = (name: NameOption | null) => {
+    setSupplier(name ?? undefined);
     setError();
     const program = programId();
     if (program && !programsFor(name?.id).some(p => p.id === program))
@@ -216,7 +210,7 @@ export const CreateInternalOrderModal: Component<
 
   return (
     <Dialog
-      open={props.open}
+      open
       onClose={props.onClose}
       closeButton
       dismissable={!submitting()}
@@ -259,7 +253,7 @@ export const CreateInternalOrderModal: Component<
               disabled={submitting()}
               focusTarget={supplierSearch}
               selected={supplier()}
-              onSelect={name => onSupplier(name ?? undefined)}
+              onSelect={onSupplier}
             />
           </FieldRow>
           <Show when={programCapable()}>

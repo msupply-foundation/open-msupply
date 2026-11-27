@@ -1,6 +1,6 @@
 import { children, createRoot, createSignal, type JSX } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { NameOption, NameSearchProps } from '../../../../domain/name';
+import type { NameOption, NameSearchProps } from '@/domain/name';
 
 type SelectProps = {
   value?: string;
@@ -19,52 +19,52 @@ const { shown, passThrough } = vi.hoisted(() => ({
   passThrough: (p: { children?: JSX.Element }) => p.children,
 }));
 
-vi.mock('../../../../ui/elements/feedback/Dialog', () => ({
+vi.mock('@/ui/elements/feedback/Dialog', () => ({
   Dialog: (p: { actions: JSX.Element; children: JSX.Element }) =>
     children(() => [p.actions, p.children]),
 }));
-vi.mock('../../../../domain/name', () => ({
+vi.mock('@/domain/name', () => ({
   NameSearch: (p: NameSearchProps) => {
     shown.supplierPicker = p;
     return null;
   },
 }));
-vi.mock('../../../../ui/elements/buttons/Button', () => ({
-  Button: (p: { disabled?: boolean }) => {
-    shown.create = p;
+vi.mock('@/ui/elements/buttons/Button', () => ({
+  Button: (p: { 'data-testid'?: string; disabled?: boolean }) => {
+    if (p['data-testid'] === 'create-internal-order-button') shown.create = p;
     return null;
   },
 }));
-vi.mock('../../../../ui/layout/Stack/Stack', () => ({ Stack: passThrough }));
-vi.mock('../../../../ui/layout/Stack/HStack', () => ({ HStack: passThrough }));
-vi.mock('../../../../ui/elements/inputs/FieldRow', () => ({
+vi.mock('@/ui/layout/Stack/Stack', () => ({ Stack: passThrough }));
+vi.mock('@/ui/layout/Stack/HStack', () => ({ HStack: passThrough }));
+vi.mock('@/ui/elements/inputs/FieldRow', () => ({
   FieldRow: passThrough,
 }));
-vi.mock('../../../../ui/elements/buttons/StandardButtons', () => ({
+vi.mock('@/ui/elements/buttons/StandardButtons', () => ({
   CancelButton: () => null,
 }));
-vi.mock('../../../../ui/elements/selectors/Combobox', () => ({
+vi.mock('@/ui/elements/selectors/Combobox', () => ({
   Combobox: (p: SelectProps & { inputTestId: string }) => {
     shown.selects[p.inputTestId] = p;
     return null;
   },
 }));
-vi.mock('../../../../ui/elements/feedback/Spinner', () => ({
+vi.mock('@/ui/elements/feedback/Spinner', () => ({
   Spinner: () => null,
 }));
-vi.mock('../../../../ui/elements/feedback/Alert', () => ({
+vi.mock('@/ui/elements/feedback/Alert', () => ({
   Alert: () => null,
 }));
-vi.mock('../../../../ui/elements/feedback/StatusMarker', () => ({
+vi.mock('@/ui/elements/feedback/StatusMarker', () => ({
   StatusMarker: () => null,
 }));
-vi.mock('../../../../ui/icons', () => ({ AlertTriangleIcon: () => null }));
-vi.mock('../../../../ui/utils/createFocusTarget', () => ({
+vi.mock('@/ui/icons', () => ({ AlertTriangleIcon: () => null }));
+vi.mock('@/ui/utils/createFocusTarget', () => ({
   createFocusTarget: () => ({}),
 }));
-vi.mock('../../../../intl', () => ({ t: (key: string) => key }));
+vi.mock('@/intl', () => ({ t: (key: string) => key }));
 // One program supplied by supplier-1, and one master list.
-vi.mock('../../../../api/graphql', () => ({
+vi.mock('@/api/graphql', () => ({
   graphqlFetch: async () => ({
     kind: 'success',
     data: {
@@ -140,7 +140,6 @@ describe('OMS-REG-REPL-04.111 — each opening starts empty', () => {
   it('shows the picked supplier and enables Create', async () => {
     renderModal();
     await settle();
-    expect(shown.supplierPicker?.selected).toBeUndefined();
     expect(shown.create?.disabled).toBe(true);
 
     shown.supplierPicker!.onSelect(supplier);
@@ -148,15 +147,17 @@ describe('OMS-REG-REPL-04.111 — each opening starts empty', () => {
     expect(shown.create?.disabled).toBe(false);
   });
 
-  it('clears the supplier field after a cancelled opening (issue 2777)', async () => {
+  it('opens on a fresh supplier picker after a cancelled opening (#2777)', async () => {
     const { setOpen } = renderModal();
     await settle();
-    shown.supplierPicker!.onSelect(supplier);
+    const firstPicker = shown.supplierPicker;
+    firstPicker!.onSelect(supplier);
 
     setOpen(false);
     setOpen(true);
     await settle();
 
+    expect(shown.supplierPicker).not.toBe(firstPicker);
     expect(shown.supplierPicker?.selected).toBeUndefined();
     expect(shown.create?.disabled).toBe(true);
 
@@ -188,7 +189,6 @@ describe('OMS-REG-REPL-04.111 — each opening starts empty', () => {
     setOpen(false);
     setOpen(true);
     await settle();
-    expect(shown.supplierPicker?.selected).toBeUndefined();
     expect(select('program').value).toBeUndefined();
     expect(select('order-type').value).toBeUndefined();
     expect(select('period').value).toBeUndefined();
