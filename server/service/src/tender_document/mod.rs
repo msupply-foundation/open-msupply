@@ -25,9 +25,7 @@ pub use upload::{
     TenderDocumentUploadTarget, UploadTenderDocumentError, UploadTenderDocumentInput,
 };
 
-/// The `table_name` of a tender document version's `sync_file_reference`, and the folder its
-/// file is stored under.
-pub const TENDER_DOCUMENT_TABLE_NAME: &str = "tender_document";
+pub use repository::TENDER_DOCUMENT_TABLE_NAME;
 
 /// What a document belongs to: the tender itself or one of its parts.
 #[derive(Clone, Debug, PartialEq, Eq)]
