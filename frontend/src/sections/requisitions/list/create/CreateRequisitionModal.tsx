@@ -97,6 +97,8 @@ export const CreateRequisitionModal: Component<
   // as the full NameOption — its isStore flag drives the duplicate-order
   // warning banner.
   const [customer, setCustomer] = createSignal<NameOption>();
+  // The General path's pick, so its picker clears on reopen.
+  const [generalCustomer, setGeneralCustomer] = createSignal<NameOption>();
   const [programId, setProgramId] = createSignal<string>();
   const [orderTypeId, setOrderTypeId] = createSignal<string>();
   const [periodId, setPeriodId] = createSignal<string>();
@@ -108,6 +110,7 @@ export const CreateRequisitionModal: Component<
     if (props.open) {
       setTab('program');
       setCustomer();
+      setGeneralCustomer();
       setProgramId();
       setOrderTypeId();
       setPeriodId();
@@ -169,6 +172,7 @@ export const CreateRequisitionModal: Component<
   // (OMS-FUN-DIS-03.1/.9 — no footer button on this path).
   const onGeneralCustomer = async (picked: NameOption | null) => {
     if (!picked || submitting()) return;
+    setGeneralCustomer(picked);
     setSubmitting(true);
     setError();
     const result = await createGeneralRequisition(props.storeId, picked.id);
@@ -218,6 +222,7 @@ export const CreateRequisitionModal: Component<
             focusTarget={customerSearch}
             noResultsMessage={t('messages.not-configured')}
             inputTestId="create-general-customer"
+            selected={generalCustomer()}
             onSelect={picked => void onGeneralCustomer(picked)}
           />
         </FieldRow>
