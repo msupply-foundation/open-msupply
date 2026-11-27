@@ -1,8 +1,8 @@
 // Health Supply Hub connection form logic (spec/procurement/hsh/rules.md
 // § Connecting to HSH), pure for the unit tests: the seed from the saved
-// connection (the password always starts blank, and is entered for every save
-// and test, as the Synchronisation section's is), the required-field rules
-// Save and Test connection check on click, the input sent, and the message
+// connection (the password always starts blank; the live HSH's address unless
+// a custom server is saved), the required-field rules Save and Test connection
+// check on click, the input sent, the saved connection's line, and the message
 // each refusal shows.
 
 import type { GraphqlResult } from '../../../api/graphql';
@@ -22,7 +22,7 @@ export type HshSettings = HshSettingsResult['centralServer']['hsh']['settings'];
  * graphqlFetch has already shown the failure in the global unexpected-error
  * (or permission-denied) dialog, so the section keeps its spinner rather than
  * showing a blank form: a blank form saved over the real one would turn the
- * connection off and drop the saved password.
+ * connection off.
  */
 export const savedHshSettings = (
   result: GraphqlResult<HshSettingsResult>
@@ -33,52 +33,86 @@ export const savedHshSettings = (
 
 export type HshFormState = {
   isEnabled: boolean;
+  /** On for a test or development HSH; off is the live HSH. */
+  useCustomServer: boolean;
+  /** The custom server's address, sent only while `useCustomServer` is on. */
   url: string;
   username: string;
   password: string;
 };
 
-export const initialHshForm = (saved: HshSettings | null): HshFormState => ({
-  isEnabled: saved?.isEnabled ?? false,
-  url: saved?.url ?? '',
-  username: saved?.username ?? '',
-  password: '',
-});
+/*
+ * A saved address other than the live HSH's is a custom server, including one
+ * saved before there was a default (OMS-REG-PRCM-HSH-01.16, -01.17).
+ */
+export const initialHshForm = (saved: HshSettings | null): HshFormState => {
+  const useCustomServer = !!saved && saved.url !== saved.defaultUrl;
+  return {
+    isEnabled: saved?.isEnabled ?? false,
+    useCustomServer,
+    url: useCustomServer ? saved.url : '',
+    username: saved?.username ?? '',
+    password: '',
+  };
+};
 
 /*
- * The fields each button needs. The password is needed for every save and
- * test (OMS-REG-PRCM-HSH-01.12, -02.9); the address and user name for a save
- * with the connection turned on (OMS-REG-PRCM-HSH-01.3) and for every test.
+ * The fields each button needs. Test connection, and Save with the connection
+ * turned on, sign in to HSH: they need the user name and password, and the
+ * address when Use custom server is on (OMS-REG-PRCM-HSH-01.23, -02.9). Save
+ * with it turned off needs nothing (OMS-REG-PRCM-HSH-01.20).
  */
 export const hshFieldErrors = (
   form: HshFormState,
-  needsAddress: boolean
-): FieldError[] => [
-  {
-    id: 'url',
-    label: t('label.hsh-url'),
-    failed: needsAddress && form.url.trim() === '',
-  },
-  {
-    id: 'username',
-    label: t('label.hsh-username'),
-    failed: needsAddress && form.username.trim() === '',
-  },
-  {
-    id: 'password',
-    label: t('label.hsh-password'),
-    failed: form.password === '',
-  },
-];
+  action: 'save' | 'test'
+): FieldError[] => {
+  const signsIn = action === 'test' || form.isEnabled;
+  return [
+    {
+      id: 'url',
+      label: t('label.hsh-url'),
+      failed: signsIn && form.useCustomServer && form.url.trim() === '',
+    },
+    {
+      id: 'username',
+      label: t('label.hsh-integration-username'),
+      failed: signsIn && form.username.trim() === '',
+    },
+    {
+      id: 'password',
+      label: t('label.hsh-integration-password'),
+      failed: signsIn && form.password === '',
+    },
+  ];
+};
 
+/*
+ * A blank address is the live HSH's. Turned off, the password is left out, so
+ * the server keeps the saved one (OMS-REG-PRCM-HSH-01.20).
+ */
 export const buildHshInput = (
   form: HshFormState
 ): UpdateHshSettingsVariables['input'] => ({
   isEnabled: form.isEnabled,
-  url: form.url.trim(),
+  url: form.useCustomServer ? form.url.trim() : '',
   username: form.username.trim(),
-  password: form.password,
+  password: form.isEnabled ? form.password : '',
 });
+
+/*
+ * "Connected to <organisation> as <user>." for a connection saved turned on.
+ * Nothing for one saved before the organisation was kept, until it's saved
+ * again (OMS-REG-PRCM-HSH-01.19).
+ */
+export const hshConnectedText = (
+  saved: HshSettings | undefined
+): string | undefined =>
+  saved?.isConnected && saved.organisationName
+    ? t('messages.hsh-connected', {
+        organisation: saved.organisationName,
+        username: saved.username,
+      })
+    : undefined;
 
 type UpdateError = Extract<
   UpdateHshSettingsResult['centralServer']['hsh']['updateSettings'],
@@ -100,6 +134,7 @@ const ERROR_KEYS: Record<
   HshUnexpectedResponse: 'error.hsh-unexpected-response',
   HshInvalidCredentials: 'error.hsh-invalid-credentials',
   HshUserHasNoOrganisation: 'error.hsh-no-organisation',
+  HshNotIntegrationUser: 'error.hsh-not-integration-user',
   HshRejected: 'error.hsh-rejected',
 };
 

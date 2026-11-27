@@ -107,6 +107,12 @@ questions.
 | try again              | koko fila fali            | 2 of 4                                                                              |
 | server                 | servedor                  | 18 of 18                                                                            |
 
+### Terms settled for the Health Supply Hub settings (2026-11-27)
+
+- **integration user** → _ujuáriu integrasaun_
+- **custom server** → _servedor personalizadu_ (_servedor seluk_ may read more naturally: to confirm)
+- **live (HSH, against a test server)** → _ofisiál_ (to confirm)
+
 ## Open questions
 
 - **bid vs quote** (tenders, 2026-11): an RFT's responses are bids and an RFQ's quotes, on screen. Drafts use _oferta_ for bid (as `tender.sourcing.lines-bid`) and _kotasaun_ for quote.

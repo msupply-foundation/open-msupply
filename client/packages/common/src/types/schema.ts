@@ -4750,10 +4750,11 @@ export type HelpDocumentNode = {
 
 export type HelpDocumentsResponse = HelpDocumentConnector;
 
-export type HshCannotReach = TestHshConnectionErrorInterface & {
-  __typename: 'HshCannotReach';
-  description: Scalars['String']['output'];
-};
+export type HshCannotReach = TestHshConnectionErrorInterface &
+  UpdateHshSettingsErrorInterface & {
+    __typename: 'HshCannotReach';
+    description: Scalars['String']['output'];
+  };
 
 export type HshCentralMutations = {
   __typename: 'HshCentralMutations';
@@ -4762,7 +4763,10 @@ export type HshCentralMutations = {
    * says the user is. Saves nothing.
    */
   testConnection: TestHshConnectionResponse;
-  /** Saves the HSH connection. Doesn't sign in to HSH: `testConnection` does. */
+  /**
+   * Saves the HSH connection. Turned on, it signs in to HSH first, and saves only details HSH
+   * accepts for an integration user.
+   */
   updateSettings: UpdateHshSettingsResponse;
 };
 
@@ -4808,6 +4812,8 @@ export enum HshFailureKind {
   CannotReach = 'CANNOT_REACH',
   /** HSH refused the integration user's name or password */
   InvalidCredentials = 'INVALID_CREDENTIALS',
+  /** The saved user isn't one of HSH's integration users */
+  NotIntegrationUser = 'NOT_INTEGRATION_USER',
   /** The integration user belongs to no organisation on HSH */
   NoOrganisation = 'NO_ORGANISATION',
   /** HSH refused the request */
@@ -4816,10 +4822,11 @@ export enum HshFailureKind {
   UnexpectedResponse = 'UNEXPECTED_RESPONSE',
 }
 
-export type HshInvalidCredentials = TestHshConnectionErrorInterface & {
-  __typename: 'HshInvalidCredentials';
-  description: Scalars['String']['output'];
-};
+export type HshInvalidCredentials = TestHshConnectionErrorInterface &
+  UpdateHshSettingsErrorInterface & {
+    __typename: 'HshInvalidCredentials';
+    description: Scalars['String']['output'];
+  };
 
 export type HshInvalidUrl = TestHshConnectionErrorInterface &
   UpdateHshSettingsErrorInterface & {
@@ -4836,6 +4843,12 @@ export type HshMissingDetails = TestHshConnectionErrorInterface &
 export type HshNotConnected = DownloadTenderQuotesFromHshErrorInterface &
   UploadTenderToHshErrorInterface & {
     __typename: 'HshNotConnected';
+    description: Scalars['String']['output'];
+  };
+
+export type HshNotIntegrationUser = TestHshConnectionErrorInterface &
+  UpdateHshSettingsErrorInterface & {
+    __typename: 'HshNotIntegrationUser';
     description: Scalars['String']['output'];
   };
 
@@ -4919,15 +4932,20 @@ export type HshQuotesNotReleased = DownloadTenderQuotesFromHshErrorInterface & {
   description: Scalars['String']['output'];
 };
 
-export type HshRejected = TestHshConnectionErrorInterface & {
-  __typename: 'HshRejected';
-  description: Scalars['String']['output'];
-};
+export type HshRejected = TestHshConnectionErrorInterface &
+  UpdateHshSettingsErrorInterface & {
+    __typename: 'HshRejected';
+    description: Scalars['String']['output'];
+  };
 
 export type HshSettingsInputNode = {
   isEnabled: Scalars['Boolean']['input'];
-  /** Entered every time: the saved password is never sent back, so it can't stand in */
+  /**
+   * Entered for every save turned on and every test: the saved password is never sent back,
+   * so it can't stand in. A save turned off keeps the saved one when this is blank.
+   */
   password: Scalars['String']['input'];
+  /** Blank for the live HSH */
   url: Scalars['String']['input'];
   username: Scalars['String']['input'];
 };
@@ -4935,10 +4953,18 @@ export type HshSettingsInputNode = {
 /** The saved HSH connection */
 export type HshSettingsNode = {
   __typename: 'HshSettingsNode';
+  /** The live HSH's address, used unless another is saved. Any other `url` is a custom server. */
+  defaultUrl: Scalars['String']['output'];
   /** Whether tenders can be advertised through HSH: turned on, with every detail filled in */
   isConnected: Scalars['Boolean']['output'];
   /** Whether tenders may use HSH */
   isEnabled: Scalars['Boolean']['output'];
+  /**
+   * The HSH organisation the user belonged to when the connection was last saved turned on.
+   * Null for a connection saved before it was kept, or never saved turned on.
+   */
+  organisationName?: Maybe<Scalars['String']['output']>;
+  /** HSH's address: `defaultUrl` when none is saved */
   url: Scalars['String']['output'];
   username: Scalars['String']['output'];
 };
@@ -4948,10 +4974,11 @@ export type HshTenderNotFound = DownloadTenderQuotesFromHshErrorInterface & {
   description: Scalars['String']['output'];
 };
 
-export type HshUnexpectedResponse = TestHshConnectionErrorInterface & {
-  __typename: 'HshUnexpectedResponse';
-  description: Scalars['String']['output'];
-};
+export type HshUnexpectedResponse = TestHshConnectionErrorInterface &
+  UpdateHshSettingsErrorInterface & {
+    __typename: 'HshUnexpectedResponse';
+    description: Scalars['String']['output'];
+  };
 
 export type HshUploadFailed = UploadTenderToHshErrorInterface & {
   __typename: 'HshUploadFailed';
@@ -4962,10 +4989,11 @@ export type HshUploadFailed = UploadTenderToHshErrorInterface & {
   kind: HshFailureKind;
 };
 
-export type HshUserHasNoOrganisation = TestHshConnectionErrorInterface & {
-  __typename: 'HshUserHasNoOrganisation';
-  description: Scalars['String']['output'];
-};
+export type HshUserHasNoOrganisation = TestHshConnectionErrorInterface &
+  UpdateHshSettingsErrorInterface & {
+    __typename: 'HshUserHasNoOrganisation';
+    description: Scalars['String']['output'];
+  };
 
 export type IdResponse = {
   __typename: 'IdResponse';

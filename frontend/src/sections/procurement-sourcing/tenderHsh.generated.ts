@@ -22,14 +22,14 @@ export type UploadTenderToHshResult = {
 }) | ({
   __typename: "HshUploadFailed";
 } & {
-  kind: "CANNOT_REACH" | "INVALID_CREDENTIALS" | "NO_ORGANISATION" | "REJECTED" | "UNEXPECTED_RESPONSE";
+  kind: "CANNOT_REACH" | "INVALID_CREDENTIALS" | "NO_ORGANISATION" | "NOT_INTEGRATION_USER" | "REJECTED" | "UNEXPECTED_RESPONSE";
   hshDescription: string;
 } & {
   description: string;
 }) | ({
   __typename: "HshPublishFailed";
 } & {
-  kind: "CANNOT_REACH" | "INVALID_CREDENTIALS" | "NO_ORGANISATION" | "REJECTED" | "UNEXPECTED_RESPONSE";
+  kind: "CANNOT_REACH" | "INVALID_CREDENTIALS" | "NO_ORGANISATION" | "NOT_INTEGRATION_USER" | "REJECTED" | "UNEXPECTED_RESPONSE";
   hshDescription: string;
 } & {
   description: string;
@@ -146,7 +146,7 @@ export type DownloadTenderQuotesFromHshResult = {
 }) | ({
   __typename: "HshDownloadFailed";
 } & {
-  kind: "CANNOT_REACH" | "INVALID_CREDENTIALS" | "NO_ORGANISATION" | "REJECTED" | "UNEXPECTED_RESPONSE";
+  kind: "CANNOT_REACH" | "INVALID_CREDENTIALS" | "NO_ORGANISATION" | "NOT_INTEGRATION_USER" | "REJECTED" | "UNEXPECTED_RESPONSE";
   hshDescription: string;
 } & {
   description: string;

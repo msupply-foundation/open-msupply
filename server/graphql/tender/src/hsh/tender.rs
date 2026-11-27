@@ -104,6 +104,8 @@ pub enum HshFailureKind {
     InvalidCredentials,
     /// The integration user belongs to no organisation on HSH
     NoOrganisation,
+    /// The saved user isn't one of HSH's integration users
+    NotIntegrationUser,
     /// HSH refused the request
     Rejected,
     /// Something answered, but not as HSH's API does
@@ -116,6 +118,7 @@ impl From<&HshError> for HshFailureKind {
             HshError::CannotReach(_) => HshFailureKind::CannotReach,
             HshError::InvalidCredentials(_) => HshFailureKind::InvalidCredentials,
             HshError::NoOrganisation => HshFailureKind::NoOrganisation,
+            HshError::NotIntegrationUser => HshFailureKind::NotIntegrationUser,
             HshError::Rejected { .. } => HshFailureKind::Rejected,
             HshError::UnexpectedResponse(_) => HshFailureKind::UnexpectedResponse,
         }
@@ -134,6 +137,7 @@ impl HshUploadFailed {
                 "Health Supply Hub refused the user name or password"
             }
             HshError::NoOrganisation => "The Health Supply Hub user belongs to no organisation",
+            HshError::NotIntegrationUser => "The Health Supply Hub user isn't an integration user",
             HshError::Rejected { .. } => "Health Supply Hub refused the upload",
             HshError::UnexpectedResponse(_) => "Health Supply Hub sent an unexpected response",
         }
@@ -633,6 +637,7 @@ impl HshDownloadFailed {
                 "Health Supply Hub refused the user name or password"
             }
             HshError::NoOrganisation => "The Health Supply Hub user belongs to no organisation",
+            HshError::NotIntegrationUser => "The Health Supply Hub user isn't an integration user",
             HshError::Rejected { .. } => "Health Supply Hub refused the download",
             HshError::UnexpectedResponse(_) => "Health Supply Hub sent an unexpected response",
         }

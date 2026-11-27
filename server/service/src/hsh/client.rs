@@ -45,6 +45,8 @@ pub enum HshError {
     InvalidCredentials(String),
     /// The HSH user belongs to no organisation, so it can't act as a purchaser
     NoOrganisation,
+    /// The HSH user isn't its organisation's integration user, such as a person's own account
+    NotIntegrationUser,
     /// HSH refused the request. `details` is HSH's code for why, such as
     /// `TenderRequestAlreadyExists`, when it gives one.
     Rejected {
@@ -77,6 +79,9 @@ impl std::fmt::Display for HshError {
             }
             HshError::NoOrganisation => {
                 write!(f, "The Health Supply Hub user belongs to no organisation")
+            }
+            HshError::NotIntegrationUser => {
+                write!(f, "The Health Supply Hub user isn't an integration user")
             }
             HshError::Rejected { message, details } => match details {
                 Some(details) => write!(
@@ -257,11 +262,16 @@ impl HshClient {
             .ok_or(HshError::NoOrganisation)
     }
 
-    /// Signs in and reads who HSH says the user is. A connection is good when this succeeds.
+    /// Signs in and reads who HSH says the user is. A connection is good when this succeeds: the
+    /// user is its organisation's integration user.
     pub async fn test_connection(&self) -> Result<HshConnectionTest, HshError> {
         self.authenticate().await?;
         let user = self.me().await?;
+        let is_integration_user = user.is_integration_user();
         let organisation = user.organisation.ok_or(HshError::NoOrganisation)?;
+        if !is_integration_user {
+            return Err(HshError::NotIntegrationUser);
+        }
         Ok(HshConnectionTest {
             username: user.username,
             display_name: user.display_name,

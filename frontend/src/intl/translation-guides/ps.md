@@ -92,6 +92,12 @@ Settled by the drafts, not yet by a Pashto reviewer.
 | couldn't be loaded            | بار نه شو             |                                                              |
 | press / click a named button  | په 'X' کلیک وکړئ      | straight single quotes, as the catalog does (25 vs 0 for «») |
 
+### Terms settled for the Health Supply Hub settings (2026-11-27)
+
+- **integration user** → _د ادغام کارن_ (literal: to confirm with a Pashto reviewer)
+- **custom server** → _دودیز سرور_
+- **live (HSH, against a test server)** → _اصلي_ (not _ژوندی_)
+
 ## Right-to-left notes
 
 - **Arrows point the reading direction.** The one catalog string that translates `→`

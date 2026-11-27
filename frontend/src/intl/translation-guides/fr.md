@@ -84,6 +84,12 @@ Where this file and the glossary disagree, the glossary wins. Fix this file to m
 | delivery lead time                                 | délai de livraison                                             |                                                                                        |
 | tag (store tag)                                    | étiquette                                                      | from `label.tag-colour`; also the word for printed labels                              |
 
+### Terms settled for the Health Supply Hub settings (2026-11-27)
+
+- **integration user** → _utilisateur d'intégration_
+- **custom server** → _serveur personnalisé_
+- **live (HSH, against a test server)** → _serveur de production_
+
 ## `fr-DJ` (Djibouti) watch list
 
 `fr-DJ` is a hand-maintained overlay. The skill never writes to it. When a new French string

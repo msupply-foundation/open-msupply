@@ -87,6 +87,7 @@ fn connect(connection: &StorageConnection, url: &str) {
             url: url.to_string(),
             username: "integration".to_string(),
             password: "secret".to_string(),
+            ..Default::default()
         },
     )
     .unwrap();
@@ -1702,6 +1703,7 @@ async fn hsh_download_against_real_hsh() {
         url,
         username,
         password,
+        ..Default::default()
     };
 
     // What HSH has, read the way the download reads it

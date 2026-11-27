@@ -8,15 +8,26 @@ use serde::{Deserialize, Serialize};
 
 use crate::sync::CentralServerConfig;
 
+/// The live Health Supply Hub, which almost every central server connects to. A custom address
+/// is for a test or development HSH.
+pub const DEFAULT_HSH_URL: &str = "https://health-supply-hub.msupply.org";
+
 #[derive(Serialize, Deserialize, Clone, PartialEq, Default)]
 pub struct HshSettings {
     /// Whether tenders may use HSH. Off keeps the details so the connection can be turned
     /// back on without entering them again.
     pub is_enabled: bool,
-    /// HSH's address, without the `/graphql` path
+    /// HSH's address, without the `/graphql` path. Blank, as a connection saved off before
+    /// there was a default can be, means the default.
     pub url: String,
     pub username: String,
     pub password: String,
+    /// The HSH organisation the user belonged to when the connection was last saved turned on.
+    /// Missing from a connection saved before it was kept.
+    #[serde(default)]
+    pub organisation_id: Option<String>,
+    #[serde(default)]
+    pub organisation_name: Option<String>,
 }
 
 /// Hand-written so the password never reaches a log through `{:?}`
@@ -27,6 +38,8 @@ impl fmt::Debug for HshSettings {
             .field("url", &self.url)
             .field("username", &self.username)
             .field("password", &REDACTED)
+            .field("organisation_id", &self.organisation_id)
+            .field("organisation_name", &self.organisation_name)
             .finish()
     }
 }
@@ -35,25 +48,30 @@ impl fmt::Debug for HshSettings {
 pub(crate) const REDACTED: &str = "***";
 
 impl HshSettings {
-    /// Every detail needed to sign in is filled in
+    /// Every detail needed to sign in is filled in. The address always is: blank is the
+    /// default.
     pub fn is_complete(&self) -> bool {
-        !self.url.trim().is_empty() && !self.username.is_empty() && !self.password.is_empty()
+        !self.username.is_empty() && !self.password.is_empty()
     }
 
-    fn base_url(&self) -> &str {
-        self.url.trim().trim_end_matches('/')
+    /// HSH's address, without a trailing slash: the default when none is saved
+    pub fn address(&self) -> &str {
+        match self.url.trim().trim_end_matches('/') {
+            "" => DEFAULT_HSH_URL,
+            url => url,
+        }
     }
 
     /// The address of HSH's GraphQL API
     pub fn graphql_url(&self) -> String {
-        format!("{}/graphql", self.base_url())
+        format!("{}/graphql", self.address())
     }
 
     /// HSH's route for a tender request's documents for suppliers
     pub fn tender_request_files_url(&self, tender_request_id: &str) -> String {
         format!(
             "{}/files/tender_requests/{}",
-            self.base_url(),
+            self.address(),
             path_segment(tender_request_id)
         )
     }
@@ -62,7 +80,7 @@ impl HshSettings {
     pub fn quote_file_url(&self, quote_id: &str, file_id: &str) -> String {
         format!(
             "{}/files/quotes/{}?id={}",
-            self.base_url(),
+            self.address(),
             path_segment(quote_id),
             path_segment(file_id)
         )
@@ -73,7 +91,7 @@ impl HshSettings {
     pub fn tender_request_page_url(&self, tender_request_id: &str) -> String {
         format!(
             "{}/tenders/{}",
-            self.base_url(),
+            self.address(),
             path_segment(tender_request_id)
         )
     }

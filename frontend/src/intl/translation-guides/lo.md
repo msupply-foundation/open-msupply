@@ -116,6 +116,12 @@ Settled by the drafts, not yet by a Lao reviewer. Change them here when one does
 | left (quantity left)             | ເຫຼືອ             | not _ຊ້າຍ_ (left-hand side)                                                                    |
 | screen                           | ໜ້າຈໍ             |                                                                                                |
 
+### Terms settled for the Health Supply Hub settings (2026-11-27)
+
+- **integration user** → _ຜູ້ໃຊ້ເຊື່ອມຕໍ່ລະບົບ_ (new, no catalog precedent: to confirm with a Lao reviewer)
+- **custom server** → _ເຊີບເວີກຳນົດເອງ_
+- **live (HSH, against a test server)** → _ທີ່ໃຊ້ງານຈິງ_
+
 ### Terms settled in the 2026-11-27 consistency fixes
 
 Applied across the catalog, pending a Lao reviewer's confirmation. Change them here and in the catalog if one disagrees.

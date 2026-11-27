@@ -843,6 +843,7 @@ describe("hsh ui-surface H3: a refusal is said in the user's language, with the 
     ['CANNOT_REACH', 'error.hsh-unreachable'],
     ['INVALID_CREDENTIALS', 'error.hsh-invalid-credentials'],
     ['NO_ORGANISATION', 'error.hsh-no-organisation'],
+    ['NOT_INTEGRATION_USER', 'error.hsh-not-integration-user'],
     ['REJECTED', 'error.hsh-rejected'],
     ['UNEXPECTED_RESPONSE', 'error.hsh-unexpected-answer'],
   ] as const satisfies readonly (readonly [HshFailureKind, string])[];

@@ -5,7 +5,7 @@ use std::fmt;
 
 use repository::{RepositoryError, StorageConnection};
 
-use crate::sync::CentralServerConfig;
+use crate::{service_provider::ServiceProvider, sync::CentralServerConfig};
 use settings::REDACTED;
 
 pub mod check;
@@ -30,18 +30,36 @@ pub use check::{
 };
 pub use client::{HshClient, HshError};
 pub use download::{DownloadHshQuotesError, HshNotLoaded, HshQuotesDownload, download_hsh_quotes};
-pub use settings::{HshSettings, get_hsh_settings, is_central_server_connected_to_hsh};
+pub use settings::{
+    DEFAULT_HSH_URL, HshSettings, get_hsh_settings, is_central_server_connected_to_hsh,
+};
 pub use suppliers::suppliers_by_hsh_id;
 pub use upload::{UploadTenderToHshError, upload_tender_to_hsh};
 
 /// The saved connection as the set-up page shows it. The password is never sent back.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct HshConnection {
     pub is_enabled: bool,
+    /// HSH's address: the live HSH when none is saved
     pub url: String,
     pub username: String,
     /// Whether tenders can use HSH (see `is_central_server_connected_to_hsh`)
     pub is_connected: bool,
+    /// The HSH organisation the user belonged to when the connection was last saved turned on.
+    /// None for a connection saved before it was kept, or never saved turned on.
+    pub organisation_name: Option<String>,
+}
+
+impl Default for HshConnection {
+    fn default() -> Self {
+        HshConnection {
+            is_enabled: false,
+            url: DEFAULT_HSH_URL.to_string(),
+            username: String::new(),
+            is_connected: false,
+            organisation_name: None,
+        }
+    }
 }
 
 pub fn get_hsh_connection(
@@ -50,14 +68,16 @@ pub fn get_hsh_connection(
     let settings = get_hsh_settings(connection)?.unwrap_or_default();
     Ok(HshConnection {
         is_enabled: settings.is_enabled,
-        url: settings.url.clone(),
+        url: settings.address().to_string(),
         username: settings.username.clone(),
         is_connected: is_central_server_connected_to_hsh(connection)?,
+        organisation_name: settings.organisation_name.clone(),
     })
 }
 
-/// The details a user enters on the set-up page. The password is entered every time, as the
-/// sync settings' is: the saved one is never sent back, so it can't stand in.
+/// The details a user enters on the set-up page. A blank address is the live HSH's. The
+/// password is entered for every save turned on and every test, as the sync settings' is: the
+/// saved one is never sent back, so it can't stand in.
 #[derive(Clone, PartialEq, Default)]
 pub struct HshSettingsInput {
     pub is_enabled: bool,
@@ -84,9 +104,11 @@ pub enum UpdateHshSettingsError {
     NotACentralServer,
     /// The address isn't a plain https web address (http only for this computer)
     InvalidUrl,
-    /// Saving needs the password, and turning the connection on also needs the address and
-    /// user name
+    /// Saving the connection turned on needs the user name and password
     MissingDetails,
+    /// Signing in with the details failed: unreachable, refused, no organisation, or not an
+    /// integration user
+    Hsh(HshError),
     DatabaseError(RepositoryError),
 }
 
@@ -97,11 +119,17 @@ impl From<RepositoryError> for UpdateHshSettingsError {
 }
 
 fn settings_from_input(input: HshSettingsInput) -> HshSettings {
-    HshSettings {
+    let settings = HshSettings {
         is_enabled: input.is_enabled,
-        url: input.url.trim().trim_end_matches('/').to_string(),
+        url: input.url,
         username: input.username.trim().to_string(),
         password: input.password,
+        organisation_id: None,
+        organisation_name: None,
+    };
+    HshSettings {
+        url: settings.address().to_string(),
+        ..settings
     }
 }
 
@@ -130,23 +158,53 @@ fn is_valid_url(url: &str) -> bool {
         && url.fragment().is_none()
 }
 
-/// Saves the connection. It doesn't sign in to HSH: "Test connection" does that.
-pub fn update_hsh_settings(
-    connection: &StorageConnection,
+/// Saves the connection.
+///
+/// Turned on, it signs in to HSH first, as "Test connection" does, and saves only details HSH
+/// accepts for an integration user, keeping the user's organisation with them.
+///
+/// Turned off, it doesn't sign in. While the address and user name are unchanged, a blank
+/// password keeps the saved one and the organisation is kept too. Once either changes, both
+/// are dropped, so a password is never kept for another address or user.
+pub async fn update_hsh_settings(
+    service_provider: &ServiceProvider,
     input: HshSettingsInput,
 ) -> Result<HshConnection, UpdateHshSettingsError> {
     if !CentralServerConfig::is_central_server() {
         return Err(UpdateHshSettingsError::NotACentralServer);
     }
     let settings = settings_from_input(input);
-    if !settings.url.is_empty() && !is_valid_url(&settings.url) {
+    if !is_valid_url(&settings.url) {
         return Err(UpdateHshSettingsError::InvalidUrl);
     }
-    if settings.password.is_empty() || (settings.is_enabled && !settings.is_complete()) {
-        return Err(UpdateHshSettingsError::MissingDetails);
-    }
-    settings::set_hsh_settings(connection, &settings)?;
-    Ok(get_hsh_connection(connection)?)
+    let settings = if settings.is_enabled {
+        if !settings.is_complete() {
+            return Err(UpdateHshSettingsError::MissingDetails);
+        }
+        let signed_in = sign_in(settings.clone())
+            .await
+            .map_err(UpdateHshSettingsError::Hsh)?;
+        HshSettings {
+            organisation_id: Some(signed_in.organisation.id),
+            organisation_name: Some(signed_in.organisation.name),
+            ..settings
+        }
+    } else {
+        let saved = get_hsh_settings(&service_provider.connection()?)?.unwrap_or_default();
+        let same_user = saved.address() == settings.url && saved.username == settings.username;
+        HshSettings {
+            password: match settings.password.is_empty() && same_user {
+                true => saved.password,
+                false => settings.password,
+            },
+            organisation_id: saved.organisation_id.filter(|_| same_user),
+            organisation_name: saved.organisation_name.filter(|_| same_user),
+            ..settings
+        }
+    };
+    let connection = service_provider.connection()?;
+    settings::set_hsh_settings(&connection, &settings)?;
+    Ok(get_hsh_connection(&connection)?)
 }
 
 #[derive(Debug, PartialEq)]
@@ -165,7 +223,8 @@ impl From<RepositoryError> for TestHshConnectionError {
     }
 }
 
-/// The details to test, checked. Testing needs the address, user name and password.
+/// The details to test, checked. Testing needs the user name and password; a blank address is
+/// the live HSH's.
 pub fn hsh_settings_to_test(
     input: HshSettingsInput,
 ) -> Result<HshSettings, TestHshConnectionError> {
@@ -187,11 +246,12 @@ pub fn hsh_settings_to_test(
 pub async fn test_hsh_connection(
     settings: HshSettings,
 ) -> Result<types::HshConnectionTest, TestHshConnectionError> {
-    let client = HshClient::new(settings).map_err(TestHshConnectionError::Hsh)?;
-    client
-        .test_connection()
-        .await
-        .map_err(TestHshConnectionError::Hsh)
+    sign_in(settings).await.map_err(TestHshConnectionError::Hsh)
+}
+
+/// Signs in, and checks the user is an integration user of an organisation
+async fn sign_in(settings: HshSettings) -> Result<types::HshConnectionTest, HshError> {
+    HshClient::new(settings)?.test_connection().await
 }
 
 /// A client signed in with the saved connection, when the server is connected to HSH

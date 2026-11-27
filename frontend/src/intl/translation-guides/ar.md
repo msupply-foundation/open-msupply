@@ -99,6 +99,12 @@ rendering among the English strings containing the term.
 | confirm                 | تأكيد / أكّد          | 14 of 15    |                                                                                                   |
 | clear                   | مسح                   | 4 of 4      |                                                                                                   |
 
+### Terms settled for the Health Supply Hub settings (2026-11-27)
+
+- **integration user** → _مستخدم التكامل_ (not _دمج_, which is sync's merging of records)
+- **custom server** → _خادم مخصص_
+- **live (HSH, against a test server)** → _الفعلي_ (_الرسمي_ would also work)
+
 ## Right-to-left notes
 
 - **Comma:** _،_ (28 strings). A Latin comma beside Arabic text appears twice

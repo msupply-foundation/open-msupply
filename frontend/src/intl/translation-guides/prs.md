@@ -101,6 +101,12 @@ Settled by the drafts, not yet by a Dari reviewer.
 | delivery lead time               | زمان تحویل              |                                                                          |
 | quoted button name in a sentence | «…»                     | e.g. «توزیع»; the catalog also has straight quotes ('…' 27, «» 17)       |
 
+### Terms settled for the Health Supply Hub settings (2026-11-27)
+
+- **integration user** → _کاربر یکپارچه‌سازی_ (not _ادغام_, sync's merging of records)
+- **custom server** → _سرور سفارشی_
+- **live (HSH, against a test server)** → _اصلی_
+
 ## Open questions
 
 - **bid vs quote** (tenders, 2026-11): an RFT's responses are bids and an RFQ's quotes, on screen. Drafts use _آفر داوطلبی_ for bid and the catalog's _آفر_ for quote. Afghan procurement often calls a bid _آفر_ too, so a reviewer should confirm the two read apart.

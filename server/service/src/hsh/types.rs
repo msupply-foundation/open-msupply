@@ -28,6 +28,22 @@ pub struct HshUser {
     pub username: String,
     pub display_name: String,
     pub organisation: Option<HshOrganisationRef>,
+    /// HSH's permissions, such as `ORGANISATION_INTEGRATION`. Kept as text, so a permission HSH
+    /// adds later still reads.
+    #[serde(default)]
+    pub permissions: Vec<String>,
+}
+
+/// HSH's permission for an organisation's integration user: the account another system signs in
+/// as, rather than a person's
+pub const HSH_INTEGRATION_PERMISSION: &str = "ORGANISATION_INTEGRATION";
+
+impl HshUser {
+    pub fn is_integration_user(&self) -> bool {
+        self.permissions
+            .iter()
+            .any(|permission| permission == HSH_INTEGRATION_PERMISSION)
+    }
 }
 
 /// Who HSH says the user is, when the connection is tested
