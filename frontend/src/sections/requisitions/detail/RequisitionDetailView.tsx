@@ -91,6 +91,7 @@ import {
   type DeleteLinesBlock,
 } from './actions/DeleteRequisitionLinesAction';
 import { RequisitionLineEditModal } from './edit-modal/RequisitionLineEditModal';
+import styles from './RequisitionDetailView.module.css';
 
 // The requisition detail view (spec/requisitions S2): view, header edits
 // (customer reference / comment / colour), the side panel (S5), the Documents
@@ -809,9 +810,10 @@ const RequisitionDetailView: Component = () => {
     },
     // Reason — the line's variance reason; extended gate. Flagged when a
     // header save was rejected for a missing reason (OMS-REG-DIST-06.19): a
-    // marker beside the reason text, and the cell ringed.
-    // TO-DO(#1782): state the missing reason in words on screen beneath the
-    // reason; the marker's label reaches screen readers only.
+    // short message beneath the (usually empty) reason, and the cell ringed
+    // (cellTone below) — words on screen, not only the ring (ui-standards
+    // tables › cell errors, #1782). Reason is a card BODY field, so the
+    // message stays with it on a card; no card-only field is needed.
     ...(showExtended()
       ? ([
           {
@@ -824,18 +826,14 @@ const RequisitionDetailView: Component = () => {
             cell: cellInfo => {
               const line = cellInfo.row.original;
               return (
-                <HStack gap="sm">
-                  <Show when={reasonFlaggedIds().has(line.id)}>
-                    <StatusMarker
-                      severity="error"
-                      icon={AlertTriangleIcon}
-                      label={t(
-                        'error.reasons-not-provided-program-requisition'
-                      )}
-                    />
-                  </Show>
+                <>
                   {line.reason?.reason ?? ''}
-                </HStack>
+                  <Show when={reasonFlaggedIds().has(line.id)}>
+                    <span class={styles.lineError}>
+                      {t('requisition.line-error.reason-not-provided')}
+                    </span>
+                  </Show>
+                </>
               );
             },
           },

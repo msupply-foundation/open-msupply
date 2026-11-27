@@ -4065,6 +4065,7 @@
   "report.viral-load-eligibility": "Viral load eligibility",
   "report.well-stocked": "Well stocked",
   "reports": "Reports",
+  "requisition.line-error.reason-not-provided": "A reason is required.",
   "returns": "Returns",
   "saving": "Saving…",
   "searching": "Searching…",

@@ -1,0 +1,12 @@
+/* A line's error message, stacked beneath the value of the cell it is about:
+   "a reason is required" under Reason when a save or send was refused for a
+   line whose requested quantity departs from its suggestion without a reason
+   (ui-standards/tables.md § cell errors — the words, not only the ring). The
+   same treatment as the stocktake detail's Snapshot and Counted messages.
+   Tokens only. */
+.lineError {
+  display: block;
+  color: var(--error-main);
+  font-size: var(--text-xs);
+  white-space: normal;
+}

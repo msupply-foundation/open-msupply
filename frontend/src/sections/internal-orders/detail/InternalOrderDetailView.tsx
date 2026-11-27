@@ -52,6 +52,7 @@ import {
   type Filter,
 } from '../../../ui/elements/selectors/FilterBar';
 import { AlertTriangleIcon } from '../../../ui/icons';
+import styles from './InternalOrderDetailView.module.css';
 import { createTableConfig } from '../../../api/createTableConfig';
 import { createDebouncedEdit } from '../../../domain/debouncedEdit';
 import {
@@ -921,26 +922,22 @@ const InternalOrderDetailView: Component = () => {
                 reasonFlaggedIds().has(line.id) ? 'error' : undefined,
             }),
             // A send's reasons backstop flags every offending line's Reason
-            // cell (OMS-REG-REPL-04.81): a red alert beside the (usually empty)
-            // reason text, and the cell ringed (cellTone above).
-            // TO-DO(#1782): state the missing reason in words on screen
-            // beneath the reason; the marker's label reaches screen readers
-            // only.
+            // cell (OMS-REG-REPL-04.81): a short message beneath the (usually
+            // empty) reason, and the cell ringed (cellTone above) — words on
+            // screen, not only the ring (ui-standards tables › cell errors,
+            // #1782). Reason is a card BODY field, so the message stays with
+            // it on a card; no card-only field is needed.
             cell: info => {
               const line = info.row.original;
               return (
-                <HStack gap="sm">
-                  <Show when={reasonFlaggedIds().has(line.id)}>
-                    <StatusMarker
-                      severity="error"
-                      icon={AlertTriangleIcon}
-                      label={t(
-                        'error.reasons-not-provided-program-requisition'
-                      )}
-                    />
-                  </Show>
+                <>
                   {line.reason?.reason ?? ''}
-                </HStack>
+                  <Show when={reasonFlaggedIds().has(line.id)}>
+                    <span class={styles.lineError}>
+                      {t('requisition.line-error.reason-not-provided')}
+                    </span>
+                  </Show>
+                </>
               );
             },
           },
