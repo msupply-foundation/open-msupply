@@ -3007,6 +3007,7 @@
   "report.viral-load-eligibility": "Elegibilidade da carga viral",
   "report.well-stocked": "Bem abastecido",
   "reports": "Relatórios",
+  "requisition.line-error.reason-not-provided": "É necessário um motivo.",
   "returns": "Devoluções",
   "saving": "Salvando…",
   "searching": "Buscando…",

@@ -1846,6 +1846,7 @@
   "report.variance-value": "Variación (valor)",
   "report.well-stocked": "Bien abastecido",
   "reports": "Reportes",
+  "requisition.line-error.reason-not-provided": "Se requiere un motivo.",
   "returns": "Devoluciones",
   "saving": "Guardando…",
   "searching": "Buscando…",

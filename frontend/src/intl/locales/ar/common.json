@@ -2104,6 +2104,7 @@
   "report.variance-value": "التباين (القيمة)",
   "report.well-stocked": "مخزن جيداً",
   "reports": "التقارير",
+  "requisition.line-error.reason-not-provided": "السبب مطلوب.",
   "returns": "المرتجعات",
   "saving": "قيد الحفظ…",
   "searching": "البحث جارٍ…",
