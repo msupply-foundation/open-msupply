@@ -188,5 +188,23 @@ mod test {
         assert!(
             run("INSERT INTO tender_quote (id, tender_supplier_id, tender_line_id, evaluation_outcome, offered_number_of_packs, offered_pack_size, price_per_pack, currency_id, shelf_life, manufacturer, delivery_time, delivery_method) VALUES ('tender_quote_bad_currency', 'tender_supplier_a', 'tender_line_a', 'NOT_EVALUATED', 1, 1, 1, 'no_such_currency', 'x', 'x', '1 week', 'AIR');").is_err()
         );
+
+        // A quote line or file downloaded from HSH is held once, by HSH's own id. Rows that
+        // didn't come from HSH have no id, and any number of them can be held
+        insert_quote("tender_quote_b", None).unwrap();
+        run(
+            "UPDATE tender_quote SET hsh_quote_line_id = 'hsh_line_1' WHERE id = 'tender_quote_a';",
+        )
+        .unwrap();
+        assert!(
+            run("UPDATE tender_quote SET hsh_quote_line_id = 'hsh_line_1' WHERE id = 'tender_quote_b';")
+                .is_err()
+        );
+        run("UPDATE tender_document SET hsh_file_id = 'hsh_file_1' WHERE id = 'doc_tender';")
+            .unwrap();
+        assert!(
+            run("UPDATE tender_document SET hsh_file_id = 'hsh_file_1' WHERE id = 'doc_supplier';")
+                .is_err()
+        );
     }
 }
