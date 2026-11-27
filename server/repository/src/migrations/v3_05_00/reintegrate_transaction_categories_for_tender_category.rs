@@ -50,6 +50,9 @@ mod tests {
         sync_buffer (cursor) {
             cursor -> Integer,
             is_integrated -> Bool,
+            integration_started_datetime -> Nullable<Timestamp>,
+            integration_datetime -> Nullable<Timestamp>,
+            integration_result -> Nullable<Text>,
             integration_error -> Nullable<Text>,
         }
     }
@@ -64,8 +67,8 @@ mod tests {
         .await;
         let row = |cursor: i32, table: &str, data: &str| {
             format!(
-                "INSERT INTO sync_buffer (cursor, record_id, received_datetime, integration_datetime, integration_error, table_name, action, data, sync_version, source_site_id, is_integrated) \
-                 VALUES ({cursor}, 'record_{cursor}', '2026-01-01 00:00:00', '2026-01-01 00:00:01', 'Ignored', '{table}', 'UPSERT', '{data}', 'V5_V6', 1, TRUE);"
+                "INSERT INTO sync_buffer (cursor, record_id, received_datetime, integration_started_datetime, integration_datetime, integration_result, integration_error, table_name, action, data, sync_version, source_site_id, is_integrated) \
+                 VALUES ({cursor}, 'record_{cursor}', '2026-01-01 00:00:00', '2026-01-01 00:00:01', '2026-01-01 00:00:01', 'IGNORED', 'Unsupported transaction category type', '{table}', 'UPSERT', '{data}', 'V5_V6', 1, TRUE);"
             )
         };
         connection
@@ -99,12 +102,22 @@ mod tests {
         )
         .unwrap();
 
-        let pending: Vec<(i32, Option<String>)> = sync_buffer::table
+        // Pending again, with every trace of the earlier integration cleared
+        let pending: Vec<(i32, bool, bool, bool, bool)> = sync_buffer::table
             .filter(sync_buffer::is_integrated.eq(false))
-            .select((sync_buffer::cursor, sync_buffer::integration_error))
+            .select((
+                sync_buffer::cursor,
+                sync_buffer::integration_started_datetime.is_null(),
+                sync_buffer::integration_datetime.is_null(),
+                sync_buffer::integration_result.is_null(),
+                sync_buffer::integration_error.is_null(),
+            ))
             .order(sync_buffer::cursor)
             .load(connection.lock().connection())
             .unwrap();
-        assert_eq!(pending, vec![(1, None), (2, None)]);
+        assert_eq!(
+            pending,
+            vec![(1, true, true, true, true), (2, true, true, true, true)]
+        );
     }
 }

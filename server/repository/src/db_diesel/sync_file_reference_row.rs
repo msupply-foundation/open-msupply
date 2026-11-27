@@ -195,6 +195,9 @@ impl<'a> SyncFileReferenceRowRepository<'a> {
         Ok(())
     }
 
+    /// Persists the row with a changelog entry, so the change syncs. A tender document's
+    /// reference gets no changelog entry and never leaves central (see
+    /// [`TENDER_DOCUMENT_TABLE_NAME`]).
     pub fn upsert_one(
         &self,
         sync_file_reference_row: &SyncFileReferenceRow,
@@ -223,6 +226,9 @@ impl<'a> SyncFileReferenceRowRepository<'a> {
         Ok(result)
     }
 
+    /// Marks the row removed with a changelog entry, so the removal syncs. A tender document's
+    /// reference gets no changelog entry and never leaves central (see
+    /// [`TENDER_DOCUMENT_TABLE_NAME`]).
     pub fn delete(&self, sync_file_reference_id: &str) -> Result<(), RepositoryError> {
         diesel::update(sync_file_reference.filter(id.eq(sync_file_reference_id)))
             .set(deleted_datetime.eq(Some(chrono::Utc::now().naive_utc())))
@@ -270,7 +276,8 @@ impl<'a> SyncFileReferenceRowRepository<'a> {
     ///
     /// For terminal transitions (`Done`, `Error`, `PermanentFailure`) or any change to `error`,
     /// call `upsert_one` instead so the outcome propagates to central / other sites — see
-    /// `SyncFileReferenceWire` for which fields cross the wire.
+    /// `SyncFileReferenceWire` for which fields cross the wire. A tender document's reference
+    /// never propagates, through either method.
     pub fn upsert_without_changelog(
         &self,
         sync_file_reference_row: &SyncFileReferenceRow,
