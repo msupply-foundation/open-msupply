@@ -33,7 +33,7 @@ export const savedHshSettings = (
 
 export type HshFormState = {
   isEnabled: boolean;
-  /** Ticked for a test or development HSH; unticked is the live HSH. */
+  /** On for a test or development HSH; off is the live HSH. */
   useCustomServer: boolean;
   /** The custom server's address, sent only while `useCustomServer` is on. */
   url: string;
@@ -59,7 +59,7 @@ export const initialHshForm = (saved: HshSettings | null): HshFormState => {
 /*
  * The fields each button needs. Test connection, and Save with the connection
  * turned on, sign in to HSH: they need the user name and password, and the
- * address when a custom server is ticked (OMS-REG-PRCM-HSH-01.23, -02.9). Save
+ * address when Use custom server is on (OMS-REG-PRCM-HSH-01.23, -02.9). Save
  * with it turned off needs nothing (OMS-REG-PRCM-HSH-01.20).
  */
 export const hshFieldErrors = (

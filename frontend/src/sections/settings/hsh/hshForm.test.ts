@@ -54,7 +54,7 @@ describe('HSH connection form (spec/procurement/hsh/rules.md § Connecting to HS
 
   // OMS-REG-PRCM-HSH-01.17 — any other saved address, such as one saved
   // before there was a default, is a custom server and is kept
-  it('ticks "Use custom server" for an address other than the live one', () => {
+  it('turns "Use custom server" on for an address other than the live one', () => {
     expect(
       initialHshForm({ ...saved, url: 'https://hsh-test.example.org' })
     ).toMatchObject({
@@ -76,7 +76,7 @@ describe('HSH connection form (spec/procurement/hsh/rules.md § Connecting to HS
       username: 'oms',
       password: ' new ',
     });
-    // Unticked, a custom address typed earlier isn't sent
+    // Off, a custom address typed earlier isn't sent
     expect(buildHshInput({ ...custom, useCustomServer: false }).url).toBe('');
   });
 

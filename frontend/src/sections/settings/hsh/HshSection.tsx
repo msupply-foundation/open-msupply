@@ -4,7 +4,6 @@ import { gated } from '../../../api/gated';
 import { TextField } from '../../../ui/elements/inputs/TextField';
 import { PasswordField } from '../../../ui/elements/inputs/PasswordField';
 import { ToggleSwitch } from '../../../ui/elements/inputs/ToggleSwitch';
-import { Checkbox } from '../../../ui/elements/inputs/Checkbox';
 import { Text } from '../../../ui/elements/typography/Text';
 import { Button } from '../../../ui/elements/buttons/Button';
 import { Alert } from '../../../ui/elements/feedback/Alert';
@@ -39,7 +38,7 @@ type Outcome =
 /*
  * Health Supply Hub connection (spec/procurement/hsh/ui-surface.md H1) —
  * central server + Server Admin only (gated by the page; the server enforces
- * both). The live HSH unless "Use custom server" is ticked. Save with the
+ * both). The live HSH unless "Use custom server" is on. Save with the
  * connection on, and Test connection, sign in to HSH with what the form holds;
  * only Save stores it. The password always starts blank and is entered for
  * every test and every save turned on, as in the Synchronisation section; a
@@ -196,7 +195,7 @@ export const HshSection = () => {
               </Text>
             )}
           </Show>
-          <Checkbox
+          <ToggleSwitch
             label={t('label.hsh-use-custom-server')}
             checked={form().useCustomServer}
             onChange={useCustomServer => edit({ useCustomServer })}
