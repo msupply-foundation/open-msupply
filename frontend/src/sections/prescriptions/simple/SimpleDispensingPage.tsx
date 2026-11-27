@@ -53,7 +53,10 @@ import {
 } from '@/ui/icons';
 import { useIsCompact } from '@/ui/utils/createMediaQuery';
 import { generateUUID } from '@/uuid';
-import { SimpleDispensingItems } from './simpleDispensing.generated';
+import {
+  SimpleCommonMedicines,
+  SimpleDispensingItems,
+} from './simpleDispensing.generated';
 import {
   SimpleDispense,
   SimpleDispensedVisit,
@@ -123,7 +126,12 @@ import {
 } from './DispensingList';
 import { StepHeading } from './StepHeading';
 import { WhoIsItFor } from './WhoIsItFor';
-import { leaveVisit, visitFor, type Notice } from './keptVisit';
+import {
+  leaveVisit,
+  visitFor,
+  withNoticeLinks,
+  type Notice,
+} from './keptVisit';
 import styles from './SimpleDispensing.module.css';
 
 /*
@@ -141,7 +149,10 @@ const SimpleDispensingPage: Component = () => {
   // store must still go to the store it was dispensed in.
   const storeOpened = untrack(() => params.storeId);
   const recordsHref = `/${storeOpened}/dispensary/dispensing/records`;
-  const simpleHref = `/${storeOpened}/dispensary/dispensing/simple`;
+  // The screen is at Dispensing's own address; a dispensed visit open on it,
+  // under '/simple' (prescriptions/index.tsx).
+  const simpleHref = `/${storeOpened}/dispensary/dispensing`;
+  const visitHref = (id: string) => `${simpleHref}/simple/${id}`;
   const navigate = useNavigate();
 
   // The visit in progress, kept while staff go elsewhere (rules › Dispensing
@@ -166,6 +177,8 @@ const SimpleDispensingPage: Component = () => {
     setSearchedRead,
     cardsRead,
     setCardsRead,
+    medicinesRead,
+    setMedicinesRead,
     checked,
     setChecked,
     dispensedCount,
@@ -198,9 +211,41 @@ const SimpleDispensingPage: Component = () => {
     return edited ? withKeptAmounts(built, edited.lines) : built;
   };
 
-  // Undefined until the store context resolves, so "loading" is never shown
-  // as "none set up".
-  const medicines = () => prescriptionPreferences().commonMedicines;
+  // The store's common medicines (spec/prescriptions › common medicines), in
+  // card order. Store data, read for the store the screen opened in rather
+  // than with the store's settings. In the background like the cards: a
+  // visit may already be on the screen, and the app's error dialog would
+  // offer a reload that loses it. Until this screen's read lands, and if it
+  // fails, the kept visit's last read: a visit kept across a trip keeps its
+  // cards and its lines' names, prices and stock (rules › Dispensing
+  // records). Undefined with neither, so "loading" is never shown as "none
+  // set up"; a read that fails with nothing kept says so in the card area.
+  const [medicineList, { refetch: refetchMedicines }] = createResource(
+    () => storeOpened,
+    async storeId => {
+      const result = await graphqlFetch(
+        SimpleCommonMedicines,
+        { storeId },
+        { background: true }
+      );
+      if (result.kind !== 'success') return undefined;
+      setMedicinesRead(result.data.commonMedicines);
+      return result.data.commonMedicines;
+    }
+  );
+  // Compared by value: the read landing sets the kept copy and then settles
+  // the resource, and the kept copy and a fresh read of the same list are
+  // equal. Each would otherwise start another read of the cards' stock
+  // (kdd/solid-reactivity-pitfalls §16).
+  const medicines = createMemo(
+    () => gated(medicineList) ?? medicinesRead(),
+    undefined,
+    { equals: sameFetchedValue }
+  );
+  // Read, and no list came back, now or kept: the list itself couldn't be
+  // read.
+  const medicinesUnread = () =>
+    medicineList.state === 'ready' && medicines() === undefined;
 
   // The cards' items with their default prices, in one request: on load, and
   // again when Dispense checks the stock. A price that couldn't be read fails
@@ -258,7 +303,11 @@ const SimpleDispensingPage: Component = () => {
   // Read, and none came back: the first read failed (a later one keeps the
   // cards it had). Not while it reads again, which shows as loading.
   const cardsUnread = () =>
-    items.state === 'ready' && gated(items) === undefined;
+    medicinesUnread() ||
+    (items.state === 'ready' && gated(items) === undefined);
+  // Reads again whichever failed: the list, or the cards' stock.
+  const readCardsAgain = () =>
+    void (medicinesUnread() ? refetchMedicines() : refetchItems());
 
   // Rebuilt per load, so compared by value: a refresh that returns the same
   // stock must not rebuild the cards.
@@ -367,8 +416,8 @@ const SimpleDispensingPage: Component = () => {
   // just created: read the record so their code, date of birth and gender
   // show.
   const showDetails = async (id: string) => {
-    const full = await fetchPatientOptionById(storeOpened, id);
-    if (full && patient()?.id === id) setPatient(full);
+    const read = await fetchPatientOptionById(storeOpened, id);
+    if (read.kind === 'found' && patient()?.id === id) setPatient(read.patient);
   };
 
   // The list: client state until the visit is dispensed, the kept visit's.
@@ -506,6 +555,7 @@ const SimpleDispensingPage: Component = () => {
         ? t('messages.dispensed-at', { time: localisedTime(new Date()) })
         : t('messages.dispensed-to', { name: who.name }),
       dispensedId,
+      dispensed: true,
     });
     // The cards read their stock again, on whichever screen shows the visit
     // now: this one, or one opened while the save was out.
@@ -1204,10 +1254,7 @@ const SimpleDispensingPage: Component = () => {
       const cancelled = visitNotice();
       return cancelled?.id === viewing ? cancelled.notice : undefined;
     }
-    const notice = shownNotice();
-    if (!notice || !('dispensedId' in notice) || !notice.dispensedId)
-      return notice;
-    return { ...notice, viewHref: `${simpleHref}/${notice.dispensedId}` };
+    return withNoticeLinks(shownNotice(), { visitHref, recordsHref });
   };
 
   // The one dispensed visit Export/Print is for (rules › printing a dispensed
@@ -1310,6 +1357,9 @@ const SimpleDispensingPage: Component = () => {
       // The cards and the list fill the body and own its scroll, so the list
       // can dock at its inline end, the body's full height.
       fillBody
+      // The cards stand on the shade as panels (#2172); the docked list keeps
+      // its own surface.
+      shaded
       header={
         <Header>
           <Show
@@ -1406,7 +1456,7 @@ const SimpleDispensingPage: Component = () => {
                 ? undefined
                 : !canPress()
                   ? t('messages.choose-who-first')
-                  : t('messages.press-an-amount')
+                  : t('messages.press-an-amount-or-search')
             }
             testId="choose-medicines-hint"
           />
@@ -1414,7 +1464,7 @@ const SimpleDispensingPage: Component = () => {
             <ItemSearch
               label={t('label.search-all-medicines')}
               hideLabel
-              placeholder={t('label.search-all-medicines')}
+              placeholder={t('placeholder.not-listed-search-all-medicines')}
               storeId={storeOpened}
               // The same medicines as the line editor's search.
               includeHiddenWithStock
@@ -1430,7 +1480,9 @@ const SimpleDispensingPage: Component = () => {
             />
           </div>
           {/* At most three columns, never narrower than three amount
-              buttons and the another-amount button need. */}
+              buttons and the another-amount button need (wider on a touch
+              screen, for its taller keys): three beside the docked list on a
+              laptop. */}
           {/* Until someone is chosen the cards' buttons are disabled,
               so they dim as every disabled control does. The names and
               stock stay full strength: staff read them while choosing. */}
@@ -1457,7 +1509,8 @@ const SimpleDispensingPage: Component = () => {
             <Match when={(cards() ?? []).length > 0}>
               <CardGrid
                 equalHeight
-                minColumnWidth="max(17rem, calc((100% - 2 * var(--space-5)) / 3))"
+                class={styles.cards}
+                minColumnWidth="max(var(--medicine-card-min), calc((100% - 2 * var(--space-3)) / 3))"
               >
                 <For each={cards()}>
                   {card => (
@@ -1481,13 +1534,17 @@ const SimpleDispensingPage: Component = () => {
             <Match when={cardsUnread()}>
               <EmptyState
                 graphic={false}
-                message={t('messages.common-medicines-not-read')}
+                message={t(
+                  medicinesUnread()
+                    ? 'messages.common-medicines-list-not-read'
+                    : 'messages.common-medicines-not-read'
+                )}
                 data-testid="cards-not-read"
               >
                 <Button
                   variant="ghost"
                   data-testid="cards-read-again-button"
-                  onClick={() => void refetchItems()}
+                  onClick={readCardsAgain}
                 >
                   {t('button.try-again')}
                 </Button>

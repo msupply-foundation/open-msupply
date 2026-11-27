@@ -1162,6 +1162,9 @@ const CLASSIFICATION: &[(&str, &[(&str, Class)])] = &[
         ("input.id", NewRecordId),
         ("input.toStoreId", Exempt(SYNC_MESSAGES)),
     ]),
+    ("Mutations.upsertCommonMedicines", &[
+        ("input.itemId", Shared),
+    ]),
     ("InvoiceNode.otherParty", &[
         ("storeId", Exempt(NAME_IN_STORE)),
     ]),
@@ -1372,8 +1375,6 @@ const CLASSIFICATION: &[(&str, &[(&str, Class)])] = &[
         ("input.showIndicativePriceInRequisitions.storeId", Exempt(CENTRAL_DATA)),
         ("input.doNotPrintPlaceholderLineLabels.storeId", Exempt(CENTRAL_DATA)),
         ("input.promptForBatchAndExpiryOnInboundShipments.storeId", Exempt(CENTRAL_DATA)),
-        ("input.commonMedicines.storeId", Exempt(CENTRAL_DATA)),
-        ("input.commonMedicines.value.itemId", Shared),
         ("input.dispensingScreenStoreOverride.storeId", Exempt(CENTRAL_DATA)),
         ("input.useUnnamedPatientStoreOverride.storeId", Exempt(CENTRAL_DATA)),
         ("input.startWithUnnamedPatientStoreOverride.storeId", Exempt(CENTRAL_DATA)),
