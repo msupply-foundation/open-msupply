@@ -9,6 +9,14 @@ impl MigrationFragment for Migrate {
 
     // The tender tables never sync (tenders are run only on the central server), so they have
     // no changelog triggers or sync registration. Their enums are stored as TEXT.
+    //
+    // The `hsh_` columns hold what Health Supply Hub (HSH) knows of a tender. `hsh_upload_started_datetime`
+    // is set when the tender's upload to HSH starts: from then on part of it may be on HSH, so
+    // what HSH holds can't be corrected and the tender is held as it is
+    // (spec/procurement/hsh/rules.md § what HSH locks). A quote's `hsh_quote_line_id` and a
+    // document's `hsh_file_id` mark what a download from HSH brought, so a second download skips
+    // what it already has. Each is unique across the whole table, not only within its tender:
+    // HSH's ids are its own, and a quote line or file belongs to one tender on HSH.
     fn migrate(&self, connection: &StorageConnection) -> anyhow::Result<()> {
         sql!(
             connection,
@@ -19,7 +27,7 @@ impl MigrationFragment for Migrate {
                     tender_number BIGINT NOT NULL,
                     status TEXT NOT NULL,
                     sourcing_type TEXT NOT NULL,
-                    advertising_route TEXT NOT NULL,
+                    advertising_route TEXT,
                     description TEXT,
                     method TEXT,
                     term TEXT,
@@ -45,7 +53,10 @@ impl MigrationFragment for Migrate {
                     evaluation_datetime {DATETIME},
                     negotiation_and_award_datetime {DATETIME},
                     finalised_datetime {DATETIME},
-                    exchange_rates_confirmed_datetime {DATETIME}
+                    exchange_rates_confirmed_datetime {DATETIME},
+                    hsh_upload_started_datetime {DATETIME},
+                    hsh_uploaded_datetime {DATETIME},
+                    hsh_uploaded_by TEXT REFERENCES user_account(id)
                 );
                 CREATE INDEX index_tender_store_id ON tender (store_id);
 
@@ -107,13 +118,16 @@ impl MigrationFragment for Migrate {
                     delivery_method TEXT NOT NULL,
                     supplier_comment TEXT,
                     price_adjustment_percent {DOUBLE} NOT NULL DEFAULT 0,
-                    evaluator_comment TEXT
+                    evaluator_comment TEXT,
+                    hsh_quote_line_id TEXT
                 );
                 CREATE INDEX index_tender_quote_tender_supplier_id ON tender_quote (tender_supplier_id);
                 CREATE INDEX index_tender_quote_tender_line_id ON tender_quote (tender_line_id);
                 CREATE INDEX index_tender_quote_currency_id ON tender_quote (currency_id);
                 CREATE INDEX index_tender_quote_manufacturer_link_id
                     ON tender_quote (manufacturer_link_id) WHERE manufacturer_link_id IS NOT NULL;
+                CREATE UNIQUE INDEX index_tender_quote_hsh_quote_line_id
+                    ON tender_quote (hsh_quote_line_id);
 
                 CREATE TABLE tender_exchange_rate (
                     id TEXT NOT NULL PRIMARY KEY,
@@ -136,6 +150,7 @@ impl MigrationFragment for Migrate {
                     tender_quote_id TEXT REFERENCES tender_quote(id),
                     tender_contract_id TEXT REFERENCES tender_contract(id),
                     purpose TEXT NOT NULL,
+                    hsh_file_id TEXT,
                     CHECK (
                         (CASE WHEN tender_supplier_id IS NULL THEN 0 ELSE 1 END)
                         + (CASE WHEN tender_quote_id IS NULL THEN 0 ELSE 1 END)
@@ -149,6 +164,8 @@ impl MigrationFragment for Migrate {
                 CREATE INDEX index_tender_document_tender_quote_id ON tender_document (tender_quote_id);
                 CREATE INDEX index_tender_document_tender_contract_id
                     ON tender_document (tender_contract_id);
+                CREATE UNIQUE INDEX index_tender_document_hsh_file_id
+                    ON tender_document (hsh_file_id);
             "#
         )?;
 
