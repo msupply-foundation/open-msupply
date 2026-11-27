@@ -22,6 +22,7 @@ mod add_user_lower_trim_username_index;
 mod drop_unused_name_indexes;
 mod move_standalone_central_sites_to_v7;
 mod record_standalone_central_admin;
+mod reintegrate_transaction_categories_for_tender_category;
 mod reintegrate_user_store_for_tender_permissions;
 mod requeue_failed_v7_central_data_deletes;
 
@@ -61,6 +62,7 @@ impl Migration for V3_05_00 {
             Box::new(requeue_failed_v7_central_data_deletes::Migrate),
             Box::new(add_common_medicine_table::Migrate),
             Box::new(reintegrate_user_store_for_tender_permissions::Migrate),
+            Box::new(reintegrate_transaction_categories_for_tender_category::Migrate),
         ]
     }
 }
