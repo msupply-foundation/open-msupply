@@ -28,10 +28,14 @@ pub struct UpdateTenderAdvertisingRouteInput {
 pub enum UpdateTenderAdvertisingRouteError {
     TenderDoesNotExist,
     NotThisStoreTender,
-    /// The route changes only while the tender is in Planning.
-    TenderNotInPlanning,
+    /// The route changes only until the tender is sent: in Planning, or Confirmed and not yet
+    /// uploaded to HSH.
+    RouteLocked,
     /// HSH can be chosen only when the central server is connected to HSH.
     NotConnectedToHsh,
+    /// A supplier has been sent the tender (its date sent is recorded), so it can't be moved
+    /// onto HSH, which would remove that supplier with its dates, reference and documents.
+    TenderSentToSupplier,
     /// A direct-contracting tender is always sent by the user, to its one supplier.
     DirectContractingIsSentByUser,
     /// Only a user who can confirm tenders takes a tender off HSH.
@@ -65,6 +69,16 @@ impl From<&TenderRow> for AdvertisingRouteLog {
     }
 }
 
+/// Whether the route can still change: until the tender is sent. Once an upload to HSH has
+/// started the tender is held there, as part of it may be on HSH, even while it is still
+/// Confirmed because the upload or publishing it hasn't finished.
+pub fn route_can_change(tender: &TenderRow) -> bool {
+    matches!(
+        tender.status,
+        TenderStatus::Planning | TenderStatus::Confirmed
+    ) && !tender.hsh_upload_started()
+}
+
 /// Chooses or changes how suppliers are reached (spec/procurement/sourcing/rules.md,
 /// "Advertising route"). Choosing the route the tender already has changes nothing and logs
 /// nothing. Moving a tender onto HSH removes the suppliers a user invited, as suppliers are
@@ -77,8 +91,8 @@ pub fn update_tender_advertising_route(
     ctx.connection
         .transaction_sync(|connection| {
             let tender = find_store_tender_for_update(connection, store_id, &input.tender_id)?;
-            if tender.status != TenderStatus::Planning {
-                return Err(UpdateTenderAdvertisingRouteError::TenderNotInPlanning);
+            if !route_can_change(&tender) {
+                return Err(UpdateTenderAdvertisingRouteError::RouteLocked);
             }
             if tender.advertising_route == Some(input.advertising_route) {
                 return Ok(tender);
@@ -90,6 +104,9 @@ pub fn update_tender_advertising_route(
                 if !is_central_server_connected_to_hsh(connection)? {
                     return Err(UpdateTenderAdvertisingRouteError::NotConnectedToHsh);
                 }
+                if any_supplier_sent(connection, &tender.id)? {
+                    return Err(UpdateTenderAdvertisingRouteError::TenderSentToSupplier);
+                }
             }
             if tender.advertising_route == Some(TenderAdvertisingRoute::Hsh)
                 && !input.user_can_confirm
@@ -100,7 +117,6 @@ pub fn update_tender_advertising_route(
             if input.advertising_route == TenderAdvertisingRoute::Hsh {
                 remove_suppliers_invited_by_users(ctx, store_id, &tender.id)?;
             }
-
             let updated = TenderRow {
                 advertising_route: Some(input.advertising_route),
                 ..tender.clone()
@@ -125,7 +141,21 @@ pub fn update_tender_advertising_route(
         )
 }
 
-/// The tender is in Planning, so its suppliers have no quotes and each one a user invited can be
+/// Whether any invited supplier has been sent the tender: its date sent is recorded, as it can
+/// be at Confirmed before the tender is marked as sent.
+fn any_supplier_sent(
+    connection: &repository::StorageConnection,
+    tender_id: &str,
+) -> Result<bool, RepositoryError> {
+    Ok(TenderSupplierRepository::new(connection)
+        .query_by_filter(
+            TenderSupplierFilter::new().tender_id(EqualFilter::equal_to(tender_id.to_string())),
+        )?
+        .iter()
+        .any(|supplier| supplier.date_sent.is_some()))
+}
+
+/// The tender isn't sent yet, so its suppliers have no quotes and each one a user invited can be
 /// removed.
 fn remove_suppliers_invited_by_users(
     ctx: &ServiceContext,

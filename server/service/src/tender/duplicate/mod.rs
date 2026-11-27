@@ -111,6 +111,9 @@ fn generate_copy(
         negotiation_and_award_datetime: _,
         finalised_datetime: _,
         exchange_rates_confirmed_datetime: _,
+        hsh_uploaded_datetime: _,
+        hsh_uploaded_by: _,
+        hsh_upload_started_datetime: _,
     } = original.clone();
 
     // The contract period is kept only while the term is a contract period.

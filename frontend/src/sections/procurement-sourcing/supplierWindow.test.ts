@@ -64,6 +64,9 @@ const supplier = (extra: Partial<InvitedSupplier> = {}): InvitedSupplier => ({
     name: 'Acme Pharma',
     email: 'orders@example.com',
     phone: '+679 330 0000',
+    hshId: null,
+    hshCode: null,
+    hshName: null,
     currency: { code: 'USD' },
   },
   counts: {
@@ -452,7 +455,7 @@ describe('OMS-REG-PRCM-SRC-03.14 without the create and edit ability, the detail
 
 // ── The supplier ────────────────────────────────────────────────────────────
 
-describe('OMS-REG-PRCM-SRC-03.11 the window shows the supplier’s code, contact, email, phone and usual currency', () => {
+describe('OMS-REG-PRCM-SRC-03.11 the window shows the supplier’s code, contact, email, phone and the currency it quotes in', () => {
   it('reads them in order under the name', () => {
     expect(supplierLine(supplier().supplier, 'Hannah Cole')).toBe(
       'SUP01 · Hannah Cole · orders@example.com · +679 330 0000 · tender.sourcing.quotes-in(USD)'
@@ -461,6 +464,27 @@ describe('OMS-REG-PRCM-SRC-03.11 the window shows the supplier’s code, contact
       'SUP01 · orders@example.com · +679 330 0000 · tender.sourcing.quotes-in(USD)'
     );
     expect(en['tender.sourcing.quotes-in']).toBe('quotes in {{currency}}');
+  });
+
+  it('gives the currencies of the supplier’s quotes once it has some, in the order first quoted', () => {
+    // A supplier on Health Supply Hub picks its currency, so its quotes can be
+    // in another currency than its record's
+    expect(
+      supplierLine(supplier().supplier, undefined, ['AUD', 'AUD', 'USD'])
+    ).toBe(
+      'SUP01 · orders@example.com · +679 330 0000 · tender.sourcing.quotes-in(AUD, USD)'
+    );
+    expect(
+      supplierLine({ ...supplier().supplier, currency: null }, undefined, [
+        'AUD',
+      ])
+    ).toBe(
+      'SUP01 · orders@example.com · +679 330 0000 · tender.sourcing.quotes-in(AUD)'
+    );
+    // No quotes yet: the record's usual currency
+    expect(supplierLine(supplier().supplier, undefined, [])).toBe(
+      'SUP01 · orders@example.com · +679 330 0000 · tender.sourcing.quotes-in(USD)'
+    );
   });
 
   it('leaves out what the record doesn’t have', () => {
@@ -583,9 +607,9 @@ describe('OMS-REG-PRCM-SRC-03.20 what HSH fills in is read only for a supplier t
     expect(detailsFromHsh(null, 'USER')).toBe(false);
   });
 
-  it('says where the values come from', () => {
-    expect(en['tender.sourcing.details-from-hsh']).toBe(
-      'Dates and reference come from Health Supply Hub.'
+  it('says the dates come from HSH, as HSH sends no reference', () => {
+    expect(en['tender.sourcing.dates-from-hsh']).toBe(
+      'Dates come from Health Supply Hub.'
     );
   });
 });

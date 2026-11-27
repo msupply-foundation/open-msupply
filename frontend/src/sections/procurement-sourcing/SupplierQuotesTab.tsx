@@ -21,12 +21,17 @@ import { Text } from '@/ui/elements/typography/Text';
 import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
-import type { InvitedSupplier, TenderStatus } from './invitedSuppliers';
+import type {
+  AdvertisingRoute,
+  InvitedSupplier,
+  TenderStatus,
+} from './invitedSuppliers';
 import { QuoteWindow } from './QuoteWindow';
 import styles from './SupplierWindow.module.css';
 import {
   canConfirmLoad,
   canLoadQuotes,
+  quotesFromHsh,
   loadedFromLine,
   loadQuotesBody,
   loadQuotesUrl,
@@ -64,6 +69,8 @@ export const SupplierQuotesTab = (props: {
   storeId: string;
   tenderId: string;
   status: TenderStatus;
+  /** On Health Supply Hub, quotes come only from HSH: no template upload. */
+  advertisingRoute: AdvertisingRoute | null | undefined;
   /** The tender's response deadline: quotes are uploaded only after it. */
   responseDeadline: string | null | undefined;
   /** The supplier's quotes, once read; undefined until the read lands. */
@@ -113,11 +120,20 @@ export const SupplierQuotesTab = (props: {
       ? { ...loadReview(current.check, supplierName()), check: current.check }
       : undefined;
   };
+  // Quotes downloaded from Health Supply Hub are changed one by one, never
+  // replaced by a template, and a tender on HSH gets its quotes only from
+  // HSH, so the upload area isn't offered for either.
+  const fromHsh = () => quotesFromHsh(props.quotes);
   const uploadShown = () =>
-    canLoadQuotes(props.status, props.supplier.counts.quotes, {
-      mutate: props.canMutate,
-      changeQuotes: props.canChangeQuotes,
-    }) &&
+    canLoadQuotes(
+      props.status,
+      props.supplier.counts.quotes,
+      {
+        mutate: props.canMutate,
+        changeQuotes: props.canChangeQuotes,
+      },
+      fromHsh() || props.advertisingRoute === 'HSH'
+    ) &&
     !review() &&
     refusal()?.severity !== 'warning';
   const loadedFrom = () => loadedFromLine(props.supplier);
@@ -269,6 +285,11 @@ export const SupplierQuotesTab = (props: {
         <Stack>
           <Show when={loadedFrom()}>
             {line => <Text data-testid="quote-loaded-from">{line()}</Text>}
+          </Show>
+          <Show when={fromHsh()}>
+            <Text data-testid="quote-downloaded-from-hsh">
+              {t('tender.sourcing.downloaded-from-hsh')}
+            </Text>
           </Show>
           <Show when={uploadShown()}>
             <div ref={uploadRef}>

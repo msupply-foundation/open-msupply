@@ -28,6 +28,22 @@ pub struct HshUser {
     pub username: String,
     pub display_name: String,
     pub organisation: Option<HshOrganisationRef>,
+    /// HSH's permissions, such as `ORGANISATION_INTEGRATION`. Kept as text, so a permission HSH
+    /// adds later still reads.
+    #[serde(default)]
+    pub permissions: Vec<String>,
+}
+
+/// HSH's permission for an organisation's integration user: the account another system signs in
+/// as, rather than a person's
+pub const HSH_INTEGRATION_PERMISSION: &str = "ORGANISATION_INTEGRATION";
+
+impl HshUser {
+    pub fn is_integration_user(&self) -> bool {
+        self.permissions
+            .iter()
+            .any(|permission| permission == HSH_INTEGRATION_PERMISSION)
+    }
 }
 
 /// Who HSH says the user is, when the connection is tested
@@ -247,4 +263,54 @@ pub struct HshQuoteSummary {
     pub modified_datetime: Option<DateTime<Utc>>,
     pub invited_datetime: Option<DateTime<Utc>>,
     pub email_sent_at: Option<DateTime<Utc>>,
+}
+
+/// A document for suppliers on a tender request
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct HshTenderRequestUpload {
+    pub id: String,
+    pub file_name: String,
+    pub description: String,
+}
+
+/// What HSH's file route answers for each file it saved
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+pub(crate) struct HshUploadedFile {
+    pub id: String,
+    pub name: String,
+    pub filename: String,
+}
+
+/// A file to send to HSH
+#[derive(Clone, PartialEq)]
+pub struct HshFile {
+    pub file_name: String,
+    pub description: String,
+    pub mime_type: Option<String>,
+    /// Read from disk once; each send shares them rather than copying
+    pub bytes: bytes::Bytes,
+}
+
+/// Hand-written so a file's contents never reach a log through `{:?}`
+impl std::fmt::Debug for HshFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HshFile")
+            .field("file_name", &self.file_name)
+            .field("description", &self.description)
+            .field("mime_type", &self.mime_type)
+            .field("bytes", &self.bytes.len())
+            .finish()
+    }
+}
+
+/// A supplier's attachment to its submitted quote. HSH keeps the file under the same id.
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct HshQuoteUpload {
+    pub id: String,
+    pub quote_id: String,
+    pub file_name: String,
+    pub content_type: Option<String>,
+    pub description: Option<String>,
 }

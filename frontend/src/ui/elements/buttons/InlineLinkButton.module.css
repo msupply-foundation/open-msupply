@@ -13,6 +13,13 @@
   cursor: pointer;
 }
 
+/* An action that ends a sentence (an alert's Dismiss, a Change after a
+   value): the action blue links use, so it reads as something to press
+   rather than as part of what the sentence says. */
+.button[data-tone='action'] {
+  color: var(--secondary-main);
+}
+
 @media (hover: hover) {
   .button:hover {
     text-decoration-thickness: 2px;

@@ -76,6 +76,8 @@ fn get_timestamp_fields() -> Vec<TableAndFieldName> {
         ("tender", "response_deadline_datetime"),
         ("tender", "planned_advertisement_datetime"),
         ("tender", "exchange_rates_confirmed_datetime"),
+        ("tender", "hsh_uploaded_datetime"),
+        ("tender", "hsh_upload_started_datetime"),
         ("tender_supplier", "quotes_loaded_datetime"),
         ("stock_relocation", "created_datetime"),
         ("stock_relocation", "confirmed_datetime"),

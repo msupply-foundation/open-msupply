@@ -152,6 +152,7 @@ pub(crate) fn tender_quote_row(
         supplier_comment: Some("Supplier comment".to_string()),
         price_adjustment_percent: 0.0,
         evaluator_comment: None,
+        hsh_quote_line_id: None,
     }
 }
 

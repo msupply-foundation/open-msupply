@@ -17,15 +17,39 @@ use service::{
 
 use super::{HshCentralMutations, HshCentralQueries};
 
-const SETTINGS: &str = r#"query { settings { isEnabled url username isConnected } }"#;
+const SETTINGS: &str =
+    r#"query { settings { isEnabled url defaultUrl username isConnected organisationName } }"#;
 
 const UPDATE: &str = r#"mutation update($input: HshSettingsInputNode!) {
     updateSettings(input: $input) {
         __typename
-        ... on HshSettingsNode { isEnabled url username isConnected }
+        ... on HshSettingsNode { isEnabled url username isConnected organisationName }
         ... on UpdateHshSettingsError { error { __typename } }
     }
 }"#;
+
+/// A mock HSH that accepts the sign-in with the password "typed", and reports a user with the
+/// given permissions
+fn mock_hsh(permissions: &[&str]) -> MockServer {
+    let hsh = MockServer::start();
+    hsh.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("authToken")
+            .body_includes("\"password\":\"typed\"");
+        then.status(200)
+            .json_body(json!({ "data": { "authToken": { "token": "t1" } } }));
+    });
+    hsh.mock(|when, then| {
+        when.method(POST).path("/graphql").body_includes("query Me");
+        then.status(200).json_body(json!({ "data": { "me": {
+            "id": "user", "username": "oms", "displayName": "open mSupply",
+            "permissions": permissions,
+            "organisation": { "id": "org", "code": "MOH", "name": "Ministry of Health" }
+        } } }));
+    });
+    hsh
+}
 
 const TEST: &str = r#"mutation test($input: HshSettingsInputNode!) {
     testConnection(input: $input) {
@@ -56,10 +80,21 @@ async fn hsh_settings_graphql() {
         }
     };
 
+    // covers: OMS-REG-PRCM-HSH-01.16
     let data = run(SETTINGS, json!({})).await;
-    assert_eq!(data["settings"]["isConnected"], false);
+    assert_eq!(
+        data["settings"],
+        json!({
+            "isEnabled": false,
+            "url": "https://health-supply-hub.msupply.org",
+            "defaultUrl": "https://health-supply-hub.msupply.org",
+            "username": "",
+            "isConnected": false,
+            "organisationName": null,
+        })
+    );
 
-    // covers: OMS-REG-PRCM-HSH-01.3
+    // covers: OMS-REG-PRCM-HSH-01.23
     let data = run(
         UPDATE,
         json!({ "input": {
@@ -72,11 +107,26 @@ async fn hsh_settings_graphql() {
         "HshMissingDetails"
     );
 
-    // covers: OMS-REG-PRCM-HSH-01.2
+    // covers: OMS-REG-PRCM-HSH-01.22
+    let person = mock_hsh(&["ORGANISATION_ACCESS"]);
     let data = run(
         UPDATE,
         json!({ "input": {
-            "isEnabled": true, "url": "https://hsh.example.org", "username": "oms", "password": "secret"
+            "isEnabled": true, "url": person.base_url(), "username": "oms", "password": "typed"
+        } }),
+    )
+    .await;
+    assert_eq!(
+        data["updateSettings"]["error"]["__typename"],
+        "HshNotIntegrationUser"
+    );
+
+    // covers: OMS-REG-PRCM-HSH-01.2, OMS-REG-PRCM-HSH-01.19
+    let hsh = mock_hsh(&["ORGANISATION_INTEGRATION"]);
+    let data = run(
+        UPDATE,
+        json!({ "input": {
+            "isEnabled": true, "url": hsh.base_url(), "username": "oms", "password": "typed"
         } }),
     )
     .await;
@@ -85,9 +135,31 @@ async fn hsh_settings_graphql() {
         json!({
             "__typename": "HshSettingsNode",
             "isEnabled": true,
-            "url": "https://hsh.example.org",
+            "url": hsh.base_url(),
             "username": "oms",
             "isConnected": true,
+            "organisationName": "Ministry of Health",
+        })
+    );
+
+    // covers: OMS-REG-PRCM-HSH-01.20
+    // Turned off without the password, the rest is kept
+    let data = run(
+        UPDATE,
+        json!({ "input": {
+            "isEnabled": false, "url": hsh.base_url(), "username": "oms", "password": ""
+        } }),
+    )
+    .await;
+    assert_eq!(
+        data["updateSettings"],
+        json!({
+            "__typename": "HshSettingsNode",
+            "isEnabled": false,
+            "url": hsh.base_url(),
+            "username": "oms",
+            "isConnected": false,
+            "organisationName": "Ministry of Health",
         })
     );
     // covers: OMS-REG-PRCM-HSH-01.7
@@ -117,23 +189,20 @@ async fn hsh_settings_graphql() {
     );
     other_calls.assert_calls(0);
 
+    // covers: OMS-REG-PRCM-HSH-02.13
+    let data = run(
+        TEST,
+        json!({ "input": {
+            "isEnabled": true, "url": person.base_url(), "username": "oms", "password": "typed"
+        } }),
+    )
+    .await;
+    assert_eq!(
+        data["testConnection"]["error"]["__typename"],
+        "HshNotIntegrationUser"
+    );
+
     // covers: OMS-REG-PRCM-HSH-02.1
-    let hsh = MockServer::start();
-    hsh.mock(|when, then| {
-        when.method(POST)
-            .path("/graphql")
-            .body_includes("authToken")
-            .body_includes("\"password\":\"typed\"");
-        then.status(200)
-            .json_body(json!({ "data": { "authToken": { "token": "t1" } } }));
-    });
-    hsh.mock(|when, then| {
-        when.method(POST).path("/graphql").body_includes("query Me");
-        then.status(200).json_body(json!({ "data": { "me": {
-            "id": "user", "username": "oms", "displayName": "open mSupply",
-            "organisation": { "id": "org", "code": "MOH", "name": "Ministry of Health" }
-        } } }));
-    });
     let data = run(
         TEST,
         json!({ "input": {

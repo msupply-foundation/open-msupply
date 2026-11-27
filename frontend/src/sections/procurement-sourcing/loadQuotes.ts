@@ -46,12 +46,22 @@ export const quotesWaitForDeadline = (
 export const canLoadQuotes = (
   status: TenderStatus,
   quoteCount: number,
-  abilities: { mutate: boolean; changeQuotes: boolean }
+  abilities: { mutate: boolean; changeQuotes: boolean },
+  fromHsh = false
 ): boolean =>
+  // A tender on Health Supply Hub gets its quotes from HSH, and quotes
+  // downloaded from it are never replaced by a template (hsh rules § what
+  // HSH locks): `fromHsh` is either
+  !fromHsh &&
   !quotesLocked(status) &&
   status !== 'FINALISED' &&
   abilities.mutate &&
   (quoteCount === 0 || abilities.changeQuotes);
+
+/** Whether any of the supplier's quotes came from Health Supply Hub. */
+export const quotesFromHsh = (
+  quotes: readonly { isFromHsh: boolean }[] | undefined
+): boolean => !!quotes?.some(quote => quote.isFromHsh);
 
 /** What the upload area takes: the Excel template, or a CSV saved from it. */
 export const QUOTE_FILE_ACCEPT = '.xlsx,.csv';
@@ -170,6 +180,8 @@ export type LoadRefusalCode =
   | 'TEMPLATE_LAYOUT_CHANGED'
   | 'NO_LOADABLE_ROWS'
   | 'QUOTES_ALREADY_EVALUATED'
+  | 'QUOTES_DOWNLOADED_FROM_HSH'
+  | 'TENDER_ADVERTISED_THROUGH_HSH'
   | 'REPLACE_REASON_REQUIRED'
   | 'QUOTES_CHANGED_SINCE_CHECK'
   | 'FILE_TOO_LARGE'
@@ -187,6 +199,8 @@ const REFUSAL_CODES: readonly string[] = [
   'TEMPLATE_LAYOUT_CHANGED',
   'NO_LOADABLE_ROWS',
   'QUOTES_ALREADY_EVALUATED',
+  'QUOTES_DOWNLOADED_FROM_HSH',
+  'TENDER_ADVERTISED_THROUGH_HSH',
   'REPLACE_REASON_REQUIRED',
   'QUOTES_CHANGED_SINCE_CHECK',
   'FILE_TOO_LARGE',
@@ -523,6 +537,10 @@ export const loadRefusal = (
         message: t('tender.sourcing.cannot-replace-evaluated'),
         refusedRows: [],
       };
+    case 'QUOTES_DOWNLOADED_FROM_HSH':
+      return error(t('tender.sourcing.cannot-replace-hsh'));
+    case 'TENDER_ADVERTISED_THROUGH_HSH':
+      return error(t('tender.sourcing.load-refused-hsh'));
     case 'TENDER_NOT_ADVERTISED':
       return error(t('tender.sourcing.quotes-before-sent'));
     case 'RESPONSE_DEADLINE_NOT_PASSED':

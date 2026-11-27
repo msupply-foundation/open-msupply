@@ -1,7 +1,8 @@
 # The Source tab's reads and writes (spec/procurement/sourcing ui-surface SR1,
 # SR2, SR3, SR6): the invited suppliers with their counts, response details and
 # the file their quotes were loaded from, the suppliers that can still be
-# invited, whether the server is connected to HSH, the tender's line count, the
+# invited, whether the server is connected to HSH, the tender's line count and
+# its documents for suppliers (counted in the Upload to HSH window), the
 # quote template's preview, a supplier's quotes in full and documents, a
 # quote's changes, and the route, invite, remove, response-details and quote
 # change and delete mutations. Quotes are loaded through the
@@ -29,6 +30,9 @@ fragment TenderSupplierRow on TenderSupplierNode {
     name
     email
     phone
+    hshId
+    hshCode
+    hshName
     currency {
       code
     }
@@ -79,6 +83,10 @@ query tenderSourceSetup($storeId: String!, $tenderId: String!) {
       confirmedDatetime
       confirmedBy {
         username
+      }
+      incoterm
+      documents(purpose: FOR_SUPPLIERS) {
+        id
       }
     }
   }
@@ -149,6 +157,7 @@ fragment TenderQuoteDetail on TenderQuoteNode {
   evaluationOutcome
   changeReason
   documentCount
+  isFromHsh
 }
 
 # The supplier window's Quotes tab: the supplier's quotes, in line-number

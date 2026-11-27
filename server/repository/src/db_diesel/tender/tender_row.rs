@@ -144,6 +144,9 @@ table! {
         negotiation_and_award_datetime -> Nullable<Timestamp>,
         finalised_datetime -> Nullable<Timestamp>,
         exchange_rates_confirmed_datetime -> Nullable<Timestamp>,
+        hsh_uploaded_datetime -> Nullable<Timestamp>,
+        hsh_uploaded_by -> Nullable<Text>,
+        hsh_upload_started_datetime -> Nullable<Timestamp>,
     }
 }
 
@@ -194,6 +197,21 @@ pub struct TenderRow {
     pub finalised_datetime: Option<NaiveDateTime>,
     /// When the tender's exchange rates were last confirmed; blank until they are.
     pub exchange_rates_confirmed_datetime: Option<NaiveDateTime>,
+    /// When the tender's upload to Health Supply Hub completed; blank until every part of it has
+    /// been sent. It decides the rules for an uploaded tender.
+    pub hsh_uploaded_datetime: Option<NaiveDateTime>,
+    pub hsh_uploaded_by: Option<String>,
+    /// When the tender's upload to Health Supply Hub started: set before the first part is sent,
+    /// and kept, so from then on part of it may be on HSH and the tender is held as it is.
+    pub hsh_upload_started_datetime: Option<NaiveDateTime>,
+}
+
+impl TenderRow {
+    /// Whether any part of the tender may be on Health Supply Hub: an upload has started, or
+    /// finished.
+    pub fn hsh_upload_started(&self) -> bool {
+        self.hsh_upload_started_datetime.is_some() || self.hsh_uploaded_datetime.is_some()
+    }
 }
 
 pub struct TenderRowRepository<'a> {

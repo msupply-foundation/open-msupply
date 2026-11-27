@@ -30,6 +30,7 @@ import { ChangeQuoteWindow } from './ChangeQuoteWindow';
 import type { TenderStatus } from './invitedSuppliers';
 import {
   canDeleteQuote,
+  showsDeleteQuote,
   deleteOutcome,
   deleteQuoteVariables,
   quoteActionsShown,
@@ -137,13 +138,15 @@ export const QuoteWindow = (props: {
               >
                 {t('tender.sourcing.change-quote')}
               </Button>
-              <Button
-                variant="danger"
-                data-testid="quote-delete"
-                onClick={() => setAskingDelete(true)}
-              >
-                {t('tender.sourcing.delete-quote')}
-              </Button>
+              <Show when={showsDeleteQuote(props.quote)}>
+                <Button
+                  variant="danger"
+                  data-testid="quote-delete"
+                  onClick={() => setAskingDelete(true)}
+                >
+                  {t('tender.sourcing.delete-quote')}
+                </Button>
+              </Show>
             </HStack>
           </Show>
         }

@@ -52,13 +52,15 @@ export const confirmTenderAction = (
 
 /**
  * Return to Planning, at the confirmed line's end: only at Confirmed (once
- * the tender is Advertised it can't go back) and only with the create and
- * edit ability.
+ * the tender is Advertised it can't go back), only with the create and edit
+ * ability, and not once an upload to HSH has started, because what HSH holds
+ * can't be corrected there (hsh rules § what HSH locks).
  */
 export const showsReturnToPlanning = (
   status: TenderStatus | undefined,
-  canMutate: boolean
-): boolean => status === 'CONFIRMED' && canMutate;
+  canMutate: boolean,
+  hshUploadStarted = false
+): boolean => status === 'CONFIRMED' && canMutate && !hshUploadStarted;
 
 // ── Mark as sent ────────────────────────────────────────────────────────────
 
@@ -167,7 +169,8 @@ export const markTenderAsSent = async (
  * at the top of the page while the tender is Confirmed.
  */
 export const confirmedNotice = (): PageNotice => ({
-  text: t('tender.sourcing.confirmed-notice'),
+  headline: t('tender.sourcing.confirmed-headline'),
+  detail: t('tender.sourcing.confirmed-detail'),
   testId: 'tender-source-confirmed-success',
   atStatus: 'CONFIRMED',
 });
@@ -177,7 +180,7 @@ export const confirmedNotice = (): PageNotice => ({
  * while the tender is Advertised.
  */
 export const sentNotice = (): PageNotice => ({
-  text: t('tender.sourcing.marked-sent-notice'),
+  headline: t('tender.sourcing.marked-sent-notice'),
   testId: 'tender-source-sent-success',
   atStatus: 'ADVERTISED',
 });

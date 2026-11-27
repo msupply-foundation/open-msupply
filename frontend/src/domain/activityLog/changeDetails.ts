@@ -189,6 +189,21 @@ const TENDER_VALUE_KEY: Record<string, Partial<Record<string, LocaleKey>>> = {
     NEGOTIATION: 'label.document-purpose-negotiation',
     SIGNED_AGREEMENT: 'label.document-purpose-signed-agreement',
   },
+  // Why a download from Health Supply Hub left something out
+  reason: {
+    'unlinked-organisation': 'log.hsh-not-loaded-unlinked-organisation',
+    'several-suppliers-linked': 'log.hsh-not-loaded-several-suppliers-linked',
+    'supplier-not-visible': 'log.hsh-not-loaded-supplier-not-visible',
+    'currency-missing': 'log.hsh-not-loaded-currency-missing',
+    'manufacturer-not-listed': 'log.hsh-not-loaded-manufacturer-not-listed',
+    'figures-not-usable': 'log.hsh-not-loaded-figures-not-usable',
+    'tender-line-not-found': 'log.hsh-not-loaded-tender-line-not-found',
+    'attachment-not-loaded': 'log.hsh-not-loaded-attachment-not-loaded',
+  },
+  'added-by': {
+    HSH: 'heading.health-supply-hub',
+    USER: 'label.user',
+  },
   method: {
     RFQ: 'tender.plan.method-rfq',
     RFT: 'tender.plan.method-rft',

@@ -100,6 +100,9 @@ const supplier = (
     name,
     email: null,
     phone: null,
+    hshId: null,
+    hshCode: null,
+    hshName: null,
     currency: null,
   },
   counts: {
@@ -210,8 +213,17 @@ describe('OMS-REG-PRCM-SRC-01.12 Change offers both routes while planning', () =
     expect(routeChange('OTHER', 'PLANNING', false, true)).toBe('none');
   });
 
-  it('is not offered once confirmed', () => {
-    expect(routeChange('OTHER', 'CONFIRMED', true, true)).toBe('none');
+  it('is not offered once sent, or once an upload to HSH has started', () => {
+    expect(routeChange('OTHER', 'ADVERTISED', true, true)).toBe('none');
+    expect(routeChange('HSH', 'CONFIRMED', true, true, true)).toBe('none');
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-01.21 the route of a Confirmed tender not yet sent can be changed', () => {
+  it('offers Change at Confirmed until the upload starts', () => {
+    expect(routeChange('OTHER', 'CONFIRMED', true, true)).toBe('change');
+    expect(routeChange('HSH', 'CONFIRMED', true, true, false)).toBe('change');
+    expect(routeChange('HSH', 'CONFIRMED', true, false)).toBe('approver-only');
   });
 });
 
@@ -287,7 +299,7 @@ describe('OMS-REG-PRCM-SRC-01.16 the route line is gone once the tender is sent'
   });
 });
 
-describe('OMS-REG-PRCM-SRC-01.3 the route cannot be changed after confirmation', () => {
+describe('OMS-REG-PRCM-SRC-01.22 the route cannot be changed once the tender is sent', () => {
   it('shows the confirmed line at Confirmed and the sent dates from Advertised', () => {
     expect(routeRow('CONFIRMED').kind).toBe('confirmed');
     for (const status of [
@@ -334,15 +346,15 @@ describe('OMS-REG-PRCM-SRC-01.18 from confirming on, the dates card says when su
   it('shows Advertised from and Quotes close with a countdown', () => {
     const card = datesCard(
       {
-        status: 'CONFIRMED',
-        plannedAdvertisementDatetime: at(2),
+        status: 'ADVERTISED',
+        advertisedDatetime: at(-2),
         responseDeadlineDatetime: at(51),
       },
       now
     );
     expect(card).toEqual({
       kind: 'open',
-      advertisedFrom: at(2),
+      advertisedFrom: at(-2),
       closes: at(51),
       days: 51,
     });
@@ -359,13 +371,9 @@ describe('OMS-REG-PRCM-SRC-01.18 from confirming on, the dates card says when su
     );
   });
 
-  it('reads "When uploaded" once the advertisement date has passed before uploading', () => {
+  it('reads "When uploaded" until it is, as uploading publishes it straight away', () => {
     const card = datesCard(
-      {
-        status: 'CONFIRMED',
-        plannedAdvertisementDatetime: at(-1),
-        responseDeadlineDatetime: at(3),
-      },
+      { status: 'CONFIRMED', responseDeadlineDatetime: at(3) },
       now
     );
     expect(card).toMatchObject({ kind: 'open', advertisedFrom: undefined });
@@ -889,12 +897,16 @@ describe('OMS-REG-PRCM-SRC-04.14 Confirm tender is offered only while the tender
 describe('OMS-REG-PRCM-SRC-04.10 after confirming, a message says only what changed', () => {
   it('shows the confirmed message at the top of the page while Confirmed', () => {
     expect(confirmedNotice()).toEqual({
-      text: 'tender.sourcing.confirmed-notice',
+      headline: 'tender.sourcing.confirmed-headline',
+      detail: 'tender.sourcing.confirmed-detail',
       testId: 'tender-source-confirmed-success',
       atStatus: 'CONFIRMED',
     });
-    expect(en['tender.sourcing.confirmed-notice']).toBe(
-      'Tender confirmed. The plan and items can no longer be changed.'
+    // The headline and what it means are separate strings, so the bold
+    // headline is never cut out of a translated sentence.
+    expect(en['tender.sourcing.confirmed-headline']).toBe('Tender confirmed.');
+    expect(en['tender.sourcing.confirmed-detail']).toBe(
+      'The plan and items can no longer be changed.'
     );
   });
 

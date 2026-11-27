@@ -1,6 +1,7 @@
 use super::{Migration, MigrationFragment, version::Version};
 use crate::StorageConnection;
 
+mod add_common_medicine_table;
 mod add_consumption_estimate_table;
 mod add_hsh_settings_key_type;
 mod add_instant_to_calendar_date_function;
@@ -13,14 +14,12 @@ mod add_name_reference_indexes;
 mod add_name_trim_code_index;
 mod add_patient_search_indexes;
 mod add_standalone_central_admin_key_pg_enum;
-mod add_tender_activity_log_types;
-mod add_tender_report_context;
+mod add_tender_enum_values;
 mod add_tender_tables;
 mod add_unit_lower_trim_name_index;
 mod add_user_deleted_datetime;
 mod add_user_lower_trim_username_index;
 mod drop_unused_name_indexes;
-mod make_tender_advertising_route_optional;
 mod move_standalone_central_sites_to_v7;
 mod record_standalone_central_admin;
 mod reintegrate_user_store_for_tender_permissions;
@@ -54,14 +53,13 @@ impl Migration for V3_05_00 {
             Box::new(add_name_trim_code_index::Migrate),
             Box::new(add_name_reference_indexes::Migrate),
             Box::new(add_tender_tables::Migrate),
-            Box::new(add_tender_activity_log_types::Migrate),
-            Box::new(add_tender_report_context::Migrate),
+            Box::new(add_tender_enum_values::Migrate),
             Box::new(add_hsh_settings_key_type::Migrate),
             Box::new(add_instant_to_calendar_date_function::Migrate),
             Box::new(add_name_hsh_id::Migrate),
-            Box::new(make_tender_advertising_route_optional::Migrate),
             Box::new(move_standalone_central_sites_to_v7::Migrate),
             Box::new(requeue_failed_v7_central_data_deletes::Migrate),
+            Box::new(add_common_medicine_table::Migrate),
             Box::new(reintegrate_user_store_for_tender_permissions::Migrate),
         ]
     }
@@ -110,14 +108,8 @@ mod test {
             "INSERT INTO tender (id, store_id, tender_number, status, sourcing_type, advertising_route, workflow, created_datetime, created_by) VALUES ('tender_a', 'tender_store', 1, 'PLANNING', 'COMPETITIVE', 'OTHER', 'STANDARD', '2026-01-01 00:00:00', 'tender_user');",
         )
         .unwrap();
-        // A tender's route is blank until it is chosen, and a tender keeps the route it had
+        // A tender's route is blank until it is chosen
         run("INSERT INTO tender (id, store_id, tender_number, status, sourcing_type, workflow, created_datetime, created_by) VALUES ('tender_no_route', 'tender_store', 2, 'PLANNING', 'COMPETITIVE', 'STANDARD', '2026-01-01 00:00:00', 'tender_user');").unwrap();
-        assert_eq!(
-            run(
-                "UPDATE tender SET description = 'Kept' WHERE id = 'tender_a' AND advertising_route = 'OTHER';"
-            ),
-            Ok(1)
-        );
         run("INSERT INTO tender_supplier (id, tender_id, supplier_name_link_id, added_by) VALUES ('tender_supplier_a', 'tender_a', 'tender_supplier_name', 'USER');").unwrap();
         run("INSERT INTO tender_contract (id, tender_supplier_id) VALUES ('tender_contract_a', 'tender_supplier_a');").unwrap();
 
@@ -139,6 +131,11 @@ mod test {
         // and evaluation, an invited supplier's response details, and a quote's offer and
         // evaluation
         run("UPDATE tender SET exchange_rates_confirmed_datetime = '2026-01-02 00:00:00' WHERE id = 'tender_a';").unwrap();
+        // When the tender's upload to HSH completed, and who uploaded it
+        run("UPDATE tender SET hsh_uploaded_datetime = '2026-01-02 00:00:00', hsh_uploaded_by = 'tender_user' WHERE id = 'tender_a';").unwrap();
+        // When the tender's upload to HSH started
+        run("UPDATE tender SET hsh_upload_started_datetime = '2026-01-02 00:00:00' WHERE id = 'tender_a';").unwrap();
+        run("UPDATE tender SET advertising_route = 'HSH' WHERE id = 'tender_no_route';").unwrap();
         run("INSERT INTO item (id, name, code, default_pack_size, type, legacy_record) VALUES ('tender_item', 'Item', 'ITEM', 1, 'STOCK', '');").unwrap();
         run("INSERT INTO item_link (id, item_id) VALUES ('tender_item', 'tender_item');").unwrap();
         run("INSERT INTO tender_line (id, tender_id, item_link_id, line_number, pack_size, number_of_packs, total_quantity, supply_conditions, internal_comment, estimated_price_per_unit, evaluation_note) VALUES ('tender_line_a', 'tender_a', 'tender_item', 1, 10.5, 3, 31.5, 'Cold chain', 'Note', 0.25, 'Evaluated');").unwrap();
@@ -192,6 +189,24 @@ mod test {
         // A quote's currency is one open mSupply has
         assert!(
             run("INSERT INTO tender_quote (id, tender_supplier_id, tender_line_id, evaluation_outcome, offered_number_of_packs, offered_pack_size, price_per_pack, currency_id, shelf_life, manufacturer, delivery_time, delivery_method) VALUES ('tender_quote_bad_currency', 'tender_supplier_a', 'tender_line_a', 'NOT_EVALUATED', 1, 1, 1, 'no_such_currency', 'x', 'x', '1 week', 'AIR');").is_err()
+        );
+
+        // A quote line or file downloaded from HSH is held once, by HSH's own id. Rows that
+        // didn't come from HSH have no id, and any number of them can be held
+        insert_quote("tender_quote_b", None).unwrap();
+        run(
+            "UPDATE tender_quote SET hsh_quote_line_id = 'hsh_line_1' WHERE id = 'tender_quote_a';",
+        )
+        .unwrap();
+        assert!(
+            run("UPDATE tender_quote SET hsh_quote_line_id = 'hsh_line_1' WHERE id = 'tender_quote_b';")
+                .is_err()
+        );
+        run("UPDATE tender_document SET hsh_file_id = 'hsh_file_1' WHERE id = 'doc_tender';")
+            .unwrap();
+        assert!(
+            run("UPDATE tender_document SET hsh_file_id = 'hsh_file_1' WHERE id = 'doc_supplier';")
+                .is_err()
         );
     }
 }

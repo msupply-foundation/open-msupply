@@ -1,3 +1,4 @@
+use chrono::Utc;
 use repository::{
     ActivityLogType, TenderAdvertisingRoute, TenderRow, TenderRowRepository, TenderSourcingType,
     TenderStatus, TenderSupplierAddedBy, TenderSupplierRowRepository,
@@ -88,6 +89,7 @@ fn connect_to_hsh(connection: &repository::StorageConnection) {
             url: "https://hsh.example.org".to_string(),
             username: "integration".to_string(),
             password: "secret".to_string(),
+            ..Default::default()
         },
     )
     .unwrap();
@@ -216,27 +218,54 @@ async fn advertising_route_changes() {
         Some(TenderAdvertisingRoute::Other)
     );
 
-    // covers: OMS-REG-PRCM-SRC-01.3
-    assert_eq!(
-        service.update_tender_advertising_route(
+    // covers: OMS-REG-PRCM-SRC-01.21
+    // Confirmed and not yet sent: the route still changes.
+    let updated = service
+        .update_tender_advertising_route(
             &context,
             &store_id,
             route("confirmed", TenderAdvertisingRoute::Other),
-        ),
-        Err(Error::TenderNotInPlanning)
+        )
+        .unwrap();
+    assert_eq!(
+        updated.advertising_route,
+        Some(TenderAdvertisingRoute::Other)
     );
+
+    // covers: OMS-REG-PRCM-SRC-01.22
+    // Once sent: Advertised, or uploaded to HSH.
+    tenders
+        .upsert_one(&tender_row("advertised", 6, TenderStatus::Advertised))
+        .unwrap();
+    tenders
+        .upsert_one(&TenderRow {
+            hsh_uploaded_datetime: Some(Utc::now().naive_utc()),
+            ..hsh_tender("uploaded", 7, TenderStatus::Confirmed)
+        })
+        .unwrap();
+    for id in ["advertised", "uploaded", "finalised"] {
+        assert_eq!(
+            service.update_tender_advertising_route(
+                &context,
+                &store_id,
+                route(id, TenderAdvertisingRoute::Hsh),
+            ),
+            Err(Error::RouteLocked),
+            "{id}"
+        );
+    }
     assert_eq!(
         service.update_tender_advertising_route(
             &context,
             &store_id,
-            route("finalised", TenderAdvertisingRoute::Other),
+            route("uploaded", TenderAdvertisingRoute::Other),
         ),
-        Err(Error::TenderNotInPlanning)
+        Err(Error::RouteLocked)
     );
     assert!(
         tender_logs(
             &connection,
-            "confirmed",
+            "uploaded",
             ActivityLogType::TenderAdvertisingRouteChanged
         )
         .is_empty()
@@ -456,6 +485,80 @@ async fn advertising_route_chosen_and_moved_onto_hsh() {
         ),
         Err(Error::DirectContractingIsSentByUser)
     );
+}
+
+#[actix_rt::test]
+async fn a_tender_sent_to_a_supplier_stays_off_hsh() {
+    let (_, connection, connection_manager, _) = setup_all(
+        "tender_a_tender_sent_to_a_supplier_stays_off_hsh",
+        MockDataInserts::all(),
+    )
+    .await;
+    test_util_set_is_central_server(true);
+    connect_to_hsh(&connection);
+    let service_provider = ServiceProvider::new(connection_manager);
+    let context = service_provider
+        .context(mock_store_a().id, mock_user_account_a().id)
+        .unwrap();
+    let service = &service_provider.tender_supplier_service;
+    let store_id = mock_store_a().id;
+    TenderRowRepository::new(&connection)
+        .upsert_one(&tender_row("sent_one", 1, TenderStatus::Confirmed))
+        .unwrap();
+    let suppliers = TenderSupplierRowRepository::new(&connection);
+    let invited = |id: &str, name_id: String, date_sent| repository::TenderSupplierRow {
+        id: id.to_string(),
+        tender_id: "sent_one".to_string(),
+        supplier_name_id: name_id,
+        added_by: TenderSupplierAddedBy::User,
+        date_sent,
+        ..Default::default()
+    };
+    suppliers
+        .upsert_one(&invited("not_sent", mock_name_a().id, None))
+        .unwrap();
+    suppliers
+        .upsert_one(&invited(
+            "sent",
+            mock_name_b().id,
+            Some(Utc::now().date_naive()),
+        ))
+        .unwrap();
+
+    // covers: OMS-REG-PRCM-SRC-01.23
+    // Confirmed, with one supplier already sent the tender: moving onto HSH is refused, and both
+    // suppliers stay with their dates
+    assert_eq!(
+        service.update_tender_advertising_route(
+            &context,
+            &store_id,
+            route("sent_one", TenderAdvertisingRoute::Hsh),
+        ),
+        Err(Error::TenderSentToSupplier)
+    );
+    assert!(suppliers.find_one_by_id("sent").unwrap().is_some());
+    assert!(suppliers.find_one_by_id("not_sent").unwrap().is_some());
+    assert_eq!(
+        TenderRowRepository::new(&connection)
+            .find_one_by_id("sent_one")
+            .unwrap()
+            .unwrap()
+            .advertising_route,
+        Some(TenderAdvertisingRoute::Other)
+    );
+
+    // With no date sent, it moves, and the suppliers added here are removed
+    suppliers
+        .upsert_one(&invited("sent", mock_name_b().id, None))
+        .unwrap();
+    service
+        .update_tender_advertising_route(
+            &context,
+            &store_id,
+            route("sent_one", TenderAdvertisingRoute::Hsh),
+        )
+        .unwrap();
+    assert!(suppliers.find_one_by_id("sent").unwrap().is_none());
 }
 
 #[actix_rt::test]

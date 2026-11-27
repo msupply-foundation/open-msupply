@@ -33,8 +33,10 @@ const QUOTE_SUMMARY: &str = include_str!("operations/quote_summary.graphql");
 const ORGANISATIONS_BY_TENDER_REQUEST: &str =
     include_str!("operations/organisations_by_tender_request.graphql");
 const SEARCH_SUPPLIERS: &str = include_str!("operations/search_suppliers.graphql");
+const TENDER_REQUEST_UPLOADS: &str = include_str!("operations/tender_request_uploads.graphql");
+const QUOTE_UPLOADS: &str = include_str!("operations/quote_uploads.graphql");
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum HshError {
     /// Nothing answered at the address, it redirected elsewhere, or it answered with an error
     /// of its own, such as HSH being down behind a proxy
@@ -43,6 +45,8 @@ pub enum HshError {
     InvalidCredentials(String),
     /// The HSH user belongs to no organisation, so it can't act as a purchaser
     NoOrganisation,
+    /// The HSH user isn't its organisation's integration user, such as a person's own account
+    NotIntegrationUser,
     /// HSH refused the request. `details` is HSH's code for why, such as
     /// `TenderRequestAlreadyExists`, when it gives one.
     Rejected {
@@ -75,6 +79,9 @@ impl std::fmt::Display for HshError {
             }
             HshError::NoOrganisation => {
                 write!(f, "The Health Supply Hub user belongs to no organisation")
+            }
+            HshError::NotIntegrationUser => {
+                write!(f, "The Health Supply Hub user isn't an integration user")
             }
             HshError::Rejected { message, details } => match details {
                 Some(details) => write!(
@@ -255,11 +262,16 @@ impl HshClient {
             .ok_or(HshError::NoOrganisation)
     }
 
-    /// Signs in and reads who HSH says the user is. A connection is good when this succeeds.
+    /// Signs in and reads who HSH says the user is. A connection is good when this succeeds: the
+    /// user is its organisation's integration user.
     pub async fn test_connection(&self) -> Result<HshConnectionTest, HshError> {
         self.authenticate().await?;
         let user = self.me().await?;
+        let is_integration_user = user.is_integration_user();
         let organisation = user.organisation.ok_or(HshError::NoOrganisation)?;
+        if !is_integration_user {
+            return Err(HshError::NotIntegrationUser);
+        }
         Ok(HshConnectionTest {
             username: user.username,
             display_name: user.display_name,
@@ -319,12 +331,18 @@ impl HshClient {
             .await
     }
 
-    /// Publishes the tender request, so invited suppliers can see it and are emailed. 4D's
-    /// `HSH_publishTenderRequest` does the same.
-    pub async fn publish_tender_request(&self, id: &str) -> Result<HshTenderRequest, HshError> {
+    /// Publishes the tender request with its workflow, as HSH's own Publish Tender button does,
+    /// so suppliers can see it and invited ones are emailed. 4D's `HSH_publishTenderRequest`
+    /// does the same.
+    pub async fn publish_tender_request(
+        &self,
+        id: &str,
+        workflow_type: HshWorkflowTypeInput,
+    ) -> Result<HshTenderRequest, HshError> {
         self.update_tender_request(&HshUpdateTenderRequest {
             id: id.to_string(),
             status: Some(HshTenderRequestStatusInput::Open),
+            workflow_type: Some(workflow_type),
             ..Default::default()
         })
         .await
@@ -484,6 +502,154 @@ impl HshClient {
         serde_json::from_value(result).map_err(|error| {
             HshError::UnexpectedResponse(format!("organisationsByTenderRequest: {error}"))
         })
+    }
+
+    /// The documents for suppliers already on the tender request
+    pub async fn tender_request_uploads(
+        &self,
+        organisation_id: &str,
+        tender_request_id: &str,
+    ) -> Result<Vec<HshTenderRequestUpload>, HshError> {
+        let connector: HshConnector<HshTenderRequestUpload> = self
+            .request_field(
+                TENDER_REQUEST_UPLOADS,
+                json!({
+                    "organisationId": organisation_id,
+                    "tenderRequestId": tender_request_id,
+                }),
+                "tenderRequestUploads",
+            )
+            .await?;
+        Ok(connector.nodes)
+    }
+
+    /// Adds a document for suppliers to the tender request, through HSH's file route rather than
+    /// its GraphQL. HSH gives the file its own id, and shows `description` with it.
+    pub async fn upload_tender_request_file(
+        &self,
+        tender_request_id: &str,
+        file: &HshFile,
+    ) -> Result<Vec<HshTenderRequestUpload>, HshError> {
+        let url = self.settings.tender_request_files_url(tender_request_id);
+        let saved_token = self.token.lock().await.clone();
+        let token = match saved_token {
+            Some(token) => token,
+            None => self.authenticate().await?,
+        };
+        let mut response = self.post_file(&url, file, &token).await?;
+        // HSH answers an expired or unknown token on its file routes with 401
+        if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+            let token = self.authenticate().await?;
+            response = self.post_file(&url, file, &token).await?;
+        }
+        let status = response.status();
+        if !status.is_success() {
+            let message = response.text().await.unwrap_or_default();
+            let message = match message.trim() {
+                "" => format!("HTTP status {status}"),
+                message => format!("{message} (HTTP status {status})"),
+            };
+            return Err(HshError::Rejected {
+                message,
+                details: None,
+            });
+        }
+        let uploaded: Vec<HshUploadedFile> = response
+            .json()
+            .await
+            .map_err(|error| HshError::UnexpectedResponse(format!("file upload: {error}")))?;
+        Ok(uploaded
+            .into_iter()
+            .map(|file| HshTenderRequestUpload {
+                id: file.id,
+                file_name: file.filename,
+                description: file.name,
+            })
+            .collect())
+    }
+
+    async fn post_file(
+        &self,
+        url: &str,
+        file: &HshFile,
+        token: &str,
+    ) -> Result<reqwest::Response, HshError> {
+        // The bytes are shared, not copied, so a retry after a new sign-in costs nothing more
+        let mut part = reqwest::multipart::Part::stream_with_length(
+            reqwest::Body::from(file.bytes.clone()),
+            file.bytes.len() as u64,
+        )
+        .file_name(file.file_name.clone());
+        if let Some(mime_type) = &file.mime_type {
+            part = part
+                .mime_str(mime_type)
+                .map_err(|error| HshError::UnexpectedResponse(error.to_string()))?;
+        }
+        // HSH keeps the part's name as the file's description
+        let form = reqwest::multipart::Form::new().part(file.description.clone(), part);
+        self.http
+            .post(url)
+            .header(AUTHORIZATION, format!("Bearer {token}"))
+            .multipart(form)
+            .send()
+            .await
+            .map_err(|error| HshError::CannotReach(error.to_string()))
+    }
+
+    /// The attachments to the tender request's submitted quotes. HSH gives them only once the
+    /// tender request has closed.
+    pub async fn quote_uploads(
+        &self,
+        organisation_id: &str,
+        tender_request_id: &str,
+    ) -> Result<Vec<HshQuoteUpload>, HshError> {
+        let connector: HshConnector<HshQuoteUpload> = self
+            .request_field(
+                QUOTE_UPLOADS,
+                json!({
+                    "organisationId": organisation_id,
+                    "tenderRequestId": tender_request_id,
+                }),
+                "quoteUploadsByTenderRequestId",
+            )
+            .await?;
+        Ok(connector.nodes)
+    }
+
+    /// The file of a supplier's attachment to its quote, through HSH's file route
+    pub async fn quote_file(&self, quote_id: &str, file_id: &str) -> Result<Vec<u8>, HshError> {
+        let url = self.settings.quote_file_url(quote_id, file_id);
+        let saved_token = self.token.lock().await.clone();
+        let token = match saved_token {
+            Some(token) => token,
+            None => self.authenticate().await?,
+        };
+        let mut response = self.get_file(&url, &token).await?;
+        if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+            let token = self.authenticate().await?;
+            response = self.get_file(&url, &token).await?;
+        }
+        let status = response.status();
+        if !status.is_success() {
+            return Err(HshError::Rejected {
+                message: format!("HTTP status {status} for a quote attachment"),
+                details: None,
+            });
+        }
+        response
+            .bytes()
+            .await
+            .map(|bytes| bytes.to_vec())
+            .map_err(|error| HshError::CannotReach(error.to_string()))
+    }
+
+    async fn get_file(&self, url: &str, token: &str) -> Result<reqwest::Response, HshError> {
+        self.http
+            .get(url)
+            .header(AUTHORIZATION, format!("Bearer {token}"))
+            .send()
+            .await
+            .map_err(|error| HshError::CannotReach(error.to_string()))
     }
 
     /// One page of HSH's suppliers whose name, code or details match the search, for linking

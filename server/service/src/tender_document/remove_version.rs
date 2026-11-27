@@ -26,6 +26,8 @@ pub enum RemoveTenderDocumentVersionError {
     TenderIsFinalised,
     /// Documents for suppliers lock when the tender leaves Planning.
     DocumentsForSuppliersLocked,
+    /// The version Health Supply Hub sent, which the tender keeps.
+    DownloadedFromHsh,
     DatabaseError(RepositoryError),
 }
 
@@ -66,6 +68,10 @@ pub fn remove_tender_document_version(
                 .iter()
                 .position(|existing| existing.id == version.id)
                 .map(|index| index + 1);
+            // A document from HSH starts with HSH's file; a version a user added after it can go
+            if document.hsh_file_id.is_some() && version_number == Some(1) {
+                return Err(RemoveTenderDocumentVersionError::DownloadedFromHsh);
+            }
             file_repository.delete(&version.id)?;
 
             activity_log_entry(

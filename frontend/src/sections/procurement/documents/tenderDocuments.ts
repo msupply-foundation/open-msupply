@@ -104,7 +104,7 @@ export const uploadTenderDocuments = async (
 type RowOptions = { canRemove: boolean };
 
 const versionRow = (
-  document: { id: string },
+  document: { id: string; isFromHsh?: boolean },
   version: Version,
   number: number,
   options: RowOptions
@@ -119,7 +119,9 @@ const versionRow = (
   // told apart (rules § documents, OMS-REG-PRCM-07.4).
   caption: localisedDateTime(version.createdDatetime),
   url: tenderDocumentUrl(document.id, version.id),
-  canDelete: options.canRemove,
+  // The file Health Supply Hub sent, the document's first version, is kept
+  // (hsh rules § what HSH locks); a version added after it can go.
+  canDelete: options.canRemove && !(document.isFromHsh && number === 1),
 });
 
 /**
@@ -130,6 +132,7 @@ const versionRow = (
 export const documentRows = (
   documents: readonly {
     id: string;
+    isFromHsh?: boolean;
     versions: readonly Version[];
   }[],
   options: RowOptions

@@ -14,7 +14,7 @@ pub mod query;
 pub mod update;
 
 #[cfg(test)]
-mod test_util;
+pub(crate) mod test_util;
 
 pub use advertising_route::{
     UpdateTenderAdvertisingRouteError, UpdateTenderAdvertisingRouteInput,

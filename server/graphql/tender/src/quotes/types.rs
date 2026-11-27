@@ -156,4 +156,10 @@ impl TenderQuoteNode {
     pub async fn document_count(&self) -> u32 {
         self.quote.document_count
     }
+
+    /// Downloaded from Health Supply Hub: it can be changed, with a reason, but not deleted or
+    /// replaced
+    pub async fn is_from_hsh(&self) -> bool {
+        self.quote.quote.hsh_quote_line_id.is_some()
+    }
 }

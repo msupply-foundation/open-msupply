@@ -25,6 +25,12 @@ fragment TenderFrame on TenderNode {
   finaliseComment
   finalisedDatetime
   finaliseReasons
+  hshUploadStartedDatetime
+  hshUploadedDatetime
+  hshUploadedBy {
+    username
+  }
+  hshUrl
   confirmedDatetime
   confirmedBy {
     username
@@ -84,6 +90,7 @@ query tenderDocuments(
       id
       documents(purpose: $purpose) {
         id
+        isFromHsh
         versions {
           ...TenderDocumentVersion
         }

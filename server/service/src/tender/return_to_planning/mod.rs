@@ -28,6 +28,8 @@ pub enum ReturnTenderToPlanningError {
     /// Only a confirmed tender can be returned to Planning: once it is Advertised, suppliers
     /// have seen it.
     TenderNotConfirmed,
+    /// An upload to Health Supply Hub has started, and what HSH holds can't be corrected there.
+    TenderUploadedToHsh,
     UpdatedRecordNotFound,
     DatabaseError(RepositoryError),
 }
@@ -45,6 +47,11 @@ pub fn return_tender_to_planning(
             let tender = find_store_tender_for_update(connection, store_id, &input.id)?;
             if tender.status != TenderStatus::Confirmed {
                 return Err(ReturnTenderToPlanningError::TenderNotConfirmed);
+            }
+            // Once an upload has started, part of the tender may be on HSH, which can't be
+            // corrected there
+            if tender.hsh_upload_started() {
+                return Err(ReturnTenderToPlanningError::TenderUploadedToHsh);
             }
 
             let returned = TenderRow {

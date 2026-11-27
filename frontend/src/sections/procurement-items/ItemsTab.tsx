@@ -45,12 +45,12 @@ import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOvervi
 import { AddItemsChoices } from './AddItemsChoices';
 import { DeleteLinesWindow } from './DeleteLinesWindow';
 import { ImportItemsWindow } from './ImportItemsWindow';
-import { ItemsGapsNotice } from './ItemsGapsNotice';
 import { importedMessage, templateCsv, type Added } from './importItems';
 import { MasterListWindow } from './MasterListWindow';
 import { MoveLinesWindow } from './MoveLinesWindow';
 import { createItemsNextSource } from './itemsNextSource';
 import { itemsFilterFields } from './itemsFilters';
+import { ToConfirmNotice } from '../procurement/frame/ToConfirmNotice';
 import { confirmedNotice } from '../procurement/frame/tenderDetails';
 import {
   actedOn,
@@ -63,6 +63,7 @@ import {
   emptyState,
   incompleteBadge,
   itemsGaps,
+  itemsToConfirm,
   lineColumnValue,
   moveInput,
   moveOneTarget,
@@ -658,11 +659,13 @@ export const ItemsTab: Component = () => {
         <ContentContainer size="wide" padded align="start">
           <Stack gap="sm">
             <Show when={showsGapsNotice(listed(), status(), gaps())}>
-              <ItemsGapsNotice
-                gaps={gaps()}
-                canAdd={canChangeLines(status(), canMutate())}
-                onShowIncomplete={showIncomplete}
-                onAddItem={() => openLine()}
+              <ToConfirmNotice
+                {...itemsToConfirm(gaps(), {
+                  canAdd: canChangeLines(status(), canMutate()),
+                  onShowIncomplete: showIncomplete,
+                  onAddItem: () => openLine(),
+                })}
+                testId="tender-items-gaps"
               />
             </Show>
             <Show when={showsLockedNotice(status())}>

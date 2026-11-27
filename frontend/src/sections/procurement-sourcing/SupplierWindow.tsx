@@ -55,6 +55,7 @@ import {
   openingTab,
   saveOutcome,
   supplierLine,
+  hshSupplierLine,
   supplierPageHref,
   updateVariables,
   windowTabs,
@@ -116,9 +117,10 @@ export const SupplierWindow = (props: {
   // What HSH fills in for a supplier that responded there is read only.
   const fromHsh = () =>
     detailsFromHsh(props.advertisingRoute, props.supplier.addedBy);
-  // The dates, reference and comment are values, not inputs, when nothing
-  // here can change them.
-  const fieldsReadOnly = () => readOnly() || fromHsh();
+  // The dates are values, not inputs, when nothing here can change them or
+  // when HSH filled them in. HSH sends no reference, valid-until date or
+  // comment of its own, so those stay editable until the window is read only.
+  const datesReadOnly = () => readOnly() || fromHsh();
 
   // "Today" is the user's day while the window is open.
   const today = todayCalendarDate();
@@ -326,9 +328,38 @@ export const SupplierWindow = (props: {
       onClose={props.onClose}
       title={props.supplier.supplier.name}
       description={
-        <Text variant="subtitle" as="span" class={styles.subtitle}>
-          {supplierLine(props.supplier.supplier, gated(contacts))}
-        </Text>
+        <>
+          <Text
+            variant="subtitle"
+            as="span"
+            class={styles.subtitle}
+            data-testid="supplier-window-contact"
+          >
+            {supplierLine(
+              props.supplier.supplier,
+              gated(contacts),
+              (quotes() ?? []).map(quote => quote.currencyCode)
+            )}
+          </Text>
+          {/* HSH details, for a supplier linked to Health Supply Hub, on a
+              line of their own: <br /> not a block, as the Dialog renders the
+              description inside a <p>. */}
+          <Show when={hshSupplierLine(props.supplier.supplier)}>
+            {line => (
+              <>
+                <br />
+                <Text
+                  variant="subtitle"
+                  as="span"
+                  class={styles.subtitle}
+                  data-testid="supplier-window-hsh"
+                >
+                  {line()}
+                </Text>
+              </>
+            )}
+          </Show>
+        </>
       }
       headerActions={
         <HStack gap="md" wrap>
@@ -409,14 +440,13 @@ export const SupplierWindow = (props: {
           />
           <TabPanel value="details">
             <Stack class={styles.details}>
-              {/* What HSH fills in, like everything at Finalised or without
-                  the edit ability, is read only: values, not disabled
-                  inputs (ui-standards detail views). */}
-              <Show
-                when={!fieldsReadOnly()}
-                fallback={
-                  <>
-                    <div class={styles.dateRow}>
+              {/* Read-only fields are values, not disabled inputs
+                  (ui-standards detail views). */}
+              <div class={styles.dateRow}>
+                <Show
+                  when={!datesReadOnly()}
+                  fallback={
+                    <>
                       {dateValue(
                         t('tender.sourcing.date-sent'),
                         draft.dateSent,
@@ -427,26 +457,9 @@ export const SupplierWindow = (props: {
                         draft.dateResponded,
                         'supplier-window-date-responded'
                       )}
-                      {textValue(
-                        t('tender.sourcing.their-reference'),
-                        draft.supplierReference,
-                        'supplier-window-reference'
-                      )}
-                      {dateValue(
-                        t('tender.sourcing.quote-valid-until'),
-                        draft.validUntilDate,
-                        'supplier-window-valid-until'
-                      )}
-                    </div>
-                    {textValue(
-                      t('label.supplier-comment'),
-                      draft.supplierComment,
-                      'supplier-window-supplier-comment'
-                    )}
-                  </>
-                }
-              >
-                <div class={styles.dateRow}>
+                    </>
+                  }
+                >
                   <DateField
                     label={t('tender.sourcing.date-sent')}
                     width="full"
@@ -466,6 +479,24 @@ export const SupplierWindow = (props: {
                     onChange={value => edit('dateResponded', value)}
                     testId="supplier-window-date-responded"
                   />
+                </Show>
+                <Show
+                  when={!readOnly()}
+                  fallback={
+                    <>
+                      {textValue(
+                        t('tender.sourcing.their-reference'),
+                        draft.supplierReference,
+                        'supplier-window-reference'
+                      )}
+                      {dateValue(
+                        t('tender.sourcing.quote-valid-until'),
+                        draft.validUntilDate,
+                        'supplier-window-valid-until'
+                      )}
+                    </>
+                  }
+                >
                   <TextField
                     label={t('tender.sourcing.their-reference')}
                     width="full"
@@ -484,7 +515,16 @@ export const SupplierWindow = (props: {
                     onChange={value => edit('validUntilDate', value)}
                     testId="supplier-window-valid-until"
                   />
-                </div>
+                </Show>
+              </div>
+              <Show
+                when={!readOnly()}
+                fallback={textValue(
+                  t('label.supplier-comment'),
+                  draft.supplierComment,
+                  'supplier-window-supplier-comment'
+                )}
+              >
                 <TextArea
                   label={t('label.supplier-comment')}
                   width="full"
@@ -502,7 +542,7 @@ export const SupplierWindow = (props: {
                   variant="bodySmall"
                   data-testid="supplier-window-from-hsh"
                 >
-                  {t('tender.sourcing.details-from-hsh')}
+                  {t('tender.sourcing.dates-from-hsh')}
                 </Text>
               </Show>
               <Show
@@ -548,6 +588,7 @@ export const SupplierWindow = (props: {
               storeId={props.storeId}
               tenderId={props.tenderId}
               status={props.status}
+              advertisingRoute={props.advertisingRoute}
               responseDeadline={props.responseDeadline}
               quotes={quotes()}
               canMutate={canMutate()}

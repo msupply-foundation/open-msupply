@@ -30,18 +30,27 @@ const atOrAfter = (status: TenderStatus, from: TenderStatus): boolean =>
  * - `planning`: nothing; the route line is in the toolbar (sourceRoute.ts).
  * - `confirmed`: the confirmed line, with Return to Planning.
  * - `sent`: the Sent to suppliers chip and its dates.
+ * - `hsh`: on Health Supply Hub once uploaded: Open on Health Supply Hub,
+ *   and what a check found there (hsh ui-surface H2). The stage page says the
+ *   rest, so there is no Sent to suppliers chip.
  * - `none`: Finalised shows the core's finalised notice only.
  */
 export type RouteRow =
   | { kind: 'planning' }
   | { kind: 'confirmed' }
   | { kind: 'sent' }
+  | { kind: 'hsh' }
   | { kind: 'none' };
 
-export const routeRow = (status: TenderStatus): RouteRow => {
+export const routeRow = (
+  status: TenderStatus,
+  route: AdvertisingRoute | undefined = 'OTHER',
+  uploadedToHsh = false
+): RouteRow => {
   if (status === 'PLANNING') return { kind: 'planning' };
-  if (status === 'CONFIRMED') return { kind: 'confirmed' };
   if (status === 'FINALISED') return { kind: 'none' };
+  if (route === 'HSH' && uploadedToHsh) return { kind: 'hsh' };
+  if (status === 'CONFIRMED') return { kind: 'confirmed' };
   return { kind: 'sent' };
 };
 

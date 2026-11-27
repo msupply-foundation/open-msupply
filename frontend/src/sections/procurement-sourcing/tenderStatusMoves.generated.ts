@@ -5,12 +5,19 @@ import type { TypedDocument } from "../../api/graphql";
 export type TenderConfirmSummaryFragment = {
   id: string;
   status: "PLANNING" | "CONFIRMED" | "ADVERTISED" | "RESPONSES_RECEIVED" | "EVALUATION" | "NEGOTIATION_AND_AWARD" | "FINALISED";
+  reference: string | null;
   description: string | null;
   sourcingType: "COMPETITIVE" | "DIRECT_CONTRACTING";
   advertisingRoute: "HSH" | "OTHER" | null;
   method: "RFQ" | "RFT" | null;
   incoterm: "EXW" | "FCA" | "CPT" | "CIP" | "DAP" | "DPU" | "DDP" | "FAS" | "FOB" | "CFR" | "CIF" | null;
+  customFields: unknown | null;
+  plannedAdvertisementDatetime: string | null;
   responseDeadlineDatetime: string | null;
+  term: "ONE_OFF" | "CONTRACT_PERIOD" | "CONTRACT_END_DATE" | null;
+  contractPeriodYears: number | null;
+  contractPeriodMonths: number | null;
+  contractEndDate: string | null;
   confirmGaps: Array<"DESCRIPTION" | "METHOD" | "INCOTERM" | "ADVERTISEMENT_DATE" | "RESPONSE_DEADLINE" | "CONTRACT_PERIOD_LENGTH" | "CONTRACT_END_DATE" | "RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT" | "NO_LINES" | "INCOMPLETE_LINES" | "NO_INVITED_SUPPLIER" | "NO_ADVERTISING_ROUTE">;
   documents: Array<{
   id: string;
@@ -43,6 +50,7 @@ export type TenderConfirmWindowResult = {
   id: string;
   supplier: {
   id: string;
+  code: string;
   name: string;
 };
 }>;
@@ -50,7 +58,7 @@ export type TenderConfirmWindowResult = {
 };
 
 export const TenderConfirmWindow = {
-  query: "query tenderConfirmWindow($storeId: String!, $tenderId: String!) {\n  tenderConfirmPermission(storeId: $storeId, tenderId: $tenderId) {\n    __typename\n    ... on TenderConfirmPermissionNode {\n      canConfirm\n      reason\n    }\n  }\n  tender(storeId: $storeId, id: $tenderId) {\n    __typename\n    ... on TenderNode {\n      ...TenderConfirmSummary\n    }\n  }\n  tenderSuppliers(storeId: $storeId, tenderId: $tenderId) {\n    __typename\n    ... on TenderSupplierConnector {\n      nodes {\n        id\n        supplier {\n          id\n          name\n        }\n      }\n    }\n  }\n}\n\nfragment TenderConfirmSummary on TenderNode {\n  id\n  status\n  description\n  sourcingType\n  advertisingRoute\n  method\n  incoterm\n  responseDeadlineDatetime\n  confirmGaps\n  documents(purpose: FOR_SUPPLIERS) {\n    id\n    versions {\n      id\n      fileName\n    }\n  }\n}",
+  query: "query tenderConfirmWindow($storeId: String!, $tenderId: String!) {\n  tenderConfirmPermission(storeId: $storeId, tenderId: $tenderId) {\n    __typename\n    ... on TenderConfirmPermissionNode {\n      canConfirm\n      reason\n    }\n  }\n  tender(storeId: $storeId, id: $tenderId) {\n    __typename\n    ... on TenderNode {\n      ...TenderConfirmSummary\n    }\n  }\n  tenderSuppliers(storeId: $storeId, tenderId: $tenderId) {\n    __typename\n    ... on TenderSupplierConnector {\n      nodes {\n        id\n        supplier {\n          id\n          code\n          name\n        }\n      }\n    }\n  }\n}\n\nfragment TenderConfirmSummary on TenderNode {\n  id\n  status\n  reference\n  description\n  sourcingType\n  advertisingRoute\n  method\n  incoterm\n  customFields\n  plannedAdvertisementDatetime\n  responseDeadlineDatetime\n  term\n  contractPeriodYears\n  contractPeriodMonths\n  contractEndDate\n  confirmGaps\n  documents(purpose: FOR_SUPPLIERS) {\n    id\n    versions {\n      id\n      fileName\n    }\n  }\n}",
 } as TypedDocument<TenderConfirmWindowResult, TenderConfirmWindowVariables>;
 
 export type ConfirmTenderVariables = {
@@ -92,7 +100,7 @@ export type ReturnTenderToPlanningResult = {
   __typename: "ReturnTenderToPlanningError";
 } & {
   error: {
-  __typename: "RecordBelongsToAnotherStore" | "RecordNotFound" | "ReturnTenderNotConfirmed";
+  __typename: "RecordBelongsToAnotherStore" | "RecordNotFound" | "ReturnTenderNotConfirmed" | "TenderUploadedToHsh";
   description: string;
 };
 }) | ({

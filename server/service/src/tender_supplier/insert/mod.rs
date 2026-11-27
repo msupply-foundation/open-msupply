@@ -3,8 +3,9 @@ use std::collections::HashSet;
 use chrono::NaiveDate;
 use repository::{
     ActivityLogType, EqualFilter, NameFilter, NameRepository, RepositoryError, StorageConnection,
-    TenderRow, TenderSourcingType, TenderStatus, TenderSupplierAddedBy, TenderSupplierFilter,
-    TenderSupplierRepository, TenderSupplierRow, TenderSupplierRowRepository, TransactionError,
+    TenderAdvertisingRoute, TenderRow, TenderSourcingType, TenderStatus, TenderSupplierAddedBy,
+    TenderSupplierFilter, TenderSupplierRepository, TenderSupplierRow, TenderSupplierRowRepository,
+    TransactionError,
 };
 
 use super::{common::SupplierLog, suppliers_locked};
@@ -37,6 +38,9 @@ pub enum InsertTenderSuppliersError {
     NotThisStoreTender,
     /// Nothing on a finalised tender can change.
     TenderIsFinalised,
+    /// On the Health Supply Hub route suppliers are invited on HSH, and HSH adds them as they
+    /// respond there.
+    TenderAdvertisedThroughHsh,
     /// An invited supplier already has the id, or two suppliers in the request share it.
     TenderSupplierAlreadyExists(String),
     /// The name isn't a supplier of the tender's store, or doesn't exist.
@@ -112,6 +116,9 @@ fn validate(
 
     if suppliers_locked(tender) {
         return Err(Error::TenderIsFinalised);
+    }
+    if tender.advertising_route == Some(TenderAdvertisingRoute::Hsh) {
+        return Err(Error::TenderAdvertisedThroughHsh);
     }
 
     let row_repository = TenderSupplierRowRepository::new(connection);

@@ -1,4 +1,5 @@
 import { Show, type Component } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import { Button } from '@/ui/elements/buttons/Button';
 import { ContentFooter } from '@/ui/layout/ContentFooter/ContentFooter';
 import { ContentFooterActions } from '@/ui/layout/ContentFooter/ContentFooterActions';
@@ -19,6 +20,9 @@ export const TenderPageFooter: Component<{
         <ContentFooterActions>
           <Button
             variant="primary"
+            icon={
+              action().icon ? <Dynamic component={action().icon} /> : undefined
+            }
             data-testid={action().testId}
             onClick={() => action().onPress()}
           >

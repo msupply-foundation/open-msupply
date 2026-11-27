@@ -10,6 +10,7 @@ use service::tender::{
 };
 
 use super::errors::ReturnTenderNotConfirmed;
+use crate::errors::TenderUploadedToHsh;
 use crate::{mutations::mutate_tender_context, queries::parse_time_zone, types::TenderNode};
 
 #[derive(InputObject)]
@@ -25,6 +26,7 @@ pub enum ReturnToPlanningErrorInterface {
     RecordNotFound(RecordNotFound),
     RecordBelongsToAnotherStore(RecordBelongsToAnotherStore),
     ReturnTenderNotConfirmed(ReturnTenderNotConfirmed),
+    TenderUploadedToHsh(TenderUploadedToHsh),
 }
 
 #[derive(SimpleObject)]
@@ -78,6 +80,7 @@ fn map_error(error: ServiceError) -> Result<ReturnToPlanningErrorInterface> {
         ServiceError::TenderNotConfirmed => {
             Interface::ReturnTenderNotConfirmed(ReturnTenderNotConfirmed)
         }
+        ServiceError::TenderUploadedToHsh => Interface::TenderUploadedToHsh(TenderUploadedToHsh),
         ServiceError::UpdatedRecordNotFound | ServiceError::DatabaseError(_) => {
             return Err(InternalError(formatted_error).extend());
         }

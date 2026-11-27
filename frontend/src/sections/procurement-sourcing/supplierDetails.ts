@@ -75,25 +75,48 @@ export const windowTabs = (
 
 /**
  * The line under the supplier's name: its code, its contact's name, email,
- * phone and the currency it usually quotes in, from its record, such as
- * "SUP01 · Hannah Cole · orders@example.com · +679 330 0000 · quotes in USD".
- * A detail the record doesn't have is left out.
+ * phone and the currency it quotes in, such as "SUP01 · Hannah Cole ·
+ * orders@example.com · +679 330 0000 · quotes in USD". Once the supplier has
+ * quotes, the currency is the ones they're in, in the order first quoted
+ * ("quotes in AUD, USD"): a supplier can quote in another currency than its
+ * record's, as on Health Supply Hub, where it picks the currency. Before that,
+ * the record's usual currency. A detail the record doesn't have is left out.
  */
 export const supplierLine = (
   supplier: InvitedSupplier['supplier'],
-  contactName?: string
-): string =>
-  [
+  contactName?: string,
+  quoteCurrencyCodes: readonly string[] = []
+): string => {
+  const quoted = [...new Set(quoteCurrencyCodes.filter(code => !!code))];
+  const currency =
+    quoted.length > 0 ? quoted.join(', ') : supplier.currency?.code;
+  return [
     supplier.code,
     contactName,
     supplier.email,
     supplier.phone,
-    supplier.currency
-      ? t('tender.sourcing.quotes-in', { currency: supplier.currency.code })
-      : undefined,
+    currency ? t('tender.sourcing.quotes-in', { currency }) : undefined,
   ]
     .filter((part): part is string => !!part?.trim())
     .join(' · ');
+};
+
+/**
+ * The supplier's Health Supply Hub organisation, under its contact line, for a
+ * supplier linked to one in legacy mSupply: "Health Supply Hub: Pacific Pharma
+ * Supplies · PPS". Undefined for a supplier not linked.
+ */
+export const hshSupplierLine = (
+  supplier: Pick<InvitedSupplier['supplier'], 'hshId' | 'hshName' | 'hshCode'>
+): string | undefined => {
+  if (!supplier.hshId) return undefined;
+  const organisation = [supplier.hshName, supplier.hshCode]
+    .filter((part): part is string => !!part?.trim())
+    .join(' · ');
+  return t('tender.sourcing.hsh-supplier-line', {
+    organisation: organisation || supplier.hshId,
+  });
+};
 
 /**
  * The supplier's contact, as the header names it: the first of its contacts

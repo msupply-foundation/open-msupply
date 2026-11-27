@@ -243,7 +243,7 @@ describe('OMS-REG-PRCM-06.14 returning to Planning adds a “returned to Plannin
     expect(logEvent('TENDER_RETURNED_TO_PLANNING')).toBe(
       'Tender returned to Planning'
     );
-    expect(logEvent('TENDER_CONFIRMED')).toBe('Tender confirmed');
+    expect(logEvent('TENDER_CONFIRMED')).toBe('Confirmed the tender');
   });
 });
 
@@ -279,7 +279,7 @@ describe('OMS-REG-PRCM-SRC-05.3 Mark as sent asks first, saying it records today
 describe('OMS-REG-PRCM-SRC-05.4 after marking as sent, a message says only what changed', () => {
   it('shows the sent message at Advertised, and clears it on the next move', () => {
     expect(sentNotice()).toEqual({
-      text: 'tender.sourcing.marked-sent-notice',
+      headline: 'tender.sourcing.marked-sent-notice',
       testId: 'tender-source-sent-success',
       atStatus: 'ADVERTISED',
     });

@@ -31,6 +31,7 @@ table! {
         tender_quote_id -> Nullable<Text>,
         tender_contract_id -> Nullable<Text>,
         purpose -> Text,
+        hsh_file_id -> Nullable<Text>,
     }
 }
 
@@ -51,6 +52,9 @@ pub struct TenderDocumentRow {
     pub tender_quote_id: Option<String>,
     pub tender_contract_id: Option<String>,
     pub purpose: TenderDocumentPurpose,
+    /// HSH's id for the file the document was downloaded from; blank for one a user uploaded.
+    /// The version HSH sent can't be removed.
+    pub hsh_file_id: Option<String>,
 }
 
 pub struct TenderDocumentRowRepository<'a> {

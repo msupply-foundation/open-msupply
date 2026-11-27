@@ -15,10 +15,11 @@ use std::collections::{HashMap, HashSet};
 use chrono::{NaiveDate, NaiveDateTime, Utc};
 use repository::{
     ActivityLogType, CurrencyFilter, CurrencyRepository, CurrencyRow, EqualFilter, ItemRow,
-    ItemRowRepository, NameRowRepository, RepositoryError, StorageConnection, TenderLineFilter,
-    TenderLineRepository, TenderQuoteEvaluationOutcome, TenderQuoteFilter, TenderQuoteRepository,
-    TenderQuoteRow, TenderQuoteRowRepository, TenderRow, TenderRowRepository, TenderStatus,
-    TenderSupplierRow, TenderSupplierRowRepository, TransactionError,
+    ItemRowRepository, NameRowRepository, RepositoryError, StorageConnection,
+    TenderAdvertisingRoute, TenderLineFilter, TenderLineRepository, TenderQuoteEvaluationOutcome,
+    TenderQuoteFilter, TenderQuoteRepository, TenderQuoteRow, TenderQuoteRowRepository, TenderRow,
+    TenderRowRepository, TenderStatus, TenderSupplierRow, TenderSupplierRowRepository,
+    TransactionError,
 };
 use serde::Serialize;
 use util::uuid::uuid;
@@ -137,6 +138,11 @@ pub enum LoadTenderQuotesError {
     NoLoadableRows(Vec<RefusedQuoteRow>),
     /// Replacing is refused while any of the supplier's quotes has been evaluated.
     QuotesAlreadyEvaluated,
+    /// Quotes downloaded from Health Supply Hub are never replaced by a quote template.
+    QuotesDownloadedFromHsh,
+    /// A tender advertised through Health Supply Hub gets its quotes from HSH, never from a quote
+    /// template, so a supplier can't end up with both.
+    TenderAdvertisedThroughHsh,
     /// Replacing the supplier's quotes needs a reason.
     ReplaceReasonRequired,
     /// The supplier's quotes were loaded after the file was checked, so the check no longer
@@ -313,6 +319,9 @@ fn check_file(
     supplier: &TenderSupplierRow,
     file: &TenderQuotesFile,
 ) -> Result<(TenderQuotesFileCheck, Vec<TenderQuoteRow>), LoadTenderQuotesError> {
+    if tender.advertising_route == Some(TenderAdvertisingRoute::Hsh) {
+        return Err(LoadTenderQuotesError::TenderAdvertisedThroughHsh);
+    }
     match tender.status {
         TenderStatus::Planning | TenderStatus::Confirmed => {
             return Err(LoadTenderQuotesError::TenderNotAdvertised);
@@ -358,6 +367,12 @@ fn check_file(
     let existing = TenderQuoteRepository::new(connection).query_by_filter(
         TenderQuoteFilter::new().tender_supplier_id(EqualFilter::equal_to(supplier.id.clone())),
     )?;
+    if existing
+        .iter()
+        .any(|quote| quote.hsh_quote_line_id.is_some())
+    {
+        return Err(LoadTenderQuotesError::QuotesDownloadedFromHsh);
+    }
     let evaluated = existing
         .iter()
         .any(|quote| quote.evaluation_outcome != TenderQuoteEvaluationOutcome::NotEvaluated);
@@ -447,7 +462,7 @@ fn tender_lines(
 }
 
 /// Every one of open mSupply's currencies, active or not, by upper-case code.
-fn currencies_by_code(
+pub(crate) fn currencies_by_code(
     connection: &StorageConnection,
 ) -> Result<HashMap<String, CurrencyRow>, RepositoryError> {
     Ok(CurrencyRepository::new(connection)
@@ -482,12 +497,13 @@ fn new_quote(tender_supplier_id: &str, quote: &QuoteFromFile) -> TenderQuoteRow 
         supplier_comment: quote.supplier_comment.clone(),
         price_adjustment_percent: 0.0,
         evaluator_comment: None,
+        hsh_quote_line_id: None,
     }
 }
 
 /// Moves the advertised tender to Responses Received, logged as every status move is, and gives
 /// it its exchange rates.
-fn move_to_responses_received(
+pub(crate) fn move_to_responses_received(
     ctx: &ServiceContext,
     connection: &StorageConnection,
     tender: &TenderRow,
@@ -513,7 +529,7 @@ fn move_to_responses_received(
 /// Whether `today` as the supplier's date responded keeps its response details valid: the date
 /// responded can't be earlier than the date sent, and the valid-until date must be later than
 /// it (spec/procurement/sourcing/rules.md, "Supplier response details").
-fn date_responded_keeps_rules(supplier: &TenderSupplierRow, today: NaiveDate) -> bool {
+pub(crate) fn date_responded_keeps_rules(supplier: &TenderSupplierRow, today: NaiveDate) -> bool {
     supplier.date_sent.is_none_or(|sent| sent <= today)
         && supplier
             .valid_until_date

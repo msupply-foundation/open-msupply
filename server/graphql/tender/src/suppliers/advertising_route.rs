@@ -13,7 +13,7 @@ use service::tender_supplier::{
 
 use super::errors::{
     AdvertisingRouteLocked, DirectContractingIsSentByUser, NotConnectedToHsh,
-    OnlyApproverCanLeaveHsh,
+    OnlyApproverCanLeaveHsh, TenderSentToSupplier,
 };
 use crate::{
     mutations::mutate_tender_context,
@@ -34,6 +34,7 @@ pub enum UpdateTenderAdvertisingRouteErrorInterface {
     RecordBelongsToAnotherStore(RecordBelongsToAnotherStore),
     AdvertisingRouteLocked(AdvertisingRouteLocked),
     NotConnectedToHsh(NotConnectedToHsh),
+    TenderSentToSupplier(TenderSentToSupplier),
     DirectContractingIsSentByUser(DirectContractingIsSentByUser),
     OnlyApproverCanLeaveHsh(OnlyApproverCanLeaveHsh),
 }
@@ -104,10 +105,9 @@ fn map_error(error: ServiceError) -> Result<UpdateTenderAdvertisingRouteErrorInt
         ServiceError::NotThisStoreTender => {
             Interface::RecordBelongsToAnotherStore(RecordBelongsToAnotherStore)
         }
-        ServiceError::TenderNotInPlanning => {
-            Interface::AdvertisingRouteLocked(AdvertisingRouteLocked)
-        }
+        ServiceError::RouteLocked => Interface::AdvertisingRouteLocked(AdvertisingRouteLocked),
         ServiceError::NotConnectedToHsh => Interface::NotConnectedToHsh(NotConnectedToHsh),
+        ServiceError::TenderSentToSupplier => Interface::TenderSentToSupplier(TenderSentToSupplier),
         ServiceError::DirectContractingIsSentByUser => {
             Interface::DirectContractingIsSentByUser(DirectContractingIsSentByUser)
         }

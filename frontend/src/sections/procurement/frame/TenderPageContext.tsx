@@ -1,4 +1,5 @@
 import {
+  type Component,
   createContext,
   createSignal,
   untrack,
@@ -6,6 +7,7 @@ import {
   type Accessor,
   type JSX,
 } from 'solid-js';
+import type { IconProps } from '@/ui/icons';
 import type { PriceBlindState } from '../../procurement-evaluation/priceBlind';
 import type { TenderFrameFragment } from '../tender.generated';
 import type { StepKey, TabKey, TenderStatus } from './tenderSteps';
@@ -25,17 +27,32 @@ export type StepFlag = { count: number; note: string };
  * page's footer while that tab is open, as the tab's main action. `testId` is
  * the button's test id.
  */
-export type NextAction = { label: string; testId: string; onPress: () => void };
+export type NextAction = {
+  label: string;
+  testId: string;
+  onPress: () => void;
+  /** The button's icon, as a component so an equal action compares equal. */
+  icon?: Component<IconProps>;
+};
 
 /**
- * A success message at the top of the page body after a status move pressed
- * on any tab ("Tender confirmed. …"). It shows while the tender is at
- * `atStatus`, the status the move reached, so the next status move clears it.
+ * A success message after a status move pressed on any tab ("Tender
+ * confirmed. …"), or after uploading to Health Supply Hub, at the top of the
+ * page body. It shows while the
+ * tender is at `atStatus`, the status the move reached, so the next status
+ * move clears it, and until the user dismisses it.
  */
 export type PageNotice = {
-  text: string;
+  /** What happened, in bold ("Tender confirmed."). */
+  headline: string;
+  /** What that means, after it, if anything. */
+  detail?: string;
   testId: string;
   atStatus: TenderStatus;
+  /** `warning` when it also lists what didn't happen; `success` otherwise. */
+  severity?: 'success' | 'warning';
+  /** Lines listed under the text, such as what a download couldn't load. */
+  lines?: readonly string[];
 };
 
 /**
@@ -69,8 +86,10 @@ export type PageNotice = {
  * - `priceBlind()`, `setPriceBlind(update)`: the Evaluate line page's Show
  *   prices choice, kept here so it lasts until the user leaves the tender,
  *   across tab switches (rules § price blind evaluation).
- * - `setNotice(notice | undefined)`: sets or clears the success message at the
- *   top of the page body, after a status move.
+ * - `setNotice(notice | undefined)`: sets or clears the success message after
+ *   a status move.
+ * - `notice()`: that message while it shows (the tender is still at the
+ *   status it names).
  * - `logOpen()`, `closeLog()`: whether the log is open in the page's side
  *   panel, and closing it. A tab with a side panel of its own hides it while
  *   the log is open, so the log takes the panel over and closing it returns to
@@ -93,6 +112,7 @@ export interface TenderPage {
   priceBlind: Accessor<PriceBlindState>;
   setPriceBlind: (update: (state: PriceBlindState) => PriceBlindState) => void;
   setNotice: (notice: PageNotice | undefined) => void;
+  notice: Accessor<PageNotice | undefined>;
   logOpen: Accessor<boolean>;
   closeLog: () => void;
   saves: SaveTracker;
@@ -146,7 +166,10 @@ const sameAction = (
   a: NextAction | undefined,
   b: NextAction | undefined
 ): boolean =>
-  a?.label === b?.label && a?.testId === b?.testId && a?.onPress === b?.onPress;
+  a?.label === b?.label &&
+  a?.testId === b?.testId &&
+  a?.onPress === b?.onPress &&
+  a?.icon === b?.icon;
 
 /**
  * The Next actions behind `setNextAction`, and the open tab's one for the

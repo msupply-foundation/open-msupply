@@ -173,6 +173,7 @@ pub(crate) async fn setup(db_name: &str, status: TenderStatus) -> Fixture {
             tender_quote_id: Some(QUOTE_1B.to_string()),
             tender_contract_id: None,
             purpose: TenderDocumentPurpose::ItemSpecific,
+            hsh_file_id: None,
         })
         .unwrap();
     SyncFileReferenceRowRepository::new(&connection)

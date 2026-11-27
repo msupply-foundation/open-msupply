@@ -41,6 +41,7 @@ define_linked_tables! {
         supplier_comment -> Nullable<Text>,
         price_adjustment_percent -> Double,
         evaluator_comment -> Nullable<Text>,
+        hsh_quote_line_id -> Nullable<Text>,
     },
     links: {},
     optional_links: {
@@ -87,6 +88,9 @@ pub struct TenderQuoteRow {
     /// The evaluators' adjustment to the price, as a percentage; 0 unless changed.
     pub price_adjustment_percent: f64,
     pub evaluator_comment: Option<String>,
+    /// HSH's id for the quote line the quote was downloaded from; blank for a quote loaded from
+    /// a template. A quote with one can't be deleted or replaced.
+    pub hsh_quote_line_id: Option<String>,
     // Resolved from name_link - must be last to match view column order
     pub manufacturer_id: Option<String>,
 }
