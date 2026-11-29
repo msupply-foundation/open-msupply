@@ -11,6 +11,7 @@ import { usePortalMount } from '../../utils/portalMount';
 import { HighlightFirstMatch } from './HighlightFirstMatch';
 import { keepPopupOpenOnInsideContent } from './dismissInsideGuard';
 import styles from './MultiSelect.module.css';
+import popupHeight from './popupHeight.module.css';
 
 export interface MultiSelectProps<T> {
   label: string;
@@ -214,7 +215,9 @@ export const MultiSelect = <T,>(props: MultiSelectProps<T>) => {
                       <button
                         type="button"
                         class={styles.tagRemove}
-                        aria-label={`Remove ${props.itemToString(item)}`}
+                        aria-label={t('label.remove-item', {
+                          item: props.itemToString(item),
+                        })}
                         onClick={() => state.remove(item)}
                       >
                         <CloseIcon />
@@ -233,7 +236,7 @@ export const MultiSelect = <T,>(props: MultiSelectProps<T>) => {
             </div>
             <KCombobox.Trigger
               class={styles.toggle}
-              aria-label="Toggle options"
+              aria-label={t('label.toggle-options')}
             >
               <KCombobox.Icon class={styles.toggleIcon}>
                 <ChevronDownIcon />
@@ -269,7 +272,7 @@ export const MultiSelect = <T,>(props: MultiSelectProps<T>) => {
       <KCombobox.Portal mount={portalMount?.()}>
         <KCombobox.Content
           ref={contentEl}
-          class={styles.content}
+          class={`${styles.content} ${popupHeight.fitHeight}`}
           // Keep the popup open when a pointerdown lands inside its own content
           // — as <Combobox>. Without it, an option click inside a Dialog is
           // read as a click-outside and dismisses before the pick commits (see
@@ -279,7 +282,7 @@ export const MultiSelect = <T,>(props: MultiSelectProps<T>) => {
           <Show when={noMatches()}>
             <div class={styles.status}>{emptyMessage()}</div>
           </Show>
-          <KCombobox.Listbox class={styles.listbox} />
+          <KCombobox.Listbox class={styles.listbox} data-scroll-rail="" />
         </KCombobox.Content>
       </KCombobox.Portal>
     </KCombobox.Root>

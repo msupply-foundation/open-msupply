@@ -29,6 +29,7 @@ import {
 } from './comboboxLogic';
 import { isNearScrollEnd } from '../../utils/createPaginatedSearch';
 import styles from './Combobox.module.css';
+import popupHeight from './popupHeight.module.css';
 
 /*
  * Client mode: how many matching options are MOUNTED at once (see
@@ -789,7 +790,7 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
               props.inputTestId ? `${props.inputTestId}-clear` : undefined
             }
             disabled={props.disabled}
-            aria-label="Clear selection"
+            aria-label={t('label.clear-selection')}
             onClick={() => {
               handleChange(null);
               inputEl?.focus();
@@ -798,7 +799,10 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
             <CloseIcon />
           </button>
         </Show>
-        <KCombobox.Trigger class={styles.toggle} aria-label="Toggle options">
+        <KCombobox.Trigger
+          class={styles.toggle}
+          aria-label={t('label.toggle-options')}
+        >
           <KCombobox.Icon class={styles.toggleIcon}>
             <ChevronDownIcon />
           </KCombobox.Icon>
@@ -854,8 +858,8 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
           ref={contentEl}
           class={
             props.matchTriggerWidth === false
-              ? `${styles.content} ${styles.contentGrow}`
-              : styles.content
+              ? `${styles.content} ${styles.contentGrow} ${popupHeight.fitHeight}`
+              : `${styles.content} ${popupHeight.fitHeight}`
           }
           // Keep the listbox open only when a pointerdown lands inside this
           // popup's own content — Kobalte otherwise dismisses an option click
@@ -880,6 +884,7 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
               next page near the bottom (see onListboxScroll). */}
           <KCombobox.Listbox
             class={styles.listbox}
+            data-scroll-rail=""
             onScroll={serverMode() ? onListboxScroll : undefined}
           />
           {/* The cap is biting (see DEFAULT_MAX_VISIBLE_OPTIONS): say so, with

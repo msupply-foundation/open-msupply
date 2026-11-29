@@ -1,38 +1,40 @@
 use super::{
     Added, CentralDataTable, Change, ExportFilter, ImportTable, RecordCount, RowFailure,
-    RowOutcome, SheetImport, SheetStart,
+    RowOutcome, SheetImport, SheetStart, add_error,
     cells::{Row, RowError, choice_cell, collect},
     delete::{DELETE_COLUMN, already_deleted, check_delete, is_delete},
-    field_changes,
+    fail_if_any, field_changes,
     lookup::{
-        InMemory, NOT_FOUND, NamesOfType, active_first, find_reference, pick_one, record_conflict,
+        Found, InMemory, KeyPart, differs, find_by_id_or_composite_key, find_reference,
+        key_conflict, key_or,
     },
     name::{TYPES as NAME_TYPES, type_label},
+    name_refs::{NAME_CODE, NAME_ID, NAME_NAME, NAME_TYPE, find_name, name_error, name_part},
     name_with_code,
     sheet::Value,
+    sorted_by, stores_with_names,
 };
 use crate::{
     i64_to_u32,
-    name_store_join::{UpsertNameStoreJoinError, delete_name_store_join, upsert_name_store_join},
+    name_store_join::{
+        UpsertNameStoreJoinError, delete_name_store_join, name_store_join_errors,
+        upsert_name_store_join_unchecked,
+    },
 };
 use repository::{
     EqualFilter, NameRow, NameRowRepository, NameRowType, NameStoreJoin, NameStoreJoinFilter,
-    NameStoreJoinRepository, NameStoreJoinRow, Pagination, RepositoryError, StorageConnection,
-    StoreRepository, StoreRow, StoreRowRepository, StringFilter,
+    NameStoreJoinRepository, NameStoreJoinRow, RepositoryError, StorageConnection, StoreRow,
+    StoreRowRepository, StringFilter,
 };
-use std::{cell::RefCell, collections::HashMap, rc::Rc};
+use std::{cell::RefCell, rc::Rc};
 use util::uuid::uuid;
 
 const ID: &str = "id";
 const STORE_CODE: &str = "store_code";
 const STORE_ID: &str = "store_id";
-const NAME_CODE: &str = "name_code";
-const NAME_TYPE: &str = "name_type";
-const NAME_ID: &str = "name_id";
 const NAME_IS_CUSTOMER: &str = "name_is_customer";
 const NAME_IS_SUPPLIER: &str = "name_is_supplier";
 const STORE_NAME: &str = "store_name";
-const NAME_NAME: &str = "name_name";
 
 const COLUMNS: &[&str] = &[
     ID,
@@ -83,35 +85,11 @@ impl ImportTable for NameStoreJoinTable {
         connection: &StorageConnection,
         filter: &ExportFilter,
     ) -> Result<Vec<Vec<Value>>, RepositoryError> {
-        // Few, so each join's store and the store's name come from memory.
-        let stores: HashMap<String, (StoreRow, String)> = StoreRepository::new(connection)
-            .query(Pagination::all(), None, None)?
-            .into_iter()
-            .map(|store| {
-                (
-                    store.store_row.id.clone(),
-                    (store.store_row, store.name_row.name),
-                )
-            })
-            .collect();
-        // One query: the export has already checked the row count against the import cap.
-        let mut joins =
+        let stores = stores_with_names(connection)?;
+        // Read whole, not paged: the export has already checked the row cap.
+        let joins =
             NameStoreJoinRepository::new(connection).query_by_filter(join_filter(filter))?;
-        let store_code = |join: &NameStoreJoin| {
-            stores
-                .get(&join.name_store_join.store_id)
-                .map(|(store, _)| store.code.clone())
-                .unwrap_or_default()
-        };
-        joins.sort_by_cached_key(|join| {
-            (
-                store_code(join),
-                join.name.code.clone(),
-                type_label(&join.name.r#type),
-                join.name_store_join.id.clone(),
-            )
-        });
-        Ok(joins
+        let rows = joins
             .into_iter()
             .map(
                 |NameStoreJoin {
@@ -119,13 +97,23 @@ impl ImportTable for NameStoreJoinTable {
                      name,
                  }| {
                     let store = stores.get(&name_store_join.store_id);
-                    let mut row = cells(&name_store_join, &name, store.map(|(store, _)| store));
-                    row.push(store.map(|(_, name)| name.clone()).into());
-                    row.push(name.name.into());
-                    row
+                    let mut cells =
+                        cells(&name_store_join, Some(&name), store.map(|(store, _)| store));
+                    cells.push(store.map(|(_, name)| name.clone()).into());
+                    cells.push(name.name.into());
+                    let order = (
+                        store
+                            .map(|(store, _)| store.code.clone())
+                            .unwrap_or_default(),
+                        name.code,
+                        type_label(&name.r#type),
+                        name_store_join.id,
+                    );
+                    (order, cells)
                 },
             )
-            .collect())
+            .collect();
+        Ok(sorted_by(rows))
     }
 
     fn count(
@@ -180,19 +168,6 @@ impl SheetImport for NameStoreJoinSheet {
         let name_type = collect(&mut errors, name_type);
         let name_id = collect(&mut errors, name_id).flatten();
 
-        let names = NameRowRepository::new(connection);
-        let found_name = match &name_id {
-            Some(name_id) => names.find_one_by_id(name_id)?,
-            None => None,
-        };
-        if let Some(error) = found_name
-            .as_ref()
-            .and_then(|name| name_error(row, name, name_type.as_ref()))
-        {
-            errors.push(error);
-            return Err(RowFailure::Invalid(errors));
-        }
-
         let id = row.text(ID);
         // Without its record, the row's other checks would treat it as a new join.
         let existing = match self.find_join(
@@ -208,8 +183,21 @@ impl SheetImport for NameStoreJoinSheet {
                 return Err(RowFailure::Invalid(errors));
             }
         };
+        // The saved join's when the row leaves it blank, so a row with only an id can't change a
+        // patient's or a system name's join. Read once: `find_join` makes another name a conflict.
+        let name_id = name_id.or(existing.as_ref().map(|join| join.name_id.clone()));
+        let name = match &name_id {
+            Some(name_id) => NameRowRepository::new(connection).find_one_by_id(name_id)?,
+            None => None,
+        };
+        if let Some(error) = name
+            .as_ref()
+            .and_then(|name| name_error(row, name, name_type.as_ref(), "which stores see"))
+        {
+            add_error(&mut errors, error);
+        }
         if delete {
-            return self.delete(connection, row, existing, found_name, errors);
+            return self.delete(connection, row, existing, name.as_ref(), errors);
         }
         // Found by store and name beside a new id: the join a store this import adds got for its
         // own name. The row's takes its place, so a whole export imports into another server.
@@ -220,21 +208,20 @@ impl SheetImport for NameStoreJoinSheet {
         let saved = existing.as_ref();
 
         let store_id = store_id.or(saved.map(|join| join.store_id.clone()));
-        let name_id = name_id.or(saved.map(|join| join.name_id.clone()));
         let is_customer = is_customer.or(saved.map(|join| join.name_is_customer));
         let is_supplier = is_supplier.or(saved.map(|join| join.name_is_supplier));
-        row.require_for_new(
-            &mut errors,
-            "name in a store",
-            &[
-                (STORE_CODE, store_id.is_none() && !store_failed),
-                (NAME_CODE, name_id.is_none() && !name_failed),
-                (NAME_IS_CUSTOMER, is_customer.is_none()),
-                (NAME_IS_SUPPLIER, is_supplier.is_none()),
-            ],
-        );
-        if !errors.is_empty() {
-            return Err(RowFailure::Invalid(errors));
+        // Whether the row adds a join is known once its store and name are found.
+        if !store_failed && !name_failed {
+            row.require_for_new(
+                &mut errors,
+                "name in a store",
+                &[
+                    (STORE_CODE, store_id.is_none()),
+                    (NAME_CODE, name_id.is_none()),
+                    (NAME_IS_CUSTOMER, is_customer.is_none()),
+                    (NAME_IS_SUPPLIER, is_supplier.is_none()),
+                ],
+            );
         }
 
         let new = NameStoreJoinRow {
@@ -250,29 +237,39 @@ impl SheetImport for NameStoreJoinSheet {
             visible: saved.is_none_or(|join| join.visible),
         };
 
-        // The same for the saved join: a row never changes its store or name.
-        let name = name_with_id(connection, found_name, &new.name_id)?;
         let store = self.stores.get(&new.store_id);
         let change = Change::between_upserts(saved, &new);
+        if change != Change::Unchanged {
+            for error in name_store_join_errors(connection, saved, &new)? {
+                // The join the row replaces is deleted first.
+                if let UpsertNameStoreJoinError::DuplicateJoin { other_id } = &error
+                    && replaced
+                        .as_ref()
+                        .is_some_and(|replaced| &replaced.id == other_id)
+                {
+                    continue;
+                }
+                upsert_failure(row, &new, name.as_ref(), store, error).add_to(&mut errors)?;
+            }
+        }
+        fail_if_any(&mut errors)?;
         if let Some(replaced) = &replaced {
             delete_name_store_join(connection, &replaced.id)?;
         }
         if change != Change::Unchanged {
-            upsert_name_store_join(connection, &new)
-                .map_err(|error| upsert_failure(row, &new, name.as_ref(), store, error))?;
+            upsert_name_store_join_unchecked(connection, &new)?;
         }
-        let name = name.unwrap_or_default();
         Ok(RowOutcome {
             fields: existing
                 .map(|saved| {
                     field_changes(
                         COLUMNS,
-                        cells(&saved, &name, store),
-                        cells(&new, &name, store),
+                        cells(&saved, name.as_ref(), store),
+                        cells(&new, name.as_ref(), store),
                     )
                 })
                 .unwrap_or_default(),
-            record: record(&name, store),
+            record: record(&new, name.as_ref(), store),
             record_id: new.id,
             change,
         })
@@ -291,46 +288,51 @@ impl NameStoreJoinSheet {
         name_id: Option<&str>,
     ) -> Result<Result<Option<NameStoreJoinRow>, RowError>, RepositoryError> {
         let repo = NameStoreJoinRepository::new(connection);
-        let mut by_key: Vec<NameStoreJoinRow> = match (store_id, name_id) {
-            (Some(store_id), Some(name_id)) => repo
-                .query_by_filter(
-                    NameStoreJoinFilter::new()
-                        .store_id(EqualFilter::equal_to(store_id.to_string()))
-                        .name_id(EqualFilter::equal_to(name_id.to_string())),
-                )?
-                .into_iter()
-                .map(|join| join.name_store_join)
-                .collect(),
-            _ => Vec::new(),
+        let by_key = || -> Result<Vec<NameStoreJoinRow>, RepositoryError> {
+            Ok(match (store_id, name_id) {
+                (Some(store_id), Some(name_id)) => repo
+                    .query_by_filter(
+                        NameStoreJoinFilter::new()
+                            .store_id(EqualFilter::equal_to(store_id.to_string()))
+                            .name_id(EqualFilter::equal_to(name_id.to_string())),
+                    )?
+                    .into_iter()
+                    .map(|join| join.name_store_join)
+                    .collect(),
+                _ => Vec::new(),
+            })
         };
-        by_key.sort_by(|a, b| a.id.cmp(&b.id));
-        let Some(id) = id else {
-            return Ok(pick_one(by_key).map_err(|e| row.error(ID, e.message(""))));
-        };
-        if let Some(position) = by_key.iter().position(|join| join.id == id) {
-            return Ok(Ok(Some(by_key.swap_remove(position))));
-        }
-        Ok(match repo.find_one_by_id(id)? {
-            // Found by id, with a store or name that isn't the row's.
-            Some(saved) => {
-                if store_id.is_some_and(|store_id| store_id != saved.store_id) {
-                    Err(self.conflict(connection, row, &saved, id, true)?)
-                } else if name_id.is_some_and(|name_id| name_id != saved.name_id) {
-                    Err(self.conflict(connection, row, &saved, id, false)?)
-                } else {
-                    Ok(Some(saved))
+        find_by_id_or_composite_key(
+            row,
+            id,
+            by_key,
+            |join| &join.id,
+            |id| repo.find_one_by_id(id),
+            |saved, found, id| {
+                if found == Found::NewIdBesideKey && self.added_own_name(saved) {
+                    return Ok(None);
                 }
-            }
-            // A new id beside a saved store and name is a copied row with one column edited.
-            None => match by_key.first() {
-                Some(saved) if self.added_own_name(saved) => Ok(Some(saved.clone())),
-                Some(saved) => Err(self.conflict(connection, row, saved, id, false)?),
-                None => Ok(None),
+                let store = self.stores.get(&saved.store_id);
+                let parts = [
+                    KeyPart::in_memory(
+                        &self.stores,
+                        differs(store_id, &saved.store_id),
+                        STORE_CODE,
+                        STORE_ID,
+                        &saved.store_id,
+                    ),
+                    name_part(name_id, &saved.name_id),
+                ];
+                // The saved join's name, read only to describe a conflict.
+                key_conflict(row, found, &saved.id, id, &parts, || {
+                    let name = NameRowRepository::new(connection).find_one_by_id(&saved.name_id)?;
+                    Ok((record(saved, name.as_ref(), store), name))
+                })
             },
-        })
+        )
     }
 
-    /// The join `upsert_store` gave a store this import adds, for the store's own name.
+    /// The join `upsert_store_unchecked` gave a store this import adds, for the store's own name.
     fn added_own_name(&self, join: &NameStoreJoinRow) -> bool {
         self.added.borrow().stores.contains(&join.store_id)
             && self
@@ -339,133 +341,33 @@ impl NameStoreJoinSheet {
                 .is_some_and(|store| store.name_id == join.name_id)
     }
 
-    /// On the store's columns when `on_store`, else the name's, whichever the row fills.
-    fn conflict(
-        &self,
-        connection: &StorageConnection,
-        row: &Row,
-        saved: &NameStoreJoinRow,
-        id: &str,
-        on_store: bool,
-    ) -> Result<RowError, RepositoryError> {
-        let store = self.stores.get(&saved.store_id);
-        let name = NameRowRepository::new(connection)
-            .find_one_by_id(&saved.name_id)?
-            .unwrap_or_default();
-        let (code_column, id_column, saved_code, saved_id) = if on_store {
-            (
-                STORE_CODE,
-                STORE_ID,
-                store.map(|store| store.code.clone()).unwrap_or_default(),
-                saved.store_id.clone(),
-            )
-        } else {
-            (NAME_CODE, NAME_ID, name.code.clone(), saved.name_id.clone())
-        };
-        let column = row.reference_column(code_column, id_column);
-        let saved_key = if column == code_column {
-            saved_code
-        } else {
-            saved_id
-        };
-        Ok(row.error(
-            column,
-            record_conflict(
-                column,
-                &record(&name, store),
-                &saved_key,
-                &saved.id,
-                &row.text(column).unwrap_or_default(),
-                id,
-            ),
-        ))
-    }
-
     fn delete(
         &self,
         connection: &StorageConnection,
         row: &Row,
         existing: Option<NameStoreJoinRow>,
-        found_name: Option<NameRow>,
+        name: Option<&NameRow>,
         errors: Vec<RowError>,
     ) -> Result<RowOutcome, RowFailure> {
         let Some(saved) = existing else {
             return already_deleted(row, NAME_CODE, errors);
         };
-        let name = name_with_id(connection, found_name, &saved.name_id)?.unwrap_or_default();
         let store = self.stores.get(&saved.store_id);
-        check_delete(row, COLUMNS, cells(&saved, &name, store), errors)?;
+        check_delete(
+            row,
+            COLUMNS,
+            &[NAME_TYPE],
+            cells(&saved, name, store),
+            errors,
+        )?;
 
         delete_name_store_join(connection, &saved.id)?;
         Ok(RowOutcome {
-            record: record(&name, store),
+            record: record(&saved, name, store),
             record_id: saved.id,
             change: Change::Deleted,
             fields: Vec::new(),
         })
-    }
-}
-
-/// As `find_reference`. `name_code` finds the name within `r#type`, or among every type when it's
-/// blank. A code alone never finds a patient or a system name, and finds a live name before a
-/// deleted one.
-fn find_name(
-    connection: &StorageConnection,
-    row: &Row,
-    r#type: Option<NameRowType>,
-) -> Result<Result<Option<Option<String>>, RowError>, RepositoryError> {
-    let names = NamesOfType {
-        repo: NameRowRepository::new(connection),
-        r#type,
-    };
-    find_reference(&names, row, NAME_CODE, NAME_ID, |names| {
-        let names = names
-            .into_iter()
-            .filter(|name| name.r#type != NameRowType::Patient && !name.is_system_name())
-            .collect();
-        active_first(names, |name| name.deleted_datetime.is_none())
-    })
-}
-
-/// `found`, the name the row's cells found, when it's the one with `id`, as it is unless the row
-/// leaves its name blank; else read.
-fn name_with_id(
-    connection: &StorageConnection,
-    found: Option<NameRow>,
-    id: &str,
-) -> Result<Option<NameRow>, RepositoryError> {
-    match found.filter(|name| name.id == id) {
-        Some(name) => Ok(Some(name)),
-        None => NameRowRepository::new(connection).find_one_by_id(id),
-    }
-}
-
-/// A patient or a system name the row found by id, or a name whose type isn't the row's.
-fn name_error(row: &Row, name: &NameRow, r#type: Option<&NameRowType>) -> Option<RowError> {
-    let column = row.reference_column(NAME_CODE, NAME_ID);
-    let label = name_with_code(&name.name, &name.code);
-    if name.r#type == NameRowType::Patient {
-        return Some(row.error(
-            column,
-            format!("{label} is a patient. Which stores see a patient isn't imported"),
-        ));
-    }
-    if name.is_system_name() {
-        return Some(row.error(
-            column,
-            format!("{label} is a system name, as the server needs it, so import can't change which stores see it"),
-        ));
-    }
-    match r#type {
-        Some(r#type) if *r#type != name.r#type => Some(row.error(
-            NAME_TYPE,
-            format!(
-                "{label} is of type {}, not {}",
-                type_label(&name.r#type),
-                type_label(r#type)
-            ),
-        )),
-        _ => None,
     }
 }
 
@@ -482,11 +384,6 @@ fn upsert_failure(
         |name| name_with_code(&name.name, &name.code),
     );
     match error {
-        // Not checked here: `find_reference` finds them among the saved records.
-        UpsertNameStoreJoinError::StoreNotFound => row
-            .error(row.reference_column(STORE_CODE, STORE_ID), NOT_FOUND)
-            .into(),
-        UpsertNameStoreJoinError::NameNotFound => row.error(name_column, NOT_FOUND).into(),
         UpsertNameStoreJoinError::NameDeleted => row
             .error(
                 name_column,
@@ -499,21 +396,21 @@ fn upsert_failure(
                 name_column,
                 format!(
                     "Store {} already sees {name_label}, through {other_id}",
-                    store.map_or(join.store_id.as_str(), |store| store.code.as_str())
+                    key_or(store, &join.store_id)
                 ),
             )
             .into(),
-        UpsertNameStoreJoinError::DatabaseError(error) => RowFailure::Database(error),
     }
 }
 
-/// How the preview and messages name a join.
-fn record(name: &NameRow, store: Option<&StoreRow>) -> String {
-    format!(
-        "{} in store {}",
-        name_with_code(&name.name, &name.code),
-        store.map_or("", |store| store.code.as_str())
-    )
+/// How the preview and messages name a join. `name` and `store` are the join's, if found; each
+/// falls back to its id.
+fn record(join: &NameStoreJoinRow, name: Option<&NameRow>, store: Option<&StoreRow>) -> String {
+    let name = name.map_or_else(
+        || join.name_id.clone(),
+        |name| name_with_code(&name.name, &name.code),
+    );
+    format!("{name} in store {}", key_or(store, &join.store_id))
 }
 
 /// Neither a patient's nor a system name's.
@@ -541,13 +438,13 @@ fn join_filter(filter: &ExportFilter) -> NameStoreJoinFilter {
 
 /// One per column, as the export writes them and the preview shows them. The export adds
 /// `store_name` and `name_name`.
-fn cells(join: &NameStoreJoinRow, name: &NameRow, store: Option<&StoreRow>) -> Vec<Value> {
+fn cells(join: &NameStoreJoinRow, name: Option<&NameRow>, store: Option<&StoreRow>) -> Vec<Value> {
     vec![
         join.id.clone().into(),
         store.map(|store| store.code.clone()).into(),
         join.store_id.clone().into(),
-        name.code.clone().into(),
-        choice_cell(NAME_TYPES, &name.r#type),
+        name.map(|name| name.code.clone()).into(),
+        name.map_or(Value::Empty, |name| choice_cell(NAME_TYPES, &name.r#type)),
         join.name_id.clone().into(),
         join.name_is_customer.into(),
         join.name_is_supplier.into(),

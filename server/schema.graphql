@@ -1473,7 +1473,12 @@ enum CentralDataTableNode {
 	USER
 	ITEM
 	MASTER_LIST
+	MASTER_LIST_LINE
+	MASTER_LIST_NAME_JOIN
 	NAME_STORE_JOIN
+	ITEM_STORE_JOIN
+	USER_STORE_JOIN
+	USER_PERMISSION
 }
 
 type CentralDataTooManyCells implements CentralDataImportErrorInterface {
@@ -1737,6 +1742,10 @@ type CodeRequired implements UpsertSiteErrorInterface {
 
 input CommonMedicineInput {
 	itemId: String!
+	"""
+	Up to three amounts, in the item's own unit; empty for a card that asks
+	for the amount
+	"""
 	amounts: [Float!]!
 }
 
@@ -1747,11 +1756,6 @@ type CommonMedicineNode {
 	for the amount instead.
 	"""
 	amounts: [Float!]!
-}
-
-input CommonMedicinesInput {
-	storeId: String!
-	value: [CommonMedicineInput!]!
 }
 
 union ConfigureNamePropertiesResponse = Success
@@ -4323,6 +4327,13 @@ input InsertInboundShipmentLineInput {
 	and its stock. Doesn't propose a barcode (see `proposeBarcode`).
 	"""
 	barcode: String
+	"""
+	The new line's authorisation state, on a purchase-order-linked shipment
+	whose store requires line authorisation (omitted: Pending); ignored on
+	any other line. Passed or Rejected needs the authorise permission on any
+	external line, including one that ignores it.
+	"""
+	status: InvoiceLineStatusType
 }
 
 union InsertInboundShipmentLineResponse = InsertInboundShipmentLineError | InvoiceLineNode
@@ -5424,12 +5435,6 @@ type InvoiceNode {
 	otherPartyName: String!
 	otherPartyId: String!
 	"""
-	Whether the invoice is for a store's unnamed patient, so a list can show
-	its translated label without loading each row's patient
-	(spec/prescriptions rules › the unnamed patient)
-	"""
-	isForUnnamedPatient: Boolean!
-	"""
 	User that last edited invoice, if user is not found in system default unknown user is returned
 	Null is returned for transfers, where inbound has not been edited yet
 	Null is also returned for system created invoices like inventory adjustments
@@ -5834,7 +5839,11 @@ type ItemNode {
 	outerPackSize: Int!
 	volumePerOuterPack: Float!
 	volumePerPack: Float!
-	margin: Float!
+	"""
+	Legacy mSupply moved margin to the store's item settings in 6.06 and
+	zeroes the item's own, so this is always 0 for current mSupply data.
+	"""
+	margin: Float! @deprecated(reason: "Since 3.5.0. Always 0: margin is per store. Use itemStoreProperties.margin instead")
 	weight: Float!
 	atcCategory: String!
 	ddd: String!
@@ -6591,6 +6600,12 @@ type Mutations {
 	updatePurchaseOrderLine(storeId: String!, input: UpdatePurchaseOrderLineInput!): UpdatePurchaseOrderLineResponse!
 	deletePurchaseOrderLines(storeId: String!, ids: [String!]!): [DeletePurchaseOrderLineResponseWithId!]!
 	insertSyncMessage(storeId: String!, input: InsertSyncMessageInput!): InsertSyncMessageResponse!
+	"""
+	Replaces a store's common medicines with this list, in this order
+	(#2188). Saved at the store's own site, by staff who can change
+	dispensing records there.
+	"""
+	upsertCommonMedicines(storeId: String!, input: [CommonMedicineInput!]!): OkResponse!
 }
 
 """
@@ -6783,6 +6798,16 @@ type NameStoreJoinNode {
 	id: String!
 	storeId: String!
 	nameId: String!
+}
+
+type NameTagConnector {
+	totalCount: Int!
+	nodes: [NameTagNode!]!
+}
+
+type NameTagNode {
+	id: String!
+	name: String!
 }
 
 union NamesResponse = NameConnector
@@ -7053,11 +7078,6 @@ type PatientNode {
 	id: String!
 	name: String!
 	code: String!
-	"""
-	Whether this is a store's unnamed patient, the one record its walk-in
-	visits are dispensed to. Search never returns it.
-	"""
-	isUnnamed: Boolean!
 	code2: String
 	firstName: String
 	lastName: String
@@ -7370,6 +7390,7 @@ enum PreferenceKey {
 	receivePaymentsFromPrescriptions
 	globalLogo
 	decimalPlacesForNumbers
+	reportStoreTags
 	blindStocktake
 	manageVaccinesInDoses
 	manageVvmStatusForStock
@@ -7396,7 +7417,6 @@ enum PreferenceKey {
 	showIndicativePriceInRequisitions
 	doNotPrintPlaceholderLineLabels
 	promptForBatchAndExpiryOnInboundShipments
-	commonMedicines
 	dispensingScreen
 	useUnnamedPatient
 	startWithUnnamedPatient
@@ -7435,7 +7455,6 @@ enum PreferenceValueNodeType {
 	STRING
 	COLOUR
 	IMAGE
-	COMMON_MEDICINES
 	DISPENSING_SCREEN
 }
 
@@ -7490,10 +7509,6 @@ type PreferencesNode {
 	invoiceStatusOptions: [InvoiceNodeStatus!]!
 	doNotPrintPlaceholderLineLabels: Boolean!
 	promptForBatchAndExpiryOnInboundShipments: Boolean!
-	"""
-	The medicines shown as cards on the Simple dispensing screen, in order.
-	"""
-	commonMedicines: [CommonMedicineNode!]!
 	"""
 	Which screen dispensing opens on: the store's own value where it has
 	one, else the global value.
@@ -8362,6 +8377,10 @@ type Queries {
 		"""
 		sort: [NameSortInput!]
 	): NamesResponse!
+	"""
+	Every name tag (maintained in legacy mSupply), sorted by name
+	"""
+	nameTags(storeId: String!): NameTagConnector!
 	store(id: String!): StoreResponse!
 	stores(
 		"""
@@ -8977,6 +8996,11 @@ type Queries {
 	history of its own and added on top of real consumption when calculating AMC
 	"""
 	consumptionEstimates(storeId: String!, forStoreId: String!): ConsumptionEstimatesNode!
+	"""
+	The medicines a store shows as cards on the Simple dispensing screen,
+	in card order (#2188)
+	"""
+	commonMedicines(storeId: String!): [CommonMedicineNode!]!
 	centralServer: CentralServerQueryNode!
 	activeVvmStatuses(storeId: String!): VvmstatusesResponse!
 	getVvmStatusLogByStockLine(storeId: String!, stockLineId: String!): VvmstatusLogResponse!
@@ -9243,6 +9267,18 @@ type ReportNode {
 	isActive: Boolean!
 	argumentSchema: FormSchemaNode
 	version: String!
+	"""
+	The store tags this report is displayed for on the Reports page. Set
+	per report code, so every version of a report has the same tags. Empty
+	means every store.
+	"""
+	storeTagIds: [String!]!
+	"""
+	Whether the queried store sees this report on the Reports page without
+	pressing its category's "Show more": it has no store tags, or the store has one
+	of them. A report that isn't displayed can still be run.
+	"""
+	isDisplayed: Boolean!
 }
 
 union ReportResponse = ReportNode | QueryReportError
@@ -11938,11 +11974,18 @@ union UpdatePurchaseOrderResponse = IdResponse | UpdatePurchaseOrderError
 input UpdateReportInput {
 	id: String!
 	isActive: Boolean!
+	"""
+	The store tags the report is displayed for on the Reports page. Applies
+	to the report's code, so to every version of it. An empty list displays
+	it for every store. Leave out to keep the current tags.
+	"""
+	storeTagIds: [String!]
 }
 
 type UpdateReportNode {
 	id: String!
 	isActive: Boolean!
+	storeTagIds: [String!]!
 }
 
 type UpdateRequestRequisitionError {
@@ -12496,7 +12539,6 @@ input UpsertPreferencesInput {
 	showIndicativePriceInRequisitions: [BoolStorePrefInput!]
 	doNotPrintPlaceholderLineLabels: [BoolStorePrefInput!]
 	promptForBatchAndExpiryOnInboundShipments: [BoolStorePrefInput!]
-	commonMedicines: [CommonMedicinesInput!]
 	dispensingScreen: DispensingScreenNode
 	dispensingScreenStoreOverride: [DispensingScreenStoreOverrideInput!]
 	useUnnamedPatient: Boolean

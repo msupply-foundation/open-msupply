@@ -1798,13 +1798,18 @@ export type CentralDataTableChangesNode = {
 export enum CentralDataTableNode {
   Currency = 'CURRENCY',
   Item = 'ITEM',
+  ItemStoreJoin = 'ITEM_STORE_JOIN',
   LocationType = 'LOCATION_TYPE',
   MasterList = 'MASTER_LIST',
+  MasterListLine = 'MASTER_LIST_LINE',
+  MasterListNameJoin = 'MASTER_LIST_NAME_JOIN',
   Name = 'NAME',
   NameStoreJoin = 'NAME_STORE_JOIN',
   Store = 'STORE',
   Unit = 'UNIT',
   User = 'USER',
+  UserPermission = 'USER_PERMISSION',
+  UserStoreJoin = 'USER_STORE_JOIN',
 }
 
 export type CentralDataTooManyCells = CentralDataImportErrorInterface & {
@@ -2134,6 +2139,10 @@ export type CodeRequired = UpsertSiteErrorInterface & {
 };
 
 export type CommonMedicineInput = {
+  /**
+   * Up to three amounts, in the item's own unit; empty for a card that asks
+   * for the amount
+   */
   amounts: Array<Scalars['Float']['input']>;
   itemId: Scalars['String']['input'];
 };
@@ -2146,11 +2155,6 @@ export type CommonMedicineNode = {
    */
   amounts: Array<Scalars['Float']['output']>;
   itemId: Scalars['String']['output'];
-};
-
-export type CommonMedicinesInput = {
-  storeId: Scalars['String']['input'];
-  value: Array<CommonMedicineInput>;
 };
 
 export type ConfigureNamePropertiesResponse = Success;
@@ -4898,6 +4902,13 @@ export type InsertInboundShipmentLineInput = {
   sellPricePerPack: Scalars['Float']['input'];
   shippedNumberOfPacks?: InputMaybe<Scalars['Float']['input']>;
   shippedPackSize?: InputMaybe<Scalars['Float']['input']>;
+  /**
+   * The new line's authorisation state, on a purchase-order-linked shipment
+   * whose store requires line authorisation (omitted: Pending); ignored on
+   * any other line. Passed or Rejected needs the authorise permission on any
+   * external line, including one that ignores it.
+   */
+  status?: InputMaybe<InvoiceLineStatusType>;
   taxPercentage?: InputMaybe<Scalars['Float']['input']>;
   totalBeforeTax?: InputMaybe<Scalars['Float']['input']>;
   volumePerPack?: InputMaybe<Scalars['Float']['input']>;
@@ -6120,12 +6131,6 @@ export type InvoiceNode = {
   insurancePolicy?: Maybe<InsurancePolicyNode>;
   invoiceNumber: Scalars['Int']['output'];
   isCancellation: Scalars['Boolean']['output'];
-  /**
-   * Whether the invoice is for a store's unnamed patient, so a list can show
-   * its translated label without loading each row's patient
-   * (spec/prescriptions rules › the unnamed patient)
-   */
-  isForUnnamedPatient: Scalars['Boolean']['output'];
   lines: InvoiceLineConnector;
   /** Inbound Shipment <-> Outbound Shipment, where Inbound Shipment originated from Outbound Shipment */
   linkedShipment?: Maybe<InvoiceNode>;
@@ -6465,6 +6470,11 @@ export type ItemNode = {
   isVaccine: Scalars['Boolean']['output'];
   itemDirections: Array<ItemDirectionNode>;
   itemStoreProperties?: Maybe<ItemStorePropertiesNode>;
+  /**
+   * Legacy mSupply moved margin to the store's item settings in 6.06 and
+   * zeroes the item's own, so this is always 0 for current mSupply data.
+   * @deprecated Since 3.5.0. Always 0: margin is per store. Use itemStoreProperties.margin instead
+   */
   margin: Scalars['Float']['output'];
   masterLists?: Maybe<Array<MasterListNode>>;
   /** @deprecated Since 2.16.0. Use universalCode instead */
@@ -7296,6 +7306,12 @@ export type Mutations = {
   updateTemperatureBreach: UpdateTemperatureBreachResponse;
   updateVaccination: UpdateVaccinationResponse;
   updateVvmStatusLog: UpdateVvmStatusResponse;
+  /**
+   * Replaces a store's common medicines with this list, in this order
+   * (#2188). Saved at the store's own site, by staff who can change
+   * dispensing records there.
+   */
+  upsertCommonMedicines: OkResponse;
   upsertPrescriptionRequestLine: UpsertPrescriptionRequestLineResponse;
   /** Set requested for each line in request requisition to calculated */
   useSuggestedQuantity: UseSuggestedQuantityResponse;
@@ -8108,6 +8124,11 @@ export type MutationsUpdateVvmStatusLogArgs = {
   storeId: Scalars['String']['input'];
 };
 
+export type MutationsUpsertCommonMedicinesArgs = {
+  input: Array<CommonMedicineInput>;
+  storeId: Scalars['String']['input'];
+};
+
 export type MutationsUpsertPrescriptionRequestLineArgs = {
   input: UpsertPrescriptionRequestLineInput;
   storeId: Scalars['String']['input'];
@@ -8268,6 +8289,18 @@ export type NameStoreJoinNode = {
   id: Scalars['String']['output'];
   nameId: Scalars['String']['output'];
   storeId: Scalars['String']['output'];
+};
+
+export type NameTagConnector = {
+  __typename: 'NameTagConnector';
+  nodes: Array<NameTagNode>;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type NameTagNode = {
+  __typename: 'NameTagNode';
+  id: Scalars['String']['output'];
+  name: Scalars['String']['output'];
 };
 
 export type NamesResponse = NameConnector;
@@ -8618,11 +8651,6 @@ export type PatientNode = {
   gender?: Maybe<GenderTypeNode>;
   id: Scalars['String']['output'];
   isDeceased: Scalars['Boolean']['output'];
-  /**
-   * Whether this is a store's unnamed patient, the one record its walk-in
-   * visits are dispensed to. Search never returns it.
-   */
-  isUnnamed: Scalars['Boolean']['output'];
   lastName?: Maybe<Scalars['String']['output']>;
   name: Scalars['String']['output'];
   nextOfKin?: Maybe<PatientNode>;
@@ -8895,7 +8923,6 @@ export enum PreferenceKey {
   BlindStocktake = 'blindStocktake',
   CanChangeTargetMonthsOfStock = 'canChangeTargetMonthsOfStock',
   CanCreateInternalOrderFromARequisition = 'canCreateInternalOrderFromARequisition',
-  CommonMedicines = 'commonMedicines',
   CustomTranslations = 'customTranslations',
   CustomTranslationsV2 = 'customTranslationsV2',
   DaysInMonth = 'daysInMonth',
@@ -8924,6 +8951,7 @@ export enum PreferenceKey {
   PreventTransfersMonthsBeforeInitialisation = 'preventTransfersMonthsBeforeInitialisation',
   PromptForBatchAndExpiryOnInboundShipments = 'promptForBatchAndExpiryOnInboundShipments',
   ReceivePaymentsFromPrescriptions = 'receivePaymentsFromPrescriptions',
+  ReportStoreTags = 'reportStoreTags',
   RequisitionAutoFinalise = 'requisitionAutoFinalise',
   SecondThresholdForExpiringItems = 'secondThresholdForExpiringItems',
   SelectDestinationStoreForAnInternalOrder = 'selectDestinationStoreForAnInternalOrder',
@@ -8979,7 +9007,6 @@ export enum PreferenceValueNodeType {
   BackdatingData = 'BACKDATING_DATA',
   Boolean = 'BOOLEAN',
   Colour = 'COLOUR',
-  CommonMedicines = 'COMMON_MEDICINES',
   CustomTranslations = 'CUSTOM_TRANSLATIONS',
   CustomTranslationsV2 = 'CUSTOM_TRANSLATIONS_V2',
   DispensingScreen = 'DISPENSING_SCREEN',
@@ -9005,8 +9032,6 @@ export type PreferencesNode = {
   blindStocktake: Scalars['Boolean']['output'];
   canChangeTargetMonthsOfStock: Scalars['Boolean']['output'];
   canCreateInternalOrderFromARequisition: Scalars['Boolean']['output'];
-  /** The medicines shown as cards on the Simple dispensing screen, in order. */
-  commonMedicines: Array<CommonMedicineNode>;
   customTranslations: Scalars['JSONObject']['output'];
   customTranslationsV2: Scalars['JSON']['output'];
   daysInMonth: Scalars['Float']['output'];
@@ -9797,6 +9822,11 @@ export type Queries = {
   centralServer: CentralServerQueryNode;
   clinicians: CliniciansResponse;
   /**
+   * The medicines a store shows as cards on the Simple dispensing screen,
+   * in card order (#2188)
+   */
+  commonMedicines: Array<CommonMedicineNode>;
+  /**
    * The store's estimated consumption, entered for a store without consumption
    * history of its own and added on top of real consumption when calculating AMC
    */
@@ -9933,6 +9963,8 @@ export type Queries = {
   /** Available without authorisation in all states (Operational, Initialisation and MigratingDatabase) */
   migrationStatus: MigrationStatusNode;
   nameProperties: NamePropertyResponse;
+  /** Every name tag (maintained in legacy mSupply), sorted by name */
+  nameTags: NameTagConnector;
   /** Query omSupply "name" entries */
   names: NamesResponse;
   numberOfRecordsInPushQueue: Scalars['Int']['output'];
@@ -10160,6 +10192,10 @@ export type QueriesCliniciansArgs = {
   filter?: InputMaybe<ClinicianFilterInput>;
   page?: InputMaybe<PaginationInput>;
   sort?: InputMaybe<Array<ClinicianSortInput>>;
+  storeId: Scalars['String']['input'];
+};
+
+export type QueriesCommonMedicinesArgs = {
   storeId: Scalars['String']['input'];
 };
 
@@ -10476,6 +10512,10 @@ export type QueriesMasterListsArgs = {
   filter?: InputMaybe<MasterListFilterInput>;
   page?: InputMaybe<PaginationInput>;
   sort?: InputMaybe<Array<MasterListSortInput>>;
+  storeId: Scalars['String']['input'];
+};
+
+export type QueriesNameTagsArgs = {
   storeId: Scalars['String']['input'];
 };
 
@@ -11179,8 +11219,20 @@ export type ReportNode = {
   id: Scalars['String']['output'];
   isActive: Scalars['Boolean']['output'];
   isCustom: Scalars['Boolean']['output'];
+  /**
+   * Whether the queried store sees this report on the Reports page without
+   * pressing its category's "Show more": it has no store tags, or the store has one
+   * of them. A report that isn't displayed can still be run.
+   */
+  isDisplayed: Scalars['Boolean']['output'];
   /** Human readable name of the report */
   name: Scalars['String']['output'];
+  /**
+   * The store tags this report is displayed for on the Reports page. Set
+   * per report code, so every version of a report has the same tags. Empty
+   * means every store.
+   */
+  storeTagIds: Array<Scalars['String']['output']>;
   subContext?: Maybe<Scalars['String']['output']>;
   version: Scalars['String']['output'];
 };
@@ -13994,12 +14046,19 @@ export type UpdatePurchaseOrderResponse = IdResponse | UpdatePurchaseOrderError;
 export type UpdateReportInput = {
   id: Scalars['String']['input'];
   isActive: Scalars['Boolean']['input'];
+  /**
+   * The store tags the report is displayed for on the Reports page. Applies
+   * to the report's code, so to every version of it. An empty list displays
+   * it for every store. Leave out to keep the current tags.
+   */
+  storeTagIds?: InputMaybe<Array<Scalars['String']['input']>>;
 };
 
 export type UpdateReportNode = {
   __typename: 'UpdateReportNode';
   id: Scalars['String']['output'];
   isActive: Scalars['Boolean']['output'];
+  storeTagIds: Array<Scalars['String']['output']>;
 };
 
 export type UpdateRequestRequisitionError = {
@@ -14561,7 +14620,6 @@ export type UpsertPreferencesInput = {
   canCreateInternalOrderFromARequisition?: InputMaybe<
     Array<BoolStorePrefInput>
   >;
-  commonMedicines?: InputMaybe<Array<CommonMedicinesInput>>;
   customTranslations?: InputMaybe<Scalars['JSONObject']['input']>;
   /**
    * v2 custom translations, shape: `language -> namespace -> key -> value`.

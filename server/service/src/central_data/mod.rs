@@ -4,7 +4,7 @@ use crate::{
 };
 use cells::{Row, RowError};
 use chrono::NaiveDate;
-use repository::{RepositoryError, StorageConnection};
+use repository::{Pagination, RepositoryError, StorageConnection, StoreRepository, StoreRow};
 use std::{
     any::Any,
     cell::RefCell,
@@ -20,15 +20,23 @@ pub mod cells;
 mod currency;
 pub mod delete;
 mod item;
+mod item_store_join;
 mod location_type;
 pub mod lookup;
 mod master_list;
+mod master_list_line;
+mod master_list_name_join;
+mod master_list_refs;
 mod name;
+mod name_refs;
 mod name_store_join;
 pub mod sheet;
 mod store;
 mod unit;
 mod user;
+mod user_permission;
+mod user_refs;
+mod user_store_join;
 
 #[cfg(test)]
 mod tests;
@@ -53,7 +61,12 @@ pub enum CentralDataTable {
     User,
     Item,
     MasterList,
+    MasterListLine,
+    MasterListNameJoin,
     NameStoreJoin,
+    ItemStoreJoin,
+    UserStoreJoin,
+    UserPermission,
 }
 
 /// Empty exports every record.
@@ -116,7 +129,12 @@ pub struct ExportCount {
 
 impl CentralDataTable {
     pub fn server_admin_only(self) -> bool {
-        matches!(self, CentralDataTable::User)
+        matches!(
+            self,
+            CentralDataTable::User
+                | CentralDataTable::UserStoreJoin
+                | CentralDataTable::UserPermission
+        )
     }
 
     pub fn sheet_name(&self) -> &'static str {
@@ -129,7 +147,12 @@ impl CentralDataTable {
             CentralDataTable::User => "user",
             CentralDataTable::Item => "item",
             CentralDataTable::MasterList => "master_list",
+            CentralDataTable::MasterListLine => "master_list_line",
+            CentralDataTable::MasterListNameJoin => "master_list_name_join",
             CentralDataTable::NameStoreJoin => "name_store_join",
+            CentralDataTable::ItemStoreJoin => "item_store_join",
+            CentralDataTable::UserStoreJoin => "user_store_join",
+            CentralDataTable::UserPermission => "user_permission",
         }
     }
 }
@@ -144,7 +167,12 @@ static TABLES: &[&(dyn ImportTable + Sync)] = &[
     &user::UserTable,
     &item::ItemTable,
     &master_list::MasterListTable,
+    &master_list_line::MasterListLineTable,
+    &master_list_name_join::MasterListNameJoinTable,
     &name_store_join::NameStoreJoinTable,
+    &item_store_join::ItemStoreJoinTable,
+    &user_store_join::UserStoreJoinTable,
+    &user_permission::UserPermissionTable,
 ];
 
 pub(crate) trait ImportTable {
@@ -208,7 +236,7 @@ pub(crate) struct SheetStart<'a> {
 /// before the import.
 #[derive(Default)]
 pub(crate) struct Added {
-    /// Each sees its own name through a join `upsert_store` makes, with an id of its own.
+    /// Each sees its own name through a join `upsert_store_unchecked` makes, with an id of its own.
     pub stores: HashSet<String>,
 }
 
@@ -287,6 +315,22 @@ impl Change {
     }
 }
 
+/// Every store by id, with its name's name. Stores are few, so they're read whole.
+pub(crate) fn stores_with_names(
+    connection: &StorageConnection,
+) -> Result<HashMap<String, (StoreRow, String)>, RepositoryError> {
+    Ok(StoreRepository::new(connection)
+        .query(Pagination::all(), None, None)?
+        .into_iter()
+        .map(|store| {
+            (
+                store.store_row.id.clone(),
+                (store.store_row, store.name_row.name),
+            )
+        })
+        .collect())
+}
+
 /// How the preview and messages name a record whose name can repeat.
 pub(crate) fn name_with_code(name: &str, code: &str) -> String {
     format!("{name} ({code})")
@@ -300,6 +344,50 @@ pub(crate) enum RowFailure {
 impl From<RepositoryError> for RowFailure {
     fn from(error: RepositoryError) -> Self {
         RowFailure::Database(error)
+    }
+}
+
+/// Fails the row with `errors`, if it has any.
+fn fail_if_any(errors: &mut Vec<RowError>) -> Result<(), RowFailure> {
+    if errors.is_empty() {
+        return Ok(());
+    }
+    Err(RowFailure::Invalid(std::mem::take(errors)))
+}
+
+/// Adds `error` to `errors`, unless its column already has one: a row shows at most one error per
+/// column, as a later check may have run against the value an earlier error left.
+fn add_error(errors: &mut Vec<RowError>, error: RowError) {
+    let taken = error.column.is_some() && errors.iter().any(|other| other.column == error.column);
+    if !taken {
+        errors.push(error);
+    }
+}
+
+impl RowFailure {
+    /// Adds its errors to `errors` with `add_error`.
+    fn add_to(self, errors: &mut Vec<RowError>) -> Result<(), RepositoryError> {
+        match self {
+            RowFailure::Database(error) => Err(error),
+            RowFailure::Invalid(found) => {
+                for error in found {
+                    add_error(errors, error);
+                }
+                Ok(())
+            }
+        }
+    }
+
+    /// As `add_to`, for a rule that also `reads` other columns: nothing when one already has an
+    /// error, as the rule then ran against the value that cell left.
+    fn add_rule(self, reads: &[&str], errors: &mut Vec<RowError>) -> Result<(), RepositoryError> {
+        let read_failed = errors
+            .iter()
+            .any(|error| reads.contains(&error.column.as_deref().unwrap_or_default()));
+        match self {
+            RowFailure::Invalid(_) if read_failed => Ok(()),
+            failure => failure.add_to(errors),
+        }
     }
 }
 
@@ -341,6 +429,12 @@ pub fn field_changes(
         .filter(|(_, from, to)| from != to)
         .map(|(column, from, to)| FieldChange { column, from, to })
         .collect()
+}
+
+/// An export's rows in key order, each built with its sort key beside it.
+pub(crate) fn sorted_by<K: Ord>(mut rows: Vec<(K, Vec<sheet::Value>)>) -> Vec<Vec<sheet::Value>> {
+    rows.sort_by(|(a, _), (b, _)| a.cmp(b));
+    rows.into_iter().map(|(_, cells)| cells).collect()
 }
 
 #[derive(Debug, PartialEq)]

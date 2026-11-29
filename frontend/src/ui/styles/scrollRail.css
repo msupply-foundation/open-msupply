@@ -1,0 +1,54 @@
+/*
+ * The scroll rail: a list that scrolls says so before anyone scrolls it
+ * (spec/ui-standards/controls.md § Menus & popovers, #1765).
+ *
+ * Opt in with the `data-scroll-rail` attribute on the element that owns the
+ * `overflow-y: auto` — a dropdown menu, a select/lookup listbox, a popover
+ * body. Global like `[data-flip-rtl]` in index.css rather than a class each
+ * module repeats: CSS modules here don't `composes:`, and every menu has to
+ * look the same, so the rule lives once.
+ *
+ * Why it exists: macOS (and touch platforms) draw overlay scrollbars that
+ * appear only while the list is moving. A menu cut off at a row boundary then
+ * looks complete — the language selector read as offering only the languages
+ * in view. Styling the WebKit/Blink scrollbar pseudo-elements turns the
+ * overlay bar into a classic one that paints at rest, whenever the list
+ * overflows; a list that fits paints nothing.
+ *
+ * The look is a floating pill rather than the platform's full-height rail,
+ * which lands flush against the menu's border and reads as a second frame
+ * beside it. The thumb is inset from the gutter by a transparent border that
+ * `background-clip: content-box` keeps unpainted; the track paints nothing.
+ * Visible at rest, deeper on hover.
+ *
+ * These are the pseudo-elements deliberately, NOT `scrollbar-width` /
+ * `scrollbar-color`: Chromium ignores the pseudos entirely once either
+ * standard property is set (so a scroll-rail element must not set them), and
+ * neither standard property makes an overlay bar paint at rest or can round
+ * or inset a thumb. The enforced floor is Chromium
+ * (scripts/check-min-browser.mjs); off-Blink the list falls back to the
+ * native bar, which is a look, not a defect.
+ */
+
+[data-scroll-rail]::-webkit-scrollbar {
+  inline-size: 0.875rem;
+}
+
+[data-scroll-rail]::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* `--gray-main` at rest clears 3:1 against the raised surface in both themes
+   (WCAG 1.4.11): the rail is the only cue that more options exist, so a
+   border-grey thumb that all but vanishes would leave the bug in place. */
+[data-scroll-rail]::-webkit-scrollbar-thumb {
+  background-color: var(--gray-main);
+  background-clip: content-box;
+  border: 0.3125rem solid transparent;
+  border-radius: 999px;
+  transition: background-color var(--motion-fast);
+}
+
+[data-scroll-rail]:hover::-webkit-scrollbar-thumb {
+  background-color: var(--text-secondary);
+}

@@ -3,19 +3,25 @@ import {
   barReasons,
   distributeIssue,
   fillOrderCompare,
+  lensToUnits,
   round9,
+  unitsToLens,
+  type AllocateUnit,
   type AllocationPreferences,
 } from '@/domain/allocation';
-import type { StoreContextResult } from '../../../store/storeContext.generated';
-import type { SimpleDispensingItemsResult } from './simpleDispensing.generated';
+import { isUnnamedPatientId } from '../patientName';
+import type {
+  SimpleCommonMedicinesResult,
+  SimpleDispensingItemsResult,
+} from './simpleDispensing.generated';
 import type {
   SimpleDispensedVisitResult,
   SimpleDispenseResult,
 } from './simpleDispense.generated';
 
-/** One of the store's common medicines, as the preference holds it. */
+/** One of the store's common medicines, as the screen reads it. */
 export type CommonMedicine =
-  StoreContextResult['preferences']['commonMedicines'][number];
+  SimpleCommonMedicinesResult['commonMedicines'][number];
 
 type ItemsResult = Extract<
   SimpleDispensingItemsResult['items'],
@@ -45,7 +51,37 @@ export interface MedicineCard {
   batches: FillableBatch[];
   /** Units in those batches: what the card offers before the list. */
   stock: number;
+  /**
+   * What its amounts are shown and typed in (rules › vaccines in doses):
+   * doses for a vaccine under manage vaccines in doses, else units. Only how
+   * an amount reads: the card, the list and the save all hold units.
+   */
+  lens: AllocateUnit;
+  /**
+   * While a dispensed visit is edited, what it gave of this medicine and
+   * what it was charged for it. A line still holding that amount is the
+   * visit's as saved (rules › editing a dispensed visit): priced at that
+   * charge, never short, and left as it is by Save changes.
+   */
+  kept?: { units: number; price: number };
 }
+
+/** Whether a line holds what the edited visit gave of its medicine. */
+const keepsAmount = (card: MedicineCard, units: number): boolean =>
+  card.kept !== undefined && round9(units) === round9(card.kept.units);
+
+/**
+ * The stock a line of this many units is checked against: the card's, or,
+ * for a line still holding what an edited visit gave, at least that much,
+ * since saving leaves it on the batches it was taken from. Zero with no card.
+ */
+export const stockFor = (
+  card: MedicineCard | undefined,
+  units: number
+): number => {
+  if (!card) return 0;
+  return keepsAmount(card, units) ? Math.max(card.stock, units) : card.stock;
+};
 
 /**
  * Whether a card's stock is worth stopping for (spec/prescriptions › the
@@ -62,6 +98,37 @@ export type StockState = 'plenty' | 'low' | 'out';
 export type StockLine = 'left' | 'low' | 'out' | undefined;
 
 /**
+ * The batch fields the Simple screen judges a batch by: the cards' batches and
+ * Correct the stock's both carry them.
+ */
+export interface StockBatch {
+  availableNumberOfPacks: number;
+  packSize: number;
+  expiryDate?: string | null;
+  onHold: boolean;
+  location?: { onHold: boolean } | null;
+  vvmStatus?: { unusable: boolean; priority: number } | null;
+}
+
+/**
+ * Whether dispensing may take a batch on its own, whatever it has left
+ * (spec/prescriptions rules › the Simple screen): not on hold, in a location
+ * not on hold, and not barred from issue or from automatic allocation.
+ */
+const dispensable = (
+  batch: StockBatch,
+  prefs: AllocationPreferences,
+  today: Date
+): boolean => {
+  if (batch.onHold || (batch.location?.onHold ?? false)) return false;
+  const barrable = { ...batch, stockLineOnHold: batch.onHold };
+  return (
+    barReasons(barrable, prefs, today).length === 0 &&
+    autoAllocateBarReasons(barrable, prefs, today).length === 0
+  );
+};
+
+/**
  * The item's batches that dispensing may take on its own, in fill order
  * (spec/prescriptions rules › the Simple screen): on-hold stock is hidden from
  * dispensing, and a batch barred from issue or from automatic allocation
@@ -75,14 +142,9 @@ export const fillableBatches = (
   today: Date = new Date()
 ): FillableBatch[] =>
   item.availableBatches.nodes
-    .map(batch => ({ ...batch, stockLineOnHold: batch.onHold }))
     .filter(
       batch =>
-        batch.availableNumberOfPacks > 0 &&
-        !batch.stockLineOnHold &&
-        !(batch.location?.onHold ?? false) &&
-        barReasons(batch, prefs, today).length === 0 &&
-        autoAllocateBarReasons(batch, prefs, today).length === 0
+        batch.availableNumberOfPacks > 0 && dispensable(batch, prefs, today)
     )
     .sort((a, b) => fillOrderCompare(a, b, prefs))
     .map(batch => ({
@@ -125,6 +187,83 @@ export const stockLine = (
   return phone ? undefined : 'left';
 };
 
+/** The preferences a card is built by. */
+export type CardPreferences = AllocationPreferences & {
+  manageVaccinesInDoses?: boolean;
+};
+
+/**
+ * What a medicine's amounts read in (spec/prescriptions rules › vaccines in
+ * doses): doses for a vaccine under manage vaccines in doses, as the line
+ * editor's lens, at the item's doses per unit (below 1 counts as 1).
+ */
+export const countLens = (
+  item: { isVaccine: boolean; doses: number },
+  inDoses: boolean
+): AllocateUnit =>
+  inDoses && item.isVaccine
+    ? { kind: 'doses', dosesPerUnit: Math.max(item.doses, 1) }
+    : { kind: 'units' };
+
+/**
+ * A dose figure without the float dust that dividing by doses per unit and
+ * multiplying back leaves: one dose of a 6-dose vial is saved as 0.166666667
+ * of it, which reads back as 1.000000002 doses. Within a millionth of a whole
+ * dose, the whole dose.
+ */
+const withoutDoseDust = (doses: number): number => {
+  const whole = Math.round(doses);
+  return Math.abs(doses - whole) < 1e-6 ? whole : doses;
+};
+
+/** Units as the medicine's amounts read: doses for a vaccine in doses. */
+export const shownAmount = (
+  card: { lens: AllocateUnit } | undefined,
+  units: number
+): number => {
+  if (!card) return units;
+  const shown = unitsToLens(units, card.lens);
+  return card.lens.kind === 'doses' ? withoutDoseDust(shown) : shown;
+};
+
+/**
+ * Units that are a whole number of doses but for float dust, as exactly that
+ * many doses' worth: a list built a dose at a time adds up to what typing the
+ * total gives, so six doses of a 6-dose vial are the whole vial, and the last
+ * dose isn't refused (rules › vaccines in doses). Units otherwise unchanged.
+ */
+export const dosesExact = (units: number, lens: AllocateUnit): number =>
+  lens.kind === 'doses'
+    ? round9(withoutDoseDust(units * lens.dosesPerUnit) / lens.dosesPerUnit)
+    : units;
+
+/**
+ * The most of a stock a line can stop at: the stock, or for a vaccine counted
+ * in doses the whole doses within it, since doses are typed whole (rules ›
+ * vaccines in doses).
+ */
+export const wholeWithin = (stock: number, lens: AllocateUnit): number =>
+  lens.kind === 'doses'
+    ? round9(
+        Math.floor(withoutDoseDust(stock * lens.dosesPerUnit)) /
+          lens.dosesPerUnit
+      )
+    : stock;
+
+/**
+ * An amount typed as the medicine's amounts read, in units; undefined for
+ * nothing typed, as the field gives it.
+ */
+export const enteredUnits = (
+  card: { lens: AllocateUnit } | undefined,
+  amount: number | undefined
+): number | undefined =>
+  amount === undefined || !card ? amount : lensToUnits(amount, card.lens);
+
+/** Whether a medicine counts in doses, so its amounts are typed whole. */
+export const countsInDoses = (card: { lens: AllocateUnit } | undefined) =>
+  card?.lens.kind === 'doses';
+
 /**
  * The cards, in the store's order. A common medicine whose item didn't come
  * back — the store can no longer dispense it — gets no card.
@@ -132,7 +271,7 @@ export const stockLine = (
 export const buildCards = (
   medicines: CommonMedicine[],
   items: CardItem[],
-  prefs: AllocationPreferences,
+  prefs: CardPreferences,
   today: Date = new Date()
 ): MedicineCard[] => {
   const byId = new Map(items.map(item => [item.id, item]));
@@ -147,6 +286,7 @@ export const buildCards = (
         defaultPricePerUnit: item.defaultPricePerUnit ?? null,
         batches,
         stock: unitsIn(batches),
+        lens: countLens(item, prefs.manageVaccinesInDoses ?? false),
       },
     ];
   });
@@ -229,12 +369,18 @@ export const priceOf = (
     : price;
 };
 
-/** A line's price on a card: zero with no card to price it from. */
+/**
+ * A line's price on a card: zero with no card to price it from, and what the
+ * visit was charged for a line still holding what an edited visit gave.
+ */
 export const linePrice = (
   card: MedicineCard | undefined,
   units: number
-): number =>
-  card ? priceOf(card.batches, units, card.defaultPricePerUnit) : 0;
+): number => {
+  if (!card) return 0;
+  if (card.kept && keepsAmount(card, units)) return card.kept.price;
+  return priceOf(card.batches, units, card.defaultPricePerUnit);
+};
 
 /**
  * Whether two prices read differently to the currency's smallest unit
@@ -277,39 +423,47 @@ export const unitsListed = (
 /**
  * A press: the amount joins the medicine's line, or starts one. A press that
  * would take the list past what the card has leaves the list as it was, so
- * the list never holds more than can be given out.
+ * the list never holds more than can be given out. `lens` is what the
+ * medicine counts in: a vaccine's doses add up to whole doses' worth.
  */
 export const addAmount = (
   lines: readonly ListLine[],
   itemId: string,
   amount: number,
-  stock: number
+  stock: number,
+  lens: AllocateUnit = { kind: 'units' }
 ): ListLine[] => {
   const listed = unitsListed(lines, itemId);
-  const total = round9(listed + amount);
+  const total = dosesExact(round9(listed + amount), lens);
   if (amount <= 0 || total > stock) return [...lines];
   return listed > 0
     ? lines.map(line =>
         line.itemId === itemId ? { itemId, units: total } : line
       )
-    : [...lines, { itemId, units: amount }];
+    : [...lines, { itemId, units: total }];
 };
 
 /**
  * A line's amount entered (spec/prescriptions rules › who it's for and the
  * list): above the stock, it stops at the stock and the line is marked so it
  * can say why; zero or no amount leaves the line as it was, and so does any
- * amount for a medicine with none left, which can only be removed.
+ * amount for a medicine with none left, which can only be removed. `lens` is
+ * what the medicine counts in: a vaccine's line stops at the whole doses
+ * within the stock (rules › vaccines in doses).
  */
 export const setAmount = (
   lines: readonly ListLine[],
   itemId: string,
   units: number | undefined,
-  stock: number
+  stock: number,
+  lens: AllocateUnit = { kind: 'units' }
 ): ListLine[] => {
   if (units == null || units <= 0 || stock <= 0) return [...lines];
+  const amount = dosesExact(units, lens);
   const next: ListLine =
-    units > stock ? { itemId, units: stock, capped: true } : { itemId, units };
+    amount > stock
+      ? { itemId, units: wholeWithin(stock, lens), capped: true }
+      : { itemId, units: amount };
   return lines.map(line => (line.itemId === itemId ? next : line));
 };
 
@@ -342,6 +496,134 @@ export const removeLine = (
 ): ListLine[] => lines.filter(line => line.itemId !== itemId);
 
 /**
+ * What the system shows of a medicine (spec/prescriptions rules › correcting
+ * the stock): the units in the batches dispensing may take on its own, before
+ * the list — the figure a card starts from.
+ */
+export const systemFigure = (
+  batches: readonly StockBatch[],
+  prefs: AllocationPreferences,
+  today: Date = new Date()
+): number =>
+  round9(
+    batches
+      .filter(
+        batch =>
+          batch.availableNumberOfPacks > 0 && dispensable(batch, prefs, today)
+      )
+      .reduce(
+        (sum, batch) => sum + batch.availableNumberOfPacks * batch.packSize,
+        0
+      )
+  );
+
+/**
+ * The batch a count goes to (rules › correcting the stock): of the batches
+ * dispensing may take on its own, empty ones included, the one with the
+ * nearest expiry, a batch with no expiry last. Undefined when there is none,
+ * so there is nothing to add the count to.
+ */
+export const correctionBatch = <B extends StockBatch>(
+  batches: readonly B[],
+  prefs: AllocationPreferences,
+  today: Date = new Date()
+): B | undefined =>
+  batches
+    .filter(batch => dispensable(batch, prefs, today))
+    .sort((a, b) =>
+      fillOrderCompare(a, b, { sortByVvmStatusThenExpiry: false })
+    )[0];
+
+/**
+ * Whether a count can be saved (rules › correcting the stock): something
+ * counted, and more than the system shows. Correcting the stock here only adds
+ * to it, and the same figure changes nothing.
+ */
+export const canSaveCount = (
+  count: number | undefined,
+  figure: number
+): boolean => count !== undefined && round9(count) > round9(figure);
+
+/**
+ * A count the same as the system's figure: nothing to correct. The count field
+ * says so, since Save stays disabled for it.
+ */
+export const countSame = (count: number | undefined, figure: number): boolean =>
+  count !== undefined && round9(count) === round9(figure);
+
+/** A count below the system's figure, which the count field refuses. */
+export const countTooLow = (
+  count: number | undefined,
+  figure: number
+): boolean => count !== undefined && round9(count) < round9(figure);
+
+/**
+ * The packs a count adds to its batch: the difference in units, in that
+ * batch's packs, fractional where a pack splits. The stock afterwards must be
+ * the count exactly, or the counted amount still can't be given. So the packs
+ * are rounded only where the rounded packs make the difference to within float
+ * error: 10 units on packs of 30 is 1/3 of a pack, and 0.333333333 packs would
+ * make 9.99999999. The check is tighter than 9 decimals because the batch
+ * already holds packs of its own, fractional where its pack size is (1.5, 2.5),
+ * and an error just under the 9th decimal can carry once they are added.
+ */
+export const correctionPacks = (
+  count: number,
+  figure: number,
+  packSize: number
+): number => {
+  const difference = count - figure;
+  const packs = difference / packSize;
+  const rounded = round9(packs);
+  return Math.abs(rounded * packSize - difference) < 1e-11 ? rounded : packs;
+};
+
+/**
+ * The reason a correction carries (rules › correcting the stock): with
+ * several positive adjustment reasons staff choose (`ask`); with one, that
+ * one; with none, none.
+ */
+export const correctionReason = (
+  reasons: readonly { id: string }[]
+): { ask: true } | { ask: false; reasonId: string | null } =>
+  reasons.length > 1
+    ? { ask: true }
+    : { ask: false, reasonId: reasons[0]?.id ?? null };
+
+/**
+ * What the notice says to do once the stock is corrected (rules › correcting
+ * the stock): lower the amount while this patient's (what the list holds,
+ * plus an amount typed in the amount box) is still more than the count; with
+ * an amount waiting in the box, nothing more, since the box now takes it;
+ * raise the amount on a line that had stopped at the stock; press Dispense
+ * once the list holds the medicine; or nothing.
+ */
+export const correctedNext = (corrected: {
+  count: number;
+  listed: number;
+  typed: number;
+  stopped: boolean;
+}): 'lower' | 'raise' | 'dispense' | 'none' => {
+  if (round9(corrected.listed + corrected.typed) > round9(corrected.count))
+    return 'lower';
+  if (corrected.typed > 0) return 'none';
+  if (corrected.stopped) return 'raise';
+  return corrected.listed > 0 ? 'dispense' : 'none';
+};
+
+/**
+ * Items with one read again in place of its earlier copy, so the rest keep
+ * their objects. The same array when the item isn't among them.
+ */
+export const withItem = <T extends { id: string }>(
+  items: T[] | undefined,
+  fresh: T
+): T[] | undefined =>
+  items?.some(item => item.id === fresh.id)
+    ? items.map(item => (item.id === fresh.id ? fresh : item))
+    : items;
+
+/**
  * The list's medicines as Dispense's check found them (spec/prescriptions
  * rules › dispensing the visit): the freshly read card, or — for a medicine
  * the read no longer returns, which the store can no longer dispense — its
@@ -366,8 +648,9 @@ export const stockAtCheck = (
  */
 export const shortLines = (
   lines: readonly ListLine[],
-  stockOf: (itemId: string) => number
-): ListLine[] => lines.filter(line => line.units > stockOf(line.itemId));
+  stockOf: (itemId: string, units: number) => number
+): ListLine[] =>
+  lines.filter(line => line.units > stockOf(line.itemId, line.units));
 
 /**
  * The lines whose price at Dispense's check differs from the price the screen
@@ -385,7 +668,8 @@ export const repricedLines = (
   lines.filter(line => {
     const was = shown.get(line.itemId);
     const now = checked.find(card => card.item.id === line.itemId);
-    if (was === undefined || !now || line.units > now.stock) return false;
+    if (was === undefined || !now || line.units > stockFor(now, line.units))
+      return false;
     return priceDiffers(was, linePrice(now, line.units), decimals);
   });
 
@@ -488,12 +772,11 @@ export interface VisitRecord {
 /**
  * Who a visit is dispensed to: a registered patient, or the store's unnamed
  * patient (rules › the unnamed patient), whose record the server gives once
- * Dispense is pressed.
+ * Dispense is pressed and which is told apart by its id.
  */
 export interface DispensedTo {
   id: string;
   name: string;
-  isUnnamed?: boolean;
 }
 
 /** The two dispensing preferences that decide who a visit starts with. */
@@ -531,7 +814,7 @@ export const unnamedAfterDispense = (
   prefs: UnnamedPreferences
 ): boolean =>
   prefs.useUnnamedPatient &&
-  (to.isUnnamed === true || prefs.startWithUnnamedPatient);
+  (isUnnamedPatientId(to.id) || prefs.startWithUnnamedPatient);
 
 /** What became of a save, as far as the screen can tell. */
 export type SaveReply =
