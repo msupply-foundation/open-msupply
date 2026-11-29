@@ -318,7 +318,7 @@ export const PlanTab: Component = () => {
                   onChange={save}
                 />
                 <FormSection title={t('label.documents')} headingLevel="h3">
-                  <Text variant="bodySmall" class={styles.examples}>
+                  <Text variant="body" class={styles.examples}>
                     {t('tender.plan.internal-documents-examples')}
                   </Text>
                   <TenderDocumentsPanel
