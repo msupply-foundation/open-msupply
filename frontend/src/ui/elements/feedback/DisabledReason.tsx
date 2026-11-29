@@ -29,9 +29,12 @@ export const DisabledReason = (props: DisabledReasonProps) => (
     <span id={props.id} hidden>
       {props.text}
     </span>
+    {/* The mark keeps InfoTooltip's own name ("More information"), not the
+        reason: the control's aria-describedby already reads the reason, so
+        naming the mark with it too made a screen reader say it twice in a
+        row. The reason still reads when the mark is opened. */}
     <InfoTooltip
       text={props.text}
-      label={props.text}
       triggerTestId={props.testId}
       triggerClass={styles.mark}
     />
