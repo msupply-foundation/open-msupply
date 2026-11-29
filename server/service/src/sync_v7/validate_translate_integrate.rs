@@ -1062,6 +1062,68 @@ mod test {
         assert_eq!(repo.find_one_by_id("not_the_sites").unwrap(), None);
     }
 
+    // OMS-REG-DIS-12.236, .238: a medicine the site takes off its list pushes a
+    // delete, and central drops its copy; a delete for a store that isn't the
+    // site's is ignored
+    #[actix_rt::test]
+    async fn central_removes_a_common_medicine_the_site_took_off() {
+        use repository::{CommonMedicineRow, CommonMedicineRowRepository, mock::mock_store_b};
+
+        let connection = setup(
+            "v7_central_removes_a_common_medicine",
+            MockDataInserts::all(),
+        )
+        .await;
+        // The pushing site holds store b; store a is central's own
+        let repo = CommonMedicineRowRepository::new(&connection);
+        let row = |id: &str, store_id: &str| CommonMedicineRow {
+            id: id.to_string(),
+            store_id: store_id.to_string(),
+            sort_order: 0,
+            amounts: "[10.0]".to_string(),
+            item_id: repository::mock::mock_item_a().id,
+        };
+        repo.upsert_one(&row("taken_off", &mock_store_b().id))
+            .unwrap();
+        repo.upsert_one(&row("not_the_sites", &mock_store_a().id))
+            .unwrap();
+
+        let pushed_delete = |id: &str, store_id: &str| SyncBufferRowInsert {
+            table_name: "common_medicine".to_string(),
+            store_id: Some(store_id.to_string()),
+            ..buffer_row(id, SyncAction::Delete, serde_json::json!({}))
+        };
+        SyncBufferRepository::new(&connection)
+            .insert_many(&[
+                pushed_delete("taken_off", &mock_store_b().id),
+                pushed_delete("not_the_sites", &mock_store_a().id),
+            ])
+            .unwrap();
+
+        validate_translate_integrate(
+            &connection,
+            None,
+            SOURCE_SITE_ID,
+            None,
+            SyncContext::Central {
+                source_site_active_store_ids: vec![mock_store_b().id],
+                is_multi_device: false,
+            },
+            false,
+        )
+        .unwrap();
+
+        let (result, error) = buffer_result(&connection, 1);
+        assert_eq!(result, Some(IntegrationResult::Success), "{error:?}");
+        assert_eq!(
+            buffer_result(&connection, 2).0,
+            Some(IntegrationResult::Ignored)
+        );
+
+        assert_eq!(repo.find_one_by_id("taken_off").unwrap(), None);
+        assert!(repo.find_one_by_id("not_the_sites").unwrap().is_some());
+    }
+
     #[actix_rt::test]
     async fn integrate_distinct_records_unaffected() {
         let connection = setup(

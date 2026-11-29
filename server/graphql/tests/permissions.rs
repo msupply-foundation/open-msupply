@@ -11,11 +11,11 @@ use service::{
 };
 
 use graphql_batch_mutations::BatchMutations;
+use graphql_common_medicine::{CommonMedicineMutations, CommonMedicineQueries};
 use graphql_general::{GeneralMutations, GeneralQueries};
 use graphql_invoice::{InvoiceMutations, InvoiceQueries};
 use graphql_invoice_line::InvoiceLineMutations;
 use graphql_location::{LocationMutations, LocationQueries};
-use graphql_preference::{CommonMedicineMutations, CommonMedicineQueries};
 use graphql_reports::ReportQueries;
 use graphql_requisition::{RequisitionMutations, RequisitionQueries};
 use graphql_requisition_line::RequisitionLineMutations;
