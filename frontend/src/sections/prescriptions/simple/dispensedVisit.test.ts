@@ -92,7 +92,7 @@ const record = (fields: Partial<DispensedRecord> = {}): DispensedRecord => ({
   createdDatetime: '2026-11-20T09:24:00Z',
   backdatedDatetime: null,
   cancelledDatetime: null,
-  patient: { id: 'p1', name: 'Somchai', code: 'NHF0102', isUnnamed: false },
+  patient: { id: 'p1', name: 'Somchai', code: 'NHF0102' },
   pricing: { totalAfterTax: 0 },
   lines: { nodes: [] },
   ...fields,
@@ -183,7 +183,7 @@ describe('visitLines (spec/prescriptions rules › a dispensed visit)', () => {
     expect(medicines).toBe(medicinesGiven(lines, String));
   });
 
-  // OMS-REG-DIS-12.404: a vaccine's amount reads in doses where the store
+  // OMS-REG-DIS-12.405: a vaccine's amount reads in doses where the store
   // counts vaccines in doses, at the item's doses per unit; the amount itself
   // stays in units.
   it('reads a vaccine in doses under manage vaccines in doses', () => {
@@ -192,7 +192,11 @@ describe('visitLines (spec/prescriptions rules › a dispensed visit)', () => {
       line('Paracetamol 500mg', 20, 200),
     ];
     expect(
-      visitLines(lines, true).map(given => [given.name, given.units, given.lens])
+      visitLines(lines, true).map(given => [
+        given.name,
+        given.units,
+        given.lens,
+      ])
     ).toEqual([
       ['BCG', 0.3, { kind: 'doses', dosesPerUnit: 10 }],
       ['Paracetamol 500mg', 20, { kind: 'units' }],

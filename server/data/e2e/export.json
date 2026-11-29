@@ -113492,6 +113492,62 @@
   },
   {
    "cursor": 3574,
+   "record_id": "e2e_isj_gry_itm_stats",
+   "received_datetime": "2026-11-26T00:00:00",
+   "integration_started_datetime": null,
+   "integration_datetime": null,
+   "integration_error": null,
+   "integration_result": null,
+   "table_name": "item_store_join",
+   "action": "Upsert",
+   "data": {
+    "id": "e2e_isj_gry_itm_stats",
+    "item_id": "e2e_item_itm_stats",
+    "store_id": "80004C94067A4CE5A34FC343EB1B4306",
+    "default_sell_price_per_pack": 0.0,
+    "ignore_for_orders": false,
+    "margin": 25.0,
+    "default_location_id": null
+   },
+   "sync_version": "V7",
+   "app_version": null,
+   "source_site_id": 6,
+   "store_id": "80004C94067A4CE5A34FC343EB1B4306",
+   "transfer_store_id": null,
+   "patient_id": null,
+   "reference_id": null,
+   "is_integrated": false
+  },
+  {
+   "cursor": 3575,
+   "record_id": "e2e_isj_feat_itm_stats",
+   "received_datetime": "2026-11-26T00:00:00",
+   "integration_started_datetime": null,
+   "integration_datetime": null,
+   "integration_error": null,
+   "integration_result": null,
+   "table_name": "item_store_join",
+   "action": "Upsert",
+   "data": {
+    "id": "e2e_isj_feat_itm_stats",
+    "item_id": "e2e_item_itm_stats",
+    "store_id": "e2e_feature_store",
+    "default_sell_price_per_pack": 0.0,
+    "ignore_for_orders": false,
+    "margin": 10.0,
+    "default_location_id": null
+   },
+   "sync_version": "V7",
+   "app_version": null,
+   "source_site_id": 6,
+   "store_id": "e2e_feature_store",
+   "transfer_store_id": null,
+   "patient_id": null,
+   "reference_id": null,
+   "is_integrated": false
+  },
+  {
+   "cursor": 3576,
    "record_id": "e2e_item_dis_doses",
    "received_datetime": "2026-11-27T00:00:00",
    "integration_started_datetime": null,
@@ -113527,7 +113583,7 @@
    "is_integrated": false
   },
   {
-   "cursor": 3575,
+   "cursor": 3577,
    "record_id": "e2e_master_list_dis_doses",
    "received_datetime": "2026-11-27T00:00:00",
    "integration_started_datetime": null,
@@ -113555,7 +113611,7 @@
    "is_integrated": false
   },
   {
-   "cursor": 3576,
+   "cursor": 3578,
    "record_id": "e2e_mll_dis_doses",
    "received_datetime": "2026-11-27T00:00:00",
    "integration_started_datetime": null,
@@ -113580,7 +113636,7 @@
    "is_integrated": false
   },
   {
-   "cursor": 3577,
+   "cursor": 3579,
    "record_id": "e2e_mlnj_gry_dis_doses",
    "received_datetime": "2026-11-27T00:00:00",
    "integration_started_datetime": null,
@@ -113604,7 +113660,7 @@
    "is_integrated": false
   },
   {
-   "cursor": 3578,
+   "cursor": 3580,
    "record_id": "e2e_master_list_dis_doses",
    "received_datetime": "2026-11-27T00:00:00",
    "integration_started_datetime": null,
@@ -113627,7 +113683,7 @@
    "is_integrated": false
   },
   {
-   "cursor": 3579,
+   "cursor": 3581,
    "record_id": "e2e_master_list_dis_doses",
    "received_datetime": "2026-11-27T00:00:00",
    "integration_started_datetime": null,

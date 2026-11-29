@@ -5435,12 +5435,6 @@ type InvoiceNode {
 	otherPartyName: String!
 	otherPartyId: String!
 	"""
-	Whether the invoice is for a store's unnamed patient, so a list can show
-	its translated label without loading each row's patient
-	(spec/prescriptions rules › the unnamed patient)
-	"""
-	isForUnnamedPatient: Boolean!
-	"""
 	User that last edited invoice, if user is not found in system default unknown user is returned
 	Null is returned for transfers, where inbound has not been edited yet
 	Null is also returned for system created invoices like inventory adjustments
@@ -5845,7 +5839,11 @@ type ItemNode {
 	outerPackSize: Int!
 	volumePerOuterPack: Float!
 	volumePerPack: Float!
-	margin: Float!
+	"""
+	Legacy mSupply moved margin to the store's item settings in 6.06 and
+	zeroes the item's own, so this is always 0 for current mSupply data.
+	"""
+	margin: Float! @deprecated(reason: "Since 3.5.0. Always 0: margin is per store. Use itemStoreProperties.margin instead")
 	weight: Float!
 	atcCategory: String!
 	ddd: String!
@@ -7080,11 +7078,6 @@ type PatientNode {
 	id: String!
 	name: String!
 	code: String!
-	"""
-	Whether this is a store's unnamed patient, the one record its walk-in
-	visits are dispensed to. Search never returns it.
-	"""
-	isUnnamed: Boolean!
 	code2: String
 	firstName: String
 	lastName: String

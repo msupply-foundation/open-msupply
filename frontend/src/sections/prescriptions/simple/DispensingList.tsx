@@ -35,6 +35,7 @@ import {
   linePrice,
   shownAmount,
   stockFor,
+  wholeWithin,
   type ListLine,
   type MedicineCard,
 } from './simpleDispensingLogic';
@@ -582,6 +583,13 @@ export const DispensingList = (props: {
                           : '';
                       };
                       const stock = () => stockFor(card(), line.units);
+                      // What a short line can give instead: the stock, or a
+                      // vaccine's whole doses within it (rules › vaccines in
+                      // doses).
+                      const giveInstead = () => {
+                        const now = card();
+                        return now ? wholeWithin(stock(), now.lens) : stock();
+                      };
                       // The unit as set up, never pluralised (#666); an item
                       // with no unit leaves no gap.
                       const amountText = (key: LocaleKey, quantity: number) =>
@@ -597,8 +605,8 @@ export const DispensingList = (props: {
                             <td>
                               <span class={styles.name}>{name()}</span>
                               <Show when={unit()}>
-                                {name => (
-                                  <span class={styles.unit}>{name()}</span>
+                                {label => (
+                                  <span class={styles.unit}>{label()}</span>
                                 )}
                               </Show>
                             </td>
@@ -686,7 +694,7 @@ export const DispensingList = (props: {
                                   </p>
                                   <div class={styles.lineActions}>
                                     <Show
-                                      when={stock() > 0}
+                                      when={giveInstead() > 0}
                                       fallback={
                                         <Button
                                           variant="secondary"
@@ -707,12 +715,15 @@ export const DispensingList = (props: {
                                         disabled={props.locked}
                                         data-testid="give-instead-button"
                                         onClick={() =>
-                                          props.onAmount(line.itemId, stock())
+                                          props.onAmount(
+                                            line.itemId,
+                                            giveInstead()
+                                          )
                                         }
                                       >
                                         {t('button.give-instead', {
                                           quantity: roundedText(
-                                            shown(stock())
+                                            shown(giveInstead())
                                           ),
                                         })}
                                       </Button>

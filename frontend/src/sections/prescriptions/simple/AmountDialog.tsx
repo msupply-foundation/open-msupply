@@ -75,10 +75,10 @@ export const AmountDialog = (props: {
   // The unit as the store set it up, singular or plural: units are never
   // pluralised by the app (#666). An item with no unit leaves no gap.
   const amountText = (key: LocaleKey, quantity: number) =>
-    t(key, { quantity: roundedText(shown(quantity)), unit: unit(quantity) }).replace(
-      /\s+/g,
-      ' '
-    );
+    t(key, {
+      quantity: roundedText(shown(quantity)),
+      unit: unit(quantity),
+    }).replace(/\s+/g, ' ');
 
   // Why a typed amount can't be added (rules › another amount, and other
   // medicines): the stock the system shows, and, once the list holds some of
@@ -87,12 +87,16 @@ export const AmountDialog = (props: {
     const limit = amountLimit(props.card.stock, props.available);
     if (limit.selected <= 0)
       return amountText('messages.system-shows-only', limit.stock);
-    return tPlural('messages.system-shows-only-selected', shown(limit.selected), {
-      quantity: roundedText(shown(limit.stock)),
-      unit: unit(limit.stock),
-      selected: roundedText(shown(limit.selected)),
-      available: roundedText(shown(limit.upTo)),
-    }).replace(/\s+/g, ' ');
+    return tPlural(
+      'messages.system-shows-only-selected',
+      shown(limit.selected),
+      {
+        quantity: roundedText(shown(limit.stock)),
+        unit: unit(limit.stock),
+        selected: roundedText(shown(limit.selected)),
+        available: roundedText(shown(limit.upTo)),
+      }
+    ).replace(/\s+/g, ' ');
   };
 
   // Under the field's error, or the notice that none is available.
@@ -102,9 +106,7 @@ export const AmountDialog = (props: {
         allowed={props.correctStock.allowed}
         disabled={props.locked}
         onCorrect={() =>
-          props.correctStock.open(typedUnits() ?? 0, () =>
-            amountField.focus()
-          )
+          props.correctStock.open(typedUnits() ?? 0, () => amountField.focus())
         }
       />
     </div>

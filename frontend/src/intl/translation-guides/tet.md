@@ -106,9 +106,12 @@ questions.
 | count (verb)           | sura                      | _sura_ 2, _konta_ 2                                                                 |
 | try again              | koko fila fali            | 2 of 4                                                                              |
 | server                 | servedor                  | 18 of 18                                                                            |
+| common medicines       | ai-moruk komún            | settled 2026-11-26 (Simple screen common medicines editor)                          |
 
 ## Open questions
 
+- **adjustment reason word order**: _razaun ajustamentu_ (`stocktake.line-error.reason-not-provided`,
+  Tetum order) vs _Ajustamentu razaun_ (`error.provide-valid-reason`, English order).
 - **Status vs Estatus**: _estatus_ (9, e.g. `label.status`) vs _status_ kept in English (5:
   `button.save-and-confirm-status`, `info.manual-shipment`, `messages.off-hold-confirmation`).
 - **error**: _erru_ (5) vs _sala_ (`auth.alert-title`) vs _problema_ (`error.unable-to-load-data`).
