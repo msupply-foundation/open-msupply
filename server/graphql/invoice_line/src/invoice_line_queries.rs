@@ -16,8 +16,8 @@ use graphql_types::types::{
 };
 use repository::{
     DateFilter, DatetimeFilter, EqualFilter, InvoiceLineFilter, InvoiceLineSort,
-    InvoiceLineSortField, InvoiceLineType, InvoiceStatus, InvoiceType, PaginationOption,
-    StringFilter,
+    InvoiceLineSortField, InvoiceLineType, InvoiceRowRepository, InvoiceStatus, InvoiceType,
+    PaginationOption, StringFilter,
 };
 use service::{
     auth::{Resource, ResourceAccessRequest},
@@ -200,10 +200,20 @@ pub fn draft_outbound_lines(
     item_id: &str,
     invoice_id: &str,
 ) -> Result<DraftStockOutItemData> {
+    // Only reads the line's batches, so it needs the permission to view the invoice, not to
+    // edit it: a view-only user opens a line read-only. Saving checks the edit permission.
+    let invoice_type = InvoiceRowRepository::new(&ctx.service_provider().connection()?)
+        .find_one_by_id(invoice_id)?
+        .map(|invoice| invoice.r#type);
+    let resource = match invoice_type {
+        Some(InvoiceType::Prescription) => Resource::QueryPrescription,
+        _ => Resource::QueryOutboundShipment,
+    };
+
     let user = validate_auth(
         ctx,
         &ResourceAccessRequest {
-            resource: Resource::MutateOutboundShipment,
+            resource,
             store_id: Some(store_id.to_string()),
             require_central_standalone: false,
         },

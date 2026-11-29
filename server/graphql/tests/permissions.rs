@@ -1453,3 +1453,52 @@ async fn test_graphql_permissions_resource_mapping() {
         );
     }
 }
+
+/// draftStockOutLines only reads a line's batches, so it asks for the permission to view the
+/// invoice it is given, by the invoice's type, not the permission to edit outbound shipments (#2454)
+#[actix_rt::test]
+async fn test_graphql_permissions_draft_stock_out_lines() {
+    use graphql_invoice_line::InvoiceLineQueries;
+
+    let (_, _, connection_manager, settings) = setup_graphql_test(
+        InvoiceLineQueries,
+        InvoiceLineMutations,
+        "test_graphql_permissions_draft_stock_out_lines",
+        MockDataInserts::all(),
+    )
+    .await;
+
+    for (invoice_id, resource) in [
+        ("outbound_shipment_a", Resource::QueryOutboundShipment),
+        ("prescription_a", Resource::QueryPrescription),
+    ] {
+        let test_service = TestService::new(ResourceAccessRequest {
+            resource,
+            store_id: Some("store_a".to_string()),
+            require_central_standalone: false,
+        });
+        let query = format!(
+            r#"query Query {{
+                  draftStockOutLines(storeId: \"store_a\", itemId: \"item_a\", invoiceId: \"{invoice_id}\") {{
+                    draftLines {{ id }}
+                  }}
+                }}"#
+        );
+        let result = graphql_core::test_helpers::run_test_gql_query(
+            &settings,
+            &query,
+            &None,
+            Some(service_provider(&test_service, &connection_manager)),
+        )
+        .await;
+
+        if !format!("{result}").contains("Just abort the request") {
+            panic!("Unexpected error for {invoice_id}: {result}");
+        }
+        assert_eq!(
+            None,
+            test_service.error(),
+            "Permission error for {invoice_id}"
+        );
+    }
+}
