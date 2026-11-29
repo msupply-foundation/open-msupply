@@ -2,13 +2,13 @@ use std::io::Cursor;
 
 use chrono::{Duration, NaiveDate, SubsecRound, Utc};
 use repository::{
-    ActivityLogType, CurrencyRow, CurrencyRowRepository, EqualFilter, StorageConnection,
-    SyncFileReferenceRowRepository, TenderDocumentFilter, TenderDocumentPurpose,
-    TenderDocumentRepository, TenderDocumentRow, TenderDocumentRowRepository,
-    TenderExchangeRateRowRepository, TenderLineRowRepository, TenderQuoteEvaluationOutcome,
-    TenderQuoteFilter, TenderQuoteRepository, TenderQuoteRow, TenderQuoteRowRepository, TenderRow,
-    TenderRowRepository, TenderStatus, TenderSupplierAddedBy, TenderSupplierRow,
-    TenderSupplierRowRepository,
+    ActivityLogType, CurrencyRow, CurrencyRowRepository, EqualFilter, NameRow, NameRowRepository,
+    StorageConnection, SyncFileReferenceRowRepository, TenderAdvertisingRoute,
+    TenderDocumentFilter, TenderDocumentPurpose, TenderDocumentRepository, TenderDocumentRow,
+    TenderDocumentRowRepository, TenderExchangeRateRowRepository, TenderLineRowRepository,
+    TenderQuoteEvaluationOutcome, TenderQuoteFilter, TenderQuoteRepository, TenderQuoteRow,
+    TenderQuoteRowRepository, TenderRow, TenderRowRepository, TenderStatus, TenderSupplierAddedBy,
+    TenderSupplierRow, TenderSupplierRowRepository,
     mock::{
         MockDataInserts, currency_a, currency_b, mock_item_a, mock_item_b, mock_name_a,
         mock_name_b, mock_store_a, mock_user_account_a,
@@ -29,7 +29,9 @@ use crate::{
         },
     },
     tender_document::{StoredTenderDocumentFile, TENDER_DOCUMENT_TABLE_NAME},
-    tender_quote::quote_template::layout::{FIRST_LINE_ROW, QUOTE_SHEET_NAME, QuoteTemplateColumn},
+    tender_quote::quote_template::layout::{
+        FIRST_LINE_ROW, HEADING_ROW, QUOTE_SHEET_NAME, QuoteTemplateColumn,
+    },
 };
 
 use QuoteTemplateColumn::*;
@@ -141,17 +143,22 @@ impl Fixture {
             .unwrap()
     }
 
+    /// The tender's generic quote template, as the service produces it.
+    fn generic_template(&self) -> Spreadsheet {
+        let file = self
+            .service_provider
+            .tender_quote_service
+            .generate_generic_quote_template(&self.context(), &mock_store_a().id, TENDER)
+            .unwrap();
+        umya_spreadsheet::reader::xlsx::read_reader(Cursor::new(file.bytes), true).unwrap()
+    }
+
     /// The supplier's quote template, as the service produces it.
     fn template(&self, tender_supplier_id: &str) -> Spreadsheet {
         let file = self
             .service_provider
             .tender_quote_service
-            .generate_quote_template(
-                &self.context(),
-                &mock_store_a().id,
-                tender_supplier_id,
-                None,
-            )
+            .generate_quote_template(&self.context(), &mock_store_a().id, tender_supplier_id)
             .unwrap();
         umya_spreadsheet::reader::xlsx::read_reader(Cursor::new(file.bytes), true).unwrap()
     }
@@ -202,6 +209,8 @@ impl Fixture {
                     file_name: file.file_name.clone(),
                     quotes: Vec::new(),
                     refused_rows: Vec::new(),
+                    new_manufacturers: Vec::new(),
+                    ambiguous_manufacturers: Vec::new(),
                     replaced_quote_count: 0,
                     quotes_loaded_datetime: TenderSupplierRowRepository::new(&self.connection)
                         .find_one_by_id(tender_supplier_id)
@@ -311,9 +320,8 @@ fn offer() -> Vec<(QuoteTemplateColumn, &'static str)> {
         (PricePerPack, "4.5"),
         (Currency, "EUR"),
         (ShelfLife, "24 months"),
+        (DeliveryTime, "12 weeks"),
         (Manufacturer, "Maker Labs"),
-        (ManufacturerLeadTimeWeeks, "4"),
-        (DeliveryTimeWeeks, "2"),
         (DeliveryMethod, "Sea"),
     ]
 }
@@ -444,16 +452,14 @@ async fn loading_a_returned_template() {
     assert_eq!(first.currency_id, currency_b().id);
     assert_eq!(first.shelf_life, "24 months");
     assert_eq!(first.manufacturer, "Maker Labs");
-    assert_eq!(first.manufacturer_lead_time_weeks, 4);
-    assert_eq!(first.delivery_time_weeks, 2);
-    assert_eq!(first.delivery_method, repository::TenderDeliveryMethod::Sea);
-    assert_eq!(first.brand_name, None);
+    assert_eq!(first.manufacturer_id, None);
+    // covers: OMS-REG-PRCM-SRC-07.39
+    assert_eq!(first.delivery_time, "12 weeks");
+    assert_eq!(first.delivery_method, "SEA");
     assert_eq!(first.price_adjustment_percent, 0.0);
+    // covers: OMS-REG-PRCM-SRC-07.41
     let line_2 = quotes.iter().find(|q| q.tender_line_id == LINE_2).unwrap();
-    assert_eq!(
-        line_2.delivery_method,
-        repository::TenderDeliveryMethod::Air
-    );
+    assert_eq!(line_2.delivery_method, "AIR");
 
     // covers: OMS-REG-PRCM-01.13
     assert!(quotes.iter().all(|q| {
@@ -582,16 +588,12 @@ async fn rows_that_cant_be_loaded_are_reported_and_left_out() {
         &mut book,
         row(7),
         LINE_1,
-        &with(offer(), DeliveryMethod, "Rail"),
+        &with(offer(), DeliveryMethod, " Rail then road "),
     );
     // A row with only the line's identifier: nothing the supplier fills in.
     add_row(&mut book, row(8), LINE_2, &[]);
-    add_row(
-        &mut book,
-        row(9),
-        LINE_2,
-        &with(offer(), DeliveryTimeWeeks, "1.5"),
-    );
+    // Line 1's identifier with line 2's number.
+    add_row(&mut book, row(9), LINE_1, &with(offer(), LineNumber, "2"));
 
     let check = fixture.prepare(SUPPLIER_A, xlsx(&book)).unwrap().check;
     let refused = |row_number: u32| {
@@ -646,24 +648,26 @@ async fn rows_that_cant_be_loaded_are_reported_and_left_out() {
             vec![QuoteRowProblem::NotMoreThanZero { column }]
         );
     }
-    // covers: OMS-REG-PRCM-SRC-07.24
-    assert_eq!(
-        refused(row(7)).unwrap().problems,
-        vec![QuoteRowProblem::UnknownDeliveryMethod {
-            value: "Rail".to_string()
-        }]
-    );
+    // covers: OMS-REG-PRCM-SRC-07.40
+    assert_eq!(refused(row(7)), None);
+    let other_method = check
+        .quotes
+        .iter()
+        .find(|quote| quote.row_number == row(7))
+        .unwrap();
+    assert_eq!(other_method.delivery_method, "Rail then road");
     // covers: OMS-REG-PRCM-SRC-07.4
     assert_eq!(refused(row(8)), None);
     assert!(check.quotes.iter().all(|quote| quote.row_number != row(8)));
+    // covers: OMS-REG-PRCM-SRC-07.33
     assert_eq!(
         refused(row(9)).unwrap().problems,
-        vec![QuoteRowProblem::NotWholeWeeks {
-            column: DeliveryTimeWeeks,
-            value: "1.5".to_string()
+        vec![QuoteRowProblem::LineMismatch {
+            line_id: LINE_1.to_string(),
+            line_number: "2".to_string(),
         }]
     );
-    assert_eq!(check.refused_rows.len(), 9);
+    assert_eq!(check.refused_rows.len(), 8);
 
     // The report reads as the front end shows it: the line number and each reason.
     assert_eq!(
@@ -678,15 +682,182 @@ async fn rows_that_cant_be_loaded_are_reported_and_left_out() {
     // covers: OMS-REG-PRCM-SRC-07.8
     fixture.load(SUPPLIER_A, xlsx(&book), None).unwrap();
     let quotes = fixture.quotes(SUPPLIER_A);
-    assert_eq!(quotes.len(), 1);
-    assert_eq!(quotes[0].tender_line_id, LINE_1);
-    assert_eq!(quotes[0].price_per_pack, 4.5);
+    assert_eq!(quotes.len(), 2);
+    assert!(quotes.iter().all(|quote| quote.tender_line_id == LINE_1));
     let logs = tender_logs(
         &fixture.connection,
         TENDER,
         ActivityLogType::TenderQuotesLoaded,
     );
-    assert_eq!(parse(&logs[0].changed_to)["quote-count"], json!(1));
+    assert_eq!(parse(&logs[0].changed_to)["quote-count"], json!(2));
+}
+
+/// Sets a cell of the quote sheet as a supplier typing over it does.
+fn set(book: &mut Spreadsheet, column: u32, row: u32, value: &str) {
+    book.get_sheet_by_name_mut(QUOTE_SHEET_NAME)
+        .unwrap()
+        .get_cell_mut((column, row))
+        .set_value_string(value);
+}
+
+#[actix_rt::test]
+async fn rows_a_supplier_adds_or_changes() {
+    let fixture = setup("tender_quotes_load_added_rows", TenderStatus::Advertised).await;
+    let mut book = fixture.template(SUPPLIER_A);
+    fill(&mut book, LINE_1_ROW, &offer());
+    // covers: OMS-REG-PRCM-SRC-07.35
+    // The supplier changes what the tender asked for: none of it is loaded.
+    set(&mut book, ItemName.number(), LINE_1_ROW, "Something else");
+    set(&mut book, RequestedPacks.number(), LINE_1_ROW, "999");
+    // covers: OMS-REG-PRCM-SRC-07.32
+    // A row the supplier adds by typing only line 2's number, after a blank row.
+    let added = LINE_2_ROW + 2;
+    fill(
+        &mut book,
+        added,
+        &with(with(offer(), LineNumber, "2"), PricePerPack, "7"),
+    );
+    // A row with neither the line's identifier nor a line number that is one of the tender's.
+    fill(&mut book, added + 1, &with(offer(), LineNumber, "9"));
+
+    let check = fixture.prepare(SUPPLIER_A, xlsx(&book)).unwrap().check;
+    let quote = |row: u32| check.quotes.iter().find(|quote| quote.row_number == row);
+    assert_eq!(quote(LINE_1_ROW).unwrap().item_name, mock_item_a().name);
+    assert_eq!(quote(added).unwrap().tender_line_id, LINE_2);
+    assert_eq!(quote(added).unwrap().price_per_pack, 7.0);
+    // covers: OMS-REG-PRCM-SRC-07.4
+    assert_eq!(check.quotes.len(), 2);
+    assert_eq!(
+        check.refused_rows,
+        vec![RefusedQuoteRow {
+            row_number: added + 1,
+            line_number: Some(9),
+            problems: vec![QuoteRowProblem::UnknownLine {
+                value: Some("9".to_string())
+            }],
+        }]
+    );
+}
+
+#[actix_rt::test]
+async fn a_template_whose_layout_changed_is_rejected() {
+    let fixture = setup("tender_quotes_load_layout", TenderStatus::Advertised).await;
+
+    // covers: OMS-REG-PRCM-SRC-07.34
+    // A column inserted before Manufacturer moves every heading after it.
+    let mut book = fixture.template(SUPPLIER_A);
+    fill(&mut book, LINE_1_ROW, &offer());
+    book.get_sheet_by_name_mut(QUOTE_SHEET_NAME)
+        .unwrap()
+        .insert_new_column("Q", &1);
+    assert_eq!(
+        fixture.prepare(SUPPLIER_A, xlsx(&book)).unwrap_err(),
+        LoadTenderQuotesError::TemplateLayoutChanged
+    );
+
+    // A heading typed over.
+    let mut book = fixture.template(SUPPLIER_A);
+    fill(&mut book, LINE_1_ROW, &offer());
+    set(&mut book, OfferedPackSize.number(), HEADING_ROW, "Pack");
+    assert_eq!(
+        fixture.prepare(SUPPLIER_A, xlsx(&book)).unwrap_err(),
+        LoadTenderQuotesError::TemplateLayoutChanged
+    );
+
+    // A row inserted above the top block moves the identifiers.
+    let mut book = fixture.template(SUPPLIER_A);
+    fill(&mut book, LINE_1_ROW, &offer());
+    book.get_sheet_by_name_mut(QUOTE_SHEET_NAME)
+        .unwrap()
+        .insert_new_row(&1, &1);
+    assert_eq!(
+        fixture.prepare(SUPPLIER_A, xlsx(&book)).unwrap_err(),
+        LoadTenderQuotesError::TemplateLayoutChanged
+    );
+    assert!(fixture.quotes(SUPPLIER_A).is_empty());
+}
+
+#[actix_rt::test]
+async fn manufacturers_link_to_open_msupplys() {
+    let fixture = setup("tender_quotes_load_manufacturers", TenderStatus::Advertised).await;
+    let manufacturer = repository::mock::mock_name_store_b();
+    let mut book = fixture.template(SUPPLIER_A);
+    // Store B is a manufacturer: written in other capitals and spaces, it still matches.
+    fill(
+        &mut book,
+        LINE_1_ROW,
+        &with(offer(), Manufacturer, " store  b"),
+    );
+    fill(
+        &mut book,
+        LINE_2_ROW,
+        &with(offer(), Manufacturer, "New Maker"),
+    );
+    add_row(
+        &mut book,
+        LINE_2_ROW + 1,
+        LINE_1,
+        &with(offer(), Manufacturer, "new  maker"),
+    );
+
+    // covers: OMS-REG-PRCM-SRC-07.38: listed once, as linking reads names.
+    let check = fixture.prepare(SUPPLIER_A, xlsx(&book)).unwrap().check;
+    assert_eq!(check.new_manufacturers, vec!["New Maker".to_string()]);
+
+    fixture.load(SUPPLIER_A, xlsx(&book), None).unwrap();
+    let quotes = fixture.quotes(SUPPLIER_A);
+    // covers: OMS-REG-PRCM-SRC-07.36
+    let linked = quotes
+        .iter()
+        .find(|q| q.manufacturer == "store  b")
+        .unwrap();
+    assert_eq!(linked.manufacturer_id, Some(manufacturer.id));
+    // covers: OMS-REG-PRCM-SRC-07.37
+    let new = quotes
+        .iter()
+        .find(|q| q.manufacturer == "New Maker")
+        .unwrap();
+    assert_eq!(new.manufacturer_id, None);
+}
+
+#[actix_rt::test]
+async fn a_manufacturer_matching_two_of_open_msupplys_is_listed_apart_from_new_ones() {
+    let fixture = setup(
+        "tender_quotes_load_ambiguous_manufacturers",
+        TenderStatus::Advertised,
+    )
+    .await;
+    // A second manufacturer with Store B's name, as duplicate records in real data have.
+    NameRowRepository::new(&fixture.connection)
+        .upsert_one(&NameRow {
+            id: "load_second_store_b".to_string(),
+            name: "STORE B".to_string(),
+            code: "store_b_2".to_string(),
+            is_manufacturer: true,
+            ..Default::default()
+        })
+        .unwrap();
+    let mut book = fixture.template(SUPPLIER_A);
+    fill(
+        &mut book,
+        LINE_1_ROW,
+        &with(offer(), Manufacturer, "Store B"),
+    );
+    fill(
+        &mut book,
+        LINE_2_ROW,
+        &with(offer(), Manufacturer, "New Maker"),
+    );
+
+    // covers: OMS-REG-PRCM-SRC-07.38, .42
+    let check = fixture.prepare(SUPPLIER_A, xlsx(&book)).unwrap().check;
+    assert_eq!(check.new_manufacturers, vec!["New Maker".to_string()]);
+    assert_eq!(check.ambiguous_manufacturers, vec!["Store B".to_string()]);
+
+    fixture.load(SUPPLIER_A, xlsx(&book), None).unwrap();
+    let quotes = fixture.quotes(SUPPLIER_A);
+    let shared = quotes.iter().find(|q| q.manufacturer == "Store B").unwrap();
+    assert_eq!(shared.manufacturer_id, None);
 }
 
 #[actix_rt::test]
@@ -789,6 +960,20 @@ async fn only_this_suppliers_template_of_this_tender_loads() {
             .unwrap_err(),
         LoadTenderQuotesError::TenderSupplierDoesNotExist
     );
+
+    // covers: OMS-REG-PRCM-SRC-07.30
+    // The generic template loads for whichever invited supplier it is uploaded on, and only on
+    // its own tender.
+    let mut generic = fixture.generic_template();
+    fill(&mut generic, LINE_1_ROW, &offer());
+    fixture.load(SUPPLIER_B, xlsx(&generic), None).unwrap();
+    assert_eq!(fixture.quotes(SUPPLIER_B).len(), 1);
+    assert_eq!(
+        fixture
+            .load(OTHER_SUPPLIER, xlsx(&generic), None)
+            .unwrap_err(),
+        LoadTenderQuotesError::TemplateOfAnotherTender
+    );
 }
 
 #[actix_rt::test]
@@ -824,8 +1009,30 @@ async fn loading_follows_the_tenders_status() {
     );
     assert!(fixture.quotes(SUPPLIER_A).is_empty());
 
+    // covers: OMS-REG-PRCM-SRC-07.31
+    // While Advertised, quotes load only once the response deadline has passed.
+    let advertised = tender_at_status(TENDER, 1, TenderStatus::Advertised);
+    fixture.set_tender(TenderRow {
+        response_deadline_datetime: Some(Utc::now().naive_utc() + Duration::hours(1)),
+        ..advertised.clone()
+    });
+    assert_eq!(
+        fixture
+            .load(SUPPLIER_A, filled(SUPPLIER_A), None)
+            .unwrap_err(),
+        LoadTenderQuotesError::ResponseDeadlineNotPassed
+    );
+    assert_eq!(
+        fixture.prepare(SUPPLIER_A, filled(SUPPLIER_A)).unwrap_err(),
+        LoadTenderQuotesError::ResponseDeadlineNotPassed
+    );
+    assert!(fixture.quotes(SUPPLIER_A).is_empty());
+    fixture.set_tender(TenderRow {
+        response_deadline_datetime: Some(Utc::now().naive_utc() - Duration::hours(1)),
+        ..advertised
+    });
+
     // covers: OMS-REG-PRCM-SRC-07.16
-    at(TenderStatus::Advertised);
     fixture.load(SUPPLIER_A, filled(SUPPLIER_A), None).unwrap();
     let reached = fixture.tender(TENDER).responses_received_datetime;
     fixture.load(SUPPLIER_B, filled(SUPPLIER_B), None).unwrap();
@@ -910,7 +1117,7 @@ async fn a_csv_saved_from_the_template_loads_as_the_workbook_does() {
     fill(
         &mut book,
         LINE_1_ROW,
-        &with(offer(), BrandName, "Amoxil, 500"),
+        &with(offer(), SupplierComment, "Amoxil, 500"),
     );
     fill(&mut book, LINE_2_ROW, &without(offer(), Manufacturer));
     add_row(
@@ -926,7 +1133,7 @@ async fn a_csv_saved_from_the_template_loads_as_the_workbook_does() {
     assert_eq!(from_csv, from_workbook);
     assert_eq!(from_csv.quotes.len(), 2);
     assert_eq!(
-        from_csv.quotes[0].brand_name.as_deref(),
+        from_csv.quotes[0].supplier_comment.as_deref(),
         Some("Amoxil, 500")
     );
     assert_eq!(from_csv.quotes[1].currency_code, "NZD");
@@ -978,8 +1185,6 @@ async fn a_workbooks_numbers_load_whatever_their_format() {
     format_cell(&mut book, OfferedNumberOfPacks, LINE_1_ROW, "#,##0");
     format_cell(&mut book, OfferedPackSize, LINE_1_ROW, "#,##0.00");
     format_cell(&mut book, PricePerPack, LINE_1_ROW, "\"$\"#,##0.00");
-    format_cell(&mut book, ManufacturerLeadTimeWeeks, LINE_1_ROW, "#,##0");
-    format_cell(&mut book, DeliveryTimeWeeks, LINE_1_ROW, "0.00");
     format_cell(&mut book, ShelfLife, LINE_1_ROW, "yyyy-mm-dd");
     let shown = |column: QuoteTemplateColumn| {
         book.get_sheet_by_name(QUOTE_SHEET_NAME)
@@ -989,7 +1194,6 @@ async fn a_workbooks_numbers_load_whatever_their_format() {
     // The cells show the numbers with the separator and the sign.
     assert_eq!(shown(OfferedNumberOfPacks), "1,000");
     assert!(shown(PricePerPack).starts_with('$'));
-    assert_eq!(shown(DeliveryTimeWeeks), "2.00");
 
     let check = fixture.prepare(SUPPLIER_A, xlsx(&book)).unwrap().check;
     assert_eq!(check.refused_rows, vec![]);
@@ -997,8 +1201,6 @@ async fn a_workbooks_numbers_load_whatever_their_format() {
     assert_eq!(quote.offered_number_of_packs, 1000.0);
     assert_eq!(quote.offered_pack_size, 20.0);
     assert_eq!(quote.price_per_pack, 4.5);
-    assert_eq!(quote.manufacturer_lead_time_weeks, 4);
-    assert_eq!(quote.delivery_time_weeks, 2);
     // A text column reads as shown, so a shelf life entered as a date reads as the date.
     assert_eq!(quote.shelf_life, "2027-01-01");
 }
@@ -1145,6 +1347,7 @@ async fn replacing_a_suppliers_quotes() {
         tender_quote_id: Some(replaced[0].id.clone()),
         tender_contract_id: None,
         purpose: TenderDocumentPurpose::ItemSpecific,
+        hsh_file_id: None,
     };
     TenderDocumentRowRepository::new(&fixture.connection)
         .upsert_one(&photo_document)
@@ -1511,4 +1714,73 @@ async fn of_two_first_loads_checked_together_the_second_is_refused() {
     );
     assert_eq!(fixture.quotes(SUPPLIER_A), quotes);
     assert_eq!(fixture.returned_templates(SUPPLIER_A).len(), 1);
+}
+
+#[actix_rt::test]
+async fn a_tender_advertised_through_hsh_loads_no_quote_template() {
+    let fixture = setup(
+        "tender_quotes_load_refused_on_hsh",
+        TenderStatus::ResponsesReceived,
+    )
+    .await;
+    let mut template = fixture.template(SUPPLIER_A);
+    fill(&mut template, LINE_1_ROW, &offer());
+    let tenders = TenderRowRepository::new(&fixture.connection);
+    let tender = tenders.find_one_by_id(TENDER).unwrap().unwrap();
+    tenders
+        .upsert_one(&TenderRow {
+            advertising_route: Some(TenderAdvertisingRoute::Hsh),
+            ..tender
+        })
+        .unwrap();
+
+    // covers: OMS-REG-PRCM-HSH-05.16 — on a tender advertised through HSH, checking and loading a
+    // quote template are both refused, so a supplier's quotes come only from HSH, and nothing is
+    // loaded
+    assert_eq!(
+        fixture.prepare(SUPPLIER_A, xlsx(&template)).unwrap_err(),
+        LoadTenderQuotesError::TenderAdvertisedThroughHsh
+    );
+    assert_eq!(
+        fixture.load(SUPPLIER_A, xlsx(&template), None).unwrap_err(),
+        LoadTenderQuotesError::TenderAdvertisedThroughHsh
+    );
+    assert!(fixture.quotes(SUPPLIER_A).is_empty());
+    assert!(fixture.returned_templates(SUPPLIER_A).is_empty());
+}
+
+#[actix_rt::test]
+async fn quotes_downloaded_from_hsh_are_never_replaced() {
+    let fixture = setup(
+        "tender_quotes_load_hsh_not_replaced",
+        TenderStatus::Advertised,
+    )
+    .await;
+    let mut first = fixture.template(SUPPLIER_A);
+    fill(&mut first, LINE_1_ROW, &offer());
+    fixture.load(SUPPLIER_A, xlsx(&first), None).unwrap();
+    // The supplier's quote came from Health Supply Hub
+    let downloaded = TenderQuoteRow {
+        hsh_quote_line_id: Some("hsh_quote_line".to_string()),
+        ..fixture.quotes(SUPPLIER_A)[0].clone()
+    };
+    TenderQuoteRowRepository::new(&fixture.connection)
+        .upsert_one(&downloaded)
+        .unwrap();
+
+    // covers: OMS-REG-PRCM-HSH-05.9 — loading a quote template is refused, with or without a
+    // reason, and the downloaded quote stays
+    let mut second = fixture.template(SUPPLIER_A);
+    fill(&mut second, LINE_1_ROW, &with(offer(), PricePerPack, "6.5"));
+    assert_eq!(
+        fixture.prepare(SUPPLIER_A, xlsx(&second)).unwrap_err(),
+        LoadTenderQuotesError::QuotesDownloadedFromHsh
+    );
+    assert_eq!(
+        fixture
+            .load(SUPPLIER_A, xlsx(&second), Some("Corrected prices"))
+            .unwrap_err(),
+        LoadTenderQuotesError::QuotesDownloadedFromHsh
+    );
+    assert_eq!(fixture.quotes(SUPPLIER_A), vec![downloaded]);
 }

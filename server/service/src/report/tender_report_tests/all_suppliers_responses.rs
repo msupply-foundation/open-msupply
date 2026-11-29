@@ -29,10 +29,9 @@ fn quote(
         "itemCode": item_code, "itemName": format!("{item_code} item"),
         "supplierReference": format!("{id}-ref"),
         "offeredNumberOfPacks": 20.0, "offeredPackSize": 100.0, "pricePerPack": 4.5,
-        "currencyCode": "USD", "shelfLife": "24 months", "manufacturer": "Maker Ltd",
-        "brandName": null, "countryOfOrigin": "India",
-        "manufacturerLeadTimeWeeks": 6, "deliveryTimeWeeks": 3, "deliveryMethod": "SEA",
-        "leadTimeComment": null, "supplierComment": null
+        "currencyCode": "USD", "shelfLife": "24 months",
+        "manufacturer": "MAKER LTD.", "manufacturerName": "Maker Ltd",
+        "deliveryTime": "12 weeks", "deliveryMethod": "SEA", "supplierComment": null
     });
     if let (Value::Object(quote), Value::Object(overrides)) = (&mut quote, overrides) {
         quote.extend(overrides);
@@ -54,12 +53,15 @@ fn responses_data() -> Value {
             invited("ts_alpha", "alpha", "Alpha Medical", json!({ "counts": { "linesBid": 1, "quotes": 1 } }))
         ] },
         "tenderQuotes": { "nodes": [
-            quote("q_z3", "ts_zeta", 3, "PCM500", json!({})),
+            quote("q_z3", "ts_zeta", 3, "PCM500", json!({
+                "manufacturer": "Unlisted Labs", "manufacturerName": "Unlisted Labs",
+                "deliveryMethod": "Courier"
+            })),
             quote("q_z1", "ts_zeta", 1, "AMX500", json!({ "currencyCode": "EUR" })),
             quote("q_z2", "ts_zeta", 2, "ORS", json!({ "deliveryMethod": "ROAD" })),
             quote("q_a1", "ts_alpha", 1, "AMX500", json!({
-                "pricePerPack": 0.0125, "brandName": "Amoxil", "deliveryMethod": "AIR",
-                "leadTimeComment": "Stock on hand", "supplierComment": "Price held for 90 days"
+                "pricePerPack": 0.0125, "deliveryTime": "2 weeks, stock on hand",
+                "deliveryMethod": "AIR", "supplierComment": "Price held for 90 days"
             }))
         ] },
         "names": { "nodes": [{ "id": "first", "name": "First Name Ltd" }] }
@@ -127,14 +129,10 @@ async fn all_suppliers_responses_lists_each_supplier_then_its_quotes() {
             "Offered pack size",
             "Price per pack",
             "Currency",
-            "Manufacturer",
-            "Brand or trade name",
-            "Country of origin",
             "Shelf life or expiry",
-            "Manufacturer lead time (weeks)",
-            "Delivery time (weeks)",
+            "Delivery time",
+            "Manufacturer",
             "Method of delivery",
-            "Lead time comment",
             "Supplier comment"
         ]
     );
@@ -150,18 +148,19 @@ async fn all_suppliers_responses_lists_each_supplier_then_its_quotes() {
             "100",
             "0.0125",
             "USD",
-            "Maker Ltd",
-            "Amoxil",
-            "India",
             "24 months",
-            "6",
-            "3",
+            "2 weeks, stock on hand",
+            "Maker Ltd",
             "Air",
-            "Stock on hand",
             "Price held for 90 days"
         ]
     );
     assert_eq!(rows[5][6..8], ["4.50", "EUR"]);
+    // Sea, Air and Road read as words, any other method as the supplier gave it; a
+    // manufacturer with no link reads as the supplier wrote it
+    assert_eq!(rows[5][10..12], ["Maker Ltd", "Sea"]);
+    assert_eq!(rows[6][10..12], ["Maker Ltd", "Road"]);
+    assert_eq!(rows[7][10..12], ["Unlisted Labs", "Courier"]);
 
     // The tender's number and response deadline head it
     assert_eq!(

@@ -2,13 +2,13 @@
 # (spec/procurement/evaluation ui-surface EV1, EV3).
 #
 # `timezoneOffset` is the browser's offset in hours: the server counts "today"
-# in it, and rejects a changed rate dated later.
+# in it, and rejects a changed rate dated later. On the line page and its
+# writes, a quote's shelf life given as an expiry date is counted from it.
 
 fragment TenderEvaluationPreferredQuote on TenderEvaluationQuoteNode {
   id
   supplierName
-  manufacturer
-  brandName
+  manufacturerName
   offeredNumberOfPacks
   offeredPackSize
   offeredQuantity
@@ -16,8 +16,7 @@ fragment TenderEvaluationPreferredQuote on TenderEvaluationQuoteNode {
   currencyCode
   totalInQuoteCurrency
   totalInStoreCurrency
-  manufacturerLeadTimeWeeks
-  deliveryTimeWeeks
+  deliveryTime
   deliveryMethod
   shelfLife
 }
@@ -162,13 +161,11 @@ fragment TenderEvaluationLineQuote on TenderEvaluationQuoteNode {
   totalInQuoteCurrency
   totalInStoreCurrency
   shelfLife
+  shelfLifeMonths
   manufacturer
-  brandName
-  countryOfOrigin
-  manufacturerLeadTimeWeeks
-  deliveryTimeWeeks
+  manufacturerName
+  deliveryTime
   deliveryMethod
-  leadTimeComment
   supplierComment
   documentsCount
   supplierDocumentsCount
@@ -195,6 +192,7 @@ fragment TenderEvaluationPageLine on TenderEvaluationLineNode {
   internalComment
   evaluationNote
   isRankedByHand
+  requiredShelfLifeMonths
   quoteCount
   quotes {
     ...TenderEvaluationLineQuote
@@ -216,12 +214,14 @@ query tenderEvaluationLine(
   $tenderId: String!
   $tenderLineId: String!
   $sort: TenderEvaluationQuoteSortInput
+  $timezoneOffset: Int
 ) {
   tenderEvaluationLine(
     storeId: $storeId
     tenderId: $tenderId
     tenderLineId: $tenderLineId
     sort: $sort
+    timezoneOffset: $timezoneOffset
   ) {
     __typename
     ... on TenderEvaluationLineDetailNode {
@@ -284,8 +284,13 @@ query tenderPriceBlindPreference($storeId: String!) {
 mutation evaluateTenderQuote(
   $storeId: String!
   $input: EvaluateTenderQuoteInput!
+  $timezoneOffset: Int
 ) {
-  evaluateTenderQuote(storeId: $storeId, input: $input) {
+  evaluateTenderQuote(
+    storeId: $storeId
+    input: $input
+    timezoneOffset: $timezoneOffset
+  ) {
     __typename
     ... on EvaluateTenderQuoteError {
       error {
@@ -310,8 +315,13 @@ mutation evaluateTenderQuote(
 mutation updateTenderLineEvaluation(
   $storeId: String!
   $input: UpdateTenderLineEvaluationInput!
+  $timezoneOffset: Int
 ) {
-  updateTenderLineEvaluation(storeId: $storeId, input: $input) {
+  updateTenderLineEvaluation(
+    storeId: $storeId
+    input: $input
+    timezoneOffset: $timezoneOffset
+  ) {
     __typename
     ... on UpdateTenderLineEvaluationError {
       error {

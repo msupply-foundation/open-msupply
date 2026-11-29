@@ -62,6 +62,7 @@ fn complete_plan(id: &str, number: i64) -> TenderRow {
         tender_number: number,
         status: TenderStatus::Planning,
         sourcing_type: TenderSourcingType::Competitive,
+        advertising_route: Some(TenderAdvertisingRoute::Other),
         created_datetime: Utc::now().naive_utc().with_nanosecond(0).unwrap(),
         created_by: mock_user_account_a().id,
         description: Some("Antimalarials".to_string()),
@@ -424,7 +425,7 @@ async fn mark_tender_as_sent_needs_a_supplier_and_a_route_other_than_hsh() {
     seed_ready_tender(&connection, "hsh", 2);
     TenderRowRepository::new(&connection)
         .upsert_one(&TenderRow {
-            advertising_route: TenderAdvertisingRoute::Hsh,
+            advertising_route: Some(TenderAdvertisingRoute::Hsh),
             ..complete_plan("hsh", 2)
         })
         .unwrap();
@@ -476,5 +477,100 @@ async fn mark_tender_as_sent_needs_a_supplier_and_a_route_other_than_hsh() {
     assert_eq!(
         data["markTenderAsSent"]["error"]["__typename"],
         "MarkTenderNotConfirmed"
+    );
+}
+
+const UPLOAD_TO_HSH: &str = r#"mutation upload($storeId: String!, $id: String!) {
+    uploadTenderToHsh(storeId: $storeId, input: { id: $id }) {
+        __typename
+        ... on TenderNode { hshUploadedDatetime }
+        ... on UploadTenderToHshError { error { __typename description } }
+    }
+}"#;
+
+const CHECK_ON_HSH: &str = r#"mutation check($storeId: String!, $id: String!) {
+    checkTenderOnHsh(storeId: $storeId, input: { id: $id }, timezoneOffset: 0) {
+        __typename
+        ... on TenderHshCheckNode {
+            state
+            unlinkedSuppliers { name }
+            tender { status hshUploadedDatetime hshUploadedBy { userId } hshUrl }
+        }
+        ... on CheckTenderOnHshError { error { __typename } }
+    }
+}"#;
+
+const DOWNLOAD_FROM_HSH: &str = r#"mutation download($storeId: String!, $id: String!) {
+    downloadTenderQuotesFromHsh(storeId: $storeId, input: { id: $id }, timezoneOffset: 0) {
+        __typename
+        ... on TenderHshDownloadNode { quoteCount }
+        ... on DownloadTenderQuotesFromHshError { error { __typename description } }
+    }
+}"#;
+
+/// spec/procurement/hsh/cases/OMS-REG-PRCM-HSH-03, -04, -05 and -06, through GraphQL: what each
+/// refusal is called, and what an uploaded tender shows
+#[actix_rt::test]
+async fn hsh_upload_and_check_answers() {
+    let (connection, settings) = setup("graphql_tender_hsh_upload").await;
+    seed_ready_tender(&connection, "hsh", 1);
+    let tenders = TenderRowRepository::new(&connection);
+    tenders
+        .upsert_one(&TenderRow {
+            advertising_route: Some(TenderAdvertisingRoute::Hsh),
+            ..complete_plan("hsh", 1)
+        })
+        .unwrap();
+    run(&settings, CONFIRM, ids("hsh")).await;
+
+    // covers: OMS-REG-PRCM-HSH-03.5
+    let data = run(&settings, UPLOAD_TO_HSH, ids("hsh")).await;
+    assert_eq!(
+        data["uploadTenderToHsh"]["error"]["__typename"],
+        "HshNotConnected"
+    );
+    let data = run(&settings, CHECK_ON_HSH, ids("hsh")).await;
+    assert_eq!(
+        data["checkTenderOnHsh"]["error"]["__typename"],
+        "TenderNotUploadedToHsh"
+    );
+    // Only an uploaded tender's quotes are downloaded
+    let data = run(&settings, DOWNLOAD_FROM_HSH, ids("hsh")).await;
+    assert_eq!(
+        data["downloadTenderQuotesFromHsh"]["error"]["__typename"],
+        "TenderNotUploadedToHsh"
+    );
+
+    // Uploaded, as a completed upload leaves it
+    let tender = tenders.find_one_by_id("hsh").unwrap().unwrap();
+    tenders
+        .upsert_one(&TenderRow {
+            hsh_uploaded_datetime: Some(tender.created_datetime),
+            hsh_uploaded_by: Some(TEST_USER.to_string()),
+            ..tender
+        })
+        .unwrap();
+
+    // covers: OMS-REG-PRCM-HSH-05.13
+    let data = run(&settings, RETURN, ids("hsh")).await;
+    assert_eq!(
+        data["returnTenderToPlanning"]["error"]["__typename"],
+        "TenderUploadedToHsh"
+    );
+
+    // A check while the server isn't connected asks HSH nothing and changes nothing
+    let data = run(&settings, CHECK_ON_HSH, ids("hsh")).await;
+    let check = &data["checkTenderOnHsh"];
+    assert_eq!(check["state"], "NOT_CONNECTED");
+    assert_eq!(check["tender"]["status"], "CONFIRMED");
+    assert!(check["tender"]["hshUploadedDatetime"].is_string());
+    assert_eq!(check["tender"]["hshUploadedBy"]["userId"], TEST_USER);
+    assert_eq!(check["tender"]["hshUrl"], Value::Null);
+
+    // Downloading needs the server connected to HSH
+    let data = run(&settings, DOWNLOAD_FROM_HSH, ids("hsh")).await;
+    assert_eq!(
+        data["downloadTenderQuotesFromHsh"]["error"]["__typename"],
+        "HshNotConnected"
     );
 }

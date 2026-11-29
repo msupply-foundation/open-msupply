@@ -18,14 +18,15 @@ fn adjusted(id: &str, supplier: &str, unit_cost: f64, adjustment: f64, overrides
     evaluation_quote(id, supplier, Some(unit_cost), quote_overrides)
 }
 
-/// Line 1: Alpha is cheapest as quoted and Zeta lowest once adjusted; Beta, disqualified, would
-/// be lower still. Line 2 has one quote, so no lowest
+/// Line 1: Alpha is cheapest as quoted, so the server marks it lowest, and Zeta is lowest once
+/// adjusted, which the report marks; Beta, disqualified, would be lower still. Line 2 has one
+/// quote, so no lowest
 fn lines() -> Value {
     json!([
         { "id": "line_1", "lineNumber": 1, "item": { "code": "AMX500", "name": "Amoxicillin" },
           "itemName": "Amoxicillin 500mg capsules", "totalQuantity": 2000.0, "quotes": [
-            adjusted("q_1a", "Alpha Medical", 0.04, 25.0, json!({})),
-            adjusted("q_1z", "Zeta Pharma", 0.05, -20.0, json!({ "isLowest": true })),
+            adjusted("q_1a", "Alpha Medical", 0.04, 25.0, json!({ "isLowest": true })),
+            adjusted("q_1z", "Zeta Pharma", 0.05, -20.0, json!({})),
             adjusted("q_1b", "Beta Supplies", 0.02, 0.0, json!({ "evaluationOutcome": "DISQUALIFIED" })),
             adjusted("q_1c", "Cardinal", 0.06, 0.0, json!({}))
         ] },
@@ -79,7 +80,7 @@ async fn supplier_quotes_adjusted_price_lists_quotes_from_the_lowest_adjusted_un
             "Price per pack (NZD)",
             "Unit cost (NZD)",
             "Total (NZD)",
-            "Lead + delivery (weeks)",
+            "Delivery time",
             "Shelf life",
             "+/- %",
             "Adjusted unit cost (NZD)",

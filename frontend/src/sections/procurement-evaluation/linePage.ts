@@ -6,6 +6,7 @@ import {
   type LocaleKey,
 } from '@/intl';
 import type { DocumentFile } from '@/ui/elements/display/DocumentUploadPanel';
+import { deliveryMethodText as deliveryMethod } from '@/sections/procurement/deliveryMethod';
 import { EMPTY_FIELD_VALUE } from '@/domain/customFields/display';
 import { documentRows } from '../procurement/documents/tenderDocuments';
 import type {
@@ -139,163 +140,194 @@ export const specificationText = (line: PageLine): string =>
 
 // ── The quotes table ────────────────────────────────────────────────────────
 
-/** The quote table's column ids (e2e/TESTIDS.md › Procurement › Evaluate). */
+/**
+ * The quote table's column ids (e2e/TESTIDS.md › Procurement › Evaluate), in
+ * the table's order: the fields a supplier fills in on the quote template, in
+ * its order, with the prices before the supplier identifier, then the
+ * evaluators' own (ui-surface EV2 › Quotes).
+ */
 export const QUOTE_COLUMN = {
   supplier: 'supplier',
-  product: 'product',
+  manufacturer: 'manufacturer',
+  packSize: 'packSize',
   quantity: 'quantity',
+  shelfLife: 'shelfLife',
+  deliveryTime: 'deliveryTime',
+  deliveryMethod: 'deliveryMethod',
   supplierComment: 'supplierComment',
   unitCost: 'unitCost',
   total: 'total',
-  priceAdjustmentPercent: 'priceAdjustmentPercent',
-  adjustedUnitCost: 'adjustedUnitCost',
-  rank: 'rank',
-  evaluatorComment: 'evaluatorComment',
+  // TO-DO: the price adjustment isn't offered in v1 (#2608, rules § adjusted
+  // price). If it returns, it is a read-only comparison with a benchmark
+  // quote ("vs benchmark"), not an input. The +/- % and Adjusted unit cost
+  // columns, with the input, are in EvaluateLine.tsx at 861e35e1a5; the
+  // helpers they used (QuoteAdjustment, adjustment.ts, adjustedUnitCostText)
+  // are still here.
+  supplierReference: 'supplierReference',
   decision: 'decision',
+  evaluatorComment: 'evaluatorComment',
+  rank: 'rank',
 } as const;
 
-/**
- * The widths (rem) of the columns shown price blind. Together with the
- * Decision column (judging.ts › decisionWidthRem) they fit the 1180px a
- * desktop screen gives the table at 1440 wide with the app menu open and the
- * details panel closed, so judging a line needs no sideways scrolling
- * (ui-surface EV2 › Quotes).
- */
+/** The columns' widths (rem), each sized to what its cells hold. */
 export const QUOTE_WIDTH_REM = {
   supplier: 11,
-  product: 11.5,
-  quantity: 10.5,
-  supplierComment: 9.5,
-  evaluatorComment: 11.5,
+  manufacturer: 10,
+  packSize: 7.5,
+  quantity: 9,
+  shelfLife: 9.5,
+  deliveryTime: 7.5,
+  deliveryMethod: 7.5,
+  supplierComment: 11,
+  supplierReference: 9,
+  /** The Note's icon button, at the decision buttons' size. */
+  evaluatorComment: 4.5,
 } as const;
 
 export type QuoteColumnId = (typeof QUOTE_COLUMN)[keyof typeof QUOTE_COLUMN];
 
-/** Each column's sort, by its first line (the server's sort fields). */
-export const QUOTE_SORT_KEY: Record<QuoteColumnId, QuoteSortKey> = {
+/** Each column's sort, by what its cell shows first (the server's sort
+ *  fields). The delivery time is free text, so it isn't sorted (sourcing
+ *  rules § a quote's details). */
+export const QUOTE_SORT_KEY: Record<
+  Exclude<QuoteColumnId, 'deliveryTime'>,
+  QuoteSortKey
+> = {
   supplier: 'supplierName',
-  product: 'product',
+  manufacturer: 'product',
+  packSize: 'packSize',
   quantity: 'quantity',
+  shelfLife: 'shelfLife',
+  deliveryMethod: 'deliveryMethod',
   supplierComment: 'supplierComment',
   unitCost: 'unitCost',
   total: 'total',
-  priceAdjustmentPercent: 'priceAdjustment',
-  adjustedUnitCost: 'adjustedUnitCost',
-  rank: 'rank',
-  evaluatorComment: 'evaluatorComment',
+  supplierReference: 'supplierReference',
   decision: 'decision',
+  evaluatorComment: 'evaluatorComment',
+  rank: 'rank',
 };
 
-/** The columns shown only with prices: every price-derived figure and the
- *  rank. */
-const PRICE_COLUMNS: readonly QuoteColumnId[] = [
+/** The columns shown only with prices. */
+const PRICE_COLUMNS = [
   'unitCost',
   'total',
-  'priceAdjustmentPercent',
+] as const satisfies readonly QuoteColumnId[];
+
+/**
+ * The sorts that need prices: the price columns', and the rank's, which
+ * follows cost and so would give the order of costs away.
+ */
+const PRICE_SORT_KEYS: readonly QuoteSortKey[] = [
+  ...PRICE_COLUMNS.map(id => QUOTE_SORT_KEY[id]),
   'adjustedUnitCost',
+  'priceAdjustment',
   'rank',
 ];
-
-const PRICE_SORT_KEYS: readonly QuoteSortKey[] = PRICE_COLUMNS.map(
-  id => QUOTE_SORT_KEY[id]
-);
 
 /** A quote is acceptable once judged so; a preferred quote is acceptable. */
 export const isAcceptable = (quote: LineQuote): boolean =>
   quote.evaluationOutcome === 'ACCEPTABLE';
 
-/**
- * Which columns show: price blind, none of the price columns; with prices,
- * all of them, the rank once a quote is acceptable.
- */
+/** Which columns show: the price columns with prices only, the rest always.
+ *  Pref · Rank keeps its place price blind, so nothing moves when prices
+ *  show. */
 export const quoteColumnVisibility = (
-  showPrices: boolean,
-  quotes: readonly LineQuote[]
+  showPrices: boolean
 ): Record<QuoteColumnId, boolean> => ({
   supplier: true,
-  product: true,
+  manufacturer: true,
+  packSize: true,
   quantity: true,
+  shelfLife: true,
+  deliveryTime: true,
+  deliveryMethod: true,
   supplierComment: true,
   unitCost: showPrices,
   total: showPrices,
-  priceAdjustmentPercent: showPrices,
-  adjustedUnitCost: showPrices,
-  rank: showPrices && quotes.some(isAcceptable),
-  evaluatorComment: true,
+  supplierReference: true,
   decision: true,
+  evaluatorComment: true,
+  rank: true,
 });
 
 /** Whether a column is shown with prices only. */
 export const isPriceColumn = (id: QuoteColumnId): boolean =>
-  PRICE_COLUMNS.includes(id);
+  (PRICE_COLUMNS as readonly QuoteColumnId[]).includes(id);
 
 /**
- * The order the quotes are read in: the user's sort, unless it is a price
- * column while price blind; otherwise from the lowest adjusted unit cost with
- * prices, and by supplier name price blind.
+ * The columns pinned while the rest scroll sideways: the supplier at the
+ * start; the decision, the note and the rank at the end, so the verdict stays
+ * in reach while the quote's details scroll.
+ */
+export const QUOTE_PINNING = {
+  left: [QUOTE_COLUMN.supplier],
+  right: [
+    QUOTE_COLUMN.decision,
+    QUOTE_COLUMN.evaluatorComment,
+    QUOTE_COLUMN.rank,
+  ],
+};
+
+/** Whether a sort can be used: a sort that needs prices only with prices. */
+export const sortOffered = (key: QuoteSortKey, showPrices: boolean): boolean =>
+  showPrices || !PRICE_SORT_KEYS.includes(key);
+
+/**
+ * The order the quotes are read in: the user's sort, unless it needs prices
+ * while price blind; otherwise by Pref · Rank with prices, the preferred
+ * quote first and unranked quotes last, and by supplier name price blind.
  */
 export const quoteSort = (
   userSort: QuoteSort | undefined,
   showPrices: boolean
 ): QuoteSort => {
-  if (userSort && (showPrices || !PRICE_SORT_KEYS.includes(userSort.key)))
-    return userSort;
+  if (userSort && sortOffered(userSort.key, showPrices)) return userSort;
   return showPrices
-    ? { key: 'adjustedUnitCost', desc: false }
+    ? { key: 'rank', desc: false }
     : { key: 'supplierName', desc: false };
 };
 
-// The cells. Each holds two facts, the second muted beneath.
+// The cells. A number shows with the line's unit as it is set up, never
+// pluralised (#666).
 
-/** The product's maker: "Manufacturer · brand, country of origin". */
-export const productText = (quote: LineQuote): string => {
-  const maker = [quote.manufacturer, quote.brandName]
-    .filter(Boolean)
-    .join(' · ');
-  return quote.countryOfOrigin
-    ? `${maker}, ${quote.countryOfOrigin}`
-    : maker || DASH;
-};
+/** The product's maker: the linked manufacturer's name, or as the supplier
+ *  wrote it (sourcing rules § manufacturers). */
+export const productText = (quote: LineQuote): string =>
+  quote.manufacturerName || DASH;
 
-const DELIVERY_METHOD: Record<LineQuote['deliveryMethod'], LocaleKey> = {
-  AIR: 'tender.quote.delivery-method-air',
-  ROAD: 'tender.quote.delivery-method-road',
-  SEA: 'tender.quote.delivery-method-sea',
-};
+/** An amount of the item: "4,000 Vial". */
+const amountText = (line: PageLine, amount: number): string =>
+  `${quantity(amount)} ${line.unitName ?? ''}`.trim();
 
+/** The offered pack size with its unit: "50 Vial". */
+export const packSizeText = (line: PageLine, quote: LineQuote): string =>
+  amountText(line, quote.offeredPackSize);
+
+/** The offered quantity with its unit: "4,000 Vial". */
+export const offeredQuantityText = (line: PageLine, quote: LineQuote): string =>
+  amountText(line, quote.offeredQuantity);
+
+/** The offered number of packs: "80 packs". */
+export const packsText = (quote: LineQuote): string =>
+  tPlural('tender.evaluation.n-packs', quote.offeredNumberOfPacks, {
+    count: quantity(quote.offeredNumberOfPacks),
+  });
+
+/** The details panel's Packs: "80 packs of 50 Vial". */
+export const packsOfText = (line: PageLine, quote: LineQuote): string =>
+  tPlural('tender.evaluation.packs-of', quote.offeredNumberOfPacks, {
+    count: quantity(quote.offeredNumberOfPacks),
+    packSize: packSizeText(line, quote),
+  });
+
+/** The delivery time as the supplier gave it, or a dash. */
+export const deliveryTimeText = (quote: LineQuote): string =>
+  quote.deliveryTime || DASH;
+
+/** Sea, Air or Road in the user's language, or as the supplier gave it. */
 export const deliveryMethodText = (quote: LineQuote): string =>
-  t(DELIVERY_METHOD[quote.deliveryMethod]);
-
-/** "n + n wk lead + delivery, method". */
-export const leadTimeShortText = (quote: LineQuote): string =>
-  t('tender.evaluation.product-lead-time', {
-    lead: quote.manufacturerLeadTimeWeeks,
-    delivery: quote.deliveryTimeWeeks,
-    method: deliveryMethodText(quote),
-  });
-
-/** "n weeks to make, n weeks to deliver, by method". */
-export const leadTimeText = (quote: LineQuote): string =>
-  t('tender.evaluation.lead-time-value', {
-    make: quote.manufacturerLeadTimeWeeks,
-    deliver: quote.deliveryTimeWeeks,
-    method: deliveryMethodText(quote),
-  });
-
-/** "offered quantity unit (pack size × packs)". */
-export const quantityText = (line: PageLine, quote: LineQuote): string =>
-  t('tender.evaluation.quantity-summary', {
-    quantity: quantity(quote.offeredQuantity),
-    unit: line.unitName ?? '',
-    packSize: quantity(quote.offeredPackSize),
-    packs: quantity(quote.offeredNumberOfPacks),
-  }).replace(/ {2,}/g, ' ');
-
-/** "shelf life shelf life", or nothing when the quote gives none. */
-export const shelfLifeText = (quote: LineQuote): string =>
-  quote.shelfLife
-    ? t('tender.evaluation.shelf-life-value', { shelfLife: quote.shelfLife })
-    : '';
+  deliveryMethod(quote.deliveryMethod);
 
 /** The quote offers another pack size than the line asks for. */
 export const packDiffers = (line: PageLine, quote: LineQuote): boolean =>
@@ -305,15 +337,31 @@ export const packDiffers = (line: PageLine, quote: LineQuote): boolean =>
 export const isShort = (line: PageLine, quote: LineQuote): boolean =>
   line.totalQuantity !== null && quote.offeredQuantity < line.totalQuantity;
 
-/** The Documents button's words: "Documents (n)". */
-export const documentsButtonText = (quote: LineQuote): string =>
-  t('tender.evaluation.documents-count', {
-    count: formatNumber(documentCount(quote)),
+/**
+ * The line's required shelf life in months, when the quote has less (rules
+ * § comparing quotes); undefined when it has enough, or when either can't be
+ * read from its text. The server reads both.
+ */
+export const shelfLifeShortOf = (
+  line: PageLine,
+  quote: LineQuote
+): number | undefined => {
+  const required = line.requiredShelfLifeMonths;
+  const offered = quote.shelfLifeMonths;
+  return required !== null && offered !== null && offered < required
+    ? required
+    : undefined;
+};
+
+/** The flag on a quote with too little shelf life: "Under 24 months". */
+export const underMonthsText = (months: number): string =>
+  tPlural('tender.evaluation.under-months', months, {
+    count: quantity(months),
   });
 
-/** How many documents the quote and its supplier have; 0 shows nothing. */
-export const documentCount = (quote: LineQuote): number =>
-  quote.documentsCount + quote.supplierDocumentsCount;
+/** The quote's shelf life or expiry as the supplier gave it, or a dash. */
+export const shelfLifeText = (quote: LineQuote): string =>
+  quote.shelfLife || DASH;
 
 // Prices. Shown only once the rates are confirmed, in the store's currency.
 
@@ -453,6 +501,16 @@ export const changeQuoteAction = (line: {
       ? t('tender.evaluation.change-quote-rates-unconfirmed')
       : t('tender.evaluation.change-quote-price-blind'),
 });
+
+/**
+ * Show prices is the primary button once every quote on the line is
+ * acceptable or disqualified: what is left, ranking and the preferred quote,
+ * needs prices. Before that it stays secondary, so it doesn't pull evaluators
+ * off judging the quotes price blind.
+ */
+export const showPricesIsNextStep = (quotes: readonly LineQuote[]): boolean =>
+  quotes.length > 0 &&
+  quotes.every(quote => quote.evaluationOutcome !== 'NOT_EVALUATED');
 
 /** Rank cheapest first: on a line ranked by hand, with prices, while the
  *  ranks can be changed. */

@@ -156,7 +156,7 @@ export const supplierQuoteRows = (
     numberOfPacks: node.quote.offeredNumberOfPacks,
     // In the currency the supplier quoted in.
     pricePerPack: quotedPriceText(node.quote, home),
-    manufacturer: node.quote.manufacturer,
+    manufacturer: node.quote.manufacturerName,
     dateResponded: node.dateResponded,
     evaluation: evaluationText(node.quote),
   }));

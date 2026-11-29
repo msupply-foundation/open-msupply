@@ -1,12 +1,12 @@
 import { t } from '@/intl';
 import type { SelectOption } from '@/ui/elements/selectors/Select';
-import { incotermLabel } from '../procurement-plan/planDetails';
 import {
   DEFAULT_SORT,
   shownSuppliers,
   type InvitedSupplier,
   type TenderStatus,
 } from './invitedSuppliers';
+import type { Incoterm } from '../procurement-plan/planDetails';
 import type { TenderQuoteTemplatePreviewResult } from './tenderSuppliers.generated';
 
 // The Quote template window and its download (spec/procurement/sourcing
@@ -14,8 +14,9 @@ import type { TenderQuoteTemplatePreviewResult } from './tenderSuppliers.generat
 // the DRAFT note, the preview of the top block and the columns, and the file.
 //
 // The preview shows the template as the downloaded file has it, so its
-// headings and top-block labels are the template's own words, not the app's:
-// the server writes them, in English, from one layout
+// headings, section labels and top-block labels are the template's own words
+// (legacy mSupply's MVP quote template), not the app's: the server writes
+// them, in English, from one layout
 // (server/service/src/tender_quote/quote_template/layout.rs) that this mirrors.
 
 type PreviewTender = TenderQuoteTemplatePreviewResult['tender'];
@@ -24,19 +25,29 @@ export type PreviewLine =
 
 // ── The window ──────────────────────────────────────────────────────────────
 
-/** For supplier: the invited suppliers, in the list's order (by name). */
+/**
+ * For supplier's value for the generic template, for any supplier: the
+ * server's Supplier ID for it, so a returned one loads on whichever supplier
+ * it is uploaded on.
+ */
+export const GENERIC_TEMPLATE = 'ANY';
+
+/**
+ * For supplier: All suppliers (generic) first, then the invited suppliers in
+ * the list's order (by name).
+ */
 export const supplierOptions = (
   suppliers: readonly InvitedSupplier[]
-): SelectOption[] =>
-  shownSuppliers(suppliers, '', DEFAULT_SORT).map(row => ({
+): SelectOption[] => [
+  { value: GENERIC_TEMPLATE, label: t('tender.sourcing.template-generic') },
+  ...shownSuppliers(suppliers, '', DEFAULT_SORT).map(row => ({
     value: row.id,
     label: `${row.supplier.code} · ${row.supplier.name}`,
-  }));
+  })),
+];
 
-/** The supplier chosen when the window opens: the first one listed. */
-export const firstSupplierId = (
-  suppliers: readonly InvitedSupplier[]
-): string | undefined => supplierOptions(suppliers)[0]?.value;
+/** The window opens on the generic template. */
+export const firstSupplierId = (): string => GENERIC_TEMPLATE;
 
 /** "Marked DRAFT until the tender is confirmed." shows in Planning only. */
 export const showsDraftNote = (status: TenderStatus | undefined): boolean =>
@@ -51,24 +62,41 @@ export const canDownload = (
   lineCount: number | undefined
 ): boolean => !!supplierId && lineCount !== undefined && lineCount > 0;
 
+/** With no items, the window says so in place of the preview. */
+export const showsNoItems = (lineCount: number | undefined): boolean =>
+  lineCount === 0;
+
 // ── The file ────────────────────────────────────────────────────────────────
 
-/** The user's IANA time zone, which the template writes Respond by in. */
-export const userTimeZone = (): string =>
-  Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-/**
- * The download route, `/tender_quote_template/{store}/{invited supplier}`,
- * with the time zone the template writes Respond by in.
- */
+/** The download route, `/tender_quote_template/{store}/{invited supplier}`. */
 export const quoteTemplateUrl = (
   storeId: string,
-  tenderSupplierId: string,
-  timezone: string = userTimeZone()
+  tenderSupplierId: string
 ): string =>
   `/tender_quote_template/${encodeURIComponent(storeId)}/${encodeURIComponent(
     tenderSupplierId
-  )}?timezone=${encodeURIComponent(timezone)}`;
+  )}`;
+
+/**
+ * The generic template's route,
+ * `/tender_quote_template/{store}/generic/{tender}`.
+ */
+export const genericTemplateUrl = (storeId: string, tenderId: string): string =>
+  `/tender_quote_template/${encodeURIComponent(
+    storeId
+  )}/generic/${encodeURIComponent(tenderId)}`;
+
+/**
+ * "_tender number_ quote template.xlsx" for the generic template, with
+ * " DRAFT" before ".xlsx" in Planning.
+ */
+export const genericFileName = (tenderNumber: number, draft: boolean): string =>
+  t(
+    draft
+      ? 'tender.sourcing.template-generic-file-name-draft'
+      : 'tender.sourcing.template-generic-file-name',
+    { number: tenderNumber }
+  );
 
 /**
  * "_tender number_-_supplier code_ quote template.xlsx", with " DRAFT" before
@@ -121,14 +149,21 @@ export const fetchQuoteTemplate = async (
   tenderSupplierId: string,
   fallbackName: string,
   fetcher: typeof fetch = fetch
+): Promise<TemplateFetch> =>
+  fetchTemplate(
+    quoteTemplateUrl(storeId, tenderSupplierId),
+    fallbackName,
+    fetcher
+  );
+
+/** Fetches a template from its route; never throws. */
+export const fetchTemplate = async (
+  url: string,
+  fallbackName: string,
+  fetcher: typeof fetch = fetch
 ): Promise<TemplateFetch> => {
   try {
-    const response = await fetcher(
-      quoteTemplateUrl(storeId, tenderSupplierId),
-      {
-        credentials: 'same-origin',
-      }
-    );
+    const response = await fetcher(url, { credentials: 'same-origin' });
     if (!response.ok)
       return { kind: 'error', message: `HTTP ${response.status}` };
     return {
@@ -150,72 +185,57 @@ export const fetchQuoteTemplate = async (
 // ── The preview ─────────────────────────────────────────────────────────────
 
 /**
- * The response deadline as the template writes it: in `timeZone` (the user's),
- * with that zone's offset from UTC at the deadline, so a supplier elsewhere
- * can still read the moment exactly: `YYYY-MM-DD HH:MM (UTC±HH:MM)`.
+ * What the generic template shows for the supplier's name, in the template's
+ * own English (server/service/src/tender_quote/quote_template/layout.rs).
  */
-export const respondBy = (
-  deadline: string | null | undefined,
-  timeZone: string = userTimeZone()
-): string => {
-  if (!deadline) return '';
-  const d = new Date(deadline);
-  if (Number.isNaN(d.getTime())) return '';
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZoneName: 'longOffset',
-  }).formatToParts(d);
-  const part = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find(p => p.type === type)?.value ?? '';
-  // `longOffset` reads "GMT+13:00", or plain "GMT" at UTC.
-  const offset = part('timeZoneName').replace('GMT', '') || '+00:00';
-  return `${part('year')}-${part('month')}-${part('day')} ${part(
-    'hour'
-  )}:${part('minute')} (UTC${offset})`;
-};
+export const GENERIC_SUPPLIER_NAME = 'Filled in by the supplier';
 
 /**
- * The template's top block: the store's organisation name, then each label
- * with its value. The supplier's identifier is the invited supplier's.
+ * The template's top block, each label as the MVP template writes it with its
+ * value: the supplier's code and name, and the identifiers loading reads back.
+ * The generic template is for no one supplier (no supplier chosen): it has no
+ * code, and the supplier writes their name in.
  */
 export const topBlock = (
-  organisationName: string,
   tender: PreviewTender,
-  supplier: InvitedSupplier
-): { organisation: string; rows: { label: string; value: string }[] } => ({
-  organisation: organisationName,
-  rows: [
-    {
-      label: 'Tender',
-      value: [String(tender.number), tender.description ?? '']
-        .filter(Boolean)
-        .join(' '),
-    },
-    {
-      label: 'Supplier',
-      value: `${supplier.supplier.code} ${supplier.supplier.name}`,
-    },
-    { label: 'Respond by', value: respondBy(tender.responseDeadlineDatetime) },
-    {
-      label: 'Incoterm',
-      value: tender.incoterm ? incotermLabel(tender.incoterm) : '',
-    },
-    { label: 'Tender ID', value: tender.id },
-    { label: 'Supplier ID', value: supplier.id },
+  supplier: InvitedSupplier | undefined
+): { label: string; value: string }[] => [
+  { label: 'Supplier code :', value: supplier?.supplier.code ?? '' },
+  {
+    label: 'Supplier Name :',
+    value: supplier?.supplier.name ?? GENERIC_SUPPLIER_NAME,
+  },
+  { label: 'Supplier ID :', value: supplier?.id ?? GENERIC_TEMPLATE },
+  { label: 'Tender ID :', value: tender.id },
+];
+
+/** A label over a run of the template's columns, above the headings. */
+export type TemplateSection = { label: string; span: number };
+
+/**
+ * The two section rows above the headings: who fills in each part, then the
+ * tender's description over its columns and which of the supplier's are
+ * mandatory. A tender with no description is named by its number.
+ */
+export const templateSections = (
+  tender: PreviewTender
+): TemplateSection[][] => [
+  [
+    { label: 'Prefilled by mSupply Tender module', span: 10 },
+    { label: 'To be completed by supplier', span: 10 },
   ],
-});
+  [
+    {
+      label: tender.description?.trim() || `Tender ${tender.number}`,
+      span: 10,
+    },
+    { label: 'Mandatory fields', span: 8 },
+    { label: 'Non Mandatory fields', span: 2 },
+  ],
+];
 
 export type TemplateColumn = {
   heading: string;
-  /** Marked with an asterisk after the heading. */
-  required: boolean;
-  hint?: string;
   /** What the tender gives, for a tender column; blank for a supplier's. */
   value?: (line: PreviewLine) => string;
   numeric?: boolean;
@@ -224,93 +244,79 @@ export type TemplateColumn = {
 const number = (value: number | null | undefined): string =>
   value === null || value === undefined ? '' : String(value);
 
+/** The Incoterms 2020 names, in English as the template writes them. */
+const INCOTERM_NAME: Record<Incoterm, string> = {
+  EXW: 'Ex Works',
+  FCA: 'Free Carrier',
+  CPT: 'Carriage Paid To',
+  CIP: 'Carriage and Insurance Paid To',
+  DAP: 'Delivered at Place',
+  DPU: 'Delivered at Place Unloaded',
+  DDP: 'Delivered Duty Paid',
+  FAS: 'Free Alongside Ship',
+  FOB: 'Free on Board',
+  CFR: 'Cost and Freight',
+  CIF: 'Cost, Insurance and Freight',
+};
+
 /**
- * The template's columns, in order: what the tender gives, then what the
- * supplier fills in. The price heading names the tender's Incoterm code. No
- * column holds anything for staff only: the tender's and supplier's notes,
- * a line's internal comment and its estimated price aren't on the template.
+ * The price heading names the tender's Incoterm by its code and name:
+ * "Offered price per pack [CIF - Cost, Insurance and Freight]".
+ */
+export const priceHeading = (incoterm: Incoterm | null | undefined): string =>
+  incoterm
+    ? `Offered price per pack [${incoterm} - ${INCOTERM_NAME[incoterm]}]`
+    : 'Offered price per pack';
+
+/**
+ * The template's columns, A to T, with the MVP template's headings: what the
+ * tender gives, then what the supplier fills in. No column holds anything for
+ * staff only: the tender's and supplier's notes, a line's internal comment
+ * and its estimated price aren't on the template.
  */
 export const templateColumns = (
-  incotermCode: string | null | undefined
+  incoterm: Incoterm | null | undefined
 ): TemplateColumn[] => [
-  { heading: 'Line ID', required: false, value: line => line.id },
   {
-    heading: 'Line',
-    required: false,
+    heading: 'Line#',
     value: line => String(line.lineNumber),
     numeric: true,
   },
-  { heading: 'Code', required: false, value: line => line.itemCode },
-  { heading: 'Item', required: false, value: line => line.itemName },
+  { heading: 'Internal Line ID', value: line => line.id },
+  { heading: 'Item Code#', value: line => line.itemCode },
+  { heading: 'Item Name', value: line => line.itemName },
   {
-    heading: 'Specifications',
-    required: false,
+    heading: 'Product Specifications',
     value: line => line.productSpecifications ?? '',
   },
-  { heading: 'Unit', required: false, value: line => line.unitName ?? '' },
   {
-    heading: 'Requested pack size',
-    required: false,
-    value: line => number(line.packSize),
-    numeric: true,
-  },
-  {
-    heading: 'Requested packs',
-    required: false,
+    heading: 'Requested Number of Packs',
     value: line => number(line.numberOfPacks),
     numeric: true,
   },
   {
-    heading: 'Requested total',
-    required: false,
-    value: line => number(line.totalQuantity),
+    heading: 'Requested Pack Size',
+    value: line => number(line.packSize),
     numeric: true,
   },
   {
-    heading: 'Supply conditions',
-    required: false,
-    value: line => line.supplyConditions ?? '',
+    heading: 'Requested Total Qty',
+    value: line => number(line.totalQuantity),
+    numeric: true,
   },
-  {
-    heading: 'Supplier identifier',
-    required: false,
-    hint: 'Your own reference for this line',
-  },
-  { heading: 'Offered number of packs', required: true },
-  { heading: 'Offered pack size', required: true },
-  {
-    heading: incotermCode
-      ? `Price per pack (${incotermCode})`
-      : 'Price per pack',
-    required: true,
-  },
-  { heading: 'Currency', required: true, hint: 'Chosen from the list' },
-  {
-    heading: 'Product expiry / shelf life after manufacture',
-    required: true,
-    hint: 'An expiry date for stock already made, or the shelf life after manufacture',
-  },
-  { heading: 'Manufacturer', required: true },
-  { heading: 'Product brand / trade name', required: false },
-  { heading: 'Country of origin', required: false },
-  {
-    heading: 'Manufacturer lead time (weeks)',
-    required: true,
-    hint: 'Order to product ready for shipment; 0 for existing stock',
-  },
-  {
-    heading: 'Delivery time (weeks)',
-    required: true,
-    hint: 'After the manufacturer lead time',
-  },
-  { heading: 'Delivery method', required: true, hint: 'Chosen from the list' },
-  { heading: 'Lead time comment', required: false },
-  { heading: 'Comments', required: false },
+  { heading: 'Conditions', value: line => line.supplyConditions ?? '' },
+  { heading: 'Units', value: line => line.unitName ?? '' },
+  { heading: 'Offered Number of Packs' },
+  { heading: 'Offered Pack Size' },
+  { heading: priceHeading(incoterm) },
+  { heading: 'Currency' },
+  { heading: 'Product expiry' },
+  { heading: 'Delivery Time' },
+  { heading: 'Manufacturer' },
+  { heading: 'Method of delivery' },
+  { heading: 'Supplier Identifier [Inventory item code / name]' },
+  { heading: 'Comments' },
 ];
-
-/** A column's heading as the template writes it: " *" marks a required one. */
-export const columnHeading = (column: TemplateColumn): string =>
-  column.required ? `${column.heading} *` : column.heading;
 
 /** One preview row per tender line, in line-number order. */
 export const previewRows = (lines: readonly PreviewLine[]): PreviewLine[] =>

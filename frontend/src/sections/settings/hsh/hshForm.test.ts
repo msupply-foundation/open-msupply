@@ -4,6 +4,7 @@ import { gated } from '../../../api/gated';
 import type { GraphqlResult } from '../../../api/graphql';
 import {
   buildHshInput,
+  hshConnectedText,
   hshErrorKey,
   hshFieldErrors,
   initialHshForm,
@@ -11,11 +12,21 @@ import {
 } from './hshForm';
 import type { HshSettingsResult } from './hshSettings.generated';
 
+// The key and its values, so a test sees what the line names
+vi.mock('../../../intl', () => ({
+  t: (key: string, values?: Record<string, string>) =>
+    values ? `${key} ${JSON.stringify(values)}` : key,
+}));
+
+const LIVE = 'https://health-supply-hub.msupply.org';
+
 const saved = {
   isEnabled: true,
-  url: 'https://hsh.example.org',
+  url: LIVE,
+  defaultUrl: LIVE,
   username: 'oms',
   isConnected: true,
+  organisationName: 'Ministry of Health',
 };
 
 const failedIds = (errors: ReturnType<typeof hshFieldErrors>) =>
@@ -23,48 +34,107 @@ const failedIds = (errors: ReturnType<typeof hshFieldErrors>) =>
 
 describe('HSH connection form (spec/procurement/hsh/rules.md § Connecting to HSH)', () => {
   // OMS-REG-PRCM-HSH-01.7 — the saved password is never shown
+  // OMS-REG-PRCM-HSH-01.16 — the live HSH, with no custom server, by default
   it('seeds from the saved connection with a blank password', () => {
     expect(initialHshForm(saved)).toEqual({
       isEnabled: true,
-      url: 'https://hsh.example.org',
+      useCustomServer: false,
+      url: '',
       username: 'oms',
       password: '',
     });
     expect(initialHshForm(null)).toEqual({
       isEnabled: false,
+      useCustomServer: false,
       url: '',
       username: '',
       password: '',
     });
   });
 
-  it('sends the details trimmed, with the password as entered', () => {
-    const input = buildHshInput({
+  // OMS-REG-PRCM-HSH-01.17 — any other saved address, such as one saved
+  // before there was a default, is a custom server and is kept
+  it('turns "Use custom server" on for an address other than the live one', () => {
+    expect(
+      initialHshForm({ ...saved, url: 'https://hsh-test.example.org' })
+    ).toMatchObject({
+      useCustomServer: true,
+      url: 'https://hsh-test.example.org',
+    });
+  });
+
+  it('sends the custom address trimmed, and a blank one for the live HSH', () => {
+    const custom = {
       ...initialHshForm(saved),
+      useCustomServer: true,
       url: ' https://x.org ',
       password: ' new ',
+    };
+    expect(buildHshInput(custom)).toEqual({
+      isEnabled: true,
+      url: 'https://x.org',
+      username: 'oms',
+      password: ' new ',
     });
-    expect(input.url).toBe('https://x.org');
-    expect(input.password).toBe(' new ');
+    // Off, a custom address typed earlier isn't sent
+    expect(buildHshInput({ ...custom, useCustomServer: false }).url).toBe('');
   });
 
-  // OMS-REG-PRCM-HSH-01.12, -02.9 — the password is needed for every save and
-  // test, even with one saved
-  it('always needs the password', () => {
+  // OMS-REG-PRCM-HSH-01.20 — turned off, the password isn't sent, so the
+  // saved one is kept
+  it('leaves the password out when the connection is off', () => {
+    const form = { ...initialHshForm(saved), isEnabled: false, password: 'x' };
+    expect(buildHshInput(form).password).toBe('');
+  });
+
+  // OMS-REG-PRCM-HSH-01.23, -02.9 — signing in needs the user name and
+  // password, even with one saved; the address only for a custom server
+  it('needs the user name and password to sign in', () => {
     const form = initialHshForm(saved);
-    expect(failedIds(hshFieldErrors(form, true))).toEqual(['password']);
-    expect(failedIds(hshFieldErrors(form, false))).toEqual(['password']);
+    expect(failedIds(hshFieldErrors(form, 'save'))).toEqual(['password']);
+    expect(failedIds(hshFieldErrors(form, 'test'))).toEqual(['password']);
     expect(
-      failedIds(hshFieldErrors({ ...form, password: 'secret' }, true))
+      failedIds(hshFieldErrors({ ...form, password: 'secret' }, 'save'))
     ).toEqual([]);
+    const blank = { ...initialHshForm(null), isEnabled: true };
+    expect(failedIds(hshFieldErrors(blank, 'save'))).toEqual([
+      'username',
+      'password',
+    ]);
+    expect(
+      failedIds(hshFieldErrors({ ...blank, useCustomServer: true }, 'save'))
+    ).toEqual(['url', 'username', 'password']);
   });
 
-  // OMS-REG-PRCM-HSH-01.3 — the address and user name, when the connection is
-  // on, and for a test
-  it('needs the address and user name only when asked to', () => {
-    const blank = { ...initialHshForm(null), password: 'secret' };
-    expect(failedIds(hshFieldErrors(blank, true))).toEqual(['url', 'username']);
-    expect(failedIds(hshFieldErrors(blank, false))).toEqual([]);
+  // OMS-REG-PRCM-HSH-01.20 — saving it off needs nothing, not even the
+  // password; testing it still does
+  it('needs nothing to save the connection turned off', () => {
+    const off = {
+      ...initialHshForm(null),
+      useCustomServer: true,
+    };
+    expect(failedIds(hshFieldErrors(off, 'save'))).toEqual([]);
+    expect(failedIds(hshFieldErrors(off, 'test'))).toEqual([
+      'url',
+      'username',
+      'password',
+    ]);
+  });
+
+  // OMS-REG-PRCM-HSH-01.19 — the organisation once saved turned on; nothing
+  // for a connection saved before it was kept, or turned off
+  it('names the saved organisation and user', () => {
+    expect(hshConnectedText(saved)).toBe(
+      'messages.hsh-connected {"organisation":"Ministry of Health","username":"oms"}'
+    );
+    expect(
+      hshConnectedText({ ...saved, organisationName: null })
+    ).toBeUndefined();
+    expect(
+      hshConnectedText({ ...saved, isEnabled: false, isConnected: false })
+    ).toBeUndefined();
+    // Nothing while the saved connection is still loading
+    expect(hshConnectedText(undefined)).toBeUndefined();
   });
 
   it('gives each refusal its own message', () => {
@@ -77,6 +147,10 @@ describe('HSH connection form (spec/procurement/hsh/rules.md § Connecting to HS
     expect(
       hshErrorKey({ __typename: 'HshUnexpectedResponse', description: '' })
     ).toBe('error.hsh-unexpected-response');
+    // OMS-REG-PRCM-HSH-01.22, -02.13
+    expect(
+      hshErrorKey({ __typename: 'HshNotIntegrationUser', description: '' })
+    ).toBe('error.hsh-not-integration-user');
   });
 });
 

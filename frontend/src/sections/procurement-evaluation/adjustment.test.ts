@@ -61,15 +61,13 @@ const quote = (over: Partial<LineQuote> = {}): LineQuote => ({
   totalInStoreCurrency: 1000,
   shelfLife: '24 months',
   manufacturer: 'Aspen',
-  brandName: null,
-  countryOfOrigin: null,
-  manufacturerLeadTimeWeeks: 4,
-  deliveryTimeWeeks: 6,
+  manufacturerName: 'Aspen',
+  deliveryTime: '10 weeks',
   deliveryMethod: 'SEA',
-  leadTimeComment: null,
   supplierComment: null,
   documentsCount: 0,
   supplierDocumentsCount: 0,
+  shelfLifeMonths: null,
   ...over,
 });
 

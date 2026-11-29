@@ -29,6 +29,11 @@ pub struct QuoteFigures {
     pub unit_cost: Option<f64>,
     /// Unit cost × (1 + price adjustment ÷ 100).
     pub adjusted_unit_cost: Option<f64>,
+    /// What quotes are compared on: the ranks, the lowest mark and whether the preferred
+    /// quote is the cheapest. The unit cost, since the price adjustment isn't offered in v1
+    /// (spec/procurement/evaluation/rules.md, "Adjusted price"). TO-DO: compare on the
+    /// adjusted unit cost if the adjustment is offered again.
+    pub compared_unit_cost: Option<f64>,
     /// Price per pack × offered number of packs.
     pub total_in_quote_currency: f64,
     /// Total in the quote's currency × the rate.
@@ -52,6 +57,7 @@ pub fn quote_figures(quote: &TenderQuoteRow, rate: Option<f64>) -> QuoteFigures 
         price_per_pack_in_store_currency,
         unit_cost,
         adjusted_unit_cost,
+        compared_unit_cost: unit_cost,
         total_in_quote_currency,
         total_in_store_currency: rate.map(|rate| total_in_quote_currency * rate),
     }
@@ -75,14 +81,14 @@ pub fn costs_equal(a: f64, b: f64) -> bool {
     (a - b).abs() <= RELATIVE_TOLERANCE * a.abs().max(b.abs())
 }
 
-/// A quote as comparing needs it: its id, outcome and adjusted unit cost.
+/// A quote as comparing needs it: its id, outcome and compared unit cost.
 pub trait ComparedQuote {
     fn quote_id(&self) -> &str;
     fn evaluation_outcome(&self) -> TenderQuoteEvaluationOutcome;
-    fn adjusted_unit_cost(&self) -> Option<f64>;
+    fn compared_unit_cost(&self) -> Option<f64>;
 }
 
-/// The ids of a line's lowest quotes: those with the lowest adjusted unit cost among the
+/// The ids of a line's lowest quotes: those with the lowest compared unit cost among the
 /// quotes that aren't disqualified. None when fewer than two quotes aren't disqualified, or
 /// when one of them can't be costed (the tender has no rate for its currency), since then the
 /// lowest can't be told. Quotes with equal lowest costs are all lowest.
@@ -96,7 +102,7 @@ pub fn lowest_quote_ids<Q: ComparedQuote>(quotes: &[Q]) -> Vec<String> {
     }
     let Some(costs) = in_the_running
         .iter()
-        .map(|quote| quote.adjusted_unit_cost())
+        .map(|quote| quote.compared_unit_cost())
         .collect::<Option<Vec<f64>>>()
     else {
         return Vec::new();
@@ -115,19 +121,17 @@ pub struct SupplierNameKey<'a> {
     pub supplier_name: &'a str,
     pub supplier_name_id: &'a str,
     pub manufacturer: &'a str,
-    pub brand_name: Option<&'a str>,
     pub quote_id: &'a str,
 }
 
 /// The supplier-name order: by supplier name, A to Z, with a supplier's own quotes by
-/// manufacturer, A to Z, then brand name, A to Z (a quote with no brand first). Quotes alike
-/// in all of these are in quote id order, so the order never changes between two readings.
-/// Names compare without regard to case.
+/// manufacturer, A to Z. Quotes alike in both are in quote id order, so the order never changes
+/// between two readings. Names compare without regard to case, so a manufacturer the supplier
+/// wrote in other capitals sorts with the one it links to.
 pub fn supplier_name_order(a: &SupplierNameKey, b: &SupplierNameKey) -> Ordering {
     compare_text(a.supplier_name, b.supplier_name)
         .then_with(|| a.supplier_name_id.cmp(b.supplier_name_id))
         .then_with(|| compare_text(a.manufacturer, b.manufacturer))
-        .then_with(|| compare_text(a.brand_name.unwrap_or(""), b.brand_name.unwrap_or("")))
         .then_with(|| a.quote_id.cmp(b.quote_id))
 }
 
@@ -231,7 +235,7 @@ mod test {
         fn evaluation_outcome(&self) -> TenderQuoteEvaluationOutcome {
             self.1
         }
-        fn adjusted_unit_cost(&self) -> Option<f64> {
+        fn compared_unit_cost(&self) -> Option<f64> {
             self.2
         }
     }
@@ -308,28 +312,25 @@ mod test {
 
     #[test]
     fn the_supplier_name_order() {
-        let key = |supplier: &'static str,
-                   manufacturer: &'static str,
-                   brand: Option<&'static str>,
-                   id: &'static str| SupplierNameKey {
-            supplier_name: supplier,
-            supplier_name_id: supplier,
-            manufacturer,
-            brand_name: brand,
-            quote_id: id,
+        let key = |supplier: &'static str, manufacturer: &'static str, id: &'static str| {
+            SupplierNameKey {
+                supplier_name: supplier,
+                supplier_name_id: supplier,
+                manufacturer,
+                quote_id: id,
+            }
         };
         let mut keys = [
-            key("zeta", "Alpha", None, "1"),
-            key("Beta", "Mfr B", Some("brand"), "2"),
-            key("beta", "mfr a", Some("Zed"), "3"),
-            key("beta", "mfr a", Some("able"), "4"),
-            key("beta", "mfr a", None, "6"),
-            key("beta", "mfr a", None, "5"),
+            key("zeta", "Alpha", "1"),
+            key("Beta", "Mfr B", "2"),
+            key("beta", "mfr b", "3"),
+            key("beta", "Mfr A", "6"),
+            key("beta", "mfr a", "5"),
         ];
         keys.sort_by(supplier_name_order);
         let ids: Vec<&str> = keys.iter().map(|key| key.quote_id).collect();
         // "Beta" and "beta" are different suppliers with names equal but for case: each
-        // supplier's quotes stay together. Then manufacturer, brand (none first), quote id.
-        assert_eq!(ids, vec!["2", "5", "6", "4", "3", "1"]);
+        // supplier's quotes stay together. Then manufacturer, then quote id.
+        assert_eq!(ids, vec!["2", "5", "6", "3", "1"]);
     }
 }

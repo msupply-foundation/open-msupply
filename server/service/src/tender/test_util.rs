@@ -4,7 +4,7 @@
 use chrono::{NaiveDate, Timelike, Utc};
 use repository::{
     ActivityLogRow, ActivityLogRowRepository, ActivityLogType, EqualFilter, StorageConnection,
-    TenderDeliveryMethod, TenderExchangeRateRow, TenderLineRow, TenderQuoteEvaluationOutcome,
+    TenderAdvertisingRoute, TenderExchangeRateRow, TenderLineRow, TenderQuoteEvaluationOutcome,
     TenderQuoteRow, TenderRow, TenderSourcingType, TenderStatus, TenderSupplierAddedBy,
     TenderSupplierRow,
     activity_log::{ActivityLogFilter, ActivityLogRepository},
@@ -23,6 +23,7 @@ pub(crate) fn tender_row(id: &str, number: i64, status: TenderStatus) -> TenderR
         tender_number: number,
         status,
         sourcing_type: TenderSourcingType::Competitive,
+        advertising_route: Some(TenderAdvertisingRoute::Other),
         created_datetime: now,
         created_by: mock_user_account_a().id,
         confirmed_datetime: reached_confirmed.then_some(now),
@@ -145,15 +146,13 @@ pub(crate) fn tender_quote_row(
         currency_id: currency_a().id,
         shelf_life: "24 months".to_string(),
         manufacturer: "Manufacturer".to_string(),
-        brand_name: Some("Brand".to_string()),
-        country_of_origin: Some("New Zealand".to_string()),
-        manufacturer_lead_time_weeks: 4,
-        delivery_time_weeks: 2,
-        delivery_method: TenderDeliveryMethod::Sea,
-        lead_time_comment: Some("Lead time comment".to_string()),
+        manufacturer_id: None,
+        delivery_time: "6 weeks".to_string(),
+        delivery_method: "SEA".to_string(),
         supplier_comment: Some("Supplier comment".to_string()),
         price_adjustment_percent: 0.0,
         evaluator_comment: None,
+        hsh_quote_line_id: None,
     }
 }
 

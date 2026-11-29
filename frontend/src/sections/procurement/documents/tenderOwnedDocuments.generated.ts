@@ -17,6 +17,7 @@ export type TenderOwnedDocumentsResult = {
   id: string;
   documents: Array<{
   id: string;
+  isFromHsh: boolean;
   versions: Array<{
   id: string;
   fileName: string;
@@ -31,5 +32,5 @@ export type TenderOwnedDocumentsResult = {
 };
 
 export const TenderOwnedDocuments = {
-  query: "query tenderOwnedDocuments($storeId: String!, $id: String!, $purpose: TenderDocumentPurpose!, $tenderSupplierId: String, $tenderQuoteId: String) {\n  tender(storeId: $storeId, id: $id) {\n    __typename\n    ... on TenderNode {\n      id\n      documents(\n        purpose: $purpose\n        tenderSupplierId: $tenderSupplierId\n        tenderQuoteId: $tenderQuoteId\n      ) {\n        id\n        versions {\n          id\n          fileName\n          createdDatetime\n          totalBytes\n          user {\n            username\n          }\n        }\n      }\n    }\n  }\n}",
+  query: "query tenderOwnedDocuments($storeId: String!, $id: String!, $purpose: TenderDocumentPurpose!, $tenderSupplierId: String, $tenderQuoteId: String) {\n  tender(storeId: $storeId, id: $id) {\n    __typename\n    ... on TenderNode {\n      id\n      documents(\n        purpose: $purpose\n        tenderSupplierId: $tenderSupplierId\n        tenderQuoteId: $tenderQuoteId\n      ) {\n        id\n        isFromHsh\n        versions {\n          id\n          fileName\n          createdDatetime\n          totalBytes\n          user {\n            username\n          }\n        }\n      }\n    }\n  }\n}",
 } as TypedDocument<TenderOwnedDocumentsResult, TenderOwnedDocumentsVariables>;

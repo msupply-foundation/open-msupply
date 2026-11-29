@@ -10,7 +10,7 @@ use repository::{
     UserPermissionRow, UserPermissionRowRepository,
     mock::{
         MockData, MockDataInserts, currency_b, mock_item_a, mock_item_b, mock_name_a, mock_name_b,
-        mock_store_a, mock_store_b,
+        mock_name_store_b, mock_store_a, mock_store_b,
     },
 };
 use serde_json::{Value, json};
@@ -53,12 +53,10 @@ const QUOTES: &str = r#"
                     currencyCode
                     shelfLife
                     manufacturer
-                    brandName
-                    countryOfOrigin
-                    manufacturerLeadTimeWeeks
-                    deliveryTimeWeeks
+                    manufacturerId
+                    manufacturerName
+                    deliveryTime
                     deliveryMethod
-                    leadTimeComment
                     supplierComment
                     evaluationOutcome
                     isPreferred
@@ -152,13 +150,10 @@ async fn setup(db_name: &str) -> TestGraphqlSettings<TenderQueries, TenderMutati
                 price_per_pack: 4.5,
                 currency_id: currency_b().id,
                 shelf_life: "24 months".to_string(),
-                manufacturer: "Maker Labs".to_string(),
-                brand_name: Some("Brand".to_string()),
-                country_of_origin: Some("India".to_string()),
-                manufacturer_lead_time_weeks: 4,
-                delivery_time_weeks: 2,
-                delivery_method: repository::TenderDeliveryMethod::Air,
-                lead_time_comment: Some("Lead".to_string()),
+                manufacturer: "maker labs".to_string(),
+                manufacturer_id: Some(mock_name_store_b().id),
+                delivery_time: "3 weeks".to_string(),
+                delivery_method: "AIR".to_string(),
                 supplier_comment: Some("Comment".to_string()),
                 ..Default::default()
             })
@@ -326,13 +321,12 @@ async fn graphql_tender_quotes_by_supplier_and_by_line() {
             "currencyId": currency_b().id,
             "currencyCode": "EUR",
             "shelfLife": "24 months",
-            "manufacturer": "Maker Labs",
-            "brandName": "Brand",
-            "countryOfOrigin": "India",
-            "manufacturerLeadTimeWeeks": 4,
-            "deliveryTimeWeeks": 2,
+            // As the supplier wrote it, and the name of the manufacturer it links to.
+            "manufacturer": "maker labs",
+            "manufacturerId": mock_name_store_b().id,
+            "manufacturerName": mock_name_store_b().name,
+            "deliveryTime": "3 weeks",
             "deliveryMethod": "AIR",
-            "leadTimeComment": "Lead",
             "supplierComment": "Comment",
             "evaluationOutcome": "ACCEPTABLE",
             "isPreferred": true,

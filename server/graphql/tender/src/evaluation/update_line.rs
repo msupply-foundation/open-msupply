@@ -15,6 +15,7 @@ use super::{
     errors::{TenderEvaluationNotStarted, TenderResponseDeadlineNotPassed},
     evaluation_write_context,
     types::TenderEvaluationLineNode,
+    user_today,
 };
 use crate::errors::TenderIsFinalised;
 
@@ -76,12 +77,14 @@ pub fn update_tender_line_evaluation(
     ctx: &Context<'_>,
     store_id: &str,
     input: UpdateTenderLineEvaluationInput,
+    timezone_offset: Option<i32>,
 ) -> Result<UpdateTenderLineEvaluationResponse> {
     let service_context = evaluation_write_context(ctx, store_id)?;
+    let today = user_today(timezone_offset)?;
     map_response(
         ctx.service_provider()
             .tender_evaluation_service
-            .update_tender_line_evaluation(&service_context, store_id, input.to_domain()),
+            .update_tender_line_evaluation(&service_context, store_id, input.to_domain(), today),
     )
 }
 

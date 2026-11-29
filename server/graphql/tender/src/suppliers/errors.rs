@@ -7,7 +7,7 @@ pub struct AdvertisingRouteLocked;
 #[Object]
 impl AdvertisingRouteLocked {
     pub async fn description(&self) -> &str {
-        "The advertising route can be changed only while the tender is in Planning"
+        "The advertising route can be changed only until the tender is sent"
     }
 }
 
@@ -16,6 +16,30 @@ pub struct NotConnectedToHsh;
 impl NotConnectedToHsh {
     pub async fn description(&self) -> &str {
         "Health Supply Hub can be chosen only when the central server is connected to it"
+    }
+}
+
+pub struct TenderSentToSupplier;
+#[Object]
+impl TenderSentToSupplier {
+    pub async fn description(&self) -> &str {
+        "A supplier has already been sent this tender, so it can't move to Health Supply Hub"
+    }
+}
+
+pub struct DirectContractingIsSentByUser;
+#[Object]
+impl DirectContractingIsSentByUser {
+    pub async fn description(&self) -> &str {
+        "A direct-contracting tender is sent by you, to its one supplier"
+    }
+}
+
+pub struct OnlyApproverCanLeaveHsh;
+#[Object]
+impl OnlyApproverCanLeaveHsh {
+    pub async fn description(&self) -> &str {
+        "Only a procurement approver can change a tender away from Health Supply Hub"
     }
 }
 
@@ -96,5 +120,13 @@ pub struct ValidUntilDateNotAfterResponse;
 impl ValidUntilDateNotAfterResponse {
     pub async fn description(&self) -> &str {
         "The valid-until date must be later than the date responded, or the date sent when there is no date responded"
+    }
+}
+
+pub struct TenderSupplierDatesFromHsh;
+#[Object]
+impl TenderSupplierDatesFromHsh {
+    pub async fn description(&self) -> &str {
+        "The tender is on Health Supply Hub, so the dates sent and responded come from there"
     }
 }

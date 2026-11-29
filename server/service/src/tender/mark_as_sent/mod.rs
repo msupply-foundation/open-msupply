@@ -91,7 +91,7 @@ fn validate(
     if tender.status != TenderStatus::Confirmed {
         return Err(MarkTenderAsSentError::TenderNotConfirmed);
     }
-    if tender.advertising_route == TenderAdvertisingRoute::Hsh {
+    if tender.advertising_route == Some(TenderAdvertisingRoute::Hsh) {
         return Err(MarkTenderAsSentError::TenderAdvertisedThroughHsh);
     }
     let suppliers = TenderSupplierRepository::new(connection).query_by_filter(
@@ -106,7 +106,7 @@ fn validate(
 /// Whether `today` as the supplier's date sent keeps its response details valid: the date
 /// responded can't be earlier than the date sent, and the valid-until date must be later than
 /// the date responded, or than the date sent when there is no date responded.
-fn date_sent_keeps_rules(supplier: &TenderSupplierRow, today: NaiveDate) -> bool {
+pub(crate) fn date_sent_keeps_rules(supplier: &TenderSupplierRow, today: NaiveDate) -> bool {
     match supplier.date_responded {
         Some(responded) => responded >= today,
         None => supplier

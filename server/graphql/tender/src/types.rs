@@ -139,6 +139,7 @@ pub enum TenderConfirmGap {
     NoLines,
     IncompleteLines,
     NoInvitedSupplier,
+    NoAdvertisingRoute,
 }
 
 /// A plan detail, named by an error when a change to it is rejected
@@ -230,8 +231,10 @@ impl TenderNode {
         self.row().sourcing_type.into()
     }
 
-    pub async fn advertising_route(&self) -> TenderAdvertisingRoute {
-        self.row().advertising_route.into()
+    /// How the tender reaches suppliers: blank until it is chosen, which only a competitive
+    /// tender on a central server connected to HSH starts without
+    pub async fn advertising_route(&self) -> Option<TenderAdvertisingRoute> {
+        self.row().advertising_route.map(Into::into)
     }
 
     pub async fn description(&self) -> &Option<String> {
@@ -352,6 +355,33 @@ impl TenderNode {
     /// When the tender's exchange rates were last confirmed; empty until they are
     pub async fn exchange_rates_confirmed_datetime(&self) -> Option<DateTime<Utc>> {
         self.row().exchange_rates_confirmed_datetime.map(utc)
+    }
+
+    /// When the tender's upload to Health Supply Hub completed; blank until it has
+    pub async fn hsh_uploaded_datetime(&self) -> Option<DateTime<Utc>> {
+        self.row().hsh_uploaded_datetime.map(utc)
+    }
+
+    /// When the tender's upload to Health Supply Hub started; blank until it has. From then on
+    /// part of it may be on HSH, so the tender is held as it is
+    pub async fn hsh_upload_started_datetime(&self) -> Option<DateTime<Utc>> {
+        self.row().hsh_upload_started_datetime.map(utc)
+    }
+
+    pub async fn hsh_uploaded_by(&self, ctx: &Context<'_>) -> Result<Option<UserNode>> {
+        load_user(ctx, self.row().hsh_uploaded_by.as_ref()).await
+    }
+
+    /// The tender's page on Health Supply Hub, once it is uploaded and while the server has an
+    /// HSH address
+    pub async fn hsh_url(&self, ctx: &Context<'_>) -> Result<Option<String>> {
+        if self.row().hsh_uploaded_datetime.is_none() {
+            return Ok(None);
+        }
+        let service_context = ctx.service_provider().basic_context()?;
+        Ok(service::hsh::get_hsh_settings(&service_context.connection)?
+            .filter(|settings| !settings.url.trim().is_empty())
+            .map(|settings| settings.tender_request_page_url(&self.row().id)))
     }
 
     /// Whether the tender needs attention today, in the time zone the query asked for
@@ -569,6 +599,12 @@ impl TenderDocumentNode {
     /// The contract record the document belongs to, if it belongs to one
     pub async fn tender_contract_id(&self) -> &Option<String> {
         &self.document.tender_contract_id
+    }
+
+    /// Downloaded from Health Supply Hub: its first version, the file HSH sent, can't be
+    /// removed
+    pub async fn is_from_hsh(&self) -> bool {
+        self.document.hsh_file_id.is_some()
     }
 
     /// The versions that haven't been removed, oldest first: a version's number is its place

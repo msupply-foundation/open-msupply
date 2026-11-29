@@ -52,13 +52,15 @@ export const confirmTenderAction = (
 
 /**
  * Return to Planning, at the confirmed line's end: only at Confirmed (once
- * the tender is Advertised it can't go back) and only with the create and
- * edit ability.
+ * the tender is Advertised it can't go back), only with the create and edit
+ * ability, and not once an upload to HSH has started, because what HSH holds
+ * can't be corrected there (hsh rules § what HSH locks).
  */
 export const showsReturnToPlanning = (
   status: TenderStatus | undefined,
-  canMutate: boolean
-): boolean => status === 'CONFIRMED' && canMutate;
+  canMutate: boolean,
+  hshUploadStarted = false
+): boolean => status === 'CONFIRMED' && canMutate && !hshUploadStarted;
 
 // ── Mark as sent ────────────────────────────────────────────────────────────
 
@@ -163,21 +165,22 @@ export const markTenderAsSent = async (
 // ── The success messages ────────────────────────────────────────────────────
 
 /**
- * After confirming: send suppliers the quote template, then mark the tender
- * as sent. Shown at the top of the page while the tender is Confirmed.
+ * After confirming, only what changed: the plan and items are locked. Shown
+ * at the top of the page while the tender is Confirmed.
  */
 export const confirmedNotice = (): PageNotice => ({
-  text: t('tender.sourcing.confirmed-success'),
+  headline: t('tender.sourcing.confirmed-headline'),
+  detail: t('tender.sourcing.confirmed-detail'),
   testId: 'tender-source-confirmed-success',
   atStatus: 'CONFIRMED',
 });
 
 /**
- * After marking as sent: upload each supplier's quotes as they come back.
- * Shown at the top of the page while the tender is Advertised.
+ * After marking as sent, only what changed. Shown at the top of the page
+ * while the tender is Advertised.
  */
 export const sentNotice = (): PageNotice => ({
-  text: t('tender.sourcing.marked-sent-success'),
+  headline: t('tender.sourcing.marked-sent-notice'),
   testId: 'tender-source-sent-success',
   atStatus: 'ADVERTISED',
 });

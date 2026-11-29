@@ -1,9 +1,19 @@
-/* The Confirm window's gaps (spec/procurement/sourcing ui-surface SR7 ›
-   Layout): one link per line under the banner's heading. */
+/* The Review and confirm window (spec/procurement/sourcing ui-surface SR7 ›
+   Layout). Everything else is the library's: the step cards, the facts and
+   counts, the type. */
+
+/* The gaps: one link per line under the banner's heading. */
 .gaps {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
   margin: var(--space-1) 0 0;
   padding-inline-start: var(--space-4);
+}
+
+/* Secondary lines (the sourcing under the description, "None", what happens
+   on Health Supply Hub): the secondary text colour, which Text takes from its
+   container. */
+.muted {
+  color: var(--text-secondary);
 }

@@ -39,6 +39,7 @@ pub enum RemoveDocumentVersionErrorInterface {
     RecordBelongsToAnotherStore(RecordBelongsToAnotherStore),
     TenderIsFinalised(TenderIsFinalised),
     DocumentsForSuppliersLocked(DocumentsForSuppliersLocked),
+    DownloadedFromHsh(crate::errors::DownloadedFromHsh),
 }
 
 #[derive(SimpleObject)]
@@ -139,6 +140,9 @@ fn map_error(error: ServiceError) -> Result<RemoveDocumentVersionErrorInterface>
         ServiceError::TenderIsFinalised => Interface::TenderIsFinalised(TenderIsFinalised),
         ServiceError::DocumentsForSuppliersLocked => {
             Interface::DocumentsForSuppliersLocked(DocumentsForSuppliersLocked)
+        }
+        ServiceError::DownloadedFromHsh => {
+            Interface::DownloadedFromHsh(crate::errors::DownloadedFromHsh)
         }
         ServiceError::DatabaseError(_) => return Err(InternalError(formatted_error).extend()),
     };

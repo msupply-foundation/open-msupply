@@ -2,7 +2,9 @@ use std::collections::{HashMap, HashSet};
 
 use repository::PermissionType;
 
-#[derive(Clone)]
+use super::tender_permission_map::tender_permissions_from_4d;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Permissions {
     CreatePurchaseOrders,
     ViewPurchaseOrders,
@@ -428,24 +430,11 @@ pub fn map_api_permissions(permissions: Vec<bool>) -> Vec<Permissions> {
     output
 }
 
-/// The tender permissions every user is given in every store while their 4D mapping is
-/// provisional (spec/procurement/data.md, "While the permissions are provisional"). `LogQuery`
-/// isn't among them: it opens every log in the app, not only a tender's.
-pub const PROVISIONAL_TENDER_PERMISSIONS: [PermissionType; 6] = [
-    PermissionType::TenderQuery,
-    PermissionType::TenderMutate,
-    PermissionType::TenderConfirm,
-    PermissionType::TenderQuoteQuery,
-    PermissionType::TenderQuoteMutate,
-    PermissionType::TenderContractQuery,
-];
-
 pub fn permissions_to_domain(permissions: Vec<Permissions>) -> HashSet<PermissionType> {
-    // TO-DO: replace this stand-in with the agreed 4D mapping of the tender permissions before
-    // tenders are in a release. A release that gives every user the tender permissions is a
-    // blocker (spec/procurement/data.md, "While the permissions are provisional").
-    let mut output = HashSet::from(PROVISIONAL_TENDER_PERMISSIONS);
+    let mut output = HashSet::new();
     for per in permissions {
+        // The tender permissions come from their own table, `TENDER_PERMISSIONS_FROM_4D`.
+        output.extend(tender_permissions_from_4d(&per).iter().cloned());
         match per {
             // admin
             Permissions::AccessServerAdministration => {
@@ -648,7 +637,7 @@ pub fn permissions_to_domain(permissions: Vec<Permissions>) -> HashSet<Permissio
             //
             // Remaining `Permissions` variants are legacy mSupply permissions
             // with no equivalent in open mSupply's `PermissionType` — e.g. they
-            // gate features that don't exist here (builds, tenders, drug
+            // gate features that don't exist here (builds, drug
             // interaction groups, currencies, etc.), are UI-only toggles, or
             // are marked deprecated. Anything unmapped is intentionally
             // ignored rather than granted.
@@ -661,44 +650,6 @@ pub fn permissions_to_domain(permissions: Vec<Permissions>) -> HashSet<Permissio
 #[cfg(test)]
 mod test {
     use super::*;
-
-    /// spec/procurement/data.md § while the permissions are provisional: every user gets the
-    /// six tender permissions whatever 4D sends, and never the log permission with them.
-    #[test]
-    fn provisional_tender_permissions_are_always_given_without_log_query() {
-        // The login, offline login and user-store-permission sync read the constant, so naming the
-        // six here is what fails when one is dropped from it.
-        let mut named = vec![
-            PermissionType::TenderQuery,
-            PermissionType::TenderMutate,
-            PermissionType::TenderConfirm,
-            PermissionType::TenderQuoteQuery,
-            PermissionType::TenderQuoteMutate,
-            PermissionType::TenderContractQuery,
-        ];
-        let mut provisional = PROVISIONAL_TENDER_PERMISSIONS.to_vec();
-        named.sort_by_key(|permission| format!("{permission:?}"));
-        provisional.sort_by_key(|permission| format!("{permission:?}"));
-        assert_eq!(provisional, named);
-
-        let granted = permissions_to_domain(Vec::new());
-        for permission in PROVISIONAL_TENDER_PERMISSIONS {
-            assert!(
-                granted.contains(&permission),
-                "{permission:?} must be given"
-            );
-        }
-        assert_eq!(granted.len(), PROVISIONAL_TENDER_PERMISSIONS.len());
-        assert!(!granted.contains(&PermissionType::LogQuery));
-
-        let granted = permissions_to_domain(map_api_permissions(vec![true; 10]));
-        for permission in PROVISIONAL_TENDER_PERMISSIONS {
-            assert!(
-                granted.contains(&permission),
-                "{permission:?} must be given"
-            );
-        }
-    }
 
     /// spec/prescription-requests § permissions.
     ///

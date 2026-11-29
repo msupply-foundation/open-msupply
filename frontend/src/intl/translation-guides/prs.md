@@ -84,8 +84,32 @@ rendering.
 | contains (search label)     | شامل                            | 7                                          | _نام کاربری شامل_, _کد یا نام شامل_                                                                     |
 | tab                         | تب                              | 10                                         | never _زبانه_                                                                                           |
 
+### Terms settled in the 2026-11-26 backlog drafts
+
+Settled by the drafts, not yet by a Dari reviewer.
+
+| English                          | Dari                    | Notes                                                                    |
+| -------------------------------- | ----------------------- | ------------------------------------------------------------------------ |
+| dispensing record                | سابقه توزیع             | pl. _سوابق توزیع_; _نسخه_ is kept for a prescription; see open questions |
+| dispense (button) / dispensed    | توزیع / توزیع شده       |                                                                          |
+| unnamed patient                  | مراجعه کننده بی‌نام     |                                                                          |
+| medicine                         | دوا (pl. ادویه، دواهای) | Afghan form; not _دارو_. Common medicines = _دواهای رایج_                |
+| stock / stock line               | موجودی / سطر موجودی     | never _انبار_ (warehouse)                                                |
+| amount (of a medicine)           | مقدار                   | `label.amount` _مبلغ_ is money                                           |
+| tag                              | برچسب                   |                                                                          |
+| template                         | الگو                    | catalog majority over _قالب_                                             |
+| delivery lead time               | زمان تحویل              |                                                                          |
+| quoted button name in a sentence | «…»                     | e.g. «توزیع»; the catalog also has straight quotes ('…' 27, «» 17)       |
+
+### Terms settled for the Health Supply Hub settings (2026-11-27)
+
+- **integration user** → _کاربر یکپارچه‌سازی_ (not _ادغام_, sync's merging of records)
+- **custom server** → _سرور سفارشی_
+- **live (HSH, against a test server)** → _اصلی_
+
 ## Open questions
 
+- **bid vs quote** (tenders, 2026-11): an RFT's responses are bids and an RFQ's quotes, on screen. Drafts use _آفر داوطلبی_ for bid and the catalog's _آفر_ for quote. Afghan procurement often calls a bid _آفر_ too, so a reviewer should confirm the two read apart.
 - **item**: _واکسین و مواد خشک_ (87, e.g. `label.item`, `items`) vs _جنس/اجناس_ (63, e.g.
   `nav.catalogue.items`, `stocktake.column.item-name`) vs _قلم/اقلام_ (30, e.g.
   `label.ancillary-item`). The first suits a vaccine-only deployment but is long and wrong for
@@ -104,6 +128,15 @@ rendering.
 - **sheet**: _ورق_ (`report.stocktake-sheet`) vs _برگه_ (`report.stock-take-sheet`).
 - **store**: _ذخیره گاه_ (76) vs _ذخیرگاه_ (26).
 - **total**: _مجموع_ (33) vs _کل_ (14, `description.total`).
+- **dispensing record**: _نسخه_ (`button.view-prescription`, `label.cancel-prescription`,
+  `label.create-prescription`, `error.prescription-not-found`,
+  `messages.deleted-prescriptions_*`) vs _سابقه توزیع (دوا)_ (`button.new-dispensing-record`,
+  `error.no-dispensing-records`, `error.prescription-not-created`). _نسخه_ is also the
+  prescription in the prescription-request screens, so the 2026-11-26 drafts use _سابقه توزیع_.
+- **item in consumption estimates**: drafted as _جنس_ (see **item** above).
+- **patient**: _مراجعین_ (`patients`, `label.patients`) vs _مراجعه کنندگان_
+  (`nav.dispensary.patients`); and `button.unlink-patient`, `button.view-patient` misspell it as
+  _مراجع کننده_.
 
 ## Right-to-left notes
 

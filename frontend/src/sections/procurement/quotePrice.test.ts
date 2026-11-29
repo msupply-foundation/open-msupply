@@ -79,7 +79,7 @@ const priceOnEachScreen = (pricePerPack: number, currencyCode: string) => {
           offeredNumberOfPacks: 40,
           pricePerPack,
           currencyCode,
-          manufacturer: 'Acme',
+          manufacturerName: 'Acme',
           evaluationOutcome: 'NOT_EVALUATED',
           isPreferred: false,
         },

@@ -11,6 +11,7 @@ import {
   supplierDocumentsFrom,
   supplierQuotesFrom,
   type SupplierDocument,
+  type QuoteTableRow,
   type SupplierQuote,
 } from './supplierQuotes';
 
@@ -46,17 +47,16 @@ const quote = (extra: Partial<SupplierQuote> = {}): SupplierQuote => ({
   currencyId: 'usd',
   currencyCode: 'USD',
   shelfLife: '24 months',
-  manufacturer: 'Acme',
-  brandName: null,
-  countryOfOrigin: null,
-  manufacturerLeadTimeWeeks: 6,
-  deliveryTimeWeeks: 2,
+  // As the supplier wrote it, linked to open mSupply's manufacturer Acme.
+  manufacturer: 'ACME',
+  manufacturerName: 'Acme',
+  deliveryTime: '12 weeks',
   deliveryMethod: 'SEA',
-  leadTimeComment: null,
   supplierComment: null,
   evaluationOutcome: 'NOT_EVALUATED',
   changeReason: null,
   documentCount: 2,
+  isFromHsh: false,
   ...extra,
 });
 
@@ -127,6 +127,31 @@ describe("the Quotes tab lists the supplier's quotes with every detail", () => {
     });
     expect(values.numberOfPacks).toMatch(/1.?200/);
     expect(values.packSize).toBe('10');
+  });
+
+  it("shows a kept quote's manufacturer by its name in open mSupply, or as the supplier wrote it when it isn't linked", () => {
+    const manufacturer = (row: QuoteTableRow) =>
+      quoteColumns()
+        .find(column => column.id === 'manufacturer')
+        ?.value(row);
+    expect(manufacturer(quote())).toBe('Acme');
+    expect(
+      manufacturer(
+        quote({ manufacturer: 'Zeta Pharma', manufacturerName: 'Zeta Pharma' })
+      )
+    ).toBe('Zeta Pharma');
+  });
+
+  it('shows a quote from a file being checked with the manufacturer as the supplier wrote it', () => {
+    const fromFile: QuoteTableRow = {
+      ...quote({ manufacturer: 'Zeta Pharma' }),
+    };
+    delete fromFile.manufacturerName;
+    expect(
+      quoteColumns()
+        .find(column => column.id === 'manufacturer')
+        ?.value(fromFile)
+    ).toBe('Zeta Pharma');
   });
 
   it("tells an AUD and a USD quote apart, and keeps a price's places", () => {

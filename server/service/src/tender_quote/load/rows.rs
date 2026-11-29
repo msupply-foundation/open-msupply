@@ -4,13 +4,14 @@
 
 use std::collections::HashMap;
 
-use repository::{CurrencyRow, TenderDeliveryMethod};
+use repository::CurrencyRow;
 use serde::{Serialize, Serializer};
 use strum::IntoEnumIterator;
 
 use super::read::QuoteSheet;
-use crate::tender_quote::quote_template::layout::{
-    DELIVERY_METHODS, FIRST_LINE_ROW, QuoteTemplateColumn,
+use crate::tender_quote::{
+    details::{self, Manufacturers},
+    quote_template::layout::{FIRST_LINE_ROW, QuoteTemplateColumn},
 };
 
 /// A tender line a row can quote for, as a row names it.
@@ -39,14 +40,13 @@ pub struct QuoteFromFile {
     pub currency_id: String,
     pub currency_code: String,
     pub shelf_life: String,
+    /// As the supplier wrote it.
     pub manufacturer: String,
-    pub brand_name: Option<String>,
-    pub country_of_origin: Option<String>,
-    pub manufacturer_lead_time_weeks: i32,
-    pub delivery_time_weeks: i32,
-    #[serde(serialize_with = "stored_form")]
-    pub delivery_method: TenderDeliveryMethod,
-    pub lead_time_comment: Option<String>,
+    /// The manufacturer of that name in open mSupply, when there is exactly one.
+    pub manufacturer_id: Option<String>,
+    pub delivery_time: String,
+    /// `SEA`, `AIR` or `ROAD`, or any other method as the supplier wrote it.
+    pub delivery_method: String,
     pub supplier_comment: Option<String>,
 }
 
@@ -56,8 +56,8 @@ pub struct QuoteFromFile {
 pub struct RefusedQuoteRow {
     /// The row's number in the file, from 1.
     pub row_number: u32,
-    /// The tender line's number, when the row's identifier is one of the tender's lines;
-    /// otherwise the number in the row's Line column, if it holds one.
+    /// The tender line's number, when the row names one of the tender's lines; otherwise the
+    /// number in the row's Line# column, if it holds one.
     pub line_number: Option<i64>,
     pub problems: Vec<QuoteRowProblem>,
 }
@@ -66,8 +66,14 @@ pub struct RefusedQuoteRow {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum QuoteRowProblem {
-    /// The row's identifier isn't one of the tender's lines, or is blank.
+    /// The row's line identifier isn't one of the tender's lines; or, with no identifier, its
+    /// line number isn't, or is blank.
     UnknownLine { value: Option<String> },
+    /// The row's line identifier and line number are for different tender lines.
+    LineMismatch {
+        line_id: String,
+        line_number: String,
+    },
     /// A required detail is blank.
     Missing {
         #[serde(serialize_with = "column_name")]
@@ -83,25 +89,30 @@ pub enum QuoteRowProblem {
         #[serde(serialize_with = "column_name")]
         column: QuoteTemplateColumn,
     },
-    /// The lead and delivery times are whole weeks, 0 or more.
-    NotWholeWeeks {
-        #[serde(serialize_with = "column_name")]
-        column: QuoteTemplateColumn,
-        value: String,
-    },
     /// Not one of open mSupply's currencies.
     UnknownCurrency { value: String },
-    /// Not Sea, Air or Road.
-    UnknownDeliveryMethod { value: String },
+}
+
+/// What a row is checked against: the tender's lines, open mSupply's currencies by code and its
+/// manufacturers.
+pub(crate) struct RowChecks<'a> {
+    pub lines: &'a HashMap<String, LineForQuotes>,
+    pub currencies: &'a HashMap<String, CurrencyRow>,
+    pub manufacturers: &'a Manufacturers,
 }
 
 /// Each filled-in row of the sheet, as a quote or refused. A row with none of the supplier's
-/// columns filled in is the supplier not quoting for the line, so it is left out.
+/// columns filled in is the supplier not quoting for the line, so it is left out, wherever it
+/// is: a blank row the supplier left between their quotes is left out the same way.
 pub(crate) fn check_rows(
     sheet: &QuoteSheet,
-    lines: &HashMap<String, LineForQuotes>,
-    currencies: &HashMap<String, CurrencyRow>,
+    checks: &RowChecks,
 ) -> (Vec<QuoteFromFile>, Vec<RefusedQuoteRow>) {
+    let by_number: HashMap<i64, &LineForQuotes> = checks
+        .lines
+        .values()
+        .map(|line| (line.line_number, line))
+        .collect();
     let mut quotes = Vec::new();
     let mut refused = Vec::new();
     for row in FIRST_LINE_ROW..=sheet.last_row {
@@ -111,7 +122,7 @@ pub(crate) fn check_rows(
         if !filled {
             continue;
         }
-        match check_row(sheet, row, lines, currencies) {
+        match check_row(sheet, row, checks, &by_number) {
             Ok(quote) => quotes.push(quote),
             Err(rejection) => refused.push(rejection),
         }
@@ -119,23 +130,62 @@ pub(crate) fn check_rows(
     (quotes, refused)
 }
 
+/// A whole number written in the row's Line# column.
+fn whole_number(value: &str) -> Option<i64> {
+    parse_number(value)
+        .filter(|number| number.fract() == 0.0)
+        .map(|number| number as i64)
+}
+
+/// The tender line a row is for: the one its line identifier names, or, with no identifier, the
+/// one its line number names. A row with both is refused when they are for different lines.
+fn row_line<'a>(
+    line_id: Option<&str>,
+    line_number: Option<&str>,
+    lines: &'a HashMap<String, LineForQuotes>,
+    by_number: &HashMap<i64, &'a LineForQuotes>,
+) -> Result<&'a LineForQuotes, QuoteRowProblem> {
+    let Some(line_id) = line_id else {
+        return line_number
+            .and_then(whole_number)
+            .and_then(|number| by_number.get(&number).copied())
+            .ok_or_else(|| QuoteRowProblem::UnknownLine {
+                value: line_number.map(str::to_string),
+            });
+    };
+    let line = lines
+        .get(line_id)
+        .ok_or_else(|| QuoteRowProblem::UnknownLine {
+            value: Some(line_id.to_string()),
+        })?;
+    match line_number {
+        Some(number) if whole_number(number) != Some(line.line_number) => {
+            Err(QuoteRowProblem::LineMismatch {
+                line_id: line_id.to_string(),
+                line_number: number.to_string(),
+            })
+        }
+        _ => Ok(line),
+    }
+}
+
 fn check_row(
     sheet: &QuoteSheet,
     row: u32,
-    lines: &HashMap<String, LineForQuotes>,
-    currencies: &HashMap<String, CurrencyRow>,
+    checks: &RowChecks,
+    by_number: &HashMap<i64, &LineForQuotes>,
 ) -> Result<QuoteFromFile, RefusedQuoteRow> {
     use QuoteTemplateColumn::*;
     let text = |column: QuoteTemplateColumn| sheet.value((column.number(), row));
     let mut problems = Vec::new();
 
-    let line_id = text(LineId);
-    let line = line_id.and_then(|id| lines.get(id));
-    if line.is_none() {
-        problems.push(QuoteRowProblem::UnknownLine {
-            value: line_id.map(str::to_string),
-        });
-    }
+    let line = match row_line(text(LineId), text(LineNumber), checks.lines, by_number) {
+        Ok(line) => Some(line),
+        Err(problem) => {
+            problems.push(problem);
+            None
+        }
+    };
 
     let mut required = |column: QuoteTemplateColumn| {
         let value = text(column);
@@ -149,35 +199,18 @@ fn check_row(
     let price = required(PricePerPack);
     let currency = required(Currency);
     let shelf_life = required(ShelfLife);
+    let delivery_time = required(DeliveryTime);
     let manufacturer = required(Manufacturer);
-    let lead_time = required(ManufacturerLeadTimeWeeks);
-    let delivery_time = required(DeliveryTimeWeeks);
     let delivery_method = required(DeliveryMethod);
 
     let packs = packs.and_then(|value| more_than_zero(OfferedNumberOfPacks, value, &mut problems));
     let pack_size =
         pack_size.and_then(|value| more_than_zero(OfferedPackSize, value, &mut problems));
     let price = price.and_then(|value| more_than_zero(PricePerPack, value, &mut problems));
-    let lead_time =
-        lead_time.and_then(|value| whole_weeks(ManufacturerLeadTimeWeeks, value, &mut problems));
-    let delivery_time =
-        delivery_time.and_then(|value| whole_weeks(DeliveryTimeWeeks, value, &mut problems));
     let currency = currency.and_then(|value| {
-        let found = currencies.get(&value.to_uppercase());
+        let found = checks.currencies.get(&value.to_uppercase());
         if found.is_none() {
             problems.push(QuoteRowProblem::UnknownCurrency {
-                value: value.to_string(),
-            });
-        }
-        found
-    });
-    let delivery_method = delivery_method.and_then(|value| {
-        let found = DELIVERY_METHODS
-            .iter()
-            .find(|(_, label)| label.eq_ignore_ascii_case(value))
-            .map(|(method, _)| *method);
-        if found.is_none() {
-            problems.push(QuoteRowProblem::UnknownDeliveryMethod {
                 value: value.to_string(),
             });
         }
@@ -191,9 +224,8 @@ fn check_row(
         price,
         currency,
         shelf_life,
-        manufacturer,
-        lead_time,
         delivery_time,
+        manufacturer,
         delivery_method,
     ) {
         (
@@ -203,10 +235,9 @@ fn check_row(
             Some(price),
             Some(currency),
             Some(shelf_life),
-            Some(manufacturer),
-            Some(lead_time),
             Some(delivery_time),
-            Some(delivery_method),
+            Some(manufacturer),
+            Some(method),
         ) if problems.is_empty() => Ok(QuoteFromFile {
             row_number: row,
             tender_line_id: line.id.clone(),
@@ -221,22 +252,16 @@ fn check_row(
             currency_code: currency.code.clone(),
             shelf_life: shelf_life.to_string(),
             manufacturer: manufacturer.to_string(),
-            brand_name: text(BrandName).map(str::to_string),
-            country_of_origin: text(CountryOfOrigin).map(str::to_string),
-            manufacturer_lead_time_weeks: lead_time,
-            delivery_time_weeks: delivery_time,
-            delivery_method,
-            lead_time_comment: text(LeadTimeComment).map(str::to_string),
+            manufacturer_id: checks.manufacturers.link(manufacturer),
+            delivery_time: delivery_time.to_string(),
+            delivery_method: details::delivery_method(method),
             supplier_comment: text(SupplierComment).map(str::to_string),
         }),
         _ => Err(RefusedQuoteRow {
             row_number: row,
-            line_number: line.map(|line| line.line_number).or_else(|| {
-                text(LineNumber)
-                    .and_then(parse_number)
-                    .filter(|number| number.fract() == 0.0)
-                    .map(|number| number as i64)
-            }),
+            line_number: line
+                .map(|line| line.line_number)
+                .or_else(|| text(LineNumber).and_then(whole_number)),
             problems,
         }),
     }
@@ -331,34 +356,10 @@ fn more_than_zero(
     Some(number)
 }
 
-fn whole_weeks(
-    column: QuoteTemplateColumn,
-    value: &str,
-    problems: &mut Vec<QuoteRowProblem>,
-) -> Option<i32> {
-    let number = number(column, value, problems)?;
-    if number < 0.0 || number.fract() != 0.0 || number > i32::MAX as f64 {
-        problems.push(QuoteRowProblem::NotWholeWeeks {
-            column,
-            value: value.to_string(),
-        });
-        return None;
-    }
-    Some(number as i32)
-}
-
 /// A template column by its name in the quote details, such as `PRICE_PER_PACK`.
 fn column_name<S: Serializer>(
     column: &QuoteTemplateColumn,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     serializer.serialize_str(column.key())
-}
-
-/// An enum as the database stores it, such as `SEA`.
-fn stored_form<S: Serializer>(
-    method: &TenderDeliveryMethod,
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
-    serializer.serialize_str(method.as_ref())
 }

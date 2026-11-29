@@ -4,6 +4,8 @@
 use async_graphql::{dataloader::DataLoader, *};
 use graphql_core::{ContextExt, loader::ItemLoader, standard_graphql_error::StandardGraphqlError};
 use graphql_types::types::ItemNode;
+
+use crate::quotes::types::manufacturer_name;
 use service::tender_evaluation::{
     EvaluationLine, EvaluationQuote, TenderEvaluationLineDetail, TenderEvaluationLines,
     TenderEvaluationSummary,
@@ -15,14 +17,6 @@ pub enum TenderQuoteEvaluationOutcome {
     NotEvaluated,
     Acceptable,
     Disqualified,
-}
-
-#[derive(Enum, Copy, Clone, PartialEq, Eq, Debug)]
-#[graphql(remote = "repository::TenderDeliveryMethod")]
-pub enum TenderDeliveryMethod {
-    Sea,
-    Air,
-    Road,
 }
 
 /// What a line's preferred quote reads in the list of lines
@@ -48,8 +42,8 @@ pub enum TenderEvaluationLineView {
     QuotesStillToEvaluate,
     /// The lines with quotes and no preferred quote
     NoPreferredQuoteYet,
-    /// The lines with a preferred quote and another quote, not disqualified, with a lower
-    /// adjusted unit cost
+    /// The lines with a preferred quote and another quote, not disqualified, with a lower unit
+    /// cost
     CheapestQuoteNotPreferred,
 }
 
@@ -273,10 +267,15 @@ impl TenderEvaluationLineNode {
             .map(|quote| TenderEvaluationQuoteNode { quote })
     }
 
-    /// The preferred quote has a quote beside it, not disqualified, with a lower adjusted unit
-    /// cost
+    /// The preferred quote has a quote beside it, not disqualified, with a lower unit cost
     pub async fn preferred_is_not_cheapest(&self) -> bool {
         self.line.preferred_is_not_cheapest
+    }
+
+    /// The shelf life the supply conditions ask for, in whole months; empty when they name none
+    /// that can be read
+    pub async fn required_shelf_life_months(&self) -> Option<i32> {
+        self.line.required_shelf_life_months
     }
 }
 
@@ -325,8 +324,8 @@ impl TenderEvaluationQuoteNode {
         self.quote.quote.rank
     }
 
-    /// One of its line's lowest quotes: the lowest adjusted unit cost among the quotes not
-    /// disqualified, on a line with at least two of them
+    /// One of its line's lowest quotes: the lowest unit cost among the quotes not disqualified,
+    /// on a line with at least two of them. The price adjustment isn't compared
     pub async fn is_lowest(&self) -> bool {
         self.quote.is_lowest
     }
@@ -398,32 +397,37 @@ impl TenderEvaluationQuoteNode {
         &self.quote.quote.shelf_life
     }
 
+    /// The shelf life in whole months: to the expiry date from today when one is given
+    /// (negative once it has passed), otherwise the period given. Empty when it can't be read
+    pub async fn shelf_life_months(&self) -> Option<i32> {
+        self.quote.shelf_life_months
+    }
+
+    /// As the supplier wrote it
     pub async fn manufacturer(&self) -> &str {
         &self.quote.quote.manufacturer
     }
 
-    pub async fn brand_name(&self) -> &Option<String> {
-        &self.quote.quote.brand_name
+    /// The manufacturer name the quote's manufacturer links to: the one of that name, ignoring
+    /// capitals and extra spaces, when there is exactly one
+    pub async fn manufacturer_id(&self) -> &Option<String> {
+        &self.quote.quote.manufacturer_id
     }
 
-    pub async fn country_of_origin(&self) -> &Option<String> {
-        &self.quote.quote.country_of_origin
+    /// What to show for the manufacturer: the linked manufacturer's name, or as the supplier
+    /// wrote it when there is no link
+    pub async fn manufacturer_name(&self, ctx: &Context<'_>) -> Result<String> {
+        manufacturer_name(ctx, &self.quote.quote).await
     }
 
-    pub async fn manufacturer_lead_time_weeks(&self) -> i32 {
-        self.quote.quote.manufacturer_lead_time_weeks
+    /// How long the goods take to arrive, as the supplier gave it
+    pub async fn delivery_time(&self) -> &str {
+        &self.quote.quote.delivery_time
     }
 
-    pub async fn delivery_time_weeks(&self) -> i32 {
-        self.quote.quote.delivery_time_weeks
-    }
-
-    pub async fn delivery_method(&self) -> TenderDeliveryMethod {
-        self.quote.quote.delivery_method.into()
-    }
-
-    pub async fn lead_time_comment(&self) -> &Option<String> {
-        &self.quote.quote.lead_time_comment
+    /// SEA, AIR or ROAD, or any other method as the supplier gave it
+    pub async fn delivery_method(&self) -> &str {
+        &self.quote.quote.delivery_method
     }
 
     pub async fn supplier_comment(&self) -> &Option<String> {

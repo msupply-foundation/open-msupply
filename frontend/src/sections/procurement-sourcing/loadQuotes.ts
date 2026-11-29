@@ -20,6 +20,23 @@ export const quotesLocked = (status: TenderStatus): boolean =>
   status === 'PLANNING' || status === 'CONFIRMED';
 
 /**
+ * While the tender is Advertised, a supplier's quotes are uploaded only once
+ * the response deadline has passed, so no supplier's quotes are seen before
+ * the others are in (rules § loading quotes). Undefined when they can be
+ * uploaded; otherwise the deadline, for the line that says when.
+ */
+export const quotesWaitForDeadline = (
+  status: TenderStatus,
+  deadline: string | null | undefined,
+  now: Date
+): string | undefined =>
+  status === 'ADVERTISED' &&
+  !!deadline &&
+  new Date(deadline).getTime() > now.getTime()
+    ? deadline
+    : undefined;
+
+/**
  * Whether the Quotes tab shows the upload area: from Advertised to
  * Negotiation & Award, with the "create and edit tenders" ability. Once the
  * supplier has quotes, loading replaces them, so it also needs "change
@@ -29,12 +46,22 @@ export const quotesLocked = (status: TenderStatus): boolean =>
 export const canLoadQuotes = (
   status: TenderStatus,
   quoteCount: number,
-  abilities: { mutate: boolean; changeQuotes: boolean }
+  abilities: { mutate: boolean; changeQuotes: boolean },
+  fromHsh = false
 ): boolean =>
+  // A tender on Health Supply Hub gets its quotes from HSH, and quotes
+  // downloaded from it are never replaced by a template (hsh rules § what
+  // HSH locks): `fromHsh` is either
+  !fromHsh &&
   !quotesLocked(status) &&
   status !== 'FINALISED' &&
   abilities.mutate &&
   (quoteCount === 0 || abilities.changeQuotes);
+
+/** Whether any of the supplier's quotes came from Health Supply Hub. */
+export const quotesFromHsh = (
+  quotes: readonly { isFromHsh: boolean }[] | undefined
+): boolean => !!quotes?.some(quote => quote.isFromHsh);
 
 /** What the upload area takes: the Excel template, or a CSV saved from it. */
 export const QUOTE_FILE_ACCEPT = '.xlsx,.csv';
@@ -97,25 +124,24 @@ export type QuoteFromFile = {
   currencyId: string;
   currencyCode: string;
   shelfLife: string;
+  deliveryTime: string;
+  /** As the supplier wrote it. */
   manufacturer: string;
-  brandName: string | null;
-  countryOfOrigin: string | null;
-  manufacturerLeadTimeWeeks: number;
-  deliveryTimeWeeks: number;
+  /** The manufacturer of that name in open mSupply, when there is one. */
+  manufacturerId: string | null;
+  /** SEA, AIR or ROAD, or any other method as the supplier wrote it. */
   deliveryMethod: string;
-  leadTimeComment: string | null;
   supplierComment: string | null;
 };
 
 /** Why a row can't be loaded; `column` is the template column's key. */
 export type QuoteRowProblem =
   | { kind: 'UNKNOWN_LINE'; value: string | null }
+  | { kind: 'LINE_MISMATCH'; lineId: string; lineNumber: string }
   | { kind: 'MISSING'; column: string }
   | { kind: 'NOT_A_NUMBER'; column: string; value: string }
   | { kind: 'NOT_MORE_THAN_ZERO'; column: string }
-  | { kind: 'NOT_WHOLE_WEEKS'; column: string; value: string }
-  | { kind: 'UNKNOWN_CURRENCY'; value: string }
-  | { kind: 'UNKNOWN_DELIVERY_METHOD'; value: string };
+  | { kind: 'UNKNOWN_CURRENCY'; value: string };
 
 /** A filled-in row that can't be loaded, with each reason. */
 export type RefusedQuoteRow = {
@@ -130,6 +156,12 @@ export type QuotesFileCheck = {
   fileName: string;
   quotes: QuoteFromFile[];
   refusedRows: RefusedQuoteRow[];
+  /** Each manufacturer the file names that open mSupply doesn't have, in the
+   * order the file first gives it. */
+  newManufacturers: string[];
+  /** Each manufacturer the file names that matches more than one of open
+   * mSupply's, in the order the file first gives it. */
+  ambiguousManufacturers: string[];
   replacedQuoteCount: number;
   /** When the supplier's quotes were last loaded, as the check found it:
    * null when they never have been. Sent back as it is with the load. */
@@ -139,13 +171,17 @@ export type QuotesFileCheck = {
 /** Why the route refuses a file or a load. */
 export type LoadRefusalCode =
   | 'TENDER_NOT_ADVERTISED'
+  | 'RESPONSE_DEADLINE_NOT_PASSED'
   | 'TENDER_IS_FINALISED'
   | 'FILE_UNREADABLE'
   | 'NOT_A_QUOTE_TEMPLATE'
   | 'TEMPLATE_OF_ANOTHER_TENDER'
   | 'TEMPLATE_OF_ANOTHER_SUPPLIER'
+  | 'TEMPLATE_LAYOUT_CHANGED'
   | 'NO_LOADABLE_ROWS'
   | 'QUOTES_ALREADY_EVALUATED'
+  | 'QUOTES_DOWNLOADED_FROM_HSH'
+  | 'TENDER_ADVERTISED_THROUGH_HSH'
   | 'REPLACE_REASON_REQUIRED'
   | 'QUOTES_CHANGED_SINCE_CHECK'
   | 'FILE_TOO_LARGE'
@@ -154,13 +190,17 @@ export type LoadRefusalCode =
 
 const REFUSAL_CODES: readonly string[] = [
   'TENDER_NOT_ADVERTISED',
+  'RESPONSE_DEADLINE_NOT_PASSED',
   'TENDER_IS_FINALISED',
   'FILE_UNREADABLE',
   'NOT_A_QUOTE_TEMPLATE',
   'TEMPLATE_OF_ANOTHER_TENDER',
   'TEMPLATE_OF_ANOTHER_SUPPLIER',
+  'TEMPLATE_LAYOUT_CHANGED',
   'NO_LOADABLE_ROWS',
   'QUOTES_ALREADY_EVALUATED',
+  'QUOTES_DOWNLOADED_FROM_HSH',
+  'TENDER_ADVERTISED_THROUGH_HSH',
   'REPLACE_REASON_REQUIRED',
   'QUOTES_CHANGED_SINCE_CHECK',
   'FILE_TOO_LARGE',
@@ -187,6 +227,8 @@ const isCheck = (value: Record<string, unknown>): boolean =>
   typeof value.fileName === 'string' &&
   Array.isArray(value.quotes) &&
   Array.isArray(value.refusedRows) &&
+  Array.isArray(value.newManufacturers) &&
+  Array.isArray(value.ambiguousManufacturers) &&
   typeof value.replacedQuoteCount === 'number' &&
   (value.quotesLoadedDatetime === null ||
     typeof value.quotesLoadedDatetime === 'string');
@@ -259,9 +301,8 @@ const MISSING: Record<string, LocaleKey> = {
   PRICE_PER_PACK: 'tender.sourcing.row-reason-no-price',
   CURRENCY: 'tender.sourcing.row-reason-no-currency',
   SHELF_LIFE: 'tender.sourcing.row-reason-no-shelf-life',
+  DELIVERY_TIME: 'tender.sourcing.row-reason-no-delivery-time',
   MANUFACTURER: 'tender.sourcing.row-reason-no-manufacturer',
-  MANUFACTURER_LEAD_TIME_WEEKS: 'tender.sourcing.row-reason-no-lead-time',
-  DELIVERY_TIME_WEEKS: 'tender.sourcing.row-reason-no-delivery-time',
   DELIVERY_METHOD: 'tender.sourcing.row-reason-no-delivery-method',
 };
 
@@ -271,8 +312,6 @@ const DETAIL: Record<string, LocaleKey> = {
   OFFERED_NUMBER_OF_PACKS: 'label.number-of-packs',
   OFFERED_PACK_SIZE: 'label.pack-size',
   PRICE_PER_PACK: 'label.price-per-pack',
-  MANUFACTURER_LEAD_TIME_WEEKS: 'tender.quote.manufacturer-lead-time',
-  DELIVERY_TIME_WEEKS: 'tender.quote.delivery-time',
 };
 
 const detail = (column: string): string => {
@@ -285,6 +324,8 @@ export const problemText = (problem: QuoteRowProblem): string => {
   switch (problem.kind) {
     case 'UNKNOWN_LINE':
       return t('tender.sourcing.row-reason-unknown-line');
+    case 'LINE_MISMATCH':
+      return t('tender.sourcing.row-reason-line-mismatch');
     case 'MISSING': {
       // Every required column has its reason; an unknown one is named as is.
       const key = MISSING[problem.column];
@@ -299,17 +340,8 @@ export const problemText = (problem: QuoteRowProblem): string => {
       return t('tender.sourcing.row-reason-not-more-than-zero', {
         detail: detail(problem.column),
       });
-    case 'NOT_WHOLE_WEEKS':
-      return t('tender.sourcing.row-reason-not-whole-weeks', {
-        detail: detail(problem.column),
-        value: problem.value,
-      });
     case 'UNKNOWN_CURRENCY':
       return t('tender.sourcing.row-reason-unknown-currency', {
-        value: problem.value,
-      });
-    case 'UNKNOWN_DELIVERY_METHOD':
-      return t('tender.sourcing.row-reason-unknown-delivery-method', {
         value: problem.value,
       });
   }
@@ -338,11 +370,24 @@ export const inLineOrder = <
   );
 
 /** What the check shows before anything is kept. */
+/** A note with the names it lists, each shown on its own: a name may hold a
+ * comma, so joined names wouldn't read apart. */
+export type NamesNote = { heading: string; names: string[] };
+
+const namesNote = (heading: string, names: string[]): NamesNote | undefined =>
+  names.length > 0 ? { heading, names } : undefined;
+
 export type LoadReview = {
   /** "_file_: _n_ quotes, matched to this tender and to _supplier_." */
   matched: string;
   /** "_m_ rows cannot be loaded and are left out.", when some can't. */
   leftOut?: string;
+  /** "New manufacturers, loaded as written:" and the names, when the file
+   * names any open mSupply doesn't have. */
+  newManufacturers?: NamesNote;
+  /** "Manufacturers that match more than one in open mSupply, loaded with no
+   * link:" and the names, when the file names any. */
+  ambiguousManufacturers?: NamesNote;
   /** Each row that can't be loaded, with its line number and reason. */
   refusedRows: string[];
   /** "Loading replaces the _k_ quotes already here.", when it replaces. */
@@ -367,6 +412,14 @@ export const loadReview = (
     leftOut:
       left > 0 ? tPlural('tender.sourcing.rows-left-out', left) : undefined,
     refusedRows: check.refusedRows.map(refusedRowText),
+    newManufacturers: namesNote(
+      t('tender.sourcing.new-manufacturers'),
+      check.newManufacturers
+    ),
+    ambiguousManufacturers: namesNote(
+      t('tender.sourcing.ambiguous-manufacturers'),
+      check.ambiguousManufacturers
+    ),
     replaces:
       check.replacedQuoteCount > 0
         ? tPlural('tender.sourcing.replaces', check.replacedQuoteCount)
@@ -469,6 +522,8 @@ export const loadRefusal = (
     case 'TEMPLATE_OF_ANOTHER_TENDER':
     case 'NOT_A_QUOTE_TEMPLATE':
       return error(t('tender.sourcing.file-not-template', file));
+    case 'TEMPLATE_LAYOUT_CHANGED':
+      return error(t('tender.sourcing.file-layout-changed', file));
     case 'NO_LOADABLE_ROWS':
       return error(
         t('tender.sourcing.file-no-rows', file),
@@ -482,8 +537,14 @@ export const loadRefusal = (
         message: t('tender.sourcing.cannot-replace-evaluated'),
         refusedRows: [],
       };
+    case 'QUOTES_DOWNLOADED_FROM_HSH':
+      return error(t('tender.sourcing.cannot-replace-hsh'));
+    case 'TENDER_ADVERTISED_THROUGH_HSH':
+      return error(t('tender.sourcing.load-refused-hsh'));
     case 'TENDER_NOT_ADVERTISED':
       return error(t('tender.sourcing.quotes-before-sent'));
+    case 'RESPONSE_DEADLINE_NOT_PASSED':
+      return error(t('tender.sourcing.quotes-before-deadline-refused'));
     case 'TENDER_IS_FINALISED':
       return error(t('tender.sourcing.load-refused-finalised'));
     // The server refuses a load whose check is out of date with

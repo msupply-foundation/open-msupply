@@ -15,10 +15,11 @@ use std::collections::{HashMap, HashSet};
 use chrono::{NaiveDate, NaiveDateTime, Utc};
 use repository::{
     ActivityLogType, CurrencyFilter, CurrencyRepository, CurrencyRow, EqualFilter, ItemRow,
-    ItemRowRepository, NameRowRepository, RepositoryError, StorageConnection, TenderLineFilter,
-    TenderLineRepository, TenderQuoteEvaluationOutcome, TenderQuoteFilter, TenderQuoteRepository,
-    TenderQuoteRow, TenderQuoteRowRepository, TenderRow, TenderRowRepository, TenderStatus,
-    TenderSupplierRow, TenderSupplierRowRepository, TransactionError,
+    ItemRowRepository, NameRowRepository, RepositoryError, StorageConnection,
+    TenderAdvertisingRoute, TenderLineFilter, TenderLineRepository, TenderQuoteEvaluationOutcome,
+    TenderQuoteFilter, TenderQuoteRepository, TenderQuoteRow, TenderQuoteRowRepository, TenderRow,
+    TenderRowRepository, TenderStatus, TenderSupplierRow, TenderSupplierRowRepository,
+    TransactionError,
 };
 use serde::Serialize;
 use util::uuid::uuid;
@@ -35,7 +36,12 @@ use crate::{
         upload::{prepare_returned_quote_template, record_returned_quote_template},
     },
     tender_exchange_rate::{add_tender_exchange_rate_for_currency, seed_tender_exchange_rates},
-    tender_quote::{delete_quotes::delete_quotes_with_documents, query::document_counts},
+    tender_quote::{
+        delete_quotes::delete_quotes_with_documents,
+        details::{Manufacturers, match_key},
+        query::document_counts,
+        quote_template::layout::GENERIC_SUPPLIER_ID,
+    },
 };
 
 mod read;
@@ -45,7 +51,7 @@ mod rows;
 mod test;
 
 use read::{QuoteSheet, ReadQuoteSheetError, read_quote_sheet};
-use rows::{LineForQuotes, check_rows};
+use rows::{LineForQuotes, RowChecks, check_rows};
 pub use rows::{QuoteFromFile, QuoteRowProblem, RefusedQuoteRow};
 
 /// A returned quote template for one invited supplier.
@@ -65,6 +71,12 @@ pub struct TenderQuotesFileCheck {
     /// The rows that load, in the file's order.
     pub quotes: Vec<QuoteFromFile>,
     pub refused_rows: Vec<RefusedQuoteRow>,
+    /// Each manufacturer the loading rows name that matches none of open mSupply's, in the order
+    /// the file first gives it: those quotes load with no manufacturer linked.
+    pub new_manufacturers: Vec<String>,
+    /// Each manufacturer the loading rows name that matches more than one of open mSupply's, in
+    /// the order the file first gives it: those quotes load with no manufacturer linked either.
+    pub ambiguous_manufacturers: Vec<String>,
     /// The supplier's quotes the load replaces: none on its first load.
     pub replaced_quote_count: usize,
     /// When the supplier's quotes were last loaded, as the check found it: none when they never
@@ -109,6 +121,9 @@ pub enum LoadTenderQuotesError {
     NotThisStoreTender,
     /// Quotes are loaded from Advertised on.
     TenderNotAdvertised,
+    /// While the tender is Advertised, quotes are loaded only once its response deadline has
+    /// passed, so no supplier's quotes are seen before the others are in.
+    ResponseDeadlineNotPassed,
     TenderIsFinalised,
     FileNameRequired,
     /// Neither an Excel workbook nor a CSV.
@@ -116,10 +131,18 @@ pub enum LoadTenderQuotesError {
     NotAQuoteTemplate,
     TemplateOfAnotherTender,
     TemplateOfAnotherSupplier,
+    /// The template's headings or identifiers have moved, so its values can't be read as the
+    /// details their columns hold.
+    TemplateLayoutChanged,
     /// The file has no row that can be loaded: each filled-in row it has is refused.
     NoLoadableRows(Vec<RefusedQuoteRow>),
     /// Replacing is refused while any of the supplier's quotes has been evaluated.
     QuotesAlreadyEvaluated,
+    /// Quotes downloaded from Health Supply Hub are never replaced by a quote template.
+    QuotesDownloadedFromHsh,
+    /// A tender advertised through Health Supply Hub gets its quotes from HSH, never from a quote
+    /// template, so a supplier can't end up with both.
+    TenderAdvertisedThroughHsh,
     /// Replacing the supplier's quotes needs a reason.
     ReplaceReasonRequired,
     /// The supplier's quotes were loaded after the file was checked, so the check no longer
@@ -296,13 +319,23 @@ fn check_file(
     supplier: &TenderSupplierRow,
     file: &TenderQuotesFile,
 ) -> Result<(TenderQuotesFileCheck, Vec<TenderQuoteRow>), LoadTenderQuotesError> {
+    if tender.advertising_route == Some(TenderAdvertisingRoute::Hsh) {
+        return Err(LoadTenderQuotesError::TenderAdvertisedThroughHsh);
+    }
     match tender.status {
         TenderStatus::Planning | TenderStatus::Confirmed => {
             return Err(LoadTenderQuotesError::TenderNotAdvertised);
         }
         TenderStatus::Finalised => return Err(LoadTenderQuotesError::TenderIsFinalised),
-        TenderStatus::Advertised
-        | TenderStatus::ResponsesReceived
+        TenderStatus::Advertised => {
+            if tender
+                .response_deadline_datetime
+                .is_some_and(|deadline| deadline > Utc::now().naive_utc())
+            {
+                return Err(LoadTenderQuotesError::ResponseDeadlineNotPassed);
+            }
+        }
+        TenderStatus::ResponsesReceived
         | TenderStatus::Evaluation
         | TenderStatus::NegotiationAndAward => {}
     }
@@ -312,10 +345,21 @@ fn check_file(
 
     let sheet = read_quote_sheet(&file.bytes)?;
     check_identifiers(&sheet, tender, supplier)?;
+    if !sheet.has_template_headings() {
+        return Err(LoadTenderQuotesError::TemplateLayoutChanged);
+    }
 
     let lines = tender_lines(connection, &tender.id)?;
     let currencies = currencies_by_code(connection)?;
-    let (quotes, refused_rows) = check_rows(&sheet, &lines, &currencies);
+    let manufacturers = Manufacturers::load(connection, &tender.store_id)?;
+    let (quotes, refused_rows) = check_rows(
+        &sheet,
+        &RowChecks {
+            lines: &lines,
+            currencies: &currencies,
+            manufacturers: &manufacturers,
+        },
+    );
     if quotes.is_empty() {
         return Err(LoadTenderQuotesError::NoLoadableRows(refused_rows));
     }
@@ -323,6 +367,12 @@ fn check_file(
     let existing = TenderQuoteRepository::new(connection).query_by_filter(
         TenderQuoteFilter::new().tender_supplier_id(EqualFilter::equal_to(supplier.id.clone())),
     )?;
+    if existing
+        .iter()
+        .any(|quote| quote.hsh_quote_line_id.is_some())
+    {
+        return Err(LoadTenderQuotesError::QuotesDownloadedFromHsh);
+    }
     let evaluated = existing
         .iter()
         .any(|quote| quote.evaluation_outcome != TenderQuoteEvaluationOutcome::NotEvaluated);
@@ -333,6 +383,12 @@ fn check_file(
     Ok((
         TenderQuotesFileCheck {
             file_name: file.file_name.clone(),
+            new_manufacturers: unlinked_manufacturers(&quotes, |name| {
+                !manufacturers.has_several(name)
+            }),
+            ambiguous_manufacturers: unlinked_manufacturers(&quotes, |name| {
+                manufacturers.has_several(name)
+            }),
             quotes,
             refused_rows,
             replaced_quote_count: existing.len(),
@@ -340,6 +396,18 @@ fn check_file(
         },
         existing,
     ))
+}
+
+/// The manufacturers the quotes name with no link that `include` keeps, each once, ignoring
+/// capitals and extra spaces as linking does, in the order the file first gives them.
+fn unlinked_manufacturers(quotes: &[QuoteFromFile], include: impl Fn(&str) -> bool) -> Vec<String> {
+    let mut seen = HashSet::new();
+    quotes
+        .iter()
+        .filter(|quote| quote.manufacturer_id.is_none() && include(&quote.manufacturer))
+        .filter(|quote| seen.insert(match_key(&quote.manufacturer)))
+        .map(|quote| quote.manufacturer.clone())
+        .collect()
 }
 
 /// The template names the tender and the invited supplier it was produced for.
@@ -351,7 +419,9 @@ fn check_identifiers(
     if sheet.tender_id() != Some(tender.id.as_str()) {
         return Err(LoadTenderQuotesError::TemplateOfAnotherTender);
     }
-    if sheet.tender_supplier_id() != Some(supplier.id.as_str()) {
+    // The generic template is for whichever invited supplier it is uploaded on.
+    let for_supplier = sheet.tender_supplier_id();
+    if for_supplier != Some(supplier.id.as_str()) && for_supplier != Some(GENERIC_SUPPLIER_ID) {
         return Err(LoadTenderQuotesError::TemplateOfAnotherSupplier);
     }
     Ok(())
@@ -392,7 +462,7 @@ fn tender_lines(
 }
 
 /// Every one of open mSupply's currencies, active or not, by upper-case code.
-fn currencies_by_code(
+pub(crate) fn currencies_by_code(
     connection: &StorageConnection,
 ) -> Result<HashMap<String, CurrencyRow>, RepositoryError> {
     Ok(CurrencyRepository::new(connection)
@@ -421,21 +491,19 @@ fn new_quote(tender_supplier_id: &str, quote: &QuoteFromFile) -> TenderQuoteRow 
         currency_id: quote.currency_id.clone(),
         shelf_life: quote.shelf_life.clone(),
         manufacturer: quote.manufacturer.clone(),
-        brand_name: quote.brand_name.clone(),
-        country_of_origin: quote.country_of_origin.clone(),
-        manufacturer_lead_time_weeks: quote.manufacturer_lead_time_weeks,
-        delivery_time_weeks: quote.delivery_time_weeks,
-        delivery_method: quote.delivery_method,
-        lead_time_comment: quote.lead_time_comment.clone(),
+        manufacturer_id: quote.manufacturer_id.clone(),
+        delivery_time: quote.delivery_time.clone(),
+        delivery_method: quote.delivery_method.clone(),
         supplier_comment: quote.supplier_comment.clone(),
         price_adjustment_percent: 0.0,
         evaluator_comment: None,
+        hsh_quote_line_id: None,
     }
 }
 
 /// Moves the advertised tender to Responses Received, logged as every status move is, and gives
 /// it its exchange rates.
-fn move_to_responses_received(
+pub(crate) fn move_to_responses_received(
     ctx: &ServiceContext,
     connection: &StorageConnection,
     tender: &TenderRow,
@@ -461,7 +529,7 @@ fn move_to_responses_received(
 /// Whether `today` as the supplier's date responded keeps its response details valid: the date
 /// responded can't be earlier than the date sent, and the valid-until date must be later than
 /// it (spec/procurement/sourcing/rules.md, "Supplier response details").
-fn date_responded_keeps_rules(supplier: &TenderSupplierRow, today: NaiveDate) -> bool {
+pub(crate) fn date_responded_keeps_rules(supplier: &TenderSupplierRow, today: NaiveDate) -> bool {
     supplier.date_sent.is_none_or(|sent| sent <= today)
         && supplier
             .valid_until_date
@@ -511,12 +579,8 @@ struct ReplacedQuoteLog {
     currency_code: String,
     shelf_life: String,
     manufacturer: String,
-    brand_name: Option<String>,
-    country_of_origin: Option<String>,
-    manufacturer_lead_time_weeks: i32,
-    delivery_time_weeks: i32,
+    delivery_time: String,
     delivery_method: String,
-    lead_time_comment: Option<String>,
     supplier_comment: Option<String>,
     price_adjustment_percent: f64,
     evaluator_comment: Option<String>,
@@ -564,12 +628,8 @@ fn replaced_quotes_log(
                     .unwrap_or_else(|| quote.currency_id.clone()),
                 shelf_life: quote.shelf_life.clone(),
                 manufacturer: quote.manufacturer.clone(),
-                brand_name: quote.brand_name.clone(),
-                country_of_origin: quote.country_of_origin.clone(),
-                manufacturer_lead_time_weeks: quote.manufacturer_lead_time_weeks,
-                delivery_time_weeks: quote.delivery_time_weeks,
-                delivery_method: quote.delivery_method.as_ref().to_string(),
-                lead_time_comment: quote.lead_time_comment.clone(),
+                delivery_time: quote.delivery_time.clone(),
+                delivery_method: quote.delivery_method.clone(),
                 supplier_comment: quote.supplier_comment.clone(),
                 price_adjustment_percent: quote.price_adjustment_percent,
                 evaluator_comment: quote.evaluator_comment.clone(),
@@ -607,6 +667,7 @@ impl From<ReadQuoteSheetError> for LoadTenderQuotesError {
                 LoadTenderQuotesError::FileUnreadable(reason)
             }
             ReadQuoteSheetError::NotAQuoteTemplate => LoadTenderQuotesError::NotAQuoteTemplate,
+            ReadQuoteSheetError::LayoutChanged => LoadTenderQuotesError::TemplateLayoutChanged,
         }
     }
 }

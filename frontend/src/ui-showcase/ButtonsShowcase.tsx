@@ -3,12 +3,14 @@ import { CardGrid } from '../ui/layout/CardGrid/CardGrid';
 import { Stack } from '../ui/layout/Stack/Stack';
 import { DashboardCard } from '../ui/elements/dashboard/DashboardCard';
 import { Button } from '../ui/elements/buttons/Button';
+import { Alert } from '../ui/elements/feedback/Alert';
 import { CheckboxButton } from '../ui/elements/buttons/CheckboxButton';
 import { IconButton } from '../ui/elements/buttons/IconButton';
 import { SplitButton } from '../ui/elements/buttons/SplitButton';
 import { MenuButton } from '../ui/elements/buttons/MenuButton';
 import { DisclosureToggle } from '../ui/elements/buttons/DisclosureToggle';
 import { InlineLinkButton } from '../ui/elements/buttons/InlineLinkButton';
+import { LinkButton } from '../ui/elements/buttons/LinkButton';
 import { NumberField } from '../ui/elements/inputs/NumberField';
 import {
   OkButton,
@@ -28,6 +30,7 @@ import {
   MaximiseIcon,
   UploadIcon,
   CatalogueIcon,
+  ExternalLinkIcon,
 } from '../ui/icons';
 import { Text } from '../ui/elements/typography/Text';
 import { Lead, Note, Row, SectionTOC } from './common';
@@ -117,6 +120,11 @@ export const buttonsMetadata: PageMetadata = {
       id: 'buttons-inline-link',
       title: 'Inline link button',
       searchTerms: ['inline', 'link', 'text', 'underline', 'sentence', 'focus'],
+    },
+    {
+      id: 'buttons-external-link',
+      title: 'Link button to another site',
+      searchTerms: ['external', 'link', 'new tab', 'another site', 'website'],
     },
   ],
 };
@@ -761,10 +769,12 @@ export const ButtonsShowcase = () => {
             where pressing the name puts the cursor in it. It goes nowhere, so
             it is a button, not a link — <code>RecordLink</code> and{' '}
             <code>LinkButton</code> go to another screen. Live in a tender
-            page's "Needed before you confirm" notice.
+            page's "To confirm" notice. With <code>tone="action"</code> it is
+            the action blue instead, for an action that ends a sentence, such as
+            a success alert's <strong>Dismiss</strong>.
           </Lead>
           <p>
-            Needed before you confirm:{' '}
+            To confirm, fill in:{' '}
             <InlineLinkButton
               onClick={() => batchSize?.focus()}
               testId="showcase-inline-link"
@@ -778,6 +788,37 @@ export const ButtonsShowcase = () => {
             min={1}
             ref={el => (batchSize = el)}
           />
+          <Alert severity="success">
+            <strong>Tender confirmed.</strong> Plan and Items are now locked.{' '}
+            <InlineLinkButton tone="action" onClick={() => undefined}>
+              Dismiss
+            </InlineLinkButton>
+          </Alert>
+        </DashboardCard>
+        <DashboardCard
+          id="buttons-external-link"
+          title="Link button to another site — opens in a new tab"
+        >
+          <Lead>
+            <code>LinkButton external</code> is a plain <code>&lt;a&gt;</code>{' '}
+            to a page on another site, opening in a new tab with no opener or
+            referrer, outside the router, so the app stays where it is. With{' '}
+            <code>ExternalLinkIcon</code>, an arrow out of a box, so it reads as
+            leaving the app. Live on a tender's Source tab once it is on Health
+            Supply Hub.
+          </Lead>
+          <Row>
+            <LinkButton
+              external
+              href="https://example.org/tenders/1"
+              variant="ghost"
+              size="small"
+              icon={<ExternalLinkIcon />}
+              data-testid="showcase-external-link"
+            >
+              Open on Health Supply Hub
+            </LinkButton>
+          </Row>
         </DashboardCard>
       </CardGrid>
     </Stack>

@@ -28,6 +28,9 @@ pub enum DeleteTenderSupplierError {
     NotThisStoreTender,
     /// Nothing on a finalised tender can change.
     TenderIsFinalised,
+    /// Health Supply Hub can't withdraw an invitation, so once an upload has started the tender's
+    /// invited suppliers stay.
+    TenderUploadedToHsh,
     /// A supplier HSH added stays on the tender.
     SupplierAddedByHsh,
     /// A supplier that has quoted stays on the tender until its quotes are deleted.
@@ -67,6 +70,9 @@ pub fn delete_tender_supplier(
             let tender = find_store_tender(connection, store_id, &supplier.tender_id)?;
             if suppliers_locked(&tender) {
                 return Err(DeleteTenderSupplierError::TenderIsFinalised);
+            }
+            if tender.hsh_upload_started() {
+                return Err(DeleteTenderSupplierError::TenderUploadedToHsh);
             }
             if supplier.added_by == TenderSupplierAddedBy::Hsh {
                 return Err(DeleteTenderSupplierError::SupplierAddedByHsh);
@@ -145,8 +151,10 @@ impl From<RemoveTenderDocumentVersionError> for DeleteTenderSupplierError {
             RemoveTenderDocumentVersionError::NotThisStoreTender => {
                 DeleteTenderSupplierError::NotThisStoreTender
             }
+            // A supplier with documents from HSH was added by HSH, and isn't removed
             RemoveTenderDocumentVersionError::VersionDoesNotExist
-            | RemoveTenderDocumentVersionError::DocumentsForSuppliersLocked => {
+            | RemoveTenderDocumentVersionError::DocumentsForSuppliersLocked
+            | RemoveTenderDocumentVersionError::DownloadedFromHsh => {
                 DeleteTenderSupplierError::DatabaseError(RepositoryError::as_db_error(
                     "Couldn't remove a supplier's document version",
                     format!("{error:?}"),

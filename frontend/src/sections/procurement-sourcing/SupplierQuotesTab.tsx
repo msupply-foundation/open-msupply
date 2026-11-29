@@ -9,7 +9,7 @@ import {
   type JSX,
 } from 'solid-js';
 import { reportUnauthenticated } from '@/auth/authContext';
-import { t } from '@/intl';
+import { localisedDateTime, t } from '@/intl';
 import { Button } from '@/ui/elements/buttons/Button';
 import { CancelButton } from '@/ui/elements/buttons/StandardButtons';
 import { Alert } from '@/ui/elements/feedback/Alert';
@@ -21,12 +21,17 @@ import { Text } from '@/ui/elements/typography/Text';
 import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
-import type { InvitedSupplier, TenderStatus } from './invitedSuppliers';
+import type {
+  AdvertisingRoute,
+  InvitedSupplier,
+  TenderStatus,
+} from './invitedSuppliers';
 import { QuoteWindow } from './QuoteWindow';
 import styles from './SupplierWindow.module.css';
 import {
   canConfirmLoad,
   canLoadQuotes,
+  quotesFromHsh,
   loadedFromLine,
   loadQuotesBody,
   loadQuotesUrl,
@@ -36,6 +41,7 @@ import {
   QUOTE_FILE_ACCEPT,
   QUOTE_FILE_MAX_BYTES,
   quotesLocked,
+  quotesWaitForDeadline,
   quotesTabFocus,
   sendQuotesFile,
   settleLoad,
@@ -62,6 +68,10 @@ export const SupplierQuotesTab = (props: {
   storeId: string;
   tenderId: string;
   status: TenderStatus;
+  /** On Health Supply Hub, quotes come only from HSH: no template upload. */
+  advertisingRoute: AdvertisingRoute | null | undefined;
+  /** The tender's response deadline: quotes are uploaded only after it. */
+  responseDeadline: string | null | undefined;
   /** The supplier's quotes, once read; undefined until the read lands. */
   quotes: readonly SupplierQuote[] | undefined;
   canMutate: boolean;
@@ -106,11 +116,20 @@ export const SupplierQuotesTab = (props: {
       ? { ...loadReview(current.check, supplierName()), check: current.check }
       : undefined;
   };
+  // Quotes downloaded from Health Supply Hub are changed one by one, never
+  // replaced by a template, and a tender on HSH gets its quotes only from
+  // HSH, so the upload area isn't offered for either.
+  const fromHsh = () => quotesFromHsh(props.quotes);
   const uploadShown = () =>
-    canLoadQuotes(props.status, props.supplier.counts.quotes, {
-      mutate: props.canMutate,
-      changeQuotes: props.canChangeQuotes,
-    }) &&
+    canLoadQuotes(
+      props.status,
+      props.supplier.counts.quotes,
+      {
+        mutate: props.canMutate,
+        changeQuotes: props.canChangeQuotes,
+      },
+      fromHsh() || props.advertisingRoute === 'HSH'
+    ) &&
     !review() &&
     refusal()?.severity !== 'warning';
   const loadedFrom = () => loadedFromLine(props.supplier);
@@ -225,7 +244,7 @@ export const SupplierQuotesTab = (props: {
     moveFocus();
   };
 
-  const refusedList = (items: readonly string[]): JSX.Element => (
+  const itemList = (items: readonly string[]): JSX.Element => (
     <Show when={items.length > 0}>
       <ul>
         <Index each={items}>{item => <li>{item()}</li>}</Index>
@@ -233,12 +252,21 @@ export const SupplierQuotesTab = (props: {
     </Show>
   );
 
+  // Read when the tab opens: the line names the deadline, and a load sent
+  // after it passes is accepted by the server.
+  const waitsFor = () =>
+    quotesWaitForDeadline(props.status, props.responseDeadline, new Date());
+
   return (
     <Show
-      when={!quotesLocked(props.status)}
+      when={!quotesLocked(props.status) && !waitsFor()}
       fallback={
         <Text data-testid="supplier-window-quotes-locked">
-          {t('tender.sourcing.quotes-before-sent')}
+          {waitsFor()
+            ? t('tender.sourcing.quotes-after-deadline', {
+                datetime: localisedDateTime(waitsFor()!),
+              })
+            : t('tender.sourcing.quotes-before-sent')}
         </Text>
       }
     >
@@ -246,6 +274,11 @@ export const SupplierQuotesTab = (props: {
         <Stack>
           <Show when={loadedFrom()}>
             {line => <Text data-testid="quote-loaded-from">{line()}</Text>}
+          </Show>
+          <Show when={fromHsh()}>
+            <Text data-testid="quote-downloaded-from-hsh">
+              {t('tender.sourcing.downloaded-from-hsh')}
+            </Text>
           </Show>
           <Show when={uploadShown()}>
             <div ref={uploadRef}>
@@ -264,7 +297,7 @@ export const SupplierQuotesTab = (props: {
               <Stack gap="sm">
                 <Alert severity={current().severity} testId="quote-load-error">
                   {current().message}
-                  {refusedList(current().refusedRows)}
+                  {itemList(current().refusedRows)}
                 </Alert>
                 <Show when={current().severity === 'warning'}>
                   <HStack gap="sm">
@@ -285,8 +318,30 @@ export const SupplierQuotesTab = (props: {
                 <Show when={current().leftOut}>
                   <Alert severity="warning">
                     {current().leftOut}
-                    {refusedList(current().refusedRows)}
+                    {itemList(current().refusedRows)}
                   </Alert>
+                </Show>
+                <Show when={current().newManufacturers}>
+                  {note => (
+                    <Alert
+                      severity="info"
+                      testId="quote-load-new-manufacturers"
+                    >
+                      {note().heading}
+                      {itemList(note().names)}
+                    </Alert>
+                  )}
+                </Show>
+                <Show when={current().ambiguousManufacturers}>
+                  {note => (
+                    <Alert
+                      severity="warning"
+                      testId="quote-load-ambiguous-manufacturers"
+                    >
+                      {note().heading}
+                      {itemList(note().names)}
+                    </Alert>
+                  )}
                 </Show>
                 <Show when={current().replaces}>
                   <Alert severity="warning">{current().replaces}</Alert>

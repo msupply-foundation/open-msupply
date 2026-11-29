@@ -7,6 +7,7 @@ use crate::service_provider::ServiceContext;
 
 pub mod delete;
 pub(crate) mod delete_quotes;
+pub(crate) mod details;
 pub mod load;
 mod log;
 pub mod query;
@@ -33,16 +34,24 @@ pub use supplier_quotes::SupplierTenderQuote;
 pub use update::{TenderQuoteDetailField, UpdateTenderQuoteError, UpdateTenderQuoteInput};
 
 pub trait TenderQuoteServiceTrait: Sync + Send {
-    /// The invited supplier's quote template, produced at any of the tender's statuses, with the
-    /// response deadline in the IANA time zone `timezone` (UTC without a known one).
+    /// The invited supplier's quote template, produced at any of the tender's statuses.
     fn generate_quote_template(
         &self,
         ctx: &ServiceContext,
         store_id: &str,
         tender_supplier_id: &str,
-        timezone: Option<&str>,
     ) -> Result<QuoteTemplateFile, GenerateQuoteTemplateError> {
-        quote_template::generate_quote_template(ctx, store_id, tender_supplier_id, timezone)
+        quote_template::generate_quote_template(ctx, store_id, tender_supplier_id)
+    }
+
+    /// The tender's generic quote template, for any supplier, produced at any of its statuses.
+    fn generate_generic_quote_template(
+        &self,
+        ctx: &ServiceContext,
+        store_id: &str,
+        tender_id: &str,
+    ) -> Result<QuoteTemplateFile, GenerateQuoteTemplateError> {
+        quote_template::generate_generic_quote_template(ctx, store_id, tender_id)
     }
 
     /// Checks a supplier's returned quote template without keeping anything: the dry run.

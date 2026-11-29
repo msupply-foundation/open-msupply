@@ -278,6 +278,9 @@ fn load_error_response(error: LoadTenderQuotesError) -> Refusal {
             error_response(StatusCode::NOT_FOUND, "TENDER_SUPPLIER_NOT_FOUND")
         }
         E::TenderNotAdvertised => error_response(StatusCode::BAD_REQUEST, "TENDER_NOT_ADVERTISED"),
+        E::ResponseDeadlineNotPassed => {
+            error_response(StatusCode::BAD_REQUEST, "RESPONSE_DEADLINE_NOT_PASSED")
+        }
         E::TenderIsFinalised => error_response(StatusCode::BAD_REQUEST, "TENDER_IS_FINALISED"),
         E::FileNameRequired => error_response(StatusCode::BAD_REQUEST, "FILE_NAME_REQUIRED"),
         E::FileUnreadable(reason) => {
@@ -291,6 +294,9 @@ fn load_error_response(error: LoadTenderQuotesError) -> Refusal {
         E::TemplateOfAnotherSupplier => {
             error_response(StatusCode::BAD_REQUEST, "TEMPLATE_OF_ANOTHER_SUPPLIER")
         }
+        E::TemplateLayoutChanged => {
+            error_response(StatusCode::BAD_REQUEST, "TEMPLATE_LAYOUT_CHANGED")
+        }
         E::NoLoadableRows(refused_rows) => Refusal {
             status: StatusCode::BAD_REQUEST,
             code: "NO_LOADABLE_ROWS",
@@ -298,6 +304,12 @@ fn load_error_response(error: LoadTenderQuotesError) -> Refusal {
         },
         E::QuotesAlreadyEvaluated => {
             error_response(StatusCode::BAD_REQUEST, "QUOTES_ALREADY_EVALUATED")
+        }
+        E::QuotesDownloadedFromHsh => {
+            error_response(StatusCode::BAD_REQUEST, "QUOTES_DOWNLOADED_FROM_HSH")
+        }
+        E::TenderAdvertisedThroughHsh => {
+            error_response(StatusCode::BAD_REQUEST, "TENDER_ADVERTISED_THROUGH_HSH")
         }
         E::ReplaceReasonRequired => {
             error_response(StatusCode::BAD_REQUEST, "REPLACE_REASON_REQUIRED")
@@ -391,7 +403,8 @@ mod test {
     use service::{
         session_store::SessionStore,
         tender_quote::quote_template::layout::{
-            FIRST_LINE_ROW, QuoteTemplateColumn, SUPPLIER_ID_ROW, TENDER_ID_ROW,
+            FIRST_LINE_ROW, HEADING_ROW, QuoteTemplateColumn, SUPPLIER_ID_ROW, TENDER_ID_ROW,
+            TOP_BLOCK_LABEL_COLUMN, TOP_BLOCK_VALUE_COLUMN,
         },
     };
     use std::sync::{Arc, RwLock};
@@ -603,10 +616,16 @@ mod test {
         use QuoteTemplateColumn::*;
         let columns = SupplierComment.number() as usize;
         let mut rows = vec![vec![String::new(); columns]; FIRST_LINE_ROW as usize];
-        rows[TENDER_ID_ROW as usize - 1][0] = "Tender ID".to_string();
-        rows[TENDER_ID_ROW as usize - 1][1] = TENDER.to_string();
-        rows[SUPPLIER_ID_ROW as usize - 1][0] = "Supplier ID".to_string();
-        rows[SUPPLIER_ID_ROW as usize - 1][1] = tender_supplier_id.to_string();
+        let label = TOP_BLOCK_LABEL_COLUMN as usize - 1;
+        let value = TOP_BLOCK_VALUE_COLUMN as usize - 1;
+        rows[TENDER_ID_ROW as usize - 1][label] = "Tender ID :".to_string();
+        rows[TENDER_ID_ROW as usize - 1][value] = TENDER.to_string();
+        rows[SUPPLIER_ID_ROW as usize - 1][label] = "Supplier ID :".to_string();
+        rows[SUPPLIER_ID_ROW as usize - 1][value] = tender_supplier_id.to_string();
+        for column in QuoteTemplateColumn::all() {
+            rows[HEADING_ROW as usize - 1][column.number() as usize - 1] =
+                column.heading().to_string();
+        }
         let line = &mut rows[FIRST_LINE_ROW as usize - 1];
         for (column, value) in [
             (LineId, LINE),
@@ -616,9 +635,8 @@ mod test {
             (PricePerPack, price),
             (Currency, "USD"),
             (ShelfLife, "24 months"),
+            (DeliveryTime, "12 weeks"),
             (Manufacturer, "Maker Labs"),
-            (ManufacturerLeadTimeWeeks, "4"),
-            (DeliveryTimeWeeks, "2"),
             (DeliveryMethod, "Sea"),
         ] {
             line[column.number() as usize - 1] = value.to_string();

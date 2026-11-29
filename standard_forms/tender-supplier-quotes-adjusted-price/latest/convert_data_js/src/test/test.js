@@ -5,7 +5,9 @@ import { join } from 'path';
 import manifest from '../../../report-manifest.json';
 
 // Each line and quote is shaped as tenderEvaluationLines returns them, with the
-// figures in the store's currency, and the lowest mark, the server works out.
+// figures in the store's currency the server works out. The server's lowest
+// mark (isLowest) compares unit costs, so it is on Alpha; the report marks its
+// own lowest, by adjusted unit cost.
 const line = (id, lineNumber, code, name, totalQuantity, quotes) => ({
   id,
   lineNumber,
@@ -19,8 +21,10 @@ const quote = (id, supplierName, unitCost, priceAdjustmentPercent, overrides) =>
   id,
   supplierName,
   evaluationOutcome: 'NOT_EVALUATED',
-  manufacturer: 'Maker Ltd',
-  brandName: null,
+  // As the supplier wrote it, and as open mSupply names the manufacturer it
+  // links to
+  manufacturer: 'MAKER LTD.',
+  manufacturerName: 'Maker Ltd',
   offeredPackSize: 100,
   offeredNumberOfPacks: 20,
   offeredQuantity: 2000,
@@ -32,8 +36,7 @@ const quote = (id, supplierName, unitCost, priceAdjustmentPercent, overrides) =>
   adjustedUnitCost: unitCost * (1 + priceAdjustmentPercent / 100),
   isLowest: false,
   totalInStoreCurrency: unitCost * 2000,
-  manufacturerLeadTimeWeeks: 6,
-  deliveryTimeWeeks: 3,
+  deliveryTime: '12 weeks',
   shelfLife: '24 months',
   ...overrides,
 });
@@ -42,8 +45,8 @@ const quote = (id, supplierName, unitCost, priceAdjustmentPercent, overrides) =>
 // disqualified, would be lower still
 const lines = () => [
   line('line-1', 1, 'AMX500', 'Amoxicillin 500mg capsules', 2000, [
-    quote('q-1a', 'Alpha Medical', 0.04, 25),
-    quote('q-1z', 'Zeta Pharma', 0.05, -20, { isLowest: true }),
+    quote('q-1a', 'Alpha Medical', 0.04, 25, { isLowest: true }),
+    quote('q-1z', 'Zeta Pharma', 0.05, -20),
     quote('q-1b', 'Beta Supplies', 0.02, 0, { evaluationOutcome: 'DISQUALIFIED' }),
     quote('q-1c', 'Cardinal', 0.06, 0),
   ]),
@@ -108,7 +111,11 @@ describe("OMS-REG-PRCM-EVL-10.7: each line's quotes with their adjustment and ad
     });
   });
 
-  it('marks the lowest quote, as the server marks it', () => {
+  it('shows the manufacturer as open mSupply names it and the delivery time as the supplier gave it', () => {
+    expect(group(1).quotes[0]).toMatchObject({ manufacturer: 'Maker Ltd', deliveryTime: '12 weeks' });
+  });
+
+  it('marks the lowest adjusted unit cost, not the server\'s lowest unit cost', () => {
     const marked = group(1)
       .quotes.filter(q => q.isLowest)
       .map(q => q.supplierName);

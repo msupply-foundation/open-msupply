@@ -300,7 +300,10 @@ pub enum CentralDataTableNode {
     User,
     Item,
     MasterList,
+    MasterListLine,
+    MasterListNameJoin,
     NameStoreJoin,
+    ItemStoreJoin,
     UserStoreJoin,
     UserPermission,
 }

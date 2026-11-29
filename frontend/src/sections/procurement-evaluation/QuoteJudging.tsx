@@ -10,21 +10,28 @@ import {
 } from 'solid-js';
 import { t } from '@/intl';
 import { Button } from '@/ui/elements/buttons/Button';
-import { CheckboxButton } from '@/ui/elements/buttons/CheckboxButton';
 import { IconButton } from '@/ui/elements/buttons/IconButton';
 import { Popover } from '@/ui/elements/feedback/Popover';
 import { TextArea } from '@/ui/elements/inputs/TextArea';
 import { Select } from '@/ui/elements/selectors/Select';
-import { PlusCircleIcon, type IconProps } from '@/ui/icons';
+import {
+  CheckIcon,
+  CloseIcon,
+  MessageSquareIcon,
+  PlusCircleIcon,
+  type IconProps,
+} from '@/ui/icons';
 import {
   appendCommonComment,
   commentRows,
   commonComments,
-  decisionOptionText,
+  decisionHint,
   decisionSelectOptions,
   decisionSelectValue,
   isLit,
   lineBreakCount,
+  noteHoverText,
+  verdictOptions,
   type DecisionOption,
   type EvaluationMode,
 } from './judging';
@@ -34,11 +41,11 @@ import styles from './EvaluateLine.module.css';
 
 /*
  * The line page's judging controls (spec/procurement/evaluation ui-surface
- * EV2 › decision, evaluator comment): a quote's decision and its evaluator
- * comment, each saved as it is made. They read the quote from the page's
- * store, so a save that comes back changes them in place rather than
- * rebuilding the row (kdd/solid-reactivity-pitfalls › No remounts on
- * interaction).
+ * EV2 › decision, preferred and rank, evaluator comment): a quote's decision,
+ * its preferred mark and its evaluator comment, each saved as it is made. They
+ * read the quote from the page's store, so a save that comes back changes them
+ * in place rather than rebuilding the row (kdd/solid-reactivity-pitfalls › No
+ * remounts on interaction).
  */
 
 /*
@@ -72,44 +79,21 @@ export interface QuoteDecisionProps {
   /** Resolves once the press has been answered, whether or not it took. */
   onPress: (option: DecisionOption) => Promise<void> | void;
   onSelect: (value: DecisionOption | '') => void;
-  /** The decision cell's element, so the page can tell when the Decision
+  /** The decision cell's element, so the page can tell when the Acceptable?
    *  column is scrolled out of sight. */
   ref?: (el: HTMLElement) => void;
 }
 
 /**
- * The Decision cell: Disqualified and Acceptable joined, then the Preferred
- * star, one press each; a single-select on a narrow screen; disabled with the
- * reason before the response deadline; the decision as a word when read
- * only. A direct-contracting tender offers Acceptable only.
+ * The Acceptable? cell: a cross for Disqualified and a tick for Acceptable,
+ * joined, one press each, their meaning on hover and to screen readers
+ * (ui-surface EV2 › decision); a single-select on a narrow screen; disabled
+ * with the reason before the response deadline; the decision as a word when
+ * read only. A direct-contracting tender offers the tick only. The Preferred
+ * star is Pref · Rank's (PreferredStar).
  */
 export const QuoteDecision = (props: QuoteDecisionProps) => {
   const disabled = () => props.mode !== 'edit';
-  const toggles = () =>
-    decisionSelectOptions(props.sourcingType)
-      .map(option => option.value)
-      .filter(option => option !== 'PREFERRED');
-  const offersStar = () =>
-    decisionSelectOptions(props.sourcingType).some(
-      option => option.value === 'PREFERRED'
-    );
-  // The native checkbox inside a toggle flips itself on a click, and Solid
-  // writes `checked` back only when the quote changes. A press that changes
-  // nothing (rejected, failed, or answered with the same marks) would leave
-  // the input flipped while the toggle shows the old state, so once a press is
-  // answered every input is set from the quote as it now stands.
-  let toggleBox: HTMLElement | undefined;
-  const resync = () => {
-    const options = toggles();
-    toggleBox
-      ?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
-      .forEach((input, index) => {
-        const option = options[index];
-        if (option) input.checked = isLit(props.quote, option);
-      });
-  };
-  const press = (option: DecisionOption) =>
-    void Promise.resolve(props.onPress(option)).finally(resync);
   return (
     <span
       class={styles.decision}
@@ -142,41 +126,81 @@ export const QuoteDecision = (props: QuoteDecisionProps) => {
         >
           <span
             role="group"
-            class={styles.decisionGroup}
-            aria-label={t('tender.evaluation.decision')}
+            class={styles.verdicts}
+            aria-label={t('tender.evaluation.acceptable-question')}
             title={disabled() ? props.reason : undefined}
           >
-            <span class={styles.decisionToggles} ref={el => (toggleBox = el)}>
-              <For each={toggles()}>
-                {option => (
-                  <CheckboxButton
-                    class={styles.toggle}
-                    data-testid={`quote-decision-${option.toLowerCase()}`}
-                    checked={isLit(props.quote, option)}
-                    disabled={disabled()}
-                    onChange={() => press(option)}
-                  >
-                    {decisionOptionText(option)}
-                  </CheckboxButton>
-                )}
-              </For>
-            </span>
-            <Show when={offersStar()}>
-              <IconButton
-                data-testid="quote-decision-preferred"
-                class={styles.star}
-                data-lit={isLit(props.quote, 'PREFERRED') ? '' : undefined}
-                aria-pressed={isLit(props.quote, 'PREFERRED')}
-                label={decisionOptionText('PREFERRED')}
-                icon={<StarIcon filled={isLit(props.quote, 'PREFERRED')} />}
-                disabled={disabled()}
-                onClick={() => press('PREFERRED')}
-              />
-            </Show>
+            <For each={verdictOptions(props.sourcingType)}>
+              {option => (
+                <IconButton
+                  data-testid={`quote-decision-${option.toLowerCase()}`}
+                  class={styles.verdict}
+                  data-verdict={option === 'ACCEPTABLE' ? 'accept' : 'reject'}
+                  data-lit={isLit(props.quote, option) ? '' : undefined}
+                  aria-pressed={isLit(props.quote, option)}
+                  label={decisionHint(option)}
+                  icon={option === 'ACCEPTABLE' ? <CheckIcon /> : <CloseIcon />}
+                  bordered
+                  size="small"
+                  disabled={disabled()}
+                  onClick={() => void props.onPress(option)}
+                />
+              )}
+            </For>
           </span>
         </Show>
       </Show>
     </span>
+  );
+};
+
+export interface PreferredStarProps {
+  quote: LineQuote;
+  /** Whether the star can be pressed; read only, it shows the mark alone. */
+  editable: boolean;
+  /** Its name beside it, as the quote details panel shows it. */
+  labelled?: boolean;
+  onPress: () => Promise<void> | void;
+}
+
+/**
+ * The Preferred star: outlined until the quote is preferred, filled once it
+ * is, named "Preferred" on hover and to screen readers. Pressing it marks the
+ * quote preferred, or, lit, takes the mark off (rules § judging a quote).
+ */
+export const PreferredStar = (props: PreferredStarProps) => {
+  const lit = () => props.quote.isPreferred;
+  return (
+    <Show
+      when={props.labelled}
+      fallback={
+        <IconButton
+          data-testid="quote-decision-preferred"
+          class={styles.star}
+          data-lit={lit() ? '' : undefined}
+          aria-pressed={lit()}
+          label={decisionHint('PREFERRED')}
+          icon={<StarIcon filled={lit()} />}
+          size="small"
+          disabled={!props.editable}
+          onClick={() => void props.onPress()}
+        />
+      }
+    >
+      <Button
+        variant="ghost"
+        size="small"
+        class={styles.star}
+        data-testid="quote-decision-preferred"
+        data-lit={lit() ? '' : undefined}
+        aria-pressed={lit()}
+        icon={<StarIcon filled={lit()} />}
+        disabled={!props.editable}
+        onClick={() => void props.onPress()}
+      >
+        {decisionHint('PREFERRED')}
+      </Button>
+    </Show>
   );
 };
 
@@ -290,5 +314,95 @@ export const QuoteComment = (props: QuoteCommentProps) => {
         </Popover>
       </span>
     </Show>
+  );
+};
+
+export interface QuoteNoteProps {
+  quote: LineQuote;
+  editable: boolean;
+  /** Saves the comment when the user leaves it, or picks a common one. */
+  onSave: (text: string) => void;
+}
+
+/**
+ * The Note cell (ui-surface EV2 › evaluator comment): an icon button,
+ * outlined while the quote has no comment and filled once it has one, the
+ * comment on hover. Pressing it opens a box below it with the comment, saved
+ * when the user leaves it, and the common comments, each added to the end of
+ * the comment and saved. Read only, the comment opens on hover alone.
+ */
+export const QuoteNote = (props: QuoteNoteProps) => {
+  let field: HTMLTextAreaElement | undefined;
+  const hasComment = () => !!props.quote.evaluatorComment?.trim();
+  const pickCommon = (common: string) => {
+    const next = appendCommonComment(field?.value, common);
+    if (field) field.value = next;
+    props.onSave(next);
+  };
+  return (
+    <span class={styles.note} onClick={event => event.stopPropagation()}>
+      <Show
+        when={props.editable}
+        fallback={
+          <Show when={hasComment()}>
+            <Popover
+              trigger={<MessageSquareIcon />}
+              triggerLabel={noteHoverText(props.quote)}
+              triggerClass={`${styles.noteTrigger} ${styles.noteFilled}`}
+              triggerTestId="quote-evaluator-comment"
+              placement="bottom-end"
+              openOnHover
+            >
+              <span class={styles.noteText}>
+                {props.quote.evaluatorComment}
+              </span>
+            </Popover>
+          </Show>
+        }
+      >
+        <Popover
+          trigger={<MessageSquareIcon />}
+          triggerLabel={noteHoverText(props.quote)}
+          triggerClass={
+            hasComment()
+              ? `${styles.noteTrigger} ${styles.noteFilled}`
+              : styles.noteTrigger
+          }
+          triggerProps={{ title: noteHoverText(props.quote) }}
+          triggerTestId="quote-evaluator-comment"
+          placement="bottom-end"
+          onOpen={() => requestAnimationFrame(() => field?.focus())}
+        >
+          <span class={styles.noteBox}>
+            <TextArea
+              ref={el => (field = el)}
+              label={t('tender.evaluation.evaluator-comment')}
+              hideLabel
+              size="small"
+              rows={4}
+              data-testid="quote-evaluator-comment-field"
+              placeholder={t('tender.evaluation.comment-placeholder')}
+              value={props.quote.evaluatorComment ?? ''}
+              onBlur={event => props.onSave(event.currentTarget.value)}
+            />
+            <span class={styles.commonList}>
+              <For each={commonComments()}>
+                {common => (
+                  <Button
+                    variant="ghost"
+                    size="small"
+                    data-testid="quote-common-comment"
+                    icon={<PlusCircleIcon />}
+                    onClick={() => pickCommon(common)}
+                  >
+                    {common}
+                  </Button>
+                )}
+              </For>
+            </span>
+          </span>
+        </Popover>
+      </Show>
+    </span>
   );
 };

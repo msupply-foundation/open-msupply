@@ -8,7 +8,7 @@ export type TenderFrameFragment = {
   number: number;
   status: "PLANNING" | "CONFIRMED" | "ADVERTISED" | "RESPONSES_RECEIVED" | "EVALUATION" | "NEGOTIATION_AND_AWARD" | "FINALISED";
   sourcingType: "COMPETITIVE" | "DIRECT_CONTRACTING";
-  advertisingRoute: "HSH" | "OTHER";
+  advertisingRoute: "HSH" | "OTHER" | null;
   description: string | null;
   method: "RFQ" | "RFT" | null;
   term: "ONE_OFF" | "CONTRACT_PERIOD" | "CONTRACT_END_DATE" | null;
@@ -23,6 +23,12 @@ export type TenderFrameFragment = {
   finaliseComment: string | null;
   finalisedDatetime: string | null;
   finaliseReasons: Array<"DID_NOT_PROGRESS" | "WITHDRAWN" | "NO_QUOTES_RECEIVED" | "NO_ACCEPTABLE_QUOTES_RECEIVED" | "NO_FURTHER_ORDERS_TO_BE_MADE" | "SUPPLY_TERM_ENDED" | "OTHER">;
+  hshUploadStartedDatetime: string | null;
+  hshUploadedDatetime: string | null;
+  hshUploadedBy: {
+  username: string;
+} | null;
+  hshUrl: string | null;
   confirmedDatetime: string | null;
   confirmedBy: {
   username: string;
@@ -59,7 +65,7 @@ export type TenderFrameResult = {
 };
 
 export const TenderFrame = {
-  query: "query tenderFrame($storeId: String!, $id: String!, $timezoneOffset: Int) {\n  tender(storeId: $storeId, id: $id, timezoneOffset: $timezoneOffset) {\n    __typename\n    ... on TenderNode {\n      ...TenderFrame\n    }\n  }\n}\n\nfragment TenderFrame on TenderNode {\n  id\n  storeId\n  number\n  status\n  sourcingType\n  advertisingRoute\n  description\n  method\n  term\n  contractPeriodYears\n  contractPeriodMonths\n  contractEndDate\n  reference\n  responseDeadlineDatetime\n  plannedAdvertisementDatetime\n  advertisedDatetime\n  finaliseReason\n  finaliseComment\n  finalisedDatetime\n  finaliseReasons\n  confirmedDatetime\n  confirmedBy {\n    username\n  }\n  statusHistory {\n    status\n    datetime\n    user {\n      username\n    }\n  }\n}",
+  query: "query tenderFrame($storeId: String!, $id: String!, $timezoneOffset: Int) {\n  tender(storeId: $storeId, id: $id, timezoneOffset: $timezoneOffset) {\n    __typename\n    ... on TenderNode {\n      ...TenderFrame\n    }\n  }\n}\n\nfragment TenderFrame on TenderNode {\n  id\n  storeId\n  number\n  status\n  sourcingType\n  advertisingRoute\n  description\n  method\n  term\n  contractPeriodYears\n  contractPeriodMonths\n  contractEndDate\n  reference\n  responseDeadlineDatetime\n  plannedAdvertisementDatetime\n  advertisedDatetime\n  finaliseReason\n  finaliseComment\n  finalisedDatetime\n  finaliseReasons\n  hshUploadStartedDatetime\n  hshUploadedDatetime\n  hshUploadedBy {\n    username\n  }\n  hshUrl\n  confirmedDatetime\n  confirmedBy {\n    username\n  }\n  statusHistory {\n    status\n    datetime\n    user {\n      username\n    }\n  }\n}",
 } as TypedDocument<TenderFrameResult, TenderFrameVariables>;
 
 export type FinaliseTenderVariables = {
@@ -104,13 +110,14 @@ export type TenderDocumentsResult = {
   id: string;
   documents: Array<{
   id: string;
+  isFromHsh: boolean;
   versions: Array<TenderDocumentVersionFragment>;
 }>;
 });
 };
 
 export const TenderDocuments = {
-  query: "query tenderDocuments($storeId: String!, $id: String!, $purpose: TenderDocumentPurpose!) {\n  tender(storeId: $storeId, id: $id) {\n    __typename\n    ... on TenderNode {\n      id\n      documents(purpose: $purpose) {\n        id\n        versions {\n          ...TenderDocumentVersion\n        }\n      }\n    }\n  }\n}\n\nfragment TenderDocumentVersion on SyncFileReferenceNode {\n  id\n  fileName\n  createdDatetime\n  totalBytes\n  user {\n    username\n  }\n}",
+  query: "query tenderDocuments($storeId: String!, $id: String!, $purpose: TenderDocumentPurpose!) {\n  tender(storeId: $storeId, id: $id) {\n    __typename\n    ... on TenderNode {\n      id\n      documents(purpose: $purpose) {\n        id\n        isFromHsh\n        versions {\n          ...TenderDocumentVersion\n        }\n      }\n    }\n  }\n}\n\nfragment TenderDocumentVersion on SyncFileReferenceNode {\n  id\n  fileName\n  createdDatetime\n  totalBytes\n  user {\n    username\n  }\n}",
 } as TypedDocument<TenderDocumentsResult, TenderDocumentsVariables>;
 
 export type RemoveTenderDocumentVersionVariables = {
@@ -125,7 +132,7 @@ export type RemoveTenderDocumentVersionResult = {
   __typename: "RemoveTenderDocumentVersionError";
 } & {
   error: {
-  __typename: "DocumentsForSuppliersLocked" | "RecordBelongsToAnotherStore" | "RecordNotFound" | "TenderIsFinalised";
+  __typename: "DocumentsForSuppliersLocked" | "DownloadedFromHsh" | "RecordBelongsToAnotherStore" | "RecordNotFound" | "TenderIsFinalised";
   description: string;
 };
 });

@@ -1,10 +1,5 @@
-import {
-  formatNumber,
-  homeCurrency,
-  localisedDateTime,
-  t,
-  tPlural,
-} from '@/intl';
+import { formatNumber, homeCurrency, localisedDateTime, t } from '@/intl';
+import { deliveryMethodText } from '@/sections/procurement/deliveryMethod';
 import { quotedPriceText } from '@/sections/procurement/quotePrice';
 import type { TenderStatus } from './invitedSuppliers';
 import type {
@@ -45,24 +40,6 @@ export type QuoteSections = {
   supplierComment: QuoteValue;
 };
 
-/** Whole weeks, as "6 weeks". */
-export const weeksText = (weeks: number): string =>
-  tPlural('tender.quote.weeks', weeks);
-
-/** A delivery method as it reads: Sea, Air or Road. */
-export const deliveryMethodText = (
-  method: QuoteDetail['deliveryMethod']
-): string => {
-  switch (method) {
-    case 'SEA':
-      return t('tender.quote.delivery-method-sea');
-    case 'AIR':
-      return t('tender.quote.delivery-method-air');
-    case 'ROAD':
-      return t('tender.quote.delivery-method-road');
-  }
-};
-
 /**
  * Every detail of the quote, as read-only values labelled as the Change quote
  * window labels them (SR5): Offer, Product and Logistics, then the supplier's
@@ -99,17 +76,7 @@ export const quoteSections = (
     {
       field: 'manufacturer',
       label: t('label.manufacturer'),
-      value: quote.manufacturer,
-    },
-    {
-      field: 'brandName',
-      label: t('tender.quote.brand'),
-      value: quote.brandName ?? '',
-    },
-    {
-      field: 'countryOfOrigin',
-      label: t('tender.quote.country-of-origin'),
-      value: quote.countryOfOrigin ?? '',
+      value: quote.manufacturerName,
     },
     {
       field: 'shelfLife',
@@ -119,24 +86,14 @@ export const quoteSections = (
   ],
   logistics: [
     {
-      field: 'manufacturerLeadTimeWeeks',
-      label: t('tender.quote.manufacturer-lead-time'),
-      value: weeksText(quote.manufacturerLeadTimeWeeks),
-    },
-    {
-      field: 'deliveryTimeWeeks',
+      field: 'deliveryTime',
       label: t('tender.quote.delivery-time'),
-      value: weeksText(quote.deliveryTimeWeeks),
+      value: quote.deliveryTime,
     },
     {
       field: 'deliveryMethod',
       label: t('tender.quote.delivery-method'),
       value: deliveryMethodText(quote.deliveryMethod),
-    },
-    {
-      field: 'leadTimeComment',
-      label: t('tender.quote.lead-time-comment'),
-      value: quote.leadTimeComment ?? '',
     },
   ],
   supplierComment: {
@@ -163,6 +120,14 @@ export const quoteActionsShown = (
   status: TenderStatus,
   canChangeQuotes: boolean
 ): boolean => canChangeQuotes && QUOTES_CHANGEABLE.includes(status);
+
+/**
+ * Delete quote, beside Change quote, except for a quote downloaded from
+ * Health Supply Hub, which is changed but never deleted (hsh rules § what HSH
+ * locks).
+ */
+export const showsDeleteQuote = (quote: { isFromHsh: boolean }): boolean =>
+  !quote.isFromHsh;
 
 /** Delete is enabled once a reason is given, and never while deleting. */
 export const canDeleteQuote = (reason: string, deleting: boolean): boolean =>
@@ -214,14 +179,9 @@ const CHANGE_FIELDS: Record<string, () => string> = {
   'price-per-pack': () => t('label.price-per-pack'),
   currency: () => t('label.currency'),
   manufacturer: () => t('label.manufacturer'),
-  'brand-name': () => t('tender.quote.brand'),
-  'country-of-origin': () => t('tender.quote.country-of-origin'),
   'shelf-life': () => t('tender.quote.shelf-life-or-expiry'),
-  'manufacturer-lead-time-weeks': () =>
-    t('tender.quote.manufacturer-lead-time'),
-  'delivery-time-weeks': () => t('tender.quote.delivery-time'),
+  'delivery-time': () => t('tender.quote.delivery-time'),
   'delivery-method': () => t('tender.quote.delivery-method'),
-  'lead-time-comment': () => t('tender.quote.lead-time-comment'),
   'supplier-comment': () => t('label.supplier-comment'),
 };
 
@@ -240,12 +200,9 @@ const parseObject = (value: string | null): Record<string, unknown> => {
 /** A logged value as the change line reads it. */
 const changeValue = (key: string, value: unknown): string => {
   if (value === null || value === undefined || value === '') return '—';
-  if (typeof value === 'number')
-    return key.endsWith('-weeks') ? weeksText(value) : formatNumber(value);
+  if (typeof value === 'number') return formatNumber(value);
   if (key === 'delivery-method' && typeof value === 'string')
-    return value === 'SEA' || value === 'AIR' || value === 'ROAD'
-      ? deliveryMethodText(value)
-      : value;
+    return deliveryMethodText(value);
   return String(value);
 };
 

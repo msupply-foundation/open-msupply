@@ -32,6 +32,7 @@ impl ViewMigrationFragment for ViewMigration {
                 DROP VIEW IF EXISTS barcode_view;  -- removed but keep drop for cleanup
                 DROP VIEW IF EXISTS barcode_proposal_view;
                 DROP VIEW IF EXISTS consumption_estimate_view;
+                DROP VIEW IF EXISTS common_medicine_view;
                 DROP VIEW IF EXISTS goods_received_view;  -- removed but keep drop for cleanup
                 DROP VIEW IF EXISTS goods_received_line_view;  -- removed but keep drop for cleanup
                 DROP VIEW IF EXISTS item_variant_view;
@@ -48,6 +49,7 @@ impl ViewMigrationFragment for ViewMigration {
                 DROP VIEW IF EXISTS changelog_view;
                 DROP VIEW IF EXISTS tender_line_view;
                 DROP VIEW IF EXISTS tender_supplier_view;
+                DROP VIEW IF EXISTS tender_quote_view;
             "#
         )?;
 
@@ -304,6 +306,15 @@ impl ViewMigrationFragment for ViewMigration {
                 JOIN
                     item_link ON consumption_estimate.item_link_id = item_link.id;
 
+                CREATE VIEW common_medicine_view AS
+                SELECT
+                    common_medicine.*,
+                    item_link.item_id as item_id
+                FROM
+                    common_medicine
+                JOIN
+                    item_link ON common_medicine.item_link_id = item_link.id;
+
                 CREATE VIEW item_variant_view AS
                 SELECT
                     item_variant.*,
@@ -435,6 +446,15 @@ impl ViewMigrationFragment for ViewMigration {
                     tender_supplier
                 JOIN
                     name_link AS supplier_link ON tender_supplier.supplier_name_link_id = supplier_link.id;
+
+                CREATE VIEW tender_quote_view AS
+                SELECT
+                    tender_quote.*,
+                    manufacturer_link.name_id as manufacturer_id
+                FROM
+                    tender_quote
+                LEFT JOIN
+                    name_link AS manufacturer_link ON tender_quote.manufacturer_link_id = manufacturer_link.id;
             "#
         )?;
 

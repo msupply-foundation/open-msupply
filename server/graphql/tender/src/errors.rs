@@ -30,6 +30,26 @@ impl MethodNotAllowedForDirectContracting {
     }
 }
 
+/// Once a tender's upload to Health Supply Hub has started, HSH may hold part of what suppliers
+/// see: its lines and invited suppliers can't change, as HSH can't change them
+pub struct TenderUploadedToHsh;
+#[Object]
+impl TenderUploadedToHsh {
+    pub async fn description(&self) -> &str {
+        "The tender is on Health Supply Hub, so this can no longer be changed in mSupply"
+    }
+}
+
+/// On the Health Supply Hub route suppliers are invited on HSH, which adds them to the tender as
+/// they respond there
+pub struct SuppliersInvitedOnHsh;
+#[Object]
+impl SuppliersInvitedOnHsh {
+    pub async fn description(&self) -> &str {
+        "On Health Supply Hub, suppliers are invited there"
+    }
+}
+
 pub struct TenderIsFinalised;
 #[Object]
 impl TenderIsFinalised {
@@ -179,5 +199,15 @@ pub struct DocumentsForSuppliersLocked;
 impl DocumentsForSuppliersLocked {
     pub async fn description(&self) -> &str {
         "Documents for suppliers are locked once the tender is confirmed"
+    }
+}
+
+/// Downloaded from Health Supply Hub, so the tender keeps it: it can't be deleted, replaced or
+/// removed
+pub struct DownloadedFromHsh;
+#[Object]
+impl DownloadedFromHsh {
+    pub async fn description(&self) -> &str {
+        "Downloaded from Health Supply Hub, so it can't be deleted, replaced or removed"
     }
 }

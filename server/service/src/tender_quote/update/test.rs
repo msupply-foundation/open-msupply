@@ -1,9 +1,8 @@
 use chrono::{SubsecRound, Utc};
 use repository::{
-    ActivityLogType, TenderDeliveryMethod, TenderExchangeRateRowRepository, TenderLineRow,
-    TenderLineRowRepository, TenderQuoteEvaluationOutcome, TenderRow, TenderRowRepository,
-    TenderStatus,
-    mock::{currency_b, mock_user_account_a},
+    ActivityLogType, TenderExchangeRateRowRepository, TenderLineRow, TenderLineRowRepository,
+    TenderQuoteEvaluationOutcome, TenderRow, TenderRowRepository, TenderStatus,
+    mock::{currency_b, mock_name_store_b, mock_user_account_a},
 };
 use serde_json::json;
 
@@ -44,8 +43,8 @@ async fn changing_a_quote() {
         .update(UpdateTenderQuoteInput {
             offered_number_of_packs: Some(12.0),
             manufacturer: Some("Other Labs".to_string()),
-            brand_name: Some(NullableUpdate { value: None }),
-            delivery_method: Some(TenderDeliveryMethod::Air),
+            delivery_time: Some(" 3 weeks by air ".to_string()),
+            delivery_method: Some(" air".to_string()),
             ..change(QUOTE_1A, reason)
         })
         .unwrap();
@@ -56,8 +55,9 @@ async fn changing_a_quote() {
     assert_eq!(changed.quote, after);
     assert_eq!(after.offered_number_of_packs, 12.0);
     assert_eq!(after.manufacturer, "Other Labs");
-    assert_eq!(after.brand_name, None);
-    assert_eq!(after.delivery_method, TenderDeliveryMethod::Air);
+    assert_eq!(after.manufacturer_id, None);
+    assert_eq!(after.delivery_time, "3 weeks by air");
+    assert_eq!(after.delivery_method, "AIR");
     assert_eq!(after.change_reason.as_deref(), Some(reason));
     // Every other detail is as it was.
     assert_eq!(after.price_per_pack, before.price_per_pack);
@@ -99,7 +99,7 @@ async fn changing_a_quote() {
         json!({
             "offered-number-of-packs": 10.0,
             "manufacturer": "Manufacturer",
-            "brand-name": "Brand",
+            "delivery-time": "6 weeks",
             "delivery-method": "SEA",
             "change-reason": null,
         })
@@ -117,7 +117,7 @@ async fn changing_a_quote() {
             "change-reason": reason,
             "offered-number-of-packs": 12.0,
             "manufacturer": "Other Labs",
-            "brand-name": null,
+            "delivery-time": "3 weeks by air",
             "delivery-method": "AIR",
         })
     );
@@ -238,17 +238,17 @@ async fn each_detail_is_checked_as_a_loaded_quote_is() {
         ),
         (
             UpdateTenderQuoteInput {
-                manufacturer_lead_time_weeks: Some(-1),
+                delivery_time: Some(" ".to_string()),
                 ..Default::default()
             },
-            NegativeWeeks(ManufacturerLeadTimeWeeks),
+            DetailRequired(DeliveryTime),
         ),
         (
             UpdateTenderQuoteInput {
-                delivery_time_weeks: Some(-2),
+                delivery_method: Some(String::new()),
                 ..Default::default()
             },
-            NegativeWeeks(DeliveryTimeWeeks),
+            DetailRequired(DeliveryMethod),
         ),
         (
             UpdateTenderQuoteInput {
@@ -268,18 +268,40 @@ async fn each_detail_is_checked_as_a_loaded_quote_is() {
         );
     }
     assert_eq!(fixture.quote(QUOTE_2A).unwrap(), before);
+}
 
-    // 0 weeks is stock already made, and a value at its limit is kept.
+#[actix_rt::test]
+async fn changing_the_manufacturer_links_it_again() {
+    let fixture = setup("tender_quote_update_manufacturer", TenderStatus::Evaluation).await;
+    let manufacturer = mock_name_store_b();
+
+    // covers: OMS-REG-PRCM-SRC-08.21
     fixture
         .update(UpdateTenderQuoteInput {
-            manufacturer_lead_time_weeks: Some(0),
-            delivery_time_weeks: Some(0),
-            ..change(QUOTE_2A, "Stock on hand")
+            manufacturer: Some("  store   B ".to_string()),
+            ..change(QUOTE_2A, "Supplier named the maker")
         })
         .unwrap();
     let after = fixture.quote(QUOTE_2A).unwrap();
-    assert_eq!(after.manufacturer_lead_time_weeks, 0);
-    assert_eq!(after.delivery_time_weeks, 0);
+    assert_eq!(after.manufacturer, "store   B");
+    assert_eq!(after.manufacturer_id, Some(manufacturer.id));
+
+    fixture
+        .update(UpdateTenderQuoteInput {
+            manufacturer: Some("A maker open mSupply hasn't got".to_string()),
+            ..change(QUOTE_2A, "Supplier corrected the maker")
+        })
+        .unwrap();
+    assert_eq!(fixture.quote(QUOTE_2A).unwrap().manufacturer_id, None);
+
+    // covers: OMS-REG-PRCM-SRC-08.22
+    fixture
+        .update(UpdateTenderQuoteInput {
+            delivery_method: Some("Courier".to_string()),
+            ..change(QUOTE_2A, "Supplier changed how it ships")
+        })
+        .unwrap();
+    assert_eq!(fixture.quote(QUOTE_2A).unwrap().delivery_method, "Courier");
 }
 
 #[actix_rt::test]
@@ -358,37 +380,47 @@ async fn a_cost_change_reranks_a_line_whose_ranks_follow_cost() {
     };
     assert_eq!(fixture.line_1_ranks(), ranked(1, 2, 3));
 
-    // covers: OMS-REG-PRCM-EVL-05.12
+    // Quote A, preferred, stays first though it is now the dearest.
+    // covers: OMS-REG-PRCM-EVL-05.26
     fixture
         .update(UpdateTenderQuoteInput {
             price_per_pack: Some(6.0),
             ..change(QUOTE_1A, "Supplier corrected the price")
         })
         .unwrap();
-    // Quote A is now the dearest, and stays preferred.
-    assert_eq!(fixture.line_1_ranks(), ranked(3, 1, 2));
+    assert_eq!(fixture.line_1_ranks(), ranked(1, 2, 3));
+
+    // covers: OMS-REG-PRCM-EVL-05.12
+    fixture
+        .update(UpdateTenderQuoteInput {
+            price_per_pack: Some(6.0),
+            ..change(QUOTE_1B, "Supplier corrected the price")
+        })
+        .unwrap();
+    // Quote B is now dearer than C.
+    assert_eq!(fixture.line_1_ranks(), ranked(1, 3, 2));
     // The entry holds the rank the re-ranking moved.
-    let to = parse(&fixture.logs(QUOTE_1A, ActivityLogType::TenderQuoteChanged)[0].changed_to);
+    let to = parse(&fixture.logs(QUOTE_1B, ActivityLogType::TenderQuoteChanged)[0].changed_to);
     assert_eq!(to["price-per-pack"], json!(6.0));
     assert_eq!(to["rank"], json!(3));
 
-    // A pack size that halves C's unit cost makes it the cheapest.
+    // A pack size that halves B's unit cost makes it cheaper than C again.
     fixture
         .update(UpdateTenderQuoteInput {
             offered_pack_size: Some(40.0),
-            ..change(QUOTE_1C, "Pack size corrected")
+            ..change(QUOTE_1B, "Pack size corrected")
         })
         .unwrap();
-    assert_eq!(fixture.line_1_ranks(), ranked(3, 2, 1));
+    assert_eq!(fixture.line_1_ranks(), ranked(1, 2, 3));
 
-    // A currency change too: 4.5 EUR at 2.0 makes B the dearest.
+    // A currency change too: 6 EUR at 2.0 makes B the dearer.
     fixture
         .update(UpdateTenderQuoteInput {
             currency_id: Some(currency_b().id),
             ..change(QUOTE_1B, "Quoted in euros")
         })
         .unwrap();
-    assert_eq!(fixture.line_1_ranks(), ranked(2, 3, 1));
+    assert_eq!(fixture.line_1_ranks(), ranked(1, 3, 2));
 
     // A change to anything else leaves the ranks.
     fixture
@@ -397,7 +429,7 @@ async fn a_cost_change_reranks_a_line_whose_ranks_follow_cost() {
             ..change(QUOTE_1C, "Fewer packs")
         })
         .unwrap();
-    assert_eq!(fixture.line_1_ranks(), ranked(2, 3, 1));
+    assert_eq!(fixture.line_1_ranks(), ranked(1, 3, 2));
 
     // A line ranked by hand keeps the evaluators' order.
     let line = TenderLineRowRepository::new(&fixture.connection)
@@ -416,7 +448,7 @@ async fn a_cost_change_reranks_a_line_whose_ranks_follow_cost() {
             ..change(QUOTE_1B, "Big discount")
         })
         .unwrap();
-    assert_eq!(fixture.line_1_ranks(), ranked(2, 3, 1));
+    assert_eq!(fixture.line_1_ranks(), ranked(1, 3, 2));
 }
 
 #[actix_rt::test]

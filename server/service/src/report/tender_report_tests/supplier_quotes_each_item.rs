@@ -13,13 +13,13 @@ pub(super) fn evaluation_quote(
     let mut quote = json!({
         "id": id, "supplierName": supplier, "evaluationOutcome": "NOT_EVALUATED",
         "isPreferred": false, "rank": null, "isLowest": false, "evaluatorComment": null,
-        "manufacturer": "Maker Ltd", "brandName": null,
+        "manufacturer": "MAKER LTD.", "manufacturerName": "Maker Ltd",
         "offeredPackSize": 100.0, "offeredNumberOfPacks": 20.0, "offeredQuantity": 2000.0,
         "pricePerPack": unit_cost.map(|c| c * 100.0), "currencyCode": "NZD", "rate": 1.0,
         "pricePerPackInStoreCurrency": unit_cost.map(|c| c * 100.0),
         "unitCost": unit_cost, "priceAdjustmentPercent": 0.0, "adjustedUnitCost": unit_cost,
         "totalInStoreCurrency": unit_cost.map(|c| c * 2000.0),
-        "manufacturerLeadTimeWeeks": 6, "deliveryTimeWeeks": 3, "shelfLife": "24 months"
+        "deliveryTime": "12 weeks", "shelfLife": "24 months"
     });
     if let (Value::Object(quote), Value::Object(overrides)) = (&mut quote, overrides) {
         quote.extend(overrides);
@@ -127,7 +127,7 @@ async fn supplier_quotes_each_item_lists_quotes_from_the_cheapest_unit_cost() {
             "Price per pack (NZD)",
             "Unit cost (NZD)",
             "Total (NZD)",
-            "Lead + delivery (weeks)",
+            "Delivery time",
             "Shelf life",
             "Cheapest as quoted"
         ]
@@ -146,7 +146,7 @@ async fn supplier_quotes_each_item_lists_quotes_from_the_cheapest_unit_cost() {
             "5.00",
             "0.05",
             "100.00",
-            "6 + 3",
+            "12 weeks",
             "24 months"
         ]
     );

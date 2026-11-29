@@ -56,14 +56,12 @@ query TenderEvaluationReport($dataId: String!, $storeId: String!) {
         quotes {
           id
           supplierName
-          manufacturer
-          brandName
+          manufacturerName
           offeredPackSize
           offeredNumberOfPacks
           offeredQuantity
           shelfLife
-          manufacturerLeadTimeWeeks
-          deliveryTimeWeeks
+          deliveryTime
           pricePerPack
           currencyCode
           pricePerPackInStoreCurrency

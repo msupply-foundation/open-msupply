@@ -18,6 +18,7 @@ import {
   QUOTE_FILE_ACCEPT,
   QUOTE_FILE_MAX_BYTES,
   quotesLocked,
+  quotesWaitForDeadline,
   quotesTabFocus,
   refusedRowText,
   rereadsQuotes,
@@ -68,13 +69,10 @@ const quote = (extra: Partial<QuoteFromFile> = {}): QuoteFromFile => ({
   currencyId: 'usd',
   currencyCode: 'USD',
   shelfLife: '24 months',
+  deliveryTime: '12 weeks',
   manufacturer: 'Acme',
-  brandName: null,
-  countryOfOrigin: null,
-  manufacturerLeadTimeWeeks: 4,
-  deliveryTimeWeeks: 2,
+  manufacturerId: 'manufacturer-acme',
   deliveryMethod: 'SEA',
-  leadTimeComment: null,
   supplierComment: null,
   ...extra,
 });
@@ -83,6 +81,8 @@ const check = (extra: Partial<QuotesFileCheck> = {}): QuotesFileCheck => ({
   fileName: 'T12-SUP01 quote template.xlsx',
   quotes: [quote()],
   refusedRows: [],
+  newManufacturers: [],
+  ambiguousManufacturers: [],
   replacedQuoteCount: 0,
   quotesLoadedDatetime: null,
   ...extra,
@@ -228,9 +228,8 @@ describe('OMS-REG-PRCM-SRC-07.5 a row with a required detail missing is reported
       'PRICE_PER_PACK',
       'CURRENCY',
       'SHELF_LIFE',
+      'DELIVERY_TIME',
       'MANUFACTURER',
-      'MANUFACTURER_LEAD_TIME_WEEKS',
-      'DELIVERY_TIME_WEEKS',
       'DELIVERY_METHOD',
     ];
     for (const column of required) {
@@ -319,13 +318,49 @@ describe('OMS-REG-PRCM-SRC-07.23 a row offering 0 packs, a pack size of 0 or a p
   });
 });
 
-describe('OMS-REG-PRCM-SRC-07.24 a row whose delivery method is not Sea, Air or Road is not loaded', () => {
-  it('names the method given', () => {
+describe('OMS-REG-PRCM-SRC-07.40 a delivery method other than Sea, Air or Road loads as the supplier wrote it', () => {
+  it('offers to load a row with another method, as written', () => {
+    const review = loadReview(
+      check({ quotes: [quote({ deliveryMethod: 'Courier' })] }),
+      'Acme Pharma'
+    );
+    expect(review.refusedRows).toEqual([]);
+    expect(review.quotes.map(q => q.deliveryMethod)).toEqual(['Courier']);
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-07.39 the delivery time loads as the supplier wrote it', () => {
+  it('offers to load the delivery time as text', () => {
+    const review = loadReview(
+      check({ quotes: [quote({ deliveryTime: 'About 3 months' })] }),
+      'Acme Pharma'
+    );
+    expect(review.quotes.map(q => q.deliveryTime)).toEqual(['About 3 months']);
+  });
+
+  it('says when it is missing', () => {
+    expect(problemText({ kind: 'MISSING', column: 'DELIVERY_TIME' })).toBe(
+      'tender.sourcing.row-reason-no-delivery-time'
+    );
+    expect(en['tender.sourcing.row-reason-no-delivery-time']).toBe(
+      'no delivery time'
+    );
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-07.33 a row whose line identifier and line number are for different tender lines is not loaded', () => {
+  it('says the line number and identifier disagree, under the row’s line', () => {
     expect(
-      problemText({ kind: 'UNKNOWN_DELIVERY_METHOD', value: 'Rail' })
-    ).toBe('tender.sourcing.row-reason-unknown-delivery-method(Rail)');
-    expect(en['tender.sourcing.row-reason-unknown-delivery-method']).toContain(
-      'Sea, Air or Road'
+      refusedRowText(
+        refused(4, [
+          { kind: 'LINE_MISMATCH', lineId: 'line-2', lineNumber: '4' },
+        ])
+      )
+    ).toBe(
+      'tender.sourcing.row-reason(4|tender.sourcing.row-reason-line-mismatch)'
+    );
+    expect(en['tender.sourcing.row-reason-line-mismatch']).toBe(
+      'Line# and Internal Line ID are for different lines'
     );
   });
 });
@@ -443,6 +478,133 @@ describe('OMS-REG-PRCM-SRC-07.12 loading a file that is not a quote template is 
   it('shows anything else the route answers as an error', () => {
     const answer = loadAnswer(false, 500, { error: 'INTERNAL_ERROR' });
     expect(answer).toEqual({ kind: 'failed', message: 'INTERNAL_ERROR' });
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-07.34 loading a template whose headings or identifiers have been moved is rejected', () => {
+  it('reads the refusal', () => {
+    expect(
+      loadAnswer(false, 400, { error: 'TEMPLATE_LAYOUT_CHANGED' })
+    ).toEqual({
+      kind: 'refused',
+      code: 'TEMPLATE_LAYOUT_CHANGED',
+      refusedRows: [],
+    });
+  });
+
+  it('says the columns have been changed, and to copy the quotes into a new template', () => {
+    expect(refusal('TEMPLATE_LAYOUT_CHANGED')).toEqual({
+      severity: 'error',
+      message: 'tender.sourcing.file-layout-changed(file.xlsx|Acme Pharma)',
+      refusedRows: [],
+    });
+    expect(en['tender.sourcing.file-layout-changed']).toBe(
+      'The columns in {{file}} have been changed. Download a new quote template and copy the quotes into it.'
+    );
+  });
+
+  it('drops the check, since the file is not what was checked', () => {
+    expect(
+      keepsCheck(loadAnswer(false, 400, { error: 'TEMPLATE_LAYOUT_CHANGED' }))
+    ).toBe(false);
+  });
+});
+
+// ── Manufacturers ───────────────────────────────────────────────────────────
+
+describe("OMS-REG-PRCM-SRC-07.38 before any quote is kept, the check lists each manufacturer the file names that open mSupply doesn't have", () => {
+  it('lists the new manufacturers in the order the check gives them', () => {
+    const review = loadReview(
+      check({
+        quotes: [
+          quote({ manufacturer: 'Zeta Pharma', manufacturerId: null }),
+          quote({
+            rowNumber: 9,
+            manufacturer: 'Beta Labs',
+            manufacturerId: null,
+          }),
+        ],
+        newManufacturers: ['Zeta Pharma', 'Beta Labs'],
+      }),
+      'Acme Pharma'
+    );
+    expect(review.newManufacturers).toEqual({
+      heading: 'tender.sourcing.new-manufacturers',
+      names: ['Zeta Pharma', 'Beta Labs'],
+    });
+    expect(en['tender.sourcing.new-manufacturers']).toBe(
+      'New manufacturers, loaded as written:'
+    );
+  });
+
+  it('keeps a name with a comma in it as one name', () => {
+    const review = loadReview(
+      check({ newManufacturers: ['Acorus, UK', 'Maker'] }),
+      'Acme Pharma'
+    );
+    expect(review.newManufacturers?.names).toEqual(['Acorus, UK', 'Maker']);
+  });
+
+  it('says nothing when open mSupply has every manufacturer the file names', () => {
+    expect(loadReview(check(), 'Acme Pharma').newManufacturers).toBeUndefined();
+  });
+
+  it('offers to load those quotes with the manufacturer as written', () => {
+    const review = loadReview(
+      check({
+        quotes: [quote({ manufacturer: 'Zeta Pharma', manufacturerId: null })],
+        newManufacturers: ['Zeta Pharma'],
+      }),
+      'Acme Pharma'
+    );
+    expect(review.quotes.map(q => q.manufacturer)).toEqual(['Zeta Pharma']);
+    expect(review.loadLabel).toBe('tender.sourcing.load-n-quotes(1)');
+  });
+
+  it('reads a check without the list as an unexpected answer', () => {
+    const withoutList: Partial<QuotesFileCheck> = check();
+    delete withoutList.newManufacturers;
+    expect(loadAnswer(true, 200, withoutList).kind).toBe('failed');
+  });
+});
+
+describe("OMS-REG-PRCM-SRC-07.42 before any quote is kept, the check lists apart each manufacturer the file names that matches more than one of open mSupply's", () => {
+  it('lists them apart from the new manufacturers', () => {
+    const review = loadReview(
+      check({
+        quotes: [
+          quote({ manufacturer: 'Pfizer', manufacturerId: null }),
+          quote({
+            rowNumber: 9,
+            manufacturer: 'Zeta Pharma',
+            manufacturerId: null,
+          }),
+        ],
+        newManufacturers: ['Zeta Pharma'],
+        ambiguousManufacturers: ['Pfizer'],
+      }),
+      'Acme Pharma'
+    );
+    expect(review.newManufacturers?.names).toEqual(['Zeta Pharma']);
+    expect(review.ambiguousManufacturers).toEqual({
+      heading: 'tender.sourcing.ambiguous-manufacturers',
+      names: ['Pfizer'],
+    });
+    expect(en['tender.sourcing.ambiguous-manufacturers']).toBe(
+      'Manufacturers that match more than one in open mSupply, loaded with no link:'
+    );
+  });
+
+  it('says nothing when no name matches more than one', () => {
+    expect(
+      loadReview(check(), 'Acme Pharma').ambiguousManufacturers
+    ).toBeUndefined();
+  });
+
+  it('reads a check without the list as an unexpected answer', () => {
+    const withoutList: Partial<QuotesFileCheck> = check();
+    delete withoutList.ambiguousManufacturers;
+    expect(loadAnswer(true, 200, withoutList).kind).toBe('failed');
   });
 });
 
@@ -874,5 +1036,27 @@ describe('OMS-REG-PRCM-SRC-07.29 a load refused as loaded since the check reads 
     expect(settled({ kind: 'failed', message: 'Failed to fetch' })).toEqual([
       'refuse quotes.xlsx',
     ]);
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-07.31 while Advertised, a supplier’s quotes are uploaded only after the response deadline', () => {
+  const now = new Date('2027-03-01T00:00:00Z');
+
+  it('waits for the deadline at Advertised, and says when', () => {
+    expect(
+      quotesWaitForDeadline('ADVERTISED', '2027-03-02T10:00:00Z', now)
+    ).toBe('2027-03-02T10:00:00Z');
+    expect(en['tender.sourcing.quotes-after-deadline']).toBe(
+      "Load this supplier's quotes here after the deadline, {{datetime}}."
+    );
+  });
+
+  it('opens the upload once the deadline has passed, and after Advertised', () => {
+    expect(
+      quotesWaitForDeadline('ADVERTISED', '2027-02-28T10:00:00Z', now)
+    ).toBeUndefined();
+    expect(
+      quotesWaitForDeadline('RESPONSES_RECEIVED', '2027-03-02T10:00:00Z', now)
+    ).toBeUndefined();
   });
 });

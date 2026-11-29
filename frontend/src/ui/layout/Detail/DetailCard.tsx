@@ -1,4 +1,5 @@
 import { children, Show, type JSX } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import styles from './DetailCard.module.css';
 
 export interface DetailCardProps {
@@ -38,9 +39,9 @@ export interface DetailCardProps {
    * separation only needs stating once per edge. `panel` is a group of fields
    * on a shaded page body (Page `shaded`): the raised fill, a hairline, a
    * small radius and no shadow (spec/procurement/ui-surface.md § S1).
-   * TO-DO: only the tender page uses `panel`. Once stakeholders approve the
-   * look, it becomes the surface for every group of fields on a page body
-   * (#2172).
+   * TO-DO: only the tender page and the Simple dispensing screen use
+   * `panel`. Once stakeholders approve the look, it becomes the surface for
+   * every group of fields on a page body (#2172).
    */
   surface?: 'raised' | 'bordered' | 'panel';
   /**
@@ -64,6 +65,40 @@ export interface DetailCardProps {
    * two. The caller decides when, e.g. by viewport (createMediaQuery).
    */
   layout?: 'stacked' | 'inline';
+  /**
+   * The card is one step of a numbered sequence, so its number shows in a ring
+   * before the title, drawn as the step tabs draw a step's number (Tabs
+   * `step`). For a window that walks a record's steps in order (the tender's
+   * Review and confirm window: 1 Plan, 2 Items, 3 Source). The ring is
+   * decoration (`aria-hidden`): the title names the card, and the order of
+   * the cards gives the sequence. Needs a title.
+   */
+  step?: number;
+  /**
+   * Header treatment. `plain` (default): the header sits in the card's
+   * padding, over the body. `band`: the header is a lightly tinted strip
+   * across the card's top, edged by a hairline, with the body under it — for
+   * a few sections stacked in one window, where each section's header (its
+   * step number, its title, a link at its end) should read as the section's
+   * top edge. The band's title is semibold rather than bold, a section label
+   * rather than a record's name. Pair it with `surface="bordered"`, so the
+   * band's hairline meets the card's own.
+   */
+  header?: 'plain' | 'band';
+  /**
+   * The title's heading rank (`<h2>`–`<h4>`), default 2. Pick the rank that
+   * keeps the outline right, not the size: a card inside a dialog, whose own
+   * title is the `<h2>`, takes 3. The look doesn't change.
+   */
+  headingLevel?: 2 | 3 | 4;
+  /**
+   * Keep the title to one line, cut short with an ellipsis, the whole of it
+   * on hover (`title`). For a grid of cards that should share one shape
+   * whatever their names (the Simple dispensing screen's medicines). The
+   * heading's text stays the whole title, so assistive technology reads it
+   * all. Off by default: a title wraps.
+   */
+  truncateTitle?: boolean;
   /** `data-testid` on the card's root (e2e/TESTIDS.md). */
   testId?: string;
 }
@@ -90,18 +125,20 @@ export const DetailCard = (props: DetailCardProps): JSX.Element => {
   const subtitle = children(() => props.subtitle);
   const meta = children(() => props.meta);
   const shownTitle = () => (props.titleHidden ? undefined : props.title);
+  const heading = () => `h${props.headingLevel ?? 2}`;
   return (
     <section
       class={styles.card}
       data-surface={props.surface ?? 'raised'}
       data-density={props.density ?? 'default'}
       data-layout={props.layout ?? 'stacked'}
+      data-header={props.header ?? 'plain'}
       data-testid={props.testId}
     >
       <Show when={props.titleHidden && props.title}>
-        <h2 class={styles.hiddenTitle} dir="auto">
+        <Dynamic component={heading()} class={styles.hiddenTitle} dir="auto">
           {props.title}
-        </h2>
+        </Dynamic>
       </Show>
       <Show when={shownTitle() || meta() || actions() || subtitle()}>
         <div class={styles.head}>
@@ -110,9 +147,22 @@ export const DetailCard = (props: DetailCardProps): JSX.Element => {
               <Show when={shownTitle() || meta()}>
                 <div class={styles.heading}>
                   <Show when={shownTitle()}>
-                    <h2 class={styles.title} dir="auto">
-                      {shownTitle()}
-                    </h2>
+                    <div class={styles.titleLine}>
+                      <Show when={props.step !== undefined}>
+                        <span class={styles.step} aria-hidden="true">
+                          {props.step}
+                        </span>
+                      </Show>
+                      <Dynamic
+                        component={heading()}
+                        class={styles.title}
+                        dir="auto"
+                        data-truncate={props.truncateTitle ? '' : undefined}
+                        title={props.truncateTitle ? shownTitle() : undefined}
+                      >
+                        {shownTitle()}
+                      </Dynamic>
+                    </div>
                   </Show>
                   <Show when={meta()}>
                     <div class={styles.meta}>{meta()}</div>

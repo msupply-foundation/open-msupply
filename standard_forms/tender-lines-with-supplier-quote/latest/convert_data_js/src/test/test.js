@@ -27,13 +27,12 @@ const quote = (id, tenderLineId, supplierNameId, supplierName, overrides) => ({
   pricePerPack: 4.5,
   currencyCode: 'USD',
   shelfLife: '24 months',
-  manufacturer: 'Maker Ltd',
-  brandName: null,
-  countryOfOrigin: 'India',
-  manufacturerLeadTimeWeeks: 6,
-  deliveryTimeWeeks: 3,
+  // As the supplier wrote it, and as open mSupply names the manufacturer it
+  // links to
+  manufacturer: 'MAKER LTD.',
+  manufacturerName: 'Maker Ltd',
+  deliveryTime: '12 weeks',
   deliveryMethod: 'SEA',
-  leadTimeComment: null,
   supplierComment: null,
   ...overrides,
 });
@@ -49,9 +48,8 @@ const quotes = [
   quote('q-1z', 'line-1', 'name-zeta', 'Zeta Pharma', { currencyCode: 'EUR' }),
   quote('q-1a', 'line-1', 'name-alpha', 'Alpha Medical', {
     pricePerPack: 0.0125,
-    brandName: 'Amoxil',
-    deliveryMethod: 'AIR',
-    leadTimeComment: 'Stock on hand',
+    deliveryTime: '2 weeks, stock on hand',
+    deliveryMethod: 'Courier',
     supplierComment: 'Price held for 90 days',
   }),
 ];
@@ -120,29 +118,33 @@ describe('OMS-REG-PRCM-SRC-10.1: each quote under its tender line, in line-numbe
       offeredPackSizeText: '100',
       pricePerPackText: '0.0125',
       currencyCode: 'USD',
-      manufacturer: 'Maker Ltd',
-      brandName: 'Amoxil',
-      countryOfOrigin: 'India',
       shelfLife: '24 months',
-      manufacturerLeadTimeWeeks: 6,
-      deliveryTimeWeeks: 3,
-      deliveryMethod: 'AIR',
-      leadTimeComment: 'Stock on hand',
+      deliveryTime: '2 weeks, stock on hand',
+      manufacturer: 'Maker Ltd',
+      deliveryMethod: 'Courier',
       supplierComment: 'Price held for 90 days',
     });
     expect(zeta.pricePerPackText).toBe('4.50');
     expect(zeta.currencyCode).toBe('EUR');
   });
 
-  it('keeps a lead time of 0 weeks, for stock already made', () => {
+  it('prints Sea, Air and Road in the user\'s language, and any other method as the supplier gave it', () => {
+    const template = readFileSync(join(__dirname, '../../../src/template.html'), 'utf8');
+    expect(template).toMatch(/quote.deliveryMethod == "SEA" -%\}\{\{ t\(k="report.delivery-method-sea", f="Sea"\) \}\}/);
+    expect(template).toMatch(/quote.deliveryMethod == "AIR" -%\}\{\{ t\(k="report.delivery-method-air", f="Air"\) \}\}/);
+    expect(template).toMatch(/quote.deliveryMethod == "ROAD" -%\}\{\{ t\(k="report.delivery-method-road", f="Road"\) \}\}/);
+    expect(template).toMatch(/\{%- else -%\}\{\{ quote.deliveryMethod \}\}/);
+  });
+
+  it('shows the manufacturer the supplier wrote when it links to none in open mSupply', () => {
     const input = response();
     input.data.tenderQuotes.nodes = [
       quote('q-0', 'line-1', 'name-alpha', 'Alpha Medical', {
-        manufacturerLeadTimeWeeks: 0,
-      }),
+        manufacturer: 'Unlisted Labs',
+        manufacturerName: 'Unlisted Labs',
+      }),,
     ];
-    const [row] = convert_data(input).data.linesWithQuotes.groups[0].quotes;
-    expect(row.manufacturerLeadTimeWeeks).toBe(0);
+    expect(convert_data(input).data.linesWithQuotes.groups[0].quotes[0].manufacturer).toBe('Unlisted Labs');
   });
 
   it('leaves the raw quotes out, so only the groups can print', () => {

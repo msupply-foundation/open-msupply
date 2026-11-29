@@ -22,6 +22,7 @@ import {
   type LineQuote,
 } from './linePage';
 import { linePriceDetails } from './evaluateLineCurrency';
+import { rankCell } from './ranking';
 import {
   lineTotal,
   showsTotalColumn,
@@ -85,20 +86,27 @@ describe('OMS-REG-PRCM-EVL-03.2 it opens with prices, once the rates are confirm
 });
 
 describe('OMS-REG-PRCM-EVL-03.4 price blind, no price, total, cost, adjustment, rank or lowest mark', () => {
-  it('hides every price column, the rank among them', () => {
-    const shown = quoteColumnVisibility(false, [acceptable as LineQuote]);
-    for (const id of [
-      QUOTE_COLUMN.unitCost,
-      QUOTE_COLUMN.total,
-      QUOTE_COLUMN.priceAdjustmentPercent,
-      QUOTE_COLUMN.adjustedUnitCost,
-      QUOTE_COLUMN.rank,
-    ])
+  it('hides every price column', () => {
+    const shown = quoteColumnVisibility(false);
+    for (const id of [QUOTE_COLUMN.unitCost, QUOTE_COLUMN.total])
       expect(shown[id]).toBe(false);
   });
+  it('shows no rank: Pref · Rank keeps its place, saying "After prices"', () => {
+    expect(quoteColumnVisibility(false).rank).toBe(true);
+    expect(
+      rankCell(
+        { quotes: [acceptable as LineQuote] },
+        acceptable as LineQuote,
+        false,
+        'edit'
+      )
+    ).toBe('after-prices');
+  });
   it('keeps the columns that show no price', () => {
-    const shown = quoteColumnVisibility(false, []);
-    expect(shown.supplier && shown.product && shown.quantity).toBe(true);
+    const shown = quoteColumnVisibility(false);
+    expect(shown.supplier && shown.manufacturer && shown.quantity).toBe(true);
+    expect(shown.packSize && shown.shelfLife && shown.deliveryTime).toBe(true);
+    expect(shown.deliveryMethod && shown.supplierReference).toBe(true);
     expect(shown.supplierComment && shown.evaluatorComment).toBe(true);
     expect(shown.decision).toBe(true);
   });
@@ -106,7 +114,7 @@ describe('OMS-REG-PRCM-EVL-03.4 price blind, no price, total, cost, adjustment, 
     expect(showsLowest(acceptable as LineQuote, false)).toBe(false);
   });
   it('shows them all with prices', () => {
-    const shown = quoteColumnVisibility(true, [acceptable as LineQuote]);
+    const shown = quoteColumnVisibility(true);
     expect(Object.values(shown).every(Boolean)).toBe(true);
   });
 });

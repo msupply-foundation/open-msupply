@@ -1,14 +1,17 @@
 # The central server's Health Supply Hub connection (spec/procurement/hsh/rules.md
 # § Connecting to HSH). Central server and Server Admin only, both enforced by the
-# server. The saved password is never returned.
+# server. The saved password is never returned. Saving it turned on signs in to
+# HSH first.
 query hshSettings {
   centralServer {
     hsh {
       settings {
         isEnabled
         url
+        defaultUrl
         username
         isConnected
+        organisationName
       }
     }
   }
@@ -22,8 +25,10 @@ mutation updateHshSettings($input: HshSettingsInputNode!) {
         ... on HshSettingsNode {
           isEnabled
           url
+          defaultUrl
           username
           isConnected
+          organisationName
         }
         ... on UpdateHshSettingsError {
           error {

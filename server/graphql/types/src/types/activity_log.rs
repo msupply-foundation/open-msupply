@@ -157,6 +157,9 @@ pub enum ActivityLogNodeType {
     TenderExchangeRatesConfirmed,
     TenderQuoteEvaluated,
     TenderLineEvaluationChanged,
+    TenderUploadedToHsh,
+    TenderPublishedOnHsh,
+    TenderQuotesDownloadedFromHsh,
 }
 
 #[Object]

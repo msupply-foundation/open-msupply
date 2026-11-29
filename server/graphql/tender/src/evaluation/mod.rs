@@ -1,6 +1,7 @@
 //! A tender's evaluation: outcomes, ranks and preferred quotes (spec/procurement/evaluation).
 
 use async_graphql::*;
+use chrono::NaiveDate;
 use graphql_core::{
     ContextExt,
     simple_generic_errors::{NodeError, NodeErrorInterface},
@@ -9,12 +10,15 @@ use graphql_core::{
 use service::{
     auth::{Resource, ResourceAccessRequest},
     service_provider::ServiceContext,
+    tender::today_in_time_zone,
     tender_evaluation::{
         TenderEvaluationLineInput as ServiceLineInput, TenderEvaluationLinesInput,
         TenderEvaluationQuoteSort, TenderEvaluationQuoteSortField as ServiceSortField,
         TenderEvaluationReadError as ServiceError,
     },
 };
+
+use crate::queries::parse_time_zone;
 
 pub mod errors;
 pub mod evaluate_quote;
@@ -48,8 +52,11 @@ impl TenderEvaluationMutations {
         ctx: &Context<'_>,
         store_id: String,
         input: EvaluateTenderQuoteInput,
+        #[graphql(desc = "Timezone offset, in hours, today is counted in")] timezone_offset: Option<
+            i32,
+        >,
     ) -> Result<EvaluateTenderQuoteResponse> {
-        evaluate_tender_quote(ctx, &store_id, input)
+        evaluate_tender_quote(ctx, &store_id, input, timezone_offset)
     }
 
     /// Changes a tender line's evaluation note, or returns its ranks to cost order. Returns the
@@ -59,8 +66,11 @@ impl TenderEvaluationMutations {
         ctx: &Context<'_>,
         store_id: String,
         input: UpdateTenderLineEvaluationInput,
+        #[graphql(desc = "Timezone offset, in hours, today is counted in")] timezone_offset: Option<
+            i32,
+        >,
     ) -> Result<UpdateTenderLineEvaluationResponse> {
-        update_tender_line_evaluation(ctx, &store_id, input)
+        update_tender_line_evaluation(ctx, &store_id, input, timezone_offset)
     }
 }
 
@@ -77,8 +87,11 @@ impl TenderEvaluationQueries {
         store_id: String,
         tender_id: String,
         filter: Option<TenderEvaluationLineFilterInput>,
+        #[graphql(desc = "Timezone offset, in hours, today is counted in")] timezone_offset: Option<
+            i32,
+        >,
     ) -> Result<TenderEvaluationLinesResponse> {
-        get_tender_evaluation_lines(ctx, &store_id, tender_id, filter)
+        get_tender_evaluation_lines(ctx, &store_id, tender_id, filter, timezone_offset)
     }
 
     /// One tender line with its quotes, for its line page
@@ -91,8 +104,18 @@ impl TenderEvaluationQueries {
         #[graphql(desc = "The supplier-name order when not given")] sort: Option<
             TenderEvaluationQuoteSortInput,
         >,
+        #[graphql(desc = "Timezone offset, in hours, today is counted in")] timezone_offset: Option<
+            i32,
+        >,
     ) -> Result<TenderEvaluationLineResponse> {
-        get_tender_evaluation_line(ctx, &store_id, tender_id, tender_line_id, sort)
+        get_tender_evaluation_line(
+            ctx,
+            &store_id,
+            tender_id,
+            tender_line_id,
+            sort,
+            timezone_offset,
+        )
     }
 }
 
@@ -110,13 +133,20 @@ pub struct TenderEvaluationLineFilterInput {
 #[graphql(rename_items = "camelCase")]
 #[graphql(remote = "service::tender_evaluation::TenderEvaluationQuoteSortField")]
 pub enum TenderEvaluationQuoteSortFieldInput {
-    /// By supplier name, then a supplier's own quotes by manufacturer, then brand name
+    /// By supplier name, then a supplier's own quotes by manufacturer
     SupplierName,
-    /// Manufacturer, then brand name
+    /// Manufacturer, as the supplier wrote it
     Product,
+    /// Offered pack size
+    PackSize,
     /// Offered quantity
     Quantity,
+    /// Shelf life in months, read from the shelf life or expiry
+    ShelfLife,
+    /// Fastest first: air, road, then sea, then any other method by its text
+    DeliveryMethod,
     SupplierComment,
+    SupplierReference,
     UnitCost,
     /// Total in the store's currency
     Total,
@@ -188,6 +218,12 @@ pub(crate) fn evaluation_write_context(
         .context(store_id.to_string(), user_id)?)
 }
 
+/// The user's date, from the offset the client gives: a quote's shelf life given as an expiry
+/// date is counted from it.
+fn user_today(timezone_offset: Option<i32>) -> Result<NaiveDate> {
+    Ok(today_in_time_zone(&parse_time_zone(timezone_offset)?))
+}
+
 fn map_error(error: ServiceError) -> Result<NodeError> {
     match error {
         // A tender in another store isn't one this store can see.
@@ -207,8 +243,10 @@ pub fn get_tender_evaluation_lines(
     store_id: &str,
     tender_id: String,
     filter: Option<TenderEvaluationLineFilterInput>,
+    timezone_offset: Option<i32>,
 ) -> Result<TenderEvaluationLinesResponse> {
     let user_id = query_quotes_access(ctx, store_id)?;
+    let today = user_today(timezone_offset)?;
     let service_provider = ctx.service_provider();
     let service_context = service_provider.context(store_id.to_string(), user_id)?;
     let (view, item_code_or_name) = filter
@@ -225,6 +263,7 @@ pub fn get_tender_evaluation_lines(
                 view: view.map(Into::into),
                 item_code_or_name,
             },
+            today,
         );
     Ok(match result {
         Ok(lines) => TenderEvaluationLinesResponse::Response(TenderEvaluationLinesNode { lines }),
@@ -238,8 +277,10 @@ pub fn get_tender_evaluation_line(
     tender_id: String,
     tender_line_id: String,
     sort: Option<TenderEvaluationQuoteSortInput>,
+    timezone_offset: Option<i32>,
 ) -> Result<TenderEvaluationLineResponse> {
     let user_id = query_quotes_access(ctx, store_id)?;
+    let today = user_today(timezone_offset)?;
     let service_provider = ctx.service_provider();
     let service_context = service_provider.context(store_id.to_string(), user_id)?;
 
@@ -256,6 +297,7 @@ pub fn get_tender_evaluation_line(
                     desc: sort.desc,
                 }),
             },
+            today,
         );
     Ok(match result {
         Ok(detail) => {

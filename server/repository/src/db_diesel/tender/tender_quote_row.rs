@@ -1,7 +1,8 @@
 use super::{tender_line_row::tender_line, tender_supplier_row::tender_supplier};
 use crate::{
-    RepositoryError, StorageConnection, db_diesel::currency_row::currency,
-    diesel_macros::diesel_string_enum,
+    RepositoryError, StorageConnection,
+    db_diesel::currency_row::currency,
+    diesel_macros::{define_linked_tables, diesel_string_enum},
 };
 use diesel::prelude::*;
 
@@ -16,20 +17,12 @@ diesel_string_enum! {
     }
 }
 
-diesel_string_enum! {
-    #[derive(Clone, Copy, Eq, Hash, strum::EnumIter)]
-    #[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
-    pub enum TenderDeliveryMethod {
-        #[default]
-        Sea,
-        Air,
-        Road,
-    }
-}
-
-table! {
-    tender_quote (id) {
-        id -> Text,
+define_linked_tables! {
+    view: tender_quote = "tender_quote_view",
+    core: tender_quote_with_links = "tender_quote",
+    struct: TenderQuoteRow,
+    repo: TenderQuoteRowRepository,
+    shared: {
         tender_supplier_id -> Text,
         tender_line_id -> Text,
         evaluation_outcome -> Text,
@@ -43,15 +36,16 @@ table! {
         currency_id -> Text,
         shelf_life -> Text,
         manufacturer -> Text,
-        brand_name -> Nullable<Text>,
-        country_of_origin -> Nullable<Text>,
-        manufacturer_lead_time_weeks -> Integer,
-        delivery_time_weeks -> Integer,
+        delivery_time -> Text,
         delivery_method -> Text,
-        lead_time_comment -> Nullable<Text>,
         supplier_comment -> Nullable<Text>,
         price_adjustment_percent -> Double,
         evaluator_comment -> Nullable<Text>,
+        hsh_quote_line_id -> Nullable<Text>,
+    },
+    links: {},
+    optional_links: {
+        manufacturer_link_id -> manufacturer_id,
     }
 }
 
@@ -62,8 +56,7 @@ allow_tables_to_appear_in_same_query!(tender_quote, tender_supplier);
 allow_tables_to_appear_in_same_query!(tender_quote, tender_line);
 
 /// One product an invited supplier offers for one tender line.
-#[derive(Clone, Queryable, Insertable, AsChangeset, Debug, PartialEq, Default)]
-#[diesel(treat_none_as_null = true)]
+#[derive(Clone, Queryable, Debug, PartialEq, Default)]
 #[diesel(table_name = tender_quote)]
 pub struct TenderQuoteRow {
     pub id: String,
@@ -84,17 +77,22 @@ pub struct TenderQuoteRow {
     /// A period after manufacture or the expiry date of stock already made, as the supplier
     /// gives it.
     pub shelf_life: String,
+    /// The manufacturer as the supplier wrote it. [`Self::manufacturer_id`] links it to the
+    /// manufacturer name of that name, when there is one.
     pub manufacturer: String,
-    pub brand_name: Option<String>,
-    pub country_of_origin: Option<String>,
-    pub manufacturer_lead_time_weeks: i32,
-    pub delivery_time_weeks: i32,
-    pub delivery_method: TenderDeliveryMethod,
-    pub lead_time_comment: Option<String>,
+    /// How long the goods take to arrive, as the supplier gives it, such as "12 weeks".
+    pub delivery_time: String,
+    /// `SEA`, `AIR` or `ROAD`, or any other method as the supplier gave it.
+    pub delivery_method: String,
     pub supplier_comment: Option<String>,
     /// The evaluators' adjustment to the price, as a percentage; 0 unless changed.
     pub price_adjustment_percent: f64,
     pub evaluator_comment: Option<String>,
+    /// HSH's id for the quote line the quote was downloaded from; blank for a quote loaded from
+    /// a template. A quote with one can't be deleted or replaced.
+    pub hsh_quote_line_id: Option<String>,
+    // Resolved from name_link - must be last to match view column order
+    pub manufacturer_id: Option<String>,
 }
 
 pub struct TenderQuoteRowRepository<'a> {
@@ -107,13 +105,7 @@ impl<'a> TenderQuoteRowRepository<'a> {
     }
 
     pub fn upsert_one(&self, row: &TenderQuoteRow) -> Result<(), RepositoryError> {
-        diesel::insert_into(tender_quote::table)
-            .values(row)
-            .on_conflict(tender_quote::id)
-            .do_update()
-            .set(row)
-            .execute(self.connection.lock().connection())?;
-        Ok(())
+        self._upsert(row)
     }
 
     pub fn find_one_by_id(&self, id: &str) -> Result<Option<TenderQuoteRow>, RepositoryError> {
@@ -135,8 +127,8 @@ impl<'a> TenderQuoteRowRepository<'a> {
     }
 
     pub fn delete(&self, id: &str) -> Result<(), RepositoryError> {
-        diesel::delete(tender_quote::table)
-            .filter(tender_quote::id.eq(id))
+        diesel::delete(tender_quote_with_links::table)
+            .filter(tender_quote_with_links::id.eq(id))
             .execute(self.connection.lock().connection())?;
         Ok(())
     }
