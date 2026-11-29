@@ -3,7 +3,10 @@ import {
   barReasons,
   distributeIssue,
   fillOrderCompare,
+  lensToUnits,
   round9,
+  unitsToLens,
+  type AllocateUnit,
   type AllocationPreferences,
 } from '@/domain/allocation';
 import type {
@@ -47,6 +50,12 @@ export interface MedicineCard {
   batches: FillableBatch[];
   /** Units in those batches: what the card offers before the list. */
   stock: number;
+  /**
+   * What its amounts are shown and typed in (rules › vaccines in doses):
+   * doses for a vaccine under manage vaccines in doses, else units. Only how
+   * an amount reads: the card, the list and the save all hold units.
+   */
+  lens: AllocateUnit;
   /**
    * While a dispensed visit is edited, what it gave of this medicine and
    * what it was charged for it. A line still holding that amount is the
@@ -177,6 +186,44 @@ export const stockLine = (
   return phone ? undefined : 'left';
 };
 
+/** The preferences a card is built by. */
+export type CardPreferences = AllocationPreferences & {
+  manageVaccinesInDoses?: boolean;
+};
+
+/**
+ * What a medicine's amounts read in (spec/prescriptions rules › vaccines in
+ * doses): doses for a vaccine under manage vaccines in doses, as the line
+ * editor's lens, at the item's doses per unit (below 1 counts as 1).
+ */
+export const countLens = (
+  item: { isVaccine: boolean; doses: number },
+  inDoses: boolean
+): AllocateUnit =>
+  inDoses && item.isVaccine
+    ? { kind: 'doses', dosesPerUnit: Math.max(item.doses, 1) }
+    : { kind: 'units' };
+
+/** Units as the medicine's amounts read: doses for a vaccine in doses. */
+export const shownAmount = (
+  card: { lens: AllocateUnit } | undefined,
+  units: number
+): number => (card ? unitsToLens(units, card.lens) : units);
+
+/**
+ * An amount typed as the medicine's amounts read, in units; undefined for
+ * nothing typed, as the field gives it.
+ */
+export const enteredUnits = (
+  card: { lens: AllocateUnit } | undefined,
+  amount: number | undefined
+): number | undefined =>
+  amount === undefined || !card ? amount : lensToUnits(amount, card.lens);
+
+/** Whether a medicine counts in doses, so its amounts are typed whole. */
+export const countsInDoses = (card: { lens: AllocateUnit } | undefined) =>
+  card?.lens.kind === 'doses';
+
 /**
  * The cards, in the store's order. A common medicine whose item didn't come
  * back — the store can no longer dispense it — gets no card.
@@ -184,7 +231,7 @@ export const stockLine = (
 export const buildCards = (
   medicines: CommonMedicine[],
   items: CardItem[],
-  prefs: AllocationPreferences,
+  prefs: CardPreferences,
   today: Date = new Date()
 ): MedicineCard[] => {
   const byId = new Map(items.map(item => [item.id, item]));
@@ -199,6 +246,7 @@ export const buildCards = (
         defaultPricePerUnit: item.defaultPricePerUnit ?? null,
         batches,
         stock: unitsIn(batches),
+        lens: countLens(item, prefs.manageVaccinesInDoses ?? false),
       },
     ];
   });

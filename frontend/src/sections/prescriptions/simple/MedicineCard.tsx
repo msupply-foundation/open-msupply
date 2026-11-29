@@ -11,10 +11,12 @@ import {
   PlusCircleIcon,
 } from '@/ui/icons';
 import {
+  shownAmount,
   stockLine,
   stockState,
   type MedicineCard,
 } from './simpleDispensingLogic';
+import { countUnit } from './countUnit';
 import styles from './SimpleDispensing.module.css';
 
 /*
@@ -47,7 +49,14 @@ export const MedicineCardView = (props: {
   const line = () =>
     stockLine(props.available, props.card.medicine.amounts, props.oneRow);
   const offered = () => props.canAdd && state() !== 'out';
-  const unit = () => props.card.item.unitName ?? '';
+  // Its amounts as they read, in doses for a vaccine counted in doses
+  // (rules › vaccines in doses); the card works in units.
+  const shown = (units: number) => shownAmount(props.card, units);
+  const unit = (units?: number) =>
+    countUnit(
+      { lens: props.card.lens, unitName: props.card.item.unitName },
+      units === undefined ? undefined : shown(units)
+    );
   const name = () => props.card.item.name;
 
   return (
@@ -74,8 +83,8 @@ export const MedicineCardView = (props: {
           >
             <span data-testid="common-medicine-stock">
               {t('label.amount-left', {
-                quantity: roundedText(props.available),
-                unit: unit(),
+                quantity: roundedText(shown(props.available)),
+                unit: unit(props.available),
               }).replace(/\s+/g, ' ')}
             </span>
           </Show>
@@ -88,8 +97,8 @@ export const MedicineCardView = (props: {
             <Match when={props.available < 0}>
               <StatusBadge
                 label={t('label.units-short', {
-                  quantity: roundedText(-props.available),
-                  unit: unit(),
+                  quantity: roundedText(shown(-props.available)),
+                  unit: unit(-props.available),
                 }).replace(/\s+/g, ' ')}
                 tone="error"
                 icon={<AlertCircleIcon />}
@@ -110,8 +119,8 @@ export const MedicineCardView = (props: {
                   leaves no gap. */}
               <StatusBadge
                 label={t('label.low-stock-left', {
-                  quantity: roundedText(props.available),
-                  unit: unit(),
+                  quantity: roundedText(shown(props.available)),
+                  unit: unit(props.available),
                 }).replace(/\s+/g, ' ')}
                 tone="warning"
                 icon={<AlertTriangleIcon />}
@@ -126,8 +135,8 @@ export const MedicineCardView = (props: {
             <StatusBadge
               class={styles.onList}
               label={t('label.on-the-list', {
-                quantity: roundedText(props.listed),
-                unit: unit(),
+                quantity: roundedText(shown(props.listed)),
+                unit: unit(props.listed),
               }).replace(/\s+/g, ' ')}
               tone="info"
               icon={<CheckIcon />}
@@ -150,13 +159,13 @@ export const MedicineCardView = (props: {
               // out (rules › the Simple screen).
               disabled={!offered() || amount > props.available}
               aria-label={t('label.give-amount-of', {
-                quantity: roundedText(amount),
-                unit: unit(),
+                quantity: roundedText(shown(amount)),
+                unit: unit(amount),
                 item: name(),
               })}
               onClick={() => props.onAmount(props.card, amount)}
             >
-              {roundedText(amount)}
+              {roundedText(shown(amount))}
             </Button>
           )}
         </For>

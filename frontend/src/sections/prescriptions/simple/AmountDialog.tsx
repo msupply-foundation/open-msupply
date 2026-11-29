@@ -9,8 +9,12 @@ import { createMediaQuery } from '@/ui/utils/createMediaQuery';
 import {
   amountLimit,
   canAddTyped,
+  countsInDoses,
+  enteredUnits,
+  shownAmount,
   type MedicineCard,
 } from './simpleDispensingLogic';
+import { countUnit } from './countUnit';
 import { CorrectStockAction } from './CorrectStockDialog';
 import styles from './SimpleDispensing.module.css';
 
@@ -46,22 +50,32 @@ export const AmountDialog = (props: {
   const amountField = createFocusTarget();
   const isTouch = createMediaQuery('(pointer: coarse)');
 
-  const unit = () => props.card.item.unitName ?? '';
+  // Amounts read and are typed in doses for a vaccine counted in doses
+  // (rules › vaccines in doses); the box works in units.
+  const shown = (units: number) => shownAmount(props.card, units);
+  const unit = (units?: number) =>
+    countUnit(
+      { lens: props.card.lens, unitName: props.card.item.unitName },
+      units === undefined ? undefined : shown(units)
+    );
   const name = () => props.card.item.name;
   const amounts = () => props.card.medicine.amounts;
   const none = () => props.available <= 0;
-  const tooMany = () => (typed() ?? 0) > props.available;
-  const canAdd = () => !props.locked && canAddTyped(typed(), props.available);
+  /** The amount typed, in units. */
+  const typedUnits = () => enteredUnits(props.card, typed());
+  const tooMany = () => (typedUnits() ?? 0) > props.available;
+  const canAdd = () =>
+    !props.locked && canAddTyped(typedUnits(), props.available);
 
   const add = () => {
-    const units = typed();
+    const units = typedUnits();
     if (units !== undefined && canAdd()) props.onAdd(units);
   };
 
   // The unit as the store set it up, singular or plural: units are never
   // pluralised by the app (#666). An item with no unit leaves no gap.
   const amountText = (key: LocaleKey, quantity: number) =>
-    t(key, { quantity: roundedText(quantity), unit: unit() }).replace(
+    t(key, { quantity: roundedText(shown(quantity)), unit: unit(quantity) }).replace(
       /\s+/g,
       ' '
     );
@@ -73,11 +87,11 @@ export const AmountDialog = (props: {
     const limit = amountLimit(props.card.stock, props.available);
     if (limit.selected <= 0)
       return amountText('messages.system-shows-only', limit.stock);
-    return tPlural('messages.system-shows-only-selected', limit.selected, {
-      quantity: roundedText(limit.stock),
-      unit: unit(),
-      selected: roundedText(limit.selected),
-      available: roundedText(limit.upTo),
+    return tPlural('messages.system-shows-only-selected', shown(limit.selected), {
+      quantity: roundedText(shown(limit.stock)),
+      unit: unit(limit.stock),
+      selected: roundedText(shown(limit.selected)),
+      available: roundedText(shown(limit.upTo)),
     }).replace(/\s+/g, ' ');
   };
 
@@ -88,7 +102,9 @@ export const AmountDialog = (props: {
         allowed={props.correctStock.allowed}
         disabled={props.locked}
         onCorrect={() =>
-          props.correctStock.open(typed() ?? 0, () => amountField.focus())
+          props.correctStock.open(typedUnits() ?? 0, () =>
+            amountField.focus()
+          )
         }
       />
     </div>
@@ -158,13 +174,13 @@ export const AmountDialog = (props: {
                       data-testid="amount-modal-amount-button"
                       disabled={props.locked || amount > props.available}
                       aria-label={t('label.give-amount-of', {
-                        quantity: roundedText(amount),
-                        unit: unit(),
+                        quantity: roundedText(shown(amount)),
+                        unit: unit(amount),
                         item: name(),
                       })}
                       onClick={() => props.onAdd(amount)}
                     >
-                      {roundedText(amount)}
+                      {roundedText(shown(amount))}
                     </Button>
                   )}
                 </For>
@@ -180,7 +196,8 @@ export const AmountDialog = (props: {
             )}
             size={isTouch() ? 'default' : 'small'}
             width="short"
-            decimalLimit={2}
+            // Whole doses (as the line editor's doses lens takes them).
+            decimalLimit={countsInDoses(props.card) ? 0 : 2}
             endAdornment={unit() || undefined}
             value={typed()}
             onChange={setTyped}

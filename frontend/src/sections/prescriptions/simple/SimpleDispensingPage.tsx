@@ -64,6 +64,7 @@ import {
 } from './simpleDispense.generated';
 import { AmountDialog } from './AmountDialog';
 import { CorrectStockDialog } from './CorrectStockDialog';
+import { countUnit } from './countUnit';
 import {
   addAmount,
   buildCards,
@@ -74,6 +75,7 @@ import {
   removeLine,
   setAmount,
   shortLines,
+  shownAmount,
   startsWithUnnamed,
   stockFor,
   unitsListed,
@@ -1173,7 +1175,10 @@ const SimpleDispensingPage: Component = () => {
     return {
       heading: headingOf(record),
       forName: whoFor(record),
-      lines: visitLines(record.lines.nodes),
+      lines: visitLines(
+        record.lines.nodes,
+        prescriptionPreferences().manageVaccinesInDoses
+      ),
       total: record.pricing.totalAfterTax,
       reason: reason ? t(reason) : undefined,
       action: canEditVisit(record) ? (
@@ -1340,12 +1345,18 @@ const SimpleDispensingPage: Component = () => {
             : 'messages.stock-corrected';
     setNotice({
       severity: next === 'lower' ? 'warning' : 'success',
-      // The unit as set up, never pluralised (#666); none leaves no gap.
+      // The unit as set up, never pluralised (#666); none leaves no gap. In
+      // doses for a vaccine counted in doses (rules › vaccines in doses).
       text: t(key, {
-        quantity: roundedText(count),
-        unit: card?.item.unitName ?? '',
+        quantity: roundedText(shownAmount(card, count)),
+        unit: card
+          ? countUnit(
+              { lens: card.lens, unitName: card.item.unitName },
+              shownAmount(card, count)
+            )
+          : '',
         item: card?.item.name ?? '',
-        amount: roundedText(listed + typed),
+        amount: roundedText(shownAmount(card, listed + typed)),
       }).replace(/\s+/g, ' '),
       corrected: true,
     });
@@ -1648,7 +1659,10 @@ const SimpleDispensingPage: Component = () => {
             storeId={storeOpened}
             itemId={opened.itemId}
             name={cardOf(opened.itemId)?.item.name ?? ''}
-            unit={cardOf(opened.itemId)?.item.unitName ?? ''}
+            counted={{
+              lens: cardOf(opened.itemId)?.lens ?? { kind: 'units' },
+              unitName: cardOf(opened.itemId)?.item.unitName,
+            }}
             // Closed without saving: the medicine is read again anyway, since
             // the dialog may have found the stock changed, or a save whose
             // reply was lost may have landed, and the screen should show it.
