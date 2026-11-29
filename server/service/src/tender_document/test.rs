@@ -1,6 +1,7 @@
 use chrono::{SubsecRound, Utc};
 use repository::{
-    ActivityLogType, PermissionType, StorageConnection, StorageConnectionManager,
+    ActivityLogType, ChangelogCondition, ChangelogRepository, ChangelogTableName, CursorAndLimit,
+    FilterBuilder, PermissionType, StorageConnection, StorageConnectionManager,
     SyncFileReferenceRow, SyncFileReferenceRowRepository, TenderDocumentPurpose,
     TenderDocumentRowRepository, TenderRow, TenderRowRepository, TenderStatus, UserPermissionRow,
     UserPermissionRowRepository,
@@ -331,6 +332,36 @@ async fn tender_document_remove_versions() {
     assert_eq!(
         documents.listed("tender", Internal),
         vec![vec!["v1"], vec!["fresh"]]
+    );
+}
+
+#[actix_rt::test]
+async fn tender_document_file_references_do_not_sync() {
+    let (connection, documents) = setup("tender_document_file_references_do_not_sync").await;
+    seed(&connection, tender_row("tender", 1, TenderStatus::Planning));
+    documents
+        .upload("tender", Internal, "quote.pdf", "kept")
+        .unwrap();
+    documents
+        .upload("tender", Internal, "quote.pdf", "removed")
+        .unwrap();
+    documents.remove("removed").unwrap();
+
+    // Tender documents stay on central: no reference row is queued for any site.
+    let file_reference_changelogs = ChangelogRepository::new(&connection)
+        .query(
+            ChangelogCondition::table_name::equal(ChangelogTableName::SyncFileReference),
+            CursorAndLimit {
+                cursor: 0,
+                limit: i64::MAX,
+            },
+        )
+        .unwrap()
+        .rows;
+    assert!(
+        file_reference_changelogs
+            .iter()
+            .all(|changelog| changelog.record_id != "kept" && changelog.record_id != "removed")
     );
 }
 

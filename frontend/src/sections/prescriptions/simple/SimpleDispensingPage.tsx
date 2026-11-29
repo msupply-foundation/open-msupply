@@ -64,6 +64,7 @@ import {
 } from './simpleDispense.generated';
 import { AmountDialog } from './AmountDialog';
 import { CorrectStockDialog } from './CorrectStockDialog';
+import { CommonMedicinesEditor } from './CommonMedicinesEditor';
 import {
   addAmount,
   buildCards,
@@ -117,7 +118,7 @@ import {
   type RecordLine,
   type RecordRead,
 } from './editVisit';
-import { shownPatientName } from '../patientName';
+import { isUnnamedPatientId, shownPatientName } from '../patientName';
 import { MedicineCardView } from './MedicineCard';
 import {
   DispensingList,
@@ -551,7 +552,7 @@ const SimpleDispensingPage: Component = () => {
       severity: 'success',
       // "Unnamed patient" would read the same for every walk-in: when, not
       // who.
-      text: who.isUnnamed
+      text: isUnnamedPatientId(who.id)
         ? t('messages.dispensed-at', { time: localisedTime(new Date()) })
         : t('messages.dispensed-to', { name: who.name }),
       dispensedId,
@@ -637,10 +638,7 @@ const SimpleDispensingPage: Component = () => {
             ? missingPermissions(result.errors)
             : undefined,
       };
-    visitState.unnamedPatient = {
-      ...result.data.getOrCreateUnnamedPatient,
-      isUnnamed: true,
-    };
+    visitState.unnamedPatient = result.data.getOrCreateUnnamedPatient;
     return visitState.unnamedPatient;
   };
 
@@ -795,7 +793,7 @@ const SimpleDispensingPage: Component = () => {
       dispensedAt: dispensedAt(record),
       forName: whoFor(record),
       patientName: record.patient?.name,
-      unnamed: record.patient?.isUnnamed ?? false,
+      unnamed: isUnnamedPatientId(record.patient?.id),
       lines: record.lines.nodes,
       newLineIds: {},
     });
@@ -885,6 +883,11 @@ const SimpleDispensingPage: Component = () => {
       setDispensing(false);
     }
   };
+
+  // The common medicines editor (rules › setting up the common medicines):
+  // open or not. Saving it reads the list again, so the cards follow at once
+  // and a visit on the list keeps its lines.
+  const [settingUp, setSettingUp] = createSignal(false);
 
   // Delete dispensing record, for the visit being edited: a Picked record
   // can't be cancelled, only deleted. Asks first.
@@ -1100,7 +1103,7 @@ const SimpleDispensingPage: Component = () => {
   const whoFor = (record: DispensedRecord): string | undefined => {
     const who = record.patient;
     if (!who) return undefined;
-    if (who.isUnnamed) return shownPatientName(who.name, true);
+    if (isUnnamedPatientId(who.id)) return shownPatientName(who.name, who.id);
     return who.code ? `${who.name} · ${who.code}` : who.name;
   };
   const headingOf = (record: DispensedRecord): string => {
@@ -1275,7 +1278,7 @@ const SimpleDispensingPage: Component = () => {
   const crumbOf = (record: DispensedRecord | undefined): string => {
     if (!record) return t('heading.dispensing-record');
     const who = record.patient
-      ? shownPatientName(record.patient.name, record.patient.isUnnamed)
+      ? shownPatientName(record.patient.name, record.patient.id)
       : undefined;
     const when = localisedDateTime(dispensedAt(record));
     return who ? `${who} · ${when}` : when;
@@ -1445,21 +1448,38 @@ const SimpleDispensingPage: Component = () => {
     >
       <div class={styles.columns}>
         <div class={styles.cardsColumn}>
-          <StepHeading
-            n={2}
-            heading
-            label={t('heading.choose-medicines')}
-            // No hint over a dispensed visit: there is no one to choose and
-            // nothing to press (ui-surface S9).
-            hint={
-              viewingId() !== undefined
-                ? undefined
-                : !canPress()
-                  ? t('messages.choose-who-first')
-                  : t('messages.press-an-amount-or-search')
-            }
-            testId="choose-medicines-hint"
-          />
+          <div class={styles.stepRow}>
+            <StepHeading
+              n={2}
+              heading
+              label={t('heading.choose-medicines')}
+              // No hint over a dispensed visit: there is no one to choose and
+              // nothing to press (ui-surface S9).
+              hint={
+                viewingId() !== undefined
+                  ? undefined
+                  : !canPress()
+                    ? t('messages.choose-who-first')
+                    : t('messages.press-an-amount-or-search')
+              }
+              testId="choose-medicines-hint"
+            />
+            {/* Once the cards show; not over a dispensed visit, whose cards
+                are disabled (rules › setting up the common medicines). */}
+            <Show
+              when={(cards() ?? []).length > 0 && viewingId() === undefined}
+            >
+              <Button
+                variant="ghost"
+                icon={<EditIcon />}
+                disabled={locked()}
+                data-testid="edit-common-medicines-button"
+                onClick={() => setSettingUp(true)}
+              >
+                {t('button.edit-common-medicines')}
+              </Button>
+            </Show>
+          </div>
           <div class={styles.search}>
             <ItemSearch
               label={t('label.search-all-medicines')}
@@ -1503,7 +1523,36 @@ const SimpleDispensingPage: Component = () => {
                     : 'messages.no-common-medicines-dispensable'
                 )}
                 data-testid="nothing-here"
-              />
+              >
+                {/* Either way the fix starts in the editor; not over a
+                    dispensed visit (rules › setting up the common
+                    medicines). */}
+                <Show when={viewingId() === undefined}>
+                  <Button
+                    variant="ghost"
+                    icon={
+                      medicines()?.length === 0 ? (
+                        <PlusCircleIcon />
+                      ) : (
+                        <EditIcon />
+                      )
+                    }
+                    disabled={locked()}
+                    data-testid={
+                      medicines()?.length === 0
+                        ? 'add-common-medicines-button'
+                        : 'edit-common-medicines-button'
+                    }
+                    onClick={() => setSettingUp(true)}
+                  >
+                    {t(
+                      medicines()?.length === 0
+                        ? 'button.add-common-medicines'
+                        : 'button.edit-common-medicines'
+                    )}
+                  </Button>
+                </Show>
+              </EmptyState>
             }
           >
             <Match when={(cards() ?? []).length > 0}>
@@ -1640,6 +1689,16 @@ const SimpleDispensingPage: Component = () => {
             onClose={closeAmount}
           />
         )}
+      </Show>
+      <Show when={settingUp()}>
+        <CommonMedicinesEditor
+          storeId={storeOpened}
+          onClose={() => setSettingUp(false)}
+          onSaved={() => {
+            setSettingUp(false);
+            void refetchMedicines();
+          }}
+        />
       </Show>
       {/* Over the amount box when opened from it, so it is rendered after. */}
       <Show when={correcting()} keyed>
