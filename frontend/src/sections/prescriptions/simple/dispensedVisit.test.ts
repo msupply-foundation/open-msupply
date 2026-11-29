@@ -61,11 +61,15 @@ const line = (
     type = 'STOCK_OUT',
     itemId = itemName,
     unitName = 'Tab',
+    isVaccine = false,
+    doses = 0,
   }: {
     packSize?: number;
     type?: Line['type'];
     itemId?: string;
     unitName?: string | null;
+    isVaccine?: boolean;
+    doses?: number;
   } = {}
 ): Line => ({
   id: `${itemId}-${numberOfPacks}-${totalAfterTax}`,
@@ -77,7 +81,7 @@ const line = (
   totalAfterTax,
   sellPricePerPack: totalAfterTax / numberOfPacks,
   stockLine: null,
-  item: { id: itemId, unitName },
+  item: { id: itemId, unitName, isVaccine, doses },
 });
 
 const record = (fields: Partial<DispensedRecord> = {}): DispensedRecord => ({
@@ -88,7 +92,7 @@ const record = (fields: Partial<DispensedRecord> = {}): DispensedRecord => ({
   createdDatetime: '2026-11-20T09:24:00Z',
   backdatedDatetime: null,
   cancelledDatetime: null,
-  patient: { id: 'p1', name: 'Somchai', code: 'NHF0102', isUnnamed: false },
+  patient: { id: 'p1', name: 'Somchai', code: 'NHF0102' },
   pricing: { totalAfterTax: 0 },
   lines: { nodes: [] },
   ...fields,
@@ -106,15 +110,17 @@ describe('visitLines (spec/prescriptions rules › a dispensed visit)', () => {
       {
         itemId: 'ORS sachet',
         name: 'ORS sachet',
-        unit: 'Sachet',
+        unitName: 'Sachet',
         units: 2,
+        lens: { kind: 'units' },
         price: 1000,
       },
       {
         itemId: 'Paracetamol 500mg',
         name: 'Paracetamol 500mg',
-        unit: 'Tab',
+        unitName: 'Tab',
         units: 20,
+        lens: { kind: 'units' },
         price: 2000,
       },
     ]);
@@ -152,8 +158,9 @@ describe('visitLines (spec/prescriptions rules › a dispensed visit)', () => {
       {
         itemId: 'Consultation',
         name: 'Consultation',
-        unit: null,
+        unitName: null,
         units: undefined,
+        lens: { kind: 'units' },
         price: 10000,
       },
     ]);
@@ -174,6 +181,27 @@ describe('visitLines (spec/prescriptions rules › a dispensed visit)', () => {
       .map(given => `${given.name} (${given.units})`)
       .join(', ');
     expect(medicines).toBe(medicinesGiven(lines, String));
+  });
+
+  // OMS-REG-DIS-12.405: a vaccine's amount reads in doses where the store
+  // counts vaccines in doses, at the item's doses per unit; the amount itself
+  // stays in units.
+  it('reads a vaccine in doses under manage vaccines in doses', () => {
+    const lines = [
+      line('BCG', 0.3, 30, { unitName: 'Vial', isVaccine: true, doses: 10 }),
+      line('Paracetamol 500mg', 20, 200),
+    ];
+    expect(
+      visitLines(lines, true).map(given => [
+        given.name,
+        given.units,
+        given.lens,
+      ])
+    ).toEqual([
+      ['BCG', 0.3, { kind: 'doses', dosesPerUnit: 10 }],
+      ['Paracetamol 500mg', 20, { kind: 'units' }],
+    ]);
+    expect(visitLines(lines, false)[0]?.lens).toEqual({ kind: 'units' });
   });
 
   // OMS-REG-DIS-12.271: two items can share a name, and their amounts are in

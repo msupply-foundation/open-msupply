@@ -3,9 +3,13 @@ import {
   barReasons,
   distributeIssue,
   fillOrderCompare,
+  lensToUnits,
   round9,
+  unitsToLens,
+  type AllocateUnit,
   type AllocationPreferences,
 } from '@/domain/allocation';
+import { isUnnamedPatientId } from '../patientName';
 import type {
   SimpleCommonMedicinesResult,
   SimpleDispensingItemsResult,
@@ -47,6 +51,12 @@ export interface MedicineCard {
   batches: FillableBatch[];
   /** Units in those batches: what the card offers before the list. */
   stock: number;
+  /**
+   * What its amounts are shown and typed in (rules › vaccines in doses):
+   * doses for a vaccine under manage vaccines in doses, else units. Only how
+   * an amount reads: the card, the list and the save all hold units.
+   */
+  lens: AllocateUnit;
   /**
    * While a dispensed visit is edited, what it gave of this medicine and
    * what it was charged for it. A line still holding that amount is the
@@ -177,6 +187,83 @@ export const stockLine = (
   return phone ? undefined : 'left';
 };
 
+/** The preferences a card is built by. */
+export type CardPreferences = AllocationPreferences & {
+  manageVaccinesInDoses?: boolean;
+};
+
+/**
+ * What a medicine's amounts read in (spec/prescriptions rules › vaccines in
+ * doses): doses for a vaccine under manage vaccines in doses, as the line
+ * editor's lens, at the item's doses per unit (below 1 counts as 1).
+ */
+export const countLens = (
+  item: { isVaccine: boolean; doses: number },
+  inDoses: boolean
+): AllocateUnit =>
+  inDoses && item.isVaccine
+    ? { kind: 'doses', dosesPerUnit: Math.max(item.doses, 1) }
+    : { kind: 'units' };
+
+/**
+ * A dose figure without the float dust that dividing by doses per unit and
+ * multiplying back leaves: one dose of a 6-dose vial is saved as 0.166666667
+ * of it, which reads back as 1.000000002 doses. Within a millionth of a whole
+ * dose, the whole dose.
+ */
+const withoutDoseDust = (doses: number): number => {
+  const whole = Math.round(doses);
+  return Math.abs(doses - whole) < 1e-6 ? whole : doses;
+};
+
+/** Units as the medicine's amounts read: doses for a vaccine in doses. */
+export const shownAmount = (
+  card: { lens: AllocateUnit } | undefined,
+  units: number
+): number => {
+  if (!card) return units;
+  const shown = unitsToLens(units, card.lens);
+  return card.lens.kind === 'doses' ? withoutDoseDust(shown) : shown;
+};
+
+/**
+ * Units that are a whole number of doses but for float dust, as exactly that
+ * many doses' worth: a list built a dose at a time adds up to what typing the
+ * total gives, so six doses of a 6-dose vial are the whole vial, and the last
+ * dose isn't refused (rules › vaccines in doses). Units otherwise unchanged.
+ */
+export const dosesExact = (units: number, lens: AllocateUnit): number =>
+  lens.kind === 'doses'
+    ? round9(withoutDoseDust(units * lens.dosesPerUnit) / lens.dosesPerUnit)
+    : units;
+
+/**
+ * The most of a stock a line can stop at: the stock, or for a vaccine counted
+ * in doses the whole doses within it, since doses are typed whole (rules ›
+ * vaccines in doses).
+ */
+export const wholeWithin = (stock: number, lens: AllocateUnit): number =>
+  lens.kind === 'doses'
+    ? round9(
+        Math.floor(withoutDoseDust(stock * lens.dosesPerUnit)) /
+          lens.dosesPerUnit
+      )
+    : stock;
+
+/**
+ * An amount typed as the medicine's amounts read, in units; undefined for
+ * nothing typed, as the field gives it.
+ */
+export const enteredUnits = (
+  card: { lens: AllocateUnit } | undefined,
+  amount: number | undefined
+): number | undefined =>
+  amount === undefined || !card ? amount : lensToUnits(amount, card.lens);
+
+/** Whether a medicine counts in doses, so its amounts are typed whole. */
+export const countsInDoses = (card: { lens: AllocateUnit } | undefined) =>
+  card?.lens.kind === 'doses';
+
 /**
  * The cards, in the store's order. A common medicine whose item didn't come
  * back — the store can no longer dispense it — gets no card.
@@ -184,7 +271,7 @@ export const stockLine = (
 export const buildCards = (
   medicines: CommonMedicine[],
   items: CardItem[],
-  prefs: AllocationPreferences,
+  prefs: CardPreferences,
   today: Date = new Date()
 ): MedicineCard[] => {
   const byId = new Map(items.map(item => [item.id, item]));
@@ -199,6 +286,7 @@ export const buildCards = (
         defaultPricePerUnit: item.defaultPricePerUnit ?? null,
         batches,
         stock: unitsIn(batches),
+        lens: countLens(item, prefs.manageVaccinesInDoses ?? false),
       },
     ];
   });
@@ -335,39 +423,47 @@ export const unitsListed = (
 /**
  * A press: the amount joins the medicine's line, or starts one. A press that
  * would take the list past what the card has leaves the list as it was, so
- * the list never holds more than can be given out.
+ * the list never holds more than can be given out. `lens` is what the
+ * medicine counts in: a vaccine's doses add up to whole doses' worth.
  */
 export const addAmount = (
   lines: readonly ListLine[],
   itemId: string,
   amount: number,
-  stock: number
+  stock: number,
+  lens: AllocateUnit = { kind: 'units' }
 ): ListLine[] => {
   const listed = unitsListed(lines, itemId);
-  const total = round9(listed + amount);
+  const total = dosesExact(round9(listed + amount), lens);
   if (amount <= 0 || total > stock) return [...lines];
   return listed > 0
     ? lines.map(line =>
         line.itemId === itemId ? { itemId, units: total } : line
       )
-    : [...lines, { itemId, units: amount }];
+    : [...lines, { itemId, units: total }];
 };
 
 /**
  * A line's amount entered (spec/prescriptions rules › who it's for and the
  * list): above the stock, it stops at the stock and the line is marked so it
  * can say why; zero or no amount leaves the line as it was, and so does any
- * amount for a medicine with none left, which can only be removed.
+ * amount for a medicine with none left, which can only be removed. `lens` is
+ * what the medicine counts in: a vaccine's line stops at the whole doses
+ * within the stock (rules › vaccines in doses).
  */
 export const setAmount = (
   lines: readonly ListLine[],
   itemId: string,
   units: number | undefined,
-  stock: number
+  stock: number,
+  lens: AllocateUnit = { kind: 'units' }
 ): ListLine[] => {
   if (units == null || units <= 0 || stock <= 0) return [...lines];
+  const amount = dosesExact(units, lens);
   const next: ListLine =
-    units > stock ? { itemId, units: stock, capped: true } : { itemId, units };
+    amount > stock
+      ? { itemId, units: wholeWithin(stock, lens), capped: true }
+      : { itemId, units: amount };
   return lines.map(line => (line.itemId === itemId ? next : line));
 };
 
@@ -676,12 +772,11 @@ export interface VisitRecord {
 /**
  * Who a visit is dispensed to: a registered patient, or the store's unnamed
  * patient (rules › the unnamed patient), whose record the server gives once
- * Dispense is pressed.
+ * Dispense is pressed and which is told apart by its id.
  */
 export interface DispensedTo {
   id: string;
   name: string;
-  isUnnamed?: boolean;
 }
 
 /** The two dispensing preferences that decide who a visit starts with. */
@@ -719,7 +814,7 @@ export const unnamedAfterDispense = (
   prefs: UnnamedPreferences
 ): boolean =>
   prefs.useUnnamedPatient &&
-  (to.isUnnamed === true || prefs.startWithUnnamedPatient);
+  (isUnnamedPatientId(to.id) || prefs.startWithUnnamedPatient);
 
 /** What became of a save, as far as the screen can tell. */
 export type SaveReply =

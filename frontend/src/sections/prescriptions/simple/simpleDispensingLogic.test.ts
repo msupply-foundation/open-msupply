@@ -10,11 +10,14 @@ import {
   correctionBatch,
   correctionPacks,
   correctionReason,
+  countLens,
   countSame,
+  countsInDoses,
   countTooLow,
   dispenseInput,
   dispenseOutcome,
   dispenseVisit,
+  enteredUnits,
   fillableBatches,
   linePrice,
   medicinesFor,
@@ -25,17 +28,21 @@ import {
   setAmount,
   stockLine,
   shortLines,
+  shownAmount,
   startsWithUnnamed,
   stockAtCheck,
   stockState,
   systemFigure,
   unitsIn,
+  unitsListed,
   unnamedAfterDispense,
   unnamedStillChosen,
   unreadIds,
   visitWasSaved,
+  wholeWithin,
   withItem,
   type CardItem,
+  type CardPreferences,
   type DispenseCalls,
   type DispenseInput,
   type ListLine,
@@ -75,6 +82,8 @@ const item = (
   code: id.toUpperCase(),
   name: `Item ${id}`,
   unitName: 'Tablet',
+  isVaccine: false,
+  doses: 0,
   defaultPricePerUnit,
   availableBatches: { __typename: 'StockLineConnector', nodes: batches },
 });
@@ -1370,11 +1379,7 @@ describe('who a visit starts with', () => {
     expect(startsWithUnnamed(prefs(false, false))).toBe(false);
   });
 
-  const unnamed = {
-    id: 'unnamed_patient_s1',
-    name: 'Unnamed patient',
-    isUnnamed: true,
-  };
+  const unnamed = { id: 'unnamed_patient_s1', name: 'Unnamed patient' };
   const registered = { id: 'p1', name: 'Smith, Jo' };
 
   it('keeps the unnamed patient chosen after a visit to it, even without "Start with" (OMS-REG-DIS-12.204)', () => {
@@ -1601,5 +1606,181 @@ describe('correcting the stock', () => {
     const items = [a];
     expect(withItem(items, fresh)).toBe(items);
     expect(withItem(undefined, fresh)).toBeUndefined();
+  });
+});
+
+describe('vaccines in doses (spec/prescriptions rules › vaccines in doses)', () => {
+  const DOSES = { ...PREFS, manageVaccinesInDoses: true };
+  // A 10-dose vial, three vials on the shelf, in one batch of single vials.
+  const vaccine = (): CardItem => ({
+    ...item('bcg', [
+      batch('vials', { availableNumberOfPacks: 3, packSize: 1 }),
+    ]),
+    unitName: 'Vial',
+    isVaccine: true,
+    doses: 10,
+  });
+  // Usual amounts are saved in the item's unit: 1 and 2 doses.
+  const medicine = { itemId: 'bcg', amounts: [0.1, 0.2] };
+  const cardOf = (prefs: CardPreferences = DOSES) => {
+    const [card] = buildCards([medicine], [vaccine()], prefs, TODAY);
+    if (!card) throw new Error('no card');
+    return card;
+  };
+
+  it('OMS-REG-DIS-12.398: a vaccine card reads its stock and usual amounts in doses', () => {
+    const card = cardOf();
+    expect(card.lens).toEqual({ kind: 'doses', dosesPerUnit: 10 });
+    expect(countsInDoses(card)).toBe(true);
+    expect(shownAmount(card, card.stock)).toBe(30);
+    expect(card.medicine.amounts.map(a => shownAmount(card, a))).toEqual([
+      1, 2,
+    ]);
+  });
+
+  it('OMS-REG-DIS-12.399: a press puts that many doses on the list, and the figure falls by them', () => {
+    const card = cardOf();
+    const listed = addAmount([], 'bcg', 0.1, card.stock);
+    expect(listed).toEqual([{ itemId: 'bcg', units: 0.1 }]);
+    expect(shownAmount(card, unitsListed(listed, 'bcg'))).toBe(1);
+    expect(shownAmount(card, round9(card.stock - 0.1))).toBe(29);
+  });
+
+  it('OMS-REG-DIS-12.400: the record gives the doses’ worth of the unit, without float dust', () => {
+    const card = cardOf();
+    // Three presses of one dose.
+    let lines: ListLine[] = [];
+    for (let i = 0; i < 3; i++)
+      lines = addAmount(lines, 'bcg', 0.1, card.stock);
+    const input = dispenseInput('rx', 'p', lines, [card], () => 'line');
+    expect(input.insertPrescriptionLines).toEqual([
+      { id: 'line', invoiceId: 'rx', stockLineId: 'vials', numberOfPacks: 0.3 },
+    ]);
+  });
+
+  it('OMS-REG-DIS-12.401: the amount box takes doses, and refuses more doses than are available', () => {
+    const card = cardOf();
+    expect(enteredUnits(card, 3)).toBe(0.3);
+    expect(enteredUnits(card, undefined)).toBeUndefined();
+    expect(canAddTyped(enteredUnits(card, 30), card.stock)).toBe(true);
+    expect(canAddTyped(enteredUnits(card, 31), card.stock)).toBe(false);
+    const limit = amountLimit(card.stock, round9(card.stock - 0.5));
+    expect(shownAmount(card, limit.stock)).toBe(30);
+    expect(shownAmount(card, limit.selected)).toBe(5);
+    expect(shownAmount(card, limit.upTo)).toBe(25);
+  });
+
+  it('OMS-REG-DIS-12.402: a line typed above the stock in doses stops at the stock, in doses', () => {
+    const card = cardOf();
+    const [line] = setAmount(
+      [{ itemId: 'bcg', units: 0.1 }],
+      'bcg',
+      enteredUnits(card, 40),
+      card.stock
+    );
+    expect(line).toEqual({ itemId: 'bcg', units: 3, capped: true });
+    expect(shownAmount(card, line?.units ?? 0)).toBe(30);
+  });
+
+  it('OMS-REG-DIS-12.403: a short line gives what there is, in doses', () => {
+    const card = cardOf();
+    const short: ListLine[] = [{ itemId: 'bcg', units: 3.5 }];
+    expect(shortLines(short, () => card.stock)).toEqual(short);
+    const given = setAmount(short, 'bcg', card.stock, card.stock);
+    expect(shownAmount(card, given[0]?.units ?? 0)).toBe(30);
+    expect(shortLines(given, () => card.stock)).toEqual([]);
+  });
+
+  it('OMS-REG-DIS-12.404: a count typed in doses is the system figure in units', () => {
+    const card = cardOf();
+    const count = enteredUnits(card, 35);
+    expect(count).toBe(3.5);
+    expect(canSaveCount(count, card.stock)).toBe(true);
+    expect(correctionPacks(count ?? 0, card.stock, 1)).toBe(0.5);
+  });
+
+  it('OMS-REG-DIS-12.406: with the preference off, a vaccine counts in its unit, and the same amount gives the same units', () => {
+    const on = cardOf();
+    const off = cardOf(PREFS);
+    expect(off.lens).toEqual({ kind: 'units' });
+    expect(shownAmount(off, off.stock)).toBe(3);
+    expect(shownAmount(off, 0.1)).toBe(0.1);
+    expect(addAmount([], 'bcg', 0.1, off.stock)).toEqual(
+      addAmount([], 'bcg', 0.1, on.stock)
+    );
+  });
+
+  it('OMS-REG-DIS-12.407: with the preference on, a medicine that is not a vaccine counts in its unit', () => {
+    const [card] = buildCards(
+      [{ itemId: 'a', amounts: [10] }],
+      [item('a', [batch('b')])],
+      DOSES,
+      TODAY
+    );
+    expect(card?.lens).toEqual({ kind: 'units' });
+    expect(enteredUnits(card, 10)).toBe(10);
+  });
+
+  it('OMS-REG-DIS-12.409: doses pressed one at a time add up exactly: the sixth dose of a 6-dose vial can be added, and the record gives the whole vial', () => {
+    const six: CardItem = {
+      ...item('six', [
+        batch('vial', { availableNumberOfPacks: 1, packSize: 1 }),
+      ]),
+      isVaccine: true,
+      doses: 6,
+    };
+    // One dose, as the editor saves it: a sixth of a vial, rounded.
+    const [card] = buildCards(
+      [{ itemId: 'six', amounts: [round9(1 / 6)] }],
+      [six],
+      DOSES,
+      TODAY
+    );
+    if (!card) throw new Error('no card');
+    const dose = card.medicine.amounts[0] ?? 0;
+    expect(shownAmount(card, dose)).toBe(1);
+    let lines: ListLine[] = [];
+    for (let i = 0; i < 6; i++) {
+      const available = round9(card.stock - unitsListed(lines, 'six'));
+      // The button is offered and the press is taken, every time.
+      expect(dose > available, `dose ${i + 1}`).toBe(false);
+      const next = addAmount(lines, 'six', dose, card.stock, card.lens);
+      expect(next, `dose ${i + 1}`).not.toEqual(lines);
+      lines = next;
+    }
+    expect(unitsListed(lines, 'six')).toBe(1);
+    expect(shownAmount(card, unitsListed(lines, 'six'))).toBe(6);
+    // A seventh is refused: there is none left.
+    expect(addAmount(lines, 'six', dose, card.stock, card.lens)).toEqual(lines);
+    const input = dispenseInput('rx', 'p', lines, [card], () => 'line');
+    expect(input.insertPrescriptionLines[0]?.numberOfPacks).toBe(1);
+    // Typed as 6 at once, the same.
+    expect(
+      setAmount(
+        [{ itemId: 'six', units: dose }],
+        'six',
+        enteredUnits(card, 6),
+        card.stock,
+        card.lens
+      )
+    ).toEqual([{ itemId: 'six', units: 1 }]);
+  });
+
+  it('a line stops at the whole doses within a stock that is part of a dose (rules › vaccines in doses)', () => {
+    const lens = { kind: 'doses', dosesPerUnit: 10 } as const;
+    // 2.55 vials: 25.5 doses, of which 25 can be given.
+    expect(wholeWithin(2.55, lens)).toBe(2.5);
+    expect(
+      setAmount([{ itemId: 'bcg', units: 0.1 }], 'bcg', 4, 2.55, lens)
+    ).toEqual([{ itemId: 'bcg', units: 2.5, capped: true }]);
+    // In its unit, the stock as it is.
+    expect(wholeWithin(2.55, { kind: 'units' })).toBe(2.55);
+  });
+
+  it('a vaccine with no doses per unit counts one dose per unit', () => {
+    expect(countLens({ isVaccine: true, doses: 0 }, true)).toEqual({
+      kind: 'doses',
+      dosesPerUnit: 1,
+    });
   });
 });

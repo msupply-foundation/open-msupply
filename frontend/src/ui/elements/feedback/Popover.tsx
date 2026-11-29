@@ -299,7 +299,7 @@ export const Popover = (props: PopoverProps) => {
           <PortalMountContext.Provider value={panelEl}>
             {/* The panel is the mount, so .body scrolls instead — a scroll
                 container on the panel would clip what's mounted into it. */}
-            <div class={styles.body}>
+            <div class={styles.body} data-scroll-rail="">
               {(() => {
                 // Read props.children ONCE into a local: it's a getter compiled
                 // from the caller's JSX, so a second read (e.g. testing its

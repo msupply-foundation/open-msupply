@@ -489,6 +489,7 @@ const FiltersMenu = (props: {
       <DropdownMenu.Portal mount={portalMount?.()}>
         <DropdownMenu.Content
           class={styles.content}
+          data-scroll-rail=""
           onCloseAutoFocus={event => {
             if (!pickedKey) return;
             const key = pickedKey;
@@ -820,7 +821,7 @@ export const FilterSelect = <V extends string>(props: FilterSelectProps<V>) => {
         <ChevronDownIcon class={styles.triggerChevron} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal mount={portalMount?.()}>
-        <DropdownMenu.Content class={styles.content}>
+        <DropdownMenu.Content class={styles.content} data-scroll-rail="">
           <Show when={props.options.length > 0} fallback={<NoOptions />}>
             <DropdownMenu.RadioGroup
               value={props.value}
@@ -954,7 +955,7 @@ export const FilterMultiSelect = <V extends string>(props: {
         <ChevronDownIcon class={styles.triggerChevron} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal mount={portalMount?.()}>
-        <DropdownMenu.Content class={styles.content}>
+        <DropdownMenu.Content class={styles.content} data-scroll-rail="">
           <Show when={props.options.length > 0} fallback={<NoOptions />}>
             <For each={props.options}>
               {option => (

@@ -16,7 +16,6 @@ query simpleDispensedRecord($storeId: String!, $id: String!) {
         id
         name
         code
-        isUnnamed
       }
       pricing {
         totalAfterTax
@@ -53,6 +52,10 @@ query simpleDispensedRecord($storeId: String!, $id: String!) {
           item {
             id
             unitName
+            # A vaccine's amount reads in doses (spec/prescriptions ›
+            # vaccines in doses).
+            isVaccine
+            doses
           }
         }
       }

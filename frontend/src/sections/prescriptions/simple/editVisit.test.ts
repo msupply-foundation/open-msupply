@@ -54,6 +54,8 @@ const item = (id: string, batches: Batch[] = []): CardItem => ({
   code: id.toUpperCase(),
   name: `Item ${id}`,
   unitName: 'Tablet',
+  isVaccine: false,
+  doses: 0,
   defaultPricePerUnit: null,
   availableBatches: { __typename: 'StockLineConnector', nodes: batches },
 });
@@ -75,7 +77,7 @@ const recordLine = (
   totalAfterTax: packs * price,
   sellPricePerPack: price,
   stockLine: from,
-  item: { id: itemId, unitName: 'Tablet' },
+  item: { id: itemId, unitName: 'Tablet', isVaccine: false, doses: 0 },
 });
 
 const cardsOf = (items: CardItem[]): MedicineCard[] =>
@@ -97,7 +99,7 @@ const record = (
   createdDatetime: '2026-11-20T09:24:00Z',
   backdatedDatetime: null,
   cancelledDatetime: null,
-  patient: { id: 'p', name: 'Somchai', code: 'P1', isUnnamed: false },
+  patient: { id: 'p', name: 'Somchai', code: 'P1' },
   pricing: { totalAfterTax: 0 },
   lines: { nodes: lines },
 });

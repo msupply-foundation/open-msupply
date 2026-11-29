@@ -218,7 +218,11 @@ export const ProgramIndicatorsTab: Component<{
       <ContentContainer size="wide" padded>
         <div class={styles.tab}>
           <FormSection title={t('label.indicators')} class={styles.lines}>
-            <nav class={styles.lineList} aria-label={t('label.indicators')}>
+            <nav
+              class={styles.lineList}
+              data-scroll-rail=""
+              aria-label={t('label.indicators')}
+            >
               <For each={entries}>
                 {entry => (
                   <button
