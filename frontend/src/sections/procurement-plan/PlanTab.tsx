@@ -210,16 +210,14 @@ export const PlanTab: Component = () => {
       {node => (
         <ContentContainer size="detail" padded>
           <Stack gap="lg">
-            <Stack gap="sm">
-              <Show when={visiblePlanNotice(listed(), node().status, gaps())}>
-                {notice => (
-                  <ToConfirmNotice
-                    {...planToConfirm(notice(), canMutate(), fixGap)}
-                    testId="tender-plan-gaps-note"
-                  />
-                )}
-              </Show>
-            </Stack>
+            <Show when={visiblePlanNotice(listed(), node().status, gaps())}>
+              {notice => (
+                <ToConfirmNotice
+                  {...planToConfirm(notice(), canMutate(), fixGap)}
+                  testId="tender-plan-gaps-note"
+                />
+              )}
+            </Show>
 
             <PlanDetailsCard
               plan={node()}
