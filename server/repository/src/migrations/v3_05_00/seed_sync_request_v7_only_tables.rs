@@ -5,12 +5,16 @@
 // that only travel over v7 were never sent over v6, so their rows behind those cursors
 // were never sent at all: central's rows (e.g. custom fields) never reached the site,
 // and the site's own rows written while on v6 (e.g. stock relocations) never reached
-// central (rare: only if legacy central refused the move for a while). From 3.5.0 the move queues the same catch-up itself (see
-// `service::sync_v7::catch_up`); this covers the sites that moved before that.
+// central (rare: only if legacy central refused the move for a while). From 3.5.0 the
+// move queues the same catch-up itself (see `service::sync_v7::catch_up`); this covers
+// the sites that moved before that.
 //
-// Only rows at or behind the cursors the site moved at are re-sent: everything after
-// them went through the normal v7 sync. The v6 cursors are still in key_value_store,
-// since nothing writes them once a site is on v7.
+// Each table is re-sent whole, not just the rows from before the move. Since moving,
+// these sites' normal v7 sync has sent every child row written after the move (e.g. a
+// new option on an existing custom field) ahead of a parent from before it, so the child
+// failed its foreign key and isn't retried. Sent whole, it comes again with its parent.
+// A site that moved a while ago re-sends everything it has in these tables, but they
+// hold little data.
 //
 // Skipped on sites still on v6 (the move will queue it), and on sites with no v6 pull
 // cursor: sites set up fresh on v7, whose initial sync sent everything, and central,
@@ -37,37 +41,19 @@ impl MigrationFragment for Migrate {
         if sync_version(connection)?.as_deref() != Some("V7") {
             return Ok(());
         }
-        let Some(v6_pull) = cursor(connection, "SYNC_PULL_CURSOR_V6")?.filter(|c| *c > 0) else {
+        // The v6 pull cursor is still in key_value_store, since nothing writes it once a
+        // site is on v7. Only a site that pulled over v6 has one.
+        if !cursor(connection, "SYNC_PULL_CURSOR_V6")?.is_some_and(|c| c > 0) {
             return Ok(());
-        };
-        let v6_push = cursor(connection, "SYNC_PUSH_CURSOR_V6")?.unwrap_or(0);
+        }
 
-        // The cursors v7 started from on the move: v6 cursors sit one past the last row
-        // seen (`adjust_v6_cursor` in the service crate).
-        let pulled_up_to = (v6_pull - 1) as i64;
-        let pushed_up_to = (v6_push.max(1) - 1) as i64;
-        let up_to = |table: ChangelogTableName, cursor: i64| {
-            ChangelogCondition::And(vec![
-                ChangelogCondition::table_name::equal(table),
-                ChangelogCondition::cursor::lower_than_or_equal(cursor),
-            ])
-        };
-
+        let whole =
+            |table: &ChangelogTableName| Some(ChangelogCondition::table_name::equal(table.clone()));
         for table in CENTRAL_ONLY_V7_TABLES {
-            seed_sync_request(
-                connection,
-                table.clone(),
-                Some(up_to(table.clone(), pulled_up_to)),
-                None,
-            )?;
+            seed_sync_request(connection, table.clone(), whole(&table), None)?;
         }
         for table in SITE_AUTHORED_V7_TABLES {
-            seed_sync_request(
-                connection,
-                table.clone(),
-                Some(up_to(table.clone(), pulled_up_to)),
-                Some(up_to(table.clone(), pushed_up_to)),
-            )?;
+            seed_sync_request(connection, table.clone(), whole(&table), whole(&table))?;
         }
 
         Ok(())
@@ -80,7 +66,8 @@ impl MigrationFragment for Migrate {
 /// after they moved, so the normal v7 sync sends them.
 ///
 /// Central writes these and sends them to sites.
-const CENTRAL_ONLY_V7_TABLES: [ChangelogTableName; 3] = [
+const CENTRAL_ONLY_V7_TABLES: [ChangelogTableName; 4] = [
+    ChangelogTableName::BundledItem,
     ChangelogTableName::CustomField,
     ChangelogTableName::CustomFieldOption,
     ChangelogTableName::CustomFieldScope,
@@ -173,12 +160,8 @@ mod tests {
             .unwrap_or_else(|| panic!("no sync_request for {table}"))
     }
 
-    fn up_to(table: ChangelogTableName, cursor: i64) -> String {
-        serde_json::to_string(&ChangelogCondition::And(vec![
-            ChangelogCondition::table_name::equal(table),
-            ChangelogCondition::cursor::lower_than_or_equal(cursor),
-        ]))
-        .unwrap()
+    fn whole(table: ChangelogTableName) -> String {
+        serde_json::to_string(&ChangelogCondition::table_name::equal(table)).unwrap()
     }
 
     #[actix_rt::test]
@@ -195,26 +178,37 @@ mod tests {
         )
         .await;
 
-        assert_eq!(seeded.len(), 10);
+        assert_eq!(seeded.len(), 11);
 
-        // Central's custom fields: pulled up to the cursor the site moved at, not pushed
-        let custom_field = find(&seeded, "custom_field");
-        assert_eq!(
-            custom_field.pull_filter.as_deref(),
-            Some(up_to(ChangelogTableName::CustomField, 100).as_str())
-        );
-        assert_eq!(custom_field.push_filter, None);
+        // Central's tables: pulled whole, not pushed
+        for table in [
+            ChangelogTableName::BundledItem,
+            ChangelogTableName::CustomField,
+            ChangelogTableName::CustomFieldOption,
+        ] {
+            let request = find(&seeded, &table.to_string());
+            assert_eq!(
+                request.pull_filter.as_deref(),
+                Some(whole(table.clone()).as_str())
+            );
+            assert_eq!(request.push_filter, None, "{table}");
+        }
 
-        // Site-authored rows: pushed up to the site's own cursor at the move too
-        let relocation = find(&seeded, "stock_relocation");
-        assert_eq!(
-            relocation.pull_filter.as_deref(),
-            Some(up_to(ChangelogTableName::StockRelocation, 100).as_str())
-        );
-        assert_eq!(
-            relocation.push_filter.as_deref(),
-            Some(up_to(ChangelogTableName::StockRelocation, 50).as_str())
-        );
+        // Site-authored tables: pushed whole too
+        for table in [
+            ChangelogTableName::StockRelocation,
+            ChangelogTableName::StockRelocationLine,
+        ] {
+            let request = find(&seeded, &table.to_string());
+            assert_eq!(
+                request.pull_filter.as_deref(),
+                Some(whole(table.clone()).as_str())
+            );
+            assert_eq!(
+                request.push_filter.as_deref(),
+                Some(whole(table.clone()).as_str())
+            );
+        }
     }
 
     #[actix_rt::test]

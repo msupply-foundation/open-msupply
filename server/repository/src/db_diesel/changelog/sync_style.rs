@@ -326,10 +326,12 @@ impl ChangelogTableName {
                 transport: V6,
                 multi_device_site: true,
             },
+            // There has never been a v6 translator for bundled items, so they only
+            // ever travel over v7.
             BundledItem => SyncStyle {
                 authoring: vec![Central],
                 distribution: vec![D::Central],
-                transport: V6,
+                transport: V7_ONLY,
                 multi_device_site: false,
             },
             Campaign => SyncStyle {

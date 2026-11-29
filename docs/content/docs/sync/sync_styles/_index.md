@@ -175,6 +175,7 @@ One row per table, grouped by matrix cell (distribution-set and transport, with 
 | `Unit` | Central | Central | v5 | — |
 | `UserAccount` | Central | Central | v5 | Yes |
 | `VVMStatus` | Central | Central | v5 | — |
+| `BundledItem` | Central | Central | v7-only | — |
 | `CustomField` | Central | Central | v7-only | Yes |
 | `CustomFieldOption` | Central | Central | v7-only | Yes |
 | `CustomFieldScope` | Central | Central | v7-only | Yes |
@@ -186,7 +187,6 @@ One row per table, grouped by matrix cell (distribution-set and transport, with 
 | `AssetLogReason` | Central | Central | v6 | Yes |
 | `AssetProperty` | Central | Central | v6 | Yes |
 | `BackendPlugin` | Central | Central | v6 | Yes |
-| `BundledItem` | Central | Central | v6 | — |
 | `Campaign` | Central | Central | v6 | — |
 | `Demographic` | Central | Central | v6 | — |
 | `DocumentRegistry` | Central | Central | v6 | — |
@@ -229,7 +229,7 @@ One row per table, grouped by matrix cell (distribution-set and transport, with 
 - **Central · Central · v5** (`Abbreviation`, `Category`, …) — central data still served from legacy 4D. This bucket also acts as a catch-all for tables that exist in the changelog but haven't been classified into a more specific cell yet.
 - **Central · Central · v6** (`AncillaryItem`, `AssetCatalogueItem`, …) — authored on OMS central, fans out to every v6 site.
 - **Central · Central · v5 + v6** (`VaccineCourse`, `VaccineCourseDose`, `VaccineCourseItem`) — the vaccine-course family, authored on OMS central and fanned out to every v6 site like the cell above. Also tagged v5 because OMS central re-publishes them to legacy 4D so v5-only stores still receive them (see §7).
-- **Central · Central · v7-only** (`CustomField`, `CustomFieldOption`, `CustomFieldScope`) — authored on OMS central and broadcast, but only over v7. The properties-v2 definitions (`CustomField*`) are multi-device-tagged because multi-device sites sync names (which carry custom-field *values*), so the definitions must reach those devices too.
+- **Central · Central · v7-only** (`BundledItem`, `CustomField`, `CustomFieldOption`, `CustomFieldScope`) — authored on OMS central and broadcast, but only over v7. Bundled items never had a v6 translator, so v6 sites never received them. The properties-v2 definitions (`CustomField*`) are multi-device-tagged because multi-device sites sync names (which carry custom-field *values*), so the definitions must reach those devices too.
 - **Central + Remote · Central + Remote · v6** (`PluginData`, `Preference`) — store-or-global data on the OMS-native transport. If the record carries a store it routes to the owning site (the Remote clause); if it doesn't it broadcasts to every site (the Central clause). Authoring is `Central + Remote`, so both central and the owning site may edit.
 - **Central + Patient · Central + Patient · v5 + v6** (`Name`) — names are central data — every site needs the full directory — but a patient-typed name additionally carries its own id as the patient on the changelog. Non-patient names route via the broadcast (`Central`) clause; patient names route via the `Patient` clause to every site that knows the patient. On central the `Central` authoring clause rejects and only the `Patient` clause accepts, so the only name-push central accepts is a patient name.
 - **Patient · Patient · v5** (`Document`, `NameInsuranceJoin`, `ProgramEnrolment`, `ProgramEvent`) — pure patient-scoped data on the legacy transport. The changelog row carries only the patient, no store, so routing is purely by Patient and the record follows the patient across stores.

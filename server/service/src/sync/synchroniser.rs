@@ -414,7 +414,7 @@ pub(crate) fn switch_to_v7(
     use crate::cursor_controller::CursorController;
     use repository::SyncVersion;
 
-    // Carry v6 cursors over to v7. See `adjust_v6_pull_cursor` for why we subtract 1.
+    // Carry v6 cursors over to v7. See `adjust_v6_cursor` for why we subtract 1.
     let v6_push = CursorController::new(KeyType::SyncPushCursorV6).get(connection)?;
     let v7_push = adjust_v6_cursor(v6_push) as u64;
     let v6_pull = CursorController::new(KeyType::SyncPullCursorV6).get(connection)?;
@@ -428,10 +428,10 @@ pub(crate) fn switch_to_v7(
     connection
         .transaction_sync(|connection| {
             // Rows in v7-only tables behind the carried-over cursors were never sent
-            // over v6; re-send them once the site is on v7 (see `catch_up`).
+            // over v6; re-send those tables once the site is on v7 (see `catch_up`).
             let now = chrono::Utc::now().naive_utc();
             let sync_request_repo = SyncRequestRepository::new(connection);
-            for request in v7_only_catch_up_requests(v7_pull, v7_push, now) {
+            for request in v7_only_catch_up_requests(now) {
                 sync_request_repo.upsert_one(&request)?;
             }
 
