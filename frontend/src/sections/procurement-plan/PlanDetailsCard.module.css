@@ -40,3 +40,12 @@
   font-size: var(--text-md);
   font-weight: var(--weight-semibold);
 }
+
+/* Who confirmed the tender and when, in Edit's place on the name's row: a
+   lock and small secondary text. */
+.confirmedBy {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  color: var(--text-secondary);
+}

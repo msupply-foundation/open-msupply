@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { createRoot } from 'solid-js';
 import { setDictionaries, setLocale } from '@/intl/intl';
 import commonEn from '@/intl/locales/en/common.json';
-import { confirmedNotice } from '../procurement/frame/tenderDetails';
 import { parseCsv } from '@/domain/reportFiles/csv';
 import type { TenderStatus } from '../procurement/frame/tenderSteps';
 import {
@@ -1045,22 +1044,24 @@ describe('OMS-REG-PRCM-03.11 after returning to Planning the line follows the it
   });
 });
 
-describe('the locked notice (ui-surface I1 § states)', () => {
-  it('shows from Confirmed until Finalised', () => {
+describe('lines lock from Confirmed until Finalised (core S5)', () => {
+  it('holds from Confirmed until Finalised', () => {
     expect(showsLockedNotice('PLANNING')).toBe(false);
     expect(showsLockedNotice('FINALISED')).toBe(false);
     for (const status of STATUSES.slice(1, -1))
       expect(showsLockedNotice(status)).toBe(true);
   });
+});
 
-  it('says who confirmed the tender and when, and what can still change', () => {
-    const notice = confirmedNotice('tender.items.confirmed-notice', {
-      confirmedBy: { username: 'Josefa Ravai' },
-      confirmedDatetime: '2026-11-19T02:08:00Z',
-    });
-    expect(notice).toMatch(/^Confirmed by Josefa Ravai on .*2026/);
-    expect(notice).toContain(
-      'Items are locked; internal comments can still change.'
+describe('OMS-REG-PRCM-ITM-12.13 at Confirmed, the disabled Add items says items are locked in its tooltip', () => {
+  it('is disabled only at Confirmed, where it is shown', () => {
+    expect(showsAddItems('CONFIRMED', true)).toBe(true);
+    expect(canChangeLines('CONFIRMED', true)).toBe(false);
+  });
+
+  it('reads "Items are locked once the tender is confirmed."', () => {
+    expect(commonEn['tender.items.add-locked-hint']).toBe(
+      'Items are locked once the tender is confirmed.'
     );
   });
 });

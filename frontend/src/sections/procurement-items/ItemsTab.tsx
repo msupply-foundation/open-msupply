@@ -28,7 +28,6 @@ import { getNumberCell, getTextCell } from '@/ui/elements/table/tableHelpers';
 import { Text } from '@/ui/elements/typography/Text';
 import {
   CatalogueIcon,
-  LockIcon,
   MenuLinesIcon,
   PlusCircleIcon,
   TrashIcon,
@@ -51,7 +50,6 @@ import { MoveLinesWindow } from './MoveLinesWindow';
 import { createItemsNextSource } from './itemsNextSource';
 import { itemsFilterFields } from './itemsFilters';
 import { ToConfirmNotice } from '../procurement/frame/ToConfirmNotice';
-import { confirmedNotice } from '../procurement/frame/tenderDetails';
 import {
   actedOn,
   arrivalFromConfirm,
@@ -73,7 +71,6 @@ import {
   showsAddItems,
   showsGapsNotice,
   showsGrip,
-  showsLockedNotice,
   visibleLines,
   DEFAULT_FILTER,
   type AddChoice,
@@ -617,39 +614,18 @@ export const ItemsTab: Component = () => {
 
   return (
     <Stack gap="md" class={styles.root} ref={root}>
-      {/* The tender page's body is full-bleed for the table, so the notices
-          take the body's edge padding themselves. */}
-      <Show
-        when={
-          showsGapsNotice(listed(), status(), gaps()) ||
-          showsLockedNotice(status())
-        }
-      >
+      {/* The tender page's body is full-bleed for the table, so the notice
+          takes the body's edge padding itself. */}
+      <Show when={showsGapsNotice(listed(), status(), gaps())}>
         <ContentContainer size="wide" padded align="start">
-          <Stack gap="sm">
-            <Show when={showsGapsNotice(listed(), status(), gaps())}>
-              <ToConfirmNotice
-                {...itemsToConfirm(gaps(), {
-                  canAdd: canChangeLines(status(), canMutate()),
-                  onShowIncomplete: showIncomplete,
-                  onAddItem: () => openLine(),
-                })}
-                testId="tender-items-gaps"
-              />
-            </Show>
-            <Show when={showsLockedNotice(status())}>
-              <Alert
-                severity="neutral"
-                icon={LockIcon}
-                testId="tender-items-locked-notice"
-              >
-                {confirmedNotice(
-                  'tender.items.confirmed-notice',
-                  page.tender()
-                )}
-              </Alert>
-            </Show>
-          </Stack>
+          <ToConfirmNotice
+            {...itemsToConfirm(gaps(), {
+              canAdd: canChangeLines(status(), canMutate()),
+              onShowIncomplete: showIncomplete,
+              onAddItem: () => openLine(),
+            })}
+            testId="tender-items-gaps"
+          />
         </ContentContainer>
       </Show>
 
@@ -703,6 +679,7 @@ export const ItemsTab: Component = () => {
                   icon={<PlusCircleIcon />}
                   options={addOptions()}
                   disabled={!canChangeLines(status(), canMutate())}
+                  disabledTitle={t('tender.items.add-locked-hint')}
                   describedBy={
                     canChangeLines(status(), canMutate())
                       ? undefined

@@ -158,8 +158,9 @@ const LOCKED_STATUSES: readonly TenderStatus[] = [
 ];
 
 /**
- * The tab's locked notice runs from Confirmed until Finalised, where the
- * page's finalised notice takes over (core S5).
+ * Lines are locked from Confirmed until Finalised, where the page's finalised
+ * notice takes over (core S5). The line window's locked notice follows it; the
+ * tab itself shows no notice, its disabled Add items saying why.
  */
 export const showsLockedNotice = (status: TenderStatus): boolean =>
   LOCKED_STATUSES.includes(status);

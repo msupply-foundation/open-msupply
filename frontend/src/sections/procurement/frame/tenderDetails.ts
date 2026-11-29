@@ -373,15 +373,11 @@ export const tenderOfStore = <T extends Pick<Tender, 'storeId'>>(
 ): T | undefined => (tender?.storeId === storeId ? tender : undefined);
 
 /**
- * A tab's locked notice from Confirmed on: who confirmed the tender and when,
- * then what that tab has locked and what can still change, or (Source) what
- * to do next, in the tab's own words (`key`).
+ * Source's line at Confirmed: who confirmed the tender and when, then what to
+ * do next (`key`).
  */
 export const confirmedNotice = (
-  key:
-    | 'tender.plan.confirmed-notice'
-    | 'tender.items.confirmed-notice'
-    | 'tender.sourcing.confirmed-line',
+  key: 'tender.sourcing.confirmed-line',
   tender: Pick<Tender, 'confirmedBy' | 'confirmedDatetime'> | undefined
 ): string =>
   t(key, {

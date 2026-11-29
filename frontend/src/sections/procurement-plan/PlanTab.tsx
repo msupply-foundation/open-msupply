@@ -33,7 +33,6 @@ import {
 } from '../procurement/basics/tenderBasics';
 import { PlanDetailsCard } from './PlanDetailsCard';
 import { ToConfirmNotice } from '../procurement/frame/ToConfirmNotice';
-import { confirmedNotice } from '../procurement/frame/tenderDetails';
 import {
   basicsUpdateInput,
   changesInBasicsWindow,
@@ -47,7 +46,6 @@ import {
   planToConfirm,
   pressNextItems,
   rejectionField,
-  showsConfirmedNotice,
   suppliersDocumentsLocked,
   suppliersDocumentsPanel,
   suppliersLockedText,
@@ -220,15 +218,6 @@ export const PlanTab: Component = () => {
                     testId="tender-plan-gaps-note"
                   />
                 )}
-              </Show>
-              <Show when={showsConfirmedNotice(node().status)}>
-                <Alert
-                  severity="neutral"
-                  icon={LockIcon}
-                  testId="tender-plan-confirmed-notice"
-                >
-                  {confirmedNotice('tender.plan.confirmed-notice', node())}
-                </Alert>
               </Show>
             </Stack>
 

@@ -28,7 +28,8 @@ import { InfoTooltip } from '@/ui/elements/feedback/InfoTooltip';
 import { Combobox } from '@/ui/elements/selectors/Combobox';
 import { Select } from '@/ui/elements/selectors/Select';
 import { LabelledValue } from '@/ui/elements/typography/LabelledValue';
-import { EditIcon } from '@/ui/icons';
+import { Text } from '@/ui/elements/typography/Text';
+import { EditIcon, LockIcon } from '@/ui/icons';
 import { DetailCard } from '@/ui/layout/Detail/DetailCard';
 import { HStack } from '@/ui/layout/Stack/HStack';
 import type { FocusTarget } from '@/ui/utils/createFocusTarget';
@@ -39,6 +40,7 @@ import {
 } from '../procurement/frame/tenderDetails';
 import { createCommitDraft } from './createCommitDraft';
 import {
+  confirmedByText,
   fieldState,
   incotermLabel,
   contractPeriodHelp,
@@ -78,9 +80,10 @@ export interface PlanDetailsCardProps {
 
 /**
  * The Tender details card (spec/procurement/plan ui-surface P1): the
- * description as a value with Edit beside it, then the fields in one grid of
- * three columns, each taking the next free column, with Term on its own row
- * and Notes the full width. Each field is an input while its status makes it
+ * description as a value with Edit beside it, or once the tender is confirmed
+ * who confirmed it and when, then the fields in one grid of three columns,
+ * each taking the next free column, with Term on its own row and Notes the
+ * full width. Each field is an input while its status makes it
  * editable and a read-only labelled value otherwise. Each change is reported
  * as it is made; text fields report on commit.
  */
@@ -112,7 +115,7 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
     >
       <div class={styles.grid}>
         <div class={styles.fullRow}>
-          <HStack justify="between" align="start">
+          <HStack justify="between" align="start" wrap>
             <LabelledValue label={t('label.description')}>
               <span
                 class={styles.headline}
@@ -131,6 +134,21 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
               >
                 {t('button.edit')}
               </Button>
+            </Show>
+            {/* In Edit's place once confirmed: it says why the fields below
+                are read only, and wraps under the name on a narrow card. */}
+            <Show when={confirmedByText(props.plan)}>
+              {text => (
+                <Text
+                  as="span"
+                  variant="bodySmall"
+                  class={styles.confirmedBy}
+                  data-testid="tender-plan-confirmed-by"
+                >
+                  <LockIcon />
+                  {text()}
+                </Text>
+              )}
             </Show>
           </HStack>
         </div>
