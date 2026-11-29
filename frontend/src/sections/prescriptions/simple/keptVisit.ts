@@ -9,6 +9,7 @@ import {
 import { createStore, type SetStoreFunction } from 'solid-js/store';
 import { authUser } from '../../../auth/authContext';
 import type { PatientOption } from '../../../domain/patient';
+import type { EditedVisit } from './editVisit';
 import type {
   CardItem,
   DispensedTo,
@@ -36,7 +37,43 @@ import type {
 // storage (contract › Dispensing records). One per signed-in user and store;
 // signing out drops them all.
 
-export type Notice = { severity: 'success' | 'error'; text: string };
+export type Notice = {
+  severity: 'success' | 'info' | 'warning' | 'error';
+  text: string;
+  /** The visit the message is about, once dispensed: View opens it. */
+  dispensedId?: string;
+  /**
+   * The message after Dispense: the screen is ready for the next patient,
+   * and the list says so until the next person is chosen or the next amount
+   * pressed, which take the message away (ui-surface S9 › dispensed).
+   */
+  dispensed?: true;
+  /**
+   * Says the stock was corrected (rules › correcting the stock): shown over
+   * the notice about short lines, which it answers, until the list changes.
+   */
+  corrected?: true;
+};
+
+/**
+ * A notice as the list shows it: one naming a dispensed visit offers View;
+ * the message after Dispense also says the screen is ready for the next
+ * patient and offers Dispensing records (ui-surface S9 › dispensed).
+ */
+export const withNoticeLinks = <
+  N extends Pick<Notice, 'severity' | 'text'> &
+    Partial<Pick<Notice, 'dispensedId' | 'dispensed'>>,
+>(
+  notice: N | undefined,
+  links: { visitHref: (id: string) => string; recordsHref: string }
+): (N & { viewHref?: string; recordsHref?: string }) | undefined => {
+  if (!notice?.dispensedId) return notice;
+  return {
+    ...notice,
+    viewHref: links.visitHref(notice.dispensedId),
+    recordsHref: notice.dispensed ? links.recordsHref : undefined,
+  };
+};
 
 export interface KeptVisit {
   /**
@@ -89,6 +126,12 @@ export interface KeptVisit {
   looking: Accessor<boolean>;
   setLooking: Setter<boolean>;
   /**
+   * A dispensed visit being edited in the list (rules › editing a dispensed
+   * visit): kept with the list, so a trip away keeps the edit too.
+   */
+  editing: Accessor<EditedVisit | undefined>;
+  setEditing: Setter<EditedVisit | undefined>;
+  /**
    * The visit's record: its id from its first save until it is finished or
    * cleared, so a save repeated after a lost reply can never make a second
    * record. Read only by Dispense and Clear, so not a signal.
@@ -111,6 +154,7 @@ const newVisit = (key: string, startsWithUnnamed: boolean): KeptVisit => {
   const [dispensing, setDispensing] = createSignal(false);
   const [unconfirmed, setUnconfirmed] = createSignal(false);
   const [looking, setLooking] = createSignal(false);
+  const [editing, setEditing] = createSignal<EditedVisit>();
   return {
     key,
     patient,
@@ -137,6 +181,8 @@ const newVisit = (key: string, startsWithUnnamed: boolean): KeptVisit => {
     setUnconfirmed,
     looking,
     setLooking,
+    editing,
+    setEditing,
     record: {},
   };
 };
@@ -186,6 +232,7 @@ export const worthKeeping = (visit: KeptVisit): boolean =>
   visit.dispensing() ||
   visit.unconfirmed() ||
   visit.looking() ||
+  visit.editing() !== undefined ||
   visit.record.current !== undefined;
 
 /**
