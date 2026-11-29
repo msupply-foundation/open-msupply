@@ -884,6 +884,7 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
               next page near the bottom (see onListboxScroll). */}
           <KCombobox.Listbox
             class={styles.listbox}
+            data-scroll-rail=""
             onScroll={serverMode() ? onListboxScroll : undefined}
           />
           {/* The cap is biting (see DEFAULT_MAX_VISIBLE_OPTIONS): say so, with

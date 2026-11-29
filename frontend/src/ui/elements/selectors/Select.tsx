@@ -345,7 +345,7 @@ export const Select = (props: SelectProps) => {
           // another field — still closes it.
           onInteractOutside={keepPopupOpenOnInsideContent(() => contentEl)}
         >
-          <KSelect.Listbox class={styles.listbox} />
+          <KSelect.Listbox class={styles.listbox} data-scroll-rail="" />
         </KSelect.Content>
       </KSelect.Portal>
     </KSelect.Root>
