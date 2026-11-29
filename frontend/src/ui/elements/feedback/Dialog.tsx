@@ -718,7 +718,7 @@ export const Dialog = (props: DialogProps) => {
     disabled: () => !props.open || saveUnlisted(lookup),
     // A Save withheld for a permission is listed unavailable with its reason
     // (KB-P6), not as an ordinary entry that does nothing.
-    disabledReason: () => claims.get('plain')?.reason(),
+    disabledReason: () => lookup('plain')?.reason(),
   });
   createAction({
     name: 'button.cancel',

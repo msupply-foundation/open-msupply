@@ -234,7 +234,8 @@ export const Button = (props: ButtonProps) => {
       <Ripple ripples={ripple.ripples()} onDone={ripple.dismiss} />
     </button>
   );
-  // Read once on purpose: the wrapper must never come or go (see above).
+  // Read once on purpose: the wrapper must never come or go (see
+  // WithDisabledReason in DisabledReason.tsx).
   const wrapped = 'disabledReason' in props;
   return (
     <WithDisabledReason
