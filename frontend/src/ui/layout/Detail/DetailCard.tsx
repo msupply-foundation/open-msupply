@@ -26,6 +26,13 @@ export interface DetailCardProps {
    * the title rather than the body. Inline content only; it renders in a `<p>`.
    */
   subtitle?: JSX.Element;
+  /**
+   * A badge on the title's own line, straight after the title — a
+   * `StatusBadge` saying who sees the card's contents, on the tender Plan
+   * tab's documents cards ("Your team only"). It wraps under the title when
+   * the line runs out of room. Shown only with a visible title.
+   */
+  titleBadge?: JSX.Element;
   /** Header-end actions (e.g. Edit/Delete IconButtons). */
   actions?: JSX.Element;
   /** The card body — arbitrary content (DetailSection/DetailRow, tables,
@@ -124,6 +131,7 @@ export const DetailCard = (props: DetailCardProps): JSX.Element => {
   const actions = children(() => props.actions);
   const subtitle = children(() => props.subtitle);
   const meta = children(() => props.meta);
+  const titleBadge = children(() => props.titleBadge);
   const shownTitle = () => (props.titleHidden ? undefined : props.title);
   const heading = () => `h${props.headingLevel ?? 2}`;
   return (
@@ -147,7 +155,10 @@ export const DetailCard = (props: DetailCardProps): JSX.Element => {
               <Show when={shownTitle() || meta()}>
                 <div class={styles.heading}>
                   <Show when={shownTitle()}>
-                    <div class={styles.titleLine}>
+                    <div
+                      class={styles.titleLine}
+                      data-badged={titleBadge() ? '' : undefined}
+                    >
                       <Show when={props.step !== undefined}>
                         <span class={styles.step} aria-hidden="true">
                           {props.step}
@@ -162,6 +173,7 @@ export const DetailCard = (props: DetailCardProps): JSX.Element => {
                       >
                         {shownTitle()}
                       </Dynamic>
+                      <Show when={titleBadge()}>{titleBadge()}</Show>
                     </div>
                   </Show>
                   <Show when={meta()}>

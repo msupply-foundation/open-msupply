@@ -37,8 +37,14 @@ export interface TenderDocumentsPanelProps {
   /** The list heading, already translated. */
   heading?: string;
   /** Shown when the tender (or the owner) has no documents for this
-   * purpose. */
+   * purpose. Unset, an empty list shows nothing: the panel ends at its upload
+   * area. */
   emptyText?: string;
+  /** Leave out the upload and list headings, inside a card titled for its
+   * documents (DocumentUploadPanel `headingsHidden`). */
+  headingsHidden?: boolean;
+  /** Fill the card's width (DocumentUploadPanel `fullWidth`). */
+  fullWidth?: boolean;
   /** `data-testid` on the panel's wrapper (e2e/TESTIDS.md). */
   testId?: string;
   /** Called after an upload or a removal has landed and the list re-read. */
@@ -150,7 +156,9 @@ export const TenderDocumentsPanel: Component<
         documents={rows()}
         versioned
         listHeading={props.heading}
-        emptyText={props.emptyText}
+        emptyText={props.emptyText ?? null}
+        headingsHidden={props.headingsHidden}
+        fullWidth={props.fullWidth}
         accept={ACCEPT}
         maxSize={MAX_FILE_BYTES}
         canUpload={props.canUpload}

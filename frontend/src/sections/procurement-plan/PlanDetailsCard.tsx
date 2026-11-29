@@ -22,7 +22,6 @@ import { DateField } from '@/ui/elements/inputs/DateField';
 import { DateTimeField } from '@/ui/elements/inputs/DateTimeField';
 import { NumberField } from '@/ui/elements/inputs/NumberField';
 import { RadioGroup } from '@/ui/elements/inputs/RadioGroup';
-import { TextArea } from '@/ui/elements/inputs/TextArea';
 import { TextField } from '@/ui/elements/inputs/TextField';
 import { InfoTooltip } from '@/ui/elements/feedback/InfoTooltip';
 import { Combobox } from '@/ui/elements/selectors/Combobox';
@@ -79,9 +78,10 @@ export interface PlanDetailsCardProps {
 /**
  * The Tender details card (spec/procurement/plan ui-surface P1): the
  * description as a value with Edit beside it, then the fields in one grid of
- * three columns, each taking the next free column, with Term on its own row
- * and Notes the full width. Each field is an input while its status makes it
- * editable and a read-only labelled value otherwise. Each change is reported
+ * three columns, each taking the next free column, with Term on its own row.
+ * Notes is in the Internal notes and documents card instead. Each field is
+ * an input while its status makes it editable and a read-only labelled value
+ * otherwise. Each change is reported
  * as it is made; text fields report on commit.
  */
 export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
@@ -95,10 +95,6 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
   const reference = createCommitDraft(
     () => props.plan.reference ?? '',
     value => props.onChange({ field: 'reference', value })
-  );
-  const notes = createCommitDraft(
-    () => props.plan.notes ?? '',
-    value => props.onChange({ field: 'notes', value })
   );
 
   // TO-DO: `surface="panel"` goes with the tender page's `shaded` body. Remove
@@ -333,29 +329,6 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
             />
           </Show>
         </Show>
-
-        <div class={styles.fullRow}>
-          <Show
-            when={editable('notes')}
-            fallback={
-              <LabelledValue label={t('label.notes')}>
-                {props.plan.notes || EMPTY_FIELD_VALUE}
-              </LabelledValue>
-            }
-          >
-            <TextArea
-              label={t('label.notes')}
-              rows={3}
-              helperText={t('tender.plan.notes-helper')}
-              value={notes.draft()}
-              error={props.errors.notes}
-              data-testid="tender-plan-notes"
-              onInput={e => notes.onInput(e.currentTarget.value)}
-              onFocus={notes.onFocus}
-              onBlur={notes.onBlur}
-            />
-          </Show>
-        </div>
       </div>
     </DetailCard>
   );

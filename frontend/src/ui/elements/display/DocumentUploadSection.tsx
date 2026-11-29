@@ -14,13 +14,17 @@ export interface DocumentUploadSectionProps {
   onRejected?: (rejections: FileRejection<File>[]) => void;
   accept?: string;
   maxSize?: number;
+  /** Leave out the "Upload documents" heading (the panel's
+   * `headingsHidden`). */
+  headingHidden?: boolean;
 }
 
 /*
- * The documents panel's upload half: its heading, the upload zone, and the
- * dialog that reports a file the zone refused (not an accepted type, or over
- * `maxSize`). The dialog names each refused file with its reason, then what
- * the zone does take, read from the same `accept`/`maxSize` it filters with.
+ * The documents panel's upload half: its heading (unless hidden), the upload
+ * zone, and the dialog that reports a file the zone refused (not an accepted
+ * type, or over `maxSize`). The dialog names each refused file with its
+ * reason, then what the zone does take, read from the same `accept`/`maxSize`
+ * it filters with.
  * The zone itself shows neither, so the dialog is where a sighted user learns
  * them — at the moment they matter. A screen-reader user hears the same
  * sentence before picking: it describes the zone's Browse button
@@ -47,9 +51,11 @@ export const DocumentUploadSection = (
 
   return (
     <>
-      <Text variant="heading" level={3} class={styles.heading}>
-        {t('heading.upload-documents')}
-      </Text>
+      <Show when={!props.headingHidden}>
+        <Text variant="heading" level={3} class={styles.heading}>
+          {t('heading.upload-documents')}
+        </Text>
+      </Show>
       <UploadZone
         onFiles={files => props.onUpload(files)}
         onRejected={rejections => {

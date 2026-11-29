@@ -18,7 +18,7 @@ import { NumberField } from '../ui/elements/inputs/NumberField';
 import { LinkButton } from '../ui/elements/buttons/LinkButton';
 import { LabelledValue } from '../ui/elements/typography/LabelledValue';
 import { Text } from '../ui/elements/typography/Text';
-import { ChevronRightIcon, EditIcon, TrashIcon } from '../ui/icons';
+import { ChevronRightIcon, EditIcon, EyeOffIcon, TrashIcon } from '../ui/icons';
 import { Page } from '../ui/layout/Page/Page';
 import { FormPreview, Lead, PageFrame, SectionTOC } from './common';
 import type { PageMetadata } from './metadata';
@@ -438,6 +438,11 @@ export const DetailViewsShowcase = () => (
           content already reads as its name (the tender's description heading
           the Plan tab's Tender details card). The third card below has one.
         </Lead>
+        <Lead>
+          A <code>titleBadge</code> sits on the title's line, straight after it,
+          and wraps under it on a narrow card: a <code>StatusBadge</code> saying
+          who sees the card's contents (the second card below).
+        </Lead>
         <PageFrame>
           <Page shaded>
             <Stack gap="lg">
@@ -455,7 +460,13 @@ export const DetailViewsShowcase = () => (
                   <DetailRow label="Sourcing" value="Competitive" />
                 </DetailSection>
               </DetailCard>
-              <DetailCard surface="panel" title="Internal documents">
+              <DetailCard
+                surface="panel"
+                title="Internal notes and documents"
+                titleBadge={
+                  <StatusBadge label="Your team only" icon={<EyeOffIcon />} />
+                }
+              >
                 <DetailSection>
                   <DetailRow label="Documents" value="None yet" />
                 </DetailSection>

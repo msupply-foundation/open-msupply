@@ -1,0 +1,7 @@
+/* The examples line under the internal card's Documents heading: secondary
+   text, as other help text, set close under the heading so it reads as the
+   heading's own line (the section's gap would part them). */
+.examples {
+  margin-block: calc(-1 * var(--space-3)) 0;
+  color: var(--text-secondary);
+}

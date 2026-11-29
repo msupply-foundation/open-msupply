@@ -31,6 +31,7 @@ interface DialogProps {
 }
 interface TextProps {
   children: unknown;
+  variant?: string;
   'data-testid'?: string;
   id?: string;
   hidden?: boolean;
@@ -103,7 +104,11 @@ afterEach(() => {
   shown.texts = [];
 });
 
-const mount = (accept: string | undefined = ACCEPT, maxSize = MAX) => {
+const mount = (
+  accept: string | undefined = ACCEPT,
+  maxSize = MAX,
+  headingHidden?: boolean
+) => {
   const onUpload = vi.fn();
   const onRejected = vi.fn();
   let rendered: unknown;
@@ -114,6 +119,7 @@ const mount = (accept: string | undefined = ACCEPT, maxSize = MAX) => {
       onRejected,
       accept,
       maxSize,
+      headingHidden,
     });
   });
   // What the section renders now: heading, zone, and — while one is open —
@@ -240,5 +246,25 @@ describe('DocumentUploadSection refused-file dialog', () => {
     expect(resolve(description?.children)).toBe(
       'Each file can be up to 50.0 MB.'
     );
+  });
+});
+
+// The panel's `headingsHidden`, for a panel in a card titled for its
+// documents (OMS-REG-PRCM-PLN-03.16).
+describe('DocumentUploadSection heading', () => {
+  const headings = () =>
+    shown.texts
+      .filter(text => text.variant === 'heading')
+      .map(text => resolve(text.children));
+
+  it('shows "Upload documents" by default', () => {
+    mount();
+    expect(headings()).toEqual(['Upload documents']);
+  });
+
+  it('.16 leaves the heading out when hidden, keeping the zone', () => {
+    mount(ACCEPT, MAX, true);
+    expect(headings()).toEqual([]);
+    expect(shown.zone).toBeDefined();
   });
 });
