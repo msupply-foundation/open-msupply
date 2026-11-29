@@ -110,6 +110,13 @@ export const TABLES: {
     hasStatus: false,
   },
   {
+    value: 'ITEM_STORE_JOIN',
+    labelKey: 'label.items-in-stores',
+    sheet: 'item_store_join',
+    searchKey: 'label.item-code-or-store-code-contains',
+    hasStatus: false,
+  },
+  {
     value: 'USER_STORE_JOIN',
     labelKey: 'label.users-in-stores',
     sheet: 'user_store_join',
@@ -314,6 +321,15 @@ export const totals = (summary: Summary) =>
 export const changeCount = (summary: Summary) => {
   const { inserted, updated, deleted } = totals(summary);
   return inserted + updated + deleted;
+};
+
+/** What the preview card says under its lists: the errors, that Import is
+ *  ready, or that the file changes nothing so there's nothing to import. */
+export const previewNotice = (
+  summary: Summary
+): 'errors' | 'ready' | 'nothing-to-import' => {
+  if (summary.errorCount > 0) return 'errors';
+  return changeCount(summary) > 0 ? 'ready' : 'nothing-to-import';
 };
 
 /** The changed-row badge; unchanged rows are never listed. A restore counts
