@@ -20,12 +20,14 @@ export type CommonMedicineItemsResult = {
   code: string;
   name: string;
   unitName: string | null;
+  isVaccine: boolean;
+  doses: number;
 }>;
 });
 };
 
 export const CommonMedicineItems = {
-  query: "query commonMedicineItems($storeId: String!, $ids: [String!]!, $page: PaginationInput) {\n  items(\n    storeId: $storeId\n    filter: {id: {equalAny: $ids}, type: {equalTo: STOCK}, isActive: true}\n    page: $page\n  ) {\n    ... on ItemConnector {\n      __typename\n      nodes {\n        id\n        code\n        name\n        unitName\n      }\n    }\n  }\n}",
+  query: "query commonMedicineItems($storeId: String!, $ids: [String!]!, $page: PaginationInput) {\n  items(\n    storeId: $storeId\n    filter: {id: {equalAny: $ids}, type: {equalTo: STOCK}, isActive: true}\n    page: $page\n  ) {\n    ... on ItemConnector {\n      __typename\n      nodes {\n        id\n        code\n        name\n        unitName\n        isVaccine\n        doses\n      }\n    }\n  }\n}",
 } as TypedDocument<CommonMedicineItemsResult, CommonMedicineItemsVariables>;
 
 export type ReplaceCommonMedicinesVariables = {

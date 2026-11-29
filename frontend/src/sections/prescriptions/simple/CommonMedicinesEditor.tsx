@@ -24,6 +24,7 @@ import { NumberField } from '@/ui/elements/inputs/NumberField';
 import { ReorderableList } from '@/ui/elements/inputs/ReorderableList';
 import { TrashIcon } from '@/ui/icons';
 import { createFocusTargets } from '@/ui/utils/createFocusTarget';
+import { prescriptionPreferences } from '@/store/storeContext';
 import { SimpleCommonMedicines } from './simpleDispensing.generated';
 import {
   CommonMedicineItems,
@@ -41,6 +42,8 @@ import {
   saveInput,
   type EditorRow,
 } from './commonMedicinesEditing';
+import { countLens } from './simpleDispensingLogic';
+import { countUnit } from './amountText';
 import styles from './SimpleDispensing.module.css';
 
 /*
@@ -91,7 +94,7 @@ export const CommonMedicinesEditor = (props: {
       if (read.data.items.__typename !== 'ItemConnector') return false;
       items = read.data.items.nodes;
     }
-    const { rows, dropped: count } = draftFrom(list, items);
+    const { rows, dropped: count } = draftFrom(list, items, inDoses());
     setDraft('rows', rows);
     setDropped(count);
     return true;
@@ -102,9 +105,20 @@ export const CommonMedicinesEditor = (props: {
   const read = () => gated(listRead) === true;
   const unread = () => listRead.state === 'ready' && gated(listRead) === false;
 
+  // A vaccine's amounts are typed in doses under manage vaccines in doses
+  // (rules › vaccines in doses); the list is saved in units.
+  const inDoses = () => prescriptionPreferences().manageVaccinesInDoses;
+
   const listed = () => new Set(draft.rows.map(row => row.item.id));
   const rowOf = (itemId: string) =>
     draft.rows.find(row => row.item.id === itemId);
+  // What a medicine's amounts count in, beside its fields.
+  const unitOf = (itemId: string) => {
+    const row = rowOf(itemId);
+    if (!row) return '';
+    const lens = countLens(row.item, inDoses());
+    return countUnit({ lens, unitName: row.item.unitName });
+  };
 
   const setAmount = (itemId: string, place: number, value?: number) => {
     setError(undefined);
@@ -128,11 +142,17 @@ export const CommonMedicinesEditor = (props: {
     code: string;
     name: string;
     unitName: string | null;
+    isVaccine: boolean;
+    doses: number;
   }) => {
     setError(undefined);
     if (!listed().has(item.id)) {
-      const { id, code, name, unitName } = item;
-      setDraft('rows', draft.rows.length, newRow({ id, code, name, unitName }));
+      const { id, code, name, unitName, isVaccine, doses } = item;
+      setDraft(
+        'rows',
+        draft.rows.length,
+        newRow({ id, code, name, unitName, isVaccine, doses })
+      );
     }
     setSearchValue(item.id);
     setSearchValue(undefined);
@@ -147,7 +167,10 @@ export const CommonMedicinesEditor = (props: {
     setSaving(true);
     const result = await graphqlFetch(
       ReplaceCommonMedicines,
-      { storeId: props.storeId, input: saveInput(unwrap(draft.rows)) },
+      {
+        storeId: props.storeId,
+        input: saveInput(unwrap(draft.rows), inDoses()),
+      },
       { returnGraphqlErrors: true, background: true }
     );
     setSaving(false);
@@ -348,7 +371,7 @@ export const CommonMedicinesEditor = (props: {
                           )}
                         </Index>
                         <span class={styles.editorUnit}>
-                          {rowOf(medicine.id)?.item.unitName ?? ''}
+                          {unitOf(medicine.id)}
                         </span>
                       </span>
                       <IconButton

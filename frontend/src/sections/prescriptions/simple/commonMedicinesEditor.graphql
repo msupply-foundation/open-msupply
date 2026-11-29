@@ -20,6 +20,10 @@ query commonMedicineItems(
         code
         name
         unitName
+        # A vaccine's amounts are typed in doses under manage vaccines in
+        # doses (spec/prescriptions › vaccines in doses).
+        isVaccine
+        doses
       }
     }
   }
