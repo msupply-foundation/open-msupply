@@ -7238,6 +7238,12 @@ export type Mutations = {
    */
   proposeBarcode: BarcodeMatchNode;
   refreshAncillaryItems: RefreshAncillaryItemsResponse;
+  /**
+   * Replaces a store's common medicines with this list, in this order
+   * (#2188). Saved at the store's own site, by staff who can change
+   * dispensing records there.
+   */
+  replaceCommonMedicines: OkResponse;
   responseAddFromMasterList: ResponseAddFromMasterListResponse;
   saveOutboundShipmentItemLines: InvoiceNode;
   savePrescriptionItemLines: InvoiceNode;
@@ -7306,12 +7312,6 @@ export type Mutations = {
   updateTemperatureBreach: UpdateTemperatureBreachResponse;
   updateVaccination: UpdateVaccinationResponse;
   updateVvmStatusLog: UpdateVvmStatusResponse;
-  /**
-   * Replaces a store's common medicines with this list, in this order
-   * (#2188). Saved at the store's own site, by staff who can change
-   * dispensing records there.
-   */
-  upsertCommonMedicines: OkResponse;
   upsertPrescriptionRequestLine: UpsertPrescriptionRequestLineResponse;
   /** Set requested for each line in request requisition to calculated */
   useSuggestedQuantity: UseSuggestedQuantityResponse;
@@ -7849,6 +7849,11 @@ export type MutationsRefreshAncillaryItemsArgs = {
   storeId: Scalars['String']['input'];
 };
 
+export type MutationsReplaceCommonMedicinesArgs = {
+  input: Array<CommonMedicineInput>;
+  storeId: Scalars['String']['input'];
+};
+
 export type MutationsResponseAddFromMasterListArgs = {
   input: ResponseAddFromMasterListInput;
   storeId: Scalars['String']['input'];
@@ -8121,11 +8126,6 @@ export type MutationsUpdateVaccinationArgs = {
 
 export type MutationsUpdateVvmStatusLogArgs = {
   input: UpdateVvmStatusLogInput;
-  storeId: Scalars['String']['input'];
-};
-
-export type MutationsUpsertCommonMedicinesArgs = {
-  input: Array<CommonMedicineInput>;
   storeId: Scalars['String']['input'];
 };
 

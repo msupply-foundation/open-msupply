@@ -26,11 +26,11 @@ query commonMedicineItems(
 }
 
 # Replaces the store's whole list, in order (contract › common medicines).
-mutation upsertCommonMedicines(
+mutation replaceCommonMedicines(
   $storeId: String!
   $input: [CommonMedicineInput!]!
 ) {
-  upsertCommonMedicines(storeId: $storeId, input: $input) {
+  replaceCommonMedicines(storeId: $storeId, input: $input) {
     __typename
   }
 }

@@ -1,7 +1,7 @@
 import type { SimpleCommonMedicinesResult } from './simpleDispensing.generated';
 import type {
   CommonMedicineItemsResult,
-  UpsertCommonMedicinesVariables,
+  ReplaceCommonMedicinesVariables,
 } from './commonMedicinesEditor.generated';
 
 /*
@@ -86,7 +86,7 @@ export const hasRepeats = (rows: readonly EditorRow[]): boolean =>
  */
 export const saveInput = (
   rows: readonly EditorRow[]
-): UpsertCommonMedicinesVariables['input'] =>
+): ReplaceCommonMedicinesVariables['input'] =>
   rows.map(row => ({
     itemId: row.item.id,
     amounts: row.amounts.filter(

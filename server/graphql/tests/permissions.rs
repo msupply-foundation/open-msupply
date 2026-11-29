@@ -507,9 +507,9 @@ fn resource_mapping_mutation_test_data() -> Vec<TestData> {
         // OMS-REG-DIS-12.237, .238: the dispensing records permission at the
         // store, at the store's own site (auth.rs maps the resource)
         TestData {
-            name: "upsertCommonMedicines",
+            name: "replaceCommonMedicines",
             query: r#"mutation Mutation {
-                  upsertCommonMedicines(storeId: "", input: []) {
+                  replaceCommonMedicines(storeId: "", input: []) {
                     __typename
                   }
                 }"#,

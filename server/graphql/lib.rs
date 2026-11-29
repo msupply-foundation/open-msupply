@@ -1147,6 +1147,6 @@ mod common_medicine_schema_test {
         let sdl = super::operational_schema_sdl();
 
         assert!(type_block(&sdl, "Queries").contains("commonMedicines("));
-        assert!(type_block(&sdl, "Mutations").contains("upsertCommonMedicines("));
+        assert!(type_block(&sdl, "Mutations").contains("replaceCommonMedicines("));
     }
 }

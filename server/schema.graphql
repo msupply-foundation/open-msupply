@@ -6605,7 +6605,7 @@ type Mutations {
 	(#2188). Saved at the store's own site, by staff who can change
 	dispensing records there.
 	"""
-	upsertCommonMedicines(storeId: String!, input: [CommonMedicineInput!]!): OkResponse!
+	replaceCommonMedicines(storeId: String!, input: [CommonMedicineInput!]!): OkResponse!
 }
 
 """
