@@ -43,7 +43,7 @@ import {
   type EditorRow,
 } from './commonMedicinesEditing';
 import { countLens } from './simpleDispensingLogic';
-import { countUnit } from './countUnit';
+import { countUnit } from './amountText';
 import styles from './SimpleDispensing.module.css';
 
 /*
@@ -112,6 +112,13 @@ export const CommonMedicinesEditor = (props: {
   const listed = () => new Set(draft.rows.map(row => row.item.id));
   const rowOf = (itemId: string) =>
     draft.rows.find(row => row.item.id === itemId);
+  // What a medicine's amounts count in, beside its fields.
+  const unitOf = (itemId: string) => {
+    const row = rowOf(itemId);
+    if (!row) return '';
+    const lens = countLens(row.item, inDoses());
+    return countUnit({ lens, unitName: row.item.unitName });
+  };
 
   const setAmount = (itemId: string, place: number, value?: number) => {
     setError(undefined);
@@ -364,15 +371,7 @@ export const CommonMedicinesEditor = (props: {
                           )}
                         </Index>
                         <span class={styles.editorUnit}>
-                          {(() => {
-                            const row = rowOf(medicine.id);
-                            return row
-                              ? countUnit({
-                                  lens: countLens(row.item, inDoses()),
-                                  unitName: row.item.unitName,
-                                })
-                              : '';
-                          })()}
+                          {unitOf(medicine.id)}
                         </span>
                       </span>
                       <IconButton

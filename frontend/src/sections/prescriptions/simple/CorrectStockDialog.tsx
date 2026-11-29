@@ -6,9 +6,9 @@ import {
   reportPermissionDenied,
 } from '@/api/graphql';
 import { gated } from '@/api/gated';
-import { round9, type AllocateUnit } from '@/domain/allocation';
+import { round9 } from '@/domain/allocation';
 import { rejectionFrom } from '@/api/rejection';
-import { roundedText, t, type LocaleKey } from '@/intl';
+import { t } from '@/intl';
 import { translateServerError } from '@/intl/intlUtils';
 import { prescriptionPreferences } from '@/store/storeContext';
 import {
@@ -33,10 +33,9 @@ import {
   countSame,
   countTooLow,
   enteredUnits,
-  shownAmount,
   systemFigure,
 } from './simpleDispensingLogic';
-import { countUnit } from './countUnit';
+import { amountText, countUnit, type Counted } from './amountText';
 import styles from './SimpleDispensing.module.css';
 
 /*
@@ -87,7 +86,7 @@ export const CorrectStockDialog = (props: {
    * shown and typed in doses for a vaccine counted in doses, and its unit as
    * set up otherwise.
    */
-  counted: { lens: AllocateUnit; unitName: string | null | undefined };
+  counted: Counted;
   onClose: () => void;
   /** Saved: the count, in units, is now the system's figure. */
   onSaved: (count: number) => void;
@@ -96,7 +95,6 @@ export const CorrectStockDialog = (props: {
   const [typed, setTyped] = createSignal<number | undefined>();
   /** The count in units, as the figure and the save work. */
   const count = () => enteredUnits(props.counted, typed());
-  const shown = (units: number) => shownAmount(props.counted, units);
   const [reasonId, setReasonId] = createSignal<string | undefined>();
   const [saving, setSaving] = createSignal(false);
   const [error, setError] = createSignal<string | undefined>();
@@ -140,16 +138,6 @@ export const CorrectStockDialog = (props: {
     return r.ask ? reasonId() : r.reasonId;
   };
 
-  // A figure in units, as it reads, with what it counts in.
-  const unitText = (key: LocaleKey, units?: number) =>
-    t(key, {
-      ...(units === undefined ? {} : { quantity: roundedText(shown(units)) }),
-      unit: countUnit(
-        props.counted,
-        units === undefined ? undefined : shown(units)
-      ),
-    }).replace(/\s+/g, ' ');
-
   const canSave = () =>
     !saving() &&
     !unsure() &&
@@ -186,7 +174,9 @@ export const CorrectStockDialog = (props: {
     setBatches(now);
     const figureNow = systemFigure(now, prefs);
     if (round9(figureNow) !== round9(before))
-      return setChanged(unitText('messages.correct-stock-changed', figureNow));
+      return setChanged(
+        amountText(props.counted, 'messages.correct-stock-changed', figureNow)
+      );
     const target = correctionBatch(now, prefs);
     if (!target || !canSaveCount(counted, figureNow)) return;
     const result = await graphqlFetch(
@@ -298,7 +288,11 @@ export const CorrectStockDialog = (props: {
           <span data-testid="correct-stock-figure">
             <Show when={read()} fallback={t('loading')}>
               {figure() > 0
-                ? unitText('messages.correct-stock-shows', figure())
+                ? amountText(
+                    props.counted,
+                    'messages.correct-stock-shows',
+                    figure()
+                  )
                 : t('messages.correct-stock-shows-none')}
             </Show>
           </span>
@@ -317,7 +311,7 @@ export const CorrectStockDialog = (props: {
           <Match when={read()}>
             <NumberField
               ref={countField.ref}
-              label={unitText('label.how-many-are-there')}
+              label={amountText(props.counted, 'label.how-many-are-there')}
               width="short"
               // Whole doses, as the amount box takes them.
               decimalLimit={props.counted.lens.kind === 'doses' ? 0 : 2}

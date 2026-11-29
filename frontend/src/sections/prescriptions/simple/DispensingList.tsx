@@ -6,13 +6,7 @@ import {
   Show,
   type JSX,
 } from 'solid-js';
-import {
-  formatCurrency,
-  roundedText,
-  t,
-  tPlural,
-  type LocaleKey,
-} from '@/intl';
+import { formatCurrency, t, tPlural } from '@/intl';
 import { NumberField } from '@/ui/elements/inputs/NumberField';
 import { Button } from '@/ui/elements/buttons/Button';
 import { LinkButton } from '@/ui/elements/buttons/LinkButton';
@@ -39,7 +33,7 @@ import {
   type ListLine,
   type MedicineCard,
 } from './simpleDispensingLogic';
-import { countUnit } from './countUnit';
+import { amountFigure, amountText, countUnit, countedOf } from './amountText';
 import type { VisitLine } from './dispensedVisit';
 import { StepHeading } from './StepHeading';
 import { whoTheListIsFor } from './listHead';
@@ -493,7 +487,7 @@ export const DispensingList = (props: {
                               <td data-numeric data-testid="line-amount">
                                 {line.units === undefined
                                   ? ''
-                                  : roundedText(shownAmount(line, line.units))}
+                                  : amountFigure(line, line.units)}
                               </td>
                               <td data-numeric data-testid="line-price">
                                 {formatCurrency(line.price)}
@@ -571,32 +565,12 @@ export const DispensingList = (props: {
                       // Amounts read and are typed in doses for a vaccine
                       // counted in doses (rules › vaccines in doses); the
                       // line holds units.
-                      const shown = (units: number) =>
-                        shownAmount(card(), units);
-                      const unit = (units?: number) => {
-                        const now = card();
-                        return now
-                          ? countUnit(
-                              { lens: now.lens, unitName: now.item.unitName },
-                              units === undefined ? undefined : shown(units)
-                            )
-                          : '';
-                      };
+                      const counted = () => countedOf(card());
                       const stock = () => stockFor(card(), line.units);
                       // What a short line can give instead: the stock, or a
-                      // vaccine's whole doses within it (rules › vaccines in
-                      // doses).
-                      const giveInstead = () => {
-                        const now = card();
-                        return now ? wholeWithin(stock(), now.lens) : stock();
-                      };
-                      // The unit as set up, never pluralised (#666); an item
-                      // with no unit leaves no gap.
-                      const amountText = (key: LocaleKey, quantity: number) =>
-                        t(key, {
-                          quantity: roundedText(shown(quantity)),
-                          unit: unit(quantity),
-                        }).replace(/\s+/g, ' ');
+                      // vaccine's whole doses within it.
+                      const giveInstead = () =>
+                        wholeWithin(stock(), counted().lens);
                       return (
                         <tbody
                           data-testid={`dispensing-list-line-${line.itemId}`}
@@ -604,7 +578,7 @@ export const DispensingList = (props: {
                           <tr>
                             <td>
                               <span class={styles.name}>{name()}</span>
-                              <Show when={unit()}>
+                              <Show when={countUnit(counted())}>
                                 {label => (
                                   <span class={styles.unit}>{label()}</span>
                                 )}
@@ -626,7 +600,7 @@ export const DispensingList = (props: {
                                 // inside onChange, even with the value it held.
                                 parentAnswersSynchronously
                                 disabled={props.locked}
-                                value={shown(line.units)}
+                                value={shownAmount(counted(), line.units)}
                                 ref={amountFields.ref(line.itemId)}
                                 data-testid="line-amount-input"
                                 onChange={amount =>
@@ -663,6 +637,7 @@ export const DispensingList = (props: {
                                     data-testid="line-stock-limit"
                                   >
                                     {amountText(
+                                      counted(),
                                       'messages.only-units-in-stock',
                                       stock()
                                     )}
@@ -687,6 +662,7 @@ export const DispensingList = (props: {
                                     </strong>{' '}
                                     {stock() > 0
                                       ? amountText(
+                                          counted(),
                                           'messages.stock-now-shows',
                                           stock()
                                         )
@@ -722,8 +698,9 @@ export const DispensingList = (props: {
                                         }
                                       >
                                         {t('button.give-instead', {
-                                          quantity: roundedText(
-                                            shown(giveInstead())
+                                          quantity: amountFigure(
+                                            counted(),
+                                            giveInstead()
                                           ),
                                         })}
                                       </Button>
