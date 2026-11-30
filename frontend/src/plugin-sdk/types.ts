@@ -533,10 +533,13 @@ export type PrescriptionPaymentFormProps = {
 
 // ── The visit-charges slot ──────────────────────────────────────────────────
 // The foot of the Simple screen's list (prescriptions ui-surface § S9 ›
-// charges): a plugin charges for a visit on top of its medicines. The host
-// owns the charges — it shows them, adds them to the total and saves them as
-// service lines in the visit's one save — so the contribution only says what
-// they are (spec/plugins sdk-contract § the visit-charges slot).
+// charges): a plugin charges for a visit on top of its medicines
+// (spec/plugins sdk-contract § the visit-charges slot). The plugin describes;
+// the host computes. The host holds the plugin's state for the visit (as the
+// document form slots hold a draft) and works the charges out from it with the
+// plugin's own pure `evaluate`, whenever it needs them. Nothing the plugin
+// says is cached, so a form that mounts, unmounts or never renders can't leave
+// the visit charged for something stale.
 
 /** One charge on a visit: a service item and its price. */
 export interface VisitCharge {
@@ -544,7 +547,7 @@ export interface VisitCharge {
   readonly itemId: string;
   /** What the list and the saved record show for it. */
   readonly name: string;
-  /** In the store's currency, rounded to its minor units. */
+  /** In the store's currency, rounded to its minor units. No tax is added. */
   readonly price: number;
 }
 
@@ -565,33 +568,71 @@ export interface SimpleVisitView {
     readonly units: number;
     readonly price: number;
   }[];
-  /**
-   * The visit's charges as the host holds them: an edit starts with the
-   * record's service lines, and a kept visit keeps them, so a form that
-   * mounts again starts from here.
-   */
-  readonly charges: readonly VisitCharge[];
 }
 
-/**
- * The props a `prescription.simpleVisitCharges` contribution receives.
- * `visit` updates IN PLACE, so read it through `props` on every render.
- */
-export type SimpleVisitChargesProps = {
-  readonly visit: SimpleVisitView;
+/** Where a visit's state starts. */
+export interface VisitChargesStart<D> {
+  /** What `load` read. */
+  readonly data: D;
+  /** A dispensed visit being edited. */
+  readonly editing: boolean;
+  /** An edited record's service lines; empty for a new visit. */
+  readonly saved: readonly VisitCharge[];
+}
+
+/** What a visit is charged, as `evaluate` works it out. */
+export interface VisitChargesEvaluation {
+  /** This contribution's charges on the visit. */
+  readonly charges: readonly VisitCharge[];
   /**
-   * Replace this contribution's charges on the visit with these. `manages`
-   * names the items it charges for (its fees, say): an edited record's saved
-   * lines for those items, and for the items it now charges, are its to
-   * replace. Every other saved line stays as the record has it.
+   * The items it charges for (its fees, say). An edited record's service
+   * lines for these items, and for the items it charges, are its to replace;
+   * every other saved line stays as the record has it.
    */
-  readonly setCharges: (
-    charges: readonly VisitCharge[],
-    manages?: readonly string[]
-  ) => void;
-  /** Stop Dispense, saying why; undefined allows it again. */
-  readonly setBlocked: (message: string | undefined) => void;
+  readonly manages: readonly string[];
+  /** Why Dispense can't be pressed yet; undefined when it can. */
+  readonly blocked?: string;
+}
+
+/** The props of a contribution's form. All read through `props`. */
+export type SimpleVisitChargesFormProps<D = unknown, S = unknown> = {
+  readonly visit: SimpleVisitView;
+  readonly data: D;
+  readonly state: S;
+  /** Replace the visit's state. The host keeps it with the visit. */
+  readonly setState: (state: S) => void;
 };
+
+/**
+ * A `prescription.simpleVisitCharges` contribution, written against its own
+ * data `D` and state `S`, and passed through {@link visitCharges}.
+ */
+export interface VisitChargesDefinition<D, S> {
+  /**
+   * What the charges are worked out from, such as the plugin's settings. Read
+   * once each time the screen opens. While it loads, Dispense waits; if it
+   * rejects, this contribution charges nothing and holds nothing.
+   */
+  load: (context: { storeId: string }) => Promise<D>;
+  /**
+   * A visit's state as it starts: a new visit, or an edit from its saved
+   * service lines. The host drops the state, and starts it here again, on
+   * Clear, Dispense, the end of an edit, and when someone else is chosen
+   * for a new visit.
+   */
+  initialState: (start: VisitChargesStart<D>) => S;
+  /** The visit's charges. Pure: the host calls it whenever it needs them. */
+  evaluate: (input: {
+    data: D;
+    state: S;
+    visit: SimpleVisitView;
+  }) => VisitChargesEvaluation;
+  /** The form, in the list's foot, where staff change the state. */
+  Component?: Component<SimpleVisitChargesFormProps<D, S>>;
+}
+
+/** A visit-charges contribution as the slot takes it, its types erased. */
+export type VisitChargesRender = VisitChargesDefinition<unknown, unknown>;
 
 // ── The document form slots ─────────────────────────────────────────────────
 // The body of a record: the fields of a patient on the patient screen's
@@ -802,7 +843,7 @@ export interface SlotPropsMap {
   // type, which would publish a props DTO no plugin can ever be handed.
   'host.warningSuppression': Record<string, never>;
   'prescription.paymentForm': PrescriptionPaymentFormProps;
-  'prescription.simpleVisitCharges': SimpleVisitChargesProps;
+  'prescription.simpleVisitCharges': SimpleVisitChargesFormProps;
   'programEnrolment.form': ProgramEnrolmentFormProps;
   'encounter.form': EncounterFormProps;
   'patient.form': PatientFormProps;
@@ -897,9 +938,9 @@ export interface SlotRender {
   'prescription.paymentForm': {
     Component: Component<PrescriptionPaymentFormProps>;
   };
-  'prescription.simpleVisitCharges': {
-    Component: Component<SimpleVisitChargesProps>;
-  };
+  // Described, not rendered: the host loads, holds the state and computes;
+  // the form is optional. Passed through `visitCharges`.
+  'prescription.simpleVisitCharges': VisitChargesRender;
   // A form slot takes its component through the slot's helper, and also
   // takes `archived`: an earlier version's form, by version number, rendered
   // read-only for documents pinned to that version and written against that

@@ -128,13 +128,9 @@ import {
 } from './DispensingList';
 import { StepHeading } from './StepHeading';
 import { WhoIsItFor } from './WhoIsItFor';
-import {
-  allCharges,
-  chargesOfRecord,
-  withCharges,
-  withoutCharges,
-} from './visitCharges';
+import { chargesOfRecord, combineCharges } from './visitCharges';
 import { SimpleVisitChargesSlot } from '@/plugins/SimpleVisitChargesSlot';
+import { createVisitCharges } from '@/plugins/visitChargesHost';
 import type { SimpleVisitView } from '@/plugin-sdk/types';
 import {
   leaveVisit,
@@ -203,24 +199,9 @@ const SimpleDispensingPage: Component = () => {
     setLooking,
     editing,
     setEditing,
-    chargesBy,
-    setChargesBy,
+    chargeStates,
+    setChargeStates,
   } = visitState;
-  // Every charge on the visit, as the list shows and Dispense saves them.
-  const charges = createMemo(() => allCharges(chargesBy()));
-  // The plugins' reasons Dispense can't be pressed yet, by contribution: the
-  // form's own, so not kept with the visit; a form that mounts again says
-  // again.
-  const [blocks, setBlocks] = createSignal<Readonly<Record<string, string>>>(
-    {}
-  );
-  const blocked = () => Object.values(blocks())[0];
-  const setBlock = (key: string, message: string | undefined) =>
-    setBlocks(previous => {
-      if (previous[key] === message) return previous;
-      const { [key]: _gone, ...others } = previous;
-      return message === undefined ? others : { ...others, [key]: message };
-    });
   const visit = visitState.record;
 
   // While a dispensed visit is being edited, its own stock counts as
@@ -447,17 +428,17 @@ const SimpleDispensingPage: Component = () => {
     if (read.kind === 'found' && patient()?.id === id) setPatient(read.patient);
   };
 
-  // A new visit's charges were set for whoever it was for: choosing someone
-  // else drops them, so nothing chosen for one person is charged to the next
-  // (rules › charges). Even with the list empty, when no plugin's form is
-  // there to see the change. An edit's patient can't change.
-  // A memo, so a re-read that leaves who it is for as it was changes nothing.
+  // A new visit's charges were worked out for whoever it was for: choosing
+  // someone else starts each plugin's state afresh, so nothing chosen for
+  // one person is charged to the next (rules › charges), list empty or not.
+  // An edit's patient can't change. A memo, so a re-read that leaves who it
+  // is for as it was changes nothing.
   const chosenWho = createMemo(() => `${patient()?.id ?? ''}|${unnamed()}`);
   createEffect(
     on(
       chosenWho,
       () => {
-        if (!untrack(editing)) setChargesBy({});
+        if (!untrack(editing)) setChargeStates({});
       },
       { defer: true }
     )
@@ -477,8 +458,40 @@ const SimpleDispensingPage: Component = () => {
       units: line.units,
       price: linePrice(cardOf(line.itemId), line.units),
     })),
-    charges: charges(),
   }));
+
+  // What the plugins charge for the visit (rules › charges): worked out from
+  // each plugin's state whenever it's needed, never held, with an edited
+  // record's service lines that no plugin takes over.
+  const savedCharges = createMemo(() => {
+    const edited = editing();
+    return edited ? chargesOfRecord(edited.lines) : [];
+  });
+  const chargesHost = createVisitCharges({
+    storeId: storeOpened,
+    visit: chargesView,
+    saved: savedCharges,
+    states: chargeStates,
+    setStates: setChargeStates,
+  });
+  const combined = createMemo(() =>
+    combineCharges(
+      savedCharges(),
+      chargesHost
+        .entries()
+        .map(entry =>
+          entry.kind === 'ready'
+            ? { kind: 'ready' as const, evaluation: entry.evaluation }
+            : { kind: entry.kind }
+        )
+    )
+  );
+  const charges = () => combined().charges;
+  // Why Dispense waits for a plugin: its own reason, or its settings loading.
+  const blocked = (): string | undefined => {
+    const block = combined().blocked;
+    return block?.kind === 'loading' ? t('loading') : block?.message;
+  };
 
   // The list: client state until the visit is dispensed, the kept visit's.
   const update = (next: ListLine[]) =>
@@ -601,7 +614,7 @@ const SimpleDispensingPage: Component = () => {
     setUnconfirmed(false);
     setChecked([]);
     update([]);
-    setChargesBy({});
+    setChargeStates({});
     setPatient(null);
     // The unnamed patient stays chosen after a visit to it (rules › the
     // unnamed patient).
@@ -758,7 +771,7 @@ const SimpleDispensingPage: Component = () => {
     }
     visit.current = undefined;
     update([]);
-    setChargesBy({});
+    setChargeStates({});
     // Nothing is left on the list for the last check, or a message about the
     // list, to speak for.
     setChecked([]);
@@ -867,8 +880,8 @@ const SimpleDispensingPage: Component = () => {
       newLineIds: {},
     });
     update(listed);
-    // Its service lines are its charges (rules › charges).
-    setChargesBy(chargesOfRecord(record.lines.nodes));
+    // Each plugin starts the edit from its service lines (rules › charges).
+    setChargeStates({});
     navigate(simpleHref);
   };
 
@@ -879,7 +892,7 @@ const SimpleDispensingPage: Component = () => {
   const endEdit = (said: Notice): void => {
     setEditing(undefined);
     update([]);
-    setChargesBy({});
+    setChargeStates({});
     setChecked([]);
     setSearchedIds([]);
     setSearchedRead(undefined);
@@ -1728,21 +1741,9 @@ const SimpleDispensingPage: Component = () => {
           chargesForm={
             <SimpleVisitChargesSlot
               visit={chargesView()}
-              onCharges={(key, set, manages) =>
-                setChargesBy(by => withCharges(by, key, set, manages))
-              }
-              onBlocked={setBlock}
-              onFailed={key => {
-                setBlock(key, undefined);
-                const edited = editing();
-                setChargesBy(by =>
-                  withoutCharges(
-                    by,
-                    key,
-                    edited ? chargesOfRecord(edited.lines) : undefined
-                  )
-                );
-              }}
+              entries={chargesHost.entries()}
+              onState={chargesHost.setState}
+              onFailed={chargesHost.formFailed}
             />
           }
         />

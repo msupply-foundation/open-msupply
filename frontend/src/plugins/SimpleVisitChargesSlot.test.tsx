@@ -1,28 +1,29 @@
 /*
- * eslint-disable solid/reactivity -- this suite drives the region by hand
- * (createRoot + resolving its return value) instead of rendering it, which is
- * the only way to observe what it sets without a DOM. Reading props outside
- * a tracked scope is the assertion here, not a mistake.
+ * eslint-disable solid/reactivity -- this suite drives the host and region by
+ * hand (createRoot + resolving their return values) instead of rendering, the
+ * only way to observe them without a DOM. Reading props outside a tracked
+ * scope is the assertion here, not a mistake.
  */
 /* eslint-disable solid/reactivity */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createRoot, createSignal } from 'solid-js';
+import { createRoot, createSignal, onMount } from 'solid-js';
 import { definePlugin } from '../plugin-sdk/definePlugin';
 import { PLUGIN_API_VERSION } from '../plugin-sdk/apiVersion';
+import { visitCharges } from '../plugin-sdk/visitCharges';
 import type {
   AnyContribution,
-  SimpleVisitChargesProps,
+  SimpleVisitChargesFormProps,
   SimpleVisitView,
   VisitCharge,
+  VisitChargesDefinition,
 } from '../plugin-sdk/types';
 
 /*
- * The visit-charges slot region (spec/plugins sdk-contract § the
- * visit-charges slot): each contribution sets its own charges and block
- * through setters bound to it, the visit reaches a live form, and a form that
- * throws loses its charges and block. The registry runs for real; the session
- * facts `when` reads are the one mocked edge. Fixtures return strings, so
- * this runs without a DOM.
+ * The visit-charges slot (spec/plugins sdk-contract § the visit-charges slot):
+ * the host reads each plugin's data once, keeps the visit's state, and works
+ * the charges out from it; a plugin that fails anywhere charges nothing; a
+ * form edits the state and never remounts for it. The registry runs for real;
+ * the session facts `when` reads are the one mocked edge.
  */
 
 vi.mock('./slotContext', () => ({
@@ -36,9 +37,16 @@ vi.mock('./slotContext', () => ({
 }));
 
 import { clearPlugins, registerPlugin } from './registry';
+import { createVisitCharges, type ChargeStates } from './visitChargesHost';
 import { SimpleVisitChargesSlot } from './SimpleVisitChargesSlot';
 
-const register = (code: string, contributions: readonly AnyContribution[]) =>
+const fee: VisitCharge = { itemId: 'fee', name: 'Outpatient fee', price: 5000 };
+
+const register = (
+  id: string,
+  definition: VisitChargesDefinition<string, { chosen?: string }>,
+  code = 'laos'
+) =>
   registerPlugin({
     code,
     module: definePlugin({
@@ -47,17 +55,147 @@ const register = (code: string, contributions: readonly AnyContribution[]) =>
         version: '1.0.0',
         pluginApiVersion: PLUGIN_API_VERSION,
       },
-      contributions,
+      contributions: [
+        {
+          slot: 'prescription.simpleVisitCharges',
+          id,
+          ...visitCharges(definition),
+        } as AnyContribution,
+      ],
     }),
   });
 
-const charges = (
-  id: string,
-  Component: (props: SimpleVisitChargesProps) => unknown
-): AnyContribution => ({
-  slot: 'prescription.simpleVisitCharges',
-  id,
-  Component: Component as never,
+/** Charges the fee once chosen; holds Dispense until then. */
+const fees = (
+  overrides: Partial<VisitChargesDefinition<string, { chosen?: string }>> = {}
+): VisitChargesDefinition<string, { chosen?: string }> => ({
+  load: async () => 'settings',
+  initialState: ({ saved }) =>
+    saved.some(c => c.itemId === 'fee') ? { chosen: 'fee' } : {},
+  evaluate: ({ state }) =>
+    state.chosen
+      ? { charges: [fee], manages: ['fee'] }
+      : { charges: [], manages: ['fee'], blocked: 'Choose' },
+  ...overrides,
+});
+
+const newVisit = (over: Partial<SimpleVisitView> = {}): SimpleVisitView => ({
+  patientId: 'patient-1',
+  isUnnamedPatient: false,
+  editing: false,
+  lines: [{ itemId: 'amox', units: 10, price: 1200 }],
+  ...over,
+});
+
+const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+
+const mount = (
+  visit: () => SimpleVisitView = () => newVisit(),
+  saved: () => VisitCharge[] = () => []
+) => {
+  const [states, setStates] = createSignal<ChargeStates>({});
+  let host!: ReturnType<typeof createVisitCharges>;
+  const dispose = createRoot(disposeRoot => {
+    host = createVisitCharges({
+      storeId: 'store-a',
+      visit,
+      saved,
+      states,
+      setStates: update => setStates(update),
+    });
+    return disposeRoot;
+  });
+  const entry = () => host.entries()[0];
+  return { host, entry, states, setStates, dispose };
+};
+
+beforeEach(() => clearPlugins());
+
+describe('the host (spec/plugins sdk-contract § the visit-charges slot)', () => {
+  it('holds Dispense while a plugin loads, then works its charges out', async () => {
+    register('fees', fees());
+    const { entry, dispose } = mount();
+    expect(entry()?.kind).toBe('loading');
+    await settle();
+    expect(entry()).toMatchObject({
+      kind: 'ready',
+      data: 'settings',
+      evaluation: { charges: [], blocked: 'Choose' },
+    });
+    dispose();
+  });
+
+  it('works the charges out from the state it keeps, never a copy (OMS-REG-DIS-12.413)', async () => {
+    register('fees', fees());
+    const { host, entry, setStates, dispose } = mount();
+    await settle();
+    host.setState('laos.fees', { chosen: 'fee' });
+    expect(entry()).toMatchObject({ evaluation: { charges: [fee] } });
+    // Dropping the state (Clear, Dispense, someone else chosen) starts it
+    // afresh, so nothing chosen for one visit is charged to the next.
+    setStates({});
+    expect(entry()).toMatchObject({
+      evaluation: { charges: [], blocked: 'Choose' },
+    });
+    dispose();
+  });
+
+  it('starts an edit from the record’s service lines (OMS-REG-DIS-12.420)', async () => {
+    register('fees', fees());
+    const { entry, dispose } = mount(
+      () => newVisit({ editing: true }),
+      () => [fee]
+    );
+    await settle();
+    expect(entry()).toMatchObject({ state: { chosen: 'fee' } });
+    dispose();
+  });
+
+  it('reads each plugin’s data once, however often the visit changes', async () => {
+    const load = vi.fn(async () => 'settings');
+    register('fees', fees({ load }));
+    const [visit, setVisit] = createSignal(newVisit());
+    const { dispose } = mount(visit);
+    await settle();
+    setVisit(newVisit({ patientId: 'patient-2' }));
+    await settle();
+    expect(load).toHaveBeenCalledTimes(1);
+    dispose();
+  });
+
+  it('fails a plugin whose load rejects, whose evaluate throws or answers nonsense, or whose form threw (OMS-REG-DIS-12.424)', async () => {
+    register(
+      'rejects',
+      fees({ load: () => Promise.reject(new Error('x')) }),
+      'a'
+    );
+    register(
+      'throws',
+      fees({
+        evaluate: () => {
+          throw new Error('boom');
+        },
+      }),
+      'b'
+    );
+    register(
+      'nonsense',
+      fees({ evaluate: () => ({ charges: 'no' }) as never }),
+      'c'
+    );
+    register('form', fees(), 'd');
+    const { host, dispose } = mount();
+    await settle();
+    expect(host.entries().find(e => e.key === 'd.form')?.kind).toBe('ready');
+    host.formFailed('d.form');
+    expect(host.entries().map(e => [e.key, e.kind])).toEqual([
+      ['a.rejects', 'failed'],
+      ['b.throws', 'failed'],
+      ['c.nonsense', 'failed'],
+      ['d.form', 'failed'],
+    ]);
+    dispose();
+  });
 });
 
 const resolve = (value: unknown): unknown =>
@@ -67,95 +205,56 @@ const resolve = (value: unknown): unknown =>
       ? value.map(resolve)
       : value;
 
-const visitWith = (over: Partial<SimpleVisitView> = {}): SimpleVisitView => ({
-  patientId: 'patient-1',
-  isUnnamedPatient: false,
-  editing: false,
-  lines: [{ itemId: 'amox', units: 10, price: 1200 }],
-  charges: [],
-  ...over,
-});
-
-const fee: VisitCharge = { itemId: 'fee', name: 'Outpatient fee', price: 5000 };
-
-const mount = (visit: () => SimpleVisitView) => {
-  const set: Record<string, readonly VisitCharge[]> = {};
-  const blocks: Record<string, string | undefined> = {};
-  const failed: string[] = [];
-  let render!: () => unknown;
-  const dispose = createRoot(disposeRoot => {
-    const region = SimpleVisitChargesSlot({
-      get visit() {
-        return visit();
-      },
-      onCharges: (key, c) => (set[key] = c),
-      onBlocked: (key, message) => (blocks[key] = message),
-      onFailed: key => failed.push(key),
+describe('the slot region', () => {
+  it('renders nothing with no plugin (OMS-REG-DIS-12.410)', () => {
+    const dispose = createRoot(disposeRoot => {
+      const region = SimpleVisitChargesSlot({
+        visit: newVisit(),
+        entries: [],
+        onState: () => {},
+        onFailed: () => {},
+      });
+      expect(resolve(region)).toEqual([]);
+      return disposeRoot;
     });
-    render = () => resolve(region);
-    render();
-    return disposeRoot;
-  });
-  return { render, dispose, set, blocks, failed };
-};
-
-beforeEach(() => clearPlugins());
-
-describe('SimpleVisitChargesSlot', () => {
-  it('renders nothing with no contribution (OMS-REG-DIS-12.410)', () => {
-    const { render, dispose, set } = mount(() => visitWith());
-    expect(render()).toEqual([]);
-    expect(set).toEqual({});
     dispose();
   });
 
-  it('gives each contribution its own setters (OMS-REG-DIS-12.412, .414)', () => {
-    register('laos', [
-      charges('fees', props => {
-        props.setCharges([fee]);
-        props.setBlocked('Choose the patient type');
-        return 'fees form';
-      }),
-    ]);
-    const { render, dispose, set, blocks } = mount(() => visitWith());
+  it('renders a ready plugin’s form with its state, and a new state never remounts it', async () => {
+    let mounts = 0;
+    let seen!: SimpleVisitChargesFormProps<string, { chosen?: string }>;
+    register(
+      'fees',
+      fees({
+        Component: props => {
+          onMount(() => mounts++);
+          seen = props;
+          return 'fees form';
+        },
+      })
+    );
+    const { host, dispose } = mount();
+    await settle();
+    let render!: () => unknown;
+    const disposeRegion = createRoot(disposeRoot => {
+      const region = SimpleVisitChargesSlot({
+        visit: newVisit(),
+        get entries() {
+          return host.entries();
+        },
+        onState: host.setState,
+        onFailed: host.formFailed,
+      });
+      render = () => resolve(region);
+      return disposeRoot;
+    });
     expect(render()).toEqual(['fees form']);
-    expect(set).toEqual({ 'laos.fees': [fee] });
-    expect(blocks).toEqual({ 'laos.fees': 'Choose the patient type' });
-    dispose();
-    // Leaving takes its block away, not its charges: a kept visit keeps them.
-    expect(blocks).toEqual({ 'laos.fees': undefined });
-    expect(set).toEqual({ 'laos.fees': [fee] });
-  });
-
-  it('hands a live form the visit as it changes (OMS-REG-DIS-12.420)', () => {
-    let props!: SimpleVisitChargesProps;
-    register('laos', [
-      charges('fees', p => {
-        props = p;
-        return 'fees form';
-      }),
-    ]);
-    const [visit, setVisit] = createSignal(visitWith());
-    const { dispose } = mount(visit);
-    expect(props.visit.charges).toEqual([]);
-    setVisit(visitWith({ charges: [fee], editing: true }));
-    expect(props.visit.charges).toEqual([fee]);
-    expect(props.visit.editing).toBe(true);
-    dispose();
-  });
-
-  it('drops a form that throws, and only it (OMS-REG-DIS-12.424)', () => {
-    register('laos', [
-      charges('broken', props => {
-        props.setCharges([fee]);
-        throw new Error('broken');
-      }),
-      charges('fine', () => 'fine form'),
-    ]);
-    const { render, dispose, failed } = mount(() => visitWith());
-    const out = render() as unknown[];
-    expect(out).toContain('fine form');
-    expect(failed).toEqual(['laos.broken']);
+    expect(seen.data).toBe('settings');
+    seen.setState({ chosen: 'fee' });
+    render();
+    expect(seen.state).toEqual({ chosen: 'fee' });
+    expect(mounts).toBe(1);
+    disposeRegion();
     dispose();
   });
 });

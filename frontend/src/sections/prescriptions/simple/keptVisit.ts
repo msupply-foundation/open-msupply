@@ -10,7 +10,7 @@ import { createStore, type SetStoreFunction } from 'solid-js/store';
 import { authUser } from '../../../auth/authContext';
 import type { PatientOption } from '../../../domain/patient';
 import type { EditedVisit } from './editVisit';
-import type { ChargesBy } from './visitCharges';
+import type { ChargeStates } from '@/plugins/visitChargesHost';
 import type {
   CardItem,
   CommonMedicine,
@@ -141,11 +141,12 @@ export interface KeptVisit {
   editing: Accessor<EditedVisit | undefined>;
   setEditing: Setter<EditedVisit | undefined>;
   /**
-   * What plugins charge for the visit, by contribution (rules › charges):
-   * kept with the list, so a form that mounts again finds them.
+   * Each charges plugin's state for the visit, by contribution (rules ›
+   * charges): kept with the list, so a trip away keeps what staff chose. The
+   * charges themselves are worked out from it, never kept.
    */
-  chargesBy: Accessor<ChargesBy>;
-  setChargesBy: Setter<ChargesBy>;
+  chargeStates: Accessor<ChargeStates>;
+  setChargeStates: Setter<ChargeStates>;
   /**
    * The visit's record: its id from its first save until it is finished or
    * cleared, so a save repeated after a lost reply can never make a second
@@ -171,7 +172,7 @@ const newVisit = (key: string, startsWithUnnamed: boolean): KeptVisit => {
   const [unconfirmed, setUnconfirmed] = createSignal(false);
   const [looking, setLooking] = createSignal(false);
   const [editing, setEditing] = createSignal<EditedVisit>();
-  const [chargesBy, setChargesBy] = createSignal<ChargesBy>({});
+  const [chargeStates, setChargeStates] = createSignal<ChargeStates>({});
   return {
     key,
     patient,
@@ -202,8 +203,8 @@ const newVisit = (key: string, startsWithUnnamed: boolean): KeptVisit => {
     setLooking,
     editing,
     setEditing,
-    chargesBy,
-    setChargesBy,
+    chargeStates,
+    setChargeStates,
     record: {},
   };
 };

@@ -1,14 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  SAVED,
-  allCharges,
   chargeChanges,
   chargesInput,
   chargesOfRecord,
   chargesSaved,
   chargesTotal,
-  withCharges,
-  withoutCharges,
+  combineCharges,
+  type ChargesPart,
 } from './visitCharges';
 
 const outpatient = { itemId: 'fee-out', name: 'Outpatient fee', price: 5000 };
@@ -33,64 +31,79 @@ const stockLine = {
   totalBeforeTax: 1200,
 };
 
-describe('the visit charges', () => {
-  it('adds every contribution’s charges into the total (OMS-REG-DIS-12.412)', () => {
-    const by = withCharges(withCharges({}, 'a', [outpatient]), 'b', [
-      inpatient,
-    ]);
-    expect(allCharges(by)).toEqual([outpatient, inpatient]);
-    expect(chargesTotal(allCharges(by))).toBe(15000);
+const ready = (
+  charges: { itemId: string; name: string; price: number }[],
+  manages: string[] = [],
+  blocked?: string
+): ChargesPart => ({
+  kind: 'ready',
+  evaluation: { charges, manages, ...(blocked ? { blocked } : {}) },
+});
+
+describe('the visit charges (rules › charges)', () => {
+  it('adds every plugin’s charges into the total, in order (OMS-REG-DIS-12.412)', () => {
+    const { charges } = combineCharges(
+      [],
+      [ready([outpatient]), ready([inpatient])]
+    );
+    expect(charges).toEqual([outpatient, inpatient]);
+    expect(chargesTotal(charges)).toBe(15000);
   });
 
-  it('replaces only the setting contribution’s charges (OMS-REG-DIS-12.413)', () => {
-    const by = withCharges(withCharges({}, 'a', [outpatient]), 'b', [
-      inpatient,
-    ]);
-    expect(allCharges(withCharges(by, 'a', []))).toEqual([inpatient]);
+  it('holds Dispense with a plugin’s reason (OMS-REG-DIS-12.414)', () => {
+    expect(
+      combineCharges([], [ready([], ['fee-out'], 'Choose')]).blocked
+    ).toEqual({ kind: 'plugin', message: 'Choose' });
+    expect(combineCharges([], [ready([outpatient])]).blocked).toBeUndefined();
   });
 
-  it('drops a contribution’s charges when its form throws (OMS-REG-DIS-12.424)', () => {
-    const by = withCharges({}, 'a', [outpatient]);
-    expect(allCharges(withoutCharges(by, 'a'))).toEqual([]);
-    expect(withoutCharges(by, 'missing')).toBe(by);
+  it('holds Dispense while a plugin is still loading, before any reason', () => {
+    expect(
+      combineCharges([], [ready([], [], 'Choose'), { kind: 'loading' }]).blocked
+    ).toEqual({ kind: 'loading' });
+  });
+
+  it('charges nothing and holds nothing for a plugin that failed (OMS-REG-DIS-12.424)', () => {
+    expect(combineCharges([], [{ kind: 'failed' }])).toEqual({
+      charges: [],
+      blocked: undefined,
+    });
   });
 });
 
 describe('an edited visit’s charges', () => {
-  it('starts with the record’s service lines, not its medicines (OMS-REG-DIS-12.420)', () => {
-    const by = chargesOfRecord([stockLine, serviceLine('s1', outpatient)]);
-    expect(allCharges(by)).toEqual([outpatient]);
-    expect(chargesOfRecord([stockLine])).toEqual({});
-  });
+  const other = { itemId: 'dressing', name: 'Dressing', price: 800 };
 
-  it('lets a contribution replace the saved lines for the items it manages (OMS-REG-DIS-12.421)', () => {
-    const by = withCharges(
-      chargesOfRecord([serviceLine('s1', outpatient)]),
-      'laos',
-      [inpatient],
-      ['fee-out', 'fee-in']
+  it('starts from the record’s service lines, not its medicines (OMS-REG-DIS-12.420)', () => {
+    expect(chargesOfRecord([stockLine, serviceLine('s1', outpatient)])).toEqual(
+      [outpatient]
     );
-    expect(SAVED in by).toBe(false);
-    expect(allCharges(by)).toEqual([inpatient]);
   });
 
-  it('leaves every saved line it doesn’t manage as the record has it (OMS-REG-DIS-12.423)', () => {
-    const other = { itemId: 'dressing', name: 'Dressing', price: 800 };
-    const lines = [serviceLine('s1', outpatient), serviceLine('s2', other)];
-    const by = withCharges(
-      chargesOfRecord(lines),
-      'laos',
+  it('lets a plugin replace the saved lines for the items it manages (OMS-REG-DIS-12.421)', () => {
+    const { charges } = combineCharges(
       [outpatient],
-      ['fee-out', 'fee-in']
+      [ready([inpatient], ['fee-out', 'fee-in'])]
     );
-    expect(allCharges(by)).toEqual([other, outpatient]);
-    expect(
-      chargeChanges('rx', lines, allCharges(by), id => `new-${id}`)
-    ).toEqual({
-      insertPrescriptionServiceLines: [],
-      updatePrescriptionServiceLines: [],
-      deletePrescriptionServiceLines: [],
-    });
+    expect(charges).toEqual([inpatient]);
+  });
+
+  it('keeps every saved line no plugin manages, so Save changes deletes none (OMS-REG-DIS-12.423)', () => {
+    const lines = [serviceLine('s1', outpatient), serviceLine('s2', other)];
+    const { charges } = combineCharges(chargesOfRecord(lines), [
+      ready([outpatient], ['fee-out', 'fee-in']),
+    ]);
+    expect(charges).toEqual([other, outpatient]);
+    expect(chargesSaved(lines, charges)).toBe(true);
+  });
+
+  it('keeps every saved line while a plugin loads or after it fails (OMS-REG-DIS-12.424)', () => {
+    expect(combineCharges([outpatient], [{ kind: 'loading' }]).charges).toEqual(
+      [outpatient]
+    );
+    expect(combineCharges([outpatient], [{ kind: 'failed' }]).charges).toEqual([
+      outpatient,
+    ]);
   });
 });
 
@@ -156,25 +169,5 @@ describe('Save changes’ service lines', () => {
     expect(chargesSaved([serviceLine('s1', outpatient)], [inpatient])).toBe(
       false
     );
-  });
-});
-
-describe('the visit charges’ order and a failed form', () => {
-  it('keeps each contribution’s place as it sets again (OMS-REG-DIS-12.413)', () => {
-    let by = withCharges(withCharges({}, 'a', [outpatient]), 'b', [inpatient]);
-    by = withCharges(by, 'a', [{ ...outpatient, price: 6000 }]);
-    expect(allCharges(by).map(c => c.itemId)).toEqual(['fee-out', 'fee-in']);
-  });
-
-  it('brings an edited record’s charges back when its only form throws (OMS-REG-DIS-12.424)', () => {
-    const saved = chargesOfRecord([serviceLine('s1', outpatient)]);
-    const by = withCharges(saved, 'laos', [inpatient], ['fee-out', 'fee-in']);
-    expect(allCharges(withoutCharges(by, 'laos', saved))).toEqual([outpatient]);
-    // Another form's charges stand, and a saved line for an item it charges
-    // doesn't come back beside it.
-    const two = withCharges(by, 'other', [outpatient]);
-    expect(allCharges(withoutCharges(two, 'laos', saved))).toEqual([
-      outpatient,
-    ]);
   });
 });

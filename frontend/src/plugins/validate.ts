@@ -486,7 +486,26 @@ export const validateLoadedModule = (
           };
         }
       }
-      if (TRIGGER_SLOTS[slot as SlotId]) {
+      // The visit-charges slot is described, not rendered (sdk-contract § the
+      // visit-charges slot): the host loads, keeps the state and computes,
+      // so those three functions are the contribution; its form is optional.
+      if (slot === 'prescription.simpleVisitCharges') {
+        const missing = ['load', 'initialState', 'evaluate'].find(
+          field => typeof entry[field] !== 'function'
+        );
+        const problem = missing
+          ? `has no ${missing} function`
+          : entry['Component'] !== undefined &&
+              typeof entry['Component'] !== 'function'
+            ? 'has a Component that is not a function'
+            : undefined;
+        if (problem) {
+          return {
+            kind: 'refused',
+            message: `contribution "${slot}/${id}" ${problem}`,
+          };
+        }
+      } else if (TRIGGER_SLOTS[slot as SlotId]) {
         const problem =
           typeof entry['label'] !== 'string' || entry['label'].length === 0
             ? 'has no label key'
