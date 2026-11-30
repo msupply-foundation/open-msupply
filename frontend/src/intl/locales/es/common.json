@@ -1900,6 +1900,7 @@
   "stock": "Ver Inventario",
   "stocktake.description-template": "Creado por {{username}} el {{date}}",
   "stocktake.line-error.cannot-edit": "Este inventario ya no se puede editar.",
+  "stocktake.line-error.nothing-saved": "No se guardó nada.",
   "stocktake.line-error.reason-not-provided": "Se requiere una razón de ajuste.",
   "stocktake.line-error.stock-changed": "Las existencias cambiaron desde el inicio del recuento",
   "stocktake.line-error.stock-reserved": "Hay paquetes reservados en otro lugar",

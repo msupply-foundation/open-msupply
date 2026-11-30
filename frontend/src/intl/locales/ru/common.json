@@ -2519,6 +2519,7 @@
   "stocktake.expires-before-template": "которые истекают до {{date}}",
   "stocktake.items-with-soh": "Товары в наличии",
   "stocktake.line-error.cannot-edit": "Эта инвентаризация больше не может быть отредактирована.",
+  "stocktake.line-error.nothing-saved": "Ничего не сохранено.",
   "stocktake.line-error.reason-not-provided": "Требуется причина корректировки.",
   "stocktake.line-error.stock-changed": "Запас изменился с начала инвентаризации",
   "stocktake.line-error.stock-reserved": "Часть упаковок зарезервирована в других документах",

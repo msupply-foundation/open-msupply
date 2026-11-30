@@ -4150,6 +4150,7 @@
   "stocktake.line-edit.tab-pricing": "ການກຳນົດລາຄາ",
   "stocktake.line-edit.title": "ແກ້ໄຂລາຍການ",
   "stocktake.line-error.cannot-edit": "ການກວດນັບສະຕ໋ອກນີ້ແກ້ໄຂບໍ່ໄດ້ອີກຕໍ່ໄປ.",
+  "stocktake.line-error.nothing-saved": "ບໍ່ມີຫຍັງຖືກບັນທຶກ.",
   "stocktake.line-error.reason-not-provided": "ຕ້ອງໃສ່ເຫດຜົນຂອງການປັບປຸງ.",
   "stocktake.line-error.stock-changed": "ສະຕ໋ອກປ່ຽນແປງຫຼັງຈາກເລີ່ມການນັບ",
   "stocktake.line-error.stock-reserved": "ບາງແພັກຖືກຈອງໄວ້ຢູ່ບ່ອນອື່ນ",

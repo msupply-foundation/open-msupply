@@ -4564,6 +4564,7 @@
   "stocktake.line-edit.tab-pricing": "Tarifs",
   "stocktake.line-edit.title": "Modifier l'article",
   "stocktake.line-error.cannot-edit": "Cet inventaire ne peut plus être modifié.",
+  "stocktake.line-error.nothing-saved": "Rien n'a été sauvegardé.",
   "stocktake.line-error.reason-not-provided": "Un motif d'ajustement est requis.",
   "stocktake.line-error.stock-changed": "Le stock a changé depuis le début du comptage",
   "stocktake.line-error.stock-reserved": "Certains conditionnements sont réservés ailleurs",

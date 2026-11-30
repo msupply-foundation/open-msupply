@@ -3092,6 +3092,7 @@
   "stocktake.expires-before-template": "que vencem antes de {{date}}",
   "stocktake.items-with-soh": "Artigos com stock disponível",
   "stocktake.line-error.cannot-edit": "Este inventário já não pode ser editado.",
+  "stocktake.line-error.nothing-saved": "Nada foi salvo.",
   "stocktake.line-error.reason-not-provided": "É necessária uma razão de ajuste.",
   "stocktake.line-error.stock-changed": "Estoque alterado desde o início do inventário",
   "stocktake.line-error.stock-reserved": "Alguns pacotes já estão reservados",

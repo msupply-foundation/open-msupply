@@ -4369,6 +4369,7 @@
   "stocktake.line-edit.tab-pricing": "قیمت‌گذاری",
   "stocktake.line-edit.title": "ویرایش جنس",
   "stocktake.line-error.cannot-edit": "این شمارش فزیکی دیگر قابل ویرایش نیست.",
+  "stocktake.line-error.nothing-saved": "هیچ چیزی ذخیره نشد.",
   "stocktake.line-error.reason-not-provided": "دلیل تنظیم موجودی الزامی است.",
   "stocktake.line-error.stock-changed": "موجودی از زمان شروع شمارش تغییر کرده است",
   "stocktake.line-error.stock-reserved": "برخی بسته‌ها در جای دیگری رزرو شده‌اند",

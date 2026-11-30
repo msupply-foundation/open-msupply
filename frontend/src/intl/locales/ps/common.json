@@ -4369,6 +4369,7 @@
   "stocktake.line-edit.tab-pricing": "نرخونه",
   "stocktake.line-edit.title": "توکي ترمیم کړئ",
   "stocktake.line-error.cannot-edit": "دا ذخیره نور نشي ترمیم کیدی.",
+  "stocktake.line-error.nothing-saved": "هیڅ شی خوندي نه شو.",
   "stocktake.line-error.reason-not-provided": "د سمون دلیل ته اړتیا ده.",
   "stocktake.line-error.stock-changed": "ذخیره د شمیرنې له پیل راهیسې بدله شوې",
   "stocktake.line-error.stock-reserved": "ځینې کڅوړې په بل ځای کې خوندي شوي دي",
