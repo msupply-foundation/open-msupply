@@ -505,6 +505,7 @@
   "error.correct-stock-unsure": "It isn't known whether the stock was corrected. Close this, then press Correct the stock again to see what the system shows now.",
   "error.could-not-delete-immunisation-program": "Could not delete immunization program",
   "error.could-not-delete-vaccine-course": "Could not delete vaccine course",
+  "error.currency-code-invalid": "Enter a three-letter currency code, such as USD",
   "error.customer-not-found": "Customer not found",
   "error.database-error": "Database error",
   "error.date-in-future": "The date cannot be in the future.",

@@ -312,6 +312,7 @@
   "error.contact-trace-not-created": "Невозможно создать отслеживание контактов",
   "error.could-not-delete-immunisation-program": "Не удалось удалить программу иммунизации",
   "error.could-not-delete-vaccine-course": "Не удалось удалить курс вакцинации",
+  "error.currency-code-invalid": "Введите трёхбуквенный код валюты, например USD",
   "error.database-error": "Ошибка базы данных",
   "error.date_disableFuture": "Дата не должна быть в будущем",
   "error.date_disablePast": "Дата не должна быть в прошлом",

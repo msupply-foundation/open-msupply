@@ -422,11 +422,13 @@ export const InitialisationPage: Component<{
   >['error'];
   const [standaloneValues, setStandaloneValues] = createSignal({
     storeName: '',
+    homeCurrencyCode: 'USD',
     username: '',
     password: '',
   });
   const [standaloneFieldErrors, setStandaloneFieldErrors] = createSignal({
     storeName: '',
+    homeCurrencyCode: '',
     username: '',
     password: '',
   });
@@ -441,6 +443,11 @@ export const InitialisationPage: Component<{
     const errors = {
       storeName:
         current.storeName.trim() === '' ? t('error.store-name-required') : '',
+      // Blank is USD; anything else must be three letters, or money can't be
+      // formatted in it (.33).
+      homeCurrencyCode: /^([A-Z]{3})?$/.test(current.homeCurrencyCode.trim())
+        ? ''
+        : t('error.currency-code-invalid'),
       username:
         current.username.trim() === '' ? t('error.username-required') : '',
       password: current.password === '' ? t('error.password-required') : '',
@@ -458,6 +465,8 @@ export const InitialisationPage: Component<{
     const result = await graphqlFetch(InitialiseAsCentralServer, {
       input: {
         storeName: standaloneValues().storeName.trim(),
+        // Blank leaves the server's default, USD (.32).
+        homeCurrencyCode: standaloneValues().homeCurrencyCode.trim(),
         adminUsername: standaloneValues().username.trim(),
         adminPassword: standaloneValues().password,
       },
@@ -658,6 +667,18 @@ export const InitialisationPage: Component<{
           setStandaloneValues(previous => ({ ...previous, storeName }));
         }}
         error={standaloneFieldErrors().storeName || undefined}
+        disabled={standaloneSubmitting()}
+      />
+      <TextField
+        label={t('label.currency')}
+        data-testid="initialise-home-currency-input"
+        value={standaloneValues().homeCurrencyCode}
+        maxLength={3}
+        onInput={e => {
+          const homeCurrencyCode = e.currentTarget.value.toUpperCase();
+          setStandaloneValues(previous => ({ ...previous, homeCurrencyCode }));
+        }}
+        error={standaloneFieldErrors().homeCurrencyCode || undefined}
         disabled={standaloneSubmitting()}
       />
       {/* The two credentials are a titled group, not two more loose fields —

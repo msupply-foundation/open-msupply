@@ -526,6 +526,7 @@
   "error.correct-stock-unsure": "معلومه نه ده چې ذخیره سمه شوه که نه. دا وتړئ، بیا په 'ذخیره سمه کړئ' کلیک وکړئ ترڅو وګورئ چې سیسټم اوس څه ښیي.",
   "error.could-not-delete-immunisation-program": "د معافیت پروګرام ړنګ نه شو",
   "error.could-not-delete-vaccine-course": "د واکسین کورس ړنګ نشو",
+  "error.currency-code-invalid": "د اسعارو درې توري کوډ دننه کړئ، لکه USD",
   "error.customer-not-found": "پیرودونکی ونه موندل شو",
   "error.database-error": "د ډیټابیس تېروتنه",
   "error.date-in-future": "نیټه نشي کولی په راتلونکي کې وي.",

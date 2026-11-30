@@ -500,6 +500,7 @@
   "error.correct-stock-unsure": "ບໍ່ຮູ້ແນ່ຊັດວ່າສະຕ໋ອກຖືກແກ້ໄຂແລ້ວຫຼືບໍ່. ປິດອັນນີ້, ແລ້ວກົດ ແກ້ໄຂສະຕ໋ອກ ອີກຄັ້ງເພື່ອເບິ່ງວ່າຕອນນີ້ລະບົບສະແດງຫຍັງ.",
   "error.could-not-delete-immunisation-program": "ບໍ່ສາມາດລຶບໂຄງການສ້າງພູມຄຸ້ມກັນໄດ້",
   "error.could-not-delete-vaccine-course": "ບໍ່ສາມາດລຶບຫຼັກສູດວັກແຊງໄດ້",
+  "error.currency-code-invalid": "ໃສ່ລະຫັດສະກຸນເງິນສາມຕົວອັກສອນ, ເຊັ່ນ: USD",
   "error.customer-not-found": "ບໍ່ພົບລູກຄ້າ",
   "error.database-error": "ຂໍ້ຜິດພາດຂອງຖານຂໍ້ມູນ",
   "error.date-in-future": "ວັນທີບໍ່ສາມາດເປັນວັນທີໃນອະນາຄົດໄດ້.",
