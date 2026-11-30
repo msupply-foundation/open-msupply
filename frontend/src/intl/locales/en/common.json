@@ -3183,7 +3183,7 @@
   "messages.rnr-low-stock-mild": "Low stock: below half of the maximum quantity",
   "messages.rnr-low-stock-severe": "Low stock: below a quarter of the maximum quantity",
   "messages.rnr-not-all-lines-confirmed": "Not all lines have been marked as confirmed. Are you sure you are ready to finalise?",
-  "messages.save-line-to-see-stats": "Save the line to see these figures",
+  "messages.save-line-to-see-stats": "Save the line, then open it again to see these figures",
   "messages.saved": "Saved",
   "messages.saved-as-visited": "Saved as visited.",
   "messages.scan-contains-invisible": "Contains {{count}} invisible character(s) — shown as control pictures",
