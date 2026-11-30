@@ -4088,6 +4088,7 @@
   "report.well-stocked": "Well stocked",
   "reports": "Reports",
   "requisition.line-error.reason-not-provided": "A reason is required.",
+  "requisition.line-message.above-suggested": "Above suggested",
   "returns": "Returns",
   "saving": "Saving…",
   "searching": "Searching…",

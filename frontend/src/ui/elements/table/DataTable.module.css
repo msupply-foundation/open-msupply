@@ -1940,8 +1940,8 @@ tr[data-accent='error'] > :first-child::before {
   display: inline-flex;
 }
 
-/* A message a cell stacks beneath its value ([data-cell-message] — a line
-   error under a count) is dropped from a card's BADGE slot: the badge sits
+/* A message a cell stacks beneath its value (CellMessage, which carries
+   [data-cell-message] — a line error under a count) is dropped from a card's BADGE slot: the badge sits
    beside the card title and never shrinks, so a sentence there would take
    the title's room. A page that puts such a column in the badge carries the
    message in a card-only body field instead (CARD_TABLE_MODEL.md § cellTone).

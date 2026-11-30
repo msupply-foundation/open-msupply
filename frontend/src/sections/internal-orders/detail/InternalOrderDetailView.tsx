@@ -22,7 +22,6 @@ import { Toolbar } from '../../../ui/layout/Header/Toolbar';
 import { HeaderToolbar } from '../../../ui/layout/Header/HeaderToolbar';
 import { Alert } from '../../../ui/elements/feedback/Alert';
 import { HStack } from '../../../ui/layout/Stack/HStack';
-import { StatusMarker } from '../../../ui/elements/feedback/StatusMarker';
 import { createSidePanelOpen } from '../../../ui/layout/SidePanel/createSidePanelOpen';
 import { createAddAction } from '../../../ui/utils/keyActions';
 import { ALT_M, ALT_N } from '../../../ui/utils/shortcuts';
@@ -40,6 +39,7 @@ import {
   type SortState,
 } from '../../../ui/elements/table/DataTable';
 import {
+  CellMessage,
   CommentHeader,
   getCellDefinition,
 } from '../../../ui/elements/table/tableHelpers';
@@ -51,8 +51,6 @@ import {
   constructFilters,
   type Filter,
 } from '../../../ui/elements/selectors/FilterBar';
-import { AlertTriangleIcon } from '../../../ui/icons';
-import styles from './InternalOrderDetailView.module.css';
 import { createTableConfig } from '../../../api/createTableConfig';
 import { createDebouncedEdit } from '../../../domain/debouncedEdit';
 import {
@@ -797,8 +795,10 @@ const InternalOrderDetailView: Component = () => {
     },
     {
       // Requested — under the excess-request preference a request ≥ 1 unit
-      // above the suggestion carries a red alert icon (the line-table
-      // counterpart of the editor banner).
+      // above the suggestion says so in words beneath the quantity ("Above
+      // suggested"; the line-table counterpart of the editor banner), not by
+      // an icon whose meaning only a screen reader announces (ui-standards
+      // tables › cell errors). A card body field, so the words stay on cards.
       c: {
         accessor: line => line.requestedQuantity,
         id: COL.requested,
@@ -811,18 +811,14 @@ const InternalOrderDetailView: Component = () => {
       cell: info => {
         const line = info.row.original;
         return (
-          // justify="end" keeps the number at the cell's inline-end, where the
-          // preset's right alignment put it before the marker joined it.
-          <HStack gap="sm" justify="end">
-            <Show when={isExcess(line)}>
-              <StatusMarker
-                severity="error"
-                icon={AlertTriangleIcon}
-                label={t('messages.requested-exceeds-suggested')}
-              />
-            </Show>
+          <>
             {numWithDoses(line, line.requestedQuantity)}
-          </HStack>
+            <Show when={isExcess(line)}>
+              <CellMessage>
+                {t('requisition.line-message.above-suggested')}
+              </CellMessage>
+            </Show>
+          </>
         );
       },
     },
@@ -933,9 +929,9 @@ const InternalOrderDetailView: Component = () => {
                 <>
                   {line.reason?.reason ?? ''}
                   <Show when={reasonFlaggedIds().has(line.id)}>
-                    <span class={styles.lineError}>
+                    <CellMessage>
                       {t('requisition.line-error.reason-not-provided')}
-                    </span>
+                    </CellMessage>
                   </Show>
                 </>
               );

@@ -32,24 +32,18 @@ import {
   type SortState,
 } from '@/ui/elements/table/DataTable';
 import {
+  CellMessage,
   CommentHeader,
   getCellDefinition,
 } from '@/ui/elements/table/tableHelpers';
 import { sortRows } from '@/list/sortRows';
-import { HStack } from '@/ui/layout/Stack/HStack';
-import { StatusMarker } from '@/ui/elements/feedback/StatusMarker';
 import {
   FilterBar,
   FilterTextInput,
   constructFilters,
   type Filter,
 } from '@/ui/elements/selectors/FilterBar';
-import {
-  AlertTriangleIcon,
-  MinusCircleIcon,
-  PlusCircleIcon,
-  SidebarIcon,
-} from '@/ui/icons';
+import { MinusCircleIcon, PlusCircleIcon, SidebarIcon } from '@/ui/icons';
 import { ContentFooter } from '@/ui/layout/ContentFooter/ContentFooter';
 import { ContentFooterActions } from '@/ui/layout/ContentFooter/ContentFooterActions';
 import { createTableConfig } from '@/api/createTableConfig';
@@ -91,7 +85,6 @@ import {
   type DeleteLinesBlock,
 } from './actions/DeleteRequisitionLinesAction';
 import { RequisitionLineEditModal } from './edit-modal/RequisitionLineEditModal';
-import styles from './RequisitionDetailView.module.css';
 
 // The requisition detail view (spec/requisitions S2): view, header edits
 // (customer reference / comment / colour), the side panel (S5), the Documents
@@ -745,8 +738,10 @@ const RequisitionDetailView: Component = () => {
     },
     {
       // Requested — what the customer asked for; under the excess-request
-      // preference a request ≥ 1 unit above the suggestion carries a red
-      // alert icon.
+      // preference a request ≥ 1 unit above the suggestion says so in words
+      // beneath the quantity ("Above suggested"), not by an icon whose meaning
+      // only a screen reader announces (ui-standards tables › cell errors).
+      // Requested is a card body field, so the words stay with it on cards.
       c: {
         accessor: line => line.requestedQuantity,
         id: 'requested',
@@ -759,18 +754,14 @@ const RequisitionDetailView: Component = () => {
       cell: cellInfo => {
         const line = cellInfo.row.original;
         return (
-          // justify="end" keeps the number at the cell's inline-end, where
-          // the preset's right alignment put it before the marker joined it.
-          <HStack gap="sm" justify="end">
-            <Show when={isExcess(line)}>
-              <StatusMarker
-                severity="error"
-                icon={AlertTriangleIcon}
-                label={t('messages.requested-exceeds-suggested')}
-              />
-            </Show>
+          <>
             {numWithDoses(line, line.requestedQuantity)}
-          </HStack>
+            <Show when={isExcess(line)}>
+              <CellMessage>
+                {t('requisition.line-message.above-suggested')}
+              </CellMessage>
+            </Show>
+          </>
         );
       },
     },
@@ -829,9 +820,9 @@ const RequisitionDetailView: Component = () => {
                 <>
                   {line.reason?.reason ?? ''}
                   <Show when={reasonFlaggedIds().has(line.id)}>
-                    <span class={styles.lineError}>
+                    <CellMessage>
                       {t('requisition.line-error.reason-not-provided')}
-                    </span>
+                    </CellMessage>
                   </Show>
                 </>
               );
