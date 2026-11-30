@@ -1453,3 +1453,49 @@ async fn test_graphql_permissions_resource_mapping() {
         );
     }
 }
+
+/// insertAssetLog records a status or temperature mapping entry, which "Change asset status"
+/// alone allows; it must not ask for "Add / edit assets" (#2522)
+#[actix_rt::test]
+async fn test_graphql_permissions_insert_asset_log() {
+    use graphql_asset::logs::{AssetLogMutations, AssetLogQueries};
+
+    let (_, _, connection_manager, settings) = setup_graphql_test(
+        AssetLogQueries,
+        AssetLogMutations,
+        "test_graphql_permissions_insert_asset_log",
+        MockDataInserts::none(),
+    )
+    .await;
+
+    for log_type in ["STATUS_UPDATE", "TEMPERATURE_MAPPING"] {
+        let test_service = TestService::new(ResourceAccessRequest {
+            resource: Resource::MutateAssetStatus,
+            store_id: Some("store_a".to_string()),
+            require_central_standalone: false,
+        });
+        let query = format!(
+            r#"mutation Mutation {{
+                  insertAssetLog(storeId: \"store_a\", input: {{id: \"\", assetId: \"\", type: {log_type}}}) {{
+                    __typename
+                  }}
+                }}"#
+        );
+        let result = graphql_core::test_helpers::run_test_gql_query(
+            &settings,
+            &query,
+            &None,
+            Some(service_provider(&test_service, &connection_manager)),
+        )
+        .await;
+
+        if !format!("{result}").contains("Just abort the request") {
+            panic!("Unexpected error for {log_type}: {result}");
+        }
+        assert_eq!(
+            None,
+            test_service.error(),
+            "Permission error for {log_type}"
+        );
+    }
+}
