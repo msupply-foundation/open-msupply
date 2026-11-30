@@ -141,12 +141,14 @@ const Body = (props: ChangeLocationActionProps & { onClose: () => void }) => {
           }
         >
           <Match when={phase() === 'error'}>
-            {/* The count, then why (OMS-REG-INV-03.99). */}
+            {/* The count, then why (OMS-REG-INV-03.99), then that the
+                all-or-nothing save kept nothing (OMS-REG-INV-03.103). */}
             <Alert severity="error">
               <p>{tPlural('messages.line-errors', errors().size)}</p>
               <For each={lineErrorCauses(errors().values())}>
                 {cause => <p>{cause}</p>}
               </For>
+              <p>{t('stocktake.line-error.nothing-saved')}</p>
             </Alert>
           </Match>
         </Switch>

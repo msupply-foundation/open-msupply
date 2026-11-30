@@ -4306,6 +4306,7 @@
   "stocktake.line-edit.tab-pricing": "Pricing",
   "stocktake.line-edit.title": "Edit item",
   "stocktake.line-error.cannot-edit": "This stocktake can no longer be edited.",
+  "stocktake.line-error.nothing-saved": "Nothing was saved.",
   "stocktake.line-error.reason-not-provided": "An adjustment reason is required.",
   "stocktake.line-error.stock-changed": "Stock changed since the count started",
   "stocktake.line-error.stock-reserved": "Some packs are reserved elsewhere",
