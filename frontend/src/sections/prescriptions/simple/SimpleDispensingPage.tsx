@@ -28,7 +28,6 @@ import {
   locale,
   localisedDateTime,
   localisedTime,
-  roundedText,
   t,
 } from '@/intl';
 import { hasPermission, prescriptionPreferences } from '@/store/storeContext';
@@ -64,6 +63,7 @@ import {
 } from './simpleDispense.generated';
 import { AmountDialog } from './AmountDialog';
 import { CorrectStockDialog } from './CorrectStockDialog';
+import { amountFigure, amountText, countedOf } from './amountText';
 import { CommonMedicinesEditor } from './CommonMedicinesEditor';
 import {
   addAmount,
@@ -437,7 +437,9 @@ const SimpleDispensingPage: Component = () => {
   const addToList = (card: MedicineCard, units: number) => {
     if (locked()) return;
     setNotice(undefined);
-    update(addAmount(lines, card.item.id, units, stockOf(card.item.id)));
+    update(
+      addAmount(lines, card.item.id, units, stockOf(card.item.id), card.lens)
+    );
   };
 
   // The amount box (ui-surface S9): the medicine it is open for, from a
@@ -1176,7 +1178,10 @@ const SimpleDispensingPage: Component = () => {
     return {
       heading: headingOf(record),
       forName: whoFor(record),
-      lines: visitLines(record.lines.nodes),
+      lines: visitLines(
+        record.lines.nodes,
+        prescriptionPreferences().manageVaccinesInDoses
+      ),
       total: record.pricing.totalAfterTax,
       reason: reason ? t(reason) : undefined,
       action: canEditVisit(record) ? (
@@ -1343,13 +1348,11 @@ const SimpleDispensingPage: Component = () => {
             : 'messages.stock-corrected';
     setNotice({
       severity: next === 'lower' ? 'warning' : 'success',
-      // The unit as set up, never pluralised (#666); none leaves no gap.
-      text: t(key, {
-        quantity: roundedText(count),
-        unit: card?.item.unitName ?? '',
+      // In doses for a vaccine counted in doses (rules › vaccines in doses).
+      text: amountText(countedOf(card), key, count, {
         item: card?.item.name ?? '',
-        amount: roundedText(listed + typed),
-      }).replace(/\s+/g, ' '),
+        amount: amountFigure(countedOf(card), listed + typed),
+      }),
       corrected: true,
     });
     void readAgain(itemId);
@@ -1622,7 +1625,13 @@ const SimpleDispensingPage: Component = () => {
           onAmount={(itemId, units) => {
             setNotice(undefined);
             update(
-              setAmount(lines, itemId, units, lineStock(itemId, units ?? 0))
+              setAmount(
+                lines,
+                itemId,
+                units,
+                lineStock(itemId, units ?? 0),
+                cardOf(itemId)?.lens
+              )
             );
           }}
           onRemove={itemId => {
@@ -1707,7 +1716,7 @@ const SimpleDispensingPage: Component = () => {
             storeId={storeOpened}
             itemId={opened.itemId}
             name={cardOf(opened.itemId)?.item.name ?? ''}
-            unit={cardOf(opened.itemId)?.item.unitName ?? ''}
+            counted={countedOf(cardOf(opened.itemId))}
             // Closed without saving: the medicine is read again anyway, since
             // the dialog may have found the stock changed, or a save whose
             // reply was lost may have landed, and the screen should show it.

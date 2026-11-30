@@ -11,11 +11,11 @@ use service::{
 };
 
 use graphql_batch_mutations::BatchMutations;
+use graphql_common_medicine::{CommonMedicineMutations, CommonMedicineQueries};
 use graphql_general::{GeneralMutations, GeneralQueries};
 use graphql_invoice::{InvoiceMutations, InvoiceQueries};
 use graphql_invoice_line::InvoiceLineMutations;
 use graphql_location::{LocationMutations, LocationQueries};
-use graphql_preference::{CommonMedicineMutations, CommonMedicineQueries};
 use graphql_reports::ReportQueries;
 use graphql_requisition::{RequisitionMutations, RequisitionQueries};
 use graphql_requisition_line::RequisitionLineMutations;
@@ -507,9 +507,9 @@ fn resource_mapping_mutation_test_data() -> Vec<TestData> {
         // OMS-REG-DIS-12.237, .238: the dispensing records permission at the
         // store, at the store's own site (auth.rs maps the resource)
         TestData {
-            name: "upsertCommonMedicines",
+            name: "replaceCommonMedicines",
             query: r#"mutation Mutation {
-                  upsertCommonMedicines(storeId: "", input: []) {
+                  replaceCommonMedicines(storeId: "", input: []) {
                     __typename
                   }
                 }"#,

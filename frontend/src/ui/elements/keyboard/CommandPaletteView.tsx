@@ -218,6 +218,7 @@ export const CommandPaletteView = (props: CommandPaletteViewProps) => {
           <ul
             ref={list}
             class={styles.results}
+            data-scroll-rail=""
             id={listId}
             role="listbox"
             aria-label={t('heading.keyboard-shortcuts')}
