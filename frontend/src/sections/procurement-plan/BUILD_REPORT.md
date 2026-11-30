@@ -12,7 +12,7 @@ Target stack: SolidJS + Vite with the shared component library in `src/ui/` (rol
 
 Every behaviour in `spec/procurement/plan/cases/`, built by grepping the integration branch at `3d739c6`: **Server test** is a `// covers:` line under `server/`, **Unit test** a vitest `describe`/`it` naming the ID under `frontend/src/` (paths from `src/sections/`), **e2e** a `covers` annotation in `frontend/e2e/specs/`, and **Exploratory** the outcome in the [2026-11-14 exploratory run](#exploratory-run). Marks are the case file's.
 
-**78 behaviours:** 61 with a server test, 42 with a unit test, 15 with an e2e test, 32 confirmed by the exploratory run; 0 still marked pending; 7 with no test at any layer.
+**79 behaviours:** 61 with a server test, 43 with a unit test, 16 with an e2e test, 33 confirmed by the exploratory run; 0 still marked pending; 7 with no test at any layer.
 
 | Behaviour      | Marks          | Server test (`// covers:`)                                                                                | Unit test                                    | e2e `covers`                  | Exploratory 2026-11-14 |
 | -------------- | -------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------- | ----------------------------- | ---------------------- |
@@ -54,11 +54,11 @@ Every behaviour in `spec/procurement/plan/cases/`, built by grepping the integra
 | PRCM-PLN-02.14 |                | `service/src/tender/return_to_planning/test.rs`, `service/src/tender/update/test.rs`                      | `procurement-plan/planDetails.test.ts`       | `procurement-plan-regression` | confirmed              |
 | PRCM-PLN-02.15 |                | `service/src/tender/return_to_planning/test.rs`, `service/src/tender/update/test.rs`                      | `procurement-plan/planDetails.test.ts`       | `procurement-plan-regression` | confirmed              |
 | PRCM-PLN-02.16 | front end only | n/a (front end only)                                                                                      | `procurement-plan/planDetails.test.ts`       | —                             | confirmed              |
-| PRCM-PLN-02.26 | front end only | n/a (front end only)                                                                                      | `procurement-plan/planDetails.test.ts`       | `procurement-plan-regression` | confirmed              |
-| PRCM-PLN-02.27 | front end only | n/a (front end only)                                                                                      | `procurement-plan/planDetails.test.ts`       | `procurement-plan-regression` | confirmed              |
 | PRCM-PLN-02.18 | front end only | n/a (front end only)                                                                                      | `procurement-sourcing/confirmWindow.test.ts` | —                             | not-exercised          |
 | PRCM-PLN-02.19 | front end only | n/a (front end only)                                                                                      | `procurement-plan/planDetails.test.ts`       | —                             | not-exercised          |
 | PRCM-PLN-02.20 |                | `service/src/tender/confirm/test.rs`                                                                      | `procurement-sourcing/confirmWindow.test.ts` | —                             | not-exercised          |
+| PRCM-PLN-02.26 | front end only | n/a (front end only)                                                                                      | `procurement-plan/planDetails.test.ts`       | `procurement-plan-regression` | confirmed              |
+| PRCM-PLN-02.27 | front end only | n/a (front end only)                                                                                      | `procurement-plan/planDetails.test.ts`       | `procurement-plan-regression` | confirmed              |
 | PRCM-PLN-03.1  |                | `service/src/tender_document/test.rs`                                                                     | —                                            | —                             | confirmed              |
 | PRCM-PLN-03.2  |                | `service/src/tender_document/test.rs`                                                                     | —                                            | —                             | confirmed              |
 | PRCM-PLN-03.3  |                | `service/src/tender/return_to_planning/test.rs`, `service/src/tender_document/test.rs`                    | `procurement-plan/planDetails.test.ts`       | `procurement-plan-regression` | confirmed              |
@@ -101,7 +101,7 @@ Every behaviour in `spec/procurement/plan/cases/`, built by grepping the integra
 - **No test at any layer (7):** PLN-05.2 to .8, the hints on the Incoterm, method, term, the two document panels, the workflow and the category, and reading a hint by keyboard. Each is front end only and is rendering (an `InfoTooltip` beside each label or in each card's header), which no logic test reaches; the exploratory run didn't walk them.
 - **No automated test, exploratory only:** PLN-05.1 (the required-fields line) and PLN-05.9 (the description and notes hints). Both are front end only and rendering, with no unit or e2e test; only the exploratory run confirmed them.
 - **No unit test, server test only:** PLN-01.1, .2, .16, .20, .23 to .25 (defaults, duplicating, the log entry, the term RFQ sets), PLN-02.1 (an incomplete save is kept), PLN-03.1, .2, .7, .10 (which panel a file belongs to, downloads) and PLN-04.* (the Estimated Costs report's prices, worked out on the server; the report is printed through the shared report selector).
-- **e2e:** the suite covers 15 Plan behaviours on the hermetic stack. The Estimated Costs report and the hints have no e2e test.
+- **e2e:** the suite covers 16 Plan behaviours on the hermetic stack. The Estimated Costs report and the hints have no e2e test.
 
 ## Spec gaps and ⚠️ VERIFY items hit
 
