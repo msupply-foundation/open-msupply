@@ -72,8 +72,7 @@ impl MigrationFragment for Migrate {
 /// after they moved, so the normal v7 sync sends them.
 ///
 /// Central writes these and sends them to sites.
-const CENTRAL_ONLY_V7_TABLES: [ChangelogTableName; 4] = [
-    ChangelogTableName::BundledItem,
+const CENTRAL_ONLY_V7_TABLES: [ChangelogTableName; 3] = [
     ChangelogTableName::CustomField,
     ChangelogTableName::CustomFieldOption,
     ChangelogTableName::CustomFieldScope,
@@ -186,12 +185,11 @@ mod tests {
         )
         .await;
 
-        assert_eq!(seeded.len(), 11);
+        assert_eq!(seeded.len(), 10);
         assert!(seeded.iter().all(|s| s.push_filter.is_none()));
 
         // Central's tables: pulled whole
         for table in [
-            ChangelogTableName::BundledItem,
             ChangelogTableName::CustomField,
             ChangelogTableName::CustomFieldOption,
         ] {

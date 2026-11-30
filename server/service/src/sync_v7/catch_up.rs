@@ -113,7 +113,6 @@ mod test {
     #[test]
     fn pulls_central_only_v7_tables_whole() {
         for table in [
-            ChangelogTableName::BundledItem,
             ChangelogTableName::CustomField,
             ChangelogTableName::CustomFieldOption,
             ChangelogTableName::CustomFieldScope,
