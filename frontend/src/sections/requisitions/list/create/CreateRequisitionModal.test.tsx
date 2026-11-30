@@ -93,7 +93,6 @@ describe('OMS-FUN-DIS-03.24 — each opening starts empty', () => {
     const firstPicker = shown.customerPicker;
     firstPicker!.onSelect(customer);
     await settle();
-    expect(shown.customerPicker?.selected?.id).toBe('customer-1');
     expect(createGeneral).toHaveBeenCalledTimes(1);
 
     setOpen(false);
@@ -102,6 +101,41 @@ describe('OMS-FUN-DIS-03.24 — each opening starts empty', () => {
     expect(shown.customerPicker?.selected).toBeUndefined();
 
     // Same customer again (#2777).
+    shown.customerPicker!.onSelect(customer);
+    await settle();
+    expect(createGeneral).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('OMS-FUN-DIS-03.9 — a rejected General create can be retried', () => {
+  it('shows the customer while creating, clears it on rejection, and the same customer retries', async () => {
+    let reject!: (r: { kind: 'error'; message: string }) => void;
+    createGeneral.mockImplementationOnce(
+      () => new Promise(resolve => (reject = resolve))
+    );
+    createRoot(d => {
+      dispose = d;
+      return (
+        <CreateRequisitionModal
+          storeId="store-1"
+          open
+          programCapable={false}
+          onClose={() => {}}
+          onCreated={() => {}}
+        />
+      );
+    });
+
+    shown.customerPicker!.onSelect(customer);
+    await settle();
+    expect(shown.customerPicker?.selected?.id).toBe('customer-1');
+
+    reject({ kind: 'error', message: 'rejected' });
+    await settle();
+    // An empty value resets the picker, so any next pick counts.
+    expect(shown.customerPicker?.selected).toBeUndefined();
+
+    createGeneral.mockResolvedValue({ kind: 'error', message: 'rejected' });
     shown.customerPicker!.onSelect(customer);
     await settle();
     expect(createGeneral).toHaveBeenCalledTimes(2);

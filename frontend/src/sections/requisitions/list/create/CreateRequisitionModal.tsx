@@ -170,8 +170,13 @@ const Body: Component<CreateRequisitionModalProps> = props => {
     setError();
     const result = await createGeneralRequisition(props.storeId, picked.id);
     setSubmitting(false);
-    if (result.kind === 'created') props.onCreated(result.id);
-    else if (result.kind === 'error') setError(result.message);
+    if (result.kind === 'created') {
+      props.onCreated(result.id);
+      return;
+    }
+    // Clear the pick so picking the same customer again retries.
+    setGeneralCustomer();
+    if (result.kind === 'error') setError(result.message);
     // 'failed' already surfaced globally.
   };
 
