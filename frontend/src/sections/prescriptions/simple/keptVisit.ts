@@ -10,6 +10,7 @@ import { createStore, type SetStoreFunction } from 'solid-js/store';
 import { authUser } from '../../../auth/authContext';
 import type { PatientOption } from '../../../domain/patient';
 import type { EditedVisit } from './editVisit';
+import type { ChargesBy } from './visitCharges';
 import type {
   CardItem,
   CommonMedicine,
@@ -140,6 +141,12 @@ export interface KeptVisit {
   editing: Accessor<EditedVisit | undefined>;
   setEditing: Setter<EditedVisit | undefined>;
   /**
+   * What plugins charge for the visit, by contribution (rules › charges):
+   * kept with the list, so a form that mounts again finds them.
+   */
+  chargesBy: Accessor<ChargesBy>;
+  setChargesBy: Setter<ChargesBy>;
+  /**
    * The visit's record: its id from its first save until it is finished or
    * cleared, so a save repeated after a lost reply can never make a second
    * record. Read only by Dispense and Clear, so not a signal.
@@ -164,6 +171,7 @@ const newVisit = (key: string, startsWithUnnamed: boolean): KeptVisit => {
   const [unconfirmed, setUnconfirmed] = createSignal(false);
   const [looking, setLooking] = createSignal(false);
   const [editing, setEditing] = createSignal<EditedVisit>();
+  const [chargesBy, setChargesBy] = createSignal<ChargesBy>({});
   return {
     key,
     patient,
@@ -194,6 +202,8 @@ const newVisit = (key: string, startsWithUnnamed: boolean): KeptVisit => {
     setLooking,
     editing,
     setEditing,
+    chargesBy,
+    setChargesBy,
     record: {},
   };
 };

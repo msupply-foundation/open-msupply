@@ -531,6 +531,68 @@ export type PrescriptionPaymentFormProps = {
   readonly form: FormParticipation;
 };
 
+// ── The visit-charges slot ──────────────────────────────────────────────────
+// The foot of the Simple screen's list (prescriptions ui-surface § S9 ›
+// charges): a plugin charges for a visit on top of its medicines. The host
+// owns the charges — it shows them, adds them to the total and saves them as
+// service lines in the visit's one save — so the contribution only says what
+// they are (spec/plugins sdk-contract § the visit-charges slot).
+
+/** One charge on a visit: a service item and its price. */
+export interface VisitCharge {
+  /** A service item's id. */
+  readonly itemId: string;
+  /** What the list and the saved record show for it. */
+  readonly name: string;
+  /** In the store's currency, rounded to its minor units. */
+  readonly price: number;
+}
+
+/**
+ * The visit on the Simple screen's list, as the SDK publishes it. Read-only;
+ * additive-only within a `PLUGIN_API_VERSION` major.
+ */
+export interface SimpleVisitView {
+  /** The patient's id; undefined until someone is chosen. */
+  readonly patientId: string | undefined;
+  /** The visit is for the store's unnamed patient. */
+  readonly isUnnamedPatient: boolean;
+  /** A dispensed visit being edited. */
+  readonly editing: boolean;
+  /** The medicines on the list: units in the item's unit, and the price. */
+  readonly lines: readonly {
+    readonly itemId: string;
+    readonly units: number;
+    readonly price: number;
+  }[];
+  /**
+   * The visit's charges as the host holds them: an edit starts with the
+   * record's service lines, and a kept visit keeps them, so a form that
+   * mounts again starts from here.
+   */
+  readonly charges: readonly VisitCharge[];
+}
+
+/**
+ * The props a `prescription.simpleVisitCharges` contribution receives.
+ * `visit` updates IN PLACE, so read it through `props` on every render.
+ */
+export type SimpleVisitChargesProps = {
+  readonly visit: SimpleVisitView;
+  /**
+   * Replace this contribution's charges on the visit with these. `manages`
+   * names the items it charges for (its fees, say): an edited record's saved
+   * lines for those items, and for the items it now charges, are its to
+   * replace. Every other saved line stays as the record has it.
+   */
+  readonly setCharges: (
+    charges: readonly VisitCharge[],
+    manages?: readonly string[]
+  ) => void;
+  /** Stop Dispense, saying why; undefined allows it again. */
+  readonly setBlocked: (message: string | undefined) => void;
+};
+
 // ── The document form slots ─────────────────────────────────────────────────
 // The body of a record: the fields of a patient on the patient screen's
 // Details tab, of an enrolment in its modal, of an encounter on its record
@@ -740,6 +802,7 @@ export interface SlotPropsMap {
   // type, which would publish a props DTO no plugin can ever be handed.
   'host.warningSuppression': Record<string, never>;
   'prescription.paymentForm': PrescriptionPaymentFormProps;
+  'prescription.simpleVisitCharges': SimpleVisitChargesProps;
   'programEnrolment.form': ProgramEnrolmentFormProps;
   'encounter.form': EncounterFormProps;
   'patient.form': PatientFormProps;
@@ -798,6 +861,8 @@ export interface SlotPlacement {
   // rest.
   'host.warningSuppression': { warning: HostWarningId };
   'prescription.paymentForm': NoPlacement;
+  // One place, the list's foot above the total.
+  'prescription.simpleVisitCharges': NoPlacement;
   // A form's place is the body of its document type's record, wherever that
   // record opens: naming the type is the whole of its placement.
   'programEnrolment.form': DocumentFormPlacement;
@@ -831,6 +896,9 @@ export interface SlotRender {
   'host.warningSuppression': { suppresses: WarningSuppressionResolver };
   'prescription.paymentForm': {
     Component: Component<PrescriptionPaymentFormProps>;
+  };
+  'prescription.simpleVisitCharges': {
+    Component: Component<SimpleVisitChargesProps>;
   };
   // A form slot takes its component through the slot's helper, and also
   // takes `archived`: an earlier version's form, by version number, rendered

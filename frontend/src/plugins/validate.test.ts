@@ -200,6 +200,7 @@ describe('validateLoadedModule', () => {
       'patient.form',
       'patient.toolbarTrigger',
       'prescription.paymentForm',
+      'prescription.simpleVisitCharges',
       'programEnrolment.form',
     ]);
   });

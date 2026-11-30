@@ -66,6 +66,7 @@ import { CorrectStockDialog } from './CorrectStockDialog';
 import { amountFigure, amountText, countedOf } from './amountText';
 import { CommonMedicinesEditor } from './CommonMedicinesEditor';
 import {
+  linePrice,
   addAmount,
   buildCards,
   correctedNext,
@@ -127,6 +128,14 @@ import {
 } from './DispensingList';
 import { StepHeading } from './StepHeading';
 import { WhoIsItFor } from './WhoIsItFor';
+import {
+  allCharges,
+  chargesOfRecord,
+  withCharges,
+  withoutCharges,
+} from './visitCharges';
+import { SimpleVisitChargesSlot } from '@/plugins/SimpleVisitChargesSlot';
+import type { SimpleVisitView } from '@/plugin-sdk/types';
 import {
   leaveVisit,
   visitFor,
@@ -194,7 +203,24 @@ const SimpleDispensingPage: Component = () => {
     setLooking,
     editing,
     setEditing,
+    chargesBy,
+    setChargesBy,
   } = visitState;
+  // Every charge on the visit, as the list shows and Dispense saves them.
+  const charges = createMemo(() => allCharges(chargesBy()));
+  // The plugins' reasons Dispense can't be pressed yet, by contribution: the
+  // form's own, so not kept with the visit; a form that mounts again says
+  // again.
+  const [blocks, setBlocks] = createSignal<Readonly<Record<string, string>>>(
+    {}
+  );
+  const blocked = () => Object.values(blocks())[0];
+  const setBlock = (key: string, message: string | undefined) =>
+    setBlocks(previous => {
+      if (previous[key] === message) return previous;
+      const { [key]: _gone, ...others } = previous;
+      return message === undefined ? others : { ...others, [key]: message };
+    });
   const visit = visitState.record;
 
   // While a dispensed visit is being edited, its own stock counts as
@@ -421,6 +447,23 @@ const SimpleDispensingPage: Component = () => {
     if (read.kind === 'found' && patient()?.id === id) setPatient(read.patient);
   };
 
+  // The visit as a charges plugin sees it (rules › charges).
+  const chargesView = createMemo((): SimpleVisitView => ({
+    patientId: editing()
+      ? editing()?.patientId
+      : unnamed()
+        ? visitState.unnamedPatient?.id
+        : (patient()?.id ?? undefined),
+    isUnnamedPatient: editing()?.unnamed ?? unnamed(),
+    editing: editing() !== undefined,
+    lines: lines.map(line => ({
+      itemId: line.itemId,
+      units: line.units,
+      price: linePrice(cardOf(line.itemId), line.units),
+    })),
+    charges: charges(),
+  }));
+
   // The list: client state until the visit is dispensed, the kept visit's.
   const update = (next: ListLine[]) =>
     setLines(reconcile(next, { key: 'itemId' }));
@@ -542,6 +585,7 @@ const SimpleDispensingPage: Component = () => {
     setUnconfirmed(false);
     setChecked([]);
     update([]);
+    setChargesBy({});
     setPatient(null);
     // The unnamed patient stays chosen after a visit to it (rules › the
     // unnamed patient).
@@ -597,7 +641,8 @@ const SimpleDispensingPage: Component = () => {
         kind: 'reply',
         outcome: dispenseOutcome(
           result.data.batchPrescription,
-          input.insertPrescriptionLines.length
+          input.insertPrescriptionLines.length,
+          input.insertPrescriptionServiceLines.length
         ),
       };
     // A GraphQL error (a refusal, nothing saved); missing permission names
@@ -665,6 +710,7 @@ const SimpleDispensingPage: Component = () => {
       newId: generateUUID,
       // Prices compare to the store's currency's smallest unit, as shown.
       priceDecimals: settings.priceDecimals,
+      charges: charges(),
     });
     if (end.kind === 'saved') return finished(end.patient, settings);
     if (end.kind === 'unsure') return unsure();
@@ -696,6 +742,7 @@ const SimpleDispensingPage: Component = () => {
     }
     visit.current = undefined;
     update([]);
+    setChargesBy({});
     // Nothing is left on the list for the last check, or a message about the
     // list, to speak for.
     setChecked([]);
@@ -721,6 +768,9 @@ const SimpleDispensingPage: Component = () => {
     // (rules › dispensing the visit). Dispense is disabled then, so this is a
     // backstop.
     if (looking()) return;
+    // A plugin says the visit isn't ready (rules › charges). Dispense is
+    // disabled then, so this is a backstop too.
+    if (blocked() !== undefined) return;
     const settings = settingsNow();
     setNotice(undefined);
     markRepriced([]);
@@ -795,11 +845,14 @@ const SimpleDispensingPage: Component = () => {
       dispensedAt: dispensedAt(record),
       forName: whoFor(record),
       patientName: record.patient?.name,
+      patientId: record.patient?.id,
       unnamed: isUnnamedPatientId(record.patient?.id),
       lines: record.lines.nodes,
       newLineIds: {},
     });
     update(listed);
+    // Its service lines are its charges (rules › charges).
+    setChargesBy(chargesOfRecord(record.lines.nodes));
     navigate(simpleHref);
   };
 
@@ -810,6 +863,7 @@ const SimpleDispensingPage: Component = () => {
   const endEdit = (said: Notice): void => {
     setEditing(undefined);
     update([]);
+    setChargesBy({});
     setChecked([]);
     setSearchedIds([]);
     setSearchedRead(undefined);
@@ -846,6 +900,7 @@ const SimpleDispensingPage: Component = () => {
         // is refused rather than taking the stock twice.
         lineIdFor: batchId => (edited.newLineIds[batchId] ??= generateUUID()),
         priceDecimals: settings.priceDecimals,
+        charges: charges(),
       });
       if (end.kind === 'saved') {
         endEdit({
@@ -1652,6 +1707,28 @@ const SimpleDispensingPage: Component = () => {
           notice={listNotice()}
           visit={openVisit()}
           editing={editingList()}
+          charges={charges()}
+          blocked={blocked()}
+          chargesForm={
+            <SimpleVisitChargesSlot
+              visit={chargesView()}
+              onCharges={(key, set, manages) =>
+                setChargesBy(by => withCharges(by, key, set, manages))
+              }
+              onBlocked={setBlock}
+              onFailed={key => {
+                setBlock(key, undefined);
+                const edited = editing();
+                setChargesBy(by =>
+                  withoutCharges(
+                    by,
+                    key,
+                    edited ? chargesOfRecord(edited.lines) : undefined
+                  )
+                );
+              }}
+            />
+          }
         />
       </div>
       <ConfirmDialog

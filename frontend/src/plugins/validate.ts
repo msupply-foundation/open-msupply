@@ -38,6 +38,7 @@ const SLOT_IDS: Record<SlotId, true> = {
   'internalOrder.sidePanelSection': true,
   'host.warningSuppression': true,
   'prescription.paymentForm': true,
+  'prescription.simpleVisitCharges': true,
   'programEnrolment.form': true,
   'encounter.form': true,
   'patient.form': true,

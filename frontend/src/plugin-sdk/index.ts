@@ -130,6 +130,9 @@ export type {
   SaveContext,
   PrescriptionPaymentView,
   PrescriptionPaymentFormProps,
+  SimpleVisitChargesProps,
+  SimpleVisitView,
+  VisitCharge,
 } from './types';
 
 // ── Slot API — the document form slots ──────────────────────────────────────
