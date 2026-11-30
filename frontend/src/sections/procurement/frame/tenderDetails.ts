@@ -371,18 +371,3 @@ export const tenderOfStore = <T extends Pick<Tender, 'storeId'>>(
   tender: T | undefined,
   storeId: string
 ): T | undefined => (tender?.storeId === storeId ? tender : undefined);
-
-/**
- * Source's line at Confirmed: who confirmed the tender and when, then what to
- * do next (`key`).
- */
-export const confirmedNotice = (
-  key: 'tender.sourcing.confirmed-line',
-  tender: Pick<Tender, 'confirmedBy' | 'confirmedDatetime'> | undefined
-): string =>
-  t(key, {
-    user: tender?.confirmedBy?.username ?? '',
-    datetime: tender?.confirmedDatetime
-      ? localisedDateTime(tender.confirmedDatetime)
-      : '',
-  });
