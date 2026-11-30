@@ -2277,6 +2277,7 @@
   "stocktake.line-edit.tab-pricing": "التسعير",
   "stocktake.line-edit.title": "تعديل الصنف",
   "stocktake.line-error.cannot-edit": "لم يعد بالإمكان تعديل هذا الجرد.",
+  "stocktake.line-error.nothing-saved": "لم يُحفظ أي شيء.",
   "stocktake.line-error.reason-not-provided": "سبب التعديل مطلوب.",
   "stocktake.line-error.stock-changed": "تغيّر المخزون منذ بدء العد",
   "stocktake.line-error.stock-reserved": "بعض العبوات محجوزة في مكان آخر",

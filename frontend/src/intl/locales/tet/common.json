@@ -703,6 +703,7 @@
   "stock": "Hare Stock",
   "stocktake.description-template": "Kria husi {{username}} iha {{date}}",
   "stocktake.line-error.cannot-edit": "Stocktake ida ne'e labele hadia tan.",
+  "stocktake.line-error.nothing-saved": "La salva buat ida.",
   "stocktake.line-error.reason-not-provided": "Presiza razaun ajustamentu.",
   "stocktake.line-error.stock-changed": "Stock muda ona hafoin hahu sura",
   "stocktake.line-error.stock-reserved": "Pakote balun rezerva ona iha fatin seluk",
