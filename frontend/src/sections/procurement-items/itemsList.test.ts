@@ -1053,19 +1053,6 @@ describe('lines lock from Confirmed until Finalised (core S5)', () => {
   });
 });
 
-describe('OMS-REG-PRCM-ITM-12.13 at Confirmed, the disabled Add items says items are locked in its tooltip', () => {
-  it('is disabled only at Confirmed, where it is shown', () => {
-    expect(showsAddItems('CONFIRMED', true)).toBe(true);
-    expect(canChangeLines('CONFIRMED', true)).toBe(false);
-  });
-
-  it('reads "Items are locked once the tender is confirmed."', () => {
-    expect(commonEn['tender.items.add-locked-hint']).toBe(
-      'Items are locked once the tender is confirmed.'
-    );
-  });
-});
-
 describe('OMS-REG-PRCM-ITM-12.3 a planning tender with no lines shows the ways to add items in place of the table', () => {
   it('shows them while there are no lines, in Planning, to a user who can add', () => {
     expect(showsAddChoices([], 'PLANNING', true)).toBe(true);
@@ -1111,12 +1098,12 @@ describe('OMS-REG-PRCM-ITM-12.8 with no lines the toolbar holds only Add items',
   });
 });
 
-describe('OMS-REG-PRCM-ITM-12.9 at Confirmed, Add items is disabled, saying that returning the tender to Planning lets items be added', () => {
+describe('OMS-REG-PRCM-ITM-12.13 at Confirmed, Add items is disabled, its tooltip saying items are locked', () => {
   it('is shown, disabled, while the tender can be returned to Planning', () => {
     expect(showsAddItems('CONFIRMED', true)).toBe(true);
     expect(canChangeLines('CONFIRMED', true)).toBe(false);
-    expect(commonEn['tender.items.add-disabled-reason']).toBe(
-      'To add items, return the tender to Planning from the Source tab.'
+    expect(commonEn['tender.items.add-locked-hint']).toBe(
+      'Items are locked once the tender is confirmed.'
     );
   });
 

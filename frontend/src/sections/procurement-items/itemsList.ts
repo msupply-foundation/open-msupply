@@ -99,8 +99,8 @@ export const showsGrip = canChangeLines;
  * Add items, in the toolbar for a user who can edit tenders, while items can
  * be added or the tender can still be returned to Planning to add them
  * (core ui-surface S5): enabled in Planning ({@link canChangeLines}), disabled
- * with its reason at Confirmed, and not shown once the tender is marked as
- * sent.
+ * at Confirmed, its tooltip saying why, and not shown once the tender is
+ * marked as sent.
  */
 export const showsAddItems = (
   status: TenderStatus,
