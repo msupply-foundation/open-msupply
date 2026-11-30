@@ -84,7 +84,7 @@ import {
 } from './itemsList';
 import { saveTenderLine } from './lineSave';
 import { neighbourId, type LineError, type LineSave } from './lineWindow';
-import type { WindowOutcome } from './lineWindows';
+import { isDone, type WindowOutcome } from './lineWindows';
 import { TenderLineWindow } from './TenderLineWindow';
 import {
   DeleteTenderLines,
@@ -343,23 +343,14 @@ export const ItemsTab: Component = () => {
   const [moveRefusal, setMoveRefusal] = createSignal<string>();
 
   let saving = false;
-  const moveTo = async (
+  const sendMove = async (
     ids: readonly TenderLine[],
     lineNumber: number
   ): Promise<WindowOutcome<string>> => {
-    if (saving) return { kind: 'failed' };
-    saving = true;
-    const result = await page.saves.track(
-      MOVE_SAVE_KEY,
-      graphqlFetch(MoveTenderLines, {
-        storeId: page.storeId,
-        input: moveInput(page.tenderId, ids, lineNumber),
-      }),
-      moved =>
-        moved.kind === 'success' &&
-        moved.data.moveTenderLines.__typename !== 'MoveTenderLinesError'
-    );
-    saving = false;
+    const result = await graphqlFetch(MoveTenderLines, {
+      storeId: page.storeId,
+      input: moveInput(page.tenderId, ids, lineNumber),
+    });
     if (result.kind !== 'success') return { kind: 'failed' };
     const response = result.data.moveTenderLines;
     if (response.__typename === 'MoveTenderLinesError')
@@ -367,6 +358,17 @@ export const ItemsTab: Component = () => {
     mutate({ totalCount: response.totalCount, nodes: response.nodes });
     page.saves.refreshed(ITEMS_LIST);
     return { kind: 'done' };
+  };
+  const moveTo = async (
+    ids: readonly TenderLine[],
+    lineNumber: number
+  ): Promise<WindowOutcome<string>> => {
+    if (saving) return { kind: 'failed' };
+    saving = true;
+    const moving = sendMove(ids, lineNumber);
+    await page.saves.track(MOVE_SAVE_KEY, moving.then(isDone));
+    saving = false;
+    return moving;
   };
 
   // A move outside a window shows its refusal under the table.
@@ -386,17 +388,14 @@ export const ItemsTab: Component = () => {
     moveButtons.restore(MOVE_BUTTONS, direction);
   };
 
-  const deleteLines = async (
+  const sendDelete = async (
     toDelete: readonly TenderLine[]
   ): Promise<WindowOutcome<string[]>> => {
     const ids = toDelete.map(line => line.id);
-    const result = await page.saves.track(
-      DELETE_SAVE_KEY,
-      graphqlFetch(DeleteTenderLines, { storeId: page.storeId, ids }),
-      deleted =>
-        deleted.kind === 'success' &&
-        deleteRefusals(deleted.data.deleteTenderLines).length === 0
-    );
+    const result = await graphqlFetch(DeleteTenderLines, {
+      storeId: page.storeId,
+      ids,
+    });
     if (result.kind !== 'success') return { kind: 'failed' };
     const refusals = deleteRefusals(result.data.deleteTenderLines);
     const deleted = new Set(
@@ -405,10 +404,18 @@ export const ItemsTab: Component = () => {
         .map(outcome => outcome.id)
     );
     setSelectedIds(selectedIds().filter(id => !deleted.has(id)));
-    await refetch();
     return refusals.length > 0
       ? { kind: 'refused', refusal: refusals }
       : { kind: 'done' };
+  };
+  const deleteLines = async (
+    toDelete: readonly TenderLine[]
+  ): Promise<WindowOutcome<string[]>> => {
+    const deleting = sendDelete(toDelete);
+    await page.saves.track(DELETE_SAVE_KEY, deleting.then(isDone));
+    const outcome = await deleting;
+    if (outcome.kind !== 'failed') await refetch();
+    return outcome;
   };
 
   // ── Drag to reorder ──────────────────────────────────────────────────────

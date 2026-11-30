@@ -66,8 +66,6 @@ export const TenderDocumentsPanel: Component<
   TenderDocumentsPanelProps
 > = props => {
   const [errorMessage, setErrorMessage] = createSignal<string>();
-  const track: TrackSave = (work, kept) =>
-    (props.track ?? untracked)(work, kept);
 
   // Keyed by value, so a re-render handing the same owner never re-reads.
   const [documents, { refetch }] = createResource(
@@ -127,37 +125,38 @@ export const TenderDocumentsPanel: Component<
       );
       return;
     }
-    const result = await track(
-      uploadTenderDocuments(
-        props.storeId,
-        props.tenderId,
-        props.purpose,
-        files,
-        props.owner
-      ),
-      sent => sent.ok
+    const uploading = uploadTenderDocuments(
+      props.storeId,
+      props.tenderId,
+      props.purpose,
+      files,
+      props.owner
     );
+    await (props.track ?? untracked)(uploading.then(sent => sent.ok));
+    const result = await uploading;
     if (result.ok) await changed();
     else showFailure(result.message);
   };
 
+  // Resolves to whether the version was removed; a refusal shows above the
+  // list.
+  const sendRemove = async (version: { id: string }): Promise<boolean> => {
+    const result = await graphqlFetch(RemoveTenderDocumentVersion, {
+      storeId: props.storeId,
+      input: { id: version.id },
+    });
+    if (result.kind !== 'success') return false;
+    const response = result.data.removeTenderDocumentVersion;
+    if (response.__typename === 'RemoveTenderDocumentVersionError') {
+      showFailure(response.error.description);
+      return false;
+    }
+    return true;
+  };
   const onRemove = async (version: { id: string }) => {
     setErrorMessage(undefined);
-    const result = await track(
-      graphqlFetch(RemoveTenderDocumentVersion, {
-        storeId: props.storeId,
-        input: { id: version.id },
-      }),
-      removed =>
-        removed.kind === 'success' &&
-        removed.data.removeTenderDocumentVersion.__typename !==
-          'RemoveTenderDocumentVersionError'
-    );
-    if (result.kind !== 'success') return;
-    const response = result.data.removeTenderDocumentVersion;
-    if (response.__typename === 'RemoveTenderDocumentVersionError')
-      showFailure(response.error.description);
-    else await changed();
+    const removed = await (props.track ?? untracked)(sendRemove(version));
+    if (removed) await changed();
   };
 
   const onRejected = (rejections: FileRejection<File>[]) =>

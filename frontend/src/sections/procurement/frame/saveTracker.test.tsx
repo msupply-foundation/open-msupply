@@ -27,8 +27,6 @@ const deferred = <T,>() => {
 /** Lets the tracker's `finally` run. */
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 
-const kept = (ok: boolean) => ok;
-
 describe('createSaveTracker', () => {
   it('reads Saved as the tender opens', () => {
     const saves = createSaveTracker();
@@ -38,7 +36,7 @@ describe('createSaveTracker', () => {
   it('reads Saving… while a change goes in, then Saved once it is kept', async () => {
     const saves = createSaveTracker();
     const save = deferred<boolean>();
-    const done = saves.track('plan:reference', save.promise, kept);
+    const done = saves.track('plan:reference', save.promise);
     expect(saves.state()).toBe('saving');
     save.resolve(true);
     await expect(done).resolves.toBe(true);
@@ -47,7 +45,7 @@ describe('createSaveTracker', () => {
 
   it('reads Not saved, never Saved, when a change is refused', async () => {
     const saves = createSaveTracker();
-    await saves.track('plan:reference', Promise.resolve(false), kept);
+    await saves.track('plan:reference', Promise.resolve(false));
     expect(saves.state()).toBe('failed');
   });
 
@@ -55,22 +53,22 @@ describe('createSaveTracker', () => {
     const saves = createSaveTracker();
     const failure = new Error('offline');
     await expect(
-      saves.track('items:list:move', Promise.reject(failure), () => true)
+      saves.track('items:list:move', Promise.reject(failure))
     ).rejects.toBe(failure);
     expect(saves.state()).toBe('failed');
   });
 
   it('reads Saved again once the same change is made again and kept', async () => {
     const saves = createSaveTracker();
-    await saves.track('plan:reference', Promise.resolve(false), kept);
-    await saves.track('plan:reference', Promise.resolve(true), kept);
+    await saves.track('plan:reference', Promise.resolve(false));
+    await saves.track('plan:reference', Promise.resolve(true));
     expect(saves.state()).toBe('saved');
   });
 
   it('stays Not saved when something else is kept', async () => {
     const saves = createSaveTracker();
-    await saves.track('plan:reference', Promise.resolve(false), kept);
-    await saves.track('plan:notes', Promise.resolve(true), kept);
+    await saves.track('plan:reference', Promise.resolve(false));
+    await saves.track('plan:notes', Promise.resolve(true));
     expect(saves.state()).toBe('failed');
   });
 
@@ -78,8 +76,8 @@ describe('createSaveTracker', () => {
     const saves = createSaveTracker();
     const first = deferred<boolean>();
     const second = deferred<boolean>();
-    void saves.track('plan:reference', first.promise, kept);
-    void saves.track('plan:notes', second.promise, kept);
+    void saves.track('plan:reference', first.promise);
+    void saves.track('plan:notes', second.promise);
     first.resolve(true);
     await settle();
     expect(saves.state()).toBe('saving');
@@ -92,8 +90,8 @@ describe('createSaveTracker', () => {
     const saves = createSaveTracker();
     const first = deferred<boolean>();
     const second = deferred<boolean>();
-    void saves.track('plan:reference', first.promise, kept);
-    void saves.track('plan:notes', second.promise, kept);
+    void saves.track('plan:reference', first.promise);
+    void saves.track('plan:notes', second.promise);
     first.resolve(false);
     await settle();
     expect(saves.state()).toBe('saving');
@@ -106,8 +104,8 @@ describe('createSaveTracker', () => {
     const saves = createSaveTracker();
     const earlier = deferred<boolean>();
     const later = deferred<boolean>();
-    void saves.track('plan:reference', earlier.promise, kept);
-    void saves.track('plan:reference', later.promise, kept);
+    void saves.track('plan:reference', earlier.promise);
+    void saves.track('plan:reference', later.promise);
     later.resolve(true);
     await settle();
     // The earlier one fails after the later one was kept: what the user last
@@ -121,8 +119,8 @@ describe('createSaveTracker', () => {
     const saves = createSaveTracker();
     const earlier = deferred<boolean>();
     const later = deferred<boolean>();
-    void saves.track('plan:reference', earlier.promise, kept);
-    void saves.track('plan:reference', later.promise, kept);
+    void saves.track('plan:reference', earlier.promise);
+    void saves.track('plan:reference', later.promise);
     later.resolve(false);
     earlier.resolve(true);
     await settle();
@@ -131,7 +129,7 @@ describe('createSaveTracker', () => {
 
   it('forgets a refused change once the tab holding it is left', async () => {
     const saves = createSaveTracker();
-    await saves.track('plan:typed:reference', Promise.resolve(false), kept);
+    await saves.track('plan:typed:reference', Promise.resolve(false));
     saves.discard('plan');
     expect(saves.state()).toBe('saved');
   });
@@ -141,7 +139,7 @@ describe('createSaveTracker', () => {
     // goes, and the save fails after it.
     const saves = createSaveTracker();
     const save = deferred<boolean>();
-    const saving = saves.track('plan:typed:reference', save.promise, kept);
+    const saving = saves.track('plan:typed:reference', save.promise);
     saves.discard('plan');
     save.resolve(false);
     await saving;
@@ -154,8 +152,8 @@ describe('createSaveTracker', () => {
   it("starts afresh for another tender, ignoring the last tender's saves", async () => {
     const saves = createSaveTracker();
     const inFlight = deferred<boolean>();
-    await saves.track('plan:notes', Promise.resolve(false), kept);
-    void saves.track('plan:reference', inFlight.promise, kept);
+    await saves.track('plan:notes', Promise.resolve(false));
+    void saves.track('plan:reference', inFlight.promise);
     saves.reset();
     expect(saves.state()).toBe('saved');
     inFlight.resolve(false);
@@ -168,7 +166,7 @@ describe('createSaveTracker › clearing on a refresh (#2444)', () => {
   const fail = (
     saves: ReturnType<typeof createSaveTracker>,
     key: string
-  ): Promise<boolean> => saves.track(key, Promise.resolve(false), kept);
+  ): Promise<boolean> => saves.track(key, Promise.resolve(false));
 
   it('forgets a failure once its area is re-read from the server after it', async () => {
     const saves = createSaveTracker();
@@ -310,17 +308,13 @@ describe('createSaveAnnouncement', () => {
       const said = createSaveAnnouncement(saves.state, saves.resets, 0);
       return { saves, said, dispose };
     });
-    await saves.track('plan:shown:incoterm', Promise.resolve(false), kept);
+    await saves.track('plan:shown:incoterm', Promise.resolve(false));
     expect(said()).toBe('failed');
     saves.reset();
     expect(saves.state()).toBe('saved');
     expect(said()).toBeUndefined();
 
-    void saves.track(
-      'plan:shown:incoterm',
-      new Promise<boolean>(() => {}),
-      kept
-    );
+    void saves.track('plan:shown:incoterm', new Promise<boolean>(() => {}));
     await settle();
     expect(said()).toBe('saving');
     saves.reset();
@@ -328,7 +322,7 @@ describe('createSaveAnnouncement', () => {
     expect(said()).toBeUndefined();
 
     // The new tender's own saves are heard as before.
-    await saves.track('plan:shown:incoterm', Promise.resolve(true), kept);
+    await saves.track('plan:shown:incoterm', Promise.resolve(true));
     expect(said()).toBe('saved');
     dispose();
   });

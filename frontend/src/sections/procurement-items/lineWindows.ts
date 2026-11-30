@@ -15,6 +15,10 @@ import { moveMax, moveStart, moveToValid, type TenderLine } from './itemsList';
 export type WindowOutcome<Refusal> =
   { kind: 'done' } | { kind: 'refused'; refusal: Refusal } | { kind: 'failed' };
 
+/** Whether the action was kept: what the tender header's save status counts. */
+export const isDone = (outcome: WindowOutcome<unknown>): boolean =>
+  outcome.kind === 'done';
+
 export interface MoveWindowOptions {
   /** The lines to move, as they were when the window opened. */
   lines: readonly TenderLine[];

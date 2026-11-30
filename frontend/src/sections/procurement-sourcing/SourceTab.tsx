@@ -420,6 +420,21 @@ export const SourceTab: Component = () => {
   const [routeWindowOpen, setRouteWindowOpen] = createSignal(false);
   const [choosing, setChoosing] = createSignal(false);
 
+  /** Sends the route: kept, refused with the server's reason, or neither
+   * when the server wasn't reached. */
+  const putRoute = async (
+    next: Route
+  ): Promise<{ kept: boolean; refused?: string }> => {
+    const result = await graphqlFetch(
+      UpdateTenderAdvertisingRoute,
+      routeVariables(page.storeId, page.tenderId, next)
+    );
+    if (result.kind !== 'success') return { kept: false };
+    const response = result.data.updateTenderAdvertisingRoute;
+    return response.__typename === 'UpdateTenderAdvertisingRouteError'
+      ? { kept: false, refused: response.error.description }
+      : { kept: true };
+  };
   /** Chooses or changes the route; the server removes the suppliers added
    * here when the tender moves onto HSH. Resolves to the server's reason when
    * it refuses, for the question to show on the tab and the Change window
@@ -430,51 +445,39 @@ export const SourceTab: Component = () => {
   ): Promise<string | undefined> => {
     setError(undefined);
     setChoosing(true);
-    const result = await track(
-      graphqlFetch(
-        UpdateTenderAdvertisingRoute,
-        routeVariables(page.storeId, page.tenderId, next)
-      ),
-      sent =>
-        sent.kind === 'success' &&
-        sent.data.updateTenderAdvertisingRoute.__typename !==
-          'UpdateTenderAdvertisingRouteError'
-    );
+    const sending = putRoute(next);
+    await track(sending.then(answer => answer.kept));
+    const answer = await sending;
     setChoosing(false);
-    if (result.kind !== 'success') return;
-    const response = result.data.updateTenderAdvertisingRoute;
-    const refused =
-      response.__typename === 'UpdateTenderAdvertisingRouteError'
-        ? response.error.description
-        : undefined;
-    if (!refused) setRouteWindowOpen(false);
+    if (!answer.kept && answer.refused === undefined) return;
+    if (answer.kept) setRouteWindowOpen(false);
     void refetchSuppliers();
     page.refetch();
-    return refused;
+    return answer.refused;
   };
 
+  /** Removes the selected suppliers; resolves to whether every one was
+   * removed, a refusal shown on the tab. */
+  const sendRemove = async (): Promise<boolean> => {
+    const before = suppliers();
+    const result = await graphqlFetch(DeleteTenderSuppliers, {
+      storeId: page.storeId,
+      ids: selectedIds(),
+    });
+    if (result.kind !== 'success') return false;
+    const refused = removeRefusals(result.data.deleteTenderSuppliers, before);
+    if (refused.reason) setError(removeRefusalMessage(refused));
+    setSelectedIds([]);
+    void refetchSuppliers();
+    return !refused.reason;
+  };
   const remove = async () => {
     setRemoveOpen(false);
     if (busy()) return;
     setBusy(true);
     setError(undefined);
-    const before = suppliers();
-    const result = await page.saves.track(
-      REMOVE_SUPPLIERS_KEY,
-      graphqlFetch(DeleteTenderSuppliers, {
-        storeId: page.storeId,
-        ids: selectedIds(),
-      }),
-      sent =>
-        sent.kind === 'success' &&
-        !removeRefusals(sent.data.deleteTenderSuppliers, before).reason
-    );
+    await page.saves.track(REMOVE_SUPPLIERS_KEY, sendRemove());
     setBusy(false);
-    if (result.kind !== 'success') return;
-    const refused = removeRefusals(result.data.deleteTenderSuppliers, before);
-    if (refused.reason) setError(removeRefusalMessage(refused));
-    setSelectedIds([]);
-    void refetchSuppliers();
   };
 
   // The supplier whose window a row opened.
@@ -1167,8 +1170,8 @@ export const SourceTab: Component = () => {
             busy={choosing()}
             canChoose={canMutate()}
             onChoose={next =>
-              void saveRoute(next, (work, kept) =>
-                page.saves.track(TAB_ROUTE_KEY, work, kept)
+              void saveRoute(next, work =>
+                page.saves.track(TAB_ROUTE_KEY, work)
               ).then(refused => setError(refused))
             }
           />

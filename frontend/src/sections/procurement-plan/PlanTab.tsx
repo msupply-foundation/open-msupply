@@ -148,7 +148,7 @@ export const PlanTab: Component = () => {
   const save = (change: PlanChange) => {
     const run = saves.then(() => runSave(change));
     saves = run.then(() => undefined);
-    void page.saves.track(planSaveKey(change), run, kept => kept);
+    void page.saves.track(planSaveKey(change), run);
   };
 
   // The Edit tender window changes the description and method, which aren't
@@ -311,8 +311,8 @@ export const PlanTab: Component = () => {
                   storeId={page.storeId}
                   tenderId={page.tenderId}
                   purpose="INTERNAL"
-                  track={(work, kept) =>
-                    page.saves.track(documentsSaveKey('INTERNAL'), work, kept)
+                  track={work =>
+                    page.saves.track(documentsSaveKey('INTERNAL'), work)
                   }
                   {...internalDocumentsPanel(node().status, canMutate())}
                   emptyText={t('tender.plan.internal-empty')}
@@ -343,12 +343,8 @@ export const PlanTab: Component = () => {
                   storeId={page.storeId}
                   tenderId={page.tenderId}
                   purpose="FOR_SUPPLIERS"
-                  track={(work, kept) =>
-                    page.saves.track(
-                      documentsSaveKey('FOR_SUPPLIERS'),
-                      work,
-                      kept
-                    )
+                  track={work =>
+                    page.saves.track(documentsSaveKey('FOR_SUPPLIERS'), work)
                   }
                   {...suppliersDocumentsPanel(node().status, canMutate())}
                   emptyText={t('tender.plan.suppliers-empty')}

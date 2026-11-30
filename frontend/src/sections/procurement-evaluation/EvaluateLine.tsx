@@ -425,8 +425,7 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     // Runs later, from the queue: an untracked one-off, never an effect.
     await page.saves.track(
       `${what === 'comment' ? typedScope(lineKey()) : shownScope(lineKey())}:quote:${id}:${what}`,
-      queueSave(lineKey(), () => untrack(() => sendEvaluation(id, change))),
-      kept => kept
+      queueSave(lineKey(), () => untrack(() => sendEvaluation(id, change)))
     );
   };
   const tenderId = () => page.tenderId;
@@ -476,8 +475,7 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
   ): Promise<void> => {
     await page.saves.track(
       `${what === 'note' ? typedScope(lineKey()) : shownScope(lineKey())}:line:${what}`,
-      queueSave(lineKey(), () => untrack(() => sendLineEvaluation(change))),
-      kept => kept
+      queueSave(lineKey(), () => untrack(() => sendLineEvaluation(change)))
     );
   };
   const saveNote = (text: string) =>

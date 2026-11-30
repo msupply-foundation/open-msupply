@@ -46,15 +46,12 @@ export interface SaveTracker {
   state: Accessor<SaveState>;
   /**
    * Counts `work` as a save of `key` until it settles, and records whether it
-   * was kept: `kept(value)` decides, and a rejected promise is never kept.
-   * Resolves (or rejects) as `work` does. Of two saves of the same key, the
-   * one started last decides, whichever answers first.
+   * was kept: `work` resolves to whether it was, as the save itself decides,
+   * and a rejected promise is never kept. Resolves (or rejects) as `work`
+   * does. Of two saves of the same key, the one started last decides,
+   * whichever answers first.
    */
-  track: <T>(
-    key: string,
-    work: Promise<T>,
-    kept: (value: T) => boolean
-  ) => Promise<T>;
+  track: (key: string, work: Promise<boolean>) => Promise<boolean>;
   /** Forgets every failed save in `scope`: a key, or the start of keys. */
   discard: (scope: string) => void;
   /**
@@ -83,10 +80,7 @@ export interface SaveTracker {
 
 /** Counts one save for the header's save status, under a key already chosen
  * (`SaveTracker.track`). */
-export type TrackSave = <T>(
-  work: Promise<T>,
-  kept: (value: T) => boolean
-) => Promise<T>;
+export type TrackSave = (work: Promise<boolean>) => Promise<boolean>;
 
 /** Counts nothing: a save the header's status doesn't follow. */
 export const untracked: TrackSave = work => work;
@@ -129,16 +123,15 @@ export const createSaveTracker = (): SaveTracker => {
     if (next.size !== current.size) setFailed(next);
   };
 
-  const track: SaveTracker['track'] = async (key, work, kept) => {
+  const track: SaveTracker['track'] = async (key, work) => {
     const mine = generation;
     const number = ++started;
     latest.set(key, number);
     setPending(count => count + 1);
     let ok = false;
     try {
-      const value = await work;
-      ok = kept(value);
-      return value;
+      ok = await work;
+      return ok;
     } finally {
       if (mine === generation)
         batch(() => {
