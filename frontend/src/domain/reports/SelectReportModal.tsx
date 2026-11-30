@@ -16,7 +16,7 @@ import { isAndroid } from '../../platform';
 import { printBlob, saveBlob } from '../../platform/openDocument';
 import { ArgumentsModal } from '../json-forms/ArgumentsModal';
 import { timezoneArgument } from '../json-forms/schema';
-import { listReportsByContext, type Report } from './reportsResource';
+import { reportChoices, type Report } from './reportsResource';
 import type { ReportContext, ReportsExtraFilter } from './reportsResource';
 import {
   generateReport,
@@ -74,11 +74,18 @@ export const SelectReportModal: Component<SelectReportModalProps> = props => {
   // mounted only while open). `gated` read so the dialog shows its own spinner
   // rather than tripping an outer Suspense boundary
   // (kdd/solid-reactivity-pitfalls).
+  //
+  // Without the report permission the list is never read, and the picker says
+  // why it is empty (OMS-REG-RPT-12.5).
   const [reports] = createResource(
     () => props.context,
-    context => listReportsByContext(context, props.extraFilter)
+    context => reportChoices(context, props.extraFilter)
   );
-  const options = () => gated(reports) ?? [];
+  const choices = () => gated(reports);
+  const options = () => {
+    const c = choices();
+    return c?.kind === 'listed' ? c.reports : [];
+  };
 
   const [selected, setSelected] = createSignal<Report | null>(null);
   // 'idle' → the pick/format row; 'generating' → blocking spinner + disabled
@@ -283,7 +290,15 @@ export const SelectReportModal: Component<SelectReportModalProps> = props => {
         <Show when={!reports.loading} fallback={<Spinner center />}>
           <Show
             when={options().length > 0}
-            fallback={<div>{t('error.no-forms-available')}</div>}
+            fallback={
+              <div data-testid="report-no-forms">
+                {t(
+                  choices()?.kind === 'forbidden'
+                    ? 'error.no-form-permission'
+                    : 'error.no-forms-available'
+                )}
+              </div>
+            }
           >
             <Combobox
               label={t('title.select-a-form')}
