@@ -64,6 +64,7 @@ import {
 } from '../detail/inboundShipmentStatus';
 import {
   heldInboundQueryScopes,
+  inboundEditReason,
   inboundShipmentHref,
   scopeOf,
 } from '../inboundShipmentScope';
@@ -129,12 +130,36 @@ const InboundShipmentsList: Component = () => {
   // render at a time); each carries `shortcut={ALT_N}` for its badge, none owns
   // the action.
   //
-  // `run` is the manual create, which is the plain button's action and the
-  // split button's default option. The from-a-purchase-order route keeps its
-  // own control.
+  // Without the permission each create stays on screen, disabled, with its
+  // reason (spec/ui-standards/validation.md § permission gating). The two
+  // routes are separate permissions: a manual shipment is the plain scope, one
+  // from a purchase order the external scope.
+  // A user who holds one route's permission is told which kind of shipment
+  // the other route makes (inboundEditReason).
+  const manualReason = () => inboundEditReason('INBOUND_SHIPMENT');
+  const fromOrderReason = () => inboundEditReason('INBOUND_SHIPMENT_EXTERNAL');
+  // The split button is disabled only when neither route is allowed; when
+  // one is, the other is disabled in its menu and the allowed one is the
+  // default.
+  const createReason = () =>
+    manualReason() !== undefined && fromOrderReason() !== undefined
+      ? manualReason()
+      : undefined;
+
+  // Alt+N and the palette do what the visible control does. The split button
+  // (shown to a user who may read purchase orders) is live while either route
+  // is allowed, and its default is the manual route when allowed, else the
+  // from-a-purchase-order one; the plain button is the manual route alone.
+  const offersFromOrder = () => hasPermission('PURCHASE_ORDER_QUERY');
   createAddAction({
     name: 'button.new-shipment',
-    run: () => setCreateMode('manual'),
+    run: () =>
+      setCreateMode(
+        offersFromOrder() && manualReason() !== undefined
+          ? 'fromPurchaseOrder'
+          : 'manual'
+      ),
+    disabledReason: () => (offersFromOrder() ? createReason() : manualReason()),
   });
 
   const tableConfig = createTableConfig({
@@ -238,6 +263,11 @@ const InboundShipmentsList: Component = () => {
     );
   };
   const clearSelection = () => setSelection([]);
+  // Delete needs the edit permission of every scope in the selection.
+  const deleteReason = () =>
+    selection()
+      .map(s => inboundEditReason(s.scope))
+      .find(reason => reason !== undefined);
 
   // A bulk delete of the last page's rows leaves the offset past the new end
   // (src/list/clampPageOffset.ts, issue #1117).
@@ -440,12 +470,13 @@ const InboundShipmentsList: Component = () => {
                 offering the from-a-purchase-order flow as its second option
                 (spec OMS-REG-REPL-02.33); otherwise a plain New shipment button. */}
             <Show
-              when={hasPermission('PURCHASE_ORDER_QUERY')}
+              when={offersFromOrder()}
               fallback={
                 <Button
                   icon={<PlusCircleIcon />}
                   shortcut={ALT_N}
                   data-testid="new-shipment-button"
+                  disabledReason={manualReason()}
                   onClick={() => setCreateMode('manual')}
                 >
                   {t('button.new-shipment')}
@@ -457,11 +488,22 @@ const InboundShipmentsList: Component = () => {
                 testId="new-shipment-button"
                 menuLabel={t('button.new-shipment')}
                 shortcut={ALT_N}
+                disabledReason={createReason()}
+                defaultValue={
+                  manualReason() === undefined ? 'manual' : 'fromPurchaseOrder'
+                }
                 options={[
-                  { value: 'manual', label: t('button.new-shipment') },
+                  {
+                    value: 'manual',
+                    label: t('button.new-shipment'),
+                    disabled: manualReason() !== undefined,
+                    title: manualReason(),
+                  },
                   {
                     value: 'fromPurchaseOrder',
                     label: t('button.new-external-shipment'),
+                    disabled: fromOrderReason() !== undefined,
+                    title: fromOrderReason(),
                   },
                 ]}
                 onAction={value =>
@@ -506,6 +548,7 @@ const InboundShipmentsList: Component = () => {
             variant="ghost"
             shortcut={ALT_N}
             data-testid="nothing-here-create-button"
+            disabledReason={manualReason()}
             onClick={() => setCreateMode('manual')}
           >
             {t('button.create-a-new-one')}
@@ -528,6 +571,7 @@ const InboundShipmentsList: Component = () => {
               storeId={params.storeId}
               selection={selection}
               removesStock={selectionRemovesStock}
+              disabledReason={deleteReason()}
               refetchList={() => void refetch()}
               clearSelection={clearSelection}
             />
@@ -545,6 +589,7 @@ const InboundShipmentsList: Component = () => {
                 ''
               }
               disabled={!singleSelectedId()}
+              disabledReason={manualReason()}
               title={
                 singleSelectedId() ? undefined : t('messages.copy-single-only')
               }

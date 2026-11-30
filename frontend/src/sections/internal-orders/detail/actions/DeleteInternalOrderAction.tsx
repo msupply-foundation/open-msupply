@@ -22,6 +22,8 @@ export const DeleteInternalOrderAction: Component<{
   orderNumber: number;
   /** Draft-and-enabled gate — disables the button off Draft. */
   disabled: boolean;
+  /** Why the action is withheld (a missing permission), shown beside it. */
+  disabledReason?: string | undefined;
   /** Deleted — the view leaves for the list (with a replaced history entry). */
   onDeleted: () => void;
 }> = props => {
@@ -58,6 +60,7 @@ export const DeleteInternalOrderAction: Component<{
         variant="danger"
         icon={<TrashIcon />}
         disabled={props.disabled}
+        disabledReason={props.disabledReason}
         data-testid="delete-internal-order-button"
         onClick={() => setOpen(true)}
       >

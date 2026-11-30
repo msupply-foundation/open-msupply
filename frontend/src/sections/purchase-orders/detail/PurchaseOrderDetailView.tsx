@@ -312,18 +312,26 @@ const PurchaseOrderDetailView: Component = () => {
   // item); the insert's state gate is typed, but the button says so first.
   const canAdd = () => !!info() && canAuthorLines(status());
 
+  // Without the change permission an action the order's state still allows
+  // stays on screen, disabled with this reason (ui-standards/validation.md §
+  // permission gating). An action the state closes is disabled without one.
+  const editReason = () =>
+    hasPermission('PURCHASE_ORDER_MUTATE')
+      ? undefined
+      : t('messages.edit-purchase-orders-not-allowed');
+  const addReason = () => (canAdd() ? editReason() : undefined);
+
   createAddAction({
     name: 'button.add-item',
     run: () => setEditor({}),
     disabled: () => !canAdd(),
+    disabledReason: addReason,
   });
 
   const onAddAction = (choice: string) => {
     if (choice === 'master-list') setMasterListPickerOpen(true);
-    else if (choice === 'import') {
-      if (hasPermission('PURCHASE_ORDER_MUTATE')) setImportOpen(true);
-      else setNotice(t('error.no-purchase-order-import-permission'));
-    } else setEditor({});
+    else if (choice === 'import') setImportOpen(true);
+    else setEditor({});
   };
 
   // Applying a list whose items are all present adds nothing and says
@@ -753,6 +761,7 @@ const PurchaseOrderDetailView: Component = () => {
                   lineCount={lineCount()}
                   disabled={fieldsDisabled()}
                   readOnly={!canMutate()}
+                  editReason={editReason()}
                   edit={edit}
                   onSaveField={saveField}
                   onDeleted={toList}
@@ -774,6 +783,7 @@ const PurchaseOrderDetailView: Component = () => {
                       value="item"
                       shortcut={ALT_N}
                       disabled={!canAdd()}
+                      disabledReason={addReason()}
                       onAction={onAddAction}
                       options={[
                         { value: 'item', label: t('button.add-item') },
@@ -860,6 +870,7 @@ const PurchaseOrderDetailView: Component = () => {
                         pagination={linePagination()}
                         totals={inlineTotals(node)}
                         onMove={onMove}
+                        editReason={editReason()}
                       />
                     }
                   >
@@ -877,12 +888,18 @@ const PurchaseOrderDetailView: Component = () => {
                         storeId={params.storeId}
                         selectedIds={selectedIds}
                         disabled={!canAuthorLines(status())}
+                        disabledReason={
+                          canAuthorLines(status()) ? editReason() : undefined
+                        }
                         onChanged={onLinesChanged}
                       />
                       <CloseLinesAction
                         storeId={params.storeId}
                         selectedIds={selectedIds}
                         disabled={!canCloseLines(status())}
+                        disabledReason={
+                          canCloseLines(status()) ? editReason() : undefined
+                        }
                         onChanged={onLinesChanged}
                       />
                       {/* The pager rides the selection face too: ticking a row
@@ -963,6 +980,7 @@ const PurchaseOrderDetailView: Component = () => {
                       <Button
                         variant="ghost"
                         shortcut={ALT_N}
+                        disabledReason={editReason()}
                         data-testid="nothing-here-create-button"
                         onClick={() => setEditor({})}
                       >

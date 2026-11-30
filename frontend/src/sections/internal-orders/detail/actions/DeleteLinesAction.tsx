@@ -21,6 +21,8 @@ export interface DeleteLinesActionProps {
    * (D32).
    */
   canDelete: () => boolean;
+  /** Why the action is withheld (a missing permission), shown beside it. */
+  disabledReason?: string | undefined;
   /**
    * Deletion succeeded — the detail clears its selection and refetches the page
    * so the removed rows disappear.
@@ -50,6 +52,7 @@ export const DeleteLinesAction: Component<DeleteLinesActionProps> = props => {
       <Button
         variant="danger"
         icon={<TrashIcon />}
+        disabledReason={props.disabledReason}
         data-testid="delete-lines-button"
         onClick={() => setOpen(true)}
       >

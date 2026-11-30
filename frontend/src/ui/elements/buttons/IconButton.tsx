@@ -129,7 +129,8 @@ export const IconButton = (props: IconButtonProps): JSX.Element => {
       </Show>
     </button>
   );
-  // Read once on purpose: the wrapper must never come or go (see above).
+  // Read once on purpose: the wrapper must never come or go (see
+  // WithDisabledReason in DisabledReason.tsx).
   const wrapped = 'disabledReason' in props;
   return (
     <WithDisabledReason

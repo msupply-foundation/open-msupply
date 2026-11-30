@@ -21,6 +21,8 @@ export interface StatusChangeActionProps {
   hasLines: boolean;
   /** The invoice-status-options preference (empty = no restriction). */
   statusOptions: readonly string[];
+  /** Why the user can't change the status (a missing permission). */
+  disabledReason?: string | undefined;
   /** The advance succeeded — merge the returned info over the node in place. */
   onApplied: (node: SupplierReturnInfoFragment) => void;
 }
@@ -124,6 +126,7 @@ export const StatusChangeAction: Component<StatusChangeActionProps> = props => {
               status: statusLabel(next()),
             })}
             testId="status-change-button"
+            disabledReason={props.disabledReason}
           />
         )}
       </Show>

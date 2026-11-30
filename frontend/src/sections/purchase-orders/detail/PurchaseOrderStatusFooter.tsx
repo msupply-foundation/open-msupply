@@ -32,6 +32,7 @@ import {
   currentStep,
   ladderFor,
   moveConfirmation,
+  movePermissionReason,
   moveRefusal,
   nextStatus,
   statusMoment,
@@ -58,6 +59,8 @@ export interface PurchaseOrderStatusFooterProps {
   /** The order's totals, folded into this bar where the band above it has no
    *  room (see PurchaseOrderTotalsStrip's `inline`). */
   totals?: JSX.Element;
+  /** Why the user can't change the order at all (no change permission). */
+  editReason?: string | undefined;
   /** Commit the move; resolves to the server's verdict. */
   onMove: (status: PurchaseOrderStatus) => Promise<{
     ok: boolean;
@@ -74,10 +77,12 @@ export interface PurchaseOrderStatusFooterProps {
  * Every guarantee the ladder makes is THIS component's: the domain compares
  * the requested status against the current one for inequality only, so nothing
  * server-side stops an order moving backwards or jumping forward (contract ⚠️
- * the ladder is a client-side convention). Two of its gates are likewise ours
- * alone — an order with no lines or an empty line, and the authorise
- * permission on entering Approved — and both decline the move IN
- * PLACE without ever raising the confirmation (spec S18).
+ * the ladder is a client-side convention). One of its gates is likewise ours
+ * alone — an order with no lines or an empty line — and it declines the move
+ * IN PLACE, without raising the confirmation (spec S18; moveRefusal). The
+ * permissions (edit, authorise on entering Approved, finalise) are the
+ * server's checks too; this component mirrors them by disabling the button
+ * beforehand, with the reason beside it (validation § permission gating).
  */
 export const PurchaseOrderStatusFooter: Component<
   PurchaseOrderStatusFooterProps
@@ -103,15 +108,25 @@ export const PurchaseOrderStatusFooter: Component<
       date: statusMoment(props.node, rung),
     }));
 
+  // A missing permission disables the move, with the reason beside it
+  // (ui-standards/validation.md § permission gating): the change permission
+  // for any move, plus authorise for entering Approved when the store requires
+  // authorisation, and finalise for Finalised (the server's own checks).
+  const permissionReason = (to: PurchaseOrderStatus) =>
+    props.editReason ??
+    movePermissionReason({
+      target: to,
+      authorisationRequired: props.authorisationRequired,
+      canAuthorise: hasPermission('PURCHASE_ORDER_AUTHORISE'),
+      canFinalise: hasPermission('PURCHASE_ORDER_FINALISE'),
+    });
+
   // Why the move is declined before it is attempted, or undefined. Read at
   // CLICK time, not as a disabled predicate: a refusal that names its reason
   // is more use than a button that cannot be pressed
   // (ui-standards/validation.md § actions).
-  const refusal = (to: PurchaseOrderStatus) =>
+  const refusal = () =>
     moveRefusal({
-      target: to,
-      authorisationRequired: props.authorisationRequired,
-      canAuthorise: hasPermission('PURCHASE_ORDER_AUTHORISE'),
       lineCount: props.lineCount,
       emptyLineCount: props.emptyLineCount,
     });
@@ -119,7 +134,7 @@ export const PurchaseOrderStatusFooter: Component<
   const start = (to: PurchaseOrderStatus) => {
     setErrorMessage(undefined);
     saved.clear();
-    const declined = refusal(to);
+    const declined = refusal();
     if (declined) {
       setErrorMessage(declined);
       return;
@@ -177,6 +192,7 @@ export const PurchaseOrderStatusFooter: Component<
               variant="primary"
               icon={<ArrowRightIcon />}
               disabled={busy()}
+              disabledReason={permissionReason(to())}
               data-testid="status-change-button"
               onClick={() => start(to())}
             >

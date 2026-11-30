@@ -21,6 +21,8 @@ export interface DeleteShipmentsActionProps {
   selectedIds: () => string[];
   /** Deletion succeeded — clear the selection and re-query. */
   onDeleted: () => void;
+  /** Why the user can't delete (a missing permission). */
+  disabledReason?: string | undefined;
 }
 
 // The list's bulk delete (spec S1 bulk actions, OMS-REG-DIST-01.23). Offered
@@ -57,6 +59,7 @@ export const DeleteShipmentsAction: Component<
         variant="danger"
         icon={<TrashIcon />}
         data-testid="delete-lines-button"
+        disabledReason={props.disabledReason}
         onClick={() => setOpen(true)}
       >
         {t('label.delete')}

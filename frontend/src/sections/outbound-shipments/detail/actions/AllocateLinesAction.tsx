@@ -24,6 +24,8 @@ export interface AllocateLinesActionProps {
   /** The selected LINE rows; only placeholders are allocatable. */
   selectedLines: () => OutboundLineFragment[];
   disabled: boolean;
+  /** Why the user may not allocate — the edit permission they lack. */
+  disabledReason?: string | undefined;
   /** Something committed — the view refetches. */
   onCommitted: () => void;
 }
@@ -205,6 +207,7 @@ export const AllocateLinesAction: Component<
         icon={<ZapIcon />}
         data-testid="allocate-lines-button"
         disabled={props.disabled || placeholders().length === 0}
+        disabledReason={props.disabledReason}
         loading={phase() === 'working'}
         onClick={onAllocate}
       >

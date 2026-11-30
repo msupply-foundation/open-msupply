@@ -14,6 +14,8 @@ export interface LineActionProps {
   isExternal: boolean;
   selectedIds: () => string[];
   disabled: boolean;
+  /** Why the user may not change lines — the edit permission they lack. */
+  disabledReason?: string | undefined;
   /**
    * A commit happened — the view refetches the lines page + clears selection.
    */
@@ -36,6 +38,7 @@ export const DeleteLinesAction: Component<LineActionProps> = props => {
         variant="danger"
         icon={<TrashIcon />}
         disabled={props.disabled}
+        disabledReason={props.disabledReason}
         data-testid="delete-lines-button"
         onClick={() => setOpen(true)}
       >

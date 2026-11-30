@@ -10,6 +10,8 @@ export interface CloseLinesActionProps {
   selectedIds: () => string[];
   /** Offered on a SENT order, and only there. */
   disabled: boolean;
+  /** Why the action is withheld (a missing permission), shown beside it. */
+  disabledReason?: string | undefined;
   onChanged: () => void;
 }
 
@@ -25,6 +27,7 @@ export const CloseLinesAction: Component<CloseLinesActionProps> = props => {
         variant="secondary"
         icon={<LockIcon />}
         disabled={props.disabled}
+        disabledReason={props.disabledReason}
         data-testid="close-lines-button"
         onClick={() => setOpen(true)}
       >

@@ -17,6 +17,8 @@ export interface DeleteRequisitionsActionProps {
    * rows disappear.
    */
   onDeleted: () => void;
+  /** Why the action is withheld (a missing permission), shown beside it. */
+  disabledReason?: string | undefined;
 }
 
 // The requisitions-list bulk delete (OMS-FUN-DIS-01.36/.37, spec S6): footer
@@ -58,6 +60,7 @@ export const DeleteRequisitionsAction: Component<
       <Button
         variant="danger"
         icon={<TrashIcon />}
+        disabledReason={props.disabledReason}
         data-testid="delete-lines-button"
         onClick={() => setOpen(true)}
       >
