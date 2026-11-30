@@ -116,7 +116,10 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
       <div class={styles.grid}>
         <div class={styles.fullRow}>
           <HStack justify="between" align="start" wrap>
-            <LabelledValue label={t('label.description')}>
+            <LabelledValue
+              label={t('label.description')}
+              class={styles.description}
+            >
               <span
                 class={styles.headline}
                 data-testid="tender-plan-description"
