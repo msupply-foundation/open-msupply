@@ -702,7 +702,7 @@ async fn documents_list_versions_oldest_first_and_a_version_can_be_removed() {
     }
     let versions = TenderDocumentVersionRowRepository::new(&connection);
     let now = Utc::now().naive_utc();
-    for (id, record_id, minutes_ago) in [
+    for (id, document_id, minutes_ago) in [
         ("plan_v2", "internal_doc", 1),
         ("plan_v1", "internal_doc", 5),
         ("rfx_v1", "supplier_doc", 3),
@@ -710,8 +710,8 @@ async fn documents_list_versions_oldest_first_and_a_version_can_be_removed() {
         versions
             .upsert_one(&TenderDocumentVersionRow {
                 id: id.to_string(),
-                tender_document_id: record_id.to_string(),
-                file_name: format!("{record_id}.pdf"),
+                tender_document_id: document_id.to_string(),
+                file_name: format!("{document_id}.pdf"),
                 created_datetime: now - Duration::minutes(minutes_ago),
                 created_by: mock_user_account_a().id,
                 ..Default::default()
@@ -724,7 +724,7 @@ async fn documents_list_versions_oldest_first_and_a_version_can_be_removed() {
             ... on TenderNode {
                 documents(purpose: $purpose) {
                     id purpose tenderSupplierId
-                    versions { id fileName recordId user { userId } }
+                    versions { id fileName user { userId } }
                 }
             }
         }
