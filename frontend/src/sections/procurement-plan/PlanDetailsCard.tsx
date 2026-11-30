@@ -139,7 +139,7 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
               </Button>
             </Show>
             {/* In Edit's place once confirmed: it says why the fields below
-                are read only, and wraps under the name on a narrow card. */}
+                are read only, and wraps under the description on a narrow card. */}
             <Show when={confirmedByText(props.plan)}>
               {text => (
                 <Text
