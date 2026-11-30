@@ -858,6 +858,8 @@
   "info.server-restarting": "Reiniciando o Servidor...",
   "initialise.body": "Para começar, vamos precisar ajustar as configurações para sincronizar com mSupply. Por favor, insira os valores e clique em Salvar.\n\nSe você não tem certeza do que inserir, contacte support@msupply.foundation.",
   "initialise.heading": "Bem-vindo!",
+  "initialise.tab-legacy-sync": "Sincronização legada",
+  "initialise.tab-standalone": "Autónomo",
   "internal-order": "Pedidos Internos",
   "inventory": "Inventário",
   "inventory-additions": "Adição de inventário",

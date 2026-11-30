@@ -237,6 +237,8 @@
   "info.server-restarting": "Servedor restart... ona.",
   "initialise.body": "Atu hahu, ita preciza atu konfigura settings atu nune'e bele sinkroniza ho mSupply. Favor hatama valor sira no hanehan salva.\nKarik sei duvidas, favor kontaktu support@msupply.foundation.",
   "initialise.heading": "Bem Vindu!",
+  "initialise.tab-legacy-sync": "Sinkroniza legadu",
+  "initialise.tab-standalone": "Independente",
   "internal-order": "Pedidu Internal",
   "inventory": "Armazen",
   "items": "Items",

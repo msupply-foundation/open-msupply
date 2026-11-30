@@ -711,6 +711,8 @@
   "info.server-restarting": "Сервер перезагружается...",
   "initialise.body": "Чтобы начать работу, нам нужно настроить параметры для синхронизации с mSupply. Пожалуйста, введите значения и нажмите кнопку Сохранить.\n\nЕсли вы не уверены в том, что нужно вводить, обратитесь на support@msupply.foundation.",
   "initialise.heading": "Добро пожаловать!",
+  "initialise.tab-legacy-sync": "Старая система",
+  "initialise.tab-standalone": "Автономный",
   "internal-order": "Внутренние Заказы",
   "inventory": "Инвентарь",
   "inventory-additions": "Пополнение инвентаря",

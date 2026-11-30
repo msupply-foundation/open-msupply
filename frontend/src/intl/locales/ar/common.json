@@ -628,6 +628,8 @@
   "init.url-required": "عنوان URL للخادم المركزي مطلوب",
   "initialise.body": "للبدء، سنحتاج إلى تهيئة الإعدادات للمزامنة مع mSupply. يرجى إدخال القيم والنقر فوق حفظ.\n\nإذا لم تكن متأكدًا مما يجب إدخاله، فاتصل بـ support@msupply.foundation.",
   "initialise.heading": "أهلاً وسهلاً بك!",
+  "initialise.tab-legacy-sync": "المزامنة القديمة",
+  "initialise.tab-standalone": "مستقل",
   "internal-order": "الطلبات الداخلية",
   "inventory": "المخزون",
   "inventory-additions": "إضافة في المخزون",

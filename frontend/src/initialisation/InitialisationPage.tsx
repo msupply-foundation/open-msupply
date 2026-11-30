@@ -655,7 +655,7 @@ export const InitialisationPage: Component<{
   const StandaloneCentralForm = () => (
     <form
       class={styles.form}
-      aria-label={t('initialise.central-standalone')}
+      aria-label={t('initialise.tab-standalone')}
       onSubmit={submitStandalone}
     >
       <TextField
@@ -772,12 +772,12 @@ export const InitialisationPage: Component<{
                     tabs={[
                       {
                         value: 'legacy-sync',
-                        label: t('initialise.legacy-sync'),
+                        label: t('initialise.tab-legacy-sync'),
                         disabled: modeLocked(),
                       },
                       {
                         value: 'standalone',
-                        label: t('initialise.central-standalone'),
+                        label: t('initialise.tab-standalone'),
                         disabled: modeLocked(),
                       },
                     ]}
