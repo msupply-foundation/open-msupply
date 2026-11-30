@@ -119,6 +119,7 @@ import {
   productText,
   packsText,
   lineReadScope,
+  lineScope,
   pagerText,
   QUOTE_COLUMN,
   QUOTE_PINNING,
@@ -225,11 +226,6 @@ const HintedHeader = (props: { text: string; hint: string }) => (
  */
 export const EvaluateLine: Component<EvaluateLineProps> = props => {
   const page = useTenderPage();
-  // Leaving a line drops what its comments and note held.
-  createEffect(() => {
-    const lineId = props.lineId;
-    onCleanup(() => page.saves.discard(`evaluate:${lineId}`));
-  });
   const [, setParams] = useSearchParams<{ line?: string; tab?: string }>();
   const home = () => homeCurrency();
 
@@ -361,7 +357,16 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
   // it reads.
   const [saveError, setSaveError] = createSignal<string>();
   const queueSave = createSaveQueue();
-  const lineKey = () => shown.line?.id ?? props.lineId;
+  // The line on screen, which every save changes and whose saves the header
+  // counts under its scope (`lineScope`). While the pager's next line loads,
+  // the last one is still on screen. The line's read goes by the line it
+  // reads instead (`lineReadScope`).
+  const lineKey = createMemo(() => shown.line?.id ?? props.lineId);
+  // Leaving the line on screen drops what its comments and note held.
+  createEffect(() => {
+    const lineId = lineKey();
+    onCleanup(() => page.saves.discard(lineScope(lineId)));
+  });
   const saved = async (
     response:
       | ({ __typename: 'TenderEvaluationLineNode' } & PageLine)

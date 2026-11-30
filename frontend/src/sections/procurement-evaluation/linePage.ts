@@ -94,8 +94,9 @@ export const lineReadKey = (read: {
 // the line, or a save's answer (the whole line), redraws it. A comment or the
 // note keeps the user's typing when refused, so only saving it again or
 // leaving the line puts it right.
-export const shownScope = (lineId: string) => `evaluate:${lineId}:shown`;
-export const typedScope = (lineId: string) => `evaluate:${lineId}:typed`;
+export const lineScope = (lineId: string) => `evaluate:${lineId}`;
+export const shownScope = (lineId: string) => `${lineScope(lineId)}:shown`;
+export const typedScope = (lineId: string) => `${lineScope(lineId)}:typed`;
 
 /**
  * The saves a read of `lineId` puts right once it lands, for the header's
@@ -109,7 +110,7 @@ export const typedScope = (lineId: string) => `evaluate:${lineId}:typed`;
 export const lineReadScope = (
   lineId: string,
   onScreen: string | undefined
-): string => (lineId === onScreen ? shownScope(lineId) : `evaluate:${lineId}`);
+): string => (lineId === onScreen ? shownScope(lineId) : lineScope(lineId));
 
 /** The quotes table's rows: one per quote, in the order the server read
  *  them. */
