@@ -98,11 +98,17 @@ export const PlanTab: Component = () => {
   const canMutate = () => hasPermission('TENDER_MUTATE');
 
   // Read without suspending: a save replaces the node while fields are being
-  // typed in.
+  // typed in. It reads as the tab opens, when every box shows the server's
+  // value, typed ones too: so a Plan save that failed after the tab was last
+  // left no longer leaves the page Not saved.
   const [data, { mutate }] = createResource(
     () => ({ storeId: page.storeId, id: page.tenderId }),
     async variables => {
-      const result = await graphqlFetch(TenderPlan, variables);
+      const result = await page.saves.refresh(
+        'plan',
+        graphqlFetch(TenderPlan, variables),
+        read => read.kind === 'success'
+      );
       return result.kind === 'success' &&
         result.data.tender.__typename === 'TenderNode'
         ? result.data.tender

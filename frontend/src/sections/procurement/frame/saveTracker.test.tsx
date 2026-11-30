@@ -136,6 +136,21 @@ describe('createSaveTracker', () => {
     expect(saves.state()).toBe('saved');
   });
 
+  it('keeps a save that fails after its tab was left until the tab is read again', async () => {
+    // A Plan field is left by clicking another tab: the save goes in, the tab
+    // goes, and the save fails after it.
+    const saves = createSaveTracker();
+    const save = deferred<boolean>();
+    const saving = saves.track('plan:typed:reference', save.promise, kept);
+    saves.discard('plan');
+    save.resolve(false);
+    await saving;
+    expect(saves.state()).toBe('failed');
+    // Back on Plan, its read shows every box as the server keeps it.
+    await saves.refresh('plan', Promise.resolve('plan'), () => true);
+    expect(saves.state()).toBe('saved');
+  });
+
   it("starts afresh for another tender, ignoring the last tender's saves", async () => {
     const saves = createSaveTracker();
     const inFlight = deferred<boolean>();

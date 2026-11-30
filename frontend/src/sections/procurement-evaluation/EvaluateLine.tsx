@@ -118,6 +118,7 @@ import {
   packsOfText,
   productText,
   packsText,
+  lineReadScope,
   pagerText,
   QUOTE_COLUMN,
   QUOTE_PINNING,
@@ -139,10 +140,12 @@ import {
   showPricesIsNextStep,
   showsLowest,
   showsRankCheapestFirst,
+  shownScope,
   specificationText,
   supplierDocumentRows,
   totalHeader,
   totalText,
+  typedScope,
   underMonthsText,
   unitCostHeader,
   unitCostText,
@@ -205,14 +208,6 @@ const HintedHeader = (props: { text: string; hint: string }) => (
   </span>
 );
 
-// The line page's saves, for the header's save status (saveTracker.ts). A
-// decision or a rank shows the line as the server keeps it, so a re-read of
-// the line, or a save's answer (the whole line), redraws it. A comment or the
-// note keeps the user's typing when refused, so only saving it again or
-// leaving the line puts it right.
-const shownScope = (lineId: string) => `evaluate:${lineId}:shown`;
-const typedScope = (lineId: string) => `evaluate:${lineId}:typed`;
-
 /**
  * The line page (spec/procurement/evaluation ui-surface EV2), in the tab's
  * body in place of the list: the title row with Show prices and the pager,
@@ -242,6 +237,15 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
   const [userSort, setUserSort] = createSignal<QuoteSort>();
   const sort = () => quoteSort(userSort(), props.showPrices);
 
+  // The line the page shows, in a store (kdd/solid-reactivity-pitfalls › No
+  // remounts on interaction): a save answers with the line, which is merged
+  // in by id, so a judged quote's row changes in place and an input in
+  // another row keeps its focus. A fresh read (another line, a sort, new
+  // rates) gives the table new rows, as its figures may all have changed.
+  const [shown, setShown] = createStore<{ line: PageLine | undefined }>({
+    line: undefined,
+  });
+
   // Keyed by the serialised variables, so an equal read never refetches.
   const [data, { refetch: rereadLine }] = createResource(
     () =>
@@ -257,7 +261,10 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
       // The offset is the browser's: a shelf life given as an expiry date is
       // counted from the user's today.
       const result = await page.saves.refresh(
-        shownScope(variables.tenderLineId),
+        lineReadScope(
+          variables.tenderLineId,
+          untrack(() => shown.line?.id)
+        ),
         graphqlFetch(TenderEvaluationLine, {
           ...variables,
           timezoneOffset: browserTimezoneOffsetHours(),
@@ -275,14 +282,6 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
   );
   const detail = () => gated(data) ?? undefined;
 
-  // The line the page shows, in a store (kdd/solid-reactivity-pitfalls › No
-  // remounts on interaction): a save answers with the line, which is merged
-  // in by id, so a judged quote's row changes in place and an input in
-  // another row keeps its focus. A fresh read (another line, a sort, new
-  // rates) gives the table new rows, as its figures may all have changed.
-  const [shown, setShown] = createStore<{ line: PageLine | undefined }>({
-    line: undefined,
-  });
   const [read, setRead] = createSignal(0);
   // The store writes into what it is given: a copy, never the fetched object.
   const mergeLine = (next: TenderEvaluationPageLineFragment) =>
