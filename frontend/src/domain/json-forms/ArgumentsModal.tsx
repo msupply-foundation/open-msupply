@@ -56,6 +56,7 @@ import {
   dateFieldViolation,
   dateRangeViolation,
   dayStartInstant,
+  numberFieldViolation,
   parseArgumentSchema,
   periodSearchWrites,
   seedDefaults,
@@ -403,6 +404,22 @@ export const ArgumentsModal = (props: ArgumentsModalProps) => {
     }
   };
 
+  // Shown at once, like a date out of bounds (OMS-REG-RPT-10.47 / .48).
+  const numberError = (
+    field: Extract<ParsedField, { kind: 'number' }>
+  ): string | undefined => {
+    switch (numberFieldViolation(field, values[field.key])) {
+      case 'integer':
+        return t('error.number-whole');
+      case 'min':
+        return t('error.number-min', { min: field.minimum ?? '' });
+      case 'max':
+        return t('error.number-max', { max: field.maximum ?? '' });
+      default:
+        return undefined;
+    }
+  };
+
   // OK: block while a rendered required field is empty (OMS-REG-RPT-10.13 —
   // the inline error appears at the field), then emit the cleaned values:
   // empties stripped (absent ≠ "" server-side), numbers as numbers
@@ -422,10 +439,14 @@ export const ArgumentsModal = (props: ArgumentsModalProps) => {
     });
     // A date outside its bounds also blocks (OMS-REG-RPT-10.40) — only typed
     // entry can produce one, and its message is already showing at the field.
+    // So does a number outside its schema bounds (OMS-REG-RPT-10.47 / .48).
     const outOfBounds = fields().some(
       field =>
-        field.kind === 'date' &&
-        dateFieldViolation(field, values, todayCalendarDate()) !== undefined
+        (field.kind === 'date' &&
+          dateFieldViolation(field, values, todayCalendarDate()) !==
+            undefined) ||
+        (field.kind === 'number' &&
+          numberFieldViolation(field, values[field.key]) !== undefined)
     );
     if (missing || outOfBounds) {
       setAttempted(true);
@@ -499,7 +520,9 @@ export const ArgumentsModal = (props: ArgumentsModalProps) => {
                     value={numberValue(numberField.key)}
                     disabled={numberField.readOnly}
                     required={numberField.required}
-                    error={requiredError(numberField)}
+                    error={
+                      requiredError(numberField) ?? numberError(numberField)
+                    }
                     onChange={value => setValues(numberField.key, value)}
                   />
                 )}
