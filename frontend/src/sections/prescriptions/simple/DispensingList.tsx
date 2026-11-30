@@ -6,13 +6,7 @@ import {
   Show,
   type JSX,
 } from 'solid-js';
-import {
-  formatCurrency,
-  roundedText,
-  t,
-  tPlural,
-  type LocaleKey,
-} from '@/intl';
+import { formatCurrency, t, tPlural } from '@/intl';
 import { NumberField } from '@/ui/elements/inputs/NumberField';
 import { Button } from '@/ui/elements/buttons/Button';
 import { LinkButton } from '@/ui/elements/buttons/LinkButton';
@@ -30,11 +24,16 @@ import {
 import { createMediaQuery } from '@/ui/utils/createMediaQuery';
 import { createFocusTargets } from '@/ui/utils/createFocusTarget';
 import {
+  countsInDoses,
+  enteredUnits,
   linePrice,
+  shownAmount,
   stockFor,
+  wholeWithin,
   type ListLine,
   type MedicineCard,
 } from './simpleDispensingLogic';
+import { amountFigure, amountText, countUnit, countedOf } from './amountText';
 import type { VisitLine } from './dispensedVisit';
 import { StepHeading } from './StepHeading';
 import { whoTheListIsFor } from './listHead';
@@ -477,7 +476,9 @@ export const DispensingList = (props: {
                             >
                               <td>
                                 <span class={styles.name}>{line.name}</span>
-                                <Show when={line.unit}>
+                                {/* Doses for a vaccine counted in doses
+                                    (rules › vaccines in doses). */}
+                                <Show when={countUnit(line)}>
                                   {unit => (
                                     <span class={styles.unit}>{unit()}</span>
                                   )}
@@ -486,7 +487,7 @@ export const DispensingList = (props: {
                               <td data-numeric data-testid="line-amount">
                                 {line.units === undefined
                                   ? ''
-                                  : roundedText(line.units)}
+                                  : amountFigure(line, line.units)}
                               </td>
                               <td data-numeric data-testid="line-price">
                                 {formatCurrency(line.price)}
@@ -561,15 +562,15 @@ export const DispensingList = (props: {
                     {line => {
                       const card = () => props.cardOf(line.itemId);
                       const name = () => card()?.item.name ?? '';
-                      const unit = () => card()?.item.unitName ?? '';
+                      // Amounts read and are typed in doses for a vaccine
+                      // counted in doses (rules › vaccines in doses); the
+                      // line holds units.
+                      const counted = () => countedOf(card());
                       const stock = () => stockFor(card(), line.units);
-                      // The unit as set up, never pluralised (#666); an item
-                      // with no unit leaves no gap.
-                      const amountText = (key: LocaleKey, quantity: number) =>
-                        t(key, {
-                          quantity: roundedText(quantity),
-                          unit: unit(),
-                        }).replace(/\s+/g, ' ');
+                      // What a short line can give instead: the stock, or a
+                      // vaccine's whole doses within it.
+                      const giveInstead = () =>
+                        wholeWithin(stock(), counted().lens);
                       return (
                         <tbody
                           data-testid={`dispensing-list-line-${line.itemId}`}
@@ -577,9 +578,9 @@ export const DispensingList = (props: {
                           <tr>
                             <td>
                               <span class={styles.name}>{name()}</span>
-                              <Show when={card()?.item.unitName}>
-                                {unit => (
-                                  <span class={styles.unit}>{unit()}</span>
+                              <Show when={countUnit(counted())}>
+                                {label => (
+                                  <span class={styles.unit}>{label()}</span>
                                 )}
                               </Show>
                             </td>
@@ -592,17 +593,21 @@ export const DispensingList = (props: {
                                 // is one width and lines up under its
                                 // heading.
                                 width="full"
-                                decimalLimit={2}
+                                // Whole doses, as the amount box takes them.
+                                decimalLimit={countsInDoses(card()) ? 0 : 2}
                                 // No max: the page stops an amount at the stock
                                 // itself, so the line can say why. It answers
                                 // inside onChange, even with the value it held.
                                 parentAnswersSynchronously
                                 disabled={props.locked}
-                                value={line.units}
+                                value={shownAmount(counted(), line.units)}
                                 ref={amountFields.ref(line.itemId)}
                                 data-testid="line-amount-input"
-                                onChange={units =>
-                                  props.onAmount(line.itemId, units)
+                                onChange={amount =>
+                                  props.onAmount(
+                                    line.itemId,
+                                    enteredUnits(card(), amount)
+                                  )
                                 }
                               />
                             </td>
@@ -632,6 +637,7 @@ export const DispensingList = (props: {
                                     data-testid="line-stock-limit"
                                   >
                                     {amountText(
+                                      counted(),
                                       'messages.only-units-in-stock',
                                       stock()
                                     )}
@@ -656,6 +662,7 @@ export const DispensingList = (props: {
                                     </strong>{' '}
                                     {stock() > 0
                                       ? amountText(
+                                          counted(),
                                           'messages.stock-now-shows',
                                           stock()
                                         )
@@ -663,7 +670,7 @@ export const DispensingList = (props: {
                                   </p>
                                   <div class={styles.lineActions}>
                                     <Show
-                                      when={stock() > 0}
+                                      when={giveInstead() > 0}
                                       fallback={
                                         <Button
                                           variant="secondary"
@@ -684,11 +691,17 @@ export const DispensingList = (props: {
                                         disabled={props.locked}
                                         data-testid="give-instead-button"
                                         onClick={() =>
-                                          props.onAmount(line.itemId, stock())
+                                          props.onAmount(
+                                            line.itemId,
+                                            giveInstead()
+                                          )
                                         }
                                       >
                                         {t('button.give-instead', {
-                                          quantity: roundedText(stock()),
+                                          quantity: amountFigure(
+                                            counted(),
+                                            giveInstead()
+                                          ),
                                         })}
                                       </Button>
                                     </Show>

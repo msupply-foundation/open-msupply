@@ -1,10 +1,11 @@
-import { round9 } from '@/domain/allocation';
+import { round9, type AllocateUnit } from '@/domain/allocation';
 import type { LocaleKey } from '@/intl';
 import {
   asPrescriptionStatus,
   canCancelPrescription,
 } from '../prescriptionStatus';
 import { itemsGiven } from '../list/medicinesGiven';
+import { countLens } from './simpleDispensingLogic';
 import type { SimpleDispensedRecordResult } from './dispensedVisit.generated';
 
 // A dispensed visit, open on the Simple screen (spec/prescriptions rules › a
@@ -22,9 +23,14 @@ type RecordLine = DispensedRecord['lines']['nodes'][number];
 export interface VisitLine {
   itemId: string;
   name: string;
-  unit: string | null;
+  unitName: string | null;
   /** The amount given in the item's unit; undefined for a service. */
   units: number | undefined;
+  /**
+   * What the amount reads in: doses for a vaccine counted in doses (rules ›
+   * vaccines in doses), else units.
+   */
+  lens: AllocateUnit;
   /** What the record charges for it. */
   price: number;
 }
@@ -33,17 +39,22 @@ export interface VisitLine {
  * The record's lines as the open visit lists them: each medicine once, its
  * amount (in its unit) and price added up over its batches, by name, grouped
  * as Dispensing records groups them (`itemsGiven`), so the two agree. A
- * service shows its price and no amount.
+ * service shows its price and no amount. `inDoses` is manage vaccines in
+ * doses: a vaccine's amount then reads in doses, as on the cards.
  */
-export const visitLines = (lines: readonly RecordLine[]): VisitLine[] =>
+export const visitLines = (
+  lines: readonly RecordLine[],
+  inDoses = false
+): VisitLine[] =>
   itemsGiven(lines, { services: true }).map(given => {
     const first = given.lines[0];
     const isService = first?.type === 'SERVICE';
     return {
       itemId: given.itemId,
       name: given.name,
-      unit: first?.item.unitName ?? null,
+      unitName: first?.item.unitName ?? null,
       units: isService ? undefined : given.amount,
+      lens: first ? countLens(first.item, inDoses) : { kind: 'units' },
       price: round9(given.lines.reduce((sum, l) => sum + l.totalAfterTax, 0)),
     };
   });
