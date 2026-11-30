@@ -611,13 +611,13 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
     // allocate's ordering — with rows holding nothing allocatable sunk to
     // the bottom (OMS-REG-SMV-11.37). Snapshot the seeded allocation first: the
     // on-hold manual exception and the sinking both judge it (OMS-REG-SMV-11.35/.36).
-    // Each row is COPIED before it reaches the draft store: the store writes
+    // Each row is DEEP-COPIED into the draft store: the store writes
     // edits into the objects it holds, and graphqlFetch hands back the same
     // parsed response when the server's answer is unchanged — so seeding the
     // raw rows would write a cancelled edit into that shared response, and the
     // next open would show it as if it were saved.
     const sorted = data.draftLines
-      .map(line => ({ ...line }))
+      .map(line => structuredClone(line))
       .sort((a, b) => fillOrderCompare(a, b, allocationPrefs()));
     seededPacksById = new Map(
       sorted.map(line => [line.id, line.numberOfPacks])
@@ -1168,7 +1168,20 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
   const setVvmStatus = (id: string, status: VvmStatus | null) => {
     const index = draft.findIndex(line => line.id === id);
     if (index < 0) return;
-    setDraft(index, 'vvmStatus', status);
+    // A copy, not the picker's own option: the store merges a later choice
+    // into the object it holds, which would change the option list.
+    setDraft(
+      index,
+      'vvmStatus',
+      status
+        ? {
+            id: status.id,
+            description: status.description,
+            unusable: status.unusable,
+            priority: status.priority,
+          }
+        : null
+    );
     if (status?.unusable) {
       // The forced zero is a per-batch packs change like any other — the
       // Issue field mirrors it (OMS-REG-SMV-11.24/.25, OMS-REG-DIST-03.40).
