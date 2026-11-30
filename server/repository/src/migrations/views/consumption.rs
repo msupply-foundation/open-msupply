@@ -18,12 +18,6 @@ impl ViewMigrationFragment for ViewMigration {
     }
 
     fn rebuild_view(&self, connection: &StorageConnection) -> anyhow::Result<()> {
-        let absolute = if cfg!(feature = "postgres") {
-            "@"
-        } else {
-            "abs"
-        };
-
         // Make sure 'consumption' for the day is based on local date
         let utc_datetime_to_local_date = "date(stock_movement.datetime)";
         // sql_utc_datetime_as_local_date(cfg!(feature = "postgres"), "stock_movement.datetime");
@@ -38,7 +32,12 @@ impl ViewMigrationFragment for ViewMigration {
                     'n/a' as id,
                     stock_movement.item_id AS item_id,
                     stock_movement.store_id AS store_id,
-                    {absolute}(COALESCE(stock_movement.quantity, 0)) AS quantity,
+                    -- Consumption is stock leaving the store, so negate the movement rather than
+                    -- take abs() of it: stock coming back on a shipment or prescription takes its
+                    -- quantity off again. That is how a cancellation nets to zero, both the reversal
+                    -- cancelling a prescription creates and a legacy mSupply cancellation's negative
+                    -- lines, which arrive as stock in. mSupply's aggregator sums the same way.
+                    -(COALESCE(stock_movement.quantity, 0)) AS quantity,
                     {utc_datetime_to_local_date} AS date,
                     stock_movement.invoice_type AS invoice_type,
                     stock_movement.name_id AS name_id,
