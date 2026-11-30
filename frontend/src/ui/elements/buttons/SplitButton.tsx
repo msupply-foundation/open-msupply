@@ -1,14 +1,28 @@
-import { children, createSignal, For, Show, type JSX } from 'solid-js';
+import {
+  children,
+  createSignal,
+  createUniqueId,
+  For,
+  Show,
+  type JSX,
+} from 'solid-js';
 import * as DropdownMenu from '@kobalte/core/dropdown-menu';
 import { t } from '../../../intl';
 import { ChevronDownIcon } from '../../icons';
 import { createRipple } from '../../utils/createRipple';
+import { WithDisabledReason } from '../feedback/DisabledReason';
 import { usePortalMount } from '../../utils/portalMount';
 import { Ripple } from './Ripple';
 import { ShortcutBadge } from '../keyboard/ShortcutBadge';
 import { ariaKeyshortcuts, type Shortcut } from '../../utils/shortcuts';
 // The collapse tiers, shared with <Button> so the two can't drift.
 import { collapseTier, type Collapsible } from './collapsible';
+import {
+  optionPickable,
+  needsReasonMark,
+  optionReason,
+  splitButtonState,
+} from './splitButtonState';
 import styles from './SplitButton.module.css';
 
 export interface SplitButtonOption {
@@ -20,11 +34,23 @@ export interface SplitButtonOption {
    *  status-change menu that lists every status for context. */
   disabled?: boolean;
   /**
-   * Explanation shown as a native tooltip when the entry is disabled — the
-   * "disable with reason" convention (prefer disabling with an explanation over
-   * hiding an unavailable option; ui-surface cross-cutting).
+   * Why the entry is disabled — the "disable with reason" convention (prefer
+   * disabling with an explanation over hiding an unavailable option;
+   * ui-surface cross-cutting). Shown as a line of text under the entry's label,
+   * so it can be read on a touch screen, where a hover tooltip never appears
+   * (ui-standards/validation § permission gating); also the native title.
    */
   title?: string;
+  /**
+   * Why this option is withheld for a missing permission. The option shows
+   * greyed, with the reason as text under its label, like `disabled`. While it is the
+   * selected option, the MAIN half is disabled and the reason shows beside the
+   * control behind the same info mark as `disabledReason`; the caret stays
+   * live, so another option can still be picked (ui-standards/validation §
+   * permission gating). An option that passes the key at all, even as
+   * `undefined`, gives the control the mark's wrapper from the start.
+   */
+  disabledReason?: string | undefined;
 }
 
 interface SplitButtonProps {
@@ -87,6 +113,15 @@ interface SplitButtonProps {
    * unavailable.
    */
   disabledTitle?: string;
+  /**
+   * Why this action is withheld — the same prop `Button` takes. Set, it
+   * disables the whole control and shows the reason beside it behind an info
+   * mark that opens on tap, focus and hover (ui-standards/validation §
+   * permission gating). Use this, not `disabledTitle`, for a missing
+   * permission: a hover title never shows on a tablet. The mark gets
+   * `<testId>-disabled-reason`.
+   */
+  disabledReason?: string | undefined;
   /**
    * Collapse the MAIN half to just its icon to save space (the `<Button>`
    * `collapsible` contract, same two tiers — `true` for phone widths <600px,
@@ -151,9 +186,16 @@ export const SplitButton = (props: SplitButtonProps) => {
   };
 
   const variant = () => props.variant ?? 'primary';
-  // Busy is inertness on top of any caller-set disabled — one accessor so both
-  // halves and the ripples agree.
-  const inert = () => props.disabled === true || props.loading === true;
+  // Which half is closed, and why (splitButtonState.ts): busy, `disabled` or
+  // the control's reason close both, so the halves and the ripples agree; the
+  // selected option's reason closes the main half alone, so the caret can
+  // still pick another option.
+  const gate = () => splitButtonState(props, selectedOption());
+  const controlReason = () => props.disabledReason || undefined;
+  const inert = () => gate().caretInert;
+  const reason = () => gate().reason;
+  const mainInert = () => gate().mainInert;
+  const reasonId = createUniqueId();
   // JSX-element props are lazy getters, and `icon` is read twice below (the
   // <Show> test + the insertion) — raw reads would create the passed element
   // twice per evaluation. Resolve once, as <Button> does
@@ -163,12 +205,13 @@ export const SplitButton = (props: SplitButtonProps) => {
   // the label it is currently wearing — but only when collapsing is on, since
   // a visible label needs no tooltip repeating it.
   const mainTitle = () => {
+    if (reason()) return undefined;
     if (props.disabled) return props.disabledTitle;
     if (collapseTier(props.collapsible) === undefined) return undefined;
     return props.mainLabel ?? selectedOption()?.label;
   };
 
-  return (
+  const control = (
     <div class={styles.split} data-variant={variant()}>
       {/* aria-live so a label swap is announced — the outcome flash, and the
           selection change on a menu pick. Always present: a live region has to
@@ -182,8 +225,9 @@ export const SplitButton = (props: SplitButtonProps) => {
         // CSS matches the bare attribute for the first and the value for the
         // second, so 'narrow' collapses at both widths (see ./collapsible).
         data-collapsible={collapseTier(props.collapsible)}
-        disabled={inert()}
+        disabled={mainInert()}
         aria-busy={props.loading || undefined}
+        aria-describedby={reason() ? reasonId : undefined}
         aria-live="polite"
         // The ARIA grammar, not the platform spelling — the badge below renders
         // the human form from the same value (KB-M1, OMS-REG-KBD-01.26).
@@ -192,12 +236,12 @@ export const SplitButton = (props: SplitButtonProps) => {
         }
         title={mainTitle()}
         onClick={() => {
-          if (!inert()) props.onAction?.(selectedValue());
+          if (!mainInert()) props.onAction?.(selectedValue());
         }}
         onPointerDown={event => {
           // Guarded INSIDE the handler: event props aren't reactive, so a
           // handler chosen at JSX time would go stale when `loading` flips.
-          if (!inert()) mainRipple.onPointerDown(event);
+          if (!mainInert()) mainRipple.onPointerDown(event);
         }}
       >
         {/* Spinner replaces the icon while loading (the <Button> contract). */}
@@ -230,7 +274,10 @@ export const SplitButton = (props: SplitButtonProps) => {
           data-testid={props.testId ? `${props.testId}-dropdown` : undefined}
           aria-label={props.menuLabel ?? t('label.more-options')}
           disabled={inert()}
-          title={props.disabled ? props.disabledTitle : undefined}
+          aria-describedby={controlReason() ? reasonId : undefined}
+          title={
+            props.disabled && !controlReason() ? props.disabledTitle : undefined
+          }
           onPointerDown={event => {
             if (!inert()) caretRipple.onPointerDown(event);
           }}
@@ -255,13 +302,29 @@ export const SplitButton = (props: SplitButtonProps) => {
                   data-current={
                     option.value === selectedValue() ? 'true' : undefined
                   }
-                  disabled={option.disabled}
-                  title={option.disabled ? option.title : undefined}
+                  disabled={!optionPickable(option)}
+                  title={optionReason(option)}
                   onSelect={() => {
-                    if (!option.disabled) pick(option.value);
+                    if (optionPickable(option)) pick(option.value);
                   }}
                 >
-                  {option.label}
+                  <span class={styles.itemText}>
+                    {option.label}
+                    <Show when={optionReason(option)}>
+                      {reasonText => (
+                        <span
+                          class={styles.itemReason}
+                          data-testid={
+                            props.testId
+                              ? `${props.testId}-option-${option.value}-reason`
+                              : undefined
+                          }
+                        >
+                          {reasonText()}
+                        </span>
+                      )}
+                    </Show>
+                  </span>
                 </DropdownMenu.Item>
               )}
             </For>
@@ -269,5 +332,16 @@ export const SplitButton = (props: SplitButtonProps) => {
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
     </div>
+  );
+  // Wrapped with its reason's mark by WithDisabledReason (see there).
+  const wrapped = needsReasonMark(props, props.options);
+  return (
+    <WithDisabledReason
+      wrapped={wrapped}
+      id={reasonId}
+      reason={reason()}
+      testId={props.testId}
+      control={control}
+    />
   );
 };

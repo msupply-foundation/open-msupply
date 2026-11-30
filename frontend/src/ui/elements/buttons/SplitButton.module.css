@@ -317,6 +317,23 @@
   cursor: default;
 }
 
+/* The label, with a disabled entry's reason as a line under it. */
+.itemText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* Readable on touch, where the native title never shows; wraps rather than
+   widening the menu. */
+.itemReason {
+  max-inline-size: 20rem;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  white-space: normal;
+}
+
 @media (pointer: coarse) {
   .item {
     min-height: var(--touch-target);

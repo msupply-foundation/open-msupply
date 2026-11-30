@@ -27,6 +27,10 @@ export const VvmHistoryPanel: Component<{
   onNewEntry: () => void;
   onEditEntry: (entry: Log) => void;
 }> = props => {
+  // Without the VVM permission New status entry is disabled with the reason
+  // beside it, and rows don't open the editor — the button's reason covers
+  // both, as one permission gates them (ui-standards/validation § permission
+  // gating, OMS-REG-INV-06.12).
   const canEdit = () => hasPermission('VIEW_AND_EDIT_VVM_STATUS');
 
   // Newest-first by created time (ids/datetime monotonic).
@@ -83,14 +87,25 @@ export const VvmHistoryPanel: Component<{
         gap: 'var(--space-3)',
       }}
     >
-      <div style={{ display: 'flex', 'justify-content': 'flex-end' }}>
+      {/* Inset like the page header's actions, so the button (and the info
+          mark beside it when withheld) doesn't sit against the edge. */}
+      <div
+        style={{
+          display: 'flex',
+          'justify-content': 'flex-end',
+          'padding-block-start': 'var(--space-3)',
+          'padding-inline': 'var(--space-5)',
+        }}
+      >
         <Button
           icon={<PlusCircleIcon />}
           // The stock-line detail declares Alt+N for this action; this control
           // advertises it (ui-surface S2).
           shortcut={ALT_N}
           data-testid="new-vvm-status-button"
-          disabled={!canEdit()}
+          disabledReason={
+            canEdit() ? undefined : t('messages.vvm-status-not-allowed')
+          }
           onClick={props.onNewEntry}
         >
           {t('button.new-status-entry')}

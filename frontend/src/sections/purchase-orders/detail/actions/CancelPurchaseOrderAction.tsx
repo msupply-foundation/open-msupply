@@ -92,7 +92,7 @@ export const CancelPurchaseOrderAction: Component<
         disabledReason={
           canMutate()
             ? undefined
-            : t('messages.cancel-purchase-order-not-allowed')
+            : t('messages.edit-purchase-orders-not-allowed')
         }
         onClick={() => setPhase('confirm')}
       >

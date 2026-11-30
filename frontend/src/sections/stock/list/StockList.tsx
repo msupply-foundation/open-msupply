@@ -1,4 +1,4 @@
-import { Show, createResource, createSignal } from 'solid-js';
+import { createResource, createSignal } from 'solid-js';
 import type { Component, JSX } from 'solid-js';
 import { useNavigate, useParams } from '@solidjs/router';
 import { graphqlFetch } from '../../../api/graphql';
@@ -111,9 +111,13 @@ const StockList: Component = () => {
   const [createOpen, setCreateOpen] = createSignal(false);
   const prefs = () => stockPreferences();
   // New stock is an inventory adjustment (spec/stock rules › Permissions,
-  // OMS-REG-SMV-02.42): without the permission the button, the empty state's
-  // add and Alt+N are all withheld, matching the detail view's Adjust.
-  const canAdjust = () => hasPermission('INVENTORY_ADJUSTMENT_MUTATE');
+  // OMS-REG-SMV-02.42): without the permission the button and the empty
+  // state's add are disabled with the reason beside them, and Alt+N is listed
+  // as unavailable — matching the detail view's Adjust.
+  const adjustReason = () =>
+    hasPermission('INVENTORY_ADJUSTMENT_MUTATE')
+      ? undefined
+      : t('messages.adjust-stock-not-allowed');
 
   // Alt+N — this screen's add action (spec/keyboard KB-R2,
   // OMS-REG-KBD-01.14/.15). Declared by the SCREEN, once, for the two controls
@@ -123,7 +127,7 @@ const StockList: Component = () => {
   createAddAction({
     name: 'button.new-stock',
     run: () => setCreateOpen(true),
-    disabled: () => !canAdjust(),
+    disabledReason: adjustReason,
   });
 
   const variables = (): StockLinesVariables => ({
@@ -427,16 +431,15 @@ const StockList: Component = () => {
   const crumbs = () => [{ label: t('stock') }];
 
   const emptyCreate = (): JSX.Element => (
-    <Show when={canAdjust()}>
-      <Button
-        variant="ghost"
-        shortcut={ALT_N}
-        data-testid="nothing-here-create-button"
-        onClick={() => setCreateOpen(true)}
-      >
-        {t('button.add-new-stock')}
-      </Button>
-    </Show>
+    <Button
+      variant="ghost"
+      shortcut={ALT_N}
+      data-testid="nothing-here-create-button"
+      disabledReason={adjustReason()}
+      onClick={() => setCreateOpen(true)}
+    >
+      {t('button.add-new-stock')}
+    </Button>
   );
 
   return (
@@ -446,16 +449,15 @@ const StockList: Component = () => {
         <Header>
           <Breadcrumb crumbs={crumbs()} />
           <HeaderButtons>
-            <Show when={canAdjust()}>
-              <Button
-                icon={<PlusCircleIcon />}
-                shortcut={ALT_N}
-                data-testid="new-stock-button"
-                onClick={() => setCreateOpen(true)}
-              >
-                {t('button.new-stock')}
-              </Button>
-            </Show>
+            <Button
+              icon={<PlusCircleIcon />}
+              shortcut={ALT_N}
+              data-testid="new-stock-button"
+              disabledReason={adjustReason()}
+              onClick={() => setCreateOpen(true)}
+            >
+              {t('button.new-stock')}
+            </Button>
             <ExportStockAction
               storeId={params.storeId}
               filter={() => query().filter}

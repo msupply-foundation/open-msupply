@@ -21,6 +21,7 @@ export const ZeroLineQuantityAction: Component<LineActionProps> = props => {
         variant="secondary"
         icon={<MinusCircleIcon />}
         disabled={props.disabled}
+        disabledReason={props.disabledReason}
         data-testid="zero-quantity-button"
         onClick={() => setOpen(true)}
       >

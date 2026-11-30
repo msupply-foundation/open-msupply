@@ -33,6 +33,8 @@ export interface DeletePurchaseOrdersActionProps {
    * interaction has ended with nothing left to show (issue #374).
    */
   clearSelection: () => void;
+  /** Why the action is withheld (a missing permission), shown beside it. */
+  disabledReason?: string | undefined;
 }
 
 // The purchase-orders-list delete action (spec/purchase-orders S3): its footer
@@ -73,6 +75,7 @@ export const DeletePurchaseOrdersAction: Component<
       <Button
         variant="danger"
         icon={<TrashIcon />}
+        disabledReason={props.disabledReason}
         data-testid="delete-lines-button"
         onClick={() => setOpen(true)}
       >

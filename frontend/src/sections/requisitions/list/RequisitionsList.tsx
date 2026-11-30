@@ -28,6 +28,7 @@ import { HStack } from '@/ui/layout/Stack/HStack';
 import { FilterBar } from '@/ui/elements/selectors/FilterBar';
 import { PlusCircleIcon } from '@/ui/icons';
 import { createAddAction } from '@/ui/utils/keyActions';
+import { hasPermission } from '@/store/storeContext';
 import { ALT_N } from '@/ui/utils/shortcuts';
 import { useUrlQueryState } from '@/list/urlQueryState';
 import {
@@ -211,10 +212,25 @@ const RequisitionsList: Component = () => {
   // empty slot); each carries `shortcut={ALT_N}` for its badge, neither owns
   // the action. Same inertness as both controls: the store context must resolve
   // first.
+  // Creating, creating an order from a requisition and deleting all need the
+  // edit permission; without it they stay on screen, disabled with the reason
+  // (ui-standards/validation.md § permission gating).
+  const editReason = () =>
+    hasPermission('REQUISITION_MUTATE')
+      ? undefined
+      : t('messages.edit-requisitions-not-allowed');
+  // Create order makes an internal order, so its reason names internal orders,
+  // as New order on the internal orders list does (same permission).
+  const createOrderReason = () =>
+    hasPermission('REQUISITION_MUTATE')
+      ? undefined
+      : t('messages.edit-internal-orders-not-allowed');
+
   createAddAction({
     name: 'button.new-requisition',
     run: startCreate,
     disabled: () => context.loading,
+    disabledReason: editReason,
   });
 
   const onCreated = (id: string) => {
@@ -407,6 +423,7 @@ const RequisitionsList: Component = () => {
               // Disabled until the store context resolves: the modal's
               // Program-tab gate must be decided before it can open.
               disabled={context.loading}
+              disabledReason={editReason()}
               onClick={startCreate}
             >
               {t('button.new-requisition')}
@@ -416,6 +433,7 @@ const RequisitionsList: Component = () => {
             <Show when={canCreateOrder()}>
               <CreateOrderAction
                 storeId={params.storeId}
+                disabledReason={createOrderReason()}
                 onCreated={id =>
                   navigate(
                     `/${params.storeId}/replenishment/internal-order/${id}`
@@ -474,6 +492,7 @@ const RequisitionsList: Component = () => {
             shortcut={ALT_N}
             data-testid="nothing-here-create-button"
             disabled={context.loading}
+            disabledReason={editReason()}
             onClick={startCreate}
           >
             {t('button.create-a-new-one')}
@@ -490,6 +509,7 @@ const RequisitionsList: Component = () => {
             storeId={params.storeId}
             selectedIds={selectedIds}
             onDeleted={onDeleted}
+            disabledReason={editReason()}
           />
         }
         config={tableConfig.config()}

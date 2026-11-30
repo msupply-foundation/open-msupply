@@ -24,6 +24,8 @@ export const UseSuggestedQuantitiesAction: Component<{
   orderId: string;
   /** Draft-and-enabled gate — disables the button off Draft (OMS-REG-REPL-04.54). */
   disabled: boolean;
+  /** Why the action is withheld (a missing permission), shown beside it. */
+  disabledReason?: string | undefined;
   /** Applied — the view refetches the line table (the new quantities). */
   onApplied: () => void;
 }> = props => {
@@ -65,6 +67,7 @@ export const UseSuggestedQuantitiesAction: Component<{
         collapsible="narrow"
         title={t('button.requested-to-suggested')}
         disabled={props.disabled}
+        disabledReason={props.disabledReason}
         data-testid="use-suggested-quantities-button"
         onClick={() => setOpen(true)}
       >

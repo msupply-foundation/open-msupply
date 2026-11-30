@@ -142,6 +142,10 @@ every other suite. They therefore live here.
 | `poclerk` / `pass` on EPOA — `StoreAccess`, `PurchaseOrderQuery`, `PurchaseOrderMutate`, `LogQuery`, and **not** `PurchaseOrderAuthorise` | only a user with the authorise permission may move an order to Approved where authorisation is required (`OMS-FUN-PO-08.3`) |
 | `goodsclerk` / `pass` on EINB only — every permission Admin holds at EINB **except** `InboundShipmentExternalAuthorise` | a receiver who can edit a purchase-order-linked shipment but not sign off its batches (`OMS-FUN-ISE-001.14`–`.16`): adds a batch beside a passed one, finds the passed batch closed to them, sends it back to pending. Differs from Admin at EINB by that one permission, so nothing but the sign-off gate changes for it |
 | `poviewer` / `pass` on EPO — `StoreAccess`, `PurchaseOrderQuery`, `LogQuery`, and **not** `PurchaseOrderMutate` | the change-permission gates: Cancel purchase order withheld (`OMS-REG-PO-01.32`) and Import lines refused (`OMS-FUN-PO-09.12`) |
+| `poreceiver` / `pass` on GRY (default) — `StoreAccess`, `InboundShipmentQuery`, `InboundShipmentExternalQuery`, `InboundShipmentExternalMutate`, `PurchaseOrderQuery`, and **not** `InboundShipmentMutate`; on EINB the same, plus `StocktakeQuery`. **Not** `InboundShipmentExternalAuthorise` or either verify permission in either store | the inbound list's split create: New shipment live with "from a purchase order" as its default, the manual option disabled with its reason, and Alt+N doing what the button does (`OMS-REG-REPL-01.37`). At EINB, which requires inbound line authorisation, a user who can edit a shipment from a purchase order but not sign off its lines or verify it: Approve and Reject give the authorise reason while Pending stays available (`OMS-REG-REPL-09.53`), and Verified in the status menu gives the verify reason (`OMS-REG-REPL-09.54`). `StocktakeQuery` because the shipment's lines need it to load (#2603) |
+| `returnviewer` / `pass` on FEAT only — `StoreAccess`, `CustomerReturnQuery`, `SupplierReturnQuery`, and **not** either return's mutate | the returns lists with manual returns turned off (FEAT's `disable_manual_returns`): New return gives the permission reason and opens no notice (`OMS-REG-DIST-07.62`, `OMS-REG-REPL-06.53`). On FEAT because that's the store with the preference on; turning it on at GRY would break the returns suites running beside it |
+| `inboundclerk` / `pass` on FEAT (default) and EINB — `StoreAccess`, `InboundShipmentQuery`, `InboundShipmentMutate`, `InboundShipmentExternalQuery`, `StocktakeQuery`, and **not** `InboundShipmentExternalMutate` | a shipment from a purchase order, which this user can view but not edit: its actions give the external shipments reason, not the plain one, because the user can edit manual shipments (`OMS-REG-REPL-09.51`); at EINB, which requires inbound line authorisation, Approve, Reject and Pending give the same reason (`OMS-REG-REPL-09.52`); the list's Delete on a selection holding one shipment of each kind gives the external reason (`OMS-REG-REPL-01.38`); and, holding no verify permission, a manual shipment at Received has its status button disabled with the verify reason (`OMS-REG-REPL-09.54`). `StocktakeQuery` because the shipment's lines need it to load (#2603) |
+| `reqshipper` / `pass` on GRY only — `StoreAccess`, `RequisitionQuery`, `RequisitionCreateOutboundShipment`, `OutboundShipmentQuery`, and **not** `RequisitionMutate` | a customer requisition as a user who can create its shipment but can't edit it: Create shipment works, and Confirm Finalised is greyed in the ▾ menu with the edit reason (`OMS-FUN-DIS-01.38`) — the opposite of `nosend` |
 
 **`ENC`, `ENRL`, `EVAX`, `EPO` and `EPOA` give Admin eleven stores**, so the
 store picker renders its search (7+ stores); the login suite takes either branch. The program-enrolment
@@ -152,6 +156,12 @@ and create their own patients there.
 permission is in character — and it is the only user here that can reach the
 cold-chain equipment register without being able to write to it. Grant it
 `AssetMutate` and the equipment suite's permission-gate tests stop being
+observable.
+
+**`limited` gained `CustomerReturnQuery` and `SupplierReturnQuery`** for the
+same reason: both returns lists disable New return and Delete without the
+matching mutate permission, which only a user who can open the list but not
+change it can see. Grant it either mutate and those tests stop being
 observable.
 
 **`StockViewer`** holds `StoreAccess`, `StockLineQuery`, `StockLineMutate` and

@@ -24,6 +24,13 @@ export interface InfoTooltipProps {
   triggerTestId?: string;
   /** Extra class on the trigger button, for a caller's sizing (DisabledReason). */
   triggerClass?: string;
+  /**
+   * Id of an element that describes the trigger, for its `aria-describedby`.
+   * DisabledReason points it at the reason, so a keyboard user landing on the
+   * mark hears it: the bubble's own text is only `aria-controls`-linked, which
+   * screen readers don't read out.
+   */
+  describedBy?: string | undefined;
 }
 
 /*
@@ -50,6 +57,7 @@ export const InfoTooltip = (props: InfoTooltipProps) => (
           : styles.trigger
       }
       triggerTestId={props.triggerTestId}
+      triggerProps={{ 'aria-describedby': props.describedBy }}
       class={styles.panel}
     >
       <p class={styles.body}>{props.text}</p>

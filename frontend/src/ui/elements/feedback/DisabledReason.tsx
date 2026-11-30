@@ -13,8 +13,9 @@ export interface DisabledReasonProps {
 
 /*
  * DisabledReason — the reason a control is disabled, shown beside it
- * (ui-standards/controls § blocked affordances). Rendered by Button and
- * IconButton for their `disabledReason` prop; not meant to be composed by hand.
+ * (ui-standards/controls § blocked affordances). Rendered by Button,
+ * IconButton and SplitButton for their `disabledReason` prop, through
+ * WithDisabledReason below; not meant to be composed by hand.
  *
  * Two halves, because a disabled <button> can't carry either itself:
  *   - an InfoTooltip, which opens on tap and focus as well as hover, so the
@@ -29,9 +30,16 @@ export const DisabledReason = (props: DisabledReasonProps) => (
     <span id={props.id} hidden>
       {props.text}
     </span>
+    {/* The mark keeps InfoTooltip's own name ("More information"), not the
+        reason: naming it with the reason too made a screen reader reading
+        down the page say the reason twice in a row. It is DESCRIBED by the
+        same hidden copy as the control, though: a disabled control is
+        skipped when tabbing, so for a keyboard user the mark is the only
+        stop, and it must speak the reason ("More information, button, You
+        don't have permission to …"). */}
     <InfoTooltip
       text={props.text}
-      label={props.text}
+      describedBy={props.id}
       triggerTestId={props.testId}
       triggerClass={styles.mark}
     />

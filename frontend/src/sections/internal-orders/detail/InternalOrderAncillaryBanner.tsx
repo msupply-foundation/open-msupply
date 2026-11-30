@@ -24,6 +24,13 @@ export interface InternalOrderAncillaryBannerProps {
   ancillary: InternalOrderInfoFragment['ancillaryState'];
   /** Draft + supplier-store enabled — the banner shows only while editable. */
   editable: boolean;
+  /**
+   * Why the user may not run Add / Update — the missing edit permission. The
+   * banner still shows, so the user learns the order has work outstanding;
+   * only its action is disabled, with the reason beside it
+   * (ui-standards/validation § permission gating).
+   */
+  disabledReason?: string | undefined;
   /** Refresh succeeded — re-read the order (plan + lines). */
   onRefreshed: () => void;
 }
@@ -108,6 +115,7 @@ export const InternalOrderAncillaryBanner: Component<
               <Button
                 variant="secondary"
                 loading={busy()}
+                disabledReason={props.disabledReason}
                 data-testid="ancillary-refresh-button"
                 onClick={() => void run()}
               >

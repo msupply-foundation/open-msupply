@@ -10,6 +10,7 @@ import { HeaderButtons } from '@/ui/layout/Header/HeaderButtons';
 import { Button } from '@/ui/elements/buttons/Button';
 import { LinkButton } from '@/ui/elements/buttons/LinkButton';
 import { createAddAction } from '@/ui/utils/keyActions';
+import { hasPermission } from '@/store/storeContext';
 import { ALT_N } from '@/ui/utils/shortcuts';
 import {
   DataTable,
@@ -109,9 +110,18 @@ const PurchaseOrdersList: Component = () => {
   // trigger it: the header button and the ghost button in the table's empty
   // slot. Each carries `shortcut={ALT_N}` for its badge; neither owns the
   // action.
+  // Creating and deleting both need the change permission; without it they
+  // stay on screen, disabled with the reason (ui-standards/validation.md §
+  // permission gating).
+  const editReason = () =>
+    hasPermission('PURCHASE_ORDER_MUTATE')
+      ? undefined
+      : t('messages.edit-purchase-orders-not-allowed');
+
   createAddAction({
     name: 'button.new-purchase-order',
     run: () => setCreateOpen(true),
+    disabledReason: editReason,
   });
 
   // Column config (order/sizing/pinning/visibility) by breakpoint band
@@ -331,6 +341,7 @@ const PurchaseOrdersList: Component = () => {
             <Button
               icon={<PlusCircleIcon />}
               shortcut={ALT_N}
+              disabledReason={editReason()}
               data-testid="new-purchase-order-button"
               onClick={() => setCreateOpen(true)}
             >
@@ -384,6 +395,7 @@ const PurchaseOrdersList: Component = () => {
           <Button
             variant="ghost"
             shortcut={ALT_N}
+            disabledReason={editReason()}
             data-testid="nothing-here-create-button"
             onClick={() => setCreateOpen(true)}
           >
@@ -406,6 +418,7 @@ const PurchaseOrdersList: Component = () => {
             selection={selection}
             refetchList={() => void refetch()}
             clearSelection={clearSelection}
+            disabledReason={editReason()}
           />
         }
         config={tableConfig.config()}

@@ -42,6 +42,8 @@ export interface CreateOrderActionProps {
   storeId: string;
   /** The order was created — the caller navigates to its detail. */
   onCreated: (id: string) => void;
+  /** Why the action is withheld (a missing permission), shown beside it. */
+  disabledReason?: string | undefined;
 }
 
 type Step = 'closed' | 'supplier' | 'pick';
@@ -159,6 +161,7 @@ export const CreateOrderAction: Component<CreateOrderActionProps> = props => {
     <>
       <Button
         icon={<PlusCircleIcon />}
+        disabledReason={props.disabledReason}
         data-testid="create-order-button"
         onClick={open}
       >
