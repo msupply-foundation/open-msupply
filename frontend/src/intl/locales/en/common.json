@@ -2815,7 +2815,7 @@
   "messages.currency-rate-info": "The number of local (home) currency units per one PO currency unit. For example, if local is NZD and PO is USD, a rate of 1.6 means 1 USD = 1.6 NZD.",
   "messages.custom-fields-in-header": "This record's custom fields are shown in the header above: {{fields}}",
   "messages.custom-fields-saved": "Custom fields saved",
-  "messages.custom-translations-editing-language": "Editing custom translations for: {{language}}. Switch language using the selector at the bottom of the screen to edit another language.",
+  "messages.custom-translations-editing-language": "Editing custom translations for: {{language}}. Switch language to edit another language.",
   "messages.custom-translations-import-multi-language": "You can upload a single JSON file containing translations for multiple languages and namespaces (language → namespace → key → value). A flat file of key → value pairs will be imported into the currently selected language and namespace.",
   "messages.custom-translations-language-changed": "The display language has changed, but this editor is still editing translations for {{language}}. Close and reopen the editor to edit the new language. Saving is disabled to avoid overwriting the wrong language.",
   "messages.custom-translations-legacy-banner": "These legacy translations apply to all languages and are sent to older sync clients. The language selector does not affect them. Clearing them will also remove report descriptions sent to older clients.",
