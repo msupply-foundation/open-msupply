@@ -52,14 +52,15 @@
   white-space: nowrap;
 }
 
-/* Saved: the done green, its words toned toward the body text (as an
-   Alert's are) so they read in both themes, the tick in the green itself. */
+/* Saved: the success green, not a status badge's colour, its words toned
+   toward the body text (as an Alert's are) so they read in both themes, the
+   tick in the green itself. */
 .status[data-state='saved'] {
-  color: color-mix(in srgb, var(--status-finalised) 80%, var(--text-body));
+  color: color-mix(in srgb, var(--success-main) 80%, var(--text-body));
 }
 
 .tick {
-  color: var(--status-finalised);
+  color: var(--success-main);
 }
 
 .status[data-state='saving'] {
