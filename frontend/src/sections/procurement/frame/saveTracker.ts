@@ -1,6 +1,7 @@
 import {
   batch,
   createEffect,
+  createMemo,
   createSignal,
   on,
   onCleanup,
@@ -152,9 +153,14 @@ export const createSaveTracker = (): SaveTracker => {
     return value;
   };
 
+  // A memo, so what reads it (the announcer's timer) reruns only when the
+  // state changes, not with every save started or settled under it.
+  const state = createMemo<SaveState>(() =>
+    pending() > 0 ? 'saving' : failed().size > 0 ? 'failed' : 'saved'
+  );
+
   return {
-    state: () =>
-      pending() > 0 ? 'saving' : failed().size > 0 ? 'failed' : 'saved',
+    state,
     track,
     discard: scope => forget(scope, Infinity),
     refresh,
