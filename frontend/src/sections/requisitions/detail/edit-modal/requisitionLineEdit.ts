@@ -283,13 +283,67 @@ export const saveExistingLine = (
 // --- Stats tabs (spec S4 § stats tabs) -----------------------------------------
 
 // Both summaries, computed server-side from the SAVED line. Keyed on the line
-// id — a not-yet-saved add-mode item has none (D75), and the tabs sit in
-// their empty state. An error answer (or a transport failure) reads the same
-// as no stats.
+// id — a not-yet-saved add-mode item has none (D75). An error answer (or a
+// transport failure) comes back as undefined, the same as no stats; the tabs
+// tell the two apart through statsTabState.
 export type LineStats = Extract<
   ResponseLineStatsResult['responseRequisitionStats'],
   { __typename: 'ResponseRequisitionStatsNode' }
 >;
+
+// What the stats tabs can show (OMS-REG-DIST-06.49, #2795). Only 'ready' has
+// figures: drawing the charts from missing stats would read as zero stock
+// ("There is currently no stock available"), which is false for a new line,
+// while the read is under way, and after it has failed.
+export type StatsTabState = 'unsaved' | 'loading' | 'failed' | 'ready';
+
+export const statsTabState = (
+  unsaved: boolean,
+  readState: 'unresolved' | 'pending' | 'ready' | 'refreshing' | 'errored',
+  stats: LineStats | undefined
+): StatsTabState => {
+  if (unsaved) return 'unsaved';
+  if (stats) return 'ready';
+  // The read finished without stats: fetchLineStats answers undefined for an
+  // error, and a thrown read lands in 'errored'.
+  if (readState === 'ready' || readState === 'errored') return 'failed';
+  return 'loading';
+};
+
+// The My store tab's figures, re-expressed in the active mode at the figure
+// rows' rounding, so a bar never disagrees with its figure or the table.
+export const myStoreFigures = (
+  stats: LineStats | undefined,
+  mode: EntryMode,
+  packSize: number
+) => {
+  const s = stats?.responseStoreStats;
+  const q = (units: number | undefined) =>
+    figureInMode(units ?? 0, mode, packSize);
+  return {
+    stockOnHand: q(s?.stockOnHand),
+    incomingStock: q(s?.incomingStock),
+    stockOnOrder: q(s?.stockOnOrder),
+    requested: q(s?.requestedQuantity),
+    otherRequested: q(s?.otherRequestedQuantity),
+  };
+};
+
+// The Customer tab's target-quantity figures: as the figure rows, with AMC
+// rounding UP (the table's AMC column).
+export const targetFigures = (
+  stats: LineStats | undefined,
+  mode: EntryMode,
+  packSize: number
+) => {
+  const s = stats?.requestStoreStats;
+  return {
+    amc: figureInMode(s?.averageMonthlyConsumption ?? 0, mode, packSize, true),
+    stockOnHand: figureInMode(s?.stockOnHand ?? 0, mode, packSize),
+    suggested: figureInMode(s?.suggestedQuantity ?? 0, mode, packSize),
+    maxMonths: s?.maxMonthsOfStock ?? 0,
+  };
+};
 
 export const fetchLineStats = async (
   storeId: string,

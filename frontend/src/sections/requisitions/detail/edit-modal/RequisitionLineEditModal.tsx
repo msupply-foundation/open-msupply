@@ -34,6 +34,7 @@ import {
   editorLineFromLine,
   fetchLineStats,
   figureInMode,
+  statsTabState,
   modeToUnits,
   saveExistingLine,
   saveNewLine,
@@ -295,6 +296,8 @@ const LineEditContent = (props: RequisitionLineEditModalProps): JSX.Element => {
     return fetchLineStats(props.storeId, id);
   });
   const statsNode = () => gated(stats);
+  const statsState = () =>
+    statsTabState(current()?.isNew ?? false, stats.state, statsNode());
 
   // The customer's volume snapshot (OMS-REG-DIST-05.34): the live item volume
   // at the supply as typed, and whether the capacity is spent — driving the
@@ -951,7 +954,7 @@ const LineEditContent = (props: RequisitionLineEditModalProps): JSX.Element => {
             Customer, with the customer's forecast and the volume block. */}
         <RequisitionLineStats
           stats={statsNode()}
-          unsaved={current()?.isNew ?? false}
+          state={statsState()}
           entryMode={entryMode()}
           packSize={packSize()}
           unitName={current()?.unitName ?? null}
