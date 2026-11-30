@@ -108,6 +108,18 @@ export const showsAddItems = (
 ): boolean => canMutate && (status === 'PLANNING' || status === 'CONFIRMED');
 
 /**
+ * Add items' tooltip while it is shown disabled, at Confirmed: items are
+ * locked (core S5). `undefined` wherever it can be pressed.
+ */
+export const addItemsTitle = (
+  status: TenderStatus,
+  canMutate: boolean
+): string | undefined =>
+  showsAddItems(status, canMutate) && !canChangeLines(status, canMutate)
+    ? t('tender.items.add-locked-hint')
+    : undefined;
+
+/**
  * The items list download, in the page's Export/Print: offered at every
  * status, and only once there is a line (rules § exporting the list).
  */

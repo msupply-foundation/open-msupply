@@ -52,6 +52,7 @@ import { itemsFilterFields } from './itemsFilters';
 import { ToConfirmNotice } from '../procurement/frame/ToConfirmNotice';
 import {
   actedOn,
+  addItemsTitle,
   arrivalFromConfirm,
   canChangeLines,
   deleteRefusals,
@@ -679,7 +680,7 @@ export const ItemsTab: Component = () => {
                   icon={<PlusCircleIcon />}
                   options={addOptions()}
                   disabled={!canChangeLines(status(), canMutate())}
-                  disabledTitle={t('tender.items.add-locked-hint')}
+                  disabledTitle={addItemsTitle(status(), canMutate())}
                   describedBy={
                     canChangeLines(status(), canMutate())
                       ? undefined
