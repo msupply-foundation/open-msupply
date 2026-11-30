@@ -1,5 +1,5 @@
 import { createSignal, For, Show } from 'solid-js';
-import { roundedText, t, tPlural, type LocaleKey } from '@/intl';
+import { t, tPlural } from '@/intl';
 import { Dialog } from '@/ui/elements/feedback/Dialog';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { Button } from '@/ui/elements/buttons/Button';
@@ -9,8 +9,12 @@ import { createMediaQuery } from '@/ui/utils/createMediaQuery';
 import {
   amountLimit,
   canAddTyped,
+  countsInDoses,
+  enteredUnits,
+  shownAmount,
   type MedicineCard,
 } from './simpleDispensingLogic';
+import { amountFigure, amountText, countUnit, countedOf } from './amountText';
 import { CorrectStockAction } from './CorrectStockDialog';
 import styles from './SimpleDispensing.module.css';
 
@@ -46,25 +50,22 @@ export const AmountDialog = (props: {
   const amountField = createFocusTarget();
   const isTouch = createMediaQuery('(pointer: coarse)');
 
-  const unit = () => props.card.item.unitName ?? '';
+  // Amounts read and are typed in doses for a vaccine counted in doses
+  // (rules › vaccines in doses); the box works in units.
+  const counted = () => countedOf(props.card);
   const name = () => props.card.item.name;
   const amounts = () => props.card.medicine.amounts;
   const none = () => props.available <= 0;
-  const tooMany = () => (typed() ?? 0) > props.available;
-  const canAdd = () => !props.locked && canAddTyped(typed(), props.available);
+  /** The amount typed, in units. */
+  const typedUnits = () => enteredUnits(props.card, typed());
+  const tooMany = () => (typedUnits() ?? 0) > props.available;
+  const canAdd = () =>
+    !props.locked && canAddTyped(typedUnits(), props.available);
 
   const add = () => {
-    const units = typed();
+    const units = typedUnits();
     if (units !== undefined && canAdd()) props.onAdd(units);
   };
-
-  // The unit as the store set it up, singular or plural: units are never
-  // pluralised by the app (#666). An item with no unit leaves no gap.
-  const amountText = (key: LocaleKey, quantity: number) =>
-    t(key, { quantity: roundedText(quantity), unit: unit() }).replace(
-      /\s+/g,
-      ' '
-    );
 
   // Why a typed amount can't be added (rules › another amount, and other
   // medicines): the stock the system shows, and, once the list holds some of
@@ -72,13 +73,17 @@ export const AmountDialog = (props: {
   const limitText = () => {
     const limit = amountLimit(props.card.stock, props.available);
     if (limit.selected <= 0)
-      return amountText('messages.system-shows-only', limit.stock);
-    return tPlural('messages.system-shows-only-selected', limit.selected, {
-      quantity: roundedText(limit.stock),
-      unit: unit(),
-      selected: roundedText(limit.selected),
-      available: roundedText(limit.upTo),
-    }).replace(/\s+/g, ' ');
+      return amountText(counted(), 'messages.system-shows-only', limit.stock);
+    return tPlural(
+      'messages.system-shows-only-selected',
+      shownAmount(props.card, limit.selected),
+      {
+        quantity: amountFigure(counted(), limit.stock),
+        unit: countUnit(counted(), limit.stock),
+        selected: amountFigure(counted(), limit.selected),
+        available: amountFigure(counted(), limit.upTo),
+      }
+    ).replace(/\s+/g, ' ');
   };
 
   // Under the field's error, or the notice that none is available.
@@ -88,7 +93,7 @@ export const AmountDialog = (props: {
         allowed={props.correctStock.allowed}
         disabled={props.locked}
         onCorrect={() =>
-          props.correctStock.open(typed() ?? 0, () => amountField.focus())
+          props.correctStock.open(typedUnits() ?? 0, () => amountField.focus())
         }
       />
     </div>
@@ -106,7 +111,11 @@ export const AmountDialog = (props: {
       description={
         <span data-testid="amount-modal-stock">
           {props.card.item.code} ·{' '}
-          {amountText('label.amount-available', Math.max(props.available, 0))}
+          {amountText(
+            counted(),
+            'label.amount-available',
+            Math.max(props.available, 0)
+          )}
         </span>
       }
       actions={
@@ -157,14 +166,15 @@ export const AmountDialog = (props: {
                       class={styles.key}
                       data-testid="amount-modal-amount-button"
                       disabled={props.locked || amount > props.available}
-                      aria-label={t('label.give-amount-of', {
-                        quantity: roundedText(amount),
-                        unit: unit(),
-                        item: name(),
-                      })}
+                      aria-label={amountText(
+                        counted(),
+                        'label.give-amount-of',
+                        amount,
+                        { item: name() }
+                      )}
                       onClick={() => props.onAdd(amount)}
                     >
-                      {roundedText(amount)}
+                      {amountFigure(counted(), amount)}
                     </Button>
                   )}
                 </For>
@@ -180,8 +190,9 @@ export const AmountDialog = (props: {
             )}
             size={isTouch() ? 'default' : 'small'}
             width="short"
-            decimalLimit={2}
-            endAdornment={unit() || undefined}
+            // Whole doses (as the line editor's doses lens takes them).
+            decimalLimit={countsInDoses(props.card) ? 0 : 2}
+            endAdornment={countUnit(counted()) || undefined}
             value={typed()}
             onChange={setTyped}
             // Not clamped to what's available: the field says why the amount

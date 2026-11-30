@@ -7188,6 +7188,11 @@ export type ItemNode = {
   isVaccine: Scalars['Boolean']['output'];
   itemDirections: Array<ItemDirectionNode>;
   itemStoreProperties?: Maybe<ItemStorePropertiesNode>;
+  /**
+   * Legacy mSupply moved margin to the store's item settings in 6.06 and
+   * zeroes the item's own, so this is always 0 for current mSupply data.
+   * @deprecated Since 3.5.0. Always 0: margin is per store. Use itemStoreProperties.margin instead
+   */
   margin: Scalars['Float']['output'];
   masterLists?: Maybe<Array<MasterListNode>>;
   /** @deprecated Since 2.16.0. Use universalCode instead */
@@ -8051,6 +8056,12 @@ export type Mutations = {
   proposeBarcode: BarcodeMatchNode;
   refreshAncillaryItems: RefreshAncillaryItemsResponse;
   removeTenderDocumentVersion: RemoveTenderDocumentVersionResponse;
+  /**
+   * Replaces a store's common medicines with this list, in this order
+   * (#2188). Saved at the store's own site, by staff who can change
+   * dispensing records there.
+   */
+  replaceCommonMedicines: OkResponse;
   responseAddFromMasterList: ResponseAddFromMasterListResponse;
   /** Moves a confirmed tender back to Planning, clearing its confirmation */
   returnTenderToPlanning: ReturnTenderToPlanningResponse;
@@ -8147,12 +8158,6 @@ export type Mutations = {
    * is, and one whose publishing stopped is published.
    */
   uploadTenderToHsh: UploadTenderToHshResponse;
-  /**
-   * Replaces a store's common medicines with this list, in this order
-   * (#2188). Saved at the store's own site, by staff who can change
-   * dispensing records there.
-   */
-  upsertCommonMedicines: OkResponse;
   upsertPrescriptionRequestLine: UpsertPrescriptionRequestLineResponse;
   /** Set requested for each line in request requisition to calculated */
   useSuggestedQuantity: UseSuggestedQuantityResponse;
@@ -8780,6 +8785,11 @@ export type MutationsRemoveTenderDocumentVersionArgs = {
   storeId: Scalars['String']['input'];
 };
 
+export type MutationsReplaceCommonMedicinesArgs = {
+  input: Array<CommonMedicineInput>;
+  storeId: Scalars['String']['input'];
+};
+
 export type MutationsResponseAddFromMasterListArgs = {
   input: ResponseAddFromMasterListInput;
   storeId: Scalars['String']['input'];
@@ -9100,11 +9110,6 @@ export type MutationsUpdateVvmStatusLogArgs = {
 
 export type MutationsUploadTenderToHshArgs = {
   input: UploadTenderToHshInput;
-  storeId: Scalars['String']['input'];
-};
-
-export type MutationsUpsertCommonMedicinesArgs = {
-  input: Array<CommonMedicineInput>;
   storeId: Scalars['String']['input'];
 };
 

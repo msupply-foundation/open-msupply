@@ -242,7 +242,7 @@ export const SplitButton = (props: SplitButtonProps) => {
           />
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal mount={portalMount?.()}>
-          <DropdownMenu.Content class={styles.content}>
+          <DropdownMenu.Content class={styles.content} data-scroll-rail="">
             <For each={props.options}>
               {option => (
                 <DropdownMenu.Item

@@ -32,6 +32,10 @@ query simpleDispensingItems(
         code
         name
         unitName
+        # A vaccine counts in doses under manage vaccines in doses
+        # (spec/prescriptions › vaccines in doses): doses = units × doses.
+        isVaccine
+        doses
         # The default price list price per unit, null when it is on none
         # (spec/prescriptions contract › the Simple screen): the price the
         # server charges every unit of a saved line, whatever the batch.
