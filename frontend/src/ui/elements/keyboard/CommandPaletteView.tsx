@@ -13,6 +13,7 @@ import { createFocusTarget } from '../../utils/createFocusTarget';
 import { shortcutLabel, type Shortcut } from '../../utils/shortcuts';
 import { t } from '../../../intl';
 import styles from './CommandPaletteView.module.css';
+import { runPaletteEntry } from './paletteRun';
 
 /*
  * The command palette (spec/keyboard ui-surface S1) — PRESENTATIONAL. It is
@@ -144,16 +145,10 @@ export const CommandPaletteView = (props: CommandPaletteViewProps) => {
     if (next) setHighlightId(next.id);
   };
 
-  const run = (entry: PaletteEntry | undefined) => {
-    // KB-P6: an unavailable row runs nothing and the palette stays open, so the
-    // user can read why and pick something else.
-    if (!entry || entry.disabledReason) return;
-    // KB-P5's ordering is load-bearing: "Running an action dismisses the
-    // palette, THEN performs it." An action that opens a dialog or navigates
-    // must not do so underneath a palette that is still up.
-    props.onClose();
-    entry.run();
-  };
+  // KB-P6: an unavailable row runs nothing and the palette stays open. KB-P5:
+  // any other row closes the palette, THEN runs. See paletteRun.ts.
+  const run = (entry: PaletteEntry | undefined) =>
+    runPaletteEntry(entry, props.onClose);
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.isComposing) return;
