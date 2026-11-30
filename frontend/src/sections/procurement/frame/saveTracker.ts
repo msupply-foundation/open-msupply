@@ -76,6 +76,9 @@ export interface SaveTracker {
   refreshed: (scope: string) => void;
   /** Starts afresh, for another tender: saves still going in are ignored. */
   reset: () => void;
+  /** Counts the `reset`s: changes as the page starts afresh for another
+   * tender. */
+  resets: Accessor<number>;
 }
 
 /** Counts one save for the header's save status, under a key already chosen
@@ -104,6 +107,7 @@ export const createSaveTracker = (): SaveTracker => {
   let started = 0;
   let failures = 0;
   let generation = 0;
+  const [resets, setResets] = createSignal(0);
 
   const setFailure = (key: string, failure: boolean) => {
     const current = untrack(failed);
@@ -168,8 +172,10 @@ export const createSaveTracker = (): SaveTracker => {
       batch(() => {
         setPending(0);
         setFailed(new Map<string, number>());
+        setResets(generation);
       });
     },
+    resets,
   };
 };
 
@@ -182,10 +188,13 @@ export const ANNOUNCE_SAVING_AFTER_MS = 1000;
  * answers quickly is heard as "Saved" (or "Not saved") alone; "Saving…" is
  * read out only once a save has run for `ANNOUNCE_SAVING_AFTER_MS`. The text
  * is cleared as each save starts, so the next outcome is heard even when it
- * is the same words as the last.
+ * is the same words as the last. When the page moves to another tender
+ * (`resets` changes), the status starts afresh at Saved: as on opening, the
+ * text is cleared and nothing is read out.
  */
 export const createSaveAnnouncement = (
   state: Accessor<SaveState>,
+  resets: Accessor<number> = () => 0,
   savingAfterMs = ANNOUNCE_SAVING_AFTER_MS
 ): Accessor<SaveState | undefined> => {
   const [said, setSaid] = createSignal<SaveState>();
@@ -193,9 +202,10 @@ export const createSaveAnnouncement = (
   onCleanup(() => clearTimeout(timer));
   createEffect(
     on(
-      state,
-      next => {
+      [state, resets],
+      ([next, reset], previous) => {
         clearTimeout(timer);
+        if (previous && reset !== previous[1]) return setSaid(undefined);
         if (next !== 'saving') return setSaid(next);
         setSaid(undefined);
         timer = setTimeout(() => setSaid('saving'), savingAfterMs);

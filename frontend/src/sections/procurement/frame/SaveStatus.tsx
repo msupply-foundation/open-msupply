@@ -20,10 +20,18 @@ import styles from './SaveStatus.module.css';
  *
  * A screen reader hears each save's outcome from a polite live region of its
  * own (`createSaveAnnouncement`), not from the visible words, so a save is
- * heard once and the page's opening "Saved" not at all.
+ * heard once, and the "Saved" a tender opens with not at all, even when the
+ * page moves to it from another tender.
  */
-export const SaveStatus: Component<{ state: SaveState }> = props => {
-  const announced = createSaveAnnouncement(() => props.state);
+export const SaveStatus: Component<{
+  state: SaveState;
+  /** Changes as the page moves to another tender (`SaveTracker.resets`). */
+  resets: number;
+}> = props => {
+  const announced = createSaveAnnouncement(
+    () => props.state,
+    () => props.resets
+  );
   const words: Record<SaveState, () => string> = {
     saving: () => t('saving'),
     saved: () => t('messages.saved'),

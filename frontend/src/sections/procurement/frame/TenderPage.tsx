@@ -279,7 +279,10 @@ const TenderPageView: Component = () => {
                       wrapStatus
                     />
                     <HeaderButtons>
-                      <SaveStatus state={saves.state()} />
+                      <SaveStatus
+                        state={saves.state()}
+                        resets={saves.resets()}
+                      />
                       <ExportPrintButton
                         context="TENDER"
                         dataId={node().id}

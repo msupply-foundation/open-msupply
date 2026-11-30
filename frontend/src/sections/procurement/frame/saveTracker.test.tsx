@@ -303,6 +303,36 @@ describe('createSaveAnnouncement', () => {
     dispose();
   });
 
+  it('says nothing as the page moves to another tender, after Not saved or mid-save', async () => {
+    vi.useRealTimers();
+    const { saves, said, dispose } = createRoot(dispose => {
+      const saves = createSaveTracker();
+      const said = createSaveAnnouncement(saves.state, saves.resets, 0);
+      return { saves, said, dispose };
+    });
+    await saves.track('plan:shown:incoterm', Promise.resolve(false), kept);
+    expect(said()).toBe('failed');
+    saves.reset();
+    expect(saves.state()).toBe('saved');
+    expect(said()).toBeUndefined();
+
+    void saves.track(
+      'plan:shown:incoterm',
+      new Promise<boolean>(() => {}),
+      kept
+    );
+    await settle();
+    expect(said()).toBe('saving');
+    saves.reset();
+    await settle();
+    expect(said()).toBeUndefined();
+
+    // The new tender's own saves are heard as before.
+    await saves.track('plan:shown:incoterm', Promise.resolve(true), kept);
+    expect(said()).toBe('saved');
+    dispose();
+  });
+
   it('says Not saved when a save fails', () => {
     const { said, setState, dispose } = setup();
     setState('saving');
