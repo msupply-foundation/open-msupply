@@ -184,6 +184,11 @@ describe('isDeletable', () => {
     expect(isDeletable('VERIFIED')).toBe(false);
   });
 
+  it('allows Picked but not Verified for a shipment from this store to itself', () => {
+    expect(isDeletable('PICKED', true)).toBe(true);
+    expect(isDeletable('VERIFIED', true)).toBe(false);
+  });
+
   it('treats an unknown status as not deletable', () => {
     expect(isDeletable('')).toBe(false);
   });

@@ -492,35 +492,3 @@ export type StockLinesByItemResult = {
 export const StockLinesByItem = {
   query: "query stockLinesByItem($storeId: String!, $itemId: String!, $excludeStockLineIds: [String!]) {\n  stockLines(\n    storeId: $storeId\n    filter: {itemId: {equalTo: $itemId}, hasPacksInStore: true, id: {notEqualAll: $excludeStockLineIds}}\n  ) {\n    ... on StockLineConnector {\n      __typename\n      totalCount\n      nodes {\n        id\n        batch\n        expiryDate\n        manufactureDate\n        packSize\n        costPricePerPack\n        sellPricePerPack\n        totalNumberOfPacks\n        note\n        volumePerPack\n        location {\n          id\n          code\n          name\n        }\n        vvmStatus {\n          id\n          code\n          description\n        }\n        donor(storeId: $storeId) {\n          id\n          name\n        }\n        manufacturer(storeId: $storeId) {\n          id\n          name\n        }\n        itemVariant {\n          id\n        }\n        campaign {\n          id\n          name\n        }\n        program {\n          id\n          name\n        }\n      }\n    }\n  }\n}",
 } as TypedDocument<StockLinesByItemResult, StockLinesByItemVariables>;
-
-export type StocktakeItemVariantsVariables = {
-  storeId: string;
-  itemId: string;
-};
-
-export type StocktakeItemVariantsResult = {
-  items: ({
-  __typename: "ItemConnector";
-} & {
-  nodes: Array<{
-  id: string;
-  variants: Array<{
-  id: string;
-  name: string;
-  manufacturer: {
-  id: string;
-  name: string;
-} | null;
-  packagingVariants: Array<{
-  id: string;
-  packSize: number | null;
-  volumePerUnit: number | null;
-}>;
-}>;
-}>;
-});
-};
-
-export const StocktakeItemVariants = {
-  query: "query stocktakeItemVariants($storeId: String!, $itemId: String!) {\n  items(storeId: $storeId, filter: {id: {equalTo: $itemId}}) {\n    ... on ItemConnector {\n      __typename\n      nodes {\n        id\n        variants {\n          id\n          name\n          manufacturer(storeId: $storeId) {\n            id\n            name\n          }\n          packagingVariants {\n            id\n            packSize\n            volumePerUnit\n          }\n        }\n      }\n    }\n  }\n}",
-} as TypedDocument<StocktakeItemVariantsResult, StocktakeItemVariantsVariables>;

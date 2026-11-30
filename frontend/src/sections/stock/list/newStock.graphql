@@ -39,6 +39,11 @@ query newStockItem($storeId: String!, $itemId: EqualFilterStringInput) {
             packSize
             volumePerUnit
           }
+          locationType {
+            id
+            name
+          }
+          vvmType
         }
       }
     }

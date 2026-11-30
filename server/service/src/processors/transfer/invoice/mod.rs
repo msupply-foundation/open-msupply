@@ -316,6 +316,7 @@ enum InvoiceTransferOutput {
     WrongOutboundStatus(InvoiceStatus),
     NoLinkedInvoice,
     InvoiceCreatedBeforeStore,
+    TransferToSelf,
     InvoiceNumberAlreadyAllocated,
     AlreadyLinked,
     AlreadyVerified,

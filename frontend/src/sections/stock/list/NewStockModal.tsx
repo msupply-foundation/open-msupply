@@ -1,7 +1,14 @@
 import { canConfirmNewStock, packSizeValid } from './newStockEntry';
 import { generateUUID } from '../../../uuid';
-import { createResource, createSignal, Show, type JSX } from 'solid-js';
-import { createStore } from 'solid-js/store';
+import {
+  createEffect,
+  createResource,
+  createSignal,
+  on,
+  Show,
+  type JSX,
+} from 'solid-js';
+import { createStore, reconcile } from 'solid-js/store';
 import { graphqlFetch } from '../../../api/graphql';
 import { gated } from '../../../api/gated';
 import { t } from '../../../intl';
@@ -26,6 +33,11 @@ import { ItemSearch, type ItemOption } from '../../../domain/item';
 import { LocationVolumeSelect } from '../../../domain/location';
 import { NameSearch } from '../../../domain/name';
 import { VvmStatusSelect } from '../../../domain/vvmStatus';
+import {
+  ItemVariantChoiceDialog,
+  variantVolumeForLine,
+  variantVolumePerPack,
+} from '../../../domain/itemVariant';
 import { ReasonSelect, reasonsOfKind } from '../../../domain/reasonOptions';
 import { ActivitySelect, ProgramSelect } from '@/domain/campaign';
 import {
@@ -195,8 +207,14 @@ const NewStockContent = (props: {
   // (kdd/solid-reactivity-pitfalls › No remounts on interaction). The value
   // also lingers after the item is cleared, so every read stays gated on there
   // still being a chosen item — else a cleared search would keep the old item's
-  // variants / location narrowing.
-  const detail = () => (item() ? gated(itemDetail) : undefined);
+  // variants / location narrowing. And while the next item loads, the resource
+  // is 'refreshing' with the PREVIOUS item's detail, so it's only read when it
+  // is the chosen item's — else, on a slow connection, the Item variant field
+  // would offer the previous item's variants for the new line.
+  const detail = () => {
+    const node = gated(itemDetail);
+    return node && node.id === item()?.id ? node : undefined;
+  };
 
   const locations = () =>
     locationsForItem(
@@ -206,24 +224,48 @@ const NewStockContent = (props: {
 
   const variants = (): ItemVariant[] => detail()?.variants ?? [];
 
+  // The variant choice dialog (#225), put up once a picked item's variants
+  // have landed — keyed on the loaded item, so it opens with that item's
+  // variants and not the previous one's. "Enter values manually" and Escape
+  // both just close it: there is one stock line here, and the Item variant
+  // field stays for a later change.
+  const [variantPromptOpen, setVariantPromptOpen] = createSignal(false);
+  createEffect(
+    on(
+      () => detail()?.id,
+      id => {
+        if (id && variants().length > 0) setVariantPromptOpen(true);
+      },
+      { defer: true }
+    )
+  );
+
   // Choosing a variant fills the variant id, manufacturer, and volume per pack
-  // (from its packaging).
+  // — the volume from the packaging level matching the pack size, as the line
+  // editors do (variantVolumePerPack); with no level there it stays as it was.
   const chooseVariant = (variant: ItemVariant | null) => {
     if (!variant) {
       setDraft('itemVariantId', null);
       return;
     }
-    const packaging = variant.packagingVariants.find(
-      p => p.volumePerUnit != null
-    );
     setDraft(d => ({
       ...d,
       itemVariantId: variant.id,
       manufacturer: variant.manufacturer
         ? { id: variant.manufacturer.id, name: variant.manufacturer.name }
         : d.manufacturer,
-      volumePerPack: packaging?.volumePerUnit ?? d.volumePerPack,
+      volumePerPack:
+        variantVolumePerPack(variant.packagingVariants, d.packSize) ??
+        d.volumePerPack,
     }));
+  };
+
+  // A pack-size change re-seeds the volume from the chosen variant's level at
+  // the new size, when it has one.
+  const changePackSize = (value: number | undefined) => {
+    setDraft('packSize', value);
+    const volume = variantVolumeForLine(variants(), draft.itemVariantId, value);
+    if (volume !== undefined) setDraft('volumePerPack', volume);
   };
 
   const positiveReasonsRequired = () => reasonsOfKind('positive').length > 0;
@@ -290,7 +332,7 @@ const NewStockContent = (props: {
     props.onCreated(outcome.data.id);
   };
 
-  return (
+  const editor = (
     <Dialog
       open
       onClose={props.onClose}
@@ -357,8 +399,11 @@ const NewStockContent = (props: {
                 // Picking (or clearing) an item resets the form, so the newly
                 // chosen item's defaults (pack size, sell price) seed cleanly
                 // rather than carrying over the previous item's typed values.
+                // Reconciled, not merged: EMPTY_DRAFT leaves the number fields
+                // out, and a merge would keep the previous item's pack size.
                 setItem(picked ?? undefined);
-                setDraft({ ...EMPTY_DRAFT });
+                setDraft(reconcile({ ...EMPTY_DRAFT }));
+                setVariantPromptOpen(false);
               }}
               placeholder={t('placeholder.enter-an-item-code-or-name')}
             />
@@ -405,7 +450,7 @@ const NewStockContent = (props: {
                           ? t('error.pack-size-min')
                           : undefined
                       }
-                      onChange={v => setDraft('packSize', v)}
+                      onChange={changePackSize}
                     />
                   </FormRow>
                 </FormSection>
@@ -624,5 +669,25 @@ const NewStockContent = (props: {
         </Stack>
       </ContentContainer>
     </Dialog>
+  );
+
+  return (
+    <>
+      {editor}
+      {/* A sibling, not a child: the native top layer stacks it over the
+        form. */}
+      <ItemVariantChoiceDialog
+        open={variantPromptOpen()}
+        itemName={chosenItem()?.name ?? ''}
+        variants={variants()}
+        packSize={draft.packSize}
+        onChoose={variant => {
+          setVariantPromptOpen(false);
+          chooseVariant(variant);
+        }}
+        onManual={() => setVariantPromptOpen(false)}
+        onClose={() => setVariantPromptOpen(false)}
+      />
+    </>
   );
 };
