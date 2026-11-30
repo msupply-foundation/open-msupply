@@ -282,7 +282,7 @@ export const MultiSelect = <T,>(props: MultiSelectProps<T>) => {
           <Show when={noMatches()}>
             <div class={styles.status}>{emptyMessage()}</div>
           </Show>
-          <KCombobox.Listbox class={styles.listbox} />
+          <KCombobox.Listbox class={styles.listbox} data-scroll-rail="" />
         </KCombobox.Content>
       </KCombobox.Portal>
     </KCombobox.Root>

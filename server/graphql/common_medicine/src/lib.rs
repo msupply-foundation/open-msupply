@@ -7,7 +7,7 @@ use graphql_types::types::{CommonMedicineNode, OkResponse};
 use service::{
     auth::{Resource, ResourceAccessRequest},
     common_medicine::{
-        CommonMedicine, UpsertCommonMedicinesError, get_common_medicines, upsert_common_medicines,
+        CommonMedicine, ReplaceCommonMedicinesError, get_common_medicines, replace_common_medicines,
     },
 };
 
@@ -58,7 +58,7 @@ impl CommonMedicineMutations {
     /// Replaces a store's common medicines with this list, in this order
     /// (#2188). Saved at the store's own site, by staff who can change
     /// dispensing records there.
-    pub async fn upsert_common_medicines(
+    pub async fn replace_common_medicines(
         &self,
         ctx: &Context<'_>,
         store_id: String,
@@ -81,17 +81,17 @@ impl CommonMedicineMutations {
             .map(|CommonMedicineInput { item_id, amounts }| CommonMedicine { item_id, amounts })
             .collect();
 
-        upsert_common_medicines(&service_context, &store_id, medicines).map_err(
-            |error| match error {
+        replace_common_medicines(&service_context, &store_id, medicines).map_err(|error| {
+            match error {
                 // A list that breaks a rule is the caller's to fix
-                UpsertCommonMedicinesError::InvalidValue(_) => {
+                ReplaceCommonMedicinesError::InvalidValue(_) => {
                     StandardGraphqlError::BadUserInput(error.to_string()).extend()
                 }
-                UpsertCommonMedicinesError::DatabaseError(error) => {
+                ReplaceCommonMedicinesError::DatabaseError(error) => {
                     StandardGraphqlError::from_repository_error(error)
                 }
-            },
-        )?;
+            }
+        })?;
 
         Ok(OkResponse)
     }
@@ -107,7 +107,7 @@ mod test {
     use serde_json::json;
 
     const SAVE: &str = r#"mutation Save($storeId: String!, $input: [CommonMedicineInput!]!) {
-        upsertCommonMedicines(storeId: $storeId, input: $input) {
+        replaceCommonMedicines(storeId: $storeId, input: $input) {
             __typename
         }
     }"#;
@@ -141,7 +141,7 @@ mod test {
             &settings,
             SAVE,
             &Some(json!({ "storeId": store, "input": list })),
-            &json!({ "upsertCommonMedicines": { "__typename": "OkResponse" } }),
+            &json!({ "replaceCommonMedicines": { "__typename": "OkResponse" } }),
             None
         );
         assert_graphql_query!(
