@@ -417,6 +417,71 @@ mod test {
         );
     }
 
+    // A line saved before the store check existed can already issue another
+    // store's stock. Updating it is refused like any other stock line the
+    // store can't see, and nothing is saved.
+    #[actix_rt::test]
+    async fn update_stock_out_line_existing_stock_line_in_another_store() {
+        let (_, connection, connection_manager, _) = setup_all(
+            "update_stock_out_line_existing_stock_line_in_another_store",
+            MockDataInserts::all(),
+        )
+        .await;
+
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_b().id, "".to_string())
+            .unwrap();
+        let service = service_provider.invoice_line_service;
+
+        // store_b's outbound shipment line issues store_a's stock line
+        let line = mock_outbound_shipment_a_invoice_lines()[0].clone();
+        let other_store_stock_line = mock_stock_line_a();
+        assert_eq!(mock_outbound_shipment_a().store_id, context.store_id);
+        assert_eq!(line.stock_line_id, Some(other_store_stock_line.id.clone()));
+        assert_eq!(other_store_stock_line.store_id, mock_store_a().id);
+
+        let line_before = InvoiceLineRowRepository::new(&connection)
+            .find_one_by_id(&line.id)
+            .unwrap()
+            .unwrap();
+        let stock_line_before = StockLineRowRepository::new(&connection)
+            .find_one_by_id_any_store(&other_store_stock_line.id)
+            .unwrap()
+            .unwrap();
+
+        // Changing the amount, and naming the same stock line again
+        for stock_line_id in [None, Some(other_store_stock_line.id.clone())] {
+            assert_eq!(
+                service.update_stock_out_line(
+                    &context,
+                    UpdateStockOutLine {
+                        id: line.id.clone(),
+                        stock_line_id,
+                        number_of_packs: Some(1.0),
+                        r#type: Some(StockOutType::OutboundShipment),
+                        ..Default::default()
+                    },
+                ),
+                Err(ServiceError::StockLineNotFound)
+            );
+        }
+
+        // The line and the other store's stock are unchanged
+        assert_eq!(
+            InvoiceLineRowRepository::new(&connection)
+                .find_one_by_id(&line.id)
+                .unwrap(),
+            Some(line_before)
+        );
+        assert_eq!(
+            StockLineRowRepository::new(&connection)
+                .find_one_by_id_any_store(&other_store_stock_line.id)
+                .unwrap(),
+            Some(stock_line_before)
+        );
+    }
+
     #[actix_rt::test]
     async fn update_stock_out_line_success() {
         // The stock each outbound shipment issues, moved into its store
