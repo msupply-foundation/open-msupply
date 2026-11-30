@@ -129,6 +129,9 @@ pub enum UpdateStockInLineError {
     SellPricePerPackBelowZero,
     CostPricePerPackBelowZero,
     BatchIsReserved,
+    /// The update changes the line's item, which deletes its stock line, and a
+    /// stocktake counts that stock line
+    LineUsedInStocktake,
     UpdatedLineDoesNotExist,
     NotThisInvoiceLine(String),
     ManufacturerDoesNotExist,
@@ -168,14 +171,15 @@ mod test {
     use repository::{
         EqualFilter, InvoiceLineFilter, InvoiceLineRepository, InvoiceLineRow,
         InvoiceLineRowRepository, InvoiceLineStatus, InvoiceLineType, InvoiceRow, InvoiceStatus,
-        InvoiceType, StorePreferenceRow, StorePreferenceRowRepository,
+        InvoiceType, StockLineRow, StockLineRowRepository, StocktakeLineRow, StocktakeRow,
+        StorePreferenceRow, StorePreferenceRowRepository,
         mock::{
             MockData, MockDataInserts, currency_b, mock_customer_return_a_invoice_line_a,
             mock_customer_return_a_invoice_line_b, mock_immunisation_program_a,
             mock_inbound_shipment_a, mock_item_a, mock_item_b,
             mock_item_restricted_location_type_b, mock_location_with_restricted_location_type_a,
-            mock_name_store_b, mock_outbound_shipment_a, mock_purchase_order_a, mock_reason_option,
-            mock_shipment_variance_reason_option, mock_store_a, mock_store_b,
+            mock_name_a, mock_name_store_b, mock_outbound_shipment_a, mock_purchase_order_a,
+            mock_reason_option, mock_shipment_variance_reason_option, mock_store_a, mock_store_b,
             mock_supplier_return_a_invoice_line_a, mock_transferred_inbound_shipment_a,
             mock_user_account_a, mock_vaccine_item_a, mock_vvm_status_a, mock_vvm_status_b,
         },
@@ -532,6 +536,109 @@ mod test {
                 None
             ),
             Err(ServiceError::IncorrectLocationType)
+        );
+    }
+
+    #[actix_rt::test]
+    async fn update_stock_in_line_item_change_counted_in_a_stocktake() {
+        fn shipment() -> InvoiceRow {
+            InvoiceRow {
+                id: "counted_shipment".to_string(),
+                store_id: mock_store_b().id,
+                name_id: mock_name_a().id,
+                r#type: InvoiceType::InboundShipment,
+                status: InvoiceStatus::New,
+                ..Default::default()
+            }
+        }
+        fn stock_line() -> StockLineRow {
+            StockLineRow {
+                id: "counted_stock_line".to_string(),
+                store_id: mock_store_b().id,
+                item_id: mock_item_a().id,
+                ..Default::default()
+            }
+        }
+        fn shipment_line() -> InvoiceLineRow {
+            InvoiceLineRow {
+                id: "counted_shipment_line".to_string(),
+                invoice_id: shipment().id,
+                stock_line_id: Some(stock_line().id),
+                item_id: mock_item_a().id,
+                r#type: InvoiceLineType::StockIn,
+                ..Default::default()
+            }
+        }
+        fn stocktake() -> StocktakeRow {
+            StocktakeRow {
+                id: "store_b_stocktake".to_string(),
+                store_id: mock_store_b().id,
+                stocktake_number: 100,
+                ..Default::default()
+            }
+        }
+        let (_, connection, connection_manager, _) = setup_all_with_data(
+            "update_stock_in_line_item_change_counted_in_a_stocktake",
+            MockDataInserts::all(),
+            MockData {
+                invoices: vec![shipment()],
+                stock_lines: vec![stock_line()],
+                invoice_lines: vec![shipment_line()],
+                stocktakes: vec![stocktake()],
+                stocktake_lines: vec![StocktakeLineRow {
+                    id: "counted_stocktake_line".to_string(),
+                    stocktake_id: stocktake().id,
+                    stock_line_id: Some(stock_line().id),
+                    item_id: mock_item_a().id,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        )
+        .await;
+
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_b().id, mock_user_account_a().id)
+            .unwrap();
+
+        // Changing the item would delete the stock line the stocktake counts
+        assert_eq!(
+            update_stock_in_line(
+                &context,
+                UpdateStockInLine {
+                    id: shipment_line().id,
+                    item_id: Some(mock_item_b().id),
+                    r#type: StockInType::InboundShipment,
+                    ..Default::default()
+                },
+                None,
+            ),
+            Err(ServiceError::LineUsedInStocktake)
+        );
+        assert!(
+            StockLineRowRepository::new(&connection)
+                .find_one_by_id(&stock_line().id)
+                .unwrap()
+                .is_some()
+        );
+
+        // Naming the line's own item keeps its stock line, so the stocktake doesn't block it
+        assert!(
+            update_stock_in_line(
+                &context,
+                UpdateStockInLine {
+                    id: shipment_line().id,
+                    item_id: Some(mock_item_a().id),
+                    note: Some(NullableUpdate {
+                        value: Some("counted".to_string()),
+                    }),
+                    r#type: StockInType::InboundShipment,
+                    ..Default::default()
+                },
+                None,
+            )
+            .is_ok()
         );
     }
 

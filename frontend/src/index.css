@@ -7,6 +7,7 @@
 /* Inter Variable (the app's font) and Phetsarath OT, vendored */
 @import url('./ui/styles/fonts.css');
 @import url('./ui/styles/tokens.css');
+@import url('./ui/styles/scrollRail.css');
 
 *,
 *::before,
