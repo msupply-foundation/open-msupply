@@ -3934,6 +3934,7 @@
   "report.well-stocked": "ສະຕ໋ອກພຽງພໍ",
   "reports": "ບົດລາຍງານ",
   "requisition.line-error.reason-not-provided": "ຕ້ອງໃສ່ເຫດຜົນ.",
+  "requisition.line-message.above-suggested": "ເກີນຈຳນວນທີ່ແນະນຳ",
   "returns": "ການສົ່ງຄືນ",
   "saving": "ກຳລັງບັນທຶກ…",
   "searching": "ກຳລັງຄົ້ນຫາ…",

@@ -1875,6 +1875,7 @@
   "report.well-stocked": "Bien abastecido",
   "reports": "Reportes",
   "requisition.line-error.reason-not-provided": "Se requiere un motivo.",
+  "requisition.line-message.above-suggested": "Superior a lo sugerido",
   "returns": "Devoluciones",
   "saving": "Guardando…",
   "searching": "Buscando…",
