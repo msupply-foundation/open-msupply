@@ -3407,6 +3407,7 @@
   "messages.rnr-low-stock-mild": "Stock faible : moins de la moitié de la quantité maximale",
   "messages.rnr-low-stock-severe": "Stock faible : moins du quart de la quantité maximale",
   "messages.rnr-not-all-lines-confirmed": "Certaines lignes n'ont pas été \"confirmées\". Etes-vous sûr(e) de vouloir finaliser ?",
+  "messages.save-line-to-see-stats": "Sauvegardez la ligne pour voir ces chiffres",
   "messages.saved": "Sauvegardé",
   "messages.saved-as-visited": "Enregistré comme visité.",
   "messages.scan-contains-invisible": "Contient {{count}} caractère(s) invisible(s), affiché(s) sous forme de symboles de contrôle",
