@@ -16,11 +16,11 @@ use graphql_types::types::{
 };
 use repository::{
     DateFilter, DatetimeFilter, EqualFilter, InvoiceLineFilter, InvoiceLineSort,
-    InvoiceLineSortField, InvoiceLineType, InvoiceRow, InvoiceRowRepository, InvoiceStatus,
-    InvoiceType, PaginationOption, RepositoryError, StorageConnection, StringFilter,
+    InvoiceLineSortField, InvoiceLineType, InvoiceRowRepository, InvoiceStatus, InvoiceType,
+    PaginationOption, RepositoryError, StorageConnection, StringFilter,
 };
 use service::{
-    auth::{Resource, ResourceAccessRequest},
+    auth::{Resource, ResourceAccessRequest, invoice_view_resource},
     invoice_line::query::GetInvoiceLinesError,
 };
 
@@ -205,25 +205,6 @@ pub fn invoice_lines(
             GetInvoiceLinesError::ListError(err) => return Err(list_error_to_gql_err(err)),
         };
         Err(graphql_error.extend())
-    }
-}
-
-/// The view permission for one invoice. An inbound shipment from a purchase order is an
-/// external inbound shipment, as the `invoice` query's `INBOUND_SHIPMENT_EXTERNAL` type is.
-/// Inventory adjustments and repacks are viewed with the stock line they change.
-pub fn invoice_view_resource(invoice: &InvoiceRow) -> Resource {
-    match invoice.r#type {
-        InvoiceType::InboundShipment if invoice.purchase_order_id.is_some() => {
-            Resource::QueryInboundShipmentExternal
-        }
-        InvoiceType::InboundShipment => Resource::QueryInboundShipment,
-        InvoiceType::OutboundShipment => Resource::QueryOutboundShipment,
-        InvoiceType::Prescription => Resource::QueryPrescription,
-        InvoiceType::SupplierReturn => Resource::QuerySupplierReturn,
-        InvoiceType::CustomerReturn => Resource::QueryCustomerReturn,
-        InvoiceType::InventoryAddition | InvoiceType::InventoryReduction | InvoiceType::Repack => {
-            Resource::QueryStockLine
-        }
     }
 }
 

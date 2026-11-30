@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 
 use repository::{
-    EqualFilter, KeyType, KeyValueStoreRepository, Pagination, PermissionType, RepositoryError,
-    StorageConnection, StoreRowRepository, UserPermissionFilter, UserPermissionRepository,
-    UserPermissionRow,
+    EqualFilter, InvoiceRow, InvoiceType, KeyType, KeyValueStoreRepository, Pagination,
+    PermissionType, RepositoryError, StorageConnection, StoreRowRepository, UserPermissionFilter,
+    UserPermissionRepository, UserPermissionRow,
 };
 use util::{
     constants::{PATIENT_CONTEXT_ID, PLUGIN_USER_ID},
@@ -1106,6 +1106,25 @@ pub enum AuthDeniedKind {
 pub enum AuthError {
     Denied(AuthDeniedKind),
     InternalError(String),
+}
+
+/// The view permission for one invoice (#2603). An inbound shipment from a purchase order is
+/// an external inbound shipment, as the `invoice` query's `INBOUND_SHIPMENT_EXTERNAL` type is.
+/// Inventory adjustments and repacks are viewed with the stock line they change.
+pub fn invoice_view_resource(invoice: &InvoiceRow) -> Resource {
+    match invoice.r#type {
+        InvoiceType::InboundShipment if invoice.purchase_order_id.is_some() => {
+            Resource::QueryInboundShipmentExternal
+        }
+        InvoiceType::InboundShipment => Resource::QueryInboundShipment,
+        InvoiceType::OutboundShipment => Resource::QueryOutboundShipment,
+        InvoiceType::Prescription => Resource::QueryPrescription,
+        InvoiceType::SupplierReturn => Resource::QuerySupplierReturn,
+        InvoiceType::CustomerReturn => Resource::QueryCustomerReturn,
+        InvoiceType::InventoryAddition | InvoiceType::InventoryReduction | InvoiceType::Repack => {
+            Resource::QueryStockLine
+        }
+    }
 }
 
 #[derive(Debug)]

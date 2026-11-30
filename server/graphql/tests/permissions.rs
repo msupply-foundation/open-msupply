@@ -1487,48 +1487,83 @@ async fn test_graphql_permissions_resource_mapping() {
     }
 }
 
-/// #2603: lines filtered by invoice need that invoice's own view permission, which the
-/// resolver looks up, so this needs invoices in the database
+/// #2603: an invoice's lines, and an invoice asked for without a type (as printed forms ask),
+/// need that invoice's own view permission. The resolver looks the invoice up, so this needs
+/// invoices in the database.
 #[actix_rt::test]
-async fn test_graphql_permissions_invoice_lines_by_invoice() {
+async fn test_graphql_permissions_by_invoice() {
     let (_, _, connection_manager, settings) = setup_graphql_test(
         full_query(),
         full_mutation(),
-        "test_graphql_permissions_invoice_lines_by_invoice",
+        "test_graphql_permissions_by_invoice",
         MockDataInserts::all(),
     )
     .await;
 
+    let lines = |store_id: &str, invoice_id: &str| {
+        format!(
+            r#"query Query {{
+                  invoiceLines(storeId: "{store_id}", filter: {{ invoiceId: {{ equalTo: "{invoice_id}" }} }}) {{
+                    ... on InvoiceLineConnector {{ totalCount }}
+                  }}
+                }}"#
+        )
+    };
+    let invoice = |store_id: &str, invoice_id: &str| {
+        format!(
+            r#"query Query {{
+                  invoice(storeId: "{store_id}", id: "{invoice_id}") {{
+                    ... on InvoiceNode {{ id }}
+                  }}
+                }}"#
+        )
+    };
+
     let cases = [
         (
-            "an outbound shipment in its own store",
+            "lines of an outbound shipment in its own store",
             "store_b",
-            "outbound_shipment_a",
+            lines("store_b", "outbound_shipment_a"),
             Resource::QueryOutboundShipment,
         ),
         (
-            "a supplier return in its own store",
+            "lines of a supplier return in its own store",
             "store_a",
-            "supplier_return_a",
+            lines("store_a", "supplier_return_a"),
             Resource::QuerySupplierReturn,
         ),
         (
-            "another store's invoice",
+            "lines of another store's invoice",
             "store_a",
-            "outbound_shipment_a",
+            lines("store_a", "outbound_shipment_a"),
+            Resource::QueryInvoice,
+        ),
+        (
+            "an outbound shipment without a type",
+            "store_b",
+            invoice("store_b", "outbound_shipment_a"),
+            Resource::QueryOutboundShipment,
+        ),
+        (
+            "a supplier return without a type",
+            "store_a",
+            invoice("store_a", "supplier_return_a"),
+            Resource::QuerySupplierReturn,
+        ),
+        (
+            "another store's invoice without a type",
+            "store_a",
+            invoice("store_a", "outbound_shipment_a"),
+            Resource::QueryInvoice,
+        ),
+        (
+            "an invoice that doesn't exist, without a type",
+            "store_a",
+            invoice("store_a", "no_such_invoice"),
             Resource::QueryInvoice,
         ),
     ];
-    for (name, store_id, invoice_id, resource) in cases {
-        let query = format!(
-            r#"query Query {{
-                  invoiceLines(storeId: "{store_id}", filter: {{ invoiceId: {{ equalTo: "{invoice_id}" }} }}) {{
-                    ... on InvoiceLineConnector {{
-                      totalCount
-                    }}
-                  }}
-                }}"#
-        );
+    for (name, store_id, query, resource) in cases {
         let test_service = TestService::new(ResourceAccessRequest {
             resource,
             store_id: Some(store_id.to_string()),

@@ -14,10 +14,11 @@ use graphql_types::types::{
     EqualFilterInvoiceStatusInput, EqualFilterInvoiceTypeInput, InvoiceConnector, InvoiceNode,
 };
 use repository::{
-    DatetimeFilter, EqualFilter, InvoiceCondition, InvoiceFilter, InvoiceSort, InvoiceSortField,
-    InvoiceStatus, InvoiceType, PaginationOption, StringFilter,
+    DatetimeFilter, EqualFilter, InvoiceCondition, InvoiceFilter, InvoiceRowRepository,
+    InvoiceSort, InvoiceSortField, InvoiceStatus, InvoiceType, PaginationOption, RepositoryError,
+    StorageConnection, StringFilter,
 };
-use service::auth::{Resource, ResourceAccessRequest};
+use service::auth::{Resource, ResourceAccessRequest, invoice_view_resource};
 use service::invoice::invoice_custom_field_scope;
 
 #[derive(Union)]
@@ -181,9 +182,14 @@ pub fn get_invoice(
     id: &str,
     r#type: Option<InvoiceTypeInput>,
 ) -> Result<InvoiceResponse> {
-    let resource = r#type
-        .map(|s| s.resource())
-        .unwrap_or(Resource::QueryInvoice);
+    // Without a type (as printed forms ask), the invoice's own view permission (#2603)
+    let resource = match r#type {
+        Some(r#type) => r#type.resource(),
+        None => {
+            let connection = ctx.service_provider().connection()?;
+            invoice_resource(&connection, store_id.as_deref(), id)?
+        }
+    };
 
     let user = validate_auth(
         ctx,
@@ -215,6 +221,24 @@ pub fn get_invoice(
     };
 
     Ok(response)
+}
+
+/// The permission to view one invoice asked for without a type: its own view permission when
+/// it's in `store_id`, or every invoice view permission otherwise. An invoice from another
+/// store, or one that doesn't exist, isn't returned, and checking its own permission would show
+/// what kind of record it is.
+pub fn invoice_resource(
+    connection: &StorageConnection,
+    store_id: Option<&str>,
+    id: &str,
+) -> Result<Resource, RepositoryError> {
+    let invoice = InvoiceRowRepository::new(connection).find_one_by_id(id)?;
+    Ok(match (invoice, store_id) {
+        (Some(invoice), Some(store_id)) if invoice.store_id == store_id => {
+            invoice_view_resource(&invoice)
+        }
+        _ => Resource::QueryInvoice,
+    })
 }
 
 pub fn get_invoices(
