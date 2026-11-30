@@ -1150,16 +1150,7 @@ const StocktakeDetailView: Component = () => {
                       pagination={linePagination()}
                       onSetHold={setHold}
                       onFinalised={onFinalised}
-                      onError={lineIds =>
-                        stampErrors(
-                          new Map(
-                            lineIds.map(id => [
-                              id,
-                              'SnapshotCountCurrentCountMismatchLine',
-                            ])
-                          )
-                        )
-                      }
+                      onError={stampErrors}
                       onShowErrors={showErrors}
                     />
                   }
