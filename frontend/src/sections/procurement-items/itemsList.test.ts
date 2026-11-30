@@ -12,8 +12,8 @@ import {
   deleteListing,
   deleteRefusals,
   deleteTitle,
+  dropIndexLineNumber,
   dropLineNumber,
-  dropPosition,
   duplicateBadge,
   carriesFiles,
   emptyState,
@@ -805,9 +805,27 @@ describe('OMS-REG-PRCM-ITM-06.4 dropping a dragged row above or below another mo
     expect(dropLineNumber(lines[2], lines[1], 'below')).toBeUndefined();
   });
 
-  it('drops above when the pointer is in the top half of the row', () => {
-    expect(dropPosition(104, 100, 40)).toBe('above');
-    expect(dropPosition(130, 100, 40)).toBe('below');
+  it('moves a line dragged to the top of the rows to line 1, and to the end to the last line', () => {
+    const lines = linesOf(5);
+    expect(dropIndexLineNumber(lines, 'l5', 0)).toBe(1);
+    expect(dropIndexLineNumber(lines, 'l1', 4)).toBe(5);
+    // Line 2 dragged to the fourth place becomes line 4.
+    expect(dropIndexLineNumber(lines, 'l2', 3)).toBe(4);
+  });
+
+  it('changes nothing for a line dropped back in its own place', () => {
+    const lines = linesOf(5);
+    expect(dropIndexLineNumber(lines, 'l3', 2)).toBeUndefined();
+    expect(dropIndexLineNumber(linesOf(1), 'l1', 0)).toBeUndefined();
+  });
+
+  it('in a filtered list, lands the line beside the shown line it was dropped by', () => {
+    const lines = linesOf(7);
+    // Lines 2, 4 and 6 shown: line 6 dragged to the top lands above line 2.
+    const shown = [lines[1]!, lines[3]!, lines[5]!];
+    expect(dropIndexLineNumber(shown, 'l6', 0)).toBe(2);
+    // Line 2 dragged to the end lands below line 6.
+    expect(dropIndexLineNumber(shown, 'l2', 2)).toBe(6);
   });
 });
 
