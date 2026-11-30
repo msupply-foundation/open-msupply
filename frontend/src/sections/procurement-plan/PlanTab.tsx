@@ -58,26 +58,18 @@ import {
 } from './planDetails';
 import { TenderPlan, UpdateTenderDetails } from './tenderPlan.generated';
 
-// The header's save status (saveTracker.ts). The fields whose box keeps the
-// user's typing when a save is refused (createCommitDraft, the months box):
-// a later answer from the server doesn't redraw them, so their failure stays
-// until they are saved or the tab is left. Every other field shows the
-// tender's value, which each answer redraws.
-const TYPED_FIELDS: ReadonlySet<PlanChange['field']> = new Set([
-  'reference',
-  'description',
-  'notes',
-  'contractPeriod',
-]);
+// The header's save status (saveTracker.ts). A change from a box that keeps
+// the user's typing when a save is refused (`typed`, as the card reports it)
+// isn't redrawn by a later answer from the server, so its failure stays until
+// it is saved or the tab is left. Every other field shows the tender's value,
+// which each answer redraws.
 const PLAN_SHOWN = 'plan:shown';
 
 /** What a Plan change saves: its field, and which category. */
-const planSaveKey = (change: PlanChange): string => {
+const planSaveKey = (change: PlanChange, typed: boolean): string => {
   const field =
     change.field === 'category' ? `category:${change.key}` : change.field;
-  return TYPED_FIELDS.has(change.field)
-    ? `plan:typed:${field}`
-    : `${PLAN_SHOWN}:${field}`;
+  return typed ? `plan:typed:${field}` : `${PLAN_SHOWN}:${field}`;
 };
 /** An upload or removal in one of the tab's document panels. */
 const documentsSaveKey = (purpose: string) => `plan:documents:${purpose}`;
@@ -145,10 +137,10 @@ export const PlanTab: Component = () => {
   };
   // Counted as saving from the moment it is queued, so the status doesn't
   // flicker to Saved between two queued saves.
-  const save = (change: PlanChange) => {
+  const save = (change: PlanChange, typed: boolean) => {
     const run = saves.then(() => runSave(change));
     saves = run.then(() => undefined);
-    void page.saves.track(planSaveKey(change), run);
+    void page.saves.track(planSaveKey(change, typed), run);
   };
 
   // The Edit tender window changes the description and method, which aren't
