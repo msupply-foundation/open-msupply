@@ -87175,7 +87175,7 @@
   },
   {
    "cursor": 2465,
-   "record_id": "prescription_request_weight__scope_prescription_request",
+   "record_id": "prescription_request_weight__prescription_request",
    "received_datetime": "2026-07-09T00:00:00",
    "integration_started_datetime": null,
    "integration_datetime": null,
@@ -87184,7 +87184,7 @@
    "table_name": "custom_field_scope",
    "action": "Upsert",
    "data": {
-    "id": "prescription_request_weight__scope_prescription_request",
+    "id": "prescription_request_weight__prescription_request",
     "custom_field_id": "prescription_request_weight",
     "scope": "prescription_request",
     "display_mode": "PROMINENT",
@@ -87229,7 +87229,7 @@
   },
   {
    "cursor": 2467,
-   "record_id": "prescription_request_patient_unit__scope_prescription_request",
+   "record_id": "prescription_request_patient_unit__prescription_request",
    "received_datetime": "2026-07-09T00:00:00",
    "integration_started_datetime": null,
    "integration_datetime": null,
@@ -87238,7 +87238,7 @@
    "table_name": "custom_field_scope",
    "action": "Upsert",
    "data": {
-    "id": "prescription_request_patient_unit__scope_prescription_request",
+    "id": "prescription_request_patient_unit__prescription_request",
     "custom_field_id": "prescription_request_patient_unit",
     "scope": "prescription_request",
     "display_mode": "PROMINENT",
@@ -87283,7 +87283,7 @@
   },
   {
    "cursor": 2469,
-   "record_id": "prescription_request_occupation__scope_prescription_request",
+   "record_id": "prescription_request_occupation__prescription_request",
    "received_datetime": "2026-07-09T00:00:00",
    "integration_started_datetime": null,
    "integration_datetime": null,
@@ -87292,7 +87292,7 @@
    "table_name": "custom_field_scope",
    "action": "Upsert",
    "data": {
-    "id": "prescription_request_occupation__scope_prescription_request",
+    "id": "prescription_request_occupation__prescription_request",
     "custom_field_id": "prescription_request_occupation",
     "scope": "prescription_request",
     "display_mode": "PROMINENT",
@@ -87337,7 +87337,7 @@
   },
   {
    "cursor": 2471,
-   "record_id": "prescription_request_category__scope_prescription_request",
+   "record_id": "prescription_request_category__prescription_request",
    "received_datetime": "2026-07-09T00:00:00",
    "integration_started_datetime": null,
    "integration_datetime": null,
@@ -87346,7 +87346,7 @@
    "table_name": "custom_field_scope",
    "action": "Upsert",
    "data": {
-    "id": "prescription_request_category__scope_prescription_request",
+    "id": "prescription_request_category__prescription_request",
     "custom_field_id": "prescription_request_category",
     "scope": "prescription_request",
     "display_mode": "PROMINENT",
@@ -87637,7 +87637,7 @@
   },
   {
    "cursor": 2484,
-   "record_id": "prescription_request_ward__scope_prescription_request",
+   "record_id": "prescription_request_ward__prescription_request",
    "received_datetime": "2026-07-09T00:00:00",
    "integration_started_datetime": null,
    "integration_datetime": null,
@@ -87646,7 +87646,7 @@
    "table_name": "custom_field_scope",
    "action": "Upsert",
    "data": {
-    "id": "prescription_request_ward__scope_prescription_request",
+    "id": "prescription_request_ward__prescription_request",
     "custom_field_id": "prescription_request_ward",
     "scope": "prescription_request",
     "display_mode": "HIDDEN",
@@ -94487,7 +94487,7 @@
   },
   {
    "cursor": 2738,
-   "record_id": "e2e_item_form__scope_item",
+   "record_id": "e2e_item_form__item",
    "received_datetime": "2026-10-07T00:00:00",
    "integration_started_datetime": null,
    "integration_datetime": null,
@@ -94496,7 +94496,7 @@
    "table_name": "custom_field_scope",
    "action": "Upsert",
    "data": {
-    "id": "e2e_item_form__scope_item",
+    "id": "e2e_item_form__item",
     "custom_field_id": "e2e_item_form",
     "scope": "item",
     "display_mode": "VISIBLE",
@@ -94541,7 +94541,7 @@
   },
   {
    "cursor": 2740,
-   "record_id": "e2e_item_strength__scope_item",
+   "record_id": "e2e_item_strength__item",
    "received_datetime": "2026-10-07T00:00:00",
    "integration_started_datetime": null,
    "integration_datetime": null,
@@ -94550,7 +94550,7 @@
    "table_name": "custom_field_scope",
    "action": "Upsert",
    "data": {
-    "id": "e2e_item_strength__scope_item",
+    "id": "e2e_item_strength__item",
     "custom_field_id": "e2e_item_strength",
     "scope": "item",
     "display_mode": "VISIBLE",
@@ -94595,7 +94595,7 @@
   },
   {
    "cursor": 2742,
-   "record_id": "e2e_item_controlled__scope_item",
+   "record_id": "e2e_item_controlled__item",
    "received_datetime": "2026-10-07T00:00:00",
    "integration_started_datetime": null,
    "integration_datetime": null,
@@ -94604,7 +94604,7 @@
    "table_name": "custom_field_scope",
    "action": "Upsert",
    "data": {
-    "id": "e2e_item_controlled__scope_item",
+    "id": "e2e_item_controlled__item",
     "custom_field_id": "e2e_item_controlled",
     "scope": "item",
     "display_mode": "VISIBLE",
@@ -94649,7 +94649,7 @@
   },
   {
    "cursor": 2744,
-   "record_id": "e2e_item_class__scope_item",
+   "record_id": "e2e_item_class__item",
    "received_datetime": "2026-10-07T00:00:00",
    "integration_started_datetime": null,
    "integration_datetime": null,
@@ -94658,7 +94658,7 @@
    "table_name": "custom_field_scope",
    "action": "Upsert",
    "data": {
-    "id": "e2e_item_class__scope_item",
+    "id": "e2e_item_class__item",
     "custom_field_id": "e2e_item_class",
     "scope": "item",
     "display_mode": "VISIBLE",
@@ -94703,7 +94703,7 @@
   },
   {
    "cursor": 2746,
-   "record_id": "e2e_item_secret__scope_item",
+   "record_id": "e2e_item_secret__item",
    "received_datetime": "2026-10-07T00:00:00",
    "integration_started_datetime": null,
    "integration_datetime": null,
@@ -94712,7 +94712,7 @@
    "table_name": "custom_field_scope",
    "action": "Upsert",
    "data": {
-    "id": "e2e_item_secret__scope_item",
+    "id": "e2e_item_secret__item",
     "custom_field_id": "e2e_item_secret",
     "scope": "item",
     "display_mode": "HIDDEN",
@@ -107775,7 +107775,7 @@
   },
   {
    "cursor": 3257,
-   "record_id": "purchase_order_category__scope_purchase_order",
+   "record_id": "purchase_order_category__purchase_order",
    "received_datetime": "2026-10-20T00:00:00",
    "integration_started_datetime": null,
    "integration_datetime": null,
@@ -107784,7 +107784,7 @@
    "table_name": "custom_field_scope",
    "action": "Upsert",
    "data": {
-    "id": "purchase_order_category__scope_purchase_order",
+    "id": "purchase_order_category__purchase_order",
     "custom_field_id": "purchase_order_category",
     "scope": "purchase_order",
     "display_mode": "VISIBLE",
@@ -107829,7 +107829,7 @@
   },
   {
    "cursor": 3259,
-   "record_id": "purchase_order_user_field_1__scope_purchase_order",
+   "record_id": "purchase_order_user_field_1__purchase_order",
    "received_datetime": "2026-10-20T00:00:00",
    "integration_started_datetime": null,
    "integration_datetime": null,
@@ -107838,7 +107838,7 @@
    "table_name": "custom_field_scope",
    "action": "Upsert",
    "data": {
-    "id": "purchase_order_user_field_1__scope_purchase_order",
+    "id": "purchase_order_user_field_1__purchase_order",
     "custom_field_id": "purchase_order_user_field_1",
     "scope": "purchase_order",
     "display_mode": "VISIBLE",
@@ -107883,7 +107883,7 @@
   },
   {
    "cursor": 3261,
-   "record_id": "purchase_order_user_field_2__scope_purchase_order",
+   "record_id": "purchase_order_user_field_2__purchase_order",
    "received_datetime": "2026-10-20T00:00:00",
    "integration_started_datetime": null,
    "integration_datetime": null,
@@ -107892,7 +107892,7 @@
    "table_name": "custom_field_scope",
    "action": "Upsert",
    "data": {
-    "id": "purchase_order_user_field_2__scope_purchase_order",
+    "id": "purchase_order_user_field_2__purchase_order",
     "custom_field_id": "purchase_order_user_field_2",
     "scope": "purchase_order",
     "display_mode": "VISIBLE",
@@ -107937,7 +107937,7 @@
   },
   {
    "cursor": 3263,
-   "record_id": "e2e_po_secret__scope_purchase_order",
+   "record_id": "e2e_po_secret__purchase_order",
    "received_datetime": "2026-10-20T00:00:00",
    "integration_started_datetime": null,
    "integration_datetime": null,
@@ -107946,7 +107946,7 @@
    "table_name": "custom_field_scope",
    "action": "Upsert",
    "data": {
-    "id": "e2e_po_secret__scope_purchase_order",
+    "id": "e2e_po_secret__purchase_order",
     "custom_field_id": "e2e_po_secret",
     "scope": "purchase_order",
     "display_mode": "HIDDEN",
