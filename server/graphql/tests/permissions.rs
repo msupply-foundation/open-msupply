@@ -961,6 +961,51 @@ fn resource_mapping_mutation_test_data() -> Vec<TestData> {
             },
         },
         TestData {
+            name: "insertPrescriptionServiceLine",
+            query: r#"mutation Mutation {
+              insertPrescriptionServiceLine(input: {id: "", invoiceId: "", totalBeforeTax: 1.5}, storeId: "") {
+                ... on InvoiceLineNode {
+                  id
+                }
+              }
+            }"#,
+            expected: ResourceAccessRequest {
+                resource: Resource::MutatePrescription,
+                store_id: Some("some".to_string()),
+                require_central_standalone: false,
+            },
+        },
+        TestData {
+            name: "updatePrescriptionServiceLine",
+            query: r#"mutation Mutation {
+                updatePrescriptionServiceLine(input: {id: ""}, storeId: "") {
+                  ... on InvoiceLineNode {
+                    id
+                  }
+                }
+              }"#,
+            expected: ResourceAccessRequest {
+                resource: Resource::MutatePrescription,
+                store_id: Some("some".to_string()),
+                require_central_standalone: false,
+            },
+        },
+        TestData {
+            name: "deletePrescriptionServiceLine",
+            query: r#"mutation Mutation {
+                  deletePrescriptionServiceLine(input: {id: ""}, storeId: "") {
+                    ... on DeleteResponse {
+                      id
+                    }
+                  }
+                }"#,
+            expected: ResourceAccessRequest {
+                resource: Resource::MutatePrescription,
+                store_id: Some("some".to_string()),
+                require_central_standalone: false,
+            },
+        },
+        TestData {
             name: "insertOutboundShipmentServiceLine",
             query: r#"mutation Mutation {
               insertOutboundShipmentServiceLine(input: {id: "", invoiceId: "", totalBeforeTax: 1.5}, storeId: "") {
