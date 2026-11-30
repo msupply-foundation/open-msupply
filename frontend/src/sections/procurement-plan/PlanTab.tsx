@@ -269,6 +269,7 @@ export const PlanTab: Component = () => {
                   label={t('tender.suppliers-see-these')}
                   tone="warning"
                   icon={<EyeIcon />}
+                  class={styles.suppliersSeeTag}
                   testId="tender-plan-suppliers-see-tag"
                 />
               }
