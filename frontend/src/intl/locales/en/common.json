@@ -738,8 +738,6 @@
   "error.no-vaccine-courses": "No vaccine courses to display.",
   "error.not-editable": "Stocktake is not editable.",
   "error.not-most-recent-given-dose": "This is not the most recent vaccination. Please edit the most recent vaccination if a dose has not been given.",
-  "error.number-max": "Enter {{max}} or less",
-  "error.number-min": "Enter {{min}} or more",
   "error.number-whole": "Enter a whole number",
   "error.numeric-input-error-too-big": "Value is too large",
   "error.numeric-input-error-too-small": "Value is too small",

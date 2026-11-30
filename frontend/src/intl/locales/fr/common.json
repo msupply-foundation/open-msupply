@@ -780,8 +780,6 @@
   "error.no-vaccine-courses": "Aucune fiche vaccin enregistrée.",
   "error.not-editable": "L'inventaire ne peut être modifié.",
   "error.not-most-recent-given-dose": "Ceci n'est pas la vaccination la plus récente. Veuillez modifier la vaccination la plus récente si une dose n'a pas été administrée.",
-  "error.number-max": "Saisissez {{max}} ou moins",
-  "error.number-min": "Saisissez {{min}} ou plus",
   "error.number-whole": "Saisissez un nombre entier",
   "error.numeric-input-error-too-big": "La valeur est trop grande",
   "error.numeric-input-error-too-small": "La valeur est trop petite",

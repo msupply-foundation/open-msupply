@@ -765,8 +765,6 @@
   "error.no-vaccine-courses": "د ښودلو لپاره د واکسین کورسونه نشته.",
   "error.not-editable": "سټاکټیک د ترمیم وړ ندی.",
   "error.not-most-recent-given-dose": "دا تر ټولو وروستی واکسین نه دی. مهرباني وکړئ وروستی واکسین ترمیم کړئ که چیرې دوز نه وي ورکړل شوی.",
-  "error.number-max": "{{max}} یا لږ داخل کړئ",
-  "error.number-min": "{{min}} یا ډیر داخل کړئ",
   "error.number-whole": "یوه بشپړه شمیره دننه کړئ",
   "error.numeric-input-error-too-big": "ارزښت خورا لوی دی",
   "error.numeric-input-error-too-small": "ارزښت خورا کوچنی دی",

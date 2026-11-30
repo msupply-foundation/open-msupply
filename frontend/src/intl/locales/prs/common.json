@@ -765,8 +765,6 @@
   "error.no-vaccine-courses": "هیچ دوره واکسنی برای نمایش وجود ندارد.",
   "error.not-editable": "شمارش فزیکی قابل ویرایش نیست.",
   "error.not-most-recent-given-dose": "این جدیدترین واکسیناسیون نیست. اگر دوزی داده نشده، لطفاً جدیدترین واکسیناسیون را ویرایش کنید.",
-  "error.number-max": "{{max}} یا کمتر وارد کنید",
-  "error.number-min": "{{min}} یا بیشتر وارد کنید",
   "error.number-whole": "یک عدد صحیح وارد کنید",
   "error.numeric-input-error-too-big": "مقدار بسیار بزرگ است",
   "error.numeric-input-error-too-small": "مقدار بسیار کوچک است",

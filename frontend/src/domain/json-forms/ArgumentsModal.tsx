@@ -10,7 +10,7 @@ import {
 } from 'solid-js';
 import { createStore, reconcile, unwrap } from 'solid-js/store';
 import { gated } from '../../api/gated';
-import { t } from '../../intl';
+import { formatNumber, t } from '../../intl';
 import { Dialog } from '../../ui/elements/feedback/Dialog';
 import { Button } from '../../ui/elements/buttons/Button';
 import { TextField } from '../../ui/elements/inputs/TextField';
@@ -412,9 +412,13 @@ export const ArgumentsModal = (props: ArgumentsModalProps) => {
       case 'integer':
         return t('error.number-whole');
       case 'min':
-        return t('error.number-min', { min: field.minimum ?? '' });
+        return t('error.document-number-min', {
+          min: formatNumber(field.minimum),
+        });
       case 'max':
-        return t('error.number-max', { max: field.maximum ?? '' });
+        return t('error.document-number-max', {
+          max: formatNumber(field.maximum),
+        });
       default:
         return undefined;
     }
