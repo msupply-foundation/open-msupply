@@ -2248,6 +2248,7 @@
   "label.return-to": "Return to",
   "label.revert-existing-transaction": "Revert existing stock transaction",
   "label.review": "Review",
+  "label.review-consumption-estimates": "Review consumption estimates",
   "label.review-changed-rows_one": "Review {{count}} changed row",
   "label.review-changed-rows_other": "Review {{count}} changed rows",
   "label.rnr-adjustments": "Adjustments +/-",
