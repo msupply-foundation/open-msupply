@@ -267,10 +267,12 @@ pub fn invoice_lines_resources(
 
     if let Some(ids) = equal_values(filter.and_then(|f| f.invoice_id.as_ref())) {
         let invoices = InvoiceRowRepository::new(connection).find_many_by_id(&ids)?;
-        // An ID that matches no invoice has no lines to show, but an empty set would check
-        // nothing, so fall through to the broadest check instead.
-        invoices
-            .iter()
+        // The database returns the invoices in no set order (SQLite and Postgres differ), so
+        // follow the filter's order: the same call then always checks, and refuses on, the
+        // same permission first. An ID that matches no invoice has no lines to show, but an
+        // empty set would check nothing, so fall through to the broadest check instead.
+        ids.iter()
+            .filter_map(|id| invoices.iter().find(|invoice| &invoice.id == id))
             .map(invoice_view_resource)
             .for_each(&mut add);
     } else if let Some(types) = equal_values(filter.and_then(|f| f.invoice_type.as_ref())) {
@@ -403,6 +405,17 @@ mod test {
             vec![
                 Resource::QueryInboundShipment,
                 Resource::QueryOutboundShipment
+            ]
+        );
+        // ...in the order the filter names them, whatever order the database returns
+        assert_eq!(
+            resources(by_invoice(&[
+                &mock_outbound_shipment_a().id,
+                &mock_inbound_shipment_a().id,
+            ])),
+            vec![
+                Resource::QueryOutboundShipment,
+                Resource::QueryInboundShipment
             ]
         );
 
