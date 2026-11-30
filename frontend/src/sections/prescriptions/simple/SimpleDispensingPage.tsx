@@ -447,6 +447,22 @@ const SimpleDispensingPage: Component = () => {
     if (read.kind === 'found' && patient()?.id === id) setPatient(read.patient);
   };
 
+  // A new visit's charges were set for whoever it was for: choosing someone
+  // else drops them, so nothing chosen for one person is charged to the next
+  // (rules › charges). Even with the list empty, when no plugin's form is
+  // there to see the change. An edit's patient can't change.
+  // A memo, so a re-read that leaves who it is for as it was changes nothing.
+  const chosenWho = createMemo(() => `${patient()?.id ?? ''}|${unnamed()}`);
+  createEffect(
+    on(
+      chosenWho,
+      () => {
+        if (!untrack(editing)) setChargesBy({});
+      },
+      { defer: true }
+    )
+  );
+
   // The visit as a charges plugin sees it (rules › charges).
   const chargesView = createMemo((): SimpleVisitView => ({
     patientId: editing()
