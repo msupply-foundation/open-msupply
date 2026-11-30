@@ -89,9 +89,14 @@ const Body = (props: DeleteLinesActionProps & { onClose: () => void }) => {
       delete: props.selectedIds().map(id => ({ id })),
     });
     if (!outcome) return setPhase('confirm'); // handled globally
-    props.onCommit(outcome.commit);
     // Clean delete: close — the rows are already gone behind the dialog.
-    if (outcome.errors.size === 0) return props.onClose();
+    if (outcome.errors.size === 0) {
+      props.onCommit(outcome.commit);
+      return props.onClose();
+    }
+    // A refusal saved nothing, so there is no commit to apply — and applying
+    // one would clear the selection, unmounting this dialog (it lives in the
+    // selection footer) before the error phase could show.
     props.onError(outcome.errors); // stamp so the rows show the errors too
     setErrors(outcome.errors);
     setPhase('error');
