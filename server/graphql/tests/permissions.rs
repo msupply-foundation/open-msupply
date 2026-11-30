@@ -13,7 +13,7 @@ use service::{
 use graphql_batch_mutations::BatchMutations;
 use graphql_general::{GeneralMutations, GeneralQueries};
 use graphql_invoice::{InvoiceMutations, InvoiceQueries};
-use graphql_invoice_line::InvoiceLineMutations;
+use graphql_invoice_line::{InvoiceLineMutations, InvoiceLineQueries};
 use graphql_location::{LocationMutations, LocationQueries};
 use graphql_preference::{CommonMedicineMutations, CommonMedicineQueries};
 use graphql_reports::ReportQueries;
@@ -28,6 +28,7 @@ use graphql_stocktake_line::StocktakeLineMutations;
 #[derive(MergedObject, Default, Clone)]
 pub struct FullQuery(
     pub InvoiceQueries,
+    pub InvoiceLineQueries,
     pub LocationQueries,
     pub ColdChainQueries,
     pub StocktakeQueries,
@@ -55,6 +56,7 @@ pub struct FullMutation(
 pub fn full_query() -> FullQuery {
     FullQuery(
         InvoiceQueries,
+        InvoiceLineQueries,
         LocationQueries,
         ColdChainQueries,
         StocktakeQueries,
@@ -114,6 +116,37 @@ fn resource_mapping_query_test_data() -> Vec<TestData> {
                   invoice(id: "", storeId: "") {
                     ... on InvoiceNode {
                       id
+                    }
+                  }
+                }"#,
+            expected: ResourceAccessRequest {
+                resource: Resource::QueryInvoice,
+                store_id: Some("some".to_string()),
+                require_central_standalone: false,
+            },
+        },
+        TestData {
+            // #2603: lines of one kind of invoice need only that kind's view permission
+            name: "invoiceLines by invoice type",
+            query: r#"query Query {
+                  invoiceLines(storeId: "", filter: { invoiceType: { equalTo: CUSTOMER_RETURN } }) {
+                    ... on InvoiceLineConnector {
+                      totalCount
+                    }
+                  }
+                }"#,
+            expected: ResourceAccessRequest {
+                resource: Resource::QueryCustomerReturn,
+                store_id: Some("some".to_string()),
+                require_central_standalone: false,
+            },
+        },
+        TestData {
+            name: "invoiceLines without a filter",
+            query: r#"query Query {
+                  invoiceLines(storeId: "") {
+                    ... on InvoiceLineConnector {
+                      totalCount
                     }
                   }
                 }"#,
