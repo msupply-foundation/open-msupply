@@ -1,9 +1,6 @@
 import { createSignal, Show, type Component } from 'solid-js';
 import { t, type LocaleKey } from '../../intl';
-import {
-  SplitButton,
-  type SplitButtonOption,
-} from '../../ui/elements/buttons/SplitButton';
+import { SplitButton } from '../../ui/elements/buttons/SplitButton';
 import { Button } from '../../ui/elements/buttons/Button';
 import { Dialog } from '../../ui/elements/feedback/Dialog';
 import { Alert } from '../../ui/elements/feedback/Alert';
@@ -14,6 +11,7 @@ import { saveBlob } from '../../platform/openDocument';
 import { storeCodeOf } from '../../auth/authContext';
 import { csvToExcel } from './csvToExcel';
 import { fetchReportFile } from './files';
+import { listExportOptions } from './listExportOptions';
 import {
   listExportCsvFilename,
   listExportExcelFilename,
@@ -82,12 +80,6 @@ export const ListExportAction: Component<ListExportActionProps> = props => {
     flash('failed');
     setError({ key, detail });
   };
-
-  // An accessor read in JSX, so the labels re-translate on a language switch.
-  const options = (): SplitButtonOption[] => [
-    { value: 'csv', label: t('button.export-csv') },
-    { value: 'excel', label: t('button.export-excel') },
-  ];
 
   // Hand the blob to the platform (browser download / Android save picker) and
   // report what came back. A declined picker reverts with no flash at all.
@@ -167,7 +159,7 @@ export const ListExportAction: Component<ListExportActionProps> = props => {
     <>
       <SplitButton
         icon={icon()}
-        options={options()}
+        options={listExportOptions()}
         testId="export-csv"
         menuLabel={t('button.export')}
         loading={busy()}
