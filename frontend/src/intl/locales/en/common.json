@@ -4801,6 +4801,7 @@
   "tender.evaluation.unit-cost": "Unit cost",
   "tender.evaluation.unit-cost-in-currency": "Unit cost ({{currency}})",
   "tender.evaluation.use-current-rates": "Use current mSupply rates",
+  "tender.items.add-disabled-reason": "To add items, return the tender to Planning from the Source tab.",
   "tender.items.add-from-master-list": "From a master list",
   "tender.items.add-from-master-list-text": "For a standing list of items. Every item on the list is added, and you enter the quantities after.",
   "tender.items.add-from-spreadsheet": "From a spreadsheet",

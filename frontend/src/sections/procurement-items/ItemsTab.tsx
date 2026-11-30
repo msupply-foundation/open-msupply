@@ -25,6 +25,7 @@ import { StatusBadge } from '@/ui/elements/feedback/StatusBadge';
 import { FilterBar } from '@/ui/elements/selectors/FilterBar';
 import { DataTable, type Column } from '@/ui/elements/table/DataTable';
 import { getNumberCell, getTextCell } from '@/ui/elements/table/tableHelpers';
+import { Text } from '@/ui/elements/typography/Text';
 import {
   CatalogueIcon,
   MenuLinesIcon,
@@ -93,6 +94,9 @@ import {
 import styles from './ItemsTab.module.css';
 
 type Lines = { totalCount: number; nodes: TenderLine[] };
+
+/** The id of Add items' reason while it is disabled. */
+const ADD_REASON_ID = 'tender-items-add-reason';
 
 /** How long the rows an import added stay marked. */
 const MARK_MS = 4000;
@@ -652,6 +656,23 @@ export const ItemsTab: Component = () => {
                   </Alert>
                 )}
               </Show>
+              {/* A disabled button can't carry its reason itself, so it sits
+                  beside the button as text the button is described by. */}
+              <Show
+                when={
+                  showsAddItems(status(), canMutate()) &&
+                  !canChangeLines(status(), canMutate())
+                }
+              >
+                <Text
+                  as="span"
+                  variant="bodySmall"
+                  id={ADD_REASON_ID}
+                  data-testid="tender-items-add-disabled-reason"
+                >
+                  {t('tender.items.add-disabled-reason')}
+                </Text>
+              </Show>
               <Show when={showsAddItems(status(), canMutate())}>
                 <MenuButton
                   label={t('tender.items.add-items')}
@@ -659,6 +680,11 @@ export const ItemsTab: Component = () => {
                   options={addOptions()}
                   disabled={!canChangeLines(status(), canMutate())}
                   disabledTitle={t('tender.items.add-locked-hint')}
+                  describedBy={
+                    canChangeLines(status(), canMutate())
+                      ? undefined
+                      : ADD_REASON_ID
+                  }
                   testId="tender-items-add"
                   triggerRef={element => setAddItemsButton(element)}
                   onSelect={addChoice}
