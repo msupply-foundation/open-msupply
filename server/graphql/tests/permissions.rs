@@ -1486,3 +1486,65 @@ async fn test_graphql_permissions_resource_mapping() {
         );
     }
 }
+
+/// #2603: lines filtered by invoice need that invoice's own view permission, which the
+/// resolver looks up, so this needs invoices in the database
+#[actix_rt::test]
+async fn test_graphql_permissions_invoice_lines_by_invoice() {
+    let (_, _, connection_manager, settings) = setup_graphql_test(
+        full_query(),
+        full_mutation(),
+        "test_graphql_permissions_invoice_lines_by_invoice",
+        MockDataInserts::all(),
+    )
+    .await;
+
+    let cases = [
+        (
+            "an outbound shipment in its own store",
+            "store_b",
+            "outbound_shipment_a",
+            Resource::QueryOutboundShipment,
+        ),
+        (
+            "a supplier return in its own store",
+            "store_a",
+            "supplier_return_a",
+            Resource::QuerySupplierReturn,
+        ),
+        (
+            "another store's invoice",
+            "store_a",
+            "outbound_shipment_a",
+            Resource::QueryInvoice,
+        ),
+    ];
+    for (name, store_id, invoice_id, resource) in cases {
+        let query = format!(
+            r#"query Query {{
+                  invoiceLines(storeId: "{store_id}", filter: {{ invoiceId: {{ equalTo: "{invoice_id}" }} }}) {{
+                    ... on InvoiceLineConnector {{
+                      totalCount
+                    }}
+                  }}
+                }}"#
+        );
+        let test_service = TestService::new(ResourceAccessRequest {
+            resource,
+            store_id: Some(store_id.to_string()),
+            require_central_standalone: false,
+        });
+        let result = graphql_core::test_helpers::run_test_gql_query(
+            &settings,
+            &query.replace('\"', "\\\""),
+            &None,
+            Some(service_provider(&test_service, &connection_manager)),
+        )
+        .await;
+
+        if !format!("{result}").contains("Just abort the request") {
+            panic!("Unexpected error in: {name} - {result}");
+        }
+        assert_eq!(None, test_service.error(), "Permission error in: {name}");
+    }
+}

@@ -151,22 +151,25 @@ pub fn invoice_lines(
     let filter = filter.map(InvoiceLineFilter::from);
 
     // The view permission for each kind of invoice whose lines the filter can return (#2603)
-    let resources = {
+    let mut resources = {
         let connection = ctx.service_provider().connection()?;
-        invoice_lines_resources(&connection, filter.as_ref())?
-    };
-    let mut user = None;
-    for resource in resources {
-        user = Some(validate_auth(
+        invoice_lines_resources(&connection, store_id, filter.as_ref())?
+    }
+    .into_iter();
+    let check = |resource| {
+        validate_auth(
             ctx,
             &ResourceAccessRequest {
                 resource,
                 store_id: Some(store_id.to_string()),
                 require_central_standalone: false,
             },
-        )?);
+        )
+    };
+    let user = check(resources.next().unwrap_or(Resource::QueryInvoice))?;
+    for resource in resources {
+        check(resource)?;
     }
-    let user = user.expect("resources should never be empty");
 
     let service_provider = ctx.service_provider();
     let service_ctx = service_provider.context(store_id.to_string(), user.user_id)?;
@@ -253,9 +256,11 @@ fn equal_values<T: Clone>(filter: Option<&EqualFilter<T>>) -> Option<Vec<T>> {
 /// The permissions `invoiceLines` needs: the view permission for each kind of invoice whose
 /// lines the filter can return. A filter naming invoices needs each one's permission; one
 /// naming invoice types needs each type's; anything else could return any line, so it needs
-/// every invoice view permission.
+/// every invoice view permission. Only invoices in `store_id` count: an ID from another store
+/// has no lines here, and checking its own permission would show what kind of record it is.
 pub fn invoice_lines_resources(
     connection: &StorageConnection,
+    store_id: &str,
     filter: Option<&InvoiceLineFilter>,
 ) -> Result<Vec<Resource>, RepositoryError> {
     let mut resources: Vec<Resource> = Vec::new();
@@ -269,10 +274,14 @@ pub fn invoice_lines_resources(
         let invoices = InvoiceRowRepository::new(connection).find_many_by_id(&ids)?;
         // The database returns the invoices in no set order (SQLite and Postgres differ), so
         // follow the filter's order: the same call then always checks, and refuses on, the
-        // same permission first. An ID that matches no invoice has no lines to show, but an
-        // empty set would check nothing, so fall through to the broadest check instead.
+        // same permission first. An ID that matches no invoice in this store has no lines to
+        // show, but an empty set would check nothing, so fall through to the broadest check.
         ids.iter()
-            .filter_map(|id| invoices.iter().find(|invoice| &invoice.id == id))
+            .filter_map(|id| {
+                invoices
+                    .iter()
+                    .find(|invoice| &invoice.id == id && invoice.store_id == store_id)
+            })
             .map(invoice_view_resource)
             .for_each(&mut add);
     } else if let Some(types) = equal_values(filter.and_then(|f| f.invoice_type.as_ref())) {
@@ -374,54 +383,60 @@ mod test {
             },
         )
         .await;
-        let resources = |filter: InvoiceLineFilter| {
-            invoice_lines_resources(&connection, Some(&filter)).unwrap()
+        let resources = |store_id: &str, filter: InvoiceLineFilter| {
+            invoice_lines_resources(&connection, store_id, Some(&filter)).unwrap()
         };
 
         let one_invoice = [
-            (mock_inbound_shipment_a().id, Resource::QueryInboundShipment),
-            (po_inbound().id, Resource::QueryInboundShipmentExternal),
-            (
-                mock_outbound_shipment_a().id,
-                Resource::QueryOutboundShipment,
-            ),
-            (mock_prescription_a().id, Resource::QueryPrescription),
-            (mock_customer_return_a().id, Resource::QueryCustomerReturn),
-            (mock_supplier_return_a().id, Resource::QuerySupplierReturn),
-            (repack().id, Resource::QueryStockLine),
+            (mock_inbound_shipment_a(), Resource::QueryInboundShipment),
+            (po_inbound(), Resource::QueryInboundShipmentExternal),
+            (mock_outbound_shipment_a(), Resource::QueryOutboundShipment),
+            (mock_prescription_a(), Resource::QueryPrescription),
+            (mock_customer_return_a(), Resource::QueryCustomerReturn),
+            (mock_supplier_return_a(), Resource::QuerySupplierReturn),
+            (repack(), Resource::QueryStockLine),
         ];
-        for (id, expected) in one_invoice {
-            let filter = InvoiceLineFilter::new().invoice_id(EqualFilter::equal_to(id.clone()));
-            assert_eq!(resources(filter), vec![expected], "invoice {id}");
+        for (invoice, expected) in one_invoice {
+            let filter =
+                InvoiceLineFilter::new().invoice_id(EqualFilter::equal_to(invoice.id.clone()));
+            assert_eq!(
+                resources(&invoice.store_id, filter),
+                vec![expected],
+                "invoice {}",
+                invoice.id
+            );
         }
 
         // Several invoices need each one's permission
         assert_eq!(
-            resources(by_invoice(&[
-                &mock_inbound_shipment_a().id,
-                &mock_outbound_shipment_a().id,
-                &mock_inbound_shipment_a().id,
-            ])),
-            vec![
-                Resource::QueryInboundShipment,
-                Resource::QueryOutboundShipment
-            ]
+            resources(
+                "store_a",
+                by_invoice(&[
+                    &mock_inbound_shipment_a().id,
+                    &mock_prescription_a().id,
+                    &mock_inbound_shipment_a().id,
+                ])
+            ),
+            vec![Resource::QueryInboundShipment, Resource::QueryPrescription]
         );
         // ...in the order the filter names them, whatever order the database returns
         assert_eq!(
-            resources(by_invoice(&[
-                &mock_outbound_shipment_a().id,
-                &mock_inbound_shipment_a().id,
-            ])),
-            vec![
-                Resource::QueryOutboundShipment,
-                Resource::QueryInboundShipment
-            ]
+            resources(
+                "store_a",
+                by_invoice(&[&mock_prescription_a().id, &mock_inbound_shipment_a().id])
+            ),
+            vec![Resource::QueryPrescription, Resource::QueryInboundShipment]
         );
 
         // An invoice that doesn't exist falls back to every invoice view permission
         assert_eq!(
-            resources(by_invoice(&["no_such_invoice"])),
+            resources("store_a", by_invoice(&["no_such_invoice"])),
+            vec![Resource::QueryInvoice]
+        );
+        // So does another store's invoice, so the check doesn't show what kind of record it is
+        assert_eq!(mock_outbound_shipment_a().store_id, "store_b");
+        assert_eq!(
+            resources("store_a", by_invoice(&[&mock_outbound_shipment_a().id])),
             vec![Resource::QueryInvoice]
         );
     }
@@ -435,7 +450,7 @@ mod test {
         )
         .await;
         let resources = |filter: Option<InvoiceLineFilter>| {
-            invoice_lines_resources(&connection, filter.as_ref()).unwrap()
+            invoice_lines_resources(&connection, "store_a", filter.as_ref()).unwrap()
         };
 
         assert_eq!(
