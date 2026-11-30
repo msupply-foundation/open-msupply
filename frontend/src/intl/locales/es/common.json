@@ -2508,6 +2508,7 @@
   "tender.plan.category-hint": "Un campo personalizado definido por tu organización.",
   "tender.plan.confirmed-by": "Confirmada por {{user}}, {{date}}",
   "tender.plan.confirmed-notice": "Confirmada por {{user}} el {{datetime}}. Los detalles y los documentos para proveedores están bloqueados; las notas y los documentos internos aún se pueden cambiar.",
+  "tender.plan.confirmed-on": "Confirmada el {{date}}",
   "tender.plan.contract-period-help": "p. ej. {{months}} para {{period}}",
   "tender.plan.deadline-before-advertise": "La fecha límite de cotización es anterior a la fecha de publicación.",
   "tender.plan.deadline-before-advertise_bid": "La fecha límite de ofertas es anterior a la fecha de publicación.",

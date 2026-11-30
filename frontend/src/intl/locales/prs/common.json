@@ -5024,6 +5024,7 @@
   "tender.plan.category-hint": "یک ساحه سفارشی که سازمان شما تنظیم کرده است.",
   "tender.plan.confirmed-by": "تأیید شده توسط {{user}}، {{date}}",
   "tender.plan.confirmed-notice": "توسط {{user}} در {{datetime}} تأیید شد. جزئیات و اسناد تمویل‌کنندگان قفل شده‌اند؛ یادداشت‌ها و اسناد داخلی هنوز قابل تغییر هستند.",
+  "tender.plan.confirmed-on": "تأیید شده در {{date}}",
   "tender.plan.contract-period-help": "مثلاً {{months}} برای {{period}}",
   "tender.plan.deadline-before-advertise": "مهلت ارائه آفر قبل از تاریخ اعلان است.",
   "tender.plan.deadline-before-advertise_bid": "مهلت ارائه آفر داوطلبی قبل از تاریخ اعلان است.",

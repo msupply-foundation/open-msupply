@@ -3023,6 +3023,7 @@
   "tender.plan.category-hint": "حقل مخصّص تحدده مؤسستك.",
   "tender.plan.confirmed-by": "تم التأكيد بواسطة {{user}}، {{date}}",
   "tender.plan.confirmed-notice": "تم التأكيد بواسطة {{user}} في {{datetime}}. التفاصيل ومستندات الموردين مقفلة؛ ولا يزال بالإمكان تغيير الملاحظات والمستندات الداخلية.",
+  "tender.plan.confirmed-on": "تم التأكيد في {{date}}",
   "tender.plan.contract-period-help": "مثلاً {{months}} لمدة {{period}}",
   "tender.plan.deadline-before-advertise": "الموعد النهائي لعروض الأسعار يسبق تاريخ الإعلان.",
   "tender.plan.deadline-before-advertise_bid": "الموعد النهائي للعطاءات يسبق تاريخ الإعلان.",

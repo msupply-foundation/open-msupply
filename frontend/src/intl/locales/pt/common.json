@@ -3683,6 +3683,7 @@
   "tender.plan.category-hint": "Um campo personalizado definido pela sua organização.",
   "tender.plan.confirmed-by": "Confirmado por {{user}}, {{date}}",
   "tender.plan.confirmed-notice": "Confirmado por {{user}} em {{datetime}}. Os detalhes e os documentos para fornecedores estão bloqueados; as notas e os documentos internos ainda podem ser alterados.",
+  "tender.plan.confirmed-on": "Confirmado em {{date}}",
   "tender.plan.contract-period-help": "ex.: {{months}} para {{period}}",
   "tender.plan.deadline-before-advertise": "O prazo das cotações é anterior à data de publicação.",
   "tender.plan.deadline-before-advertise_bid": "O prazo das propostas é anterior à data de publicação.",

@@ -5245,6 +5245,7 @@
   "tender.plan.category-hint": "Champ personnalisé défini par votre organisation.",
   "tender.plan.confirmed-by": "Confirmé par {{user}}, {{date}}",
   "tender.plan.confirmed-notice": "Confirmé par {{user}} le {{datetime}}. Les détails et les documents pour les fournisseurs sont verrouillés ; les notes et les documents internes peuvent encore être modifiés.",
+  "tender.plan.confirmed-on": "Confirmé le {{date}}",
   "tender.plan.contract-period-help": "Par exemple, {{months}} pour {{period}}",
   "tender.plan.deadline-before-advertise": "La date limite des offres est antérieure à la date de publication.",
   "tender.plan.deadline-before-advertise_bid": "La date limite des offres est antérieure à la date de publication.",

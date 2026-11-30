@@ -4974,6 +4974,7 @@
   "tender.plan.advertise-date-hint": "The date and time the tender is meant to become available to suppliers.",
   "tender.plan.category-hint": "A custom field set by your organisation.",
   "tender.plan.confirmed-by": "Confirmed by {{user}}, {{date}}",
+  "tender.plan.confirmed-on": "Confirmed {{date}}",
   "tender.plan.contract-period-help": "e.g. {{months}} for {{period}}",
   "tender.plan.deadline-before-advertise": "Quote deadline is before the advertisement date.",
   "tender.plan.deadline-before-advertise_bid": "Bid deadline is before the advertisement date.",

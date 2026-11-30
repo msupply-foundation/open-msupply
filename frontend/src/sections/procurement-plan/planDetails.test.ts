@@ -172,6 +172,22 @@ describe('OMS-REG-PRCM-PLN-02.27 after confirmation, the description row says wh
     ).toBe(undefined);
   });
 
+  it('reads "Confirmed date" when the user who confirmed it is not on this site', () => {
+    setDictionaries({ en: commonEn });
+    setLocale('en');
+    try {
+      expect(
+        confirmedByText({
+          status: 'CONFIRMED',
+          confirmedBy: null,
+          confirmedDatetime: confirmed.confirmedDatetime,
+        })
+      ).toMatch(/^Confirmed \d{1,2}\/\d{1,2}\/2026$/);
+    } finally {
+      setDictionaries({});
+    }
+  });
+
   it('never shows beside Edit: Edit is only offered while planning', () => {
     for (const status of AFTER_PLANNING)
       expect(fieldState('description', status, true)).not.toBe('editable');

@@ -4780,6 +4780,7 @@
   "tender.plan.category-hint": "ຊ່ອງຂໍ້ມູນກຳນົດເອງທີ່ອົງກອນຂອງທ່ານຕັ້ງໄວ້.",
   "tender.plan.confirmed-by": "ຢືນຢັນໂດຍ {{user}}, {{date}}",
   "tender.plan.confirmed-notice": "ຢືນຢັນໂດຍ {{user}} ເມື່ອ {{datetime}}. ລາຍລະອຽດ ແລະ ເອກະສານສຳລັບຜູ້ສະໜອງຖືກລ໋ອກແລ້ວ; ບັນທຶກຫຍໍ້ ແລະ ເອກະສານພາຍໃນຍັງສາມາດປ່ຽນແປງໄດ້.",
+  "tender.plan.confirmed-on": "ຢືນຢັນເມື່ອ {{date}}",
   "tender.plan.contract-period-help": "ຕົວຢ່າງ {{months}} ສຳລັບ {{period}}",
   "tender.plan.deadline-before-advertise": "ກຳນົດເວລາສົ່ງໃບສະເໜີລາຄາຢູ່ກ່ອນວັນທີປະກາດ.",
   "tender.plan.deadline-before-advertise_bid": "ກຳນົດເວລາຍື່ນຂໍ້ສະເໜີປະມູນຢູ່ກ່ອນວັນທີປະກາດ.",

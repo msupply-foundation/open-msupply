@@ -374,19 +374,21 @@ export const nextItemsAction = (
 
 /**
  * Who confirmed the tender and when, on the name's row in Edit's place, from
- * Confirmed on: "Confirmed by _user_, _date_". `undefined` while planning,
- * including after the tender is returned to Planning, and for a tender with
- * no confirmation recorded.
+ * Confirmed on: "Confirmed by _user_, _date_", or "Confirmed _date_" when the
+ * user who confirmed it isn't known on this site (the server reads no user).
+ * `undefined` while planning, including after the tender is returned to
+ * Planning, and for a tender with no confirmation recorded.
  */
 export const confirmedByText = (
   plan: Pick<TenderPlan, 'status' | 'confirmedBy' | 'confirmedDatetime'>
-): string | undefined =>
-  plan.status !== 'PLANNING' && plan.confirmedDatetime
-    ? t('tender.plan.confirmed-by', {
-        user: plan.confirmedBy?.username ?? '',
-        date: localisedDate(plan.confirmedDatetime),
-      })
-    : undefined;
+): string | undefined => {
+  if (plan.status === 'PLANNING' || !plan.confirmedDatetime) return undefined;
+  const date = localisedDate(plan.confirmedDatetime);
+  const user = plan.confirmedBy?.username;
+  return user
+    ? t('tender.plan.confirmed-by', { user, date })
+    : t('tender.plan.confirmed-on', { date });
+};
 
 export type DocumentPanelState = { canUpload: boolean; canRemove: boolean };
 
