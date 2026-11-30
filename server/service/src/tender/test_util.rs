@@ -275,10 +275,10 @@ pub(crate) struct SeededParts {
 /// exchange rate, an internal document with two versions and a supplier's document.
 pub(crate) fn seed_tender_parts(connection: &StorageConnection, tender_id: &str) -> SeededParts {
     use repository::{
-        SyncFileReferenceRow, SyncFileReferenceRowRepository, TenderContractRow,
-        TenderContractRowRepository, TenderDocumentPurpose, TenderDocumentRow,
-        TenderDocumentRowRepository, TenderExchangeRateRowRepository, TenderLineRowRepository,
-        TenderQuoteRowRepository, TenderSupplierRowRepository,
+        TenderContractRow, TenderContractRowRepository, TenderDocumentPurpose, TenderDocumentRow,
+        TenderDocumentRowRepository, TenderDocumentVersionRow, TenderDocumentVersionRowRepository,
+        TenderExchangeRateRowRepository, TenderLineRowRepository, TenderQuoteRowRepository,
+        TenderSupplierRowRepository,
         mock::{currency_b, mock_item_a, mock_item_b, mock_name_a},
     };
 
@@ -360,14 +360,13 @@ pub(crate) fn seed_tender_parts(connection: &StorageConnection, tender_id: &str)
         (id("file_2"), &documents[0].0),
         (id("file_3"), &documents[1].0),
     ] {
-        SyncFileReferenceRowRepository::new(connection)
-            .upsert_one(&SyncFileReferenceRow {
+        TenderDocumentVersionRowRepository::new(connection)
+            .upsert_one(&TenderDocumentVersionRow {
                 id: file_id.clone(),
-                table_name: "tender_document".to_string(),
-                record_id: document_id.clone(),
+                tender_document_id: document_id.clone(),
                 file_name: "plan.pdf".to_string(),
                 created_datetime: Utc::now().naive_utc(),
-                user_id: Some(mock_user_account_a().id),
+                created_by: mock_user_account_a().id,
                 ..Default::default()
             })
             .unwrap();

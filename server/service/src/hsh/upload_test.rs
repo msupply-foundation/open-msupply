@@ -6,10 +6,10 @@
 use chrono::{Duration, NaiveDateTime, Timelike, Utc};
 use httpmock::{Method::POST, MockServer};
 use repository::{
-    ActivityLogType, SyncFileReferenceRow, SyncFileReferenceRowRepository, TenderAdvertisingRoute,
-    TenderDocumentPurpose, TenderDocumentRow, TenderDocumentRowRepository, TenderLineRow,
-    TenderLineRowRepository, TenderRow, TenderRowRepository, TenderStatus, TenderSupplierAddedBy,
-    TenderSupplierRow, TenderSupplierRowRepository, TenderWorkflow,
+    ActivityLogType, TenderAdvertisingRoute, TenderDocumentPurpose, TenderDocumentRow,
+    TenderDocumentRowRepository, TenderDocumentVersionRow, TenderDocumentVersionRowRepository,
+    TenderLineRow, TenderLineRowRepository, TenderRow, TenderRowRepository, TenderStatus,
+    TenderSupplierAddedBy, TenderSupplierRow, TenderSupplierRowRepository, TenderWorkflow,
     mock::{MockDataInserts, mock_item_a, mock_store_a, mock_user_account_a},
     test_db::setup_all,
 };
@@ -115,14 +115,14 @@ fn add_document(connection: &repository::StorageConnection, base_dir: &str) {
                 name.as_bytes(),
             )
             .unwrap();
-        SyncFileReferenceRowRepository::new(connection)
-            .upsert_one(&SyncFileReferenceRow {
+        TenderDocumentVersionRowRepository::new(connection)
+            .upsert_one(&TenderDocumentVersionRow {
                 id: file.id,
-                table_name: TENDER_DOCUMENT_TABLE_NAME.to_string(),
-                record_id: "hsh_document".to_string(),
+                tender_document_id: "hsh_document".to_string(),
                 file_name: name.to_string(),
                 mime_type: Some("application/pdf".to_string()),
                 created_datetime: now() - Duration::hours(2 - index as i64),
+                created_by: mock_user_account_a().id,
                 ..Default::default()
             })
             .unwrap();

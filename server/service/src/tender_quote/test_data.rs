@@ -3,8 +3,8 @@
 use chrono::{NaiveDate, Utc};
 use repository::{
     ActivityLogRow, ActivityLogType, CurrencyRow, CurrencyRowRepository, EqualFilter,
-    StorageConnection, SyncFileReferenceRow, SyncFileReferenceRowRepository, TenderDocumentPurpose,
-    TenderDocumentRow, TenderDocumentRowRepository, TenderExchangeRateRowRepository,
+    StorageConnection, TenderDocumentPurpose, TenderDocumentRow, TenderDocumentRowRepository,
+    TenderDocumentVersionRow, TenderDocumentVersionRowRepository, TenderExchangeRateRowRepository,
     TenderLineRowRepository, TenderQuoteEvaluationOutcome, TenderQuoteRow,
     TenderQuoteRowRepository, TenderRow, TenderRowRepository, TenderStatus, TenderSupplierAddedBy,
     TenderSupplierRowRepository,
@@ -23,7 +23,6 @@ use crate::{
         LineQuantity, tender_at_status, tender_exchange_rate_row, tender_line_row,
         tender_quote_row, tender_supplier_row,
     },
-    tender_document::TENDER_DOCUMENT_TABLE_NAME,
 };
 
 pub(crate) const TENDER: &str = "quote_change_tender";
@@ -176,13 +175,13 @@ pub(crate) async fn setup(db_name: &str, status: TenderStatus) -> Fixture {
             hsh_file_id: None,
         })
         .unwrap();
-    SyncFileReferenceRowRepository::new(&connection)
-        .upsert_one(&SyncFileReferenceRow {
+    TenderDocumentVersionRowRepository::new(&connection)
+        .upsert_one(&TenderDocumentVersionRow {
             id: QUOTE_1B_PHOTO_VERSION.to_string(),
-            table_name: TENDER_DOCUMENT_TABLE_NAME.to_string(),
-            record_id: QUOTE_1B_PHOTO.to_string(),
+            tender_document_id: QUOTE_1B_PHOTO.to_string(),
             file_name: "photo.jpg".to_string(),
             created_datetime: Utc::now().naive_utc(),
+            created_by: mock_user_account_a().id,
             ..Default::default()
         })
         .unwrap();

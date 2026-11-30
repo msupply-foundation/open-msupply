@@ -25,6 +25,11 @@ impl MigrationFragment for Migrate {
     //   HSH brought, so a second download skips what it already has. Each is unique across the
     //   whole table, not only within its tender: HSH's ids are its own, and a quote line or file
     //   belongs to one tender on HSH.
+    //
+    // Each version of a tender document is a `tender_document_version` row, naming the file
+    // stored under the document. A removed version keeps its row, marked removed, because its
+    // file is kept. So does a version whose document is deleted with its tender, supplier or
+    // quote, which is why `tender_document_id` has no foreign key.
     fn migrate(&self, connection: &StorageConnection) -> anyhow::Result<()> {
         sql!(
             connection,
@@ -174,6 +179,19 @@ impl MigrationFragment for Migrate {
                     ON tender_document (tender_contract_id);
                 CREATE UNIQUE INDEX index_tender_document_hsh_file_id
                     ON tender_document (hsh_file_id);
+
+                CREATE TABLE tender_document_version (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    tender_document_id TEXT NOT NULL,
+                    file_name TEXT NOT NULL,
+                    mime_type TEXT,
+                    total_bytes INTEGER NOT NULL,
+                    created_datetime {DATETIME} NOT NULL,
+                    created_by TEXT NOT NULL REFERENCES user_account(id),
+                    removed_datetime {DATETIME}
+                );
+                CREATE INDEX index_tender_document_version_tender_document_id
+                    ON tender_document_version (tender_document_id);
             "#
         )?;
 

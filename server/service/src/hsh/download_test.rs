@@ -11,11 +11,10 @@ use httpmock::{
 };
 use repository::{
     ActivityLogType, CurrencyRow, CurrencyRowRepository, EqualFilter, NameRow, NameRowRepository,
-    StorageConnection, SyncFileReferenceFilter, SyncFileReferenceRepository, SyncFileReferenceRow,
-    SyncFileReferenceRowRepository, TenderAdvertisingRoute, TenderDocumentFilter,
-    TenderDocumentPurpose, TenderDocumentRepository, TenderExchangeRateFilter,
-    TenderExchangeRateRepository, TenderLineRowRepository, TenderQuoteFilter,
-    TenderQuoteRepository, TenderQuoteRow, TenderQuoteRowRepository, TenderRow,
+    StorageConnection, TenderAdvertisingRoute, TenderDocumentFilter, TenderDocumentPurpose,
+    TenderDocumentRepository, TenderDocumentVersionRow, TenderDocumentVersionRowRepository,
+    TenderExchangeRateFilter, TenderExchangeRateRepository, TenderLineRowRepository,
+    TenderQuoteFilter, TenderQuoteRepository, TenderQuoteRow, TenderQuoteRowRepository, TenderRow,
     TenderRowRepository, TenderStatus, TenderSupplierAddedBy, TenderSupplierRow,
     TenderSupplierRowRepository,
     mock::{
@@ -832,11 +831,11 @@ async fn hsh_download_keeps_attachments_and_locks_what_came_from_hsh() {
     assert_eq!(documents.len(), 1);
     assert_eq!(documents[0].purpose, TenderDocumentPurpose::FromSupplier);
     assert_eq!(documents[0].hsh_file_id.as_deref(), Some("hsh_file_1"));
-    let version = SyncFileReferenceRowRepository::new(&connection)
+    let version = TenderDocumentVersionRowRepository::new(&connection)
         .find_one_by_id("hsh_document_1_v1")
         .unwrap()
         .unwrap();
-    assert_eq!(version.table_name, TENDER_DOCUMENT_TABLE_NAME);
+    assert_eq!(version.tender_document_id, documents[0].id);
     assert_eq!(version.file_name, "certificate.pdf");
 
     // Downloading again doesn't add the file twice
@@ -855,13 +854,13 @@ async fn hsh_download_keeps_attachments_and_locks_what_came_from_hsh() {
         Err(RemoveTenderDocumentVersionError::DownloadedFromHsh)
     );
     // A version a user adds after it can be removed
-    SyncFileReferenceRowRepository::new(&connection)
-        .upsert_one(&SyncFileReferenceRow {
+    TenderDocumentVersionRowRepository::new(&connection)
+        .upsert_one(&TenderDocumentVersionRow {
             id: "hsh_document_1_v2".to_string(),
-            table_name: TENDER_DOCUMENT_TABLE_NAME.to_string(),
-            record_id: "hsh_document_1".to_string(),
+            tender_document_id: "hsh_document_1".to_string(),
             file_name: "certificate.pdf".to_string(),
             created_datetime: Utc::now().naive_utc() + Duration::seconds(5),
+            created_by: mock_user_account_a().id,
             ..Default::default()
         })
         .unwrap();
@@ -1446,14 +1445,11 @@ async fn hsh_download_against_a_mock_hsh() {
         .pop()
         .unwrap();
     assert_eq!(document.hsh_file_id.as_deref(), Some("hsh_file_1"));
-    let version = SyncFileReferenceRepository::new(&connection)
-        .query_by_filter(
-            SyncFileReferenceFilter::new().record_id(EqualFilter::equal_to(document.id.clone())),
-        )
+    let version = TenderDocumentVersionRowRepository::new(&connection)
+        .find_many_by_document_ids(std::slice::from_ref(&document.id))
         .unwrap()
         .pop()
-        .unwrap()
-        .sync_file_reference_row;
+        .unwrap();
     assert_eq!(version.file_name, "certificate.pdf");
     let file = StaticFileService::new(base_dir.path().to_str().unwrap())
         .unwrap()

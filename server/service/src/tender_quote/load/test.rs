@@ -3,9 +3,9 @@ use std::io::Cursor;
 use chrono::{Duration, NaiveDate, SubsecRound, Utc};
 use repository::{
     ActivityLogType, CurrencyRow, CurrencyRowRepository, EqualFilter, NameRow, NameRowRepository,
-    StorageConnection, SyncFileReferenceRowRepository, TenderAdvertisingRoute,
-    TenderDocumentFilter, TenderDocumentPurpose, TenderDocumentRepository, TenderDocumentRow,
-    TenderDocumentRowRepository, TenderExchangeRateRowRepository, TenderLineRowRepository,
+    StorageConnection, TenderAdvertisingRoute, TenderDocumentFilter, TenderDocumentPurpose,
+    TenderDocumentRepository, TenderDocumentRow, TenderDocumentRowRepository,
+    TenderDocumentVersionRowRepository, TenderExchangeRateRowRepository, TenderLineRowRepository,
     TenderQuoteEvaluationOutcome, TenderQuoteFilter, TenderQuoteRepository, TenderQuoteRow,
     TenderQuoteRowRepository, TenderRow, TenderRowRepository, TenderStatus, TenderSupplierAddedBy,
     TenderSupplierRow, TenderSupplierRowRepository,
@@ -28,7 +28,7 @@ use crate::{
             LineQuantity, tender_at_status, tender_line_row, tender_logs, tender_supplier_row,
         },
     },
-    tender_document::{StoredTenderDocumentFile, TENDER_DOCUMENT_TABLE_NAME},
+    tender_document::StoredTenderDocumentFile,
     tender_quote::quote_template::layout::{
         FIRST_LINE_ROW, HEADING_ROW, QUOTE_SHEET_NAME, QuoteTemplateColumn,
     },
@@ -533,7 +533,7 @@ async fn loading_a_returned_template() {
     .unwrap();
     assert_eq!(versions.len(), 1);
     assert_eq!(versions[0].file_name, "returned.xlsx");
-    assert_eq!(versions[0].table_name, TENDER_DOCUMENT_TABLE_NAME);
+    assert_eq!(versions[0].tender_document_id, templates[0].id);
 
     // covers: OMS-REG-PRCM-SRC-07.21
     let logs = tender_logs(
@@ -1352,13 +1352,13 @@ async fn replacing_a_suppliers_quotes() {
     TenderDocumentRowRepository::new(&fixture.connection)
         .upsert_one(&photo_document)
         .unwrap();
-    SyncFileReferenceRowRepository::new(&fixture.connection)
-        .upsert_one(&repository::SyncFileReferenceRow {
+    TenderDocumentVersionRowRepository::new(&fixture.connection)
+        .upsert_one(&repository::TenderDocumentVersionRow {
             id: "load_quote_photo_v1".to_string(),
-            table_name: TENDER_DOCUMENT_TABLE_NAME.to_string(),
-            record_id: photo_document.id.clone(),
+            tender_document_id: photo_document.id.clone(),
             file_name: "photo.jpg".to_string(),
             created_datetime: Utc::now().naive_utc(),
+            created_by: mock_user_account_a().id,
             ..Default::default()
         })
         .unwrap();
@@ -1372,14 +1372,14 @@ async fn replacing_a_suppliers_quotes() {
     TenderDocumentRowRepository::new(&fixture.connection)
         .upsert_one(&removed_document)
         .unwrap();
-    SyncFileReferenceRowRepository::new(&fixture.connection)
-        .upsert_one(&repository::SyncFileReferenceRow {
+    TenderDocumentVersionRowRepository::new(&fixture.connection)
+        .upsert_one(&repository::TenderDocumentVersionRow {
             id: "load_quote_removed_photo_v1".to_string(),
-            table_name: TENDER_DOCUMENT_TABLE_NAME.to_string(),
-            record_id: removed_document.id.clone(),
+            tender_document_id: removed_document.id.clone(),
             file_name: "removed.jpg".to_string(),
             created_datetime: Utc::now().naive_utc(),
-            deleted_datetime: Some(Utc::now().naive_utc()),
+            removed_datetime: Some(Utc::now().naive_utc()),
+            created_by: mock_user_account_a().id,
             ..Default::default()
         })
         .unwrap();
@@ -1420,19 +1420,18 @@ async fn replacing_a_suppliers_quotes() {
     assert_eq!(quotes[0].price_per_pack, 6.5);
     assert!(replaced.iter().all(|old| old.id != quotes[0].id));
 
-    // The replaced quote's document goes with it; its version's file reference is kept, marked
-    // removed.
+    // The replaced quote's document goes with it; its version is kept, marked removed.
     assert_eq!(
         TenderDocumentRowRepository::new(&fixture.connection)
             .find_one_by_id(&photo_document.id)
             .unwrap(),
         None
     );
-    let photo = SyncFileReferenceRowRepository::new(&fixture.connection)
+    let photo = TenderDocumentVersionRowRepository::new(&fixture.connection)
         .find_one_by_id("load_quote_photo_v1")
         .unwrap()
         .unwrap();
-    assert!(photo.deleted_datetime.is_some());
+    assert!(photo.removed_datetime.is_some());
 
     // The second file is the next version of the supplier's one returned quote template.
     let templates = fixture.returned_templates(SUPPLIER_A);
