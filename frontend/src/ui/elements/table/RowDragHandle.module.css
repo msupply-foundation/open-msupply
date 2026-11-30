@@ -1,0 +1,39 @@
+/* A row's drag handle in a table cell, ReorderableList's handle in a cell: a
+   box a little larger than the glyph, so it is an easy target, tinted on
+   hover. It claims the touch, so a finger on it drags the row rather than
+   scrolling the table, and selects no text. The negative block margin keeps
+   the row's height its own. While a dropped row is saved it takes no new
+   drag. */
+.handle {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 2rem;
+  min-block-size: 2rem;
+  margin-block: calc(-1 * var(--space-1));
+  margin-inline-start: calc(-1 * var(--space-2));
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: var(--text-md);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.handle:hover:not([data-disabled]) {
+  background: color-mix(in srgb, var(--text-body) 6%, transparent);
+  color: var(--text-body);
+}
+
+.handle[data-disabled] {
+  cursor: progress;
+}
+
+/* Touch: the shared tap-target size around the glyph, so a finger finds it. */
+@media (pointer: coarse) {
+  .handle {
+    min-inline-size: var(--touch-target);
+    min-block-size: var(--touch-target);
+  }
+}

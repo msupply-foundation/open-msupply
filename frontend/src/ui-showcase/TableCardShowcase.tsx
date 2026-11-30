@@ -61,6 +61,7 @@ import {
 } from './common';
 import type { PageMetadata } from './metadata';
 import { createLocalPagination } from '../ui/elements/table/createLocalPagination';
+import { RowDragDemo } from './RowDragDemo';
 
 /*
  * The Table & Card anatomy page (Layout Elements) — the interactive companion
@@ -1743,6 +1744,11 @@ export const tableCardMetadata: PageMetadata = {
       searchTerms: ['empty state', 'nothing here', 'no results', 'no rows'],
     },
     {
+      id: 'table-card-row-drag',
+      title: 'Dragging rows',
+      searchTerms: ['reorder', 'drag', 'grip', 'handle', 'move', 'sort order'],
+    },
+    {
       id: 'table-card-model',
       title: 'Card model',
       searchTerms: ['anatomy', 'disclosure', 'panel', 'body groups'],
@@ -1966,6 +1972,23 @@ export const TableCardShowcase = () => (
             the message in either: a ghost button, no icon, that reads inline.
           </Lead>
           <EmptyTablesDemo />
+        </DashboardCard>
+
+        <DashboardCard
+          id="table-card-row-drag"
+          title="Table basics · Dragging rows"
+        >
+          <Lead>
+            Where a row's place is what's stored, a grip in one of its cells
+            drags it: <code>createRowDrag</code> with a{' '}
+            <code>RowDragHandle</code>. A press drags at once, by mouse or
+            finger; the row in hand follows the pointer and the rows it passes
+            make way. Letting go saves the move once, and the rows hold that
+            order until the save lands. Escape puts the row back. The grip is
+            pointer-only, so the page keeps a keyboard way to move rows of its
+            own.
+          </Lead>
+          <RowDragDemo />
         </DashboardCard>
 
         <Text variant="heading">Cards</Text>

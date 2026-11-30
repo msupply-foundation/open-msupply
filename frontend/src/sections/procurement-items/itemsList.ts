@@ -354,12 +354,27 @@ export const dropLineNumber = (
   return number === dragged.lineNumber ? undefined : number;
 };
 
-/** Above the row's middle drops above it, otherwise below. */
-export const dropPosition = (
-  pointerY: number,
-  rowTop: number,
-  rowHeight: number
-): DropPosition => (pointerY < rowTop + rowHeight / 2 ? 'above' : 'below');
+/**
+ * Where a line dragged through the rows shown lands, from its index in their
+ * new order: above the row it now comes before, or below the last. The line
+ * number to move it to, or undefined when the drop changes nothing. In a
+ * filtered list it lands beside the shown line it was dropped by, whatever is
+ * hidden between them.
+ */
+export const dropIndexLineNumber = (
+  shown: readonly TenderLine[],
+  draggedId: string,
+  index: number
+): number | undefined => {
+  const dragged = shown.find(line => line.id === draggedId);
+  if (!dragged) return undefined;
+  const others = shown.filter(line => line.id !== draggedId);
+  const after = others[index];
+  if (after) return dropLineNumber(dragged, after, 'above');
+  const before = others[index - 1];
+  if (before) return dropLineNumber(dragged, before, 'below');
+  return undefined;
+};
 
 // ── Delete window ───────────────────────────────────────────────────────────
 

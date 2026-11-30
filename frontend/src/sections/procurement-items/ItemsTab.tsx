@@ -24,12 +24,13 @@ import { Alert } from '@/ui/elements/feedback/Alert';
 import { StatusBadge } from '@/ui/elements/feedback/StatusBadge';
 import { FilterBar } from '@/ui/elements/selectors/FilterBar';
 import { DataTable, type Column } from '@/ui/elements/table/DataTable';
+import { createRowDrag } from '@/ui/elements/table/createRowDrag';
+import { RowDragHandle } from '@/ui/elements/table/RowDragHandle';
 import { getNumberCell, getTextCell } from '@/ui/elements/table/tableHelpers';
 import { Text } from '@/ui/elements/typography/Text';
 import {
   CatalogueIcon,
   LockIcon,
-  MenuLinesIcon,
   PlusCircleIcon,
   TrashIcon,
   UploadIcon,
@@ -57,8 +58,7 @@ import {
   arrivalFromConfirm,
   canChangeLines,
   deleteRefusals,
-  dropLineNumber,
-  dropPosition,
+  dropIndexLineNumber,
   duplicateBadge,
   emptyState,
   incompleteBadge,
@@ -328,19 +328,27 @@ export const ItemsTab: Component = () => {
   const [deleteWindow, setDeleteWindow] = createSignal<TenderLine[]>();
   const [moveRefusal, setMoveRefusal] = createSignal<string>();
 
-  let saving = false;
+  // A signal, so a drag in progress ends when a move by the buttons or the
+  // Move window starts.
+  const [saving, setSaving] = createSignal(false);
   const moveTo = async (
     ids: readonly TenderLine[],
     lineNumber: number
   ): Promise<WindowOutcome<string>> => {
-    if (saving) return { kind: 'failed' };
-    saving = true;
+    if (saving()) return { kind: 'failed' };
+    setSaving(true);
     const result = await graphqlFetch(MoveTenderLines, {
       storeId: page.storeId,
       input: moveInput(page.tenderId, ids, lineNumber),
     });
-    saving = false;
-    if (result.kind !== 'success') return { kind: 'failed' };
+    setSaving(false);
+    // The move may have landed with its answer lost, so the lines are read
+    // again rather than kept: a next move works from the numbers the server
+    // holds.
+    if (result.kind !== 'success') {
+      await refetch();
+      return { kind: 'failed' };
+    }
     const response = result.data.moveTenderLines;
     if (response.__typename === 'MoveTenderLinesError')
       return { kind: 'refused', refusal: response.error.description };
@@ -348,9 +356,16 @@ export const ItemsTab: Component = () => {
     return { kind: 'done' };
   };
 
-  // A move outside a window shows its refusal under the table.
+  // A move outside a window shows its refusal, or that it failed, under the
+  // table.
   const showRefusal = (outcome: WindowOutcome<string>) =>
-    setMoveRefusal(outcome.kind === 'refused' ? outcome.refusal : undefined);
+    setMoveRefusal(
+      outcome.kind === 'refused'
+        ? outcome.refusal
+        : outcome.kind === 'failed'
+          ? t('tender.items.move-failed')
+          : undefined
+    );
 
   // Move up and Move down are the keyboard's way to reorder (the grip is
   // pointer-only), so focus stays on the pressed button across a move, or
@@ -359,6 +374,8 @@ export const ItemsTab: Component = () => {
   const MOVE_BUTTONS = 'selection';
 
   const moveOne = async (direction: Direction) => {
+    // A press while a move saves waits for nothing: it would fail as busy.
+    if (saving()) return;
     const target = moveOneTarget(acted(), lines().length, direction);
     if (target === undefined) return;
     showRefusal(await moveTo(acted(), target));
@@ -388,23 +405,20 @@ export const ItemsTab: Component = () => {
   };
 
   // ── Drag to reorder ──────────────────────────────────────────────────────
-  const [dragging, setDragging] = createSignal<TenderLine>();
-  const dropOn = async (target: TenderLine, event: DragEvent) => {
-    const dragged = dragging();
-    setDragging(undefined);
-    if (!dragged) return;
-    const row = (event.currentTarget as HTMLElement).closest('tr');
-    const box = (
-      row ?? (event.currentTarget as HTMLElement)
-    ).getBoundingClientRect();
-    const lineNumber = dropLineNumber(
-      dragged,
-      target,
-      dropPosition(event.clientY, box.top, box.height)
-    );
-    if (lineNumber !== undefined)
-      showRefusal(await moveTo([dragged], lineNumber));
-  };
+  // The grip drags its row through the rows shown, and the release moves the
+  // line to where it was dropped: one save per drag.
+  const drag = createRowDrag({
+    keyAttribute: 'data-row-key',
+    disabled: saving,
+    onDrop: async (id, index) => {
+      const lineNumber = dropIndexLineNumber(shown(), id, index);
+      const dragged = shown().find(line => line.id === id);
+      if (lineNumber === undefined || !dragged) return false;
+      const outcome = await moveTo([dragged], lineNumber);
+      showRefusal(outcome);
+      return outcome.kind === 'done';
+    },
+  });
 
   // ── Columns ──────────────────────────────────────────────────────────────
   // A cut-short note shows its full text on hover.
@@ -428,36 +442,13 @@ export const ItemsTab: Component = () => {
       cell: info => {
         const line = info.row.original;
         return (
-          <HStack
-            gap="sm"
-            align="center"
-            onDragOver={event => {
-              if (dragging()) event.preventDefault();
-            }}
-            onDrop={event => {
-              event.preventDefault();
-              void dropOn(line, event);
-            }}
-          >
+          <HStack gap="sm" align="center">
             <Show when={showsGrip(status(), canMutate())}>
-              <span
-                class={styles.grip}
-                draggable="true"
-                title={t('reorder.drag-handle')}
-                aria-hidden="true"
-                data-testid="tender-line-grip"
-                onClick={event => event.stopPropagation()}
-                onDragStart={event => {
-                  setDragging(line);
-                  // A payload is required for Firefox to start the drag.
-                  event.dataTransfer?.setData('text/plain', line.id);
-                  if (event.dataTransfer)
-                    event.dataTransfer.effectAllowed = 'move';
-                }}
-                onDragEnd={() => setDragging(undefined)}
-              >
-                <MenuLinesIcon />
-              </span>
+              <RowDragHandle
+                drag={drag}
+                rowId={line.id}
+                testId="tender-line-grip"
+              />
             </Show>
             {line.lineNumber}
           </HStack>
