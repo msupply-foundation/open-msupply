@@ -133,6 +133,7 @@ import { SimpleVisitChargesSlot } from '@/plugins/SimpleVisitChargesSlot';
 import { createVisitCharges } from '@/plugins/visitChargesHost';
 import type { SimpleVisitView } from '@/plugin-sdk/types';
 import {
+  dropChargesOnNewPatient,
   leaveVisit,
   visitFor,
   withNoticeLinks,
@@ -428,21 +429,18 @@ const SimpleDispensingPage: Component = () => {
     if (read.kind === 'found' && patient()?.id === id) setPatient(read.patient);
   };
 
-  // A new visit's charges were worked out for whoever it was for: choosing
-  // someone else starts each plugin's state afresh, so nothing chosen for
-  // one person is charged to the next (rules › charges), list empty or not.
-  // An edit's patient can't change. A memo, so a re-read that leaves who it
-  // is for as it was changes nothing.
-  const chosenWho = createMemo(() => `${patient()?.id ?? ''}|${unnamed()}`);
-  createEffect(
-    on(
-      chosenWho,
-      () => {
-        if (!untrack(editing)) setChargeStates({});
-      },
-      { defer: true }
-    )
-  );
+  // Choosing someone else for a new visit starts each charges plugin afresh
+  // (rules › charges).
+  dropChargesOnNewPatient({
+    who: () => `${patient()?.id ?? ''}|${unnamed()}`,
+    editing: () => editing() !== undefined,
+    drop: () => setChargeStates({}),
+  });
+
+  // While a save is in flight or unconfirmed, nothing about the visit can
+  // change: a press or an edit then would miss the save, or be cleared with
+  // the list once it lands.
+  const locked = () => dispensing() || unconfirmed() || looking();
 
   // The visit as a charges plugin sees it (rules › charges).
   const chargesView = createMemo((): SimpleVisitView => ({
@@ -453,6 +451,7 @@ const SimpleDispensingPage: Component = () => {
         : (patient()?.id ?? undefined),
     isUnnamedPatient: editing()?.unnamed ?? unnamed(),
     editing: editing() !== undefined,
+    locked: locked(),
     lines: lines.map(line => ({
       itemId: line.itemId,
       units: line.units,
@@ -473,6 +472,7 @@ const SimpleDispensingPage: Component = () => {
     saved: savedCharges,
     states: chargeStates,
     setStates: setChargeStates,
+    locked: () => locked(),
   });
   const combined = createMemo(() =>
     combineCharges(
@@ -559,10 +559,6 @@ const SimpleDispensingPage: Component = () => {
   // finishes into it. A save whose reply never came may have gone through:
   // until Dispense finds out, the visit can't be changed, and only Dispense
   // is offered.
-  // While a save is in flight or unconfirmed, nothing about the visit can
-  // change: a press or an edit then would miss the save, or be cleared with
-  // the list once it lands.
-  const locked = () => dispensing() || unconfirmed() || looking();
 
   // What a Dispense or a Clear works by, taken as it is pressed: the store's
   // dispensing settings, its common medicines and its currency's smallest
@@ -914,6 +910,9 @@ const SimpleDispensingPage: Component = () => {
   const saveEdit = async (): Promise<void> => {
     const edited = editing();
     if (!edited) return;
+    // A plugin says the visit isn't ready (rules › charges). Save changes is
+    // disabled then, so this is a backstop.
+    if (blocked() !== undefined) return;
     const settings = settingsNow();
     setNotice(undefined);
     markRepriced([]);

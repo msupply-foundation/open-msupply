@@ -83,17 +83,22 @@ const newVisit = (over: Partial<SimpleVisitView> = {}): SimpleVisitView => ({
   patientId: 'patient-1',
   isUnnamedPatient: false,
   editing: false,
+  locked: false,
   lines: [{ itemId: 'amox', units: 10, price: 1200 }],
   ...over,
 });
+
+const NO_CHARGES: VisitCharge[] = [];
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 
 const mount = (
   visit: () => SimpleVisitView = () => newVisit(),
-  saved: () => VisitCharge[] = () => []
+  // One list, as the page's memo hands it, so a start can be recognised
+  saved: () => VisitCharge[] = () => NO_CHARGES
 ) => {
   const [states, setStates] = createSignal<ChargeStates>({});
+  const [locked, setLocked] = createSignal(false);
   let host!: ReturnType<typeof createVisitCharges>;
   const dispose = createRoot(disposeRoot => {
     host = createVisitCharges({
@@ -102,11 +107,12 @@ const mount = (
       saved,
       states,
       setStates: update => setStates(update),
+      locked,
     });
     return disposeRoot;
   });
   const entry = () => host.entries()[0];
-  return { host, entry, states, setStates, dispose };
+  return { host, entry, states, setStates, setLocked, dispose };
 };
 
 beforeEach(() => clearPlugins());
@@ -148,6 +154,30 @@ describe('the host (spec/plugins sdk-contract § the visit-charges slot)', () =>
     );
     await settle();
     expect(entry()).toMatchObject({ state: { chosen: 'fee' } });
+    dispose();
+  });
+
+  it('ignores a new state while a save is out or unconfirmed', async () => {
+    register('fees', fees());
+    const { host, entry, setLocked, dispose } = mount();
+    await settle();
+    setLocked(true);
+    host.setState('laos.fees', { chosen: 'fee' });
+    expect(entry()).toMatchObject({ evaluation: { charges: [] } });
+    dispose();
+  });
+
+  it('hands an unchanged visit the same starting state, not a new one', async () => {
+    register('fees', fees());
+    const [visit, setVisit] = createSignal(newVisit());
+    const { entry, dispose } = mount(visit);
+    await settle();
+    const first = entry()?.kind === 'ready' ? entry() : undefined;
+    setVisit(newVisit({ lines: [{ itemId: 'amox', units: 20, price: 2400 }] }));
+    const second = entry();
+    expect(second?.kind === 'ready' && first?.kind === 'ready').toBe(true);
+    if (second?.kind === 'ready' && first?.kind === 'ready')
+      expect(second.state).toBe(first.state);
     dispose();
   });
 
@@ -206,6 +236,42 @@ const resolve = (value: unknown): unknown =>
       : value;
 
 describe('the slot region', () => {
+  it('keeps a form that threw in its place, showing the fallback, and charges nothing for it (OMS-REG-DIS-12.424)', async () => {
+    register(
+      'fees',
+      fees({
+        Component: () => {
+          throw new Error('broken form');
+        },
+      })
+    );
+    const { host, dispose } = mount();
+    await settle();
+    let render!: () => unknown;
+    const disposeRegion = createRoot(disposeRoot => {
+      const region = SimpleVisitChargesSlot({
+        visit: newVisit(),
+        get entries() {
+          return host.entries();
+        },
+        onState: host.setState,
+        onFailed: host.formFailed,
+      });
+      render = () => resolve(region);
+      return disposeRoot;
+    });
+    const fallback = render();
+    expect(host.entries()[0]).toMatchObject({
+      kind: 'failed',
+      formFailed: true,
+    });
+    // The fallback stays once the contribution has failed
+    expect(render()).toEqual(fallback);
+    expect(JSON.stringify(render())).not.toBe('[]');
+    disposeRegion();
+    dispose();
+  });
+
   it('renders nothing with no plugin (OMS-REG-DIS-12.410)', () => {
     const dispose = createRoot(disposeRoot => {
       const region = SimpleVisitChargesSlot({

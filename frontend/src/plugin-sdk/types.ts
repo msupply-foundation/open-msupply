@@ -562,6 +562,11 @@ export interface SimpleVisitView {
   readonly isUnnamedPatient: boolean;
   /** A dispensed visit being edited. */
   readonly editing: boolean;
+  /**
+   * A save is out, or its reply was lost: nothing about the visit can change,
+   * so a form disables its controls (the host ignores its `setState` then).
+   */
+  readonly locked: boolean;
   /** The medicines on the list: units in the item's unit, and the price. */
   readonly lines: readonly {
     readonly itemId: string;
@@ -599,7 +604,10 @@ export type SimpleVisitChargesFormProps<D = unknown, S = unknown> = {
   readonly visit: SimpleVisitView;
   readonly data: D;
   readonly state: S;
-  /** Replace the visit's state. The host keeps it with the visit. */
+  /**
+   * Replace the visit's state. The host keeps it with the visit, and ignores
+   * this while `visit.locked`.
+   */
   readonly setState: (state: S) => void;
 };
 
@@ -616,7 +624,7 @@ export interface VisitChargesDefinition<D, S> {
   load: (context: { storeId: string }) => Promise<D>;
   /**
    * A visit's state as it starts: a new visit, or an edit from its saved
-   * service lines. The host drops the state, and starts it here again, on
+   * service lines. Pure: the same start gives the same state. The host drops the state, and starts it here again, on
    * Clear, Dispense, the end of an edit, and when someone else is chosen
    * for a new visit.
    */

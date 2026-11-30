@@ -43,15 +43,19 @@ export const SimpleVisitChargesSlot = (
 ): JSX.Element => {
   const entryOf = (key: string) =>
     props.entries.find(entry => entry.key === key);
-  // Which ready contributions have a form: the outlet's list changes only
-  // when this does, not with every state.
-  const formKeys = createMemo(
-    () =>
-      props.entries
-        .filter(entry => entry.kind === 'ready' && entry.render.Component)
-        .map(entry => entry.key)
-        .join('\n'),
-    undefined
+  // Which forms the region holds: every ready contribution with a form, and
+  // one whose form threw, so its fallback keeps its place. The outlet's list
+  // changes only when this does, not with every state.
+  const formKeys = createMemo(() =>
+    props.entries
+      .filter(
+        entry =>
+          entry.render.Component &&
+          (entry.kind === 'ready' ||
+            (entry.kind === 'failed' && entry.formFailed))
+      )
+      .map(entry => entry.key)
+      .join('\n')
   );
   const contributions = createMemo(
     on(formKeys, keys =>

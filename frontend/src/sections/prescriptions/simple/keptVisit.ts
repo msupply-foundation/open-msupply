@@ -1,8 +1,10 @@
 import {
   createEffect,
+  createMemo,
   createRoot,
   createSignal,
   on,
+  untrack,
   type Accessor,
   type Setter,
 } from 'solid-js';
@@ -269,3 +271,29 @@ export const leaveVisit = (visit: KeptVisit): void => {
 
 /** Tests only: start every store afresh. */
 export const forgetKeptVisits = (): void => kept.clear();
+
+/**
+ * A new visit's charges were worked out for whoever it was for: choosing
+ * someone else drops each charges plugin's state, so each starts afresh and
+ * nothing chosen for one person is charged to the next (rules › charges),
+ * whether or not the list is empty. An edit's patient can't change, so an
+ * edit keeps its state. `who` goes through a memo, so a re-read that leaves
+ * who it is for as it was drops nothing; and the first run is deferred, so a
+ * kept visit's screen opening again keeps what staff chose.
+ */
+export const dropChargesOnNewPatient = (options: {
+  who: () => string;
+  editing: () => boolean;
+  drop: () => void;
+}): void => {
+  const who = createMemo(options.who);
+  createEffect(
+    on(
+      who,
+      () => {
+        if (!untrack(options.editing)) options.drop();
+      },
+      { defer: true }
+    )
+  );
+};

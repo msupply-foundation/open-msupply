@@ -38,7 +38,13 @@ type Loaded =
 /** A contribution as it stands for this visit. */
 export type ChargesEntry =
   | { key: string; render: VisitChargesRender; kind: 'loading' }
-  | { key: string; render: VisitChargesRender; kind: 'failed' }
+  | {
+      key: string;
+      render: VisitChargesRender;
+      kind: 'failed';
+      /** Its form threw: the region keeps its place, showing the fallback. */
+      formFailed?: true;
+    }
   | {
       key: string;
       render: VisitChargesRender;
@@ -78,6 +84,8 @@ export const createVisitCharges = (options: {
   saved: Accessor<readonly VisitCharge[]>;
   states: Accessor<ChargeStates>;
   setStates: (update: (states: ChargeStates) => ChargeStates) => void;
+  /** A save is out or unconfirmed: the state can't change. */
+  locked: Accessor<boolean>;
 }) => {
   const contributions = createMemo(() =>
     visibleContributions('prescription.simpleVisitCharges')
@@ -127,12 +135,43 @@ export const createVisitCharges = (options: {
     }
   });
 
+  // A visit's starting state, kept while what it starts from is the same, so
+  // a form that hasn't changed it yet is handed the same state on every
+  // recompute (an amount typed, a card read again), never a new one.
+  // `initialState` is pure, so a state dropped and started again from the
+  // same start is the same state.
+  const starts = new Map<
+    string,
+    { data: unknown; editing: boolean; saved: unknown; state: unknown }
+  >();
+  const startOf = (
+    key: string,
+    render: VisitChargesRender,
+    data: unknown,
+    editing: boolean,
+    saved: readonly VisitCharge[]
+  ): unknown => {
+    const start = starts.get(key);
+    if (
+      start &&
+      start.data === data &&
+      start.editing === editing &&
+      start.saved === saved
+    )
+      return start.state;
+    const state = render.initialState({ data, editing, saved });
+    starts.set(key, { data, editing, saved, state });
+    return state;
+  };
+
   const entries = createMemo((): ChargesEntry[] =>
     contributions().map((contribution): ChargesEntry => {
       const key = contributionId(contribution);
       const render: VisitChargesRender = contribution;
       const load = loaded()[key] ?? { kind: 'loading' };
-      if (load.kind !== 'ready' || formFailed().has(key))
+      if (formFailed().has(key))
+        return { key, render, kind: 'failed', formFailed: true };
+      if (load.kind !== 'ready')
         return {
           key,
           render,
@@ -144,11 +183,7 @@ export const createVisitCharges = (options: {
         const state =
           key in states
             ? states[key]
-            : render.initialState({
-                data: load.data,
-                editing: visit.editing,
-                saved: options.saved(),
-              });
+            : startOf(key, render, load.data, visit.editing, options.saved());
         const evaluation = asEvaluation(
           render.evaluate({ data: load.data, state, visit })
         );
@@ -170,11 +205,22 @@ export const createVisitCharges = (options: {
 
   return {
     entries,
-    /** Replace one contribution's state for the visit. */
-    setState: (key: string, state: unknown) =>
-      options.setStates(states => ({ ...states, [key]: state })),
+    /**
+     * Replace one contribution's state for the visit. Ignored while a save
+     * is out or unconfirmed, so what is saved is what the list showed.
+     */
+    setState: (key: string, state: unknown) => {
+      if (untrack(options.locked)) return;
+      options.setStates(states => ({ ...states, [key]: state }));
+    },
     /** A contribution's form threw: it charges nothing from now on. */
-    formFailed: (key: string) =>
-      setFormFailed(previous => new Set(previous).add(key)),
+    formFailed: (key: string) => {
+      const contribution = untrack(contributions).find(
+        c => contributionId(c) === key
+      );
+      if (contribution)
+        fail(contribution, 'form', new Error('its form failed to render'));
+      setFormFailed(previous => new Set(previous).add(key));
+    },
   };
 };
