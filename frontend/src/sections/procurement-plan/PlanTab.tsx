@@ -135,10 +135,11 @@ export const PlanTab: Component = () => {
   };
   // Counted as saving from the moment it is queued, so the status doesn't
   // flicker to Saved between two queued saves.
-  const save = (change: PlanChange, typed: boolean) => {
+  // Resolves to whether the change was kept, for the box that made it.
+  const save = (change: PlanChange, typed: boolean): Promise<boolean> => {
     const run = saves.then(() => runSave(change));
     saves = run.then(() => undefined);
-    void page.saves.track(planSaveKey(change, typed), run);
+    return page.saves.track(planSaveKey(change, typed), run);
   };
 
   // The Edit tender window changes the description and method, which aren't

@@ -773,19 +773,82 @@ describe('a rejected change shows at its field (validation)', () => {
 });
 
 describe('typing keeps what was typed (text commit)', () => {
-  it('commits on blur, not per keystroke, and keeps the draft when rejected', () => {
+  /** A box over a saved value the test changes, as a reload would. */
+  const setup = () =>
     createRoot(dispose => {
-      const [saved] = createSignal('');
+      const [saved, setSaved] = createSignal('');
       const commits: string[] = [];
-      const field = createCommitDraft(saved, text => commits.push(text));
-      field.onFocus();
-      field.onInput('a');
-      field.onInput('ab');
-      expect(commits).toEqual([]);
-      field.onBlur();
-      expect(commits).toEqual(['ab']);
-      expect(field.draft()).toBe('ab');
-      dispose();
+      let answer = Promise.resolve(false);
+      const field = createCommitDraft(saved, text => {
+        commits.push(text);
+        return answer;
+      });
+      const answerWith = (kept: boolean) => {
+        answer = Promise.resolve(kept);
+      };
+      return { field, saved, setSaved, commits, answerWith, dispose };
     });
+  /** Lets a commit's answer land. */
+  const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+  /** Types `text` in the box and leaves it. */
+  const enter = (field: ReturnType<typeof setup>['field'], text: string) => {
+    field.onFocus();
+    field.onInput(text);
+    field.onBlur();
+  };
+
+  it('commits on blur, not per keystroke, and keeps the draft when rejected', async () => {
+    const { field, commits, dispose } = setup();
+    field.onFocus();
+    field.onInput('a');
+    field.onInput('ab');
+    expect(commits).toEqual([]);
+    field.onBlur();
+    expect(commits).toEqual(['ab']);
+    await settle();
+    expect(field.draft()).toBe('ab');
+    dispose();
+  });
+
+  it('follows the saved value while nothing typed is waiting (OMS-REG-PRCM-10.21)', () => {
+    const { field, setSaved, dispose } = setup();
+    setSaved('From the server');
+    expect(field.draft()).toBe('From the server');
+    dispose();
+  });
+
+  it('keeps a refused draft when the plan is read again, until a save of it is kept (OMS-REG-PRCM-10.21)', async () => {
+    const { field, setSaved, commits, answerWith, dispose } = setup();
+    enter(field, 'Refused');
+    await settle();
+    // Another field's save is kept, and the plan comes back with a different
+    // value for this one: the box still holds what was typed.
+    setSaved('Changed elsewhere');
+    expect(field.draft()).toBe('Refused');
+    // Leaving it again saves it again, and once kept it follows the server.
+    answerWith(true);
+    field.onFocus();
+    field.onBlur();
+    expect(commits).toEqual(['Refused', 'Refused']);
+    setSaved('Refused');
+    await settle();
+    expect(field.draft()).toBe('Refused');
+    setSaved('Changed later');
+    expect(field.draft()).toBe('Changed later');
+    dispose();
+  });
+
+  it("saves the server's value again when the user types it back after a refusal", async () => {
+    const { field, setSaved, commits, answerWith, dispose } = setup();
+    setSaved('Kept');
+    enter(field, 'Refused');
+    await settle();
+    answerWith(true);
+    enter(field, 'Kept');
+    expect(commits).toEqual(['Refused', 'Kept']);
+    await settle();
+    setSaved('Changed elsewhere');
+    expect(field.draft()).toBe('Changed elsewhere');
+    dispose();
   });
 });
