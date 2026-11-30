@@ -48,7 +48,7 @@ import {
   UploadIcon,
 } from '@/ui/icons';
 import { remToPx } from '@/ui/utils/rem';
-import { untracked, type TrackSave } from '../procurement/frame/saveTracker';
+import { notCounted, type TrackSave } from '../procurement/frame/saveTracker';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { ToConfirmNotice } from '../procurement/frame/ToConfirmNotice';
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
@@ -441,7 +441,7 @@ export const SourceTab: Component = () => {
    * inside itself, where the tab's alert would be behind the window. */
   const saveRoute = async (
     next: Route,
-    track: TrackSave = untracked
+    track: TrackSave = notCounted
   ): Promise<string | undefined> => {
     setError(undefined);
     setChoosing(true);

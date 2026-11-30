@@ -83,7 +83,7 @@ export interface SaveTracker {
 export type TrackSave = (work: Promise<boolean>) => Promise<boolean>;
 
 /** Counts nothing: a save the header's status doesn't follow. */
-export const untracked: TrackSave = work => work;
+export const notCounted: TrackSave = work => work;
 
 /** Whether `key` is in `scope`: the key itself, or a key under it. */
 export const inScope = (key: string, scope: string): boolean =>

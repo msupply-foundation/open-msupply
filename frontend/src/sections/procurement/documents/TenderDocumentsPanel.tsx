@@ -24,7 +24,7 @@ import {
   type TenderDocumentPurpose,
 } from './tenderDocuments';
 import { TenderOwnedDocuments } from './tenderOwnedDocuments.generated';
-import { untracked, type TrackSave } from '../frame/saveTracker';
+import { notCounted, type TrackSave } from '../frame/saveTracker';
 
 export interface TenderDocumentsPanelProps {
   storeId: string;
@@ -132,7 +132,7 @@ export const TenderDocumentsPanel: Component<
       files,
       props.owner
     );
-    await (props.track ?? untracked)(uploading.then(sent => sent.ok));
+    await (props.track ?? notCounted)(uploading.then(sent => sent.ok));
     const result = await uploading;
     if (result.ok) await changed();
     else showFailure(result.message);
@@ -155,7 +155,7 @@ export const TenderDocumentsPanel: Component<
   };
   const onRemove = async (version: { id: string }) => {
     setErrorMessage(undefined);
-    const removed = await (props.track ?? untracked)(sendRemove(version));
+    const removed = await (props.track ?? notCounted)(sendRemove(version));
     if (removed) await changed();
   };
 
