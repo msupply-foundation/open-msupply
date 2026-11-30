@@ -3857,6 +3857,10 @@ type HelpDocumentNode {
 
 union HelpDocumentsResponse = HelpDocumentConnector
 
+type HomeCurrencyCodeInvalid implements InitialiseAsCentralServerErrorInterface {
+	description: String!
+}
+
 type IdResponse {
 	id: String!
 }
@@ -3959,6 +3963,10 @@ input InitialiseAsCentralServerInputNode {
 	storeName: String!
 	adminUsername: String!
 	adminPassword: String!
+	"""
+	Three letters, or blank for USD.
+	"""
+	homeCurrencyCode: String
 }
 
 union InitialiseAsCentralServerResponse = InitialiseAsCentralServerError | StandaloneCentralInitialisedNode

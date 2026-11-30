@@ -211,6 +211,7 @@ export type InitialiseAsCentralServerVariables = {
     storeName: string;
     adminUsername: string;
     adminPassword: string;
+    homeCurrencyCode?: string | null;
   };
 };
 
@@ -223,7 +224,7 @@ export type InitialiseAsCentralServerResult = {
   __typename: "InitialiseAsCentralServerError";
 } & {
   error: {
-  __typename: "AdminPasswordRequired" | "AdminUserCreationFailed" | "AdminUsernameRequired" | "AlreadyInitialised" | "NotSupportedOnAndroid" | "StoreNameRequired";
+  __typename: "AdminPasswordRequired" | "AdminUserCreationFailed" | "AdminUsernameRequired" | "AlreadyInitialised" | "HomeCurrencyCodeInvalid" | "NotSupportedOnAndroid" | "StoreNameRequired";
   description: string;
 };
 });

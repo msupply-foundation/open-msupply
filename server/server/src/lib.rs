@@ -40,7 +40,9 @@ use service::{
     service_provider::ServiceProvider,
     session_store::SessionStore,
     settings::{ServerSettings, Settings, is_develop},
-    standalone_central::InitialiseAsCentralServerInput,
+    standalone_central::{
+        DEFAULT_HOME_CURRENCY_CODE, InitialiseAsCentralServerInput, seed_standalone_central_records,
+    },
     standard_reports::StandardReports,
     subscription::{SubscriptionTrigger, SubscriptionWorker},
     sync::{
@@ -440,6 +442,10 @@ pub async fn start_server(
                             store_name,
                             admin_username,
                             admin_password,
+                            home_currency_code: settings
+                                .server
+                                .standalone_home_currency_code
+                                .clone(),
                         },
                     ) {
                         Ok(()) => {
@@ -469,10 +475,17 @@ pub async fn start_server(
     // central after its first sync — never fires here. Runs after the YAML
     // bootstrap above so a just-initialised standalone central is seeded on the
     // same boot. Idempotent and change-aware, so repeating it costs nothing.
-    if CentralServerConfig::is_standalone_central()
-        && let Err(e) = seed_builtin_custom_fields(&connection)
-    {
-        log::error!("Failed to seed builtin custom fields: {}", format_error(&e));
+    if CentralServerConfig::is_standalone_central() {
+        if let Err(e) = seed_builtin_custom_fields(&connection) {
+            log::error!("Failed to seed builtin custom fields: {}", format_error(&e));
+        }
+        // Repairs a standalone central initialised before these were seeded.
+        if let Err(e) = seed_standalone_central_records(&connection, DEFAULT_HOME_CURRENCY_CODE) {
+            log::error!(
+                "Failed to seed standalone central records: {}",
+                format_error(&e)
+            );
+        }
     }
 
     StandardReports::load_reports(&connection_manager.connection().unwrap(), false).unwrap();

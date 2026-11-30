@@ -13,6 +13,7 @@
 #   # standalone_store_name: 'Central Config'
 #   # standalone_admin_username: 'admin'
 #   # standalone_admin_password: 'pass'
+#   # standalone_home_currency_code: 'USD' # optional, three letters; USD when unset
 #   # workers: 8 # number of actix-web worker threads; defaults to logical CPU count. Increase to reduce 408 timeouts under heavy load.
 #   # # Auth timing hints exposed to clients via UserNode (both in seconds, advisory only)
 #   # inactivity_timeout_seconds: 900 # inactive for this long -> client forces re-login

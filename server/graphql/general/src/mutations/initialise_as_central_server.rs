@@ -51,6 +51,8 @@ pub struct InitialiseAsCentralServerInputNode {
     pub store_name: String,
     pub admin_username: String,
     pub admin_password: String,
+    /// Three letters, or blank for USD.
+    pub home_currency_code: Option<String>,
 }
 
 impl InitialiseAsCentralServerInputNode {
@@ -59,11 +61,13 @@ impl InitialiseAsCentralServerInputNode {
             store_name,
             admin_username,
             admin_password,
+            home_currency_code,
         } = self;
         InitialiseAsCentralServerInput {
             store_name,
             admin_username,
             admin_password,
+            home_currency_code,
         }
     }
 }
@@ -95,6 +99,7 @@ pub enum InitialiseAsCentralServerErrorInterface {
     StoreNameRequired(StoreNameRequired),
     AdminUsernameRequired(AdminUsernameRequired),
     AdminPasswordRequired(AdminPasswordRequired),
+    HomeCurrencyCodeInvalid(HomeCurrencyCodeInvalid),
     AdminUserCreationFailed(AdminUserCreationFailed),
 }
 
@@ -135,6 +140,14 @@ pub struct AdminPasswordRequired;
 impl AdminPasswordRequired {
     pub async fn description(&self) -> &str {
         "Admin password must not be empty"
+    }
+}
+
+pub struct HomeCurrencyCodeInvalid;
+#[Object]
+impl HomeCurrencyCodeInvalid {
+    pub async fn description(&self) -> &str {
+        "Home currency code must be three letters, such as USD"
     }
 }
 
@@ -180,6 +193,13 @@ fn map_error(error: ServiceError) -> Result<InitialiseAsCentralServerErrorInterf
             return Ok(
                 InitialiseAsCentralServerErrorInterface::AdminPasswordRequired(
                     AdminPasswordRequired,
+                ),
+            );
+        }
+        ServiceError::HomeCurrencyCodeInvalid => {
+            return Ok(
+                InitialiseAsCentralServerErrorInterface::HomeCurrencyCodeInvalid(
+                    HomeCurrencyCodeInvalid,
                 ),
             );
         }

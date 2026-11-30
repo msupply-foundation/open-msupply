@@ -4412,6 +4412,12 @@ export type HelpDocumentNode = {
 
 export type HelpDocumentsResponse = HelpDocumentConnector;
 
+export type HomeCurrencyCodeInvalid =
+  InitialiseAsCentralServerErrorInterface & {
+    __typename: 'HomeCurrencyCodeInvalid';
+    description: Scalars['String']['output'];
+  };
+
 export type IdResponse = {
   __typename: 'IdResponse';
   id: Scalars['String']['output'];
@@ -4528,6 +4534,8 @@ export type InitialiseAsCentralServerErrorInterface = {
 export type InitialiseAsCentralServerInputNode = {
   adminPassword: Scalars['String']['input'];
   adminUsername: Scalars['String']['input'];
+  /** Three letters, or blank for USD. */
+  homeCurrencyCode?: InputMaybe<Scalars['String']['input']>;
   storeName: Scalars['String']['input'];
 };
 

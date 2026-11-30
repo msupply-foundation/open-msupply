@@ -4,6 +4,8 @@ use chrono::Duration;
 pub const INVENTORY_ADJUSTMENT_NAME_CODE: &str = "invad";
 /// Code for the special repack name
 pub const REPACK_NAME_CODE: &str = "repack";
+/// Code for the special build name
+pub const BUILD_NAME_CODE: &str = "build";
 /// Number of days in a month (used in AMC calculation)
 pub const APPROX_NUMBER_OF_DAYS_IN_A_MONTH_IS_30: f64 = 30.0;
 // TODO: Reinstate this with correct translations
