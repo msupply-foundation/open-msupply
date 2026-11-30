@@ -41,7 +41,6 @@ import {
   showsAddItems,
   showsGapsNotice,
   showsGrip,
-  showsLockedNotice,
   showsNextSource,
   shownItemDetails,
   visibleLines,
@@ -56,6 +55,7 @@ import {
   LINE_NUMBER_HEADING,
   TEMPLATE_HEADINGS,
 } from './itemsToCsv';
+import { showsLineLockedNotice } from './lineWindow';
 import { createDeleteWindow, createMoveWindow } from './lineWindows';
 import { TenderLines } from './tenderItems.generated';
 
@@ -1041,16 +1041,7 @@ describe('OMS-REG-PRCM-03.11 after returning to Planning the line follows the it
     const after = { ...before, itemName: 'Renamed item' };
     expect(lineColumnValue(before, 'itemName')).toBe('Kept name');
     expect(lineColumnValue(after, 'itemName')).toBe('Renamed item');
-    expect(showsLockedNotice('PLANNING')).toBe(false);
-  });
-});
-
-describe('lines lock from Confirmed until Finalised (core S5)', () => {
-  it('holds from Confirmed until Finalised', () => {
-    expect(showsLockedNotice('PLANNING')).toBe(false);
-    expect(showsLockedNotice('FINALISED')).toBe(false);
-    for (const status of STATUSES.slice(1, -1))
-      expect(showsLockedNotice(status)).toBe(true);
+    expect(showsLineLockedNotice('PLANNING')).toBe(false);
   });
 });
 

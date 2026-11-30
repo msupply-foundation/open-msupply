@@ -161,22 +161,6 @@ export const carriesFiles = (
   transfer: Pick<DataTransfer, 'types'> | null
 ): boolean => !!transfer && transfer.types.includes('Files');
 
-const LOCKED_STATUSES: readonly TenderStatus[] = [
-  'CONFIRMED',
-  'ADVERTISED',
-  'RESPONSES_RECEIVED',
-  'EVALUATION',
-  'NEGOTIATION_AND_AWARD',
-];
-
-/**
- * Lines are locked from Confirmed until Finalised, where the page's finalised
- * notice takes over (core S5). The line window's locked notice follows it; the
- * tab itself shows no notice, its disabled Add items saying why.
- */
-export const showsLockedNotice = (status: TenderStatus): boolean =>
-  LOCKED_STATUSES.includes(status);
-
 // ── Search and Show (rules § finding gaps and duplicates) ───────────────────
 
 export const SHOW_OPTIONS = ['ALL', 'INCOMPLETE', 'DUPLICATE'] as const;
