@@ -27,7 +27,8 @@ impl MigrationFragment for Migrate {
         // rather than by row id. The seeder names the row `<key>__<scope>`, but
         // that is its own convention, not something the table enforces, and a
         // row that arrived another way can carry a different id (the e2e
-        // datafile's hand-authored rows use `<key>__scope_<scope>`).
+        // datafile's hand-authored rows used `<key>__scope_<scope>` until
+        // they were renamed to the seeder's ids).
         //
         // `custom_field_scope` is central-authored and reaches remotes over v7
         // through the changelog, so central's flip needs a changelog row or
