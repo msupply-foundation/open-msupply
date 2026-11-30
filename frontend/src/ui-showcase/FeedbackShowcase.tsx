@@ -23,6 +23,8 @@ import {
   CheckCircleIcon,
   CheckIcon,
   CircleDashedIcon,
+  EyeIcon,
+  EyeOffIcon,
   HelpIcon,
   LockIcon,
   MessageSquareIcon,
@@ -250,6 +252,22 @@ export const FeedbackShowcase = () => {
             <StatusBadge label="Priority" tone="info" />
             <StatusBadge label="Disabled" icon={<LockIcon />} />
           </Row>
+          <Lead>
+            <code>labelTone="body"</code> keeps a tone's tint and sets the label
+            in the normal text colour, for a tone that groups badges rather than
+            escalating a state: who sees a card's contents, beside its title
+            (the tender Plan tab). Any tone takes it.
+          </Lead>
+          <Row gap="sm">
+            <StatusBadge label="Your team only" icon={<EyeOffIcon />} />
+            <StatusBadge
+              label="Suppliers see these"
+              tone="warning"
+              labelTone="body"
+              icon={<EyeIcon />}
+            />
+            <StatusBadge label="Priority" tone="info" labelTone="body" />
+          </Row>
         </DashboardCard>
 
         <DashboardCard
@@ -315,11 +333,11 @@ export const FeedbackShowcase = () => {
 
           <Lead>
             <strong>Line appearance.</strong> <code>appearance="line"</code>{' '}
-            drops the panel: the severity's icon, darkened toward the body
-            text, before body-coloured text, on whatever the page is. For a
-            notice that should not read as a filled banner beside other marks
-            in the same tone — a tender page's "Needed before you confirm" line
-            under a step's amber "!". Words in it that act on the screen are an{' '}
+            drops the panel: the severity's icon, darkened toward the body text,
+            before body-coloured text, on whatever the page is. For a notice
+            that should not read as a filled banner beside other marks in the
+            same tone — a tender page's "Needed before you confirm" line under a
+            step's amber "!". Words in it that act on the screen are an{' '}
             <code>InlineLinkButton</code>, underlined in the text colour.
           </Lead>
           <Stack gap="sm" class={styles.hugStart}>

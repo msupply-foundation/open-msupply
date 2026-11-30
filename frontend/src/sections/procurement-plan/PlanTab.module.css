@@ -6,12 +6,3 @@
   margin-block: calc(-1 * var(--space-3)) 0;
   color: var(--text-secondary);
 }
-
-/* "Suppliers see these": the warning tone's amber tint, with the label in the
-   normal text colour, as the prototype draws it and as "Your team only" reads
-   beside it. The amber backs the words up; it isn't a warning. The repeated
-   class outranks the badge's own tone rule (a class and an attribute), so the
-   colour holds whichever stylesheet loads last. */
-.suppliersSeeTag.suppliersSeeTag[data-tone] {
-  color: var(--text-body);
-}

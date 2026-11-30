@@ -58,6 +58,14 @@
   color: var(--text-secondary);
 }
 
+/* labelTone="body": the tone's tint stays, the label takes the normal text
+   colour — for a tone that groups badges rather than escalating a state.
+   After the tone and appearance rules, at the same specificity, so it wins
+   over any of them. */
+.badge[data-label-tone='body'] {
+  color: var(--text-body);
+}
+
 /* The marker icon rides the text size; decorative (aria-hidden). */
 .icon {
   display: inline-flex;
