@@ -272,6 +272,30 @@ fn prefix_store_code(store_code: Option<&str>, report_name: &str) -> String {
 }
 
 #[cfg(test)]
+mod format_html_document_test {
+    use super::{GeneratedReport, format_html_document};
+
+    #[test]
+    fn declares_utf8_before_any_content() {
+        // #2850: without it, Chrome guesses the PDF's encoding and can pick
+        // Windows-1252 when a big logo comes before the first non-Latin text.
+        let html = format_html_document(
+            GeneratedReport {
+                document: "برچسب حمل‌ونقل".to_string(),
+                header: Some(format!(
+                    "<img src=\"data:image/png;base64,{}\">",
+                    "A".repeat(300_000)
+                )),
+                footer: None,
+            },
+            &None,
+        );
+        let head = html.find("<head>").expect("has a head") + "<head>".len();
+        assert!(html[head..].starts_with("<meta charset=\"utf-8\">"));
+    }
+}
+
+#[cfg(test)]
 mod prefix_store_code_test {
     use super::prefix_store_code;
 
@@ -362,6 +386,11 @@ fn format_html_document(document: GeneratedReport, language: &Option<String>) ->
     // ensure that <html> is at the start of the text
     // if not, the cordova printer plugin renders as text not HTML!
     // The table structure is a formatting hack to show the footer on every page
+    // The charset must be declared: headless Chrome opens the PDF's HTML from a
+    // file with no charset, and otherwise guesses the encoding from the first
+    // 256 KB. A store logo is an all-ASCII data URL, so a big one pushes every
+    // non-Latin character past that point and Chrome decodes the UTF-8 as
+    // Windows-1252, printing Dari as "Ø¨Ø±Ú†Ø³Ø¨" (#2850).
     let rtl_style = if dir == "rtl" {
         "<style>body, table, th, td { direction: rtl; }</style>"
     } else {
@@ -369,7 +398,7 @@ fn format_html_document(document: GeneratedReport, language: &Option<String>) ->
     };
     format!(
         "<html dir=\"{dir}\">
-    <head>{rtl_style}</head>
+    <head><meta charset=\"utf-8\">{rtl_style}</head>
     <body>
         <table class=\"paging\">
             <thead>
