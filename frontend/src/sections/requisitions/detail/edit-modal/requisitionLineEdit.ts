@@ -81,14 +81,21 @@ export const modeToUnits = (
   packSize: number
 ): number => (mode === 'packs' ? value * packSize : value);
 
-// A read-only figure re-expressed in the active mode: rounded UP to a whole
-// number (spec S4 § layout — the same rounding as the stats-tab charts, so a
-// figure never disagrees with its bar). Time quantities never pass through.
+// A read-only figure re-expressed in the active mode, left unrounded: the
+// display rounding (<Num>) rounds it the way the line table does, so the
+// editor, its stats-tab bars and the table all show the same figure (#2795 —
+// rounding UP showed 1,308 for 1,307.1 units, more stock than the store has).
+// AMC alone rounds UP, as the table's AMC column does. Time quantities never
+// pass through.
 export const figureInMode = (
   units: number,
   mode: EntryMode,
-  packSize: number
-): number => Math.ceil(unitsToMode(units, mode, packSize));
+  packSize: number,
+  roundUp = false
+): number => {
+  const figure = unitsToMode(units, mode, packSize);
+  return roundUp ? Math.ceil(figure) : figure;
+};
 
 // --- Add-mode item preview ----------------------------------------------------
 
@@ -113,7 +120,9 @@ export const buildAddPreview = async (
     defaultPackSize: node.defaultPackSize,
     doses: node.doses,
     isVaccine: node.isVaccine,
-    ourStockOnHand: node.stats.availableStockOnHand,
+    // Stock ON HAND, as the edit mode and the table show — not the available
+    // stock (#2795).
+    ourStockOnHand: node.stats.stockOnHand,
     suggestedQuantity: 0,
     approvedQuantity: 0,
     remainingQuantityToSupply: 0,

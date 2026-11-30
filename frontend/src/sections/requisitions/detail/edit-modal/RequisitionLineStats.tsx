@@ -19,11 +19,11 @@ import { Num } from '@/ui/elements/typography/Num';
 // target-quantity breakdown, the customer's forecast beneath it on a
 // transfer-linked line (OMS-REG-DIST-05.37), and the volume block beneath both
 // (OMS-REG-DIST-05.34).
-// Every quantity displays re-expressed in the active representation, rounded UP
-// to a whole number (the figure rows' rounding), and swapping the
-// representation recalculates the bars. Both summaries come from a server read
-// keyed on the SAVED line — a not-yet-saved item has none (D75) and the tabs
-// sit in their empty state.
+// Every quantity displays re-expressed in the active representation at the
+// figure rows' rounding (the table's display rounding; AMC rounds UP), and
+// swapping the representation recalculates the bars. Both summaries come from
+// a server read keyed on the SAVED line — a not-yet-saved item has none (D75),
+// so each tab says to save the line rather than reading as no stock (#2795).
 
 // The two sections' relative widths (the reference's calculatePercentage):
 // each section's bar is sized against the OTHER section's total, so the two
@@ -57,6 +57,11 @@ export const RequisitionLineStats: Component<{
   /** Withholds the other-stores legend row (spec S4 § stats tabs). */
   finalised: boolean;
   /**
+   * A new line not yet saved: there are no stats to read, so each tab says
+   * so instead of showing zero stock (#2795).
+   */
+  unsaved: boolean;
+  /**
    * The customer's forecast, shown read-only beneath the breakdown — on a
    * transfer-linked line only (OMS-REG-DIST-05.37); null otherwise.
    */
@@ -71,10 +76,10 @@ export const RequisitionLineStats: Component<{
     itemVolume: number;
   } | null;
 }> = props => {
-  // A stored unit quantity → the active representation, rounded UP (the same
-  // rounding as the figure rows, so a bar never disagrees with its figure).
-  const q = (units: number) =>
-    figureInMode(units, props.entryMode, props.packSize);
+  // A stored unit quantity → the active representation, at the figure rows'
+  // rounding, so a bar never disagrees with its figure (AMC rounds UP).
+  const q = (units: number, roundUp = false) =>
+    figureInMode(units, props.entryMode, props.packSize, roundUp);
   // The heading's measure word is a category (always plural); a legend value's
   // inflects for the figure it suffixes.
   const measure = () => measureWord(props.entryMode, props.unitName);
@@ -139,6 +144,14 @@ export const RequisitionLineStats: Component<{
       </Show>
     );
   };
+
+  // A new line's tabs before its first save — the same italic info note as an
+  // empty section, so it doesn't read as the store having no stock (#2795).
+  const UnsavedNote = (): JSX.Element => (
+    <p class={styles.emptyNote} role="status" data-testid="line-stats-unsaved">
+      <InfoIcon /> {t('messages.save-line-to-see-stats')}
+    </p>
+  );
 
   // My store (spec S4 § stats tabs): our stock through the neutral ramp,
   // requested through the primary ramp — each darkest-first.
@@ -211,7 +224,7 @@ export const RequisitionLineStats: Component<{
   // zero-width axis beneath the notes).
   const TargetBreakdown = (): JSX.Element => {
     const s = () => props.stats?.requestStoreStats;
-    const amc = () => q(s()?.averageMonthlyConsumption ?? 0);
+    const amc = () => q(s()?.averageMonthlyConsumption ?? 0, true);
     const soh = () => q(s()?.stockOnHand ?? 0);
     const suggested = () => q(s()?.suggestedQuantity ?? 0);
     const maxMonths = () => s()?.maxMonthsOfStock ?? 0;
@@ -382,12 +395,16 @@ export const RequisitionLineStats: Component<{
         />
         <TabPanel value="my-store">
           <div class={styles.panelBody}>
-            <MyStore />
+            <Show when={!props.unsaved} fallback={<UnsavedNote />}>
+              <MyStore />
+            </Show>
           </div>
         </TabPanel>
         <TabPanel value="customer">
           <div class={styles.panelBody}>
-            <TargetBreakdown />
+            <Show when={!props.unsaved} fallback={<UnsavedNote />}>
+              <TargetBreakdown />
+            </Show>
             <Show when={props.forecast}>
               {forecast => (
                 <ForecastBlock
