@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CURRENCY_CODES,
+  currencyCodeLabel,
+  currencyName,
   formatCurrency,
   getCurrencyInfo,
   setHomeCurrency,
@@ -85,5 +88,27 @@ describe('formatCurrency', () => {
     expect(formatCurrency(3.4, 'USD', 6)).toBe('$3.40');
     expect(formatCurrency(0.034, 'USD', 6)).toBe('$0.034');
     expect(formatCurrency(0.1234567, 'USD', 6)).toBe('$0.123457');
+  });
+});
+
+describe('currency names', () => {
+  it('lists codes money can be formatted in', () => {
+    expect(CURRENCY_CODES).toContain('USD');
+    expect(CURRENCY_CODES).toContain('LAK');
+    for (const code of CURRENCY_CODES)
+      expect(() => formatCurrency(1, code)).not.toThrow();
+  });
+
+  it('names a currency through the number locale', () => {
+    expect(currencyName('LAK', 'fr')).toBe('kip laotien');
+    // Dari and Pashto format through fa-AF; Tetum through en-US.
+    expect(currencyName('LAK', 'ps')).toBe(currencyName('LAK', 'prs'));
+    expect(currencyName('LAK', 'tet')).toBe('Laotian Kip');
+    expect(currencyName('XYZ', 'en')).toBeUndefined();
+  });
+
+  it('labels a code with its name, or alone', () => {
+    expect(currencyCodeLabel('USD', 'en')).toBe('USD – US Dollar');
+    expect(currencyCodeLabel('XYZ', 'en')).toBe('XYZ');
   });
 });

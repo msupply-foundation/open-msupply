@@ -57,23 +57,11 @@ import {
 } from '../ui/layout/Form/formValidation';
 import { SaveServerLogLink } from '../platform/SaveServerLogLink';
 import { ChangeServerAction } from '../ui/layout/ChangeServerAction';
+import { CURRENCY_CODES, currencyCodeLabel } from '../intl/currency';
 import styles from '../ui/styles/LoginInitLayout.module.css';
 import pageStyles from './Initialisation.module.css';
 
 const DEFAULT_HOME_CURRENCY = 'USD';
-// Codes Intl can format money in.
-const CURRENCY_CODES = Intl.supportedValuesOf('currency');
-const currencyNames = new Map<string, Intl.DisplayNames>();
-const currencyCodeLabel = (code: string): string => {
-  const language = locale();
-  let names = currencyNames.get(language);
-  if (!names) {
-    names = new Intl.DisplayNames([language], { type: 'currency' });
-    currencyNames.set(language, names);
-  }
-  const name = names.of(code);
-  return name && name !== code ? `${code} – ${name}` : code;
-};
 
 export const InitialisationPage: Component<{
   onComplete: () => void;
@@ -683,7 +671,7 @@ export const InitialisationPage: Component<{
         inputTestId="initialise-home-currency-input"
         items={CURRENCY_CODES}
         maxVisibleOptions={Infinity}
-        itemToString={currencyCodeLabel}
+        itemToString={code => currencyCodeLabel(code)}
         itemToValue={code => code}
         value={standaloneValues().homeCurrencyCode}
         onChange={code =>
