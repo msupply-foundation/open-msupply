@@ -935,6 +935,8 @@
   "report.counted-number-of-packs": "Numeru Pakotes konta",
   "report.snapshot-number-of-packs": "Snapshot Numeru Pakotes",
   "reports": "Relatoriu",
+  "requisition.line-error.reason-not-provided": "Presiza razaun ida.",
+  "requisition.line-message.above-suggested": "Liu husi sujere",
   "saving": "Salva...",
   "searching": "Buka...",
   "select-language": "Hili Lingua",

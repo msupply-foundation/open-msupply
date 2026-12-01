@@ -2694,6 +2694,8 @@
   "report.viral-load-eligibility": "Соответствие по вирусной нагрузке",
   "report.well-stocked": "Хорошо снабжено",
   "reports": "Отчеты",
+  "requisition.line-error.reason-not-provided": "Необходимо указать причину.",
+  "requisition.line-message.above-suggested": "Больше рекомендуемого",
   "returns": "Возвраты",
   "saving": "Идет сохранение…",
   "searching": "Идет поиск…",

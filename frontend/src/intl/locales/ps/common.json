@@ -4334,6 +4334,8 @@
   "report.viral-load-eligibility": "د ویروس بار وړتیا",
   "report.well-stocked": "ښه زیرمه شوی",
   "reports": "راپورونه",
+  "requisition.line-error.reason-not-provided": "دلیل ته اړتیا ده.",
+  "requisition.line-message.above-suggested": "له وړاندیز شوي څخه ډیر",
   "returns": "بیرته راګرځي",
   "saving": "خوندي کول…",
   "searching": "لټون…",

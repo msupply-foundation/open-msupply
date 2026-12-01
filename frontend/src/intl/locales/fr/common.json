@@ -4530,6 +4530,8 @@
   "report.viral-load-eligibility": "Éligibilité à la charge virale",
   "report.well-stocked": "En quantité suffisante",
   "reports": "Rapports",
+  "requisition.line-error.reason-not-provided": "Une raison est requise.",
+  "requisition.line-message.above-suggested": "Supérieur à la suggestion",
   "returns": "Retours",
   "saving": "Sauvegarde en cours…",
   "searching": "Recherche en cours…",
