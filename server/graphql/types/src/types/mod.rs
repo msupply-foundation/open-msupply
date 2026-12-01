@@ -25,6 +25,9 @@ pub use self::requisition_line::*;
 pub mod forecast;
 pub use self::forecast::*;
 
+pub mod item_chart;
+pub use self::item_chart::*;
+
 pub mod stock_line;
 pub use self::stock_line::*;
 
@@ -179,6 +182,9 @@ pub use self::shipping_method::*;
 
 pub mod pref_nodes;
 pub use self::pref_nodes::*;
+
+pub mod common_medicine;
+pub use self::common_medicine::*;
 
 pub mod help_document;
 pub use self::help_document::*;

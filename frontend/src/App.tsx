@@ -65,6 +65,7 @@ import { manageReportsRoutes } from './sections/manage-reports';
 import { reportsRoutes } from './sections/reports';
 import { settingsRoutes } from './sections/settings';
 import { sitesRoutes } from './sections/sites';
+import { centralDataRoutes } from './sections/central-data';
 import { helpRoutes, helpDocumentsRoutes } from './sections/help';
 import { globalPreferencesRoutes } from './sections/global-preferences';
 import { customFieldsRoutes } from './sections/custom-fields';
@@ -84,6 +85,7 @@ import { StaleBundleModal } from './StaleBundleModal';
 import { ManualScanInput } from './platform/ManualScanInput';
 import { CameraScanOverlay } from './platform/CameraScanOverlay';
 import { startStaleBundleWatch } from './staleBundle';
+import { startKeepingFocusedFieldInView } from './ui/utils/keepFocusedFieldInView';
 import { PluginGate } from './plugins/PluginGate';
 import { pluginPageRoutes } from './plugins/pluginPages';
 import styles from './ui/styles/shared.module.css';
@@ -136,6 +138,7 @@ const sectionRoutes: Record<string, () => JSX.Element> = {
   reports: reportsRoutes,
   settings: settingsRoutes,
   'manage/sites': sitesRoutes,
+  'manage/central-data': centralDataRoutes,
   'manage/global-preferences': globalPreferencesRoutes,
   help: helpRoutes,
   'manage/campaigns': campaignsRoutes,
@@ -241,9 +244,13 @@ export const App: Component = () => {
     void runStartup();
     const stopTracking = startActivityTracking();
     const stopStaleBundleWatch = startStaleBundleWatch();
+    // The on-screen keyboard shrinking the page must not leave the focused
+    // field under it, however the field got focus (#2593).
+    const stopKeepingFieldInView = startKeepingFocusedFieldInView();
     onCleanup(() => {
       stopTracking();
       stopStaleBundleWatch();
+      stopKeepingFieldInView();
     });
   });
 

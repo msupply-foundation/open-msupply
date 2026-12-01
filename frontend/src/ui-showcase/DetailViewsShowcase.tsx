@@ -9,10 +9,14 @@ import { DetailCard } from '../ui/layout/Detail/DetailCard';
 import { CardGrid } from '../ui/layout/CardGrid/CardGrid';
 import { FormSection } from '../ui/layout/Form/FormSection';
 import { Table } from '../ui/elements/table/Table';
+import { For } from 'solid-js';
 import { IconButton } from '../ui/elements/buttons/IconButton';
+import { Button } from '../ui/elements/buttons/Button';
+import { StatusBadge } from '../ui/elements/feedback/StatusBadge';
 import { NumberField } from '../ui/elements/inputs/NumberField';
 import { EditIcon, TrashIcon } from '../ui/icons';
-import { FormPreview, Lead, SectionTOC } from './common';
+import { Page } from '../ui/layout/Page/Page';
+import { FormPreview, Lead, PageFrame, SectionTOC } from './common';
 import type { PageMetadata } from './metadata';
 
 /*
@@ -55,6 +59,11 @@ export const detailViewsMetadata: PageMetadata = {
         'data-control',
         'controls',
       ],
+    },
+    {
+      id: 'detail-views-panel',
+      title: 'Panels on a shaded page body',
+      searchTerms: ['panel', 'shaded', 'canvas', 'background', 'tender'],
     },
   ],
 };
@@ -252,6 +261,74 @@ export const DetailViewsShowcase = () => (
             </tr>
           </tbody>
         </Table>
+        <Lead>
+          A <code>meta</code> line sits under the title — what belongs with the
+          name (a unit, a state badge) rather than with the body. With{' '}
+          <code>layout="inline"</code> the card is one row: the title and meta
+          at the inline start, wrapping, and the body at the inline end at its
+          content's width — for a dense grid of cards whose body is a short row
+          of controls, on a phone, where a card should cost one row of the
+          screen. The caller picks the layout (the Simple dispensing screen does
+          it by viewport). Below, the same compact card stacked, then inline.
+        </Lead>
+        <CardGrid minColumnWidth="18rem">
+          <For each={['stacked', 'inline'] as const}>
+            {layout => (
+              <DetailCard
+                title="Paracetamol 500mg tabs"
+                surface="bordered"
+                density="compact"
+                layout={layout}
+                meta={
+                  <>
+                    <span>Tablet</span>
+                    <StatusBadge label="20 Tablet on the list" tone="info" />
+                  </>
+                }
+              >
+                <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+                  <Button variant="secondary">10</Button>
+                  <Button variant="secondary">20</Button>
+                </div>
+              </DetailCard>
+            )}
+          </For>
+        </CardGrid>
+      </DashboardCard>
+      <DashboardCard
+        id="detail-views-panel"
+        title="Panels on a shaded page body"
+      >
+        <Lead>
+          A <code>Page</code> with <code>shaded</code> shades its body (
+          <code>--page-body-shade</code>), and each group of fields on it is a{' '}
+          <code>DetailCard</code> with <code>surface="panel"</code>: the raised
+          fill, a hairline, a small radius and no shadow. A table that fills the
+          body keeps its own white. Only the tender page and the Simple
+          dispensing screen use it so far; it becomes the default for every page
+          once approved (#2172).
+        </Lead>
+        <PageFrame>
+          <Page shaded>
+            <Stack gap="lg">
+              <DetailCard surface="panel" title="Tender details">
+                <DetailSection>
+                  <DetailRow label="Tender ID" value="19" />
+                  <DetailRow
+                    label="Description"
+                    value="Laboratory consumables 2027"
+                  />
+                  <DetailRow label="Sourcing" value="Competitive" />
+                </DetailSection>
+              </DetailCard>
+              <DetailCard surface="panel" title="Internal documents">
+                <DetailSection>
+                  <DetailRow label="Documents" value="None yet" />
+                </DetailSection>
+              </DetailCard>
+            </Stack>
+          </Page>
+        </PageFrame>
       </DashboardCard>
     </Stack>
   </ContentContainer>

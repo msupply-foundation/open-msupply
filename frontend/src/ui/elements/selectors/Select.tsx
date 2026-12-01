@@ -11,6 +11,7 @@ import {
 import { usePortalMount } from '../../utils/portalMount';
 import type { FocusTarget } from '../../utils/createFocusTarget';
 import styles from './Select.module.css';
+import popupHeight from './popupHeight.module.css';
 
 export interface SelectOption {
   value: string;
@@ -66,8 +67,14 @@ export interface SelectProps {
   disabled?: boolean;
   /**
    * Marks the field required: an asterisk on the label (TextField's marker, so
-   * a select and a text field read alike) plus `aria-required` on the trigger.
-   * Indication only — the gating stays with the form's own confirm rule.
+   * a select and a text field read alike). Indication only — the gating stays
+   * with the form's own confirm rule. No `aria-required`: the trigger is a
+   * `<button>` (Kobalte gives it `aria-haspopup`, not a combobox role), and
+   * ARIA does not allow the attribute there (axe `aria-allowed-attr`). The
+   * asterisk is `aria-hidden`, so the label also carries a visually hidden
+   * "Required"; the trigger takes its name from the label, so a screen reader
+   * hears "Reason, Required" (WCAG 1.3.1, 3.3.2). Under `hideLabel` the
+   * trigger's `aria-label` carries it instead.
    */
   required?: boolean;
   /**
@@ -190,6 +197,7 @@ export const Select = (props: SelectProps) => {
         <span class={styles.required} aria-hidden="true">
           *
         </span>
+        <span class={styles.srOnly}>, {t('messages.required-field')}</span>
       </Show>
     </KSelect.Label>
   );
@@ -212,7 +220,7 @@ export const Select = (props: SelectProps) => {
         option.value !== NO_OPTIONS_VALUE &&
         props.onValueChange?.(option.value)
       }
-      placeholder={props.placeholder ?? 'Select…'}
+      placeholder={props.placeholder ?? t('placeholder.select')}
       disabled={props.disabled}
       validationState={props.error ? 'invalid' : 'valid'}
       itemComponent={itemProps => (
@@ -267,8 +275,16 @@ export const Select = (props: SelectProps) => {
           }}
           class={styles.trigger}
           data-testid={props.testId}
-          aria-label={props.hideLabel ? props.label : undefined}
-          aria-required={props.required ? 'true' : undefined}
+          // Under hideLabel the label (and its hidden "Required") isn't
+          // rendered, and a FieldRow's asterisk is aria-hidden too, so the
+          // name carries the required cue itself.
+          aria-label={
+            props.hideLabel
+              ? props.required
+                ? `${props.label}, ${t('messages.required-field')}`
+                : props.label
+              : undefined
+          }
         >
           <KSelect.Value<SelectOption> class={styles.value}>
             {state => state.selectedOption().label}
@@ -284,7 +300,7 @@ export const Select = (props: SelectProps) => {
           <button
             type="button"
             class={styles.clear}
-            aria-label="Clear selection"
+            aria-label={t('label.clear-selection')}
             // Clearing removes this button (showClear turns false), so focus
             // must be handed to the trigger — dropped, it falls to <body> and
             // a keyboard user's next Tab restarts from the document top.
@@ -321,7 +337,7 @@ export const Select = (props: SelectProps) => {
       <KSelect.Portal mount={portalMount?.()}>
         <KSelect.Content
           ref={contentEl}
-          class={styles.content}
+          class={`${styles.content} ${popupHeight.fitHeight}`}
           // Keep the listbox open only when a pointerdown lands inside this
           // popup's own content — Kobalte otherwise dismisses an option click
           // before it commits when the popup is mounted in a dialog (see
@@ -329,7 +345,7 @@ export const Select = (props: SelectProps) => {
           // another field — still closes it.
           onInteractOutside={keepPopupOpenOnInsideContent(() => contentEl)}
         >
-          <KSelect.Listbox class={styles.listbox} />
+          <KSelect.Listbox class={styles.listbox} data-scroll-rail="" />
         </KSelect.Content>
       </KSelect.Portal>
     </KSelect.Root>

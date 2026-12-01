@@ -275,6 +275,12 @@ export const EditPreference = ({
           disabled={disabled}
         />
       );
+    case PreferenceValueNodeType.DispensingScreen:
+      // Which screen the new front end's dispensing opens on (#2188). Only
+      // the new front end has the Simple screen, so it is set there, on its
+      // Global preferences page and store editor. Left out of the list here
+      // (withoutNewFrontEndOnly), so this case is only for the exhaustive check.
+      return null;
     default:
       try {
         noOtherVariants(preference.valueType);

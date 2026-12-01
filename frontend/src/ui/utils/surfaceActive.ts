@@ -1,7 +1,11 @@
 import { createContext, useContext } from 'solid-js';
 
 /*
- * "The surface I am rendered in is currently showing."
+ * "The surface I am rendered in is currently showing, and on top."
+ *
+ * A dialog provides it as open AND the top open dialog (dialogStack.ts,
+ * spec/keyboard KB-1): a dialog opened over another takes the keyboard from
+ * it, so the one beneath reads false until the top one closes.
  *
  * Provided by a surface that stays MOUNTED while it is not showing — today only
  * `<Dialog>`, whose content deliberately stays in the tree so a call site can

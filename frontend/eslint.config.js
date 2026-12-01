@@ -89,6 +89,68 @@ const jsxDownloadRestriction = {
   message: downloadIdiomMessage,
 };
 
+/*
+ * Dates and numbers the user sees go through src/intl. The browser's own
+ * locale methods follow the device, not the app's language, and pick the
+ * Solar Hijri calendar for Dari and Pashto (#1326, #1838). Slicing an ISO
+ * string takes the UTC day, the day before for a local midnight east of
+ * Greenwich (#1898); calendarDate.ts converts a Date to a calendar date. The
+ * date fields, which build month and weekday names with the calendar pinned
+ * to Gregorian, have their own block below.
+ */
+const localeFormatMessage =
+  'Follows the device, not the app language (#1326, #1838). From src/intl: ' +
+  'localisedDate / localisedDateTime / localisedTime for a date, ' +
+  'displayNumber or roundedText for a figure, the currency helpers for money.';
+const localeFormatRestrictions = [
+  'toLocaleString',
+  'toLocaleDateString',
+  'toLocaleTimeString',
+].map(property => ({ property, message: localeFormatMessage }));
+const isoStringSliceRestriction = {
+  selector:
+    'CallExpression[callee.property.name=/^(slice|substring|substr|split)$/]' +
+    '[callee.object.callee.property.name="toISOString"]',
+  message:
+    'Takes the UTC day, the day before east of Greenwich (#1898). Use ' +
+    'dateToCalendarDate from src/intl/calendarDate.ts.',
+};
+// Every front-end file's no-restricted-syntax list. A block that adds to it
+// spreads this, since flat config replaces a rule's options, not merges them.
+const appSyntaxRestrictions = [
+  anchorDownloadRestriction,
+  jsxDownloadRestriction,
+  isoStringSliceRestriction,
+];
+
+/*
+ * The shared UI components render on every screen, in every language, so the
+ * text they put in front of a user or a screen reader goes through t()
+ * (open-msupply-internal#354). English in one of these attributes, or in a
+ * component's label prop (`label`, `triggerLabel`), ships to everyone: as a
+ * literal, as the text of a template literal (`${name}, date`), or as a
+ * fallback for a prop that fills one (`props.label ?? 'Details'`). A value
+ * with no letters, or a hex colour (`#004fc4`), is not language and passes.
+ *
+ * Not complete: JSX text children, a literal nested inside a call, and other
+ * props a component turns into text are not checked.
+ */
+const uiTextAttribute =
+  'JSXAttribute[name.name=/^(aria-label|aria-description|aria-roledescription|aria-valuetext|placeholder|title|alt|label|[a-z]+Label)$/]';
+const uiTextLiteral = 'Literal[value=/[A-Za-z]/]:not([value=/^#/])';
+const uiTextTemplate =
+  'TemplateLiteral > TemplateElement[value.raw=/[A-Za-z]/]';
+const uiTextMessage =
+  'Shared UI text is translated: use t() with a key from ' +
+  'src/intl/locales/en/ rather than English text.';
+const uiTextRestrictions = [
+  `${uiTextAttribute} > ${uiTextLiteral}`,
+  `${uiTextAttribute} > JSXExpressionContainer > ${uiTextLiteral}`,
+  `${uiTextAttribute} > JSXExpressionContainer > ${uiTextTemplate}`,
+  `${uiTextAttribute} > JSXExpressionContainer > LogicalExpression > ${uiTextLiteral}`,
+  `${uiTextAttribute} > JSXExpressionContainer > ConditionalExpression > ${uiTextLiteral}`,
+].map(selector => ({ selector, message: uiTextMessage }));
+
 const sharedRules = {
   '@typescript-eslint/no-unused-vars': [
     'error',
@@ -168,11 +230,39 @@ const config = tseslint.config(
         'error',
         cryptoRandomUuidRestriction,
         createObjectUrlRestriction,
+        ...localeFormatRestrictions,
       ],
+      'no-restricted-syntax': ['error', ...appSyntaxRestrictions],
+    },
+  },
+
+  // The shared UI components' text attributes are translated (see
+  // uiTextRestrictions). Tests are exempt: they assert on English output.
+  {
+    files: ['frontend/src/ui/**/*.tsx'],
+    ignores: ['frontend/src/ui/**/*.test.tsx'],
+    rules: {
       'no-restricted-syntax': [
         'error',
-        anchorDownloadRestriction,
-        jsxDownloadRestriction,
+        ...appSyntaxRestrictions,
+        ...uiTextRestrictions,
+      ],
+    },
+  },
+
+  // The date fields build month and weekday names from the browser with the
+  // calendar pinned to Gregorian (dateTimeConvert.ts, DatePickerPanel.tsx),
+  // so only the locale-method ban lifts here.
+  {
+    files: [
+      'frontend/src/ui/elements/inputs/dateTimeConvert.ts',
+      'frontend/src/ui/elements/inputs/DatePickerPanel.tsx',
+    ],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        cryptoRandomUuidRestriction,
+        createObjectUrlRestriction,
       ],
     },
   },
@@ -180,12 +270,16 @@ const config = tseslint.config(
   // The platform layer OWNS the browser-download idiom banned above —
   // openDocument.ts (and its tests) is where object URLs and anchor clicks
   // legitimately implement the web halves of saveBlob/openBlob. Only the
-  // download restrictions lift here; the crypto one stands everywhere.
+  // download restrictions lift here; the crypto and date ones stand.
   {
     files: ['frontend/src/platform/**/*.{ts,tsx}'],
     rules: {
-      'no-restricted-properties': ['error', cryptoRandomUuidRestriction],
-      'no-restricted-syntax': 'off',
+      'no-restricted-properties': [
+        'error',
+        cryptoRandomUuidRestriction,
+        ...localeFormatRestrictions,
+      ],
+      'no-restricted-syntax': ['error', isoStringSliceRestriction],
     },
   },
 
@@ -223,11 +317,16 @@ const config = tseslint.config(
       'no-console': ['error', { allow: ['info', 'warn', 'error'] }],
       // Same Android WebView, same dead click (#1169) — a plugin needing to
       // hand the user a file is an SDK gap, not a hand-rolled download.
-      'no-restricted-properties': ['error', createObjectUrlRestriction],
+      'no-restricted-properties': [
+        'error',
+        createObjectUrlRestriction,
+        ...localeFormatRestrictions,
+      ],
       'no-restricted-syntax': [
         'error',
         anchorDownloadRestriction,
         jsxDownloadRestriction,
+        isoStringSliceRestriction,
       ],
       // What a plugin may import, resolved against each file
       // (scripts/eslint/pluginImports.mjs).

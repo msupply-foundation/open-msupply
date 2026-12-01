@@ -130,6 +130,12 @@ export type {
   SaveContext,
   PrescriptionPaymentView,
   PrescriptionPaymentFormProps,
+  SimpleVisitChargesFormProps,
+  SimpleVisitView,
+  VisitCharge,
+  VisitChargesDefinition,
+  VisitChargesEvaluation,
+  VisitChargesStart,
 } from './types';
 
 // ── Slot API — the document form slots ──────────────────────────────────────
@@ -149,6 +155,7 @@ export type {
 // Each slot takes its form through its helper: eager and tiny, since each
 // only returns its argument, and the contribution is read at load.
 export { patientForm, encounterForm, enrolmentForm } from './forms';
+export { visitCharges } from './visitCharges';
 
 // ── Slot API — the patient toolbar trigger slot ─────────────────────────────
 // A button on the patient screen's header: the host draws it from the
@@ -272,6 +279,7 @@ export type { SidePanelSectionProps } from '../ui/layout/SidePanel/SidePanel';
 export { DateRangeField } from '../ui/elements/inputs/DateRangeField';
 export type {
   DateRangeFieldProps,
+  CalendarDateRange,
   IsoDateRange,
 } from '../ui/elements/inputs/DateRangeField';
 
@@ -416,7 +424,13 @@ export {
   FilterTextInput,
   RecordLink,
   UnsavedChangesGuard,
+  UploadZone,
 } from './lazyComponents';
+export type { UploadZoneProps } from '../ui/elements/inputs/UploadZone';
+export type {
+  FileRejection,
+  RejectionReason,
+} from '../ui/elements/inputs/uploadFiles';
 export type { DialogProps } from '../ui/elements/feedback/Dialog';
 export type { ConfirmDialogProps } from '../ui/elements/feedback/ConfirmDialog';
 export type { DataTableProps } from '../ui/elements/table/DataTable';
@@ -679,6 +693,7 @@ export {
   onBeforeLeave,
   usePageTrail,
   usePageActions,
+  usePageToolbar,
   usePageFooter,
 } from './navigation';
 export type { NavigateOptions, BeforeLeaveEvent } from './navigation';
@@ -780,6 +795,17 @@ export { generateUUID } from '../uuid';
  * hand-roll it).
  */
 export { saveFile } from './files';
+// Printing a document the plugin builds (the Laos DHIS2 stock report, #2231):
+// the host's report Print path, lazy like saveFile, for the same Android
+// reason.
+export { printHtml } from './files';
+export type { PrintResult } from './files';
+// Files into the app, as CSV: the host's own reader, so a plugin's import reads
+// a spreadsheet's CSV exactly as the host import screens do — a file saved in
+// a legacy Windows code page decodes, and the separator Excel used for the
+// user's locale (`,`, `;` or tab) is sniffed. From the module, not the
+// reportFiles barrel, which also carries the server-side Excel conversion.
+export { parseCsv, readCsvFile, toCsv } from '../domain/reportFiles/csv';
 export type { SaveFileResult } from './files';
 
 // ── Focus ───────────────────────────────────────────────────────────────────

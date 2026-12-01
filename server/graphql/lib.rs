@@ -29,8 +29,10 @@ use graphql_asset::{
 use graphql_asset_catalogue::AssetCatalogueMutations;
 use graphql_asset_catalogue::AssetCatalogueQueries;
 use graphql_batch_mutations::BatchMutations;
+use graphql_central_data::{CentralDataMutations, CentralDataQueries};
 use graphql_clinician::{ClinicianMutations, ClinicianQueries};
 use graphql_cold_chain::{ColdChainMutations, ColdChainQueries};
+use graphql_common_medicine::{CommonMedicineMutations, CommonMedicineQueries};
 use graphql_contact::ContactQueries;
 use graphql_contact_form::ContactFormMutations;
 use graphql_core::loader::LoaderRegistry;
@@ -64,7 +66,7 @@ use graphql_purchase_order_line::{PurchaseOrderLineMutations, PurchaseOrderLineQ
 use graphql_repack::{RepackMutations, RepackQueries};
 use graphql_reports::{CentralReportMutations, ReportQueries};
 use graphql_requisition::{RequisitionMutations, RequisitionQueries};
-use graphql_requisition_line::RequisitionLineMutations;
+use graphql_requisition_line::{RequisitionLineMutations, RequisitionLineQueries};
 use graphql_site::{CentralSiteMutations, CentralSiteQueries};
 use graphql_stock_line::{StockLineMutations, StockLineQueries};
 use graphql_stock_relocation::{StockRelocationMutations, StockRelocationQueries};
@@ -157,6 +159,10 @@ impl CentralServerMutationNode {
     async fn site(&self) -> CentralSiteMutations {
         CentralSiteMutations
     }
+
+    async fn central_data(&self) -> CentralDataMutations {
+        CentralDataMutations
+    }
 }
 
 #[derive(Default, Clone)]
@@ -173,6 +179,10 @@ impl CentralServerQueryNode {
 
     async fn site(&self) -> CentralSiteQueries {
         CentralSiteQueries
+    }
+
+    async fn central_data(&self) -> CentralDataQueries {
+        CentralDataQueries
     }
 
     async fn custom_field(&self) -> CustomFieldConfigQueries {
@@ -216,6 +226,7 @@ pub struct Queries(
     pub StocktakeLineQueries,
     pub GeneralQueries,
     pub RequisitionQueries,
+    pub RequisitionLineQueries,
     pub ReportQueries,
     pub StockLineQueries,
     pub PrescriptionRequestQueries,
@@ -235,6 +246,7 @@ pub struct Queries(
     pub VaccineCourseQueries,
     pub ItemVariantQueries,
     pub PreferenceQueries,
+    pub CommonMedicineQueries,
     pub CentralServerQueries,
     pub VVMQueries,
     pub CampaignQueries,
@@ -255,6 +267,7 @@ impl Queries {
             StocktakeLineQueries,
             GeneralQueries,
             RequisitionQueries,
+            RequisitionLineQueries,
             ReportQueries,
             StockLineQueries,
             PrescriptionRequestQueries,
@@ -274,6 +287,7 @@ impl Queries {
             VaccineCourseQueries,
             ItemVariantQueries,
             PreferenceQueries,
+            CommonMedicineQueries,
             CentralServerQueries,
             VVMQueries,
             CampaignQueries,
@@ -314,6 +328,7 @@ pub struct Mutations(
     pub PurchaseOrderMutations,
     pub PurchaseOrderLineMutations,
     pub SyncMessageMutations,
+    pub CommonMedicineMutations,
 );
 
 impl Mutations {
@@ -347,6 +362,7 @@ impl Mutations {
             PurchaseOrderMutations,
             PurchaseOrderLineMutations,
             SyncMessageMutations,
+            CommonMedicineMutations,
         )
     }
 }
@@ -1109,5 +1125,28 @@ mod tests {
                 .nth(first_difference)
                 .unwrap_or("<end of file>"),
         );
+    }
+}
+
+#[cfg(test)]
+mod common_medicine_schema_test {
+    /// The body of one `type <name> { ... }` block in the schema's SDL.
+    fn type_block(sdl: &str, name: &str) -> String {
+        let start = sdl
+            .find(&format!("type {name} {{"))
+            .unwrap_or_else(|| panic!("no type {name} in the schema"));
+        let end = sdl[start..].find("\n}").expect("an unclosed type") + start;
+        sdl[start..end].to_string()
+    }
+
+    // OMS-REG-DIS-12.237: a store's own site reads and saves its common
+    // medicines, so both are root fields. Everything under `centralServer`
+    // refuses with "Not a central server" anywhere else.
+    #[test]
+    fn common_medicines_are_root_fields() {
+        let sdl = super::operational_schema_sdl();
+
+        assert!(type_block(&sdl, "Queries").contains("commonMedicines("));
+        assert!(type_block(&sdl, "Mutations").contains("replaceCommonMedicines("));
     }
 }

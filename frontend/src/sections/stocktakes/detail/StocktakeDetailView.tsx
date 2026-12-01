@@ -8,6 +8,7 @@ import {
 import type { Component } from 'solid-js';
 import { useNavigate, useParams } from '@solidjs/router';
 import { graphqlFetch } from '@/api/graphql';
+import { gated, notFound } from '@/api/gated';
 import { t } from '@/intl';
 import { Page } from '@/ui/layout/Page/Page';
 import { Header } from '@/ui/layout/Header/Header';
@@ -17,6 +18,7 @@ import { ContentFooter } from '@/ui/layout/ContentFooter/ContentFooter';
 import { ContentFooterActions } from '@/ui/layout/ContentFooter/ContentFooterActions';
 import { Tabs, TabList, TabPanel, type TabDef } from '@/ui/elements/tabs/Tabs';
 import { Button } from '@/ui/elements/buttons/Button';
+import { NotFoundNotice } from '@/ui/elements/feedback/NotFoundNotice';
 import { createAddAction } from '@/ui/utils/keyActions';
 import { ALT_M, ALT_N } from '@/ui/utils/shortcuts';
 import { Spinner } from '@/ui/elements/feedback/Spinner';
@@ -67,7 +69,10 @@ import {
 } from './actions';
 import { saveStocktakeFields } from './stocktakeUpdate';
 import type { LineEditCommit } from './lines/stocktakeLineUpdate';
-import type { LineErrors } from './lines/stocktakeLineErrors';
+import {
+  lineErrorShortMessage,
+  type LineErrors,
+} from './lines/stocktakeLineErrors';
 import type { StocktakeLineFilter } from './stocktakeLineFilter';
 import { createDebouncedEdit } from '@/domain/debouncedEdit';
 import {
@@ -202,19 +207,37 @@ const StocktakeDetailView: Component = () => {
   // an explicit choice.
   const [sidePanelOpen, setSidePanelOpen] = createSidePanelOpen();
   // Per-line errors from the last failed finalise/bulk action, keyed by line
-  // id → the error's __typename (the shared LineErrors shape, kept raw). The
-  // Snapshot and Counted columns render it inline; cleared when a line change
-  // commits (clearLineErrors, below).
+  // id → the error's __typename (the shared LineErrors shape, kept raw). It
+  // marks the row, rings the cell it's about, and Counted states it in words
+  // (lineErrorMessage); cleared when a line change commits (clearLineErrors,
+  // below).
   const [lineErrors, setLineErrors] = createSignal<LineErrors>(new Map());
   // The stamped error line ids — what the "show error lines" filter (showError)
   // resolves to at query time (id.equalAny). Empty when nothing is stamped, so
   // the filter is treated as absent rather than sending an empty equalAny
   // (which the server reads as "match nothing").
   const errorLineIds = (): string[] => [...lineErrors().keys()];
-  // The line's count was refused for taking available stock below zero — the
-  // Counted cell's ring and message (table) and the card's body field.
+  // The line's count was refused for taking available stock below zero —
+  // Counted's ring.
   const reducedBelowZero = (line: Line): boolean =>
     lineErrors().get(line.id) === 'StockLineReducedBelowZero';
+  // The line's stock moved since its snapshot was taken — Snapshot's ring.
+  const stockChanged = (line: Line): boolean =>
+    lineErrors().get(line.id) === 'SnapshotCountCurrentCountMismatchLine';
+  // The line's error in a few words, for the Counted cell (see
+  // lineErrorCauses for why there). The outcome dialog gave the full cause.
+  const lineErrorMessage = (line: Line): string | undefined => {
+    const error = lineErrors().get(line.id);
+    return error && lineErrorShortMessage(error);
+  };
+  // The row and card marking: a line an outcome refused (red) over an
+  // uncounted one (teal).
+  const lineMarking = (line: Line): 'error' | 'unfinished' | undefined =>
+    lineErrors().has(line.id)
+      ? 'error'
+      : isUncounted(line)
+        ? 'unfinished'
+        : undefined;
   const hasErrors = (): boolean => lineErrors().size > 0;
   // Column config (order/sizing/visibility) persists per user/store. The extra
   // editable columns start HIDDEN by default so the table isn't overwhelming —
@@ -299,8 +322,14 @@ const StocktakeDetailView: Component = () => {
   ];
 
   // Fetch the stocktake INFO (header/footer/side-panel fields — NOT the lines).
-  // A NodeError (e.g. bad id) is promoted to the global unexpected-error modal
-  // via mapSuccessToError. Stocktake-LEVEL saves write back with `mutate` (no
+  // A bad id — another record's id, another store's stocktake, a made-up one —
+  // comes back as a NodeError (RecordNotFound) and resolves to null: the
+  // not-found deep-link alert renders below (#1746); a failed read resolves
+  // undefined and keeps the spinner, under the global error modal. That
+  // NodeError is deliberately NOT routed to the global unexpected-error modal
+  // (no mapSuccessToError): it would offer a useless reload of the same bad id
+  // and shadow the local notice — the same call the outbound and return details
+  // make. Stocktake-LEVEL saves write back with `mutate` (no
   // refetch), but the Documents tab's upload/delete calls `refetchInfo` to
   // re-read the node's documents list — so `info` reads `.latest`
   // NON-suspending (kdd/solid-reactivity-pitfalls): a bare `data()` read would
@@ -311,25 +340,27 @@ const StocktakeDetailView: Component = () => {
   const [data, { mutate, refetch: refetchInfo }] = createResource(
     () => ({ storeId: params.storeId, stocktakeId: params.stocktakeId }),
     async variables => {
-      const result = await graphqlFetch(StocktakeDetail, variables, {
-        mapSuccessToError: d =>
-          d.stocktake.__typename === 'NodeError'
-            ? d.stocktake.error.description
-            : undefined,
-      });
+      const result = await graphqlFetch(StocktakeDetail, variables);
       if (result.kind !== 'success') return undefined;
       return result.data.stocktake.__typename === 'StocktakeNode'
         ? result.data.stocktake
-        : undefined;
+        : null;
     }
   );
-  const info = (): StocktakeInfoFragment | undefined => data.latest;
+  const info = (): StocktakeInfoFragment | undefined =>
+    data.latest ?? undefined;
 
   // The lines PAGE — a separate, server-filtered/sorted/paged query. Keyed on
   // the SERIALISED variables (a stable string) like the stocktakes LIST, so
   // identical query content doesn't refetch (kdd/solid-reactivity-pitfalls).
   // stripEmpty drops added-but-empty filter chips so an empty chip doesn't
   // reflash the list.
+  //
+  // Waits for the info read to find the stocktake: `stocktakeLines` answers an
+  // unknown stocktake id with a top-level BadUserInput (InvalidStocktake), not
+  // a NodeError, which would pop the global error modal over the not-found
+  // alert (#1746). `gated` so the gate itself never suspends.
+  const stocktakeFound = () => !!gated(data);
   const linesVariables = createMemo<StocktakeLinesVariables>(() => {
     const base = stripEmpty(query().filter);
     // "Show error lines": layer id.equalAny over the current wire filter from
@@ -349,7 +380,7 @@ const StocktakeDetailView: Component = () => {
     };
   });
   const [linesData, { refetch: refetchLines }] = createResource(
-    () => JSON.stringify(linesVariables()),
+    () => (stocktakeFound() ? JSON.stringify(linesVariables()) : false),
     async serialised => {
       const result = await graphqlFetch(
         StocktakeLines,
@@ -378,6 +409,21 @@ const StocktakeDetailView: Component = () => {
           r.volumePerPack * (r.countedNumberOfPacks ?? r.snapshotNumberOfPacks),
         0
       );
+  };
+
+  // Whether every selected line is a vaccine — Reduce to 0 then offers vial-
+  // wastage reasons, as the React front end's allSelectedItemsAreVaccines did
+  // (issue #456). Read off the loaded page like selectedVolume: a selected id
+  // not on it counts as not-a-vaccine, which leaves the plain negative
+  // reasons — valid for any reduction, so never a reason the server rejects.
+  const selectedAllVaccines = (): boolean => {
+    const ids = new Set(selectedIds());
+    const selected = rows().filter(r => ids.has(r.id));
+    return (
+      selected.length > 0 &&
+      selected.length === ids.size &&
+      selected.every(r => r.item.isVaccine)
+    );
   };
 
   // Locations WITH capacity for this store, fetched ONCE HERE (not from a
@@ -510,7 +556,7 @@ const StocktakeDetailView: Component = () => {
       ...patch,
     });
     if (saved)
-      mutate((prev: StocktakeInfoNode | undefined) =>
+      mutate((prev: StocktakeInfoNode | null | undefined) =>
         prev ? { ...prev, ...saved } : prev
       );
   };
@@ -538,7 +584,7 @@ const StocktakeDetailView: Component = () => {
   // state in place with no refetch. A finalise can change lines (it may zero
   // uncounted lines), so we also refetch the lines page.
   const onFinalised = (saved: StocktakeInfoFragment) => {
-    mutate((prev: StocktakeInfoNode | undefined) =>
+    mutate((prev: StocktakeInfoNode | null | undefined) =>
       prev ? { ...prev, ...saved } : prev
     );
     void refetchAfterSave();
@@ -546,8 +592,8 @@ const StocktakeDetailView: Component = () => {
 
   // The record was deleted from the side panel's Actions → leave for the list.
   // `replace: true` drops the deleted stocktake's detail URL from history so
-  // Back can't return to a now-missing record (it would only 404 / promote a
-  // NodeError to the global modal).
+  // Back can't return to a now-missing record (it would only show the
+  // not-found alert).
   const onDeleted = () =>
     navigate(`/${params.storeId}/inventory/stocktakes`, { replace: true });
 
@@ -638,6 +684,8 @@ const StocktakeDetailView: Component = () => {
             doses: line.item.doses,
             unitName: line.item.unitName,
             defaultPackSize: line.item.defaultPackSize,
+            defaultSellPricePerPack:
+              line.item.itemStoreProperties?.defaultSellPricePerPack ?? 0,
           }
         );
       },
@@ -658,7 +706,7 @@ const StocktakeDetailView: Component = () => {
   const crumbs = (node: StocktakeInfoFragment) => [
     {
       label: t('stocktakes'),
-      onClick: () => navigate(`/${params.storeId}/inventory/stocktakes`),
+      to: `/${params.storeId}/inventory/stocktakes`,
     },
     { label: String(node.stocktakeNumber) },
   ];
@@ -694,12 +742,11 @@ const StocktakeDetailView: Component = () => {
       header: () => t('label.code'),
       cardGroup: 'more',
       // Sized as the shared `itemCode` column (the `code` cell kind: 5rem off a
-      // ~9-char measure, capped at 7, monospace so digits align down the
-      // column). It was carrying no definition at all, so it auto-sized to
-      // whatever the widest code on the page happened to be and moved as the
-      // user paged. Any change to what a code column is worth belongs in
-      // _globalColumnConfig.ts, which is the one place those widths are tuned —
-      // not here.
+      // ~9-char measure, monospace so digits align down the column). It was
+      // carrying no definition at all, so it auto-sized to whatever the widest
+      // code on the page happened to be and moved as the user paged. Any change
+      // to what a code column is worth belongs in _globalColumnConfig.ts, which
+      // is the one place those widths are tuned — not here.
       ...getCellDefinition('itemCode'),
     },
     {
@@ -766,8 +813,8 @@ const StocktakeDetailView: Component = () => {
       cardGroup: 'more',
       ...getCellDefinition('packSize'),
     },
-    // Doses per unit (gated by manageVaccinesInDoses) — packSize × item.doses,
-    // vaccine rows only.
+    // Doses per unit (gated by manageVaccinesInDoses) — the item's doses per
+    // unit, whatever the pack size (see lines/doses.ts); vaccine rows only.
     ...(prefs().manageVaccinesInDoses
       ? [
           {
@@ -791,35 +838,13 @@ const StocktakeDetailView: Component = () => {
             sortKey: 'snapshotNumberOfPacks',
             header: () => t('label.snapshot-num-of-packs'),
             cardGroup: 'more',
+            // Ringed while the line's stock has moved since this snapshot;
+            // the words are under Counted (lineErrorMessage), which can't be
+            // hidden. The count formats like every other number column.
             ...getCellDefinition('snapshotNumberOfPacks', {
               cellTone: (line: Line) =>
-                lineErrors().get(line.id) ===
-                'SnapshotCountCurrentCountMismatchLine'
-                  ? 'error'
-                  : undefined,
+                stockChanged(line) ? 'error' : undefined,
             }),
-            // Snapshot cell also carries the line's error beneath the count (a
-            // snapshot/current-count mismatch is a "recount this line" message
-            // about the snapshot), and is ringed while it does (cellTone
-            // above); the count itself formats like every other number column.
-            cell: info => {
-              const value = info.getValue<number | null | undefined>();
-              return (
-                <>
-                  {value == null ? '' : <Num value={value} />}
-                  <Show
-                    when={
-                      lineErrors().get(info.row.original.id) ===
-                      'SnapshotCountCurrentCountMismatchLine'
-                    }
-                  >
-                    <span class={styles.lineError}>
-                      {t('error.snapshot-total-mismatch')}
-                    </span>
-                  </Show>
-                </>
-              );
-            },
           } satisfies Column<Line, SortKey, GroupKey>,
         ]),
     {
@@ -839,8 +864,12 @@ const StocktakeDetailView: Component = () => {
         align: 'right',
         headerPosition: 'badge',
         hideFromColumnSettings: true,
+        // Ringed for its own error, and for a moved snapshot while Snapshot
+        // is omitted (blind stocktake), since it then holds the only mark.
         cellTone: (line: Line) =>
-          reducedBelowZero(line) ? 'error' : undefined,
+          reducedBelowZero(line) || (stockChanged(line) && hideSnapshotStock())
+            ? 'error'
+            : undefined,
       }),
       // An uncounted line has no counted value, and a blank cell says nothing —
       // it reads as "zero" or "still loading" as readily as "not counted yet",
@@ -855,11 +884,11 @@ const StocktakeDetailView: Component = () => {
       // The accessor above keeps the raw number as the cell's VALUE, so
       // sorting, the hover-reveal and any export are unchanged.
       //
-      // A count that would take the batch's available stock below zero (a
-      // reduce-to-zero the server refused) says so beneath the value, and the
-      // cell is ringed while it does (cellTone above). On a card this cell is
-      // the header badge, which has no room for a sentence: the badge drops
-      // the message (data-cell-message) and the card-only field below
+      // A line an outcome refused says why beneath the value, in a few words
+      // (lineErrorMessage) — a count that would take available stock below
+      // zero, stock that moved since the snapshot, and so on. On a card this
+      // cell is the header badge, which has no room for a sentence: the badge
+      // drops the message (data-cell-message) and the card-only field below
       // carries it.
       cell: info => (
         <>
@@ -868,27 +897,31 @@ const StocktakeDetailView: Component = () => {
           ) : (
             <Num value={info.getValue<number | null | undefined>() ?? 0} />
           )}
-          <Show when={reducedBelowZero(info.row.original)}>
-            <span class={styles.lineError} data-cell-message>
-              {t('stocktake.line-error.stock-reserved')}
-            </span>
+          <Show when={lineErrorMessage(info.row.original)}>
+            {message => (
+              <span class={styles.lineError} data-cell-message>
+                {message()}
+              </span>
+            )}
           </Show>
         </>
       ),
     },
-    // CARD-ONLY: the Counted badge's below-zero message, in the card body at
-    // full width, on the lines that carry it. Captioned with Counted's own
-    // label so it reads as that figure's error.
+    // CARD-ONLY: the Counted badge's error message, in the card body at full
+    // width, on the lines that carry one. Captioned with Counted's own label
+    // so it reads as that figure's error.
     {
       c: { id: 'countedNumberOfPacksError' },
       header: () => t('label.counted-num-of-packs'),
       meta: {
         hideOnTable: true,
         hideFromColumnSettings: true,
-        hideOnCardWhen: (line: Line) => !reducedBelowZero(line),
+        hideOnCardWhen: (line: Line) => !lineErrorMessage(line),
       },
-      cell: () => (
-        <span class={styles.lineError}>{t('stocktake.line-error.stock-reserved')}</span>
+      cell: info => (
+        <span class={styles.lineError}>
+          {lineErrorMessage(info.row.original)}
+        </span>
       ),
     },
     // Doses counted (gated by manageVaccinesInDoses) — client-side, vaccine
@@ -1003,8 +1036,25 @@ const StocktakeDetailView: Component = () => {
     <Suspense fallback={<Spinner center />}>
       {/* NON-keyed Show: the subtree stays mounted while info() is truthy — a
           keyed Show would tear down + rebuild on every stocktake-level save
-          (fresh node object), dropping focus from the field being typed. */}
-      <Show when={info()}>
+          (fresh node object), dropping focus from the field being typed. The
+          fallback is the not-found deep-link alert once the server answers the
+          id as not found; a failed read keeps the spinner, under the global
+          error modal. */}
+      <Show
+        when={info()}
+        fallback={
+          <Show when={notFound(data)} fallback={<Spinner center />}>
+            <NotFoundNotice
+              testId="stocktake-not-found-notice"
+              title={t('error.stocktake-not-found')}
+              description={t('messages.click-to-return')}
+              onClose={() =>
+                navigate(`/${params.storeId}/inventory/stocktakes`)
+              }
+            />
+          </Show>
+        }
+      >
         {node => (
           // The <Tabs> root wraps the whole Page from outside (display:
           // contents, so it adds no layout box): the TabList lives in the
@@ -1100,16 +1150,7 @@ const StocktakeDetailView: Component = () => {
                       pagination={linePagination()}
                       onSetHold={setHold}
                       onFinalised={onFinalised}
-                      onError={lineIds =>
-                        stampErrors(
-                          new Map(
-                            lineIds.map(id => [
-                              id,
-                              'SnapshotCountCurrentCountMismatchLine',
-                            ])
-                          )
-                        )
-                      }
+                      onError={stampErrors}
                       onShowErrors={showErrors}
                     />
                   }
@@ -1146,6 +1187,7 @@ const StocktakeDetailView: Component = () => {
                       selectedIds={selectedIds}
                       disabled={isDisabled(node())}
                       hideReason={hideReason()}
+                      allVaccines={selectedAllVaccines()}
                       onCommit={onLinesChanged}
                       onError={stampErrors}
                       onShowErrors={showErrors}
@@ -1173,6 +1215,9 @@ const StocktakeDetailView: Component = () => {
                   cardGroups={CARD_GROUPS}
                   rows={rows()}
                   rowKey={line => line.id}
+                  // The pager is in the status footer: `page` lets the
+                  // table go back to its first row when the page changes.
+                  page={linePagination()}
                   // Filters live in the table's own toolbar (ui-standards §
                   // tables → filtering), never the page header.
                   filters={
@@ -1210,21 +1255,27 @@ const StocktakeDetailView: Component = () => {
                   // are the lines trimmed on finalise. Flat table, so a
                   // leaf-row predicate is enough (no grouped parents to
                   // propagate to). See CARD_TABLE_MODEL.md § rowAccent.
-                  rowTint={line =>
-                    isUncounted(line) ? 'unfinished' : undefined
-                  }
+                  //
+                  // A line the last finalise or bulk action refused takes the
+                  // error marking instead, red over teal (see lineErrorCauses).
+                  // Counted says why.
+                  rowTint={lineMarking}
                   // Same predicate on both channels: the tint colours the row,
                   // the bar makes the uncounted lines legible down one edge as
                   // the user scrolls a long count.
-                  rowAccent={line =>
-                    isUncounted(line) ? 'unfinished' : undefined
-                  }
+                  rowAccent={lineMarking}
                   // Cards have neither a row background nor a leading edge to
                   // mark, so they keep the TEXT tone on the card's identity
                   // title (the teal is a 3:1 graphic colour — below the 4.5:1
                   // text floor — so it can't cross over to text). The word is
                   // there too: the Counted field is the card's badge.
-                  cardTone={line => (isUncounted(line) ? 'info' : undefined)}
+                  cardTone={line =>
+                    lineErrors().has(line.id)
+                      ? 'error'
+                      : isUncounted(line)
+                        ? 'info'
+                        : undefined
+                  }
                   emptyMessage={t('error.no-stocktake-items')}
                   empty={
                     isDisabled(node()) ? undefined : (

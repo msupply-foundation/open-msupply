@@ -19,11 +19,47 @@
   border: 1px solid var(--color-border-value);
 }
 
+/* The panel surface: a field group on a shaded page body (Page `shaded`). The
+   raised fill (white in light, a step above the shade in dark), outlined by
+   the hairline, with the small radius the table frame uses. No shadow: the
+   shade already separates it.
+   TO-DO: only the tender page's and the Simple dispensing screen's cards use
+   it. Once stakeholders approve the look, it becomes how every group of
+   fields on a page body looks (#2172). */
+.card[data-surface='panel'] {
+  background: var(--surface-raised);
+  border: 1px solid var(--color-border-value);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+
 .header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
+}
+
+/* The title and the meta line under it. Shrinks before the actions do. */
+.heading {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  /* Shrink-to-fit children: a title in another script keeps its own
+     direction without re-aligning the card (DetailCard.tsx, `dir="auto"`). */
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+/* The meta line: quiet, wrapping, its items centred on one another. */
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
 }
 
 .title {
@@ -34,6 +70,16 @@
   overflow-wrap: anywhere;
 }
 
+/* `truncateTitle`: one line, cut short, the whole title on hover (the
+   heading's `title`). The heading box is shrink-to-fit, so the title is held
+   to it to have something to cut against. */
+.title[data-truncate] {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .actions {
   display: flex;
   align-items: center;
@@ -41,8 +87,45 @@
   flex-shrink: 0;
 }
 
+/* Grows into any height the card is given (a CardGrid with equalHeight), so
+   the caller can push its last content to the card's bottom edge. With no
+   extra height it changes nothing. */
 .body {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: var(--space-4);
+}
+
+/* `compact`: tighter padding, gaps and title, for a dense grid of many small
+   cards where fitting them on one screen matters more than room per card. */
+.card[data-density='compact'] {
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+
+.card[data-density='compact'] .title {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.card[data-density='compact'] .body {
+  gap: var(--space-2);
+}
+
+/* `inline`: one row — the header (title + meta) takes the room and wraps, the
+   body sits at the inline end at its content's width, centred on the header.
+   Spacing is the density's own gap, turned to run along the row. */
+.card[data-layout='inline'] {
+  flex-direction: row;
+  align-items: center;
+}
+
+.card[data-layout='inline'] > .header {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.card[data-layout='inline'] > .body {
+  flex: none;
 }

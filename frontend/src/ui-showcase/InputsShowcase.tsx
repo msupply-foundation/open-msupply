@@ -15,11 +15,11 @@ import { BareCheckbox } from '../ui/elements/inputs/BareCheckbox';
 import { ToggleSwitch } from '../ui/elements/inputs/ToggleSwitch';
 import { DateField } from '../ui/elements/inputs/DateField';
 import { DateTimeField } from '../ui/elements/inputs/DateTimeField';
-import { localTodayIso } from '../ui/elements/inputs/dateTimeConvert';
+import { todayCalendarDate } from '../intl/calendarDate';
 import { TimeField } from '../ui/elements/inputs/TimeField';
 import {
   DateRangeField,
-  type IsoDateRange,
+  type CalendarDateRange,
 } from '../ui/elements/inputs/DateRangeField';
 import { InfoTooltip } from '../ui/elements/feedback/InfoTooltip';
 import { SaveButton } from '../ui/elements/buttons/StandardButtons';
@@ -44,8 +44,7 @@ const SHOWCASE_DOSES: Record<string, { label: string; description: string }> = {
 };
 
 // Mock source for the home-currency selector: the currencies old OMS shipped
-// hand-configured. The real source is the entered store's homeCurrencyCode —
-// see the TODO in src/intl/currency.ts; this selector stands in until then.
+// hand-configured. It stands in for the entered store's home currency here.
 const MOCK_STORE_CURRENCIES = [
   'USD',
   'EUR',
@@ -176,12 +175,16 @@ export const InputsShowcase = () => {
   );
   const [expiringBefore, setExpiringBefore] = createSignal<string | null>(null);
   const [manufacture, setManufacture] = createSignal<string | null>(null);
-  const [countDate, setCountDate] = createSignal<string | null>(null);
+  const [countDate, setCountDate] = createSignal<string | null>('2026-11-02');
+  const [reportMonth, setReportMonth] = createSignal<string | null>(null);
   const [cutoff, setCutoff] = createSignal<string | null>('17:30');
   const [appointment, setAppointment] = createSignal<string | null>(
     '2026-07-17T02:30:00.000Z'
   );
-  const [period, setPeriod] = createSignal<IsoDateRange>({
+  const [checkIn, setCheckIn] = createSignal<string | null>(
+    '2026-07-17T08:00:00.000Z'
+  );
+  const [period, setPeriod] = createSignal<CalendarDateRange>({
     start: '2026-07-01',
     end: '2026-07-31',
   });
@@ -604,10 +607,9 @@ export const InputsShowcase = () => {
             symbol is field <em>chrome</em> (a TextField adornment), never part
             of the text, so the whole NumberField machinery is inherited — try
             pasting <code>$1,234.56</code>. With no <code>currency</code> prop
-            the field follows the store's home currency — mocked by the selector
-            below until the store wiring lands (TODO in{' '}
-            <code>src/intl/currency.ts</code>). Symbol placement follows the app
-            language: switch to French and the € moves after the number.
+            the field follows the store's home currency — mocked here by the
+            selector below. Symbol placement follows the app language: switch to
+            French and the € moves after the number.
           </Lead>
           <div class={styles.grid}>
             <Field caption="Mock store home currency" class={styles.fullRow}>
@@ -696,12 +698,15 @@ export const InputsShowcase = () => {
             am/pm. <code>DateTimeField</code> puts the typed date and segmented
             time in <strong>one input</strong>, storing a{' '}
             <strong>UTC instant</strong> while the user edits{' '}
-            <strong>local wall-clock</strong> time.
+            <strong>local wall-clock</strong> time. An optional field holding a
+            value shows a <strong>✕</strong> (<code>ClearButton</code>) that
+            empties it; a required one shows none.
           </Lead>
           <div class={styles.grid}>
             <Field caption="Default — the language's numeric short date">
               <DateField
                 label="Expiry date"
+                testId="showcase-date-optional"
                 value={expiry()}
                 onChange={setExpiry}
                 helperText={`Type e.g. 12/08/2027, or pick. Stored: ${
@@ -723,11 +728,22 @@ export const InputsShowcase = () => {
             <Field caption="Bounded — future unselectable">
               <DateField
                 label="Manufacture date"
-                max={localTodayIso()}
+                max={todayCalendarDate()}
                 value={manufacture()}
                 onChange={setManufacture}
                 helperText={`max = today; later dates greyed out. Stored: ${
                   manufacture() ?? '(empty)'
+                }`}
+              />
+            </Field>
+            <Field caption="Month — pick a whole month">
+              <DateField
+                label="Report month"
+                monthOnly
+                value={reportMonth()}
+                onChange={setReportMonth}
+                helperText={`Type e.g. Oct 2026. Stored: ${
+                  reportMonth() ?? '(empty)'
                 }`}
               />
             </Field>
@@ -751,10 +767,11 @@ export const InputsShowcase = () => {
             <Field caption="Required">
               <DateField
                 label="Count date"
+                testId="showcase-date-required"
                 required
                 value={countDate()}
                 onChange={setCountDate}
-                helperText="Asterisk on label — not placeholder"
+                helperText="Asterisk on label, and no ✕: it can't be emptied"
               />
             </Field>
             <Field caption="Error">
@@ -778,11 +795,22 @@ export const InputsShowcase = () => {
             >
               <DateTimeField
                 label="Appointment"
+                testId="showcase-datetime-optional"
                 value={appointment()}
                 onChange={setAppointment}
                 helperText={`You edit local wall-clock; stored as UTC: ${
                   appointment() ?? '(empty)'
                 }`}
+              />
+            </Field>
+            <Field caption="Date & time — required">
+              <DateTimeField
+                label="Check-in"
+                testId="showcase-datetime-required"
+                required
+                value={checkIn()}
+                onChange={setCheckIn}
+                helperText="Required: no ✕"
               />
             </Field>
           </div>

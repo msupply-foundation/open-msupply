@@ -1,0 +1,278 @@
+/* The usual amounts, then the another-amount button, on one row. Equal
+   columns so the buttons line up from card to card, and pushed to the card's
+   bottom edge so they line up across a row of cards too, however many lines
+   a medicine's name takes. */
+.amounts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block-start: auto;
+  padding-block-start: var(--space-1);
+}
+
+/* The another-amount button always takes the last column, so a card with fewer
+   than three usual amounts still lines its button up with the others. */
+.another {
+  grid-column: 4;
+}
+
+/* The number is a key's whole label, so it needs none of a labelled button's
+   4rem floor or side padding: three keys and the another-amount key fit a
+   card a third of the cards' room wide. `button.key` (not `.key`) so this
+   outranks the library button's own size rule whichever stylesheet loads
+   first. */
+.amounts > button.key:not(.another, .lone) {
+  min-inline-size: 0;
+  padding-inline: 0;
+}
+
+/* After the usual amounts, the another-amount key is a square as tall as
+   they are, with a dashed edge: it asks for an amount rather than giving one.
+   Quiet ink, as the least used key on the card. No fill of its own, so the
+   gaps in the dashes show the card, not a fill a step darker (a torn edge in
+   the dark theme), and the field edge's colour so the dashes read in both
+   themes. Outranks the icon button's own box (`.iconButton[data-bordered]`). */
+.amounts > button.another {
+  inline-size: var(--button-height);
+  block-size: var(--button-height);
+  border-style: dashed;
+  border-color: var(--input-border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+/* With no usual amounts it is the card's one key, in the first amount's
+   place and shaped like one, so it doesn't read as amounts that failed to
+   load. */
+.amounts > button.lone {
+  inline-size: auto;
+  block-size: var(--button-height);
+  border-radius: var(--radius-sm);
+}
+
+/* A phone's one-row card (DetailCard layout="inline"): the amounts at the
+   inline end, each key a fixed width so they line up down the page and the
+   name keeps what is left. The number is the key's whole label, so it needs
+   none of a labelled button's 4rem floor or side padding. `button.key` (not
+   `.key`) so this outranks the library button's own size rule whichever
+   stylesheet loads first. */
+.amounts[data-one-row] {
+  grid-template-columns: repeat(3, 2.75rem) auto;
+  margin-block-start: 0;
+  padding-block-start: 0;
+}
+
+/*
+ * Touch: the keys are thumb-sized — at least 48px tall, the touch-target
+ * standard (spec/ui-standards accessibility › touch targets) — and the
+ * another-amount key is a 48px square beside them: the standard field's touch
+ * height (--input-height-touch), so they match each line's amount field. A
+ * fine pointer keeps the compact keys. The row's height decides, and the keys
+ * stretch to it.
+ */
+@media (pointer: coarse) {
+  .amounts {
+    grid-auto-rows: var(--input-height-touch);
+    align-items: stretch;
+  }
+
+  .amounts > button.key {
+    block-size: auto;
+  }
+
+  .amounts > button.another {
+    inline-size: var(--input-height-touch);
+  }
+}
+
+/* What the list holds of a medicine — shown where the list is out of sight
+   (a phone, or the list wrapped under the cards). Hidden while the list is
+   docked beside the cards, where it would repeat the list: they sit side by
+   side once the columns hold both flex bases, 20rem of cards + the list's
+   24rem (--side-panel-width; a container query can't read a property). */
+@container simple-columns (min-width: 44rem) {
+  .onList {
+    display: none;
+  }
+}
+
+/* The cards beside the list (DispensingList.module.css › .panel): the body's
+   one scroller, filling it (Page fillBody), with the list docked at its
+   inline end. The cards take the room; the list wraps under them where the
+   body is too narrow for both — intrinsic, no breakpoint. */
+.columns {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  min-block-size: 0;
+  overflow: auto;
+  /* Whether the list sits beside the cards is this box's width (the cards'
+     on-the-list badge answers to it). */
+  container: simple-columns / inline-size;
+}
+
+/* Phone (< compact, as the Page frame's own rule): the whole main column
+   scrolls, so this box must not be a scroller of its own — the list's bar
+   sticks to the bottom of the main column's scroll (DispensingList.module.css),
+   and a sticky box sticks to its nearest scroller. */
+@media (max-width: 599px) {
+  .columns {
+    overflow: visible;
+  }
+}
+
+/* At least one card column (CardGrid's 17rem floor) and the body's padding,
+   which this column carries itself: the docked list sits flush with the
+   body's edges. */
+.cardsColumn {
+  flex: 999 1 20rem;
+  min-inline-size: 0;
+  padding: var(--space-5);
+}
+
+/* A numbered step: the number in a filled circle, the step's name and an
+   optional hint. One look for all three steps, whatever has been done. */
+.stepHeading {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-regular);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+/* Step 2's heading, with Edit common medicines at the row's inline end,
+   wrapping under the heading where the row is too narrow. */
+.stepRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-block-end: var(--space-3);
+}
+
+.stepNumber {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border-radius: 50%;
+  background: var(--primary-main);
+  color: var(--primary-contrast);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.stepLabel {
+  font-weight: var(--weight-semibold);
+}
+
+.stepHint {
+  color: var(--text-secondary);
+}
+
+/* The search for any medicine, between step 2's heading and the cards. */
+.search {
+  margin-block-end: var(--space-4);
+}
+
+/* A darker edge than the app's other fields, so it reads as a search rather
+   than an empty form field. The element holding the input is the lookup's
+   control; its focus, error and disabled edges still win. */
+.search :has(> input) {
+  border-color: var(--text-secondary);
+}
+
+/* The cards: a tighter gap than a card grid's, so three fit beside the docked
+   list on a laptop. A card is never narrower than its three keys and the
+   another-amount key need (the page's minColumnWidth reads this), wider on a
+   touch screen, whose keys are taller and need a thumb's width too.
+   `div.cards` outranks the grid's own gap whichever stylesheet loads first. */
+div.cards {
+  --medicine-card-min: 14rem;
+
+  gap: var(--space-3);
+}
+
+@media (pointer: coarse) {
+  div.cards {
+    --medicine-card-min: 17rem;
+  }
+}
+
+/* The amount box (AmountDialog): the usual amounts, then the field. */
+.amountBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.amountChoices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.amountChoicesLabel {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+/* Three keys at most, never stretched across the whole box. */
+.amountChoices > .amounts {
+  grid-template-columns: repeat(3, minmax(4rem, 6rem));
+  justify-content: start;
+}
+
+/* Correct the stock's body: the medicine and what the system shows. */
+.correctFigure {
+  margin: 0;
+}
+
+/* In Correct the stock's place for staff who can't adjust stock: who can. */
+.correctHint {
+  font-size: var(--text-xs);
+}
+
+/* The common medicines editor (ui-surface S9): the list, the search under it
+   and its notices, one column. */
+.medicinesEditor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* A medicine's three amount places and its unit, kept together on a row. */
+.editorAmounts {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* "Amounts", before the three places: says on screen what they are. */
+.editorAmountsLabel {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.editorUnit {
+  min-inline-size: 3rem;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.editorEmpty {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.editorCount {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}

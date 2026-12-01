@@ -1,5 +1,5 @@
 mod generate;
-mod validate;
+pub(crate) mod validate;
 
 use generate::generate;
 use repository::{InvoiceLine, InvoiceLineRowRepository, RepositoryError};
