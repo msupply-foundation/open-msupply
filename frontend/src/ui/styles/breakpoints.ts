@@ -84,7 +84,8 @@ export const breakpoints = {
    * (~715–728px of viewport) are short but still have room to pin, so reusing
    * shortViewport would stop them pinning at all. 640 catches what is left
    * once something takes more height away, such as the soft keyboard in the
-   * Android app (its WebView resizes to the space above the keyboard) or a
+   * Android app (its WebView resizes to the space above the keyboard) or in
+   * Chrome on Android (index.html's viewport meta asks for the same) or a
    * small laptop window.
    *
    * Used from CSS (OutboundLineEditModal.module.css, as `40rem`), since the
