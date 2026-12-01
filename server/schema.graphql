@@ -10310,7 +10310,7 @@ interface RemoveTenderDocumentVersionErrorInterface {
 
 input RemoveTenderDocumentVersionInput {
 	"""
-	The version's file reference id
+	The version's id
 	"""
 	id: String!
 }
@@ -12522,7 +12522,7 @@ type TenderDocumentNode {
 	in this list, counting from 1. Each is downloaded from
 	`/sync_files/tender_document/{document id}/{version id}`
 	"""
-	versions: [SyncFileReferenceNode!]!
+	versions: [TenderDocumentVersionNode!]!
 }
 
 """
@@ -12540,6 +12540,21 @@ enum TenderDocumentPurpose {
 	NEGOTIATION
 	SIGNED_AGREEMENT
 	CONTRACT_REVIEW
+}
+
+type TenderDocumentVersionNode {
+	id: String!
+	fileName: String!
+	mimeType: String
+	totalBytes: Int!
+	"""
+	When the file was uploaded, or downloaded from Health Supply Hub
+	"""
+	createdDatetime: DateTime!
+	"""
+	The user who uploaded the file, or downloaded it from Health Supply Hub
+	"""
+	user: UserNode
 }
 
 enum TenderEstimatedCostBasis {

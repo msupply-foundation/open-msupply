@@ -12420,7 +12420,7 @@ export type RemoveTenderDocumentVersionErrorInterface = {
 };
 
 export type RemoveTenderDocumentVersionInput = {
-  /** The version's file reference id */
+  /** The version's id */
   id: Scalars['String']['input'];
 };
 
@@ -14691,7 +14691,7 @@ export type TenderDocumentNode = {
    * in this list, counting from 1. Each is downloaded from
    * `/sync_files/tender_document/{document id}/{version id}`
    */
-  versions: Array<SyncFileReferenceNode>;
+  versions: Array<TenderDocumentVersionNode>;
 };
 
 /**
@@ -14710,6 +14710,18 @@ export enum TenderDocumentPurpose {
   ReturnedQuoteTemplate = 'RETURNED_QUOTE_TEMPLATE',
   SignedAgreement = 'SIGNED_AGREEMENT',
 }
+
+export type TenderDocumentVersionNode = {
+  __typename: 'TenderDocumentVersionNode';
+  /** When the file was uploaded, or downloaded from Health Supply Hub */
+  createdDatetime: Scalars['DateTime']['output'];
+  fileName: Scalars['String']['output'];
+  id: Scalars['String']['output'];
+  mimeType?: Maybe<Scalars['String']['output']>;
+  totalBytes: Scalars['Int']['output'];
+  /** The user who uploaded the file, or downloaded it from Health Supply Hub */
+  user?: Maybe<UserNode>;
+};
 
 export enum TenderEstimatedCostBasis {
   AveragePrice = 'AVERAGE_PRICE',

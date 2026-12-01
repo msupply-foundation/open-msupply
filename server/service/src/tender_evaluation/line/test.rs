@@ -1,9 +1,9 @@
 use chrono::Utc;
 use repository::{
-    PermissionType, StorageConnection, SyncFileReferenceRow, SyncFileReferenceRowRepository,
-    TenderDocumentPurpose, TenderDocumentRow, TenderDocumentRowRepository, TenderLineRowRepository,
-    TenderQuoteEvaluationOutcome, TenderQuoteRow, TenderQuoteRowRepository, UserPermissionRow,
-    UserPermissionRowRepository,
+    PermissionType, StorageConnection, TenderDocumentPurpose, TenderDocumentRow,
+    TenderDocumentRowRepository, TenderDocumentVersionRow, TenderDocumentVersionRowRepository,
+    TenderLineRowRepository, TenderQuoteEvaluationOutcome, TenderQuoteRow,
+    TenderQuoteRowRepository, UserPermissionRow, UserPermissionRowRepository,
     mock::{MockDataInserts, currency_a, currency_b, mock_store_a, mock_user_account_a},
     test_db::setup_all,
 };
@@ -47,14 +47,14 @@ fn document(
             ..Default::default()
         })
         .unwrap();
-    SyncFileReferenceRowRepository::new(connection)
-        .upsert_one(&SyncFileReferenceRow {
+    TenderDocumentVersionRowRepository::new(connection)
+        .upsert_one(&TenderDocumentVersionRow {
             id: format!("{id}_file"),
-            table_name: "tender_document".to_string(),
-            record_id: id.to_string(),
+            tender_document_id: id.to_string(),
             file_name: "photo.jpg".to_string(),
             created_datetime: Utc::now().naive_utc(),
-            deleted_datetime: removed.then(|| Utc::now().naive_utc()),
+            removed_datetime: removed.then(|| Utc::now().naive_utc()),
+            created_by: mock_user_account_a().id,
             ..Default::default()
         })
         .unwrap();

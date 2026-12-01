@@ -3,11 +3,12 @@
 use chrono::{NaiveDate, NaiveDateTime};
 
 use crate::{
-    EqualFilter, NameRow, NameRowRepository, Pagination, StringFilter, TenderExchangeRateFilter,
-    TenderExchangeRateRepository, TenderExchangeRateRow, TenderExchangeRateRowRepository,
-    TenderLineFilter, TenderLineRepository, TenderLineRow, TenderLineRowRepository, TenderLineSort,
-    TenderLineSortField, TenderQuoteEvaluationOutcome, TenderQuoteFilter, TenderQuoteRepository,
-    TenderQuoteRow, TenderQuoteRowRepository, TenderQuoteSort, TenderQuoteSortField, TenderRow,
+    EqualFilter, NameRow, NameRowRepository, Pagination, StringFilter, TenderDocumentVersionRow,
+    TenderDocumentVersionRowRepository, TenderExchangeRateFilter, TenderExchangeRateRepository,
+    TenderExchangeRateRow, TenderExchangeRateRowRepository, TenderLineFilter, TenderLineRepository,
+    TenderLineRow, TenderLineRowRepository, TenderLineSort, TenderLineSortField,
+    TenderQuoteEvaluationOutcome, TenderQuoteFilter, TenderQuoteRepository, TenderQuoteRow,
+    TenderQuoteRowRepository, TenderQuoteSort, TenderQuoteSortField, TenderRow,
     TenderRowRepository, TenderSupplierAddedBy, TenderSupplierFilter, TenderSupplierRepository,
     TenderSupplierRow, TenderSupplierRowRepository, TenderSupplierSort, TenderSupplierSortField,
     mock::{
@@ -497,4 +498,63 @@ async fn tender_exchange_rate_filters() {
             .unwrap(),
         1
     );
+}
+
+#[actix_rt::test]
+async fn tender_document_versions_by_document() {
+    let (_, connection, _, _) = setup_all(
+        "tender_document_versions_by_document",
+        MockDataInserts::all(),
+    )
+    .await;
+    let versions = TenderDocumentVersionRowRepository::new(&connection);
+    let version = |id: &str, document_id: &str, day: u32| TenderDocumentVersionRow {
+        id: id.to_string(),
+        tender_document_id: document_id.to_string(),
+        file_name: format!("{id}.pdf"),
+        mime_type: Some("application/pdf".to_string()),
+        total_bytes: 1024,
+        created_datetime: datetime(day),
+        created_by: mock_user_account_a().id,
+        removed_datetime: None,
+    };
+    let first = version("first", "document", 2);
+    for row in [
+        version("second", "document", 3),
+        first.clone(),
+        version("removed", "document", 4),
+        version("other", "other_document", 1),
+    ] {
+        versions.upsert_one(&row).unwrap();
+    }
+    assert_eq!(versions.find_one_by_id("first").unwrap(), Some(first));
+
+    // A removed version keeps the time it was first removed
+    versions.mark_removed("removed", datetime(5)).unwrap();
+    versions.mark_removed("removed", datetime(6)).unwrap();
+    let removed = versions.find_one_by_id("removed").unwrap().unwrap();
+    assert_eq!(removed.removed_datetime, Some(datetime(5)));
+
+    // Oldest first, without removed versions
+    let listed = |document_ids: &[&str]| {
+        let document_ids: Vec<String> = document_ids.iter().map(|id| id.to_string()).collect();
+        ids(
+            versions.find_many_by_document_ids(&document_ids).unwrap(),
+            |row| &row.id,
+        )
+    };
+    assert_eq!(listed(&["document"]), vec!["first", "second"]);
+    assert_eq!(
+        listed(&["document", "other_document"]),
+        vec!["other", "first", "second"]
+    );
+
+    versions
+        .mark_removed_by_document_ids(&["document".to_string()], datetime(7))
+        .unwrap();
+    assert_eq!(listed(&["document", "other_document"]), vec!["other"]);
+    let removed = versions.find_one_by_id("removed").unwrap().unwrap();
+    assert_eq!(removed.removed_datetime, Some(datetime(5)));
+    let first = versions.find_one_by_id("first").unwrap().unwrap();
+    assert_eq!(first.removed_datetime, Some(datetime(7)));
 }
