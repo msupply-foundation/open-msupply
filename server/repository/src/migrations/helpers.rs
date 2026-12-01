@@ -119,6 +119,38 @@ pub(crate) fn seed_sync_request(
     Ok(())
 }
 
+/// Seed a `sync_request` that pushes the rows matching `push_filter`, shown to the user
+/// under `table_name`. The sync only pushes rows stamped with this site's id, whatever
+/// the filter. See [`seed_sync_request_for_table`] for how the request is run.
+pub(crate) fn seed_sync_push_request(
+    connection: &StorageConnection,
+    table_name: ChangelogTableName,
+    push_filter: ChangelogCondition::Inner,
+) -> anyhow::Result<()> {
+    use diesel::sql_query;
+
+    let description = Description::TableName {
+        table_name: table_name.to_string(),
+    };
+    let now = chrono::Utc::now().naive_utc();
+
+    sql_query(
+        "INSERT INTO sync_request \
+         (id, reference_id, description, pull_filter, push_filter, \
+          created_datetime, finished_datetime) \
+         VALUES ($1, NULL, $2, NULL, $3, $4, NULL)",
+    )
+    .bind::<diesel::sql_types::Text, _>(util::uuid::uuid())
+    .bind::<diesel::sql_types::Text, _>(serde_json::to_string(&description)?)
+    .bind::<diesel::sql_types::Nullable<diesel::sql_types::Text>, _>(Some(serde_json::to_string(
+        &push_filter,
+    )?))
+    .bind::<diesel::sql_types::Timestamp, _>(now)
+    .execute(connection.lock().connection())?;
+
+    Ok(())
+}
+
 #[cfg(test)]
 #[actix_rt::test]
 async fn check_change_log_update() {

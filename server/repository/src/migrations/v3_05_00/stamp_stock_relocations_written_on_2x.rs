@@ -1,5 +1,5 @@
 // Stamps the site's id on the stock relocation changelog rows it wrote on 2.x, so the
-// catch-up push that runs when the site moves to sync v7 sends them to central (#1192).
+// catch-up push that runs once the site is on sync v7 sends them to central (#1192).
 //
 // 2.x wrote these rows with no source_site_id, and the v7 push only sends rows whose
 // source_site_id is this site. Stock relocations were pushed over v6 on 2.x, but their
@@ -8,7 +8,7 @@
 // So all of them are stamped, including those already pushed, not only the ones ahead
 // of the push cursor.
 //
-// The push comes from `service::sync_v7::catch_up` and `seed_sync_request_v7_only_tables`,
+// The push comes from `service::sync_v7::catch_up` and `seed_sync_push_request_v7_only_tables`,
 // which only run once central has the site's stores.
 //
 // Only runs on sites with a v6 push cursor: every 2.x remote has one, central and
