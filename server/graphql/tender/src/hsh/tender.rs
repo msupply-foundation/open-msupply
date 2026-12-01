@@ -171,31 +171,6 @@ impl HshUploadFailed {
     }
 }
 
-/// Every part reached Health Supply Hub, and the tender is uploaded, but HSH didn't publish it.
-/// Uploading again, or opening the Source tab, publishes it.
-pub struct HshPublishFailed(pub HshError);
-#[Object]
-impl HshPublishFailed {
-    pub async fn description(&self) -> &str {
-        match self.0 {
-            HshError::CannotReach(_) => {
-                "Uploaded, but Health Supply Hub couldn't be reached to publish it"
-            }
-            _ => "Uploaded, but Health Supply Hub didn't publish it",
-        }
-    }
-
-    /// Why publishing failed
-    pub async fn kind(&self) -> HshFailureKind {
-        HshFailureKind::from(&self.0)
-    }
-
-    /// What Health Supply Hub said, in its own words
-    pub async fn hsh_description(&self) -> String {
-        self.0.to_string()
-    }
-}
-
 #[derive(Interface)]
 #[graphql(field(name = "description", ty = "&str"))]
 pub enum UploadTenderToHshErrorInterface {
@@ -208,7 +183,6 @@ pub enum UploadTenderToHshErrorInterface {
     TenderResponseDeadlinePassed(TenderResponseDeadlinePassed),
     TenderDocumentFileMissing(TenderDocumentFileMissing),
     HshUploadFailed(HshUploadFailed),
-    HshPublishFailed(HshPublishFailed),
 }
 
 #[derive(SimpleObject)]
@@ -271,9 +245,6 @@ pub async fn upload_tender(
             Interface::HshUploadFailed(HshUploadFailed(error, Some(step)))
         }
         ServiceUploadError::Hsh(error) => Interface::HshUploadFailed(HshUploadFailed(error, None)),
-        ServiceUploadError::PublishFailed(error) => {
-            Interface::HshPublishFailed(HshPublishFailed(error))
-        }
         ServiceUploadError::DatabaseError(error) => {
             return Err(StandardGraphqlError::InternalError(format!("{error:#?}")).extend());
         }
@@ -373,9 +344,9 @@ pub async fn check_tender(
 ) -> Result<CheckTenderOnHshResponse> {
     let user_id = user_id(ctx, store_id, Resource::QueryTender)?;
     let time_zone = parse_time_zone(timezone_offset)?;
-    // Publishing on HSH and moving the tender on change it, so they need the "create and edit
-    // tenders" ability, as uploading does; anyone else's check only reads
-    let can_publish = validate_auth(
+    // Moving the tender to Advertised and filling dates sent change it, so they need the "create
+    // and edit tenders" ability, as uploading does; anyone else's check only reads
+    let can_change_tender = validate_auth(
         ctx,
         &ResourceAccessRequest {
             resource: Resource::MutateTender,
@@ -390,7 +361,7 @@ pub async fn check_tender(
         &user_id,
         &input.id,
         time_zone,
-        can_publish,
+        can_change_tender,
     )
     .await;
     use CheckTenderOnHshErrorInterface as Interface;
@@ -797,9 +768,9 @@ pub struct TenderHshMutations;
 
 #[Object]
 impl TenderHshMutations {
-    /// Uploads a confirmed tender to Health Supply Hub and publishes it there, so it becomes
-    /// Advertised. An upload that stopped part way carries on: what HSH already has is left as it
-    /// is, and one whose publishing stopped is published.
+    /// Uploads a confirmed tender to Health Supply Hub as a draft, and returns it still
+    /// Confirmed: the user invites suppliers and publishes it on HSH. An upload that stopped part
+    /// way carries on: what HSH already has is left as it is.
     pub async fn upload_tender_to_hsh(
         &self,
         ctx: &Context<'_>,
@@ -810,9 +781,9 @@ impl TenderHshMutations {
     }
 
     /// Reads where an uploaded tender has got to on Health Supply Hub. Needs only the "view
-    /// tenders" ability. With the "create and edit tenders" ability it also publishes the tender
-    /// if its upload stopped before publishing, moves it to Advertised once HSH has published it,
-    /// and fills each invited supplier's date sent from HSH; anyone else's check only reads.
+    /// tenders" ability. With the "create and edit tenders" ability it also moves the tender to
+    /// Advertised once it has been published on HSH, and fills each invited supplier's date sent
+    /// from HSH; anyone else's check only reads. It never publishes the tender.
     pub async fn check_tender_on_hsh(
         &self,
         ctx: &Context<'_>,
