@@ -40,12 +40,22 @@ export const countUnit = (counted: Counted, units?: number): string => {
 };
 
 // Stands in for a missing unit so it can be taken out with the space before it.
-const NO_UNIT = '';
+const NO_UNIT = '\uE000';
+
+/** `{{unit}}`'s value: a mark `tidyUnit` takes out for an item with none. */
+export const unitValue = (counted: Counted, units?: number): string =>
+  countUnit(counted, units) || NO_UNIT;
+
+/** Takes a missing unit out with the space before it ("only 12."). */
+export const tidyUnit = (text: string): string =>
+  text
+    .replace(/\s*\uE000/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 /**
  * A message naming an amount: `{{quantity}}` is the figure for `units` (left
  * out with none) and `{{unit}}` what it counts in, beside any other values.
- * An item with no unit leaves no stray space ("only 12.", "Give 10 of …").
  */
 export const amountText = (
   counted: Counted,
@@ -53,11 +63,12 @@ export const amountText = (
   units?: number,
   values: Record<string, string> = {}
 ): string =>
-  t(key, {
-    ...(units === undefined ? {} : { quantity: amountFigure(counted, units) }),
-    unit: countUnit(counted, units) || NO_UNIT,
-    ...values,
-  })
-    .replace(/\s*/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+  tidyUnit(
+    t(key, {
+      ...(units === undefined
+        ? {}
+        : { quantity: amountFigure(counted, units) }),
+      unit: unitValue(counted, units),
+      ...values,
+    })
+  );
