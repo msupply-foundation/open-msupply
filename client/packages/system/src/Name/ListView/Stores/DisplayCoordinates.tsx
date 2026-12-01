@@ -12,15 +12,6 @@ import {
 } from '@openmsupply-client/common';
 import { Geolocation } from '@capacitor/geolocation';
 import { Capacitor } from '@capacitor/core';
-import {
-  describeNativeGeolocationError,
-  describeWebGeolocationError,
-  GeolocationErrorDescription,
-} from './geolocationError';
-
-// A cold high-accuracy GPS fix on a tablet regularly takes longer than the
-// plugin's 10 second default, and the plugin reports that as a timeout error.
-const POSITION_TIMEOUT_MS = 30_000;
 
 interface DisplayCoordinatesProps {
   latitude: number;
@@ -65,14 +56,27 @@ export const DisplayCoordinates = ({
     onDraftPropertiesChange(fixedLatitude, fixedLongitude);
   };
 
-  const showError = ({ key, detail }: GeolocationErrorDescription) =>
-    setErrorMessage(t(key, { detail }));
+  const handleGeolocationWebError = (error: GeolocationPositionError) => {
+    switch (error.code) {
+      case error.PERMISSION_DENIED:
+        setErrorMessage(t('error.permission-denied'));
+        break;
+      case error.POSITION_UNAVAILABLE:
+        setErrorMessage(t('error.position-unavailable'));
+        break;
+      case error.TIMEOUT:
+        setErrorMessage(t('error.timeout'));
+        break;
+      default:
+        setErrorMessage(t('error.unknown-geolocation-error'));
+        break;
+    }
+  };
 
   const fetchCoordinates = async (
     onSuccess: (latitude: number, longitude: number) => void
   ) => {
     setLoading(true);
-    setErrorMessage(undefined);
     try {
       const isNativePlatform = Capacitor.isNativePlatform();
       const isGeolocationPluginAvailable =
@@ -80,30 +84,19 @@ export const DisplayCoordinates = ({
 
       // Sets coordinates for Android devices
       if (isGeolocationPluginAvailable && isNativePlatform) {
-        try {
-          // With `enableHighAccuracy`, the plugin requires the precise
-          // ("location") permission on Android 12+, not just coarse.
-          let permission = await Geolocation.checkPermissions();
-          if (permission.location !== 'granted') {
-            permission = await Geolocation.requestPermissions();
-          }
-          if (permission.location !== 'granted') {
-            showError({ key: 'error.permission-denied' });
-            return;
-          }
+        const geolocationPermission = await Geolocation.checkPermissions();
 
-          const position = await Geolocation.getCurrentPosition({
-            enableHighAccuracy: true,
-            timeout: POSITION_TIMEOUT_MS,
-          });
-          onSuccess(position.coords.latitude, position.coords.longitude);
-        } catch (error) {
-          // The plugin rejects with `{ code, message }` (e.g. location
-          // services off, Google Play Services missing, timeout). Report the
-          // actual reason rather than a generic failure.
-          console.error('Geolocation error', error);
-          showError(describeNativeGeolocationError(error));
+        if (
+          geolocationPermission.location !== 'granted' ||
+          geolocationPermission.coarseLocation !== 'granted'
+        ) {
+          await Geolocation.requestPermissions();
         }
+
+        const position = await Geolocation.getCurrentPosition({
+          enableHighAccuracy: true,
+        });
+        onSuccess(position.coords.latitude, position.coords.longitude);
         return;
       }
 
@@ -112,18 +105,16 @@ export const DisplayCoordinates = ({
         navigator.geolocation.getCurrentPosition(
           (position: GeolocationPosition) =>
             onSuccess(position.coords.latitude, position.coords.longitude),
-          (error: GeolocationPositionError) =>
-            showError(describeWebGeolocationError(error)),
-          { enableHighAccuracy: true, timeout: POSITION_TIMEOUT_MS }
+          (error: GeolocationPositionError) => handleGeolocationWebError(error),
+          { enableHighAccuracy: true }
         );
         return;
       }
 
-      showError({ key: 'error.geolocation-not-supported' });
+      setErrorMessage(t('error.geolocation-not-supported'));
       return;
     } catch (error) {
-      console.error('Geolocation error', error);
-      showError(describeNativeGeolocationError(error));
+      setErrorMessage(t('error.unknown-geolocation-error'));
     } finally {
       setLoading(false);
     }
