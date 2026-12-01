@@ -4,23 +4,37 @@ import {
   onCleanup,
   Show,
   type Component,
+  type JSX,
 } from 'solid-js';
-import { t } from '@/intl';
+import { t, tAround } from '@/intl';
 import type { SaveBlobResult } from '@/platform/openDocument';
-import { Button } from '@/ui/elements/buttons/Button';
+import { InlineLinkButton } from '@/ui/elements/buttons/InlineLinkButton';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { ErrorDetails } from '@/ui/elements/feedback/ErrorDetails';
 import { Text } from '@/ui/elements/typography/Text';
+import { CatalogueIcon, PlusCircleIcon, UploadIcon } from '@/ui/icons';
 import { CardGrid } from '@/ui/layout/CardGrid/CardGrid';
 import { DetailCard } from '@/ui/layout/Detail/DetailCard';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import {
   createFileDownload,
-  downloadIcon,
   downloadLabel,
 } from '@/domain/reportFiles/fileDownload';
-import { carriesFiles } from './itemsList';
+import { carriesFiles, type AddChoice } from './itemsList';
 import styles from './AddItemsChoices.module.css';
+
+/**
+ * Each way to add items' icon: on its option in Add items' menu and on its
+ * card on the empty page, so the two read as the same choice.
+ */
+export const addChoiceIcon = (choice: AddChoice): JSX.Element =>
+  choice === 'spreadsheet' ? (
+    <UploadIcon />
+  ) : choice === 'master-list' ? (
+    <CatalogueIcon />
+  ) : (
+    <PlusCircleIcon />
+  );
 
 export interface AddItemsChoicesProps {
   /** The toolbar's Add items, which the drawn arrow points to. */
@@ -75,6 +89,11 @@ export const AddItemsChoices: Component<AddItemsChoicesProps> = props => {
   let dragDepth = 0;
 
   const template = createFileDownload();
+  // The sentences around their controls, each token kept where the language
+  // puts it: Add items in bold, and Download the template as the link.
+  const lead = () => tAround('tender.items.add-lead-with-button', 'addItems');
+  const templateLine = () =>
+    tAround('tender.items.add-from-spreadsheet-template', 'download');
 
   return (
     <div
@@ -142,36 +161,44 @@ export const AddItemsChoices: Component<AddItemsChoicesProps> = props => {
 
       <Stack gap="lg" class={styles.choices}>
         <Stack gap="sm" class={styles.intro}>
-          <Text variant="heading" level={2}>
+          <Text variant="heading" level={2} class={styles.heading}>
             {t('tender.items.add-heading')}
           </Text>
-          <Text class={styles.lead}>{t('tender.items.add-lead')}</Text>
+          <Text class={styles.lead}>
+            {lead()[0]}
+            <strong>{t('tender.items.add-items')}</strong>
+            {lead()[1]}
+          </Text>
         </Stack>
         <CardGrid minColumnWidth="15rem" equalHeight>
           <DetailCard
             surface="panel"
+            icon={addChoiceIcon('spreadsheet')}
             title={t('tender.items.add-from-spreadsheet')}
             testId="tender-items-choice-spreadsheet"
           >
             <Stack gap="sm">
               <Text class={styles.text}>
-                {t('tender.items.add-from-spreadsheet-text')}
+                {t('tender.items.add-from-spreadsheet-hint')}
               </Text>
-              <div>
-                <Button
-                  variant="ghost"
-                  icon={downloadIcon(template.outcome())}
-                  aria-live="polite"
-                  loading={template.busy()}
-                  data-testid="tender-items-choice-template"
-                  onClick={() => void template.run(props.downloadTemplate)}
-                >
-                  {downloadLabel(
-                    template.outcome(),
-                    t('tender.items.download-the-template')
-                  )}
-                </Button>
-              </div>
+              <Text class={styles.text}>
+                {templateLine()[0]}
+                {/* A live region of its own, so "Saved" or "Download failed"
+                    is read out when the link says it. */}
+                <span aria-live="polite">
+                  <InlineLinkButton
+                    tone="action"
+                    testId="tender-items-choice-template"
+                    onClick={() => void template.run(props.downloadTemplate)}
+                  >
+                    {downloadLabel(
+                      template.outcome(),
+                      t('tender.items.download-the-template')
+                    )}
+                  </InlineLinkButton>
+                </span>
+                {templateLine()[1]}
+              </Text>
               <Show when={template.failure()}>
                 {message => (
                   <Alert
@@ -184,13 +211,11 @@ export const AddItemsChoices: Component<AddItemsChoicesProps> = props => {
                   </Alert>
                 )}
               </Show>
-              <Text class={styles.text}>
-                {t('tender.items.add-from-spreadsheet-drop')}
-              </Text>
             </Stack>
           </DetailCard>
           <DetailCard
             surface="panel"
+            icon={addChoiceIcon('master-list')}
             title={t('tender.items.add-from-master-list')}
             testId="tender-items-choice-master-list"
           >
@@ -200,6 +225,7 @@ export const AddItemsChoices: Component<AddItemsChoicesProps> = props => {
           </DetailCard>
           <DetailCard
             surface="panel"
+            icon={addChoiceIcon('one')}
             title={t('tender.items.add-one-at-a-time')}
             testId="tender-items-choice-one"
           >

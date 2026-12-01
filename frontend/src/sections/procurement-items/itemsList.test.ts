@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createRoot } from 'solid-js';
-import { setDictionaries, setLocale } from '@/intl/intl';
+import { setDictionaries, setLocale, tAround } from '@/intl/intl';
 import commonEn from '@/intl/locales/en/common.json';
 import { confirmedNotice } from '../procurement/frame/tenderDetails';
 import { parseCsv } from '@/domain/reportFiles/csv';
@@ -1075,13 +1075,35 @@ describe('OMS-REG-PRCM-ITM-12.3 a planning tender with no lines shows the ways t
     expect(commonEn['tender.items.add-heading']).toBe(
       'Add the items for this tender'
     );
-    expect(commonEn['tender.items.add-lead']).toBe(
-      'Press Add items above and choose one of these:'
-    );
     expect(commonEn['tender.items.add-from-spreadsheet']).toBe(
       'From a spreadsheet'
     );
     expect(commonEn['tender.items.add-one-at-a-time']).toBe('One at a time');
+  });
+
+  it('says to press Add items, with Add items set apart so it can be bold', () => {
+    expect(tAround('tender.items.add-lead-with-button', 'addItems')).toEqual([
+      'Press ',
+      ' above and choose one of these:',
+    ]);
+    expect(commonEn['tender.items.add-items']).toBe('Add items');
+  });
+
+  it('says what the spreadsheet card is for', () => {
+    expect(commonEn['tender.items.add-from-spreadsheet-hint']).toBe(
+      'For many items, with their quantities. Fill in the template, or use a list downloaded from another tender.'
+    );
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-12.5 Download the template on the spreadsheet card', () => {
+  it('is a link at the start of the sentence about dropping the file', () => {
+    expect(
+      tAround('tender.items.add-from-spreadsheet-template', 'download')
+    ).toEqual(['', '. Or drop the filled-in file anywhere on this page.']);
+    expect(commonEn['tender.items.download-the-template']).toBe(
+      'Download the template'
+    );
   });
 });
 

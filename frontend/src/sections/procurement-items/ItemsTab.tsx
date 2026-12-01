@@ -26,14 +26,7 @@ import { FilterBar } from '@/ui/elements/selectors/FilterBar';
 import { DataTable, type Column } from '@/ui/elements/table/DataTable';
 import { getNumberCell, getTextCell } from '@/ui/elements/table/tableHelpers';
 import { Text } from '@/ui/elements/typography/Text';
-import {
-  CatalogueIcon,
-  LockIcon,
-  MenuLinesIcon,
-  PlusCircleIcon,
-  TrashIcon,
-  UploadIcon,
-} from '@/ui/icons';
+import { LockIcon, MenuLinesIcon, PlusCircleIcon, TrashIcon } from '@/ui/icons';
 import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { remToPx } from '@/ui/utils/rem';
@@ -42,7 +35,7 @@ import { smoothScrollOptions } from '@/ui/utils/createMediaQuery';
 import { ContentContainer } from '@/ui/layout/ContentContainer/ContentContainer';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
-import { AddItemsChoices } from './AddItemsChoices';
+import { AddItemsChoices, addChoiceIcon } from './AddItemsChoices';
 import { DeleteLinesWindow } from './DeleteLinesWindow';
 import { ImportItemsWindow } from './ImportItemsWindow';
 import { importedMessage, templateCsv, type Added } from './importItems';
@@ -238,17 +231,17 @@ export const ItemsTab: Component = () => {
     {
       value: 'spreadsheet',
       label: t('tender.items.add-from-spreadsheet'),
-      icon: <UploadIcon />,
+      icon: addChoiceIcon('spreadsheet'),
     },
     {
       value: 'master-list',
       label: t('tender.items.add-from-master-list'),
-      icon: <CatalogueIcon />,
+      icon: addChoiceIcon('master-list'),
     },
     {
       value: 'one',
       label: t('tender.items.add-one-at-a-time'),
-      icon: <PlusCircleIcon />,
+      icon: addChoiceIcon('one'),
     },
   ];
   // A signal, so the empty page's arrow follows a remounted button.

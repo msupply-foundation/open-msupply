@@ -1,6 +1,8 @@
 /* The empty Items page: it fills the table's room, and its drawn arrow and
    drop hint are placed against it. A size container, so the arrow follows the
-   page's own width. */
+   page's own width. On the shaded page body (Page `shaded`, the shade the
+   tender page's other tabs show), edge to edge under the white toolbar, so its
+   white panel cards stand out from it, as the tenders prototype draws it. */
 .page {
   /* Measured from Add items and set on the element (AddItemsChoices); the
      arrows show only once it is. */
@@ -10,7 +12,7 @@
   position: relative;
   flex: 1;
   padding: var(--space-6) var(--space-5);
-  border-radius: 1rem;
+  background: var(--page-body-shade);
   transition: background-color var(--motion-fast) ease;
 }
 
@@ -21,7 +23,11 @@
 .page[data-file-over] {
   outline: 2px dashed var(--secondary-dark);
   outline-offset: -2px;
-  background: color-mix(in srgb, var(--secondary-main) 12%, transparent);
+  background: color-mix(
+    in srgb,
+    var(--secondary-main) 12%,
+    var(--page-body-shade)
+  );
 }
 
 /* The heading, the lead line and the cards, at a reading width. */
@@ -36,7 +42,19 @@
   text-align: center;
 }
 
-.lead,
+/* The page's own heading: at the size a page leads with (EmptyState's
+   heading size), semibold, as the tenders prototype draws it. */
+.intro .heading {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+}
+
+/* The line under the heading reads as an instruction, in the body colour
+   with Add items in bold; the cards' text is secondary. */
+.lead {
+  color: var(--text-body);
+}
+
 .text {
   color: var(--text-secondary);
 }
