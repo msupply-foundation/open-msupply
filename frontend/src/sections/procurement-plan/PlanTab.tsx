@@ -56,6 +56,22 @@ import {
 } from './planDetails';
 import { TenderPlan, UpdateTenderDetails } from './tenderPlan.generated';
 
+// The header's save status (saveTracker.ts). A change from a box that keeps
+// the user's typing when a save is refused (`typed`, as the card reports it)
+// isn't redrawn by a later answer from the server, so its failure stays until
+// it is saved or the tab is left. Every other field shows the tender's value,
+// which each answer redraws.
+const PLAN_SHOWN = 'plan:shown';
+
+/** What a Plan change saves: its field, and which category. */
+const planSaveKey = (change: PlanChange, typed: boolean): string => {
+  const field =
+    change.field === 'category' ? `category:${change.key}` : change.field;
+  return typed ? `plan:typed:${field}` : `${PLAN_SHOWN}:${field}`;
+};
+/** An upload or removal in one of the tab's document panels. */
+const documentsSaveKey = (purpose: string) => `plan:documents:${purpose}`;
+
 /**
  * The Plan tab of the tender page (spec/procurement/plan ui-surface P1):
  * notices, the Tender details card and the two document cards, with Next:
@@ -72,11 +88,17 @@ export const PlanTab: Component = () => {
   const canMutate = () => hasPermission('TENDER_MUTATE');
 
   // Read without suspending: a save replaces the node while fields are being
-  // typed in.
+  // typed in. It reads as the tab opens, when every box shows the server's
+  // value, typed ones too: so a Plan save that failed after the tab was last
+  // left is cleared when the tab opens again.
   const [data, { mutate }] = createResource(
     () => ({ storeId: page.storeId, id: page.tenderId }),
     async variables => {
-      const result = await graphqlFetch(TenderPlan, variables);
+      const result = await page.saves.refresh(
+        'plan',
+        graphqlFetch(TenderPlan, variables),
+        read => read.kind === 'success'
+      );
       return result.kind === 'success' &&
         result.data.tender.__typename === 'TenderNode'
         ? result.data.tender
@@ -89,26 +111,34 @@ export const PlanTab: Component = () => {
     {}
   );
   let saves: Promise<void> = Promise.resolve();
-  const runSave = async (change: PlanChange) => {
+  // Resolves to whether the change was kept, for the header's save status.
+  const runSave = async (change: PlanChange): Promise<boolean> => {
     setErrors(change.field, undefined);
     const result = await graphqlFetch(UpdateTenderDetails, {
       storeId: page.storeId,
       input: updateInput(page.tenderId, change),
     });
-    if (result.kind !== 'success') return;
+    if (result.kind !== 'success') return false;
     const response = result.data.updateTender;
     if (response.__typename === 'UpdateTenderError') {
       setErrors(
         rejectionField(response.error, change.field),
         response.error.description
       );
-      return;
+      return false;
     }
     mutate(response);
+    // The answer is the whole plan as the server keeps it, redrawn.
+    page.saves.refreshed(PLAN_SHOWN);
     page.refetch();
+    return true;
   };
-  const save = (change: PlanChange) => {
-    saves = saves.then(() => runSave(change));
+  // Counted as saving from the moment it is queued, so the status doesn't
+  // flicker to Saved between two queued saves.
+  const save = (change: PlanChange, typed: boolean) => {
+    const run = saves.then(() => runSave(change));
+    saves = run.then(() => undefined);
+    void page.saves.track(planSaveKey(change, typed), run);
   };
 
   // The Edit tender window changes the description and method, which aren't
@@ -129,6 +159,8 @@ export const PlanTab: Component = () => {
     if (response.__typename === 'UpdateTenderError')
       return { saved: false, message: response.error.description };
     mutate(response);
+    // The answer is the whole plan as the server keeps it, redrawn.
+    page.saves.refreshed(PLAN_SHOWN);
     page.refetch();
     return { saved: true };
   };
@@ -204,6 +236,8 @@ export const PlanTab: Component = () => {
     page.setNextAction('plan', nextItemsAction(plan()?.status, nextItems))
   );
   onCleanup(() => page.setNextAction('plan', undefined));
+  // Leaving the tab drops what its boxes held.
+  onCleanup(() => page.saves.discard('plan'));
 
   return (
     <Show when={plan()}>
@@ -256,6 +290,9 @@ export const PlanTab: Component = () => {
                   storeId={page.storeId}
                   tenderId={page.tenderId}
                   purpose="INTERNAL"
+                  track={work =>
+                    page.saves.track(documentsSaveKey('INTERNAL'), work)
+                  }
                   {...internalDocumentsPanel(node().status, canMutate())}
                   emptyText={t('tender.plan.internal-empty')}
                 />
@@ -285,6 +322,9 @@ export const PlanTab: Component = () => {
                   storeId={page.storeId}
                   tenderId={page.tenderId}
                   purpose="FOR_SUPPLIERS"
+                  track={work =>
+                    page.saves.track(documentsSaveKey('FOR_SUPPLIERS'), work)
+                  }
                   {...suppliersDocumentsPanel(node().status, canMutate())}
                   emptyText={t('tender.plan.suppliers-empty')}
                 />

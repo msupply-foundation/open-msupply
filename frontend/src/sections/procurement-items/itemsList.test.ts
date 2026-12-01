@@ -56,7 +56,7 @@ import {
   TEMPLATE_HEADINGS,
 } from './itemsToCsv';
 import { showsLineLockedNotice } from './lineWindow';
-import { createDeleteWindow, createMoveWindow } from './lineWindows';
+import { createDeleteWindow, createMoveWindow, isDone } from './lineWindows';
 import { TenderLines } from './tenderItems.generated';
 
 const DONE = { kind: 'done' } as const;
@@ -694,6 +694,12 @@ describe('OMS-REG-PRCM-ITM-06.3 moving several lines keeps their order', () => {
     expect(moveTitle(1)).toBe('Move item');
     expect(moveTitle(2)).toBe('Move 2 items');
     expect(moveHint(6)).toBe('1 to 6. Several items keep their order.');
+  });
+
+  it('counts only a move or delete that was done as kept, for the header (#2444)', () => {
+    expect(isDone({ kind: 'done' })).toBe(true);
+    expect(isDone({ kind: 'refused', refusal: 'Locked' })).toBe(false);
+    expect(isDone({ kind: 'failed' })).toBe(false);
   });
 
   it('moves at once from the window, and Cancel moves nothing', async () => {
