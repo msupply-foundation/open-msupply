@@ -1,4 +1,4 @@
-import { Match, Show, Switch, type Component } from 'solid-js';
+import { For, Match, Show, Switch, type Component } from 'solid-js';
 import { t, tPlural } from '@/intl';
 import { MasterListSelect } from '@/domain/masterList';
 import { Button } from '@/ui/elements/buttons/Button';
@@ -15,6 +15,7 @@ import { remToPx } from '@/ui/utils/rem';
 import type { MasterListItem } from './masterListAdd';
 import {
   createMasterListWindow,
+  masterListCounts,
   type MasterListWindowOptions,
 } from './masterListWindowState';
 
@@ -107,6 +108,7 @@ export const MasterListWindow: Component<MasterListWindowProps> = props => {
       <Stack gap="md">
         <MasterListSelect
           label={t('label.master-list')}
+          placeholder={t('placeholder.choose-a-list')}
           focusTarget={picker}
           inputTestId="tender-items-master-list-select"
           value={listId()}
@@ -123,8 +125,10 @@ export const MasterListWindow: Component<MasterListWindowProps> = props => {
           <Match when={read()}>
             {list => (
               <>
+                {/* The counts are plain text (masterListCounts says why); a
+                    list with nothing to add says so in an info notice. */}
                 <Show
-                  when={list().adding.length > 0}
+                  when={masterListCounts(list())}
                   fallback={
                     <Alert
                       severity="info"
@@ -134,26 +138,14 @@ export const MasterListWindow: Component<MasterListWindowProps> = props => {
                     </Alert>
                   }
                 >
-                  <Alert
-                    severity="success"
-                    testId="tender-items-master-list-summary"
-                  >
-                    <Text>
-                      {tPlural(
-                        'tender.items.master-list-adding',
-                        list().adding.length
-                      )}
-                    </Text>
-                    <Show when={list().skipping.length > 0}>
-                      <Text>
-                        {tPlural(
-                          'tender.items.master-list-skipping',
-                          list().skipping.length
-                        )}
-                      </Text>
-                    </Show>
-                    <Text>{t('tender.items.master-list-no-quantities')}</Text>
-                  </Alert>
+                  {lines => (
+                    <Stack
+                      gap="sm"
+                      data-testid="tender-items-master-list-summary"
+                    >
+                      <For each={lines()}>{line => <Text>{line}</Text>}</For>
+                    </Stack>
+                  )}
                 </Show>
                 <Show when={refusal()}>
                   {message => (
