@@ -674,10 +674,13 @@ export const InitialisationPage: Component<{
         itemToString={code => currencyCodeLabel(code)}
         itemToValue={code => code}
         value={standaloneValues().homeCurrencyCode}
+        // Replace-only: a currency is always picked (.33).
+        clearable={false}
         onChange={code =>
+          code &&
           setStandaloneValues(previous => ({
             ...previous,
-            homeCurrencyCode: code ?? DEFAULT_HOME_CURRENCY,
+            homeCurrencyCode: code,
           }))
         }
         disabled={standaloneSubmitting()}
