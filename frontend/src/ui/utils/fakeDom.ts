@@ -42,6 +42,8 @@ export interface FakeEvent {
   target: FakeElement;
   currentTarget: FakeElement;
   key?: string;
+  /** A popover's `toggle` event: the state it moved to. */
+  newState?: 'open' | 'closed';
   defaultPrevented: boolean;
   preventDefault: () => void;
 }
@@ -54,9 +56,68 @@ export class FakeElement extends FakeNodeBase {
   // Solid's delegated handlers (`$$click`) and plain properties land here.
   [key: string]: unknown;
   tagName: string;
+  /** Inline styles a component sets (a popover's measured top/left). */
+  style: Record<string, string> = {};
   constructor(tagName: string) {
     super();
     this.tagName = tagName;
+  }
+  // Solid's spread reads it (a custom element's name has a dash).
+  get nodeName() {
+    return this.tagName.toUpperCase();
+  }
+  get classList() {
+    const names = () =>
+      (this.getAttribute('class') ?? '').split(/\s+/).filter(Boolean);
+    return {
+      add: (...add: string[]) =>
+        this.setAttribute(
+          'class',
+          [...new Set([...names(), ...add])].join(' ')
+        ),
+      remove: (...remove: string[]) =>
+        this.setAttribute(
+          'class',
+          names()
+            .filter(n => !remove.includes(n))
+            .join(' ')
+        ),
+      contains: (name: string) => names().includes(name),
+    };
+  }
+  contains(node: Child | null): boolean {
+    if (!node) return false;
+    if (node === (this as unknown as Child)) return true;
+    return this.childNodes.some(
+      c => c === node || (c instanceof FakeElement && c.contains(node))
+    );
+  }
+  // The native Popover API, as far as a component drives it: open state, and
+  // the `toggle` event a closing popover fires (light dismiss, Escape).
+  popoverOpen = false;
+  showPopover() {
+    this.popoverOpen = true;
+  }
+  hidePopover() {
+    if (!this.popoverOpen) return;
+    this.popoverOpen = false;
+    fire(this, 'toggle', { newState: 'closed' });
+  }
+  matches(selector: string) {
+    return selector === ':popover-open' && this.popoverOpen;
+  }
+  // Geometry: a box, so placement code runs to the end.
+  offsetHeight = 20;
+  offsetWidth = 100;
+  getBoundingClientRect() {
+    return {
+      top: 100,
+      bottom: 120,
+      left: 100,
+      right: 200,
+      width: 100,
+      height: 20,
+    };
   }
   get firstChild() {
     return this.childNodes[0] ?? null;
@@ -217,16 +278,34 @@ export const parse = (html: string): FakeElement => {
 
 export const fakeDocument = {
   activeElement: null as FakeElement | null,
-  createElement: () => ({
-    set innerHTML(html: string) {
-      this.content = { firstChild: parse(html).firstChild };
-    },
-    content: undefined as unknown,
-  }),
+  // Where a <Portal> with no mount renders.
+  body: new FakeElement('body'),
+  // Solid's templates are <template>s; anything else (a portal's wrapper) is
+  // an element.
+  createElement: (tag: string) =>
+    tag === 'template'
+      ? {
+          set innerHTML(html: string) {
+            this.content = { firstChild: parse(html).firstChild };
+          },
+          content: undefined as unknown,
+        }
+      : new FakeElement(tag),
   createTextNode: (data: string) => new FakeText(data),
   addEventListener: () => {},
   removeEventListener: () => {},
 };
 
 vi.stubGlobal('document', fakeDocument);
-vi.stubGlobal('window', { document: fakeDocument });
+vi.stubGlobal('window', {
+  document: fakeDocument,
+  innerWidth: 1024,
+  innerHeight: 768,
+  addEventListener: () => {},
+  removeEventListener: () => {},
+});
+// A <Portal> checks its mount against it (a <head> mount is special-cased).
+vi.stubGlobal('HTMLHeadElement', class {});
+vi.stubGlobal('getComputedStyle', () => ({ direction: 'ltr' }));
+vi.stubGlobal('requestAnimationFrame', () => 0);
+vi.stubGlobal('cancelAnimationFrame', () => {});

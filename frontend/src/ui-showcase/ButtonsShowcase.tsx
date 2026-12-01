@@ -40,6 +40,16 @@ const ADD_OPTIONS = [
   { value: 'master-list', label: 'Add from master list' },
 ];
 
+const ADD_OPTIONS_BLOCKED = [
+  { value: 'item', label: 'Add item' },
+  {
+    value: 'master-list',
+    label: 'Add from master list',
+    disabled: true,
+    disabledReason: 'Only a new shipment can take a master list.',
+  },
+];
+
 const STATUS_OPTIONS = [
   { value: 'allocated', label: 'Confirm Allocated' },
   { value: 'picked', label: 'Confirm Picked' },
@@ -69,7 +79,15 @@ export const buttonsMetadata: PageMetadata = {
     {
       id: 'buttons-sizes-states',
       title: 'Sizes, states & collapsing',
-      searchTerms: ['size', 'small', 'disabled', 'loading', 'collapsible'],
+      searchTerms: [
+        'size',
+        'small',
+        'disabled',
+        'disabledReason',
+        'reason',
+        'loading',
+        'collapsible',
+      ],
     },
     {
       id: 'buttons-icon',
@@ -344,6 +362,58 @@ export const ButtonsShowcase = () => {
           </Row>
         </DashboardCard>
 
+        <DashboardCard title="Disabled, saying why (disabledReason)">
+          <Lead>
+            A block the user can lift (a permission, a selection, a status)
+            carries its reason in <code>disabledReason</code>, never{' '}
+            <code>title</code>, which a touch screen, a keyboard and Chromium's
+            disabled buttons never show (kdd/disabled-reason).{' '}
+            <strong>Tap, click, tab to or hover</strong> one: it looks disabled
+            but stays focusable, and shows its reason instead of acting. A split
+            button's reason sits on its main half; a disabled menu option shows
+            its reason under its label — open the caret on the last one.
+          </Lead>
+          <Row>
+            <Button
+              variant="secondary"
+              disabled
+              disabledReason="Dispense or clear the list first, then edit."
+            >
+              Edit
+            </Button>
+            <Button
+              variant="danger"
+              icon={<TrashIcon />}
+              disabled
+              disabledReason="You don't have permission to delete this."
+            >
+              Delete
+            </Button>
+            <IconButton
+              icon={<CopyIcon />}
+              label="Make a copy"
+              bordered
+              disabled
+              disabledReason="Select a single shipment to make a copy."
+            />
+            <SplitButton
+              icon={<PlusCircleIcon />}
+              options={ADD_OPTIONS}
+              menuLabel="Add options"
+              disabled
+              disabledReason="This requisition can't be edited."
+              onAction={() => undefined}
+            />
+            <SplitButton
+              variant="secondary"
+              icon={<PlusCircleIcon />}
+              options={ADD_OPTIONS_BLOCKED}
+              menuLabel="Add options"
+              onAction={() => undefined}
+            />
+          </Row>
+        </DashboardCard>
+
         <DashboardCard title="Collapsible — icon-only on phones">
           <Lead>
             Opt-in with <code>collapsible</code> (ui-standards #btn-icons): at
@@ -429,7 +499,12 @@ export const ButtonsShowcase = () => {
               label="Delete"
             />
             {/* Large — a stepper's button, squared with a default field */}
-            <IconButton bordered size="large" icon={<SaveIcon />} label="Save" />
+            <IconButton
+              bordered
+              size="large"
+              icon={<SaveIcon />}
+              label="Save"
+            />
             {/* Bordered medium + disabled */}
             <IconButton bordered icon={<SaveIcon />} label="Save" />
             <IconButton

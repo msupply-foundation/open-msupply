@@ -10,11 +10,16 @@ export interface StatusMenuOption<V extends string = string> {
   /** The option's chip colour — a `--status-*` token, as StatusChip takes. */
   colour: string;
   /**
-   * Offered but not selectable (greyed), with `title` saying why — the
+   * Offered but not selectable (greyed), with `disabledReason` saying why — the
    * "disable with a reason" convention.
    */
   disabled?: boolean;
-  title?: string;
+  /**
+   * Why a disabled status can't be chosen, shown as text under its chip:
+   * choosing it does nothing, so a reason behind a tap or hover would never be
+   * found on touch (kdd/disabled-reason). Only read while `disabled`.
+   */
+  disabledReason?: string;
 }
 
 export interface StatusMenuProps<V extends string = string> {
@@ -106,14 +111,28 @@ export const StatusMenu = <V extends string>(
                   value={option.value}
                   class={styles.item}
                   disabled={option.disabled}
-                  title={option.disabled ? option.title : undefined}
                   data-testid={
                     props.testId
                       ? `${props.testId}-option-${option.value}`
                       : undefined
                   }
                 >
-                  <StatusChip label={option.label} colour={option.colour} />
+                  <Show
+                    when={option.disabled && option.disabledReason}
+                    fallback={
+                      <StatusChip label={option.label} colour={option.colour} />
+                    }
+                  >
+                    {reason => (
+                      <span class={styles.itemText}>
+                        <StatusChip
+                          label={option.label}
+                          colour={option.colour}
+                        />
+                        <span class={styles.itemReason}>{reason()}</span>
+                      </span>
+                    )}
+                  </Show>
                   {/* The current status's mark holds its slot whether or not
                       it shows, so every chip starts on the same line. */}
                   <span class={styles.mark}>
