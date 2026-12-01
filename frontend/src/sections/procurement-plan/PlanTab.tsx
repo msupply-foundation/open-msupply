@@ -24,6 +24,7 @@ import { Stack } from '@/ui/layout/Stack/Stack';
 import { createFocusTarget } from '@/ui/utils/createFocusTarget';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { TenderDocumentsPanel } from '../procurement/documents/TenderDocumentsPanel';
+import { TeamOnlyBadge } from '../procurement/TeamOnlyBadge';
 import {
   TenderBasicsWindow,
   type BasicsSaveResult,
@@ -290,8 +291,7 @@ export const PlanTab: Component = () => {
               surface="panel"
               title={t('tender.plan.internal-notes-title')}
               titleBadge={
-                <StatusBadge
-                  label={t('tender.team-only')}
+                <TeamOnlyBadge
                   icon={<EyeOffIcon />}
                   testId="tender-plan-team-only-tag"
                 />
