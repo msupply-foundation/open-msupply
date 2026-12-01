@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { setDictionaries, setLocale } from '@/intl/intl';
+import { setDictionaries, setLocale, tPlural } from '@/intl/intl';
 import commonEn from '@/intl/locales/en/common.json';
-import { amountFigure, amountText, countUnit } from './amountText';
+import {
+  amountFigure,
+  amountText,
+  countUnit,
+  tidyUnit,
+  unitValue,
+} from './amountText';
 
 setDictionaries({ en: commonEn });
 setLocale('en');
@@ -55,9 +61,9 @@ describe('how the Simple screen writes an amount', () => {
     );
   });
 
+  // OMS-REG-DIS-12.427
   it('leaves the unit out cleanly for a medicine with no unit name', () => {
     const NO_UNIT = { lens: { kind: 'units' }, unitName: null } as const;
-    // No space left before the full stop (OMS-REG-DIS-12.57).
     expect(amountText(NO_UNIT, 'messages.stock-now-shows', 12)).toBe(
       'The system now shows only 12.'
     );
@@ -68,5 +74,18 @@ describe('how the Simple screen writes an amount', () => {
       'How many are there?'
     );
     expect(amountText(NO_UNIT, 'label.units-available')).toBe('available');
+    // A plural message filled by hand, as the amount box's limit is.
+    expect(
+      tidyUnit(
+        tPlural('messages.system-shows-only-selected', 2, {
+          quantity: '3',
+          unit: unitValue(NO_UNIT, 3),
+          selected: '2',
+          available: '1',
+        })
+      )
+    ).toBe(
+      'The system shows only 3 in stock. 2 are selected, so you can add up to 1.'
+    );
   });
 });
