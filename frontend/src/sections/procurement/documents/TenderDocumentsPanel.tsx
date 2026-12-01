@@ -17,6 +17,7 @@ import {
 import {
   documentRows,
   ownedDocumentsVariables,
+  panelEmptyText,
   uploadTenderDocuments,
   type TenderDocumentOwner,
   type TenderDocumentPurpose,
@@ -37,8 +38,9 @@ export interface TenderDocumentsPanelProps {
   /** The list heading, already translated. */
   heading?: string;
   /** Shown when the tender (or the owner) has no documents for this
-   * purpose. Unset, an empty list shows nothing: the panel ends at its upload
-   * area. */
+   * purpose. Unset, an empty list shows nothing while the upload area is
+   * there (the panel ends at it), and "No documents have been uploaded" once
+   * it isn't (`panelEmptyText`). */
   emptyText?: string;
   /** Leave out the upload and list headings, inside a card titled for its
    * documents (DocumentUploadPanel `headingsHidden`). */
@@ -156,7 +158,7 @@ export const TenderDocumentsPanel: Component<
         documents={rows()}
         versioned
         listHeading={props.heading}
-        emptyText={props.emptyText ?? null}
+        emptyText={panelEmptyText(props.emptyText, props.canUpload)}
         headingsHidden={props.headingsHidden}
         fullWidth={props.fullWidth}
         accept={ACCEPT}
