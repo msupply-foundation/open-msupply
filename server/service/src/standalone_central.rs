@@ -216,7 +216,7 @@ pub fn seed_standalone_central_records(
 }
 
 /// Blank gives `DEFAULT_HOME_CURRENCY_CODE`; otherwise uppercased.
-fn parse_home_currency_code(code: Option<&str>) -> Result<String, InitialiseAsCentralServerError> {
+pub fn parse_home_currency_code(code: Option<&str>) -> Result<String, InitialiseAsCentralServerError> {
     let code = code.map(str::trim).unwrap_or_default();
     if code.is_empty() {
         return Ok(DEFAULT_HOME_CURRENCY_CODE.to_string());
