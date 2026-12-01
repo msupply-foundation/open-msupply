@@ -2771,6 +2771,7 @@
   "report.confirm-date": "Confirm date",
   "report.confirm-delivery-date-by-email": "Please confirm the delivery date by return email.",
   "report.confirmed-date": "Confirmed date",
+  "report.picked-or-received-date": "Picked/Received date",
   "report.consolidated-amc-clients": "Consolidated AMC of clients",
   "report.consumption": "Consumption",
   "report.consumption-last-month": "Monthly usage (last month)",
