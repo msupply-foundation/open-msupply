@@ -107721,6 +107721,32 @@
    "is_integrated": false
   },
   {
+   "cursor": 3597,
+   "record_id": "e2e_perm_poviewer_InboundShipmentExternalQuery",
+   "received_datetime": "2026-10-20T00:00:00",
+   "integration_started_datetime": null,
+   "integration_datetime": null,
+   "integration_error": null,
+   "integration_result": null,
+   "table_name": "user_permission",
+   "action": "Upsert",
+   "data": {
+    "id": "e2e_perm_poviewer_InboundShipmentExternalQuery",
+    "user_id": "e2e_user_poviewer",
+    "store_id": "e2e_po_store",
+    "permission": "InboundShipmentExternalQuery",
+    "context_id": null
+   },
+   "sync_version": "V7",
+   "app_version": null,
+   "source_site_id": 6,
+   "store_id": "e2e_po_store",
+   "transfer_store_id": null,
+   "patient_id": null,
+   "reference_id": null,
+   "is_integrated": false
+  },
+  {
    "cursor": 3255,
    "record_id": "e2e_perm_poviewer_LogQuery",
    "received_datetime": "2026-10-20T00:00:00",
