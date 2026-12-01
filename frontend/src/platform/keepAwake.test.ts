@@ -33,6 +33,11 @@ describe('keepAwake / allowSleep on Android (OMS-REG-LGN-03.35)', () => {
   const plugin = {
     keepAwake: vi.fn(() => Promise.resolve()),
     allowSleep: vi.fn(() => Promise.resolve()),
+    // Like Capacitor's plugin proxy, which answers every property: awaiting
+    // the plugin itself, or resolving a promise with it, calls this.
+    then: vi.fn(() => {
+      throw new Error('"KeepAwake.then()" is not implemented on android');
+    }),
   };
 
   const load = async () => {
