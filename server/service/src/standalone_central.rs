@@ -6,10 +6,10 @@ use crate::{
 };
 use chrono::{Local, Utc};
 use repository::{
-    CurrencyRow, CurrencyRowRepository, KeyType, KeyValueStoreRepository, NameRow,
-    NameRowRepository, NameRowType, NameStoreJoinRepository, NameStoreJoinRow, PermissionType,
-    RepositoryError, SiteRow, SiteRowRepository, StorageConnection, StoreRow, StoreRowRepository,
-    UserPermissionRow, UserPermissionRowRepository, UserStoreJoinRow, UserStoreJoinRowRepository,
+    CurrencyRepository, CurrencyRow, KeyType, KeyValueStoreRepository, NameRow, NameRowRepository,
+    NameRowType, NameStoreJoinRepository, NameStoreJoinRow, PermissionType, RepositoryError,
+    SiteRow, SiteRowRepository, StorageConnection, StoreRow, StoreRowRepository, UserPermissionRow,
+    UserPermissionRowRepository, UserStoreJoinRow, UserStoreJoinRowRepository,
 };
 use util::{
     constants::{BUILD_NAME_CODE, INVENTORY_ADJUSTMENT_NAME_CODE, REPACK_NAME_CODE},
@@ -171,7 +171,7 @@ pub fn seed_standalone_central_records(
     let now = Utc::now().naive_utc();
 
     // Empty table only, so imported currencies are left alone.
-    if CurrencyRowRepository::new(con).find_all()?.is_empty() {
+    if CurrencyRepository::new(con).count(None)? == 0 {
         // No user time zone here, so the server's date.
         let today = Local::now().date_naive();
         upsert_currency_unchecked(
@@ -216,7 +216,9 @@ pub fn seed_standalone_central_records(
 }
 
 /// Blank gives `DEFAULT_HOME_CURRENCY_CODE`; otherwise uppercased.
-pub fn parse_home_currency_code(code: Option<&str>) -> Result<String, InitialiseAsCentralServerError> {
+pub fn parse_home_currency_code(
+    code: Option<&str>,
+) -> Result<String, InitialiseAsCentralServerError> {
     let code = code.map(str::trim).unwrap_or_default();
     if code.is_empty() {
         return Ok(DEFAULT_HOME_CURRENCY_CODE.to_string());
@@ -287,9 +289,9 @@ mod test {
         user_account::UserAccountService,
     };
     use repository::{
-        EqualFilter, ItemRow, ItemRowRepository, ItemType, NameRowRepository, SiteRowRepository,
-        StoreRowRepository, UserAccountRowRepository, UserPermissionFilter,
-        UserPermissionRepository, mock::MockDataInserts, test_db::setup_all,
+        CurrencyRowRepository, EqualFilter, ItemRow, ItemRowRepository, ItemType,
+        NameRowRepository, SiteRowRepository, StoreRowRepository, UserAccountRowRepository,
+        UserPermissionFilter, UserPermissionRepository, mock::MockDataInserts, test_db::setup_all,
     };
     use util::{assert_matches, constants::SYSTEM_NAME_CODES};
 
