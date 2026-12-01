@@ -367,9 +367,15 @@ fn format_html_document(document: GeneratedReport, language: &Option<String>) ->
     } else {
         ""
     };
+    // The charset is declared first in <head> (#2850). Headless Chrome opens
+    // the PDF's HTML from a file, which carries no charset, so without the
+    // <meta> it guesses the encoding from the first 256 KB. A store logo is an
+    // all-ASCII data URL: a big one pushes every non-ASCII character past that
+    // point, and Chrome decodes the UTF-8 as Windows-1252, printing Dari as
+    // "Ø¨Ø±Ú†Ø³Ø¨" and French "Téléphone" as "TÃ©lÃ©phone".
     format!(
         "<html dir=\"{dir}\">
-    <head>{rtl_style}</head>
+    <head><meta charset=\"utf-8\">{rtl_style}</head>
     <body>
         <table class=\"paging\">
             <thead>
@@ -394,6 +400,53 @@ fn format_html_document(document: GeneratedReport, language: &Option<String>) ->
         document.document,
         document.footer.unwrap_or("".to_string())
     )
+}
+
+#[cfg(test)]
+mod format_html_document_test {
+    use super::{GeneratedReport, format_html_document};
+
+    fn wrap(language: Option<&str>) -> String {
+        format_html_document(
+            GeneratedReport {
+                document: "<p>برچسب حمل‌ونقل</p>".to_string(),
+                header: Some("<p>header</p>".to_string()),
+                footer: None,
+            },
+            &language.map(str::to_string),
+        )
+    }
+
+    // #2850: browsers only look for a <meta charset> in the first 1024 bytes,
+    // and it has to come before any content, or Chrome guesses the encoding.
+    fn assert_declares_utf8_first(html: &str) {
+        let lower = html.to_ascii_lowercase();
+        let meta = lower
+            .find("<meta charset=\"utf-8\">")
+            .expect("declares UTF-8");
+        assert!(meta < 1024, "<meta charset> at byte {meta}, past 1024");
+        // Only the rtl wrapper has a <style>; every wrapper has a body and content.
+        assert!(lower.contains("<body") && lower.contains("<p>"));
+        for later in ["<style", "<body", "<p>"] {
+            if let Some(at) = lower.find(later) {
+                assert!(meta < at, "<meta charset> comes after {later}");
+            }
+        }
+    }
+
+    #[test]
+    fn declares_utf8_first_left_to_right() {
+        assert_declares_utf8_first(&wrap(None));
+        assert_declares_utf8_first(&wrap(Some("fr")));
+    }
+
+    #[test]
+    fn declares_utf8_first_right_to_left() {
+        // Dari takes the rtl branch, which adds a <style> to <head>.
+        let html = wrap(Some("prs"));
+        assert!(html.contains("<style>"), "the rtl wrapper has its style");
+        assert_declares_utf8_first(&html);
+    }
 }
 
 pub struct ReportService;
