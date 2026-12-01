@@ -104,7 +104,10 @@ fn add_document(connection: &repository::StorageConnection, base_dir: &str) {
         })
         .unwrap();
     let files = StaticFileService::new(base_dir).unwrap();
-    for (index, name) in ["terms-v1.pdf", "terms-v2.pdf"].into_iter().enumerate() {
+    for (index, name) in ["Terms of supply v1.pdf", "Terms of supply v2.pdf"]
+        .into_iter()
+        .enumerate()
+    {
         let file = files
             .store_file(
                 name,
@@ -407,15 +410,19 @@ async fn hsh_upload_sends_the_tender() {
             "totalCount": 0, "nodes": []
         } } }));
     });
-    // covers: OMS-REG-PRCM-HSH-03.8 — the latest version only
+    // covers: OMS-REG-PRCM-HSH-03.8 — the latest version only, its file name as the part's name
+    // (HSH's description for it) as a browser sends it: HSH reads no `name*=`, so a name with a
+    // space has to arrive as written
     let file = server.mock(|when, then| {
         when.method(POST)
             .path(format!("/files/tender_requests/{TENDER}"))
             .header("authorization", "Bearer t1")
-            .body_includes("filename=\"terms-v2.pdf\"")
-            .body_includes("terms-v2.pdf");
+            .body_includes(
+                "Content-Disposition: form-data; name=\"Terms of supply v2.pdf\"; \
+                 filename=\"Terms of supply v2.pdf\"\r\n",
+            );
         then.status(200).json_body(json!([{
-            "id": "hsh_file", "name": "terms-v2.pdf", "filename": "terms-v2.pdf",
+            "id": "hsh_file", "name": "Terms of supply v2.pdf", "filename": "Terms of supply v2.pdf",
             "mime_type": "application/pdf"
         }]));
     });
@@ -460,6 +467,71 @@ async fn hsh_upload_sends_the_tender() {
         tender_logs(&connection, TENDER, ActivityLogType::TenderPublishedOnHsh).len(),
         1
     );
+}
+
+#[actix_rt::test]
+async fn hsh_upload_sends_a_document_name_with_quotes_and_line_breaks() {
+    use super::{HshClient, types::HshFile};
+
+    let server = MockServer::start();
+    mock_sign_in(&server);
+    let client = HshClient::new(HshSettings {
+        is_enabled: true,
+        url: server.base_url(),
+        username: "integration".to_string(),
+        password: "secret".to_string(),
+        ..Default::default()
+    })
+    .unwrap();
+    let document = |description: &str, file_name: &str| HshFile {
+        file_name: file_name.to_string(),
+        description: description.to_string(),
+        mime_type: Some("application/pdf".to_string()),
+        bytes: bytes::Bytes::from_static(b"Terms"),
+    };
+
+    // covers: OMS-REG-PRCM-HSH-03.8 — the name goes out inside `name="…"` as a browser sends it,
+    // with `"` and `\` escaped, so HSH reads it back as written
+    let mut quoted = server.mock(|when, then| {
+        when.method(POST)
+            .path(format!("/files/tender_requests/{TENDER}"))
+            .body_includes(
+                r#"Content-Disposition: form-data; name="Terms \"final\" C:\\v2.pdf"; filename="Terms \"final\" C:\\v2.pdf""#,
+            );
+        then.status(200).json_body(json!([{
+            "id": "hsh_file", "name": "Terms \"final\" C:\\v2.pdf",
+            "filename": "Terms \"final\" C:\\v2.pdf", "mime_type": "application/pdf"
+        }]));
+    });
+    let sent = client
+        .upload_tender_request_file(
+            TENDER,
+            &document(r#"Terms "final" C:\v2.pdf"#, r#"Terms "final" C:\v2.pdf"#),
+        )
+        .await
+        .unwrap();
+    quoted.assert();
+    assert_eq!(sent[0].description, r#"Terms "final" C:\v2.pdf"#);
+    quoted.delete();
+
+    // A line break would end the header, so it goes as a space
+    let line_break = server.mock(|when, then| {
+        when.method(POST)
+            .path(format!("/files/tender_requests/{TENDER}"))
+            .body_includes(
+                "Content-Disposition: form-data; name=\"Terms of  supply.pdf\"; \
+                 filename=\"terms.pdf\"\r\n",
+            );
+        then.status(200).json_body(json!([{
+            "id": "hsh_file", "name": "Terms of  supply.pdf", "filename": "terms.pdf",
+            "mime_type": "application/pdf"
+        }]));
+    });
+    client
+        .upload_tender_request_file(TENDER, &document("Terms of\r\nsupply.pdf", "terms.pdf"))
+        .await
+        .unwrap();
+    line_break.assert();
 }
 
 #[actix_rt::test]
@@ -631,7 +703,7 @@ async fn hsh_upload_carries_on_after_stopping() {
             .body_includes("query TenderRequestUploads(");
         then.status(200).json_body(json!({ "data": { "tenderRequestUploads": {
             "totalCount": 1,
-            "nodes": [{ "id": "hsh_file", "fileName": "terms-v2.pdf", "description": "terms-v2.pdf" }]
+            "nodes": [{ "id": "hsh_file", "fileName": "Terms of supply v2.pdf", "description": "Terms of supply v2.pdf" }]
         } } }));
     });
     let file = server.mock(|when, then| {

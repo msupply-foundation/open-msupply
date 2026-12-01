@@ -585,8 +585,12 @@ impl HshClient {
                 .mime_str(mime_type)
                 .map_err(|error| HshError::UnexpectedResponse(error.to_string()))?;
         }
-        // HSH keeps the part's name as the file's description
-        let form = reqwest::multipart::Form::new().part(file.description.clone(), part);
+        // HSH keeps the part's name as the file's description. Percent-encoding is off because
+        // reqwest writes a name with a space or accent as `name*=utf-8''…`, which HSH doesn't
+        // read, so the name goes out as `name="…"`, as a browser sends it.
+        let form = reqwest::multipart::Form::new()
+            .percent_encode_noop()
+            .part(quoted_part_name(&file.description), part);
         self.http
             .post(url)
             .header(AUTHORIZATION, format!("Bearer {token}"))
@@ -685,4 +689,12 @@ fn id_of(value: &Value) -> Result<String, HshError> {
         .and_then(Value::as_str)
         .map(str::to_string)
         .ok_or_else(|| HshError::UnexpectedResponse("no id".to_string()))
+}
+
+/// A multipart part's name, ready to go out unencoded inside `name="…"`: `\` and `"` escaped as
+/// reqwest escapes a file name, and a line break, which would end the header, made a space
+fn quoted_part_name(name: &str) -> String {
+    name.replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace(['\r', '\n'], " ")
 }
