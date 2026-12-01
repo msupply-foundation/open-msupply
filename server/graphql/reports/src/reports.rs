@@ -60,6 +60,7 @@ pub enum ReportContext {
     CustomerReturn,
     StockMovement,
     PrescriptionRequest,
+    Tender,
 }
 
 #[derive(InputObject, Clone)]

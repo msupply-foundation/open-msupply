@@ -100,6 +100,12 @@ rendering among the English strings containing the term.
 | clear                   | مسح                   | 4 of 4      |                                                                                                   |
 | common medicines | الأدوية الشائعة |  | settled 2026-11-26 (Simple screen common medicines editor) |
 
+### Terms settled for the Health Supply Hub settings (2026-11-27)
+
+- **integration user** → _مستخدم التكامل_ (not _دمج_, which is sync's merging of records)
+- **custom server** → _خادم مخصص_
+- **live (HSH, against a test server)** → _الفعلي_ (_الرسمي_ would also work)
+
 ## Right-to-left notes
 
 - **Comma:** _،_ (28 strings). A Latin comma beside Arabic text appears twice
@@ -119,6 +125,7 @@ rendering among the English strings containing the term.
 
 ## Open questions for reviewers
 
+- **bid vs quote** (tenders, 2026-11): an RFT's responses are bids and an RFQ's quotes, on screen. Drafts use _عطاء / عطاءات_ for bid (from the catalog's RFT wording) and _عرض سعر / عروض الأسعار_ for quote.
 - **upload vs download.** "Upload" is _تحميل_ (10 of 10), but _تحميل_ is also the common
   Arabic word for "download", and `button.download` uses it. "Download" is otherwise _تنزيل_ (7
   of 8). Screens that show both (central data) depend on _تنزيل_ = download, _تحميل_ = upload.

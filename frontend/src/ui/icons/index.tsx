@@ -696,6 +696,19 @@ export const ArrowRightIcon = (props: IconProps) => (
   </Stroke>
 );
 
+/*
+ * Opens on another site, in a new tab: an arrow out of a box (the tenders
+ * prototype's "Open on Health Supply Hub"). Not UploadIcon, which reads as
+ * sending something again. Points up and to the inline end, so RTL mirrors it.
+ */
+export const ExternalLinkIcon = (props: IconProps) => (
+  <Stroke viewBox="0 0 24 24" data-flip-rtl="" {...props}>
+    <path d="M13.5 4H20v6.5" />
+    <path d="M20 4l-9 9" />
+    <path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />
+  </Stroke>
+);
+
 /* Points back, to the inline start: mirrors in RTL like ArrowRight. */
 /* Hugeicons: ArrowLeft02Icon */
 export const ArrowLeftIcon = (props: IconProps) => (

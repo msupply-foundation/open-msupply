@@ -261,7 +261,9 @@ server_source_key() {
   done < <(git -C "$OMS_DIR" ls-files -z --cached --others --exclude-standard server)
   {
     # rustc -V: an unpinned toolchain updated by rustup changes no file here.
-    echo "host=$(uname -sm) profile=debug rustc=$(cd "$SERVER_DIR" && rustc -V 2>/dev/null)"
+    # cache=v2: entries built before pipeline worktrees built through
+    # cargo-locked.py may hold another worktree's crates, so none of them match.
+    echo "host=$(uname -sm) profile=debug rustc=$(cd "$SERVER_DIR" && rustc -V 2>/dev/null) cache=v2"
     (cd "$OMS_DIR" && printf '%s\0' ${files[@]+"${files[@]}"} | xargs -0 shasum -a 256)
   } | shasum -a 256 | cut -c1-16
 }
@@ -289,6 +291,9 @@ else
     cp "$BIN_DIR/remote_server" "$BIN_DIR/remote_server_cli" "$CACHE_TMP/"
     [[ -d "$SERVER_CACHE_DIR" ]] || mv "$CACHE_TMP" "$SERVER_CACHE_DIR"
     rm -rf "$CACHE_TMP"
+    # Run from the cached copy, as a cache hit does: the target dir may be
+    # shared, and another build can replace its binaries before they start.
+    BIN_DIR="$SERVER_CACHE_DIR"
     echo "Server build cached for next time ($SERVER_CACHE_DIR)"
     # Each entry is ~0.8GB of debug binaries: keep the 5 most recently used,
     # and sweep temp dirs an interrupted copy left behind.

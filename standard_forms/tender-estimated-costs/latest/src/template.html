@@ -1,0 +1,72 @@
+<style>
+  {% include "style.css" %}
+</style>
+
+{# An unambiguous day month year, e.g. 28 Oct 2026, whatever the reader's date settings #}
+{% macro datetime(value) %}{% if value %}{{ value | date(format="%-d %b %Y", timezone=arguments.timezone | default(value="UTC")) }}{% endif %}{% endmacro datetime %}
+
+{% set costs = data.estimatedCosts %}
+{% set no_data = t(k="messages.no-data-available", f="No data available") %}
+{% if costs.currencyCode %}{% set currency = " (" ~ costs.currencyCode ~ ")" %}{% else %}{% set currency = "" %}{% endif %}
+
+<table class="lines">
+  <thead>
+    <tr>
+      <th class="number">{{ t(k="label.line-number", f="Line") }}</th>
+      <th>{{ t(k="label.code", f="Code") }}</th>
+      <th class="wide">{{ t(k="label.item-name", f="Item name") }}</th>
+      {% if costs.isLastPurchase %}
+      <th>{{ t(k="report.date-received", f="Date received") }}</th>
+      <th class="number">{{ t(k="report.purchase-pack-size", f="Purchase pack size") }}</th>
+      <th class="number">{{ t(k="report.purchase-price-per-pack", f="Purchase price per pack") }}{{ currency }}</th>
+      {% endif %}
+      <th class="number">{{ t(k="label.num-packs", f="Number of packs") }}</th>
+      <th class="number">{{ t(k="label.pack-size", f="Pack size") }}</th>
+      <th class="number">{{ t(k="report.estimated-cost-per-pack", f="Estimated cost per pack") }}{{ currency }}</th>
+      <th class="number">{{ t(k="label.total-cost", f="Total cost") }}{{ currency }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in costs.rows -%}
+    <tr class="line{% if not row.hasPrice %} no_price{% endif %}">
+      <td class="number">{{ row.lineNumber }}</td>
+      <td>{{ row.itemCode }}</td>
+      <td>{{ row.itemName }}</td>
+      {% if costs.isLastPurchase %}
+      <td>{% if row.purchase %}{{ self::datetime(value=row.purchase.receivedDatetime) }}{% endif %}</td>
+      <td class="number">{% if row.purchase %}{{ row.purchase.packSizeText }}{% endif %}</td>
+      <td class="number">{% if row.purchase %}{{ row.purchase.costPricePerPackText }}{% endif %}</td>
+      {% endif %}
+      <td class="number">{{ row.quantityText }}</td>
+      <td class="number">{% if row.isTotalQuantity %}-{% else %}{{ row.packSizeText }}{% endif %}</td>
+      <td class="number">{% if not row.hasPrice %}{{ no_data }}{% elif row.isTotalQuantity %}-{% else %}{{ row.predictedPricePerPackText }}{% endif %}</td>
+      <td class="number">{% if not row.hasPrice %}{{ no_data }}{% elif row.predictedCostText %}{{ row.predictedCostText }}{% else %}-{% endif %}</td>
+    </tr>
+    {%- endfor %}
+    <tr excel-type="total-row" class="total">
+      <td>{{ t(k="label.total", f="Total") }}</td>
+      <td></td>
+      <td></td>
+      {% if costs.isLastPurchase %}
+      <td></td>
+      <td></td>
+      <td></td>
+      {% endif %}
+      <td></td>
+      <td></td>
+      <td></td>
+      <td class="number">{{ costs.totalCostText }}</td>
+    </tr>
+    {% if costs.linesWithoutPrice > 0 %}
+    <tr excel-type="total-row" class="without_price">
+      <td colspan="10">
+        {% if costs.linesWithoutPrice == 1 -%}
+        1 {{ t(k="report.line-has-no-price-on-this-basis", f="line has no price on this basis.") }}
+        {%- else -%}
+        {{ costs.linesWithoutPrice }} {{ t(k="report.lines-have-no-price-on-this-basis", f="lines have no price on this basis.") }}
+        {%- endif %}
+      </td>
+    </tr>
+    {% endif %}
+  </tbody>
+</table>

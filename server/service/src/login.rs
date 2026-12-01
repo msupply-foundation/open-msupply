@@ -615,9 +615,9 @@ mod test {
 
     use httpmock::{Method::POST, MockServer};
     use repository::{
-        EqualFilter, KeyType, KeyValueStoreRepository, SyncVersion, UserAccountRow,
+        EqualFilter, KeyType, KeyValueStoreRepository, PermissionType, SyncVersion, UserAccountRow,
         UserAccountRowRepository, UserFilter, UserPermissionFilter, UserPermissionRepository,
-        UserRepository,
+        UserPermissionRow, UserPermissionRowRepository, UserRepository, UserStoreJoinRowRepository,
         mock::{
             MockDataInserts, mock_store_a, mock_user_account_a, mock_user_empty_hashed_password,
             mock_user_store_join_a_store_a,
@@ -861,6 +861,58 @@ mod test {
             .delete("user_a_server_admin")
             .unwrap();
         assert!(login().await.is_ok());
+    }
+
+    /// spec/procurement/data.md § Permissions: the tender permissions come only from the user's
+    /// 4D permissions, so a login that reads the stored permissions (here an offline V7 login)
+    /// gives none the user doesn't already hold.
+    #[actix_rt::test]
+    async fn login_gives_no_tender_permission_the_user_does_not_hold() {
+        let mut fixture =
+            SessionFixture::new_v7("login_gives_no_tender_permission_the_user_does_not_hold").await;
+        // Nothing listens on port 1, so central is unreachable and the login is verified locally
+        fixture.central_server_url = "http://127.0.0.1:1".to_string();
+
+        let connection = &fixture.context.connection;
+        let tender_permissions = || {
+            UserPermissionRepository::new(connection)
+                .query_by_filter(
+                    UserPermissionFilter::new()
+                        .user_id(EqualFilter::equal_to(fixture.user_id.clone()))
+                        .permission(EqualFilter::equal_any(vec![
+                            PermissionType::TenderQuery,
+                            PermissionType::TenderMutate,
+                            PermissionType::TenderConfirm,
+                            PermissionType::TenderQuoteQuery,
+                            PermissionType::TenderQuoteMutate,
+                            PermissionType::TenderContractQuery,
+                        ])),
+                )
+                .unwrap()
+        };
+        assert!(
+            !UserStoreJoinRowRepository::new(connection)
+                .find_many_by_user_id(&fixture.user_id)
+                .unwrap()
+                .is_empty()
+        );
+
+        // One held before the login stays the only one
+        UserPermissionRowRepository::new(connection)
+            .upsert_one(&UserPermissionRow {
+                id: "held_before_login".to_string(),
+                user_id: fixture.user_id.clone(),
+                store_id: Some(mock_store_a().id),
+                permission: PermissionType::TenderQuery,
+                context_id: None,
+            })
+            .unwrap();
+
+        fixture.login().await;
+
+        let held = tender_permissions();
+        assert_eq!(held.len(), 1);
+        assert_eq!(held[0].id, "held_before_login");
     }
 
     /// Security audit DS-4: a session issued against the old credentials must not

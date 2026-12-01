@@ -31,6 +31,7 @@ import {
 } from '@/ui/elements/table/DataTable';
 import {
   AbsentValue,
+  CellMessage,
   CommentHeader,
   getCellDefinition,
   getDateCell,
@@ -92,7 +93,6 @@ import { stripEmpty } from '@/typeHelpers';
 import { stocktakePreferences } from '@/store/storeContext';
 import { dosesCounted, dosesPerUnit } from './lines/doses';
 import { isUncounted, lineDifference } from './lines/stocktakeLine';
-import styles from './StocktakeDetailView.module.css';
 import { Num } from '@/ui/elements/typography/Num';
 
 // The stocktake detail view. The page shell (breadcrumb back to the list + an
@@ -888,7 +888,7 @@ const StocktakeDetailView: Component = () => {
       // (lineErrorMessage) — a count that would take available stock below
       // zero, stock that moved since the snapshot, and so on. On a card this
       // cell is the header badge, which has no room for a sentence: the badge
-      // drops the message (data-cell-message) and the card-only field below
+      // drops the message (CellMessage) and the card-only field below
       // carries it.
       cell: info => (
         <>
@@ -898,11 +898,7 @@ const StocktakeDetailView: Component = () => {
             <Num value={info.getValue<number | null | undefined>() ?? 0} />
           )}
           <Show when={lineErrorMessage(info.row.original)}>
-            {message => (
-              <span class={styles.lineError} data-cell-message>
-                {message()}
-              </span>
-            )}
+            {message => <CellMessage>{message()}</CellMessage>}
           </Show>
         </>
       ),
@@ -919,9 +915,7 @@ const StocktakeDetailView: Component = () => {
         hideOnCardWhen: (line: Line) => !lineErrorMessage(line),
       },
       cell: info => (
-        <span class={styles.lineError}>
-          {lineErrorMessage(info.row.original)}
-        </span>
+        <CellMessage>{lineErrorMessage(info.row.original)}</CellMessage>
       ),
     },
     // Doses counted (gated by manageVaccinesInDoses) — client-side, vaccine

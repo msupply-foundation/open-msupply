@@ -65,6 +65,14 @@ const backendProxy = (proxyTarget: string) => ({
   // Sync-file store (upload/download/delete of record documents, e.g. an
   // inbound shipment's attachments) — a REST endpoint, not GraphQL.
   '/sync_files': { target: proxyTarget, changeOrigin: true },
+  // Tender files (procurement): document uploads, a supplier's quote template
+  // and the returned template's upload — REST endpoints, not GraphQL.
+  '/tender_documents': { target: proxyTarget, changeOrigin: true },
+  '/tender_quote_template': { target: proxyTarget, changeOrigin: true },
+  '/tender_returned_quote_template': {
+    target: proxyTarget,
+    changeOrigin: true,
+  },
   // Dispensing-label printing (prescriptions) — a REST endpoint.
   '/print': { target: proxyTarget, changeOrigin: true },
   // Staged report/plugin upload (POST /upload → {file_id}).
