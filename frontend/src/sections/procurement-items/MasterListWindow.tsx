@@ -5,6 +5,7 @@ import { Button } from '@/ui/elements/buttons/Button';
 import { CancelButton } from '@/ui/elements/buttons/StandardButtons';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { Dialog } from '@/ui/elements/feedback/Dialog';
+import { LiveRegion } from '@/ui/elements/feedback/LiveRegion';
 import { Spinner } from '@/ui/elements/feedback/Spinner';
 import { DataTable, type Column } from '@/ui/elements/table/DataTable';
 import { getTextCell } from '@/ui/elements/table/tableHelpers';
@@ -37,6 +38,10 @@ export const MasterListWindow: Component<MasterListWindowProps> = props => {
   const state = createMasterListWindow(props);
   const { listId, chosen, read, count, busy, refusal, choose, add } = state;
   const picker = createFocusTarget();
+  const counts = () => {
+    const list = read();
+    return list ? masterListCounts(list) : undefined;
+  };
 
   const rows = (): Row[] => {
     const list = read();
@@ -115,6 +120,19 @@ export const MasterListWindow: Component<MasterListWindowProps> = props => {
           disabled={busy()}
           onChange={id => void choose(id ?? undefined)}
         />
+        {/* What adding the chosen list would do, as plain text
+            (masterListCounts says why). A live region on the window from the
+            start, so a screen reader reads the counts out when they appear;
+            a status region added together with its text is often not read. */}
+        <LiveRegion>
+          <Show when={counts()}>
+            {lines => (
+              <Stack gap="sm" data-testid="tender-items-master-list-summary">
+                <For each={lines()}>{line => <Text>{line}</Text>}</For>
+              </Stack>
+            )}
+          </Show>
+        </LiveRegion>
         <Switch>
           <Match when={chosen()?.kind === 'reading'}>
             <Spinner center />
@@ -125,27 +143,14 @@ export const MasterListWindow: Component<MasterListWindowProps> = props => {
           <Match when={read()}>
             {list => (
               <>
-                {/* The counts are plain text (masterListCounts says why); a
-                    list with nothing to add says so in an info notice. */}
-                <Show
-                  when={masterListCounts(list())}
-                  fallback={
-                    <Alert
-                      severity="info"
-                      testId="tender-items-master-list-summary"
-                    >
-                      {t('tender.items.master-list-all-on-tender')}
-                    </Alert>
-                  }
-                >
-                  {lines => (
-                    <Stack
-                      gap="sm"
-                      data-testid="tender-items-master-list-summary"
-                    >
-                      <For each={lines()}>{line => <Text>{line}</Text>}</For>
-                    </Stack>
-                  )}
+                {/* A list with nothing to add says so in an info notice. */}
+                <Show when={list().adding.length === 0}>
+                  <Alert
+                    severity="info"
+                    testId="tender-items-master-list-summary"
+                  >
+                    {t('tender.items.master-list-all-on-tender')}
+                  </Alert>
                 </Show>
                 <Show when={refusal()}>
                   {message => (

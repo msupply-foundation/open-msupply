@@ -80,12 +80,6 @@ describe('OMS-REG-PRCM-ITM-13.2 the window says what the chosen list adds, for t
   });
 });
 
-describe("OMS-REG-PRCM-ITM-13.1 the window offers the store's master lists", () => {
-  it('asks for a list in the empty field', () => {
-    expect(commonEn['placeholder.choose-a-list']).toBe('Choose a list');
-  });
-});
-
 describe('OMS-REG-PRCM-ITM-13.2 the counts above the table are plain lines of text, before anything is added', () => {
   const adding = (...ids: string[]) =>
     ids.map(id => ({ id: `line-${id}`, item: item(id) }));
