@@ -39,6 +39,7 @@ import { renderTemplate } from './renderTemplate';
 import { hiddenEdges } from './scrollEdges';
 import {
   refetchIndicatorHome,
+  showsFullScreenToggle,
   showsToolbarRow,
   type ToolbarInputs,
 } from './toolbarState';
@@ -337,11 +338,11 @@ export type DataTableProps<T, K extends string, G extends string = never> = {
    */
   emptyGraphic?: boolean;
   /**
-   * Show the full-screen toggle in the control bar. Default true. Pass false
-   * where full
-   *  screen makes no sense — e.g. a table inside a modal (the shell it would
-   *  toggle isn't the host). The card-switch + column-settings controls are
-   *  unaffected.
+   * Show the full-screen toggle in the control bar. Default true, except
+   * inside a `<Dialog>`, where it defaults to false: full screen is a
+   * shell-level mode, so from a dialog it would resize the page behind it, not
+   * the table (#2768). Pass false where else full screen makes no sense. The
+   * card-switch + column-settings controls are unaffected.
    */
   showFullScreen?: boolean;
   /**
@@ -767,8 +768,16 @@ export function DataTable<T, K extends string, G extends string = never>(
   );
   const pxToRemSizing = (px: ColumnSizingState): ColumnSizingState =>
     Object.fromEntries(Object.entries(px).map(([id, p]) => [id, pxToRem(p)]));
+  // A table with no `setConfig` (a dialog's review table) has nowhere to
+  // persist a resize, so it keeps the widths itself for as long as it's on
+  // screen. Without this a dragged column snapped back on release (#2768).
+  const [localSizingPx, setLocalSizingPx] = createSignal<ColumnSizingState>();
+  const commitSizing = (px: ColumnSizingState) => {
+    if (props.setConfig) props.setConfig('columnSizing', pxToRemSizing(px));
+    else setLocalSizingPx(px);
+  };
   const columnSizing = (): ColumnSizingState =>
-    transientSizing() ?? configSizingPx();
+    transientSizing() ?? localSizingPx() ?? configSizingPx();
 
   // Table view shows a column unless it's declared card-only
   // (meta.hideOnTable). TanStack keeps the FULL column set (config/order/sizing
@@ -867,7 +876,7 @@ export function DataTable<T, K extends string, G extends string = never>(
       if (table.getState().columnSizingInfo.isResizingColumn) {
         setTransientSizing(nextPx);
       } else {
-        props.setConfig?.('columnSizing', pxToRemSizing(nextPx));
+        commitSizing(nextPx);
       }
     },
     onColumnPinningChange: u =>
@@ -920,8 +929,7 @@ export function DataTable<T, K extends string, G extends string = never>(
     on(isResizing, (resizing, wasResizing) => {
       if (wasResizing && !resizing) {
         const pending = transientSizing();
-        if (pending && resizeMoved(resizeStart, pending))
-          props.setConfig?.('columnSizing', pxToRemSizing(pending));
+        if (pending && resizeMoved(resizeStart, pending)) commitSizing(pending);
         setTransientSizing(null);
         resizeStart = undefined;
       }
@@ -1612,8 +1620,11 @@ export function DataTable<T, K extends string, G extends string = never>(
   // toggle and Columns, which both need setConfig) or full screen. The inline
   // loading spinner is deliberately not counted: it comes and goes, and a row
   // that appeared only while a refetch ran would jump the table about.
+  // Off by default inside a dialog (toolbarState.ts).
+  const showFullScreen = () =>
+    showsFullScreenToggle(props.showFullScreen, inDialogSurface);
   const hasControls = () =>
-    showSortControl() || !!props.setConfig || props.showFullScreen !== false;
+    showSortControl() || !!props.setConfig || showFullScreen();
   // The toolbar row and the refetch indicator's home are decided together in
   // toolbarState.ts (pure, and unit-tested — the two rules have to agree, and
   // reading them apart once put two indicators on screen). Without the row the
@@ -1829,8 +1840,9 @@ export function DataTable<T, K extends string, G extends string = never>(
       </Show>
       {/* Full-screen — a shell-level mode (hides menu/footer). Not every host can host it
             (e.g. a table inside a modal), so a caller opts out with showFullScreen={false};
-            the card-switch + columns/settings controls above still render. */}
-      <Show when={props.showFullScreen !== false}>
+            the card-switch + columns/settings controls above still render. Inside a
+            dialog it's off unless asked for (see showFullScreen above). */}
+      <Show when={showFullScreen()}>
         <button
           type="button"
           class={`${styles.fullScreenButton} ${fullScreen() ? styles.controlButtonActive : ''}`}

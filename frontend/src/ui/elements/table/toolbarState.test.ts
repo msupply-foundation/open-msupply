@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   refetchIndicatorHome,
+  showsFullScreenToggle,
   showsToolbarRow,
   type ToolbarInputs,
 } from './toolbarState';
@@ -84,5 +85,19 @@ describe('refetchIndicatorHome', () => {
             const clusterRenders = showsToolbarRow(inputs) || controlsLifted;
             expect(floats).toBe(!clusterRenders);
           }
+  });
+});
+
+describe('showsFullScreenToggle', () => {
+  it('shows it on a page unless the host turns it off', () => {
+    expect(showsFullScreenToggle(undefined, false)).toBe(true);
+    expect(showsFullScreenToggle(false, false)).toBe(false);
+  });
+
+  // #2768: in the store editor's estimates review it toggled the page behind
+  // the dialog
+  it('hides it inside a dialog unless the host asks for it', () => {
+    expect(showsFullScreenToggle(undefined, true)).toBe(false);
+    expect(showsFullScreenToggle(true, true)).toBe(true);
   });
 });

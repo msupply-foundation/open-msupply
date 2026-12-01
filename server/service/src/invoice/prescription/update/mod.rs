@@ -187,6 +187,12 @@ pub fn create_reverse_prescription(
         };
         line_row_repo.upsert_one(&line.invoice_line_row)?;
 
+        // A service line (a charge, such as a consultation fee) is copied onto
+        // the cancellation as it is: it holds no stock to give back
+        if line.invoice_line_row.r#type == repository::InvoiceLineType::Service {
+            continue;
+        }
+
         // Add the stock back to the stock line
         if let Some(stock_line_id) = &line.invoice_line_row.stock_line_id {
             let stock_line_repo = StockLineRowRepository::new(connection);
@@ -242,9 +248,9 @@ mod test {
         InvoiceRepository, InvoiceRow, InvoiceRowRepository, InvoiceStatus, InvoiceType,
         StockLineRow, StockLineRowRepository,
         mock::{
-            MockData, MockDataInserts, mock_inbound_shipment_a, mock_patient, mock_patient_b,
-            mock_prescription_a, mock_prescription_verified, mock_stock_line_a, mock_store_a,
-            mock_store_b,
+            MockData, MockDataInserts, mock_default_service_item, mock_inbound_shipment_a,
+            mock_patient, mock_patient_b, mock_prescription_a, mock_prescription_verified,
+            mock_stock_line_a, mock_store_a, mock_store_b,
         },
         test_db::setup_all_with_data,
     };
@@ -704,5 +710,169 @@ mod test {
             },
         );
         assert_eq!(result, Err(ServiceError::InvoiceIsNotEditable));
+    }
+
+    #[actix_rt::test]
+    async fn update_prescription_with_service_line() {
+        fn prescription() -> InvoiceRow {
+            InvoiceRow {
+                id: "prescription_with_service_line".to_string(),
+                name_id: mock_patient().id,
+                store_id: mock_store_a().id,
+                r#type: InvoiceType::Prescription,
+                status: InvoiceStatus::New,
+                ..Default::default()
+            }
+        }
+        fn service_only_prescription() -> InvoiceRow {
+            InvoiceRow {
+                id: "prescription_service_only".to_string(),
+                ..prescription()
+            }
+        }
+        fn stock_line() -> InvoiceLineRow {
+            InvoiceLineRow {
+                id: "pwsl_stock_line".to_string(),
+                invoice_id: prescription().id,
+                item_id: mock_stock_line_a().item_id,
+                stock_line_id: Some(mock_stock_line_a().id),
+                pack_size: 1.0,
+                number_of_packs: 2.0,
+                r#type: InvoiceLineType::StockOut,
+                ..Default::default()
+            }
+        }
+        fn service_line(id: &str, invoice_id: &str) -> InvoiceLineRow {
+            InvoiceLineRow {
+                id: id.to_string(),
+                invoice_id: invoice_id.to_string(),
+                item_id: mock_default_service_item().id,
+                item_name: "Consultation".to_string(),
+                r#type: InvoiceLineType::Service,
+                total_before_tax: 5.0,
+                total_after_tax: 5.0,
+                ..Default::default()
+            }
+        }
+
+        let (_, connection, connection_manager, _) = setup_all_with_data(
+            "update_prescription_with_service_line",
+            MockDataInserts::all(),
+            MockData {
+                invoices: vec![prescription(), service_only_prescription()],
+                invoice_lines: vec![
+                    stock_line(),
+                    service_line("pwsl_service_line", &prescription().id),
+                    service_line("pso_service_line", &service_only_prescription().id),
+                ],
+                ..Default::default()
+            },
+        )
+        .await;
+
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_a().id, "".to_string())
+            .unwrap();
+        let service = service_provider.invoice_service;
+        let stock_line_repo = StockLineRowRepository::new(&connection);
+        let stock_total = || {
+            stock_line_repo
+                .find_one_by_id(&mock_stock_line_a().id)
+                .unwrap()
+                .unwrap()
+                .total_number_of_packs
+        };
+
+        // A service line holds no stock, so it doesn't stop backdating
+        let backdated = NaiveDate::from_ymd_opt(2024, 1, 1)
+            .unwrap()
+            .and_hms_opt(10, 0, 0)
+            .unwrap();
+        let result = service.update_prescription(
+            &context,
+            UpdatePrescription {
+                id: service_only_prescription().id,
+                backdated_datetime: Some(backdated),
+                ..Default::default()
+            },
+        );
+        assert!(result.is_ok(), "{result:?}");
+        // A stock line still does
+        assert_eq!(
+            service.update_prescription(
+                &context,
+                UpdatePrescription {
+                    id: prescription().id,
+                    backdated_datetime: Some(backdated),
+                    ..Default::default()
+                },
+            ),
+            Err(ServiceError::CantBackDate(
+                "Can't backdate as invoice has allocated lines".to_string()
+            ))
+        );
+
+        // New -> Picked takes only the stock line's packs out of stock
+        let total_before = stock_total();
+        let result = service.update_prescription(
+            &context,
+            UpdatePrescription {
+                id: prescription().id,
+                status: Some(UpdatePrescriptionStatus::Picked),
+                ..Default::default()
+            },
+        );
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(stock_total(), total_before - 2.0);
+
+        // Picked -> Verified
+        let result = service.update_prescription(
+            &context,
+            UpdatePrescription {
+                id: prescription().id,
+                status: Some(UpdatePrescriptionStatus::Verified),
+                ..Default::default()
+            },
+        );
+        assert!(result.is_ok(), "{result:?}");
+
+        // Verified -> Cancelled: the cancellation copies the service line and
+        // gives back the stock line's packs
+        let result = service.update_prescription(
+            &context,
+            UpdatePrescription {
+                id: prescription().id,
+                status: Some(UpdatePrescriptionStatus::Cancelled),
+                ..Default::default()
+            },
+        );
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(stock_total(), total_before);
+
+        let reverse_prescription = InvoiceRepository::new(&connection)
+            .query_one(
+                InvoiceFilter::new().linked_invoice_id(EqualFilter::equal_to(prescription().id)),
+            )
+            .unwrap()
+            .unwrap()
+            .invoice_row;
+        assert!(reverse_prescription.is_cancellation);
+
+        let reverse_lines = InvoiceLineRowRepository::new(&connection)
+            .find_many_by_invoice_id(&reverse_prescription.id)
+            .unwrap();
+        assert_eq!(reverse_lines.len(), 2);
+        let reverse_service_line = reverse_lines
+            .iter()
+            .find(|line| line.r#type == InvoiceLineType::Service)
+            .unwrap();
+        assert_eq!(reverse_service_line.total_before_tax, 5.0);
+        assert_eq!(reverse_service_line.stock_line_id, None);
+        let reverse_stock_line = reverse_lines
+            .iter()
+            .find(|line| line.r#type == InvoiceLineType::StockIn)
+            .unwrap();
+        assert_eq!(reverse_stock_line.number_of_packs, 2.0);
     }
 }
