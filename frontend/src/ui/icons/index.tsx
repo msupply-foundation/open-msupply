@@ -314,16 +314,6 @@ export const MapPinIcon = (props: IconProps) => (
   </Stroke>
 );
 
-/* A link that leaves the app (ui-standards § external link) — an arrow out of
-   a box. Drawn to match the set's 24px stroke style. */
-export const ExternalLinkIcon = (props: IconProps) => (
-  <Stroke viewBox="0 0 24 24" {...props}>
-    <path d="M14 4H20V10" />
-    <path d="M20 4L11 13" />
-    <path d="M18 14V18C18 19.1046 17.1046 20 16 20H6C4.89543 20 4 19.1046 4 18V8C4 6.89543 4.89543 6 6 6H10" />
-  </Stroke>
-);
-
 /* Calendar / date */
 /* Hugeicons: Calendar03Icon */
 export const CalendarIcon = (props: IconProps) => (
