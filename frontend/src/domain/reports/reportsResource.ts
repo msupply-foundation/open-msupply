@@ -57,7 +57,7 @@ export const listReportsByContext = async (
 // permission is standing state (ui-standards › validation › permission
 // gating), so without it the list is never asked for: the read could only be
 // refused, onto the global permission-denied modal, and the picker says why
-// it is empty instead (OMS-REG-RPT-12.5).
+// it is empty instead (OMS-REG-RPT-12.6).
 export type ReportChoices =
   { kind: 'forbidden' } | { kind: 'listed'; reports: Report[] };
 

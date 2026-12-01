@@ -76,7 +76,7 @@ export const SelectReportModal: Component<SelectReportModalProps> = props => {
   // (kdd/solid-reactivity-pitfalls).
   //
   // Without the report permission the list is never read, and the picker says
-  // why it is empty (OMS-REG-RPT-12.5).
+  // why it is empty (OMS-REG-RPT-12.6).
   const [reports] = createResource(
     () => props.context,
     context => reportChoices(context, props.extraFilter)

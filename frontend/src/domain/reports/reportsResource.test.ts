@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  * What the record-screen form picker offers (spec/reports S4). Without the
  * report permission the reports list is never read — the server would only
  * refuse it, onto the global permission-denied modal — and the picker is told
- * why it has nothing to show (OMS-REG-RPT-12.5).
+ * why it has nothing to show (OMS-REG-RPT-12.6).
  */
 
 const permissions = new Set<string>();
@@ -27,7 +27,7 @@ afterEach(() => {
 });
 
 describe('reportChoices', () => {
-  // OMS-REG-RPT-12.5
+  // OMS-REG-RPT-12.6
   it('without the report permission, is forbidden and never asks for the list', async () => {
     permissions.add('STORE_ACCESS');
     expect(await reportChoices('OUTBOUND_SHIPMENT')).toEqual({

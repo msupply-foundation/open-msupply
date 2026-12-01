@@ -21,6 +21,7 @@ const option = (value: string) =>
   listExportOptions().find(o => o.value === value);
 
 describe('listExportOptions', () => {
+  // OMS-REG-RPT-09.20
   it('without the report permission, withholds Excel with the reason', () => {
     permissions.add('STORE_ACCESS');
     expect(option('excel')?.disabledReason).toBe('error.no-report-permission');
