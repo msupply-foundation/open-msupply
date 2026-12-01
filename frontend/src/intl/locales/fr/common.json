@@ -1191,6 +1191,7 @@
   "init.url": "URL du serveur central",
   "init.url-required": "L'URL du serveur central est requise",
   "initialise.body": "Pour commender, nous allons configurer les paramètres pour synchroniser avec mSupply. Veuillez remplir les champs et cliquer sur Sauvegarder.\nSi vous ne savez pas quoi saisir, veuillez contacter support@msupply.foundation.",
+  "initialise.central-standalone": "Serveur central autonome",
   "initialise.form-heading": "Initialiser ce site",
   "initialise.heading": "Bienvenue !",
   "initialise.mode-label": "Mode d'initialisation",

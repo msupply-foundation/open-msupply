@@ -1170,6 +1170,7 @@
   "init.url": "د مرکزي سرور URL",
   "init.url-required": "د مرکزي سرور URL ته اړتیا ده",
   "initialise.body": "د پیل کولو لپاره، موږ به د mSupply سره همغږي کولو لپاره ترتیبات تنظیم کړو. مهرباني وکړئ ارزښتونه دننه کړئ او خوندي کلیک وکړئ.\\n\\nکه تاسو ډاډه نه یاست چې څه داخل کړئ، support@msupply.foundation سره اړیکه ونیسئ.",
+  "initialise.central-standalone": "سټایلون مرکزي سرور",
   "initialise.form-heading": "دا سایټ پیل کړئ",
   "initialise.heading": "ښه راغلاست!",
   "initialise.mode-label": "د پیل کولو حالت",

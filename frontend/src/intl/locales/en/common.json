@@ -1140,6 +1140,7 @@
   "init.url": "Central server URL",
   "init.url-required": "Central server URL is required",
   "initialise.body": "To get started, we'll need to configure the settings to synchronise with mSupply. Please enter the values and click Initialise.\n\nIf you're not sure what to enter, contact support@msupply.foundation.",
+  "initialise.central-standalone": "Standalone central server",
   "initialise.form-heading": "Initialise this site",
   "initialise.heading": "Welcome!",
   "initialise.mode-label": "Initialisation mode",

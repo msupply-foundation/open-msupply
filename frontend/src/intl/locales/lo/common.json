@@ -1131,6 +1131,7 @@
   "init.url": "URL ຂອງເຊີບເວີກາງ",
   "init.url-required": "ຕ້ອງໃສ່ URL ຂອງເຊີບເວີກາງ",
   "initialise.body": "ເພື່ອເລີ່ມຕົ້ນ, ພວກເຮົາຈຳເປັນຕ້ອງຕັ້ງຄ່າການຊິງຄ໌ຂໍ້ມູນກັບ mSupply. ກະລຸນາໃສ່ຄ່າແລ້ວກົດ ຕັ້ງຄ່າເລີ່ມຕົ້ນ.\n\nຖ້າທ່ານບໍ່ແນ່ໃຈວ່າຈະໃສ່ຫຍັງ, ໃຫ້ຕິດຕໍ່ support@msupply.foundation.",
+  "initialise.central-standalone": "ເຊີບເວີກາງແບບເອກະລາດ",
   "initialise.form-heading": "ຕັ້ງຄ່າເລີ່ມຕົ້ນສະຖານທີ່ນີ້",
   "initialise.heading": "ຍິນດີຕ້ອນຮັບ!",
   "initialise.mode-label": "ໂໝດການຕັ້ງຄ່າເລີ່ມຕົ້ນ",

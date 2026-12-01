@@ -652,7 +652,7 @@ export const InitialisationPage: Component<{
   const StandaloneCentralForm = () => (
     <form
       class={styles.form}
-      aria-label={t('initialise.tab-standalone')}
+      aria-label={t('initialise.central-standalone')}
       onSubmit={submitStandalone}
     >
       <TextField
