@@ -166,8 +166,9 @@ export type HshUpload = 'none' | 'started' | 'uploaded';
 /**
  * Until quotes are downloaded there are no suppliers to list, so the page
  * says the one step to take now: confirm; upload; carry on with an upload
- * that stopped part-way (`resume`); publish one whose every part reached HSH
- * but whose publishing failed (`publish`); wait for the deadline; or
+ * that stopped part-way (`resume`); publish it on HSH, where the upload left
+ * it a draft (`publish`: the user invites suppliers and publishes it there,
+ * and the next check makes it Advertised); wait for the deadline; or
  * download, once it has passed or HSH has closed the tender.
  */
 export const hshStage = (
@@ -203,8 +204,8 @@ export const HSH_STAGE_TEXT: Record<
     line: 'tender.sourcing.hsh-resume-line',
   },
   publish: {
-    heading: 'tender.sourcing.hsh-confirmed-heading',
-    line: 'tender.sourcing.hsh-lead-publish',
+    heading: 'tender.sourcing.hsh-draft-heading',
+    line: 'tender.sourcing.hsh-draft-line',
   },
   waiting: {
     heading: 'tender.sourcing.hsh-waiting-heading',
@@ -216,10 +217,14 @@ export const HSH_STAGE_TEXT: Record<
   },
 };
 
-/** Upload to Health Supply Hub is the stage's step from confirming until it
- * is published. */
+/** Upload to Health Supply Hub is the stage's step from confirming until
+ * every part is on HSH. */
 export const stageUploads = (stage: HshStage): boolean =>
-  stage === 'confirmed' || stage === 'resume' || stage === 'publish';
+  stage === 'confirmed' || stage === 'resume';
+
+/** Open on Health Supply Hub is the stage's step while the tender is a draft
+ * there, waiting for the user to invite suppliers and publish it. */
+export const stageOpensHsh = (stage: HshStage): boolean => stage === 'publish';
 
 // ── The dates card ──────────────────────────────────────────────────────────
 
@@ -251,7 +256,8 @@ export const closesValue = (datetime: string, days: number): string =>
 export type DatesCard =
   | {
       kind: 'open';
-      /** The date suppliers see it from; undefined reads "When uploaded". */
+      /** The date suppliers see it from; undefined reads "When published on
+       * Health Supply Hub". */
       advertisedFrom: string | undefined;
       closes: string | undefined;
       days: number | undefined;
@@ -259,10 +265,10 @@ export type DatesCard =
   | { kind: 'closed'; closed: string | undefined };
 
 /**
- * The dates card, from confirming on: Advertised from ("When uploaded" until
- * it is, as uploading publishes it on HSH straight away; then the date it was
- * advertised) and Quotes close with a countdown. After the deadline, Quotes
- * closed only.
+ * The dates card, from confirming on: Advertised from ("When published on
+ * Health Supply Hub" until it is Advertised, as suppliers see it from when the
+ * user publishes it there; then the date it was advertised) and Quotes close
+ * with a countdown. After the deadline, Quotes closed only.
  */
 export const datesCard = (
   tender: {

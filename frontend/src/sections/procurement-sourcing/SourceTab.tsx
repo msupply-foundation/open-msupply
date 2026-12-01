@@ -74,6 +74,7 @@ import {
   routeChange,
   routeVariables,
   showsRouteLine,
+  stageOpensHsh,
   stageUploads,
   yourselfLine,
   type HshUpload,
@@ -157,10 +158,12 @@ const DOWNLOAD_REASON_ID = 'tender-source-download-reason';
  * window (SR6).
  *
  * On Health Supply Hub (spec/procurement/hsh ui-surface H2) the stage page
- * has the step's button: Confirm tender, Upload to Health Supply Hub (H3), or
- * Download bids, greyed out until the deadline. Once the tender is uploaded
- * the tab checks it on HSH each time it opens, which also finishes a stopped
- * publish, and the band at the top links to its page there. Download bids
+ * has the step's button: Confirm tender, Upload to Health Supply Hub (H3),
+ * Open on Health Supply Hub while the upload has left it a draft there for
+ * the user to invite suppliers and publish, or Download bids, greyed out until
+ * the deadline. Once the tender is uploaded the tab checks it on HSH each time
+ * it opens, which moves it to Advertised once it has been published there, and
+ * the band at the top links to its page there. Download bids
  * runs at once, as the tenders prototype has it: its notice says what came
  * and what didn't, and once bids have arrived the page opens Evaluate.
  * Suppliers who bid arrive with their bids, and the list then takes the
@@ -1035,7 +1038,8 @@ export const SourceTab: Component = () => {
                         showsUploadAction(
                           status(),
                           page.tender()?.advertisingRoute,
-                          canMutate()
+                          canMutate(),
+                          hshUpload()
                         )
                       }
                     >
@@ -1049,6 +1053,34 @@ export const SourceTab: Component = () => {
                           {t('tender.sourcing.upload-to-hsh')}
                         </Button>
                       </div>
+                    </Show>
+                    <Show when={hshPage() && stageOpensHsh(stage())}>
+                      {/* Done, then the step: the tender is a draft on HSH,
+                          where the user invites suppliers and publishes it.
+                          A real link to its page there, in a new tab. */}
+                      <HStack gap="sm" wrap justify="center">
+                        <Button
+                          variant="secondary"
+                          icon={<CheckIcon />}
+                          disabled
+                          data-testid="tender-source-uploaded"
+                        >
+                          {t('tender.sourcing.uploaded-button')}
+                        </Button>
+                        <Show when={hshUrl()}>
+                          {href => (
+                            <LinkButton
+                              external
+                              href={href()}
+                              variant="primary"
+                              icon={<ExternalLinkIcon />}
+                              data-testid="tender-source-publish-on-hsh"
+                            >
+                              {t('tender.sourcing.open-on-hsh')}
+                            </LinkButton>
+                          )}
+                        </Show>
+                      </HStack>
                     </Show>
                     <Show
                       when={

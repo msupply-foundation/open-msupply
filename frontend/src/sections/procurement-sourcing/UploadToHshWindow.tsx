@@ -62,13 +62,13 @@ const FactGroup = (props: { heading: string; facts: UploadFact[] }) => (
 /**
  * The Upload to Health Supply Hub window (spec/procurement/hsh ui-surface
  * H3), laid out as the tenders prototype's: what is sent and what suppliers
- * see, as two short labelled lists, then the next step, inviting suppliers on
- * HSH. Uploading publishes the tender there too. Each thing that stops the
- * upload is listed under them, with Upload disabled. While uploading it can't
- * be closed. A failure shows the reason with HSH's own words, and Upload stays
- * available to carry on; so does a publish that failed after every part was
- * sent. Success closes it, leaves the success message at the top of the page
- * and re-reads the tender, which is now Advertised.
+ * see, as two short labelled lists, then the next step: the tender arrives on
+ * HSH as a draft, which the user opens there to invite suppliers and publish.
+ * Each thing that stops the upload is listed under them, with Upload
+ * disabled. While uploading it can't be closed. A failure shows the reason
+ * with HSH's own words, and Upload stays available to carry on. Success
+ * closes it, leaves the success message at the top of the page and re-reads
+ * the tender, which is uploaded and still Confirmed.
  *
  * What stops the upload is worked out from what the Source tab has read; the
  * server checks each again, and anything it finds is shown the same way.
@@ -102,9 +102,7 @@ export const UploadToHshWindow: Component<{
   };
   const failure = () => {
     const found = outcome();
-    return found?.kind === 'failed' || found?.kind === 'not-published'
-      ? found
-      : undefined;
+    return found?.kind === 'failed' ? found : undefined;
   };
   const refusal = () => {
     const found = outcome();
@@ -212,11 +210,7 @@ export const UploadToHshWindow: Component<{
               <Stack gap="sm">
                 <Text as="span">{failed().reason}</Text>
                 <ErrorDetails detail={failed().hshWords} />
-                <Text as="span">
-                  {failed().kind === 'not-published'
-                    ? t('tender.sourcing.upload-publish-again')
-                    : t('tender.sourcing.upload-again')}
-                </Text>
+                <Text as="span">{t('tender.sourcing.upload-again')}</Text>
               </Stack>
             </Alert>
           )}

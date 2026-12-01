@@ -323,13 +323,23 @@ describe('OMS-REG-PRCM-SRC-01.17 on HSH with no supplier listed, the page says t
   it('follows the tender', () => {
     expect(hshStage('PLANNING', false)).toBe('planning');
     expect(hshStage('CONFIRMED', false)).toBe('confirmed');
+    expect(hshStage('CONFIRMED', false, 'uploaded')).toBe('publish');
     expect(hshStage('ADVERTISED', false)).toBe('waiting');
     expect(hshStage('ADVERTISED', true)).toBe('ready');
     expect(en[HSH_STAGE_TEXT.planning.heading]).toBe(
       'Suppliers are invited on Health Supply Hub'
     );
+    expect(en[HSH_STAGE_TEXT.planning.line]).toBe(
+      'Confirm the tender, then upload it to Health Supply Hub, invite suppliers and publish it there.'
+    );
     expect(en[HSH_STAGE_TEXT.confirmed.heading]).toBe(
       'Upload the tender to Health Supply Hub'
+    );
+    expect(en[HSH_STAGE_TEXT.confirmed.line]).toBe(
+      'These are the dates suppliers will see. After uploading, invite suppliers and publish the tender on Health Supply Hub.'
+    );
+    expect(en[HSH_STAGE_TEXT.publish.heading]).toBe(
+      'Publish the tender on Health Supply Hub'
     );
     expect(en[HSH_STAGE_TEXT.waiting.heading]).toBe('Waiting for quotes');
     expect(en[HSH_STAGE_TEXT.ready.heading]).toBe(
@@ -371,13 +381,15 @@ describe('OMS-REG-PRCM-SRC-01.18 from confirming on, the dates card says when su
     );
   });
 
-  it('reads "When uploaded" until it is, as uploading publishes it straight away', () => {
+  it('reads "When published on Health Supply Hub" until it is Advertised, as the user publishes it there', () => {
     const card = datesCard(
       { status: 'CONFIRMED', responseDeadlineDatetime: at(3) },
       now
     );
     expect(card).toMatchObject({ kind: 'open', advertisedFrom: undefined });
-    expect(en['tender.sourcing.dates-when-uploaded']).toBe('When uploaded');
+    expect(en['tender.sourcing.dates-when-published']).toBe(
+      'When published on Health Supply Hub'
+    );
   });
 
   it('shows Quotes closed only after the deadline', () => {
