@@ -24,10 +24,10 @@ export type ReportsVariables = {
     startsWith?: string | null;
   } | null;
     context?: {
-    equalTo?: "ASSET" | "INBOUND_SHIPMENT" | "OUTBOUND_SHIPMENT" | "REQUISITION" | "STOCKTAKE" | "RESOURCE" | "PATIENT" | "DISPENSARY" | "REPACK" | "OUTBOUND_RETURN" | "INBOUND_RETURN" | "REPORT" | "PRESCRIPTION" | "INTERNAL_ORDER" | "PURCHASE_ORDER" | "SUPPLIER_RETURN" | "CUSTOMER_RETURN" | "STOCK_MOVEMENT" | "PRESCRIPTION_REQUEST" | null;
-    equalAny?: Array<"ASSET" | "INBOUND_SHIPMENT" | "OUTBOUND_SHIPMENT" | "REQUISITION" | "STOCKTAKE" | "RESOURCE" | "PATIENT" | "DISPENSARY" | "REPACK" | "OUTBOUND_RETURN" | "INBOUND_RETURN" | "REPORT" | "PRESCRIPTION" | "INTERNAL_ORDER" | "PURCHASE_ORDER" | "SUPPLIER_RETURN" | "CUSTOMER_RETURN" | "STOCK_MOVEMENT" | "PRESCRIPTION_REQUEST"> | null;
-    notEqualTo?: "ASSET" | "INBOUND_SHIPMENT" | "OUTBOUND_SHIPMENT" | "REQUISITION" | "STOCKTAKE" | "RESOURCE" | "PATIENT" | "DISPENSARY" | "REPACK" | "OUTBOUND_RETURN" | "INBOUND_RETURN" | "REPORT" | "PRESCRIPTION" | "INTERNAL_ORDER" | "PURCHASE_ORDER" | "SUPPLIER_RETURN" | "CUSTOMER_RETURN" | "STOCK_MOVEMENT" | "PRESCRIPTION_REQUEST" | null;
-    notEqualAll?: Array<"ASSET" | "INBOUND_SHIPMENT" | "OUTBOUND_SHIPMENT" | "REQUISITION" | "STOCKTAKE" | "RESOURCE" | "PATIENT" | "DISPENSARY" | "REPACK" | "OUTBOUND_RETURN" | "INBOUND_RETURN" | "REPORT" | "PRESCRIPTION" | "INTERNAL_ORDER" | "PURCHASE_ORDER" | "SUPPLIER_RETURN" | "CUSTOMER_RETURN" | "STOCK_MOVEMENT" | "PRESCRIPTION_REQUEST"> | null;
+    equalTo?: "ASSET" | "INBOUND_SHIPMENT" | "OUTBOUND_SHIPMENT" | "REQUISITION" | "STOCKTAKE" | "RESOURCE" | "PATIENT" | "DISPENSARY" | "REPACK" | "OUTBOUND_RETURN" | "INBOUND_RETURN" | "REPORT" | "PRESCRIPTION" | "INTERNAL_ORDER" | "PURCHASE_ORDER" | "SUPPLIER_RETURN" | "CUSTOMER_RETURN" | "STOCK_MOVEMENT" | "PRESCRIPTION_REQUEST" | "TENDER" | null;
+    equalAny?: Array<"ASSET" | "INBOUND_SHIPMENT" | "OUTBOUND_SHIPMENT" | "REQUISITION" | "STOCKTAKE" | "RESOURCE" | "PATIENT" | "DISPENSARY" | "REPACK" | "OUTBOUND_RETURN" | "INBOUND_RETURN" | "REPORT" | "PRESCRIPTION" | "INTERNAL_ORDER" | "PURCHASE_ORDER" | "SUPPLIER_RETURN" | "CUSTOMER_RETURN" | "STOCK_MOVEMENT" | "PRESCRIPTION_REQUEST" | "TENDER"> | null;
+    notEqualTo?: "ASSET" | "INBOUND_SHIPMENT" | "OUTBOUND_SHIPMENT" | "REQUISITION" | "STOCKTAKE" | "RESOURCE" | "PATIENT" | "DISPENSARY" | "REPACK" | "OUTBOUND_RETURN" | "INBOUND_RETURN" | "REPORT" | "PRESCRIPTION" | "INTERNAL_ORDER" | "PURCHASE_ORDER" | "SUPPLIER_RETURN" | "CUSTOMER_RETURN" | "STOCK_MOVEMENT" | "PRESCRIPTION_REQUEST" | "TENDER" | null;
+    notEqualAll?: Array<"ASSET" | "INBOUND_SHIPMENT" | "OUTBOUND_SHIPMENT" | "REQUISITION" | "STOCKTAKE" | "RESOURCE" | "PATIENT" | "DISPENSARY" | "REPACK" | "OUTBOUND_RETURN" | "INBOUND_RETURN" | "REPORT" | "PRESCRIPTION" | "INTERNAL_ORDER" | "PURCHASE_ORDER" | "SUPPLIER_RETURN" | "CUSTOMER_RETURN" | "STOCK_MOVEMENT" | "PRESCRIPTION_REQUEST" | "TENDER"> | null;
   } | null;
     subContext?: {
     equalTo?: string | null;
@@ -52,7 +52,7 @@ export type ReportsResult = {
   id: string;
   code: string;
   name: string;
-  context: "ASSET" | "INBOUND_SHIPMENT" | "OUTBOUND_SHIPMENT" | "REQUISITION" | "STOCKTAKE" | "RESOURCE" | "PATIENT" | "DISPENSARY" | "REPACK" | "OUTBOUND_RETURN" | "INBOUND_RETURN" | "REPORT" | "PRESCRIPTION" | "INTERNAL_ORDER" | "PURCHASE_ORDER" | "SUPPLIER_RETURN" | "CUSTOMER_RETURN" | "STOCK_MOVEMENT" | "PRESCRIPTION_REQUEST";
+  context: "ASSET" | "INBOUND_SHIPMENT" | "OUTBOUND_SHIPMENT" | "REQUISITION" | "STOCKTAKE" | "RESOURCE" | "PATIENT" | "DISPENSARY" | "REPACK" | "OUTBOUND_RETURN" | "INBOUND_RETURN" | "REPORT" | "PRESCRIPTION" | "INTERNAL_ORDER" | "PURCHASE_ORDER" | "SUPPLIER_RETURN" | "CUSTOMER_RETURN" | "STOCK_MOVEMENT" | "PRESCRIPTION_REQUEST" | "TENDER";
   subContext: string | null;
   isDisplayed: boolean;
   argumentSchema: {
@@ -103,10 +103,16 @@ export type GenerateReportResult = {
   errors: unknown;
 } & {
   description: string;
+}) | ({
+  __typename: "NoPermissionForReportData";
+} & {
+  errors: unknown;
+} & {
+  description: string;
 });
 });
 };
 
 export const GenerateReport = {
-  query: "query generateReport($storeId: String!, $reportId: String!, $dataId: String, $arguments: JSON, $format: PrintFormat, $sort: PrintReportSortInput, $currentLanguage: String) {\n  generateReport(\n    storeId: $storeId\n    reportId: $reportId\n    dataId: $dataId\n    arguments: $arguments\n    format: $format\n    sort: $sort\n    currentLanguage: $currentLanguage\n  ) {\n    ... on PrintReportNode {\n      __typename\n      fileId\n    }\n    ... on PrintReportError {\n      __typename\n      error {\n        __typename\n        description\n        ... on FailedToFetchReportData {\n          errors\n        }\n      }\n    }\n  }\n}",
+  query: "query generateReport($storeId: String!, $reportId: String!, $dataId: String, $arguments: JSON, $format: PrintFormat, $sort: PrintReportSortInput, $currentLanguage: String) {\n  generateReport(\n    storeId: $storeId\n    reportId: $reportId\n    dataId: $dataId\n    arguments: $arguments\n    format: $format\n    sort: $sort\n    currentLanguage: $currentLanguage\n  ) {\n    ... on PrintReportNode {\n      __typename\n      fileId\n    }\n    ... on PrintReportError {\n      __typename\n      error {\n        __typename\n        description\n        ... on FailedToFetchReportData {\n          errors\n        }\n        ... on NoPermissionForReportData {\n          errors\n        }\n      }\n    }\n  }\n}",
 } as TypedDocument<GenerateReportResult, GenerateReportVariables>;

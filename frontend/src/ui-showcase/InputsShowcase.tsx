@@ -5,10 +5,12 @@ import { DashboardCard } from '../ui/elements/dashboard/DashboardCard';
 import { TextField } from '../ui/elements/inputs/TextField';
 import { PasswordField } from '../ui/elements/inputs/PasswordField';
 import { TextArea } from '../ui/elements/inputs/TextArea';
+import { SearchField } from '../ui/elements/inputs/SearchField';
 import { NumberField } from '../ui/elements/inputs/NumberField';
 import { CurrencyField } from '../ui/elements/inputs/CurrencyField';
 import { FieldRow } from '../ui/elements/inputs/FieldRow';
 import { RadioGroup } from '../ui/elements/inputs/RadioGroup';
+import { FormRow } from '../ui/layout/Form/FormRow';
 import { Checkbox } from '../ui/elements/inputs/Checkbox';
 import { ReorderableList } from '../ui/elements/inputs/ReorderableList';
 import { BareCheckbox } from '../ui/elements/inputs/BareCheckbox';
@@ -105,6 +107,11 @@ export const inputsMetadata: PageMetadata = {
       searchTerms: ['string', 'textfield', 'states', 'size'],
     },
     {
+      id: 'inputs-search',
+      title: 'Search field',
+      searchTerms: ['search', 'free-text', 'filter', 'debounce', 'query'],
+    },
+    {
       id: 'inputs-label-info',
       title: 'Label help tooltip',
       searchTerms: ['labelInfo', 'tooltip', 'info', 'help', 'explanation'],
@@ -175,16 +182,25 @@ export const InputsShowcase = () => {
   );
   const [expiringBefore, setExpiringBefore] = createSignal<string | null>(null);
   const [manufacture, setManufacture] = createSignal<string | null>(null);
-  const [countDate, setCountDate] = createSignal<string | null>(null);
+  const [countDate, setCountDate] = createSignal<string | null>('2026-11-02');
   const [reportMonth, setReportMonth] = createSignal<string | null>(null);
   const [cutoff, setCutoff] = createSignal<string | null>('17:30');
   const [appointment, setAppointment] = createSignal<string | null>(
     '2026-07-17T02:30:00.000Z'
   );
+  const [checkIn, setCheckIn] = createSignal<string | null>(
+    '2026-07-17T08:00:00.000Z'
+  );
   const [period, setPeriod] = createSignal<CalendarDateRange>({
     start: '2026-07-01',
     end: '2026-07-31',
   });
+  // SearchField demos: the value the query runs on, and how many searches
+  // reached it, so the debounce is visible.
+  const [serverSearch, setServerSearch] = createSignal('');
+  const [serverSearches, setServerSearches] = createSignal(0);
+  const [localSearch, setLocalSearch] = createSignal('');
+  const [localSearches, setLocalSearches] = createSignal(0);
   // NumberField demos: the parent-owned numbers each ValueReadout displays.
   const [qty, setQty] = createSignal<number | undefined>(1000);
   const [cost, setCost] = createSignal<number | undefined>(12.5);
@@ -284,6 +300,67 @@ export const InputsShowcase = () => {
         </DashboardCard>
 
         <DashboardCard
+          id="inputs-search"
+          title="Search field — free-text search over a list"
+        >
+          <Lead>
+            One box whose text narrows a list: in a table's filter bar beside
+            the <code>FilterBar</code>, or above a list in a dialog. Typing
+            shows at once but reaches the query only after a 300 ms pause; Enter
+            or leaving the box searches at once; the clear button searches for
+            nothing at once; text still pending when the box goes away is
+            dropped. A set already loaded in memory passes{' '}
+            <code>debounceMs=&#123;0&#125;</code> and narrows on every key. The
+            label is the accessible name only: the placeholder and magnifier say
+            what the box is.
+          </Lead>
+          <div class={styles.grid}>
+            <Field caption="Server-bound (default 300 ms)">
+              <SearchField
+                label="Search suppliers"
+                placeholder="Search by name or code"
+                value={serverSearch()}
+                onSearch={value => {
+                  setServerSearch(value);
+                  setServerSearches(n => n + 1);
+                }}
+              />
+              <output class={styles.valueReadout}>
+                query: <code>{JSON.stringify(serverSearch())}</code> · searches:{' '}
+                <code>{serverSearches()}</code>
+              </output>
+            </Field>
+            <Field caption="In memory (debounceMs 0)">
+              <SearchField
+                label="Search lines"
+                placeholder="Code or name"
+                debounceMs={0}
+                data-testid="showcase-local-search"
+                value={localSearch()}
+                onSearch={value => {
+                  setLocalSearch(value);
+                  setLocalSearches(n => n + 1);
+                }}
+              />
+              <output class={styles.valueReadout}>
+                query: <code>{JSON.stringify(localSearch())}</code> · searches:{' '}
+                <code>{localSearches()}</code>
+              </output>
+            </Field>
+            <Field caption="Disabled">
+              <SearchField
+                label="Search"
+                placeholder="Search by name or code"
+                disabled
+                data-testid="showcase-disabled-search"
+                value=""
+                onSearch={() => {}}
+              />
+            </Field>
+          </div>
+        </DashboardCard>
+
+        <DashboardCard
           id="inputs-label-info"
           title="Help tooltip on the label — labelInfo"
         >
@@ -365,17 +442,21 @@ export const InputsShowcase = () => {
           </div>
         </DashboardCard>
 
-        <DashboardCard title="Size variations — default & small">
+        <DashboardCard title="Size variations — default, small & large">
           <Lead>
-            Two sizes (ui-standards "Text Fields — Size Variations"):{' '}
+            Three sizes (ui-standards "Text Fields — Size Variations"):{' '}
             <strong>default</strong> (2.5rem / 40px, 14px text) for standalone
             form fields, modals and drawers; <code>size="small"</code> (2.25rem
             / 36px, <strong>13px</strong> text <em>and</em> label) for dense
-            contexts — table inline editing, filter bars, toolbars, sidebars.
-            Small shrinks the height <em>and</em> the type. The one{' '}
-            <code>size</code> prop flows to <code>NumberField</code>,{' '}
-            <code>CurrencyField</code> and the date fields — compare each pair
-            below.
+            contexts — table inline editing, filter bars, toolbars, sidebars;
+            and <code>size="large"</code> — the default frame with its text
+            raised to <strong>16px</strong>, for an emphasized field whose value
+            is the record's name (a tender's description). Small shrinks the
+            height <em>and</em> the type; large changes the input text only, and
+            is TextField's alone. The default and small sizes come from the one{' '}
+            <code>size</code> prop that <code>NumberField</code>,{' '}
+            <code>CurrencyField</code> and the date fields share — compare each
+            pair below.
           </Lead>
           <div class={styles.grid}>
             <Field caption="Default — 40px · 14px">
@@ -385,6 +466,13 @@ export const InputsShowcase = () => {
               <TextField
                 label="Item Name"
                 size="small"
+                value="Amoxicillin 500mg"
+              />
+            </Field>
+            <Field caption="Large — 40px · 16px text">
+              <TextField
+                label="Item Name"
+                size="large"
                 value="Amoxicillin 500mg"
               />
             </Field>
@@ -695,12 +783,15 @@ export const InputsShowcase = () => {
             am/pm. <code>DateTimeField</code> puts the typed date and segmented
             time in <strong>one input</strong>, storing a{' '}
             <strong>UTC instant</strong> while the user edits{' '}
-            <strong>local wall-clock</strong> time.
+            <strong>local wall-clock</strong> time. An optional field holding a
+            value shows a <strong>✕</strong> (<code>ClearButton</code>) that
+            empties it; a required one shows none.
           </Lead>
           <div class={styles.grid}>
             <Field caption="Default — the language's numeric short date">
               <DateField
                 label="Expiry date"
+                testId="showcase-date-optional"
                 value={expiry()}
                 onChange={setExpiry}
                 helperText={`Type e.g. 12/08/2027, or pick. Stored: ${
@@ -761,10 +852,11 @@ export const InputsShowcase = () => {
             <Field caption="Required">
               <DateField
                 label="Count date"
+                testId="showcase-date-required"
                 required
                 value={countDate()}
                 onChange={setCountDate}
-                helperText="Asterisk on label — not placeholder"
+                helperText="Asterisk on label, and no ✕: it can't be emptied"
               />
             </Field>
             <Field caption="Error">
@@ -788,11 +880,22 @@ export const InputsShowcase = () => {
             >
               <DateTimeField
                 label="Appointment"
+                testId="showcase-datetime-optional"
                 value={appointment()}
                 onChange={setAppointment}
                 helperText={`You edit local wall-clock; stored as UTC: ${
                   appointment() ?? '(empty)'
                 }`}
+              />
+            </Field>
+            <Field caption="Date & time — required">
+              <DateTimeField
+                label="Check-in"
+                testId="showcase-datetime-required"
+                required
+                value={checkIn()}
+                onChange={setCheckIn}
+                helperText="Required: no ✕"
               />
             </Field>
           </div>
@@ -852,12 +955,16 @@ export const InputsShowcase = () => {
             the label — with an optional muted description — beside it. Options
             can be individually <code>disabled</code>;{' '}
             <code>orientation="horizontal"</code> lays them in a row that{' '}
-            <em>wraps</em>, so a long pair still fits a narrow control column;
-            and <code>indentRem</code> lines a sub-group up under a sibling
-            control's text, past a leading icon. The <em>Which items</em> group
-            below is <code>indentRem</code>'s only remaining use — the
-            create-stocktake modal it was built for now labels that choice{' '}
-            <em>Include</em> and gives it a row of its own (#837).
+            <em>wraps</em>, so a long pair still fits a narrow control column;{' '}
+            <code>fieldLayout</code> makes a row of options one field in a row
+            of form fields — a field's label, the options centred at an input's
+            height — so the row lines up with the inputs beside it and a field
+            shown beside it moves nothing below; and <code>indentRem</code>{' '}
+            lines a sub-group up under a sibling control's text, past a leading
+            icon. The <em>Which items</em> group below is <code>indentRem</code>
+            's only remaining use — the create-stocktake modal it was built for
+            now labels that choice <em>Include</em> and gives it a row of its
+            own (#837).
           </Lead>
           <Lead>
             <code>appearance="card"</code> is the same group drawn as selectable
@@ -955,9 +1062,11 @@ export const InputsShowcase = () => {
             </div>
             {/* The error state: nothing chosen yet on a form whose save
                 needs a choice. The message sits under the options, joined to
-                the group's description, and the unchosen rims go red. */}
+                the group's description, and the unchosen rims go red. Marked
+                `required`, so the label carries TextField's red asterisk. */}
             <RadioGroup
-              label="Vaccination (error)"
+              label="Vaccination (required, error)"
+              required
               orientation="horizontal"
               options={[
                 { value: 'given', label: 'Vaccine given' },
@@ -965,6 +1074,22 @@ export const InputsShowcase = () => {
               ]}
               error="This field is required"
             />
+            {/* `fieldLayout`: the group as one field in a row of fields, its
+                options centred on the input beside it (the tender Plan tab's
+                Term row). */}
+            <FormRow>
+              <RadioGroup
+                label="Term (field layout)"
+                fieldLayout
+                orientation="horizontal"
+                options={[
+                  { value: 'none', label: 'No term' },
+                  { value: 'endDate', label: 'Contract end date' },
+                ]}
+                value="endDate"
+              />
+              <TextField label="Contract end date" value="31/12/2027" />
+            </FormRow>
           </FormPreview>
         </DashboardCard>
 

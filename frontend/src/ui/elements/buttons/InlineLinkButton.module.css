@@ -1,0 +1,33 @@
+/*
+ * InlineLinkButton — words in a sentence that act on the screen. No box of
+ * its own: an inline span in the sentence's font, size and colour,
+ * underlined, so it wraps with the words around it. The underline thickens on
+ * hover; the focus ring is the shared one (the action blue, as Button's),
+ * offset so it doesn't sit on the letters.
+ */
+.button {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+
+/* An action that ends a sentence (an alert's Dismiss, a Change after a
+   value): the action blue links use, so it reads as something to press
+   rather than as part of what the sentence says. */
+.button[data-tone='action'] {
+  color: var(--secondary-main);
+}
+
+@media (hover: hover) {
+  .button:hover {
+    text-decoration-thickness: 2px;
+  }
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--secondary-main);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}

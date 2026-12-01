@@ -28,7 +28,6 @@ import {
   locale,
   localisedDateTime,
   localisedTime,
-  roundedText,
   t,
 } from '@/intl';
 import { hasPermission, prescriptionPreferences } from '@/store/storeContext';
@@ -64,7 +63,10 @@ import {
 } from './simpleDispense.generated';
 import { AmountDialog } from './AmountDialog';
 import { CorrectStockDialog } from './CorrectStockDialog';
+import { amountFigure, amountText, countedOf } from './amountText';
+import { CommonMedicinesEditor } from './CommonMedicinesEditor';
 import {
+  linePrice,
   addAmount,
   buildCards,
   correctedNext,
@@ -100,6 +102,7 @@ import {
   canCancelVisit,
   canEditVisit,
   cannotEditReason,
+  cannotPrintReason,
   printableVisit,
   dispensedAt,
   visitHeading,
@@ -117,7 +120,7 @@ import {
   type RecordLine,
   type RecordRead,
 } from './editVisit';
-import { shownPatientName } from '../patientName';
+import { isUnnamedPatientId, shownPatientName } from '../patientName';
 import { MedicineCardView } from './MedicineCard';
 import {
   DispensingList,
@@ -126,7 +129,12 @@ import {
 } from './DispensingList';
 import { StepHeading } from './StepHeading';
 import { WhoIsItFor } from './WhoIsItFor';
+import { chargesOfRecord, combineCharges } from './visitCharges';
+import { SimpleVisitChargesSlot } from '@/plugins/SimpleVisitChargesSlot';
+import { createVisitCharges } from '@/plugins/visitChargesHost';
+import type { SimpleVisitView } from '@/plugin-sdk/types';
 import {
+  dropChargesOnNewPatient,
   leaveVisit,
   visitFor,
   withNoticeLinks,
@@ -193,6 +201,8 @@ const SimpleDispensingPage: Component = () => {
     setLooking,
     editing,
     setEditing,
+    chargeStates,
+    setChargeStates,
   } = visitState;
   const visit = visitState.record;
 
@@ -420,6 +430,70 @@ const SimpleDispensingPage: Component = () => {
     if (read.kind === 'found' && patient()?.id === id) setPatient(read.patient);
   };
 
+  // Choosing someone else for a new visit starts each charges plugin afresh
+  // (rules › charges).
+  dropChargesOnNewPatient({
+    who: () => `${patient()?.id ?? ''}|${unnamed()}`,
+    editing: () => editing() !== undefined,
+    drop: () => setChargeStates({}),
+  });
+
+  // While a save is in flight or unconfirmed, nothing about the visit can
+  // change: a press or an edit then would miss the save, or be cleared with
+  // the list once it lands.
+  const locked = () => dispensing() || unconfirmed() || looking();
+
+  // The visit as a charges plugin sees it (rules › charges).
+  const chargesView = createMemo((): SimpleVisitView => ({
+    patientId: editing()
+      ? editing()?.patientId
+      : unnamed()
+        ? visitState.unnamedPatient?.id
+        : (patient()?.id ?? undefined),
+    isUnnamedPatient: editing()?.unnamed ?? unnamed(),
+    editing: editing() !== undefined,
+    locked: locked(),
+    lines: lines.map(line => ({
+      itemId: line.itemId,
+      units: line.units,
+      price: linePrice(cardOf(line.itemId), line.units),
+    })),
+  }));
+
+  // What the plugins charge for the visit (rules › charges): worked out from
+  // each plugin's state whenever it's needed, never held, with an edited
+  // record's service lines that no plugin takes over.
+  const savedCharges = createMemo(() => {
+    const edited = editing();
+    return edited ? chargesOfRecord(edited.lines) : [];
+  });
+  const chargesHost = createVisitCharges({
+    storeId: storeOpened,
+    visit: chargesView,
+    saved: savedCharges,
+    states: chargeStates,
+    setStates: setChargeStates,
+    locked: () => locked(),
+  });
+  const combined = createMemo(() =>
+    combineCharges(
+      savedCharges(),
+      chargesHost
+        .entries()
+        .map(entry =>
+          entry.kind === 'ready'
+            ? { kind: 'ready' as const, evaluation: entry.evaluation }
+            : { kind: entry.kind }
+        )
+    )
+  );
+  const charges = () => combined().charges;
+  // Why Dispense waits for a plugin: its own reason, or its settings loading.
+  const blocked = (): string | undefined => {
+    const block = combined().blocked;
+    return block?.kind === 'loading' ? t('loading') : block?.message;
+  };
+
   // The list: client state until the visit is dispensed, the kept visit's.
   const update = (next: ListLine[]) =>
     setLines(reconcile(next, { key: 'itemId' }));
@@ -436,7 +510,9 @@ const SimpleDispensingPage: Component = () => {
   const addToList = (card: MedicineCard, units: number) => {
     if (locked()) return;
     setNotice(undefined);
-    update(addAmount(lines, card.item.id, units, stockOf(card.item.id)));
+    update(
+      addAmount(lines, card.item.id, units, stockOf(card.item.id), card.lens)
+    );
   };
 
   // The amount box (ui-surface S9): the medicine it is open for, from a
@@ -484,10 +560,6 @@ const SimpleDispensingPage: Component = () => {
   // finishes into it. A save whose reply never came may have gone through:
   // until Dispense finds out, the visit can't be changed, and only Dispense
   // is offered.
-  // While a save is in flight or unconfirmed, nothing about the visit can
-  // change: a press or an edit then would miss the save, or be cleared with
-  // the list once it lands.
-  const locked = () => dispensing() || unconfirmed() || looking();
 
   // What a Dispense or a Clear works by, taken as it is pressed: the store's
   // dispensing settings, its common medicines and its currency's smallest
@@ -539,6 +611,7 @@ const SimpleDispensingPage: Component = () => {
     setUnconfirmed(false);
     setChecked([]);
     update([]);
+    setChargeStates({});
     setPatient(null);
     // The unnamed patient stays chosen after a visit to it (rules › the
     // unnamed patient).
@@ -551,7 +624,7 @@ const SimpleDispensingPage: Component = () => {
       severity: 'success',
       // "Unnamed patient" would read the same for every walk-in: when, not
       // who.
-      text: who.isUnnamed
+      text: isUnnamedPatientId(who.id)
         ? t('messages.dispensed-at', { time: localisedTime(new Date()) })
         : t('messages.dispensed-to', { name: who.name }),
       dispensedId,
@@ -594,7 +667,8 @@ const SimpleDispensingPage: Component = () => {
         kind: 'reply',
         outcome: dispenseOutcome(
           result.data.batchPrescription,
-          input.insertPrescriptionLines.length
+          input.insertPrescriptionLines.length,
+          input.insertPrescriptionServiceLines.length
         ),
       };
     // A GraphQL error (a refusal, nothing saved); missing permission names
@@ -637,10 +711,7 @@ const SimpleDispensingPage: Component = () => {
             ? missingPermissions(result.errors)
             : undefined,
       };
-    visitState.unnamedPatient = {
-      ...result.data.getOrCreateUnnamedPatient,
-      isUnnamed: true,
-    };
+    visitState.unnamedPatient = result.data.getOrCreateUnnamedPatient;
     return visitState.unnamedPatient;
   };
 
@@ -665,6 +736,7 @@ const SimpleDispensingPage: Component = () => {
       newId: generateUUID,
       // Prices compare to the store's currency's smallest unit, as shown.
       priceDecimals: settings.priceDecimals,
+      charges: charges(),
     });
     if (end.kind === 'saved') return finished(end.patient, settings);
     if (end.kind === 'unsure') return unsure();
@@ -696,6 +768,7 @@ const SimpleDispensingPage: Component = () => {
     }
     visit.current = undefined;
     update([]);
+    setChargeStates({});
     // Nothing is left on the list for the last check, or a message about the
     // list, to speak for.
     setChecked([]);
@@ -721,6 +794,9 @@ const SimpleDispensingPage: Component = () => {
     // (rules › dispensing the visit). Dispense is disabled then, so this is a
     // backstop.
     if (looking()) return;
+    // A plugin says the visit isn't ready (rules › charges). Dispense is
+    // disabled then, so this is a backstop too.
+    if (blocked() !== undefined) return;
     const settings = settingsNow();
     setNotice(undefined);
     markRepriced([]);
@@ -795,11 +871,14 @@ const SimpleDispensingPage: Component = () => {
       dispensedAt: dispensedAt(record),
       forName: whoFor(record),
       patientName: record.patient?.name,
-      unnamed: record.patient?.isUnnamed ?? false,
+      patientId: record.patient?.id,
+      unnamed: isUnnamedPatientId(record.patient?.id),
       lines: record.lines.nodes,
       newLineIds: {},
     });
     update(listed);
+    // Each plugin starts the edit from its service lines (rules › charges).
+    setChargeStates({});
     navigate(simpleHref);
   };
 
@@ -810,6 +889,7 @@ const SimpleDispensingPage: Component = () => {
   const endEdit = (said: Notice): void => {
     setEditing(undefined);
     update([]);
+    setChargeStates({});
     setChecked([]);
     setSearchedIds([]);
     setSearchedRead(undefined);
@@ -831,6 +911,9 @@ const SimpleDispensingPage: Component = () => {
   const saveEdit = async (): Promise<void> => {
     const edited = editing();
     if (!edited) return;
+    // A plugin says the visit isn't ready (rules › charges). Save changes is
+    // disabled then, so this is a backstop.
+    if (blocked() !== undefined) return;
     const settings = settingsNow();
     setNotice(undefined);
     markRepriced([]);
@@ -846,6 +929,7 @@ const SimpleDispensingPage: Component = () => {
         // is refused rather than taking the stock twice.
         lineIdFor: batchId => (edited.newLineIds[batchId] ??= generateUUID()),
         priceDecimals: settings.priceDecimals,
+        charges: charges(),
       });
       if (end.kind === 'saved') {
         endEdit({
@@ -885,6 +969,11 @@ const SimpleDispensingPage: Component = () => {
       setDispensing(false);
     }
   };
+
+  // The common medicines editor (rules › setting up the common medicines):
+  // open or not. Saving it reads the list again, so the cards follow at once
+  // and a visit on the list keeps its lines.
+  const [settingUp, setSettingUp] = createSignal(false);
 
   // Delete dispensing record, for the visit being edited: a Picked record
   // can't be cancelled, only deleted. Asks first.
@@ -1100,7 +1189,7 @@ const SimpleDispensingPage: Component = () => {
   const whoFor = (record: DispensedRecord): string | undefined => {
     const who = record.patient;
     if (!who) return undefined;
-    if (who.isUnnamed) return shownPatientName(who.name, true);
+    if (isUnnamedPatientId(who.id)) return shownPatientName(who.name, who.id);
     return who.code ? `${who.name} · ${who.code}` : who.name;
   };
   const headingOf = (record: DispensedRecord): string => {
@@ -1173,7 +1262,10 @@ const SimpleDispensingPage: Component = () => {
     return {
       heading: headingOf(record),
       forName: whoFor(record),
-      lines: visitLines(record.lines.nodes),
+      lines: visitLines(
+        record.lines.nodes,
+        prescriptionPreferences().manageVaccinesInDoses
+      ),
       total: record.pricing.totalAfterTax,
       reason: reason ? t(reason) : undefined,
       action: canEditVisit(record) ? (
@@ -1258,14 +1350,18 @@ const SimpleDispensingPage: Component = () => {
   };
 
   // The one dispensed visit Export/Print is for (rules › printing a dispensed
-  // visit): the visit open on the screen, once read; else, with nothing on
-  // the list and no edit under way, the visit the message names.
+  // visit): the visit open on the screen, once read, unless it is the one
+  // being edited; else, with nothing on the list and no edit under way, the
+  // visit the message names.
+  const printScreen = () => ({
+    viewing: viewingId() !== undefined,
+    openedId: openedRecord()?.id,
+    editingId: editing()?.id,
+  });
   const printableId = (): string | undefined => {
     const said = shownNotice();
     return printableVisit({
-      viewing: viewingId() !== undefined,
-      openedId: openedRecord()?.id,
-      editing: editing() !== undefined,
+      ...printScreen(),
       listed: lines.length,
       namedId: said && 'dispensedId' in said ? said.dispensedId : undefined,
     });
@@ -1275,7 +1371,7 @@ const SimpleDispensingPage: Component = () => {
   const crumbOf = (record: DispensedRecord | undefined): string => {
     if (!record) return t('heading.dispensing-record');
     const who = record.patient
-      ? shownPatientName(record.patient.name, record.patient.isUnnamed)
+      ? shownPatientName(record.patient.name, record.patient.id)
       : undefined;
     const when = localisedDateTime(dispensedAt(record));
     return who ? `${who} · ${when}` : when;
@@ -1340,13 +1436,11 @@ const SimpleDispensingPage: Component = () => {
             : 'messages.stock-corrected';
     setNotice({
       severity: next === 'lower' ? 'warning' : 'success',
-      // The unit as set up, never pluralised (#666); none leaves no gap.
-      text: t(key, {
-        quantity: roundedText(count),
-        unit: card?.item.unitName ?? '',
+      // In doses for a vaccine counted in doses (rules › vaccines in doses).
+      text: amountText(countedOf(card), key, count, {
         item: card?.item.name ?? '',
-        amount: roundedText(listed + typed),
-      }).replace(/\s+/g, ' '),
+        amount: amountFigure(countedOf(card), listed + typed),
+      }),
       corrected: true,
     });
     void readAgain(itemId);
@@ -1429,7 +1523,7 @@ const SimpleDispensingPage: Component = () => {
               context="PRESCRIPTION"
               dataId={printableId() ?? ''}
               disabled={printableId() === undefined}
-              disabledReason={t('messages.print-dispensed-visit-only')}
+              disabledReason={t(cannotPrintReason(printScreen()))}
             />
             <LinkButton
               href={recordsHref}
@@ -1445,21 +1539,38 @@ const SimpleDispensingPage: Component = () => {
     >
       <div class={styles.columns}>
         <div class={styles.cardsColumn}>
-          <StepHeading
-            n={2}
-            heading
-            label={t('heading.choose-medicines')}
-            // No hint over a dispensed visit: there is no one to choose and
-            // nothing to press (ui-surface S9).
-            hint={
-              viewingId() !== undefined
-                ? undefined
-                : !canPress()
-                  ? t('messages.choose-who-first')
-                  : t('messages.press-an-amount-or-search')
-            }
-            testId="choose-medicines-hint"
-          />
+          <div class={styles.stepRow}>
+            <StepHeading
+              n={2}
+              heading
+              label={t('heading.choose-medicines')}
+              // No hint over a dispensed visit: there is no one to choose and
+              // nothing to press (ui-surface S9).
+              hint={
+                viewingId() !== undefined
+                  ? undefined
+                  : !canPress()
+                    ? t('messages.choose-who-first')
+                    : t('messages.press-an-amount-or-search')
+              }
+              testId="choose-medicines-hint"
+            />
+            {/* Once the cards show; not over a dispensed visit, whose cards
+                are disabled (rules › setting up the common medicines). */}
+            <Show
+              when={(cards() ?? []).length > 0 && viewingId() === undefined}
+            >
+              <Button
+                variant="ghost"
+                icon={<EditIcon />}
+                disabled={locked()}
+                data-testid="edit-common-medicines-button"
+                onClick={() => setSettingUp(true)}
+              >
+                {t('button.edit-common-medicines')}
+              </Button>
+            </Show>
+          </div>
           <div class={styles.search}>
             <ItemSearch
               label={t('label.search-all-medicines')}
@@ -1503,7 +1614,36 @@ const SimpleDispensingPage: Component = () => {
                     : 'messages.no-common-medicines-dispensable'
                 )}
                 data-testid="nothing-here"
-              />
+              >
+                {/* Either way the fix starts in the editor; not over a
+                    dispensed visit (rules › setting up the common
+                    medicines). */}
+                <Show when={viewingId() === undefined}>
+                  <Button
+                    variant="ghost"
+                    icon={
+                      medicines()?.length === 0 ? (
+                        <PlusCircleIcon />
+                      ) : (
+                        <EditIcon />
+                      )
+                    }
+                    disabled={locked()}
+                    data-testid={
+                      medicines()?.length === 0
+                        ? 'add-common-medicines-button'
+                        : 'edit-common-medicines-button'
+                    }
+                    onClick={() => setSettingUp(true)}
+                  >
+                    {t(
+                      medicines()?.length === 0
+                        ? 'button.add-common-medicines'
+                        : 'button.edit-common-medicines'
+                    )}
+                  </Button>
+                </Show>
+              </EmptyState>
             }
           >
             <Match when={(cards() ?? []).length > 0}>
@@ -1573,7 +1713,13 @@ const SimpleDispensingPage: Component = () => {
           onAmount={(itemId, units) => {
             setNotice(undefined);
             update(
-              setAmount(lines, itemId, units, lineStock(itemId, units ?? 0))
+              setAmount(
+                lines,
+                itemId,
+                units,
+                lineStock(itemId, units ?? 0),
+                cardOf(itemId)?.lens
+              )
             );
           }}
           onRemove={itemId => {
@@ -1594,6 +1740,16 @@ const SimpleDispensingPage: Component = () => {
           notice={listNotice()}
           visit={openVisit()}
           editing={editingList()}
+          charges={charges()}
+          blocked={blocked()}
+          chargesForm={
+            <SimpleVisitChargesSlot
+              visit={chargesView()}
+              entries={chargesHost.entries()}
+              onState={chargesHost.setState}
+              onFailed={chargesHost.formFailed}
+            />
+          }
         />
       </div>
       <ConfirmDialog
@@ -1641,6 +1797,16 @@ const SimpleDispensingPage: Component = () => {
           />
         )}
       </Show>
+      <Show when={settingUp()}>
+        <CommonMedicinesEditor
+          storeId={storeOpened}
+          onClose={() => setSettingUp(false)}
+          onSaved={() => {
+            setSettingUp(false);
+            void refetchMedicines();
+          }}
+        />
+      </Show>
       {/* Over the amount box when opened from it, so it is rendered after. */}
       <Show when={correcting()} keyed>
         {opened => (
@@ -1648,7 +1814,7 @@ const SimpleDispensingPage: Component = () => {
             storeId={storeOpened}
             itemId={opened.itemId}
             name={cardOf(opened.itemId)?.item.name ?? ''}
-            unit={cardOf(opened.itemId)?.item.unitName ?? ''}
+            counted={countedOf(cardOf(opened.itemId))}
             // Closed without saving: the medicine is read again anyway, since
             // the dialog may have found the stock changed, or a save whose
             // reply was lost may have landed, and the screen should show it.

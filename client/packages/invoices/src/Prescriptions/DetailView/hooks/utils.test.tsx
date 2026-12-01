@@ -345,6 +345,29 @@ describe('generate labels from prescribed items', () => {
       warning: '',
     }]
      ********************************************************** */
+  it('prints no label for a service line, such as a visit fee', () => {
+    const medicine = createTestLine({
+      id: '1',
+      itemId: '1',
+      itemName: 'Ibuprofen',
+      note: 'first item note',
+      numberOfPacks: 2,
+      packSize: 100,
+    });
+    const fee = {
+      ...createTestLine({
+        id: '2',
+        itemId: 'fee',
+        itemName: 'Outpatient fee',
+        numberOfPacks: 0,
+        packSize: 0,
+      }),
+      type: InvoiceLineNodeType.Service,
+    };
+
+    expect(groupItems([medicine, fee]).map(item => item.id)).toEqual(['1']);
+  });
+
   it('will print a label for each item if the items are different', () => {
     const one = createTestLine({
       id: '1',

@@ -83,6 +83,13 @@ Where this file and the glossary disagree, the glossary wins. Fix this file to m
 | recorded consumption                               | consommation constatée                                         | avoids the Non utilisé verb _enregistrer_                                              |
 | delivery lead time                                 | délai de livraison                                             |                                                                                        |
 | tag (store tag)                                    | étiquette                                                      | from `label.tag-colour`; also the word for printed labels                              |
+| common medicines | articles courants | settled 2026-11-26 (Simple screen common medicines editor) |
+
+### Terms settled for the Health Supply Hub settings (2026-11-27)
+
+- **integration user** → _utilisateur d'intégration_
+- **custom server** → _serveur personnalisé_
+- **live (HSH, against a test server)** → _serveur de production_
 
 ## `fr-DJ` (Djibouti) watch list
 
@@ -100,8 +107,9 @@ replaces:
 
 ## Open questions for the PMs
 
-These questions aren't settled by the glossary. Each lists where the variants appear; where the
-drafts had to choose, the choice is noted.
+- **bid vs quote** (tenders, 2026-11): an RFT's responses are bids and an RFQ's quotes, on screen. Drafts use _soumission_ (to bid: _soumissionner_) for bid and the catalog's _offre_ for quote. `tender.sourcing.lines-bid` already says _offre_ for bid (_Lignes avec offre_): the PMs should decide whether bids keep their own word.
+  These questions aren't settled by the glossary. Each lists where the variants appear; where the
+  drafts had to choose, the choice is noted.
 
 - **_médicament_ on the Simple dispensing screen.** The English says "medicine" on purpose there
   (`label.medicines`, `heading.choose-medicines`, `messages.no-common-medicines` and others), and

@@ -401,13 +401,41 @@ export type UpdateStocktakeResult = {
 }>;
 } & {
   description: string;
+}) | ({
+  __typename: "StockLinesReducedBelowZero";
+} & {
+  errors: Array<{
+  stockLine: {
+  id: string;
+};
+}>;
+} & {
+  description: string;
 });
 });
 };
 
 export const UpdateStocktake = {
-  query: "mutation updateStocktake($storeId: String!, $input: UpdateStocktakeInput!) {\n  updateStocktake(storeId: $storeId, input: $input) {\n    __typename\n    ... on StocktakeNode {\n      ...StocktakeInfo\n    }\n    ... on UpdateStocktakeError {\n      error {\n        __typename\n        description\n        ... on SnapshotCountCurrentCountMismatch {\n          lines {\n            description\n            stocktakeLine {\n              id\n            }\n          }\n        }\n      }\n    }\n  }\n}\n\nfragment StocktakeInfo on StocktakeNode {\n  id\n  stocktakeNumber\n  status\n  description\n  comment\n  isLocked\n  countedBy\n  verifiedBy\n  stocktakeDate\n  finalisedDatetime\n  isInitialStocktake\n  createdDatetime\n  user {\n    username\n    email\n  }\n  documents {\n    nodes {\n      id\n      fileName\n      createdDatetime\n      totalBytes\n    }\n  }\n}",
+  query: "mutation updateStocktake($storeId: String!, $input: UpdateStocktakeInput!) {\n  updateStocktake(storeId: $storeId, input: $input) {\n    __typename\n    ... on StocktakeNode {\n      ...StocktakeInfo\n    }\n    ... on UpdateStocktakeError {\n      error {\n        __typename\n        description\n        ... on SnapshotCountCurrentCountMismatch {\n          lines {\n            description\n            stocktakeLine {\n              id\n            }\n          }\n        }\n        ... on StockLinesReducedBelowZero {\n          errors {\n            stockLine {\n              id\n            }\n          }\n        }\n      }\n    }\n  }\n}\n\nfragment StocktakeInfo on StocktakeNode {\n  id\n  stocktakeNumber\n  status\n  description\n  comment\n  isLocked\n  countedBy\n  verifiedBy\n  stocktakeDate\n  finalisedDatetime\n  isInitialStocktake\n  createdDatetime\n  user {\n    username\n    email\n  }\n  documents {\n    nodes {\n      id\n      fileName\n      createdDatetime\n      totalBytes\n    }\n  }\n}",
 } as TypedDocument<UpdateStocktakeResult, UpdateStocktakeVariables>;
+
+export type StocktakeLinesByStockLineVariables = {
+  storeId: string;
+  stocktakeId: string;
+  stockLineIds: Array<string>;
+};
+
+export type StocktakeLinesByStockLineResult = {
+  stocktakeLines: ({
+  nodes: Array<{
+  id: string;
+}>;
+});
+};
+
+export const StocktakeLinesByStockLine = {
+  query: "query stocktakeLinesByStockLine($storeId: String!, $stocktakeId: String!, $stockLineIds: [String!]!) {\n  stocktakeLines(\n    storeId: $storeId\n    stocktakeId: $stocktakeId\n    filter: {stockLineId: {equalAny: $stockLineIds}}\n  ) {\n    ... on StocktakeLineConnector {\n      nodes {\n        id\n      }\n    }\n  }\n}",
+} as TypedDocument<StocktakeLinesByStockLineResult, StocktakeLinesByStockLineVariables>;
 
 export type FullStocktakeVariables = {
   storeId: string;

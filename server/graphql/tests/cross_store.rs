@@ -12,7 +12,8 @@
 //! - `Exempt(reason)`: a deliberate cross-store id, with the reason.
 //!
 //! [`store_owned_ids_refuse_another_store`] executes the `StoreOwned` ids in [`EXECUTED`]
-//! against store B's mock records. Every other `StoreOwned` id is listed in
+//! against store B's mock records, and those of tenders, which only a central server holds, in
+//! [`EXECUTED_ON_CENTRAL`] on a central server. Every other `StoreOwned` id is listed in
 //! [`NOT_YET_EXECUTED`], which may only shrink: move an id from there into [`EXECUTED`] once
 //! its endpoint checks the store, and lower [`NOT_YET_EXECUTED_MAX`] to match.
 //!
@@ -33,24 +34,36 @@ use async_graphql::parser::{
     types::{BaseType, Type, TypeKind, TypeSystemDefinition},
 };
 use graphql::{Mutations, Queries, operational_schema_sdl};
-use graphql_core::test_helpers::{run_test_gql_query, setup_graphql_test_with_data};
+use graphql_core::test_helpers::{
+    TestGraphqlSettings, run_test_gql_query, setup_graphql_test_with_data,
+};
 use repository::{
-    InvoiceLineRowRepository, StockRelocationLineRowRepository, StockRelocationRowRepository,
+    InvoiceLineRowRepository, PermissionType, StockRelocationLineRowRepository,
+    StockRelocationRowRepository, StorageConnection, TenderDocumentRowRepository,
+    TenderDocumentVersionRowRepository, TenderLineRowRepository, TenderQuoteRowRepository,
+    TenderRowRepository, TenderSupplierRowRepository, UserAccountRow, UserAccountRowRepository,
+    UserPermissionRow, UserPermissionRowRepository,
     mock::{
         MockDataInserts, mock_asset_b, mock_cross_store_data, mock_inbound_shipment_c, mock_item_a,
         mock_item_b_stock_line_a, mock_location_1, mock_location_in_another_store,
         mock_outbound_shipment_a_invoice_lines, mock_outbound_shipment_e, mock_prescription_a,
         mock_prescription_a_invoice_line_a, mock_purchase_order_d, mock_sensor_1,
-        mock_sensor_in_another_store, mock_stock_line_a, mock_store_a_outbound_shipment_line,
-        mock_store_a_stock_relocation, mock_store_b, mock_store_b_asset,
+        mock_sensor_in_another_store, mock_stock_line_a, mock_store_a,
+        mock_store_a_outbound_shipment_line, mock_store_a_stock_relocation, mock_store_a_tender,
+        mock_store_a_tender_in_evaluation, mock_store_b, mock_store_b_asset,
+        mock_store_b_prescription, mock_store_b_prescription_service_line,
         mock_store_b_purchase_order_line, mock_store_b_response_requisition,
-        mock_store_b_stock_relocation, mock_store_b_stock_relocation_line,
+        mock_store_b_stock_relocation, mock_store_b_stock_relocation_line, mock_store_b_tender,
+        mock_store_b_tender_document, mock_store_b_tender_document_version,
+        mock_store_b_tender_line, mock_store_b_tender_quote, mock_store_b_tender_quote_document,
+        mock_store_b_tender_quote_document_version, mock_store_b_tender_supplier,
         mock_store_b_vvm_status_log, mock_supplier_return_a, mock_temperature_breach_2,
         mock_vvm_status_a,
     },
     vvm_status::vvm_status_log_row::VVMStatusLogRowRepository,
 };
 use serde_json::Value;
+use service::sync::test_util_set_is_central_server;
 
 /// The record kinds a `StoreOwned` id names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,6 +93,11 @@ enum Kind {
     /// A store other than the one the request is made in
     Store,
     TemperatureBreach,
+    Tender,
+    TenderDocumentVersion,
+    TenderLine,
+    TenderQuote,
+    TenderSupplier,
     VvmStatusLog,
 }
 use Kind as K;
@@ -788,6 +806,12 @@ const CLASSIFICATION: &[(&str, &[(&str, Class)])] = &[
         ("input.updatePrescriptions.programId", Shared),
         ("input.updatePrescriptions.nameInsuranceJoinId", Exempt(PATIENTS)),
         ("input.deletePrescriptions", StoreOwned(K::Invoice)),
+        ("input.insertPrescriptionServiceLines.id", NewRecordId),
+        ("input.insertPrescriptionServiceLines.invoiceId", StoreOwned(K::Invoice)),
+        ("input.insertPrescriptionServiceLines.itemId", Shared),
+        ("input.updatePrescriptionServiceLines.id", StoreOwned(K::InvoiceLine)),
+        ("input.updatePrescriptionServiceLines.itemId", Shared),
+        ("input.deletePrescriptionServiceLines.id", StoreOwned(K::InvoiceLine)),
     ]),
     ("Mutations.insertRequestRequisition", &[
         ("input.id", NewRecordId),
@@ -1162,9 +1186,6 @@ const CLASSIFICATION: &[(&str, &[(&str, Class)])] = &[
         ("input.id", NewRecordId),
         ("input.toStoreId", Exempt(SYNC_MESSAGES)),
     ]),
-    ("Mutations.upsertCommonMedicines", &[
-        ("input.itemId", Shared),
-    ]),
     ("InvoiceNode.otherParty", &[
         ("storeId", Exempt(NAME_IN_STORE)),
     ]),
@@ -1379,6 +1400,7 @@ const CLASSIFICATION: &[(&str, &[(&str, Class)])] = &[
         ("input.useUnnamedPatientStoreOverride.storeId", Exempt(CENTRAL_DATA)),
         ("input.startWithUnnamedPatientStoreOverride.storeId", Exempt(CENTRAL_DATA)),
         ("input.askForPatientTypeStoreOverride.storeId", Exempt(CENTRAL_DATA)),
+        ("input.canConfirmOwnTender.storeId", Exempt(CENTRAL_DATA)),
     ]),
     ("PreferenceMutations.replaceConsumptionEstimates", &[
         ("input.forStoreId", Exempt(CENTRAL_DATA)),
@@ -1453,6 +1475,159 @@ const CLASSIFICATION: &[(&str, &[(&str, Class)])] = &[
         ("periodId", Shared),
         ("storeId", StoreOwned(K::Store)),
         ("customerNameId", Shared),
+    ]),
+    ("Mutations.insertPrescriptionServiceLine", &[
+        ("input.id", NewRecordId),
+        ("input.invoiceId", StoreOwned(K::Invoice)),
+        ("input.itemId", Shared),
+    ]),
+    ("Mutations.updatePrescriptionServiceLine", &[
+        ("input.id", StoreOwned(K::InvoiceLine)),
+        ("input.itemId", Shared),
+    ]),
+    ("Mutations.deletePrescriptionServiceLine", &[
+        ("input.id", StoreOwned(K::InvoiceLine)),
+    ]),
+    ("Mutations.replaceCommonMedicines", &[
+        ("input.itemId", Shared),
+    ]),
+    // Tenders (central only)
+    ("Queries.tender", &[
+        ("id", StoreOwned(K::Tender)),
+    ]),
+    ("Queries.tenderConfirmPermission", &[
+        ("tenderId", StoreOwned(K::Tender)),
+    ]),
+    ("Queries.tenderEstimatedCosts", &[
+        ("input.tenderId", StoreOwned(K::Tender)),
+    ]),
+    ("Queries.tenderEvaluationLine", &[
+        ("tenderId", StoreOwned(K::Tender)),
+        ("tenderLineId", StoreOwned(K::TenderLine)),
+    ]),
+    ("Queries.tenderEvaluationLines", &[
+        ("tenderId", StoreOwned(K::Tender)),
+    ]),
+    ("Queries.tenderExchangeRates", &[
+        ("tenderId", StoreOwned(K::Tender)),
+    ]),
+    ("Queries.tenderInvitableSuppliers", &[
+        ("tenderId", StoreOwned(K::Tender)),
+    ]),
+    ("Queries.tenderItemHistory", &[
+        ("itemId", Shared),
+    ]),
+    ("Queries.tenderLines", &[
+        ("tenderId", StoreOwned(K::Tender)),
+    ]),
+    ("Queries.tenderQuotes", &[
+        ("tenderId", StoreOwned(K::Tender)),
+        ("filter.tenderLineId", StoreOwned(K::TenderLine)),
+        ("filter.tenderSupplierId", StoreOwned(K::TenderSupplier)),
+    ]),
+    ("Queries.tenderSupplierDocuments", &[
+        ("tenderId", StoreOwned(K::Tender)),
+        ("tenderSupplierId", StoreOwned(K::TenderSupplier)),
+    ]),
+    ("Queries.tenderSuppliers", &[
+        ("tenderId", StoreOwned(K::Tender)),
+    ]),
+    // The supplier's name id: the store's tenders are the ones listed
+    ("Queries.supplierTenderQuotes", &[
+        ("supplierId", Shared),
+    ]),
+    ("TenderNode.documents", &[
+        ("tenderSupplierId", StoreOwned(K::TenderSupplier)),
+        ("tenderQuoteId", StoreOwned(K::TenderQuote)),
+    ]),
+    ("Mutations.insertTender", &[
+        ("input.id", NewRecordId),
+    ]),
+    ("Mutations.updateTender", &[
+        ("input.id", StoreOwned(K::Tender)),
+    ]),
+    ("Mutations.deleteTenders", &[
+        ("ids", StoreOwned(K::Tender)),
+    ]),
+    ("Mutations.duplicateTenders", &[
+        ("ids", StoreOwned(K::Tender)),
+    ]),
+    ("Mutations.confirmTender", &[
+        ("input.id", StoreOwned(K::Tender)),
+    ]),
+    ("Mutations.returnTenderToPlanning", &[
+        ("input.id", StoreOwned(K::Tender)),
+    ]),
+    ("Mutations.markTenderAsSent", &[
+        ("input.id", StoreOwned(K::Tender)),
+    ]),
+    ("Mutations.finaliseTender", &[
+        ("input.id", StoreOwned(K::Tender)),
+    ]),
+    ("Mutations.uploadTenderToHsh", &[
+        ("input.id", StoreOwned(K::Tender)),
+    ]),
+    ("Mutations.checkTenderOnHsh", &[
+        ("input.id", StoreOwned(K::Tender)),
+    ]),
+    ("Mutations.downloadTenderQuotesFromHsh", &[
+        ("input.id", StoreOwned(K::Tender)),
+    ]),
+    ("Mutations.updateTenderAdvertisingRoute", &[
+        ("input.tenderId", StoreOwned(K::Tender)),
+    ]),
+    ("Mutations.updateTenderExchangeRates", &[
+        ("input.tenderId", StoreOwned(K::Tender)),
+        ("input.rates.currencyId", Shared),
+    ]),
+    ("Mutations.removeTenderDocumentVersion", &[
+        ("input.id", StoreOwned(K::TenderDocumentVersion)),
+    ]),
+    ("Mutations.insertTenderLine", &[
+        ("input.id", NewRecordId),
+        ("input.tenderId", StoreOwned(K::Tender)),
+        ("input.itemId", Shared),
+    ]),
+    ("Mutations.importTenderLines", &[
+        ("input.tenderId", StoreOwned(K::Tender)),
+        ("input.lines.id", NewRecordId),
+        ("input.lines.itemId", Shared),
+    ]),
+    ("Mutations.updateTenderLine", &[
+        ("input.id", StoreOwned(K::TenderLine)),
+    ]),
+    ("Mutations.deleteTenderLines", &[
+        ("ids", StoreOwned(K::TenderLine)),
+    ]),
+    ("Mutations.moveTenderLines", &[
+        ("input.tenderId", StoreOwned(K::Tender)),
+        ("input.ids", StoreOwned(K::TenderLine)),
+    ]),
+    ("Mutations.insertTenderSuppliers", &[
+        ("input.tenderId", StoreOwned(K::Tender)),
+        ("input.suppliers.id", NewRecordId),
+        ("input.suppliers.nameId", Shared),
+    ]),
+    ("Mutations.updateTenderSupplier", &[
+        ("input.id", StoreOwned(K::TenderSupplier)),
+    ]),
+    ("Mutations.deleteTenderSuppliers", &[
+        ("ids", StoreOwned(K::TenderSupplier)),
+    ]),
+    ("Mutations.updateTenderQuote", &[
+        ("input.id", StoreOwned(K::TenderQuote)),
+        ("input.currencyId", Shared),
+    ]),
+    ("Mutations.deleteTenderQuote", &[
+        ("input.id", StoreOwned(K::TenderQuote)),
+    ]),
+    ("Mutations.evaluateTenderQuote", &[
+        ("input.tenderId", StoreOwned(K::Tender)),
+        ("input.id", StoreOwned(K::TenderQuote)),
+    ]),
+    ("Mutations.updateTenderLineEvaluation", &[
+        ("input.tenderId", StoreOwned(K::Tender)),
+        ("input.id", StoreOwned(K::TenderLine)),
     ]),
 ];
 
@@ -1697,6 +1872,24 @@ struct Case {
 /// The ids `@name` stands for in [`EXECUTED`]'s queries: `b_…` is store B's, `a_…` store A's.
 fn mock_ids() -> Vec<(&'static str, String)> {
     vec![
+        (
+            "@b_tender_document_version",
+            mock_store_b_tender_document_version().id,
+        ),
+        ("@b_tender_supplier", mock_store_b_tender_supplier().id),
+        ("@b_tender_quote", mock_store_b_tender_quote().id),
+        ("@b_tender_line", mock_store_b_tender_line().id),
+        ("@b_tender", mock_store_b_tender().id),
+        (
+            "@a_tender_in_evaluation",
+            mock_store_a_tender_in_evaluation().id,
+        ),
+        ("@a_tender", mock_store_a_tender().id),
+        (
+            "@b_prescription_service_line",
+            mock_store_b_prescription_service_line().id,
+        ),
+        ("@b_prescription", mock_store_b_prescription().id),
         ("@b_location", mock_location_in_another_store().id),
         ("@b_sensor", mock_sensor_in_another_store().id),
         ("@b_breach", mock_temperature_breach_2().id),
@@ -1973,6 +2166,318 @@ const EXECUTED: &[Case] = &[
         query: r#"mutation { updateSupplierReturnLines(storeId: "store_a", input: { supplierReturnId: "@a_supplier_return", supplierReturnLines: [{ id: "new_supplier_return_line", stockLineId: "@b_stock_line", numberOfPacksToReturn: 1 }] }) { __typename } }"#,
         expect: Expect::Refused("StockLineNotFound"),
     },
+    Case {
+        field: "Mutations.insertPrescriptionServiceLine",
+        arg: "input.invoiceId",
+        query: r#"mutation { insertPrescriptionServiceLine(storeId: "store_a", input: { id: "new_prescription_service_line", invoiceId: "@b_prescription", totalBeforeTax: 1 }) { __typename ... on InsertPrescriptionServiceLineError { error { __typename } } } }"#,
+        expect: Expect::Refused("NotThisStoreInvoice"),
+    },
+    Case {
+        field: "Mutations.updatePrescriptionServiceLine",
+        arg: "input.id",
+        query: r#"mutation { updatePrescriptionServiceLine(storeId: "store_a", input: { id: "@b_prescription_service_line", totalBeforeTax: 2 }) { __typename ... on UpdatePrescriptionServiceLineError { error { __typename } } } }"#,
+        expect: Expect::Refused("NotThisStoreInvoice"),
+    },
+    Case {
+        field: "Mutations.deletePrescriptionServiceLine",
+        arg: "input.id",
+        query: r#"mutation { deletePrescriptionServiceLine(storeId: "store_a", input: { id: "@b_prescription_service_line" }) { __typename ... on DeletePrescriptionServiceLineError { error { __typename } } } }"#,
+        expect: Expect::Refused("NotThisStoreInvoice"),
+    },
+    Case {
+        field: "Mutations.batchPrescription",
+        arg: "input.insertPrescriptionServiceLines.invoiceId",
+        query: r#"mutation { batchPrescription(storeId: "store_a", input: { insertPrescriptionServiceLines: [{ id: "new_prescription_service_line", invoiceId: "@b_prescription", totalBeforeTax: 1 }] }) { insertPrescriptionServiceLines { id response { __typename ... on InsertPrescriptionServiceLineError { error { __typename } } } } } }"#,
+        expect: Expect::Refused("NotThisStoreInvoice"),
+    },
+    Case {
+        field: "Mutations.batchPrescription",
+        arg: "input.updatePrescriptionServiceLines.id",
+        query: r#"mutation { batchPrescription(storeId: "store_a", input: { updatePrescriptionServiceLines: [{ id: "@b_prescription_service_line", totalBeforeTax: 2 }] }) { updatePrescriptionServiceLines { id response { __typename ... on UpdatePrescriptionServiceLineError { error { __typename } } } } } }"#,
+        expect: Expect::Refused("NotThisStoreInvoice"),
+    },
+    Case {
+        field: "Mutations.batchPrescription",
+        arg: "input.deletePrescriptionServiceLines.id",
+        query: r#"mutation { batchPrescription(storeId: "store_a", input: { deletePrescriptionServiceLines: [{ id: "@b_prescription_service_line" }] }) { deletePrescriptionServiceLines { id response { __typename ... on DeletePrescriptionServiceLineError { error { __typename } } } } } }"#,
+        expect: Expect::Refused("NotThisStoreInvoice"),
+    },
+];
+
+/// The `StoreOwned` ids of tenders and their parts, which only a central server holds: called,
+/// like [`EXECUTED`], as a store A user with store B's record, but on a central server.
+#[rustfmt::skip]
+const EXECUTED_ON_CENTRAL: &[Case] = &[
+    Case {
+        field: "Queries.tender",
+        arg: "id",
+        query: r#"query { tender(storeId: "store_a", id: "@b_tender") { __typename ... on NodeError { error { __typename description } } } }"#,
+        expect: Expect::Refused("RecordNotFound"),
+    },
+    Case {
+        field: "Queries.tenderConfirmPermission",
+        arg: "tenderId",
+        query: r#"query { tenderConfirmPermission(storeId: "store_a", tenderId: "@b_tender") { __typename ... on NodeError { error { __typename description } } } }"#,
+        expect: Expect::Refused("RecordNotFound"),
+    },
+    Case {
+        field: "Queries.tenderEstimatedCosts",
+        arg: "input.tenderId",
+        query: r#"query { tenderEstimatedCosts(storeId: "store_a", input: { tenderId: "@b_tender", basis: ESTIMATED_PRICE }) { __typename ... on NodeError { error { __typename description } } } }"#,
+        expect: Expect::Refused("RecordNotFound"),
+    },
+    Case {
+        field: "Queries.tenderEvaluationLine",
+        arg: "tenderId",
+        query: r#"query { tenderEvaluationLine(storeId: "store_a", tenderId: "@b_tender", tenderLineId: "@b_tender_line") { __typename ... on NodeError { error { __typename description } } } }"#,
+        expect: Expect::Refused("RecordNotFound"),
+    },
+    Case {
+        field: "Queries.tenderEvaluationLine",
+        arg: "tenderLineId",
+        query: r#"query { tenderEvaluationLine(storeId: "store_a", tenderId: "@a_tender", tenderLineId: "@b_tender_line") { __typename ... on NodeError { error { __typename description } } } }"#,
+        expect: Expect::Refused("RecordNotFound"),
+    },
+    Case {
+        field: "Queries.tenderEvaluationLines",
+        arg: "tenderId",
+        query: r#"query { tenderEvaluationLines(storeId: "store_a", tenderId: "@b_tender") { __typename ... on NodeError { error { __typename description } } } }"#,
+        expect: Expect::Refused("RecordNotFound"),
+    },
+    Case {
+        field: "Queries.tenderExchangeRates",
+        arg: "tenderId",
+        query: r#"query { tenderExchangeRates(storeId: "store_a", tenderId: "@b_tender") { __typename ... on NodeError { error { __typename description } } } }"#,
+        expect: Expect::Refused("RecordNotFound"),
+    },
+    Case {
+        field: "Queries.tenderInvitableSuppliers",
+        arg: "tenderId",
+        query: r#"query { tenderInvitableSuppliers(storeId: "store_a", tenderId: "@b_tender") { __typename ... on NodeError { error { __typename description } } } }"#,
+        expect: Expect::Refused("RecordNotFound"),
+    },
+    Case {
+        field: "Queries.tenderLines",
+        arg: "tenderId",
+        query: r#"query { tenderLines(storeId: "store_a", tenderId: "@b_tender") { __typename ... on NodeError { error { __typename description } } } }"#,
+        expect: Expect::Refused("RecordNotFound"),
+    },
+    Case {
+        field: "Queries.tenderQuotes",
+        arg: "tenderId",
+        query: r#"query { tenderQuotes(storeId: "store_a", tenderId: "@b_tender") { __typename ... on NodeError { error { __typename description } } } }"#,
+        expect: Expect::Refused("RecordNotFound"),
+    },
+    Case {
+        field: "Queries.tenderQuotes",
+        arg: "filter.tenderLineId",
+        query: r#"query { tenderQuotes(storeId: "store_a", tenderId: "@a_tender", filter: { tenderLineId: "@b_tender_line" }) { __typename ... on NodeError { error { __typename description } } ... on TenderQuoteConnector { nodes { id } } } }"#,
+        expect: Expect::Empty,
+    },
+    Case {
+        field: "Queries.tenderQuotes",
+        arg: "filter.tenderSupplierId",
+        query: r#"query { tenderQuotes(storeId: "store_a", tenderId: "@a_tender", filter: { tenderSupplierId: "@b_tender_supplier" }) { __typename ... on NodeError { error { __typename description } } ... on TenderQuoteConnector { nodes { id } } } }"#,
+        expect: Expect::Empty,
+    },
+    Case {
+        field: "Queries.tenderSupplierDocuments",
+        arg: "tenderId",
+        query: r#"query { tenderSupplierDocuments(storeId: "store_a", tenderId: "@b_tender", tenderSupplierId: "@b_tender_supplier") { __typename ... on NodeError { error { __typename description } } } }"#,
+        expect: Expect::Refused("RecordNotFound"),
+    },
+    Case {
+        field: "Queries.tenderSupplierDocuments",
+        arg: "tenderSupplierId",
+        query: r#"query { tenderSupplierDocuments(storeId: "store_a", tenderId: "@a_tender", tenderSupplierId: "@b_tender_supplier") { __typename ... on NodeError { error { __typename description } } ... on TenderDocumentConnector { nodes { id } } } }"#,
+        expect: Expect::Refused("RecordNotFound"),
+    },
+    Case {
+        field: "Queries.tenderSuppliers",
+        arg: "tenderId",
+        query: r#"query { tenderSuppliers(storeId: "store_a", tenderId: "@b_tender") { __typename ... on NodeError { error { __typename description } } } }"#,
+        expect: Expect::Refused("RecordNotFound"),
+    },
+    Case {
+        field: "TenderNode.documents",
+        arg: "tenderSupplierId",
+        query: r#"query { documents: tender(storeId: "store_a", id: "@a_tender") { __typename ... on NodeError { error { __typename description } } ... on TenderNode { documents(tenderSupplierId: "@b_tender_supplier") { id } } } }"#,
+        expect: Expect::Empty,
+    },
+    Case {
+        field: "TenderNode.documents",
+        arg: "tenderQuoteId",
+        query: r#"query { documents: tender(storeId: "store_a", id: "@a_tender") { __typename ... on NodeError { error { __typename description } } ... on TenderNode { documents(tenderQuoteId: "@b_tender_quote") { id } } } }"#,
+        expect: Expect::Empty,
+    },
+    Case {
+        field: "Mutations.updateTender",
+        arg: "input.id",
+        query: r#"mutation { updateTender(storeId: "store_a", input: { id: "@b_tender", notes: { value: "changed" } }) { __typename ... on UpdateTenderError { error { __typename } } } }"#,
+        expect: Expect::Refused("RecordBelongsToAnotherStore"),
+    },
+    Case {
+        field: "Mutations.deleteTenders",
+        arg: "ids",
+        query: r#"mutation { deleteTenders(storeId: "store_a", ids: ["@b_tender"]) { id response { __typename ... on DeleteTenderError { error { __typename } } } } }"#,
+        expect: Expect::Refused("RecordBelongsToAnotherStore"),
+    },
+    Case {
+        field: "Mutations.duplicateTenders",
+        arg: "ids",
+        query: r#"mutation { duplicateTenders(storeId: "store_a", ids: ["@b_tender"]) { id response { __typename ... on DuplicateTenderError { error { __typename } } } } }"#,
+        expect: Expect::Refused("RecordBelongsToAnotherStore"),
+    },
+    Case {
+        field: "Mutations.confirmTender",
+        arg: "input.id",
+        query: r#"mutation { confirmTender(storeId: "store_a", input: { id: "@b_tender" }) { __typename ... on ConfirmTenderError { error { __typename } } } }"#,
+        expect: Expect::Refused("RecordBelongsToAnotherStore"),
+    },
+    Case {
+        field: "Mutations.returnTenderToPlanning",
+        arg: "input.id",
+        query: r#"mutation { returnTenderToPlanning(storeId: "store_a", input: { id: "@b_tender" }) { __typename ... on ReturnTenderToPlanningError { error { __typename } } } }"#,
+        expect: Expect::Refused("RecordBelongsToAnotherStore"),
+    },
+    Case {
+        field: "Mutations.markTenderAsSent",
+        arg: "input.id",
+        query: r#"mutation { markTenderAsSent(storeId: "store_a", input: { id: "@b_tender" }) { __typename ... on MarkTenderAsSentError { error { __typename } } } }"#,
+        expect: Expect::Refused("RecordBelongsToAnotherStore"),
+    },
+    Case {
+        field: "Mutations.finaliseTender",
+        arg: "input.id",
+        query: r#"mutation { finaliseTender(storeId: "store_a", input: { id: "@b_tender", reason: WITHDRAWN }) { __typename ... on FinaliseTenderError { error { __typename } } } }"#,
+        expect: Expect::Refused("RecordBelongsToAnotherStore"),
+    },
+    Case {
+        field: "Mutations.uploadTenderToHsh",
+        arg: "input.id",
+        query: r#"mutation { uploadTenderToHsh(storeId: "store_a", input: { id: "@b_tender" }) { __typename ... on UploadTenderToHshError { error { __typename } } } }"#,
+        expect: Expect::Refused("RecordBelongsToAnotherStore"),
+    },
+    Case {
+        field: "Mutations.checkTenderOnHsh",
+        arg: "input.id",
+        query: r#"mutation { checkTenderOnHsh(storeId: "store_a", input: { id: "@b_tender" }) { __typename ... on CheckTenderOnHshError { error { __typename } } } }"#,
+        expect: Expect::Refused("RecordBelongsToAnotherStore"),
+    },
+    Case {
+        field: "Mutations.downloadTenderQuotesFromHsh",
+        arg: "input.id",
+        query: r#"mutation { downloadTenderQuotesFromHsh(storeId: "store_a", input: { id: "@b_tender" }) { __typename ... on DownloadTenderQuotesFromHshError { error { __typename } } } }"#,
+        expect: Expect::Refused("RecordBelongsToAnotherStore"),
+    },
+    Case {
+        field: "Mutations.updateTenderAdvertisingRoute",
+        arg: "input.tenderId",
+        query: r#"mutation { updateTenderAdvertisingRoute(storeId: "store_a", input: { tenderId: "@b_tender", advertisingRoute: OTHER }) { __typename ... on UpdateTenderAdvertisingRouteError { error { __typename } } } }"#,
+        expect: Expect::Refused("RecordBelongsToAnotherStore"),
+    },
+    Case {
+        field: "Mutations.updateTenderExchangeRates",
+        arg: "input.tenderId",
+        query: r#"mutation { updateTenderExchangeRates(storeId: "store_a", input: { tenderId: "@b_tender", rates: [{ currencyId: "currency_a", rate: 1, rateDate: "2024-01-01" }] }) { __typename ... on UpdateTenderExchangeRatesError { error { __typename } } } }"#,
+        expect: Expect::Refused("RecordBelongsToAnotherStore"),
+    },
+    Case {
+        field: "Mutations.removeTenderDocumentVersion",
+        arg: "input.id",
+        query: r#"mutation { removeTenderDocumentVersion(storeId: "store_a", input: { id: "@b_tender_document_version" }) { __typename ... on RemoveTenderDocumentVersionError { error { __typename } } } }"#,
+        expect: Expect::Refused("RecordBelongsToAnotherStore"),
+    },
+    Case {
+        field: "Mutations.insertTenderLine",
+        arg: "input.tenderId",
+        query: r#"mutation { insertTenderLine(storeId: "store_a", input: { id: "new_tender_line", tenderId: "@b_tender", itemId: "@item_a" }) { __typename ... on InsertTenderLineError { error { __typename } } } }"#,
+        expect: Expect::Refused("RecordBelongsToAnotherStore"),
+    },
+    Case {
+        field: "Mutations.importTenderLines",
+        arg: "input.tenderId",
+        query: r#"mutation { importTenderLines(storeId: "store_a", input: { tenderId: "@b_tender", fileName: "lines.csv", lines: [{ id: "new_tender_line", itemId: "@item_a" }] }) { __typename ... on ImportTenderLinesError { error { __typename } } } }"#,
+        expect: Expect::Refused("RecordBelongsToAnotherStore"),
+    },
+    Case {
+        field: "Mutations.updateTenderLine",
+        arg: "input.id",
+        query: r#"mutation { updateTenderLine(storeId: "store_a", input: { id: "@b_tender_line", supplyConditions: { value: "changed" } }) { __typename ... on UpdateTenderLineError { error { __typename } } } }"#,
+        expect: Expect::Refused("RecordBelongsToAnotherStore"),
+    },
+    Case {
+        field: "Mutations.deleteTenderLines",
+        arg: "ids",
+        query: r#"mutation { deleteTenderLines(storeId: "store_a", ids: ["@b_tender_line"]) { id response { __typename ... on DeleteTenderLineError { error { __typename } } } } }"#,
+        expect: Expect::Refused("RecordBelongsToAnotherStore"),
+    },
+    Case {
+        field: "Mutations.moveTenderLines",
+        arg: "input.tenderId",
+        query: r#"mutation { moveTenderLines(storeId: "store_a", input: { tenderId: "@b_tender", ids: ["@b_tender_line"], lineNumber: 1 }) { __typename ... on MoveTenderLinesError { error { __typename } } } }"#,
+        expect: Expect::Refused("RecordBelongsToAnotherStore"),
+    },
+    Case {
+        field: "Mutations.moveTenderLines",
+        arg: "input.ids",
+        query: r#"mutation { moveTenderLines(storeId: "store_a", input: { tenderId: "@a_tender", ids: ["@b_tender_line"], lineNumber: 1 }) { __typename ... on MoveTenderLinesError { error { __typename } } } }"#,
+        expect: Expect::Refused("TenderLineNotOnTender"),
+    },
+    Case {
+        field: "Mutations.insertTenderSuppliers",
+        arg: "input.tenderId",
+        query: r#"mutation { insertTenderSuppliers(storeId: "store_a", input: { tenderId: "@b_tender", suppliers: [{ id: "new_tender_supplier", nameId: "name_a" }] }) { __typename ... on InsertTenderSuppliersError { error { __typename } } } }"#,
+        expect: Expect::Refused("RecordBelongsToAnotherStore"),
+    },
+    Case {
+        field: "Mutations.updateTenderSupplier",
+        arg: "input.id",
+        query: r#"mutation { updateTenderSupplier(storeId: "store_a", input: { id: "@b_tender_supplier", notes: { value: "changed" } }) { __typename ... on UpdateTenderSupplierError { error { __typename } } } }"#,
+        expect: Expect::Refused("RecordBelongsToAnotherStore"),
+    },
+    Case {
+        field: "Mutations.deleteTenderSuppliers",
+        arg: "ids",
+        query: r#"mutation { deleteTenderSuppliers(storeId: "store_a", ids: ["@b_tender_supplier"]) { id response { __typename ... on DeleteTenderSupplierError { error { __typename } } } } }"#,
+        expect: Expect::Refused("RecordBelongsToAnotherStore"),
+    },
+    Case {
+        field: "Mutations.updateTenderQuote",
+        arg: "input.id",
+        query: r#"mutation { updateTenderQuote(storeId: "store_a", input: { id: "@b_tender_quote", supplierComment: { value: "changed" }, reason: "changed" }) { __typename ... on UpdateTenderQuoteError { error { __typename } } } }"#,
+        expect: Expect::Refused("RecordNotFound"),
+    },
+    Case {
+        field: "Mutations.deleteTenderQuote",
+        arg: "input.id",
+        query: r#"mutation { deleteTenderQuote(storeId: "store_a", input: { id: "@b_tender_quote", reason: "changed" }) { __typename ... on DeleteTenderQuoteError { error { __typename } } } }"#,
+        expect: Expect::Refused("RecordNotFound"),
+    },
+    Case {
+        field: "Mutations.evaluateTenderQuote",
+        arg: "input.tenderId",
+        query: r#"mutation { evaluateTenderQuote(storeId: "store_a", input: { tenderId: "@b_tender", id: "@b_tender_quote", isPreferred: true }) { __typename ... on EvaluateTenderQuoteError { error { __typename } } } }"#,
+        expect: Expect::Refused("RecordNotFound"),
+    },
+    Case {
+        field: "Mutations.evaluateTenderQuote",
+        arg: "input.id",
+        query: r#"mutation { evaluateTenderQuote(storeId: "store_a", input: { tenderId: "@a_tender_in_evaluation", id: "@b_tender_quote", isPreferred: true }) { __typename ... on EvaluateTenderQuoteError { error { __typename } } } }"#,
+        expect: Expect::Refused("RecordNotFound"),
+    },
+    Case {
+        field: "Mutations.updateTenderLineEvaluation",
+        arg: "input.tenderId",
+        query: r#"mutation { updateTenderLineEvaluation(storeId: "store_a", input: { tenderId: "@b_tender", id: "@b_tender_line", returnToCostOrder: true }) { __typename ... on UpdateTenderLineEvaluationError { error { __typename } } } }"#,
+        expect: Expect::Refused("RecordNotFound"),
+    },
+    Case {
+        field: "Mutations.updateTenderLineEvaluation",
+        arg: "input.id",
+        query: r#"mutation { updateTenderLineEvaluation(storeId: "store_a", input: { tenderId: "@a_tender_in_evaluation", id: "@b_tender_line", returnToCostOrder: true }) { __typename ... on UpdateTenderLineEvaluationError { error { __typename } } } }"#,
+        expect: Expect::Refused("RecordNotFound"),
+    },
 ];
 
 /// The schema's type definitions, by name.
@@ -2176,10 +2681,11 @@ fn not_yet_executed_only_shrinks() {
     let classes = classification();
     let executed: BTreeSet<(String, String)> = EXECUTED
         .iter()
+        .chain(EXECUTED_ON_CENTRAL)
         .map(|case| (case.field.to_string(), case.arg.to_string()))
         .collect();
 
-    for case in EXECUTED {
+    for case in EXECUTED.iter().chain(EXECUTED_ON_CENTRAL) {
         let key = (case.field.to_string(), case.arg.to_string());
         assert!(
             matches!(classes.get(&key), Some(StoreOwned(_))),
@@ -2296,9 +2802,81 @@ async fn store_owned_ids_refuse_another_store() {
         .upsert_one(&mock_store_a_outbound_shipment_line())
         .unwrap();
 
+    // Nor are tenders and their parts
+    insert_tenders(&connection);
+
+    let mut failures = run_cases(&settings, EXECUTED).await;
+    // Tenders are run by central stores, so their cases run on a central server
+    test_util_set_is_central_server(true);
+    failures.extend(run_cases(&settings, EXECUTED_ON_CENTRAL).await);
+    assert!(
+        failures.is_empty(),
+        "Store A reached store B's record:\n{}",
+        failures.join("\n")
+    );
+}
+
+/// Inserts store A's tenders and store B's tender with a line, an invited supplier, a quote and
+/// their documents, which `MockData` doesn't hold.
+fn insert_tenders(connection: &StorageConnection) {
+    let tenders = TenderRowRepository::new(connection);
+    tenders.upsert_one(&mock_store_a_tender()).unwrap();
+    tenders
+        .upsert_one(&mock_store_a_tender_in_evaluation())
+        .unwrap();
+    tenders.upsert_one(&mock_store_b_tender()).unwrap();
+    TenderLineRowRepository::new(connection)
+        .upsert_one(&mock_store_b_tender_line())
+        .unwrap();
+    TenderSupplierRowRepository::new(connection)
+        .upsert_one(&mock_store_b_tender_supplier())
+        .unwrap();
+    TenderQuoteRowRepository::new(connection)
+        .upsert_one(&mock_store_b_tender_quote())
+        .unwrap();
+    TenderDocumentRowRepository::new(connection)
+        .upsert_one(&mock_store_b_tender_document())
+        .unwrap();
+    let documents = TenderDocumentRowRepository::new(connection);
+    documents
+        .upsert_one(&mock_store_b_tender_quote_document())
+        .unwrap();
+    let versions = TenderDocumentVersionRowRepository::new(connection);
+    versions
+        .upsert_one(&mock_store_b_tender_document_version())
+        .unwrap();
+    versions
+        .upsert_one(&mock_store_b_tender_quote_document_version())
+        .unwrap();
+    // Supplier and quote documents are shown only to a user who can view suppliers' quotes,
+    // so the signed-in user (`dummy_user`, as access control is off) can in store A: an empty
+    // list of them is then down to the store, not the permission.
+    UserAccountRowRepository::new(connection)
+        .upsert_one(&UserAccountRow {
+            id: "dummy_user".to_string(),
+            username: "dummy_user".to_string(),
+            ..Default::default()
+        })
+        .unwrap();
+    UserPermissionRowRepository::new(connection)
+        .upsert_one(&UserPermissionRow {
+            id: "dummy_user_tender_quote_query".to_string(),
+            user_id: "dummy_user".to_string(),
+            store_id: Some(mock_store_a().id),
+            permission: PermissionType::TenderQuoteQuery,
+            context_id: None,
+        })
+        .unwrap();
+}
+
+/// Runs each case as a store A user, and describes the ones that reached store B's record.
+async fn run_cases(
+    settings: &TestGraphqlSettings<Queries, Mutations>,
+    cases: &[Case],
+) -> Vec<String> {
     let ids = mock_ids();
     let mut failures = Vec::new();
-    for case in EXECUTED {
+    for case in cases {
         let mut query = case.query.to_string();
         for (token, id) in &ids {
             query = query.replace(token, id);
@@ -2309,8 +2887,7 @@ async fn store_owned_ids_refuse_another_store() {
             case.field
         );
         // run_test_gql_query puts the query in a JSON string as it is
-        let response =
-            run_test_gql_query(&settings, &query.replace('"', "\\\""), &None, None).await;
+        let response = run_test_gql_query(settings, &query.replace('"', "\\\""), &None, None).await;
 
         let field = case.field.split('.').next_back().unwrap();
         let passed = match case.expect {
@@ -2324,9 +2901,5 @@ async fn store_owned_ids_refuse_another_store() {
             ));
         }
     }
-    assert!(
-        failures.is_empty(),
-        "Store A reached store B's record:\n{}",
-        failures.join("\n")
-    );
+    failures
 }

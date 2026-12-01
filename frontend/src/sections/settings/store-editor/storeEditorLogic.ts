@@ -151,67 +151,58 @@ export const roundCoordinate = (value: number): number =>
   Number.parseFloat(value.toFixed(6));
 
 /*
- * The degrees-minutes-seconds rendering shown beside the decimal value, e.g.
- * `S 41° 17' 12.360"`. The hemisphere letter carries the sign, so the degrees
- * are absolute.
+ * Where "Show on map" goes. A link out of the app rather than a map drawn in
+ * it, because the app may load nothing from another host (the server's content
+ * security policy) and many sites are offline. Opening it is the user's choice,
+ * and only then does the position leave the app.
+ *
+ *  - On Android, a `geo:` link, which Android hands to the user's default maps
+ *    app (the shell passes any address it doesn't serve to Android as "view
+ *    this"). `q` is what drops a pin there; the bare `geo:lat,lon` only centres.
+ *  - Elsewhere, OpenStreetMap in a browser tab: `geo:` does nothing in a
+ *    desktop browser or the Windows app.
  */
-export const formatDms = (
-  value: number,
-  axis: 'latitude' | 'longitude'
-): string => {
-  const direction =
-    axis === 'latitude' ? (value >= 0 ? 'N' : 'S') : value >= 0 ? 'E' : 'W';
-  const absolute = Math.abs(value);
-  const degrees = Math.floor(absolute);
-  const minutes = Math.floor((absolute - degrees) * 60);
-  const seconds = ((absolute * 3600) % 60).toFixed(3);
-  return `${direction} ${degrees}° ${minutes}' ${seconds}"`;
-};
-
-/** The read-only coordinate display: decimal value beside its DMS form. */
-export const formatCoordinate = (
-  value: number,
-  axis: 'latitude' | 'longitude'
-): string => `${value} / ${formatDms(value, axis)}`;
-
-/*
- * Great-circle distance in kilometres (haversine) between the recorded
- * coordinates and this device's position — "Your distance (km)".
- */
-export const haversineKm = (
-  from: { latitude: number; longitude: number },
-  to: { latitude: number; longitude: number }
-): number => {
-  const EARTH_RADIUS_KM = 6371;
-  const toRadians = (degrees: number) => degrees * (Math.PI / 180);
-  const lat1 = toRadians(from.latitude);
-  const lat2 = toRadians(to.latitude);
-  const deltaLat = toRadians(to.latitude - from.latitude);
-  const deltaLng = toRadians(to.longitude - from.longitude);
-  const a =
-    Math.sin(deltaLat / 2) ** 2 +
-    Math.cos(lat1) * Math.cos(lat2) * Math.sin(deltaLng / 2) ** 2;
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return Number.parseFloat((EARTH_RADIUS_KM * c).toFixed(6));
-};
+export const mapUrl = (
+  latitude: number,
+  longitude: number,
+  android: boolean
+): string =>
+  android
+    ? `geo:${latitude},${longitude}?q=${latitude},${longitude}`
+    : `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=17/${latitude}/${longitude}`;
 
 /*
  * The i18n key for a browser geolocation failure. The numeric codes are the
  * GeolocationPositionError constants (1 PERMISSION_DENIED, 2
  * POSITION_UNAVAILABLE, 3 TIMEOUT); anything else is the unknown case.
+ *
+ * Each message says what to do next. The device's location toggle being off
+ * doesn't have a code of its own: Chrome on an Android tablet reports it as
+ * PERMISSION_DENIED ("User denied Geolocation", seen on an SM-X200), and
+ * other engines as POSITION_UNAVAILABLE. So both messages ask for location to
+ * be turned on as well as allowed.
+ *
+ * A page served over plain http from anywhere but localhost is not a secure
+ * context, and the browser refuses it location outright, as PERMISSION_DENIED
+ * ("Only secure origins are allowed"), whatever the device allows. That's the
+ * server connection to fix, not a device setting, so it gets its own message.
  */
 export const geolocationErrorKey = (
-  code: number
+  code: number,
+  isSecureContext: boolean
 ):
-  | 'error.permission-denied'
-  | 'error.position-unavailable'
+  | 'error.location-needs-https'
+  | 'error.location-permission-denied'
+  | 'error.location-unavailable'
   | 'error.timeout'
   | 'error.unknown-geolocation-error' => {
   switch (code) {
     case 1:
-      return 'error.permission-denied';
+      return isSecureContext
+        ? 'error.location-permission-denied'
+        : 'error.location-needs-https';
     case 2:
-      return 'error.position-unavailable';
+      return 'error.location-unavailable';
     case 3:
       return 'error.timeout';
     default:
@@ -527,6 +518,7 @@ const BOOL_PREFERENCE_KEYS = [
   'doNotPrintPlaceholderLineLabels',
   'canChangeTargetMonthsOfStock',
   'promptForBatchAndExpiryOnInboundShipments',
+  'canConfirmOwnTender',
 ] as const satisfies readonly PreferenceKeyOf<boolean>[];
 const NUMBER_PREFERENCE_KEYS = [
   'numberOfMonthsToCheckForConsumptionWhenCalculatingOutOfStockProducts',

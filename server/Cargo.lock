@@ -4335,6 +4335,7 @@ dependencies = [
  "graphql_central_data",
  "graphql_clinician",
  "graphql_cold_chain",
+ "graphql_common_medicine",
  "graphql_contact",
  "graphql_contact_form",
  "graphql_core",
@@ -4364,6 +4365,7 @@ dependencies = [
  "graphql_stocktake",
  "graphql_stocktake_line",
  "graphql_sync_message",
+ "graphql_tender",
  "graphql_types",
  "graphql_vaccine_course",
  "graphql_vvm",
@@ -4515,6 +4517,20 @@ dependencies = [
  "serde_json",
  "service",
  "util",
+]
+
+[[package]]
+name = "graphql_common_medicine"
+version = "0.1.0"
+dependencies = [
+ "actix-rt",
+ "assert-json-diff",
+ "async-graphql",
+ "graphql_core",
+ "graphql_types",
+ "repository",
+ "serde_json",
+ "service",
 ]
 
 [[package]]
@@ -4794,8 +4810,6 @@ dependencies = [
 name = "graphql_preference"
 version = "0.1.0"
 dependencies = [
- "actix-rt",
- "assert-json-diff",
  "async-graphql",
  "chrono",
  "graphql_core",
@@ -5114,6 +5128,28 @@ dependencies = [
  "serde",
  "serde_json",
  "service",
+ "util",
+]
+
+[[package]]
+name = "graphql_tender"
+version = "0.1.0"
+dependencies = [
+ "actix-rt",
+ "actix-web",
+ "assert-json-diff",
+ "async-graphql",
+ "async-graphql-actix-web",
+ "async-trait",
+ "chrono",
+ "graphql_core",
+ "graphql_types",
+ "httpmock",
+ "repository",
+ "serde",
+ "serde_json",
+ "service",
+ "tokio",
  "util",
 ]
 
@@ -9673,6 +9709,7 @@ dependencies = [
  "base64",
  "bcrypt",
  "boa_engine",
+ "bytes",
  "calamine",
  "chrono",
  "chrono-tz",
@@ -9713,6 +9750,7 @@ dependencies = [
  "topological-sort",
  "ts-rs",
  "umya-spreadsheet",
+ "unicode-normalization",
  "url",
  "util",
  "walkdir",
@@ -11417,6 +11455,7 @@ dependencies = [
  "env_logger",
  "fs-lock",
  "log",
+ "regex",
  "reqwest",
  "rlimit",
  "rustls 0.23.37",

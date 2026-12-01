@@ -4,6 +4,7 @@ import {
   PLUGIN_API_VERSION,
 } from '../plugin-sdk/apiVersion';
 import { definePlugin } from '../plugin-sdk/definePlugin';
+import { visitCharges } from '../plugin-sdk/visitCharges';
 import { KNOWN_SLOT_IDS, validateLoadedModule } from './validate';
 
 // A component, as validation sees it: any function. `.ts` test file, so no JSX.
@@ -200,6 +201,7 @@ describe('validateLoadedModule', () => {
       'patient.form',
       'patient.toolbarTrigger',
       'prescription.paymentForm',
+      'prescription.simpleVisitCharges',
       'programEnrolment.form',
     ]);
   });
@@ -217,6 +219,42 @@ describe('validateLoadedModule', () => {
       ],
     });
     expect(validateLoadedModule('demo', asModule(module)).kind).toBe('ok');
+  });
+
+  it('accepts a visit-charges contribution described with no form', () => {
+    const module = definePlugin({
+      manifest: { code: 'demo', version: '1.0.0', pluginApiVersion: 1 },
+      contributions: [
+        {
+          slot: 'prescription.simpleVisitCharges',
+          id: 'fees',
+          ...visitCharges({
+            load: async () => null,
+            initialState: () => ({}),
+            evaluate: () => ({ charges: [], manages: [] }),
+          }),
+        },
+      ],
+    });
+    expect(validateLoadedModule('demo', asModule(module)).kind).toBe('ok');
+  });
+
+  it('refuses a visit-charges contribution missing what the host computes with', () => {
+    // A bare form is the old, pushing shape of this slot: the host can't work
+    // its charges out without load, initialState and evaluate.
+    const module = definePlugin({
+      manifest: { code: 'demo', version: '1.0.0', pluginApiVersion: 1 },
+      contributions: [
+        {
+          slot: 'prescription.simpleVisitCharges',
+          id: 'fees',
+          Component: () => null,
+        } as unknown as never,
+      ],
+    });
+    expect(refusal(validateLoadedModule('demo', asModule(module)))).toContain(
+      'has no load function'
+    );
   });
 
   it('refuses a bare `value` at the info-panel slot — only columns render that way', () => {
