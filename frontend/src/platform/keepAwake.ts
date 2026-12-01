@@ -14,17 +14,28 @@ type KeepAwakePlugin = {
 export type KeepAwakeResult = { ok: true } | { ok: false; message?: string };
 
 let plugin: KeepAwakePlugin | undefined;
+// The load in progress, shared so a call made while another is still loading
+// the plugin waits for that load instead of importing it a second time.
+let loading: Promise<KeepAwakePlugin> | undefined;
 
 const call = async (
   method: keyof KeepAwakePlugin
 ): Promise<KeepAwakeResult> => {
   if (!isAndroid()) return { ok: false };
   try {
-    if (!plugin) {
-      const { registerPlugin } = await import('@capacitor/core');
-      plugin = registerPlugin<KeepAwakePlugin>('KeepAwake');
-    }
-    await plugin[method]();
+    // A loaded plugin is called without awaiting anything first, so the
+    // pagehide call goes out before the page does.
+    const loaded =
+      plugin ??
+      (await (loading ??= import('@capacitor/core').then(
+        ({ registerPlugin }) =>
+          (plugin = registerPlugin<KeepAwakePlugin>('KeepAwake')),
+        error => {
+          loading = undefined; // the next call tries again
+          throw error;
+        }
+      )));
+    await loaded[method]();
     return { ok: true };
   } catch (error) {
     return { ok: false, message: String(error) };
