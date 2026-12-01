@@ -37,7 +37,7 @@ const row = (
 ): ConfigRow => ({ id, key: id, name: `Field ${id}`, valueType, displayMode });
 
 describe('scope tabs and their controls (OMS-REG-CF-02.2)', () => {
-  it('offers exactly the eleven scopes, in the fixed order, first selected', () => {
+  it('offers exactly the twelve scopes, in the fixed order, first selected', () => {
     expect(CUSTOM_FIELD_SCOPES.map(s => s.value)).toEqual([
       'item',
       'customer',
@@ -50,6 +50,7 @@ describe('scope tabs and their controls (OMS-REG-CF-02.2)', () => {
       'purchase_order',
       'supplier_return',
       'customer_return',
+      'tender',
     ]);
     expect(DEFAULT_SCOPE).toBe('item');
   });

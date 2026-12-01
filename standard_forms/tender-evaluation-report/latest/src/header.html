@@ -1,0 +1,34 @@
+{% set report = data.evaluation %}
+{% set tz = arguments.timezone | default(value="UTC") %}
+{# Each excel-cell element holds a single run of text: the Excel export reads an element's first text only #}
+<div class="title" excel-cell="A1" excel-type="title">{{ t(k="report.evaluation-report", f="Evaluation report") }}:{% if report.description %} {{ report.description }}{% endif %}</div>
+<table class="heading">
+  <tr>
+    <td class="heading_label" excel-cell="A2" excel-type="bold">{{ t(k="label.tender", f="Tender") }}</td>
+    <td excel-cell="B2">{{ report.number }}</td>
+  </tr>
+  <tr>
+    <td class="heading_label" excel-cell="A3" excel-type="bold">{{ t(k="report.quote-deadline", f="Quote deadline") }}</td>
+    <td class="deadline" excel-cell="B3">{% if report.responseDeadlineDatetime %}{{ report.responseDeadlineDatetime | date(format="%-d %b %Y %H:%M", timezone=tz) }}{% endif %}</td>
+  </tr>
+  <tr>
+    <td class="heading_label" excel-cell="A4" excel-type="bold">{{ t(k="report.suppliers-responding", f="Suppliers responding") }}</td>
+    <td class="responded" excel-cell="B4">{{ report.respondedCount }} {{ t(k="report.of", f="of") }} {{ report.invitedCount }}</td>
+  </tr>
+  {% if report.includePrices -%}
+  {# A price-blind copy has no rates. The rates the amounts in the store's currency were worked out with, from row 5 of the Excel export: "code rate (date)" for each currency quoted, then when they were confirmed, or that they aren't #}
+  {% set rates = report.exchangeRates %}
+  {% for rate in rates.rates -%}
+  {% set row = loop.index + 4 %}
+  <tr class="rate">
+    <td class="heading_label" excel-cell="A{{ row }}" excel-type="bold">{% if loop.first %}{{ t(k="report.rates-to-currency", f="Rates to currency") }}{% endif %}</td>
+    <td excel-cell="B{{ row }}">{{ rate.text }}</td>
+  </tr>
+  {%- endfor %}
+  {% set row = rates.rates | length + 5 %}
+  <tr class="rates_confirmed">
+    <td class="heading_label" excel-cell="A{{ row }}" excel-type="bold">{% if rates.rates | length == 0 %}{{ t(k="report.rates-to-currency", f="Rates to currency") }}{% endif %}</td>
+    <td excel-cell="B{{ row }}">{% if rates.confirmedDatetime %}{{ t(k="report.rates-confirmed", f="Confirmed") }} {{ rates.confirmedDatetime | date(format="%-d %b %Y %H:%M", timezone=tz) }}{% else %}{{ t(k="report.rates-not-confirmed", f="Rates not confirmed") }}{% endif %}</td>
+  </tr>
+  {%- endif %}
+</table>

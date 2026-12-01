@@ -1,0 +1,124 @@
+# The Confirm window's read and the tender's status moves from the Source tab
+# and the mark-as-sent reminder (spec/procurement/sourcing ui-surface SR7,
+# SR8): whether the user can confirm and why not, what is missing, the summary
+# the approver reads by step, and the confirm, return-to-Planning and mark-as-sent
+# mutations. The tender's lines come from the Items tab's `tenderLines` read.
+# A rejected confirm re-reads the window, so its gaps are the node's
+# `confirmGaps` rather than the error's pages.
+#
+# `timezoneOffset` is the browser's offset in hours: marking as sent gives each
+# invited supplier with no date sent the user's today.
+
+fragment TenderConfirmSummary on TenderNode {
+  id
+  status
+  reference
+  description
+  sourcingType
+  advertisingRoute
+  method
+  incoterm
+  customFields
+  plannedAdvertisementDatetime
+  responseDeadlineDatetime
+  term
+  contractPeriodYears
+  contractPeriodMonths
+  contractEndDate
+  confirmGaps
+  documents(purpose: FOR_SUPPLIERS) {
+    id
+    versions {
+      id
+      fileName
+    }
+  }
+}
+
+query tenderConfirmWindow($storeId: String!, $tenderId: String!) {
+  tenderConfirmPermission(storeId: $storeId, tenderId: $tenderId) {
+    __typename
+    ... on TenderConfirmPermissionNode {
+      canConfirm
+      reason
+    }
+  }
+  tender(storeId: $storeId, id: $tenderId) {
+    __typename
+    ... on TenderNode {
+      ...TenderConfirmSummary
+    }
+  }
+  tenderSuppliers(storeId: $storeId, tenderId: $tenderId) {
+    __typename
+    ... on TenderSupplierConnector {
+      nodes {
+        id
+        supplier {
+          id
+          code
+          name
+        }
+      }
+    }
+  }
+}
+
+mutation confirmTender($storeId: String!, $input: ConfirmTenderInput!) {
+  confirmTender(storeId: $storeId, input: $input) {
+    __typename
+    ... on ConfirmTenderError {
+      error {
+        __typename
+        description
+      }
+    }
+    ... on TenderNode {
+      id
+      status
+    }
+  }
+}
+
+mutation returnTenderToPlanning(
+  $storeId: String!
+  $input: ReturnTenderToPlanningInput!
+) {
+  returnTenderToPlanning(storeId: $storeId, input: $input) {
+    __typename
+    ... on ReturnTenderToPlanningError {
+      error {
+        __typename
+        description
+      }
+    }
+    ... on TenderNode {
+      id
+      status
+    }
+  }
+}
+
+mutation markTenderAsSent(
+  $storeId: String!
+  $input: MarkTenderAsSentInput!
+  $timezoneOffset: Int
+) {
+  markTenderAsSent(
+    storeId: $storeId
+    input: $input
+    timezoneOffset: $timezoneOffset
+  ) {
+    __typename
+    ... on MarkTenderAsSentError {
+      error {
+        __typename
+        description
+      }
+    }
+    ... on TenderNode {
+      id
+      status
+    }
+  }
+}

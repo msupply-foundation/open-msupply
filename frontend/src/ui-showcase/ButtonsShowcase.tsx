@@ -3,10 +3,14 @@ import { CardGrid } from '../ui/layout/CardGrid/CardGrid';
 import { Stack } from '../ui/layout/Stack/Stack';
 import { DashboardCard } from '../ui/elements/dashboard/DashboardCard';
 import { Button } from '../ui/elements/buttons/Button';
+import { Alert } from '../ui/elements/feedback/Alert';
 import { CheckboxButton } from '../ui/elements/buttons/CheckboxButton';
 import { IconButton } from '../ui/elements/buttons/IconButton';
 import { SplitButton } from '../ui/elements/buttons/SplitButton';
+import { MenuButton } from '../ui/elements/buttons/MenuButton';
 import { DisclosureToggle } from '../ui/elements/buttons/DisclosureToggle';
+import { InlineLinkButton } from '../ui/elements/buttons/InlineLinkButton';
+import { LinkButton } from '../ui/elements/buttons/LinkButton';
 import { NumberField } from '../ui/elements/inputs/NumberField';
 import {
   OkButton,
@@ -24,7 +28,11 @@ import {
   CopyIcon,
   SettingsIcon,
   MaximiseIcon,
+  UploadIcon,
+  CatalogueIcon,
+  ExternalLinkIcon,
 } from '../ui/icons';
+import { Text } from '../ui/elements/typography/Text';
 import { Lead, Note, Row, SectionTOC } from './common';
 import type { PageMetadata } from './metadata';
 import styles from './ButtonsShowcase.module.css';
@@ -112,6 +120,11 @@ export const buttonsMetadata: PageMetadata = {
       ],
     },
     {
+      id: 'buttons-menu',
+      title: 'Menu button',
+      searchTerms: ['menu', 'dropdown', 'choices', 'add items'],
+    },
+    {
       id: 'buttons-checkbox',
       title: 'Checkbox button',
       searchTerms: ['checkbox', 'toggle', 'pill'],
@@ -121,11 +134,22 @@ export const buttonsMetadata: PageMetadata = {
       title: 'Disclosure toggle',
       searchTerms: ['disclosure', 'advanced options', 'chevron', 'expand'],
     },
+    {
+      id: 'buttons-inline-link',
+      title: 'Inline link button',
+      searchTerms: ['inline', 'link', 'text', 'underline', 'sentence', 'focus'],
+    },
+    {
+      id: 'buttons-external-link',
+      title: 'Link button to another site',
+      searchTerms: ['external', 'link', 'new tab', 'another site', 'website'],
+    },
   ],
 };
 
 export const ButtonsShowcase = () => {
   const [lastExport, setLastExport] = createSignal<string | null>(null);
+  const [lastMenuPick, setLastMenuPick] = createSignal<string | null>(null);
   const [pendingStatus, setPendingStatus] = createSignal('allocated');
   const [confirmedStatus, setConfirmedStatus] = createSignal<string | null>(
     null
@@ -133,6 +157,7 @@ export const ButtonsShowcase = () => {
   const [onHold, setOnHold] = createSignal(false);
   const [showAdvanced, setShowAdvanced] = createSignal(false);
   const [lastStandard, setLastStandard] = createSignal<string | null>(null);
+  let batchSize: HTMLInputElement | undefined;
 
   // Demo of the busy → outcome cycle: CSV "succeeds", Excel "fails", each
   // after a beat so the spinner is visible.
@@ -696,6 +721,58 @@ export const ButtonsShowcase = () => {
           </Note>
         </DashboardCard>
 
+        <DashboardCard id="buttons-menu" title="Menu button">
+          <Lead>
+            One button whose menu names every way in, none of them the button's
+            own action — for choices equally likely, where a split button would
+            hide all but one behind its caret. The library{' '}
+            <code>&lt;Button&gt;</code> is the trigger of a Kobalte{' '}
+            <code>DropdownMenu</code>; the menu is the split button's.
+          </Lead>
+          <Row>
+            <MenuButton
+              label="Add items"
+              icon={<PlusCircleIcon />}
+              options={[
+                {
+                  value: 'spreadsheet',
+                  label: 'From a spreadsheet',
+                  icon: <UploadIcon />,
+                },
+                {
+                  value: 'master-list',
+                  label: 'From a master list',
+                  icon: <CatalogueIcon />,
+                },
+                {
+                  value: 'one',
+                  label: 'One at a time',
+                  icon: <PlusCircleIcon />,
+                },
+              ]}
+              onSelect={value => setLastMenuPick(value)}
+            />
+            <Text variant="bodySmall" id="showcase-menu-disabled-reason">
+              To add items, return the tender to Planning from the Source tab.
+            </Text>
+            <MenuButton
+              label="Add items"
+              icon={<PlusCircleIcon />}
+              options={[]}
+              onSelect={() => undefined}
+              disabled
+              disabledReason="Items are locked once the tender is confirmed."
+              describedBy="showcase-menu-disabled-reason"
+            />
+          </Row>
+          <Note>
+            Last pick: {lastMenuPick() ?? '—'}. Disabled, the reason is text
+            beside the button, which names it with <code>describedBy</code>, and{' '}
+            <code>disabledReason</code> shows on press: never only a tooltip,
+            which hover alone reveals (controls › buttons).
+          </Note>
+        </DashboardCard>
+
         <DashboardCard
           id="buttons-checkbox"
           title="Checkbox button — a pill that IS a checkbox"
@@ -751,6 +828,68 @@ export const ButtonsShowcase = () => {
               <NumberField label="Sync batch size" min={1} />
             </div>
           </Show>
+        </DashboardCard>
+
+        <DashboardCard
+          id="buttons-inline-link"
+          title="Inline link button — words in a sentence that act"
+        >
+          <Lead>
+            A native <code>&lt;button&gt;</code> drawn as the sentence's own
+            text, underlined in its colour: a notice naming a missing field,
+            where pressing the name puts the cursor in it. It goes nowhere, so
+            it is a button, not a link — <code>RecordLink</code> and{' '}
+            <code>LinkButton</code> go to another screen. Live in a tender
+            page's "To confirm" notice. With <code>tone="action"</code> it is
+            the action blue instead, for an action that ends a sentence, such as
+            a success alert's <strong>Dismiss</strong>.
+          </Lead>
+          <p>
+            To confirm, fill in:{' '}
+            <InlineLinkButton
+              onClick={() => batchSize?.focus()}
+              testId="showcase-inline-link"
+            >
+              Batch size
+            </InlineLinkButton>
+            .
+          </p>
+          <NumberField
+            label="Batch size"
+            min={1}
+            ref={el => (batchSize = el)}
+          />
+          <Alert severity="success">
+            <strong>Tender confirmed.</strong> Plan and Items are now locked.{' '}
+            <InlineLinkButton tone="action" onClick={() => undefined}>
+              Dismiss
+            </InlineLinkButton>
+          </Alert>
+        </DashboardCard>
+        <DashboardCard
+          id="buttons-external-link"
+          title="Link button to another site — opens in a new tab"
+        >
+          <Lead>
+            <code>LinkButton external</code> is a plain <code>&lt;a&gt;</code>{' '}
+            to a page on another site, opening in a new tab with no opener or
+            referrer, outside the router, so the app stays where it is. With{' '}
+            <code>ExternalLinkIcon</code>, an arrow out of a box, so it reads as
+            leaving the app. Live on a tender's Source tab once it is on Health
+            Supply Hub.
+          </Lead>
+          <Row>
+            <LinkButton
+              external
+              href="https://example.org/tenders/1"
+              variant="ghost"
+              size="small"
+              icon={<ExternalLinkIcon />}
+              data-testid="showcase-external-link"
+            >
+              Open on Health Supply Hub
+            </LinkButton>
+          </Row>
         </DashboardCard>
       </CardGrid>
     </Stack>

@@ -33,6 +33,15 @@
   box-shadow: none;
 }
 
+/* The header row and the subtitle under it. The subtitle sits --space-1 under
+   the row, much closer than the body's --space-4, so it reads with the title.
+   Without a subtitle the row is its only child and the card is unchanged. */
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
 .header {
   display: flex;
   align-items: center;
@@ -62,6 +71,33 @@
   font-size: var(--text-xs);
 }
 
+/* The title, after the step's ring when the card has one. Shrinks to its
+   content, so the title keeps its own direction (`dir="auto"`). */
+.titleLine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+/* `step`: the step's number in a ring, as the step tabs draw it (their
+   marker's size and type), in the action blue's readable shade, so the number
+   clears 4.5:1 in light and dark. */
+.step {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 1.375rem;
+  block-size: 1.375rem;
+  border: 1px solid var(--secondary-text);
+  border-radius: 50%;
+  color: var(--secondary-text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
 .title {
   margin: 0;
   font-size: var(--text-md);
@@ -70,10 +106,23 @@
   overflow-wrap: anywhere;
 }
 
+/* Text's body style in the secondary colour: a supporting line, not a second
+   heading. */
+.subtitle {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--line-body);
+  font-weight: var(--weight-regular);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
 /* `truncateTitle`: one line, cut short, the whole title on hover (the
    heading's `title`). The heading box is shrink-to-fit, so the title is held
-   to it to have something to cut against. */
+   to it to have something to cut against; as an item of the title line it
+   may shrink below its text's width. */
 .title[data-truncate] {
+  min-inline-size: 0;
   max-inline-size: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -121,11 +170,49 @@
   align-items: center;
 }
 
-.card[data-layout='inline'] > .header {
+.card[data-layout='inline'] > .head {
   flex: 1 1 auto;
   min-inline-size: 0;
 }
 
 .card[data-layout='inline'] > .body {
   flex: none;
+}
+
+/* `header="band"`: the header is a lightly tinted strip across the card's
+   top, edged by a hairline, and the body sits under it with its own padding.
+   The card's padding and gap move onto the two parts. The strip takes the
+   card's top corners rather than the card clipping it, so a focus ring on a
+   header action isn't cut off. */
+.card[data-header='band'] {
+  gap: 0;
+  padding: 0;
+}
+
+.card[data-header='band'] > .head {
+  padding: var(--space-2) var(--space-4);
+  border-block-end: 1px solid var(--color-border-value);
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+  background: color-mix(in srgb, var(--text-body) 4%, var(--surface-raised));
+}
+
+.card[data-header='band'] > .body {
+  padding: var(--space-3) var(--space-4) var(--space-4);
+}
+
+.card[data-header='band'] .title {
+  font-weight: var(--weight-semibold);
+}
+
+/* titleHidden: the heading stays for screen readers but paints nothing, and
+   takes no room or gap in the card (as Dialog's titleHidden header). */
+.hiddenTitle {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

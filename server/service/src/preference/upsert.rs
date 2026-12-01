@@ -8,7 +8,7 @@ use crate::{
     },
     service_provider::ServiceContext,
 };
-use repository::{GenderType, InvoiceStatus, StorageConnection, TransactionError};
+use repository::{GenderType, InvoiceStatus, StorageConnection, TenderMethod, TransactionError};
 
 #[derive(Debug, PartialEq, Clone)]
 pub struct StorePrefUpdate<T> {
@@ -52,6 +52,7 @@ pub struct UpsertPreferences {
     pub receive_payments_from_prescriptions: Option<bool>,
     pub global_logo: Option<String>,
     pub decimal_places_for_numbers: Option<i32>,
+    pub tender_price_blind_methods: Option<Vec<TenderMethod>>,
 
     // Store preferences
     pub blind_stocktake: Option<Vec<StorePrefUpdate<bool>>>,
@@ -82,6 +83,7 @@ pub struct UpsertPreferences {
     pub show_indicative_price_in_requisitions: Option<Vec<StorePrefUpdate<bool>>>,
     pub do_not_print_placeholder_line_labels: Option<Vec<StorePrefUpdate<bool>>>,
     pub prompt_for_batch_and_expiry_on_inbound_shipments: Option<Vec<StorePrefUpdate<bool>>>,
+    pub can_confirm_own_tender: Option<Vec<StorePrefUpdate<bool>>>,
 
     // Dispensing (#2188): the global value, and a store's own value (a None
     // value removes it)
@@ -123,6 +125,7 @@ pub fn upsert_preferences(
         receive_payments_from_prescriptions: receive_payments_from_prescriptions_input,
         global_logo: global_logo_input,
         decimal_places_for_numbers: decimal_places_for_numbers_input,
+        tender_price_blind_methods: tender_price_blind_methods_input,
 
         // Store preferences
         blind_stocktake: blind_stocktake_input,
@@ -157,6 +160,7 @@ pub fn upsert_preferences(
         do_not_print_placeholder_line_labels: do_not_print_placeholder_line_labels_input,
         prompt_for_batch_and_expiry_on_inbound_shipments:
             prompt_for_batch_and_expiry_on_inbound_shipments_input,
+        can_confirm_own_tender: can_confirm_own_tender_input,
         dispensing_screen: dispensing_screen_input,
         dispensing_screen_store_override: dispensing_screen_store_override_input,
         use_unnamed_patient: use_unnamed_patient_input,
@@ -190,6 +194,7 @@ pub fn upsert_preferences(
         receive_payments_from_prescriptions,
         global_logo,
         decimal_places_for_numbers,
+        tender_price_blind_methods,
 
         // Store preferences
         blind_stocktake,
@@ -217,6 +222,7 @@ pub fn upsert_preferences(
         show_indicative_price_in_requisitions,
         do_not_print_placeholder_line_labels,
         prompt_for_batch_and_expiry_on_inbound_shipments,
+        can_confirm_own_tender,
         dispensing_screen,
         use_unnamed_patient,
         start_with_unnamed_patient,
@@ -318,6 +324,10 @@ pub fn upsert_preferences(
 
             if let Some(input) = decimal_places_for_numbers_input {
                 decimal_places_for_numbers.upsert(connection, input, None)?;
+            }
+
+            if let Some(input) = tender_price_blind_methods_input {
+                tender_price_blind_methods.upsert(connection, input, None)?;
             }
 
             // Store preferences, input could be array of store IDs and values - iterate and insert...
@@ -447,6 +457,10 @@ pub fn upsert_preferences(
 
             if let Some(input) = prompt_for_batch_and_expiry_on_inbound_shipments_input {
                 upsert_store_input(connection, prompt_for_batch_and_expiry_on_inbound_shipments, input)?;
+            }
+
+            if let Some(input) = can_confirm_own_tender_input {
+                upsert_store_input(connection, can_confirm_own_tender, input)?;
             }
 
             // Dispensing (#2188)

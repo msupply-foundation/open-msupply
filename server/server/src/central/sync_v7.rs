@@ -479,6 +479,89 @@ mod test_sync_v7_server_api {
         assert_eq!(&body[..], b"hello file bytes");
     }
 
+    /// Central never sends a tender document's file to a site: not a version's file under the
+    /// tender document folder or under another table's folder, and nothing under the tender
+    /// document folder whatever its case
+    #[actix_rt::test]
+    async fn download_file_refuses_tender_documents() {
+        use repository::{
+            TenderDocumentVersionRow, TenderDocumentVersionRowRepository, UserAccountRow,
+            UserAccountRowRepository,
+        };
+        use service::{
+            static_files::{StaticFileCategory, StaticFileService},
+            tender_document::TENDER_DOCUMENT_TABLE_NAME,
+        };
+
+        let (sp, settings, _temp_dir) =
+            download_app_parts("sync_v7_http_download_tender_document").await;
+        let connection = sp.connection().unwrap();
+        UserAccountRowRepository::new(&connection)
+            .insert_one(&UserAccountRow {
+                id: "uploader".to_string(),
+                username: "uploader".to_string(),
+                ..Default::default()
+            })
+            .unwrap();
+
+        // Each file is on "central's" disk, so only the tender check stops it being sent
+        let file_service = StaticFileService::new(&settings.server.base_dir).unwrap();
+        let store = |table_name: &str, file_id: &str| {
+            let file = file_service
+                .reserve_file(
+                    "quote.pdf",
+                    &StaticFileCategory::SyncFile(table_name.to_string(), "document".to_string()),
+                    Some(file_id.to_string()),
+                )
+                .unwrap();
+            std::fs::write(&file.path, b"quote").unwrap();
+        };
+        let record_version = |file_id: &str| {
+            TenderDocumentVersionRowRepository::new(&connection)
+                .upsert_one(&TenderDocumentVersionRow {
+                    id: file_id.to_string(),
+                    tender_document_id: "document".to_string(),
+                    file_name: "quote.pdf".to_string(),
+                    total_bytes: 5,
+                    created_by: "uploader".to_string(),
+                    ..Default::default()
+                })
+                .unwrap();
+        };
+        store(TENDER_DOCUMENT_TABLE_NAME, "version");
+        record_version("version");
+        store("asset", "version_elsewhere");
+        record_version("version_elsewhere");
+        store(TENDER_DOCUMENT_TABLE_NAME, "unrecorded");
+
+        let app = test::init_service(
+            App::new()
+                .app_data(sp)
+                .app_data(settings)
+                .service(sync_v7_on_central()),
+        )
+        .await;
+
+        for (table_name, file_id) in [
+            (TENDER_DOCUMENT_TABLE_NAME, "version"),
+            ("asset", "version_elsewhere"),
+            ("Tender_Document", "unrecorded"),
+        ] {
+            let req = authed_post("/sync_v7/download_file")
+                .set_json(json!({ "id": file_id, "tableName": table_name, "recordId": "document" }))
+                .to_request();
+            let response = test::call_service(&app, req).await;
+
+            assert_eq!(
+                response.status(),
+                actix_web::http::StatusCode::NOT_FOUND,
+                "{table_name} {file_id}"
+            );
+            let body: serde_json::Value = test::read_body_json(response).await;
+            assert_json_include!(actual: body, expected: json!({ "SyncFileNotFound": file_id }));
+        }
+    }
+
     #[actix_rt::test]
     async fn download_file_rejects_missing_auth() {
         let (sp, settings, _temp_dir) = download_app_parts("sync_v7_http_download_no_auth").await;

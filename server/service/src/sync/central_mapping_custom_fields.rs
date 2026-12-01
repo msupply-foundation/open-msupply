@@ -66,6 +66,9 @@ pub(crate) mod keys {
     pub(crate) const PURCHASE_ORDER_CATEGORY: &str = "purchase_order_category";
     pub(crate) const PURCHASE_ORDER_USER_FIELD_1: &str = "purchase_order_user_field_1";
     pub(crate) const PURCHASE_ORDER_USER_FIELD_2: &str = "purchase_order_user_field_2";
+
+    // tender `category_ID` — 4D's tender categories are transaction categories of type "te".
+    pub(crate) const TENDER_CATEGORY: &str = "tender_category";
 }
 
 /// A code-defined mSupply "mapping custom_field" — a custom_field in the new system that
@@ -290,8 +293,8 @@ static MAPPING_CUSTOM_FIELDS: &[MappingCustomField] = {
         // stores the chosen id under the type's key, mapped to/from legacy
         // `transact.category_ID` by the invoice translator. `master_category_ID`
         // grouping is ignored for now (flat). OG types with no OMS UI surface
-        // (sr repack, bu build, in inventory adjustment, te tender) are not
-        // mapped.
+        // (sr repack, bu build, in inventory adjustment) are not mapped. Tender
+        // categories ("te") are mapped further down, with the tender fields.
         MappingCustomField {
             key: INBOUND_SHIPMENT_CATEGORY,
             name: "Category",
@@ -358,6 +361,15 @@ static MAPPING_CUSTOM_FIELDS: &[MappingCustomField] = {
             value_type: Text,
             display_mode: Visible,
             scopes: &["purchase_order"],
+        },
+        // tender category — options are 4D's transaction categories of type "te",
+        // authored by `translations/transaction_category.rs` (central-only).
+        MappingCustomField {
+            key: TENDER_CATEGORY,
+            name: "Category",
+            value_type: Option,
+            display_mode: Visible,
+            scopes: &["tender"],
         },
     ]
 };
@@ -512,17 +524,18 @@ mod tests {
         assert_eq!(trans_si.key, "inbound_shipment_category");
         assert_eq!(trans_si.value_type, CustomFieldValueType::Option);
 
-        // 28 custom_fields: 3 name customs + 6 name categories + 7 item user fields
+        // 29 custom_fields: 3 name customs + 6 name categories + 7 item user fields
         // + 3 item categories (main + 2 & 3) + 6 transaction categories (5 typed
         // + the pi2 prescription "Patient type" dimension) + the purchase order
-        // category and 2 user fields.
-        assert_eq!(custom_field_repo.find_all().unwrap().len(), 28);
-        // 46 table mappings: the 3 name customs + 6 name categories map to all
+        // category and 2 user fields + the tender category.
+        assert_eq!(custom_field_repo.find_all().unwrap().len(), 29);
+        // 47 table mappings: the 3 name customs + 6 name categories map to all
         // three name scopes "customer", "supplier" and "patient" (9×3 = 27), the
         // 7 item fields + 3 item categories to "item" (10×1 = 10), the 6
         // transaction categories to one invoice scope each (6×1 = 6), the 3
-        // purchase order fields to "purchase_order" (3×1 = 3).
-        assert_eq!(table_repo.find_all().unwrap().len(), 46);
+        // purchase order fields to "purchase_order" (3×1 = 3), the tender
+        // category to "tender" (1×1 = 1).
+        assert_eq!(table_repo.find_all().unwrap().len(), 47);
 
         // The name customs are shared by patients (same definition, extra mapping).
         let patient_mapping = table_repo
