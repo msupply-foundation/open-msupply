@@ -5,6 +5,7 @@ import {
   blockerText,
   canPressUpload,
   checkMovedTender,
+  checksAgainOnReturn,
   downloadHint,
   downloadLabel,
   hshChip,
@@ -420,6 +421,28 @@ describe('OMS-REG-PRCM-HSH-04.13 a check that finds the tender still a draft on 
   });
 });
 
+describe('OMS-REG-PRCM-HSH-04.14 while the tender is a draft on HSH, coming back to the Source tab checks HSH again', () => {
+  it('checks again when the tab is shown again at the draft stage', () => {
+    expect(checksAgainOnReturn('publish', 'visible', false)).toBe(true);
+  });
+
+  it('not while a check is under way, or while the tab is hidden', () => {
+    expect(checksAgainOnReturn('publish', 'visible', true)).toBe(false);
+    expect(checksAgainOnReturn('publish', 'hidden', false)).toBe(false);
+  });
+
+  it('only at the draft stage: the others wait on nothing done on HSH', () => {
+    for (const stage of [
+      'planning',
+      'confirmed',
+      'resume',
+      'waiting',
+      'ready',
+    ] as const)
+      expect(checksAgainOnReturn(stage, 'visible', false)).toBe(false);
+  });
+});
+
 describe('OMS-REG-PRCM-HSH-04.2 a check that finds the tender published on HSH moves it to Advertised, dated when HSH published it', () => {
   it('re-reads the tender once a check has moved it', () => {
     expect(
@@ -449,16 +472,22 @@ describe('OMS-REG-PRCM-HSH-04.2 a check that finds the tender published on HSH m
 
 describe('OMS-REG-PRCM-HSH-03.34 a completed upload shows one success message, and the page says to publish the tender on Health Supply Hub', () => {
   it('says it was uploaded as a draft, while the tender is Confirmed', () => {
+    // A completed upload closes the window and sets the notice
+    expect(afterUpload({ kind: 'uploaded' })).toEqual({
+      close: true,
+      notice: true,
+      reread: true,
+    });
     const notice = uploadedNotice();
     expect(notice).toEqual({
-      headline: 'tender.sourcing.uploaded-to-hsh',
+      headline: 'tender.sourcing.uploaded-to-hsh-draft',
       testId: 'tender-source-uploaded-success',
       atStatus: 'CONFIRMED',
     });
     expect(visibleNotice(notice, 'CONFIRMED')).toBe(notice);
     // Gone once a check has made it Advertised
     expect(visibleNotice(notice, 'ADVERTISED')).toBeUndefined();
-    expect(catalogue['tender.sourcing.uploaded-to-hsh']).toBe(
+    expect(catalogue['tender.sourcing.uploaded-to-hsh-draft']).toBe(
       'Uploaded to Health Supply Hub as a draft.'
     );
   });
@@ -840,7 +869,7 @@ describe('hsh ui-surface H3: the Upload window lists what is sent and what suppl
       'tender.sourcing.dates-quotes-close',
     ]);
     expect(seen[0]!.value).toBe('tender.sourcing.dates-when-published');
-    expect(catalogue['tender.sourcing.upload-next']).toBe(
+    expect(catalogue['tender.sourcing.upload-next-draft']).toBe(
       'It arrives on Health Supply Hub as a draft. Next, open it there to invite suppliers and publish it.'
     );
     expect(catalogue['tender.sourcing.dates-when-uploaded']).toBeUndefined();

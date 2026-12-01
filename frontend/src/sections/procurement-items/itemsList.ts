@@ -100,12 +100,16 @@ export const showsGrip = canChangeLines;
  * be added or the tender can still be returned to Planning to add them
  * (core ui-surface S5): enabled in Planning ({@link canChangeLines}), disabled
  * with its reason at Confirmed, and not shown once the tender is marked as
- * sent.
+ * sent, or once its upload to Health Supply Hub has started, as neither can
+ * go back to Planning (hsh rules § what HSH locks).
  */
 export const showsAddItems = (
   status: TenderStatus,
-  canMutate: boolean
-): boolean => canMutate && (status === 'PLANNING' || status === 'CONFIRMED');
+  canMutate: boolean,
+  hshUploadStarted = false
+): boolean =>
+  canMutate &&
+  (status === 'PLANNING' || (status === 'CONFIRMED' && !hshUploadStarted));
 
 /**
  * The items list download, in the page's Export/Print: offered at every

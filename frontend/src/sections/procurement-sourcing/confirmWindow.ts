@@ -349,7 +349,7 @@ export const confirmSummary = (
 /**
  * The Source part's heading names the route: "Health Supply Hub", or, sent
  * by the user, how many suppliers it is sent to. On HSH the line under it
- * (`tender.sourcing.summary-hsh`) says what happens after confirming.
+ * (`tender.sourcing.summary-hsh-publish`) says what happens after confirming.
  */
 export const routeSummary = (
   summary: Pick<ConfirmSummary, 'route' | 'suppliers'>

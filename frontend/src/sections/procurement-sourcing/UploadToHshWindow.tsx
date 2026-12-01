@@ -190,7 +190,7 @@ export const UploadToHshWindow: Component<{
         </Show>
         <Divider />
         <Text data-testid="tender-upload-notice">
-          {t('tender.sourcing.upload-next')}
+          {t('tender.sourcing.upload-next-draft')}
         </Text>
         <For each={blockers()}>
           {blocker => (

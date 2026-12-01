@@ -85,6 +85,7 @@ import { ReturnToPlanningWindow } from './StatusMoveWindows';
 import { UploadToHshWindow } from './UploadToHshWindow';
 import {
   checkMovedTender,
+  checksAgainOnReturn,
   downloadHint,
   downloadLabel,
   downloadLocked,
@@ -233,11 +234,12 @@ export const SourceTab: Component = () => {
   const uploadStarted = () => hshUpload() !== 'none';
 
   // Where an uploaded tender has got to on HSH (hsh rules § checking HSH):
-  // checked each time the tab opens, as the tab mounts on opening, and once
-  // an upload completes. Read without suspending: the tab is open. A check
-  // that finds the tender published moves it to Advertised, so the page's
-  // tender is read again.
-  const [hshCheckData] = createResource(
+  // checked each time the tab opens, as the tab mounts on opening, once an
+  // upload completes, and while the tender is a draft on HSH, each time the
+  // user comes back to the tab. Read without suspending: the tab is open. A
+  // check that finds the tender published moves it to Advertised, so the
+  // page's tender is read again.
+  const [hshCheckData, { refetch: refetchHshCheck }] = createResource(
     () => {
       const node = page.tender();
       return node?.advertisingRoute === 'HSH' &&
@@ -264,6 +266,24 @@ export const SourceTab: Component = () => {
     }
   );
   const hshCheck = () => gated(hshCheckData);
+  // The user publishes a draft on HSH in another browser tab or window, so
+  // coming back to this one checks again.
+  const checkOnReturn = () => {
+    if (
+      checksAgainOnReturn(
+        stage(),
+        document.visibilityState,
+        hshCheckData.loading
+      )
+    )
+      void refetchHshCheck();
+  };
+  document.addEventListener('visibilitychange', checkOnReturn);
+  window.addEventListener('focus', checkOnReturn);
+  onCleanup(() => {
+    document.removeEventListener('visibilitychange', checkOnReturn);
+    window.removeEventListener('focus', checkOnReturn);
+  });
   createEffect(
     on(hshCheck, check => {
       if (

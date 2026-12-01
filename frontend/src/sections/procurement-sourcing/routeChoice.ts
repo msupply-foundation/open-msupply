@@ -193,11 +193,11 @@ export const HSH_STAGE_TEXT: Record<
 > = {
   planning: {
     heading: 'tender.sourcing.hsh-planning-heading',
-    line: 'tender.sourcing.hsh-planning-line',
+    line: 'tender.sourcing.hsh-planning-publish-line',
   },
   confirmed: {
     heading: 'tender.sourcing.hsh-confirmed-heading',
-    line: 'tender.sourcing.hsh-confirmed-line',
+    line: 'tender.sourcing.hsh-confirmed-publish-line',
   },
   resume: {
     heading: 'tender.sourcing.hsh-confirmed-heading',

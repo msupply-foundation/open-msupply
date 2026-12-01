@@ -475,7 +475,7 @@ export const uploadResult = (
  * published on HSH and a check makes it Advertised, the notice has gone.
  */
 export const uploadedNotice = (): PageNotice => ({
-  headline: t('tender.sourcing.uploaded-to-hsh'),
+  headline: t('tender.sourcing.uploaded-to-hsh-draft'),
   testId: 'tender-source-uploaded-success',
   atStatus: 'CONFIRMED',
 });
@@ -813,3 +813,14 @@ export const checkMovedTender = (
   check: Pick<HshCheck, 'tender'> | undefined,
   status: TenderStatus | undefined
 ): boolean => !!check && !!status && check.tender.status !== status;
+
+/**
+ * Whether coming back to the tab checks HSH again: while the tender is a
+ * draft there, as the user publishes it on HSH in another browser tab, so the
+ * page moves on without being reopened. Not while a check is under way.
+ */
+export const checksAgainOnReturn = (
+  stage: HshStage,
+  visibility: DocumentVisibilityState,
+  checking: boolean
+): boolean => stage === 'publish' && visibility === 'visible' && !checking;

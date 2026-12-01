@@ -359,7 +359,7 @@ export const ConfirmTenderWindow: Component<{
                         class={styles.muted}
                         data-testid="tender-confirm-hsh-suppliers"
                       >
-                        <Text>{t('tender.sourcing.summary-hsh')}</Text>
+                        <Text>{t('tender.sourcing.summary-hsh-publish')}</Text>
                       </div>
                     }
                   >
