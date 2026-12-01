@@ -17,10 +17,10 @@ use graphql_types::types::{
 use repository::{
     DateFilter, DatetimeFilter, EqualFilter, InvoiceLineFilter, InvoiceLineSort,
     InvoiceLineSortField, InvoiceLineType, InvoiceStatus, InvoiceType, PaginationOption,
-    RepositoryError, StorageConnection, StringFilter,
+    StringFilter,
 };
 use service::{
-    auth::{Resource, ResourceAccessRequest, store_invoice_view_resources},
+    auth::{Resource, ResourceAccessRequest, invoice_lines_resources},
     invoice_line::query::GetInvoiceLinesError,
 };
 
@@ -150,6 +150,18 @@ pub fn invoice_lines(
 ) -> Result<InvoiceLinesResponse> {
     let filter = filter.map(InvoiceLineFilter::from);
 
+    // Store access first: working out the permissions below looks invoices up, and the refusal
+    // names the permission it wanted, so it would tell someone without access whether an ID
+    // exists in the store and what kind of record it is.
+    validate_auth(
+        ctx,
+        &ResourceAccessRequest {
+            resource: Resource::StoreAccess,
+            store_id: Some(store_id.to_string()),
+            require_central_standalone: false,
+        },
+    )?;
+
     // The view permission for each kind of invoice whose lines the filter can return (#2603)
     let mut resources = {
         let connection = ctx.service_provider().connection()?;
@@ -208,68 +220,6 @@ pub fn invoice_lines(
     }
 }
 
-/// The view permission for every invoice of a type. An inbound shipment type covers
-/// external ones too, so it needs both inbound permissions.
-fn invoice_type_view_resources(invoice_type: &InvoiceType) -> Vec<Resource> {
-    match invoice_type {
-        InvoiceType::InboundShipment => vec![
-            Resource::QueryInboundShipment,
-            Resource::QueryInboundShipmentExternal,
-        ],
-        InvoiceType::OutboundShipment => vec![Resource::QueryOutboundShipment],
-        InvoiceType::Prescription => vec![Resource::QueryPrescription],
-        InvoiceType::SupplierReturn => vec![Resource::QuerySupplierReturn],
-        InvoiceType::CustomerReturn => vec![Resource::QueryCustomerReturn],
-        InvoiceType::InventoryAddition | InvoiceType::InventoryReduction | InvoiceType::Repack => {
-            vec![Resource::QueryStockLine]
-        }
-    }
-}
-
-/// The values an equal filter limits a field to, or None when it doesn't limit it to a set.
-fn equal_values<T: Clone>(filter: Option<&EqualFilter<T>>) -> Option<Vec<T>> {
-    let filter = filter?;
-    let mut values: Vec<T> = filter.equal_to.iter().cloned().collect();
-    values.extend(filter.equal_any.iter().flatten().cloned());
-    (filter.equal_to.is_some() || filter.equal_any.is_some()).then_some(values)
-}
-
-/// The permissions `invoiceLines` needs: the view permission for each kind of invoice whose
-/// lines the filter can return. A filter naming invoices needs each one's permission; one
-/// naming invoice types needs each type's; anything else could return any line, so it needs
-/// every invoice view permission. Only invoices in `store_id` count (see
-/// `store_invoice_view_resources`).
-pub fn invoice_lines_resources(
-    connection: &StorageConnection,
-    store_id: &str,
-    filter: Option<&InvoiceLineFilter>,
-) -> Result<Vec<Resource>, RepositoryError> {
-    let mut resources: Vec<Resource> = Vec::new();
-    let mut add = |resource: Resource| {
-        if !resources.contains(&resource) {
-            resources.push(resource);
-        }
-    };
-
-    if let Some(ids) = equal_values(filter.and_then(|f| f.invoice_id.as_ref())) {
-        // An ID that matches no invoice in this store has no lines to show, but an empty set
-        // would check nothing, so it falls through to the broadest check below.
-        store_invoice_view_resources(connection, store_id, &ids)?
-            .into_iter()
-            .for_each(&mut add);
-    } else if let Some(types) = equal_values(filter.and_then(|f| f.invoice_type.as_ref())) {
-        types
-            .iter()
-            .flat_map(invoice_type_view_resources)
-            .for_each(&mut add);
-    }
-
-    if resources.is_empty() {
-        resources.push(Resource::QueryInvoice);
-    }
-    Ok(resources)
-}
-
 pub fn draft_outbound_lines(
     ctx: &Context<'_>,
     store_id: &str,
@@ -303,164 +253,5 @@ pub fn draft_outbound_lines(
         let formatted_error = format!("{err:#?}");
         log::error!("Draft outbound lines generation error: {formatted_error}");
         Err(list_error_to_gql_err(err))
-    }
-}
-
-#[cfg(test)]
-mod test {
-    use repository::{
-        EqualFilter, InvoiceLineFilter, InvoiceRow, InvoiceType,
-        mock::{
-            MockData, MockDataInserts, mock_customer_return_a, mock_inbound_shipment_a,
-            mock_outbound_shipment_a, mock_prescription_a, mock_purchase_order_a,
-            mock_supplier_return_a,
-        },
-        test_db::setup_all_with_data,
-    };
-    use service::auth::Resource;
-
-    use super::invoice_lines_resources;
-
-    fn po_inbound() -> InvoiceRow {
-        InvoiceRow {
-            id: "po_inbound".to_string(),
-            purchase_order_id: Some(mock_purchase_order_a().id),
-            ..mock_inbound_shipment_a()
-        }
-    }
-
-    fn repack() -> InvoiceRow {
-        InvoiceRow {
-            id: "repack".to_string(),
-            invoice_number: 9001,
-            r#type: InvoiceType::Repack,
-            ..mock_outbound_shipment_a()
-        }
-    }
-
-    fn by_invoice(ids: &[&str]) -> InvoiceLineFilter {
-        InvoiceLineFilter::new().invoice_id(EqualFilter::equal_any(
-            ids.iter().map(|id| id.to_string()).collect(),
-        ))
-    }
-
-    // #2603: a record's lines need only the view permission for that kind of record.
-    #[actix_rt::test]
-    async fn invoice_lines_need_the_view_permission_for_their_invoice() {
-        let (_, connection, _, _) = setup_all_with_data(
-            "invoice_lines_need_the_view_permission_for_their_invoice",
-            MockDataInserts::all(),
-            MockData {
-                invoices: vec![po_inbound(), repack()],
-                ..Default::default()
-            },
-        )
-        .await;
-        let resources = |store_id: &str, filter: InvoiceLineFilter| {
-            invoice_lines_resources(&connection, store_id, Some(&filter)).unwrap()
-        };
-
-        let one_invoice = [
-            (mock_inbound_shipment_a(), Resource::QueryInboundShipment),
-            (po_inbound(), Resource::QueryInboundShipmentExternal),
-            (mock_outbound_shipment_a(), Resource::QueryOutboundShipment),
-            (mock_prescription_a(), Resource::QueryPrescription),
-            (mock_customer_return_a(), Resource::QueryCustomerReturn),
-            (mock_supplier_return_a(), Resource::QuerySupplierReturn),
-            (repack(), Resource::QueryStockLine),
-        ];
-        for (invoice, expected) in one_invoice {
-            let filter =
-                InvoiceLineFilter::new().invoice_id(EqualFilter::equal_to(invoice.id.clone()));
-            assert_eq!(
-                resources(&invoice.store_id, filter),
-                vec![expected],
-                "invoice {}",
-                invoice.id
-            );
-        }
-
-        // Several invoices need each one's permission
-        assert_eq!(
-            resources(
-                "store_a",
-                by_invoice(&[
-                    &mock_inbound_shipment_a().id,
-                    &mock_prescription_a().id,
-                    &mock_inbound_shipment_a().id,
-                ])
-            ),
-            vec![Resource::QueryInboundShipment, Resource::QueryPrescription]
-        );
-        // ...in the order the filter names them, whatever order the database returns
-        assert_eq!(
-            resources(
-                "store_a",
-                by_invoice(&[&mock_prescription_a().id, &mock_inbound_shipment_a().id])
-            ),
-            vec![Resource::QueryPrescription, Resource::QueryInboundShipment]
-        );
-
-        // An invoice that doesn't exist falls back to every invoice view permission
-        assert_eq!(
-            resources("store_a", by_invoice(&["no_such_invoice"])),
-            vec![Resource::QueryInvoice]
-        );
-        // So does another store's invoice, so the check doesn't show what kind of record it is
-        assert_eq!(mock_outbound_shipment_a().store_id, "store_b");
-        assert_eq!(
-            resources("store_a", by_invoice(&[&mock_outbound_shipment_a().id])),
-            vec![Resource::QueryInvoice]
-        );
-    }
-
-    #[actix_rt::test]
-    async fn invoice_lines_by_type_or_unfiltered() {
-        let (_, connection, _, _) = setup_all_with_data(
-            "invoice_lines_by_type_or_unfiltered",
-            MockDataInserts::none(),
-            MockData::default(),
-        )
-        .await;
-        let resources = |filter: Option<InvoiceLineFilter>| {
-            invoice_lines_resources(&connection, "store_a", filter.as_ref()).unwrap()
-        };
-
-        assert_eq!(
-            resources(Some(
-                InvoiceLineFilter::new().invoice_type(InvoiceType::CustomerReturn.equal_to())
-            )),
-            vec![Resource::QueryCustomerReturn]
-        );
-        // The inbound type covers external inbound shipments too
-        assert_eq!(
-            resources(Some(InvoiceLineFilter::new().invoice_type(
-                EqualFilter::equal_any(vec![
-                    InvoiceType::InboundShipment,
-                    InvoiceType::OutboundShipment
-                ])
-            ))),
-            vec![
-                Resource::QueryInboundShipment,
-                Resource::QueryInboundShipmentExternal,
-                Resource::QueryOutboundShipment
-            ]
-        );
-
-        // No filter, or one that doesn't limit invoices or types, could return any line
-        assert_eq!(resources(None), vec![Resource::QueryInvoice]);
-        assert_eq!(
-            resources(Some(
-                InvoiceLineFilter::new().item_id(EqualFilter::equal_to("item_a".to_string()))
-            )),
-            vec![Resource::QueryInvoice]
-        );
-        assert_eq!(
-            resources(Some(InvoiceLineFilter::new().invoice_type(EqualFilter {
-                not_equal_to: Some(InvoiceType::Prescription),
-                ..Default::default()
-            }))),
-            vec![Resource::QueryInvoice]
-        );
     }
 }

@@ -17,7 +17,9 @@ use repository::{
     DatetimeFilter, EqualFilter, InvoiceCondition, InvoiceFilter, InvoiceSort, InvoiceSortField,
     InvoiceStatus, InvoiceType, PaginationOption, RepositoryError, StorageConnection, StringFilter,
 };
-use service::auth::{Resource, ResourceAccessRequest, store_invoice_view_resources};
+use service::auth::{
+    Resource, ResourceAccessRequest, invoice_kind_view_resource, store_invoice_view_resources,
+};
 use service::invoice::invoice_custom_field_scope;
 
 #[derive(Union)]
@@ -73,14 +75,10 @@ pub enum InvoiceTypeInput {
 
 impl InvoiceTypeInput {
     pub fn resource(&self) -> Resource {
-        match self {
-            InvoiceTypeInput::OutboundShipment => Resource::QueryOutboundShipment,
-            InvoiceTypeInput::InboundShipment => Resource::QueryInboundShipment,
-            InvoiceTypeInput::InboundShipmentExternal => Resource::QueryInboundShipmentExternal,
-            InvoiceTypeInput::Prescription => Resource::QueryPrescription,
-            InvoiceTypeInput::SupplierReturn => Resource::QuerySupplierReturn,
-            InvoiceTypeInput::CustomerReturn => Resource::QueryCustomerReturn,
-        }
+        invoice_kind_view_resource(
+            &self.invoice_type(),
+            *self == InvoiceTypeInput::InboundShipmentExternal,
+        )
     }
 
     fn invoice_type(&self) -> InvoiceType {
@@ -181,10 +179,22 @@ pub fn get_invoice(
     id: &str,
     r#type: Option<InvoiceTypeInput>,
 ) -> Result<InvoiceResponse> {
-    // Without a type (as printed forms ask), the invoice's own view permission (#2603)
+    // Without a type (as printed forms ask), the invoice's own view permission (#2603). Store
+    // access first: the lookup below would otherwise tell someone without access whether the
+    // ID exists in the store, through the permission the refusal names.
     let resource = match r#type {
         Some(r#type) => r#type.resource(),
         None => {
+            if let Some(store_id) = &store_id {
+                validate_auth(
+                    ctx,
+                    &ResourceAccessRequest {
+                        resource: Resource::StoreAccess,
+                        store_id: Some(store_id.clone()),
+                        require_central_standalone: false,
+                    },
+                )?;
+            }
             let connection = ctx.service_provider().connection()?;
             invoice_resource(&connection, store_id.as_deref(), id)?
         }
@@ -225,7 +235,7 @@ pub fn get_invoice(
 /// The permission to view one invoice asked for without a type: its own view permission when
 /// it's in `store_id`, or every invoice view permission otherwise (see
 /// `store_invoice_view_resources`).
-pub fn invoice_resource(
+fn invoice_resource(
     connection: &StorageConnection,
     store_id: Option<&str>,
     id: &str,
