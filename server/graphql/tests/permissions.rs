@@ -2,8 +2,11 @@ use std::sync::{Arc, Mutex};
 
 use async_graphql::MergedObject;
 use graphql_cold_chain::{ColdChainMutations, ColdChainQueries};
-use graphql_core::test_helpers::setup_graphql_test;
-use repository::{StorageConnectionManager, mock::MockDataInserts};
+use graphql_core::test_helpers::{setup_graphql_test, setup_graphql_test_with_data};
+use repository::{
+    InvoiceRow, InvoiceType, StorageConnectionManager,
+    mock::{MockData, MockDataInserts, mock_name_a, mock_purchase_order_a, mock_store_a},
+};
 use service::{
     auth::{AuthError, AuthServiceTrait, Resource, ResourceAccessRequest, ValidatedUser},
     auth_data::AuthData,
@@ -1492,11 +1495,32 @@ async fn test_graphql_permissions_resource_mapping() {
 /// invoices in the database.
 #[actix_rt::test]
 async fn test_graphql_permissions_by_invoice() {
-    let (_, _, connection_manager, settings) = setup_graphql_test(
+    // Two kinds of invoice the mock data doesn't have: an inbound shipment from a purchase
+    // order, and a repack.
+    let po_inbound = InvoiceRow {
+        id: "po_inbound_shipment".to_string(),
+        store_id: mock_store_a().id,
+        name_id: mock_name_a().id,
+        r#type: InvoiceType::InboundShipment,
+        purchase_order_id: Some(mock_purchase_order_a().id),
+        ..Default::default()
+    };
+    let repack = InvoiceRow {
+        id: "repack_a".to_string(),
+        store_id: mock_store_a().id,
+        name_id: mock_name_a().id,
+        r#type: InvoiceType::Repack,
+        ..Default::default()
+    };
+    let (_, _, connection_manager, settings) = setup_graphql_test_with_data(
         full_query(),
         full_mutation(),
         "test_graphql_permissions_by_invoice",
         MockDataInserts::all(),
+        MockData {
+            invoices: vec![po_inbound, repack],
+            ..Default::default()
+        },
     )
     .await;
 
@@ -1555,6 +1579,18 @@ async fn test_graphql_permissions_by_invoice() {
             "store_a",
             invoice("store_a", "outbound_shipment_a"),
             Resource::QueryInvoice,
+        ),
+        (
+            "a purchase order's inbound shipment without a type",
+            "store_a",
+            invoice("store_a", "po_inbound_shipment"),
+            Resource::QueryInboundShipmentExternal,
+        ),
+        (
+            "a repack without a type",
+            "store_a",
+            invoice("store_a", "repack_a"),
+            Resource::QueryStockLine,
         ),
         (
             "an invoice that doesn't exist, without a type",

@@ -14,11 +14,10 @@ use graphql_types::types::{
     EqualFilterInvoiceStatusInput, EqualFilterInvoiceTypeInput, InvoiceConnector, InvoiceNode,
 };
 use repository::{
-    DatetimeFilter, EqualFilter, InvoiceCondition, InvoiceFilter, InvoiceRowRepository,
-    InvoiceSort, InvoiceSortField, InvoiceStatus, InvoiceType, PaginationOption, RepositoryError,
-    StorageConnection, StringFilter,
+    DatetimeFilter, EqualFilter, InvoiceCondition, InvoiceFilter, InvoiceSort, InvoiceSortField,
+    InvoiceStatus, InvoiceType, PaginationOption, RepositoryError, StorageConnection, StringFilter,
 };
-use service::auth::{Resource, ResourceAccessRequest, invoice_view_resource};
+use service::auth::{Resource, ResourceAccessRequest, store_invoice_view_resources};
 use service::invoice::invoice_custom_field_scope;
 
 #[derive(Union)]
@@ -224,21 +223,21 @@ pub fn get_invoice(
 }
 
 /// The permission to view one invoice asked for without a type: its own view permission when
-/// it's in `store_id`, or every invoice view permission otherwise. An invoice from another
-/// store, or one that doesn't exist, isn't returned, and checking its own permission would show
-/// what kind of record it is.
+/// it's in `store_id`, or every invoice view permission otherwise (see
+/// `store_invoice_view_resources`).
 pub fn invoice_resource(
     connection: &StorageConnection,
     store_id: Option<&str>,
     id: &str,
 ) -> Result<Resource, RepositoryError> {
-    let invoice = InvoiceRowRepository::new(connection).find_one_by_id(id)?;
-    Ok(match (invoice, store_id) {
-        (Some(invoice), Some(store_id)) if invoice.store_id == store_id => {
-            invoice_view_resource(&invoice)
-        }
-        _ => Resource::QueryInvoice,
-    })
+    let Some(store_id) = store_id else {
+        return Ok(Resource::QueryInvoice);
+    };
+    Ok(
+        store_invoice_view_resources(connection, store_id, &[id.to_string()])?
+            .pop()
+            .unwrap_or(Resource::QueryInvoice),
+    )
 }
 
 pub fn get_invoices(

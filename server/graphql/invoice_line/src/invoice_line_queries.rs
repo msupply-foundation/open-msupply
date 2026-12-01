@@ -16,11 +16,11 @@ use graphql_types::types::{
 };
 use repository::{
     DateFilter, DatetimeFilter, EqualFilter, InvoiceLineFilter, InvoiceLineSort,
-    InvoiceLineSortField, InvoiceLineType, InvoiceRowRepository, InvoiceStatus, InvoiceType,
-    PaginationOption, RepositoryError, StorageConnection, StringFilter,
+    InvoiceLineSortField, InvoiceLineType, InvoiceStatus, InvoiceType, PaginationOption,
+    RepositoryError, StorageConnection, StringFilter,
 };
 use service::{
-    auth::{Resource, ResourceAccessRequest, invoice_view_resource},
+    auth::{Resource, ResourceAccessRequest, store_invoice_view_resources},
     invoice_line::query::GetInvoiceLinesError,
 };
 
@@ -237,8 +237,8 @@ fn equal_values<T: Clone>(filter: Option<&EqualFilter<T>>) -> Option<Vec<T>> {
 /// The permissions `invoiceLines` needs: the view permission for each kind of invoice whose
 /// lines the filter can return. A filter naming invoices needs each one's permission; one
 /// naming invoice types needs each type's; anything else could return any line, so it needs
-/// every invoice view permission. Only invoices in `store_id` count: an ID from another store
-/// has no lines here, and checking its own permission would show what kind of record it is.
+/// every invoice view permission. Only invoices in `store_id` count (see
+/// `store_invoice_view_resources`).
 pub fn invoice_lines_resources(
     connection: &StorageConnection,
     store_id: &str,
@@ -252,18 +252,10 @@ pub fn invoice_lines_resources(
     };
 
     if let Some(ids) = equal_values(filter.and_then(|f| f.invoice_id.as_ref())) {
-        let invoices = InvoiceRowRepository::new(connection).find_many_by_id(&ids)?;
-        // The database returns the invoices in no set order (SQLite and Postgres differ), so
-        // follow the filter's order: the same call then always checks, and refuses on, the
-        // same permission first. An ID that matches no invoice in this store has no lines to
-        // show, but an empty set would check nothing, so fall through to the broadest check.
-        ids.iter()
-            .filter_map(|id| {
-                invoices
-                    .iter()
-                    .find(|invoice| &invoice.id == id && invoice.store_id == store_id)
-            })
-            .map(invoice_view_resource)
+        // An ID that matches no invoice in this store has no lines to show, but an empty set
+        // would check nothing, so it falls through to the broadest check below.
+        store_invoice_view_resources(connection, store_id, &ids)?
+            .into_iter()
             .for_each(&mut add);
     } else if let Some(types) = equal_values(filter.and_then(|f| f.invoice_type.as_ref())) {
         types

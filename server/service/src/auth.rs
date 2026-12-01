@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 
 use repository::{
-    EqualFilter, InvoiceRow, InvoiceType, KeyType, KeyValueStoreRepository, Pagination,
-    PermissionType, RepositoryError, StorageConnection, StoreRowRepository, UserPermissionFilter,
-    UserPermissionRepository, UserPermissionRow,
+    EqualFilter, InvoiceRow, InvoiceRowRepository, InvoiceType, KeyType, KeyValueStoreRepository,
+    Pagination, PermissionType, RepositoryError, StorageConnection, StoreRowRepository,
+    UserPermissionFilter, UserPermissionRepository, UserPermissionRow,
 };
 use util::{
     constants::{PATIENT_CONTEXT_ID, PLUGIN_USER_ID},
@@ -1125,6 +1125,36 @@ pub fn invoice_view_resource(invoice: &InvoiceRow) -> Resource {
             Resource::QueryStockLine
         }
     }
+}
+
+/// The view permission for each of `ids` that is an invoice in `store_id`, in the order of
+/// `ids`, without repeats (#2603). An ID from another store, or one that doesn't exist, adds
+/// nothing: it isn't returned to the user, and checking its own permission would show what
+/// kind of record it is. An empty result means no named invoice is in the store, and the
+/// caller falls back to `Resource::QueryInvoice`.
+pub fn store_invoice_view_resources(
+    connection: &StorageConnection,
+    store_id: &str,
+    ids: &[String],
+) -> Result<Vec<Resource>, RepositoryError> {
+    let invoices = InvoiceRowRepository::new(connection).find_many_by_id(ids)?;
+    let mut resources = Vec::new();
+    // The database returns the invoices in no set order (SQLite and Postgres differ), so follow
+    // the order of `ids`: the same call then always checks, and refuses on, the same permission
+    // first.
+    for id in ids {
+        let Some(invoice) = invoices
+            .iter()
+            .find(|invoice| &invoice.id == id && invoice.store_id == store_id)
+        else {
+            continue;
+        };
+        let resource = invoice_view_resource(invoice);
+        if !resources.contains(&resource) {
+            resources.push(resource);
+        }
+    }
+    Ok(resources)
 }
 
 #[derive(Debug)]
