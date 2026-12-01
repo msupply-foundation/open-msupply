@@ -17,3 +17,35 @@ export const whoTheListIsFor = (list: {
   if (list.forName === undefined) return { key: 'label.for-not-chosen-yet' };
   return { key: 'label.new-dispense-for', name: list.forName };
 };
+
+/**
+ * Whether the list's Dispense (or Save changes) can't be pressed
+ * (spec/prescriptions rules › dispensing the visit, › charges): nothing to
+ * save, nobody to save it for, Clear still looking, or a plugin's block. A
+ * block never stops deleting an edited visit, which charges nothing.
+ */
+export const dispenseDisabled = (list: {
+  hasLines: boolean;
+  editing: boolean;
+  canDispense: boolean;
+  looking: boolean;
+  blocked: string | undefined;
+}): boolean => {
+  const deletes = list.editing && !list.hasLines;
+  return (
+    (!list.hasLines && !list.editing) ||
+    !list.canDispense ||
+    list.looking ||
+    (list.blocked !== undefined && !deletes)
+  );
+};
+
+/**
+ * Whether the list's foot holds the charges plugins' forms: a visit in
+ * progress or being edited with something on it, never a dispensed visit
+ * open in the list's place (rules › charges).
+ */
+export const showsChargesForm = (list: {
+  hasLines: boolean;
+  openVisit: boolean;
+}): boolean => list.hasLines && !list.openVisit;
