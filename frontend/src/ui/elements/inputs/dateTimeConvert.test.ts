@@ -4,6 +4,7 @@ import {
   DATE_FNS_LOADERS,
   loadDateFnsLocale,
 } from '../../../intl/formatDateTime';
+import { calendarDateToInstant } from '../../../intl/calendarDate';
 import {
   addDays,
   defaultDateFormat,
@@ -45,6 +46,12 @@ describe('OMS-REG-CAT-04.50 — local parts to an instant', () => {
   it('a blank time is the last instant of the day for a range end', () => {
     expect(localPartsToEndInstant('2026-11-27', '')).toBe(
       new Date(2026, 10, 27, 23, 59, 59, 999).toISOString()
+    );
+  });
+
+  it('a blank-time range end is the same instant the date-only filters send', () => {
+    expect(localPartsToEndInstant('2026-11-27', '')).toBe(
+      calendarDateToInstant('2026-11-27', { endOfDay: true })
     );
   });
 
