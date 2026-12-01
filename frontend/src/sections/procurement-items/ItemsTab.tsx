@@ -609,7 +609,13 @@ export const ItemsTab: Component = () => {
   );
 
   return (
-    <Stack gap="md" class={styles.root} ref={root}>
+    <Stack
+      gap="md"
+      class={styles.root}
+      ref={root}
+      // The empty page sits on the page's shade, not the tab's white.
+      data-empty-page={addChoices() ? '' : undefined}
+    >
       {/* The tender page's body is full-bleed for the table, so the notices
           take the body's edge padding themselves. */}
       <Show
@@ -709,6 +715,7 @@ export const ItemsTab: Component = () => {
             </HStack>
           </HStack>
         }
+        emptyPageSurface="page"
         emptyPage={
           <Show when={addChoices()}>
             <AddItemsChoices

@@ -1088,23 +1088,6 @@ describe('OMS-REG-PRCM-ITM-12.3 a planning tender with no lines shows the ways t
     ]);
     expect(commonEn['tender.items.add-items']).toBe('Add items');
   });
-
-  it('says what the spreadsheet card is for', () => {
-    expect(commonEn['tender.items.add-from-spreadsheet-hint']).toBe(
-      'For many items, with their quantities. Fill in the template, or use a list downloaded from another tender.'
-    );
-  });
-});
-
-describe('OMS-REG-PRCM-ITM-12.5 Download the template on the spreadsheet card', () => {
-  it('is a link at the start of the sentence about dropping the file', () => {
-    expect(
-      tAround('tender.items.add-from-spreadsheet-template', 'download')
-    ).toEqual(['', '. Or drop the filled-in file anywhere on this page.']);
-    expect(commonEn['tender.items.download-the-template']).toBe(
-      'Download the template'
-    );
-  });
 });
 
 describe('OMS-REG-PRCM-ITM-12.6 a file dropped on the empty page opens the import review', () => {

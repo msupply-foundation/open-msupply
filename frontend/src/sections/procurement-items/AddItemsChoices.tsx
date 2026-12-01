@@ -161,10 +161,10 @@ export const AddItemsChoices: Component<AddItemsChoicesProps> = props => {
 
       <Stack gap="lg" class={styles.choices}>
         <Stack gap="sm" class={styles.intro}>
-          <Text variant="heading" level={2} class={styles.heading}>
+          <Text variant="leadHeading" level={2}>
             {t('tender.items.add-heading')}
           </Text>
-          <Text class={styles.lead}>
+          <Text>
             {lead()[0]}
             <strong>{t('tender.items.add-items')}</strong>
             {lead()[1]}
@@ -188,6 +188,7 @@ export const AddItemsChoices: Component<AddItemsChoicesProps> = props => {
                 <span aria-live="polite">
                   <InlineLinkButton
                     tone="action"
+                    busy={template.busy()}
                     testId="tender-items-choice-template"
                     onClick={() => void template.run(props.downloadTemplate)}
                   >
