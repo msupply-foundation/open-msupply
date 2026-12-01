@@ -20,11 +20,11 @@ export interface DuplicateInboundShipmentActionProps {
   supplierName: () => string;
   disabled?: boolean;
   /**
-   * The reason it's disabled, as the trigger's hover text (ui-standards
-   * controls.md § blocked affordances → "actionable block"). Goes on the Button
-   * itself, not a wrapper element.
+   * Why it's disabled (ui-standards controls.md § blocked affordances →
+   * "actionable block"): the Button's `disabledReason`, shown on press, tap,
+   * focus or hover.
    */
-  title?: string;
+  disabledReason?: string;
 }
 
 // "Make a copy" (spec OMS-REG-REPL-01.23–.25, rules → duplicating a shipment).
@@ -45,7 +45,7 @@ export const DuplicateInboundShipmentAction: Component<
         variant="secondary"
         icon={<CopyIcon />}
         disabled={props.disabled}
-        title={props.title}
+        disabledReason={props.disabledReason}
         data-testid="duplicate-shipment-button"
         onClick={() => setOpen(true)}
       >

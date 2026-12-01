@@ -1272,14 +1272,12 @@ const SimpleDispensingPage: Component = () => {
           variant="secondary"
           icon={<EditIcon />}
           data-testid="edit-dispense-button"
-          title={
+          disabled={!mayEdit || listInProgress()}
+          disabledReason={
             !mayEdit
               ? t('messages.edit-dispense-not-allowed')
-              : listInProgress()
-                ? t('messages.edit-dispense-list-in-progress')
-                : undefined
+              : t('messages.edit-dispense-list-in-progress')
           }
-          disabled={!mayEdit || listInProgress()}
           onClick={() => startEdit(record)}
         >
           {t('button.edit')}
@@ -1291,12 +1289,8 @@ const SimpleDispensingPage: Component = () => {
           variant="danger"
           icon={<MinusCircleIcon />}
           data-testid="cancel-prescription-button"
-          title={
-            mayCancel
-              ? undefined
-              : t('messages.cancel-prescription-not-allowed')
-          }
           disabled={!mayCancel || cancelling() === record.id}
+          disabledReason={t('messages.cancel-prescription-not-allowed')}
           loading={cancelling() === record.id}
           onClick={() => setConfirmingCancel(record.id)}
         >
