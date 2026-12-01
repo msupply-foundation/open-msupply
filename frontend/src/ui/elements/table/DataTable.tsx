@@ -45,6 +45,10 @@ import {
 } from './toolbarState';
 import { autoFitWidth } from './autoFitWidth';
 import {
+  emptyPageSurfaceAttribute,
+  showsEmptyPage as showsEmptyPageFor,
+} from './emptyPageState';
+import {
   displayedRows,
   groupPositions,
   NO_GROUP_RUNS,
@@ -1672,7 +1676,11 @@ export function DataTable<T, K extends string, G extends string = never>(
 
   // The empty page shows in place of the table (see `emptyPage`).
   const showsEmptyPage = () =>
-    !!emptyPage() && !props.loading && table.getRowModel().rows.length === 0;
+    showsEmptyPageFor({
+      hasEmptyPage: !!emptyPage(),
+      loading: !!props.loading,
+      rowCount: table.getRowModel().rows.length,
+    });
 
   const controls = (): JSX.Element => (
     <div
@@ -1881,11 +1889,10 @@ export function DataTable<T, K extends string, G extends string = never>(
       data-no-toolbar={hasToolbar() ? undefined : ''}
       // The page body shows through the empty page (see `emptyPageSurface`),
       // only while it shows.
-      data-empty-page-surface={
-        showsEmptyPage() && props.emptyPageSurface === 'page'
-          ? 'page'
-          : undefined
-      }
+      data-empty-page-surface={emptyPageSurfaceAttribute(
+        showsEmptyPage(),
+        props.emptyPageSurface
+      )}
       // Body-cell block alignment (see `cellAlign`). Only the opt-in is
       // stamped; the default stays the UA's `middle` on .td.
       data-cell-align={props.cellAlign === 'start' ? 'start' : undefined}

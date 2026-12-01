@@ -44,6 +44,20 @@ const DEFAULT_ELEMENT: Record<TextVariant, string> = {
   subtitle: 'p',
 };
 
+/**
+ * The element Text renders: `as` if set; for the heading variants, the
+ * heading of rank `level` (h2 by default); otherwise the variant's own.
+ */
+export const textElement = (
+  variant: TextVariant,
+  level?: HeadingLevel,
+  as?: string
+): string =>
+  as ??
+  (variant === 'heading' || variant === 'leadHeading'
+    ? `h${level ?? 2}`
+    : DEFAULT_ELEMENT[variant]);
+
 /*
  * Text — the shared type primitive. Deliberately hand-rolled, pure CSS: there's
  * no interaction or a11y contract to buy, just the app's type styles (body /
@@ -72,11 +86,7 @@ export const Text = (props: TextProps) => {
     'children',
   ]);
   const variant = (): TextVariant => local.variant ?? 'body';
-  const element = () =>
-    local.as ??
-    (variant() === 'heading' || variant() === 'leadHeading'
-      ? `h${local.level ?? 2}`
-      : DEFAULT_ELEMENT[variant()]);
+  const element = () => textElement(variant(), local.level, local.as);
   const cls = () => {
     const parts = [styles[variant()]];
     if (local.mono) parts.push(styles.mono);
