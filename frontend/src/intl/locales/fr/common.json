@@ -3666,6 +3666,7 @@
   "messages.price-changed": "Le prix a changé depuis l'ajout de cette ligne.",
   "messages.price-now": "Il est désormais de {{price}}.",
   "messages.print-dispensed-visit-only": "Impression impossible : seule une consultation déjà délivrée peut être imprimée. Délivrez celle-ci, ou ouvrez-en une depuis Prescriptions.",
+  "messages.print-save-or-discard-first": "Impression impossible : sauvegardez ou abandonnez d'abord vos modifications.",
   "messages.processors-paused": "Les processeurs sont en pause. Les transferts et les autres traitements en arrière-plan ne s'exécuteront pas tant qu'ils n'auront pas été relancés.",
   "messages.products-at-risk-of-stock-out-info": "Articles dont le stock est prévu d'être épuisé dans {{num}} mois, sur la base de la consommation mensuelle moyenne (CMM). Seuls les articles ayant un stock disponible et une consommation enregistrée sont inclus.",
   "messages.program-key-bound": "Actuellement {{program}}. Le passage à un autre programme est refusé tant que des enregistrements y sont sauvegardés.",

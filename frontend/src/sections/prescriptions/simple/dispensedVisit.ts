@@ -148,6 +148,16 @@ export const printableVisit = (screen: {
   return screen.namedId;
 };
 
+/**
+ * Why Export/Print can't be pressed (rules › printing a dispensed visit):
+ * during an edit the visit is dispensed, but its changes aren't saved, so
+ * staff save or discard them first; otherwise there is no dispensed visit.
+ */
+export const cannotPrintReason = (screen: { editing: boolean }): LocaleKey =>
+  screen.editing
+    ? 'messages.print-save-or-discard-first'
+    : 'messages.print-dispensed-visit-only';
+
 /** Only a finished visit can be cancelled, never a cancellation's mirror. */
 export const canCancelVisit = (record: DispensedRecord): boolean =>
   canCancelPrescription(

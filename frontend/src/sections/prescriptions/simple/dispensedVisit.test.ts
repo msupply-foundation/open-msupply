@@ -4,6 +4,7 @@ import {
   afterCancelRead,
   canCancelVisit,
   cannotEditReason,
+  cannotPrintReason,
   printableVisit,
   visitHeading,
   visitLines,
@@ -250,6 +251,22 @@ describe('visitHeading (spec/prescriptions rules › a dispensed visit)', () => 
 
   it('says when a record still New was created', () => {
     expect(visitHeading(record({ status: 'NEW' })).kind).toBe('created');
+  });
+});
+
+describe('cannotPrintReason (spec/prescriptions rules › printing a dispensed visit)', () => {
+  // OMS-REG-DIS-12.303
+  it('says only a dispensed visit can be printed when there is none', () => {
+    expect(cannotPrintReason({ editing: false })).toBe(
+      'messages.print-dispensed-visit-only'
+    );
+  });
+
+  // OMS-REG-DIS-12.304
+  it('says to save or discard the changes while a visit is edited', () => {
+    expect(cannotPrintReason({ editing: true })).toBe(
+      'messages.print-save-or-discard-first'
+    );
   });
 });
 

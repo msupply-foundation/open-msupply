@@ -102,6 +102,7 @@ import {
   canCancelVisit,
   canEditVisit,
   cannotEditReason,
+  cannotPrintReason,
   printableVisit,
   dispensedAt,
   visitHeading,
@@ -1518,7 +1519,9 @@ const SimpleDispensingPage: Component = () => {
               context="PRESCRIPTION"
               dataId={printableId() ?? ''}
               disabled={printableId() === undefined}
-              disabledReason={t('messages.print-dispensed-visit-only')}
+              disabledReason={t(
+                cannotPrintReason({ editing: editing() !== undefined })
+              )}
             />
             <LinkButton
               href={recordsHref}
