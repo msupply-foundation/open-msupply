@@ -217,3 +217,65 @@ fn map_error(error: ServiceError) -> Result<InitialiseAsCentralServerErrorInterf
 
     Err(graphql_error.extend())
 }
+
+#[cfg(test)]
+mod test {
+    use graphql_core::{assert_graphql_query, test_helpers::setup_graphql_test};
+    use repository::{CurrencyRowRepository, mock::MockDataInserts};
+    use serde_json::json;
+
+    use crate::{GeneralMutations, GeneralQueries};
+
+    // OMS-REG-LGN-03.32, .33
+    #[actix_rt::test]
+    async fn the_home_currency_code_reaches_setup() {
+        let (_, connection, _, settings) = setup_graphql_test(
+            GeneralQueries,
+            GeneralMutations,
+            "initialise_as_central_server_currency",
+            MockDataInserts::none(),
+        )
+        .await;
+        let mutation = r#"mutation($input: InitialiseAsCentralServerInputNode!) {
+            initialiseAsCentralServer(input: $input) {
+                __typename
+                ... on InitialiseAsCentralServerError { error { __typename } }
+            }
+        }"#;
+        let input = |code: &str| {
+            Some(json!({ "input": {
+                "storeName": "HQ",
+                "adminUsername": "admin",
+                "adminPassword": "pass",
+                "homeCurrencyCode": code,
+            } }))
+        };
+
+        assert_graphql_query!(
+            &settings,
+            mutation,
+            &input("Dollar"),
+            &json!({ "initialiseAsCentralServer": {
+                "__typename": "InitialiseAsCentralServerError",
+                "error": { "__typename": "HomeCurrencyCodeInvalid" }
+            } }),
+            None
+        );
+        assert_graphql_query!(
+            &settings,
+            mutation,
+            &input("lak"),
+            &json!({ "initialiseAsCentralServer": {
+                "__typename": "StandaloneCentralInitialisedNode"
+            } }),
+            None
+        );
+        let codes: Vec<String> = CurrencyRowRepository::new(&connection)
+            .find_all()
+            .unwrap()
+            .into_iter()
+            .map(|currency| currency.code)
+            .collect();
+        assert_eq!(codes, vec!["LAK"]);
+    }
+}

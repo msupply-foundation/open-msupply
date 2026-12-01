@@ -304,6 +304,11 @@ mod tests {
             );
         }
         save(&connection, &currency("a", "lak", false, true), today()).unwrap();
+        // Changing a saved code brings the new one in.
+        assert_eq!(
+            save(&connection, &currency("a", "LAKS", false, true), today()),
+            Err(vec![UpsertCurrencyError::CodeInvalid])
+        );
 
         // A saved bad code stays editable.
         let legacy = currency("old", "Dollar", false, true);

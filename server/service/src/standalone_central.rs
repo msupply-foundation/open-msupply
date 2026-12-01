@@ -215,10 +215,16 @@ pub fn seed_standalone_central_records(
     Ok(())
 }
 
+/// The startup repair's code: the setting, or USD when it's unset or invalid.
+pub fn configured_home_currency_code(setting: Option<&str>) -> String {
+    parse_home_currency_code(setting).unwrap_or_else(|_| {
+        log::error!("standalone_home_currency_code isn't three letters; using USD");
+        DEFAULT_HOME_CURRENCY_CODE.to_string()
+    })
+}
+
 /// Blank gives `DEFAULT_HOME_CURRENCY_CODE`; otherwise uppercased.
-pub fn parse_home_currency_code(
-    code: Option<&str>,
-) -> Result<String, InitialiseAsCentralServerError> {
+fn parse_home_currency_code(code: Option<&str>) -> Result<String, InitialiseAsCentralServerError> {
     let code = code.map(str::trim).unwrap_or_default();
     if code.is_empty() {
         return Ok(DEFAULT_HOME_CURRENCY_CODE.to_string());
@@ -463,13 +469,14 @@ mod test {
         assert_eq!(home.rate, 1.0);
 
         let name_repo = NameRowRepository::new(&connection);
-        for (code, r#type) in [
-            ("invad", NameRowType::Invad),
-            ("build", NameRowType::Build),
-            ("repack", NameRowType::Repack),
+        // Legacy mSupply's names for a new datafile.
+        for (code, display, r#type) in [
+            ("invad", "Inventory adjustments", NameRowType::Invad),
+            ("build", "build", NameRowType::Build),
+            ("repack", "repack", NameRowType::Repack),
         ] {
             let name = name_repo.find_one_by_code(code).unwrap().unwrap();
-            assert_eq!(name.r#type, r#type);
+            assert_eq!((name.name.as_str(), name.r#type), (display, r#type));
         }
     }
 
@@ -569,6 +576,39 @@ mod test {
                 },
             )
             .unwrap();
+    }
+
+    #[test]
+    fn the_repair_uses_the_configured_code_or_usd() {
+        assert_eq!(configured_home_currency_code(None), "USD");
+        assert_eq!(configured_home_currency_code(Some(" ")), "USD");
+        assert_eq!(configured_home_currency_code(Some(" lak ")), "LAK");
+        assert_eq!(configured_home_currency_code(Some("Dollar")), "USD");
+    }
+
+    #[actix_rt::test]
+    async fn seed_creates_the_given_home_currency_when_there_is_none() {
+        let (_, connection, _, _) = setup_all(
+            "seed_creates_the_given_home_currency",
+            MockDataInserts::none(),
+        )
+        .await;
+
+        seed_standalone_central_records(&connection, "LAK").unwrap();
+
+        let currencies = CurrencyRowRepository::new(&connection).find_all().unwrap();
+        assert_eq!(currencies.len(), 1);
+        let home = &currencies[0];
+        assert_eq!(
+            (
+                home.code.as_str(),
+                home.rate,
+                home.is_home_currency,
+                home.is_active
+            ),
+            ("LAK", 1.0, true, true)
+        );
+        assert!(home.date_updated.is_some());
     }
 
     #[actix_rt::test]
