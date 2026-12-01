@@ -48,8 +48,8 @@
   font-weight: var(--weight-semibold);
 }
 
-/* Who confirmed the tender and when, in Edit's place on the description's row: a
-   lock and small secondary text. */
+/* Who confirmed the tender and when, in Edit's place on the description's
+   row: a lock and small secondary text. */
 .confirmedBy {
   display: inline-flex;
   gap: var(--space-1);

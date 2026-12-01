@@ -373,11 +373,11 @@ export const nextItemsAction = (
 // ── Notices and document panels ─────────────────────────────────────────────
 
 /**
- * Who confirmed the tender and when, on the description's row in Edit's place, from
- * Confirmed on: "Confirmed by _user_, _date_", or "Confirmed _date_" when the
- * user who confirmed it isn't known on this site (the server reads no user).
- * `undefined` while planning, including after the tender is returned to
- * Planning, and for a tender with no confirmation recorded.
+ * Who confirmed the tender and when, on the description's row in Edit's
+ * place, from Confirmed on: "Confirmed by _user_, _date_", or "Confirmed
+ * _date_" when the user who confirmed it isn't known on this site (the server
+ * reads no user). `undefined` while planning, including after the tender is
+ * returned to Planning, and for a tender with no confirmation recorded.
  */
 export const confirmedByText = (
   plan: Pick<TenderPlan, 'status' | 'confirmedBy' | 'confirmedDatetime'>
