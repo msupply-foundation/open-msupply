@@ -266,7 +266,7 @@ fn upsert_failure(row: &Row, currency: &CurrencyRow, error: UpsertCurrencyError)
     match error {
         UpsertCurrencyError::CodeRequired => row.error(CODE, "code is required").into(),
         UpsertCurrencyError::CodeInvalid => row
-            .error(CODE, "code must be three letters, such as USD")
+            .error(CODE, "code must be three capital letters, such as USD")
             .into(),
         UpsertCurrencyError::RateNotPositive => row.error(RATE, "rate must be above 0").into(),
         UpsertCurrencyError::HomeRateNotOne => row

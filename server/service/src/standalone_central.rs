@@ -229,14 +229,14 @@ fn configured_home_currency_code(setting: Option<&str>) -> String {
 
 /// Blank gives `DEFAULT_HOME_CURRENCY_CODE`; otherwise uppercased.
 fn parse_home_currency_code(code: Option<&str>) -> Result<String, InitialiseAsCentralServerError> {
-    let code = code.map(str::trim).unwrap_or_default();
+    let code = code.map(str::trim).unwrap_or_default().to_ascii_uppercase();
     if code.is_empty() {
         return Ok(DEFAULT_HOME_CURRENCY_CODE.to_string());
     }
-    if !is_valid_currency_code(code) {
+    if !is_valid_currency_code(&code) {
         return Err(InitialiseAsCentralServerError::HomeCurrencyCodeInvalid);
     }
-    Ok(code.to_ascii_uppercase())
+    Ok(code)
 }
 
 fn validate_initialise(

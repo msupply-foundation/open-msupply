@@ -84,9 +84,9 @@ pub fn upsert_currency_unchecked(
     })
 }
 
-/// What the front end's `Intl.NumberFormat` accepts.
+/// Capitals only, so a code has one spelling and `DuplicateCode` sees `lak` clash with `LAK`.
 pub fn is_valid_currency_code(code: &str) -> bool {
-    code.len() == 3 && code.chars().all(|c| c.is_ascii_alphabetic())
+    code.len() == 3 && code.chars().all(|c| c.is_ascii_uppercase())
 }
 
 /// Every rule `currency` breaks. Only what the save brings in counts, so a saved currency that
@@ -297,13 +297,13 @@ mod tests {
         let (_, connection, _, _) =
             setup_all("upsert_currency_code_letters", MockDataInserts::none()).await;
 
-        for code in ["EURO", "US$", "U5D", "US"] {
+        for code in ["EURO", "US$", "U5D", "US", "lak", "Lak"] {
             assert_eq!(
                 save(&connection, &currency("a", code, false, true), today()),
                 Err(vec![UpsertCurrencyError::CodeInvalid])
             );
         }
-        save(&connection, &currency("a", "lak", false, true), today()).unwrap();
+        save(&connection, &currency("a", "LAK", false, true), today()).unwrap();
         // Changing a saved code brings the new one in.
         assert_eq!(
             save(&connection, &currency("a", "LAKS", false, true), today()),
@@ -403,8 +403,11 @@ mod tests {
             save(&connection, &currency("old", "NZD", false, true), today()),
             duplicate()
         );
-        // Another letter case is another code.
-        save(&connection, &currency("new", "nzd", false, true), today()).unwrap();
+        // Lower case would be another code, so the code rule refuses it.
+        assert_eq!(
+            save(&connection, &currency("new", "nzd", false, true), today()),
+            Err(vec![UpsertCurrencyError::CodeInvalid])
+        );
     }
 
     #[actix_rt::test]

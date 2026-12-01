@@ -2126,7 +2126,7 @@ async fn the_home_currency_has_a_rate_of_1_and_stays_active() {
 
 // covers: OMS-REG-CDIO-01.213
 #[actix_rt::test]
-async fn a_new_currency_code_must_be_three_letters() {
+async fn a_new_currency_code_must_be_three_capital_letters() {
     let (_, service_provider, dir) = currency_setup("central_data_currency_code_letters").await;
     let ctx = service_provider.basic_context().unwrap();
 
@@ -2134,13 +2134,26 @@ async fn a_new_currency_code_must_be_three_letters() {
         dir.path(),
         currency_sheet(vec![
             currency_row(["", "Dollar", "2", "FALSE", "", "TRUE"]),
+            // Lower case would let an active `lak` sit beside an active `LAK`.
+            currency_row(["", "lak", "8000", "FALSE", "", "TRUE"]),
             currency_row(["", "LAK", "8000", "FALSE", "", "TRUE"]),
         ]),
     );
     let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
     assert_eq!(
         row_errors(&summary),
-        vec![(2, Some("code"), "code must be three letters, such as USD")]
+        vec![
+            (
+                2,
+                Some("code"),
+                "code must be three capital letters, such as USD"
+            ),
+            (
+                3,
+                Some("code"),
+                "code must be three capital letters, such as USD"
+            ),
+        ]
     );
 }
 
