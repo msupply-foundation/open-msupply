@@ -548,12 +548,16 @@ const TableShowcaseDemo = () => {
   // that has never held a row may show a page explaining how to start in
   // place of the table, header row included. Tick "Never held a row" to see
   // it; a search that matches nothing still keeps the headers and the table's
-  // own empty state, which is the case it doesn't cover.
+  // own empty state, which is the case it doesn't cover. Tick "On the
+  // page's shade" too for `emptyPageSurface="page"` on a shaded Page: the
+  // shade shows through the empty page, the toolbar stays white.
   const [neverHeldARow, setNeverHeldARow] = createSignal(false);
+  const [onShade, setOnShade] = createSignal(false);
 
   return (
     <Page
       fillBody
+      shaded={onShade()}
       header={
         <Header>
           <Breadcrumb crumbs={[{ label: t('inbound-shipment') }]} />
@@ -563,6 +567,9 @@ const TableShowcaseDemo = () => {
               onChange={setNeverHeldARow}
             >
               Never held a row
+            </CheckboxButton>
+            <CheckboxButton checked={onShade()} onChange={setOnShade}>
+              On the page's shade
             </CheckboxButton>
             <Button icon={<PlusCircleIcon />} disabled title="Demo only">
               {t('button.new-shipment')}
@@ -584,6 +591,7 @@ const TableShowcaseDemo = () => {
         cardGroups={CARD_GROUPS}
         rows={neverHeldARow() ? [] : page.rows()}
         rowKey={r => r.id}
+        emptyPageSurface={onShade() ? 'page' : 'table'}
         emptyPage={
           neverHeldARow() ? (
             <Stack gap="sm">
