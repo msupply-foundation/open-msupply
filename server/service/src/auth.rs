@@ -178,6 +178,13 @@ pub enum Resource {
     MutatePurchaseOrder,
     AuthorisePurchaseOrder,
     FinalisePurchaseOrder,
+    // Tenders (procurement)
+    QueryTender,
+    MutateTender,
+    ConfirmTender,
+    QueryTenderQuote,
+    MutateTenderQuote,
+    QueryTenderContract,
     // Inbound Shipment External
     MutateInboundShipmentExternal,
     QueryInboundShipmentExternal,
@@ -232,6 +239,9 @@ impl Resource {
             | Resource::MutatePurchaseOrder
             | Resource::AuthorisePurchaseOrder
             | Resource::FinalisePurchaseOrder
+            | Resource::MutateTender
+            | Resource::ConfirmTender
+            | Resource::MutateTenderQuote
             // Synced as `Remote` + `Patient`, but edits from other sites reach the store's site
             // through sync, never through these mutations
             | Resource::MutateEncounter
@@ -292,6 +302,9 @@ impl Resource {
             | Resource::QueryCampaigns
             | Resource::QueryCustomFieldConfig
             | Resource::QueryPurchaseOrder
+            | Resource::QueryTender
+            | Resource::QueryTenderQuote
+            | Resource::QueryTenderContract
             | Resource::QueryHelpDocuments
             | Resource::NoPermissionRequired => false,
 
@@ -1081,6 +1094,40 @@ fn all_permissions() -> HashMap<Resource, PermissionDSL> {
     );
 
     map.insert(
+        Resource::QueryTender,
+        PermissionDSL::HasPermission(PermissionType::TenderQuery),
+    );
+    map.insert(
+        Resource::MutateTender,
+        PermissionDSL::And(vec![
+            PermissionDSL::HasStoreAccess,
+            PermissionDSL::HasPermission(PermissionType::TenderMutate),
+        ]),
+    );
+    map.insert(
+        Resource::ConfirmTender,
+        PermissionDSL::And(vec![
+            PermissionDSL::HasStoreAccess,
+            PermissionDSL::HasPermission(PermissionType::TenderConfirm),
+        ]),
+    );
+    map.insert(
+        Resource::QueryTenderQuote,
+        PermissionDSL::HasPermission(PermissionType::TenderQuoteQuery),
+    );
+    map.insert(
+        Resource::MutateTenderQuote,
+        PermissionDSL::And(vec![
+            PermissionDSL::HasStoreAccess,
+            PermissionDSL::HasPermission(PermissionType::TenderQuoteMutate),
+        ]),
+    );
+    map.insert(
+        Resource::QueryTenderContract,
+        PermissionDSL::HasPermission(PermissionType::TenderContractQuery),
+    );
+
+    map.insert(
         Resource::MutateSites,
         PermissionDSL::HasPermission(PermissionType::EditCentralData),
     );
@@ -1280,19 +1327,30 @@ fn validate_store_active_on_site(
     connection: &StorageConnection,
     store_id: &str,
 ) -> Result<(), AuthError> {
+    if is_store_active_on_site(connection, store_id)? {
+        return Ok(());
+    }
+    Err(AuthError::Denied(AuthDeniedKind::StoreNotActiveOnSite {
+        store_id: store_id.to_string(),
+    }))
+}
+
+/// Whether the store is hosted by this site. A store that doesn't exist isn't.
+pub(crate) fn is_store_active_on_site(
+    connection: &StorageConnection,
+    store_id: &str,
+) -> Result<bool, RepositoryError> {
     // Site id is set on first sync, before any data from other sites arrives. Until then every
     // store on this server is local (also the case for most tests).
     let Some(site_id) =
         KeyValueStoreRepository::new(connection).get_i32(KeyType::SettingsSyncSiteId)?
     else {
-        return Ok(());
+        return Ok(true);
     };
-    match StoreRowRepository::new(connection).find_one_by_id(store_id)? {
-        Some(store) if store.site_id == site_id => Ok(()),
-        _ => Err(AuthError::Denied(AuthDeniedKind::StoreNotActiveOnSite {
-            store_id: store_id.to_string(),
-        })),
-    }
+    Ok(matches!(
+        StoreRowRepository::new(connection).find_one_by_id(store_id)?,
+        Some(store) if store.site_id == site_id
+    ))
 }
 
 pub trait AuthServiceTrait: Send + Sync {

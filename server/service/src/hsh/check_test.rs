@@ -1,0 +1,511 @@
+//! Checking an uploaded tender on HSH (spec/procurement/hsh/cases/OMS-REG-PRCM-HSH-04), and what
+//! HSH locks once a tender is uploaded (OMS-REG-PRCM-HSH-05).
+
+use chrono::{DateTime, Duration, FixedOffset, NaiveDate, Timelike, Utc};
+use httpmock::{Method::POST, MockServer};
+use repository::{
+    ActivityLogType, NameRow, NameRowRepository, TenderAdvertisingRoute, TenderRow,
+    TenderRowRepository, TenderStatus, TenderSupplierAddedBy, TenderSupplierRowRepository,
+    mock::{MockDataInserts, mock_store_a, mock_user_account_a},
+    test_db::setup_all,
+};
+
+use super::{
+    HshSettings,
+    check::{HshTenderState, apply_hsh_check, check_tender_on_hsh},
+    settings::set_hsh_settings,
+    types::{
+        HshOrganisationRef, HshQuoteSummary, HshQuoteSummaryStatus, HshTenderRequest,
+        HshTenderRequestStatus, HshWorkflowType,
+    },
+};
+use crate::{
+    NullableUpdate,
+    service_provider::ServiceProvider,
+    sync::test_util_set_is_central_server,
+    tender::{
+        ReturnTenderToPlanningError, ReturnTenderToPlanningInput,
+        test_util::{tender_logs, tender_row, tender_supplier_row},
+    },
+    tender_supplier::{
+        DeleteTenderSupplierError, InsertTenderSupplier, InsertTenderSuppliersError,
+        InsertTenderSuppliersInput, UpdateTenderSupplierError, UpdateTenderSupplierInput,
+        delete::delete_tender_supplier,
+        insert::insert_tender_suppliers,
+        test_util::{SUPPLIER_A, SUPPLIER_B, SUPPLIER_C, seed_supplier_names},
+        update::update_tender_supplier,
+    },
+};
+
+const TENDER: &str = "hsh_check_tender";
+
+fn utc(text: &str) -> DateTime<Utc> {
+    DateTime::parse_from_rfc3339(text).unwrap().to_utc()
+}
+
+fn connect(connection: &repository::StorageConnection, url: &str) {
+    test_util_set_is_central_server(true);
+    set_hsh_settings(
+        connection,
+        &HshSettings {
+            is_enabled: true,
+            url: url.to_string(),
+            username: "integration".to_string(),
+            password: "secret".to_string(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+}
+
+/// A confirmed tender on the HSH route, uploaded an hour ago
+fn uploaded_tender() -> TenderRow {
+    let now = Utc::now().naive_utc().with_nanosecond(0).unwrap();
+    TenderRow {
+        advertising_route: Some(TenderAdvertisingRoute::Hsh),
+        response_deadline_datetime: Some(now + Duration::days(7)),
+        hsh_uploaded_datetime: Some(now - Duration::hours(1)),
+        hsh_uploaded_by: Some(mock_user_account_a().id),
+        ..tender_row(TENDER, 1, TenderStatus::Confirmed)
+    }
+}
+
+fn tender_request(status: HshTenderRequestStatus, published: Option<&str>) -> HshTenderRequest {
+    HshTenderRequest {
+        id: TENDER.to_string(),
+        description: "Antibiotics".to_string(),
+        status,
+        created_datetime: utc("2026-11-20T00:00:00Z"),
+        modified_datetime: utc("2026-11-20T00:00:00Z"),
+        published_datetime: published.map(utc),
+        closing_datetime: utc("2026-12-20T00:00:00Z"),
+        organisation_id: "purchaser_org".to_string(),
+        line_count: 1,
+        incoterm: None,
+        workflow_type: HshWorkflowType::Standard,
+        quotes_downloadable: false,
+    }
+}
+
+fn summary(organisation_id: &str, name: &str, email_sent_at: Option<&str>) -> HshQuoteSummary {
+    HshQuoteSummary {
+        id: format!("summary_{organisation_id}"),
+        organisation_id: organisation_id.to_string(),
+        organisation: Some(HshOrganisationRef {
+            id: organisation_id.to_string(),
+            code: format!("code_{organisation_id}"),
+            name: name.to_string(),
+        }),
+        status: HshQuoteSummaryStatus::Invited,
+        line_count: 0,
+        modified_datetime: None,
+        invited_datetime: Some(utc("2026-11-20T00:00:00Z")),
+        email_sent_at: email_sent_at.map(utc),
+    }
+}
+
+fn link(connection: &repository::StorageConnection, name_id: &str, hsh_id: &str) {
+    let names = NameRowRepository::new(connection);
+    let name = names.find_one_by_id(name_id).unwrap().unwrap();
+    names
+        .upsert_one(&NameRow {
+            hsh_id: Some(hsh_id.to_string()),
+            ..name
+        })
+        .unwrap();
+}
+
+async fn setup(name: &str) -> (ServiceProvider, repository::StorageConnection) {
+    let (_, connection, connection_manager, _) = setup_all(name, MockDataInserts::all()).await;
+    seed_supplier_names(&connection);
+    test_util_set_is_central_server(true);
+    TenderRowRepository::new(&connection)
+        .upsert_one(&uploaded_tender())
+        .unwrap();
+    (ServiceProvider::new(connection_manager), connection)
+}
+
+fn tender(connection: &repository::StorageConnection) -> TenderRow {
+    TenderRowRepository::new(connection)
+        .find_one_by_id(TENDER)
+        .unwrap()
+        .unwrap()
+}
+
+#[actix_rt::test]
+async fn hsh_check_moves_a_published_tender_to_advertised() {
+    let (service_provider, connection) =
+        setup("hsh_check_moves_a_published_tender_to_advertised").await;
+    let ctx = service_provider
+        .context(mock_store_a().id, mock_user_account_a().id)
+        .unwrap();
+    let suppliers = TenderSupplierRowRepository::new(&connection);
+    suppliers
+        .upsert_one(&tender_supplier_row(
+            "invited_a",
+            TENDER,
+            SUPPLIER_A,
+            TenderSupplierAddedBy::User,
+            None,
+        ))
+        .unwrap();
+    link(&connection, SUPPLIER_A, "org_a");
+    // Fiji: 12 hours ahead of UTC, so an email sent late on the 21st UTC is the 22nd there
+    let fiji = FixedOffset::east_opt(12 * 3600).unwrap();
+    let summaries = [
+        summary("org_a", "Name SUPA", Some("2026-11-21T20:00:00Z")),
+        summary("org_unlinked", "Coral Generics", None),
+    ];
+
+    // What HSH says of a draft changes nothing; a check publishes a draft first (HSH-04.11)
+    let check = apply_hsh_check(
+        &ctx,
+        &mock_store_a().id,
+        TENDER,
+        &tender_request(HshTenderRequestStatus::Draft, None),
+        &[],
+        &fiji,
+    )
+    .unwrap();
+    assert_eq!(check.tender.status, TenderStatus::Confirmed);
+    assert!(tender_logs(&connection, TENDER, ActivityLogType::TenderPublishedOnHsh).is_empty());
+
+    // covers: OMS-REG-PRCM-HSH-04.2
+    let check = apply_hsh_check(
+        &ctx,
+        &mock_store_a().id,
+        TENDER,
+        &tender_request(HshTenderRequestStatus::Open, Some("2026-11-21T09:30:00Z")),
+        &summaries,
+        &fiji,
+    )
+    .unwrap();
+    assert_eq!(check.tender.status, TenderStatus::Advertised);
+    assert_eq!(
+        check.tender.advertised_datetime,
+        Some(utc("2026-11-21T09:30:00Z").naive_utc())
+    );
+    assert_eq!(
+        tender_logs(&connection, TENDER, ActivityLogType::TenderPublishedOnHsh).len(),
+        1
+    );
+
+    // covers: OMS-REG-PRCM-HSH-04.3
+    let invited = suppliers.find_one_by_id("invited_a").unwrap().unwrap();
+    assert_eq!(invited.date_sent, NaiveDate::from_ymd_opt(2026, 11, 22));
+
+    // The check still reports the organisations on HSH that no supplier is linked to. Nothing
+    // shows them since the Source tab's warning was retired (HSH-04.9): the download lists them.
+    let HshTenderState::Found(found) = check.state else {
+        panic!("HSH was read");
+    };
+    let unlinked: Vec<&str> = found
+        .unlinked_suppliers
+        .iter()
+        .map(|organisation| organisation.name.as_str())
+        .collect();
+    assert_eq!(unlinked, vec!["Coral Generics"]);
+
+    // A later check doesn't move it again
+    apply_hsh_check(
+        &ctx,
+        &mock_store_a().id,
+        TENDER,
+        &tender_request(HshTenderRequestStatus::Closed, Some("2026-11-21T09:30:00Z")),
+        &summaries,
+        &fiji,
+    )
+    .unwrap();
+    assert_eq!(
+        tender_logs(&connection, TENDER, ActivityLogType::TenderPublishedOnHsh).len(),
+        1
+    );
+}
+
+#[actix_rt::test]
+async fn hsh_check_leaves_a_withdrawn_tender() {
+    let (service_provider, connection) = setup("hsh_check_leaves_a_withdrawn_tender").await;
+    // As stored, since the row is built from the time it was made
+    let before = tender(&connection);
+    let ctx = service_provider
+        .context(mock_store_a().id, mock_user_account_a().id)
+        .unwrap();
+
+    // covers: OMS-REG-PRCM-HSH-04.8
+    let check = apply_hsh_check(
+        &ctx,
+        &mock_store_a().id,
+        TENDER,
+        &tender_request(
+            HshTenderRequestStatus::Withdrawn,
+            Some("2026-11-21T09:30:00Z"),
+        ),
+        &[],
+        &FixedOffset::east_opt(0).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(check.tender.status, TenderStatus::Confirmed);
+    let HshTenderState::Found(found) = check.state else {
+        panic!("HSH was read");
+    };
+    assert_eq!(found.status, HshTenderRequestStatus::Withdrawn);
+    assert_eq!(tender(&connection), before);
+}
+
+#[actix_rt::test]
+async fn hsh_check_publishes_a_draft() {
+    let (service_provider, connection) = setup("hsh_check_publishes_a_draft").await;
+    // As stored, since the row is built from the time it was made
+    let before = tender(&connection);
+    let server = MockServer::start();
+    connect(&connection, &server.base_url());
+    let node = |status: &str, published: serde_json::Value| {
+        serde_json::json!({
+            "id": TENDER, "description": "Antibiotics", "status": status,
+            "createdDatetime": "2026-11-20T00:00:00Z", "modifiedDatetime": "2026-11-20T00:00:00Z",
+            "publishedDatetime": published, "closingDatetime": "2026-12-20T00:00:00Z",
+            "organisationId": "purchaser_org", "lineCount": 1, "incoterm": null,
+            "workflowType": "STANDARD", "quotesDownloadable": false
+        })
+    };
+    server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("authToken");
+        then.status(200)
+            .json_body(serde_json::json!({ "data": { "authToken": {
+            "__typename": "AuthToken", "token": "t1"
+        } } }));
+    });
+    server.mock(|when, then| {
+        when.method(POST).path("/graphql").body_includes("query Me");
+        then.status(200)
+            .json_body(serde_json::json!({ "data": { "me": {
+            "id": "user", "username": "integration", "displayName": "Integration",
+            "organisation": { "id": "purchaser_org", "code": "MOH", "name": "Ministry of Health" }
+        } } }));
+    });
+    let draft = node("DRAFT", serde_json::Value::Null);
+    server.mock(move |when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("query TenderRequests(");
+        then.status(200)
+            .json_body(serde_json::json!({ "data": { "tenderRequests": {
+            "totalCount": 1, "nodes": [draft]
+        } } }));
+    });
+    let open = node("OPEN", serde_json::json!("2026-11-25T01:00:00Z"));
+    let publish = server.mock(move |when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("mutation UpdateTenderRequest(")
+            .body_includes("\"status\":\"OPEN\"")
+            .body_includes("\"workflowType\":\"STANDARD\"");
+        then.status(200)
+            .json_body(serde_json::json!({ "data": { "updateTenderRequest": open } }));
+    });
+    server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("query QuoteSummary(");
+        then.status(200)
+            .json_body(serde_json::json!({ "data": { "quoteSummary": {
+            "__typename": "QuoteSummaryConnector", "totalCount": 0, "nodes": []
+        } } }));
+    });
+
+    // covers: OMS-REG-PRCM-HSH-04.12 — a user who can only view tenders reads HSH: nothing is
+    // published, and the tender stays as it was
+    let check = check_tender_on_hsh(
+        &service_provider,
+        &mock_store_a().id,
+        &mock_user_account_a().id,
+        TENDER,
+        FixedOffset::east_opt(0).unwrap(),
+        false,
+    )
+    .await
+    .unwrap();
+    publish.assert_calls(0);
+    assert_eq!(check.tender, before);
+    assert_eq!(tender(&connection), before);
+    assert!(matches!(check.state, HshTenderState::Found(ref found)
+        if found.status == HshTenderRequestStatus::Draft));
+
+    // covers: OMS-REG-PRCM-HSH-04.11 — the upload reached HSH and publishing stopped, so the
+    // check publishes it, and the tender is Advertised, dated when HSH published it
+    let check = check_tender_on_hsh(
+        &service_provider,
+        &mock_store_a().id,
+        &mock_user_account_a().id,
+        TENDER,
+        FixedOffset::east_opt(0).unwrap(),
+        true,
+    )
+    .await
+    .unwrap();
+    publish.assert();
+    assert_eq!(check.tender.status, TenderStatus::Advertised);
+    assert_eq!(
+        check.tender.advertised_datetime,
+        Some(utc("2026-11-25T01:00:00Z").naive_utc())
+    );
+    assert!(matches!(check.state, HshTenderState::Found(ref found)
+        if found.status == HshTenderRequestStatus::Open));
+}
+
+#[actix_rt::test]
+async fn hsh_check_unreachable_changes_nothing() {
+    let (service_provider, connection) = setup("hsh_check_unreachable_changes_nothing").await;
+    // As stored, since the row is built from the time it was made
+    let before = tender(&connection);
+    let server = MockServer::start();
+    server.mock(|_, then| {
+        then.status(503).body("Service Unavailable");
+    });
+    connect(&connection, &server.base_url());
+
+    // covers: OMS-REG-PRCM-HSH-04.7
+    let check = check_tender_on_hsh(
+        &service_provider,
+        &mock_store_a().id,
+        &mock_user_account_a().id,
+        TENDER,
+        FixedOffset::east_opt(0).unwrap(),
+        true,
+    )
+    .await
+    .unwrap();
+    assert!(matches!(
+        check.state,
+        HshTenderState::Failed(super::HshError::CannotReach(_))
+    ));
+    assert_eq!(check.tender, before);
+    assert_eq!(tender(&connection), before);
+}
+
+#[actix_rt::test]
+async fn hsh_locks_an_uploaded_tender() {
+    let (service_provider, connection) = setup("hsh_locks_an_uploaded_tender").await;
+    let ctx = service_provider
+        .context(mock_store_a().id, mock_user_account_a().id)
+        .unwrap();
+    let store = mock_store_a().id;
+    let today = Utc::now().date_naive();
+    let tenders = TenderRowRepository::new(&connection);
+    let not_uploaded = TenderRow {
+        hsh_uploaded_datetime: None,
+        hsh_uploaded_by: None,
+        ..uploaded_tender()
+    };
+    let invite = |id: &str, name_id: &str| {
+        insert_tender_suppliers(
+            &ctx,
+            &store,
+            InsertTenderSuppliersInput {
+                tender_id: TENDER.to_string(),
+                suppliers: vec![InsertTenderSupplier {
+                    id: id.to_string(),
+                    name_id: name_id.to_string(),
+                }],
+            },
+            today,
+        )
+    };
+    let return_to_planning = || {
+        service_provider.tender_service.return_tender_to_planning(
+            &ctx,
+            &store,
+            ReturnTenderToPlanningInput {
+                id: TENDER.to_string(),
+            },
+        )
+    };
+
+    // covers: OMS-REG-PRCM-HSH-05.1
+    tenders.upsert_one(&not_uploaded).unwrap();
+    assert_eq!(return_to_planning().unwrap().status, TenderStatus::Planning);
+    tenders.upsert_one(&not_uploaded).unwrap();
+
+    // covers: OMS-REG-PRCM-HSH-05.12 — before upload too: suppliers are invited on HSH
+    assert_eq!(
+        invite("invited_b", SUPPLIER_B),
+        Err(InsertTenderSuppliersError::TenderAdvertisedThroughHsh)
+    );
+
+    // A supplier from before the rule, or one HSH added with a download
+    TenderSupplierRowRepository::new(&connection)
+        .upsert_one(&tender_supplier_row(
+            "invited_a",
+            TENDER,
+            SUPPLIER_A,
+            TenderSupplierAddedBy::User,
+            None,
+        ))
+        .unwrap();
+    tenders.upsert_one(&uploaded_tender()).unwrap();
+
+    // covers: OMS-REG-PRCM-HSH-05.13
+    assert_eq!(
+        return_to_planning(),
+        Err(ReturnTenderToPlanningError::TenderUploadedToHsh)
+    );
+
+    // covers: OMS-REG-PRCM-HSH-05.12
+    assert_eq!(
+        invite("invited_c", SUPPLIER_C),
+        Err(InsertTenderSuppliersError::TenderAdvertisedThroughHsh)
+    );
+
+    // covers: OMS-REG-PRCM-HSH-05.14
+    assert_eq!(
+        delete_tender_supplier(&ctx, &store, "invited_a"),
+        Err(DeleteTenderSupplierError::TenderUploadedToHsh)
+    );
+
+    // covers: OMS-REG-PRCM-HSH-05.6
+    for input in [
+        UpdateTenderSupplierInput {
+            id: "invited_a".to_string(),
+            date_sent: Some(NullableUpdate { value: Some(today) }),
+            ..Default::default()
+        },
+        UpdateTenderSupplierInput {
+            id: "invited_a".to_string(),
+            date_responded: Some(NullableUpdate { value: Some(today) }),
+            ..Default::default()
+        },
+    ] {
+        assert_eq!(
+            update_tender_supplier(&ctx, &store, input, today),
+            Err(UpdateTenderSupplierError::DatesFromHsh)
+        );
+    }
+
+    // covers: OMS-REG-PRCM-HSH-05.7
+    let updated = update_tender_supplier(
+        &ctx,
+        &store,
+        UpdateTenderSupplierInput {
+            id: "invited_a".to_string(),
+            supplier_reference: Some(NullableUpdate {
+                value: Some("REF-1".to_string()),
+            }),
+            valid_until_date: Some(NullableUpdate {
+                value: Some(today + Duration::days(90)),
+            }),
+            supplier_comment: Some(NullableUpdate {
+                value: Some("Comment".to_string()),
+            }),
+            notes: Some(NullableUpdate {
+                value: Some("Notes".to_string()),
+            }),
+            ..Default::default()
+        },
+        today,
+    )
+    .unwrap();
+    assert_eq!(updated.supplier_reference.as_deref(), Some("REF-1"));
+    assert_eq!(updated.notes.as_deref(), Some("Notes"));
+}

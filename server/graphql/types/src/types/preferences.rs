@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::types::{
-    backdating::BackdatingNode, dispensing_screen::DispensingScreenNode,
+    TenderMethod, backdating::BackdatingNode, dispensing_screen::DispensingScreenNode,
     invoice_query::InvoiceNodeStatus, patient::GenderTypeNode,
     warn_when_missing_recent_stocktake::WarnWhenMissingRecentStocktakeDataNode,
 };
@@ -129,6 +129,12 @@ impl PreferencesNode {
 
     pub async fn decimal_places_for_numbers(&self) -> Result<i32> {
         self.load_preference(&self.preferences.decimal_places_for_numbers)
+    }
+
+    /// The tender methods whose quotes are evaluated price blind.
+    pub async fn tender_price_blind_methods(&self) -> Result<Vec<TenderMethod>> {
+        let methods = self.load_preference(&self.preferences.tender_price_blind_methods)?;
+        Ok(methods.into_iter().map(TenderMethod::from).collect())
     }
 
     // Store preferences
@@ -265,6 +271,10 @@ impl PreferencesNode {
                 .preferences
                 .prompt_for_batch_and_expiry_on_inbound_shipments,
         )
+    }
+
+    pub async fn can_confirm_own_tender(&self) -> Result<bool> {
+        self.load_preference(&self.preferences.can_confirm_own_tender)
     }
 
     /// Which screen dispensing opens on: the store's own value where it has
@@ -415,6 +425,7 @@ pub enum PreferenceKey {
     ReceivePaymentsFromPrescriptions,
     GlobalLogo,
     DecimalPlacesForNumbers,
+    TenderPriceBlindMethods,
     ReportStoreTags,
     // Store preferences
     BlindStocktake,
@@ -443,6 +454,7 @@ pub enum PreferenceKey {
     ShowIndicativePriceInRequisitions,
     DoNotPrintPlaceholderLineLabels,
     PromptForBatchAndExpiryOnInboundShipments,
+    CanConfirmOwnTender,
     // Dispensing (#2188)
     DispensingScreen,
     UseUnnamedPatient,

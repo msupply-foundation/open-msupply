@@ -1,0 +1,13 @@
+{% set report = data.linesWithQuotes %}
+{# Each excel-cell element holds a single run of text: the Excel export reads an element's first text only #}
+<div class="title" excel-cell="A1" excel-type="title">{{ t(k="report.tender-lines-with-supplier-quotes", f="Tender lines with supplier quotes") }}:{% if report.description %} {{ report.description }}{% endif %}</div>
+<table class="heading">
+  <tr>
+    <td class="heading_label" excel-cell="A2" excel-type="bold">{{ t(k="label.tender", f="Tender") }}</td>
+    <td excel-cell="B2">{{ report.number }}</td>
+  </tr>
+  <tr>
+    <td class="heading_label" excel-cell="A3" excel-type="bold">{{ t(k="label.supplier", f="Supplier") }}</td>
+    <td class="supplier" excel-cell="B3">{% if report.isOneSupplier %}{{ report.supplierName }}{% else %}{{ t(k="label.all", f="All") }}{% endif %}</td>
+  </tr>
+</table>

@@ -6,7 +6,7 @@ use graphql_core::{
     loader::{StoreByIdLoader, UserLoader},
 };
 use repository::{ActivityLogRow, activity_log::ActivityLog};
-use service::ListResult;
+use service::{ListResult, tender::is_high_risk_tender_log};
 
 #[derive(PartialEq, Debug)]
 pub struct ActivityLogNode {
@@ -128,6 +128,38 @@ pub enum ActivityLogNodeType {
     BundledItemUpdated,
     BundledItemDeleted,
     InvoiceReceivedQtyUpdated,
+    // Tenders
+    TenderCreated,
+    TenderDeleted,
+    TenderConfirmed,
+    TenderReturnedToPlanning,
+    TenderAdvertised,
+    TenderResponsesReceived,
+    TenderEvaluation,
+    TenderNegotiationAndAward,
+    TenderFinalised,
+    TenderQuoteChanged,
+    TenderDocumentVersionUploaded,
+    TenderDocumentVersionRemoved,
+    TenderDetailsChanged,
+    TenderLineAdded,
+    TenderLinesImported,
+    TenderLineChanged,
+    TenderLineDeleted,
+    TenderLinesMoved,
+    TenderAdvertisingRouteChanged,
+    TenderSupplierAdded,
+    TenderSupplierRemoved,
+    TenderSupplierUpdated,
+    TenderQuotesLoaded,
+    TenderQuotesReplaced,
+    TenderQuoteDeleted,
+    TenderExchangeRatesConfirmed,
+    TenderQuoteEvaluated,
+    TenderLineEvaluationChanged,
+    TenderUploadedToHsh,
+    TenderPublishedOnHsh,
+    TenderQuotesDownloadedFromHsh,
 }
 
 #[Object]
@@ -138,6 +170,11 @@ impl ActivityLogNode {
 
     pub async fn r#type(&self) -> ActivityLogNodeType {
         ActivityLogNodeType::from(self.row().r#type.clone())
+    }
+
+    /// Whether the event is high risk, which depends only on the event
+    pub async fn is_high_risk(&self) -> bool {
+        is_high_risk_tender_log(&self.row().r#type)
     }
 
     pub async fn store_id(&self) -> &Option<String> {

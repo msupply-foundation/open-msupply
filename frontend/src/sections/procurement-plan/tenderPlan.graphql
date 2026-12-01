@@ -1,0 +1,56 @@
+# The Plan tab's reads and its one write (spec/procurement/plan ui-surface P1):
+# the tender's details, what holds up confirming (`confirmGaps`), the category
+# custom field's value and who confirmed it.
+
+fragment TenderPlanFields on TenderNode {
+  id
+  number
+  status
+  type
+  sourcingType
+  advertisingRoute
+  reference
+  description
+  method
+  incoterm
+  customFields
+  plannedAdvertisementDatetime
+  responseDeadlineDatetime
+  term
+  contractPeriodYears
+  contractPeriodMonths
+  contractEndDate
+  notes
+  confirmedDatetime
+  confirmedBy {
+    username
+  }
+  confirmGaps
+}
+
+query tenderPlan($storeId: String!, $id: String!) {
+  tender(storeId: $storeId, id: $id) {
+    __typename
+    ... on TenderNode {
+      ...TenderPlanFields
+    }
+  }
+}
+
+mutation updateTenderDetails($storeId: String!, $input: UpdateTenderInput!) {
+  updateTender(storeId: $storeId, input: $input) {
+    __typename
+    ... on UpdateTenderError {
+      error {
+        __typename
+        description
+        ... on TenderFieldReadOnly {
+          field
+        }
+      }
+    }
+    ... on TenderNode {
+      ...TenderPlanFields
+    }
+  }
+}

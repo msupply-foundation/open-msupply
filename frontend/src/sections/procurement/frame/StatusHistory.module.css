@@ -1,0 +1,61 @@
+/* The tender's details and status history in the status badge's popover,
+   laid out as the tenders prototype has it: each under a bold title, a label
+   or status at the start and its value or when it was reached at the end. */
+.history {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 16rem;
+  padding: var(--space-3) var(--space-4);
+}
+
+.title {
+  margin: 0;
+  font-weight: var(--weight-bold);
+}
+
+.list {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+/* The tender's status now. */
+.row[data-current] {
+  font-weight: var(--weight-bold);
+}
+
+.when {
+  color: var(--text-secondary);
+  text-align: end;
+}
+
+/* A detail's label, muted, and its value at the end. */
+.label {
+  color: var(--text-secondary);
+}
+
+.value {
+  text-align: end;
+}
+
+/* Who confirmed the tender, under Confirmed's time. */
+.user {
+  display: block;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+}
+
+/* View the full log, under the status history, for a user who can view it. */
+.more {
+  padding: 0 var(--space-4) var(--space-3);
+  border-block-start: 1px solid var(--color-divider);
+  padding-block-start: var(--space-2);
+}
