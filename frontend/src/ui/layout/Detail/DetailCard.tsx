@@ -75,6 +75,13 @@ export interface DetailCardProps {
    */
   step?: number;
   /**
+   * A small icon before the title, in the secondary text colour, for cards
+   * that stand for the options of a menu with the same icons (the tender
+   * Items tab's ways to add items, one card per Add items option). Decoration
+   * only (`aria-hidden`): the title names the card. Needs a title.
+   */
+  icon?: JSX.Element;
+  /**
    * Header treatment. `plain` (default): the header sits in the card's
    * padding, over the body. `band`: the header is a lightly tinted strip
    * across the card's top, edged by a hairline, with the body under it — for
@@ -117,13 +124,13 @@ export interface DetailCardProps {
  * Lives inside a CardGrid when several are stacked.
  */
 export const DetailCard = (props: DetailCardProps): JSX.Element => {
-  // `actions`, `meta` and `subtitle` are lazy JSX getters read in both the
-  // <Show> test and the insertion — resolve once so they aren't instantiated
-  // twice
-  // (kdd/solid-reactivity-pitfalls §3).
+  // `actions`, `meta`, `subtitle` and `icon` are lazy JSX getters read in
+  // both the <Show> test and the insertion — resolve once so they aren't
+  // instantiated twice (kdd/solid-reactivity-pitfalls §3).
   const actions = children(() => props.actions);
   const subtitle = children(() => props.subtitle);
   const meta = children(() => props.meta);
+  const icon = children(() => props.icon);
   const shownTitle = () => (props.titleHidden ? undefined : props.title);
   const heading = () => `h${props.headingLevel ?? 2}`;
   return (
@@ -151,6 +158,11 @@ export const DetailCard = (props: DetailCardProps): JSX.Element => {
                       <Show when={props.step !== undefined}>
                         <span class={styles.step} aria-hidden="true">
                           {props.step}
+                        </span>
+                      </Show>
+                      <Show when={icon()}>
+                        <span class={styles.icon} aria-hidden="true">
+                          {icon()}
                         </span>
                       </Show>
                       <Dynamic

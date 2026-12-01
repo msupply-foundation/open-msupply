@@ -98,6 +98,20 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* `icon`: a small glyph before the title, at the title's size, in the
+   secondary text colour, so it marks the card without competing with its
+   name (the same icon as the menu option the card stands for). */
+.icon {
+  flex: none;
+  display: inline-flex;
+  color: var(--text-secondary);
+  font-size: var(--text-md);
+}
+
+.card[data-density='compact'] .icon {
+  font-size: var(--text-sm);
+}
+
 .title {
   margin: 0;
   font-size: var(--text-md);
