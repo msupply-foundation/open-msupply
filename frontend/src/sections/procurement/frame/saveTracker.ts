@@ -199,12 +199,20 @@ export const createSaveAnnouncement = (
   const [said, setSaid] = createSignal<SaveState>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(timer));
+  // The reset count the announcer last saw. Kept here rather than taken from
+  // `on`'s previous input: with `defer`, the first run that happens gets no
+  // previous input, and a move to another tender before any save would be
+  // read out as Saved.
+  let seen = untrack(resets);
   createEffect(
     on(
       [state, resets],
-      ([next, reset], previous) => {
+      ([next, reset]) => {
         clearTimeout(timer);
-        if (previous && reset !== previous[1]) return setSaid(undefined);
+        if (reset !== seen) {
+          seen = reset;
+          return setSaid(undefined);
+        }
         if (next !== 'saving') return setSaid(next);
         setSaid(undefined);
         timer = setTimeout(() => setSaid('saving'), savingAfterMs);

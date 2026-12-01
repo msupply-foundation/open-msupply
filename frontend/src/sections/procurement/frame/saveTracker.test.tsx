@@ -330,6 +330,26 @@ describe('createSaveAnnouncement', () => {
     dispose();
   });
 
+  it('says nothing as the page moves to another tender before any save', async () => {
+    vi.useRealTimers();
+    const { saves, said, dispose } = createRoot(dispose => {
+      const saves = tracker();
+      const said = createSaveAnnouncement(saves.state, saves.resets, 0);
+      return { saves, said, dispose };
+    });
+    saves.reset();
+    await settle();
+    expect(said()).toBeUndefined();
+    saves.reset();
+    await settle();
+    expect(said()).toBeUndefined();
+
+    // The new tender's first save is heard as before.
+    await saves.track('plan:shown:incoterm', Promise.resolve(true));
+    expect(said()).toBe('saved');
+    dispose();
+  });
+
   it('says Saving… a second after the first save starts, however many more start meanwhile', () => {
     const { saves, said, dispose } = createRoot(dispose => {
       const saves = createSaveTracker();
