@@ -4365,6 +4365,7 @@ dependencies = [
  "graphql_stocktake",
  "graphql_stocktake_line",
  "graphql_sync_message",
+ "graphql_tender",
  "graphql_types",
  "graphql_vaccine_course",
  "graphql_vvm",
@@ -5127,6 +5128,28 @@ dependencies = [
  "serde",
  "serde_json",
  "service",
+ "util",
+]
+
+[[package]]
+name = "graphql_tender"
+version = "0.1.0"
+dependencies = [
+ "actix-rt",
+ "actix-web",
+ "assert-json-diff",
+ "async-graphql",
+ "async-graphql-actix-web",
+ "async-trait",
+ "chrono",
+ "graphql_core",
+ "graphql_types",
+ "httpmock",
+ "repository",
+ "serde",
+ "serde_json",
+ "service",
+ "tokio",
  "util",
 ]
 
@@ -9686,6 +9709,7 @@ dependencies = [
  "base64",
  "bcrypt",
  "boa_engine",
+ "bytes",
  "calamine",
  "chrono",
  "chrono-tz",
@@ -11431,6 +11455,7 @@ dependencies = [
  "env_logger",
  "fs-lock",
  "log",
+ "regex",
  "reqwest",
  "rlimit",
  "rustls 0.23.37",

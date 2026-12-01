@@ -11,8 +11,8 @@ import styles from './StatusMarker.module.css';
 
 /*
  * StatusMarker — an inline severity-toned glyph beside a value (registry role
- * "inline status marker"): a table cell's excess-request warning, an option
- * row's emergency flag, a reason-missing error. Alert's severity vocabulary
+ * "inline status marker"): an option row's emergency flag, a temperature
+ * breach's type, a dose given past its age window. Alert's severity vocabulary
  * and default glyphs, shrunk to a bare marker for surfaces where a banner (or
  * even Alert's compact chip) is too heavy.
  *
@@ -21,6 +21,10 @@ import styles from './StatusMarker.module.css';
  * colour-alone. The marker therefore REQUIRES its meaning as `label` and
  * carries it via role="img" + aria-label (the BooleanCell pattern), and each
  * severity has a distinct default glyph — never meaning by colour alone.
+ *
+ * The label reaches screen readers only. Where a sighted user needs the
+ * meaning in words too — a table cell's error or note — state it with
+ * CellMessage (ui/elements/table/tableHelpers) instead (#1782).
  */
 export type StatusMarkerSeverity = 'error' | 'warning' | 'info' | 'success';
 

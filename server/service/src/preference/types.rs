@@ -37,6 +37,7 @@ pub enum PrefKey {
     ReceivePaymentsFromPrescriptions,
     GlobalLogo,
     DecimalPlacesForNumbers,
+    TenderPriceBlindMethods,
     // Edited through updateReport, not listed with the other preferences (#2033)
     ReportStoreTags,
 
@@ -66,6 +67,7 @@ pub enum PrefKey {
     ShowIndicativePriceInRequisitions,
     DoNotPrintPlaceholderLineLabels,
     PromptForBatchAndExpiryOnInboundShipments,
+    CanConfirmOwnTender,
 
     // Dispensing (#2188): global, and a store may have its own value
     DispensingScreen,

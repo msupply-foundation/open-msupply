@@ -28,6 +28,7 @@ use crate::{
         synchroniser::integrate_and_translate_sync_buffer,
         translations::{ToSyncRecordTranslationType, all_translators},
     },
+    tender_document::is_tender_document_file,
 };
 
 use super::{
@@ -567,11 +568,16 @@ pub async fn download_file(
         .await
         .map_err(|e| Error::OtherServerError(format_error(&e)))?;
 
+    let not_found = || SyncParsedErrorV6::OtherServerError("File not found".to_string());
+    // Tender documents never leave central
+    if is_tender_document_file(&ctx.connection, &table_name, &id)? {
+        return Err(not_found());
+    }
+
     let service = StaticFileService::new(&settings.server.base_dir)?;
-    let (named_file, file_description) =
-        service.open_sync_file(table_name, record_id, &id)?.ok_or(
-            SyncParsedErrorV6::OtherServerError("File not found".to_string()),
-        )?;
+    let (named_file, file_description) = service
+        .open_sync_file(table_name, record_id, &id)?
+        .ok_or_else(not_found)?;
 
     Ok((named_file, file_description))
 }

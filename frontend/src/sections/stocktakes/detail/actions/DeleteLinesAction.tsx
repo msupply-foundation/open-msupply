@@ -89,9 +89,14 @@ const Body = (props: DeleteLinesActionProps & { onClose: () => void }) => {
       delete: props.selectedIds().map(id => ({ id })),
     });
     if (!outcome) return setPhase('confirm'); // handled globally
-    props.onCommit(outcome.commit);
     // Clean delete: close — the rows are already gone behind the dialog.
-    if (outcome.errors.size === 0) return props.onClose();
+    if (outcome.errors.size === 0) {
+      props.onCommit(outcome.commit);
+      return props.onClose();
+    }
+    // A refusal saved nothing, so there is no commit to apply — and applying
+    // one would clear the selection, unmounting this dialog (it lives in the
+    // selection footer) before the error phase could show.
     props.onError(outcome.errors); // stamp so the rows show the errors too
     setErrors(outcome.errors);
     setPhase('error');
@@ -116,12 +121,14 @@ const Body = (props: DeleteLinesActionProps & { onClose: () => void }) => {
           fallback={tPlural('messages.confirm-delete-stocktake_lines', count)}
         >
           <Match when={phase() === 'error'}>
-            {/* The count, then why (OMS-REG-INV-03.99). */}
+            {/* The count, then why (OMS-REG-INV-03.99), then that the
+                all-or-nothing save kept nothing (OMS-REG-INV-03.103). */}
             <Alert severity="error">
               <p>{tPlural('messages.line-errors', errors().size)}</p>
               <For each={lineErrorCauses(errors().values())}>
                 {cause => <p>{cause}</p>}
               </For>
+              <p>{t('stocktake.line-error.nothing-saved')}</p>
             </Alert>
           </Match>
         </Switch>

@@ -1,0 +1,15 @@
+fragment Organisation on OrganisationNode {
+  id
+  code
+  name
+  isSupplier
+  isManufacturer
+  isCustomer
+  contactName
+  email
+  phone
+  website
+  country
+  postalAddress
+  operatingAddress
+}
