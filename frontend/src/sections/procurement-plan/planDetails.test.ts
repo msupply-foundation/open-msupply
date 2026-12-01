@@ -3,8 +3,8 @@ import { createRoot, createSignal } from 'solid-js';
 import { setDictionaries, setLocale } from '@/intl/intl';
 import commonEn from '@/intl/locales/en/common.json';
 import commonPrs from '@/intl/locales/prs/common.json';
-import { confirmedNotice } from '../procurement/frame/tenderDetails';
 import {
+  confirmedByText,
   contractPeriodHelp,
   fieldState,
   firstGapField,
@@ -22,7 +22,6 @@ import {
   pressNextItems,
   quoteDeadlineMin,
   rejectionField,
-  showsConfirmedNotice,
   showsContractEndDate,
   showsContractPeriod,
   showsNextItems,
@@ -130,33 +129,68 @@ describe('OMS-REG-PRCM-PLN-02.15 after the tender is returned to Planning, the d
   });
 });
 
-describe('OMS-REG-PRCM-PLN-02.17 after confirmation, the locked details are read-only values, with a notice saying what can still change', () => {
+describe('OMS-REG-PRCM-PLN-02.26 after confirmation, the locked details are read-only values', () => {
   it('shows every locked detail as a read-only value', () => {
     for (const status of AFTER_PLANNING)
       for (const field of LOCKED_AT_CONFIRMATION)
         expect(fieldState(field, status, true)).toBe('readOnly');
   });
+});
 
-  it('shows the notice from Confirmed to Negotiation & Award, not in Planning or at Finalised', () => {
-    expect(showsConfirmedNotice('PLANNING')).toBe(false);
-    expect(showsConfirmedNotice('FINALISED')).toBe(false);
-    for (const status of STATUSES.slice(1, 6))
-      expect(showsConfirmedNotice(status)).toBe(true);
+describe('OMS-REG-PRCM-PLN-02.27 after confirmation, the description row says who confirmed the tender and when, in place of Edit', () => {
+  const confirmed = {
+    confirmedBy: { username: 'ann' },
+    confirmedDatetime: '2026-11-26T02:38:00Z',
+  };
+
+  it('reads "Confirmed by user, date" at every status after Planning', () => {
+    setDictionaries({ en: commonEn });
+    setLocale('en');
+    try {
+      for (const status of AFTER_PLANNING) {
+        const text = confirmedByText({ status, ...confirmed });
+        expect(text).toMatch(/^Confirmed by ann, \d{1,2}\/\d{1,2}\/2026$/);
+      }
+    } finally {
+      setDictionaries({});
+    }
   });
 
-  it('says what can still change', () => {
+  it('shows nothing while planning, including once returned to Planning', () => {
+    expect(confirmedByText({ status: 'PLANNING', ...confirmed })).toBe(
+      undefined
+    );
+  });
+
+  it('shows nothing for a tender with no confirmation recorded', () => {
+    expect(
+      confirmedByText({
+        status: 'CONFIRMED',
+        confirmedBy: null,
+        confirmedDatetime: null,
+      })
+    ).toBe(undefined);
+  });
+
+  it('reads "Confirmed date" when the user who confirmed it is not on this site', () => {
     setDictionaries({ en: commonEn });
     setLocale('en');
     try {
       expect(
-        confirmedNotice('tender.plan.confirmed-notice', {
-          confirmedBy: { username: 'ann' },
-          confirmedDatetime: null,
+        confirmedByText({
+          status: 'CONFIRMED',
+          confirmedBy: null,
+          confirmedDatetime: confirmed.confirmedDatetime,
         })
-      ).toContain('notes and internal documents can still change');
+      ).toMatch(/^Confirmed \d{1,2}\/\d{1,2}\/2026$/);
     } finally {
       setDictionaries({});
     }
+  });
+
+  it('never shows beside Edit: Edit is only offered while planning', () => {
+    for (const status of AFTER_PLANNING)
+      expect(fieldState('description', status, true)).not.toBe('editable');
   });
 });
 

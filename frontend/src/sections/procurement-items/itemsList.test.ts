@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { createRoot } from 'solid-js';
 import { setDictionaries, setLocale } from '@/intl/intl';
 import commonEn from '@/intl/locales/en/common.json';
-import { confirmedNotice } from '../procurement/frame/tenderDetails';
 import { parseCsv } from '@/domain/reportFiles/csv';
 import type { TenderStatus } from '../procurement/frame/tenderSteps';
 import {
   actedOn,
+  addItemsTitle,
   arrivalFromConfirm,
   canChangeLines,
   deleteListing,
@@ -41,7 +41,6 @@ import {
   showsAddItems,
   showsGapsNotice,
   showsGrip,
-  showsLockedNotice,
   showsNextSource,
   shownItemDetails,
   visibleLines,
@@ -56,6 +55,7 @@ import {
   LINE_NUMBER_HEADING,
   TEMPLATE_HEADINGS,
 } from './itemsToCsv';
+import { showsLineLockedNotice } from './lineWindow';
 import { createDeleteWindow, createMoveWindow } from './lineWindows';
 import { TenderLines } from './tenderItems.generated';
 
@@ -1041,27 +1041,21 @@ describe('OMS-REG-PRCM-03.11 after returning to Planning the line follows the it
     const after = { ...before, itemName: 'Renamed item' };
     expect(lineColumnValue(before, 'itemName')).toBe('Kept name');
     expect(lineColumnValue(after, 'itemName')).toBe('Renamed item');
-    expect(showsLockedNotice('PLANNING')).toBe(false);
+    expect(showsLineLockedNotice('PLANNING')).toBe(false);
   });
 });
 
-describe('the locked notice (ui-surface I1 § states)', () => {
-  it('shows from Confirmed until Finalised', () => {
-    expect(showsLockedNotice('PLANNING')).toBe(false);
-    expect(showsLockedNotice('FINALISED')).toBe(false);
-    for (const status of STATUSES.slice(1, -1))
-      expect(showsLockedNotice(status)).toBe(true);
+describe('OMS-REG-PRCM-ITM-12.13 at Confirmed, the disabled Add items says items are locked in its tooltip', () => {
+  it('is disabled only at Confirmed, where it is shown', () => {
+    expect(showsAddItems('CONFIRMED', true)).toBe(true);
+    expect(canChangeLines('CONFIRMED', true)).toBe(false);
   });
 
-  it('says who confirmed the tender and when, and what can still change', () => {
-    const notice = confirmedNotice('tender.items.confirmed-notice', {
-      confirmedBy: { username: 'Josefa Ravai' },
-      confirmedDatetime: '2026-11-19T02:08:00Z',
-    });
-    expect(notice).toMatch(/^Confirmed by Josefa Ravai on .*2026/);
-    expect(notice).toContain(
-      'Items are locked; internal comments can still change.'
+  it('reads "Items are locked once the tender is confirmed." at Confirmed, and nothing while it can be pressed', () => {
+    expect(addItemsTitle('CONFIRMED', true)).toBe(
+      'Items are locked once the tender is confirmed.'
     );
+    expect(addItemsTitle('PLANNING', true)).toBeUndefined();
   });
 });
 

@@ -2,11 +2,7 @@ import { createSignal, type Accessor } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { formatCurrency, t, type LocaleKey } from '@/intl';
 import type { TenderStatus } from '../procurement/frame/tenderSteps';
-import {
-  canChangeLines,
-  showsLockedNotice,
-  type TenderLine,
-} from './itemsList';
+import { canChangeLines, type TenderLine } from './itemsList';
 import {
   emptyQuantity,
   packSizeEntered,
@@ -122,8 +118,20 @@ export const itemText = (
  */
 export const showsItemSearch = (isNew: boolean): boolean => isNew;
 
-/** The window's locked notice runs from Confirmed until Finalised. */
-export const showsLineLockedNotice = showsLockedNotice;
+const LOCKED_STATUSES: readonly TenderStatus[] = [
+  'CONFIRMED',
+  'ADVERTISED',
+  'RESPONSES_RECEIVED',
+  'EVALUATION',
+  'NEGOTIATION_AND_AWARD',
+];
+
+/**
+ * The window's locked notice: lines are locked from Confirmed until
+ * Finalised, where the page's finalised notice takes over (core S5).
+ */
+export const showsLineLockedNotice = (status: TenderStatus): boolean =>
+  LOCKED_STATUSES.includes(status);
 
 export type OpeningField = 'item' | 'total' | 'internalComment';
 
