@@ -1,0 +1,54 @@
+/*
+ * SearchField — a TextField sized for a filter bar: a steady width in a
+ * toolbar row, never wider than its container elsewhere.
+ */
+.field {
+  flex-shrink: 1;
+  inline-size: 18rem;
+  max-inline-size: 100%;
+}
+
+/* The native search clear (×) would sit beside ours; ours is the one that
+   applies the search at once. */
+.field input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+/* The trailing clear button, styled as the library's other in-field icon
+   buttons (PasswordField's toggle, Combobox's clear): borderless, full field
+   height, muted until hovered. */
+.clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding-inline: var(--space-1) var(--input-padding-x);
+  border: none;
+  background: transparent;
+  color: var(--gray-main);
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+/* Icon-only buttons are at least --touch-target wide on touch
+   (accessibility.md › Touch targets); the height is the field's own. */
+@media (pointer: coarse) {
+  .clear {
+    min-inline-size: var(--touch-target);
+  }
+}
+
+.clear:hover {
+  color: var(--text-body);
+}
+
+.clear:focus-visible {
+  outline: 2px solid var(--secondary-main);
+  outline-offset: -2px;
+  border-radius: var(--input-radius);
+}
+
+.clear:disabled {
+  opacity: var(--disabled-opacity);
+  cursor: default;
+}

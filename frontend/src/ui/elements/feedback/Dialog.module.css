@@ -11,9 +11,13 @@
      Declared HERE (not on .body) so an inline override on the <dialog> inherits down to
      .body — a default on .body would shadow the inherited value. */
   --dialog-width: 30rem;
-  --dialog-min-body-height: 0;
+  --dialog-min-body-height: 0rem;
   /* holdHeight's measured floor — set inline, read only under [data-hold-height]. */
   --dialog-held-height: 0px;
+  /* The tallest an auto-height dialog and its body get: the viewport less a margin. Every
+     floor (minBodyHeightRem, holdHeight) is clamped to it, because min-block-size beats
+     max-block-size and a floor taller than the screen would push the box off it. */
+  --dialog-viewport-cap: calc(100vh - 2rem);
   /* A dialog declared inside a form row or card doesn't inherit the row's
      input-line flag (FormRow.module.css): its values line up with its own rows. */
   --on-input-line: 0;
@@ -24,7 +28,7 @@
      rows) can't push past the screen — instead its inner scroll region takes over. The body
      is a bounded flex column (below) so a flex-1 child like the DataTable scrolls internally
      rather than growing the dialog. */
-  max-block-size: calc(100vh - 2rem);
+  max-block-size: var(--dialog-viewport-cap);
   padding: 0;
   border: none;
   border-radius: 1rem;
@@ -188,15 +192,19 @@
   --field-row-label: min(10rem, 40%);
   /* Reserve a minimum height (Dialog's minBodyHeightRem) so a dialog whose content changes
      size doesn't jump; inherits the default (0) or the caller's inline override from .dialog.
-     Never past the viewport cap below, as holdHeight's floor: min-block-size beats
-     max-block-size, so an on-screen keyboard shrinking the viewport left the body at its
-     minimum, spilling past the dialog with the actions out of reach (#1383). */
-  min-block-size: min(var(--dialog-min-body-height), calc(100vh - 2rem));
+     Clamped to the viewport cap, as holdHeight's floor is: min-block-size beats
+     max-block-size, so on a short screen (or with an on-screen keyboard shrinking the
+     viewport) an unclamped reservation would spill past the dialog with the actions out of
+     reach (#1383). Clamped, the body fits and its .scroll region scrolls. */
+  min-block-size: min(
+    var(--dialog-min-body-height),
+    var(--dialog-viewport-cap)
+  );
   /* Bounded so content can't push the dialog past the viewport. The body itself does NOT
      scroll — only the .scroll region between the header and the bottom region does (it
      shrinks and takes over when content is over-tall), so the header and the footer/actions
      hold perfectly still: no shift when a scrollbar appears, no drift with overscroll. */
-  max-block-size: calc(100vh - 2rem);
+  max-block-size: var(--dialog-viewport-cap);
   /* Tightened from the old --space-6 (issue #840 review, Aneesh 2026-08-13):
      the standards site's modal chrome runs 1.25–1.5rem; we take --space-4, the
      nearest step ON the scale rather than an off-scale literal. The workbench
@@ -550,7 +558,7 @@
    viewport cap itself, because min-block-size beats max-block-size — a viewport that shrinks
    mid-hold must not push the box off screen. Two selectors, so it outranks .large's floor. */
 .dialog[data-hold-height] {
-  min-block-size: min(var(--dialog-held-height), calc(100vh - 2rem));
+  min-block-size: min(var(--dialog-held-height), var(--dialog-viewport-cap));
 }
 
 /* …and the panel fills the held box, as a workbench's does: a flex column so the footer stays

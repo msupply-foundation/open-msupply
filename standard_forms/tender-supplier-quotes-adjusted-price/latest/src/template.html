@@ -1,0 +1,79 @@
+<style>
+  {% include "style.css" %}
+</style>
+
+{% set report = data.supplierQuotes %}
+{% if report.storeCurrencyCode %}{% set store = " (" ~ report.storeCurrencyCode ~ ")" %}{% else %}{% set store = "" %}{% endif %}
+
+<table class="lines">
+  <thead>
+    <tr>
+      {# The first four columns hold each row's tender line. They are for the Excel export, which places a row's cells by position and ignores colspan; the printed report hides them and shows the line as a heading row instead #}
+      <th class="line-column">{{ t(k="label.line-number", f="Line") }}</th>
+      <th class="line-column">{{ t(k="label.code", f="Code") }}</th>
+      <th class="line-column">{{ t(k="label.item-name", f="Item name") }}</th>
+      <th class="line-column">{{ t(k="report.requested-total", f="Requested total") }}</th>
+      <th>{{ t(k="label.supplier", f="Supplier") }}</th>
+      <th>{{ t(k="label.manufacturer", f="Manufacturer") }}</th>
+      <th class="number">{{ t(k="label.pack-size", f="Pack size") }}</th>
+      <th class="number">{{ t(k="report.packs", f="Packs") }}</th>
+      <th class="number">{{ t(k="label.quantity", f="Quantity") }}</th>
+      <th class="number">{{ t(k="label.price-per-pack", f="Price per pack") }}</th>
+      <th>{{ t(k="label.currency", f="Currency") }}</th>
+      <th class="number">{{ t(k="label.price-per-pack", f="Price per pack") }}{{ store }}</th>
+      <th class="number">{{ t(k="report.unit-cost", f="Unit cost") }}{{ store }}</th>
+      <th class="number">{{ t(k="label.total", f="Total") }}{{ store }}</th>
+      <th>{{ t(k="report.delivery-time", f="Delivery time") }}</th>
+      <th>{{ t(k="report.shelf-life", f="Shelf life") }}</th>
+      <th class="number">{{ t(k="report.price-adjustment-percent", f="+/- %") }}</th>
+      <th class="number">{{ t(k="report.adjusted-unit-cost", f="Adjusted unit cost") }}{{ store }}</th>
+      <th class="number">{{ t(k="report.above-lowest", f="Above lowest") }}</th>
+      <th class="mark">{{ t(k="report.lowest", f="Lowest") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for group in report.groups -%}
+    {# The tender line's heading row: its line, code, item name and requested total. The Excel export reads its first four cells (td) as the line's own row, so a line with no quote is listed; the headings printed after them (th) are not exported #}
+    <tr class="group">
+      <td class="line-column">{{ group.lineNumber }}</td>
+      <td class="line-column">{{ group.itemCode }}</td>
+      <td class="line-column">{{ group.itemName }}</td>
+      <td class="line-column">{{ group.requestedTotalText }}</td>
+      <th>{{ t(k="label.line-number", f="Line") }} {{ group.lineNumber }}</th>
+      <th>{{ group.itemCode }}</th>
+      <th colspan="7">{{ group.itemName }}</th>
+      {% if group.quotes | length == 0 -%}
+      <th colspan="4">{{ t(k="report.requested-total", f="Requested total") }}: {{ group.requestedTotalText }}</th>
+      <th class="no-quotes" colspan="4">{{ t(k="report.no-quotes-received", f="No quotes received") }}</th>
+      {%- else -%}
+      <th colspan="8">{{ t(k="report.requested-total", f="Requested total") }}: {{ group.requestedTotalText }}</th>
+      {%- endif %}
+    </tr>
+    {% for quote in group.quotes -%}
+    {# The lowest quote is bold, and marked in the last column #}
+    <tr class="quote{% if quote.isLowest %} lowest{% endif %}">
+      <td class="line-column">{{ group.lineNumber }}</td>
+      <td class="line-column">{{ group.itemCode }}</td>
+      <td class="line-column">{{ group.itemName }}</td>
+      <td class="line-column">{{ group.requestedTotalText }}</td>
+      <td>{{ quote.supplierName }}</td>
+      <td>{{ quote.manufacturer }}</td>
+      <td class="number">{{ quote.offeredPackSizeText }}</td>
+      <td class="number">{{ quote.offeredNumberOfPacksText }}</td>
+      <td class="number">{{ quote.offeredQuantityText }}</td>
+      <td class="number">{{ quote.pricePerPackText }}</td>
+      <td>{{ quote.currencyCode }}</td>
+      <td class="number">{{ quote.pricePerPackInStoreCurrencyText }}</td>
+      <td class="number">{{ quote.unitCostText }}</td>
+      <td class="number">{{ quote.totalInStoreCurrencyText }}</td>
+      <td>{{ quote.deliveryTime }}</td>
+      <td>{{ quote.shelfLife }}</td>
+      <td class="number">{{ quote.priceAdjustmentText }}</td>
+      <td class="number">{{ quote.adjustedUnitCostText }}</td>
+      <td class="number">{{ quote.aboveLowestText }}</td>
+      <td class="mark">{% if quote.isLowest %}{{ t(k="report.lowest", f="Lowest") }}{% endif %}</td>
+    </tr>
+    {%- endfor %}
+    {%- endfor %}
+  </tbody>
+</table>

@@ -34,13 +34,14 @@ describe('section visibility by permission (SET-01.14, -02.11, -03.14, -05.20, -
     ]);
   });
 
-  it('keeps the fixed section order with Configuration last', () => {
+  it('keeps the fixed section order with Configuration, then Health Supply Hub, last', () => {
     expect(visibleSections(adminCentral)).toEqual([
       'display-settings',
       'synchronisation',
       'support',
       'devices',
       'configuration',
+      'health-supply-hub',
     ]);
   });
 });
@@ -94,5 +95,21 @@ describe('Central sync controls visibility', () => {
     expect(showCentralSyncControls(adminRemote)).toBe(false);
     expect(showCentralSyncControls(nonAdminCentral)).toBe(false);
     expect(showCentralSyncControls(nonAdmin)).toBe(false);
+  });
+});
+
+// OMS-REG-PRCM-HSH-01.6 — the Health Supply Hub section has Configuration's
+// two conditions: central server and Server Admin.
+describe('Health Supply Hub requires central server AND Server Admin (PRCM-HSH-01.6)', () => {
+  it('is hidden from a Server Admin on a non-central server', () => {
+    expect(visibleSections(adminRemote)).not.toContain('health-supply-hub');
+  });
+
+  it('is hidden from a non-admin on the central server', () => {
+    expect(visibleSections(nonAdminCentral)).not.toContain('health-supply-hub');
+  });
+
+  it('is shown to a Server Admin on the central server', () => {
+    expect(visibleSections(adminCentral)).toContain('health-supply-hub');
   });
 });
