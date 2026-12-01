@@ -126,9 +126,9 @@ export const formatPlaceholder = (format: string): string => {
 };
 
 /**
- * A calendar date `YYYY-MM-DD` → a display string per a token `format` (`d`, `dd`,
- * `M`, `MM`, `MMM`, `MMMM`, `yy`, `yyyy`; anything else is a literal). Month
- * names are in the app language. Empty/invalid → ''.
+ * A calendar date `YYYY-MM-DD` → a display string per a token `format` (`d`,
+ * `dd`, `M`, `MM`, `MMM`, `MMMM`, `yy`, `yyyy`; anything else is a literal).
+ * Month names are in the app language. Empty/invalid → ''.
  */
 export const formatCalendarDate = (
   iso: string | null | undefined,
