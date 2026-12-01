@@ -48,6 +48,19 @@ export const localPartsToInstant = (
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 };
 
+/**
+ * As `localPartsToInstant`, for the inclusive end of a range: a blank time is
+ * the end of the day, and the instant is the last of its minute, since times
+ * are shown and typed to the minute.
+ */
+export const localPartsToEndInstant = (
+  dateIso: string,
+  timeHHmm: string
+): string | null => {
+  const start = localPartsToInstant(dateIso, timeHHmm || '23:59');
+  return start && new Date(Date.parse(start) + 59_999).toISOString();
+};
+
 /** A new `Date` `days` after `d` (negative goes back); device-local. */
 export const addDays = (d: Date, days: number): Date => {
   const next = new Date(d);

@@ -9,6 +9,8 @@ import {
   defaultDateFormat,
   formatCalendarDate,
   formatPlaceholder,
+  localPartsToEndInstant,
+  localPartsToInstant,
   parseDateInput,
   startOfWeek,
 } from './dateTimeConvert';
@@ -30,6 +32,30 @@ describe('addDays / startOfWeek', () => {
     expect(startOfWeek(new Date(2026, 6, 20)).getDate()).toBe(20); // Mon → Mon
     expect(startOfWeek(new Date(2026, 6, 26)).getDate()).toBe(20); // Sun → Mon 20
     expect(startOfWeek(new Date(2026, 6, 22)).getDay()).toBe(1);
+  });
+});
+
+describe('OMS-REG-CAT-04.50 — local parts to an instant', () => {
+  it('a blank time is midnight for a start', () => {
+    expect(localPartsToInstant('2026-11-27', '')).toBe(
+      new Date(2026, 10, 27, 0, 0).toISOString()
+    );
+  });
+
+  it('a blank time is the last instant of the day for a range end', () => {
+    expect(localPartsToEndInstant('2026-11-27', '')).toBe(
+      new Date(2026, 10, 27, 23, 59, 59, 999).toISOString()
+    );
+  });
+
+  it('a range end keeps the whole of a typed minute', () => {
+    expect(localPartsToEndInstant('2026-11-27', '14:30')).toBe(
+      new Date(2026, 10, 27, 14, 30, 59, 999).toISOString()
+    );
+  });
+
+  it('a range end with no date is null', () => {
+    expect(localPartsToEndInstant('', '14:30')).toBeNull();
   });
 });
 
