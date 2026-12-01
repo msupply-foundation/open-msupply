@@ -38,6 +38,8 @@ import {
   type EstimateTableRow,
   type Month,
 } from './consumptionEstimateImport';
+import { ConsumptionEstimatesReviewDialog } from './ConsumptionEstimatesReviewDialog';
+import styles from './ConsumptionEstimatesPanel.module.css';
 
 /*
  * The store editor's Consumption estimates tab (spec/settings/rules.md § The
@@ -46,9 +48,10 @@ import {
  * until it's older than the look-back period.
  *
  * Unlike the other tabs it is NOT part of the editor's draft: an upload is
- * checked by the server (a dry run), reviewed, and then replaces the estimates
- * of the items in the file by its own Save — the editor's Save and Cancel
- * don't touch it. Items not in the file keep theirs.
+ * checked by the server (a dry run), reviewed in its own dialog
+ * (ConsumptionEstimatesReviewDialog), and then replaces the estimates of the
+ * items in the file by that dialog's Replace estimates — the editor's Save and
+ * Cancel don't touch it. Items not in the file keep theirs.
  *
  * Reactivity: the read first fetches when the tab opens, under the editor's
  * already-open dialog, so it goes through the `.state` gate and never suspends
@@ -248,72 +251,25 @@ export const ConsumptionEstimatesPanel: Component<{
     void refetch();
   };
 
-  const reviewHasErrors = () =>
-    review()?.rows.some(row => row.errors.length > 0) ?? false;
-
-  const itemColumns = <T extends { code?: string; itemCode?: string }>(
-    code: (row: T) => string,
-    name: (row: T) => string
-  ): Column<T, never>[] => [
+  const currentColumns = (): Column<EstimateTableRow, never>[] => [
     {
-      c: { accessor: code, id: 'code' },
+      c: { accessor: row => row.code, id: 'code' },
       header: () => t('label.code'),
       ...getTextCell(),
       size: remToPx(7),
     },
     {
-      c: { accessor: name, id: 'name' },
+      c: { accessor: row => row.name, id: 'name' },
       header: () => t('label.name'),
       ...getTextCell({ wrapLines: 2 }),
       size: remToPx(14),
     },
-  ];
-
-  const currentColumns = (): Column<EstimateTableRow, never>[] => [
-    ...itemColumns<EstimateTableRow>(
-      row => row.code,
-      row => row.name
-    ),
     ...table().months.map((month): Column<EstimateTableRow, never> => ({
       c: { accessor: row => row.quantities[month], id: `month-${month}` },
       header: () => month,
       ...getNumberCell(),
       size: remToPx(7),
     })),
-  ];
-
-  const reviewColumns = (): Column<EstimateImportRow, never>[] => [
-    {
-      c: { accessor: row => row.lineNumber, id: 'line' },
-      header: () => t('label.line-number'),
-      ...getNumberCell(),
-      size: remToPx(4),
-    },
-    ...itemColumns<EstimateImportRow>(
-      row => row.itemCode,
-      row => row.itemName
-    ),
-    // Before the months and wrapped, not after them and cut off: there's a
-    // column per month of the look-back, so the end of the row can be well
-    // past the dialog's edge, and the reason a row is highlighted has to be
-    // readable without scrolling sideways
-    {
-      c: {
-        accessor: row => [...row.errors, ...row.warnings].join(' '),
-        id: 'message',
-      },
-      header: () => t('label.error-message'),
-      ...getTextCell({ wrapLines: 4 }),
-      size: remToPx(18),
-    },
-    ...(review()?.months ?? []).map(
-      (month): Column<EstimateImportRow, never> => ({
-        c: { accessor: row => row.cells[month] ?? '', id: `month-${month}` },
-        header: () => month,
-        ...getTextCell(),
-        size: remToPx(6),
-      })
-    ),
   ];
 
   return (
@@ -340,120 +296,74 @@ export const ConsumptionEstimatesPanel: Component<{
           {t('error.problem-loading-consumption-estimates')}
         </Alert>
       </Show>
-      <Show when={saveFailed()}>
+      {/* A failed Replace estimates shows in the review dialog instead */}
+      <Show when={saveFailed() && !review()}>
         <Alert severity="error" testId="consumption-estimates-save-error">
           {t('error.problem-saving')}
         </Alert>
       </Show>
 
-      <Show
-        when={review()}
-        fallback={
-          <>
-            <Show when={props.editable && current()}>
-              <HStack gap="sm" justify="end">
-                <Button
-                  variant="secondary"
-                  icon={<DownloadIcon />}
-                  loading={downloading()}
-                  data-testid="consumption-estimates-download-template"
-                  onClick={() => void downloadTemplate()}
-                >
-                  {t('button.download-consumption-estimates-template')}
-                </Button>
-                <Show when={(current()?.estimates.length ?? 0) > 0}>
-                  <Button
-                    variant="secondary"
-                    loading={clearing()}
-                    disabled={checking()}
-                    data-testid="consumption-estimates-clear"
-                    onClick={() => setConfirmClear(true)}
-                  >
-                    {t('button.clear-consumption-estimates')}
-                  </Button>
-                </Show>
-              </HStack>
-              <UploadZone
-                accept={CSV_ACCEPT}
-                multiple={false}
-                disabled={checking() || clearing()}
-                onFiles={files => {
-                  const file = files[0];
-                  if (file) void onFile(file);
-                }}
-                onRejected={() => setUploadError(t('messages.invalid-file'))}
-              />
-            </Show>
-            <DataTable
-              columns={currentColumns()}
-              rows={table().rows}
-              rowKey={row => row.itemId}
-              loading={data.loading || checking()}
-              emptyMessage={t('messages.no-consumption-estimates')}
-              minBodyRem={12}
-            />
-          </>
-        }
-      >
-        {pending => (
-          <>
-            <Show
-              when={reviewHasErrors()}
-              fallback={
-                <Show when={pending().rows.some(row => row.warnings.length)}>
-                  <Alert
-                    severity="warning"
-                    testId="consumption-estimates-review-warning"
-                  >
-                    {t('messages.consumption-estimates-review-warning')}
-                  </Alert>
-                </Show>
-              }
+      <Show when={props.editable && current()}>
+        <HStack gap="sm" justify="end">
+          <Button
+            variant="secondary"
+            icon={<DownloadIcon />}
+            loading={downloading()}
+            data-testid="consumption-estimates-download-template"
+            onClick={() => void downloadTemplate()}
+          >
+            {t('button.download-consumption-estimates-template')}
+          </Button>
+          <Show when={(current()?.estimates.length ?? 0) > 0}>
+            <Button
+              variant="secondary"
+              loading={clearing()}
+              disabled={checking()}
+              data-testid="consumption-estimates-clear"
+              onClick={() => setConfirmClear(true)}
             >
-              <Alert
-                severity="warning"
-                testId="consumption-estimates-review-error"
-              >
-                {t('messages.import-error-on-upload')}
-              </Alert>
-            </Show>
-            <DataTable
-              columns={reviewColumns()}
-              rows={pending().rows}
-              rowKey={row => String(row.lineNumber)}
-              loading={saving()}
-              rowTone={row =>
-                row.errors.length > 0
-                  ? 'error'
-                  : row.warnings.length > 0
-                    ? 'warning'
-                    : undefined
-              }
-              emptyMessage={t('error.no-data')}
-              minBodyRem={12}
-            />
-            <HStack gap="sm" justify="end">
-              <Button
-                variant="secondary"
-                disabled={saving()}
-                data-testid="consumption-estimates-cancel"
-                onClick={() => setReview(undefined)}
-              >
-                {t('button.cancel')}
-              </Button>
-              <Button
-                variant="primary"
-                loading={saving()}
-                disabled={reviewHasErrors() || saving()}
-                data-testid="consumption-estimates-save"
-                onClick={() =>
-                  void save(pending().lines.lines, pending().clearedItems)
-                }
-              >
-                {t('button.replace-consumption-estimates')}
-              </Button>
-            </HStack>
-          </>
+              {t('button.clear-consumption-estimates')}
+            </Button>
+          </Show>
+        </HStack>
+        <UploadZone
+          accept={CSV_ACCEPT}
+          multiple={false}
+          inputTestId="consumption-estimates-file-input"
+          disabled={checking() || clearing()}
+          onFiles={files => {
+            const file = files[0];
+            if (file) void onFile(file);
+          }}
+          onRejected={() => setUploadError(t('messages.invalid-file'))}
+        />
+      </Show>
+      <div class={styles.table}>
+        <DataTable
+          columns={currentColumns()}
+          rows={table().rows}
+          rowKey={row => row.itemId}
+          loading={data.loading || checking()}
+          emptyMessage={t('messages.no-consumption-estimates')}
+          minBodyRem={12}
+        />
+      </div>
+
+      <Show when={review()}>
+        {pending => (
+          <ConsumptionEstimatesReviewDialog
+            months={pending().months}
+            rows={pending().rows}
+            saving={saving()}
+            saveFailed={saveFailed()}
+            onCancel={() => {
+              setReview(undefined);
+              setSaveFailed(false);
+            }}
+            onReplace={() =>
+              void save(pending().lines.lines, pending().clearedItems)
+            }
+          />
         )}
       </Show>
 

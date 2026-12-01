@@ -1,5 +1,5 @@
 use repository::{
-    ActivityLogType, SyncFileReferenceRowRepository, TenderDocumentRowRepository, TenderStatus,
+    ActivityLogType, TenderDocumentRowRepository, TenderDocumentVersionRowRepository, TenderStatus,
     mock::mock_store_a,
 };
 use serde_json::json;
@@ -39,7 +39,7 @@ async fn deleting_a_quote() {
     // The supplier's other quotes stay.
     assert!(fixture.quote(QUOTE_1A).is_some());
 
-    // Its document goes with it; the version's file reference is kept, marked removed.
+    // Its document goes with it; the version is kept, marked removed.
     // covers: OMS-REG-PRCM-SRC-08.6
     assert_eq!(
         TenderDocumentRowRepository::new(&fixture.connection)
@@ -47,11 +47,11 @@ async fn deleting_a_quote() {
             .unwrap(),
         None
     );
-    let version = SyncFileReferenceRowRepository::new(&fixture.connection)
+    let version = TenderDocumentVersionRowRepository::new(&fixture.connection)
         .find_one_by_id(QUOTE_1B_PHOTO_VERSION)
         .unwrap()
         .unwrap();
-    assert!(version.deleted_datetime.is_some());
+    assert!(version.removed_datetime.is_some());
 
     // A high-risk entry against the tender and against the quote, holding the reason and every
     // detail the quote had, with how it was judged.

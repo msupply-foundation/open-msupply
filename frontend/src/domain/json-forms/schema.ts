@@ -19,7 +19,7 @@
 // we resolve ONE level of local $ref. Property shapes seen: `{ type: 'string' |
 // ['string','null'] }`, `{ type: 'boolean' | ['boolean','null'], default? }`,
 // `{ enum: [...], type: [...] }`, `{ format: 'SortToggle', enum: [...] }`,
-// `{ type: 'number', readOnly? }` (the preference thresholds), and strings
+// `{ type: 'number' | 'integer', readOnly?, minimum?, maximum? }`, and strings
 // with `format: 'date' | 'date-time'`. A `required: [keys]` list may sit at
 // the top level or inside a definition. That is the CLOSED vocabulary the
 // form honours (spec/reports rules "Arguments", OMS-REG-RPT-10.6–.16) —
@@ -68,6 +68,11 @@ export type ParsedField =
       readOnly: boolean;
       required: boolean;
       default?: unknown;
+      /** A fraction blocks OK (OMS-REG-RPT-10.47). */
+      integer: boolean;
+      /** Outside the bounds blocks OK (OMS-REG-RPT-10.48). */
+      minimum?: number;
+      maximum?: number;
     }
   | {
       kind: 'boolean';
@@ -361,6 +366,9 @@ const typeList = (prop: Record<string, unknown>): string[] => {
 const isNullable = (prop: Record<string, unknown>): boolean =>
   typeList(prop).includes('null');
 
+const finiteNumber = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+
 const hasType = (prop: Record<string, unknown>, name: string): boolean =>
   typeList(prop).includes(name);
 
@@ -464,6 +472,9 @@ export const parseArgumentSchema = (raw: {
             readOnly,
             required: isRequired,
             default: prop.default,
+            integer: hasType(prop, 'integer'),
+            minimum: finiteNumber(prop.minimum),
+            maximum: finiteNumber(prop.maximum),
           });
         } else if (
           hasType(prop, 'string') &&
@@ -802,6 +813,18 @@ export const dateFieldViolation = (
   const max = field.maxKey ? dateArgumentDay(values[field.maxKey]) : '';
   if (max && comparableDay(field, day) > comparableDay(field, max))
     return 'max';
+  return undefined;
+};
+
+/** The schema bound a value breaks, as typed: never rounded or clamped. */
+export const numberFieldViolation = (
+  field: Extract<ParsedField, { kind: 'number' }>,
+  value: unknown
+): 'integer' | 'min' | 'max' | undefined => {
+  if (typeof value !== 'number') return undefined;
+  if (field.integer && !Number.isInteger(value)) return 'integer';
+  if (field.minimum !== undefined && value < field.minimum) return 'min';
+  if (field.maximum !== undefined && value > field.maximum) return 'max';
   return undefined;
 };
 

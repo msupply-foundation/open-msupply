@@ -2,6 +2,8 @@ import { round9 } from '@/domain/allocation';
 import { itemsGiven } from '../list/medicinesGiven';
 import type { DispensedRecord, RecordRead } from './dispensedVisit';
 import type { SimpleSaveChangesResult } from './dispensedVisit.generated';
+import type { VisitCharge } from '@/plugin-sdk/types';
+import { chargeChanges, chargesSaved } from './visitCharges';
 import {
   allocate,
   linePrice,
@@ -35,6 +37,8 @@ export interface EditedVisit {
   forName: string | undefined;
   /** Their name alone, for the message once the changes are saved. */
   patientName: string | undefined;
+  /** Their id, for a charges plugin (rules › charges). */
+  patientId?: string;
   /** Whether it was for the store's unnamed patient. */
   unnamed: boolean;
   /**
@@ -172,7 +176,10 @@ export const editInput = (
   lines: readonly RecordLine[],
   listed: readonly ListLine[],
   cards: readonly MedicineCard[],
-  lineIdFor: (batchId: string) => string
+  lineIdFor: (batchId: string) => string,
+  // The visit's charges (rules › charges); the record's service lines stay as
+  // they are without them.
+  charges?: readonly VisitCharge[]
 ) => {
   const given = visitListLines(lines);
   const kept = new Set(
@@ -232,6 +239,15 @@ export const editInput = (
     insertPrescriptionLines,
     updatePrescriptionLines,
     deletePrescriptionLines,
+    ...(charges
+      ? chargeChanges(recordId, lines, charges, itemId =>
+          lineIdFor(`charge:${itemId}`)
+        )
+      : {
+          insertPrescriptionServiceLines: [],
+          updatePrescriptionServiceLines: [],
+          deletePrescriptionServiceLines: [],
+        }),
     continueOnError: false,
   };
 };
@@ -242,7 +258,10 @@ export type EditInput = ReturnType<typeof editInput>;
 export const changesNothing = (input: EditInput): boolean =>
   input.insertPrescriptionLines.length === 0 &&
   input.updatePrescriptionLines.length === 0 &&
-  input.deletePrescriptionLines.length === 0;
+  input.deletePrescriptionLines.length === 0 &&
+  input.insertPrescriptionServiceLines.length === 0 &&
+  input.updatePrescriptionServiceLines.length === 0 &&
+  input.deletePrescriptionServiceLines.length === 0;
 
 /**
  * What a Save changes did: `saved` when every change came back saved,
@@ -256,6 +275,9 @@ export const editOutcome = (
   const inserted = result.insertPrescriptionLines ?? [];
   const updated = result.updatePrescriptionLines ?? [];
   const deleted = result.deletePrescriptionLines ?? [];
+  const chargesIn = result.insertPrescriptionServiceLines ?? [];
+  const chargesUp = result.updatePrescriptionServiceLines ?? [];
+  const chargesOut = result.deletePrescriptionServiceLines ?? [];
   if (
     inserted.some(
       line => line.response.__typename === 'InsertPrescriptionLineError'
@@ -271,20 +293,29 @@ export const editOutcome = (
     updated.length === input.updatePrescriptionLines.length &&
     updated.every(line => line.response.__typename === 'InvoiceLineNode') &&
     deleted.length === input.deletePrescriptionLines.length &&
-    deleted.every(line => line.response.__typename === 'DeleteResponse');
+    deleted.every(line => line.response.__typename === 'DeleteResponse') &&
+    chargesIn.length === input.insertPrescriptionServiceLines.length &&
+    chargesIn.every(line => line.response.__typename === 'InvoiceLineNode') &&
+    chargesUp.length === input.updatePrescriptionServiceLines.length &&
+    chargesUp.every(line => line.response.__typename === 'InvoiceLineNode') &&
+    chargesOut.length === input.deletePrescriptionServiceLines.length &&
+    chargesOut.every(line => line.response.__typename === 'DeleteResponse');
   return saved ? 'saved' : 'refused';
 };
 
 /**
  * Whether the record gives what the list holds: each medicine, with the same
- * amount. After a lost reply or a refusal, it says the changes were saved.
+ * amount, and the visit's charges where it has them. After a lost reply or a
+ * refusal, it says the changes were saved.
  */
 export const givesListed = (
   lines: readonly RecordLine[],
-  listed: readonly ListLine[]
+  listed: readonly ListLine[],
+  charges?: readonly VisitCharge[]
 ): boolean => {
   const given = visitListLines(lines);
   return (
+    (!charges || chargesSaved(lines, charges)) &&
     given.length === listed.length &&
     listed.every(line => {
       const now = given.find(g => g.itemId === line.itemId);
@@ -329,6 +360,8 @@ export interface EditCalls {
   lineIdFor: (batchId: string) => string;
   /** The currency's smallest unit, as decimal places. Two when not given. */
   priceDecimals?: number;
+  /** The visit's charges (rules › charges). */
+  charges?: readonly VisitCharge[];
 }
 
 /**
@@ -401,13 +434,23 @@ export const saveChanges = async (
   ).map(line => line.itemId);
   if (shortLines(listed, stockNow).length > 0 || repriced.length > 0)
     return { kind: 'stopped', checked, repriced, lines };
-  const input = editInput(id, lines, listed, fresh, calls.lineIdFor);
+  const input = editInput(
+    id,
+    lines,
+    listed,
+    fresh,
+    calls.lineIdFor,
+    calls.charges
+  );
   if (changesNothing(input)) return { kind: 'saved' };
   const reply = await calls.save(input);
   if (reply.kind === 'reply' && reply.outcome === 'saved')
     return { kind: 'saved' };
   const after = await calls.read(id);
-  if (after?.kind === 'read' && givesListed(after.record.lines.nodes, listed))
+  if (
+    after?.kind === 'read' &&
+    givesListed(after.record.lines.nodes, listed, calls.charges)
+  )
     return { kind: 'saved' };
   if (after && !editable(after)) return { kind: 'not-editable' };
   if (reply.kind === 'lost') return { kind: 'unsure' };

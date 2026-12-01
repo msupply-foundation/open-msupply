@@ -1,12 +1,11 @@
 //! A tender's documents (spec/procurement/rules.md, "Documents"). Each version of a document is
-//! a `sync_file_reference` row whose record is the `tender_document` row; a version's number is
-//! its place among the document's versions that haven't been removed, in upload order.
+//! a `tender_document_version` row; a version's number is its place among the document's
+//! versions that haven't been removed, in upload order.
 
 use repository::{
-    EqualFilter, Pagination, PermissionType, RepositoryError, StorageConnection,
-    SyncFileReferenceFilter, SyncFileReferenceRepository, SyncFileReferenceRow,
-    SyncFileReferenceSort, SyncFileReferenceSortField, TenderDocumentPurpose, TenderDocumentRow,
-    TenderRow, TenderStatus, UserPermissionFilter, UserPermissionRepository,
+    EqualFilter, PermissionType, RepositoryError, StorageConnection, TenderDocumentPurpose,
+    TenderDocumentRow, TenderDocumentVersionRow, TenderDocumentVersionRowRepository, TenderRow,
+    TenderStatus, UserPermissionFilter, UserPermissionRepository,
 };
 
 use crate::service_provider::ServiceContext;
@@ -25,7 +24,26 @@ pub use upload::{
     TenderDocumentUploadTarget, UploadTenderDocumentError, UploadTenderDocumentInput,
 };
 
-pub use repository::TENDER_DOCUMENT_TABLE_NAME;
+/// The table name a tender document's files are stored and downloaded under: a version's file
+/// is at `sync_files/tender_document/{document id}/{version id}`. Only the folder is shared
+/// with synced files; the versions are `tender_document_version` rows, which never sync.
+pub const TENDER_DOCUMENT_TABLE_NAME: &str = "tender_document";
+
+/// Whether a request for a stored file is for a tender document's file: one whose id is a
+/// tender document version's, or one asked for under the tender document folder. The folder
+/// is matched whatever its case, since a file system that ignores case finds the folder that
+/// way too. Such a file is served only through the tender's permission checks, never to
+/// another site.
+pub fn is_tender_document_file(
+    connection: &StorageConnection,
+    table_name: &str,
+    file_id: &str,
+) -> Result<bool, RepositoryError> {
+    Ok(table_name.eq_ignore_ascii_case(TENDER_DOCUMENT_TABLE_NAME)
+        || TenderDocumentVersionRowRepository::new(connection)
+            .find_one_by_id(file_id)?
+            .is_some())
+}
 
 /// What a document belongs to: the tender itself or one of its parts.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -144,31 +162,13 @@ pub fn is_supplier_or_quote_document(purpose: TenderDocumentPurpose) -> bool {
     )
 }
 
-/// The document's versions that haven't been removed, oldest first: a version's number is its
-/// index plus one.
+/// The documents' versions that haven't been removed, oldest first: a version's number is its
+/// index among its document's versions plus one.
 pub fn tender_document_versions(
     connection: &StorageConnection,
     document_ids: Vec<String>,
-) -> Result<Vec<SyncFileReferenceRow>, RepositoryError> {
-    Ok(SyncFileReferenceRepository::new(connection)
-        .query(
-            Pagination::all(),
-            Some(
-                SyncFileReferenceFilter::new()
-                    .table_name(EqualFilter::equal_to(
-                        TENDER_DOCUMENT_TABLE_NAME.to_string(),
-                    ))
-                    .record_id(EqualFilter::equal_any(document_ids))
-                    .is_deleted(false),
-            ),
-            Some(SyncFileReferenceSort {
-                key: SyncFileReferenceSortField::CreatedDateTime,
-                desc: Some(false),
-            }),
-        )?
-        .into_iter()
-        .map(|file| file.sync_file_reference_row)
-        .collect())
+) -> Result<Vec<TenderDocumentVersionRow>, RepositoryError> {
+    TenderDocumentVersionRowRepository::new(connection).find_many_by_document_ids(&document_ids)
 }
 
 pub trait TenderDocumentServiceTrait: Sync + Send {
@@ -216,7 +216,7 @@ pub trait TenderDocumentServiceTrait: Sync + Send {
         ctx: &ServiceContext,
         store_id: &str,
         input: RecordTenderDocumentUploadInput,
-    ) -> Result<SyncFileReferenceRow, UploadTenderDocumentError> {
+    ) -> Result<TenderDocumentVersionRow, UploadTenderDocumentError> {
         upload::record_tender_document_upload(ctx, store_id, input)
     }
 
@@ -235,7 +235,7 @@ pub trait TenderDocumentServiceTrait: Sync + Send {
         ctx: &ServiceContext,
         store_id: &str,
         input: RecordReturnedQuoteTemplateInput,
-    ) -> Result<SyncFileReferenceRow, UploadTenderDocumentError> {
+    ) -> Result<TenderDocumentVersionRow, UploadTenderDocumentError> {
         upload::record_returned_quote_template(ctx, store_id, input)
     }
 
@@ -244,7 +244,7 @@ pub trait TenderDocumentServiceTrait: Sync + Send {
         ctx: &ServiceContext,
         store_id: &str,
         input: RemoveTenderDocumentVersionInput,
-    ) -> Result<SyncFileReferenceRow, RemoveTenderDocumentVersionError> {
+    ) -> Result<TenderDocumentVersionRow, RemoveTenderDocumentVersionError> {
         remove_version::remove_tender_document_version(ctx, store_id, input)
     }
 }

@@ -1285,11 +1285,24 @@ export type BatchOutboundShipmentResponse = {
 export type BatchPrescriptionInput = {
   continueOnError?: InputMaybe<Scalars['Boolean']['input']>;
   deletePrescriptionLines?: InputMaybe<Array<DeletePrescriptionLineInput>>;
+  deletePrescriptionServiceLines?: InputMaybe<
+    Array<DeletePrescriptionServiceLineInput>
+  >;
   deletePrescriptions?: InputMaybe<Array<Scalars['String']['input']>>;
   insertPrescriptionLines?: InputMaybe<Array<InsertPrescriptionLineInput>>;
+  /**
+   * Run after the stock lines and before updatePrescriptions, so a status
+   * change in the same batch sees them
+   */
+  insertPrescriptionServiceLines?: InputMaybe<
+    Array<InsertPrescriptionServiceLineInput>
+  >;
   insertPrescriptions?: InputMaybe<Array<InsertPrescriptionInput>>;
   setPrescribedQuantity?: InputMaybe<Array<SetPrescribedQuantityInput>>;
   updatePrescriptionLines?: InputMaybe<Array<UpdatePrescriptionLineInput>>;
+  updatePrescriptionServiceLines?: InputMaybe<
+    Array<UpdatePrescriptionServiceLineInput>
+  >;
   updatePrescriptions?: InputMaybe<Array<UpdatePrescriptionInput>>;
 };
 
@@ -1314,11 +1327,20 @@ export type BatchPrescriptionRequestResponse = {
 export type BatchPrescriptionResponse = {
   __typename: 'BatchPrescriptionResponse';
   deletePrescriptionLines?: Maybe<Array<DeletePrescriptionLineResponseWithId>>;
+  deletePrescriptionServiceLines?: Maybe<
+    Array<DeletePrescriptionServiceLineResponseWithId>
+  >;
   deletePrescriptions?: Maybe<Array<DeletePrescriptionResponseWithId>>;
   insertPrescriptionLines?: Maybe<Array<InsertPrescriptionLineResponseWithId>>;
+  insertPrescriptionServiceLines?: Maybe<
+    Array<InsertPrescriptionServiceLineResponseWithId>
+  >;
   insertPrescriptions?: Maybe<Array<InsertPrescriptionResponseWithId>>;
   setPrescribedQuantity?: Maybe<Array<SetPrescribedQuantityWithId>>;
   updatePrescriptionLines?: Maybe<Array<UpdatePrescriptionLineResponseWithId>>;
+  updatePrescriptionServiceLines?: Maybe<
+    Array<UpdatePrescriptionServiceLineResponseWithId>
+  >;
   updatePrescriptions?: Maybe<Array<UpdatePrescriptionResponseWithId>>;
 };
 
@@ -1596,18 +1618,21 @@ export type CannotEditInvoice =
     DeleteOutboundShipmentServiceLineErrorInterface &
     DeletePrescriptionErrorInterface &
     DeletePrescriptionLineErrorInterface &
+    DeletePrescriptionServiceLineErrorInterface &
     DeleteSupplierReturnErrorInterface &
     InsertInboundShipmentLineErrorInterface &
     InsertInboundShipmentServiceLineErrorInterface &
     InsertOutboundShipmentLineErrorInterface &
     InsertOutboundShipmentServiceLineErrorInterface &
     InsertPrescriptionLineErrorInterface &
+    InsertPrescriptionServiceLineErrorInterface &
     UpdateInboundShipmentErrorInterface &
     UpdateInboundShipmentLineErrorInterface &
     UpdateInboundShipmentServiceLineErrorInterface &
     UpdateOutboundShipmentLineErrorInterface &
     UpdateOutboundShipmentServiceLineErrorInterface &
-    UpdatePrescriptionLineErrorInterface & {
+    UpdatePrescriptionLineErrorInterface &
+    UpdatePrescriptionServiceLineErrorInterface & {
       __typename: 'CannotEditInvoice';
       description: Scalars['String']['output'];
     };
@@ -3155,6 +3180,29 @@ export type DeletePrescriptionResponseWithId = {
   response: DeletePrescriptionResponse;
 };
 
+export type DeletePrescriptionServiceLineError = {
+  __typename: 'DeletePrescriptionServiceLineError';
+  error: DeletePrescriptionServiceLineErrorInterface;
+};
+
+export type DeletePrescriptionServiceLineErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type DeletePrescriptionServiceLineInput = {
+  id: Scalars['String']['input'];
+};
+
+export type DeletePrescriptionServiceLineResponse =
+  | DeletePrescriptionServiceLineError
+  | DeleteResponse;
+
+export type DeletePrescriptionServiceLineResponseWithId = {
+  __typename: 'DeletePrescriptionServiceLineResponseWithId';
+  id: Scalars['String']['output'];
+  response: DeletePrescriptionServiceLineResponse;
+};
+
 export type DeletePurchaseOrderError = {
   __typename: 'DeletePurchaseOrderError';
   error: DeletePurchaseOrderErrorInterface;
@@ -4473,6 +4521,7 @@ export type ForeignKeyError = DeleteInboundShipmentLineErrorInterface &
   DeleteOutboundShipmentServiceLineErrorInterface &
   DeleteOutboundShipmentUnallocatedLineErrorInterface &
   DeletePrescriptionLineErrorInterface &
+  DeletePrescriptionServiceLineErrorInterface &
   DeleteResponseRequisitionLineErrorInterface &
   InsertInboundShipmentLineErrorInterface &
   InsertInboundShipmentServiceLineErrorInterface &
@@ -4480,6 +4529,7 @@ export type ForeignKeyError = DeleteInboundShipmentLineErrorInterface &
   InsertOutboundShipmentServiceLineErrorInterface &
   InsertOutboundShipmentUnallocatedLineErrorInterface &
   InsertPrescriptionLineErrorInterface &
+  InsertPrescriptionServiceLineErrorInterface &
   InsertPurchaseOrderLineErrorInterface &
   InsertRequestRequisitionLineErrorInterface &
   InsertResponseRequisitionLineErrorInterface &
@@ -4491,6 +4541,7 @@ export type ForeignKeyError = DeleteInboundShipmentLineErrorInterface &
   UpdateOutboundShipmentServiceLineErrorInterface &
   UpdateOutboundShipmentUnallocatedLineErrorInterface &
   UpdatePrescriptionLineErrorInterface &
+  UpdatePrescriptionServiceLineErrorInterface &
   UpdateRequestRequisitionLineErrorInterface &
   UpdateResponseRequisitionLineErrorInterface & {
     __typename: 'ForeignKeyError';
@@ -5842,6 +5893,36 @@ export type InsertPrescriptionResponseWithId = {
   __typename: 'InsertPrescriptionResponseWithId';
   id: Scalars['String']['output'];
   response: InsertPrescriptionResponse;
+};
+
+export type InsertPrescriptionServiceLineError = {
+  __typename: 'InsertPrescriptionServiceLineError';
+  error: InsertPrescriptionServiceLineErrorInterface;
+};
+
+export type InsertPrescriptionServiceLineErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type InsertPrescriptionServiceLineInput = {
+  id: Scalars['String']['input'];
+  invoiceId: Scalars['String']['input'];
+  /** Defaults to the default service item */
+  itemId?: InputMaybe<Scalars['String']['input']>;
+  name?: InputMaybe<Scalars['String']['input']>;
+  note?: InputMaybe<Scalars['String']['input']>;
+  taxPercentage?: InputMaybe<Scalars['Float']['input']>;
+  totalBeforeTax: Scalars['Float']['input'];
+};
+
+export type InsertPrescriptionServiceLineResponse =
+  | InsertPrescriptionServiceLineError
+  | InvoiceLineNode;
+
+export type InsertPrescriptionServiceLineResponseWithId = {
+  __typename: 'InsertPrescriptionServiceLineResponseWithId';
+  id: Scalars['String']['output'];
+  response: InsertPrescriptionServiceLineResponse;
 };
 
 export type InsertPrinterInput = {
@@ -7920,6 +8001,7 @@ export type Mutations = {
   deletePrescriptionLine: DeletePrescriptionLineResponse;
   deletePrescriptionRequest: DeletePrescriptionRequestResponse;
   deletePrescriptionRequestLine: DeletePrescriptionRequestLineResponse;
+  deletePrescriptionServiceLine: DeletePrescriptionServiceLineResponse;
   deletePurchaseOrder: DeletePurchaseOrderResponse;
   deletePurchaseOrderLines: Array<DeletePurchaseOrderLineResponseWithId>;
   deleteRequestRequisition: DeleteRequestRequisitionResponse;
@@ -8005,6 +8087,7 @@ export type Mutations = {
   insertPrescription: InsertPrescriptionResponse;
   insertPrescriptionLine: InsertPrescriptionLineResponse;
   insertPrescriptionRequest: InsertPrescriptionRequestResponse;
+  insertPrescriptionServiceLine: InsertPrescriptionServiceLineResponse;
   insertPrinter: InsertPrinterResponse;
   /**
    * Enrols a patient into a program by adding a program document to the patient's documents.
@@ -8105,6 +8188,7 @@ export type Mutations = {
   updatePrescription: UpdatePrescriptionResponse;
   updatePrescriptionLine: UpdatePrescriptionLineResponse;
   updatePrescriptionRequest: UpdatePrescriptionRequestResponse;
+  updatePrescriptionServiceLine: UpdatePrescriptionServiceLineResponse;
   updatePrinter: UpdatePrinterResponse;
   /** Updates an existing program document belonging to a patient. */
   updateProgramEnrolment: UpdateProgramEnrolmentResponse;
@@ -8355,6 +8439,11 @@ export type MutationsDeletePrescriptionRequestArgs = {
 
 export type MutationsDeletePrescriptionRequestLineArgs = {
   id: Scalars['String']['input'];
+  storeId: Scalars['String']['input'];
+};
+
+export type MutationsDeletePrescriptionServiceLineArgs = {
+  input: DeletePrescriptionServiceLineInput;
   storeId: Scalars['String']['input'];
 };
 
@@ -8622,6 +8711,11 @@ export type MutationsInsertPrescriptionLineArgs = {
 
 export type MutationsInsertPrescriptionRequestArgs = {
   input: InsertPrescriptionRequestInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type MutationsInsertPrescriptionServiceLineArgs = {
+  input: InsertPrescriptionServiceLineInput;
   storeId: Scalars['String']['input'];
 };
 
@@ -8959,6 +9053,11 @@ export type MutationsUpdatePrescriptionLineArgs = {
 
 export type MutationsUpdatePrescriptionRequestArgs = {
   input: UpdatePrescriptionRequestInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type MutationsUpdatePrescriptionServiceLineArgs = {
+  input: UpdatePrescriptionServiceLineInput;
   storeId: Scalars['String']['input'];
 };
 
@@ -12273,6 +12372,7 @@ export type RecordNotFound = AddFromMasterListErrorInterface &
   DeleteOutboundShipmentUnallocatedLineErrorInterface &
   DeletePrescriptionErrorInterface &
   DeletePrescriptionLineErrorInterface &
+  DeletePrescriptionServiceLineErrorInterface &
   DeletePurchaseOrderErrorInterface &
   DeletePurchaseOrderLineInterface &
   DeleteRequestRequisitionErrorInterface &
@@ -12316,6 +12416,7 @@ export type RecordNotFound = AddFromMasterListErrorInterface &
   UpdateOutboundShipmentUnallocatedLineErrorInterface &
   UpdatePrescriptionErrorInterface &
   UpdatePrescriptionLineErrorInterface &
+  UpdatePrescriptionServiceLineErrorInterface &
   UpdateRequestRequisitionErrorInterface &
   UpdateRequestRequisitionLineErrorInterface &
   UpdateResponseRequisitionErrorInterface &
@@ -12420,7 +12521,7 @@ export type RemoveTenderDocumentVersionErrorInterface = {
 };
 
 export type RemoveTenderDocumentVersionInput = {
-  /** The version's file reference id */
+  /** The version's id */
   id: Scalars['String']['input'];
 };
 
@@ -14691,7 +14792,7 @@ export type TenderDocumentNode = {
    * in this list, counting from 1. Each is downloaded from
    * `/sync_files/tender_document/{document id}/{version id}`
    */
-  versions: Array<SyncFileReferenceNode>;
+  versions: Array<TenderDocumentVersionNode>;
 };
 
 /**
@@ -14710,6 +14811,18 @@ export enum TenderDocumentPurpose {
   ReturnedQuoteTemplate = 'RETURNED_QUOTE_TEMPLATE',
   SignedAgreement = 'SIGNED_AGREEMENT',
 }
+
+export type TenderDocumentVersionNode = {
+  __typename: 'TenderDocumentVersionNode';
+  /** When the file was uploaded, or downloaded from Health Supply Hub */
+  createdDatetime: Scalars['DateTime']['output'];
+  fileName: Scalars['String']['output'];
+  id: Scalars['String']['output'];
+  mimeType?: Maybe<Scalars['String']['output']>;
+  totalBytes: Scalars['Int']['output'];
+  /** The user who uploaded the file, or downloaded it from Health Supply Hub */
+  user?: Maybe<UserNode>;
+};
 
 export enum TenderEstimatedCostBasis {
   AveragePrice = 'AVERAGE_PRICE',
@@ -16558,6 +16671,34 @@ export type UpdatePrescriptionResponseWithId = {
   __typename: 'UpdatePrescriptionResponseWithId';
   id: Scalars['String']['output'];
   response: UpdatePrescriptionResponse;
+};
+
+export type UpdatePrescriptionServiceLineError = {
+  __typename: 'UpdatePrescriptionServiceLineError';
+  error: UpdatePrescriptionServiceLineErrorInterface;
+};
+
+export type UpdatePrescriptionServiceLineErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type UpdatePrescriptionServiceLineInput = {
+  id: Scalars['String']['input'];
+  itemId?: InputMaybe<Scalars['String']['input']>;
+  name?: InputMaybe<Scalars['String']['input']>;
+  note?: InputMaybe<Scalars['String']['input']>;
+  tax?: InputMaybe<TaxInput>;
+  totalBeforeTax?: InputMaybe<Scalars['Float']['input']>;
+};
+
+export type UpdatePrescriptionServiceLineResponse =
+  | InvoiceLineNode
+  | UpdatePrescriptionServiceLineError;
+
+export type UpdatePrescriptionServiceLineResponseWithId = {
+  __typename: 'UpdatePrescriptionServiceLineResponseWithId';
+  id: Scalars['String']['output'];
+  response: UpdatePrescriptionServiceLineResponse;
 };
 
 export enum UpdatePrescriptionStatusInput {

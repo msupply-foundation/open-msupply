@@ -13,11 +13,11 @@ use diesel::{
 /// search counts a link only on a name that isn't deleted. So a name whose newest legacy record
 /// is marked deleted gets no HSH id, as the name translator does. Deletion itself is left alone.
 ///
-/// Which records are read depends on how the site syncs (`SETTINGS_SYNC_VERSION`):
-/// - `V5_V6` (the central server, and v6 remotes): legacy mSupply's records, in its row shape.
-///   Central also keeps the v7 records remotes push, including any non-patient name it refused,
-///   so those aren't read.
-/// - `V7`: legacy and v7 records, the newest of either. A remote that moved from v6 to v7 has
+/// Which records are read depends on how the site syncs:
+/// - The central server, and v6 remotes: legacy mSupply's records, in its row shape. Central also
+///   keeps the v7 records remotes push, including any non-patient name it refused, so those
+///   aren't read.
+/// - v7 remotes: legacy and v7 records, the newest of either. A remote that moved from v6 to v7 has
 ///   older legacy records, and a v7 record from central holds `hsh_id` once central runs 3.5.
 ///   A remote still on 3.4 keeps that record in `sync_buffer` but drops the field, so this is
 ///   where it gets it. A v7 record from a 3.4 central has no `hsh_id` and leaves the name blank,
@@ -66,7 +66,7 @@ impl MigrationFragment for Migrate {
             "#
         )?;
 
-        let sync_versions = if is_on_v7(connection)? {
+        let sync_versions = if is_v7_remote(connection)? {
             "'V5_V6', 'V7'"
         } else {
             "'V5_V6'"
@@ -138,20 +138,20 @@ impl MigrationFragment for Migrate {
     }
 }
 
-/// Whether `SETTINGS_SYNC_VERSION` says this site syncs over v7. The 3.0 migration
-/// `populate_sync_version` recorded it for every database. A central server stores `V5_V6`:
-/// it syncs with legacy mSupply over v5, and a database left on `V7` can't initialise from
-/// legacy mSupply.
-fn is_on_v7(connection: &StorageConnection) -> anyhow::Result<bool> {
+/// Whether this site is a remote that syncs over v7: whether a v7 push cursor has ever been
+/// written. Only the v7 remote sync client writes it, at first initialisation and on every push,
+/// and the central server never runs that client. `SETTINGS_SYNC_VERSION` can't tell them apart:
+/// a central server installed on 3.x stores `V7` there too.
+fn is_v7_remote(connection: &StorageConnection) -> anyhow::Result<bool> {
     // A scalar subquery so that a missing row reads as null rather than NotFound. The key is an
     // inline literal because on Postgres the id column is the `key_type` enum, which does not
     // compare with a text bind parameter.
-    let version: Option<String> =
-        diesel::select(diesel::dsl::sql::<diesel::sql_types::Nullable<Text>>(
-            "(SELECT value_string FROM key_value_store WHERE id = 'SETTINGS_SYNC_VERSION')",
+    let cursor_key: Option<i32> =
+        diesel::select(diesel::dsl::sql::<diesel::sql_types::Nullable<Integer>>(
+            "(SELECT 1 FROM key_value_store WHERE id = 'SYNC_PUSH_CURSOR_V7')",
         ))
         .get_result(connection.lock().connection())?;
-    Ok(version.as_deref() == Some("V7"))
+    Ok(cursor_key.is_some())
 }
 
 #[cfg(test)]
@@ -202,13 +202,38 @@ mod test {
         }
     }
 
+    /// How the migrated site syncs: `SETTINGS_SYNC_VERSION`, and the push cursor its remote sync
+    /// client wrote, if it has one.
+    struct Site {
+        sync_version: &'static str,
+        push_cursor: Option<&'static str>,
+    }
+
+    const CENTRAL: Site = Site {
+        sync_version: "V5_V6",
+        push_cursor: None,
+    };
+    /// A central server installed on 3.x stores `V7`, as a v7 remote does
+    const CENTRAL_INSTALLED_ON_3: Site = Site {
+        sync_version: "V7",
+        push_cursor: None,
+    };
+    const V6_REMOTE: Site = Site {
+        sync_version: "V5_V6",
+        push_cursor: Some("SYNC_PUSH_CURSOR_V6"),
+    };
+    const V7_REMOTE: Site = Site {
+        sync_version: "V7",
+        push_cursor: Some("SYNC_PUSH_CURSOR_V7"),
+    };
+
     /// Migrates a database holding names and records for them in `sync_buffer`, on a site whose
-    /// central server has `central_site_id` and that syncs over `sync_version`. Returns the
-    /// names and the changelog rows for names.
+    /// central server has `central_site_id` and that syncs as `site` says. Returns the names and
+    /// the changelog rows for names.
     async fn migrate_names(
         db_name: &str,
         central_site_id: Option<i32>,
-        sync_version: &str,
+        site: Site,
     ) -> (StorageConnection, Vec<NameHsh>, Vec<ChangelogName>) {
         let SetupResult { connection, .. } = setup_test(SetupOption {
             db_name,
@@ -238,8 +263,14 @@ mod test {
         run("UPDATE name SET deleted_datetime = '2025-06-01 00:00:00' WHERE id = 'deleted_here';");
         // Recorded by the 3.0 migration `populate_sync_version`
         run(&format!(
-            "UPDATE key_value_store SET value_string = '{sync_version}' WHERE id = 'SETTINGS_SYNC_VERSION';"
+            "UPDATE key_value_store SET value_string = '{}' WHERE id = 'SETTINGS_SYNC_VERSION';",
+            site.sync_version
         ));
+        if let Some(push_cursor) = site.push_cursor {
+            run(&format!(
+                "INSERT INTO key_value_store (id, value_int) VALUES ('{push_cursor}', 1);"
+            ));
+        }
         if let Some(central_site_id) = central_site_id {
             run(&format!(
                 "INSERT INTO key_value_store (id, value_int) VALUES ('SETTINGS_SYNC_CENTRAL_SERVER_SITE_ID', {central_site_id});"
@@ -321,39 +352,49 @@ mod test {
     }
 
     /// On the central server, and v6 remotes, only legacy records are read. Central keeps the v7
-    /// records remotes push, including names it refused
+    /// records remotes push, including names it refused, whatever `SETTINGS_SYNC_VERSION` says
     #[actix_rt::test]
     async fn migration_add_name_hsh_id() {
-        let (connection, names, changelog) =
-            migrate_names("migration_add_name_hsh_id", Some(9), "V5_V6").await;
+        for (db_name, site) in [
+            ("migration_add_name_hsh_id", CENTRAL),
+            (
+                "migration_add_name_hsh_id_central_installed_on_3",
+                CENTRAL_INSTALLED_ON_3,
+            ),
+            ("migration_add_name_hsh_id_v6_remote", V6_REMOTE),
+        ] {
+            let (connection, names, changelog) = migrate_names(db_name, Some(9), site).await;
 
-        assert_eq!(
-            names,
-            vec![
-                name("deleted_here", Some("org_4"), true),
-                name("linked", Some("org_1"), false),
-                // Not linked, and not deleted: non-patient names don't read the flag
-                name("merged_away", None, false),
-                name("patient", None, false),
-                name("v7_newest", Some("org_3"), false),
-                name("v7_unlinked", Some("org_6"), false),
-                name("v7_without_hsh_id", Some("org_5"), false),
-            ]
-        );
-        assert_deleted_here_kept(&connection);
+            assert_eq!(
+                names,
+                vec![
+                    name("deleted_here", Some("org_4"), true),
+                    name("linked", Some("org_1"), false),
+                    // Not linked, and not deleted: non-patient names don't read the flag
+                    name("merged_away", None, false),
+                    name("patient", None, false),
+                    name("v7_newest", Some("org_3"), false),
+                    name("v7_unlinked", Some("org_6"), false),
+                    name("v7_without_hsh_id", Some("org_5"), false),
+                ],
+                "{db_name}"
+            );
+            assert_deleted_here_kept(&connection);
 
-        // Only the names given an id are logged, stamped with the central server's site id, so
-        // remotes pull them and none pushes them back
-        assert_eq!(
-            changelog,
-            vec![
-                logged("deleted_here", 9),
-                logged("linked", 9),
-                logged("v7_newest", 9),
-                logged("v7_unlinked", 9),
-                logged("v7_without_hsh_id", 9),
-            ]
-        );
+            // Only the names given an id are logged, stamped with the central server's site id,
+            // so remotes pull them and none pushes them back
+            assert_eq!(
+                changelog,
+                vec![
+                    logged("deleted_here", 9),
+                    logged("linked", 9),
+                    logged("v7_newest", 9),
+                    logged("v7_unlinked", 9),
+                    logged("v7_without_hsh_id", 9),
+                ],
+                "{db_name}"
+            );
+        }
     }
 
     /// Without a central server site id, the changelog rows are stamped 0
@@ -362,7 +403,7 @@ mod test {
         let (_, _, changelog) = migrate_names(
             "migration_add_name_hsh_id_without_central_site_id",
             None,
-            "V5_V6",
+            CENTRAL,
         )
         .await;
 
@@ -378,13 +419,13 @@ mod test {
         );
     }
 
-    /// A site on v7 reads each name's newest record, legacy or v7. A v7 record without
+    /// A v7 remote reads each name's newest record, legacy or v7. A v7 record without
     /// `hsh_id` came from a 3.4 central and leaves the name blank, rather than falling back to
     /// an older legacy record
     #[actix_rt::test]
     async fn migration_add_name_hsh_id_on_v7() {
         let (connection, names, changelog) =
-            migrate_names("migration_add_name_hsh_id_on_v7", Some(9), "V7").await;
+            migrate_names("migration_add_name_hsh_id_on_v7", Some(9), V7_REMOTE).await;
 
         assert_eq!(
             names,

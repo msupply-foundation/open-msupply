@@ -172,6 +172,47 @@ pub enum ActivityLogType {
     TenderQuotesDownloadedFromHsh,
 }
 
+impl ActivityLogType {
+    /// Whether this is a tender (procurement) entry. Tenders never leave the central server, so
+    /// their entries are never sent to legacy mSupply (4D).
+    pub fn is_tender(&self) -> bool {
+        matches!(
+            self,
+            ActivityLogType::TenderCreated
+                | ActivityLogType::TenderDeleted
+                | ActivityLogType::TenderConfirmed
+                | ActivityLogType::TenderReturnedToPlanning
+                | ActivityLogType::TenderAdvertised
+                | ActivityLogType::TenderResponsesReceived
+                | ActivityLogType::TenderEvaluation
+                | ActivityLogType::TenderNegotiationAndAward
+                | ActivityLogType::TenderFinalised
+                | ActivityLogType::TenderQuoteChanged
+                | ActivityLogType::TenderDocumentVersionUploaded
+                | ActivityLogType::TenderDocumentVersionRemoved
+                | ActivityLogType::TenderDetailsChanged
+                | ActivityLogType::TenderLineAdded
+                | ActivityLogType::TenderLinesImported
+                | ActivityLogType::TenderLineChanged
+                | ActivityLogType::TenderLineDeleted
+                | ActivityLogType::TenderLinesMoved
+                | ActivityLogType::TenderAdvertisingRouteChanged
+                | ActivityLogType::TenderSupplierAdded
+                | ActivityLogType::TenderSupplierRemoved
+                | ActivityLogType::TenderSupplierUpdated
+                | ActivityLogType::TenderQuotesLoaded
+                | ActivityLogType::TenderQuotesReplaced
+                | ActivityLogType::TenderQuoteDeleted
+                | ActivityLogType::TenderExchangeRatesConfirmed
+                | ActivityLogType::TenderQuoteEvaluated
+                | ActivityLogType::TenderLineEvaluationChanged
+                | ActivityLogType::TenderUploadedToHsh
+                | ActivityLogType::TenderPublishedOnHsh
+                | ActivityLogType::TenderQuotesDownloadedFromHsh
+        )
+    }
+}
+
 #[derive(
     Clone,
     Queryable,
@@ -301,6 +342,17 @@ mod test {
     use util::assert_matches;
 
     use crate::{mock::MockDataInserts, test_db::setup_all};
+
+    #[test]
+    fn every_tender_type_is_a_tender_entry() {
+        for log_type in ActivityLogType::iter() {
+            assert_eq!(
+                log_type.is_tender(),
+                format!("{log_type:?}").starts_with("Tender"),
+                "{log_type:?}"
+            );
+        }
+    }
 
     #[actix_rt::test]
     async fn activity_log_type_enum() {

@@ -3,7 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- interactive-widget=resizes-content: in Chrome on Android the page
+         shrinks to the space above the on-screen keyboard, as the Android
+         app's WebView already does (MainActivity, #2161, #2352). Without it
+         the keyboard overlays the page, and a full-screen dialog's actions
+         sit under it. scripts/check-viewport-meta.mjs keeps it here. -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content"
+    />
     <title>Open mSupply</title>
     <script>
       // Apply the persisted theme before first paint so a dark-theme user

@@ -1,10 +1,11 @@
+use chrono::Utc;
 use repository::{
-    ActivityLogType, RepositoryError, SyncFileReferenceRow, SyncFileReferenceRowRepository,
-    TenderDocumentRowRepository, TransactionError,
+    ActivityLogType, RepositoryError, TenderDocumentRowRepository, TenderDocumentVersionRow,
+    TenderDocumentVersionRowRepository, TransactionError,
 };
 use serde_json::json;
 
-use super::{DocumentLock, TENDER_DOCUMENT_TABLE_NAME, document_lock, tender_document_versions};
+use super::{DocumentLock, document_lock, tender_document_versions};
 use crate::{
     activity_log::activity_log_entry,
     service_provider::ServiceContext,
@@ -13,7 +14,7 @@ use crate::{
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct RemoveTenderDocumentVersionInput {
-    /// The version's `sync_file_reference` id.
+    /// The `tender_document_version` id.
     pub id: String,
 }
 
@@ -31,25 +32,23 @@ pub enum RemoveTenderDocumentVersionError {
     DatabaseError(RepositoryError),
 }
 
-/// Hides the version from the tender by marking its file reference removed; the file is kept.
+/// Hides the version from the tender by marking it removed; the file is kept.
 /// The versions after it move down one number, and a document with no version left is no
 /// longer shown.
 pub fn remove_tender_document_version(
     ctx: &ServiceContext,
     store_id: &str,
     input: RemoveTenderDocumentVersionInput,
-) -> Result<SyncFileReferenceRow, RemoveTenderDocumentVersionError> {
+) -> Result<TenderDocumentVersionRow, RemoveTenderDocumentVersionError> {
     ctx.connection
         .transaction_sync(|connection| {
-            let file_repository = SyncFileReferenceRowRepository::new(connection);
-            let version = file_repository
+            let version_repository = TenderDocumentVersionRowRepository::new(connection);
+            let version = version_repository
                 .find_one_by_id(&input.id)?
-                .filter(|file| {
-                    file.table_name == TENDER_DOCUMENT_TABLE_NAME && file.deleted_datetime.is_none()
-                })
+                .filter(|version| version.removed_datetime.is_none())
                 .ok_or(RemoveTenderDocumentVersionError::VersionDoesNotExist)?;
             let document = TenderDocumentRowRepository::new(connection)
-                .find_one_by_id(&version.record_id)?
+                .find_one_by_id(&version.tender_document_id)?
                 .ok_or(RemoveTenderDocumentVersionError::VersionDoesNotExist)?;
             let tender = find_store_tender(connection, store_id, &document.tender_id)?;
             match document_lock(&tender, document.purpose) {
@@ -72,7 +71,7 @@ pub fn remove_tender_document_version(
             if document.hsh_file_id.is_some() && version_number == Some(1) {
                 return Err(RemoveTenderDocumentVersionError::DownloadedFromHsh);
             }
-            file_repository.delete(&version.id)?;
+            version_repository.mark_removed(&version.id, Utc::now().naive_utc())?;
 
             activity_log_entry(
                 ctx,
@@ -90,7 +89,7 @@ pub fn remove_tender_document_version(
                 None,
             )?;
 
-            file_repository
+            version_repository
                 .find_one_by_id(&version.id)?
                 .ok_or(RemoveTenderDocumentVersionError::VersionDoesNotExist)
         })
