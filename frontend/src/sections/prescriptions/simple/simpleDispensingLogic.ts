@@ -9,7 +9,9 @@ import {
   type AllocateUnit,
   type AllocationPreferences,
 } from '@/domain/allocation';
+import type { VisitCharge } from '@/plugin-sdk/types';
 import { isUnnamedPatientId } from '../patientName';
+import { chargesInput } from './visitCharges';
 import type {
   SimpleCommonMedicinesResult,
   SimpleDispensingItemsResult,
@@ -675,14 +677,16 @@ export const repricedLines = (
 
 /**
  * The batch save for a visit: the record, one line per batch taken (packs
- * split where needed, in allocation order), and the move to Picked.
+ * split where needed, in allocation order), a service line per charge
+ * (rules › charges), and the move to Picked.
  */
 export const dispenseInput = (
   prescriptionId: string,
   patientId: string,
   lines: readonly ListLine[],
   cards: readonly MedicineCard[],
-  newId: () => string
+  newId: () => string,
+  charges: readonly VisitCharge[] = []
 ) => ({
   insertPrescriptions: [{ id: prescriptionId, patientId }],
   insertPrescriptionLines: lines.flatMap(line => {
@@ -703,6 +707,7 @@ export const dispenseInput = (
         : [];
     });
   }),
+  insertPrescriptionServiceLines: chargesInput(prescriptionId, charges, newId),
   updatePrescriptions: [{ id: prescriptionId, status: 'PICKED' as const }],
   continueOnError: false,
 });
@@ -723,7 +728,8 @@ export type DispenseOutcome = 'saved' | 'line-refused' | 'refused';
 
 export const dispenseOutcome = (
   result: SimpleDispenseResult['batchPrescription'],
-  expectedLines: number
+  expectedLines: number,
+  expectedCharges = 0
 ): DispenseOutcome => {
   const lines = result.insertPrescriptionLines ?? [];
   if (
@@ -735,8 +741,11 @@ export const dispenseOutcome = (
   // A save with no lines dispenses nothing, whatever came back.
   if (expectedLines <= 0) return 'refused';
   const records = result.insertPrescriptions ?? [];
+  const charges = result.insertPrescriptionServiceLines ?? [];
   const updates = result.updatePrescriptions ?? [];
   const saved =
+    charges.length === expectedCharges &&
+    charges.every(charge => charge.response.__typename === 'InvoiceLineNode') &&
     records.length === 1 &&
     records.every(record => record.response.__typename === 'InvoiceNode') &&
     lines.length === expectedLines &&
@@ -847,6 +856,8 @@ export interface DispenseCalls {
    * it. Two when not given.
    */
   priceDecimals?: number;
+  /** The visit's charges, saved as service lines (rules › charges). */
+  charges?: readonly VisitCharge[];
 }
 
 /**
@@ -929,7 +940,8 @@ export const dispenseVisit = async (
     patient.id,
     listed,
     fresh,
-    calls.newId
+    calls.newId,
+    calls.charges
   );
   if (input.insertPrescriptionLines.length === 0)
     return { kind: 'failed', checked };

@@ -26,6 +26,7 @@
               "--kb-accordion-content-height": "0px",
               "--ripple-color": "transparent",
               "--chip-colour": "transparent",
+              "--tag-colour": "transparent",
               "--table-leading-col": "2.75rem",
               "--content-footer-gap": "0.75rem"
             }

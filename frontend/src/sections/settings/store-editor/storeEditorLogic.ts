@@ -527,6 +527,7 @@ const BOOL_PREFERENCE_KEYS = [
   'doNotPrintPlaceholderLineLabels',
   'canChangeTargetMonthsOfStock',
   'promptForBatchAndExpiryOnInboundShipments',
+  'canConfirmOwnTender',
 ] as const satisfies readonly PreferenceKeyOf<boolean>[];
 const NUMBER_PREFERENCE_KEYS = [
   'numberOfMonthsToCheckForConsumptionWhenCalculatingOutOfStockProducts',

@@ -1,0 +1,24 @@
+query OrganisationsByTenderRequest($tenderRequestId: String!) {
+  organisationsByTenderRequest(tenderRequestId: $tenderRequestId) {
+    __typename
+    ... on OrganisationsByTenderRequestNode {
+      suppliers {
+        totalCount
+        nodes {
+          ...Organisation
+        }
+      }
+      manufacturers {
+        totalCount
+        nodes {
+          ...Organisation
+        }
+      }
+    }
+    ... on NodeError {
+      error {
+        description
+      }
+    }
+  }
+}

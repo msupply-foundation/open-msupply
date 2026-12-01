@@ -29,8 +29,14 @@ export interface LabelledValueProps extends JSX.HTMLAttributes<HTMLDivElement> {
    * dialog's header context row), where the stack costs a second line of header
    * for one word. Inline is for a SHORT value — a long one wraps under a label
    * it no longer sits beside; stack those.
+   *
+   * `spread` sets them on one line too, the label at the inline start and the
+   * value at the inline end, its figures in even widths: for a short column
+   * of counts or totals read down the right edge ("With supply conditions …
+   * 2 of 3"), where each figure lines up under the one above. A value too long
+   * for the line wraps under the label, still at the end.
    */
-  layout?: 'stacked' | 'inline';
+  layout?: 'stacked' | 'inline' | 'spread';
   /**
    * The value, shown below the label in body text. Pass any node (text, a
    * chip, etc.).

@@ -71,6 +71,7 @@ mod scheduled_tasks;
 mod serve_frontend;
 pub mod static_files;
 pub mod support;
+mod tender_files;
 mod upload_fridge_tag;
 pub use self::logging::*;
 mod custom_translations;

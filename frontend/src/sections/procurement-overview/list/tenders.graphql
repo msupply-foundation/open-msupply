@@ -1,0 +1,79 @@
+# Tenders list (spec/procurement/overview S1). Filter, sort and pagination are
+# the generated TenderFilterInput / TenderSortInput / PaginationInput, so the
+# URL state maps straight onto the query with no remapping (kdd/type-safety).
+
+fragment TenderRow on TenderNode {
+  id
+  number
+  status
+  description
+  method
+  sourcingType
+  reference
+  createdDatetime
+  advertisedDatetime
+  responseDeadlineDatetime
+  term
+  contractPeriodYears
+  contractPeriodMonths
+  contractEndDate
+  # Read off the log's own flag: a tender returned to Planning has no
+  # confirmation date, yet can never be deleted.
+  everConfirmed
+}
+
+query tenders(
+  $storeId: String!
+  $filter: TenderFilterInput
+  $sort: [TenderSortInput!]
+  $page: PaginationInput
+  $timezoneOffset: Int
+) {
+  tenders(
+    storeId: $storeId
+    filter: $filter
+    sort: $sort
+    page: $page
+    timezoneOffset: $timezoneOffset
+  ) {
+    ... on TenderConnector {
+      __typename
+      totalCount
+      nodes {
+        ...TenderRow
+      }
+    }
+  }
+}
+
+# Each tender is deleted or duplicated on its own: the result is one entry per
+# id, so a refused tender never blocks the rest.
+mutation deleteTenders($storeId: String!, $ids: [String!]!) {
+  deleteTenders(storeId: $storeId, ids: $ids) {
+    id
+    response {
+      __typename
+      ... on DeleteTenderError {
+        error {
+          __typename
+          description
+        }
+      }
+    }
+  }
+}
+
+mutation duplicateTenders($storeId: String!, $ids: [String!]!) {
+  duplicateTenders(storeId: $storeId, ids: $ids) {
+    id
+    response {
+      __typename
+      ... on DuplicateTenderError {
+        error {
+          __typename
+          description
+        }
+      }
+    }
+  }
+}

@@ -5,11 +5,12 @@ use crate::{
         repair_source_site_id::repair_source_site_id, sync_buffer::get_sync_buffer_for_table,
         sync_status::logger::SyncStep,
     },
+    sync_v7::catch_up::v7_only_catch_up_requests,
 };
 use log::warn;
 use repository::{
     KeyType, KeyValueStoreRepository, RepositoryError, StorageConnection, SyncAction,
-    SyncBufferRepository, SyncVersion,
+    SyncBufferRepository, SyncRequestRepository, SyncVersion,
 };
 
 use std::sync::Arc;
@@ -387,9 +388,6 @@ impl SynchroniserV5V6 {
     }
 
     async fn try_upgrade_to_v7(&self, ctx: &ServiceContext) -> Result<(), SyncError> {
-        use crate::cursor_controller::CursorController;
-        use repository::SyncVersion;
-
         let response = match self.remote.sync_api_v5.v7_url_and_upgrade().await {
             Ok(r) => r,
             // Treat any v7_url_and_upgrade error (e.g. 503 stores_not_migrated
@@ -398,19 +396,7 @@ impl SynchroniserV5V6 {
             Err(error) => return Err(SyncError::V7UpgradeFailed(error)),
         };
 
-        let kv = KeyValueStoreRepository::new(&ctx.connection);
-        kv.set_string(KeyType::SettingsSyncUrl, Some(response.v7_url))?;
-        SyncVersion::set(&ctx.connection, SyncVersion::V7)?;
-
-        // Carry v6 cursors over to v7. See `adjust_v6_pull_cursor` for why we subtract 1.
-        let v6_push = CursorController::new(KeyType::SyncPushCursorV6).get(&ctx.connection)?;
-        let v7_push = adjust_v6_cursor(v6_push) as u64;
-        log::info!("V6->V7 cursor copy: push {} -> {}", v6_push, v7_push);
-        CursorController::new(KeyType::SyncPushCursorV7).update(&ctx.connection, v7_push)?;
-        let v6_pull = CursorController::new(KeyType::SyncPullCursorV6).get(&ctx.connection)?;
-        let v7_pull = adjust_v6_cursor(v6_pull) as u64;
-        log::info!("V6->V7 cursor copy: pull {} -> {}", v6_pull, v7_pull);
-        CursorController::new(KeyType::SyncPullCursorV7).update(&ctx.connection, v7_pull)?;
+        switch_to_v7(&ctx.connection, response.v7_url)?;
 
         // The v7 token is acquired lazily at the start of the next sync cycle
         // (see `SynchroniserV7::sync`), so any get_token failure surfaces
@@ -418,6 +404,47 @@ impl SynchroniserV5V6 {
         log::info!("v7 upgrade complete; switching to v7 on next sync cycle");
         Ok(())
     }
+}
+
+/// Switch this site from sync v6 to v7, from the next sync cycle on.
+pub(crate) fn switch_to_v7(
+    connection: &StorageConnection,
+    v7_url: String,
+) -> Result<(), RepositoryError> {
+    use crate::cursor_controller::CursorController;
+    use repository::SyncVersion;
+
+    // Carry v6 cursors over to v7. See `adjust_v6_cursor` for why we subtract 1.
+    let v6_push = CursorController::new(KeyType::SyncPushCursorV6).get(connection)?;
+    let v7_push = adjust_v6_cursor(v6_push) as u64;
+    let v6_pull = CursorController::new(KeyType::SyncPullCursorV6).get(connection)?;
+    let v7_pull = adjust_v6_cursor(v6_pull) as u64;
+
+    // Queued first and in one transaction with the switch, so a failure leaves the
+    // database on v6 to retry the whole move next cycle, rather than on v7 without the
+    // catch-up or with it queued twice. The key_value_store cache is written before
+    // the database and isn't rolled back, so after a failure here the running process
+    // may still read v7 until it restarts.
+    connection
+        .transaction_sync(|connection| {
+            // Central's rows in v7-only tables behind the carried-over pull cursor were
+            // never sent over v6; pull those tables once the site is on v7 (see `catch_up`).
+            let kv = KeyValueStoreRepository::new(connection);
+            let now = chrono::Utc::now().naive_utc();
+            let sync_request_repo = SyncRequestRepository::new(connection);
+            for request in v7_only_catch_up_requests(kv.get_current_site_id()?, now) {
+                sync_request_repo.upsert_one(&request)?;
+            }
+
+            kv.set_string(KeyType::SettingsSyncUrl, Some(v7_url))?;
+            SyncVersion::set(connection, SyncVersion::V7)?;
+
+            log::info!("V6->V7 cursor copy: push {} -> {}", v6_push, v7_push);
+            CursorController::new(KeyType::SyncPushCursorV7).update(connection, v7_push)?;
+            log::info!("V6->V7 cursor copy: pull {} -> {}", v6_pull, v7_pull);
+            CursorController::new(KeyType::SyncPullCursorV7).update(connection, v7_pull)
+        })
+        .map_err(|error| error.to_inner_error())
 }
 
 pub(crate) fn run_post_sync_triggers(

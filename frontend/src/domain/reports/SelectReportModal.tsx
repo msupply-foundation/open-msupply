@@ -1,4 +1,11 @@
-import { createResource, createSignal, Show, type Component } from 'solid-js';
+import {
+  children,
+  createResource,
+  createSignal,
+  Show,
+  type Component,
+  type JSX,
+} from 'solid-js';
 import { gated } from '../../api/gated';
 import { t, type LocaleKey } from '../../intl';
 import { Dialog } from '../../ui/elements/feedback/Dialog';
@@ -62,6 +69,12 @@ export interface SelectReportModalProps {
    * (spec/internal-orders rules § printing).
    */
   seedArgs?: Record<string, unknown>;
+  /**
+   * The host's own downloads, beneath the form picker (spec/reports S4): a
+   * file of the record that isn't one of its reports, such as a tender's
+   * items list. Each closes nothing; it downloads and the dialog stays.
+   */
+  extra?: JSX.Element;
   onClose: () => void;
 }
 
@@ -196,6 +209,10 @@ export const SelectReportModal: Component<SelectReportModalProps> = props => {
     void runGenerate(format);
   };
 
+  // Read to test and to render, so resolved once (kdd/solid-reactivity-
+  // pitfalls §3).
+  const extra = children(() => props.extra);
+
   const busy = () => phase() === 'generating';
   const disabled = () => !selected() || busy();
 
@@ -289,6 +306,9 @@ export const SelectReportModal: Component<SelectReportModalProps> = props => {
               label={t('title.select-a-form')}
               hideLabel
               focusTarget={picker}
+              // The dialog opens on the picker; its listbox waits for the
+              // user, so it doesn't cover the dialog's buttons on arrival.
+              openOnFocus={false}
               inputTestId="report-select-input"
               items={options()}
               itemToString={reportLabel}
@@ -316,6 +336,9 @@ export const SelectReportModal: Component<SelectReportModalProps> = props => {
                 </Stack>
               </Alert>
             )}
+          </Show>
+          <Show when={extra()}>
+            <div data-testid="report-extra">{extra()}</div>
           </Show>
           <Show when={busy()}>
             <Spinner center />
