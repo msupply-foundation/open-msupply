@@ -1,10 +1,4 @@
-import {
-  formatList,
-  localisedDateTime,
-  t,
-  tPlural,
-  type LocaleKey,
-} from '@/intl';
+import { localisedDateTime, t, tPlural, type LocaleKey } from '@/intl';
 import { EMPTY_FIELD_VALUE } from '@/domain/customFields/display';
 import type { StepFlag } from '../procurement/frame/TenderPageContext';
 import type { StepKey } from '../procurement/frame/tenderSteps';
@@ -17,7 +11,6 @@ import {
   type ConfirmGap,
 } from '../procurement-plan/planDetails';
 import {
-  gapLines,
   itemsGaps,
   itemsStepFlag,
   type TenderLine,
@@ -43,25 +36,22 @@ export type GapStep = Extract<StepKey, 'plan' | 'items' | 'source'>;
 
 // ── Who can confirm ─────────────────────────────────────────────────────────
 
-const CANNOT_CONFIRM: Record<
-  NonNullable<ConfirmPermission['reason']>,
-  LocaleKey
-> = {
-  NO_CONFIRM_ABILITY: 'tender.sourcing.cannot-confirm-ability',
-  OWN_TENDER: 'tender.sourcing.cannot-confirm-own',
-};
-
 /**
  * Why the user can't confirm, explained before they try: without the
- * "confirm tenders" ability, or as the tender's creator where the store's
- * "confirm own tender" preference is off. Undefined when they can.
+ * "confirm tenders" ability, naming the signed-in user (`name`) as the
+ * procurement officer the spec's roles give that set of abilities, or as the
+ * tender's creator where the store's "confirm own tender" preference is off.
+ * Undefined when they can.
  */
 export const cannotConfirmMessage = (
-  permission: ConfirmPermission | undefined
+  permission: ConfirmPermission | undefined,
+  name: string
 ): string | undefined => {
   if (!permission || permission.canConfirm || !permission.reason)
     return undefined;
-  return t(CANNOT_CONFIRM[permission.reason]);
+  return permission.reason === 'NO_CONFIRM_ABILITY'
+    ? t('tender.sourcing.cannot-confirm-officer', { name })
+    : t('tender.sourcing.cannot-confirm-own');
 };
 
 // ── Gaps ────────────────────────────────────────────────────────────────────
@@ -74,39 +64,74 @@ export type GapLine = {
 };
 
 /**
- * Every page's gaps, one per line, each starting with its page: the plan's
- * (the missing details by their field labels in field order, then the
- * deadline order), then the Items tab's in its own wording, then Source's.
- * The Items wording is worked out from the lines, as the Items tab does.
+ * Every page's gaps, one per line, each starting with its page: the plan's,
+ * one per missing detail by its field label in field order, then the
+ * deadline order; then the Items tab's, worked out from the lines as the
+ * Items tab does; then Source's.
  */
 export const confirmGapLines = (
   gaps: readonly ConfirmGap[],
   lines: readonly TenderLine[]
 ): GapLine[] => {
   const result: GapLine[] = [];
-  const plan = planGaps(gaps);
-  const missing = plan.filter(
-    (gap): gap is keyof typeof GAP_LABEL => gap in GAP_LABEL
-  );
-  if (missing.length > 0)
-    result.push({
-      step: 'plan',
-      key: 'tender.sourcing.gap-plan-missing',
-      vars: { fields: formatList(missing.map(gap => t(GAP_LABEL[gap]))) },
-    });
-  if (plan.includes('RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'))
-    result.push({ step: 'plan', key: 'tender.sourcing.gap-plan-deadline' });
+  for (const gap of planGaps(gaps))
+    result.push(
+      isMissingField(gap)
+        ? {
+            step: 'plan',
+            key: 'tender.sourcing.gap-plan-missing',
+            vars: { fields: t(GAP_LABEL[gap]) },
+          }
+        : { step: 'plan', key: 'tender.sourcing.gap-plan-deadline' }
+    );
   if (gaps.includes('NO_LINES') || gaps.includes('INCOMPLETE_LINES'))
-    for (const gap of gapLines(itemsGaps(lines)))
-      result.push({
-        step: 'items',
-        key: 'tender.sourcing.gap-items',
-        vars: { gap },
-      });
+    for (const gap of itemsGaps(lines))
+      result.push(
+        gap.kind === 'noLines'
+          ? { step: 'items', key: 'tender.sourcing.gap-items-none' }
+          : {
+              step: 'items',
+              key: 'tender.sourcing.gap-items',
+              vars: {
+                gap: tPlural('tender.items.gap-missing-quantity', gap.count),
+              },
+            }
+      );
   if (gaps.includes('NO_INVITED_SUPPLIER'))
     result.push({ step: 'source', key: 'tender.sourcing.gap-source' });
   return result;
 };
+
+/**
+ * The heading over the gaps, counting the lines under it: "Fix this before
+ * confirming:" for one, "Fix these 3 things before confirming:" for more.
+ */
+export const gapsHeading = (count: number): string =>
+  tPlural('tender.sourcing.fix-before-confirming', count);
+
+/**
+ * How many things each step holds to fix, as its step's flag counts them:
+ * the plan's gaps, the items missing a quantity (or one for no items), and
+ * one for Source's.
+ */
+export const stepFixCounts = (
+  gaps: readonly ConfirmGap[],
+  lines: readonly TenderLine[]
+): Record<GapStep, number> => {
+  const flags = openingStepFlags(gaps, lines);
+  return {
+    plan: flags.plan?.count ?? 0,
+    items: flags.items?.count ?? 0,
+    source: listsSourceGap(gaps) ? 1 : 0,
+  };
+};
+
+/** "· 3 to fix" after a step's name, or nothing when it holds no gap. */
+export const stepFixText = (count: number): string | undefined =>
+  count > 0 ? tPlural('tender.sourcing.step-to-fix', count) : undefined;
+
+const isMissingField = (gap: ConfirmGap): gap is keyof typeof GAP_LABEL =>
+  gap in GAP_LABEL;
 
 export const gapText = (line: GapLine): string => t(line.key, line.vars);
 

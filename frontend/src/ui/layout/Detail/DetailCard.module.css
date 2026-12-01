@@ -98,6 +98,17 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* `attention`: what the card still needs, after the title on its line, in
+   the warning severity mixed into the body text as Alert's warning text is,
+   so it holds its contrast in both themes. It wraps within itself rather
+   than pushing the header's actions off the line. */
+.attention {
+  min-inline-size: 0;
+  color: color-mix(in srgb, var(--warning-main) 40%, var(--text-body));
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
 .title {
   margin: 0;
   font-size: var(--text-md);

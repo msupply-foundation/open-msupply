@@ -192,6 +192,19 @@ describe('InlineLinkButton', () => {
     expect(span.textContent).toBe('Incoterm');
   });
 
+  it('hands its span to a ref, so a focus target can bind to it', () => {
+    let bound: unknown;
+    const span = createRoot(d => {
+      dispose = d;
+      return (
+        <InlineLinkButton onClick={() => {}} ref={el => (bound = el)}>
+          Incoterm
+        </InlineLinkButton>
+      );
+    });
+    expect(bound).toBe(span);
+  });
+
   it('takes the text colour by default, and the action blue as an action', () => {
     expect(mount().span.getAttribute('data-tone')).toBe('text');
     dispose?.();

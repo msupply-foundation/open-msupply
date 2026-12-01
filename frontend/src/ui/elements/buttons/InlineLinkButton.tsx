@@ -16,6 +16,11 @@ export interface InlineLinkButtonProps {
   tone?: 'text' | 'action';
   /** `data-testid` (locale-stable test hook, e2e/TESTIDS.md). */
   testId?: string;
+  /**
+   * The focusable span — what a focus target binds to
+   * (ui/utils/createFocusTarget), as DateField forwards its own `ref`.
+   */
+  ref?: (el: HTMLSpanElement) => void;
 }
 
 /*
@@ -58,6 +63,7 @@ export const InlineLinkButton = (props: InlineLinkButtonProps) => {
   };
   return (
     <span
+      ref={el => props.ref?.(el)}
       role="button"
       tabIndex={0}
       class={styles.button}

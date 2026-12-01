@@ -45,8 +45,8 @@ describe('OMS-REG-PRCM-02.2 confirming a tender in Planning moves it to Confirme
     expect(
       moveOutcome({ __typename: 'TenderNode', status: 'CONFIRMED' })
     ).toEqual({ kind: 'moved', status: 'CONFIRMED' });
-    expect(visibleNotice(confirmedNotice(), 'CONFIRMED')).toEqual(
-      confirmedNotice()
+    expect(visibleNotice(confirmedNotice('OTHER'), 'CONFIRMED')).toEqual(
+      confirmedNotice('OTHER')
     );
   });
 });
@@ -128,7 +128,7 @@ describe('OMS-REG-PRCM-02.16 returning a confirmed tender to Planning moves it t
 describe('OMS-REG-PRCM-02.17 returning a tender to Planning clears when and by whom it was confirmed', () => {
   it('drops the confirmed line and the confirmed message', () => {
     expect(routeRow('PLANNING').kind).not.toBe('confirmed');
-    expect(visibleNotice(confirmedNotice(), 'PLANNING')).toBeUndefined();
+    expect(visibleNotice(confirmedNotice('OTHER'), 'PLANNING')).toBeUndefined();
   });
 });
 
@@ -146,7 +146,7 @@ describe('OMS-REG-PRCM-02.18 confirming a returned tender again moves it to Conf
     expect(routeRow('CONFIRMED')).toEqual({
       kind: 'confirmed',
     });
-    expect(visibleNotice(confirmedNotice(), 'CONFIRMED')).toBeDefined();
+    expect(visibleNotice(confirmedNotice('OTHER'), 'CONFIRMED')).toBeDefined();
   });
 });
 
@@ -195,7 +195,7 @@ describe('OMS-REG-PRCM-05.11 with “confirm own tender” on, the creator can c
       canConfirm: true,
       reason: null,
     };
-    expect(cannotConfirmMessage(permission)).toBeUndefined();
+    expect(cannotConfirmMessage(permission, 'Ana Lima')).toBeUndefined();
     expect(canPressConfirm([], permission, false)).toBe(true);
   });
 });
@@ -208,7 +208,7 @@ describe('OMS-REG-PRCM-05.12 with the preference off, the creator can’t confir
   };
 
   it('tells the creator why and keeps Confirm disabled', () => {
-    expect(cannotConfirmMessage(permission)).toBe(
+    expect(cannotConfirmMessage(permission, 'Ana Lima')).toBe(
       'tender.sourcing.cannot-confirm-own'
     );
     expect(canPressConfirm([], permission, false)).toBe(false);
