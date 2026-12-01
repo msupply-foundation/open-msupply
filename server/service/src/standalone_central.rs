@@ -292,7 +292,7 @@ mod test {
         StoreRowRepository, UserAccountRowRepository, UserPermissionFilter,
         UserPermissionRepository, mock::MockDataInserts, test_db::setup_all,
     };
-    use util::assert_matches;
+    use util::{assert_matches, constants::SYSTEM_NAME_CODES};
 
     fn input() -> InitialiseAsCentralServerInput {
         InitialiseAsCentralServerInput {
@@ -609,8 +609,13 @@ mod test {
             name_repo.find_by_trimmed_code("invad").unwrap(),
             vec![existing_invad]
         );
-        for code in ["build", "repack"] {
-            assert_eq!(name_repo.find_by_trimmed_code(code).unwrap().len(), 1);
+        // Catches a system name missing from the seed.
+        for code in SYSTEM_NAME_CODES {
+            assert_eq!(
+                name_repo.find_by_trimmed_code(code).unwrap().len(),
+                1,
+                "{code}"
+            );
         }
     }
 }

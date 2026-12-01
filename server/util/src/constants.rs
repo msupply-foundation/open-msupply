@@ -16,7 +16,11 @@ pub const AVG_NUMBER_OF_DAYS_IN_A_MONTH: f64 = 365.25 / 12.0;
 /// For use when service item is not specified in service invoice line
 pub const DEFAULT_SERVICE_ITEM_CODE: &str = "service";
 /// System names to not be included in name query
-pub const SYSTEM_NAME_CODES: &[&str] = &["invad", "build", "repack"];
+pub const SYSTEM_NAME_CODES: &[&str] = &[
+    INVENTORY_ADJUSTMENT_NAME_CODE,
+    BUILD_NAME_CODE,
+    REPACK_NAME_CODE,
+];
 /// Stock line issue expiry warning offset from now
 pub fn stock_line_expiring_soon_offset() -> Duration {
     Duration::weeks(6)
