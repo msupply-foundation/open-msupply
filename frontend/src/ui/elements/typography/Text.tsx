@@ -2,18 +2,25 @@ import { splitProps, type JSX } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import styles from './Text.module.css';
 
-export type TextVariant = 'body' | 'bodySmall' | 'heading' | 'subtitle';
+export type TextVariant =
+  'body' | 'bodySmall' | 'heading' | 'leadHeading' | 'subtitle';
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
 
 export interface TextProps extends JSX.HTMLAttributes<HTMLElement> {
-  /** The type style — size + line-height + weight only. Never colour. */
+  /**
+   * The type style — size + line-height + weight only. Never colour.
+   * `leadHeading` is the larger step a page body leads with when it has no
+   * table or form yet: an empty page's heading, as on the tender Items tab
+   * (the size and weight EmptyState's "Nothing here" uses). One per screen
+   * at most; a section or card heading is `heading`.
+   */
   variant?: TextVariant;
   /**
-   * Heading rank (`<h1>`–`<h6>`), for `variant="heading"` only. Decoupled from
-   * the visual size (WCAG 2.2 / principle #9): pick the level that keeps the
-   * document outline correct, not the one that "looks the right size". Ignored
-   * once `as` is set. Defaults to 2 (a heading is usually the top of its
-   * region).
+   * Heading rank (`<h1>`–`<h6>`), for `variant="heading"` and
+   * `variant="leadHeading"` only. Decoupled from the visual size (WCAG 2.2 /
+   * principle #9): pick the level that keeps the document outline correct,
+   * not the one that "looks the right size". Ignored once `as` is set.
+   * Defaults to 2 (a heading is usually the top of its region).
    */
   level?: HeadingLevel;
   /** Render a different element without changing the visual style. */
@@ -27,19 +34,23 @@ export interface TextProps extends JSX.HTMLAttributes<HTMLElement> {
   mono?: boolean;
 }
 
-/* Default element per variant. `heading` is overridden by `level` below. */
+/* Default element per variant. The headings' rank is overridden by `level`
+   below. */
 const DEFAULT_ELEMENT: Record<TextVariant, string> = {
   body: 'p',
   bodySmall: 'p',
   heading: 'h2',
+  leadHeading: 'h2',
   subtitle: 'p',
 };
 
 /*
  * Text — the shared type primitive. Deliberately hand-rolled, pure CSS: there's
- * no interaction or a11y contract to buy, just the app's four type styles
- * (body / bodySmall / heading / subtitle, ported from the current app's MUI
- * body1 / body2 / h6 / subtitle1 — see TEXT_SPEC_DRAFT.md).
+ * no interaction or a11y contract to buy, just the app's type styles (body /
+ * bodySmall / heading / subtitle, ported from the current app's MUI body1 /
+ * body2 / h6 / subtitle1 — see TEXT_SPEC_DRAFT.md — plus leadHeading, the
+ * one larger heading step: the size EmptyState's heading has, for an empty
+ * page's heading; kdd/typography-text).
  *
  * Two rules define its scope:
  *  - It sets size/line-height/weight only, NEVER colour — `color: inherit`, so
@@ -63,7 +74,7 @@ export const Text = (props: TextProps) => {
   const variant = (): TextVariant => local.variant ?? 'body';
   const element = () =>
     local.as ??
-    (variant() === 'heading'
+    (variant() === 'heading' || variant() === 'leadHeading'
       ? `h${local.level ?? 2}`
       : DEFAULT_ELEMENT[variant()]);
   const cls = () => {
