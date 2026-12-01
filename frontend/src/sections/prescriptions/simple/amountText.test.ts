@@ -54,4 +54,19 @@ describe('how the Simple screen writes an amount', () => {
       'How many doses are there?'
     );
   });
+
+  it('leaves the unit out cleanly for a medicine with no unit name', () => {
+    const NO_UNIT = { lens: { kind: 'units' }, unitName: null } as const;
+    // No space left before the full stop (OMS-REG-DIS-12.57).
+    expect(amountText(NO_UNIT, 'messages.stock-now-shows', 12)).toBe(
+      'The system now shows only 12.'
+    );
+    expect(
+      amountText(NO_UNIT, 'label.give-amount-of', 10, { item: 'Amoxicillin' })
+    ).toBe('Give 10 of Amoxicillin');
+    expect(amountText(NO_UNIT, 'label.how-many-are-there')).toBe(
+      'How many are there?'
+    );
+    expect(amountText(NO_UNIT, 'label.units-available')).toBe('available');
+  });
 });

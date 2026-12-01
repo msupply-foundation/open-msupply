@@ -39,10 +39,13 @@ export const countUnit = (counted: Counted, units?: number): string => {
     : tPlural('label.doses-plural', shownAmount(counted, units));
 };
 
+// Stands in for a missing unit so it can be taken out with the space before it.
+const NO_UNIT = '';
+
 /**
  * A message naming an amount: `{{quantity}}` is the figure for `units` (left
  * out with none) and `{{unit}}` what it counts in, beside any other values.
- * An item with no unit leaves no double space.
+ * An item with no unit leaves no stray space ("only 12.", "Give 10 of …").
  */
 export const amountText = (
   counted: Counted,
@@ -52,6 +55,9 @@ export const amountText = (
 ): string =>
   t(key, {
     ...(units === undefined ? {} : { quantity: amountFigure(counted, units) }),
-    unit: countUnit(counted, units),
+    unit: countUnit(counted, units) || NO_UNIT,
     ...values,
-  }).replace(/\s+/g, ' ');
+  })
+    .replace(/\s*/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
