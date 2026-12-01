@@ -14,7 +14,7 @@
  * Dependency-free on purpose: scripts/generate-cldr-data.mjs imports this file
  * directly (Node strips the types) and writes the data from Node's full ICU
  * for exactly these forms, so adding a form here means running the generator
- * again.
+ * again, then `pnpm test:cldr` (cldr.test.ts).
  */
 
 /*

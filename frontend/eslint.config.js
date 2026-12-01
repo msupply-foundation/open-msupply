@@ -289,9 +289,13 @@ const config = tseslint.config(
     },
   },
 
-  // The one place a number formatter is built (see dateFormatRestriction).
+  // The one place a number formatter is built (see dateFormatRestriction),
+  // and the check that compares the renderer with Intl's own.
   {
-    files: ['frontend/src/intl/numberParts.ts'],
+    files: [
+      'frontend/src/intl/numberParts.ts',
+      'frontend/src/intl/cldr.test.ts',
+    ],
     rules: {
       'no-restricted-syntax': [
         'error',

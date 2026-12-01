@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CldrData } from './cldrFormats';
+import {
+  DATE_FORMATS,
+  NUMBER_UNITS,
+  RELATIVE_UNITS,
+  type CldrData,
+  type DateFormatKey,
+  type NumberOptions,
+} from './cldrFormats';
+import { dateParts, unitsAgo } from './dateParts';
+import { formatNumberWith } from './numberParts';
 import { LOCALE_META, SUPPORTED_LOCALES } from './locales';
 
 const BUNDLED: Record<string, CldrData> = Object.fromEntries(
@@ -37,5 +46,160 @@ describe('loadCldrData', () => {
     expect(fresh.cldrData('lo')).toEqual(BUNDLED['en-GB']);
     await fresh.loadCldrData('lo');
     expect(fresh.cldrData('lo')).toEqual(BUNDLED.lo);
+  });
+});
+
+/*
+ * The renderer against CLDR: `pnpm test:cldr`, after changing dateParts.ts
+ * or numberParts.ts, or regenerating the data. Not part of the normal run.
+ *
+ * The renderer is the app's own code turning the bundled data into text —
+ * grouping thousands, placing a currency symbol, choosing a plural form — so
+ * it must write exactly what CLDR does (OMS-REG-I18N-01.38). Node carries
+ * full ICU, so its Intl is the reference, but only a Node carrying the CLDR
+ * the data came from: CI's Node moves on by itself, which is why this waits
+ * to be asked for.
+ */
+const CHECK = process.env.CLDR_CHECK === '1';
+const LATIN = '0123456789';
+const text = (parts: { value: string }[]) => parts.map(p => p.value).join('');
+
+describe.skipIf(!CHECK)('the renderer against CLDR', () => {
+  it('runs on a Node carrying the CLDR the data came from', () => {
+    const generatedFrom = BUNDLED['en-GB'].cldr;
+    expect(
+      process.versions.cldr,
+      `The data is CLDR ${generatedFrom}. Use a Node that carries it, or ` +
+        'move the data on with `node scripts/generate-cldr-data.mjs`.'
+    ).toBe(generatedFrom);
+  });
+});
+
+// Every month and weekday, both halves of the day, single- and double-digit
+// days, hours and minutes, and years either side of 2000.
+const DATES = [
+  ...Array.from(
+    { length: 12 },
+    (_, m) => new Date(2026, m, 1 + m * 2, m * 2, m * 5)
+  ),
+  ...Array.from({ length: 7 }, (_, d) => new Date(2026, 10, 1 + d, 12 + d, 59)),
+  new Date(1999, 11, 31, 23, 59),
+  new Date(2001, 0, 1, 0, 0),
+  new Date(2000, 1, 29, 12, 0),
+];
+
+describe.skipIf(!CHECK).each(Object.keys(BUNDLED))('dates in %s', tag => {
+  const data = BUNDLED[tag];
+
+  it.each(Object.keys(DATE_FORMATS) as DateFormatKey[])(
+    'writes %s as CLDR does',
+    key => {
+      const options = { ...DATE_FORMATS[key], calendar: 'gregory' } as const;
+      const native = new Intl.DateTimeFormat(tag, options);
+      const latin = new Intl.DateTimeFormat(tag, {
+        ...options,
+        numberingSystem: 'latn',
+      });
+      for (const date of DATES) {
+        expect(text(dateParts(data, key, date)), date.toString()).toBe(
+          native.format(date)
+        );
+        expect(text(dateParts(data, key, date, LATIN)), date.toString()).toBe(
+          latin.format(date)
+        );
+      }
+    }
+  );
+
+  it('counts minutes and hours ago as CLDR does', () => {
+    const ago = new Intl.RelativeTimeFormat(tag, { style: 'narrow' });
+    for (const unit of RELATIVE_UNITS)
+      for (let n = 1; n < 60; n++)
+        expect(unitsAgo(data, tag, n, unit)).toBe(ago.format(-n, unit));
+  });
+
+  it('says "yesterday" as CLDR does', () => {
+    expect(data.dates.yesterday).toBe(
+      new Intl.RelativeTimeFormat(tag, {
+        style: 'narrow',
+        numeric: 'auto',
+      }).format(-1, 'day')
+    );
+  });
+});
+
+const VALUES = [
+  0, -0, 1, -1, 0.5, -0.004, 1.5, 2, 3, 5, 11, 21, 22, 100, 999, 1000, -1000,
+  1234.5, 9999.99, 12345.678, -12345.678, 123456.789, 1234567.891, 99999999.5,
+  0.0001, 1e15,
+];
+
+const PLAIN: NumberOptions[] = [
+  {},
+  { maximumFractionDigits: 0 },
+  { maximumFractionDigits: 2 },
+  { minimumFractionDigits: 2, maximumFractionDigits: 2 },
+  { minimumFractionDigits: 3, maximumFractionDigits: 10 },
+  { useGrouping: false },
+  { useGrouping: true },
+  { style: 'percent' },
+  { style: 'percent', maximumFractionDigits: 1 },
+  ...NUMBER_UNITS.flatMap(unit => [
+    { style: 'unit', unit, unitDisplay: 'short' } as const,
+    {
+      style: 'unit',
+      unit,
+      unitDisplay: 'short',
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 2,
+    } as const,
+  ]),
+];
+
+describe.skipIf(!CHECK).each(Object.keys(BUNDLED))('numbers in %s', tag => {
+  const data = BUNDLED[tag];
+
+  const check = (options: NumberOptions, values: number[]) => {
+    const native = new Intl.NumberFormat(tag, options);
+    const latin = new Intl.NumberFormat(tag, {
+      ...options,
+      numberingSystem: 'latn',
+    });
+    for (const value of values) {
+      const label = `${value} ${JSON.stringify(options)}`;
+      expect(formatNumberWith(data, tag, value, options), label).toBe(
+        native.format(value)
+      );
+      expect(
+        formatNumberWith(data, tag, value, {
+          ...options,
+          numberingSystem: 'latn',
+        }),
+        label
+      ).toBe(latin.format(value));
+    }
+  };
+
+  it('writes a number, a percentage and a measure as CLDR does', () => {
+    for (const options of PLAIN) check(options, VALUES);
+  });
+
+  it('writes every currency, by its symbol or its code, as CLDR does', () => {
+    for (const currency of Intl.supportedValuesOf('currency'))
+      for (const currencyDisplay of ['narrowSymbol', 'code'] as const)
+        check(
+          { style: 'currency', currency, currencyDisplay },
+          [1234.5, -1234.5, 0]
+        );
+    check(
+      {
+        style: 'currency',
+        currency: 'USD',
+        currencyDisplay: 'narrowSymbol',
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 4,
+      },
+      VALUES
+    );
   });
 });

@@ -6,7 +6,8 @@
  * src/intl/cldrFormats.ts).
  *
  * Read off Node's own Intl, which carries full ICU, for exactly the forms in
- * src/intl/cldrFormats.ts, so a form added there means running this again:
+ * src/intl/cldrFormats.ts, so a form added there means running this again,
+ * then `pnpm test:cldr` to check the renderer writes what Intl does:
  *
  *   node scripts/generate-cldr-data.mjs          (every bundled locale)
  *   node scripts/generate-cldr-data.mjs km       (add one)
