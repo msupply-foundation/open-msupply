@@ -13,8 +13,8 @@ use service::{
     auth::{Resource, ResourceAccessRequest},
     hsh::{
         CheckTenderOnHshError as ServiceCheckError, DownloadHshQuotesError as ServiceDownloadError,
-        HshError, HshNotLoaded, HshTenderState, UploadTenderToHshError as ServiceUploadError,
-        check_tender_on_hsh, download_hsh_quotes,
+        HshError, HshNotLoaded, HshTenderState, HshUploadStep as ServiceUploadStep,
+        UploadTenderToHshError as ServiceUploadError, check_tender_on_hsh, download_hsh_quotes,
         types::{HshOrganisationRef, HshTenderRequestStatus},
         upload_tender_to_hsh,
     },
@@ -125,9 +125,20 @@ impl From<&HshError> for HshFailureKind {
     }
 }
 
+/// A step of sending a tender to Health Supply Hub, in the order they run: each starts only once
+/// the one before it is on HSH
+#[derive(Enum, Copy, Clone, PartialEq, Eq, Debug)]
+#[graphql(remote = "ServiceUploadStep")]
+pub enum HshUploadStep {
+    TenderRequest,
+    Lines,
+    DocumentsForSuppliers,
+}
+
 /// Health Supply Hub couldn't be reached, or refused part of the upload. What was sent stays on
-/// HSH, and uploading again carries on from it.
-pub struct HshUploadFailed(pub HshError);
+/// HSH, and uploading again carries on from it. The step it stopped at, once sending had begun,
+/// goes with it.
+pub struct HshUploadFailed(pub HshError, pub Option<ServiceUploadStep>);
 #[Object]
 impl HshUploadFailed {
     pub async fn description(&self) -> &str {
@@ -146,6 +157,12 @@ impl HshUploadFailed {
     /// Why it failed
     pub async fn kind(&self) -> HshFailureKind {
         HshFailureKind::from(&self.0)
+    }
+
+    /// The step HSH refused, or couldn't be reached for: the steps before it are on HSH. Null
+    /// when the upload stopped before sending began, such as while signing in.
+    pub async fn failed_step(&self) -> Option<HshUploadStep> {
+        self.1.map(HshUploadStep::from)
     }
 
     /// What Health Supply Hub said, in its own words
@@ -250,7 +267,10 @@ pub async fn upload_tender(
         ServiceUploadError::DocumentFileMissing(name) => {
             Interface::TenderDocumentFileMissing(TenderDocumentFileMissing(name))
         }
-        ServiceUploadError::Hsh(error) => Interface::HshUploadFailed(HshUploadFailed(error)),
+        ServiceUploadError::SendFailed { step, error } => {
+            Interface::HshUploadFailed(HshUploadFailed(error, Some(step)))
+        }
+        ServiceUploadError::Hsh(error) => Interface::HshUploadFailed(HshUploadFailed(error, None)),
         ServiceUploadError::PublishFailed(error) => {
             Interface::HshPublishFailed(HshPublishFailed(error))
         }

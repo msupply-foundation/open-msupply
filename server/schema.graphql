@@ -4461,9 +4461,24 @@ type HshUploadFailed implements UploadTenderToHshErrorInterface {
 	"""
 	kind: HshFailureKind!
 	"""
+	The step HSH refused, or couldn't be reached for: the steps before it are on HSH. Null
+	when the upload stopped before sending began, such as while signing in.
+	"""
+	failedStep: HshUploadStep
+	"""
 	What Health Supply Hub said, in its own words
 	"""
 	hshDescription: String!
+}
+
+"""
+A step of sending a tender to Health Supply Hub, in the order they run: each starts only once
+the one before it is on HSH
+"""
+enum HshUploadStep {
+	TENDER_REQUEST
+	LINES
+	DOCUMENTS_FOR_SUPPLIERS
 }
 
 type HshUserHasNoOrganisation implements UpdateHshSettingsErrorInterface & TestHshConnectionErrorInterface {
