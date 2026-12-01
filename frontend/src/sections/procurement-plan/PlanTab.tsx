@@ -92,7 +92,7 @@ export const PlanTab: Component = () => {
   // Read without suspending: a save replaces the node while fields are being
   // typed in. It reads as the tab opens, when every box shows the server's
   // value, typed ones too: so a Plan save that failed after the tab was last
-  // left no longer leaves the page Not saved.
+  // left is cleared when the tab opens again.
   const [data, { mutate }] = createResource(
     () => ({ storeId: page.storeId, id: page.tenderId }),
     async variables => {
