@@ -427,12 +427,13 @@ pub(crate) fn switch_to_v7(
     // may still read v7 until it restarts.
     connection
         .transaction_sync(|connection| {
-            // Central's rows in v7-only tables behind the carried-over pull cursor were
-            // never sent over v6; pull those tables once the site is on v7 (see `catch_up`).
+            // Rows in v7-only tables behind the carried-over cursors were never sent over
+            // v6, in either direction; pull and push those tables once the site is on v7
+            // (see `catch_up`).
             let kv = KeyValueStoreRepository::new(connection);
             let now = chrono::Utc::now().naive_utc();
             let sync_request_repo = SyncRequestRepository::new(connection);
-            for request in v7_only_catch_up_requests(kv.get_current_site_id()?, now) {
+            for request in v7_only_catch_up_requests(kv.get_current_site_id()?, v7_push, now) {
                 sync_request_repo.upsert_one(&request)?;
             }
 

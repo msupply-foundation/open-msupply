@@ -13,10 +13,19 @@
 // catch-up runs on the very next sync. The table list is read off `sync_style()`, so a
 // table added as v7-only later is covered too.
 //
-// Not covered: rows this site wrote to v7-only tables while on 3.x over v6. The v6 push
-// cursor moves past them, so they never reach central. That only happens if legacy
-// central refused the move for a while: a site upgrading from 2.x normally moves at the
-// end of its first 3.x sync.
+// The same request also pushes the rows this site wrote to the table before the move:
+// the v6 push cursor moves past them without sending them, and is then copied to v7.
+// That covers rows written while legacy central refused the move, which can last weeks
+// while the site's stores are migrated, and rows a migration wrote before the first
+// sync (barcode proposals in 3.4.0, stock relocations from 2.x stamped in 3.5.0). The
+// push stops at the push cursor the site moved at: everything after it goes through the
+// normal v7 push, so it isn't sent twice.
+//
+// Except child tables, pushed whole for the same reason as the pull: the normal v7 push
+// runs before the catch-up, so a line added after the move to a parent from before it
+// reaches central first, fails its foreign key and isn't retried. Pushed whole, the line
+// comes again in the same run as its parent. Central can't edit these tables, so
+// re-sending a row overwrites nothing.
 
 use chrono::NaiveDateTime;
 use repository::{
@@ -52,24 +61,46 @@ fn site_writes(table: &ChangelogTableName) -> bool {
     })
 }
 
-/// One sync_request per v7-only table central sends to sites, pulling the whole table.
-/// For tables the site writes too, its own rows are left out: it already has them.
+/// Child tables a site writes whose parent can be from before the move: pushed whole,
+/// see the module comment. A new v7-only child table a site writes belongs here too.
+const PUSHED_WHOLE: [ChangelogTableName; 2] = [
+    ChangelogTableName::StockRelocationLine,
+    ChangelogTableName::PrescriptionRequestLine,
+];
+
+/// One sync_request per v7-only table central sends to sites or sites write.
+/// - Pull: the whole table. For tables the site writes too, its own rows are left out:
+///   it already has them.
+/// - Push, for tables the site writes: its rows up to `push_cursor`, the v7 push cursor
+///   the move sets, or the whole table for `PUSHED_WHOLE`. The sync only pushes rows
+///   stamped with this site's id.
+///
 /// `site_id` is this site's, if it has one.
 pub(crate) fn v7_only_catch_up_requests(
     site_id: Option<i32>,
+    push_cursor: u64,
     now: NaiveDateTime,
 ) -> Vec<SyncRequestRow> {
     v7_only_tables()
-        .filter(is_pulled)
+        .filter(|table| is_pulled(table) || site_writes(table))
         .map(|table| {
             let table_name = ChangelogCondition::table_name::equal(table.clone());
-            let pull_filter = match site_id {
+            let pull_filter = is_pulled(&table).then(|| match site_id {
                 Some(site_id) if site_writes(&table) => ChangelogCondition::And(vec![
-                    table_name,
+                    table_name.clone(),
                     ChangelogCondition::source_site_id::not_equal(site_id),
                 ]),
-                _ => table_name,
-            };
+                _ => table_name.clone(),
+            });
+            let push_filter = site_writes(&table).then(|| {
+                if PUSHED_WHOLE.contains(&table) {
+                    return table_name.clone();
+                }
+                ChangelogCondition::And(vec![
+                    table_name.clone(),
+                    ChangelogCondition::cursor::lower_than_or_equal(push_cursor as i64),
+                ])
+            });
 
             SyncRequestRow {
                 id: util::uuid::uuid(),
@@ -78,8 +109,8 @@ pub(crate) fn v7_only_catch_up_requests(
                 description: Description::TableName {
                     table_name: table.to_string(),
                 },
-                pull_filter: Some(SyncRequestFilter(pull_filter)),
-                push_filter: None,
+                pull_filter: pull_filter.map(SyncRequestFilter),
+                push_filter: push_filter.map(SyncRequestFilter),
                 created_datetime: now,
                 finished_datetime: None,
             }
@@ -92,9 +123,10 @@ mod test {
     use super::*;
 
     const SITE_ID: i32 = 100;
+    const PUSH_CURSOR: u64 = 50;
 
     fn requests() -> Vec<SyncRequestRow> {
-        v7_only_catch_up_requests(Some(SITE_ID), chrono::Utc::now().naive_utc())
+        v7_only_catch_up_requests(Some(SITE_ID), PUSH_CURSOR, chrono::Utc::now().naive_utc())
     }
 
     fn pull_filter(request: &SyncRequestRow) -> serde_json::Value {
@@ -150,14 +182,28 @@ mod test {
                 ]))
                 .unwrap()
             );
-            // Rows a site wrote while on 3.x over v6 aren't caught up: see the module comment
-            assert!(request.push_filter.is_none(), "{table} isn't pushed");
+            // The site's own rows from before the move are pushed, up to the push cursor,
+            // and child tables whole so a line comes with its parent
+            let pushed = match table {
+                ChangelogTableName::StockRelocationLine
+                | ChangelogTableName::PrescriptionRequestLine => {
+                    ChangelogCondition::table_name::equal(table.clone())
+                }
+                _ => ChangelogCondition::And(vec![
+                    ChangelogCondition::table_name::equal(table.clone()),
+                    ChangelogCondition::cursor::lower_than_or_equal(PUSH_CURSOR as i64),
+                ]),
+            };
+            assert_eq!(
+                serde_json::to_value(&request.push_filter.as_ref().unwrap().0).unwrap(),
+                serde_json::to_value(pushed).unwrap()
+            );
         }
     }
 
     #[test]
     fn pulls_whole_tables_when_the_site_id_is_unknown() {
-        let requests = v7_only_catch_up_requests(None, chrono::Utc::now().naive_utc());
+        let requests = v7_only_catch_up_requests(None, PUSH_CURSOR, chrono::Utc::now().naive_utc());
         let relocation = requests
             .iter()
             .find(|request| {
@@ -240,12 +286,22 @@ mod test {
         let filters = |requests: Vec<SyncRequestRow>| {
             let mut filters: Vec<_> = requests
                 .iter()
-                .map(|request| (format!("{:?}", request.description), pull_filter(request)))
+                .map(|request| {
+                    (
+                        format!("{:?}", request.description),
+                        pull_filter(request),
+                        request
+                            .push_filter
+                            .as_ref()
+                            .map(|filter| serde_json::to_value(&filter.0).unwrap()),
+                    )
+                })
                 .collect();
             filters.sort_by(|a, b| a.0.cmp(&b.0));
             filters
         };
-        // Including the site's own id, read from key_value_store
+        // Including the site's own id, read from key_value_store, and pushing up to the
+        // carried-over push cursor (PUSH_CURSOR)
         assert_eq!(filters(queued), filters(requests()));
         // The v6 cursors carry over, less one
         assert_eq!(
@@ -361,10 +417,11 @@ mod test {
         consumption_estimate("estimate_after_move");
         stock_relocation_line("line_after_move", "relocation_before_move");
 
-        let requested = v7_only_catch_up_requests(Some(SITE_ID), chrono::Utc::now().naive_utc())
-            .into_iter()
-            .map(|request| request.pull_filter.unwrap().0)
-            .collect();
+        let requested =
+            v7_only_catch_up_requests(Some(SITE_ID), PUSH_CURSOR, chrono::Utc::now().naive_utc())
+                .into_iter()
+                .filter_map(|request| request.pull_filter.map(|filter| filter.0))
+                .collect();
         let mut pulled: Vec<String> = ChangelogRepository::new(&connection)
             .query(
                 ChangelogCondition::And(vec![
@@ -390,6 +447,106 @@ mod test {
                 "custom_field_before_move".to_string(),
                 "estimate_after_move".to_string(),
                 "option_after_move".to_string(),
+            ]
+        );
+    }
+
+    /// Run the queued push filters through the sync's own filter for what this site
+    /// pushes, and check which rows they send: the site's rows from before the move, and
+    /// every stock relocation line, including one added after the move to a relocation
+    /// from before it (the normal v7 push sent it ahead of its parent). Not other rows
+    /// written after the move (the normal v7 push sends those) or rows the site received
+    /// from central.
+    #[actix_rt::test]
+    async fn catch_up_pushes_what_the_move_missed() {
+        use repository::{
+            ChangelogFilter, ChangelogRepository, CursorAndLimit, KeyType, KeyValueStoreRepository,
+            StockRelocationLineRow, StockRelocationLineRowRepository, StockRelocationRow,
+            StockRelocationRowRepository, mock::MockDataInserts, test_db::setup_all,
+        };
+
+        const CENTRAL_SITE_ID: i32 = 1;
+        // SITE_ID is mock_store_a's site
+
+        let (_, connection, _, _) = setup_all(
+            "v7_catch_up_pushes_what_the_move_missed",
+            MockDataInserts::none()
+                .units()
+                .items()
+                .names()
+                .stores()
+                .locations()
+                .stock_lines(),
+        )
+        .await;
+
+        // Changelog rows are stamped with the site id from key_value_store
+        let write_as = |site_id: i32| {
+            KeyValueStoreRepository::new(&connection)
+                .set_i32(KeyType::SettingsSyncSiteId, Some(site_id))
+                .unwrap()
+        };
+        let stock_relocation = |id: &str, site_id: i32| {
+            write_as(site_id);
+            StockRelocationRowRepository::new(&connection)
+                .upsert_one(&StockRelocationRow {
+                    id: id.to_string(),
+                    store_id: "store_a".to_string(),
+                    ..Default::default()
+                })
+                .unwrap();
+        };
+        let stock_relocation_line = |id: &str, stock_relocation_id: &str| {
+            write_as(SITE_ID);
+            StockRelocationLineRowRepository::new(&connection)
+                .upsert_one(&StockRelocationLineRow {
+                    id: id.to_string(),
+                    stock_relocation_id: stock_relocation_id.to_string(),
+                    stock_line_id: "item_a_line_a".to_string(),
+                    ..Default::default()
+                })
+                .unwrap();
+        };
+
+        stock_relocation("relocation_before_move", SITE_ID);
+        stock_relocation_line("line_before_move", "relocation_before_move");
+        // Received from central, so stamped with central's id
+        stock_relocation("relocation_from_central", CENTRAL_SITE_ID);
+        // The move: the push cursor it sets is the last row so far
+        let push_cursor = ChangelogRepository::new(&connection).max_cursor().unwrap();
+        stock_relocation("relocation_after_move", SITE_ID);
+        stock_relocation_line("line_after_move", "relocation_before_move");
+        write_as(SITE_ID);
+
+        let requested =
+            v7_only_catch_up_requests(Some(SITE_ID), push_cursor, chrono::Utc::now().naive_utc())
+                .into_iter()
+                .filter_map(|request| request.push_filter.map(|filter| filter.0))
+                .collect();
+        let mut pushed: Vec<String> = ChangelogRepository::new(&connection)
+            .query(
+                ChangelogCondition::And(vec![
+                    ChangelogFilter::all_data_edited_on_site(SITE_ID),
+                    ChangelogCondition::Or(requested),
+                ]),
+                CursorAndLimit {
+                    cursor: 0,
+                    limit: 1000,
+                },
+            )
+            .unwrap()
+            .rows
+            .into_iter()
+            .map(|row| row.record_id)
+            .collect();
+        pushed.sort();
+
+        assert_eq!(
+            pushed,
+            vec![
+                "line_after_move".to_string(),
+                "line_before_move".to_string(),
+                "relocation_before_move".to_string(),
             ]
         );
     }
