@@ -61,7 +61,7 @@ import styles from '../ui/styles/LoginInitLayout.module.css';
 import pageStyles from './Initialisation.module.css';
 
 const DEFAULT_HOME_CURRENCY = 'USD';
-// ISO codes from the browser's locale data, so it can show money in each.
+// Codes Intl can format money in.
 const CURRENCY_CODES = Intl.supportedValuesOf('currency');
 const currencyNames = new Map<string, Intl.DisplayNames>();
 const currencyCodeLabel = (code: string): string => {
@@ -678,7 +678,6 @@ export const InitialisationPage: Component<{
         error={standaloneFieldErrors().storeName || undefined}
         disabled={standaloneSubmitting()}
       />
-      {/* Only codes the browser can format money in (.33). */}
       <Combobox<string>
         label={t('label.currency')}
         inputTestId="initialise-home-currency-input"

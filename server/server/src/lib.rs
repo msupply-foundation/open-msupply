@@ -479,7 +479,7 @@ pub async fn start_server(
         if let Err(e) = seed_builtin_custom_fields(&connection) {
             log::error!("Failed to seed builtin custom fields: {}", format_error(&e));
         }
-        // Repairs a standalone central initialised before these were seeded.
+        // Also fills in what older centrals lack.
         if let Err(e) = seed_standalone_central_records(&connection, DEFAULT_HOME_CURRENCY_CODE) {
             log::error!(
                 "Failed to seed standalone central records: {}",

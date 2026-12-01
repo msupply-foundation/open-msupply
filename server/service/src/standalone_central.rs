@@ -1,5 +1,5 @@
 use crate::{
-    currency::upsert_currency_unchecked,
+    currency::{is_valid_currency_code, upsert_currency_unchecked},
     service_provider::{ServiceContext, ServiceProvider},
     sync::CentralServerConfig,
     user_account::{CreateUserAccount, CreateUserAccountError, UserAccountService},
@@ -36,7 +36,6 @@ pub enum InitialiseAsCentralServerError {
     StoreNameRequired,
     AdminUsernameRequired,
     AdminPasswordRequired,
-    /// Not three letters, so the front end couldn't format money in it.
     HomeCurrencyCodeInvalid,
     AdminUserCreationFailed(CreateUserAccountError),
     FailedToGetHardwareId(String),
@@ -63,7 +62,7 @@ impl StandaloneCentralServiceTrait for StandaloneCentralService {
         let admin_username = input.admin_username.trim().to_string();
         let admin_password = input.admin_password;
         validate_initialise(&ctx, &store_name, &admin_username, &admin_password)?;
-        let home_currency_code = home_currency_code(input.home_currency_code.as_deref())?;
+        let home_currency_code = parse_home_currency_code(input.home_currency_code.as_deref())?;
 
         let hardware_id = service_provider
             .app_data_service
@@ -171,9 +170,9 @@ pub fn seed_standalone_central_records(
 ) -> Result<(), RepositoryError> {
     let now = Utc::now().naive_utc();
 
-    // Only on an empty table, so a currency set already imported is left alone.
+    // Empty table only, so imported currencies are left alone.
     if CurrencyRowRepository::new(con).find_all()?.is_empty() {
-        // No user to take a time zone from, so the server's own date.
+        // No user time zone here, so the server's date.
         let today = Local::now().date_naive();
         upsert_currency_unchecked(
             con,
@@ -216,13 +215,13 @@ pub fn seed_standalone_central_records(
     Ok(())
 }
 
-/// Blank gives `DEFAULT_HOME_CURRENCY_CODE`; otherwise three ASCII letters, uppercased.
-fn home_currency_code(code: Option<&str>) -> Result<String, InitialiseAsCentralServerError> {
+/// Blank gives `DEFAULT_HOME_CURRENCY_CODE`; otherwise uppercased.
+fn parse_home_currency_code(code: Option<&str>) -> Result<String, InitialiseAsCentralServerError> {
     let code = code.map(str::trim).unwrap_or_default();
     if code.is_empty() {
         return Ok(DEFAULT_HOME_CURRENCY_CODE.to_string());
     }
-    if code.len() != 3 || !code.chars().all(|c| c.is_ascii_alphabetic()) {
+    if !is_valid_currency_code(code) {
         return Err(InitialiseAsCentralServerError::HomeCurrencyCodeInvalid);
     }
     Ok(code.to_ascii_uppercase())
@@ -347,7 +346,7 @@ mod test {
             .unwrap_err();
         assert_matches!(err, InitialiseAsCentralServerError::AdminPasswordRequired);
 
-        // OMS-REG-LGN-03.33: money can't be formatted in a code that isn't three letters.
+        // OMS-REG-LGN-03.33
         for code in ["Dollar", "US$", "U5D", "US"] {
             let err = service
                 .initialise(
@@ -384,7 +383,7 @@ mod test {
             .set_hardware_id("hw-id".to_string())
             .unwrap();
 
-        // OMS-REG-LGN-03.32: a blank code gives USD.
+        // OMS-REG-LGN-03.32: blank gives USD.
         StandaloneCentralService
             .initialise(
                 &service_provider,
@@ -480,7 +479,7 @@ mod test {
         )
         .await;
         let service_provider = ServiceProvider::new(connection_manager);
-        // OMS-REG-LGN-03.32: the code given at setup, trimmed and uppercased.
+        // OMS-REG-LGN-03.32
         StandaloneCentralService
             .initialise(
                 &service_provider,

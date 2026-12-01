@@ -265,6 +265,9 @@ fn reads(error: &UpsertCurrencyError) -> &'static [&'static str] {
 fn upsert_failure(row: &Row, currency: &CurrencyRow, error: UpsertCurrencyError) -> RowFailure {
     match error {
         UpsertCurrencyError::CodeRequired => row.error(CODE, "code is required").into(),
+        UpsertCurrencyError::CodeInvalid => row
+            .error(CODE, "code must be three letters, such as USD")
+            .into(),
         UpsertCurrencyError::RateNotPositive => row.error(RATE, "rate must be above 0").into(),
         UpsertCurrencyError::HomeRateNotOne => row
             .error(RATE, "The home currency's rate must be 1")
