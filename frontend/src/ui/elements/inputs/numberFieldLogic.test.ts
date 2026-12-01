@@ -473,8 +473,8 @@ describe('locales', () => {
   });
 
   it('prs: extended-Arabic digits gate and parse', () => {
-    // Dari and Pashto format through fa-AF, a different digit block from
-    // Arabic's — the gate has to admit both.
+    // Dari and Pashto write extended-Arabic digits, a different digit block
+    // from Arabic's — the gate has to admit both.
     expect(processInput('۱۲۳', o(), 'prs')).toEqual({
       accepted: true,
       text: '۱۲۳',
@@ -485,7 +485,7 @@ describe('locales', () => {
     expect(r.accepted && r.commit?.value).toBe(12.5);
   });
 
-  it('es: dot groups rather than aliasing to the decimal comma', () => {
+  it('es: a dot that reads as grouping groups', () => {
     const c = o({ decimalLimit: 1 });
     expect(processInput('1234,5', c, 'es')).toEqual({
       accepted: true,
@@ -508,6 +508,20 @@ describe('locales', () => {
       commit: { value: 1234 },
     });
   });
+
+  // A numpad types "." in every language. Spanish and Portuguese write
+  // decimals with a comma and used to drop a lone "." as grouping, saving
+  // "1.5" as 15 (OMS-REG-I18N-01.41's rule, which is theirs as much as Lao's).
+  it.each(['es', 'pt'] as const)(
+    '%s: a lone numpad dot is the decimal point',
+    language => {
+      expect(processInput('1.5', o({ decimalLimit: 1 }), language)).toEqual({
+        accepted: true,
+        text: '1,5',
+        commit: { value: 1.5 },
+      });
+    }
+  );
 
   /*
    * Lao groups with "." and writes decimals with "," (OMS-REG-I18N-01.41),

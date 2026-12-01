@@ -13,9 +13,8 @@
  *
  * Dependency-free on purpose: scripts/generate-cldr-data.mjs imports this file
  * directly (Node strips the types) and writes the data from Node's full ICU
- * for exactly these forms. cldr.test.ts renders every form from the data and
- * from Node's Intl and fails if they differ, so adding a form here, or a Node
- * upgrade that moves CLDR on, means running the generator again.
+ * for exactly these forms, so adding a form here means running the generator
+ * again.
  */
 
 /*

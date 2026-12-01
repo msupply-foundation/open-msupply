@@ -48,6 +48,7 @@ const DATE_FORMATTERS = [
   "export const a = new Intl.DateTimeFormat('lo').format(new Date());",
   "export const a = new Intl.RelativeTimeFormat('lo').format(-1, 'day');",
   "export const a = new Intl.NumberFormat('lo').format(1234.5);",
+  "export const a = Intl.NumberFormat('lo').format(1234.5);",
 ];
 const DATE_FNS_FORMATTING = [
   "import { format } from 'date-fns';\nexport const a = format;",

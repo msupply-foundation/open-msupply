@@ -129,9 +129,12 @@ const dateFormatMessage =
   "Writes the browser's CLDR, which varies by browser and lacks Lao on " +
   'desktop Chrome (#2940). Use formatDateTime.ts / formatNumber.ts in ' +
   'src/intl, adding a form to src/intl/cldrFormats.ts if none fits.';
+// With or without `new`, as both build one. A bare `Intl.DateTimeFormat()`
+// reads the device's time zone and formats nothing, so it passes.
 const dateFormatRestriction = {
   selector:
-    'NewExpression[callee.object.name="Intl"]' +
+    ':matches(NewExpression, CallExpression[arguments.length>0])' +
+    '[callee.object.name="Intl"]' +
     '[callee.property.name=/^(DateTimeFormat|RelativeTimeFormat|NumberFormat)$/]',
   message: dateFormatMessage,
 };
@@ -286,10 +289,9 @@ const config = tseslint.config(
     },
   },
 
-  // The one place a number formatter is built (see dateFormatRestriction),
-  // and the tests that check the bundled CLDR data against Intl's own.
+  // The one place a number formatter is built (see dateFormatRestriction).
   {
-    files: ['frontend/src/intl/numberParts.ts', 'frontend/src/intl/*.test.ts'],
+    files: ['frontend/src/intl/numberParts.ts'],
     rules: {
       'no-restricted-syntax': [
         'error',

@@ -6,9 +6,7 @@
  * src/intl/cldrFormats.ts).
  *
  * Read off Node's own Intl, which carries full ICU, for exactly the forms in
- * src/intl/cldrFormats.ts. cldr.test.ts renders every form from the written
- * file and from Node's Intl and fails if they differ, so a form added there,
- * or a Node upgrade that moves CLDR on, means running this again:
+ * src/intl/cldrFormats.ts, so a form added there means running this again:
  *
  *   node scripts/generate-cldr-data.mjs          (every bundled locale)
  *   node scripts/generate-cldr-data.mjs km       (add one)
@@ -315,8 +313,7 @@ const generate = tag => {
   const width = value => (/^0\d$/.test(latin(value)) ? '2-digit' : 'numeric');
 
   const data = {
-    // The CLDR it was read from: cldr.test.ts checks the data against Node's
-    // Intl only when Node carries this same version.
+    // The CLDR it was read from, so every file can be checked to share one.
     cldr: process.versions.cldr,
     digits,
     dates: dates(tag, latin, width),
