@@ -1,10 +1,10 @@
+use chrono::Utc;
 use repository::{
-    ActivityLogType, EqualFilter, RepositoryError, StorageConnection, SyncFileReferenceFilter,
-    SyncFileReferenceRepository, SyncFileReferenceRowRepository, TenderContractRowRepository,
+    ActivityLogType, EqualFilter, RepositoryError, StorageConnection, TenderContractRowRepository,
     TenderDocumentFilter, TenderDocumentRepository, TenderDocumentRowRepository,
-    TenderExchangeRateRowRepository, TenderLineFilter, TenderLineRepository,
-    TenderLineRowRepository, TenderQuoteRowRepository, TenderRowRepository, TenderStatus,
-    TenderSupplierRowRepository, TransactionError,
+    TenderDocumentVersionRowRepository, TenderExchangeRateRowRepository, TenderLineFilter,
+    TenderLineRepository, TenderLineRowRepository, TenderQuoteRowRepository, TenderRowRepository,
+    TenderStatus, TenderSupplierRowRepository, TransactionError,
 };
 
 use crate::{
@@ -12,7 +12,6 @@ use crate::{
     activity_log::activity_log_entry,
     service_provider::ServiceContext,
     tender::common::{TenderLookupError, find_store_tender, tender_ever_confirmed},
-    tender_document::TENDER_DOCUMENT_TABLE_NAME,
 };
 
 #[cfg(test)]
@@ -77,8 +76,8 @@ pub fn delete_tender(
         .map_err(|error: TransactionError<DeleteTenderError>| error.to_inner_error())
 }
 
-/// Deletes every part of the tender: documents (each version's file reference is marked removed,
-/// and the file kept), quotes, contracts, invited suppliers, exchange rates and lines.
+/// Deletes every part of the tender: documents (each version is marked removed, and its file
+/// kept), quotes, contracts, invited suppliers, exchange rates and lines.
 fn delete_tender_parts(
     connection: &StorageConnection,
     tender_id: &str,
@@ -90,18 +89,8 @@ fn delete_tender_parts(
         .iter()
         .map(|document| document.id.clone())
         .collect();
-    let versions = SyncFileReferenceRepository::new(connection).query_by_filter(
-        SyncFileReferenceFilter::new()
-            .table_name(EqualFilter::equal_to(
-                TENDER_DOCUMENT_TABLE_NAME.to_string(),
-            ))
-            .record_id(EqualFilter::equal_any(document_ids.clone()))
-            .is_deleted(false),
-    )?;
-    let file_reference_repository = SyncFileReferenceRowRepository::new(connection);
-    for version in versions {
-        file_reference_repository.delete(&version.sync_file_reference_row.id)?;
-    }
+    TenderDocumentVersionRowRepository::new(connection)
+        .mark_removed_by_document_ids(&document_ids, Utc::now().naive_utc())?;
     let document_repository = TenderDocumentRowRepository::new(connection);
     for document_id in &document_ids {
         document_repository.delete(document_id)?;

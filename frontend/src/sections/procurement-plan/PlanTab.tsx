@@ -35,7 +35,6 @@ import {
 import { PlanDetailsCard } from './PlanDetailsCard';
 import { PlanNotesField } from './PlanNotesField';
 import { ToConfirmNotice } from '../procurement/frame/ToConfirmNotice';
-import { confirmedNotice } from '../procurement/frame/tenderDetails';
 import {
   basicsUpdateInput,
   changesInBasicsWindow,
@@ -49,7 +48,6 @@ import {
   planToConfirm,
   pressNextItems,
   rejectionField,
-  showsConfirmedNotice,
   suppliersDocumentsLocked,
   suppliersDocumentsPanel,
   suppliersLockedText,
@@ -215,25 +213,14 @@ export const PlanTab: Component = () => {
       {node => (
         <ContentContainer size="detail" padded>
           <Stack gap="lg">
-            <Stack gap="sm">
-              <Show when={visiblePlanNotice(listed(), node().status, gaps())}>
-                {notice => (
-                  <ToConfirmNotice
-                    {...planToConfirm(notice(), canMutate(), fixGap)}
-                    testId="tender-plan-gaps-note"
-                  />
-                )}
-              </Show>
-              <Show when={showsConfirmedNotice(node().status)}>
-                <Alert
-                  severity="neutral"
-                  icon={LockIcon}
-                  testId="tender-plan-confirmed-notice"
-                >
-                  {confirmedNotice('tender.plan.confirmed-notice', node())}
-                </Alert>
-              </Show>
-            </Stack>
+            <Show when={visiblePlanNotice(listed(), node().status, gaps())}>
+              {notice => (
+                <ToConfirmNotice
+                  {...planToConfirm(notice(), canMutate(), fixGap)}
+                  testId="tender-plan-gaps-note"
+                />
+              )}
+            </Show>
 
             <PlanDetailsCard
               plan={node()}

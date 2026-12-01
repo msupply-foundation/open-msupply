@@ -11,20 +11,6 @@ use serde::{Deserialize, Serialize};
 use crate::SourceSiteId;
 use crate::{ChangelogRepository, ChangelogSyncType, RowActionType, Upsert};
 
-/// The `table_name` of a tender document version's `sync_file_reference`, and the folder its
-/// file is stored under.
-///
-/// Tender documents never leave central, like the tender tables. Their reference rows get no
-/// changelog row: a reference row would otherwise go to every site (`SyncFileReference` is
-/// keyless broadcast data), and a remote holding one fetches the file from central for any
-/// signed-in user, skipping the tender permissions.
-pub const TENDER_DOCUMENT_TABLE_NAME: &str = "tender_document";
-
-/// Whether a file reference for this `table_name` gets a changelog row, and so syncs.
-fn file_reference_syncs(file_table_name: &str) -> bool {
-    file_table_name != TENDER_DOCUMENT_TABLE_NAME
-}
-
 #[derive(DbEnum, Debug, Clone, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[DbValueStyle = "SCREAMING_SNAKE_CASE"]
 pub enum SyncFileStatus {
@@ -195,17 +181,11 @@ impl<'a> SyncFileReferenceRowRepository<'a> {
         Ok(())
     }
 
-    /// Persists the row with a changelog entry, so the change syncs. A tender document's
-    /// reference gets no changelog entry and never leaves central (see
-    /// [`TENDER_DOCUMENT_TABLE_NAME`]).
     pub fn upsert_one(
         &self,
         sync_file_reference_row: &SyncFileReferenceRow,
     ) -> Result<(), RepositoryError> {
         self._upsert_one(sync_file_reference_row)?;
-        if !file_reference_syncs(&sync_file_reference_row.table_name) {
-            return Ok(());
-        }
         let changelog = SyncFileReferenceRow::generate_changelog(
             sync_file_reference_row.id.clone(),
             self.connection,
@@ -226,19 +206,10 @@ impl<'a> SyncFileReferenceRowRepository<'a> {
         Ok(result)
     }
 
-    /// Marks the row removed with a changelog entry, so the removal syncs. A tender document's
-    /// reference gets no changelog entry and never leaves central (see
-    /// [`TENDER_DOCUMENT_TABLE_NAME`]).
     pub fn delete(&self, sync_file_reference_id: &str) -> Result<(), RepositoryError> {
         diesel::update(sync_file_reference.filter(id.eq(sync_file_reference_id)))
             .set(deleted_datetime.eq(Some(chrono::Utc::now().naive_utc())))
             .execute(self.connection.lock().connection())?;
-        let syncs = self
-            .find_one_by_id(sync_file_reference_id)?
-            .is_none_or(|row| file_reference_syncs(&row.table_name));
-        if !syncs {
-            return Ok(());
-        }
         let changelog = SyncFileReferenceRow::generate_changelog(
             sync_file_reference_id.to_string(),
             self.connection,
@@ -276,8 +247,7 @@ impl<'a> SyncFileReferenceRowRepository<'a> {
     ///
     /// For terminal transitions (`Done`, `Error`, `PermanentFailure`) or any change to `error`,
     /// call `upsert_one` instead so the outcome propagates to central / other sites — see
-    /// `SyncFileReferenceWire` for which fields cross the wire. A tender document's reference
-    /// never propagates, through either method.
+    /// `SyncFileReferenceWire` for which fields cross the wire.
     pub fn upsert_without_changelog(
         &self,
         sync_file_reference_row: &SyncFileReferenceRow,
@@ -324,46 +294,5 @@ impl Upsert for SyncFileReferenceRow {
             SyncFileReferenceRowRepository::new(con).find_one_by_id(&self.id),
             Ok(Some(self.clone()))
         )
-    }
-}
-
-#[cfg(test)]
-mod test {
-    use super::*;
-    use crate::{mock::MockDataInserts, test_db};
-
-    fn file_reference(row_id: &str, file_table_name: &str) -> SyncFileReferenceRow {
-        SyncFileReferenceRow {
-            id: row_id.to_string(),
-            table_name: file_table_name.to_string(),
-            record_id: "record".to_string(),
-            file_name: "quote.pdf".to_string(),
-            ..Default::default()
-        }
-    }
-
-    #[actix_rt::test]
-    async fn tender_document_file_references_get_no_changelog() {
-        let (_, connection, _, _) = test_db::setup_all(
-            "tender_document_file_references_get_no_changelog",
-            MockDataInserts::none(),
-        )
-        .await;
-        let repo = SyncFileReferenceRowRepository::new(&connection);
-        let changelog = ChangelogRepository::new(&connection);
-
-        let before = changelog.max_cursor().unwrap();
-        repo.upsert_one(&file_reference("tender_file", TENDER_DOCUMENT_TABLE_NAME))
-            .unwrap();
-        repo.delete("tender_file").unwrap();
-        assert_eq!(changelog.max_cursor().unwrap(), before);
-
-        // Every other file reference still syncs, on upsert and on delete
-        repo.upsert_one(&file_reference("purchase_order_file", "purchase_order"))
-            .unwrap();
-        let after_upsert = changelog.max_cursor().unwrap();
-        assert!(after_upsert > before);
-        repo.delete("purchase_order_file").unwrap();
-        assert!(changelog.max_cursor().unwrap() > after_upsert);
     }
 }

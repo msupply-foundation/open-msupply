@@ -1,6 +1,6 @@
 use chrono::{NaiveDate, Utc};
 use repository::{
-    ActivityLogType, Incoterm, StorageConnection, SyncFileReferenceRow, TenderDocumentPurpose,
+    ActivityLogType, Incoterm, StorageConnection, TenderDocumentPurpose, TenderDocumentVersionRow,
     TenderFinaliseReason, TenderRow, TenderRowRepository, TenderSourcingType, TenderStatus,
     mock::{MockDataInserts, mock_store_a, mock_user_account_a, mock_user_account_b},
     test_db::setup_all_with_data,
@@ -471,7 +471,7 @@ async fn confirming_locks_the_documents_for_suppliers_until_returned_to_planning
     let upload = |purpose: TenderDocumentPurpose,
                   file_name: &str,
                   file_id: &str|
-     -> Result<SyncFileReferenceRow, UploadTenderDocumentError> {
+     -> Result<TenderDocumentVersionRow, UploadTenderDocumentError> {
         let upload = UploadTenderDocumentInput {
             tender_id: "tender".to_string(),
             owner: TenderDocumentOwner::Tender,

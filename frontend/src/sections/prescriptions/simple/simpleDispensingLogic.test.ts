@@ -766,6 +766,34 @@ describe('dispensing the visit', () => {
     ]);
   });
 
+  it('OMS-REG-DIS-12.415: saves each charge as a service line before the move to Picked', () => {
+    const cards = cardsFor(
+      item('a', [batch('a1', { availableNumberOfPacks: 5, packSize: 10 })])
+    );
+    let n = 0;
+    const input = dispenseInput(
+      'rx',
+      'patient',
+      [{ itemId: 'a', units: 10 }],
+      cards,
+      () => `line-${++n}`,
+      [{ itemId: 'fee', name: 'Outpatient fee', price: 5000 }]
+    );
+    expect(input.insertPrescriptionServiceLines).toEqual([
+      {
+        id: 'line-2',
+        invoiceId: 'rx',
+        itemId: 'fee',
+        name: 'Outpatient fee',
+        totalBeforeTax: 5000,
+      },
+    ]);
+    expect(
+      dispenseInput('rx', 'patient', [], cards, () => 'x')
+        .insertPrescriptionServiceLines
+    ).toEqual([]);
+  });
+
   it('never saves more than the batches hold', () => {
     const cards = cardsFor(
       item('a', [batch('a1', { availableNumberOfPacks: 1, packSize: 10 })])
@@ -789,6 +817,7 @@ describe('dispenseOutcome', () => {
     insertPrescriptions: [
       { id: 'rx', response: { __typename: 'InvoiceNode' } },
     ],
+    insertPrescriptionServiceLines: null,
     insertPrescriptionLines: Array.from({ length: lines }, (_, i) => ({
       id: `l${i}`,
       response: { __typename: 'InvoiceLineNode', id: `l${i}` },
@@ -843,6 +872,37 @@ describe('dispenseOutcome', () => {
 
   it('a save with no lines is never saved', () => {
     expect(dispenseOutcome(saved(0), 0)).toBe('refused');
+  });
+
+  it('OMS-REG-DIS-12.415, .416: is saved only once every charge comes back saved', () => {
+    expect(dispenseOutcome(saved(), 2, 1)).toBe('refused');
+    expect(
+      dispenseOutcome(
+        {
+          ...saved(),
+          insertPrescriptionServiceLines: [
+            { id: 's', response: { __typename: 'InvoiceLineNode' } },
+          ],
+        },
+        2,
+        1
+      )
+    ).toBe('saved');
+    expect(
+      dispenseOutcome(
+        {
+          ...saved(),
+          insertPrescriptionServiceLines: [
+            {
+              id: 's',
+              response: { __typename: 'InsertPrescriptionServiceLineError' },
+            },
+          ],
+        },
+        2,
+        1
+      )
+    ).toBe('refused');
   });
 });
 

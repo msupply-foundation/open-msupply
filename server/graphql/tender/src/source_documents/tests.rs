@@ -3,9 +3,9 @@ use graphql_core::test_helpers::{
     TestGraphqlSettings, run_test_gql_query, setup_graphql_test_with_data,
 };
 use repository::{
-    PermissionType, StorageConnection, SyncFileReferenceRow, SyncFileReferenceRowRepository,
-    TenderDocumentPurpose, TenderDocumentRow, TenderDocumentRowRepository, TenderLineRow,
-    TenderLineRowRepository, TenderQuoteRow, TenderQuoteRowRepository, TenderRow,
+    PermissionType, StorageConnection, TenderDocumentPurpose, TenderDocumentRow,
+    TenderDocumentRowRepository, TenderDocumentVersionRow, TenderDocumentVersionRowRepository,
+    TenderLineRow, TenderLineRowRepository, TenderQuoteRow, TenderQuoteRowRepository, TenderRow,
     TenderRowRepository, TenderStatus, TenderSupplierRow, TenderSupplierRowRepository,
     UserAccountRow, UserPermissionRow, UserPermissionRowRepository,
     mock::{
@@ -21,7 +21,6 @@ use service::{
     auth_data::AuthData,
     service_provider::{ServiceContext, ServiceProvider},
     sync::test_util_set_is_central_server,
-    tender_document::TENDER_DOCUMENT_TABLE_NAME,
 };
 
 use crate::{TenderMutations, TenderQueries};
@@ -149,14 +148,13 @@ async fn setup(
         ("coa_v1", "coa", 4),
         ("brochure_v1", "brochure", 3),
     ] {
-        SyncFileReferenceRowRepository::new(&connection)
-            .upsert_one(&SyncFileReferenceRow {
+        TenderDocumentVersionRowRepository::new(&connection)
+            .upsert_one(&TenderDocumentVersionRow {
                 id: id.to_string(),
-                table_name: TENDER_DOCUMENT_TABLE_NAME.to_string(),
-                record_id: record_id.to_string(),
+                tender_document_id: record_id.to_string(),
                 file_name: format!("{record_id}.pdf"),
                 created_datetime: now - Duration::minutes(minutes_ago),
-                user_id: Some(TEST_USER.to_string()),
+                created_by: TEST_USER.to_string(),
                 ..Default::default()
             })
             .unwrap();
@@ -419,11 +417,11 @@ async fn supplier_and_quote_documents_need_view_quotes_to_read_or_remove() {
         )
         .await;
         assert!(has_errors(&response), "{version_id}: {response:#}");
-        let kept = SyncFileReferenceRowRepository::new(&connection)
+        let kept = TenderDocumentVersionRowRepository::new(&connection)
             .find_one_by_id(version_id)
             .unwrap()
             .unwrap();
-        assert!(kept.deleted_datetime.is_none(), "{version_id}");
+        assert!(kept.removed_datetime.is_none(), "{version_id}");
     }
 
     // The tender's own documents don't need it.
@@ -467,14 +465,13 @@ async fn tender_documents_keep_to_one_supplier_or_one_quote() {
             ..Default::default()
         })
         .unwrap();
-    SyncFileReferenceRowRepository::new(&connection)
-        .upsert_one(&SyncFileReferenceRow {
+    TenderDocumentVersionRowRepository::new(&connection)
+        .upsert_one(&TenderDocumentVersionRow {
             id: "photo_v1".to_string(),
-            table_name: TENDER_DOCUMENT_TABLE_NAME.to_string(),
-            record_id: "photo".to_string(),
+            tender_document_id: "photo".to_string(),
             file_name: "photo.jpg".to_string(),
             created_datetime: Utc::now().naive_utc() - Duration::minutes(1),
-            user_id: Some(TEST_USER.to_string()),
+            created_by: TEST_USER.to_string(),
             ..Default::default()
         })
         .unwrap();

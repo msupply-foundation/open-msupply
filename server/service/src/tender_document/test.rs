@@ -2,9 +2,9 @@ use chrono::{SubsecRound, Utc};
 use repository::{
     ActivityLogType, ChangelogCondition, ChangelogRepository, ChangelogTableName, CursorAndLimit,
     FilterBuilder, PermissionType, StorageConnection, StorageConnectionManager,
-    SyncFileReferenceRow, SyncFileReferenceRowRepository, TenderDocumentPurpose,
-    TenderDocumentRowRepository, TenderRow, TenderRowRepository, TenderStatus, UserPermissionRow,
-    UserPermissionRowRepository,
+    TenderDocumentPurpose, TenderDocumentRowRepository, TenderDocumentVersionRow,
+    TenderDocumentVersionRowRepository, TenderRow, TenderRowRepository, TenderStatus,
+    UserPermissionRow, UserPermissionRowRepository,
     mock::{MockDataInserts, mock_store_a, mock_user_account_a, mock_user_account_b},
     test_db::setup_all,
 };
@@ -20,6 +20,7 @@ use crate::{
         RemoveTenderDocumentVersionError, RemoveTenderDocumentVersionInput,
         StoredTenderDocumentFile, TenderDocumentOwner, TenderDocumentServiceTrait,
         TenderDocumentsFilter, UploadTenderDocumentError, UploadTenderDocumentInput,
+        is_tender_document_file,
     },
 };
 
@@ -37,7 +38,7 @@ impl Documents {
         purpose: TenderDocumentPurpose,
         file_name: &str,
         file_id: &str,
-    ) -> Result<SyncFileReferenceRow, UploadTenderDocumentError> {
+    ) -> Result<TenderDocumentVersionRow, UploadTenderDocumentError> {
         let upload = UploadTenderDocumentInput {
             tender_id: tender_id.to_string(),
             owner,
@@ -70,7 +71,7 @@ impl Documents {
         purpose: TenderDocumentPurpose,
         file_name: &str,
         file_id: &str,
-    ) -> Result<SyncFileReferenceRow, UploadTenderDocumentError> {
+    ) -> Result<TenderDocumentVersionRow, UploadTenderDocumentError> {
         self.upload_to(
             tender_id,
             TenderDocumentOwner::Tender,
@@ -83,7 +84,7 @@ impl Documents {
     fn remove(
         &self,
         file_id: &str,
-    ) -> Result<SyncFileReferenceRow, RemoveTenderDocumentVersionError> {
+    ) -> Result<TenderDocumentVersionRow, RemoveTenderDocumentVersionError> {
         self.service.remove_tender_document_version(
             &self.context,
             &mock_store_a().id,
@@ -99,7 +100,7 @@ impl Documents {
         tender_supplier_id: &str,
         file_name: &str,
         file_id: &str,
-    ) -> Result<SyncFileReferenceRow, UploadTenderDocumentError> {
+    ) -> Result<TenderDocumentVersionRow, UploadTenderDocumentError> {
         let target = self.service.prepare_returned_quote_template(
             &self.context,
             &mock_store_a().id,
@@ -224,7 +225,7 @@ async fn tender_document_versions() {
     for version in &shown[0].versions {
         assert_eq!(version.file_name, "plan.pdf");
         assert!(version.created_datetime >= before);
-        assert_eq!(version.user_id, Some(mock_user_account_a().id));
+        assert_eq!(version.created_by, mock_user_account_a().id);
     }
 
     // A different name is a new document.
@@ -282,7 +283,7 @@ async fn tender_document_remove_versions() {
     // covers: OMS-REG-PRCM-07.10
     // covers: OMS-REG-PRCM-07.14
     let removed = documents.remove("v2").unwrap();
-    assert!(removed.deleted_datetime.is_some());
+    assert!(removed.removed_datetime.is_some());
     assert_eq!(
         documents.listed("tender", Internal),
         vec![vec!["v1", "v3"], vec!["only"]]
@@ -312,12 +313,12 @@ async fn tender_document_remove_versions() {
     assert_eq!(documents.listed("tender", Internal), vec![vec!["v1"]]);
 
     // covers: OMS-REG-PRCM-07.13
-    // The file reference is kept, marked removed; the file on disk is never touched here.
-    let kept = SyncFileReferenceRowRepository::new(&connection)
+    // The version is kept, marked removed; the file on disk is never touched here.
+    let kept = TenderDocumentVersionRowRepository::new(&connection)
         .find_one_by_id("only")
         .unwrap()
         .unwrap();
-    assert!(kept.deleted_datetime.is_some());
+    assert!(kept.removed_datetime.is_some());
     assert_eq!(kept.file_name, "single.pdf");
 
     // A removed version can't be removed again.
@@ -336,8 +337,8 @@ async fn tender_document_remove_versions() {
 }
 
 #[actix_rt::test]
-async fn tender_document_file_references_do_not_sync() {
-    let (connection, documents) = setup("tender_document_file_references_do_not_sync").await;
+async fn tender_document_versions_do_not_sync() {
+    let (connection, documents) = setup("tender_document_versions_do_not_sync").await;
     seed(&connection, tender_row("tender", 1, TenderStatus::Planning));
     documents
         .upload("tender", Internal, "quote.pdf", "kept")
@@ -347,7 +348,8 @@ async fn tender_document_file_references_do_not_sync() {
         .unwrap();
     documents.remove("removed").unwrap();
 
-    // Tender documents stay on central: no reference row is queued for any site.
+    // Tender documents stay on central: uploading and removing a version queues no file
+    // reference for any site.
     let file_reference_changelogs = ChangelogRepository::new(&connection)
         .query(
             ChangelogCondition::table_name::equal(ChangelogTableName::SyncFileReference),
@@ -363,6 +365,30 @@ async fn tender_document_file_references_do_not_sync() {
             .iter()
             .all(|changelog| changelog.record_id != "kept" && changelog.record_id != "removed")
     );
+}
+
+/// Central refuses a tender document's file to a site that asks for it: a version's file under
+/// any folder, and anything under the tender document folder, whatever its case.
+#[actix_rt::test]
+async fn which_files_are_tender_documents() {
+    let (connection, documents) = setup("which_files_are_tender_documents").await;
+    seed(&connection, tender_row("tender", 1, TenderStatus::Planning));
+    documents
+        .upload("tender", Internal, "plan.pdf", "plan")
+        .unwrap();
+
+    for (table_name, file_id) in [
+        ("tender_document", "plan"),
+        ("purchase_order", "plan"),
+        ("Tender_Document", "unknown"),
+        ("TENDER_DOCUMENT", "unknown"),
+    ] {
+        assert!(
+            is_tender_document_file(&connection, table_name, file_id).unwrap(),
+            "{table_name} {file_id}"
+        );
+    }
+    assert!(!is_tender_document_file(&connection, "purchase_order", "unknown").unwrap());
 }
 
 #[actix_rt::test]
@@ -653,7 +679,7 @@ async fn tender_supplier_and_quote_document_versions() {
         for version in &document.versions {
             assert!(["letter.pdf", "coa.pdf"].contains(&version.file_name.as_str()));
             assert!(version.created_datetime >= before);
-            assert_eq!(version.user_id, Some(mock_user_account_a().id));
+            assert_eq!(version.created_by, mock_user_account_a().id);
         }
     }
 
@@ -694,11 +720,11 @@ async fn tender_supplier_and_quote_document_versions() {
         supplier_documents(&documents),
         vec![seeded, vec!["letter_1".into(), "letter_3".into()]]
     );
-    let kept = SyncFileReferenceRowRepository::new(&connection)
+    let kept = TenderDocumentVersionRowRepository::new(&connection)
         .find_one_by_id("coa_1")
         .unwrap()
         .unwrap();
-    assert!(kept.deleted_datetime.is_some());
+    assert!(kept.removed_datetime.is_some());
     assert_eq!(kept.file_name, "coa.pdf");
 
     // covers: OMS-REG-PRCM-07.9
@@ -1063,18 +1089,18 @@ async fn returned_quote_template_is_kept_only_when_quotes_are_loaded() {
     let renamed = documents
         .record_returned(&parts.supplier_id, "returned quotes.csv", "template_3")
         .unwrap();
-    assert_eq!(renamed.record_id, first.record_id);
+    assert_eq!(renamed.tender_document_id, first.tender_document_id);
     assert_eq!(
         documents.listed("tender", ReturnedQuoteTemplate),
         vec![vec!["template_1", "template_2", "template_3"]]
     );
     let document = TenderDocumentRowRepository::new(&connection)
-        .find_one_by_id(&first.record_id)
+        .find_one_by_id(&first.tender_document_id)
         .unwrap()
         .unwrap();
     assert_eq!(document.tender_supplier_id, Some(parts.supplier_id.clone()));
     assert_eq!(document.purpose, ReturnedQuoteTemplate);
-    assert_eq!(first.user_id, Some(mock_user_account_a().id));
+    assert_eq!(first.created_by, mock_user_account_a().id);
 
     let uploaded = tender_logs(
         &connection,

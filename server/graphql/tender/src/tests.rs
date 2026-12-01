@@ -10,8 +10,8 @@ use graphql_core::{
 };
 use repository::{
     ActivityLogRow, ActivityLogRowRepository, ActivityLogType, Incoterm, PermissionType,
-    StorageConnection, SyncFileReferenceRow, SyncFileReferenceRowRepository,
-    TenderAdvertisingRoute, TenderDocumentPurpose, TenderDocumentRow, TenderDocumentRowRepository,
+    StorageConnection, TenderAdvertisingRoute, TenderDocumentPurpose, TenderDocumentRow,
+    TenderDocumentRowRepository, TenderDocumentVersionRow, TenderDocumentVersionRowRepository,
     TenderRow, TenderRowRepository, TenderSourcingType, TenderStatus, TenderTerm, TenderWorkflow,
     UserAccountRow, UserPermissionRow,
     mock::{MockData, MockDataInserts, mock_store_a, mock_store_b, mock_user_account_a},
@@ -19,7 +19,7 @@ use repository::{
 use serde_json::{Value, json};
 use service::{
     auth_data::AuthData, service_provider::ServiceProvider, session_store::SessionStore,
-    sync::test_util_set_is_central_server, tender_document::TENDER_DOCUMENT_TABLE_NAME,
+    sync::test_util_set_is_central_server,
 };
 
 use crate::{TenderMutations, TenderQueries};
@@ -700,21 +700,20 @@ async fn documents_list_versions_oldest_first_and_a_version_can_be_removed() {
             })
             .unwrap();
     }
-    let files = SyncFileReferenceRowRepository::new(&connection);
+    let versions = TenderDocumentVersionRowRepository::new(&connection);
     let now = Utc::now().naive_utc();
-    for (id, record_id, minutes_ago) in [
+    for (id, document_id, minutes_ago) in [
         ("plan_v2", "internal_doc", 1),
         ("plan_v1", "internal_doc", 5),
         ("rfx_v1", "supplier_doc", 3),
     ] {
-        files
-            .upsert_one(&SyncFileReferenceRow {
+        versions
+            .upsert_one(&TenderDocumentVersionRow {
                 id: id.to_string(),
-                table_name: TENDER_DOCUMENT_TABLE_NAME.to_string(),
-                record_id: record_id.to_string(),
-                file_name: format!("{record_id}.pdf"),
+                tender_document_id: document_id.to_string(),
+                file_name: format!("{document_id}.pdf"),
                 created_datetime: now - Duration::minutes(minutes_ago),
-                user_id: Some(mock_user_account_a().id),
+                created_by: mock_user_account_a().id,
                 ..Default::default()
             })
             .unwrap();
@@ -725,7 +724,7 @@ async fn documents_list_versions_oldest_first_and_a_version_can_be_removed() {
             ... on TenderNode {
                 documents(purpose: $purpose) {
                     id purpose tenderSupplierId
-                    versions { id fileName recordId user { userId } }
+                    versions { id fileName user { userId } }
                 }
             }
         }

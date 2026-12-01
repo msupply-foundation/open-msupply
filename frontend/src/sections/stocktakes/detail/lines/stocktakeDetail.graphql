@@ -314,9 +314,9 @@ mutation batchStocktakeLines(
 # verifiedBy / stocktakeDate), the on-hold toggle (isLocked), and Finalise (status: FINALISED).
 # One mutation for all of them — success returns the StocktakeInfo fragment, spliced back with no
 # refetch. The FINALISE path can fail with line-level validation: SnapshotCountCurrentCountMismatch
-# carries the mismatched stocktakeLine ids (so the error-summary dialog can offer "filter to the
-# error lines"); StockLinesReducedBelowZero / StocktakeIsLocked / CannotEditStocktake are
-# stocktake-wide messages (the dialog shows the message with no line filter).
+# and StockLinesReducedBelowZero carry the refused lines (so the error-summary dialog can offer
+# "filter to the error lines"); StocktakeIsLocked / CannotEditStocktake are stocktake-wide
+# messages (the dialog shows the message with no line filter).
 mutation updateStocktake($storeId: String!, $input: UpdateStocktakeInput!) {
   updateStocktake(storeId: $storeId, input: $input) {
     __typename
@@ -335,6 +335,34 @@ mutation updateStocktake($storeId: String!, $input: UpdateStocktakeInput!) {
             }
           }
         }
+        # Names stock lines, not stocktake lines: stocktakeLinesByStockLine maps them back.
+        ... on StockLinesReducedBelowZero {
+          errors {
+            stockLine {
+              id
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+# The stocktake lines counting the given stock lines — the lines a finalise refused as
+# StockLinesReducedBelowZero (#2433).
+query stocktakeLinesByStockLine(
+  $storeId: String!
+  $stocktakeId: String!
+  $stockLineIds: [String!]!
+) {
+  stocktakeLines(
+    storeId: $storeId
+    stocktakeId: $stocktakeId
+    filter: { stockLineId: { equalAny: $stockLineIds } }
+  ) {
+    ... on StocktakeLineConnector {
+      nodes {
+        id
       }
     }
   }

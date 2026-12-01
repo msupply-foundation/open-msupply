@@ -117,7 +117,7 @@ export type TenderDocumentsResult = {
 };
 
 export const TenderDocuments = {
-  query: "query tenderDocuments($storeId: String!, $id: String!, $purpose: TenderDocumentPurpose!) {\n  tender(storeId: $storeId, id: $id) {\n    __typename\n    ... on TenderNode {\n      id\n      documents(purpose: $purpose) {\n        id\n        isFromHsh\n        versions {\n          ...TenderDocumentVersion\n        }\n      }\n    }\n  }\n}\n\nfragment TenderDocumentVersion on SyncFileReferenceNode {\n  id\n  fileName\n  createdDatetime\n  totalBytes\n  user {\n    username\n  }\n}",
+  query: "query tenderDocuments($storeId: String!, $id: String!, $purpose: TenderDocumentPurpose!) {\n  tender(storeId: $storeId, id: $id) {\n    __typename\n    ... on TenderNode {\n      id\n      documents(purpose: $purpose) {\n        id\n        isFromHsh\n        versions {\n          ...TenderDocumentVersion\n        }\n      }\n    }\n  }\n}\n\nfragment TenderDocumentVersion on TenderDocumentVersionNode {\n  id\n  fileName\n  createdDatetime\n  totalBytes\n  user {\n    username\n  }\n}",
 } as TypedDocument<TenderDocumentsResult, TenderDocumentsVariables>;
 
 export type RemoveTenderDocumentVersionVariables = {

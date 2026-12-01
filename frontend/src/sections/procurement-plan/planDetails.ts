@@ -1,4 +1,10 @@
-import { formatList, formatNumber, t, type LocaleKey } from '@/intl';
+import {
+  formatList,
+  formatNumber,
+  localisedDate,
+  t,
+  type LocaleKey,
+} from '@/intl';
 import type { RadioOption } from '@/ui/elements/inputs/RadioGroup';
 import type { SelectOption } from '@/ui/elements/selectors/Select';
 import {
@@ -366,17 +372,23 @@ export const nextItemsAction = (
 
 // ── Notices and document panels ─────────────────────────────────────────────
 
-const CONFIRMED_STATUSES: readonly TenderStatus[] = [
-  'CONFIRMED',
-  'ADVERTISED',
-  'RESPONSES_RECEIVED',
-  'EVALUATION',
-  'NEGOTIATION_AND_AWARD',
-];
-
-/** The confirmed notice runs from Confirmed to Negotiation & Award. */
-export const showsConfirmedNotice = (status: TenderStatus): boolean =>
-  CONFIRMED_STATUSES.includes(status);
+/**
+ * Who confirmed the tender and when, on the description's row in Edit's
+ * place, from Confirmed on: "Confirmed by _user_, _date_", or "Confirmed
+ * _date_" when the user who confirmed it isn't known on this site (the server
+ * reads no user). `undefined` while planning, including after the tender is
+ * returned to Planning, and for a tender with no confirmation recorded.
+ */
+export const confirmedByText = (
+  plan: Pick<TenderPlan, 'status' | 'confirmedBy' | 'confirmedDatetime'>
+): string | undefined => {
+  if (plan.status === 'PLANNING' || !plan.confirmedDatetime) return undefined;
+  const date = localisedDate(plan.confirmedDatetime);
+  const user = plan.confirmedBy?.username;
+  return user
+    ? t('tender.plan.confirmed-by', { user, date })
+    : t('tender.plan.confirmed-on', { date });
+};
 
 export type DocumentPanelState = { canUpload: boolean; canRemove: boolean };
 
