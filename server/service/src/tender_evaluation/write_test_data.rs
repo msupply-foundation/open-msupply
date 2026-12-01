@@ -106,14 +106,14 @@ pub(crate) fn part_id(tender_id: &str, name: &str) -> String {
 
 pub(crate) fn quote_row(connection: &StorageConnection, id: &str) -> TenderQuoteRow {
     TenderQuoteRowRepository::new(connection)
-        .find_one_by_id(id)
+        .find_one_by_id_any_store(id)
         .unwrap()
         .unwrap()
 }
 
 pub(crate) fn tender(connection: &StorageConnection, id: &str) -> TenderRow {
     TenderRowRepository::new(connection)
-        .find_one_by_id(id)
+        .find_one_by_id_any_store(id)
         .unwrap()
         .unwrap()
 }
@@ -180,7 +180,7 @@ pub(crate) fn ranks(connection: &StorageConnection, tender_id: &str) -> [Option<
 
 pub(crate) fn line_row(connection: &StorageConnection, id: &str) -> TenderLineRow {
     TenderLineRowRepository::new(connection)
-        .find_one_by_id(id)
+        .find_one_by_id_any_store(id)
         .unwrap()
         .unwrap()
 }

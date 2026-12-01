@@ -40,7 +40,6 @@ pub struct TenderLineDetail {
 #[derive(Debug, PartialEq)]
 pub enum TenderLinesError {
     TenderDoesNotExist,
-    NotThisStoreTender,
     DatabaseError(RepositoryError),
 }
 
@@ -122,7 +121,6 @@ impl From<TenderLookupError> for TenderLinesError {
     fn from(error: TenderLookupError) -> Self {
         match error {
             TenderLookupError::DoesNotExist => TenderLinesError::TenderDoesNotExist,
-            TenderLookupError::NotThisStore => TenderLinesError::NotThisStoreTender,
             TenderLookupError::DatabaseError(error) => TenderLinesError::DatabaseError(error),
         }
     }

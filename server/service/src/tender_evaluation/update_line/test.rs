@@ -58,7 +58,7 @@ fn update(
 
 fn saved_note(connection: &StorageConnection, line: &str) -> Option<String> {
     TenderLineRowRepository::new(connection)
-        .find_one_by_id(&part_id(TENDER, line))
+        .find_one_by_id_any_store(&part_id(TENDER, line))
         .unwrap()
         .unwrap()
         .evaluation_note
@@ -207,7 +207,7 @@ async fn the_note_follows_the_evaluation_window() {
         .unwrap();
     assert_eq!(
         update(&other_store, note(LINE_1, Some("Not mine"))),
-        Err(Error::NotThisStoreTender)
+        Err(Error::TenderDoesNotExist)
     );
     seed_judged_tender(
         &connection,

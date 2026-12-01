@@ -255,8 +255,10 @@ fn authorise_tender_document_download(
     };
 
     let connection = service_provider.connection().map_err(internal)?;
+    // Any store's reads: the URL names no store, so the tender's own store is found here and
+    // the user's permissions are checked in it below.
     let version = TenderDocumentVersionRowRepository::new(&connection)
-        .find_one_by_id(file_id)
+        .find_one_by_id_any_store(file_id)
         .map_err(internal)?;
     let Some(version) = version else {
         if table_name.eq_ignore_ascii_case(TENDER_DOCUMENT_TABLE_NAME) {
@@ -265,11 +267,11 @@ fn authorise_tender_document_download(
         return Ok(());
     };
     let document = TenderDocumentRowRepository::new(&connection)
-        .find_one_by_id(&version.tender_document_id)
+        .find_one_by_id_any_store(&version.tender_document_id)
         .map_err(internal)?
         .ok_or_else(not_found)?;
     let tender = TenderRowRepository::new(&connection)
-        .find_one_by_id(&document.tender_id)
+        .find_one_by_id_any_store(&document.tender_id)
         .map_err(internal)?
         .ok_or_else(not_found)?;
 
@@ -1039,9 +1041,7 @@ fn upload_tender_document(
 fn upload_error_response(error: UploadTenderDocumentError) -> actix_web::Error {
     use UploadTenderDocumentError as E;
     let (message, status) = match error {
-        E::TenderDoesNotExist | E::NotThisStoreTender => {
-            ("The tender doesn't exist", StatusCode::NOT_FOUND)
-        }
+        E::TenderDoesNotExist => ("The tender doesn't exist", StatusCode::NOT_FOUND),
         E::OwnerDoesNotExist => (
             "The document's owner isn't part of the tender",
             StatusCode::NOT_FOUND,
@@ -1458,7 +1458,7 @@ mod test {
 
             fn set_status(&self, status: TenderStatus) {
                 let repo = TenderRowRepository::new(&self.connection);
-                let mut tender = repo.find_one_by_id(TENDER).unwrap().unwrap();
+                let mut tender = repo.find_one_by_id_any_store(TENDER).unwrap().unwrap();
                 tender.status = status;
                 repo.upsert_one(&tender).unwrap();
             }
@@ -1950,8 +1950,14 @@ mod test {
 
             // The same name again is a new version of the same document.
             let versions = TenderDocumentVersionRowRepository::new(&harness.connection);
-            let first_version = versions.find_one_by_id(&first[0]).unwrap().unwrap();
-            let second_version = versions.find_one_by_id(&second[0]).unwrap().unwrap();
+            let first_version = versions
+                .find_one_by_id_any_store(&first[0])
+                .unwrap()
+                .unwrap();
+            let second_version = versions
+                .find_one_by_id_any_store(&second[0])
+                .unwrap()
+                .unwrap();
             assert_eq!(
                 first_version.tender_document_id,
                 second_version.tender_document_id
@@ -1959,7 +1965,7 @@ mod test {
             assert_eq!(first_version.file_name, "budget.pdf");
             assert_eq!(first_version.created_by, "editor");
             let document = TenderDocumentRowRepository::new(&harness.connection)
-                .find_one_by_id(&first_version.tender_document_id)
+                .find_one_by_id_any_store(&first_version.tender_document_id)
                 .unwrap()
                 .unwrap();
             assert_eq!(document.purpose, TenderDocumentPurpose::Internal);
@@ -2086,11 +2092,11 @@ mod test {
             let document_of = |body: &str| {
                 let ids: Vec<String> = serde_json::from_str(body).unwrap();
                 let version = TenderDocumentVersionRowRepository::new(&harness.connection)
-                    .find_one_by_id(&ids[0])
+                    .find_one_by_id_any_store(&ids[0])
                     .unwrap()
                     .unwrap();
                 TenderDocumentRowRepository::new(&harness.connection)
-                    .find_one_by_id(&version.tender_document_id)
+                    .find_one_by_id_any_store(&version.tender_document_id)
                     .unwrap()
                     .unwrap()
             };

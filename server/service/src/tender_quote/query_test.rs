@@ -173,7 +173,7 @@ async fn reading_a_tenders_quotes() {
     // Another store's tender is as good as missing.
     assert_eq!(
         read(&mock_store_b().id, TenderQuotesFilter::default()),
-        Err(GetTenderQuotesError::NotThisStoreTender)
+        Err(GetTenderQuotesError::TenderDoesNotExist)
     );
     assert_eq!(
         service_provider.tender_quote_service.get_tender_quotes(

@@ -100,7 +100,7 @@ async fn the_suppliers_quotes_on_the_stores_tenders() {
     // The date responded is shown with each quote.
     let responded = chrono::NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
     let invitation = TenderSupplierRowRepository::new(&fixture.connection)
-        .find_one_by_id(SUPPLIER_A)
+        .find_one_by_id_any_store(SUPPLIER_A)
         .unwrap()
         .unwrap();
     TenderSupplierRowRepository::new(&fixture.connection)

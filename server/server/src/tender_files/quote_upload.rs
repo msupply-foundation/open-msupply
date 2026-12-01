@@ -276,7 +276,7 @@ fn load(
 fn load_error_response(error: LoadTenderQuotesError) -> Refusal {
     use LoadTenderQuotesError as E;
     match error {
-        E::TenderSupplierDoesNotExist | E::NotThisStoreTender => {
+        E::TenderSupplierDoesNotExist => {
             error_response(StatusCode::NOT_FOUND, "TENDER_SUPPLIER_NOT_FOUND")
         }
         E::TenderNotAdvertised => error_response(StatusCode::BAD_REQUEST, "TENDER_NOT_ADVERTISED"),

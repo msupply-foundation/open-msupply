@@ -67,7 +67,6 @@ pub enum TenderDetailField {
 #[derive(PartialEq, Debug)]
 pub enum UpdateTenderError {
     TenderDoesNotExist,
-    NotThisStoreTender,
     /// Nothing on a finalised tender can change.
     TenderIsFinalised,
     /// The detail is read only at the tender's status: after Planning, only the notes change.
@@ -124,7 +123,8 @@ pub fn update_tender(
             )?;
 
             repository
-                .find_one_by_id(&updated.id)?
+                // Any store's read: the tender validate checked, read back after the change
+                .find_one_by_id_any_store(&updated.id)?
                 .ok_or(UpdateTenderError::UpdatedRecordNotFound)
         })
         .map_err(|error: TransactionError<UpdateTenderError>| error.to_inner_error())
@@ -140,7 +140,6 @@ impl From<TenderLookupError> for UpdateTenderError {
     fn from(error: TenderLookupError) -> Self {
         match error {
             TenderLookupError::DoesNotExist => UpdateTenderError::TenderDoesNotExist,
-            TenderLookupError::NotThisStore => UpdateTenderError::NotThisStoreTender,
             TenderLookupError::DatabaseError(error) => UpdateTenderError::DatabaseError(error),
         }
     }

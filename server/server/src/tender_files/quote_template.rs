@@ -106,7 +106,7 @@ fn xlsx_response(file: QuoteTemplateFile) -> HttpResponse {
 fn generate_error_response(error: GenerateQuoteTemplateError) -> Error {
     use GenerateQuoteTemplateError::*;
     match error {
-        TenderSupplierDoesNotExist | NotThisStoreTender => {
+        TenderSupplierDoesNotExist => {
             InternalError::new("The invited supplier doesn't exist", StatusCode::NOT_FOUND).into()
         }
         TenderDoesNotExist => {
@@ -188,7 +188,7 @@ mod test {
 
         fn set_status(&self, status: TenderStatus) {
             let repo = TenderRowRepository::new(&self.connection);
-            let tender = repo.find_one_by_id(TENDER).unwrap().unwrap();
+            let tender = repo.find_one_by_id_any_store(TENDER).unwrap().unwrap();
             repo.upsert_one(&TenderRow { status, ..tender }).unwrap();
         }
     }
