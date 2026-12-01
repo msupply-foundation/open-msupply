@@ -1350,14 +1350,18 @@ const SimpleDispensingPage: Component = () => {
   };
 
   // The one dispensed visit Export/Print is for (rules › printing a dispensed
-  // visit): the visit open on the screen, once read; else, with nothing on
-  // the list and no edit under way, the visit the message names.
+  // visit): the visit open on the screen, once read, unless it is the one
+  // being edited; else, with nothing on the list and no edit under way, the
+  // visit the message names.
+  const printScreen = () => ({
+    viewing: viewingId() !== undefined,
+    openedId: openedRecord()?.id,
+    editingId: editing()?.id,
+  });
   const printableId = (): string | undefined => {
     const said = shownNotice();
     return printableVisit({
-      viewing: viewingId() !== undefined,
-      openedId: openedRecord()?.id,
-      editing: editing() !== undefined,
+      ...printScreen(),
       listed: lines.length,
       namedId: said && 'dispensedId' in said ? said.dispensedId : undefined,
     });
@@ -1519,9 +1523,7 @@ const SimpleDispensingPage: Component = () => {
               context="PRESCRIPTION"
               dataId={printableId() ?? ''}
               disabled={printableId() === undefined}
-              disabledReason={t(
-                cannotPrintReason({ editing: editing() !== undefined })
-              )}
+              disabledReason={t(cannotPrintReason(printScreen()))}
             />
             <LinkButton
               href={recordsHref}
