@@ -13,11 +13,13 @@
   cursor: pointer;
 }
 
-/* An action that ends a sentence (an alert's Dismiss, a Change after a
-   value): the action blue links use, so it reads as something to press
-   rather than as part of what the sentence says. */
+/* An action that ends or starts a sentence (an alert's Dismiss, a Change
+   after a value, a card's Download the template): the action blue's readable
+   shade, so it reads as something to press rather than as part of what the
+   sentence says, and still clears 4.5:1 as body-size text on a card in both
+   themes (--secondary-main is a fill colour, 3.9:1 on white). */
 .button[data-tone='action'] {
-  color: var(--secondary-main);
+  color: var(--secondary-text);
 }
 
 @media (hover: hover) {
@@ -30,4 +32,34 @@
   outline: 2px solid var(--secondary-main);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
+}
+
+/* `busy`: what it started is still running. A progress cursor, and the
+   thicker underline held off, so hovering doesn't invite a second press. */
+.button[aria-busy='true'] {
+  cursor: progress;
+  text-decoration-thickness: 1px;
+}
+
+/* The busy ring before the words: Button's in-flight spinner at the text's
+   size (a ring in currentColor on a faint track), so a busy link looks like
+   every other busy control. Inline, so the sentence wraps around it. */
+.spinner {
+  display: inline-block;
+  inline-size: 0.85em;
+  block-size: 0.85em;
+  margin-inline-end: 0.3em;
+  vertical-align: -0.1em;
+  border: 2px solid color-mix(in srgb, currentcolor 30%, transparent);
+  border-block-start-color: currentcolor;
+  border-radius: 50%;
+  /* --motion-spin slows under reduced motion rather than stopping — a frozen
+     ring reads as a hung action (tokens.css). */
+  animation: inline-link-spin var(--motion-spin) linear infinite;
+}
+
+@keyframes inline-link-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }

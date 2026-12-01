@@ -157,12 +157,17 @@ afterEach(() => {
   dispose = undefined;
 });
 
-const mount = (tone?: 'text' | 'action') => {
+const mount = (tone?: 'text' | 'action', busy?: () => boolean) => {
   const onClick = vi.fn();
   const span = createRoot(d => {
     dispose = d;
     return (
-      <InlineLinkButton onClick={onClick} tone={tone} testId="gap-link">
+      <InlineLinkButton
+        onClick={onClick}
+        tone={tone}
+        busy={busy?.()}
+        testId="gap-link"
+      >
         Incoterm
       </InlineLinkButton>
     );
@@ -234,5 +239,45 @@ describe('InlineLinkButton', () => {
       target: span,
     });
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  describe('busy, while what it started is still running', () => {
+    const ring = (span: FakeElement) =>
+      span.childNodes.find(
+        c =>
+          c instanceof FakeElement && c.getAttribute('aria-hidden') === 'true'
+      );
+
+    it('says so to assistive technology, and draws a ring before its words', () => {
+      const { span } = mount('action', () => true);
+      expect(span.getAttribute('aria-busy')).toBe('true');
+      expect(span.getAttribute('aria-disabled')).toBe('true');
+      expect(ring(span)).toBeDefined();
+      expect(span.childNodes.indexOf(ring(span)!)).toBeLessThan(
+        span.childNodes.findIndex(
+          c => c instanceof FakeText && c.data === 'Incoterm'
+        )
+      );
+      // Still in the tab order, so focus stays put while it runs.
+      expect(span.getAttribute('tabindex')).toBe('0');
+    });
+
+    it('ignores a click, Enter and Space until it ends', () => {
+      const { span, onClick, key } = mount('action', () => true);
+      (span.$$click as (e: unknown) => void)({
+        currentTarget: span,
+        target: span,
+      });
+      key('keydown', 'Enter');
+      key('keyup', ' ');
+      expect(onClick).not.toHaveBeenCalled();
+    });
+
+    it('has no busy state or ring otherwise', () => {
+      const { span } = mount('action');
+      expect(span.getAttribute('aria-busy')).toBeNull();
+      expect(span.getAttribute('aria-disabled')).toBeNull();
+      expect(ring(span)).toBeUndefined();
+    });
   });
 });

@@ -119,7 +119,16 @@ export const buttonsMetadata: PageMetadata = {
     {
       id: 'buttons-inline-link',
       title: 'Inline link button',
-      searchTerms: ['inline', 'link', 'text', 'underline', 'sentence', 'focus'],
+      searchTerms: [
+        'inline',
+        'link',
+        'text',
+        'underline',
+        'sentence',
+        'focus',
+        'busy',
+        'download',
+      ],
     },
     {
       id: 'buttons-external-link',
@@ -140,6 +149,7 @@ export const ButtonsShowcase = () => {
   const [showAdvanced, setShowAdvanced] = createSignal(false);
   const [lastStandard, setLastStandard] = createSignal<string | null>(null);
   let batchSize: HTMLInputElement | undefined;
+  const [linkBusy, setLinkBusy] = createSignal(false);
 
   // Demo of the busy → outcome cycle: CSV "succeeds", Excel "fails", each
   // after a beat so the spinner is visible.
@@ -764,15 +774,38 @@ export const ButtonsShowcase = () => {
           title="Inline link button — words in a sentence that act"
         >
           <Lead>
-            A native <code>&lt;button&gt;</code> drawn as the sentence's own
-            text, underlined in its colour: a notice naming a missing field,
-            where pressing the name puts the cursor in it. It goes nowhere, so
-            it is a button, not a link — <code>RecordLink</code> and{' '}
-            <code>LinkButton</code> go to another screen. Live in a tender
-            page's "To confirm" notice. With <code>tone="action"</code> it is
-            the action blue instead, for an action that ends a sentence, such as
-            a success alert's <strong>Dismiss</strong>.
+            A <code>role="button"</code> span drawn as the sentence's own text,
+            underlined in its colour, so it wraps with the sentence: a notice
+            naming a missing field, where pressing the name puts the cursor in
+            it. It goes nowhere, so it is a button, not a link —{' '}
+            <code>RecordLink</code> and <code>LinkButton</code> go to another
+            screen. Live in a tender page's "To confirm" notice. With{' '}
+            <code>tone="action"</code> it is the action blue's readable shade
+            instead, for an action that ends or starts a sentence, such as a
+            success alert's <strong>Dismiss</strong>, or the tender Items page's{' '}
+            <strong>Download the template</strong>, which saves a file.
           </Lead>
+          <Lead>
+            <code>busy</code> is for an action that keeps running after the
+            press, such as a download being handed over: a small ring before the
+            words, a progress cursor, and <code>aria-busy</code> with{' '}
+            <code>aria-disabled</code>, so a second press does nothing until it
+            ends. Press the link below to see it for two seconds.
+          </Lead>
+          <p>
+            <InlineLinkButton
+              tone="action"
+              busy={linkBusy()}
+              testId="showcase-inline-link-busy"
+              onClick={() => {
+                setLinkBusy(true);
+                setTimeout(() => setLinkBusy(false), 2000);
+              }}
+            >
+              Download the template
+            </InlineLinkButton>
+            . Or drop the filled-in file anywhere on this page.
+          </p>
           <p>
             To confirm, fill in:{' '}
             <InlineLinkButton
