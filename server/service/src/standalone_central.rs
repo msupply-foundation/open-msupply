@@ -151,7 +151,7 @@ impl StandaloneCentralServiceTrait for StandaloneCentralService {
                     })?;
                 }
 
-                seed_standalone_central_records(con, &home_currency_code)?;
+                seed_standalone_central_records(con, Some(&home_currency_code))?;
 
                 Ok(())
             })
@@ -164,9 +164,10 @@ impl StandaloneCentralServiceTrait for StandaloneCentralService {
 }
 
 /// Adds the home currency and system names a new datafile has, where missing.
+/// `home_currency_code` is read only when a currency is created.
 pub fn seed_standalone_central_records(
     con: &StorageConnection,
-    home_currency_code: &str,
+    home_currency_code: Option<&str>,
 ) -> Result<(), RepositoryError> {
     let now = Utc::now().naive_utc();
 
@@ -179,7 +180,7 @@ pub fn seed_standalone_central_records(
             &CurrencyRow {
                 id: uuid(),
                 rate: 1.0,
-                code: home_currency_code.to_string(),
+                code: configured_home_currency_code(home_currency_code),
                 is_home_currency: true,
                 date_updated: None,
                 is_active: true,
@@ -215,8 +216,8 @@ pub fn seed_standalone_central_records(
     Ok(())
 }
 
-/// The startup repair's code: the setting, or USD when it's unset or invalid.
-pub fn configured_home_currency_code(setting: Option<&str>) -> String {
+/// The given code, or USD when it's unset or invalid.
+fn configured_home_currency_code(setting: Option<&str>) -> String {
     parse_home_currency_code(setting).unwrap_or_else(|_| {
         log::error!("standalone_home_currency_code isn't three letters; using USD");
         DEFAULT_HOME_CURRENCY_CODE.to_string()
@@ -594,7 +595,7 @@ mod test {
         )
         .await;
 
-        seed_standalone_central_records(&connection, "LAK").unwrap();
+        seed_standalone_central_records(&connection, Some("LAK")).unwrap();
 
         let currencies = CurrencyRowRepository::new(&connection).find_all().unwrap();
         assert_eq!(currencies.len(), 1);
@@ -637,9 +638,10 @@ mod test {
             .upsert_one(&existing_invad)
             .unwrap();
 
-        seed_standalone_central_records(&connection, "USD").unwrap();
+        // A currency exists, so the bad code is never read.
+        seed_standalone_central_records(&connection, Some("Dollar")).unwrap();
         // A second start changes nothing.
-        seed_standalone_central_records(&connection, "USD").unwrap();
+        seed_standalone_central_records(&connection, Some("USD")).unwrap();
 
         assert_eq!(
             CurrencyRowRepository::new(&connection).find_all().unwrap(),

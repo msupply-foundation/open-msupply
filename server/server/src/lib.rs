@@ -40,10 +40,7 @@ use service::{
     service_provider::ServiceProvider,
     session_store::SessionStore,
     settings::{ServerSettings, Settings, is_develop},
-    standalone_central::{
-        InitialiseAsCentralServerInput, configured_home_currency_code,
-        seed_standalone_central_records,
-    },
+    standalone_central::{InitialiseAsCentralServerInput, seed_standalone_central_records},
     standard_reports::StandardReports,
     subscription::{SubscriptionTrigger, SubscriptionWorker},
     sync::{
@@ -481,9 +478,10 @@ pub async fn start_server(
             log::error!("Failed to seed builtin custom fields: {}", format_error(&e));
         }
         // Also fills in what older centrals lack.
-        let home_currency_code =
-            configured_home_currency_code(settings.server.standalone_home_currency_code.as_deref());
-        if let Err(e) = seed_standalone_central_records(&connection, &home_currency_code) {
+        if let Err(e) = seed_standalone_central_records(
+            &connection,
+            settings.server.standalone_home_currency_code.as_deref(),
+        ) {
             log::error!(
                 "Failed to seed standalone central records: {}",
                 format_error(&e)
