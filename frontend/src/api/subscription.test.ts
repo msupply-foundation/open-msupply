@@ -69,7 +69,7 @@ afterEach(() => {
 
 describe('subscription heartbeat', () => {
   it('pings on the interval and stays up while pongs come back', () => {
-    const { handlers, ws } = connect();
+    const { handlers, dispose, ws } = connect();
     expect(handlers.onEstablished).toHaveBeenCalledOnce();
     expect(ws.pings()).toBe(0);
 
@@ -80,18 +80,25 @@ describe('subscription heartbeat', () => {
     }
     vi.advanceTimersByTime(SUBSCRIPTION_PONG_TIMEOUT_MS);
     expect(handlers.onFailure).not.toHaveBeenCalled();
+    // The document is shared, so a live listener would fire in later tests.
+    dispose();
   });
 
   it('fails the channel when a ping goes unanswered', () => {
-    const { handlers } = connect();
+    const { handlers, ws } = connect();
     vi.advanceTimersByTime(SUBSCRIPTION_PING_INTERVAL_MS);
     vi.advanceTimersByTime(SUBSCRIPTION_PONG_TIMEOUT_MS - 1);
     expect(handlers.onFailure).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(handlers.onFailure).toHaveBeenCalledOnce();
     // Failed once, and the heartbeat stopped with it.
+    expect(vi.getTimerCount()).toBe(0);
     vi.advanceTimersByTime(SUBSCRIPTION_PING_INTERVAL_MS * 3);
     expect(handlers.onFailure).toHaveBeenCalledOnce();
+    // The socket stays open until the caller disposes it; a frame that still
+    // lands on it is dropped.
+    ws.receive({ type: 'next', id: '1', payload: { data: { x: 1 } } });
+    expect(handlers.onData).not.toHaveBeenCalled();
   });
 
   it('pings at once when the page becomes visible again', () => {

@@ -3,6 +3,7 @@ import {
   pollSyncStatus,
   syncBlocked,
   syncStatus,
+  syncWatchActive,
   triggerSync,
 } from '../../api/syncStore';
 import { SYNC_TRIGGER_BACKSTOP_POLL_MS } from '../../config';
@@ -57,6 +58,13 @@ createRoot(() => {
       SYNC_TRIGGER_BACKSTOP_POLL_MS
     );
     onCleanup(() => clearInterval(id));
+  });
+  // The armed run belongs to the session it was armed in. Logging out stops
+  // the watch; held past that, the backstop would keep polling from the login
+  // page — each read refused as unauthenticated — and Sync now would start the
+  // next session busy.
+  createEffect(() => {
+    if (!syncWatchActive()) setTrigger(IDLE_TRIGGER);
   });
 });
 

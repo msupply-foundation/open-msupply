@@ -93,6 +93,9 @@ export function subscribe<TResult, TVariables>(
   ws.onerror = fail;
   ws.onclose = fail;
   ws.onmessage = event => {
+    // A pong timeout fails the channel without closing the socket (that is the
+    // caller's dispose), so frames can still land after it.
+    if (failed || disposed) return;
     let message: { type?: string; payload?: { data?: unknown } };
     try {
       message = JSON.parse(String(event.data)) as typeof message;

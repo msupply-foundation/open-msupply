@@ -63,7 +63,11 @@ const RECONNECT_MAX_MS = 30_000;
 // second until the user signs back in.
 const RECONNECT_STABLE_MS = 10_000;
 
-let watching = false;
+// Whether the watch is running — from the shell's mount (a session exists) to
+// its teardown (logout). Read by the Sync-now machine, which must not outlive
+// the session it was armed in.
+const [watching, setWatching] = createSignal(false);
+export const syncWatchActive = watching;
 let disposeSubscription: (() => void) | undefined;
 let reconnectTimer: number | undefined;
 let reconnectDelay = RECONNECT_BASE_MS;
@@ -105,7 +109,7 @@ const handleStatus = (status: SyncStatusFragment | null | undefined) => {
 
 const connect = () => {
   reconnectTimer = undefined;
-  if (!watching) return;
+  if (!watching()) return;
   disposeSubscription = subscribe(SyncInfoUpdated, undefined, {
     // The transport acknowledgement proves the channel — NOT the first
     // delivery: the server only pushes on change, so a healthy subscription
@@ -145,7 +149,7 @@ const connect = () => {
       )
         reconnectDelay = RECONNECT_BASE_MS;
       establishedAt = undefined;
-      if (!watching) return;
+      if (!watching()) return;
       reconnectTimer = window.setTimeout(connect, reconnectDelay);
       reconnectDelay = Math.min(reconnectDelay * 2, RECONNECT_MAX_MS);
     },
@@ -158,7 +162,7 @@ const connect = () => {
 // user has just signed back in (every attempt while the session was expired
 // was refused).
 const reconnectNow = () => {
-  if (!watching || reconnectTimer == null) return;
+  if (!watching() || reconnectTimer == null) return;
   clearTimeout(reconnectTimer);
   reconnectDelay = RECONNECT_BASE_MS;
   connect();
@@ -170,8 +174,8 @@ const onVisibilityChange = () => {
 // Idempotent; the shell starts the watch once a session exists (the
 // subscription authenticates via the session cookie) and stops it on teardown.
 export const startSyncWatch = (): void => {
-  if (watching) return;
-  watching = true;
+  if (watching()) return;
+  setWatching(true);
   document.addEventListener('visibilitychange', onVisibilityChange);
   createRoot(dispose => {
     disposeReconnectTriggers = dispose;
@@ -189,12 +193,15 @@ export const startSyncWatch = (): void => {
 };
 
 export const stopSyncWatch = (): void => {
-  watching = false;
+  setWatching(false);
   document.removeEventListener('visibilitychange', onVisibilityChange);
   disposeReconnectTriggers?.();
   disposeReconnectTriggers = undefined;
   if (reconnectTimer != null) clearTimeout(reconnectTimer);
   reconnectTimer = undefined;
+  // The next session's watch starts its backoff afresh.
+  reconnectDelay = RECONNECT_BASE_MS;
+  establishedAt = undefined;
   disposeSubscription?.();
   disposeSubscription = undefined;
   setLiveConnected(false);
