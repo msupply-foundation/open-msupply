@@ -1,4 +1,5 @@
 use async_graphql::*;
+use chrono::{Local, NaiveDate};
 use graphql_core::{ContextExt, standard_graphql_error::StandardGraphqlError};
 use service::{
     standalone_central::{
@@ -53,6 +54,9 @@ pub struct InitialiseAsCentralServerInputNode {
     pub admin_password: String,
     /// Three letters, or blank for USD.
     pub home_currency_code: Option<String>,
+    /// The user's date in their own time zone, for the home currency's last-changed date.
+    /// Without it, the server's date.
+    pub today: Option<NaiveDate>,
 }
 
 impl InitialiseAsCentralServerInputNode {
@@ -62,12 +66,14 @@ impl InitialiseAsCentralServerInputNode {
             admin_username,
             admin_password,
             home_currency_code,
+            today,
         } = self;
         InitialiseAsCentralServerInput {
             store_name,
             admin_username,
             admin_password,
             home_currency_code,
+            today: today.unwrap_or_else(|| Local::now().date_naive()),
         }
     }
 }
@@ -220,6 +226,7 @@ fn map_error(error: ServiceError) -> Result<InitialiseAsCentralServerErrorInterf
 
 #[cfg(test)]
 mod test {
+    use chrono::NaiveDate;
     use graphql_core::{assert_graphql_query, test_helpers::setup_graphql_test};
     use repository::{CurrencyRowRepository, mock::MockDataInserts};
     use serde_json::json;
@@ -248,6 +255,7 @@ mod test {
                 "adminUsername": "admin",
                 "adminPassword": "pass",
                 "homeCurrencyCode": code,
+                "today": "2026-11-18",
             } }))
         };
 
@@ -270,12 +278,16 @@ mod test {
             } }),
             None
         );
-        let codes: Vec<String> = CurrencyRowRepository::new(&connection)
+        let currencies: Vec<_> = CurrencyRowRepository::new(&connection)
             .find_all()
             .unwrap()
             .into_iter()
-            .map(|currency| currency.code)
+            .map(|currency| (currency.code, currency.date_updated))
             .collect();
-        assert_eq!(codes, vec!["LAK"]);
+        // The user's date, not the server's.
+        assert_eq!(
+            currencies,
+            vec![("LAK".to_string(), NaiveDate::from_ymd_opt(2026, 11, 18))]
+        );
     }
 }

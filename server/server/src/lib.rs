@@ -12,7 +12,7 @@ use crate::{
 };
 
 use actix_cors::Cors;
-use chrono::{NaiveDateTime, Utc};
+use chrono::{Local, NaiveDateTime, Utc};
 use graphql_core::loader::{LoaderRegistry, get_loaders};
 
 use graphql::{
@@ -445,6 +445,8 @@ pub async fn start_server(
                                 .server
                                 .standalone_home_currency_code
                                 .clone(),
+                            // No user here, so the server's date.
+                            today: Local::now().date_naive(),
                         },
                     ) {
                         Ok(()) => {
@@ -482,6 +484,7 @@ pub async fn start_server(
         if let Err(e) = seed_standalone_central_records(
             &connection,
             settings.server.standalone_home_currency_code.as_deref(),
+            Local::now().date_naive(),
         ) {
             log::error!(
                 "Failed to seed standalone central records: {}",

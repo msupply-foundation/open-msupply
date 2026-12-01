@@ -23,6 +23,7 @@ import {
   type SyncOverview,
 } from '../sections/sync-modal/syncStatus';
 import { syncErrorSummary } from '../sections/sync-modal/syncErrors';
+import { todayCalendarDate } from '../intl/calendarDate';
 import { initialiseStep } from './initialiseRetry';
 import { SyncProgress } from './SyncProgress';
 import { TextField } from '../ui/elements/inputs/TextField';
@@ -466,6 +467,8 @@ export const InitialisationPage: Component<{
         homeCurrencyCode: standaloneValues().homeCurrencyCode,
         adminUsername: standaloneValues().username.trim(),
         adminPassword: standaloneValues().password,
+        // The user's own date, for the home currency's last-changed date.
+        today: todayCalendarDate(),
       },
     });
     if (disposed) return;

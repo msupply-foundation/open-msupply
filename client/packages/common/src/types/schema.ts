@@ -5233,6 +5233,11 @@ export type InitialiseAsCentralServerInputNode = {
   /** Three letters, or blank for USD. */
   homeCurrencyCode?: InputMaybe<Scalars['String']['input']>;
   storeName: Scalars['String']['input'];
+  /**
+   * The user's date in their own time zone, for the home currency's last-changed date.
+   * Without it, the server's date.
+   */
+  today?: InputMaybe<Scalars['NaiveDate']['input']>;
 };
 
 export type InitialiseAsCentralServerResponse =

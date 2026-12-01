@@ -4,7 +4,7 @@ use crate::{
     sync::CentralServerConfig,
     user_account::{CreateUserAccount, CreateUserAccountError, UserAccountService},
 };
-use chrono::{Local, Utc};
+use chrono::{NaiveDate, Utc};
 use repository::{
     CurrencyRepository, CurrencyRow, KeyType, KeyValueStoreRepository, NameRow, NameRowRepository,
     NameRowType, NameStoreJoinRepository, NameStoreJoinRow, PermissionType, RepositoryError,
@@ -27,6 +27,8 @@ pub struct InitialiseAsCentralServerInput {
     pub admin_password: String,
     /// `DEFAULT_HOME_CURRENCY_CODE` when blank.
     pub home_currency_code: Option<String>,
+    /// The user's date in their own time zone, for the home currency's `date_updated`.
+    pub today: NaiveDate,
 }
 
 #[derive(Debug)]
@@ -61,6 +63,7 @@ impl StandaloneCentralServiceTrait for StandaloneCentralService {
         let store_name = input.store_name.trim().to_string();
         let admin_username = input.admin_username.trim().to_string();
         let admin_password = input.admin_password;
+        let today = input.today;
         validate_initialise(&ctx, &store_name, &admin_username, &admin_password)?;
         let home_currency_code = parse_home_currency_code(input.home_currency_code.as_deref())?;
 
@@ -151,7 +154,7 @@ impl StandaloneCentralServiceTrait for StandaloneCentralService {
                     })?;
                 }
 
-                seed_standalone_central_records(con, Some(&home_currency_code))?;
+                seed_standalone_central_records(con, Some(&home_currency_code), today)?;
 
                 Ok(())
             })
@@ -164,17 +167,17 @@ impl StandaloneCentralServiceTrait for StandaloneCentralService {
 }
 
 /// Adds the home currency and system names a new datafile has, where missing.
-/// `home_currency_code` is read only when a currency is created.
+/// `home_currency_code` is read only when a currency is created, and `today` is its
+/// `date_updated`.
 pub fn seed_standalone_central_records(
     con: &StorageConnection,
     home_currency_code: Option<&str>,
+    today: NaiveDate,
 ) -> Result<(), RepositoryError> {
     let now = Utc::now().naive_utc();
 
     // Empty table only, so imported currencies are left alone.
     if CurrencyRepository::new(con).count(None)? == 0 {
-        // No user time zone here, so the server's date.
-        let today = Local::now().date_naive();
         upsert_currency_unchecked(
             con,
             &CurrencyRow {
@@ -308,7 +311,13 @@ mod test {
             admin_username: "admin".to_string(),
             admin_password: "pass".to_string(),
             home_currency_code: None,
+            today: today(),
         }
+    }
+
+    /// The user's date, pinned so a run across midnight can't change it.
+    fn today() -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, 11, 18).unwrap()
     }
 
     #[actix_rt::test]
@@ -503,6 +512,7 @@ mod test {
         assert_eq!(currencies.len(), 1);
         assert_eq!(currencies[0].code, "LAK");
         assert!(currencies[0].is_home_currency);
+        assert_eq!(currencies[0].date_updated, Some(today()));
 
         let name = NameRowRepository::new(&connection)
             .find_one_by_code("CENTRAL_CONFIG")
@@ -595,7 +605,7 @@ mod test {
         )
         .await;
 
-        seed_standalone_central_records(&connection, Some("LAK")).unwrap();
+        seed_standalone_central_records(&connection, Some("LAK"), today()).unwrap();
 
         let currencies = CurrencyRowRepository::new(&connection).find_all().unwrap();
         assert_eq!(currencies.len(), 1);
@@ -609,7 +619,7 @@ mod test {
             ),
             ("LAK", 1.0, true, true)
         );
-        assert!(home.date_updated.is_some());
+        assert_eq!(home.date_updated, Some(today()));
     }
 
     #[actix_rt::test]
@@ -639,9 +649,9 @@ mod test {
             .unwrap();
 
         // A currency exists, so the bad code is never read.
-        seed_standalone_central_records(&connection, Some("Dollar")).unwrap();
+        seed_standalone_central_records(&connection, Some("Dollar"), today()).unwrap();
         // A second start changes nothing.
-        seed_standalone_central_records(&connection, Some("USD")).unwrap();
+        seed_standalone_central_records(&connection, Some("USD"), today()).unwrap();
 
         assert_eq!(
             CurrencyRowRepository::new(&connection).find_all().unwrap(),

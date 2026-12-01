@@ -4654,6 +4654,11 @@ input InitialiseAsCentralServerInputNode {
 	Three letters, or blank for USD.
 	"""
 	homeCurrencyCode: String
+	"""
+	The user's date in their own time zone, for the home currency's last-changed date.
+	Without it, the server's date.
+	"""
+	today: NaiveDate
 }
 
 union InitialiseAsCentralServerResponse = InitialiseAsCentralServerError | StandaloneCentralInitialisedNode

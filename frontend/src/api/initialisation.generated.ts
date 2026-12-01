@@ -212,6 +212,7 @@ export type InitialiseAsCentralServerVariables = {
     adminUsername: string;
     adminPassword: string;
     homeCurrencyCode?: string | null;
+    today?: string | null;
   };
 };
 
