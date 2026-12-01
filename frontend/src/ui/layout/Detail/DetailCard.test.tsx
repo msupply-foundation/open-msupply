@@ -237,6 +237,62 @@ describe('DetailCard as a numbered step', () => {
   });
 });
 
+describe('DetailCard icon', () => {
+  // An icon component that counts how often it is built: a lazy JSX prop read
+  // twice (the <Show> test and the insertion) would build it twice
+  // (kdd/solid-reactivity-pitfalls §3).
+  const counting = () => {
+    let built = 0;
+    const Icon = () => {
+      built += 1;
+      return <svg data-icon="" />;
+    };
+    return { Icon, built: () => built };
+  };
+  const icons = (root: FakeElement) =>
+    all(root, el => el.getAttribute('data-icon') === '');
+
+  it('renders the icon once, hidden from screen readers, before the heading', () => {
+    const { Icon, built } = counting();
+    const root = render(() => (
+      <DetailCard title="From a spreadsheet" icon={<Icon />}>
+        body
+      </DetailCard>
+    ));
+    expect(icons(root)).toHaveLength(1);
+    expect(built()).toBe(1);
+    const holder = icons(root)[0]!.parentNode!;
+    expect(holder.getAttribute('aria-hidden')).toBe('true');
+    // The holder and the heading share the title line, the icon first.
+    const line = holder.parentNode!;
+    const heading = all(line, el => el.tagName === 'h2')[0]!;
+    expect(heading.textContent).toBe('From a spreadsheet');
+    expect(line.childNodes.indexOf(holder)).toBeLessThan(
+      line.childNodes.indexOf(heading)
+    );
+  });
+
+  it('shows no icon when the title is hidden', () => {
+    const { Icon, built } = counting();
+    const root = render(() => (
+      <DetailCard title="From a spreadsheet" titleHidden icon={<Icon />}>
+        body
+      </DetailCard>
+    ));
+    expect(icons(root)).toHaveLength(0);
+    expect(built()).toBe(0);
+    // The heading stays for screen readers.
+    expect(all(root, el => el.tagName === 'h2')).toHaveLength(1);
+  });
+
+  it('shows no icon without a title', () => {
+    const { Icon, built } = counting();
+    const root = render(() => <DetailCard icon={<Icon />}>body</DetailCard>);
+    expect(icons(root)).toHaveLength(0);
+    expect(built()).toBe(0);
+  });
+});
+
 describe('LabelledValue spread', () => {
   it('lays the label and value out at either end of one line', () => {
     const root = render(() => (
