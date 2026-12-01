@@ -1,7 +1,7 @@
 use chrono::Utc;
 use repository::{
-    ActivityLogType, SyncFileReferenceRow, SyncFileReferenceRowRepository, TenderDocumentPurpose,
-    TenderDocumentRow, TenderDocumentRowRepository, TenderLineRowRepository,
+    ActivityLogType, TenderDocumentPurpose, TenderDocumentRow, TenderDocumentRowRepository,
+    TenderDocumentVersionRow, TenderDocumentVersionRowRepository, TenderLineRowRepository,
     TenderQuoteRowRepository, TenderRowRepository, TenderStatus, TenderSupplierAddedBy,
     TenderSupplierRowRepository,
     mock::{MockDataInserts, mock_item_a, mock_store_a, mock_user_account_a},
@@ -15,7 +15,6 @@ use crate::{
         LineQuantity, tender_at_status, tender_line_row, tender_logs, tender_quote_row,
         tender_supplier_row,
     },
-    tender_document::TENDER_DOCUMENT_TABLE_NAME,
     tender_supplier::{
         DeleteTenderSupplierError as Error,
         test_util::{SUPPLIER_A, SUPPLIER_B, SUPPLIER_C, seed_supplier_names},
@@ -34,7 +33,7 @@ async fn remove_tender_suppliers() {
     let service = &service_provider.tender_supplier_service;
     let store_id = mock_store_a().id;
     let suppliers = TenderSupplierRowRepository::new(&connection);
-    let files = SyncFileReferenceRowRepository::new(&connection);
+    let versions = TenderDocumentVersionRowRepository::new(&connection);
     let documents = TenderDocumentRowRepository::new(&connection);
     let quotes = TenderQuoteRowRepository::new(&connection);
 
@@ -86,14 +85,13 @@ async fn remove_tender_suppliers() {
         })
         .unwrap();
     for file_id in ["plain_file_1", "plain_file_2"] {
-        files
-            .upsert_one(&SyncFileReferenceRow {
+        versions
+            .upsert_one(&TenderDocumentVersionRow {
                 id: file_id.to_string(),
-                table_name: TENDER_DOCUMENT_TABLE_NAME.to_string(),
-                record_id: "plain_document".to_string(),
+                tender_document_id: "plain_document".to_string(),
                 file_name: "quote letter.pdf".to_string(),
                 created_datetime: Utc::now().naive_utc(),
-                user_id: Some(mock_user_account_a().id),
+                created_by: mock_user_account_a().id,
                 ..Default::default()
             })
             .unwrap();
@@ -126,14 +124,14 @@ async fn remove_tender_suppliers() {
     assert!(suppliers.find_one_by_id("plain").unwrap().is_none());
 
     // covers: OMS-REG-PRCM-SRC-02.15
-    // Each version's file reference is marked removed, and the document goes with its supplier.
+    // Each version is marked removed, and the document goes with its supplier.
     for file_id in ["plain_file_1", "plain_file_2"] {
         assert!(
-            files
+            versions
                 .find_one_by_id(file_id)
                 .unwrap()
                 .unwrap()
-                .deleted_datetime
+                .removed_datetime
                 .is_some(),
             "{file_id}"
         );

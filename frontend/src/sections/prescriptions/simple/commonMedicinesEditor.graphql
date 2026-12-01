@@ -20,17 +20,21 @@ query commonMedicineItems(
         code
         name
         unitName
+        # A vaccine's amounts are typed in doses under manage vaccines in
+        # doses (spec/prescriptions › vaccines in doses).
+        isVaccine
+        doses
       }
     }
   }
 }
 
 # Replaces the store's whole list, in order (contract › common medicines).
-mutation upsertCommonMedicines(
+mutation replaceCommonMedicines(
   $storeId: String!
   $input: [CommonMedicineInput!]!
 ) {
-  upsertCommonMedicines(storeId: $storeId, input: $input) {
+  replaceCommonMedicines(storeId: $storeId, input: $input) {
     __typename
   }
 }

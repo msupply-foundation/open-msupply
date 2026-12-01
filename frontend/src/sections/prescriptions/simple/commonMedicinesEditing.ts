@@ -1,8 +1,10 @@
+import { lensToUnits } from '@/domain/allocation';
 import type { SimpleCommonMedicinesResult } from './simpleDispensing.generated';
 import type {
   CommonMedicineItemsResult,
-  UpsertCommonMedicinesVariables,
+  ReplaceCommonMedicinesVariables,
 } from './commonMedicinesEditor.generated';
+import { countLens, shownAmount } from './simpleDispensingLogic';
 
 /*
  * The common medicines editor's list (spec/prescriptions › setting up the
@@ -27,7 +29,11 @@ type EditorItem = Extract<
   { __typename: 'ItemConnector' }
 >['nodes'][number];
 
-/** One medicine on the draft: its item, and an amount (or none) per place. */
+/**
+ * One medicine on the draft: its item, and an amount (or none) per place, as
+ * typed: in doses for a vaccine counted in doses (rules › vaccines in doses),
+ * else in the item's unit.
+ */
 export interface EditorRow {
   item: EditorItem;
   /** Always AMOUNT_PLACES long; `undefined` is an empty place. */
@@ -42,18 +48,28 @@ const places = (amounts: readonly number[]): (number | undefined)[] =>
  * The draft for a store's saved list, in its order. A listed medicine the item
  * read didn't return isn't an active stock item any more, so a save can't name
  * it: it is left out and counted (rules › setting up the common medicines).
+ * The list is saved in units; `inDoses` is manage vaccines in doses, under
+ * which a vaccine's amounts are put in doses.
  */
 export const draftFrom = (
   list: readonly ListedMedicine[],
-  items: readonly EditorItem[]
+  items: readonly EditorItem[],
+  inDoses = false
 ): { rows: EditorRow[]; dropped: number } => {
   const byId = new Map(items.map(item => [item.id, item]));
   const rows: EditorRow[] = [];
   let dropped = 0;
   for (const medicine of list) {
     const item = byId.get(medicine.itemId);
-    if (item) rows.push({ item, amounts: places(medicine.amounts) });
-    else dropped += 1;
+    if (!item) {
+      dropped += 1;
+      continue;
+    }
+    const lens = countLens(item, inDoses);
+    rows.push({
+      item,
+      amounts: places(medicine.amounts.map(a => shownAmount({ lens }, a))),
+    });
   }
   return { rows, dropped };
 };
@@ -82,17 +98,23 @@ export const hasRepeats = (rows: readonly EditorRow[]): boolean =>
 
 /**
  * What a save sends: the whole list in order, each medicine's amounts closed
- * up in the order typed, so an empty place before an amount isn't kept.
+ * up in the order typed, so an empty place before an amount isn't kept. In
+ * the item's unit, as the list is saved: a vaccine's doses, under `inDoses`,
+ * are divided back into units.
  */
 export const saveInput = (
-  rows: readonly EditorRow[]
-): UpsertCommonMedicinesVariables['input'] =>
-  rows.map(row => ({
-    itemId: row.item.id,
-    amounts: row.amounts.filter(
-      (amount): amount is number => amount !== undefined
-    ),
-  }));
+  rows: readonly EditorRow[],
+  inDoses = false
+): ReplaceCommonMedicinesVariables['input'] =>
+  rows.map(row => {
+    const lens = countLens(row.item, inDoses);
+    return {
+      itemId: row.item.id,
+      amounts: row.amounts.flatMap(amount =>
+        amount === undefined ? [] : [lensToUnits(amount, lens) ?? amount]
+      ),
+    };
+  });
 
 /** Rows in a new order, by item id; ids not on the draft are ignored. */
 export const reordered = (

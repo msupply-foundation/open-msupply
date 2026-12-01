@@ -9,15 +9,15 @@ use graphql_core::{
 };
 use graphql_types::types::DeleteResponse as GenericDeleteResponse;
 use repository::{
-    StorageConnection, SyncFileReferenceRow, SyncFileReferenceRowRepository,
-    TenderDocumentRowRepository,
+    StorageConnection, TenderDocumentRowRepository, TenderDocumentVersionRow,
+    TenderDocumentVersionRowRepository,
 };
 use service::{
     auth::{Resource, ResourceAccessRequest},
     tender_document::{
         RemoveTenderDocumentVersionError as ServiceError,
-        RemoveTenderDocumentVersionInput as ServiceInput, TENDER_DOCUMENT_TABLE_NAME,
-        TenderDocumentOwnerKind, purpose_owner_kind,
+        RemoveTenderDocumentVersionInput as ServiceInput, TenderDocumentOwnerKind,
+        purpose_owner_kind,
     },
 };
 
@@ -27,7 +27,7 @@ use crate::errors::{DocumentsForSuppliersLocked, TenderIsFinalised};
 #[derive(InputObject)]
 #[graphql(name = "RemoveTenderDocumentVersionInput")]
 pub struct RemoveDocumentVersionInput {
-    /// The version's file reference id
+    /// The version's id
     pub id: String,
 }
 
@@ -97,24 +97,22 @@ pub fn remove_tender_document_version(
     )
 }
 
-/// The kind of owner whose document the file reference is a version of, if it is one.
+/// The kind of owner whose document this is a version of, if the version exists.
 fn document_version_owner_kind(
     connection: &StorageConnection,
     id: &str,
 ) -> Result<Option<TenderDocumentOwnerKind>, repository::RepositoryError> {
-    let Some(version) = SyncFileReferenceRowRepository::new(connection)
-        .find_one_by_id(id)?
-        .filter(|version| version.table_name == TENDER_DOCUMENT_TABLE_NAME)
+    let Some(version) = TenderDocumentVersionRowRepository::new(connection).find_one_by_id(id)?
     else {
         return Ok(None);
     };
     Ok(TenderDocumentRowRepository::new(connection)
-        .find_one_by_id(&version.record_id)?
+        .find_one_by_id(&version.tender_document_id)?
         .map(|document| purpose_owner_kind(document.purpose)))
 }
 
 fn map_response(
-    from: Result<SyncFileReferenceRow, ServiceError>,
+    from: Result<TenderDocumentVersionRow, ServiceError>,
 ) -> Result<RemoveDocumentVersionResponse> {
     match from {
         Ok(version) => Ok(RemoveDocumentVersionResponse::Response(

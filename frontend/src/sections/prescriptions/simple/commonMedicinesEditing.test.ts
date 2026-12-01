@@ -13,6 +13,8 @@ const item = (id: string) => ({
   code: id.toUpperCase(),
   name: `Medicine ${id}`,
   unitName: 'Tab',
+  isVaccine: false,
+  doses: 0,
 });
 
 // spec/prescriptions rules › setting up the common medicines
@@ -67,6 +69,34 @@ describe('the common medicines editor', () => {
     ).toEqual([
       { itemId: 'a', amounts: [30, 10] },
       { itemId: 'b', amounts: [5] },
+    ]);
+  });
+
+  it('shows a vaccine’s amounts in doses and saves them in its unit, under manage vaccines in doses (OMS-REG-DIS-12.408)', () => {
+    const vaccine = {
+      ...item('v'),
+      unitName: 'Vial',
+      isVaccine: true,
+      doses: 10,
+    };
+    // Saved as a tenth and two tenths of a vial: one dose and two.
+    const list = [
+      { itemId: 'v', amounts: [0.1, 0.2] },
+      { itemId: 'a', amounts: [10] },
+    ];
+    const { rows } = draftFrom(list, [vaccine, item('a')], true);
+    expect(rows[0]?.amounts).toEqual([1, 2, undefined]);
+    // A medicine that isn't a vaccine stays in its unit.
+    expect(rows[1]?.amounts).toEqual([10, undefined, undefined]);
+    // 1 dose typed is saved as a tenth of a vial.
+    expect(
+      saveInput([{ item: vaccine, amounts: [1, 5, undefined] }], true)
+    ).toEqual([{ itemId: 'v', amounts: [0.1, 0.5] }]);
+    // With the preference off, the vaccine's amounts are in its unit.
+    expect(draftFrom(list, [vaccine], false).rows[0]?.amounts).toEqual([
+      0.1,
+      0.2,
+      undefined,
     ]);
   });
 

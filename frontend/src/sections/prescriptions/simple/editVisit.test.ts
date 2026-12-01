@@ -54,6 +54,8 @@ const item = (id: string, batches: Batch[] = []): CardItem => ({
   code: id.toUpperCase(),
   name: `Item ${id}`,
   unitName: 'Tablet',
+  isVaccine: false,
+  doses: 0,
   defaultPricePerUnit: null,
   availableBatches: { __typename: 'StockLineConnector', nodes: batches },
 });
@@ -73,9 +75,10 @@ const recordLine = (
   packSize: from.packSize,
   numberOfPacks: packs,
   totalAfterTax: packs * price,
+  totalBeforeTax: packs * price,
   sellPricePerPack: price,
   stockLine: from,
-  item: { id: itemId, unitName: 'Tablet' },
+  item: { id: itemId, unitName: 'Tablet', isVaccine: false, doses: 0 },
 });
 
 const cardsOf = (items: CardItem[]): MedicineCard[] =>
@@ -342,6 +345,9 @@ describe('a batch the visit took that dispensing wouldn’t take now (rules › 
       insertPrescriptionLines: [],
       updatePrescriptionLines: [{ id: 'l2', numberOfPacks: 3 }],
       deletePrescriptionLines: [],
+      insertPrescriptionServiceLines: [],
+      updatePrescriptionServiceLines: [],
+      deletePrescriptionServiceLines: [],
       continueOnError: false,
     });
   });
@@ -364,6 +370,9 @@ describe('a batch the visit took that dispensing wouldn’t take now (rules › 
       ],
       updatePrescriptionLines: [],
       deletePrescriptionLines: [{ id: 'l1' }],
+      insertPrescriptionServiceLines: [],
+      updatePrescriptionServiceLines: [],
+      deletePrescriptionServiceLines: [],
       continueOnError: false,
     });
   });
@@ -431,6 +440,9 @@ describe('editOutcome', () => {
     ],
     updatePrescriptionLines: [{ id: 'u', numberOfPacks: 2 }],
     deletePrescriptionLines: [{ id: 'd' }],
+    insertPrescriptionServiceLines: [],
+    updatePrescriptionServiceLines: [],
+    deletePrescriptionServiceLines: [],
     continueOnError: false,
   };
   const reply = (
@@ -445,6 +457,9 @@ describe('editOutcome', () => {
     deletePrescriptionLines: [
       { id: 'd', response: { __typename: 'DeleteResponse' } },
     ],
+    insertPrescriptionServiceLines: null,
+    updatePrescriptionServiceLines: null,
+    deletePrescriptionServiceLines: null,
     ...over,
   });
 
@@ -475,6 +490,83 @@ describe('editOutcome', () => {
     expect(editOutcome(reply({ deletePrescriptionLines: [] }), input)).toBe(
       'refused'
     );
+  });
+
+  // OMS-REG-DIS-12.421
+  it('waits for the charges’ changes too', () => {
+    const withCharge: EditInput = {
+      ...input,
+      updatePrescriptionServiceLines: [
+        { id: 's', name: 'Fee', totalBeforeTax: 6000 },
+      ],
+    };
+    expect(editOutcome(reply(), withCharge)).toBe('refused');
+    expect(
+      editOutcome(
+        reply({
+          updatePrescriptionServiceLines: [
+            { id: 's', response: { __typename: 'InvoiceLineNode' } },
+          ],
+        }),
+        withCharge
+      )
+    ).toBe('saved');
+  });
+});
+
+describe('an edited visit’s charges (rules › charges)', () => {
+  const b1 = batch('b1', { availableNumberOfPacks: 0 });
+  const own = [recordLine('l1', 'para', b1, 5)];
+  const cards = cardsOf(withOwnStock([item('para', [b1])], own));
+  const listed = [{ itemId: 'para', units: 5 }];
+  const fee = {
+    id: 's1',
+    type: 'SERVICE',
+    itemId: 'fee',
+    itemName: 'Outpatient fee',
+    totalBeforeTax: 5000,
+  } as unknown as RecordLine;
+
+  // OMS-REG-DIS-12.423
+  it('leaves the record’s service lines alone with no charges given', () => {
+    expect(
+      changesNothing(editInput('rx', [...own, fee], listed, cards, ids()))
+    ).toBe(true);
+  });
+
+  // OMS-REG-DIS-12.421
+  it('changes a charge in the same save as the medicines', () => {
+    const input = editInput('rx', [...own, fee], listed, cards, ids(), [
+      { itemId: 'fee', name: 'Outpatient fee', price: 6000 },
+    ]);
+    expect(input.updatePrescriptionServiceLines).toEqual([
+      { id: 's1', name: 'Outpatient fee', totalBeforeTax: 6000 },
+    ]);
+    expect(changesNothing(input)).toBe(false);
+  });
+
+  // OMS-REG-DIS-12.422
+  it('changes nothing with the charges as saved', () => {
+    expect(
+      changesNothing(
+        editInput('rx', [...own, fee], listed, cards, ids(), [
+          { itemId: 'fee', name: 'Outpatient fee', price: 5000 },
+        ])
+      )
+    ).toBe(true);
+  });
+
+  // OMS-REG-DIS-12.421
+  it('finds the changes saved only once the record charges them', () => {
+    const charges = [{ itemId: 'fee', name: 'Outpatient fee', price: 6000 }];
+    expect(givesListed([...own, fee], listed, charges)).toBe(false);
+    expect(
+      givesListed(
+        [...own, { ...fee, totalBeforeTax: 6000 } as RecordLine],
+        listed,
+        charges
+      )
+    ).toBe(true);
   });
 });
 

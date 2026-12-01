@@ -4,6 +4,7 @@ import {
   afterCancelRead,
   canCancelVisit,
   cannotEditReason,
+  cannotPrintReason,
   printableVisit,
   visitHeading,
   visitLines,
@@ -14,7 +15,7 @@ describe('printableVisit (spec/prescriptions rules › printing a dispensed visi
   const screen = {
     viewing: false,
     openedId: undefined,
-    editing: false,
+    editingId: undefined,
     listed: 0,
     namedId: undefined,
   };
@@ -45,7 +46,32 @@ describe('printableVisit (spec/prescriptions rules › printing a dispensed visi
   // OMS-REG-DIS-12.304
   it('prints nothing while a visit is being edited', () => {
     expect(
-      printableVisit({ ...screen, editing: true, listed: 2 })
+      printableVisit({ ...screen, editingId: 'rx-3', listed: 2 })
+    ).toBeUndefined();
+    expect(
+      printableVisit({ ...screen, editingId: 'rx-3', namedId: 'rx-1' })
+    ).toBeUndefined();
+  });
+
+  // OMS-REG-DIS-12.426
+  it('prints another visit opened during an edit, but not the one being edited', () => {
+    expect(
+      printableVisit({
+        ...screen,
+        viewing: true,
+        openedId: 'rx-2',
+        editingId: 'rx-3',
+        listed: 1,
+      })
+    ).toBe('rx-2');
+    expect(
+      printableVisit({
+        ...screen,
+        viewing: true,
+        openedId: 'rx-3',
+        editingId: 'rx-3',
+        listed: 1,
+      })
     ).toBeUndefined();
   });
 });
@@ -61,11 +87,15 @@ const line = (
     type = 'STOCK_OUT',
     itemId = itemName,
     unitName = 'Tab',
+    isVaccine = false,
+    doses = 0,
   }: {
     packSize?: number;
     type?: Line['type'];
     itemId?: string;
     unitName?: string | null;
+    isVaccine?: boolean;
+    doses?: number;
   } = {}
 ): Line => ({
   id: `${itemId}-${numberOfPacks}-${totalAfterTax}`,
@@ -75,9 +105,10 @@ const line = (
   packSize,
   numberOfPacks,
   totalAfterTax,
+  totalBeforeTax: totalAfterTax,
   sellPricePerPack: totalAfterTax / numberOfPacks,
   stockLine: null,
-  item: { id: itemId, unitName },
+  item: { id: itemId, unitName, isVaccine, doses },
 });
 
 const record = (fields: Partial<DispensedRecord> = {}): DispensedRecord => ({
@@ -106,15 +137,17 @@ describe('visitLines (spec/prescriptions rules › a dispensed visit)', () => {
       {
         itemId: 'ORS sachet',
         name: 'ORS sachet',
-        unit: 'Sachet',
+        unitName: 'Sachet',
         units: 2,
+        lens: { kind: 'units' },
         price: 1000,
       },
       {
         itemId: 'Paracetamol 500mg',
         name: 'Paracetamol 500mg',
-        unit: 'Tab',
+        unitName: 'Tab',
         units: 20,
+        lens: { kind: 'units' },
         price: 2000,
       },
     ]);
@@ -152,8 +185,9 @@ describe('visitLines (spec/prescriptions rules › a dispensed visit)', () => {
       {
         itemId: 'Consultation',
         name: 'Consultation',
-        unit: null,
+        unitName: null,
         units: undefined,
+        lens: { kind: 'units' },
         price: 10000,
       },
     ]);
@@ -174,6 +208,27 @@ describe('visitLines (spec/prescriptions rules › a dispensed visit)', () => {
       .map(given => `${given.name} (${given.units})`)
       .join(', ');
     expect(medicines).toBe(medicinesGiven(lines, String));
+  });
+
+  // OMS-REG-DIS-12.405: a vaccine's amount reads in doses where the store
+  // counts vaccines in doses, at the item's doses per unit; the amount itself
+  // stays in units.
+  it('reads a vaccine in doses under manage vaccines in doses', () => {
+    const lines = [
+      line('BCG', 0.3, 30, { unitName: 'Vial', isVaccine: true, doses: 10 }),
+      line('Paracetamol 500mg', 20, 200),
+    ];
+    expect(
+      visitLines(lines, true).map(given => [
+        given.name,
+        given.units,
+        given.lens,
+      ])
+    ).toEqual([
+      ['BCG', 0.3, { kind: 'doses', dosesPerUnit: 10 }],
+      ['Paracetamol 500mg', 20, { kind: 'units' }],
+    ]);
+    expect(visitLines(lines, false)[0]?.lens).toEqual({ kind: 'units' });
   });
 
   // OMS-REG-DIS-12.271: two items can share a name, and their amounts are in
@@ -221,6 +276,39 @@ describe('visitHeading (spec/prescriptions rules › a dispensed visit)', () => 
 
   it('says when a record still New was created', () => {
     expect(visitHeading(record({ status: 'NEW' })).kind).toBe('created');
+  });
+});
+
+describe('cannotPrintReason (spec/prescriptions rules › printing a dispensed visit)', () => {
+  const screen = { viewing: false, openedId: undefined, editingId: undefined };
+
+  // OMS-REG-DIS-12.303
+  it('says only a dispensed visit can be printed when there is none', () => {
+    expect(cannotPrintReason(screen)).toBe(
+      'messages.print-dispensed-visit-only'
+    );
+    // A visit opened during an edit, not read yet: not the edit's reason.
+    expect(
+      cannotPrintReason({ ...screen, viewing: true, editingId: 'rx-3' })
+    ).toBe('messages.print-dispensed-visit-only');
+  });
+
+  // OMS-REG-DIS-12.304
+  it('says to save or discard the changes while a visit is edited', () => {
+    expect(cannotPrintReason({ ...screen, editingId: 'rx-3' })).toBe(
+      'messages.print-save-or-discard-first'
+    );
+  });
+
+  // OMS-REG-DIS-12.426
+  it('says to save or discard the changes with the visit being edited open', () => {
+    expect(
+      cannotPrintReason({
+        viewing: true,
+        openedId: 'rx-3',
+        editingId: 'rx-3',
+      })
+    ).toBe('messages.print-save-or-discard-first');
   });
 });
 

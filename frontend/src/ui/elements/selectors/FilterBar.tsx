@@ -490,6 +490,7 @@ const FiltersMenu = (props: {
       <DropdownMenu.Portal mount={portalMount?.()}>
         <DropdownMenu.Content
           class={styles.content}
+          data-scroll-rail=""
           onCloseAutoFocus={event => {
             if (!pickedKey) return;
             const key = pickedKey;
@@ -805,7 +806,7 @@ export const FilterSelect = <V extends string>(props: FilterSelectProps<V>) => {
         <ChevronDownIcon class={styles.triggerChevron} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal mount={portalMount?.()}>
-        <DropdownMenu.Content class={styles.content}>
+        <DropdownMenu.Content class={styles.content} data-scroll-rail="">
           <Show when={props.options.length > 0} fallback={<NoOptions />}>
             <DropdownMenu.RadioGroup
               value={props.value}
@@ -939,7 +940,7 @@ export const FilterMultiSelect = <V extends string>(props: {
         <ChevronDownIcon class={styles.triggerChevron} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal mount={portalMount?.()}>
-        <DropdownMenu.Content class={styles.content}>
+        <DropdownMenu.Content class={styles.content} data-scroll-rail="">
           <Show when={props.options.length > 0} fallback={<NoOptions />}>
             <For each={props.options}>
               {option => (
@@ -1074,7 +1075,8 @@ export interface InstantRange {
  * extending DateRangeField. Callers: the items Ledger tab
  * (spec/items/ui-surface.md § Ledger tab: "From date/time" / "To date/time")
  * and the cold-chain monitoring screen's breach-start window. Either side
- * clears on its own, so a one-sided range is one chip, not two. Value is a
+ * clears on its own, so a one-sided range is one chip, not two. A To with
+ * no time runs to the end of its day (`rangeEnd`). Value is a
  * `{ start, end }` pair of UTC ISO instants; the caller maps it onto its
  * filter's bounds (e.g. after/beforeOrEqualTo).
  */
@@ -1111,6 +1113,7 @@ export const FilterDateTimeRange = (props: {
         hideLabel
         size="small"
         testId={props.testId && `${props.testId}-to`}
+        rangeEnd
         value={props.value.end}
         max={props.disableFuture ? new Date().toISOString() : undefined}
         onChange={end => props.onChange({ ...props.value, end })}

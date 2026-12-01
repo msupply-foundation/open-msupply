@@ -25,6 +25,14 @@ mutation simpleDispense($storeId: String!, $input: BatchPrescriptionInput!) {
         }
       }
     }
+    # The visit's charges (contract › charges), run before the move to
+    # Picked.
+    insertPrescriptionServiceLines {
+      id
+      response {
+        __typename
+      }
+    }
     updatePrescriptions {
       id
       response {

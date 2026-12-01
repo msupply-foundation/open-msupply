@@ -13,6 +13,7 @@ import { locale, localeDateFormat } from '../../../intl';
 import {
   dateToCalendarDate,
   calendarDateToDate,
+  calendarDateToInstant,
 } from '../../../intl/calendarDate';
 
 const pad = (n: number): string => String(n).padStart(2, '0');
@@ -46,6 +47,23 @@ export const localPartsToInstant = (
   if (!dateIso) return null;
   const d = new Date(`${dateIso}T${timeHHmm || '00:00'}`);
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
+};
+
+/**
+ * As `localPartsToInstant`, for the inclusive end of a range: a blank time is
+ * the end of the day, as the date-only range filters widen it, and a typed
+ * time runs to the last instant of its minute.
+ */
+export const localPartsToEndInstant = (
+  dateIso: string,
+  timeHHmm: string
+): string | null => {
+  if (!timeHHmm) {
+    if (!calendarDateToDate(dateIso)) return null;
+    return calendarDateToInstant(dateIso, { endOfDay: true });
+  }
+  const start = localPartsToInstant(dateIso, timeHHmm);
+  return start && new Date(Date.parse(start) + 59_999).toISOString();
 };
 
 /** A new `Date` `days` after `d` (negative goes back); device-local. */
@@ -113,9 +131,9 @@ export const formatPlaceholder = (format: string): string => {
 };
 
 /**
- * A calendar date `YYYY-MM-DD` → a display string per a token `format` (`d`, `dd`,
- * `M`, `MM`, `MMM`, `MMMM`, `yy`, `yyyy`; anything else is a literal). Month
- * names are in the app language. Empty/invalid → ''.
+ * A calendar date `YYYY-MM-DD` → a display string per a token `format` (`d`,
+ * `dd`, `M`, `MM`, `MMM`, `MMMM`, `yy`, `yyyy`; anything else is a literal).
+ * Month names are in the app language. Empty/invalid → ''.
  */
 export const formatCalendarDate = (
   iso: string | null | undefined,

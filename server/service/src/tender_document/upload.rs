@@ -9,18 +9,16 @@
 
 use chrono::Utc;
 use repository::{
-    ActivityLogType, EqualFilter, RepositoryError, StorageConnection, SyncFileDirection,
-    SyncFileReferenceRow, SyncFileReferenceRowRepository, SyncFileStatus,
-    TenderContractRowRepository, TenderDocumentFilter, TenderDocumentPurpose,
-    TenderDocumentRepository, TenderDocumentRow, TenderDocumentRowRepository,
+    ActivityLogType, EqualFilter, RepositoryError, StorageConnection, TenderContractRowRepository,
+    TenderDocumentFilter, TenderDocumentPurpose, TenderDocumentRepository, TenderDocumentRow,
+    TenderDocumentRowRepository, TenderDocumentVersionRow, TenderDocumentVersionRowRepository,
     TenderQuoteRowRepository, TenderRow, TenderSupplierRowRepository, TransactionError,
 };
 use serde_json::json;
 use util::uuid::{Uuid, deterministic_uuid, uuid};
 
 use super::{
-    DocumentLock, TENDER_DOCUMENT_TABLE_NAME, TenderDocumentOwner, document_lock,
-    purpose_owner_kind, tender_document_versions,
+    DocumentLock, TenderDocumentOwner, document_lock, purpose_owner_kind, tender_document_versions,
 };
 use crate::{
     activity_log::activity_log_entry,
@@ -39,7 +37,7 @@ pub struct UploadTenderDocumentInput {
 }
 
 /// The document an uploaded file belongs to: store the file under
-/// [`TENDER_DOCUMENT_TABLE_NAME`] and `document_id`.
+/// [`super::TENDER_DOCUMENT_TABLE_NAME`] and `document_id`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TenderDocumentUploadTarget {
     pub document_id: String,
@@ -47,7 +45,7 @@ pub struct TenderDocumentUploadTarget {
     pub is_new_document: bool,
 }
 
-/// The stored file, as its `sync_file_reference` records it.
+/// The stored file, as its `tender_document_version` records it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StoredTenderDocumentFile {
     pub id: String,
@@ -117,7 +115,7 @@ pub fn record_tender_document_upload(
     ctx: &ServiceContext,
     store_id: &str,
     input: RecordTenderDocumentUploadInput,
-) -> Result<SyncFileReferenceRow, UploadTenderDocumentError> {
+) -> Result<TenderDocumentVersionRow, UploadTenderDocumentError> {
     record(ctx, store_id, input, UploadSource::Upload)
 }
 
@@ -140,7 +138,7 @@ pub fn record_returned_quote_template(
     ctx: &ServiceContext,
     store_id: &str,
     input: RecordReturnedQuoteTemplateInput,
-) -> Result<SyncFileReferenceRow, UploadTenderDocumentError> {
+) -> Result<TenderDocumentVersionRow, UploadTenderDocumentError> {
     let RecordReturnedQuoteTemplateInput {
         tender_supplier_id,
         file_name,
@@ -238,7 +236,7 @@ fn record(
     store_id: &str,
     input: RecordTenderDocumentUploadInput,
     source: UploadSource,
-) -> Result<SyncFileReferenceRow, UploadTenderDocumentError> {
+) -> Result<TenderDocumentVersionRow, UploadTenderDocumentError> {
     ctx.connection
         .transaction_sync(|connection| {
             let RecordTenderDocumentUploadInput {
@@ -274,26 +272,21 @@ fn record(
             // one write transaction at a time.
             document_repository.upsert_one(&new_document(document_id, upload))?;
 
-            let file_repository = SyncFileReferenceRowRepository::new(connection);
-            if file_repository.find_one_by_id(&file.id)?.is_some() {
+            let version_repository = TenderDocumentVersionRowRepository::new(connection);
+            if version_repository.find_one_by_id(&file.id)?.is_some() {
                 return Err(UploadTenderDocumentError::FileAlreadyRecorded);
             }
-            let version = SyncFileReferenceRow {
+            let version = TenderDocumentVersionRow {
                 id: file.id.clone(),
-                table_name: TENDER_DOCUMENT_TABLE_NAME.to_string(),
-                record_id: document_id.clone(),
+                tender_document_id: document_id.clone(),
                 file_name: upload.file_name.clone(),
                 mime_type: file.mime_type.clone(),
                 total_bytes: file.total_bytes,
-                uploaded_bytes: 0,
                 created_datetime: Utc::now().naive_utc(),
-                deleted_datetime: None,
-                status: SyncFileStatus::New,
-                direction: SyncFileDirection::Upload,
-                user_id: Some(ctx.user_id.clone()),
-                ..Default::default()
+                created_by: ctx.user_id.clone(),
+                removed_datetime: None,
             };
-            file_repository.upsert_one(&version)?;
+            version_repository.upsert_one(&version)?;
 
             let version_number = tender_document_versions(connection, vec![document_id.clone()])?
                 .iter()

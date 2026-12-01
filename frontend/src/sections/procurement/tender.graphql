@@ -69,7 +69,7 @@ mutation finaliseTender($storeId: String!, $input: FinaliseTenderInput!) {
   }
 }
 
-fragment TenderDocumentVersion on SyncFileReferenceNode {
+fragment TenderDocumentVersion on TenderDocumentVersionNode {
   id
   fileName
   createdDatetime

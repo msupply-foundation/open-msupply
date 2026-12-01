@@ -39,8 +39,8 @@ joinable!(tender_document -> tender (tender_id));
 allow_tables_to_appear_in_same_query!(tender_document, tender);
 
 /// A document attached to a tender or one of its parts. Each version is a
-/// `sync_file_reference` row pointing at this row; a version's number is its place in upload
-/// order. `tender_id` is always filled; at most one of the part columns is, and when none is
+/// `tender_document_version` row pointing at this row; a version's number is its place in
+/// upload order. `tender_id` is always filled; at most one of the part columns is, and when none is
 /// the document belongs to the tender itself.
 #[derive(Clone, Queryable, Insertable, AsChangeset, Debug, PartialEq, Default)]
 #[diesel(treat_none_as_null = true)]

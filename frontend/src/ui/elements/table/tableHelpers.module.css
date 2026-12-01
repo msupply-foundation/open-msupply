@@ -35,3 +35,15 @@
   display: inline-flex;
   font-size: 1rem;
 }
+
+/* A cell's message in words beneath its value (CellMessage): a line error, or
+   a note on the value. Block, so it stacks under the value and takes the
+   cell's alignment (end in a number column, start in a card field); small and
+   in the error tone, so it reads as being about the value rather than as a
+   second value; wraps, since a table cell is narrow. Tokens only. */
+.cellMessage {
+  display: block;
+  color: var(--error-main);
+  font-size: var(--text-xs);
+  white-space: normal;
+}

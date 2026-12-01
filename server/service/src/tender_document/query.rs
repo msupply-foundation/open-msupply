@@ -1,6 +1,6 @@
 use repository::{
-    EqualFilter, RepositoryError, SyncFileReferenceRow, TenderDocumentFilter,
-    TenderDocumentPurpose, TenderDocumentRepository, TenderDocumentRow, TenderQuoteFilter,
+    EqualFilter, RepositoryError, TenderDocumentFilter, TenderDocumentPurpose,
+    TenderDocumentRepository, TenderDocumentRow, TenderDocumentVersionRow, TenderQuoteFilter,
     TenderQuoteRepository, TenderSupplierRowRepository,
 };
 
@@ -15,7 +15,7 @@ use crate::{
 pub struct TenderDocumentWithVersions {
     pub document: TenderDocumentRow,
     /// Oldest first; a version's number is its index plus one.
-    pub versions: Vec<SyncFileReferenceRow>,
+    pub versions: Vec<TenderDocumentVersionRow>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -157,9 +157,9 @@ fn shown_documents(
     let mut shown: Vec<TenderDocumentWithVersions> = documents
         .into_iter()
         .filter_map(|document| {
-            let versions: Vec<SyncFileReferenceRow> = versions
+            let versions: Vec<TenderDocumentVersionRow> = versions
                 .iter()
-                .filter(|version| version.record_id == document.id)
+                .filter(|version| version.tender_document_id == document.id)
                 .cloned()
                 .collect();
             (!versions.is_empty()).then_some(TenderDocumentWithVersions { document, versions })

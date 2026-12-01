@@ -6,7 +6,7 @@ use crate::invoice::{
 use crate::validate::check_patient_exists;
 use repository::{
     ClinicianLinkRowRepository, ClinicianRowRepository, ClinicianRowRepositoryTrait, EqualFilter,
-    InvoiceLineFilter, InvoiceLineRepository, RepositoryError,
+    InvoiceLineFilter, InvoiceLineRepository, InvoiceLineType, RepositoryError,
 };
 use repository::{InvoiceRow, InvoiceType, StorageConnection};
 
@@ -64,9 +64,12 @@ pub fn validate(
     }
 
     if patch.backdated_datetime.is_some() {
-        // Check if we have any lines allocated to this invoice, if so we can't backdate
+        // Check if we have any lines allocated to this invoice, if so we can't backdate.
+        // Service lines hold no stock, so they don't stop it.
         let line_count = InvoiceLineRepository::new(connection).count(Some(
-            InvoiceLineFilter::new().invoice_id(EqualFilter::equal_to(patch.id.to_string())),
+            InvoiceLineFilter::new()
+                .invoice_id(EqualFilter::equal_to(patch.id.to_string()))
+                .r#type(InvoiceLineType::Service.not_equal_to()),
         ))?;
         if line_count > 0 {
             return Err(CantBackDate(

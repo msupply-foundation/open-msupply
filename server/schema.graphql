@@ -1103,6 +1103,13 @@ input BatchPrescriptionInput {
 	updatePrescriptionLines: [UpdatePrescriptionLineInput!]
 	deletePrescriptionLines: [DeletePrescriptionLineInput!]
 	setPrescribedQuantity: [SetPrescribedQuantityInput!]
+	"""
+	Run after the stock lines and before updatePrescriptions, so a status
+	change in the same batch sees them
+	"""
+	insertPrescriptionServiceLines: [InsertPrescriptionServiceLineInput!]
+	updatePrescriptionServiceLines: [UpdatePrescriptionServiceLineInput!]
+	deletePrescriptionServiceLines: [DeletePrescriptionServiceLineInput!]
 	updatePrescriptions: [UpdatePrescriptionInput!]
 	deletePrescriptions: [String!]
 	continueOnError: Boolean
@@ -1127,6 +1134,9 @@ type BatchPrescriptionResponse {
 	updatePrescriptions: [UpdatePrescriptionResponseWithId!]
 	deletePrescriptions: [DeletePrescriptionResponseWithId!]
 	setPrescribedQuantity: [SetPrescribedQuantityWithId!]
+	insertPrescriptionServiceLines: [InsertPrescriptionServiceLineResponseWithId!]
+	updatePrescriptionServiceLines: [UpdatePrescriptionServiceLineResponseWithId!]
+	deletePrescriptionServiceLines: [DeletePrescriptionServiceLineResponseWithId!]
 }
 
 input BatchRequestRequisitionInput {
@@ -1315,7 +1325,7 @@ type CannotDeleteRequisitionWithLines implements DeleteRequestRequisitionErrorIn
 	description: String!
 }
 
-type CannotEditInvoice implements DeleteErrorInterface & UpdateInboundShipmentErrorInterface & DeleteInboundShipmentErrorInterface & AddToOutboundShipmentFromMasterListErrorInterface & AddToInboundShipmentFromMasterListErrorInterface & DeletePrescriptionErrorInterface & DeleteSupplierReturnErrorInterface & DeleteCustomerReturnErrorInterface & InsertOutboundShipmentLineErrorInterface & UpdateOutboundShipmentLineErrorInterface & DeleteOutboundShipmentLineErrorInterface & InsertOutboundShipmentServiceLineErrorInterface & UpdateOutboundShipmentServiceLineErrorInterface & DeleteOutboundShipmentServiceLineErrorInterface & InsertInboundShipmentLineErrorInterface & UpdateInboundShipmentLineErrorInterface & DeleteInboundShipmentLineErrorInterface & InsertInboundShipmentServiceLineErrorInterface & UpdateInboundShipmentServiceLineErrorInterface & DeleteInboundShipmentServiceLineErrorInterface & InsertPrescriptionLineErrorInterface & UpdatePrescriptionLineErrorInterface & DeletePrescriptionLineErrorInterface {
+type CannotEditInvoice implements DeleteErrorInterface & UpdateInboundShipmentErrorInterface & DeleteInboundShipmentErrorInterface & AddToOutboundShipmentFromMasterListErrorInterface & AddToInboundShipmentFromMasterListErrorInterface & DeletePrescriptionErrorInterface & DeleteSupplierReturnErrorInterface & DeleteCustomerReturnErrorInterface & InsertOutboundShipmentLineErrorInterface & UpdateOutboundShipmentLineErrorInterface & DeleteOutboundShipmentLineErrorInterface & InsertOutboundShipmentServiceLineErrorInterface & UpdateOutboundShipmentServiceLineErrorInterface & DeleteOutboundShipmentServiceLineErrorInterface & InsertInboundShipmentLineErrorInterface & UpdateInboundShipmentLineErrorInterface & DeleteInboundShipmentLineErrorInterface & InsertInboundShipmentServiceLineErrorInterface & UpdateInboundShipmentServiceLineErrorInterface & DeleteInboundShipmentServiceLineErrorInterface & InsertPrescriptionLineErrorInterface & UpdatePrescriptionLineErrorInterface & DeletePrescriptionLineErrorInterface & InsertPrescriptionServiceLineErrorInterface & UpdatePrescriptionServiceLineErrorInterface & DeletePrescriptionServiceLineErrorInterface {
 	description: String!
 }
 
@@ -2672,6 +2682,25 @@ type DeletePrescriptionResponseWithId {
 	response: DeletePrescriptionResponse!
 }
 
+type DeletePrescriptionServiceLineError {
+	error: DeletePrescriptionServiceLineErrorInterface!
+}
+
+interface DeletePrescriptionServiceLineErrorInterface {
+	description: String!
+}
+
+input DeletePrescriptionServiceLineInput {
+	id: String!
+}
+
+union DeletePrescriptionServiceLineResponse = DeletePrescriptionServiceLineError | DeleteResponse
+
+type DeletePrescriptionServiceLineResponseWithId {
+	id: String!
+	response: DeletePrescriptionServiceLineResponse!
+}
+
 type DeletePurchaseOrderError {
 	error: DeletePurchaseOrderErrorInterface!
 }
@@ -3907,7 +3936,7 @@ enum ForeignKey {
 	purchaseOrderId
 }
 
-type ForeignKeyError implements InsertOutboundShipmentLineErrorInterface & UpdateOutboundShipmentLineErrorInterface & DeleteOutboundShipmentLineErrorInterface & InsertOutboundShipmentServiceLineErrorInterface & UpdateOutboundShipmentServiceLineErrorInterface & DeleteOutboundShipmentServiceLineErrorInterface & InsertOutboundShipmentUnallocatedLineErrorInterface & UpdateOutboundShipmentUnallocatedLineErrorInterface & DeleteOutboundShipmentUnallocatedLineErrorInterface & InsertInboundShipmentLineErrorInterface & UpdateInboundShipmentLineErrorInterface & DeleteInboundShipmentLineErrorInterface & InsertInboundShipmentServiceLineErrorInterface & UpdateInboundShipmentServiceLineErrorInterface & DeleteInboundShipmentServiceLineErrorInterface & InsertPrescriptionLineErrorInterface & UpdatePrescriptionLineErrorInterface & DeletePrescriptionLineErrorInterface & InsertRequestRequisitionLineErrorInterface & UpdateRequestRequisitionLineErrorInterface & DeleteResponseRequisitionLineErrorInterface & SetPrescribedQuantityErrorInterface & RefreshAncillaryItemsErrorInterface & InsertResponseRequisitionLineErrorInterface & UpdateResponseRequisitionLineErrorInterface & InsertPurchaseOrderLineErrorInterface {
+type ForeignKeyError implements InsertOutboundShipmentLineErrorInterface & UpdateOutboundShipmentLineErrorInterface & DeleteOutboundShipmentLineErrorInterface & InsertOutboundShipmentServiceLineErrorInterface & UpdateOutboundShipmentServiceLineErrorInterface & DeleteOutboundShipmentServiceLineErrorInterface & InsertOutboundShipmentUnallocatedLineErrorInterface & UpdateOutboundShipmentUnallocatedLineErrorInterface & DeleteOutboundShipmentUnallocatedLineErrorInterface & InsertInboundShipmentLineErrorInterface & UpdateInboundShipmentLineErrorInterface & DeleteInboundShipmentLineErrorInterface & InsertInboundShipmentServiceLineErrorInterface & UpdateInboundShipmentServiceLineErrorInterface & DeleteInboundShipmentServiceLineErrorInterface & InsertPrescriptionLineErrorInterface & UpdatePrescriptionLineErrorInterface & DeletePrescriptionLineErrorInterface & InsertPrescriptionServiceLineErrorInterface & UpdatePrescriptionServiceLineErrorInterface & DeletePrescriptionServiceLineErrorInterface & InsertRequestRequisitionLineErrorInterface & UpdateRequestRequisitionLineErrorInterface & DeleteResponseRequisitionLineErrorInterface & SetPrescribedQuantityErrorInterface & RefreshAncillaryItemsErrorInterface & InsertResponseRequisitionLineErrorInterface & UpdateResponseRequisitionLineErrorInterface & InsertPurchaseOrderLineErrorInterface {
 	description: String!
 	key: ForeignKey!
 }
@@ -5251,6 +5280,34 @@ type InsertPrescriptionResponseWithId {
 	response: InsertPrescriptionResponse!
 }
 
+type InsertPrescriptionServiceLineError {
+	error: InsertPrescriptionServiceLineErrorInterface!
+}
+
+interface InsertPrescriptionServiceLineErrorInterface {
+	description: String!
+}
+
+input InsertPrescriptionServiceLineInput {
+	id: String!
+	invoiceId: String!
+	"""
+	Defaults to the default service item
+	"""
+	itemId: String
+	name: String
+	totalBeforeTax: Float!
+	taxPercentage: Float
+	note: String
+}
+
+union InsertPrescriptionServiceLineResponse = InsertPrescriptionServiceLineError | InvoiceLineNode
+
+type InsertPrescriptionServiceLineResponseWithId {
+	id: String!
+	response: InsertPrescriptionServiceLineResponse!
+}
+
 input InsertPrinterInput {
 	id: String!
 	description: String!
@@ -6576,7 +6633,11 @@ type ItemNode {
 	outerPackSize: Int!
 	volumePerOuterPack: Float!
 	volumePerPack: Float!
-	margin: Float!
+	"""
+	Legacy mSupply moved margin to the store's item settings in 6.06 and
+	zeroes the item's own, so this is always 0 for current mSupply data.
+	"""
+	margin: Float! @deprecated(reason: "Since 3.5.0. Always 0: margin is per store. Use itemStoreProperties.margin instead")
 	weight: Float!
 	atcCategory: String!
 	ddd: String!
@@ -7194,6 +7255,9 @@ type Mutations {
 	insertPrescriptionLine(storeId: String!, input: InsertPrescriptionLineInput!): InsertPrescriptionLineResponse!
 	updatePrescriptionLine(storeId: String!, input: UpdatePrescriptionLineInput!): UpdatePrescriptionLineResponse!
 	deletePrescriptionLine(storeId: String!, input: DeletePrescriptionLineInput!): DeletePrescriptionLineResponse!
+	insertPrescriptionServiceLine(storeId: String!, input: InsertPrescriptionServiceLineInput!): InsertPrescriptionServiceLineResponse!
+	updatePrescriptionServiceLine(storeId: String!, input: UpdatePrescriptionServiceLineInput!): UpdatePrescriptionServiceLineResponse!
+	deletePrescriptionServiceLine(storeId: String!, input: DeletePrescriptionServiceLineInput!): DeletePrescriptionServiceLineResponse!
 	insertLocation(storeId: String!, input: InsertLocationInput!): InsertLocationResponse!
 	updateLocation(storeId: String!, input: UpdateLocationInput!): UpdateLocationResponse!
 	deleteLocation(storeId: String!, input: DeleteLocationInput!): DeleteLocationResponse!
@@ -7529,7 +7593,7 @@ type Mutations {
 	(#2188). Saved at the store's own site, by staff who can change
 	dispensing records there.
 	"""
-	upsertCommonMedicines(storeId: String!, input: [CommonMedicineInput!]!): OkResponse!
+	replaceCommonMedicines(storeId: String!, input: [CommonMedicineInput!]!): OkResponse!
 }
 
 """
@@ -10219,7 +10283,7 @@ type RecordBelongsToAnotherStore implements UpdateLocationErrorInterface & Delet
 	description: String!
 }
 
-type RecordNotFound implements NodeErrorInterface & RequisitionLineChartErrorInterface & RequisitionLineForecastPreviewErrorInterface & RequisitionLineStatsErrorInterface & QueryReportErrorInterface & ScannedDataParseErrorInterface & UpdateErrorInterface & UpdateNameErrorInterface & DeleteErrorInterface & UpdateInboundShipmentErrorInterface & DeleteInboundShipmentErrorInterface & AddToOutboundShipmentFromMasterListErrorInterface & AddToInboundShipmentFromMasterListErrorInterface & UpdatePrescriptionErrorInterface & DeletePrescriptionErrorInterface & UpdateReturnOtherPartyErrorInterface & DeleteSupplierReturnErrorInterface & DeleteCustomerReturnErrorInterface & UpdateOutboundShipmentLineErrorInterface & DeleteOutboundShipmentLineErrorInterface & UpdateOutboundShipmentServiceLineErrorInterface & DeleteOutboundShipmentServiceLineErrorInterface & UpdateOutboundShipmentUnallocatedLineErrorInterface & DeleteOutboundShipmentUnallocatedLineErrorInterface & AllocateOutboundShipmentUnallocatedLineErrorInterface & UpdateInboundShipmentLineErrorInterface & DeleteInboundShipmentLineErrorInterface & UpdateInboundShipmentServiceLineErrorInterface & DeleteInboundShipmentServiceLineErrorInterface & UpdatePrescriptionLineErrorInterface & DeletePrescriptionLineErrorInterface & UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateRequestRequisitionLineErrorInterface & DeleteRequestRequisitionLineErrorInterface & UpdateRequestRequisitionErrorInterface & DeleteRequestRequisitionErrorInterface & DeleteResponseRequisitionLineErrorInterface & DeleteResponseRequisitionErrorInterface & UseSuggestedQuantityErrorInterface & AddFromMasterListErrorInterface & UpdateResponseRequisitionErrorInterface & SupplyRequestedQuantityErrorInterface & CreateRequisitionShipmentErrorInterface & UpdateIndicatorValueErrorInterface & UpdateResponseRequisitionLineErrorInterface & UpdateStockLineErrorInterface & UpdateNamePropertiesErrorInterface & UpdateSensorErrorInterface & DeleteAssetCatalogueItemErrorInterface & DeleteAssetLogReasonErrorInterface & DeleteCampaignErrorInterface & DeleteHelpDocumentErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & AddToPurchaseOrderFromMasterListErrorInterface & DeletePurchaseOrderErrorInterface & DeletePurchaseOrderLineInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & InsertTenderLineErrorInterface & UpdateTenderLineErrorInterface & DeleteTenderLineErrorInterface & MoveTenderLinesErrorInterface & ImportTenderLinesErrorInterface & ConfirmTenderErrorInterface & ReturnTenderToPlanningErrorInterface & MarkTenderAsSentErrorInterface & UpdateTenderAdvertisingRouteErrorInterface & InsertTenderSuppliersErrorInterface & DeleteTenderSupplierErrorInterface & UpdateTenderSupplierErrorInterface & UpdateTenderExchangeRatesErrorInterface & EvaluateTenderQuoteErrorInterface & UpdateTenderLineEvaluationErrorInterface & UpdateTenderQuoteErrorInterface & DeleteTenderQuoteErrorInterface & UploadTenderToHshErrorInterface & CheckTenderOnHshErrorInterface & DownloadTenderQuotesFromHshErrorInterface {
+type RecordNotFound implements NodeErrorInterface & RequisitionLineChartErrorInterface & RequisitionLineForecastPreviewErrorInterface & RequisitionLineStatsErrorInterface & QueryReportErrorInterface & ScannedDataParseErrorInterface & UpdateErrorInterface & UpdateNameErrorInterface & DeleteErrorInterface & UpdateInboundShipmentErrorInterface & DeleteInboundShipmentErrorInterface & AddToOutboundShipmentFromMasterListErrorInterface & AddToInboundShipmentFromMasterListErrorInterface & UpdatePrescriptionErrorInterface & DeletePrescriptionErrorInterface & UpdateReturnOtherPartyErrorInterface & DeleteSupplierReturnErrorInterface & DeleteCustomerReturnErrorInterface & UpdateOutboundShipmentLineErrorInterface & DeleteOutboundShipmentLineErrorInterface & UpdateOutboundShipmentServiceLineErrorInterface & DeleteOutboundShipmentServiceLineErrorInterface & UpdateOutboundShipmentUnallocatedLineErrorInterface & DeleteOutboundShipmentUnallocatedLineErrorInterface & AllocateOutboundShipmentUnallocatedLineErrorInterface & UpdateInboundShipmentLineErrorInterface & DeleteInboundShipmentLineErrorInterface & UpdateInboundShipmentServiceLineErrorInterface & DeleteInboundShipmentServiceLineErrorInterface & UpdatePrescriptionLineErrorInterface & DeletePrescriptionLineErrorInterface & UpdatePrescriptionServiceLineErrorInterface & DeletePrescriptionServiceLineErrorInterface & UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateRequestRequisitionLineErrorInterface & DeleteRequestRequisitionLineErrorInterface & UpdateRequestRequisitionErrorInterface & DeleteRequestRequisitionErrorInterface & DeleteResponseRequisitionLineErrorInterface & DeleteResponseRequisitionErrorInterface & UseSuggestedQuantityErrorInterface & AddFromMasterListErrorInterface & UpdateResponseRequisitionErrorInterface & SupplyRequestedQuantityErrorInterface & CreateRequisitionShipmentErrorInterface & UpdateIndicatorValueErrorInterface & UpdateResponseRequisitionLineErrorInterface & UpdateStockLineErrorInterface & UpdateNamePropertiesErrorInterface & UpdateSensorErrorInterface & DeleteAssetCatalogueItemErrorInterface & DeleteAssetLogReasonErrorInterface & DeleteCampaignErrorInterface & DeleteHelpDocumentErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & AddToPurchaseOrderFromMasterListErrorInterface & DeletePurchaseOrderErrorInterface & DeletePurchaseOrderLineInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & InsertTenderLineErrorInterface & UpdateTenderLineErrorInterface & DeleteTenderLineErrorInterface & MoveTenderLinesErrorInterface & ImportTenderLinesErrorInterface & ConfirmTenderErrorInterface & ReturnTenderToPlanningErrorInterface & MarkTenderAsSentErrorInterface & UpdateTenderAdvertisingRouteErrorInterface & InsertTenderSuppliersErrorInterface & DeleteTenderSupplierErrorInterface & UpdateTenderSupplierErrorInterface & UpdateTenderExchangeRatesErrorInterface & EvaluateTenderQuoteErrorInterface & UpdateTenderLineEvaluationErrorInterface & UpdateTenderQuoteErrorInterface & DeleteTenderQuoteErrorInterface & UploadTenderToHshErrorInterface & CheckTenderOnHshErrorInterface & DownloadTenderQuotesFromHshErrorInterface {
 	description: String!
 }
 
@@ -10306,7 +10370,7 @@ interface RemoveTenderDocumentVersionErrorInterface {
 
 input RemoveTenderDocumentVersionInput {
 	"""
-	The version's file reference id
+	The version's id
 	"""
 	id: String!
 }
@@ -12518,7 +12582,7 @@ type TenderDocumentNode {
 	in this list, counting from 1. Each is downloaded from
 	`/sync_files/tender_document/{document id}/{version id}`
 	"""
-	versions: [SyncFileReferenceNode!]!
+	versions: [TenderDocumentVersionNode!]!
 }
 
 """
@@ -12536,6 +12600,21 @@ enum TenderDocumentPurpose {
 	NEGOTIATION
 	SIGNED_AGREEMENT
 	CONTRACT_REVIEW
+}
+
+type TenderDocumentVersionNode {
+	id: String!
+	fileName: String!
+	mimeType: String
+	totalBytes: Int!
+	"""
+	When the file was uploaded, or downloaded from Health Supply Hub
+	"""
+	createdDatetime: DateTime!
+	"""
+	The user who uploaded the file, or downloaded it from Health Supply Hub
+	"""
+	user: UserNode
 }
 
 enum TenderEstimatedCostBasis {
@@ -14532,6 +14611,30 @@ union UpdatePrescriptionResponse = UpdatePrescriptionError | NodeError | Invoice
 type UpdatePrescriptionResponseWithId {
 	id: String!
 	response: UpdatePrescriptionResponse!
+}
+
+type UpdatePrescriptionServiceLineError {
+	error: UpdatePrescriptionServiceLineErrorInterface!
+}
+
+interface UpdatePrescriptionServiceLineErrorInterface {
+	description: String!
+}
+
+input UpdatePrescriptionServiceLineInput {
+	id: String!
+	itemId: String
+	name: String
+	totalBeforeTax: Float
+	tax: TaxInput
+	note: String
+}
+
+union UpdatePrescriptionServiceLineResponse = UpdatePrescriptionServiceLineError | InvoiceLineNode
+
+type UpdatePrescriptionServiceLineResponseWithId {
+	id: String!
+	response: UpdatePrescriptionServiceLineResponse!
 }
 
 enum UpdatePrescriptionStatusInput {

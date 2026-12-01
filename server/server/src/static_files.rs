@@ -21,7 +21,7 @@ use repository::sync_file_reference_row::SyncFileStatus;
 use repository::{
     EqualFilter, HelpDocumentRowRepository, PurchaseOrderFilter, PurchaseOrderRepository,
     PurchaseOrderStatus, RepositoryError, TenderDocumentPurpose, TenderDocumentRowRepository,
-    TenderRowRepository,
+    TenderDocumentVersionRowRepository, TenderRowRepository,
 };
 use serde::Deserialize;
 
@@ -40,7 +40,7 @@ use service::sync::file_synchroniser::{self, FileSynchroniser};
 use service::tender_document::{
     RecordTenderDocumentUploadInput, StoredTenderDocumentFile, TENDER_DOCUMENT_TABLE_NAME,
     TenderDocumentOwner, TenderDocumentOwnerKind, UploadTenderDocumentError,
-    UploadTenderDocumentInput, purpose_owner_kind,
+    UploadTenderDocumentInput, is_tender_document_file, purpose_owner_kind,
 };
 use service::usize_to_i32;
 use std::str::FromStr;
@@ -156,9 +156,24 @@ fn check_purchase_order_document_editable(
 
 /// Tender documents are uploaded and removed through `/tender_documents` and the
 /// `removeTenderDocumentVersion` mutation, which check the tender's rules and permissions, so
-/// the generic routes refuse them.
-fn refuse_tender_documents(table_name: &str) -> Result<(), actix_web::Error> {
-    if table_name == TENDER_DOCUMENT_TABLE_NAME {
+/// the generic routes refuse them: anything under the tender document folder, whatever the
+/// case of its name, and a delete of a tender document version's file under any folder.
+fn refuse_tender_documents(
+    service_provider: &ServiceProvider,
+    table_name: &str,
+    file_id: Option<&str>,
+) -> Result<(), actix_web::Error> {
+    let is_tender_document = match file_id {
+        Some(file_id) => {
+            let connection = service_provider
+                .connection()
+                .map_err(|err| InternalError::new(err, StatusCode::INTERNAL_SERVER_ERROR))?;
+            is_tender_document_file(&connection, table_name, file_id)
+                .map_err(|err| InternalError::new(err, StatusCode::INTERNAL_SERVER_ERROR))?
+        }
+        None => table_name.eq_ignore_ascii_case(TENDER_DOCUMENT_TABLE_NAME),
+    };
+    if is_tender_document {
         return Err(InternalError::new(
             "Tender documents are uploaded and removed on the tender",
             StatusCode::FORBIDDEN,
@@ -211,11 +226,17 @@ fn tender_document_resources(resource: Resource, purpose: TenderDocumentPurpose)
 /// tender's store, and, for an invited supplier's or a quote's document, view suppliers'
 /// quotes, and for a contract record's, see commercially sensitive contracts. A finalised
 /// tender's documents can still be downloaded.
+///
+/// The document is found from the file's version row, not from the URL, so no spelling of the
+/// URL skips the check. A file under the tender document folder that isn't a version isn't
+/// served: a remote site holds no versions, and central never sends a tender document's file to
+/// another site.
 fn authorise_tender_document_download(
     request: &HttpRequest,
     service_provider: &ServiceProvider,
     auth_data: &AuthData,
-    document_id: &str,
+    table_name: &str,
+    file_id: &str,
 ) -> Result<(), actix_web::Error> {
     let internal = |error: RepositoryError| {
         log::error!("Error finding tender document: {error}");
@@ -229,8 +250,17 @@ fn authorise_tender_document_download(
     };
 
     let connection = service_provider.connection().map_err(internal)?;
+    let version = TenderDocumentVersionRowRepository::new(&connection)
+        .find_one_by_id(file_id)
+        .map_err(internal)?;
+    let Some(version) = version else {
+        if table_name.eq_ignore_ascii_case(TENDER_DOCUMENT_TABLE_NAME) {
+            return Err(not_found());
+        }
+        return Ok(());
+    };
     let document = TenderDocumentRowRepository::new(&connection)
-        .find_one_by_id(document_id)
+        .find_one_by_id(&version.tender_document_id)
         .map_err(internal)?
         .ok_or_else(not_found)?;
     let tender = TenderRowRepository::new(&connection)
@@ -485,7 +515,7 @@ async fn delete_sync_file(
 
     let (table_name, record_id, file_id) = path.into_inner();
 
-    refuse_tender_documents(&table_name)?;
+    refuse_tender_documents(&service_provider, &table_name, Some(&file_id))?;
     check_purchase_order_document_editable(&service_provider, &table_name, &record_id)?;
     check_help_document_editable(
         &request,
@@ -548,7 +578,7 @@ async fn upload_sync_file(
 
     let path_inner = path.into_inner();
 
-    refuse_tender_documents(&path_inner.0)?;
+    refuse_tender_documents(&service_provider, &path_inner.0, None)?;
     check_purchase_order_document_editable(&service_provider, &path_inner.0, &path_inner.1)?;
     check_help_document_editable(
         &request,
@@ -850,9 +880,7 @@ async fn download_sync_file(
         .map_err(|_err| InternalError::new("You need to be logged in", StatusCode::UNAUTHORIZED))?;
 
     let (table_name, record_id, file_id) = path.into_inner();
-    if table_name == TENDER_DOCUMENT_TABLE_NAME {
-        authorise_tender_document_download(&req, &service_provider, &auth_data, &record_id)?;
-    }
+    authorise_tender_document_download(&req, &service_provider, &auth_data, &table_name, &file_id)?;
 
     let error = match download_sync_file_inner(
         service_provider,
@@ -1115,8 +1143,8 @@ mod test {
         use super::*;
         use actix_web::{App, cookie::Cookie, test};
         use repository::{
-            PermissionType, StorageConnection, SyncFileReferenceRowRepository, TenderContractRow,
-            TenderContractRowRepository, TenderDocumentRow, TenderDocumentRowRepository,
+            PermissionType, StorageConnection, TenderContractRow, TenderContractRowRepository,
+            TenderDocumentRow, TenderDocumentRowRepository, TenderDocumentVersionRow,
             TenderLineRow, TenderLineRowRepository, TenderQuoteRow, TenderQuoteRowRepository,
             TenderRow, TenderRowRepository, TenderStatus, TenderSupplierRow,
             TenderSupplierRowRepository, UserAccountRow, UserPermissionRow,
@@ -1164,8 +1192,25 @@ mod test {
                 repo.upsert_one(&tender).unwrap();
             }
 
-            /// Stores a version's file the way the upload route does.
+            /// Stores a version's file and records the version, as the upload route does.
             fn store_version(&self, document_id: &str, name: &str, bytes: &[u8]) -> String {
+                let id = self.store_file(document_id, name, bytes);
+                TenderDocumentVersionRowRepository::new(&self.connection)
+                    .upsert_one(&TenderDocumentVersionRow {
+                        id: id.clone(),
+                        tender_document_id: document_id.to_string(),
+                        file_name: name.to_string(),
+                        total_bytes: bytes.len() as i32,
+                        created_datetime: chrono::Utc::now().naive_utc(),
+                        created_by: "editor".to_string(),
+                        ..Default::default()
+                    })
+                    .unwrap();
+                id
+            }
+
+            /// Stores a file under the document's folder without recording a version.
+            fn store_file(&self, document_id: &str, name: &str, bytes: &[u8]) -> String {
                 StaticFileService::new(&self.settings.server.base_dir)
                     .unwrap()
                     .store_file(
@@ -1529,6 +1574,31 @@ mod test {
             .await;
             assert_eq!(response.status(), StatusCode::FORBIDDEN);
 
+            // Nor under another spelling of the folder, which a file system that ignores case
+            // finds all the same, or, for a delete, under another table's folder.
+            let response = test::call_service(
+                &app,
+                upload_request(
+                    &format!("/sync_files/Tender_Document/{INTERNAL_DOC}"),
+                    Some(harness.session("editor")),
+                    &[("plan.pdf", b"replacement")],
+                )
+                .to_request(),
+            )
+            .await;
+            assert_eq!(response.status(), StatusCode::FORBIDDEN);
+            for folder in ["Tender_Document", "purchase_order"] {
+                let response = test::call_service(
+                    &app,
+                    test::TestRequest::delete()
+                        .uri(&format!("/sync_files/{folder}/{INTERNAL_DOC}/{file_id}"))
+                        .cookie(harness.session("editor"))
+                        .to_request(),
+                )
+                .await;
+                assert_eq!(response.status(), StatusCode::FORBIDDEN, "{folder}");
+            }
+
             // The file is still there.
             let response = test::call_service(
                 &app,
@@ -1542,6 +1612,43 @@ mod test {
             .await;
             assert_eq!(response.status(), StatusCode::OK);
             assert_eq!(test::read_body(response).await.as_ref(), b"plan");
+        }
+
+        /// The tender checks follow the file's version row, not the URL, so no spelling of
+        /// the URL gets a tender document's file past them.
+        #[actix_rt::test]
+        async fn every_url_for_a_tender_document_checks_the_tender_permissions() {
+            let harness = harness("tender_document_url_spellings").await;
+            let version = harness.store_version(INTERNAL_DOC, "plan.pdf", b"plan");
+            let unrecorded = harness.store_file(INTERNAL_DOC, "stray.pdf", b"stray");
+            let app = app!(harness);
+            let download = async |user: &str, uri: String| {
+                let request = test::TestRequest::get()
+                    .uri(&uri)
+                    .cookie(harness.session(user))
+                    .to_request();
+                test::call_service(&app, request).await.status()
+            };
+
+            // A file system that ignores case finds the folder whatever its case
+            for folder in ["tender_document", "Tender_Document", "TENDER_DOCUMENT"] {
+                let uri = format!("/sync_files/{folder}/{INTERNAL_DOC}/{version}");
+                assert_eq!(
+                    download("no_tenders", uri).await,
+                    StatusCode::FORBIDDEN,
+                    "{folder}"
+                );
+            }
+            // Under another table's folder the file is still a tender document's
+            let uri = format!("/sync_files/purchase_order/{INTERNAL_DOC}/{version}");
+            assert_eq!(download("no_tenders", uri).await, StatusCode::FORBIDDEN);
+
+            // A file in a tender document's folder that isn't one of its versions isn't served,
+            // even to a user who can see the tender
+            let uri = format!("/sync_files/tender_document/{INTERNAL_DOC}/{unrecorded}");
+            assert_eq!(download("viewer", uri).await, StatusCode::NOT_FOUND);
+            let uri = format!("/sync_files/tender_document/{INTERNAL_DOC}/{version}");
+            assert_eq!(download("viewer", uri).await, StatusCode::OK);
         }
 
         #[actix_rt::test]
@@ -1571,15 +1678,17 @@ mod test {
             let second: Vec<String> = serde_json::from_slice(&body).unwrap();
 
             // The same name again is a new version of the same document.
-            let files = SyncFileReferenceRowRepository::new(&harness.connection);
-            let first_version = files.find_one_by_id(&first[0]).unwrap().unwrap();
-            let second_version = files.find_one_by_id(&second[0]).unwrap().unwrap();
-            assert_eq!(first_version.table_name, TENDER_DOCUMENT_TABLE_NAME);
-            assert_eq!(first_version.record_id, second_version.record_id);
+            let versions = TenderDocumentVersionRowRepository::new(&harness.connection);
+            let first_version = versions.find_one_by_id(&first[0]).unwrap().unwrap();
+            let second_version = versions.find_one_by_id(&second[0]).unwrap().unwrap();
+            assert_eq!(
+                first_version.tender_document_id,
+                second_version.tender_document_id
+            );
             assert_eq!(first_version.file_name, "budget.pdf");
-            assert_eq!(first_version.user_id, Some("editor".to_string()));
+            assert_eq!(first_version.created_by, "editor");
             let document = TenderDocumentRowRepository::new(&harness.connection)
-                .find_one_by_id(&first_version.record_id)
+                .find_one_by_id(&first_version.tender_document_id)
                 .unwrap()
                 .unwrap();
             assert_eq!(document.purpose, TenderDocumentPurpose::Internal);
@@ -1591,7 +1700,7 @@ mod test {
                 test::TestRequest::get()
                     .uri(&format!(
                         "/sync_files/tender_document/{}/{}",
-                        first_version.record_id, first[0]
+                        first_version.tender_document_id, first[0]
                     ))
                     .cookie(harness.session("viewer"))
                     .to_request(),
@@ -1705,12 +1814,12 @@ mod test {
             };
             let document_of = |body: &str| {
                 let ids: Vec<String> = serde_json::from_str(body).unwrap();
-                let version = SyncFileReferenceRowRepository::new(&harness.connection)
+                let version = TenderDocumentVersionRowRepository::new(&harness.connection)
                     .find_one_by_id(&ids[0])
                     .unwrap()
                     .unwrap();
                 TenderDocumentRowRepository::new(&harness.connection)
-                    .find_one_by_id(&version.record_id)
+                    .find_one_by_id(&version.tender_document_id)
                     .unwrap()
                     .unwrap()
             };
