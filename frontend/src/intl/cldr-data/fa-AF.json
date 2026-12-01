@@ -1,0 +1,328 @@
+{
+  "cldr": "47.0",
+  "digits": "۰۱۲۳۴۵۶۷۸۹",
+  "dates": {
+    "formats": {
+      "shortDate": [
+        { "type": "year", "width": "numeric" },
+        { "type": "literal", "value": "/" },
+        { "type": "month", "width": "numeric" },
+        { "type": "literal", "value": "/" },
+        { "type": "day", "width": "numeric" }
+      ],
+      "shortTime": [
+        { "type": "hour", "width": "numeric", "cycle": "h23" },
+        { "type": "literal", "value": ":" },
+        { "type": "minute", "width": "2-digit" }
+      ],
+      "shortDateTime": [
+        { "type": "year", "width": "numeric" },
+        { "type": "literal", "value": "/" },
+        { "type": "month", "width": "numeric" },
+        { "type": "literal", "value": "/" },
+        { "type": "day", "width": "numeric" },
+        { "type": "literal", "value": ", " },
+        { "type": "hour", "width": "numeric", "cycle": "h23" },
+        { "type": "literal", "value": ":" },
+        { "type": "minute", "width": "2-digit" }
+      ],
+      "monthYear": [
+        {
+          "type": "month",
+          "names": [
+            "جنوری",
+            "فبروری",
+            "مارچ",
+            "اپریل",
+            "می",
+            "جون",
+            "جولای",
+            "اگست",
+            "سپتمبر",
+            "اکتوبر",
+            "نومبر",
+            "دسمبر"
+          ]
+        },
+        { "type": "literal", "value": " " },
+        { "type": "year", "width": "numeric" }
+      ],
+      "monthYearShort": [
+        {
+          "type": "month",
+          "names": [
+            "جنو",
+            "فبروری",
+            "مارچ",
+            "اپریل",
+            "می",
+            "جون",
+            "جول",
+            "اگست",
+            "سپتمبر",
+            "اکتوبر",
+            "نومبر",
+            "دسم"
+          ]
+        },
+        { "type": "literal", "value": " " },
+        { "type": "year", "width": "numeric" }
+      ],
+      "dayMonth": [
+        {
+          "type": "month",
+          "names": [
+            "جنو",
+            "فبروری",
+            "مارچ",
+            "اپریل",
+            "می",
+            "جون",
+            "جول",
+            "اگست",
+            "سپتمبر",
+            "اکتوبر",
+            "نومبر",
+            "دسم"
+          ]
+        },
+        { "type": "literal", "value": " " },
+        { "type": "day", "width": "numeric" }
+      ],
+      "dayMonthNumeric": [
+        { "type": "month", "width": "numeric" },
+        { "type": "literal", "value": "/" },
+        { "type": "day", "width": "numeric" }
+      ],
+      "month": [
+        {
+          "type": "month",
+          "names": [
+            "جنوری",
+            "فبروری",
+            "مارچ",
+            "اپریل",
+            "می",
+            "جون",
+            "جولای",
+            "اگست",
+            "سپتمبر",
+            "اکتوبر",
+            "نومبر",
+            "دسمبر"
+          ]
+        }
+      ],
+      "monthShort": [
+        {
+          "type": "month",
+          "names": [
+            "جنوری",
+            "فبروری",
+            "مارچ",
+            "اپریل",
+            "می",
+            "جون",
+            "جولای",
+            "اگست",
+            "سپتمبر",
+            "اکتوبر",
+            "نومبر",
+            "دسمبر"
+          ]
+        }
+      ],
+      "weekday": [
+        {
+          "type": "weekday",
+          "names": [
+            "یکشنبه",
+            "دوشنبه",
+            "سه‌شنبه",
+            "چهارشنبه",
+            "پنجشنبه",
+            "جمعه",
+            "شنبه"
+          ]
+        }
+      ],
+      "weekdayNarrow": [
+        { "type": "weekday", "names": ["ی", "د", "س", "چ", "پ", "ج", "ش"] }
+      ]
+    },
+    "relative": {
+      "minute": { "one": ["", " دقیقه پیش"], "other": ["", " دقیقه پیش"] },
+      "hour": { "one": ["", " ساعت پیش"], "other": ["", " ساعت پیش"] }
+    },
+    "yesterday": "دیروز"
+  },
+  "numbers": {
+    "decimal": "٫",
+    "group": "٬",
+    "minusSign": "−",
+    "grouping": [3, 3],
+    "minimumGroupingDigits": 1,
+    "plain": { "positive": "{n}", "negative": "‎−{n}" },
+    "percent": { "positive": "{n}٪", "negative": "‎−{n}٪" },
+    "currency": {
+      "symbol": { "positive": "{c} {n}", "negative": "‎−{c} {n}" },
+      "letters": { "positive": "{c} {n}", "negative": "‎−{c} {n}" }
+    },
+    "currencyExceptions": {},
+    "currencies": {
+      "AFN": "؋",
+      "AMD": "֏",
+      "AOA": "Kz",
+      "ARS": "$",
+      "AUD": "$",
+      "AZN": "₼",
+      "BAM": "KM",
+      "BBD": "$",
+      "BDT": "৳",
+      "BMD": "$",
+      "BND": "$",
+      "BOB": "Bs",
+      "BRL": "R$",
+      "BSD": "$",
+      "BWP": "P",
+      "BYN": "Br",
+      "BZD": "$",
+      "CAD": "$",
+      "CLP": "$",
+      "CNY": "¥",
+      "COP": "$",
+      "CRC": "₡",
+      "CUC": "$",
+      "CUP": "$",
+      "CZK": "Kč",
+      "DKK": "kr",
+      "DOP": "$",
+      "EGP": "E£",
+      "EUR": "€",
+      "FJD": "$",
+      "FKP": "£",
+      "GBP": "£",
+      "GEL": "₾",
+      "GHS": "GH₵",
+      "GIP": "£",
+      "GNF": "FG",
+      "GTQ": "Q",
+      "GYD": "$",
+      "HKD": "$",
+      "HNL": "L",
+      "HRK": "kn",
+      "HUF": "Ft",
+      "IDR": "Rp",
+      "ILS": "₪",
+      "INR": "₹",
+      "IRR": "ریال",
+      "ISK": "kr",
+      "JMD": "$",
+      "JPY": "¥",
+      "KGS": "⃀",
+      "KHR": "៛",
+      "KMF": "CF",
+      "KPW": "₩",
+      "KRW": "₩",
+      "KYD": "$",
+      "KZT": "₸",
+      "LAK": "₭",
+      "LBP": "L£",
+      "LKR": "Rs",
+      "LRD": "$",
+      "MGA": "Ar",
+      "MMK": "K",
+      "MNT": "₮",
+      "MUR": "Rs",
+      "MXN": "$",
+      "MYR": "RM",
+      "NAD": "$",
+      "NGN": "₦",
+      "NIO": "C$",
+      "NOK": "kr",
+      "NPR": "Rs",
+      "NZD": "$",
+      "PHP": "₱",
+      "PKR": "Rs",
+      "PLN": "zł",
+      "PYG": "₲",
+      "RON": "lei",
+      "RUB": "₽",
+      "RWF": "RF",
+      "SBD": "$",
+      "SEK": "kr",
+      "SGD": "$",
+      "SHP": "£",
+      "SRD": "$",
+      "SSP": "£",
+      "STN": "Db",
+      "SYP": "£",
+      "THB": "฿",
+      "TOP": "T$",
+      "TRY": "₺",
+      "TTD": "$",
+      "TWD": "$",
+      "UAH": "₴",
+      "USD": "$",
+      "UYU": "$",
+      "VND": "₫",
+      "XAF": "FCFA",
+      "XCD": "$",
+      "XCG": "Cg.",
+      "XOF": "فرانک CFA",
+      "XPF": "CFPF",
+      "ZAR": "R",
+      "ZMW": "ZK"
+    },
+    "units": {
+      "celsius": {
+        "one": { "positive": "{n}°C", "negative": "‎−{n}°C" },
+        "other": { "positive": "{n}°C", "negative": "‎−{n}°C" }
+      },
+      "day": {
+        "one": { "positive": "{n} روز", "negative": "‎−{n} روز" },
+        "other": { "positive": "{n} روز", "negative": "‎−{n} روز" }
+      },
+      "hour": {
+        "one": { "positive": "{n} ساعت", "negative": "‎−{n} ساعت" },
+        "other": { "positive": "{n} ساعت", "negative": "‎−{n} ساعت" }
+      },
+      "minute": {
+        "one": { "positive": "{n} دقیقه", "negative": "‎−{n} دقیقه" },
+        "other": { "positive": "{n} دقیقه", "negative": "‎−{n} دقیقه" }
+      }
+    }
+  },
+  "latinNumbers": {
+    "decimal": ".",
+    "group": ",",
+    "minusSign": "−",
+    "grouping": [3, 3],
+    "minimumGroupingDigits": 1,
+    "plain": { "positive": "{n}", "negative": "‎−{n}" },
+    "percent": { "positive": "{n}%", "negative": "‎−{n}%" },
+    "currency": {
+      "symbol": { "positive": "{c} {n}", "negative": "‎−{c} {n}" },
+      "letters": { "positive": "{c} {n}", "negative": "‎−{c} {n}" }
+    },
+    "currencyExceptions": {},
+    "units": {
+      "celsius": {
+        "one": { "positive": "{n}°C", "negative": "‎−{n}°C" },
+        "other": { "positive": "{n}°C", "negative": "‎−{n}°C" }
+      },
+      "day": {
+        "one": { "positive": "{n} روز", "negative": "‎−{n} روز" },
+        "other": { "positive": "{n} روز", "negative": "‎−{n} روز" }
+      },
+      "hour": {
+        "one": { "positive": "{n} ساعت", "negative": "‎−{n} ساعت" },
+        "other": { "positive": "{n} ساعت", "negative": "‎−{n} ساعت" }
+      },
+      "minute": {
+        "one": { "positive": "{n} دقیقه", "negative": "‎−{n} دقیقه" },
+        "other": { "positive": "{n} دقیقه", "negative": "‎−{n} دقیقه" }
+      }
+    }
+  }
+}

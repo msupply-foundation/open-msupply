@@ -100,7 +100,8 @@ const jsxDownloadRestriction = {
  */
 const localeFormatMessage =
   'Follows the device, not the app language (#1326, #1838). From src/intl: ' +
-  'localisedDate / localisedDateTime / localisedTime for a date, ' +
+  'localisedDate / localisedDateTime / localisedTime / localisedMonthYear ' +
+  'and the other formatters in formatDateTime.ts for a date, ' +
   'displayNumber or roundedText for a figure, the currency helpers for money.';
 const localeFormatRestrictions = [
   'toLocaleString',
@@ -115,13 +116,61 @@ const isoStringSliceRestriction = {
     'Takes the UTC day, the day before east of Greenwich (#1898). Use ' +
     'dateToCalendarDate from src/intl/calendarDate.ts.',
 };
+/*
+ * Every date, time and number a user reads is written by src/intl, from the
+ * CLDR data bundled for each language (src/intl/cldrFormats.ts). A formatter
+ * built from the browser writes whatever CLDR that browser carries: English
+ * for Lao on desktop Chrome (#2940), and different spaces and abbreviations
+ * from one browser version to the next. numberParts.ts builds the one
+ * exception, a US English number formatter whose rounding it reads and whose
+ * text it doesn't.
+ */
+const dateFormatMessage =
+  "Writes the browser's CLDR, which varies by browser and lacks Lao on " +
+  'desktop Chrome (#2940). Use formatDateTime.ts / formatNumber.ts in ' +
+  'src/intl, adding a form to src/intl/cldrFormats.ts if none fits.';
+const dateFormatRestriction = {
+  selector:
+    'NewExpression[callee.object.name="Intl"]' +
+    '[callee.property.name=/^(DateTimeFormat|RelativeTimeFormat|NumberFormat)$/]',
+  message: dateFormatMessage,
+};
 // Every front-end file's no-restricted-syntax list. A block that adds to it
 // spreads this, since flat config replaces a rule's options, not merges them.
 const appSyntaxRestrictions = [
   anchorDownloadRestriction,
   jsxDownloadRestriction,
   isoStringSliceRestriction,
+  dateFormatRestriction,
 ];
+// date-fns is for date arithmetic: its formatting writes English, or its own
+// locale data beside CLDR's.
+const dateFnsFormatRestriction = {
+  paths: [
+    {
+      name: 'date-fns',
+      importNames: [
+        'format',
+        'formatDate',
+        'formatDistance',
+        'formatDistanceStrict',
+        'formatDistanceToNow',
+        'formatDistanceToNowStrict',
+        'formatRelative',
+        'intlFormat',
+        'intlFormatDistance',
+        'lightFormat',
+      ],
+      message: dateFormatMessage,
+    },
+  ],
+  patterns: [
+    {
+      group: ['date-fns/locale', 'date-fns/locale/*'],
+      message: dateFormatMessage,
+    },
+  ],
+};
 
 /*
  * The shared UI components render on every screen, in every language, so the
@@ -233,6 +282,21 @@ const config = tseslint.config(
         ...localeFormatRestrictions,
       ],
       'no-restricted-syntax': ['error', ...appSyntaxRestrictions],
+      'no-restricted-imports': ['error', dateFnsFormatRestriction],
+    },
+  },
+
+  // The one place a number formatter is built (see dateFormatRestriction),
+  // and the tests that check the bundled CLDR data against Intl's own.
+  {
+    files: ['frontend/src/intl/numberParts.ts', 'frontend/src/intl/*.test.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        anchorDownloadRestriction,
+        jsxDownloadRestriction,
+        isoStringSliceRestriction,
+      ],
     },
   },
 
@@ -246,23 +310,6 @@ const config = tseslint.config(
         'error',
         ...appSyntaxRestrictions,
         ...uiTextRestrictions,
-      ],
-    },
-  },
-
-  // The date fields build month and weekday names from the browser with the
-  // calendar pinned to Gregorian (dateTimeConvert.ts, DatePickerPanel.tsx),
-  // so only the locale-method ban lifts here.
-  {
-    files: [
-      'frontend/src/ui/elements/inputs/dateTimeConvert.ts',
-      'frontend/src/ui/elements/inputs/DatePickerPanel.tsx',
-    ],
-    rules: {
-      'no-restricted-properties': [
-        'error',
-        cryptoRandomUuidRestriction,
-        createObjectUrlRestriction,
       ],
     },
   },
@@ -327,6 +374,7 @@ const config = tseslint.config(
         anchorDownloadRestriction,
         jsxDownloadRestriction,
         isoStringSliceRestriction,
+        dateFormatRestriction,
       ],
       // What a plugin may import, resolved against each file
       // (scripts/eslint/pluginImports.mjs).

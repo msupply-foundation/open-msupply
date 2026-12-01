@@ -46,7 +46,6 @@ export {
   round,
   roundTo,
   parseNumber,
-  intlNumberFormat,
   MAX_FRACTION_DIGITS,
 } from './formatNumber';
 export {
@@ -66,15 +65,19 @@ export type { DisplayedNumber } from './numberDisplay';
 export {
   localisedDate,
   localisedMonthYear,
+  localisedMonthYearShort,
+  localisedDayMonth,
+  localisedDayMonthNumeric,
+  localisedMonthShort,
+  monthNames,
+  weekdayName,
   localisedTime,
   localisedDateTime,
   utcDateTime,
-  customDate,
   exportDate,
   localeDateFormat,
   localisedTimeAgo,
   getDisplayAge,
-  DATE_FNS_LOADERS,
 } from './formatDateTime';
 export { formatFileSize } from './formatFileSize';
 export { legacyCodePage } from './legacyCodePage';

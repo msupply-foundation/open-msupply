@@ -672,6 +672,13 @@ export {
   localisedDate,
   localisedTime,
   localisedDateTime,
+  // A month and year ("November 2026", "ພະຈິກ 2026"), a short one ("Nov
+  // 2026") and a day and month ("5 Nov"): a plugin names a month through
+  // these rather than the browser's toLocaleDateString, which has no Lao on
+  // desktop Chrome (#2940).
+  localisedMonthYear,
+  localisedMonthYearShort,
+  localisedDayMonth,
 } from './intl';
 export type { PluginIntl, SupportedLocale } from './intl';
 

@@ -501,6 +501,48 @@ describe('locales', () => {
       text: '12345,5',
       commit: { value: 12345.5 },
     });
+    // Three digits after a lone "." read as a group too.
+    expect(processInput('1.234', c, 'es')).toEqual({
+      accepted: true,
+      text: '1234',
+      commit: { value: 1234 },
+    });
+  });
+
+  /*
+   * Lao groups with "." and writes decimals with "," (OMS-REG-I18N-01.41),
+   * but a laptop's numpad types "." — and on desktop Chrome, Lao staff wrote
+   * "1,234.5" until the app carried its own Lao data. A lone "." is the
+   * decimal point: dropping it as grouping saved "1.5" as 15, silently.
+   */
+  it('lo: a numpad dot is the decimal point unless it reads as grouping', () => {
+    const c = o({ decimalLimit: 2 });
+    expect(processInput('1,5', c, 'lo')).toEqual({
+      accepted: true,
+      text: '1,5',
+      commit: { value: 1.5 },
+    });
+    expect(processInput('1.5', c, 'lo')).toEqual({
+      accepted: true,
+      text: '1,5',
+      commit: { value: 1.5 },
+    });
+    // Typed a key at a time: "1." is a decimal point waiting for its digits.
+    expect(processInput('1.', c, 'lo')).toMatchObject({
+      accepted: true,
+      text: '1,',
+    });
+    // Pasted display text groups with "." and keeps its comma.
+    expect(processInput('1.234,5', c, 'lo')).toEqual({
+      accepted: true,
+      text: '1234,5',
+      commit: { value: 1234.5 },
+    });
+    expect(processInput('1.234.567', o(), 'lo')).toEqual({
+      accepted: true,
+      text: '1234567',
+      commit: { value: 1234567 },
+    });
   });
 });
 

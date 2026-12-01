@@ -1,11 +1,15 @@
 import { createSignal } from 'solid-js';
-import { formatNumber, intlNumberFormat } from './formatNumber';
-import { locale } from './intl';
+import { formatNumber } from './formatNumber';
+import { cldrData } from './cldr';
+import {
+  currencyDecimals,
+  currencySymbol,
+  currencyTemplate,
+} from './numberParts';
 import type { SupportedLocale } from './locales';
-import { LOCALE_META } from './locales';
 
 /**
- * Currency display metadata, derived from Intl rather than a hand-maintained
+ * Currency display metadata, derived from CLDR rather than a hand-maintained
  * table (old OMS kept one per currency and it drifted — its KMF entry said
  * 2 decimals; ISO 4217 says 0). `decimals` is the currency's minor units
  * (USD 2, JPY/XOF/KMF 0); `side` is where the symbol sits relative to the
@@ -17,8 +21,8 @@ export type CurrencyInfo = {
   decimals: number;
 };
 
-/** How the symbol renders: "$" / "US$" / "USD". */
-export type CurrencyDisplay = 'narrowSymbol' | 'symbol' | 'code';
+/** How the symbol renders: "$" or "USD". */
+export type CurrencyDisplay = 'narrowSymbol' | 'code';
 
 /**
  * Currencies always labelled by their ISO code, whatever display is asked
@@ -34,44 +38,23 @@ const resolveDisplay = (
   display: CurrencyDisplay
 ): CurrencyDisplay => (CODE_LABELLED.has(code) ? 'code' : display);
 
-const infoCache = new Map<string, CurrencyInfo>();
-
 export const getCurrencyInfo = (
   code: string,
   locale: SupportedLocale,
   requestedDisplay: CurrencyDisplay = 'narrowSymbol'
 ): CurrencyInfo => {
-  const display = resolveDisplay(code, requestedDisplay);
-  const key = `${LOCALE_META[locale].numberLocale}|${code}|${display}`;
-  const cached = infoCache.get(key);
-  if (cached) return cached;
-
-  let info: CurrencyInfo;
-  try {
-    const format = intlNumberFormat(locale, {
-      style: 'currency',
-      currency: code,
-      currencyDisplay: display,
-    });
-    const decimals = format.resolvedOptions().maximumFractionDigits ?? 2;
-    const parts = format.formatToParts(1);
-    const symbolIndex = parts.findIndex(p => p.type === 'currency');
-    const digitIndex = parts.findIndex(p => p.type === 'integer');
-    info = {
-      symbol: parts[symbolIndex]?.value ?? code,
-      side:
-        symbolIndex !== -1 && digitIndex !== -1 && symbolIndex < digitIndex
-          ? 'start'
-          : 'end',
-      decimals,
-    };
-  } catch {
-    // Unknown/invalid ISO code (Intl throws RangeError): self-label with the
-    // code and assume 2 minor units.
-    info = { symbol: code, side: 'start', decimals: 2 };
-  }
-  infoCache.set(key, info);
-  return info;
+  const data = cldrData(locale);
+  const symbol = currencySymbol(
+    data,
+    code,
+    resolveDisplay(code, requestedDisplay)
+  );
+  const { positive } = currencyTemplate(data.numbers, symbol);
+  return {
+    symbol,
+    side: positive.indexOf('{c}') < positive.indexOf('{n}') ? 'start' : 'end',
+    decimals: currencyDecimals(code),
+  };
 };
 
 /**
@@ -109,7 +92,9 @@ export const formatCurrency = (
   maxDecimals?: number
 ): string => {
   const currency = code ?? homeCurrency();
-  const { decimals } = getCurrencyInfo(currency, locale());
+  // The currency's decimals alone: its symbol and side are the formatter's
+  // to place, and working them out here too cost every money cell twice.
+  const decimals = currencyDecimals(currency);
   return formatNumber(value, {
     style: 'currency',
     currency,

@@ -81,5 +81,7 @@ export default defineConfig({
       '../private/plugins/cook_islands/shared/**/*.test.ts',
     ],
     environment: 'node',
+    // Every language's CLDR data, so a test can setLocale and format.
+    setupFiles: ['src/intl/cldr.setup.ts'],
   },
 });

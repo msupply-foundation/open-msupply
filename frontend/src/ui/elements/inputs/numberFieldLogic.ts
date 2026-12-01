@@ -55,7 +55,7 @@ export type CommitResult = {
 };
 
 // Matches Latin, Arabic-Indic and extended-Arabic digits — the three digit
-// systems our locales produce (LOCALE_META numberLocale: Arabic-Indic for
+// systems our locales produce (LOCALE_META cldr: Arabic-Indic for
 // Arabic, extended-Arabic for Dari and Pashto; parseNumber converts both back).
 const DIGIT = '[0-9٠-٩۰-۹]';
 const HAS_DIGIT = new RegExp(DIGIT);
@@ -71,19 +71,31 @@ const BIDI_MARKS = /[\u061C\u200E\u200F\u200B]/g;
  * Reduce a raw input string to candidate numeric text: drop whitespace,
  * grouping separators and bidi marks; normalise minus variants to ASCII `-`;
  * alias `.` to the locale decimal separator (numpads emit `.` regardless of
- * locale). The alias is skipped where the locale groups with `.` (Spanish,
- * Portuguese) — there a typed `.` is a grouping separator and has already been
- * dropped above; treating it as a decimal point would silently read "1.234" as
- * one-point-two-three-four.
+ * locale).
+ *
+ * Where the locale also groups with `.` (Spanish, Portuguese, Lao), a `.`
+ * that reads as grouping stays grouping — more than one, beside a decimal
+ * separator already there, or exactly three digits before the end: pasted
+ * "1.234" is one thousand two hundred and thirty-four, not
+ * one-point-two-three-four. Any other `.` is the numpad's decimal point.
+ * Dropping it instead turned a Lao laptop's "1.5" into 15, silently. Typed a
+ * key at a time, "1." becomes "1," at once, so the digits that follow never
+ * get to look like a group.
  */
 const normalize = (raw: string, symbols: NumberSymbols): string => {
   let s = raw.replace(BIDI_MARKS, '').replace(/\s/g, '');
+  if (
+    symbols.decimal !== '.' &&
+    (symbols.group !== '.' ||
+      (s.split('.').length === 2 &&
+        !s.includes(symbols.decimal) &&
+        !new RegExp(`\\.${DIGIT}{3}$`).test(s)))
+  )
+    s = s.split('.').join(symbols.decimal);
   s = s.split(symbols.group).join('');
   const minus = symbols.minusSign.replace(BIDI_MARKS, '');
   if (minus && minus !== '-') s = s.split(minus).join('-');
   s = s.split('−').join('-'); // typographic minus
-  if (symbols.decimal !== '.' && symbols.group !== '.')
-    s = s.split('.').join(symbols.decimal);
   return s;
 };
 
