@@ -110,6 +110,11 @@ export const UploadToHshWindow: Component<{
     const found = outcome();
     return found?.kind === 'refused' ? found : undefined;
   };
+  // Stopped after the tender request reached HSH: says what got through
+  const stoppedPartWay = () => {
+    const found = outcome();
+    return found?.kind === 'stopped-part-way' ? found : undefined;
+  };
 
   const upload = async () => {
     if (!canPressUpload(blockers(), uploading())) return;
@@ -211,6 +216,19 @@ export const UploadToHshWindow: Component<{
                   {failed().kind === 'not-published'
                     ? t('tender.sourcing.upload-publish-again')
                     : t('tender.sourcing.upload-again')}
+                </Text>
+              </Stack>
+            </Alert>
+          )}
+        </Show>
+        <Show when={stoppedPartWay()}>
+          {stopped => (
+            <Alert severity="error" testId="tender-upload-error">
+              <Stack gap="sm">
+                <Text as="span">{stopped().message}</Text>
+                <ErrorDetails detail={stopped().hshWords} />
+                <Text as="span">
+                  {t('tender.sourcing.hsh-part-way-send-rest')}
                 </Text>
               </Stack>
             </Alert>

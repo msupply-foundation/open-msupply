@@ -218,6 +218,31 @@ export const canPressUpload = (
   uploading: boolean
 ): boolean => blockers.length === 0 && !uploading;
 
+/** The step of sending the tender HSH refused, or couldn't be reached for. */
+export type HshUploadStep = NonNullable<
+  Extract<UploadError, { __typename: 'HshUploadFailed' }>['failedStep']
+>;
+
+/**
+ * What is on HSH and what isn't, once an upload has stopped part way (hsh
+ * rules § uploading a tender). The steps run in order, each once the one
+ * before is on HSH, so the step HSH refused says what got through. One that
+ * stopped at the tender request, or before sending began, has nothing known
+ * to be on HSH, and says only why it failed, as before.
+ */
+export const partWayText = (
+  step: HshUploadStep | null | undefined
+): string | undefined => {
+  switch (step) {
+    case 'LINES':
+      return t('tender.sourcing.hsh-part-way-items');
+    case 'DOCUMENTS_FOR_SUPPLIERS':
+      return t('tender.sourcing.hsh-part-way-documents');
+    default:
+      return undefined;
+  }
+};
+
 /**
  * The answer to an upload:
  *
@@ -235,10 +260,14 @@ export const canPressUpload = (
  * go with it as the detail (`hshRefusalText`).
  * - `none`: no answer to show (the request didn't reach the server, or the
  *   user lacks the ability, which the app reports itself).
+ * - `stopped-part-way`: a `failed` upload that stopped after the tender
+ *   request reached HSH, which says what is on HSH and what isn't
+ *   (`partWayText`), with HSH's own words.
  */
 export type UploadOutcome =
   | { kind: 'uploaded' }
   | { kind: 'blocked'; blockers: UploadBlocker[] }
+  | { kind: 'stopped-part-way'; message: string; hshWords: string }
   | { kind: 'failed'; reason: string; hshWords: string }
   | { kind: 'not-published'; reason: string; hshWords: string }
   | { kind: 'already' }
@@ -250,6 +279,10 @@ export const uploadOutcome = (
 ): UploadOutcome => {
   if (response.__typename === 'TenderNode') return { kind: 'uploaded' };
   const { error } = response;
+  const partWay =
+    error.__typename === 'HshUploadFailed'
+      ? partWayText(error.failedStep)
+      : undefined;
   switch (error.__typename) {
     case 'TenderNotAdvertisedThroughHsh':
       return { kind: 'blocked', blockers: [{ kind: 'route' }] };
@@ -258,6 +291,12 @@ export const uploadOutcome = (
     case 'TenderResponseDeadlinePassed':
       return { kind: 'blocked', blockers: [{ kind: 'deadline' }] };
     case 'HshUploadFailed':
+      if (partWay)
+        return {
+          kind: 'stopped-part-way',
+          message: partWay,
+          hshWords: error.hshDescription,
+        };
       return {
         kind: 'failed',
         reason: hshRefusalText(error).message,
@@ -404,6 +443,8 @@ export const afterUpload = (
     case 'uploaded':
     case 'already':
       return { close: true, notice: true, reread: true };
+    // Part of it is now on HSH, so the page reads the tender again
+    case 'stopped-part-way':
     case 'failed':
     case 'not-published':
     case 'none':
