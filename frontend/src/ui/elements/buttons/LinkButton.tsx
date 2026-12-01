@@ -28,6 +28,11 @@ export interface LinkButtonProps extends ComponentProps<typeof A> {
  * keeps a plain click in the app. `<A>` resolves `href` against the mount, as
  * RecordLink's does.
  *
+ * An address outside the app (`https://…`) passes through unresolved, and the
+ * router leaves a click with a `target` to the browser — so give an external
+ * one `target="_blank"`, `rel="noopener noreferrer"` and an external-link icon
+ * (ui-standards § external link).
+ *
  * Only for pure navigation. A button that saves, confirms or closes first and
  * moves on after is still a Button — there is nothing to open in a new tab.
  * Shares Button.module.css, so the two can't drift; no ripple, since the click
