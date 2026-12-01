@@ -470,7 +470,7 @@ async fn hsh_upload_sends_the_tender() {
 }
 
 #[actix_rt::test]
-async fn hsh_upload_sends_a_document_name_with_quotes_and_line_breaks() {
+async fn hsh_upload_sends_a_document_name_as_written() {
     use super::{HshClient, types::HshFile};
 
     let server = MockServer::start();
@@ -490,8 +490,31 @@ async fn hsh_upload_sends_a_document_name_with_quotes_and_line_breaks() {
         bytes: bytes::Bytes::from_static(b"Terms"),
     };
 
-    // covers: OMS-REG-PRCM-HSH-03.8 — the name goes out inside `name="…"` as a browser sends it,
-    // with `"` and `\` escaped, so HSH reads it back as written
+    // covers: OMS-REG-PRCM-HSH-03.8 — accents, `#` and `%` go out as written inside `name="…"`,
+    // never as reqwest's percent-encoded `name*=utf-8''…`, which HSH doesn't read
+    let mut accented = server.mock(|when, then| {
+        when.method(POST)
+            .path(format!("/files/tender_requests/{TENDER}"))
+            .body_includes(r#"Content-Disposition: form-data; name="Términos #2 100%.pdf";"#)
+            .body_excludes("name*=");
+        then.status(200).json_body(json!([{
+            "id": "hsh_file", "name": "Términos #2 100%.pdf",
+            "filename": "Términos #2 100%.pdf", "mime_type": "application/pdf"
+        }]));
+    });
+    let sent = client
+        .upload_tender_request_file(
+            TENDER,
+            &document("Términos #2 100%.pdf", "Términos #2 100%.pdf"),
+        )
+        .await
+        .unwrap();
+    accented.assert();
+    assert_eq!(sent[0].description, "Términos #2 100%.pdf");
+    accented.delete();
+
+    // covers: OMS-REG-PRCM-HSH-03.8 — `"` and `\` are escaped as an RFC quoted string, which HSH
+    // reads back as written
     let mut quoted = server.mock(|when, then| {
         when.method(POST)
             .path(format!("/files/tender_requests/{TENDER}"))
@@ -1047,6 +1070,8 @@ async fn hsh_upload_stopped_part_way_holds_the_tender() {
         then.status(503).body("Service Unavailable");
     });
 
+    // covers: OMS-REG-PRCM-HSH-03.35 — a stop at the listing of the documents already on HSH,
+    // before any file is sent, is a stop at the documents for suppliers
     let result =
         upload_tender_to_hsh(&service_provider, &store_id, &user_id, TENDER, &base_dir).await;
     assert!(matches!(
