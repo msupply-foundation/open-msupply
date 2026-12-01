@@ -390,7 +390,6 @@
   "error.contact-trace-not-created": "Não foi possível criar o rastreio de contactos",
   "error.could-not-delete-immunisation-program": "Não foi possível excluir o programa de imunização",
   "error.could-not-delete-vaccine-course": "Não foi possível excluir o curso de vacinação",
-  "error.currency-code-invalid": "Introduza um código de moeda de três letras, por exemplo USD",
   "error.database-error": "Erro na base de dados",
   "error.date-in-past": "Data está no passado",
   "error.date_disableFuture": "A data não deve estar no futuro",

@@ -289,7 +289,6 @@
   "error.contact-trace-not-created": "تعذر إنشاء تتبع جهات الاتصال",
   "error.could-not-delete-immunisation-program": "تعذر حذف برنامج التحصين",
   "error.could-not-delete-vaccine-course": "تعذر حذف دورة اللقاح",
-  "error.currency-code-invalid": "أدخل رمز عملة من ثلاثة أحرف، مثل USD",
   "error.database-error": "خطأ في قاعدة البيانات",
   "error.date_disableFuture": "يجب ألا يكون التاريخ في المستقبل",
   "error.date_disablePast": "يجب ألا يكون التاريخ في الماضي",

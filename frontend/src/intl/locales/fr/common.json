@@ -534,7 +534,6 @@
   "error.correct-stock-unsure": "Impossible de savoir si le stock a été corrigé. Fermez cette fenêtre, puis appuyez de nouveau sur Corriger le stock pour voir ce que le système affiche maintenant.",
   "error.could-not-delete-immunisation-program": "Programme de vaccination non supprimable",
   "error.could-not-delete-vaccine-course": "Fiche vaccin non supprimabl",
-  "error.currency-code-invalid": "Saisissez un code de devise à trois lettres, par exemple USD",
   "error.customer-not-found": "Client introuvable",
   "error.database-error": "Erreur de base de données",
   "error.date-in-future": "La date ne peut pas être dans le futur.",

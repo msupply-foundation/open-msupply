@@ -26,6 +26,7 @@ import { syncErrorSummary } from '../sections/sync-modal/syncErrors';
 import { initialiseStep } from './initialiseRetry';
 import { SyncProgress } from './SyncProgress';
 import { TextField } from '../ui/elements/inputs/TextField';
+import { Combobox } from '../ui/elements/selectors/Combobox';
 import { PasswordField } from '../ui/elements/inputs/PasswordField';
 import { NumberField } from '../ui/elements/inputs/NumberField';
 import { Button } from '../ui/elements/buttons/Button';
@@ -58,6 +59,21 @@ import { SaveServerLogLink } from '../platform/SaveServerLogLink';
 import { ChangeServerAction } from '../ui/layout/ChangeServerAction';
 import styles from '../ui/styles/LoginInitLayout.module.css';
 import pageStyles from './Initialisation.module.css';
+
+const DEFAULT_HOME_CURRENCY = 'USD';
+// ISO codes from the browser's locale data, so it can show money in each.
+const CURRENCY_CODES = Intl.supportedValuesOf('currency');
+const currencyNames = new Map<string, Intl.DisplayNames>();
+const currencyCodeLabel = (code: string): string => {
+  const language = locale();
+  let names = currencyNames.get(language);
+  if (!names) {
+    names = new Intl.DisplayNames([language], { type: 'currency' });
+    currencyNames.set(language, names);
+  }
+  const name = names.of(code);
+  return name && name !== code ? `${code} – ${name}` : code;
+};
 
 export const InitialisationPage: Component<{
   onComplete: () => void;
@@ -422,13 +438,12 @@ export const InitialisationPage: Component<{
   >['error'];
   const [standaloneValues, setStandaloneValues] = createSignal({
     storeName: '',
-    homeCurrencyCode: 'USD',
+    homeCurrencyCode: DEFAULT_HOME_CURRENCY,
     username: '',
     password: '',
   });
   const [standaloneFieldErrors, setStandaloneFieldErrors] = createSignal({
     storeName: '',
-    homeCurrencyCode: '',
     username: '',
     password: '',
   });
@@ -443,11 +458,6 @@ export const InitialisationPage: Component<{
     const errors = {
       storeName:
         current.storeName.trim() === '' ? t('error.store-name-required') : '',
-      // Blank is USD; anything else must be three letters, or money can't be
-      // formatted in it (.33).
-      homeCurrencyCode: /^([A-Z]{3})?$/.test(current.homeCurrencyCode.trim())
-        ? ''
-        : t('error.currency-code-invalid'),
       username:
         current.username.trim() === '' ? t('error.username-required') : '',
       password: current.password === '' ? t('error.password-required') : '',
@@ -465,8 +475,7 @@ export const InitialisationPage: Component<{
     const result = await graphqlFetch(InitialiseAsCentralServer, {
       input: {
         storeName: standaloneValues().storeName.trim(),
-        // Blank leaves the server's default, USD (.32).
-        homeCurrencyCode: standaloneValues().homeCurrencyCode.trim(),
+        homeCurrencyCode: standaloneValues().homeCurrencyCode,
         adminUsername: standaloneValues().username.trim(),
         adminPassword: standaloneValues().password,
       },
@@ -669,16 +678,21 @@ export const InitialisationPage: Component<{
         error={standaloneFieldErrors().storeName || undefined}
         disabled={standaloneSubmitting()}
       />
-      <TextField
+      {/* Only codes the browser can format money in (.33). */}
+      <Combobox<string>
         label={t('label.currency')}
-        data-testid="initialise-home-currency-input"
+        inputTestId="initialise-home-currency-input"
+        items={CURRENCY_CODES}
+        maxVisibleOptions={Infinity}
+        itemToString={currencyCodeLabel}
+        itemToValue={code => code}
         value={standaloneValues().homeCurrencyCode}
-        maxLength={3}
-        onInput={e => {
-          const homeCurrencyCode = e.currentTarget.value.toUpperCase();
-          setStandaloneValues(previous => ({ ...previous, homeCurrencyCode }));
-        }}
-        error={standaloneFieldErrors().homeCurrencyCode || undefined}
+        onChange={code =>
+          setStandaloneValues(previous => ({
+            ...previous,
+            homeCurrencyCode: code ?? DEFAULT_HOME_CURRENCY,
+          }))
+        }
         disabled={standaloneSubmitting()}
       />
       {/* The two credentials are a titled group, not two more loose fields —

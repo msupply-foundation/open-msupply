@@ -526,7 +526,6 @@
   "error.correct-stock-unsure": "معلوم نیست که موجودی اصلاح شد یا نه. این را ببندید، سپس دوباره «اصلاح موجودی» را فشار دهید تا ببینید سیستم اکنون چه نشان می‌دهد.",
   "error.could-not-delete-immunisation-program": "نمی‌توان برنامه واکسیناسیون را حذف کرد",
   "error.could-not-delete-vaccine-course": "نمی‌توان دوره واکسن را حذف کرد",
-  "error.currency-code-invalid": "یک کد ارز سه حرفی وارد کنید، مانند USD",
   "error.customer-not-found": "مشتری یافت نشد",
   "error.database-error": "خطای پایگاه داده",
   "error.date-in-future": "تاریخ نمی‌تواند در آینده باشد.",

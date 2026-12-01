@@ -115,7 +115,6 @@
   "error.common-medicines-not-allowed": "Ita labele muda lista ai-moruk komún. Presiza permisaun atu muda registu dispensasaun nian.",
   "error.common-medicines-not-saved": "Labele salva ai-moruk komún.",
   "error.connection-error": "Labele konekta ba servedor",
-  "error.currency-code-invalid": "Hatama kodigu moeda ho letra tolu, hanesan USD",
   "error.document-number-max": "Hatama {{max}} ka kiik liu.",
   "error.document-number-min": "Hatama {{min}} ka boot liu.",
   "error.failed-to-create-outbound": "Problema ho kria remessa ba sasan sai",
