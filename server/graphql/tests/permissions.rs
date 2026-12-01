@@ -1511,9 +1511,6 @@ async fn test_graphql_permissions_resource_mapping() {
     }
 }
 
-/// #2603: an invoice's lines, and an invoice asked for without a type (as printed forms ask),
-/// need that invoice's own view permission. The resolver looks the invoice up, so this needs
-/// invoices in the database.
 /// The real permission check, as `dummy_user` with access control on. Test requests run with
 /// access control off, which lets a missing permission through.
 #[derive(Clone)]
