@@ -79,6 +79,7 @@ const line = (
   packSize,
   numberOfPacks,
   totalAfterTax,
+  totalBeforeTax: totalAfterTax,
   sellPricePerPack: totalAfterTax / numberOfPacks,
   stockLine: null,
   item: { id: itemId, unitName, isVaccine, doses },

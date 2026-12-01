@@ -1194,6 +1194,8 @@ const StocktakeLineEditContent = (
     setSaving(false);
     if (!outcome) return false; // transport/NodeError → global modal showed it
 
+    // A refused save commits nothing (runBatchStocktakeLines), so the draft
+    // keeps every entered value for the next Save.
     const { commit, errors } = outcome;
     if (
       commit.inserted.length ||
@@ -2082,22 +2084,26 @@ const StocktakeLineEditContent = (
   // each distinct cause in words on its own line, so two different errors
   // read as two sentences (OMS-REG-INV-03.99); otherwise it counts the batches
   // still awaiting a reason, amber, from before the first Save. Both are
-  // derived, so each falls as the user fixes lines.
+  // derived, so each falls as the user fixes lines. Any refusal undid the
+  // whole save, so either banner then ends saying so (OMS-REG-INV-03.103).
   const footerSummary = ():
     | { severity: 'error' | 'warning'; message: string; causes?: string[] }
     | undefined => {
+    const nothingSaved =
+      lineErrors().size > 0 ? [t('stocktake.line-error.nothing-saved')] : [];
     const errors = [...lineErrors().values()].filter(isSaveError);
     if (errors.length > 0)
       return {
         severity: 'error',
         message: tPlural('messages.line-errors', errors.length),
-        causes: lineErrorCauses(errors),
+        causes: [...lineErrorCauses(errors), ...nothingSaved],
       };
     const awaitingCount = rows().filter(lineAwaitingReason).length;
     if (awaitingCount > 0)
       return {
         severity: 'warning',
         message: tPlural('messages.lines-need-reason', awaitingCount),
+        causes: nothingSaved,
       };
     return undefined;
   };

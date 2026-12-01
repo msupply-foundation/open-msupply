@@ -32,6 +32,7 @@ use graphql_batch_mutations::BatchMutations;
 use graphql_central_data::{CentralDataMutations, CentralDataQueries};
 use graphql_clinician::{ClinicianMutations, ClinicianQueries};
 use graphql_cold_chain::{ColdChainMutations, ColdChainQueries};
+use graphql_common_medicine::{CommonMedicineMutations, CommonMedicineQueries};
 use graphql_contact::ContactQueries;
 use graphql_contact_form::ContactFormMutations;
 use graphql_core::loader::LoaderRegistry;
@@ -56,9 +57,7 @@ use graphql_location::{LocationMutations, LocationQueries};
 use graphql_plugin::{
     CentralPluginMutations, CentralPluginQueries, PluginMutations, PluginQueries,
 };
-use graphql_preference::{
-    CommonMedicineMutations, CommonMedicineQueries, PreferenceMutations, PreferenceQueries,
-};
+use graphql_preference::{PreferenceMutations, PreferenceQueries};
 use graphql_prescription_request::{PrescriptionRequestMutations, PrescriptionRequestQueries};
 use graphql_printer::{PrinterMutations, PrinterQueries};
 use graphql_programs::{ProgramsMutations, ProgramsQueries};
@@ -1148,6 +1147,6 @@ mod common_medicine_schema_test {
         let sdl = super::operational_schema_sdl();
 
         assert!(type_block(&sdl, "Queries").contains("commonMedicines("));
-        assert!(type_block(&sdl, "Mutations").contains("upsertCommonMedicines("));
+        assert!(type_block(&sdl, "Mutations").contains("replaceCommonMedicines("));
     }
 }

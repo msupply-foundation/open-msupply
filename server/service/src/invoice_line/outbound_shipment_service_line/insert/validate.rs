@@ -54,7 +54,7 @@ pub fn validate(
     Ok((item, invoice))
 }
 
-fn get_default_service_item(
+pub(crate) fn get_default_service_item(
     connection: &StorageConnection,
 ) -> Result<Option<ItemRow>, RepositoryError> {
     let item_row = ItemRepository::new(connection)

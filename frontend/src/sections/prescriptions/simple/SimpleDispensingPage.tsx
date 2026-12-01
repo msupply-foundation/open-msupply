@@ -66,6 +66,7 @@ import { CorrectStockDialog } from './CorrectStockDialog';
 import { amountFigure, amountText, countedOf } from './amountText';
 import { CommonMedicinesEditor } from './CommonMedicinesEditor';
 import {
+  linePrice,
   addAmount,
   buildCards,
   correctedNext,
@@ -127,7 +128,12 @@ import {
 } from './DispensingList';
 import { StepHeading } from './StepHeading';
 import { WhoIsItFor } from './WhoIsItFor';
+import { chargesOfRecord, combineCharges } from './visitCharges';
+import { SimpleVisitChargesSlot } from '@/plugins/SimpleVisitChargesSlot';
+import { createVisitCharges } from '@/plugins/visitChargesHost';
+import type { SimpleVisitView } from '@/plugin-sdk/types';
 import {
+  dropChargesOnNewPatient,
   leaveVisit,
   visitFor,
   withNoticeLinks,
@@ -194,6 +200,8 @@ const SimpleDispensingPage: Component = () => {
     setLooking,
     editing,
     setEditing,
+    chargeStates,
+    setChargeStates,
   } = visitState;
   const visit = visitState.record;
 
@@ -421,6 +429,70 @@ const SimpleDispensingPage: Component = () => {
     if (read.kind === 'found' && patient()?.id === id) setPatient(read.patient);
   };
 
+  // Choosing someone else for a new visit starts each charges plugin afresh
+  // (rules › charges).
+  dropChargesOnNewPatient({
+    who: () => `${patient()?.id ?? ''}|${unnamed()}`,
+    editing: () => editing() !== undefined,
+    drop: () => setChargeStates({}),
+  });
+
+  // While a save is in flight or unconfirmed, nothing about the visit can
+  // change: a press or an edit then would miss the save, or be cleared with
+  // the list once it lands.
+  const locked = () => dispensing() || unconfirmed() || looking();
+
+  // The visit as a charges plugin sees it (rules › charges).
+  const chargesView = createMemo((): SimpleVisitView => ({
+    patientId: editing()
+      ? editing()?.patientId
+      : unnamed()
+        ? visitState.unnamedPatient?.id
+        : (patient()?.id ?? undefined),
+    isUnnamedPatient: editing()?.unnamed ?? unnamed(),
+    editing: editing() !== undefined,
+    locked: locked(),
+    lines: lines.map(line => ({
+      itemId: line.itemId,
+      units: line.units,
+      price: linePrice(cardOf(line.itemId), line.units),
+    })),
+  }));
+
+  // What the plugins charge for the visit (rules › charges): worked out from
+  // each plugin's state whenever it's needed, never held, with an edited
+  // record's service lines that no plugin takes over.
+  const savedCharges = createMemo(() => {
+    const edited = editing();
+    return edited ? chargesOfRecord(edited.lines) : [];
+  });
+  const chargesHost = createVisitCharges({
+    storeId: storeOpened,
+    visit: chargesView,
+    saved: savedCharges,
+    states: chargeStates,
+    setStates: setChargeStates,
+    locked: () => locked(),
+  });
+  const combined = createMemo(() =>
+    combineCharges(
+      savedCharges(),
+      chargesHost
+        .entries()
+        .map(entry =>
+          entry.kind === 'ready'
+            ? { kind: 'ready' as const, evaluation: entry.evaluation }
+            : { kind: entry.kind }
+        )
+    )
+  );
+  const charges = () => combined().charges;
+  // Why Dispense waits for a plugin: its own reason, or its settings loading.
+  const blocked = (): string | undefined => {
+    const block = combined().blocked;
+    return block?.kind === 'loading' ? t('loading') : block?.message;
+  };
+
   // The list: client state until the visit is dispensed, the kept visit's.
   const update = (next: ListLine[]) =>
     setLines(reconcile(next, { key: 'itemId' }));
@@ -487,10 +559,6 @@ const SimpleDispensingPage: Component = () => {
   // finishes into it. A save whose reply never came may have gone through:
   // until Dispense finds out, the visit can't be changed, and only Dispense
   // is offered.
-  // While a save is in flight or unconfirmed, nothing about the visit can
-  // change: a press or an edit then would miss the save, or be cleared with
-  // the list once it lands.
-  const locked = () => dispensing() || unconfirmed() || looking();
 
   // What a Dispense or a Clear works by, taken as it is pressed: the store's
   // dispensing settings, its common medicines and its currency's smallest
@@ -542,6 +610,7 @@ const SimpleDispensingPage: Component = () => {
     setUnconfirmed(false);
     setChecked([]);
     update([]);
+    setChargeStates({});
     setPatient(null);
     // The unnamed patient stays chosen after a visit to it (rules › the
     // unnamed patient).
@@ -597,7 +666,8 @@ const SimpleDispensingPage: Component = () => {
         kind: 'reply',
         outcome: dispenseOutcome(
           result.data.batchPrescription,
-          input.insertPrescriptionLines.length
+          input.insertPrescriptionLines.length,
+          input.insertPrescriptionServiceLines.length
         ),
       };
     // A GraphQL error (a refusal, nothing saved); missing permission names
@@ -665,6 +735,7 @@ const SimpleDispensingPage: Component = () => {
       newId: generateUUID,
       // Prices compare to the store's currency's smallest unit, as shown.
       priceDecimals: settings.priceDecimals,
+      charges: charges(),
     });
     if (end.kind === 'saved') return finished(end.patient, settings);
     if (end.kind === 'unsure') return unsure();
@@ -696,6 +767,7 @@ const SimpleDispensingPage: Component = () => {
     }
     visit.current = undefined;
     update([]);
+    setChargeStates({});
     // Nothing is left on the list for the last check, or a message about the
     // list, to speak for.
     setChecked([]);
@@ -721,6 +793,9 @@ const SimpleDispensingPage: Component = () => {
     // (rules › dispensing the visit). Dispense is disabled then, so this is a
     // backstop.
     if (looking()) return;
+    // A plugin says the visit isn't ready (rules › charges). Dispense is
+    // disabled then, so this is a backstop too.
+    if (blocked() !== undefined) return;
     const settings = settingsNow();
     setNotice(undefined);
     markRepriced([]);
@@ -795,11 +870,14 @@ const SimpleDispensingPage: Component = () => {
       dispensedAt: dispensedAt(record),
       forName: whoFor(record),
       patientName: record.patient?.name,
+      patientId: record.patient?.id,
       unnamed: isUnnamedPatientId(record.patient?.id),
       lines: record.lines.nodes,
       newLineIds: {},
     });
     update(listed);
+    // Each plugin starts the edit from its service lines (rules › charges).
+    setChargeStates({});
     navigate(simpleHref);
   };
 
@@ -810,6 +888,7 @@ const SimpleDispensingPage: Component = () => {
   const endEdit = (said: Notice): void => {
     setEditing(undefined);
     update([]);
+    setChargeStates({});
     setChecked([]);
     setSearchedIds([]);
     setSearchedRead(undefined);
@@ -831,6 +910,9 @@ const SimpleDispensingPage: Component = () => {
   const saveEdit = async (): Promise<void> => {
     const edited = editing();
     if (!edited) return;
+    // A plugin says the visit isn't ready (rules › charges). Save changes is
+    // disabled then, so this is a backstop.
+    if (blocked() !== undefined) return;
     const settings = settingsNow();
     setNotice(undefined);
     markRepriced([]);
@@ -846,6 +928,7 @@ const SimpleDispensingPage: Component = () => {
         // is refused rather than taking the stock twice.
         lineIdFor: batchId => (edited.newLineIds[batchId] ??= generateUUID()),
         priceDecimals: settings.priceDecimals,
+        charges: charges(),
       });
       if (end.kind === 'saved') {
         endEdit({
@@ -1652,6 +1735,16 @@ const SimpleDispensingPage: Component = () => {
           notice={listNotice()}
           visit={openVisit()}
           editing={editingList()}
+          charges={charges()}
+          blocked={blocked()}
+          chargesForm={
+            <SimpleVisitChargesSlot
+              visit={chargesView()}
+              entries={chargesHost.entries()}
+              onState={chargesHost.setState}
+              onFailed={chargesHost.formFailed}
+            />
+          }
         />
       </div>
       <ConfirmDialog

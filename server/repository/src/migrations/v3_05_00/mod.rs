@@ -19,6 +19,7 @@ mod drop_unused_name_indexes;
 mod move_standalone_central_sites_to_v7;
 mod record_standalone_central_admin;
 mod requeue_failed_v7_central_data_deletes;
+mod seed_sync_request_v7_only_tables;
 
 pub(crate) struct V3_05_00;
 
@@ -51,6 +52,7 @@ impl Migration for V3_05_00 {
             Box::new(move_standalone_central_sites_to_v7::Migrate),
             Box::new(requeue_failed_v7_central_data_deletes::Migrate),
             Box::new(add_common_medicine_table::Migrate),
+            Box::new(seed_sync_request_v7_only_tables::Migrate),
         ]
     }
 }

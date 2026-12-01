@@ -4335,6 +4335,7 @@ dependencies = [
  "graphql_central_data",
  "graphql_clinician",
  "graphql_cold_chain",
+ "graphql_common_medicine",
  "graphql_contact",
  "graphql_contact_form",
  "graphql_core",
@@ -4515,6 +4516,20 @@ dependencies = [
  "serde_json",
  "service",
  "util",
+]
+
+[[package]]
+name = "graphql_common_medicine"
+version = "0.1.0"
+dependencies = [
+ "actix-rt",
+ "assert-json-diff",
+ "async-graphql",
+ "graphql_core",
+ "graphql_types",
+ "repository",
+ "serde_json",
+ "service",
 ]
 
 [[package]]
@@ -4794,8 +4809,6 @@ dependencies = [
 name = "graphql_preference"
 version = "0.1.0"
 dependencies = [
- "actix-rt",
- "assert-json-diff",
  "async-graphql",
  "chrono",
  "graphql_core",
