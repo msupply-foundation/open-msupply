@@ -28,7 +28,7 @@ import { prescriptionPreferences } from '@/store/storeContext';
 import { SimpleCommonMedicines } from './simpleDispensing.generated';
 import {
   CommonMedicineItems,
-  UpsertCommonMedicines,
+  ReplaceCommonMedicines,
 } from './commonMedicinesEditor.generated';
 import {
   AMOUNT_PLACES,
@@ -166,7 +166,7 @@ export const CommonMedicinesEditor = (props: {
     setError(undefined);
     setSaving(true);
     const result = await graphqlFetch(
-      UpsertCommonMedicines,
+      ReplaceCommonMedicines,
       {
         storeId: props.storeId,
         input: saveInput(unwrap(draft.rows), inDoses()),
