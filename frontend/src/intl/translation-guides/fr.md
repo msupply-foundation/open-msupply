@@ -91,6 +91,12 @@ Where this file and the glossary disagree, the glossary wins. Fix this file to m
 - **custom server** → _serveur personnalisé_
 - **live (HSH, against a test server)** → _serveur de production_
 
+### Terms settled in the v3.5.0-RC backlog drafts (2026-12-02)
+
+- **device location (GPS)** → _localisation_; "no location recorded" → _Aucune localisation renseignée_ (avoids _enregistrer_)
+- **packs (a count shown as "80 packs of 50 Vial")** → _Conditionnements_, not _Nb de cond._
+- **Line# / Internal Line ID** (quote template column names) stay in English
+
 ## `fr-DJ` (Djibouti) watch list
 
 `fr-DJ` is a hand-maintained overlay. The skill never writes to it. When a new French string
