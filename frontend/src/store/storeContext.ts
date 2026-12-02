@@ -1,5 +1,6 @@
 import { createMemo, createRoot, createSignal, type Accessor } from 'solid-js';
 import { graphqlFetch } from '../api/graphql';
+import { isCentralServer } from '../api/serverInfo';
 import {
   StoreContext,
   type StoreContextResult,
@@ -34,7 +35,14 @@ const refetch = async (storeId: string | undefined) => {
     return;
   }
 
-  const result = await graphqlFetch(StoreContext, { storeId });
+  // The all-stores permissions are asked for on the central server only
+  // (storeContext.graphql); elsewhere hasPermissionInAnyStore reads false.
+  // The server's role is known by now: the startup pass (App.tsx) awaits it
+  // before login, so no store context is fetched before it lands.
+  const result = await graphqlFetch(StoreContext, {
+    storeId,
+    includeAnyStore: isCentralServer(),
+  });
   if (result.kind !== 'success') {
     setLoaded(undefined);
     return;
@@ -390,7 +398,7 @@ const hasPermission = (permission: UserPermission): boolean => {
 const hasPermissionInAnyStore = (permission: UserPermission): boolean => {
   const me = storeContext()?.me;
   if (!me || me.__typename !== 'UserNode') return false;
-  return me.permissionsInAnyStore.nodes.some(node =>
+  return (me.permissionsInAnyStore?.nodes ?? []).some(node =>
     node.permissions.includes(permission)
   );
 };
@@ -416,9 +424,7 @@ const holdsIn = (
  * Pass the scope the server checks that write in (`any-store` where it
  * passes no store). The server stays the real guard.
  */
-const centralDataEditReason = (
-  scope: PermissionScope = 'entered-store'
-): string | undefined =>
+const centralDataEditReason = (scope: PermissionScope): string | undefined =>
   holdsIn(scope)('EDIT_CENTRAL_DATA')
     ? undefined
     : t('messages.edit-central-data-not-allowed');

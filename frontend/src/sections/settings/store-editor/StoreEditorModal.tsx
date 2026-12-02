@@ -229,15 +229,18 @@ export const StoreEditorModal = (props: {
   const canEditPrefs = () => prefsEditable() && preferences().length > 0;
   const canEdit = () => canEditProperties() || canEditPrefs();
   // The reason beside Save, Save and next and the GPS capture when it is the
-  // store-properties permission that leaves them closed (ui-standards ›
+  // facility properties permission that leaves them closed (ui-standards ›
   // validation § permission gating). Closed for another reason — a remote
   // site where no property is remote-editable, nothing loaded yet — they get
   // none: that isn't something the user's permissions decide.
   const propertiesReason = () =>
     session().canMutate
       ? undefined
-      : t('messages.edit-store-details-not-allowed');
-  const saveReason = () => (canEdit() ? undefined : propertiesReason());
+      : t('messages.edit-facility-properties-not-allowed');
+  // Save's reason reads permissions only, not what has loaded: a user who may
+  // edit the preferences gets no reason while they load (the button is just
+  // disabled until they land), only a user who may edit neither part.
+  const saveReason = () => (prefsEditable() ? undefined : propertiesReason());
 
   const fields = () => propertyFields(definitions());
 

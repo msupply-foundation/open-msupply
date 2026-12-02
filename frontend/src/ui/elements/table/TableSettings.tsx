@@ -14,6 +14,7 @@ import {
 } from '../../icons';
 import type { Density, TableConfig, TableConfigKey } from './tableConfig';
 import { DisabledReason } from '../feedback/DisabledReason';
+import { saveDefaultControl } from './saveDefaultControl';
 import styles from './TableSettings.module.css';
 
 // The density cycle for the "Toggle density" action (issue #572), matching the
@@ -110,6 +111,13 @@ export function TableSettings<T>(props: {
     'idle' | 'saving' | 'saved' | 'error'
   >('idle');
   const saveReasonId = createUniqueId();
+  // Disabled while saving or with a reason; an empty reason counts as none
+  // (saveDefaultControl.ts).
+  const saveControl = () =>
+    saveDefaultControl(
+      props.saveGlobalDefaultReason,
+      saveStatus() === 'saving'
+    );
   const saveGlobalDefault = async () => {
     setSaveStatus('saving');
     const ok = await props.onSaveGlobalDefault?.();
@@ -204,7 +212,8 @@ export function TableSettings<T>(props: {
       {/* Save-as-global-default — offered on the central server (the host gates
           the callback's presence); without the permission it stays here,
           disabled, with its reason beside it. A raw menu button, not the
-          library Button, so the reason is composed by hand. Own block +
+          library Button, so the reason is composed by hand (DisabledReason
+          allows this for a control that can't be a library Button). Own block +
           divider; feedback is inline. */}
       <Show when={props.onSaveGlobalDefault}>
         <div class={styles.saveDefault}>
@@ -212,20 +221,15 @@ export function TableSettings<T>(props: {
             <button
               type="button"
               class={styles.popBtn}
-              disabled={
-                saveStatus() === 'saving' ||
-                props.saveGlobalDefaultReason !== undefined
-              }
-              aria-describedby={
-                props.saveGlobalDefaultReason ? saveReasonId : undefined
-              }
+              disabled={saveControl().disabled}
+              aria-describedby={saveControl().reason ? saveReasonId : undefined}
               data-testid="table-save-global-default"
               onClick={saveGlobalDefault}
             >
               <SaveIcon class={styles.itemIcon} />
               {t('table.save-global-default')}
             </button>
-            <Show when={props.saveGlobalDefaultReason}>
+            <Show when={saveControl().reason}>
               {reason => (
                 <DisabledReason
                   id={saveReasonId}

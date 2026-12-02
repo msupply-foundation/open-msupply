@@ -15,7 +15,9 @@ export interface DisabledReasonProps {
  * DisabledReason — the reason a control is disabled, shown beside it
  * (ui-standards/controls § blocked affordances). Rendered by Button,
  * IconButton and SplitButton for their `disabledReason` prop, through
- * WithDisabledReason below; not meant to be composed by hand.
+ * WithDisabledReason below. Compose it by hand only for a control that can't
+ * be one of those (a raw menu button, as in TableSettings): give the control
+ * `aria-describedby` pointing at `id`, and treat an empty reason as none.
  *
  * Two halves, because a disabled <button> can't carry either itself:
  *   - an InfoTooltip, which opens on tap and focus as well as hover, so the

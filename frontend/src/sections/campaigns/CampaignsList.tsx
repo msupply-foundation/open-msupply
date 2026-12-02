@@ -21,7 +21,6 @@ import { createTableConfig } from '@/api/createTableConfig';
 import { PlusCircleIcon } from '@/ui/icons';
 import { useUrlQueryState } from '@/list/urlQueryState';
 import { initialPageSize, rememberPageSize } from '@/list/pageSize';
-import { centralDataEditReason } from '@/store/storeContext';
 import { campaignKindLabel, campaignsResource } from '@/domain/campaign';
 import { survivingSelection, wholeRegisterVariables } from './campaignDelete';
 import { Campaigns } from './campaigns.generated';
@@ -34,6 +33,7 @@ import {
 } from './campaignRegister';
 import { CampaignEditModal } from './CampaignEditModal';
 import { DeleteCampaignsAction } from './DeleteCampaignsAction';
+import { campaignEditReason } from './campaignAccess';
 
 // The campaign register — spec/campaigns S1. The standard list screen
 // (spec/ui-standards/list-views.md) composed from library components, so the
@@ -78,8 +78,9 @@ const CampaignsList: Component = () => {
   // them, and Alt+N is listed as unavailable. A row still opens, read-only: the
   // editor shows the campaign with its fields closed and Save disabled with
   // the same reason. The server enforces the same resource.
-  // The server checks campaign writes against all the user's stores.
-  const editReason = () => centralDataEditReason('any-store');
+  // The server checks campaign writes against all the user's stores
+  // (campaignAccess.ts).
+  const editReason = campaignEditReason;
 
   const openCreate = () => setEditing(null);
   const openEdit = (campaign: Campaign) => setEditing(campaign);

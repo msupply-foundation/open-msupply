@@ -439,11 +439,9 @@ const OutboundShipmentsList: Component = () => {
         onSelectionChange={setSelectedIds}
         config={tableConfig.config()}
         setConfig={tableConfig.setConfig}
-        // Central-server admins (EDIT_CENTRAL_DATA) can promote their current
-        // layout to the shared install-wide default; everyone else gets no
-        // action (the gate is the app's, so the generic DataTable stays
-        // agnostic). Gate + action both come off the config controller, and the
-        // gate is reactive: undefined until central + permitted both hold.
+        // Save as default: offered on the central server only, and
+        // there disabled with the reason without the central-data
+        // permission (createTableConfig).
         onSaveGlobalDefault={
           tableConfig.offerGlobalDefault()
             ? tableConfig.saveGlobalTableConfig

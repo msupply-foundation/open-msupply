@@ -95,7 +95,9 @@ export const pluginTableId = (pluginCode: string, tableId: string): string =>
  * `globalDefaultReason()`. Without the permission the control stays in the
  * menu, disabled, with the reason beside it, as on the host's own lists
  * (ui-standards › validation § permission gating). The server enforces the
- * permission regardless.
+ * permission regardless. Hosts released before `offerGlobalDefault` (3.4 and
+ * earlier) don't have it or `globalDefaultReason`: a plugin built for those
+ * lines calls both with `?.()` and falls back to `canSaveGlobalDefault()`.
  *
  * `tableId` is the plugin's own name for the table, unique within the plugin
  * and STABLE — it is the storage key.

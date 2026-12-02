@@ -21,7 +21,6 @@ import {
 import { getNumberCell } from '@/ui/elements/table/tableHelpers';
 import { createTableConfig } from '@/api/createTableConfig';
 import { PlusCircleIcon } from '@/ui/icons';
-import { centralDataEditReason } from '@/store/storeContext';
 import { useUrlQueryState } from '@/list/urlQueryState';
 import { initialPageSize, rememberPageSize } from '@/list/pageSize';
 import { clampPageOffset, settledTotal } from '@/list/clampPageOffset';
@@ -41,6 +40,7 @@ import {
 } from './courseList';
 import { CourseEditModal } from './CourseEditModal';
 import { DeleteCoursesAction } from './DeleteCoursesAction';
+import { courseDeleteReason, courseEditReason } from './courseAccess';
 
 // S2 — the program detail: its course list (spec/immunisation-programs
 // ui-surface S2). A list screen under a two-crumb trail — Immunizations › the
@@ -75,9 +75,9 @@ const ProgramDetail: Component = () => {
   // editor opens read-only, its Save disabled with the same reason. The
   // server stays the real guard.
   // Creating and saving a course are checked in the entered store; deleting
-  // one across all the user's stores.
-  const editReason = () => centralDataEditReason('entered-store');
-  const deleteReason = () => centralDataEditReason('any-store');
+  // one across all the user's stores (courseAccess.ts).
+  const editReason = courseEditReason;
+  const deleteReason = courseDeleteReason;
 
   const openCreate = () => setEditing(null);
   const openEdit = (row: CourseRow) => setEditing(row.id);

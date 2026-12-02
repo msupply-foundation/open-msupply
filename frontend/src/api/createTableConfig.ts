@@ -67,9 +67,10 @@ export type TableConfigController = {
    * global default — central server AND EDIT_CENTRAL_DATA (the server enforces
    * it regardless). REACTIVE: reads the central-server + permission signals, so
    * it flips when either resolves after construction (isCentralServer starts
-   * false and is set by an async startup probe). Kept for plugins built
-   * against the older SDK; the host's lists and the bundled plugins use
-   * `offerGlobalDefault` and `globalDefaultReason` instead.
+   * false and is set by an async startup probe). For a plugin that leaves the
+   * control out rather than disabling it with a reason, and the fallback for
+   * a plugin that also runs on hosts without `offerGlobalDefault` (3.4 and
+   * earlier).
    */
   canSaveGlobalDefault: () => boolean;
   /**
@@ -130,9 +131,8 @@ const gate = () =>
   globalDefaultGate(isCentralServer(), centralDataEditReason('entered-store'));
 const offerGlobalDefault = (): boolean => gate().offered;
 const globalDefaultReason = (): string | undefined => gate().reason;
-// Whether the save can be used. The host's lists and the bundled plugins use
-// `offerGlobalDefault` and `globalDefaultReason`; this stays for plugins built
-// against the SDK before the control was kept with a reason.
+// Whether the save can be used: for a plugin that leaves the control out
+// rather than disabling it with a reason.
 const canSaveGlobalDefault = (): boolean => gate().canSave;
 
 export function createTableConfig(options: {

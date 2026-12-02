@@ -64,11 +64,13 @@ export interface DemographicsEditor {
   setShare: (id: string, share: number | undefined) => void;
   setBaseline: (baseline: number | undefined) => void;
   setRate: (year: Year, rate: number | undefined) => void;
-  /** New indicator — refused up front without the permission. */
+  /** New indicator — does nothing without the permission (the button is
+   *  disabled with `editReason`). */
   addIndicator: () => void;
   /** Discard the draft: back to the last loaded values, new rows gone. */
   cancel: () => void;
-  /** Save — refused up front without the permission; reloads on success. */
+  /** Save — sends nothing without the permission (the button is disabled
+   *  with `editReason`); reloads on success. */
   save: () => Promise<void>;
 }
 

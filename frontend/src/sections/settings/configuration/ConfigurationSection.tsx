@@ -15,6 +15,7 @@ import {
   type NamePropertyInput,
 } from './propertySets';
 import { SupplyLevelsModal } from './SupplyLevelsModal';
+import { configureReasonKey } from './configureAccess';
 import {
   ConfigureNameProperties,
   NameProperties,
@@ -60,19 +61,14 @@ export const ConfigurationSection = () => {
   const [supplyOpen, setSupplyOpen] = createSignal(false);
 
   // The server's rule for the configuration write, mirrored: both permissions,
-  // from any of the user's stores. The server checks this write with no store,
-  // so it takes the permissions from all the user's stores together, and a
-  // Server Admin who holds them only in the central store can configure from
-  // any store (spec/settings/rules.md § Configuration).
-  const canConfigure = () =>
-    hasPermissionInAnyStore('EDIT_CENTRAL_DATA') &&
-    hasPermissionInAnyStore('NAME_PROPERTIES_MUTATE');
-  // One reason for Initialise and Configure supply levels: both write the
-  // property definitions every store shares, under the same two permissions.
-  const configureReason = () =>
-    canConfigure()
-      ? undefined
-      : t('messages.configure-store-properties-not-allowed');
+  // from any of the user's stores (the server checks this write with no
+  // store), so a Server Admin who holds them only in the central store can
+  // configure from any store. One reason for Initialise and Configure supply
+  // levels, naming the permission the user is missing (configureAccess.ts).
+  const configureReason = () => {
+    const key = configureReasonKey(hasPermissionInAnyStore);
+    return key ? t(key) : undefined;
+  };
 
   // Initialise / Re-initialise — the same idempotent, all-or-nothing upsert
   // either time (OMS-REG-SET-05.15/.16; atomicity is server-side, contract

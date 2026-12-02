@@ -13,7 +13,11 @@ import type { LoadedDemographics, SaveOutcome } from './demographicsApi';
 // cited as `.n`).
 
 const state = {
+  // The permissions in the store the user is logged into, and any extra ones
+  // they hold in another store (the server checks demographic writes across
+  // all of them).
   permissions: new Set<string>(['EDIT_CENTRAL_DATA']),
+  otherStores: new Set<string>(),
   loaded: undefined as LoadedDemographics | undefined,
   saveOutcome: { kind: 'saved' } as SaveOutcome,
 };
@@ -25,10 +29,11 @@ let nextId = 0;
 
 vi.mock('@/store/storeContext', () => ({
   hasPermission: (permission: string) => state.permissions.has(permission),
-  // The shared central-data reason (storeContext), mirrored: undefined when
-  // the permission is held, else the reason the page shows.
-  centralDataEditReason: () =>
-    state.permissions.has('EDIT_CENTRAL_DATA')
+  // The shared central-data reason (storeContext), mirrored with its scope:
+  // undefined when the permission is held in that scope, else the reason.
+  centralDataEditReason: (scope: 'entered-store' | 'any-store') =>
+    state.permissions.has('EDIT_CENTRAL_DATA') ||
+    (scope === 'any-store' && state.otherStores.has('EDIT_CENTRAL_DATA'))
       ? undefined
       : 'messages.edit-central-data-not-allowed',
 }));
@@ -92,6 +97,7 @@ const open = async () => {
 
 beforeEach(() => {
   state.permissions = new Set(['EDIT_CENTRAL_DATA']);
+  state.otherStores = new Set();
   state.loaded = { indicators: [adults, general], projection };
   state.saveOutcome = { kind: 'saved' };
   loads.mockReset().mockImplementation(() => Promise.resolve(state.loaded));
@@ -227,6 +233,14 @@ describe('the permission mirror (rules § access)', () => {
     expect(denied).not.toHaveBeenCalled();
     expect(editor.draft.indicators).toHaveLength(2);
     expect(editor.dirty()).toBe(false);
+    dispose();
+  });
+
+  it('counts the central-data permission held only in another store, as the server does', async () => {
+    state.permissions = new Set(['SERVER_ADMIN']);
+    state.otherStores = new Set(['EDIT_CENTRAL_DATA']);
+    const { editor, dispose } = await open();
+    expect(editor.editReason()).toBeUndefined();
     dispose();
   });
 

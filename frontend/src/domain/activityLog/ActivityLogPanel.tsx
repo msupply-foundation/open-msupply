@@ -223,8 +223,9 @@ export const ActivityLogPanel: Component<{
       config={tableConfig.config()}
       setConfig={tableConfig.setConfig}
       configIsDefault={tableConfig.isConfigDefault()}
-      // Central-server admins (EDIT_CENTRAL_DATA) can promote their layout
-      // to the install-wide default; everyone else gets no action.
+      // Save as default: offered on the central server only, and
+      // there disabled with the reason without the central-data
+      // permission (createTableConfig).
       onSaveGlobalDefault={
         tableConfig.offerGlobalDefault()
           ? tableConfig.saveGlobalTableConfig

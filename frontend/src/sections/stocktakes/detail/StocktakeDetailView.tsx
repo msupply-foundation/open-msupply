@@ -1297,10 +1297,10 @@ const StocktakeDetailView: Component = () => {
                   onSelectionChange={setSelectedIds}
                   config={tableConfig.config()}
                   setConfig={tableConfig.setConfig}
-                  // Central-server admins can promote this table's layout to
-                  // the shared install-wide default (same gate as the list).
-                  // Gate + action both off the config controller; undefined for
-                  // everyone else, so the action isn't offered.
+                  // Save as default, as on the list (#1118):
+                  // offered on the central server only, and
+                  // there disabled with the reason without
+                  // the central-data permission.
                   onSaveGlobalDefault={
                     tableConfig.offerGlobalDefault()
                       ? tableConfig.saveGlobalTableConfig
