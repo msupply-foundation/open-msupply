@@ -315,7 +315,7 @@ async fn tender_document_remove_versions() {
     // covers: OMS-REG-PRCM-07.13
     // The version is kept, marked removed; the file on disk is never touched here.
     let kept = TenderDocumentVersionRowRepository::new(&connection)
-        .find_one_by_id("only")
+        .find_one_by_id_any_store("only")
         .unwrap()
         .unwrap();
     assert!(kept.removed_datetime.is_some());
@@ -721,7 +721,7 @@ async fn tender_supplier_and_quote_document_versions() {
         vec![seeded, vec!["letter_1".into(), "letter_3".into()]]
     );
     let kept = TenderDocumentVersionRowRepository::new(&connection)
-        .find_one_by_id("coa_1")
+        .find_one_by_id_any_store("coa_1")
         .unwrap()
         .unwrap();
     assert!(kept.removed_datetime.is_some());
@@ -1095,7 +1095,7 @@ async fn returned_quote_template_is_kept_only_when_quotes_are_loaded() {
         vec![vec!["template_1", "template_2", "template_3"]]
     );
     let document = TenderDocumentRowRepository::new(&connection)
-        .find_one_by_id(&first.tender_document_id)
+        .find_one_by_id_any_store(&first.tender_document_id)
         .unwrap()
         .unwrap();
     assert_eq!(document.tender_supplier_id, Some(parts.supplier_id.clone()));

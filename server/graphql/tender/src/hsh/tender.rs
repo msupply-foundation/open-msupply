@@ -258,9 +258,6 @@ pub async fn upload_tender(
     };
     let error = match error {
         ServiceUploadError::TenderDoesNotExist => Interface::RecordNotFound(RecordNotFound),
-        ServiceUploadError::NotThisStoreTender => {
-            Interface::RecordBelongsToAnotherStore(RecordBelongsToAnotherStore)
-        }
         ServiceUploadError::NotAdvertisedThroughHsh => {
             Interface::TenderNotAdvertisedThroughHsh(TenderNotAdvertisedThroughHsh)
         }
@@ -419,9 +416,6 @@ pub async fn check_tender(
         Err(error) => {
             let error = match error {
                 ServiceCheckError::TenderDoesNotExist => Interface::RecordNotFound(RecordNotFound),
-                ServiceCheckError::NotThisStoreTender => {
-                    Interface::RecordBelongsToAnotherStore(RecordBelongsToAnotherStore)
-                }
                 ServiceCheckError::NotUploaded => {
                     Interface::TenderNotUploadedToHsh(TenderNotUploadedToHsh)
                 }
@@ -774,9 +768,6 @@ pub async fn download_quotes(
     };
     let error = match error {
         ServiceDownloadError::TenderDoesNotExist => Interface::RecordNotFound(RecordNotFound),
-        ServiceDownloadError::NotThisStoreTender => {
-            Interface::RecordBelongsToAnotherStore(RecordBelongsToAnotherStore)
-        }
         ServiceDownloadError::NotUploaded => {
             Interface::TenderNotUploadedToHsh(TenderNotUploadedToHsh)
         }

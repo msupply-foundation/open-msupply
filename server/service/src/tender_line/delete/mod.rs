@@ -19,7 +19,6 @@ mod test;
 #[derive(PartialEq, Debug)]
 pub enum DeleteTenderLineError {
     TenderLineDoesNotExist,
-    NotThisStoreTender,
     /// Lines change only while the tender is in Planning.
     TenderNotInPlanning,
     DatabaseError(RepositoryError),
@@ -87,7 +86,6 @@ impl From<LineLookupError> for DeleteTenderLineError {
     fn from(error: LineLookupError) -> Self {
         match error {
             LineLookupError::DoesNotExist => DeleteTenderLineError::TenderLineDoesNotExist,
-            LineLookupError::NotThisStore => DeleteTenderLineError::NotThisStoreTender,
             LineLookupError::DatabaseError(error) => DeleteTenderLineError::DatabaseError(error),
         }
     }

@@ -15,7 +15,7 @@ use super::generate_empty_invoice_lines;
 #[derive(Debug, PartialEq)]
 pub enum AddToInboundShipmentFromMasterListError {
     ShipmentDoesNotExist,
-    NotThisStoreShipment,
+    NotThisStoreInvoice,
     CannotEditShipment,
     MasterListNotFoundForThisStore,
     NotAnInboundShipment,
@@ -68,7 +68,7 @@ fn validate(
         .ok_or(InError::ShipmentDoesNotExist)?;
 
     if invoice_row.store_id != store_id {
-        return Err(InError::NotThisStoreShipment);
+        return Err(InError::NotThisStoreInvoice);
     }
 
     if invoice_row.status != InvoiceStatus::New {
@@ -193,7 +193,7 @@ mod test {
                     master_list_id: "n/a".to_string()
                 },
             ),
-            Err(ServiceError::NotThisStoreShipment)
+            Err(ServiceError::NotThisStoreInvoice)
         );
 
         // RecordIsIncorrectType

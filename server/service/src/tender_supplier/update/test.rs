@@ -117,7 +117,10 @@ async fn update_response_details() {
             today(),
         )
         .unwrap();
-    let kept = suppliers.find_one_by_id("award_a").unwrap().unwrap();
+    let kept = suppliers
+        .find_one_by_id_any_store("award_a")
+        .unwrap()
+        .unwrap();
     assert_eq!(updated, kept);
     assert_eq!(kept.date_sent, Some(days(-5)));
     assert_eq!(kept.date_responded, Some(days(-2)));
@@ -188,7 +191,10 @@ async fn update_response_details() {
             today(),
         )
         .unwrap();
-    let planning = suppliers.find_one_by_id("planning_a").unwrap().unwrap();
+    let planning = suppliers
+        .find_one_by_id_any_store("planning_a")
+        .unwrap()
+        .unwrap();
     assert_eq!(planning.supplier_reference.as_deref(), Some("PLAN-1"));
     assert_eq!(planning.valid_until_date, Some(days(30)));
 
@@ -320,7 +326,7 @@ async fn update_response_details() {
     );
     assert_eq!(
         suppliers
-            .find_one_by_id("finalised_a")
+            .find_one_by_id_any_store("finalised_a")
             .unwrap()
             .unwrap()
             .notes,
@@ -343,7 +349,7 @@ async fn update_response_details() {
             dates("award_a", None, None, None),
             today()
         ),
-        Err(Error::NotThisStoreTender)
+        Err(Error::TenderSupplierDoesNotExist)
     );
 }
 
@@ -500,7 +506,10 @@ async fn update_checks_only_changed_dates() {
         ),
         Err(Error::DateRespondedInFuture)
     );
-    let kept = suppliers.find_one_by_id("expired").unwrap().unwrap();
+    let kept = suppliers
+        .find_one_by_id_any_store("expired")
+        .unwrap()
+        .unwrap();
     assert_eq!(kept.date_sent, Some(days(1)));
     assert_eq!(kept.date_responded, Some(days(-40)));
     assert_eq!(kept.valid_until_date, Some(days(10)));

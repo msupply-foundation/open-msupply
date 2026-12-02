@@ -90,6 +90,8 @@ impl From<AssetFilterInput> for AssetFilter {
             functional_status: f
                 .functional_status
                 .map(|t| map_filter!(t, AssetLogStatus::from)),
+            // Set by the service from the store, never by the caller
+            in_store_or_unassigned: None,
         }
     }
 }

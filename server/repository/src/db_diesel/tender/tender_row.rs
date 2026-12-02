@@ -233,7 +233,25 @@ impl<'a> TenderRowRepository<'a> {
         Ok(())
     }
 
-    pub fn find_one_by_id(&self, id: &str) -> Result<Option<TenderRow>, RepositoryError> {
+    /// The store's tender with this id. `None` when there's no such tender or it's another
+    /// store's: a request can't tell those apart.
+    pub fn find_one_by_id(
+        &self,
+        store_id: &str,
+        id: &str,
+    ) -> Result<Option<TenderRow>, RepositoryError> {
+        let result = tender::table
+            .filter(tender::id.eq(id))
+            .filter(tender::store_id.eq(store_id))
+            .first(self.connection.lock().connection())
+            .optional()?;
+        Ok(result)
+    }
+
+    /// Reads any store's row. Request code reads within its store with `find_one_by_id`;
+    /// call this directly only from sync, transfer processors, loaders, migrations, or with
+    /// a comment saying why.
+    pub fn find_one_by_id_any_store(&self, id: &str) -> Result<Option<TenderRow>, RepositoryError> {
         let result = tender::table
             .filter(tender::id.eq(id))
             .first(self.connection.lock().connection())
@@ -241,7 +259,7 @@ impl<'a> TenderRowRepository<'a> {
         Ok(result)
     }
 
-    /// Like `find_one_by_id`, but takes a row-level lock (`SELECT ... FOR UPDATE`) on the
+    /// Like `find_one_by_id` (the store's tender), but takes a row-level lock (`SELECT ... FOR UPDATE`) on the
     /// tender row for the rest of the current transaction, so writes that read the tender and
     /// its parts before changing them run one after the other under Postgres' default READ
     /// COMMITTED isolation.
@@ -249,10 +267,12 @@ impl<'a> TenderRowRepository<'a> {
     #[cfg(feature = "postgres")]
     pub fn find_one_by_id_for_update(
         &self,
+        store_id: &str,
         id: &str,
     ) -> Result<Option<TenderRow>, RepositoryError> {
         let result = tender::table
             .filter(tender::id.eq(id))
+            .filter(tender::store_id.eq(store_id))
             .for_update()
             .first(self.connection.lock().connection())
             .optional()?;
@@ -265,12 +285,19 @@ impl<'a> TenderRowRepository<'a> {
     #[cfg(not(feature = "postgres"))]
     pub fn find_one_by_id_for_update(
         &self,
+        store_id: &str,
         id: &str,
     ) -> Result<Option<TenderRow>, RepositoryError> {
-        self.find_one_by_id(id)
+        self.find_one_by_id(store_id, id)
     }
 
-    pub fn find_many_by_id(&self, ids: &[String]) -> Result<Vec<TenderRow>, RepositoryError> {
+    /// Reads any store's row. Request code reads within its store with `find_one_by_id`;
+    /// call this directly only from sync, transfer processors, loaders, migrations, or with
+    /// a comment saying why.
+    pub fn find_many_by_id_any_store(
+        &self,
+        ids: &[String],
+    ) -> Result<Vec<TenderRow>, RepositoryError> {
         Ok(tender::table
             .filter(tender::id.eq_any(ids))
             .load(self.connection.lock().connection())?)

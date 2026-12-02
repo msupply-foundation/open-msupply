@@ -57,12 +57,24 @@ async fn one_rate_per_currency_however_rates_arrive() {
     // covers: OMS-REG-PRCM-01.17
     // The quote currencies of a load, some taken by seeding too, each quoted more than once.
     for currency_id in [nzd().id, inactive_aud().id, nzd().id, inactive_aud().id] {
-        add_tender_exchange_rate_for_currency(&connection, "tender", &currency_id).unwrap();
+        add_tender_exchange_rate_for_currency(
+            &connection,
+            &mock_store_a().id,
+            "tender",
+            &currency_id,
+        )
+        .unwrap();
     }
     seed_tender_exchange_rates(&connection, "tender").unwrap();
     seed_tender_exchange_rates(&connection, "tender").unwrap();
     for currency_id in [currency_a().id, currency_b().id, nzd().id] {
-        add_tender_exchange_rate_for_currency(&connection, "tender", &currency_id).unwrap();
+        add_tender_exchange_rate_for_currency(
+            &connection,
+            &mock_store_a().id,
+            "tender",
+            &currency_id,
+        )
+        .unwrap();
     }
     let expected = vec![inactive_aud().id, currency_b().id, nzd().id];
     assert_eq!(one_rate_per_currency(&connection, "tender"), expected);

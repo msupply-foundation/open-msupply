@@ -34,7 +34,6 @@ pub struct InsertTenderLineInput {
 pub enum InsertTenderLineError {
     TenderLineAlreadyExists,
     TenderDoesNotExist,
-    NotThisStoreTender,
     /// Lines change only while the tender is in Planning.
     TenderNotInPlanning,
     ItemDoesNotExist,
@@ -90,7 +89,8 @@ pub(crate) fn add_line(
     input: InsertTenderLineInput,
 ) -> Result<TenderLineRow, InsertTenderLineError> {
     let repository = TenderLineRowRepository::new(connection);
-    if repository.find_one_by_id(&input.id)?.is_some() {
+    // Any store's: a new line's id mustn't be taken in any store
+    if repository.find_one_by_id_any_store(&input.id)?.is_some() {
         return Err(InsertTenderLineError::TenderLineAlreadyExists);
     }
     if check_item_exists(connection, &input.item_id)?.is_none() {
@@ -122,7 +122,8 @@ pub(crate) fn add_line(
     })?;
 
     repository
-        .find_one_by_id(&input.id)?
+        // Any store's read: the line just added to the store's tender
+        .find_one_by_id_any_store(&input.id)?
         .ok_or(InsertTenderLineError::NewlyCreatedLineDoesNotExist)
 }
 
@@ -141,7 +142,6 @@ impl From<TenderLookupError> for InsertTenderLineError {
     fn from(error: TenderLookupError) -> Self {
         match error {
             TenderLookupError::DoesNotExist => InsertTenderLineError::TenderDoesNotExist,
-            TenderLookupError::NotThisStore => InsertTenderLineError::NotThisStoreTender,
             TenderLookupError::DatabaseError(error) => InsertTenderLineError::DatabaseError(error),
         }
     }

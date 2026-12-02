@@ -144,7 +144,7 @@ pub(crate) fn shown_item_details(
     line_id: &str,
 ) -> (String, Option<String>, String) {
     let line = TenderLineRowRepository::new(connection)
-        .find_one_by_id(line_id)
+        .find_one_by_id_any_store(line_id)
         .unwrap()
         .unwrap();
     let item = ItemRowRepository::new(connection)
@@ -215,7 +215,7 @@ async fn confirm_tender_moves_planning_to_confirmed() {
     assert!(confirmed.confirmed_datetime.unwrap() >= before);
     assert_eq!(
         TenderRowRepository::new(&connection)
-            .find_one_by_id("tender")
+            .find_one_by_id_any_store("tender")
             .unwrap()
             .unwrap(),
         confirmed
@@ -420,7 +420,11 @@ async fn confirm_tender_is_rejected_while_a_page_has_a_gap() {
     // Nothing was confirmed or logged by a rejection: only the three confirms
     // that succeeded above are in the log.
     assert_eq!(
-        tenders.find_one_by_id("tender").unwrap().unwrap().status,
+        tenders
+            .find_one_by_id_any_store("tender")
+            .unwrap()
+            .unwrap()
+            .status,
         TenderStatus::Planning
     );
     assert_eq!(
@@ -591,7 +595,7 @@ async fn confirming_keeps_each_lines_item_name_and_unit() {
     // covers: OMS-REG-PRCM-03.10
     assert_eq!(
         TenderLineRowRepository::new(&connection)
-            .find_one_by_id("tender_line")
+            .find_one_by_id_any_store("tender_line")
             .unwrap()
             .unwrap()
             .item_name,
@@ -604,7 +608,7 @@ async fn confirming_keeps_each_lines_item_name_and_unit() {
         .confirm_tender(&context, &store_id, confirm("tender"))
         .unwrap();
     let line = TenderLineRowRepository::new(&connection)
-        .find_one_by_id("tender_line")
+        .find_one_by_id_any_store("tender_line")
         .unwrap()
         .unwrap();
     assert_eq!(line.item_name.as_deref(), Some("Paracetamol 500 mg"));

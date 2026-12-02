@@ -9,7 +9,7 @@ mod query {
             asset_log::{AssetLogFilter, AssetLogRepository},
             asset_row::AssetRowRepository,
         },
-        mock::{MockDataInserts, mock_store_a, mock_user_account_a},
+        mock::{MockDataInserts, mock_store_a, mock_store_b, mock_user_account_a},
         test_db::setup_all,
     };
 
@@ -19,6 +19,7 @@ mod query {
             insert_log::InsertAssetLog,
         },
         service_provider::ServiceProvider,
+        sync::test_util_set_is_central_server,
     };
 
     #[actix_rt::test]
@@ -96,7 +97,7 @@ mod query {
             .iter()
             .map(|il| {
                 location_repo
-                    .find_one_by_id(&il.location_id)
+                    .find_one_by_id_any_store(&il.location_id)
                     .unwrap()
                     .unwrap()
             })
@@ -250,7 +251,7 @@ mod query {
 
         // Initial date should still be the CSV one - the bug would have replaced it.
         let asset_row = AssetRowRepository::new(&connection)
-            .find_one_by_id(&asset_id)
+            .find_one_by_id_any_store(&asset_id)
             .unwrap()
             .unwrap();
         let props: serde_json::Map<String, serde_json::Value> =
@@ -315,5 +316,55 @@ mod query {
             logs[0].log_datetime.format("%Y-%m-%d").to_string(),
             "2024-02-01"
         );
+    }
+
+    #[actix_rt::test]
+    async fn asset_service_insert_into_another_store() {
+        let (_, connection, connection_manager, _) = setup_all(
+            "asset_service_insert_into_another_store",
+            MockDataInserts::none().names().stores().user_accounts(),
+        )
+        .await;
+
+        let service_provider = ServiceProvider::new(connection_manager);
+        let ctx = service_provider
+            .context(mock_store_a().id, mock_user_account_a().id)
+            .unwrap();
+        let service = service_provider.asset_service;
+        let insert = |id: &str, store_id: Option<String>| {
+            service.insert_asset(
+                &ctx,
+                InsertAsset {
+                    id: id.to_string(),
+                    store_id,
+                    asset_number: Some(id.to_string()),
+                    catalogue_item_id: Some("189ef51c-d232-4da7-b090-ca3a53d31f58".to_string()),
+                    ..Default::default()
+                },
+            )
+        };
+        let exists = |id: &str| {
+            AssetRowRepository::new(&connection)
+                .find_one_by_id_any_store(id)
+                .unwrap()
+                .is_some()
+        };
+
+        // Off central, store A can't create equipment in store B
+        test_util_set_is_central_server(false);
+        assert_eq!(
+            insert("store_b_asset", Some(mock_store_b().id)),
+            Err(InsertAssetError::AssetDoesNotBelongToCurrentStore)
+        );
+        assert!(!exists("store_b_asset"));
+
+        // Its own store, or no store, is fine
+        insert("store_a_asset", Some(mock_store_a().id)).unwrap();
+        insert("no_store_asset", None).unwrap();
+
+        // The central server creates equipment for any store
+        test_util_set_is_central_server(true);
+        insert("store_b_asset", Some(mock_store_b().id)).unwrap();
+        assert!(exists("store_b_asset"));
     }
 }

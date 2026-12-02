@@ -161,7 +161,7 @@ async fn tender_suppliers_with_counts() {
     );
     assert_eq!(
         service.get_tender_suppliers(&context, "store_b", "tender"),
-        Err(GetTenderSuppliersError::NotThisStoreTender)
+        Err(GetTenderSuppliersError::TenderDoesNotExist)
     );
 
     // An invited supplier whose name was deleted is an error, not a quietly shorter list.

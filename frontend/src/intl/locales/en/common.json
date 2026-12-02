@@ -2756,6 +2756,7 @@
   "log.item-variant-deleted": "Item variant deleted",
   "log.item-variant-updated": "Item variant updated",
   "log.item-variant-updated-name": "Item variant name changed",
+  "log.label-printer-settings-updated": "Label printer settings updated",
   "log.line-moved": "Line {{from}} to {{to}}",
   "log.packaging-variant-created": "Packaging variant created",
   "log.packaging-variant-deleted": "Packaging variant deleted",

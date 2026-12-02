@@ -70,9 +70,6 @@ fn map_error(error: ServiceError) -> DuplicateErrorInterface {
     use DuplicateErrorInterface as Interface;
     match error {
         ServiceError::TenderDoesNotExist => Interface::RecordNotFound(RecordNotFound),
-        ServiceError::NotThisStoreTender => {
-            Interface::RecordBelongsToAnotherStore(RecordBelongsToAnotherStore)
-        }
         ServiceError::NotACentralServerStore => {
             Interface::NotACentralServerStore(NotACentralServerStore)
         }

@@ -23,7 +23,7 @@ fn change_quote(
     change: impl FnOnce(&mut TenderQuoteRow),
 ) {
     let repository = TenderQuoteRowRepository::new(connection);
-    let mut quote = repository.find_one_by_id(id).unwrap().unwrap();
+    let mut quote = repository.find_one_by_id_any_store(id).unwrap().unwrap();
     change(&mut quote);
     repository.upsert_one(&quote).unwrap();
 }
@@ -348,7 +348,7 @@ async fn tender_evaluation_line_sorted_by_a_column() {
     // Line 3 has one quote of each decision once a preferred one is added: preferred,
     // acceptable, not evaluated, disqualified.
     let mut preferred = TenderQuoteRowRepository::new(&connection)
-        .find_one_by_id("q3c")
+        .find_one_by_id_any_store("q3c")
         .unwrap()
         .unwrap();
     preferred.id = "q3d".to_string();
@@ -398,7 +398,7 @@ async fn tender_evaluation_line_sorted_by_what_was_offered() {
         quote.supplier_reference = Some("Alpha".to_string());
     });
     let lines = TenderLineRowRepository::new(&connection);
-    let mut line_5 = lines.find_one_by_id(&line(5)).unwrap().unwrap();
+    let mut line_5 = lines.find_one_by_id_any_store(&line(5)).unwrap().unwrap();
     line_5.supply_conditions =
         Some("Delivery within 3 months. Minimum 24 months shelf life.".to_string());
     lines.upsert_one(&line_5).unwrap();
@@ -460,7 +460,7 @@ async fn tender_evaluation_line_sorted_by_what_was_offered() {
     }
 
     // Supply conditions that name no shelf life ask for none.
-    let mut line_5 = lines.find_one_by_id(&line(5)).unwrap().unwrap();
+    let mut line_5 = lines.find_one_by_id_any_store(&line(5)).unwrap().unwrap();
     line_5.supply_conditions = Some("Delivery within 3 months".to_string());
     lines.upsert_one(&line_5).unwrap();
     assert_eq!(read(None).line.required_shelf_life_months, None);
@@ -500,6 +500,6 @@ async fn tender_evaluation_line_only_on_its_tender() {
     );
     assert_eq!(
         read(&repository::mock::mock_store_b().id, TENDER, &line(5)).map(|_| ()),
-        Err(TenderEvaluationReadError::NotThisStoreTender)
+        Err(TenderEvaluationReadError::TenderDoesNotExist)
     );
 }

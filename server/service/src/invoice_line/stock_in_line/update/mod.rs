@@ -618,7 +618,7 @@ mod test {
         );
         assert!(
             StockLineRowRepository::new(&connection)
-                .find_one_by_id(&stock_line().id)
+                .find_one_by_id_any_store(&stock_line().id)
                 .unwrap()
                 .is_some()
         );

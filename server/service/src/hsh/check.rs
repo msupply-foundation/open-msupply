@@ -33,7 +33,6 @@ use crate::{
 #[derive(Debug, PartialEq)]
 pub enum CheckTenderOnHshError {
     TenderDoesNotExist,
-    NotThisStoreTender,
     /// Only an uploaded tender is on HSH
     NotUploaded,
     DatabaseError(RepositoryError),
@@ -216,7 +215,8 @@ pub fn apply_hsh_check(
 
             Ok(HshTenderCheck {
                 tender: repository
-                    .find_one_by_id(&tender.id)?
+                    // Any store's read: the tender checked above, read back after the check
+                    .find_one_by_id_any_store(&tender.id)?
                     .ok_or(RepositoryError::NotFound)?,
                 state: found_state(tender_request, unlinked_suppliers),
             })
@@ -318,7 +318,6 @@ impl From<TenderLookupError> for CheckTenderOnHshError {
     fn from(error: TenderLookupError) -> Self {
         match error {
             TenderLookupError::DoesNotExist => CheckTenderOnHshError::TenderDoesNotExist,
-            TenderLookupError::NotThisStore => CheckTenderOnHshError::NotThisStoreTender,
             TenderLookupError::DatabaseError(error) => CheckTenderOnHshError::DatabaseError(error),
         }
     }

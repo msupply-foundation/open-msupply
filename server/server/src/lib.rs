@@ -64,6 +64,8 @@ pub mod cold_chain;
 pub mod configuration;
 pub mod cors;
 mod download_name;
+#[cfg(test)]
+mod cross_store_routes;
 pub mod environment;
 mod logging;
 pub mod middleware;

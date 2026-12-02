@@ -221,7 +221,7 @@ async fn tender_estimated_costs_from_purchases() {
                 months: None,
             },
         ),
-        Err(TenderEstimatedCostsError::NotThisStoreTender)
+        Err(TenderEstimatedCostsError::TenderDoesNotExist)
     );
 }
 
@@ -354,13 +354,16 @@ async fn tender_estimated_costs_for_line_quantities() {
     lines
         .upsert_one(&TenderLineRow {
             estimated_price_per_unit: Some(12.0),
-            ..lines.find_one_by_id("packs").unwrap().unwrap()
+            ..lines.find_one_by_id_any_store("packs").unwrap().unwrap()
         })
         .unwrap();
     lines
         .upsert_one(&TenderLineRow {
             estimated_price_per_unit: Some(2.0),
-            ..lines.find_one_by_id("total_only").unwrap().unwrap()
+            ..lines
+                .find_one_by_id_any_store("total_only")
+                .unwrap()
+                .unwrap()
         })
         .unwrap();
     let estimated = costs(TenderEstimatedCostBasis::EstimatedPrice);

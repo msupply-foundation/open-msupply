@@ -26,7 +26,6 @@ pub struct DeleteTenderQuoteInput {
 #[derive(Debug, PartialEq)]
 pub enum DeleteTenderQuoteError {
     TenderQuoteDoesNotExist,
-    NotThisStoreTender,
     /// Quotes are deleted from Responses Received on.
     QuotesNotReceived,
     TenderIsFinalised,
@@ -101,7 +100,6 @@ impl From<QuoteWriteCheckError> for DeleteTenderQuoteError {
             QuoteWriteCheckError::TenderQuoteDoesNotExist => {
                 DeleteTenderQuoteError::TenderQuoteDoesNotExist
             }
-            QuoteWriteCheckError::NotThisStoreTender => DeleteTenderQuoteError::NotThisStoreTender,
             QuoteWriteCheckError::QuotesNotReceived => DeleteTenderQuoteError::QuotesNotReceived,
             QuoteWriteCheckError::TenderIsFinalised => DeleteTenderQuoteError::TenderIsFinalised,
             QuoteWriteCheckError::DatabaseError(error) => {

@@ -8,11 +8,11 @@ use repository::{
 
 use crate::{auth::is_store_active_on_site, sync::CentralServerConfig};
 
-/// Why a tender named in a request can't be used by the request's store.
+/// Why a tender named in a request can't be used by the request's store. Another store's
+/// tender doesn't exist, as far as the request can tell.
 #[derive(Debug, PartialEq)]
 pub(crate) enum TenderLookupError {
     DoesNotExist,
-    NotThisStore,
     DatabaseError(RepositoryError),
 }
 
@@ -22,19 +22,15 @@ impl From<RepositoryError> for TenderLookupError {
     }
 }
 
-/// The tender, when it exists and belongs to the store.
+/// The store's tender with this id.
 pub(crate) fn find_store_tender(
     connection: &StorageConnection,
     store_id: &str,
     id: &str,
 ) -> Result<TenderRow, TenderLookupError> {
-    let tender = TenderRowRepository::new(connection)
-        .find_one_by_id(id)?
-        .ok_or(TenderLookupError::DoesNotExist)?;
-    if tender.store_id != store_id {
-        return Err(TenderLookupError::NotThisStore);
-    }
-    Ok(tender)
+    TenderRowRepository::new(connection)
+        .find_one_by_id(store_id, id)?
+        .ok_or(TenderLookupError::DoesNotExist)
 }
 
 /// The tender, as `find_store_tender` finds it, read under its row's lock (`SELECT … FOR UPDATE`
@@ -47,13 +43,9 @@ pub(crate) fn find_store_tender_for_update(
     store_id: &str,
     id: &str,
 ) -> Result<TenderRow, TenderLookupError> {
-    let tender = TenderRowRepository::new(connection)
-        .find_one_by_id_for_update(id)?
-        .ok_or(TenderLookupError::DoesNotExist)?;
-    if tender.store_id != store_id {
-        return Err(TenderLookupError::NotThisStore);
-    }
-    Ok(tender)
+    TenderRowRepository::new(connection)
+        .find_one_by_id_for_update(store_id, id)?
+        .ok_or(TenderLookupError::DoesNotExist)
 }
 
 /// Tenders are run by central stores: a tender can be created only in a store hosted by the
