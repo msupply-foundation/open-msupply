@@ -119,7 +119,7 @@ export const ConfirmTenderWindow: Component<{
   const gapList = () => confirmGapLines(gaps(), lines());
   const cannot = () =>
     cannotConfirmMessage(loaded()?.permission, userDisplayName());
-  const fixCounts = () => stepFixCounts(gaps(), lines());
+  const fixCounts = () => stepFixCounts(gapList());
   // The first gap's link has focus when the window opens, so Enter goes
   // straight to the first fix. The window opens before its read lands, and
   // the handle waits for its link to attach; with no gaps it never lands,

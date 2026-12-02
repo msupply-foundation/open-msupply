@@ -280,14 +280,23 @@ describe('OMS-REG-PRCM-SRC-01.15 a direct-contracting tender is never asked: it 
 
 describe('OMS-REG-PRCM-SRC-01.17 on Health Supply Hub, the confirmed line doesn’t say to send the quote template', () => {
   it('names who confirmed it and when, and nothing to do by hand', () => {
-    expect(confirmedLine('Ann', 'today', 'HSH')).toBe(
+    expect(confirmedLine('Ann', 'today')).toBe(
       'tender.sourcing.confirmed-line-hsh'
-    );
-    expect(confirmedLine('Ann', 'today', 'OTHER')).toBe(
-      'tender.sourcing.confirmed-line'
     );
     expect(en['tender.sourcing.confirmed-line-hsh']).toBe(
       'Confirmed by {{user}} on {{datetime}}.'
+    );
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-04.21 sending it yourself, the confirmed line names who confirmed and when, and nothing more', () => {
+  it('leaves what comes next to the message after confirming and the reminder', () => {
+    expect(confirmedLine('Ann', 'today')).toBe(
+      'tender.sourcing.confirmed-line-hsh'
+    );
+    expect(en['tender.sourcing.confirmed-line-hsh']).not.toMatch(/template/i);
+    expect(confirmedNotice('OTHER').detail).toBe(
+      'tender.sourcing.confirmed-locked-yourself'
     );
   });
 });

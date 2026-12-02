@@ -110,20 +110,16 @@ export const gapsHeading = (count: number): string =>
   tPlural('tender.sourcing.fix-before-confirming', count);
 
 /**
- * How many things each step holds to fix, as its step's flag counts them:
- * the plan's gaps, the items missing a quantity (or one for no items), and
- * one for Source's.
+ * How many things each step holds to fix: its lines in the gap list, so the
+ * steps add up to the heading's count. "Items: 3 items are missing a total
+ * quantity" is one thing to fix; the line itself says how many items.
  */
 export const stepFixCounts = (
-  gaps: readonly ConfirmGap[],
-  lines: readonly TenderLine[]
+  gapLines: readonly GapLine[]
 ): Record<GapStep, number> => {
-  const flags = openingStepFlags(gaps, lines);
-  return {
-    plan: flags.plan?.count ?? 0,
-    items: flags.items?.count ?? 0,
-    source: listsSourceGap(gaps) ? 1 : 0,
-  };
+  const counts: Record<GapStep, number> = { plan: 0, items: 0, source: 0 };
+  for (const line of gapLines) counts[line.step] += 1;
+  return counts;
 };
 
 /** "· 3 to fix" after a step's name, or nothing when it holds no gap. */

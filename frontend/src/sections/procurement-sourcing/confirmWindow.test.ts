@@ -679,35 +679,29 @@ describe('OMS-REG-PRCM-SRC-04.19 a step holding a gap shows how many things it h
     line('3'),
   ];
 
-  it('counts each step as its step’s flag does', () => {
+  it('counts each step’s lines in the list, so the steps add up to the heading', () => {
     const gaps: ConfirmGap[] = [
       'INCOTERM',
       'RESPONSE_DEADLINE',
       'INCOMPLETE_LINES',
       'NO_INVITED_SUPPLIER',
     ];
-    const flags = openingStepFlags(gaps, incomplete);
-    expect(stepFixCounts(gaps, incomplete)).toEqual({
-      plan: flags.plan?.count,
-      items: flags.items?.count,
-      source: 1,
-    });
-    expect(stepFixCounts(gaps, incomplete)).toEqual({
-      plan: 2,
-      items: 2,
-      source: 1,
-    });
+    const listed = confirmGapLines(gaps, incomplete);
+    // Two items missing a quantity are one line, so one thing to fix.
+    expect(stepFixCounts(listed)).toEqual({ plan: 2, items: 1, source: 1 });
+    const counts = stepFixCounts(listed);
+    expect(counts.plan + counts.items + counts.source).toBe(listed.length);
   });
 
   it('counts no items as one thing to fix', () => {
-    expect(stepFixCounts(['NO_LINES'], []).items).toBe(1);
+    expect(stepFixCounts(confirmGapLines(['NO_LINES'], [])).items).toBe(1);
   });
 
   it('shows “· n to fix” only while the step holds a gap', () => {
     expect(stepFixText(2)).toBe('tender.sourcing.step-to-fix');
     expect(en['tender.sourcing.step-to-fix_other']).toBe('· {{count}} to fix');
     expect(stepFixText(0)).toBeUndefined();
-    expect(stepFixCounts([], COMPLETE)).toEqual({
+    expect(stepFixCounts(confirmGapLines([], COMPLETE))).toEqual({
       plan: 0,
       items: 0,
       source: 0,
