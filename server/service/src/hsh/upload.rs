@@ -98,6 +98,9 @@ pub enum UploadTenderToHshError {
     /// before it are on HSH, and uploading again carries on from it.
     SendFailed {
         step: HshUploadStep,
+        /// The file name of the document for suppliers HSH refused, or couldn't be reached for,
+        /// when it stopped sending one
+        document: Option<String>,
         error: HshError,
     },
     /// HSH refused the upload or couldn't be reached before any part of the tender was sent,
@@ -413,14 +416,19 @@ fn documents(
 
 /// Sends the plan to HSH, skipping what HSH says it already has. HSH starts every tender request
 /// as Standard; a Governance tender's workflow is set when it is published, as HSH's own Publish
-/// Tender button sets it. A failure says which step it stopped at.
+/// Tender button sets it. A failure says which step it stopped at, and which document if it
+/// stopped sending one.
 pub async fn send_hsh_upload(
     client: &HshClient,
     organisation_id: &str,
     plan: &HshUploadPlan,
 ) -> Result<HshUploadSent, UploadTenderToHshError> {
     let stopped_at = |step: HshUploadStep| {
-        move |error: HshError| UploadTenderToHshError::SendFailed { step, error }
+        move |error: HshError| UploadTenderToHshError::SendFailed {
+            step,
+            document: None,
+            error,
+        }
     };
     let tender_request = tender_request(client, organisation_id, plan)
         .await
@@ -450,7 +458,11 @@ pub async fn send_hsh_upload(
         client
             .upload_tender_request_file(&tender_request.id, document)
             .await
-            .map_err(stopped_at(HshUploadStep::DocumentsForSuppliers))?;
+            .map_err(|error| UploadTenderToHshError::SendFailed {
+                step: HshUploadStep::DocumentsForSuppliers,
+                document: Some(document.file_name.clone()),
+                error,
+            })?;
     }
 
     Ok(HshUploadSent {

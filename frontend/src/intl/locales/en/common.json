@@ -5194,6 +5194,7 @@
   "tender.sourcing.hsh-not-visible": "{{supplier}} isn't a supplier in this store, so its quotes weren't loaded. In legacy mSupply, make it visible in this store as a supplier, then download again.",
   "tender.sourcing.hsh-not-visible_bid": "{{supplier}} isn't a supplier in this store, so its bids weren't loaded. In legacy mSupply, make it visible in this store as a supplier, then download again.",
   "tender.sourcing.hsh-nothing-new": "Nothing new to download from Health Supply Hub.",
+  "tender.sourcing.hsh-part-way-document-named": "The tender and its items are on Health Supply Hub, but the document for suppliers {{file}} couldn't be sent.",
   "tender.sourcing.hsh-part-way-documents": "The tender and its items are on Health Supply Hub, but a document for suppliers couldn't be sent.",
   "tender.sourcing.hsh-part-way-items": "The tender is on Health Supply Hub, but not all of its items could be sent.",
   "tender.sourcing.hsh-part-way-send-rest": "Upload again to send the rest: nothing is sent twice.",

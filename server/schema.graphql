@@ -4466,6 +4466,11 @@ type HshUploadFailed implements UploadTenderToHshErrorInterface {
 	"""
 	failedStep: HshUploadStep
 	"""
+	The file name of the document for suppliers HSH refused, or couldn't be reached for, when
+	the upload stopped sending one. Null otherwise.
+	"""
+	failedDocument: String
+	"""
 	What Health Supply Hub said, in its own words
 	"""
 	hshDescription: String!
