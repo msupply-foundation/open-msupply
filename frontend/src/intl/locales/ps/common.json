@@ -5519,5 +5519,6 @@
   "warning.insufficient-recent-stocktake-items": "تاسو په تیرو {{maxAge}} ورځو کې لږ تر لږه {{ minItems }} توکي لرونکی سټاک ټیک نه دی بشپړ کړی. ستاسو د ذخیره کچه ممکن سمه نه وي. ایا تاسو ډاډه یاست چې تاسو غواړئ دوام ورکړئ؟",
   "warning.manual-store-requisition": "د دې پلورنځي لپاره د غوښتنې داخلول ممکن د نقلونو پایله ولري که چیرې پلورنځي داخلي امر هم وسپاري.",
   "warning.nothing-to-supply": "د عرضه کولو لپاره هیڅ شی نه دی پاتې!",
+  "warning.number-whole-rounded": "د {{value}} په توګه خوندي شوی",
   "warning.requested-exceeds-suggested": "ستاسو غوښتل شوي مقدار د وړاندیز شوي څخه لوړ دی"
 }

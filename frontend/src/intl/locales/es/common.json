@@ -2988,5 +2988,6 @@
   "warning.cannot-create-placeholder-units": "Hay un total de {{allocatedQuantity}} unidades disponibles para asignación automática.",
   "warning.caps-lock": "Advertencia: Bloq Mayús está activado",
   "warning.field-not-parsed": "{{field}} no analizado",
-  "warning.nothing-to-supply": "¡No queda nada por suministrar!"
+  "warning.nothing-to-supply": "¡No queda nada por suministrar!",
+  "warning.number-whole-rounded": "Guardado como {{value}}"
 }

@@ -3597,5 +3597,6 @@
   "warning.cannot-create-placeholder-units": "يوجد إجمالي {{allocatedQuantity}} من الوحدات المتاحة للتخصيص التلقائي.",
   "warning.caps-lock": "تحذير: قفل القبعات قيد التشغيل",
   "warning.field-not-parsed": "لم يتم تحليل {{field}}",
-  "warning.nothing-to-supply": "لم يتبق شيء لتزويده!"
+  "warning.nothing-to-supply": "لم يتبق شيء لتزويده!",
+  "warning.number-whole-rounded": "تم الحفظ بقيمة {{value}}"
 }

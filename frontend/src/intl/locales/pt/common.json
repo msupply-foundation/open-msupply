@@ -4198,5 +4198,6 @@
   "warning.insufficient-recent-stocktake-items": "Não concluiu nenhum inventário com, pelo menos, {{ minItems }} artigos nos últimos {{maxAge}} dias. Os seus níveis de estoque podem não estar corretos. Tens certeza de que deseja continuar?",
   "warning.manual-store-requisition": "Inserir uma requisição para esta loja pode resultar em duplicados se a loja também enviar um pedido interno.",
   "warning.nothing-to-supply": "Nada para fornecer!",
+  "warning.number-whole-rounded": "Salvo como {{value}}",
   "warning.requested-exceeds-suggested": "A quantidade solicitada é superior à sugerida"
 }
