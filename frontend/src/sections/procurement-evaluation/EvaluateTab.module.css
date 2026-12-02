@@ -1,0 +1,45 @@
+/* The Evaluate tab fills the tab panel, so the table takes the height left
+   under the notice and the summary and scrolls its rows inside itself. White
+   edge to edge, as the tenders prototype's table pages are, so the notice and
+   the summary are not in a band of the page's shade above the table. */
+.tab {
+  flex: 1;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-white);
+}
+
+/* The summary: body text, muted, on a slim row above the table. */
+.summary {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  color: var(--text-secondary);
+}
+
+/* A cell's words while they say something is left or missing ("2 of 3",
+   "Not evaluated"), and a rate with no quotes in the Exchange rates window. */
+.muted {
+  color: var(--text-secondary);
+}
+
+/* The preferred supplier and the Not the cheapest badge beside it. */
+.supplier {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+/* Under the empty state: Exchange rates, disabled, and why. */
+.emptyAction {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.reason {
+  margin: 0;
+  color: var(--text-secondary);
+}

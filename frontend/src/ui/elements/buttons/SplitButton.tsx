@@ -1,12 +1,15 @@
 import { children, createSignal, For, Show, type JSX } from 'solid-js';
 import * as DropdownMenu from '@kobalte/core/dropdown-menu';
+import { t } from '../../../intl';
 import { ChevronDownIcon } from '../../icons';
 import { createRipple } from '../../utils/createRipple';
+import { usePortalMount } from '../../utils/portalMount';
 import { Ripple } from './Ripple';
 import { ShortcutBadge } from '../keyboard/ShortcutBadge';
 import { ariaKeyshortcuts, type Shortcut } from '../../utils/shortcuts';
 // The collapse tiers, shared with <Button> so the two can't drift.
 import { collapseTier, type Collapsible } from './collapsible';
+import { createDisabledReason } from './DisabledReason';
 import styles from './SplitButton.module.css';
 
 export interface SplitButtonOption {
@@ -18,11 +21,13 @@ export interface SplitButtonOption {
    *  status-change menu that lists every status for context. */
   disabled?: boolean;
   /**
-   * Explanation shown as a native tooltip when the entry is disabled — the
-   * "disable with reason" convention (prefer disabling with an explanation over
-   * hiding an unavailable option; ui-surface cross-cutting).
+   * Why a disabled entry can't be picked, shown as text under its label
+   * (ui-standards/controls § blocked affordances: dimmed, with a textual
+   * marker). Words in the menu, not a tooltip: picking a disabled entry does
+   * nothing, so a reason behind a tap or hover would never be found on touch
+   * (kdd/disabled-reason). Only read while `disabled`.
    */
-  title?: string;
+  disabledReason?: string;
 }
 
 interface SplitButtonProps {
@@ -75,16 +80,19 @@ interface SplitButtonProps {
   mainLabel?: string;
   /**
    * Disable the whole control — both the main action and the caret menu. Prefer
-   * this (with `disabledTitle`) over hiding the button when the action is
+   * this (with `disabledReason`) over hiding the button when the action is
    * temporarily unavailable ("disable with an explanation" — ui-surface
    * cross-cutting).
    */
   disabled?: boolean;
   /**
-   * Native tooltip shown while `disabled` — the reason the action is
-   * unavailable.
+   * Why the control is disabled — the `<Button>` contract
+   * (kdd/disabled-reason). Only read while `disabled`. The main half then looks
+   * disabled but stays focusable, and a press, tap, focus or hover shows the
+   * reason in a bubble instead of acting; the caret stays plainly disabled, as
+   * its menu has nothing to offer.
    */
-  disabledTitle?: string;
+  disabledReason?: string;
   /**
    * Collapse the MAIN half to just its icon to save space (the `<Button>`
    * `collapsible` contract, same two tiers — `true` for phone widths <600px,
@@ -138,6 +146,9 @@ export const SplitButton = (props: SplitButtonProps) => {
 
   const mainRipple = createRipple();
   const caretRipple = createRipple();
+  // Inside a modal dialog the menu must mount in the dialog, or it opens
+  // behind it and takes no clicks (ui/utils/portalMount).
+  const portalMount = usePortalMount();
 
   const pick = (value: string) => {
     setInternal(value);
@@ -149,16 +160,26 @@ export const SplitButton = (props: SplitButtonProps) => {
   // Busy is inertness on top of any caller-set disabled — one accessor so both
   // halves and the ripples agree.
   const inert = () => props.disabled === true || props.loading === true;
+  // Disabled with a reason: the main half is aria-disabled and shows it on
+  // press, focus or hover (DisabledReason). Not while busy.
+  const blocked = createDisabledReason(
+    () =>
+      props.disabled && !props.loading
+        ? props.disabledReason || undefined
+        : undefined,
+    () => (props.testId ? `${props.testId}-main` : undefined)
+  );
+  const isBlocked = () => blocked.reason() !== undefined;
   // JSX-element props are lazy getters, and `icon` is read twice below (the
   // <Show> test + the insertion) — raw reads would create the passed element
   // twice per evaluation. Resolve once, as <Button> does
   // (kdd/solid-reactivity-pitfalls §3).
   const icon = children(() => props.icon);
-  // The main half's tooltip: the unavailability reason while disabled, else
-  // the label it is currently wearing — but only when collapsing is on, since
-  // a visible label needs no tooltip repeating it.
+  // The main half's tooltip: the label it is currently wearing, but only when
+  // collapsing is on, since a visible label needs no tooltip repeating it.
+  // None while a disabled reason applies: its bubble stands in.
   const mainTitle = () => {
-    if (props.disabled) return props.disabledTitle;
+    if (isBlocked()) return undefined;
     if (collapseTier(props.collapsible) === undefined) return undefined;
     return props.mainLabel ?? selectedOption()?.label;
   };
@@ -169,6 +190,7 @@ export const SplitButton = (props: SplitButtonProps) => {
           selection change on a menu pick. Always present: a live region has to
           exist BEFORE the text changes for the change to be announced. */}
       <button
+        ref={blocked.anchor}
         type="button"
         class={styles.main}
         data-variant={variant()}
@@ -177,7 +199,9 @@ export const SplitButton = (props: SplitButtonProps) => {
         // CSS matches the bare attribute for the first and the value for the
         // second, so 'narrow' collapses at both widths (see ./collapsible).
         data-collapsible={collapseTier(props.collapsible)}
-        disabled={inert()}
+        disabled={inert() && !isBlocked()}
+        aria-disabled={isBlocked() ? 'true' : undefined}
+        aria-describedby={isBlocked() ? blocked.id : undefined}
         aria-busy={props.loading || undefined}
         aria-live="polite"
         // The ARIA grammar, not the platform spelling — the badge below renders
@@ -186,9 +210,18 @@ export const SplitButton = (props: SplitButtonProps) => {
           props.shortcut ? ariaKeyshortcuts(props.shortcut) : undefined
         }
         title={mainTitle()}
-        onClick={() => {
+        onClick={event => {
+          if (isBlocked()) {
+            event.preventDefault();
+            blocked.show();
+            return;
+          }
           if (!inert()) props.onAction?.(selectedValue());
         }}
+        onFocus={() => isBlocked() && blocked.show()}
+        onBlur={() => isBlocked() && blocked.hide()}
+        onMouseEnter={() => isBlocked() && blocked.show()}
+        onMouseLeave={() => isBlocked() && blocked.hide()}
         onPointerDown={event => {
           // Guarded INSIDE the handler: event props aren't reactive, so a
           // handler chosen at JSX time would go stale when `loading` flips.
@@ -216,6 +249,7 @@ export const SplitButton = (props: SplitButtonProps) => {
           {shortcut => <ShortcutBadge shortcut={shortcut()} />}
         </Show>
         <Ripple ripples={mainRipple.ripples()} onDone={mainRipple.dismiss} />
+        <blocked.Bubble />
       </button>
 
       <DropdownMenu.Root placement="bottom-end" gutter={4}>
@@ -223,9 +257,8 @@ export const SplitButton = (props: SplitButtonProps) => {
           class={styles.caret}
           data-variant={variant()}
           data-testid={props.testId ? `${props.testId}-dropdown` : undefined}
-          aria-label={props.menuLabel ?? 'More options'}
+          aria-label={props.menuLabel ?? t('label.more-options')}
           disabled={inert()}
-          title={props.disabled ? props.disabledTitle : undefined}
           onPointerDown={event => {
             if (!inert()) caretRipple.onPointerDown(event);
           }}
@@ -236,8 +269,8 @@ export const SplitButton = (props: SplitButtonProps) => {
             onDone={caretRipple.dismiss}
           />
         </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content class={styles.content}>
+        <DropdownMenu.Portal mount={portalMount?.()}>
+          <DropdownMenu.Content class={styles.content} data-scroll-rail="">
             <For each={props.options}>
               {option => (
                 <DropdownMenu.Item
@@ -251,12 +284,30 @@ export const SplitButton = (props: SplitButtonProps) => {
                     option.value === selectedValue() ? 'true' : undefined
                   }
                   disabled={option.disabled}
-                  title={option.disabled ? option.title : undefined}
                   onSelect={() => {
                     if (!option.disabled) pick(option.value);
                   }}
                 >
-                  {option.label}
+                  <Show
+                    when={option.disabled && option.disabledReason}
+                    fallback={option.label}
+                  >
+                    {reason => (
+                      <span class={styles.itemText}>
+                        {option.label}
+                        <span
+                          class={styles.itemReason}
+                          data-testid={
+                            props.testId
+                              ? `${props.testId}-option-${option.value}-disabled-reason`
+                              : undefined
+                          }
+                        >
+                          {reason()}
+                        </span>
+                      </span>
+                    )}
+                  </Show>
                 </DropdownMenu.Item>
               )}
             </For>

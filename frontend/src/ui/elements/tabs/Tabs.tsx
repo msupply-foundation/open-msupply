@@ -1,5 +1,8 @@
 import {
   For,
+  Match,
+  Show,
+  Switch,
   createEffect,
   createSignal,
   on,
@@ -8,7 +11,12 @@ import {
   type JSX,
 } from 'solid-js';
 import * as KTabs from '@kobalte/core/tabs';
+import { CheckIcon } from '../../icons';
+import type { StepMark } from './stepTabName';
+import { createTabViews } from './tabViews';
 import styles from './Tabs.module.css';
+
+export type { StepMark } from './stepTabName';
 
 export interface TabDef {
   value: string;
@@ -25,6 +33,27 @@ export interface TabDef {
    * its own — e.g. the location picker's `location-fullness-*` filter.
    */
   testId?: string;
+  /**
+   * Make the tab a step in a record's fixed sequence (a tender's Plan → Items
+   * → Source …). `mark` is how far the record has got, worked out by the
+   * consumer from its status: it sets aria-current and the connectors.
+   * The marker shows a tick once the step's work is done — when it is
+   * `done`, or `finished` ahead of the status (a planned tender's Plan with
+   * every required field filled in) — and its number otherwise. The open
+   * step is ringed. `attention` says what must be fixed before the record
+   * can move on, in the tab's accessible name and hover title. `flagged`
+   * shows it on the strip: an amber "!" in an amber ring in place of the
+   * number (not on a ticked step). The consumer decides when: a tender
+   * leaves it off the open step, whose page already says what is missing.
+   * The step is still an ordinary tab: it can be opened whatever its mark.
+   * Tabs without `step` (a Summary) sit before the steps, set apart.
+   */
+  step?: {
+    mark: StepMark;
+    finished?: boolean;
+    attention?: string;
+    flagged?: boolean;
+  };
 }
 
 interface TabsProps {
@@ -87,6 +116,17 @@ export const Tabs = (props: TabsProps) => (
  * Must render inside a <Tabs> (it reads Kobalte's tabs context). Rendered as
  * the LAST child of a <Header>, it claims the header's bottom edge — see
  * Header.module.css.
+ *
+ * A strip wider than its box scrolls sideways rather than wrapping, and the
+ * selected tab is scrolled into view, so every label stays readable at phone
+ * width.
+ *
+ * Step tabs (TabDef.step) are numbered in order among the steps, and two
+ * steps side by side are joined by a connector — solid into a step the record
+ * has reached, dotted into one it hasn't. Connectors are aria-hidden siblings
+ * of the triggers, like the underline, so the underline spans only the tab.
+ * Each step's mark rides its accessible name (stepTabName) and aria-current
+ * marks the current step; the marker itself is decoration.
  */
 export const TabList = (props: {
   tabs: TabDef[];
@@ -101,6 +141,23 @@ export const TabList = (props: {
   let listEl: HTMLDivElement | undefined;
   const [pos, setPos] = createSignal<{ left: number; width: number }>();
 
+  const { values, view } = createTabViews(() => props.tabs);
+
+  // Whether the strip runs on past its start or end edge, so the edge fades
+  // to say there are more tabs to scroll to. Measured along the reading
+  // direction: scrollLeft runs negative right to left.
+  const [more, setMore] = createSignal({ start: false, end: false });
+  const measureOverflow = () => {
+    if (!listEl?.isConnected) return;
+    const max = listEl.scrollWidth - listEl.clientWidth;
+    const along = Math.abs(listEl.scrollLeft);
+    const start = along > 1;
+    const end = along < max - 1;
+    setMore(now =>
+      now.start === start && now.end === end ? now : { start, end }
+    );
+  };
+
   // Query the DOM rather than trusting context.selectedTab(): if the tabs
   // array is swapped the context can briefly hold a detached element.
   const measure = () => {
@@ -109,11 +166,38 @@ export const TabList = (props: {
       "[role='tab'][data-selected]"
     );
     if (active) setPos({ left: active.offsetLeft, width: active.offsetWidth });
+    measureOverflow();
+  };
+
+  // Bring the selected tab into view when the strip overflows, scrolling the
+  // strip alone: scrollIntoView would also scroll every box around it, so a
+  // strip mounted below the fold would pull the page down to it. Measured
+  // from screen positions rather than offsetLeft, so the same arithmetic
+  // holds right to left; the tab stops clear of the edge by the strip's
+  // scroll-padding.
+  const revealSelected = () => {
+    if (!listEl?.isConnected || listEl.scrollWidth <= listEl.clientWidth)
+      return;
+    const tab = listEl.querySelector<HTMLElement>(
+      "[role='tab'][data-selected]"
+    );
+    if (!tab) return;
+    const pad =
+      parseFloat(getComputedStyle(listEl).scrollPaddingInlineStart) || 0;
+    const strip = listEl.getBoundingClientRect();
+    const box = tab.getBoundingClientRect();
+    if (box.left < strip.left + pad)
+      listEl.scrollLeft += box.left - strip.left - pad;
+    else if (box.right > strip.right - pad)
+      listEl.scrollLeft += box.right - strip.right + pad;
   };
 
   onMount(() => {
     // Kobalte sets selectedTab in an effect of its own; measure after it.
-    queueMicrotask(measure);
+    queueMicrotask(() => {
+      measure();
+      revealSelected();
+    });
     // Labels reflow when the webfont lands (the prototype's underline sat
     // 1px off until the first interaction) — measure again then.
     document.fonts?.ready.then(measure);
@@ -130,30 +214,84 @@ export const TabList = (props: {
   createEffect(
     on([context.selectedTab, () => props.tabs], measure, { defer: true })
   );
+  createEffect(on(context.selectedTab, revealSelected, { defer: true }));
 
   return (
     <KTabs.List
       ref={listEl}
       class={styles.list}
       data-tab-bar=""
+      data-more-start={more().start ? '' : undefined}
+      data-more-end={more().end ? '' : undefined}
       aria-label={props.label}
+      onScroll={measureOverflow}
     >
-      <For each={props.tabs}>
-        {tab => (
-          <KTabs.Trigger
-            value={tab.value}
-            disabled={tab.disabled}
-            class={styles.trigger}
-            // Custom id when the strip has its own contracted scheme; otherwise
-            // tab-<value> per e2e/TESTIDS.md (value lowercased, spaces → '-').
-            data-testid={
-              tab.testId ??
-              `tab-${tab.value.toLowerCase().replace(/\s+/g, '-')}`
-            }
-          >
-            {tab.label}
-          </KTabs.Trigger>
-        )}
+      <For each={values()}>
+        {value => {
+          const tab = () => view(value).tab;
+          return (
+            <>
+              <Show when={view(value).connector}>
+                {connector => (
+                  <span
+                    class={styles.connector}
+                    data-reached={connector().reached || undefined}
+                    aria-hidden="true"
+                  />
+                )}
+              </Show>
+              <KTabs.Trigger
+                value={value}
+                disabled={tab().disabled}
+                class={styles.trigger}
+                // Custom id when the strip has its own contracted scheme;
+                // otherwise tab-<value> per e2e/TESTIDS.md (value lowercased,
+                // spaces → '-').
+                data-testid={
+                  tab().testId ??
+                  `tab-${value.toLowerCase().replace(/\s+/g, '-')}`
+                }
+                data-step-mark={view(value).stepMark}
+                data-step-ticked={view(value).ticked ? '' : undefined}
+                data-attention={tab().step?.attention ? '' : undefined}
+                data-flagged={view(value).flagged ? '' : undefined}
+                aria-current={view(value).ariaCurrent}
+                aria-label={view(value).ariaLabel}
+              >
+                <Show
+                  when={tab().step}
+                  fallback={
+                    <span class={styles.label} data-text={tab().label}>
+                      {tab().label}
+                    </span>
+                  }
+                >
+                  {/* The note's hover text sits on the step's visible content,
+                      hidden from assistive tech: the trigger's aria-label
+                      already ends with the note, and a `title` on the trigger
+                      would be read again as its description. */}
+                  <span
+                    class={styles.step}
+                    title={tab().step?.attention}
+                    aria-hidden="true"
+                  >
+                    <span class={styles.marker}>
+                      <Switch fallback={view(value).number}>
+                        <Match when={view(value).ticked}>
+                          <CheckIcon />
+                        </Match>
+                        <Match when={view(value).flagged}>!</Match>
+                      </Switch>
+                    </span>
+                    <span class={styles.label} data-text={tab().label}>
+                      {tab().label}
+                    </span>
+                  </span>
+                </Show>
+              </KTabs.Trigger>
+            </>
+          );
+        }}
       </For>
       <span
         class={styles.indicator}

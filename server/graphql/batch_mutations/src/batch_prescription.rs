@@ -38,6 +38,18 @@ use crate::{VecOrNone, to_standard_error};
     name = "SetPrescribedQuantityWithId",
     params(prescription_line::set_prescribed_quantity::SetPrescribedQuantityResponse)
 ))]
+#[graphql(concrete(
+    name = "InsertPrescriptionServiceLineResponseWithId",
+    params(prescription_line::service_line::insert::InsertResponse)
+))]
+#[graphql(concrete(
+    name = "UpdatePrescriptionServiceLineResponseWithId",
+    params(prescription_line::service_line::update::UpdateResponse)
+))]
+#[graphql(concrete(
+    name = "DeletePrescriptionServiceLineResponseWithId",
+    params(prescription_line::service_line::delete::DeleteResponse)
+))]
 
 pub struct MutationWithId<T: OutputType> {
     pub id: String,
@@ -59,6 +71,12 @@ type DeletePrescriptionsResponse =
 type SetPrescribedQuantityResponse = Option<
     Vec<MutationWithId<prescription_line::set_prescribed_quantity::SetPrescribedQuantityResponse>>,
 >;
+type InsertServiceLinesResponse =
+    Option<Vec<MutationWithId<prescription_line::service_line::insert::InsertResponse>>>;
+type UpdateServiceLinesResponse =
+    Option<Vec<MutationWithId<prescription_line::service_line::update::UpdateResponse>>>;
+type DeleteServiceLinesResponse =
+    Option<Vec<MutationWithId<prescription_line::service_line::delete::DeleteResponse>>>;
 
 #[derive(SimpleObject)]
 #[graphql(name = "BatchPrescriptionResponse")]
@@ -70,6 +88,9 @@ pub struct BatchResponse {
     update_prescriptions: UpdatePrescriptionsResponse,
     delete_prescriptions: DeletePrescriptionsResponse,
     set_prescribed_quantity: SetPrescribedQuantityResponse,
+    insert_prescription_service_lines: InsertServiceLinesResponse,
+    update_prescription_service_lines: UpdateServiceLinesResponse,
+    delete_prescription_service_lines: DeleteServiceLinesResponse,
 }
 
 #[derive(InputObject)]
@@ -81,6 +102,14 @@ pub struct BatchInput {
     pub delete_prescription_lines: Option<Vec<prescription_line::delete::DeleteInput>>,
     pub set_prescribed_quantity:
         Option<Vec<prescription_line::set_prescribed_quantity::SetPrescribedQuantityInput>>,
+    /// Run after the stock lines and before updatePrescriptions, so a status
+    /// change in the same batch sees them
+    pub insert_prescription_service_lines:
+        Option<Vec<prescription_line::service_line::insert::InsertInput>>,
+    pub update_prescription_service_lines:
+        Option<Vec<prescription_line::service_line::update::UpdateInput>>,
+    pub delete_prescription_service_lines:
+        Option<Vec<prescription_line::service_line::delete::DeleteInput>>,
     pub update_prescriptions: Option<Vec<prescription::update::UpdateInput>>,
     pub delete_prescriptions: Option<Vec<String>>,
     pub continue_on_error: Option<bool>,
@@ -117,6 +146,9 @@ impl BatchInput {
             delete_prescriptions,
             continue_on_error,
             set_prescribed_quantity,
+            insert_prescription_service_lines,
+            update_prescription_service_lines,
+            delete_prescription_service_lines,
         } = self;
 
         ServiceInput {
@@ -134,6 +166,12 @@ impl BatchInput {
                 .map(|inputs| inputs.into_iter().map(|input| input.to_domain()).collect()),
             delete_prescription: delete_prescriptions,
             continue_on_error,
+            insert_service_line: insert_prescription_service_lines
+                .map(|inputs| inputs.into_iter().map(|input| input.to_domain()).collect()),
+            update_service_line: update_prescription_service_lines
+                .map(|inputs| inputs.into_iter().map(|input| input.to_domain()).collect()),
+            delete_service_line: delete_prescription_service_lines
+                .map(|inputs| inputs.into_iter().map(|input| input.to_domain()).collect()),
         }
     }
 }
@@ -148,6 +186,9 @@ impl BatchResponse {
             update_prescription,
             delete_prescription,
             set_prescribed_quantity,
+            insert_service_line,
+            update_service_line,
+            delete_service_line,
         }: ServiceResult,
     ) -> Result<BatchResponse> {
         let result = BatchResponse {
@@ -158,6 +199,9 @@ impl BatchResponse {
             update_prescriptions: map_update_prescriptions(update_prescription)?,
             delete_prescriptions: map_delete_prescriptions(delete_prescription)?,
             set_prescribed_quantity: map_set_prescribed_quantity(set_prescribed_quantity)?,
+            insert_prescription_service_lines: map_insert_service_lines(insert_service_line)?,
+            update_prescription_service_lines: map_update_service_lines(update_service_line)?,
+            delete_prescription_service_lines: map_delete_service_lines(delete_service_line)?,
         };
 
         Ok(result)
@@ -287,6 +331,69 @@ fn map_set_prescribed_quantity(
     Ok(result.vec_or_none())
 }
 
+fn map_insert_service_lines(
+    responses: InsertServiceLinesResult,
+) -> Result<InsertServiceLinesResponse> {
+    let mut result = Vec::new();
+    for response in responses {
+        let mapped_response =
+            match prescription_line::service_line::insert::map_response(response.result) {
+                Ok(response) => response,
+                Err(standard_error) => {
+                    return Err(to_standard_error(response.input, standard_error));
+                }
+            };
+        result.push(MutationWithId {
+            id: response.input.id.clone(),
+            response: mapped_response,
+        });
+    }
+
+    Ok(result.vec_or_none())
+}
+
+fn map_update_service_lines(
+    responses: UpdateServiceLinesResult,
+) -> Result<UpdateServiceLinesResponse> {
+    let mut result = Vec::new();
+    for response in responses {
+        let mapped_response =
+            match prescription_line::service_line::update::map_response(response.result) {
+                Ok(response) => response,
+                Err(standard_error) => {
+                    return Err(to_standard_error(response.input, standard_error));
+                }
+            };
+        result.push(MutationWithId {
+            id: response.input.id.clone(),
+            response: mapped_response,
+        });
+    }
+
+    Ok(result.vec_or_none())
+}
+
+fn map_delete_service_lines(
+    responses: DeleteServiceLinesResult,
+) -> Result<DeleteServiceLinesResponse> {
+    let mut result = Vec::new();
+    for response in responses {
+        let mapped_response =
+            match prescription_line::service_line::delete::map_response(response.result) {
+                Ok(response) => response,
+                Err(standard_error) => {
+                    return Err(to_standard_error(response.input, standard_error));
+                }
+            };
+        result.push(MutationWithId {
+            id: response.input.id.clone(),
+            response: mapped_response,
+        });
+    }
+
+    Ok(result.vec_or_none())
+}
+
 #[cfg(test)]
 mod test {
     use async_graphql::EmptyMutation;
@@ -307,6 +414,11 @@ mod test {
                 InsertPrescription, InsertPrescriptionError, UpdatePrescription,
                 UpdatePrescriptionError,
             },
+        },
+        invoice_line::prescription_service_line::{
+            DeletePrescriptionServiceLine, DeletePrescriptionServiceLineError,
+            InsertPrescriptionServiceLine, InsertPrescriptionServiceLineError,
+            UpdatePrescriptionServiceLine, UpdatePrescriptionServiceLineError,
         },
         invoice_line::stock_out_line::{
             DeleteStockOutLine, DeleteStockOutLineError, InsertStockOutLine,
@@ -413,6 +525,36 @@ mod test {
                   }
                 }
               }
+              insertPrescriptionServiceLines {
+                id
+                response {
+                  ... on InsertPrescriptionServiceLineError {
+                    error {
+                      __typename
+                    }
+                  }
+                }
+              }
+              updatePrescriptionServiceLines {
+                id
+                response {
+                  ... on UpdatePrescriptionServiceLineError {
+                    error {
+                      __typename
+                    }
+                  }
+                }
+              }
+              deletePrescriptionServiceLines {
+                id
+                response {
+                  ... on DeletePrescriptionServiceLineError {
+                    error {
+                      __typename
+                    }
+                  }
+                }
+              }
             }
           }
 
@@ -470,6 +612,36 @@ mod test {
                     }
                   }
                 }
+              ],
+              "insertPrescriptionServiceLines": [
+                {
+                  "id": "id16",
+                  "response": {
+                    "error": {
+                      "__typename": "CannotEditInvoice"
+                    }
+                  }
+                }
+              ],
+              "updatePrescriptionServiceLines": [
+                {
+                  "id": "id17",
+                  "response": {
+                    "error": {
+                      "__typename": "RecordNotFound"
+                    }
+                  }
+                }
+              ],
+              "deletePrescriptionServiceLines": [
+                {
+                  "id": "id18",
+                  "response": {
+                    "error": {
+                      "__typename": "ForeignKeyError"
+                    }
+                  }
+                }
               ]
             }
           }
@@ -524,6 +696,26 @@ mod test {
                     },
                     result: Err(SetPrescribedQuantityError::InvoiceDoesNotExist),
                 }],
+                insert_service_line: vec![InputWithResult {
+                    input: InsertPrescriptionServiceLine {
+                        id: "id16".to_string(),
+                        ..Default::default()
+                    },
+                    result: Err(InsertPrescriptionServiceLineError::CannotEditInvoice),
+                }],
+                update_service_line: vec![InputWithResult {
+                    input: UpdatePrescriptionServiceLine {
+                        id: "id17".to_string(),
+                        ..Default::default()
+                    },
+                    result: Err(UpdatePrescriptionServiceLineError::LineDoesNotExist),
+                }],
+                delete_service_line: vec![InputWithResult {
+                    input: DeletePrescriptionServiceLine {
+                        id: "id18".to_string(),
+                    },
+                    result: Err(DeletePrescriptionServiceLineError::InvoiceDoesNotExist),
+                }],
             })
         }));
 
@@ -566,6 +758,7 @@ mod test {
                     result: Err(DeletePrescriptionError::NotAPrescriptionInvoice {}),
                 }],
                 set_prescribed_quantity: vec![],
+                ..Default::default()
             })
         }));
         let expected_message = "Bad user input";
@@ -595,7 +788,10 @@ mod test {
                   }
                 }
               ],
-              "updatePrescriptions": null
+              "updatePrescriptions": null,
+              "insertPrescriptionServiceLines": null,
+              "updatePrescriptionServiceLines": null,
+              "deletePrescriptionServiceLines": null
             }
           }
         );
@@ -622,6 +818,7 @@ mod test {
                 update_prescription: vec![],
                 delete_prescription: vec![],
                 set_prescribed_quantity: vec![],
+                ..Default::default()
             })
         }));
 

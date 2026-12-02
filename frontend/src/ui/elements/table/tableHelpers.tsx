@@ -4,7 +4,11 @@ import type {
   ColumnDefBase,
   ColumnMeta,
 } from '@tanstack/solid-table';
-import { localisedDate, localisedTime } from '../../../intl/formatDateTime';
+import {
+  localisedDate,
+  localisedDateTime,
+  localisedTime,
+} from '../../../intl/formatDateTime';
 import { calendarDateOrInstantToDate } from '../../../intl/calendarDate';
 import { formatNumber } from '../../../intl/formatNumber';
 import {
@@ -167,6 +171,18 @@ export const getTimeCell = <T,>(meta?: Meta): CellFragment<T> => ({
   },
 });
 
+// Date and time in ONE cell — the instant as the short date then the time
+// (localisedDateTime), blank when there's no value. For a list whose single
+// date column must also show, and sort, the time of day (a health centre's
+// Dispensing records); a log keeps the Date + Time pair above.
+export const getDateTimeCell = <T,>(meta?: Meta): CellFragment<T> => ({
+  meta: { ...meta },
+  cell: info => {
+    const value = info.getValue<string | Date | null | undefined>();
+    return value ? localisedDateTime(value) : '';
+  },
+});
+
 // Expiry dates: like getDateCell, but an almost-expired date (≤3 months to
 // expiry, past included — the old app's isAlmostExpired /
 // MINIMUM_EXPIRY_MONTHS) renders in the error colour, matching the old app's
@@ -202,10 +218,8 @@ export const getExpiryDateCell = <T,>(meta?: Meta): CellFragment<T> => ({
     // domain/allocation's isExpired, so the cell's tier always agrees with the
     // row's Expired/Near-expiry badge.
     const expired =
-      differenceInCalendarDays(
-        calendarDateOrInstantToDate(value),
-        new Date()
-      ) < 0;
+      differenceInCalendarDays(calendarDateOrInstantToDate(value), new Date()) <
+      0;
     return (
       <span
         class={
@@ -284,6 +298,25 @@ export const getFlagCell = <T,>(
  */
 export const AbsentValue = (props: { label: string }) => (
   <span class={styles.absentValue}>{props.label}</span>
+);
+
+/**
+ * A cell's message in words, stacked beneath the value it is about: a line
+ * error ("A reason is required.", a count that would take stock below zero)
+ * or a note on the value ("Above suggested"). The words are what a sighted
+ * user reads — a ring, a colour or an icon whose meaning only a screen reader
+ * announces never stands alone (spec/ui-standards/tables.md § cell errors).
+ *
+ * It follows its cell's alignment: end in a number column, start in a card
+ * field. `data-cell-message` lets a card's header BADGE slot drop it (a
+ * sentence there would squeeze the card title); a page whose column is a
+ * badge carries the words in a card-only body field instead
+ * (CARD_TABLE_MODEL.md § cellTone).
+ */
+export const CellMessage = (props: { children: JSX.Element }) => (
+  <span class={styles.cellMessage} data-cell-message>
+    {props.children}
+  </span>
 );
 
 /*

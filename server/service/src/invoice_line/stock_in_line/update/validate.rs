@@ -3,16 +3,18 @@ use crate::invoice::inbound_shipment::InboundShipmentType;
 use crate::{
     NullableUpdate,
     campaign::check_campaign_exists_including_deleted,
-    check_item_variant_exists, check_location_exists, check_location_type_is_valid,
+    check_item_variant_exists, check_location_in_store, check_location_type_is_valid,
     check_vvm_status_exists,
     invoice::{
-        check_invoice_exists, check_invoice_lines_are_editable, check_invoice_type, check_store,
+        check_invoice_exists, check_invoice_lines_are_editable, check_invoice_store,
+        check_invoice_type,
     },
     invoice_line::{
         stock_in_line::{check_batch, check_pack_size},
         validate::{
             check_item_exists, check_line_belongs_to_invoice, check_line_exists,
-            check_number_of_packs, check_price_is_not_negative,
+            check_line_not_associated_with_stocktake, check_number_of_packs,
+            check_price_is_not_negative,
         },
     },
     validate::{
@@ -80,18 +82,27 @@ pub fn validate(
     if check_other_party_store_is_disabled(connection, store_id, &invoice.name_id)? {
         return Err(OtherPartyStoreDisabled);
     }
-    if !check_store(&invoice, store_id) {
+    if !check_invoice_store(&invoice, store_id) {
         return Err(NotThisStoreInvoice);
     }
 
     if !check_batch(line_row, connection)? {
         return Err(BatchIsReserved);
     }
+    // Changing the item deletes the line's stock line (see generate), which a stocktake
+    // line that counts it would hold on to
+    if item
+        .as_ref()
+        .is_some_and(|item| item.id != line.item_row.id)
+        && !check_line_not_associated_with_stocktake(connection, line_row)?
+    {
+        return Err(LineUsedInStocktake);
+    }
     if let Some(NullableUpdate {
         value: Some(location),
     }) = &input.location
     {
-        if !check_location_exists(connection, store_id, location)? {
+        if !check_location_in_store(connection, store_id, location)? {
             return Err(LocationDoesNotExist);
         }
 

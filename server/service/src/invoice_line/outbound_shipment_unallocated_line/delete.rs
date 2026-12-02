@@ -3,7 +3,7 @@ use repository::{
 };
 
 use crate::{
-    invoice::{check_invoice_exists, check_store},
+    invoice::{check_invoice_exists, check_invoice_store},
     invoice_line::validate::check_line_row_exists,
     service_provider::ServiceContext,
 };
@@ -55,7 +55,7 @@ fn validate(
 
     let invoice = check_invoice_exists(&invoice_line.invoice_id, connection)?
         .ok_or(OutError::InvoiceDoesNotExist)?;
-    if !check_store(&invoice, store_id) {
+    if !check_invoice_store(&invoice, store_id) {
         return Err(OutError::NotThisStoreInvoice);
     }
 

@@ -22,7 +22,6 @@ import { Toolbar } from '../../../ui/layout/Header/Toolbar';
 import { HeaderToolbar } from '../../../ui/layout/Header/HeaderToolbar';
 import { Alert } from '../../../ui/elements/feedback/Alert';
 import { HStack } from '../../../ui/layout/Stack/HStack';
-import { StatusMarker } from '../../../ui/elements/feedback/StatusMarker';
 import { createSidePanelOpen } from '../../../ui/layout/SidePanel/createSidePanelOpen';
 import { createAddAction } from '../../../ui/utils/keyActions';
 import { ALT_M, ALT_N } from '../../../ui/utils/shortcuts';
@@ -40,6 +39,7 @@ import {
   type SortState,
 } from '../../../ui/elements/table/DataTable';
 import {
+  CellMessage,
   CommentHeader,
   getCellDefinition,
 } from '../../../ui/elements/table/tableHelpers';
@@ -51,7 +51,6 @@ import {
   constructFilters,
   type Filter,
 } from '../../../ui/elements/selectors/FilterBar';
-import { AlertTriangleIcon } from '../../../ui/icons';
 import { createTableConfig } from '../../../api/createTableConfig';
 import { createDebouncedEdit } from '../../../domain/debouncedEdit';
 import {
@@ -143,18 +142,19 @@ type SortKey =
   | 'requested';
 
 // The line filter, shaped like the wire filter the server-paginated lines
-// read will take (itemCodeOrName.like, hideOverMinimum — see the interim note
-// above), so the client-side match swaps to the server filter without a state
-// change.
+// read will take (itemCodeOrName.like, hideOverMinimum, hideZeroRequested —
+// see the interim note above), so the client-side match swaps to the server
+// filter without a state change.
 type LineFilter = {
   itemCodeOrName?: { like: string } | null;
   hideOverMinimum?: boolean | null;
+  hideZeroRequested?: boolean | null;
 };
 
 // The line table's filters (ui-standards § tables → filtering): the item
 // code/name search — the same chip the stocktake detail table keeps to hand —
-// and the hide-stock-over-minimum narrowing. Client-side for now, so no
-// debounce.
+// the hide-stock-over-minimum narrowing, and the optional hide-zero-quantity
+// narrowing (OMS-REG-REPL-04.105). Client-side for now, so no debounce.
 const lineFilters: Filter<LineFilter>[] = constructFilters<LineFilter>({
   itemCodeOrName: {
     label: () => t('label.code-or-name'),
@@ -186,6 +186,21 @@ const lineFilters: Filter<LineFilter>[] = constructFilters<LineFilter>({
         checked={props.filter().hideOverMinimum === true}
         onChange={checked =>
           props.setPartialFilter({ hideOverMinimum: checked ? true : null })
+        }
+      />
+    ),
+  },
+  hideZeroRequested: {
+    label: () => t('label.hide-zero-quantity'),
+    render: props => (
+      <FilterCheckbox
+        // Ticking hides the lines requesting nothing — a long order started
+        // from a master list is easier to work through. Unticked writes null.
+        label={t('label.hide-zero-quantity')}
+        testId={props.testId}
+        checked={props.filter().hideZeroRequested === true}
+        onChange={checked =>
+          props.setPartialFilter({ hideZeroRequested: checked ? true : null })
         }
       />
     ),
@@ -577,6 +592,8 @@ const InternalOrderDetailView: Component = () => {
           l.item.code.toLowerCase().includes(f) ||
           l.itemName.toLowerCase().includes(f)
       );
+    if (lineFilter().hideZeroRequested === true)
+      lines = lines.filter(l => l.requestedQuantity !== 0);
     if (lineFilter().hideOverMinimum === true) {
       const months = monthsThreshold(node);
       // Stock against the threshold months of the line's monthly demand.
@@ -641,8 +658,7 @@ const InternalOrderDetailView: Component = () => {
   const crumbs = (node: InternalOrderInfoFragment) => [
     {
       label: t('internal-order'),
-      onClick: () =>
-        navigate(`/${params.storeId}/replenishment/internal-order`),
+      to: `/${params.storeId}/replenishment/internal-order`,
     },
     { label: String(node.requisitionNumber) },
   ];
@@ -779,8 +795,10 @@ const InternalOrderDetailView: Component = () => {
     },
     {
       // Requested — under the excess-request preference a request ≥ 1 unit
-      // above the suggestion carries a red alert icon (the line-table
-      // counterpart of the editor banner).
+      // above the suggestion says so in words beneath the quantity ("Above
+      // suggested"; the line-table counterpart of the editor banner), not by
+      // an icon whose meaning only a screen reader announces (ui-standards
+      // tables › cell errors). A card body field, so the words stay on cards.
       c: {
         accessor: line => line.requestedQuantity,
         id: COL.requested,
@@ -793,18 +811,14 @@ const InternalOrderDetailView: Component = () => {
       cell: info => {
         const line = info.row.original;
         return (
-          // justify="end" keeps the number at the cell's inline-end, where the
-          // preset's right alignment put it before the marker joined it.
-          <HStack gap="sm" justify="end">
-            <Show when={isExcess(line)}>
-              <StatusMarker
-                severity="error"
-                icon={AlertTriangleIcon}
-                label={t('messages.requested-exceeds-suggested')}
-              />
-            </Show>
+          <>
             {numWithDoses(line, line.requestedQuantity)}
-          </HStack>
+            <Show when={isExcess(line)}>
+              <CellMessage>
+                {t('requisition.line-message.above-suggested')}
+              </CellMessage>
+            </Show>
+          </>
         );
       },
     },
@@ -904,26 +918,22 @@ const InternalOrderDetailView: Component = () => {
                 reasonFlaggedIds().has(line.id) ? 'error' : undefined,
             }),
             // A send's reasons backstop flags every offending line's Reason
-            // cell (OMS-REG-REPL-04.81): a red alert beside the (usually empty)
-            // reason text, and the cell ringed (cellTone above).
-            // TO-DO(#1782): state the missing reason in words on screen
-            // beneath the reason; the marker's label reaches screen readers
-            // only.
+            // cell (OMS-REG-REPL-04.81): a short message beneath the (usually
+            // empty) reason, and the cell ringed (cellTone above) — words on
+            // screen, not only the ring (ui-standards tables › cell errors,
+            // #1782). Reason is a card BODY field, so the message stays with
+            // it on a card; no card-only field is needed.
             cell: info => {
               const line = info.row.original;
               return (
-                <HStack gap="sm">
-                  <Show when={reasonFlaggedIds().has(line.id)}>
-                    <StatusMarker
-                      severity="error"
-                      icon={AlertTriangleIcon}
-                      label={t(
-                        'error.reasons-not-provided-program-requisition'
-                      )}
-                    />
-                  </Show>
+                <>
                   {line.reason?.reason ?? ''}
-                </HStack>
+                  <Show when={reasonFlaggedIds().has(line.id)}>
+                    <CellMessage>
+                      {t('requisition.line-error.reason-not-provided')}
+                    </CellMessage>
+                  </Show>
+                </>
               );
             },
           },
@@ -1146,7 +1156,9 @@ const InternalOrderDetailView: Component = () => {
                       collapsible="narrow"
                       testId="add-item-button"
                       disabled={!canAddLines()}
-                      disabledTitle={t('error.cannot-add-items-to-requisition')}
+                      disabledReason={t(
+                        'error.cannot-add-items-to-requisition'
+                      )}
                       value={addChoice()}
                       onValueChange={setAddChoice}
                       shortcut={ALT_N}
@@ -1354,7 +1366,8 @@ const InternalOrderDetailView: Component = () => {
                   }
                   emptyMessage={
                     (lineFilter().itemCodeOrName?.like ?? '').trim() ||
-                    lineFilter().hideOverMinimum === true
+                    lineFilter().hideOverMinimum === true ||
+                    lineFilter().hideZeroRequested === true
                       ? t('error.no-items-filter-on')
                       : t('error.no-internal-order-items')
                   }

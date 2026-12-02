@@ -1,0 +1,14 @@
+/* The caret after the label: says the button opens a menu. Sized as
+   SplitButton's caret. */
+.caret {
+  margin-inline-start: var(--space-1);
+  font-size: 1.125rem;
+  vertical-align: -0.2em;
+}
+
+/* An option's glyph, quieter than its label. */
+.optionIcon {
+  display: inline-flex;
+  font-size: 1.125rem;
+  color: var(--text-secondary);
+}

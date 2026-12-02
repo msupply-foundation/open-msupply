@@ -28,9 +28,10 @@ pub trait VVMServiceTrait: Sync + Send {
     fn get_vvm_status_logs_by_stock_line(
         &self,
         connection: &StorageConnection,
+        store_id: &str,
         stock_line_id: &str,
     ) -> Result<Vec<VVMStatusLogRow>, RepositoryError> {
-        get_vvm_status_logs_by_stock_line(connection, stock_line_id)
+        get_vvm_status_logs_by_stock_line(connection, store_id, stock_line_id)
     }
 
     fn insert_vvm_status_log(

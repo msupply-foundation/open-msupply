@@ -1,7 +1,9 @@
 use super::{InsertStockOutLine, InsertStockOutLineError};
 use crate::{
     check_vvm_status_exists,
-    invoice::{check_invoice_exists, check_invoice_is_editable, check_invoice_type, check_store},
+    invoice::{
+        check_invoice_exists, check_invoice_is_editable, check_invoice_store, check_invoice_type,
+    },
     invoice_line::{
         LocationIsOnHoldError, check_batch_exists, check_batch_on_hold, check_existing_stock_line,
         check_location_on_hold, invoice_backdated_date,
@@ -37,7 +39,7 @@ pub fn validate(
         return Err(NumberOfPacksBelowZero);
     }
 
-    if !check_store(&invoice, store_id) {
+    if !check_invoice_store(&invoice, store_id) {
         return Err(NotThisStoreInvoice);
     }
     let existing_stock = check_existing_stock_line(
@@ -73,8 +75,10 @@ pub fn validate(
         .unwrap_or(batch.location_row.clone().map(|l| l.id));
 
     if let Some(location_id) = location_id {
+        // Any store's read: no request field names this location; it's the batch's own, or one
+        // server code passes in. Its store isn't checked here yet (#2498).
         let location = LocationRowRepository::new(connection)
-            .find_one_by_id(&location_id)?
+            .find_one_by_id_any_store(&location_id)?
             .ok_or(LocationNotFound)?;
 
         check_location_on_hold(&Some(location), &input.r#type).map_err(|e| match e {

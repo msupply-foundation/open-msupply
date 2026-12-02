@@ -69,6 +69,7 @@ export const CONTEXT_TYPES = [
   'CUSTOMER_RETURN',
   'STOCK_MOVEMENT',
   'PRESCRIPTION_REQUEST',
+  'TENDER',
 ];
 
 const CONVERT_DATA_TYPES = ['BoaJs', 'Extism'];

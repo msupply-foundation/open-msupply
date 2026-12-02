@@ -1,0 +1,21 @@
+{% set schedule = data.schedule %}
+<table class="header_section">
+  <tr>
+    <td class="header_title" excel-cell="A1" excel-type="title">
+      {{ t(k="report.tender-items-schedule", f="Tender Items Schedule") }}
+    </td>
+    <td class="header_draft">
+      {% if schedule.isDraft %}<span class="draft" excel-cell="E1" excel-type="bold">{{ t(k="label.draft", f="Draft") }}</span>{% endif %}
+    </td>
+  </tr>
+</table>
+<table class="heading">
+  <tr>
+    <td class="heading_label" excel-cell="A2" excel-type="bold">{{ t(k="label.tender", f="Tender") }}</td>
+    <td class="heading_value"><span excel-cell="B2">{{ schedule.number }}</span>{% if schedule.description %} · <span excel-cell="C2">{{ schedule.description }}</span>{% endif %}</td>
+  </tr>
+  <tr>
+    <td class="heading_label" excel-cell="A3" excel-type="bold">{{ t(k="label.incoterm", f="Incoterm") }}</td>
+    <td class="heading_value" excel-cell="B3">{{ schedule.incoterm }}</td>
+  </tr>
+</table>

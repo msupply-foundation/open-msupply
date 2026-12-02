@@ -84,12 +84,26 @@ pub mod do_not_print_placeholder_line_labels;
 pub use do_not_print_placeholder_line_labels::*;
 pub mod prompt_for_batch_and_expiry_on_inbound_shipments;
 pub use prompt_for_batch_and_expiry_on_inbound_shipments::*;
+pub mod can_confirm_own_tender;
+pub use can_confirm_own_tender::*;
+pub mod dispensing_screen;
+pub use dispensing_screen::*;
+pub mod use_unnamed_patient;
+pub use use_unnamed_patient::*;
+pub mod start_with_unnamed_patient;
+pub use start_with_unnamed_patient::*;
+pub mod ask_for_patient_type;
+pub use ask_for_patient_type::*;
 pub mod blind_stocktake;
 pub use blind_stocktake::*;
 pub mod global_logo;
 pub use global_logo::*;
 pub mod decimal_places_for_numbers;
 pub use decimal_places_for_numbers::*;
+pub mod tender_price_blind_methods;
+pub use tender_price_blind_methods::*;
+pub mod report_store_tags;
+pub use report_store_tags::*;
 
 pub struct PreferenceProvider {
     // Global preferences
@@ -117,6 +131,7 @@ pub struct PreferenceProvider {
     pub receive_payments_from_prescriptions: ReceivePaymentsFromPrescriptions,
     pub global_logo: GlobalLogo,
     pub decimal_places_for_numbers: DecimalPlacesForNumbers,
+    pub tender_price_blind_methods: TenderPriceBlindMethods,
 
     // Store preferences
     pub blind_stocktake: BlindStocktake,
@@ -147,6 +162,13 @@ pub struct PreferenceProvider {
     pub show_indicative_price_in_requisitions: ShowIndicativePriceInRequisitions,
     pub do_not_print_placeholder_line_labels: DoNotPrintPlaceholderLineLabels,
     pub prompt_for_batch_and_expiry_on_inbound_shipments: PromptForBatchAndExpiryOnInboundShipments,
+    pub can_confirm_own_tender: CanConfirmOwnTender,
+
+    // Dispensing (#2188): global, and a store may have its own value
+    pub dispensing_screen: DispensingScreen,
+    pub use_unnamed_patient: UseUnnamedPatient,
+    pub start_with_unnamed_patient: StartWithUnnamedPatient,
+    pub ask_for_patient_type: AskForPatientType,
 }
 
 pub fn get_preference_provider() -> PreferenceProvider {
@@ -176,6 +198,7 @@ pub fn get_preference_provider() -> PreferenceProvider {
         receive_payments_from_prescriptions: ReceivePaymentsFromPrescriptions,
         global_logo: GlobalLogo,
         decimal_places_for_numbers: DecimalPlacesForNumbers,
+        tender_price_blind_methods: TenderPriceBlindMethods,
 
         // Store preferences
         blind_stocktake: BlindStocktake,
@@ -206,5 +229,10 @@ pub fn get_preference_provider() -> PreferenceProvider {
         show_indicative_price_in_requisitions: ShowIndicativePriceInRequisitions,
         do_not_print_placeholder_line_labels: DoNotPrintPlaceholderLineLabels,
         prompt_for_batch_and_expiry_on_inbound_shipments: PromptForBatchAndExpiryOnInboundShipments,
+        can_confirm_own_tender: CanConfirmOwnTender,
+        dispensing_screen: DispensingScreen,
+        use_unnamed_patient: UseUnnamedPatient,
+        start_with_unnamed_patient: StartWithUnnamedPatient,
+        ask_for_patient_type: AskForPatientType,
     }
 }

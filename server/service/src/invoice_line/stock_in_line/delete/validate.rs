@@ -1,8 +1,8 @@
 use crate::invoice::inbound_shipment::InboundShipmentType;
 use crate::{
     invoice::{
-        check_invoice_exists, check_invoice_lines_are_editable, check_invoice_type, check_store,
-        is_deletable_self_transfer,
+        check_invoice_exists, check_invoice_lines_are_editable, check_invoice_store,
+        check_invoice_type, is_deletable_self_transfer,
     },
     invoice_line::{
         stock_in_line::{check_batch, check_lines_locked_by_authorisation},
@@ -29,7 +29,7 @@ pub fn validate(
     let line = check_line_row_exists(connection, &input.id)?.ok_or(LineDoesNotExist)?;
     let invoice = check_invoice_exists(&line.invoice_id, connection)?.ok_or(InvoiceDoesNotExist)?;
 
-    if !check_store(&invoice, store_id) {
+    if !check_invoice_store(&invoice, store_id) {
         return Err(NotThisStoreInvoice);
     }
     if !check_invoice_type(&invoice, input.r#type.to_domain()) {
@@ -59,7 +59,7 @@ pub fn validate(
     if !check_line_belongs_to_invoice(&line, &invoice) {
         return Err(NotThisInvoiceLine(line.invoice_id));
     }
-    if !check_line_not_associated_with_stocktake(connection, &line.id, store_id.to_string()) {
+    if !check_line_not_associated_with_stocktake(connection, &line)? {
         return Err(LineUsedInStocktake);
     }
     if !deleting_self_transfer_shipment && check_line_linked(&line) {

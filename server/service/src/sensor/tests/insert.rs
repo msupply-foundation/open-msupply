@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod query {
-    use repository::mock::mock_store_a;
+    use repository::mock::{mock_sensor_in_another_store, mock_store_a, mock_store_b};
     use repository::{EqualFilter, SensorType};
     use repository::{
         Sensor, SensorFilter, SensorRepository, SensorRow, mock::MockDataInserts,
@@ -23,7 +23,7 @@ mod query {
         let context = service_provider
             .context(mock_store_a().id, "".to_string())
             .unwrap();
-        let service = service_provider.sensor_service;
+        let service = &service_provider.sensor_service;
 
         let sensors_in_store = sensor_repository
             .query_by_filter(
@@ -61,6 +61,35 @@ mod query {
                 },
             ),
             Err(InsertSensorError::SensorWithSerialAlreadyExists)
+        );
+
+        // A serial already in a store other than store A
+        let store_b_context = service_provider
+            .context(mock_store_b().id, "".to_string())
+            .unwrap();
+        let sensors_before = sensor_repository
+            .query_by_filter(SensorFilter::new())
+            .unwrap();
+        assert_eq!(
+            service.insert_sensor(
+                &store_b_context,
+                InsertSensor {
+                    id: "new_store_b_id".to_string(),
+                    serial: mock_sensor_in_another_store().serial,
+                    name: None,
+                    is_active: None,
+                    r#type: SensorType::BlueMaestro,
+                    log_interval: None,
+                    battery_level: None,
+                },
+            ),
+            Err(InsertSensorError::SensorWithSerialAlreadyExists)
+        );
+        assert_eq!(
+            sensor_repository
+                .query_by_filter(SensorFilter::new())
+                .unwrap(),
+            sensors_before
         );
     }
 

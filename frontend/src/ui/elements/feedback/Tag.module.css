@@ -1,0 +1,16 @@
+/* StatusChip's pill (padding, radius, line height) without the dot, a shade
+   paler, so beside a status chip the status leads. The size is pinned rather
+   than relative, so a record's tags match whether they ride the title's line
+   or the smaller text under it. The label keeps the body text colour for AA
+   contrast in both themes. */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.5rem;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--tag-colour) 14%, transparent);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  color: var(--text-body);
+  white-space: nowrap;
+}
