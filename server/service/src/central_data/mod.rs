@@ -906,7 +906,11 @@ fn import_sheets<'a>(
         // Record id → first row that changes it.
         let mut seen: HashMap<String, u32> = HashMap::new();
         for sheet_row in &sheet.rows {
-            let row = Row::new(sheet, sheet_row);
+            let number = sheet_row.number;
+            let row = Row {
+                changed_by: Some(&seen),
+                ..Row::new(sheet, sheet_row)
+            };
             let outcome = match rows.import_row(connection, &row) {
                 Ok(outcome) => outcome,
                 Err(RowFailure::Invalid(errors)) => {
@@ -922,26 +926,26 @@ fn import_sheets<'a>(
                 Change::Deleted => &mut changes.deleted,
                 Change::Unchanged => {
                     changes.unchanged += 1;
-                    counted.insert((sheet.name.clone(), row.number), Change::Unchanged);
+                    counted.insert((sheet.name.clone(), number), Change::Unchanged);
                     continue;
                 }
             };
-            let first = *seen.entry(outcome.record_id).or_insert(row.number);
-            if first != row.number {
+            let first = *seen.entry(outcome.record_id).or_insert(number);
+            if first != number {
                 summary.add_errors([RowError {
                     sheet: sheet.name.clone(),
-                    row: Some(row.number),
+                    row: Some(number),
                     column: None,
                     message: format!("Row {first} already changes this record"),
                 }]);
                 continue;
             }
             *count += 1;
-            counted.insert((sheet.name.clone(), row.number), outcome.change);
+            counted.insert((sheet.name.clone(), number), outcome.change);
             if summary.changes.len() < MAX_ROWS_LISTED {
                 summary.changes.push(RowChange {
                     sheet: sheet.name.clone(),
-                    row: row.number,
+                    row: number,
                     record: outcome.record,
                     change: outcome.change,
                     fields: outcome.fields,

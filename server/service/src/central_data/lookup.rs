@@ -378,6 +378,22 @@ pub fn record_conflict(
     )
 }
 
+/// For a row whose lookup key another record already has. Names the earlier row that has it, or
+/// else the record's id. `record` is `None` for a record named only by its key.
+pub fn key_taken(
+    column: &str,
+    key: &str,
+    record: Option<&str>,
+    saved_id: &str,
+    earlier_row: Option<u32>,
+) -> String {
+    let by = record.map_or(String::new(), |record| format!(" by {record}"));
+    match earlier_row {
+        Some(earlier_row) => format!("{column} {key} is already used{by} on row {earlier_row}"),
+        None => format!("{column} {key} is already used{by} (id {saved_id})"),
+    }
+}
+
 /// A row's reference that differs from its record's, in a lookup key. On the code column if the
 /// row fills it, else the id column; each is (column, saved value).
 fn reference_conflict(
@@ -576,6 +592,19 @@ pub fn find_record<T: KeyedTable>(
             record_conflict(column, name(saved), saved.key(), saved.id(), key, id),
         )
     };
+    let taken = |saved: &T::Record, key: &str| {
+        let record = name(saved);
+        row.error(
+            column,
+            key_taken(
+                column,
+                key,
+                (record != saved.key()).then_some(record),
+                saved.id(),
+                row.changed_by(saved.id()),
+            ),
+        )
+    };
     let Some(key) = key else {
         return Ok(Ok(match id {
             Some(id) => table.find_by_id(id)?,
@@ -592,7 +621,7 @@ pub fn find_record<T: KeyedTable>(
                 Some(saved) => Err(conflict(&saved, id, key)),
                 // A new id beside a saved key is a copied row with one column edited.
                 None => match by_key.first() {
-                    Some(saved) => Err(conflict(saved, id, key)),
+                    Some(saved) => Err(taken(saved, key)),
                     None => Ok(None),
                 },
             },

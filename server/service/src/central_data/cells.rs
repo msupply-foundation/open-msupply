@@ -1,5 +1,6 @@
 use super::sheet::{Sheet, SheetRow, Value};
 use repository::trim_spaces;
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct RowError {
@@ -65,6 +66,8 @@ pub struct Row<'a> {
     pub number: u32,
     pub headers: &'a [String],
     pub cells: &'a [String],
+    /// Record id → the earlier row of this sheet that changed it, for a message naming that row.
+    pub changed_by: Option<&'a HashMap<String, u32>>,
 }
 
 impl<'a> Row<'a> {
@@ -74,7 +77,13 @@ impl<'a> Row<'a> {
             number: row.number,
             headers: &sheet.headers,
             cells: &row.cells,
+            changed_by: None,
         }
+    }
+
+    /// The earlier row of this sheet that changed the record, if one did.
+    pub fn changed_by(&self, record_id: &str) -> Option<u32> {
+        self.changed_by?.get(record_id).copied()
     }
 
     /// `None` when the sheet has no such column. A blank cell is `Some("")`.
@@ -260,6 +269,7 @@ mod tests {
             number: 7,
             headers: &headers,
             cells: &cells,
+            changed_by: None,
         });
     }
 
@@ -285,6 +295,7 @@ mod tests {
                 number: 2,
                 headers: &headers,
                 cells: &cells,
+                changed_by: None,
             };
             row.found_by("code").to_string()
         };

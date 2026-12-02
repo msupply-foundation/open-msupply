@@ -1462,7 +1462,7 @@ async fn a_code_finds_a_location_type_an_earlier_row_adds() {
             (
                 3,
                 Some("code"),
-                "code and id conflict: Cold has code COLD and id cold_a, but this row has code COLD and id cold_b"
+                "code COLD is already used by Cold on row 2"
             ),
             (4, None, "Row 2 already changes this record"),
         ]
@@ -1601,7 +1601,7 @@ async fn a_location_type_code_is_not_changed_by_import() {
             (
                 3,
                 Some("code"),
-                "code and id conflict: Unused has code UNUSED and id unused_type, but this row has code UNUSED and id new_id"
+                "code UNUSED is already used by Unused (id unused_type)"
             ),
         ]
     );
@@ -3180,12 +3180,12 @@ async fn an_item_code_is_not_changed_or_taken_by_import() {
             (
                 3,
                 Some("code"),
-                "code and id conflict: Amoxicillin has code AMOX and id amox, but this row has code AMOX and id copy_id"
+                "code AMOX is already used by Amoxicillin on row 2"
             ),
             (
                 4,
                 Some("code"),
-                "code and id conflict: Paracetamol has code PARA and id paracetamol, but this row has code PARA and id new_id"
+                "code PARA is already used by Paracetamol (id paracetamol)"
             ),
             (
                 5,
@@ -4047,13 +4047,9 @@ async fn a_username_finds_its_user_in_any_case_and_is_not_changed_or_taken() {
             (
                 3,
                 Some("username"),
-                "username and id conflict: anna has username anna and id anna, but this row has username ANNA and id new_id"
+                "username ANNA is already used (id anna)"
             ),
-            (
-                5,
-                Some("username"),
-                "username and id conflict: Dan has username Dan and id dan_1, but this row has username DAN and id dan_2"
-            ),
+            (5, Some("username"), "username DAN is already used on row 4"),
         ]
     );
 
@@ -4206,6 +4202,41 @@ async fn a_row_without_delete_restores_a_deleted_user() {
         UserAccountService::new(&connection)
             .verify_password("anna", "secret")
             .is_ok()
+    );
+}
+
+// covers: OMS-REG-CDIO-01.213
+
+#[actix_rt::test]
+async fn a_deleted_users_username_is_taken_and_the_error_says_so() {
+    let (connection, service_provider, dir, hash) =
+        user_setup("central_data_user_deleted_taken").await;
+    let ctx = as_user(&service_provider, IMPORTER);
+    UserAccountRowRepository::new(&connection)
+        .upsert_one(&UserAccountRow {
+            deleted_datetime: Some(chrono::Utc::now().naive_utc()),
+            ..anna(&hash)
+        })
+        .unwrap();
+
+    let path = write_file(
+        dir.path(),
+        user_sheet(vec![user_row(
+            "new_id",
+            "anna",
+            &[(2, "pw"), (4, "ENGLISH")],
+        )]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("username"),
+            "username anna is already used by a deleted user (id anna)"
+        )]
     );
 }
 
@@ -5603,7 +5634,7 @@ async fn a_name_code_and_type_are_not_changed_or_taken_by_import() {
             (
                 4,
                 Some("code"),
-                "code and id conflict: Central clinic has code CL1 and id clinic, but this row has code CL1 and id copy"
+                "code CL1 is already used by Central clinic (id clinic)"
             ),
             (
                 6,
@@ -6429,11 +6460,7 @@ async fn a_store_code_is_not_taken_and_its_site_must_be_on_the_server() {
     assert_eq!(
         row_errors(&summary),
         vec![
-            (
-                2,
-                Some("code"),
-                "code and id conflict: MS has code MS and id store_main, but this row has code MS and id new"
-            ),
+            (2, Some("code"), "code MS is already used (id store_main)"),
             (3, Some("site_id"), "Site 99 isn't on this server"),
             (4, Some("site_id"), "Site 99 isn't on this server"),
         ]
