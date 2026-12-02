@@ -664,6 +664,9 @@ fn upsert_failure(row: &Row, name: &NameRow, error: UpsertNameError) -> RowFailu
         UpsertNameError::InvalidCustomData => row
             .error(CUSTOM_DATA, "custom_data must be JSON, or blank")
             .into(),
+        UpsertNameError::NegativeFreightFactor => row
+            .error(FREIGHT_FACTOR, "freight_factor can't be negative")
+            .into(),
     }
 }
 
