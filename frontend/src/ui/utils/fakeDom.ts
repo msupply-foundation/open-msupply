@@ -42,9 +42,16 @@ export interface FakeEvent {
   target: FakeElement;
   currentTarget: FakeElement;
   key?: string;
+  /** A popover's `toggle` event: the state it moved to. */
+  newState?: 'open' | 'closed';
   defaultPrevented: boolean;
   preventDefault: () => void;
+  propagationStopped: boolean;
+  stopPropagation: () => void;
 }
+
+// Every open popover, in any tree: what showing an `auto` one closes.
+const openPopovers = new Set<FakeElement>();
 
 export class FakeElement extends FakeNodeBase {
   nodeType = 1;
@@ -54,16 +61,81 @@ export class FakeElement extends FakeNodeBase {
   // Solid's delegated handlers (`$$click`) and plain properties land here.
   [key: string]: unknown;
   tagName: string;
+  /** Inline styles a component sets (a popover's measured top/left). */
+  style: Record<string, string> = {};
   constructor(tagName: string) {
     super();
     this.tagName = tagName;
   }
-  get firstChild() {
-    return this.childNodes[0] ?? null;
-  }
-  // Read by Solid's spread (a component spreading its rest, and Dynamic).
+  // Solid's spread reads it (a component spreading its rest, Dynamic, and a
+  // custom element's name, which has a dash).
   get nodeName() {
     return this.tagName.toUpperCase();
+  }
+  get classList() {
+    const names = () =>
+      (this.getAttribute('class') ?? '').split(/\s+/).filter(Boolean);
+    return {
+      add: (...add: string[]) =>
+        this.setAttribute(
+          'class',
+          [...new Set([...names(), ...add])].join(' ')
+        ),
+      remove: (...remove: string[]) =>
+        this.setAttribute(
+          'class',
+          names()
+            .filter(n => !remove.includes(n))
+            .join(' ')
+        ),
+      contains: (name: string) => names().includes(name),
+    };
+  }
+  contains(node: Child | null): boolean {
+    if (!node) return false;
+    if (node === (this as unknown as Child)) return true;
+    return this.childNodes.some(
+      c => c === node || (c instanceof FakeElement && c.contains(node))
+    );
+  }
+  // The native Popover API, as far as a component drives it: open state, the
+  // `toggle` event a closing popover fires (light dismiss, Escape), and the
+  // platform's rule that showing an `auto` popover closes every open `auto`
+  // popover that isn't its ancestor (a `manual` one closes nothing).
+  popoverOpen = false;
+  showPopover() {
+    if (this.popoverOpen) return;
+    if (this.getAttribute('popover') === 'auto')
+      for (const open of [...openPopovers])
+        if (open.getAttribute('popover') === 'auto' && !open.contains(this))
+          open.hidePopover();
+    this.popoverOpen = true;
+    openPopovers.add(this);
+  }
+  hidePopover() {
+    if (!this.popoverOpen) return;
+    this.popoverOpen = false;
+    openPopovers.delete(this);
+    fire(this, 'toggle', { newState: 'closed' });
+  }
+  matches(selector: string) {
+    return selector === ':popover-open' && this.popoverOpen;
+  }
+  // Geometry: a box, so placement code runs to the end.
+  offsetHeight = 20;
+  offsetWidth = 100;
+  getBoundingClientRect() {
+    return {
+      top: 100,
+      bottom: 120,
+      left: 100,
+      right: 200,
+      width: 100,
+      height: 20,
+    };
+  }
+  get firstChild() {
+    return this.childNodes[0] ?? null;
   }
   setAttribute(name: string, value: string) {
     this.attributes.set(name, String(value));
@@ -172,6 +244,10 @@ export const fire = (
     preventDefault() {
       event.defaultPrevented = true;
     },
+    propagationStopped: false,
+    stopPropagation() {
+      event.propagationStopped = true;
+    },
     ...init,
   };
   const delegated = el[`$$${type}`];
@@ -221,8 +297,11 @@ export const parse = (html: string): FakeElement => {
 
 export const fakeDocument = {
   activeElement: null as FakeElement | null,
-  // Solid's templates come through a <template>; an element Dynamic renders
-  // by name (a heading at its rank) is created as itself.
+  // Where a <Portal> with no mount renders.
+  body: new FakeElement('body'),
+  // Solid's templates are <template>s; anything else (a portal's wrapper, or
+  // an element Dynamic renders by name, such as a heading at its rank) is an
+  // element.
   createElement: (tag: string) =>
     tag === 'template'
       ? {
@@ -233,9 +312,57 @@ export const fakeDocument = {
         }
       : new FakeElement(tag),
   createTextNode: (data: string) => new FakeText(data),
-  addEventListener: () => {},
-  removeEventListener: () => {},
+  // Document listeners (Solid's delegation, a component's outside-press and
+  // Escape handlers): kept, and run only by fireOnDocument.
+  listeners: new Map<string, ((e: FakeEvent) => void)[]>(),
+  addEventListener(type: string, fn: (e: FakeEvent) => void) {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]);
+  },
+  removeEventListener(type: string, fn: (e: FakeEvent) => void) {
+    this.listeners.set(
+      type,
+      (this.listeners.get(type) ?? []).filter(f => f !== fn)
+    );
+  },
+};
+
+/**
+ * Dispatch `type` to the document's listeners, as an event from `target`
+ * reaching the document. Returns the event, to check `defaultPrevented`.
+ */
+export const fireOnDocument = (
+  type: string,
+  target: FakeElement,
+  init: Partial<FakeEvent> = {}
+): FakeEvent => {
+  const event: FakeEvent = {
+    type,
+    target,
+    currentTarget: target,
+    defaultPrevented: false,
+    preventDefault() {
+      event.defaultPrevented = true;
+    },
+    propagationStopped: false,
+    stopPropagation() {
+      event.propagationStopped = true;
+    },
+    ...init,
+  };
+  for (const fn of fakeDocument.listeners.get(type) ?? []) fn(event);
+  return event;
 };
 
 vi.stubGlobal('document', fakeDocument);
-vi.stubGlobal('window', { document: fakeDocument });
+vi.stubGlobal('window', {
+  document: fakeDocument,
+  innerWidth: 1024,
+  innerHeight: 768,
+  addEventListener: () => {},
+  removeEventListener: () => {},
+});
+// A <Portal> checks its mount against it (a <head> mount is special-cased).
+vi.stubGlobal('HTMLHeadElement', class {});
+vi.stubGlobal('getComputedStyle', () => ({ direction: 'ltr' }));
+vi.stubGlobal('requestAnimationFrame', () => 0);
+vi.stubGlobal('cancelAnimationFrame', () => {});

@@ -52,7 +52,7 @@ import { itemsFilterFields } from './itemsFilters';
 import { ToConfirmNotice } from '../procurement/frame/ToConfirmNotice';
 import {
   actedOn,
-  addItemsTitle,
+  addItemsReason,
   arrivalFromConfirm,
   canChangeLines,
   deleteRefusals,
@@ -700,7 +700,7 @@ export const ItemsTab: Component = () => {
                   as="span"
                   variant="bodySmall"
                   id={ADD_REASON_ID}
-                  data-testid="tender-items-add-disabled-reason"
+                  data-testid="tender-items-add-unlock-note"
                 >
                   {t('tender.items.add-disabled-reason')}
                 </Text>
@@ -711,7 +711,7 @@ export const ItemsTab: Component = () => {
                   icon={<PlusCircleIcon />}
                   options={addOptions()}
                   disabled={!canChangeLines(status(), canMutate())}
-                  disabledTitle={addItemsTitle(status(), canMutate())}
+                  disabledReason={addItemsReason(status(), canMutate())}
                   describedBy={
                     canChangeLines(status(), canMutate())
                       ? undefined

@@ -545,9 +545,7 @@ const InboundShipmentsList: Component = () => {
                 ''
               }
               disabled={!singleSelectedId()}
-              title={
-                singleSelectedId() ? undefined : t('messages.copy-single-only')
-              }
+              disabledReason={t('messages.copy-single-only')}
             />
           </>
         }
