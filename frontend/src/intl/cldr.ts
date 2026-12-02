@@ -30,20 +30,35 @@ const remember = (tag: string, data: CldrData) =>
 
 const loaderFor = (tag: string) => LOADERS[`./cldr-data/${tag}.json`];
 
+// Loads in flight, so a second caller waits on the first rather than
+// fetching again; and when each language last failed, for the retry below.
+const inFlight = new Map<string, Promise<void>>();
+const failedAt = new Map<string, number>();
+const RETRY_AFTER_MS = 30_000;
+
 /**
  * Make a language's CLDR data resident. Awaited before the locale signal
  * flips (changeLanguage), so nothing renders against missing data. Never
- * throws: a failed load leaves English standing in until the next attempt.
+ * throws: a failed load leaves English standing in, and cldrData tries again.
  */
-export const loadCldrData = async (locale: SupportedLocale): Promise<void> => {
+export const loadCldrData = (locale: SupportedLocale): Promise<void> => {
   const tag = LOCALE_META[locale].cldr;
   const load = loaderFor(tag);
-  if (loaded().has(tag) || !load) return;
-  try {
-    remember(tag, await load());
-  } catch {
-    // best-effort; English stands in
+  if (loaded().has(tag) || !load) return Promise.resolve();
+  let pending = inFlight.get(tag);
+  if (!pending) {
+    pending = load()
+      .then(data => {
+        remember(tag, data);
+        failedAt.delete(tag);
+      })
+      .catch(() => {
+        failedAt.set(tag, Date.now());
+      })
+      .finally(() => inFlight.delete(tag));
+    inFlight.set(tag, pending);
   }
+  return pending;
 };
 
 /** Every language's data, for tests that format in several. */
@@ -52,9 +67,22 @@ export const loadAllCldrData = async (): Promise<void> => {
     remember(path.slice('./cldr-data/'.length, -'.json'.length), await load());
 };
 
-/** The data a language formats from; English until its own has loaded. */
-export const cldrData = (locale: SupportedLocale): CldrData =>
-  loaded().get(LOCALE_META[locale].cldr) ?? ENGLISH;
+/**
+ * The data a language formats from; English until its own has loaded. If its
+ * load failed (a network blip at startup, with the dictionary already in the
+ * cache), reading it tries again, at most every 30 seconds: otherwise the
+ * session would show the language's text with English separators, and a
+ * French number field would read "1,5" as 15.
+ */
+export const cldrData = (locale: SupportedLocale): CldrData => {
+  const tag = LOCALE_META[locale].cldr;
+  const data = loaded().get(tag);
+  if (data) return data;
+  const failed = failedAt.get(tag);
+  if (failed !== undefined && Date.now() - failed > RETRY_AFTER_MS)
+    void loadCldrData(locale);
+  return ENGLISH;
+};
 
 /** The CLDR locale a language formats in (LOCALE_META). */
 export const cldrTag = (locale: SupportedLocale): string =>

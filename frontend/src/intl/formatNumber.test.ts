@@ -58,6 +58,19 @@ describe('formatNumber', () => {
     );
   });
 
+  // The plugin SDK's formatNumber took any Intl options before the data was
+  // bundled; a plugin passing a unit the data doesn't carry shows the bare
+  // number rather than breaking its screen.
+  it('writes a unit the data lacks as the bare number', () => {
+    expect(
+      formatNumber(5, {
+        locale: 'en',
+        style: 'unit',
+        unit: 'kilogram' as never,
+      })
+    ).toBe('5');
+  });
+
   it('returns empty string for nullish', () => {
     expect(formatNumber(undefined, { locale: 'en' })).toBe('');
     expect(formatNumber(null, { locale: 'en' })).toBe('');

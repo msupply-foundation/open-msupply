@@ -12,6 +12,7 @@
 import type {
   CldrData,
   NumberData,
+  NumberUnit,
   NumberOptions,
   SignedTemplate,
 } from './cldrFormats';
@@ -168,7 +169,10 @@ export const formatNumberWith = (
           maximumFractionDigits: fraction.length,
         }
       );
-      const byPlural = numbers.units[options.unit];
+      // A unit the data doesn't carry (a plugin built against the wider
+      // Intl options) shows as the bare number rather than breaking.
+      const byPlural: CldrData['numbers']['units'][NumberUnit] =
+        numbers.units[options.unit] ?? {};
       template = byPlural[category] ?? byPlural.other ?? numbers.plain;
       break;
     }

@@ -47,6 +47,34 @@ describe('loadCldrData', () => {
     await fresh.loadCldrData('lo');
     expect(fresh.cldrData('lo')).toEqual(BUNDLED.lo);
   });
+
+  // A network blip at startup can fail the language's data while its
+  // dictionary loads from the cache: French text, English separators, and a
+  // number field reading "1,5" as 15. Reading the data again later retries.
+  it('tries a failed load again, so a number field gets the language’s separators', async () => {
+    vi.resetModules();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    let attempts = 0;
+    vi.doMock('./cldr-data/fr.json', () => {
+      attempts += 1;
+      if (attempts === 1) throw new Error('offline');
+      return { default: BUNDLED.fr };
+    });
+    try {
+      const fresh = await import('./cldr');
+      const { getNumberSymbols } = await import('./formatNumber');
+      await fresh.loadCldrData('fr');
+      expect(getNumberSymbols('fr').decimal).toBe('.'); // English stands in
+
+      vi.setSystemTime(Date.now() + 31_000);
+      fresh.cldrData('fr'); // a screen reads it again
+      await vi.waitFor(() => expect(getNumberSymbols('fr').decimal).toBe(','));
+      expect(attempts).toBe(2);
+    } finally {
+      vi.doUnmock('./cldr-data/fr.json');
+      vi.useRealTimers();
+    }
+  });
 });
 
 /*
