@@ -21,7 +21,6 @@ import {
 import { getNumberCell } from '@/ui/elements/table/tableHelpers';
 import { createTableConfig } from '@/api/createTableConfig';
 import { PlusCircleIcon } from '@/ui/icons';
-import { guardCentralDataEdit } from '@/store/storeContext';
 import { useUrlQueryState } from '@/list/urlQueryState';
 import { initialPageSize, rememberPageSize } from '@/list/pageSize';
 import { clampPageOffset, settledTotal } from '@/list/clampPageOffset';
@@ -41,6 +40,7 @@ import {
 } from './courseList';
 import { CourseEditModal } from './CourseEditModal';
 import { DeleteCoursesAction } from './DeleteCoursesAction';
+import { courseDeleteReason, courseEditReason } from './courseAccess';
 
 // S2 — the program detail: its course list (spec/immunisation-programs
 // ui-surface S2). A list screen under a two-crumb trail — Immunizations › the
@@ -68,22 +68,28 @@ const ProgramDetail: Component = () => {
   );
 
   // The standing-capability mirror (rules § access; ui-standards validation §
-  // permission gating): New vaccine course, the empty state's create action,
-  // the editor's Save and Delete refuse UP FRONT for a user without the
-  // central-data permission, with the same modal the server's own refusal
-  // raises, and nothing is sent. Opening a course from its row is a read and
-  // is not gated. The server stays the real guard.
-  const guardEdit = guardCentralDataEdit;
+  // permission gating): without the central-data permission, New vaccine
+  // course, the empty state's create action and Delete stay on screen,
+  // disabled, with this reason beside them, and Alt+N is listed as
+  // unavailable. Opening a course from its row is a read and is not gated: the
+  // editor opens read-only, its Save disabled with the same reason. The
+  // server stays the real guard.
+  // Creating and saving a course are checked in the entered store; deleting
+  // one across all the user's stores (courseAccess.ts).
+  const editReason = courseEditReason;
+  const deleteReason = courseDeleteReason;
 
-  const openCreate = () => {
-    if (guardEdit()) setEditing(null);
-  };
+  const openCreate = () => setEditing(null);
   const openEdit = (row: CourseRow) => setEditing(row.id);
 
   // Alt+N — this screen's add action (spec/keyboard KB-R2), declared once for
   // the two controls that trigger it: the header button and the empty state's
   // ghost button.
-  createAddAction({ name: 'button.new-vaccine-course', run: openCreate });
+  createAddAction({
+    name: 'button.new-vaccine-course',
+    run: openCreate,
+    disabledReason: editReason,
+  });
 
   const tableConfig = createTableConfig({ tableId: 'vaccine-courses' });
 
@@ -221,6 +227,7 @@ const ProgramDetail: Component = () => {
                 icon={<PlusCircleIcon />}
                 shortcut={ALT_N}
                 data-testid="new-vaccine-course-button"
+                disabledReason={editReason()}
                 onClick={openCreate}
               >
                 {t('button.new-vaccine-course')}
@@ -245,6 +252,7 @@ const ProgramDetail: Component = () => {
               variant="ghost"
               shortcut={ALT_N}
               data-testid="nothing-here-create-button"
+              disabledReason={editReason()}
               onClick={openCreate}
             >
               {t('button.create-a-new-one')}
@@ -260,7 +268,7 @@ const ProgramDetail: Component = () => {
               // In list order: a run deletes in the order the rows are shown
               // (rules § deleting courses).
               orderedIds={() => inListOrder(selectedIds(), rows())}
-              guardEdit={guardEdit}
+              disabledReason={deleteReason()}
               onRun={onDeleteRun}
               onClosed={onDeleteClosed}
             />
@@ -268,10 +276,11 @@ const ProgramDetail: Component = () => {
           config={tableConfig.config()}
           setConfig={tableConfig.setConfig}
           onSaveGlobalDefault={
-            tableConfig.canSaveGlobalDefault()
+            tableConfig.offerGlobalDefault()
               ? tableConfig.saveGlobalTableConfig
               : undefined
           }
+          saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
           pagination={{
             offset: query().offset,
             pageSize: query().first,
@@ -290,7 +299,7 @@ const ProgramDetail: Component = () => {
             storeId={params.storeId}
             programId={params.programId}
             courseId={editing() ?? undefined}
-            guardEdit={guardEdit}
+            readOnlyReason={editReason()}
             onClose={() => setEditing(undefined)}
             onSaved={onSaved}
           />

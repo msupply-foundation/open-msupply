@@ -49,10 +49,11 @@ export const EncountersPanel: Component<EncountersPanelProps> = props => {
       setConfig={tableConfig.setConfig}
       configIsDefault={tableConfig.isConfigDefault()}
       onSaveGlobalDefault={
-        tableConfig.canSaveGlobalDefault()
+        tableConfig.offerGlobalDefault()
           ? tableConfig.saveGlobalTableConfig
           : undefined
       }
+      saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
     />
   );
 };

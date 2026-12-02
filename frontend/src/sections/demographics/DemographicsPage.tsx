@@ -120,7 +120,7 @@ const DemographicsPage: Component = () => {
               hideLabel
               size="small"
               value={row.name}
-              disabled={editor.saving()}
+              disabled={editor.saving() || editor.editReason() !== undefined}
               onInput={event =>
                 editor.setName(row.id, event.currentTarget.value)
               }
@@ -151,7 +151,7 @@ const DemographicsPage: Component = () => {
               decimalLimit={2}
               endAdornment="%"
               value={row.populationPercentage}
-              disabled={editor.saving()}
+              disabled={editor.saving() || editor.editReason() !== undefined}
               emptyValue={0}
               onChange={value => editor.setShare(row.id, value)}
             />
@@ -181,7 +181,7 @@ const DemographicsPage: Component = () => {
               min={0}
               decimalLimit={0}
               value={row.basePopulation}
-              disabled={editor.saving()}
+              disabled={editor.saving() || editor.editReason() !== undefined}
               emptyValue={0}
               onChange={editor.setBaseline}
             />
@@ -206,7 +206,7 @@ const DemographicsPage: Component = () => {
             decimalLimit={2}
             endAdornment="%"
             value={editor.draft.rates[rateKey(year)]}
-            disabled={editor.saving()}
+            disabled={editor.saving() || editor.editReason() !== undefined}
             emptyValue={0}
             onChange={value => editor.setRate(year, value)}
             data-testid={`growth-rate-year-${year}`}
@@ -243,6 +243,7 @@ const DemographicsPage: Component = () => {
                 icon={<PlusCircleIcon />}
                 data-testid="new-indicator-button"
                 disabled={editor.saving() || editor.loadFailed()}
+                disabledReason={editor.editReason()}
                 onClick={editor.addIndicator}
               >
                 {t('button.new-indicator')}
@@ -286,6 +287,7 @@ const DemographicsPage: Component = () => {
                 disabled={
                   !editor.dirty() || editor.saving() || editor.loadFailed()
                 }
+                disabledReason={editor.editReason()}
                 onClick={() => void editor.save()}
               >
                 {t('button.save')}

@@ -44,6 +44,13 @@ export interface CampaignEditModalProps {
   onClose: () => void;
   /** The save succeeded: the owner closes the dialog and refreshes. */
   onSaved: () => void;
+  /**
+   * Why the user can't change the register (the central-data permission is
+   * missing). Set, the campaign opens read-only: every field is closed and
+   * Save stays on screen, disabled, with this reason beside it (ui-standards
+   * validation.md § permission gating).
+   */
+  readOnlyReason?: string | undefined;
 }
 
 export const CampaignEditModal: Component<CampaignEditModalProps> = props => {
@@ -62,9 +69,11 @@ export const CampaignEditModal: Component<CampaignEditModalProps> = props => {
   const [error, setError] = createSignal<string | undefined>(undefined);
 
   const isEdit = () => props.campaign !== undefined;
+  const locked = () => saving() || props.readOnlyReason !== undefined;
 
   const save = async () => {
-    if (saving() || !canSaveCampaign(draft())) return; // re-entry guard
+    // Re-entry guard; a read-only editor never writes.
+    if (locked() || !canSaveCampaign(draft())) return;
     setSaving(true);
     setError(undefined);
     // returnGraphqlErrors, because the server's Bad user input rejections are
@@ -138,6 +147,7 @@ export const CampaignEditModal: Component<CampaignEditModalProps> = props => {
           <DialogSaveButton
             data-testid="dialog-button-save"
             disabled={!canSaveCampaign(draft())}
+            disabledReason={props.readOnlyReason}
             loading={saving()}
             onClick={() => void save()}
           />
@@ -156,7 +166,7 @@ export const CampaignEditModal: Component<CampaignEditModalProps> = props => {
             required
             width="full"
             data-testid="campaign-name-input"
-            disabled={saving()}
+            disabled={locked()}
             value={draft().name}
             onInput={e => setDraft({ ...draft(), name: e.currentTarget.value })}
             // The name is stored as entered, so it is trimmed as the field is
@@ -176,7 +186,7 @@ export const CampaignEditModal: Component<CampaignEditModalProps> = props => {
             hideLabel
             width="full"
             data-testid="campaign-code-input"
-            disabled={saving()}
+            disabled={locked()}
             value={draft().code ?? ''}
             onInput={e => setDraft({ ...draft(), code: e.currentTarget.value })}
             onBlur={() =>
@@ -193,7 +203,7 @@ export const CampaignEditModal: Component<CampaignEditModalProps> = props => {
             required
             width="full"
             testId="campaign-kind-input"
-            disabled={saving()}
+            disabled={locked()}
             value={draft().kind ?? 'CAMPAIGN'}
             // Labelled by the shared kind→name map, so the editor, the
             // register column and the Activity picker never drift apart.

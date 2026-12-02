@@ -161,10 +161,11 @@ export const LogTab: Component<LogTabProps> = props => {
       config={tableConfig.config()}
       setConfig={tableConfig.setConfig}
       onSaveGlobalDefault={
-        tableConfig.canSaveGlobalDefault()
+        tableConfig.offerGlobalDefault()
           ? tableConfig.saveGlobalTableConfig
           : undefined
       }
+      saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
       pagination={{
         offset: props.state.logOffset,
         pageSize: props.state.first,

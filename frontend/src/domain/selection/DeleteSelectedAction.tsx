@@ -28,10 +28,12 @@ export interface DeleteSelectedActionProps<R> {
   /** The selected records, read when the dialog opens. */
   selected: () => R[];
   /**
-   * Refuse up front without the write's permissions. Omit where the screen's
-   * own gate already guarantees them.
+   * Why the user can't delete — the write's permission is missing. Set, the
+   * button stays on screen disabled with this reason beside it
+   * (ui-standards/validation § permission gating). Omit where the screen's
+   * own gate already guarantees the permission.
    */
-  guard?: () => boolean;
+  disabledReason?: string | undefined;
   deleteOne: (record: R) => Promise<WriteOutcome>;
   /**
    * How many deletes are in flight at once (default: api/batches'
@@ -66,9 +68,8 @@ export const DeleteSelectedAction = <R,>(
         variant="danger"
         icon={<TrashIcon />}
         data-testid="delete-lines-button"
-        onClick={() => {
-          if (props.guard?.() ?? true) setOpen(true);
-        }}
+        disabledReason={props.disabledReason}
+        onClick={() => setOpen(true)}
       >
         {t('button.delete-lines')}
       </Button>
@@ -98,7 +99,8 @@ const Body = <R,>(
     const summary = await deleteEach(records, props.deleteOne, props.batchSize);
     if (summary.deleted.length > 0) props.onChanged();
     if (summary.forbidden) {
-      // The server's refusal routes to the same modal as the up-front mirror.
+      // A refusal that still reaches the server (permissions changed since
+      // the screen loaded) goes to the permission-denied modal.
       reportPermissionDenied(summary.forbidden);
       props.onClose();
       return;

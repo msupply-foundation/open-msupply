@@ -1,6 +1,6 @@
 # Spec (Store Login, Guard 3): one query for store preferences and the user's
 # permissions in the store.
-query storeContext($storeId: String!) {
+query storeContext($storeId: String!, $includeAnyStore: Boolean!) {
   storePreferences(storeId: $storeId) {
     id
     packToOne
@@ -126,6 +126,16 @@ query storeContext($storeId: String!) {
       permissions(storeId: $storeId) {
         nodes {
           storeId
+          permissions
+        }
+      }
+      # The same, across every store the user has. Some writes to central data
+      # are checked by the server against all the user's stores, not the
+      # entered one (hasPermissionInAnyStore). Asked for on the central server
+      # only, where those screens are: it lists every store's permissions, so
+      # skipping it keeps the fetch small on every other site.
+      permissionsInAnyStore: permissions @include(if: $includeAnyStore) {
+        nodes {
           permissions
         }
       }

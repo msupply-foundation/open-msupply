@@ -333,10 +333,11 @@ const StockMovementsList: Component = () => {
         config={tableConfig.config()}
         setConfig={tableConfig.setConfig}
         onSaveGlobalDefault={
-          tableConfig.canSaveGlobalDefault()
+          tableConfig.offerGlobalDefault()
             ? tableConfig.saveGlobalTableConfig
             : undefined
         }
+        saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
         pagination={{
           offset: query().offset,
           pageSize: query().first,

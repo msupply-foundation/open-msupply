@@ -706,13 +706,15 @@ const SupplierReturnDetailView: Component = () => {
                     config={tableConfig.config()}
                     setConfig={tableConfig.setConfig}
                     configIsDefault={tableConfig.isConfigDefault()}
-                    // Central-server admins (EDIT_CENTRAL_DATA) can promote
-                    // their layout to the install-wide default.
+                    // Save as default: offered on the central server only, and
+                    // there disabled with the reason without the central-data
+                    // permission (createTableConfig).
                     onSaveGlobalDefault={
-                      tableConfig.canSaveGlobalDefault()
+                      tableConfig.offerGlobalDefault()
                         ? tableConfig.saveGlobalTableConfig
                         : undefined
                     }
+                    saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
                     // Pagination renders as an overlay INSIDE the table, not in
                     // a page footer band (kdd/table-state). State stays
                     // page-owned / URL-backed; changing page drops the

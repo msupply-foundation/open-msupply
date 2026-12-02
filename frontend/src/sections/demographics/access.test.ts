@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // off the registry by the menu, the palette and the router alike. This asserts
 // the registry row the demographics spec relies on, and that no PERMISSION
 // gates the destination: reading needs none (rules § access), the write
-// permission is mirrored at the click, not the route.
+// permission is mirrored on the screen's actions (disabled with the reason),
+// not the route.
 //
 // Behaviour anchors: none of OMS-REG-MNG-03's own — the gates are navigation's
 // (OMS-REG-NAV-01); the former access criterion was not folded because a

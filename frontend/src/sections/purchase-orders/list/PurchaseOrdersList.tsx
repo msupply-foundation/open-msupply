@@ -425,10 +425,11 @@ const PurchaseOrdersList: Component = () => {
         setConfig={tableConfig.setConfig}
         configIsDefault={tableConfig.isConfigDefault()}
         onSaveGlobalDefault={
-          tableConfig.canSaveGlobalDefault()
+          tableConfig.offerGlobalDefault()
             ? tableConfig.saveGlobalTableConfig
             : undefined
         }
+        saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
         // Server-paginated, reporting the whole filtered total. State stays
         // page-owned / URL-backed.
         pagination={{

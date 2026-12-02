@@ -40,9 +40,10 @@ import { DeleteCampaigns } from './campaigns.generated';
 export interface DeleteCampaignsActionProps {
   /** The currently-selected campaign ids. */
   selectedIds: () => string[];
-  /** The register's shared permission gate: true to proceed; otherwise the
-   * denial has been reported (the global permission-denied modal). */
-  guardEdit: () => boolean;
+  /** Why the user can't delete (the central-data permission is missing).
+   * Set, the button stays on screen, disabled, with this reason beside it
+   * (ui-standards validation.md § permission gating). */
+  disabledReason?: string | undefined;
   /** The whole selection was deleted. */
   onDeleted: () => void;
   /** The delete was rejected — nothing deleted; the owner re-reads the
@@ -59,19 +60,14 @@ export const DeleteCampaignsAction: Component<
   DeleteCampaignsActionProps
 > = props => {
   const [open, setOpen] = createSignal(false);
-  // Refused at the click, before the confirmation opens — the permission is
-  // standing state the client already holds (ui-standards validation.md §
-  // permission gating).
-  const start = () => {
-    if (props.guardEdit()) setOpen(true);
-  };
   return (
     <>
       <Button
         variant="danger"
         icon={<TrashIcon />}
         data-testid="delete-lines-button"
-        onClick={start}
+        disabledReason={props.disabledReason}
+        onClick={() => setOpen(true)}
       >
         {t('button.delete-lines')}
       </Button>

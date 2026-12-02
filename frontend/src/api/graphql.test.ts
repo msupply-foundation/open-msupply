@@ -387,7 +387,9 @@ describe('graphqlFetch cancellation', () => {
         // Reject the way a real fetch does once its signal is aborted.
         return new Promise((_resolve, reject) => {
           init.signal?.addEventListener('abort', () =>
-            reject(new DOMException('The user aborted a request.', 'AbortError'))
+            reject(
+              new DOMException('The user aborted a request.', 'AbortError')
+            )
           );
         });
       })

@@ -1415,17 +1415,16 @@ const InternalOrderDetailView: Component = () => {
                   }
                   config={tableConfig.config()}
                   setConfig={tableConfig.setConfig}
-                  // Central-server admins can promote this table's layout to
-                  // the shared install-wide default, the same as the list
-                  // (issue #1118 — the detail table offered no way to save
-                  // table defaults). Gate + action both off the config
-                  // controller; undefined for everyone else, so the action
-                  // isn't offered.
+                  // Save as default, as on the list (#1118):
+                  // offered on the central server only, and
+                  // there disabled with the reason without
+                  // the central-data permission.
                   onSaveGlobalDefault={
-                    tableConfig.canSaveGlobalDefault()
+                    tableConfig.offerGlobalDefault()
                       ? tableConfig.saveGlobalTableConfig
                       : undefined
                   }
+                  saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
                   // Row selection for the bulk line delete
                   // (OMS-REG-REPL-04.71). The column always shows; on a
                   // read-only order the delete is refused with an explanation
