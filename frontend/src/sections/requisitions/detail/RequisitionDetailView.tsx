@@ -982,7 +982,9 @@ const RequisitionDetailView: Component = () => {
                       collapsible="narrow"
                       testId="add-item-button"
                       disabled={!canAdd()}
-                      disabledTitle={t('error.cannot-add-items-to-requisition')}
+                      disabledReason={t(
+                        'error.cannot-add-items-to-requisition'
+                      )}
                       value={addChoice()}
                       onValueChange={setAddChoice}
                       shortcut={ALT_N}

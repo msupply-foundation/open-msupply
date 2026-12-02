@@ -6,7 +6,7 @@ import { parseCsv } from '@/domain/reportFiles/csv';
 import type { TenderStatus } from '../procurement/frame/tenderSteps';
 import {
   actedOn,
-  addItemsTitle,
+  addItemsReason,
   arrivalFromConfirm,
   canChangeLines,
   deleteListing,
@@ -1051,17 +1051,17 @@ describe('OMS-REG-PRCM-03.11 after returning to Planning the line follows the it
   });
 });
 
-describe('OMS-REG-PRCM-ITM-12.13 at Confirmed, the disabled Add items says items are locked in its tooltip', () => {
+describe('OMS-REG-PRCM-ITM-12.13 at Confirmed, the disabled Add items says items are locked when pressed', () => {
   it('is disabled only at Confirmed, where it is shown', () => {
     expect(showsAddItems('CONFIRMED', true)).toBe(true);
     expect(canChangeLines('CONFIRMED', true)).toBe(false);
   });
 
   it('reads "Items are locked once the tender is confirmed." at Confirmed, and nothing while it can be pressed', () => {
-    expect(addItemsTitle('CONFIRMED', true)).toBe(
+    expect(addItemsReason('CONFIRMED', true)).toBe(
       'Items are locked once the tender is confirmed.'
     );
-    expect(addItemsTitle('PLANNING', true)).toBeUndefined();
+    expect(addItemsReason('PLANNING', true)).toBeUndefined();
   });
 });
 
