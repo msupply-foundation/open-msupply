@@ -714,7 +714,8 @@ fn run_import(
     today: NaiveDate,
 ) -> Result<ImportSummary, ImportError> {
     let sheets = read_file(path)?;
-    run_sheets(ctx, &sheets, commit, today, MAX_ROWS_LISTED)
+    let refused = refused_tables(ctx, &sheets)?;
+    run_sheets(ctx, &sheets, &refused, commit, today, MAX_ROWS_LISTED)
 }
 
 fn read_file(path: &Path) -> Result<Vec<sheet::Sheet>, ImportError> {
@@ -728,11 +729,11 @@ fn read_file(path: &Path) -> Result<Vec<sheet::Sheet>, ImportError> {
 fn run_sheets(
     ctx: &ServiceContext,
     sheets: &[sheet::Sheet],
+    refused: &[CentralDataTable],
     commit: bool,
     today: NaiveDate,
     errors_listed: usize,
 ) -> Result<ImportSummary, ImportError> {
-    let refused = refused_tables(ctx, sheets).map_err(ImportError::DatabaseError)?;
     let mut prepared = HashMap::new();
     if commit {
         for table in TABLES {
@@ -764,7 +765,7 @@ fn run_sheets(
                     sheets_after: Vec::new(),
                     added: added.clone(),
                 };
-                let summary = import_sheets(connection, start, sheets, &refused, errors_listed)?;
+                let summary = import_sheets(connection, start, sheets, refused, errors_listed)?;
                 if commit && summary.error_count == 0 {
                     Ok(summary)
                 } else {
@@ -785,13 +786,15 @@ fn run_sheets(
 fn refused_tables(
     ctx: &ServiceContext,
     sheets: &[sheet::Sheet],
-) -> Result<Vec<CentralDataTable>, RepositoryError> {
+) -> Result<Vec<CentralDataTable>, ImportError> {
     let admin_only: Vec<CentralDataTable> = TABLES
         .iter()
         .filter(|table| table.table().server_admin_only() && sheet_for(**table, sheets).is_some())
         .map(|table| table.table())
         .collect();
-    if admin_only.is_empty() || is_server_admin(&ctx.connection, &ctx.user_id)? {
+    if admin_only.is_empty()
+        || is_server_admin(&ctx.connection, &ctx.user_id).map_err(ImportError::DatabaseError)?
+    {
         return Ok(Vec::new());
     }
     Ok(admin_only)
@@ -1036,10 +1039,10 @@ fn check_headers(table: &dyn ImportTable, sheet: &sheet::Sheet) -> Vec<RowError>
 
 fn errors_file(ctx: &ServiceContext, path: &Path) -> Result<Vec<u8>, ImportError> {
     let sheets = read_file(path)?;
+    let refused = refused_tables(ctx, &sheets)?;
     // Rolled back, so the date is never kept or shown.
-    let summary = run_sheets(ctx, &sheets, false, date_now(), usize::MAX)?;
+    let summary = run_sheets(ctx, &sheets, &refused, false, date_now(), usize::MAX)?;
     // A refused sheet is left out, as the preview leaves out its rows: it can hold passwords.
-    let refused = refused_tables(ctx, &sheets).map_err(ImportError::DatabaseError)?;
     let sheets: Vec<_> = sheets
         .into_iter()
         .filter(|sheet| !find_table(sheet).is_some_and(|table| refused.contains(&table.table())))
