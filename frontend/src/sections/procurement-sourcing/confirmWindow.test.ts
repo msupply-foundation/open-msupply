@@ -312,7 +312,7 @@ describe('OMS-REG-PRCM-SRC-04.6 with no gaps, the window summarises the tender',
     );
   });
 
-  it('shows a dash for a fact not filled in, and No term without a term', () => {
+  it('shows a dash for a fact not filled in, the term included', () => {
     const empty = confirmSummary(
       tender({
         reference: null,
@@ -329,8 +329,16 @@ describe('OMS-REG-PRCM-SRC-04.6 with no gaps, the window summarises the tender',
       '—',
       '—',
       '—',
-      'tender.plan.term-none',
+      '—',
     ]);
+  });
+
+  it('reads No term for a tender with No term', () => {
+    const noTerm = confirmSummary(tender({ term: 'NO_TERM' }), lines, []);
+    expect(
+      noTerm.plan.facts.find(fact => fact.testId === 'tender-confirm-term')
+        ?.value
+    ).toBe('tender.plan.term-none');
   });
 
   it('counts the items with specifications, with supply conditions and asking for a total in any pack size', () => {
@@ -479,10 +487,17 @@ describe('OMS-REG-PRCM-PLN-02.3 confirming is rejected while the description, ad
   });
 });
 
-describe('OMS-REG-PRCM-PLN-02.21 a tender with no term can be confirmed', () => {
+describe('OMS-REG-PRCM-PLN-02.28 a tender with No term can be confirmed', () => {
   it('lists no Plan gap for the term, so Confirm can be pressed', () => {
     expect(planFields([])).toBeUndefined();
     expect(canPressConfirm([], can, false)).toBe(true);
+  });
+});
+
+describe('OMS-REG-PRCM-PLN-02.29 confirming is rejected while no term is chosen', () => {
+  it('names the term', () => {
+    expect(planFields(['TERM'])).toBe('label.term');
+    expect(canPressConfirm(['TERM'], can, false)).toBe(false);
   });
 });
 

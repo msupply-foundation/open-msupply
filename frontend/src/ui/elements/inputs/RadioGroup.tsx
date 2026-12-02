@@ -1,5 +1,6 @@
 import { createUniqueId, For, Show, type JSX } from 'solid-js';
 import { AlertTriangleIcon } from '../../icons';
+import type { FocusTarget } from '../../utils/createFocusTarget';
 import styles from './RadioGroup.module.css';
 
 export interface RadioOption {
@@ -52,6 +53,11 @@ export interface RadioGroupProps {
   onChange?: (value: string) => void;
   /** Disable the whole group (every option). */
   disabled?: boolean;
+  /**
+   * Puts the cursor in the group on request (ui/utils/createFocusTarget): on
+   * its first radio, as Tab does when nothing is chosen. As <Checkbox>.
+   */
+  focusTarget?: FocusTarget;
   /**
    * Error message — presence switches the group to the error state (the
    * unchosen rims go red, each radio `aria-invalid`) and shows the message as
@@ -195,6 +201,9 @@ export const RadioGroup = (props: RadioGroupProps): JSX.Element => {
                 checked={props.value === option.value}
                 disabled={props.disabled || option.disabled}
                 required={props.required}
+                ref={(el: HTMLInputElement) => {
+                  if (index() === 0) props.focusTarget?.ref(el);
+                }}
                 aria-invalid={props.error ? 'true' : undefined}
                 // The label wraps the description too, so the radio is named
                 // by its label text alone and described by the line under it;

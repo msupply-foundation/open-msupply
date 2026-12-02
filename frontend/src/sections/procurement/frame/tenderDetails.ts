@@ -97,8 +97,8 @@ export const contractPeriodText = (tender: PeriodFields): string => {
 };
 
 /**
- * "One-off purchase", the contract period ("2 years"), or "Until" and the end
- * date. Empty while the tender has no term.
+ * "One-off purchase", the contract period ("2 years"), "Until" and the end
+ * date, or "No term". Empty while no term is chosen yet.
  */
 export const termText = (
   tender: Pick<
@@ -115,6 +115,8 @@ export const termText = (
       return tender.contractEndDate
         ? t('label.until-date', { date: localisedDate(tender.contractEndDate) })
         : '';
+    case 'NO_TERM':
+      return t('tender.plan.term-none');
     default:
       return '';
   }
@@ -317,7 +319,7 @@ export const kindTags = (
 /**
  * The term as a tag says it, with no label beside it: "One-off purchase",
  * "Contract for 3 years" or "Contract until 31/12/2027". Empty while the
- * tender has no term.
+ * tender has no term, No term included: a tag saying so would tell nothing.
  */
 export const termTagText = (tender: FactsTender): string => {
   switch (tender.term) {

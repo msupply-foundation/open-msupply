@@ -303,7 +303,7 @@ export const confirmSummary = (
         },
         {
           label: t('label.term'),
-          value: termText(tender) || t('tender.plan.term-none'),
+          value: orDash(termText(tender)),
           testId: 'tender-confirm-term',
         },
       ],

@@ -799,7 +799,7 @@ describe('hsh ui-surface H3: the Upload window lists what is sent and what suppl
     ]);
   });
 
-  it('says None for no documents, Not set for no Incoterm, and No term', () => {
+  it('says None for no documents, Not set for no Incoterm or term, and No term', () => {
     const { sent } = uploadSummary(
       { ...tender, term: null },
       { lines: 1, documents: 0 },
@@ -809,7 +809,13 @@ describe('hsh ui-surface H3: the Upload window lists what is sent and what suppl
       sent.find(row => row.label === label)?.value;
     expect(value('label.documents-for-suppliers')).toBe('label.none');
     expect(value('label.incoterm')).toBe('label.not-set');
-    expect(value('label.term')).toBe('tender.plan.term-none');
+    expect(value('label.term')).toBe('label.not-set');
+    const noTerm = uploadSummary(
+      { ...tender, term: 'NO_TERM' },
+      { lines: 1, documents: 0 },
+      null
+    ).sent.find(row => row.label === 'label.term')?.value;
+    expect(noTerm).toBe('tender.plan.term-none');
   });
 
   it('a direct-contracting tender reads Direct contracting', () => {
