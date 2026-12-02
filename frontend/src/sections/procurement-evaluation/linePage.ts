@@ -89,6 +89,29 @@ export const lineReadKey = (read: {
     rates: read.ratesConfirmedAt ?? null,
   });
 
+// The line page's saves, for the header's save status (saveTracker.ts). A
+// decision or a rank shows the line as the server keeps it, so a re-read of
+// the line, or a save's answer (the whole line), redraws it. A comment or the
+// note keeps the user's typing when refused, so only saving it again or
+// leaving the line puts it right.
+export const lineScope = (lineId: string) => `evaluate:${lineId}`;
+export const shownScope = (lineId: string) => `${lineScope(lineId)}:shown`;
+export const typedScope = (lineId: string) => `${lineScope(lineId)}:typed`;
+
+/**
+ * The saves a read of `lineId` puts right once it lands, for the header's
+ * save status. Arriving at a line (the page opening, or the pager moving to
+ * it) shows every box as the server keeps it, comments and note too, so all
+ * of the line's failures go, including one that came after the line was
+ * left. A re-read of the line already on screen (a sort, new rates, a
+ * rejected rank) leaves the comments and note holding what was typed, so only
+ * its decisions and ranks.
+ */
+export const lineReadScope = (
+  lineId: string,
+  onScreen: string | undefined
+): string => (lineId === onScreen ? shownScope(lineId) : lineScope(lineId));
+
 /** The quotes table's rows: one per quote, in the order the server read
  *  them. */
 export const quoteRows = (page: LinePage | undefined): LineQuote[] =>

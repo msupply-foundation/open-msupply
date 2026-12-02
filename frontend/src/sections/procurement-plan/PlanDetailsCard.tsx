@@ -71,7 +71,14 @@ export interface PlanDetailsCardProps {
   canMutate: boolean;
   /** A rejected change's message, by the field it belongs at. */
   errors: Partial<Record<PlanField, string>>;
-  onChange: (change: PlanChange) => void;
+  /**
+   * Reports a change to save. `typed`: the change comes from a box that keeps
+   * what was typed when the save is refused (Our reference, Notes, the
+   * contract period), so a later answer from the server doesn't redraw it,
+   * and the header's save status keeps its failure until it is saved again
+   * or the tab is left.
+   */
+  onChange: (change: PlanChange, typed: boolean) => void;
   /** Opens the Edit tender window, where the description and method change. */
   onEditBasics: () => void;
   /** Focus handles for the fields a gap can name. */
@@ -97,11 +104,11 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
 
   const reference = createCommitDraft(
     () => props.plan.reference ?? '',
-    value => props.onChange({ field: 'reference', value })
+    value => props.onChange({ field: 'reference', value }, true)
   );
   const notes = createCommitDraft(
     () => props.plan.notes ?? '',
-    value => props.onChange({ field: 'notes', value })
+    value => props.onChange({ field: 'notes', value }, true)
   );
 
   // TO-DO: `surface="panel"` goes with the tender page's `shaded` body. Remove
@@ -212,7 +219,7 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
             testId="tender-plan-advertise-date"
             onChange={value => {
               if (value !== props.plan.plannedAdvertisementDatetime)
-                props.onChange({ field: 'advertiseDate', value });
+                props.onChange({ field: 'advertiseDate', value }, false);
             }}
           />
         </Show>
@@ -245,7 +252,7 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
             testId="tender-plan-quote-deadline"
             onChange={value => {
               if (value !== props.plan.responseDeadlineDatetime)
-                props.onChange({ field: 'quoteDeadline', value });
+                props.onChange({ field: 'quoteDeadline', value }, false);
             }}
           />
         </Show>
@@ -278,10 +285,13 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
             focusTarget={props.focus.incoterm}
             testId="tender-plan-incoterm"
             onValueChange={value =>
-              props.onChange({
-                field: 'incoterm',
-                value: value as NonNullable<TenderPlan['incoterm']>,
-              })
+              props.onChange(
+                {
+                  field: 'incoterm',
+                  value: value as NonNullable<TenderPlan['incoterm']>,
+                },
+                false
+              )
             }
           />
         </Show>
@@ -315,7 +325,10 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
               value={termChoice(props.plan.term)}
               error={props.errors.term}
               onChange={choice =>
-                props.onChange({ field: 'term', value: termOfChoice(choice) })
+                props.onChange(
+                  { field: 'term', value: termOfChoice(choice) },
+                  false
+                )
               }
             />
           </Show>
@@ -328,7 +341,7 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
             error={props.errors.contractPeriod}
             focus={props.focus.contractPeriod}
             onChange={months =>
-              props.onChange({ field: 'contractPeriod', value: months })
+              props.onChange({ field: 'contractPeriod', value: months }, true)
             }
           />
         </Show>
@@ -350,7 +363,7 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
               testId="tender-plan-contract-end-date"
               onChange={value => {
                 if (value !== props.plan.contractEndDate)
-                  props.onChange({ field: 'contractEndDate', value });
+                  props.onChange({ field: 'contractEndDate', value }, false);
               }}
             />
           </Show>
@@ -446,11 +459,10 @@ const CategoryField = (
             onChange={item => {
               const id = item?.option.id ?? null;
               if (id !== (current() || null))
-                props.onChange({
-                  field: 'category',
-                  key: CATEGORY_KEY,
-                  value: id,
-                });
+                props.onChange(
+                  { field: 'category', key: CATEGORY_KEY, value: id },
+                  false
+                );
             }}
           />
         </Show>
