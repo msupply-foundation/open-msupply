@@ -28,7 +28,6 @@ import { getNumberCell, getTextCell } from '@/ui/elements/table/tableHelpers';
 import { Text } from '@/ui/elements/typography/Text';
 import {
   CatalogueIcon,
-  LockIcon,
   MenuLinesIcon,
   PlusCircleIcon,
   TrashIcon,
@@ -51,9 +50,9 @@ import { MoveLinesWindow } from './MoveLinesWindow';
 import { createItemsNextSource } from './itemsNextSource';
 import { itemsFilterFields } from './itemsFilters';
 import { ToConfirmNotice } from '../procurement/frame/ToConfirmNotice';
-import { confirmedNotice } from '../procurement/frame/tenderDetails';
 import {
   actedOn,
+  addItemsReason,
   arrivalFromConfirm,
   canChangeLines,
   deleteRefusals,
@@ -73,7 +72,6 @@ import {
   showsAddItems,
   showsGapsNotice,
   showsGrip,
-  showsLockedNotice,
   visibleLines,
   DEFAULT_FILTER,
   type AddChoice,
@@ -84,7 +82,7 @@ import {
 } from './itemsList';
 import { saveTenderLine } from './lineSave';
 import { neighbourId, type LineError, type LineSave } from './lineWindow';
-import type { WindowOutcome } from './lineWindows';
+import { isDone, type WindowOutcome } from './lineWindows';
 import { TenderLineWindow } from './TenderLineWindow';
 import {
   DeleteTenderLines,
@@ -97,6 +95,14 @@ import {
 import styles from './ItemsTab.module.css';
 
 type Lines = { totalCount: number; nodes: TenderLine[] };
+
+// The list's own changes, for the header's save status (saveTracker.ts): a
+// move or a delete. The line, import and master list windows keep their own
+// Save button instead. A re-read of the list (or a move's answer, which is
+// the whole list) shows what is kept again.
+const ITEMS_LIST = 'items:list';
+const MOVE_SAVE_KEY = `${ITEMS_LIST}:move`;
+const DELETE_SAVE_KEY = `${ITEMS_LIST}:delete`;
 
 /** The id of Add items' reason while it is disabled. */
 const ADD_REASON_ID = 'tender-items-add-reason';
@@ -127,10 +133,16 @@ export const ItemsTab: Component = () => {
   const [data, { mutate, refetch }] = createResource(
     () => ({ storeId: page.storeId, tenderId: page.tenderId }),
     async (variables): Promise<Lines | undefined> => {
-      const result = await graphqlFetch(TenderLines, variables);
+      const result = await page.saves.refresh(
+        ITEMS_LIST,
+        graphqlFetch(TenderLines, variables),
+        read => read.kind === 'success'
+      );
       return result.kind === 'success' ? result.data.tenderLines : undefined;
     }
   );
+  // Leaving the tab drops a refusal shown under the list.
+  onCleanup(() => page.saves.discard(ITEMS_LIST));
   const lines = (): TenderLine[] => gated(data)?.nodes ?? [];
 
   // Arriving from the Confirm window's Items link (`?gaps=1`) shows the
@@ -331,23 +343,32 @@ export const ItemsTab: Component = () => {
   const [moveRefusal, setMoveRefusal] = createSignal<string>();
 
   let saving = false;
+  const sendMove = async (
+    ids: readonly TenderLine[],
+    lineNumber: number
+  ): Promise<WindowOutcome<string>> => {
+    const result = await graphqlFetch(MoveTenderLines, {
+      storeId: page.storeId,
+      input: moveInput(page.tenderId, ids, lineNumber),
+    });
+    if (result.kind !== 'success') return { kind: 'failed' };
+    const response = result.data.moveTenderLines;
+    if (response.__typename === 'MoveTenderLinesError')
+      return { kind: 'refused', refusal: response.error.description };
+    mutate({ totalCount: response.totalCount, nodes: response.nodes });
+    page.saves.refreshed(ITEMS_LIST);
+    return { kind: 'done' };
+  };
   const moveTo = async (
     ids: readonly TenderLine[],
     lineNumber: number
   ): Promise<WindowOutcome<string>> => {
     if (saving) return { kind: 'failed' };
     saving = true;
-    const result = await graphqlFetch(MoveTenderLines, {
-      storeId: page.storeId,
-      input: moveInput(page.tenderId, ids, lineNumber),
-    });
+    const moving = sendMove(ids, lineNumber);
+    await page.saves.track(MOVE_SAVE_KEY, moving.then(isDone));
     saving = false;
-    if (result.kind !== 'success') return { kind: 'failed' };
-    const response = result.data.moveTenderLines;
-    if (response.__typename === 'MoveTenderLinesError')
-      return { kind: 'refused', refusal: response.error.description };
-    mutate({ totalCount: response.totalCount, nodes: response.nodes });
-    return { kind: 'done' };
+    return moving;
   };
 
   // A move outside a window shows its refusal under the table.
@@ -367,7 +388,7 @@ export const ItemsTab: Component = () => {
     moveButtons.restore(MOVE_BUTTONS, direction);
   };
 
-  const deleteLines = async (
+  const sendDelete = async (
     toDelete: readonly TenderLine[]
   ): Promise<WindowOutcome<string[]>> => {
     const ids = toDelete.map(line => line.id);
@@ -383,10 +404,18 @@ export const ItemsTab: Component = () => {
         .map(outcome => outcome.id)
     );
     setSelectedIds(selectedIds().filter(id => !deleted.has(id)));
-    await refetch();
     return refusals.length > 0
       ? { kind: 'refused', refusal: refusals }
       : { kind: 'done' };
+  };
+  const deleteLines = async (
+    toDelete: readonly TenderLine[]
+  ): Promise<WindowOutcome<string[]>> => {
+    const deleting = sendDelete(toDelete);
+    await page.saves.track(DELETE_SAVE_KEY, deleting.then(isDone));
+    const outcome = await deleting;
+    if (outcome.kind !== 'failed') await refetch();
+    return outcome;
   };
 
   // ── Drag to reorder ──────────────────────────────────────────────────────
@@ -619,39 +648,18 @@ export const ItemsTab: Component = () => {
 
   return (
     <Stack gap="md" class={styles.root} ref={root}>
-      {/* The tender page's body is full-bleed for the table, so the notices
-          take the body's edge padding themselves. */}
-      <Show
-        when={
-          showsGapsNotice(listed(), status(), gaps()) ||
-          showsLockedNotice(status())
-        }
-      >
+      {/* The tender page's body is full-bleed for the table, so the notice
+          takes the body's edge padding itself. */}
+      <Show when={showsGapsNotice(listed(), status(), gaps())}>
         <ContentContainer size="wide" padded align="start">
-          <Stack gap="sm">
-            <Show when={showsGapsNotice(listed(), status(), gaps())}>
-              <ToConfirmNotice
-                {...itemsToConfirm(gaps(), {
-                  canAdd: canChangeLines(status(), canMutate()),
-                  onShowIncomplete: showIncomplete,
-                  onAddItem: () => openLine(),
-                })}
-                testId="tender-items-gaps"
-              />
-            </Show>
-            <Show when={showsLockedNotice(status())}>
-              <Alert
-                severity="neutral"
-                icon={LockIcon}
-                testId="tender-items-locked-notice"
-              >
-                {confirmedNotice(
-                  'tender.items.confirmed-notice',
-                  page.tender()
-                )}
-              </Alert>
-            </Show>
-          </Stack>
+          <ToConfirmNotice
+            {...itemsToConfirm(gaps(), {
+              canAdd: canChangeLines(status(), canMutate()),
+              onShowIncomplete: showIncomplete,
+              onAddItem: () => openLine(),
+            })}
+            testId="tender-items-gaps"
+          />
         </ContentContainer>
       </Show>
 
@@ -694,7 +702,7 @@ export const ItemsTab: Component = () => {
                   as="span"
                   variant="bodySmall"
                   id={ADD_REASON_ID}
-                  data-testid="tender-items-add-disabled-reason"
+                  data-testid="tender-items-add-unlock-note"
                 >
                   {t('tender.items.add-disabled-reason')}
                 </Text>
@@ -707,6 +715,7 @@ export const ItemsTab: Component = () => {
                   icon={<PlusCircleIcon />}
                   options={addOptions()}
                   disabled={!canChangeLines(status(), canMutate())}
+                  disabledReason={addItemsReason(status(), canMutate())}
                   describedBy={
                     canChangeLines(status(), canMutate())
                       ? undefined

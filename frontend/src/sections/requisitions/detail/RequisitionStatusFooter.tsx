@@ -224,7 +224,7 @@ export const RequisitionStatusFooter: Component<
               status: t('status.finalised'),
             })}
             disabled={props.approvalBlocked}
-            disabledTitle={t('error.cannot-edit-requisition')}
+            disabledReason={t('error.cannot-edit-requisition')}
             testId="status-change-button"
           />
         </Show>

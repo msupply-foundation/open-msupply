@@ -11,6 +11,7 @@ import type { IconProps } from '@/ui/icons';
 import type { PriceBlindState } from '../../procurement-evaluation/priceBlind';
 import type { TenderFrameFragment } from '../tender.generated';
 import type { StepKey, TabKey, TenderStatus } from './tenderSteps';
+import type { SaveTracker } from './saveTracker';
 
 /**
  * A flag on a step's tab: something on it must be fixed before the tender can
@@ -93,6 +94,8 @@ export type PageNotice = {
  *   panel, and closing it. A tab with a side panel of its own hides it while
  *   the log is open, so the log takes the panel over and closing it returns to
  *   the tab's (S3). Opening the tab's own panel closes the log.
+ * - `saves`: each change saved as it is made, straight on the page, goes
+ *   through `saves.track`, for the header's save status (saveTracker.ts).
  */
 export interface TenderPage {
   storeId: string;
@@ -112,6 +115,7 @@ export interface TenderPage {
   notice: Accessor<PageNotice | undefined>;
   logOpen: Accessor<boolean>;
   closeLog: () => void;
+  saves: SaveTracker;
 }
 
 const TenderPageContext = createContext<TenderPage>();

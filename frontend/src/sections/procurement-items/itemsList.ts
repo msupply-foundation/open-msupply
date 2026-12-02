@@ -112,6 +112,18 @@ export const showsAddItems = (
   (status === 'PLANNING' || (status === 'CONFIRMED' && !hshUploadStarted));
 
 /**
+ * Add items' tooltip while it is shown disabled, at Confirmed: items are
+ * locked (core S5). `undefined` wherever it can be pressed.
+ */
+export const addItemsReason = (
+  status: TenderStatus,
+  canMutate: boolean
+): string | undefined =>
+  showsAddItems(status, canMutate) && !canChangeLines(status, canMutate)
+    ? t('tender.items.add-locked-hint')
+    : undefined;
+
+/**
  * The items list download, in the page's Export/Print: offered at every
  * status, and only once there is a line (rules § exporting the list).
  */
@@ -152,21 +164,6 @@ export const showsAddChoices = (
 export const carriesFiles = (
   transfer: Pick<DataTransfer, 'types'> | null
 ): boolean => !!transfer && transfer.types.includes('Files');
-
-const LOCKED_STATUSES: readonly TenderStatus[] = [
-  'CONFIRMED',
-  'ADVERTISED',
-  'RESPONSES_RECEIVED',
-  'EVALUATION',
-  'NEGOTIATION_AND_AWARD',
-];
-
-/**
- * The tab's locked notice runs from Confirmed until Finalised, where the
- * page's finalised notice takes over (core S5).
- */
-export const showsLockedNotice = (status: TenderStatus): boolean =>
-  LOCKED_STATUSES.includes(status);
 
 // ── Search and Show (rules § finding gaps and duplicates) ───────────────────
 

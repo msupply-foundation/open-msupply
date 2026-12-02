@@ -5,6 +5,7 @@ import { formatNumber } from '@/intl/formatNumber';
 import { TextField } from '@/ui/elements/inputs/TextField';
 import { DateField } from '@/ui/elements/inputs/DateField';
 import { LabelledValue } from '@/ui/elements/typography/LabelledValue';
+import { FormRowItem } from '@/ui/layout/Form/FormRowItem';
 import { Dialog } from '@/ui/elements/feedback/Dialog';
 import { OkButton } from '@/ui/elements/buttons/StandardButtons';
 import { AlertTriangleIcon } from '@/ui/icons';
@@ -125,72 +126,84 @@ export const PurchaseOrderDetailToolbar: Component<
     });
   };
 
+  // Every field is capped so one that wraps onto a line of its own keeps its
+  // width instead of filling the line (PAGES.md § header field cluster). The
+  // floors stay at the row's 10rem, so the row wraps where it always did.
   return (
     <>
-      <NameSearch
-        label={t('label.supplier-name')}
-        size="small"
-        storeId={props.storeId}
-        role="supplier"
-        // External suppliers only: a purchase order goes to a party OUTSIDE
-        // the system, never to another store in it (spec S6 § toolbar).
-        parties="external"
-        selected={selectedSupplier()}
-        disabled={props.disabled}
-        // Replace-only: an order's supplier is never cleared from here, and
-        // `onSelect` discards a null anyway.
-        clearable={false}
-        onSelect={name =>
-          name && void props.onSaveField({ supplierId: name.id })
-        }
-      />
+      <FormRowItem weight={1.5} maxWidth="22rem">
+        <NameSearch
+          label={t('label.supplier-name')}
+          size="small"
+          storeId={props.storeId}
+          role="supplier"
+          // External suppliers only: a purchase order goes to a party OUTSIDE
+          // the system, never to another store in it (spec S6 § toolbar).
+          parties="external"
+          selected={selectedSupplier()}
+          disabled={props.disabled}
+          // Replace-only: an order's supplier is never cleared from here, and
+          // `onSelect` discards a null anyway.
+          clearable={false}
+          onSelect={name =>
+            name && void props.onSaveField({ supplierId: name.id })
+          }
+        />
+      </FormRowItem>
 
-      <TextField
-        label={t('label.supplier-reference')}
-        size="small"
-        data-testid="supplier-reference-field"
-        value={props.edit.state.reference}
-        disabled={props.disabled}
-        onInput={e => props.edit.setField('reference', e.currentTarget.value)}
-        onBlur={() => props.edit.flush()}
-      />
+      <FormRowItem weight={1} maxWidth="16rem">
+        <TextField
+          label={t('label.supplier-reference')}
+          size="small"
+          data-testid="supplier-reference-field"
+          value={props.edit.state.reference}
+          disabled={props.disabled}
+          onInput={e => props.edit.setField('reference', e.currentTarget.value)}
+          onBlur={() => props.edit.flush()}
+        />
+      </FormRowItem>
 
-      <CurrencySelect
-        label={t('label.currency')}
-        size="small"
-        inputTestId="currency-input"
-        value={props.node.currencyId ?? undefined}
-        // NOT a state rule: an order carrying a confirmation moment has its
-        // currency fixed whatever state it is in, and an order in a late state
-        // without one can still have it changed (rules § what may be changed).
-        disabled={props.readOnly || !canChangeCurrency(props.node)}
-        onChange={currency =>
-          currency &&
-          void props.onSaveField({
-            currencyId: currency.id,
-            // The rate follows the currency and is offered nowhere; it travels
-            // only alongside a currency change (contract § an order's own
-            // screen).
-            foreignExchangeRate: currency.rate,
-          })
-        }
-      />
+      <FormRowItem weight={1} maxWidth="14rem">
+        <CurrencySelect
+          label={t('label.currency')}
+          size="small"
+          inputTestId="currency-input"
+          value={props.node.currencyId ?? undefined}
+          // NOT a state rule: an order carrying a confirmation moment has its
+          // currency fixed whatever state it is in, and an order in a late
+          // state without one can still have it changed (rules § what may be
+          // changed).
+          disabled={props.readOnly || !canChangeCurrency(props.node)}
+          onChange={currency =>
+            currency &&
+            void props.onSaveField({
+              currencyId: currency.id,
+              // The rate follows the currency and is offered nowhere; it
+              // travels only alongside a currency change (contract § an
+              // order's own screen).
+              foreignExchangeRate: currency.rate,
+            })
+          }
+        />
+      </FormRowItem>
 
       {/* The exchange rate can be changed NOWHERE on this screen, so it reads
           as a read-only labelled value rather than a disabled input
           (ui-standards/detail-views.md § never-editable fields are never
           disabled controls). Four decimals, as the spec's field states. */}
-      <LabelledValue
-        label={t('label.foreign-exchange-rate')}
-        variant="field"
-        data-testid="exchange-rate-value"
-        size="small"
-      >
-        {formatNumber(props.node.foreignExchangeRate, {
-          minimumFractionDigits: 4,
-          maximumFractionDigits: 4,
-        })}
-      </LabelledValue>
+      <FormRowItem weight={1} maxWidth="14rem">
+        <LabelledValue
+          label={t('label.foreign-exchange-rate')}
+          variant="field"
+          data-testid="exchange-rate-value"
+          size="small"
+        >
+          {formatNumber(props.node.foreignExchangeRate, {
+            minimumFractionDigits: 4,
+            maximumFractionDigits: 4,
+          })}
+        </LabelledValue>
+      </FormRowItem>
 
       {/* Either date, while the lines agree on it, writes the picked day onto
           every line — and onto the other date and the order's own requested
@@ -200,31 +213,35 @@ export const PurchaseOrderDetailToolbar: Component<
           delivery dates are not the order's alone). Past the authoring window
           the expected date travels alone: the requested date is closed by
           then, and is not dragged along. */}
-      <DateField
-        label={t('label.requested-delivery-date')}
-        size="small"
-        testId="requested-delivery-date-field"
-        value={shownFor(
-          'requestedDeliveryDate',
-          props.node.requestedDeliveryDate
-        )}
-        error={dateErrors.requestedDeliveryDate}
-        disabled={props.disabled}
-        onChange={value => onDateChange('requestedDeliveryDate', value)}
-      />
+      <FormRowItem weight={1} maxWidth="14rem">
+        <DateField
+          label={t('label.requested-delivery-date')}
+          size="small"
+          testId="requested-delivery-date-field"
+          value={shownFor(
+            'requestedDeliveryDate',
+            props.node.requestedDeliveryDate
+          )}
+          error={dateErrors.requestedDeliveryDate}
+          disabled={props.disabled}
+          onChange={value => onDateChange('requestedDeliveryDate', value)}
+        />
+      </FormRowItem>
 
       {/* No order-level field behind this one: it shows the LATEST expected
           date among the lines. An order with no lines has nothing to write it
           to, so the field has nothing to offer. */}
-      <DateField
-        label={t('label.expected-delivery-date')}
-        size="small"
-        testId="expected-delivery-date-field"
-        value={shownFor('expectedDeliveryDate', props.latestExpectedDate)}
-        error={dateErrors.expectedDeliveryDate}
-        disabled={props.expectedDateDisabled || props.lineCount === 0}
-        onChange={value => onDateChange('expectedDeliveryDate', value)}
-      />
+      <FormRowItem weight={1} maxWidth="14rem">
+        <DateField
+          label={t('label.expected-delivery-date')}
+          size="small"
+          testId="expected-delivery-date-field"
+          value={shownFor('expectedDeliveryDate', props.latestExpectedDate)}
+          error={dateErrors.expectedDeliveryDate}
+          disabled={props.expectedDateDisabled || props.lineCount === 0}
+          onChange={value => onDateChange('expectedDeliveryDate', value)}
+        />
+      </FormRowItem>
 
       <Show when={refused()}>
         {pending => (

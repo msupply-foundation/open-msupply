@@ -24,12 +24,16 @@ export interface MenuButtonProps<V extends string = string> {
   /** Fired with the picked option's value. */
   onSelect: (value: V) => void;
   /**
-   * Disable the button, so the menu can't open. Pair it with `disabledTitle`
+   * Disable the button, so the menu can't open. Pair it with `disabledReason`
    * (disable with the reason in place, ui-standards › controls).
    */
   disabled?: boolean;
-  /** Native tooltip while `disabled`: why the action is unavailable. */
-  disabledTitle?: string;
+  /**
+   * Why the button is disabled — the `<Button>` contract
+   * (kdd/disabled-reason): a press, tap, focus or hover shows it in a bubble
+   * beside the button, and it joins the button's description.
+   */
+  disabledReason?: string;
   /**
    * The id of text beside the button that it is described by: the reason a
    * disabled button gives in place, which the button can't carry itself.
@@ -75,7 +79,7 @@ export const MenuButton = <V extends string>(
         variant={props.variant}
         icon={props.icon}
         disabled={props.disabled}
-        title={props.disabled ? props.disabledTitle : undefined}
+        disabledReason={props.disabledReason}
         aria-describedby={props.describedBy}
         data-testid={props.testId}
       >
