@@ -2,8 +2,8 @@
    box a little larger than the glyph, so it is an easy target, tinted on
    hover. It claims the touch, so a finger on it drags the row rather than
    scrolling the table, and selects no text. The negative block margin keeps
-   the row's height its own. While a dropped row is saved it takes no new
-   drag. */
+   the row's height its own. While no drag can start (a move of the rows is
+   being saved) it shows progress, with no hover tint. */
 .handle {
   display: flex;
   flex-shrink: 0;
