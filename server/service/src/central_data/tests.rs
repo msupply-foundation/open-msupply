@@ -275,7 +275,21 @@ async fn an_errors_file_keeps_every_row_in_place_and_imports_once_fixed() {
     )
     .unwrap();
     let sheets = sheet::read(&errors_path, MAX_IMPORT_ROWS).ok().unwrap();
-    let unit = &sheets[0];
+    // First, the errors no data row can hold: here the unknown sheet's.
+    let errors = &sheets[0];
+    assert_eq!(
+        (errors.name.as_str(), &errors.headers),
+        (
+            "errors",
+            &["sheet", "row", "column", "error"]
+                .map(String::from)
+                .to_vec()
+        )
+    );
+    assert_eq!(errors.rows.len(), 1);
+    assert_eq!(&errors.rows[0].cells[..3], ["notes", "", ""]);
+    assert!(errors.rows[0].cells[3].starts_with("Unknown sheet."));
+    let unit = &sheets[1];
     assert_eq!(unit.headers, vec!["name", "index", "is_active", "error"]);
     let rows: Vec<(u32, Vec<&str>)> = unit
         .rows
@@ -308,26 +322,38 @@ async fn an_errors_file_keeps_every_row_in_place_and_imports_once_fixed() {
         ]
     );
     assert_eq!(
-        (sheets[1].name.as_str(), &sheets[1].headers),
+        (sheets[2].name.as_str(), &sheets[2].headers),
         ("notes", &vec!["x".to_string()])
     );
-    assert_eq!(sheets[1].rows[0].cells, vec!["a note"]);
+    assert_eq!(sheets[2].rows[0].cells, vec!["a note"]);
 
-    // Fixed, with the error column still filled in.
-    let fixed = sheet::write(vec![sheet_data(
-        "unit",
-        &["name", "index", "is_active", "error"],
-        vec![
-            vec![text("Box"), 1.into(), true.into(), Value::Empty],
-            vec![text("007"), 3.into(), true.into(), text("index: was wrong")],
+    // Fixed, with the errors sheet and the error column still filled in.
+    let fixed = sheet::write(vec![
+        sheet_data(
+            "errors",
+            &["sheet", "row", "column", "error"],
+            vec![vec![
+                text("notes"),
+                Value::Empty,
+                Value::Empty,
+                text("Unknown sheet"),
+            ]],
+        ),
+        sheet_data(
+            "unit",
+            &["name", "index", "is_active", "error"],
             vec![
-                text("Jar"),
-                2.into(),
-                true.into(),
-                text("is_active: was wrong"),
+                vec![text("Box"), 1.into(), true.into(), Value::Empty],
+                vec![text("007"), 3.into(), true.into(), text("index: was wrong")],
+                vec![
+                    text("Jar"),
+                    2.into(),
+                    true.into(),
+                    text("is_active: was wrong"),
+                ],
             ],
-        ],
-    )])
+        ),
+    ])
     .unwrap();
     let summary = CentralDataService
         .import(
