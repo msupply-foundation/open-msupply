@@ -12,7 +12,8 @@ import { Route } from '@solidjs/router';
 // `vaccineModule`), so the destination is absent from the menu and palette
 // where either fails and ShellLayout's routeAccess redirects a direct URL.
 // Nothing is gated here: reading needs no permission, and the write permission
-// is mirrored at the click, not the route (rules § access).
+// is mirrored on the screen's actions (disabled with the reason), not the route
+// (rules § access).
 const ProgramsList = lazy(() => import('./ProgramsList'));
 const ProgramDetail = lazy(() => import('./ProgramDetail'));
 
