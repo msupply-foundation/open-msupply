@@ -6863,6 +6863,57 @@ async fn last_store_setup(name: &str) -> (StorageConnection, ServiceProvider, Te
     (connection, service_provider, dir)
 }
 
+// covers: OMS-REG-CDIO-01.219
+
+#[actix_rt::test]
+async fn a_store_row_cannot_disable_or_move_away_your_last_store() {
+    let (connection, service_provider, dir) = last_store_setup("central_data_store_last").await;
+    let ctx = as_user(&service_provider, "anna");
+
+    // A disabled store isn't one Anna can log in to.
+    let path = write_file(
+        dir.path(),
+        store_sheet(vec![
+            store_row(&[("id", "store_a"), ("is_disabled", "TRUE")]),
+            store_row(&[("id", "store_a"), ("site_id", "1")]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (
+                2,
+                Some("is_disabled"),
+                "This is your last store on this server. You can't disable it, or you couldn't log in again"
+            ),
+            (
+                3,
+                Some("site_id"),
+                "This is your last store on this server. You can't move it to another site, or you couldn't log in again"
+            ),
+        ]
+    );
+    let store_a = find_store(&connection, "store_a").unwrap();
+    assert_eq!((store_a.site_id, store_a.is_disabled), (100, false));
+
+    // Enabling MS first leaves her a store.
+    let path = write_file(
+        dir.path(),
+        store_sheet(vec![
+            store_row(&[("id", "store_ms"), ("is_disabled", "FALSE")]),
+            store_row(&[("id", "store_a"), ("is_disabled", "TRUE")]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert!(find_store(&connection, "store_a").unwrap().is_disabled);
+}
+
 // covers: OMS-REG-CDIO-01.157, .167
 
 #[actix_rt::test]
