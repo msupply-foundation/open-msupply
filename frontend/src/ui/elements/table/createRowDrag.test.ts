@@ -22,11 +22,13 @@ class FakeElement {
   private attributes = new Map<string, string>();
   private listeners = new Map<string, Set<Listener>>();
   private captured = new Set<number>();
+  private top: number;
+  private height: number;
 
-  constructor(
-    private top = 0,
-    private height = 0
-  ) {}
+  constructor(top = 0, height = 0) {
+    this.top = top;
+    this.height = height;
+  }
 
   getBoundingClientRect() {
     return { top: this.top, height: this.height };
