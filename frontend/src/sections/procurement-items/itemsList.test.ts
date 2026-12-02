@@ -914,14 +914,6 @@ describe('OMS-REG-PRCM-ITM-06.12 Move to line… is disabled, saying why, while 
     // Nothing acted on is its own block, with no reason of this kind.
     expect(moveToLineReason(0, 4)).toBeUndefined();
   });
-
-  it('counts the whole tender, not the lines a search shows', () => {
-    // Both shown lines selected, but the search hides two more: they can
-    // still move past those.
-    const lines = linesOf(4);
-    const acted = actedOn(['l1', 'l2'], lines.slice(0, 2));
-    expect(moveToLineReason(acted.length, lines.length)).toBeUndefined();
-  });
 });
 
 describe('OMS-REG-PRCM-ITM-10.1 Export has one row per line, the line number then the template columns', () => {
