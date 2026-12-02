@@ -108,9 +108,10 @@ replaces:
 ## Open questions for the PMs
 
 - **bid vs quote** (tenders, 2026-11): an RFT's responses are bids and an RFQ's quotes, on screen. Drafts use _soumission_ (to bid: _soumissionner_) for bid and the catalog's _offre_ for quote. `tender.sourcing.lines-bid` already says _offre_ for bid (_Lignes avec offre_): the PMs should decide whether bids keep their own word.
-- **A draft on Health Supply Hub** (tenders, 2026-12): HSH's own draft state, which suppliers can't see (`tender.sourcing.hsh-draft-line`, `upload-next-draft`, `uploaded-to-hsh-draft`). The glossary's _Créé_ is for open mSupply's Draft status, so the drafts use _en brouillon_ here. The PMs should confirm.
   These questions aren't settled by the glossary. Each lists where the variants appear; where the
   drafts had to choose, the choice is noted.
+
+- **A draft on Health Supply Hub** (tenders, 2026-12): HSH's own draft state, which suppliers can't see (`tender.sourcing.hsh-draft-line`, `upload-next-draft`, `uploaded-to-hsh-draft`). The glossary's _Créé_ is for open mSupply's Draft status, so the drafts use _en brouillon_ here. The PMs should confirm.
 
 - **_médicament_ on the Simple dispensing screen.** The English says "medicine" on purpose there
   (`label.medicines`, `heading.choose-medicines`, `messages.no-common-medicines` and others), and

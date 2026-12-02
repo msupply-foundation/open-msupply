@@ -10,7 +10,7 @@ import { termText } from '../procurement/frame/tenderDetails';
 import type { Incoterm } from '../procurement-plan/planDetails';
 import type { TenderFrameFragment } from '../procurement/tender.generated';
 import type { PageNotice } from '../procurement/frame/TenderPageContext';
-import type { HshStage, HshUpload } from './routeChoice';
+import type { HshPublication, HshStage, HshUpload } from './routeChoice';
 import {
   deadlinePassed,
   type AdvertisingRoute,
@@ -808,12 +808,67 @@ export const checkMovedTender = (
 ): boolean => !!check && !!status && check.tender.status !== status;
 
 /**
+ * What a check read of the tender on HSH, for the stage page: Closed counts
+ * as published only once HSH has published it, as HSH closes only a tender
+ * it has published (hsh rules § statuses).
+ */
+export const hshPublication = (
+  check: Pick<HshCheck, 'state' | 'publishedDatetime'> | undefined
+): HshPublication => {
+  switch (check?.state) {
+    case 'DRAFT':
+      return 'draft';
+    case 'OPEN':
+      return 'published';
+    case 'CLOSED':
+      return check.publishedDatetime ? 'published' : 'unknown';
+    case 'WITHDRAWN':
+    case 'CANCELLED':
+      return 'stopped';
+    default:
+      return 'unknown';
+  }
+};
+
+/** The least time between two checks a return to the tab sends, as each
+ * check is several requests to HSH through the central server. */
+export const RETURN_CHECK_GAP_MS = 30_000;
+
+/**
  * Whether coming back to the tab checks HSH again: while the tender is a
  * draft there, as the user publishes it on HSH in another browser tab, so the
- * page moves on without being reopened. Not while a check is under way.
+ * page moves on without being reopened. Not while a check is under way, and
+ * not within `RETURN_CHECK_GAP_MS` of the last one.
  */
 export const checksAgainOnReturn = (
   stage: HshStage,
   visibility: DocumentVisibilityState,
-  checking: boolean
-): boolean => stage === 'publish' && visibility === 'visible' && !checking;
+  checking: boolean,
+  sinceLastCheckMs: number = Infinity
+): boolean =>
+  (stage === 'publish' || stage === 'expired') &&
+  visibility === 'visible' &&
+  !checking &&
+  sinceLastCheckMs >= RETURN_CHECK_GAP_MS;
+
+/**
+ * Whether a check found the tender published after an earlier check, while
+ * the tab was open, found it a draft: the page then says so and moves focus
+ * to the stage heading, as the step the user was on has gone.
+ */
+export const publishedWhileOpen = (
+  now: HshPublication,
+  before: HshPublication | undefined
+): boolean => before === 'draft' && now === 'published';
+
+/**
+ * After a check finds the tender published while the tab was open: says what
+ * changed, "Published on Health Supply Hub.", at the status the check left
+ * the tender at (Advertised, or still Confirmed for a user who can't change
+ * it).
+ */
+export const publishedNotice = (status: TenderStatus): PageNotice => ({
+  headline: t('tender.sourcing.published-on-hsh-notice'),
+  testId: 'tender-source-published-on-hsh',
+  atStatus: status,
+});
