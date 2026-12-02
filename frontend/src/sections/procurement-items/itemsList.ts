@@ -303,6 +303,19 @@ export const moveOneTarget = (
   return target >= 1 && target <= lineCount ? target : undefined;
 };
 
+/**
+ * Why Move to line… is disabled when every line of the tender is acted on, or
+ * undefined otherwise: the only line they fit at is the one they're already
+ * on, so the window could move nothing.
+ */
+export const moveToLineReason = (
+  actedCount: number,
+  lineCount: number
+): string | undefined =>
+  actedCount > 0 && actedCount >= lineCount
+    ? t('tender.items.move-to-line-all-selected')
+    : undefined;
+
 /** The highest line number `count` lines can go to: the rest must fit after. */
 export const moveMax = (lineCount: number, count: number): number =>
   lineCount - count + 1;

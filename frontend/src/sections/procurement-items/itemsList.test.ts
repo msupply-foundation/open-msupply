@@ -30,6 +30,7 @@ import {
   moveInput,
   moveMax,
   moveOneTarget,
+  moveToLineReason,
   moveStart,
   moveTitle,
   neededGapText,
@@ -837,6 +838,32 @@ describe('OMS-REG-PRCM-ITM-06.8 Move up is disabled on line 1, Move down on the 
     expect(moveOneTarget(actedOn(['l1'], lines), 4, 'down')).toBe(2);
     expect(moveOneTarget(actedOn(['l4'], lines), 4, 'down')).toBeUndefined();
     expect(moveOneTarget(actedOn(['l4'], lines), 4, 'up')).toBe(3);
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-06.10 Move to line… is disabled, saying why, while every line is selected', () => {
+  it('says every line is selected when the selection is the whole tender', () => {
+    expect(moveToLineReason(4, 4)).toBe(
+      "Every line is selected, so there's nowhere to move them to."
+    );
+    expect(moveToLineReason(1, 1)).toBe(
+      "Every line is selected, so there's nowhere to move them to."
+    );
+  });
+
+  it('is not disabled for this while any line is left out', () => {
+    expect(moveToLineReason(3, 4)).toBeUndefined();
+    expect(moveToLineReason(1, 2)).toBeUndefined();
+    // Nothing acted on is its own block, with no reason of this kind.
+    expect(moveToLineReason(0, 4)).toBeUndefined();
+  });
+
+  it('counts the whole tender, not the lines a search shows', () => {
+    // Both shown lines selected, but the search hides two more: they can
+    // still move past those.
+    const lines = linesOf(4);
+    const acted = actedOn(['l1', 'l2'], lines.slice(0, 2));
+    expect(moveToLineReason(acted.length, lines.length)).toBeUndefined();
   });
 });
 

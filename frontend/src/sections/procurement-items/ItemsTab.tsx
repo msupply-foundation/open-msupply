@@ -66,6 +66,7 @@ import {
   lineColumnValue,
   moveInput,
   moveOneTarget,
+  moveToLineReason,
   rowWarning,
   selectionEnabled,
   showsAddChoices,
@@ -627,7 +628,11 @@ export const ItemsTab: Component = () => {
       <Button
         variant="secondary"
         data-testid="tender-items-move-to-line"
-        disabled={acted().length === 0}
+        disabled={
+          acted().length === 0 ||
+          moveToLineReason(acted().length, lines().length) !== undefined
+        }
+        disabledReason={moveToLineReason(acted().length, lines().length)}
         onClick={() => setMoveWindow(acted())}
       >
         {t('tender.items.move-to-line')}
