@@ -7,7 +7,7 @@ import {
   onMount,
   splitProps,
 } from 'solid-js';
-import { locale } from '../../../intl/intl';
+import { locale, t } from '../../../intl/intl';
 import { TextField, type TextFieldProps } from './TextField';
 import { useInTableCell } from '../table/inTableCell';
 import {
@@ -15,6 +15,7 @@ import {
   editString,
   finalizeText,
   processInput,
+  roundedFraction,
   stepValue,
   commitReports,
   valueRewritesText,
@@ -36,6 +37,7 @@ export interface NumberFieldProps extends Omit<
   | 'defaultValue'
   | 'onChange'
   | 'onInput'
+  | 'onBeforeInput'
   | 'onKeyDown'
   | 'onBlur'
   | 'onFocus'
@@ -55,8 +57,9 @@ export interface NumberFieldProps extends Omit<
   onChange?: (value: number | undefined) => void;
   /**
    * Fired after a commit whose typed number the constraints changed —
-   * rounded to `decimalLimit` (pasted over-precision) or clamped to
-   * `min`/`max` — with what was entered and what was applied. Consumers that
+   * rounded to `decimalLimit` (pasted over-precision, or a fraction typed into
+   * an integer field) or clamped to `min`/`max` — with what was entered and
+   * what was applied. Consumers that
    * must REPORT an adjusted entry rather than silently bound it (e.g. the
    * allocation editors' OMS-REG-SMV-11.33 banner) hook this; arrow-stepping and
    * programmatic value changes never fire it.
@@ -127,8 +130,15 @@ export interface NumberFieldProps extends Omit<
  *   owns `text`, the string in the DOM. While typing, text is user-owned:
  *   every input event is gated (locale-aware: digits, one leading minus when
  *   negatives are allowed, one locale decimal separator, decimalLimit
- *   enforced); rejected input is restored imperatively — Solid won't rewrite
- *   the DOM when the signal didn't change (see kdd/solid-reactivity-pitfalls).
+ *   enforced); rejected input is restored imperatively, selection included —
+ *   Solid won't rewrite the DOM when the signal didn't change (see
+ *   kdd/solid-reactivity-pitfalls).
+ *
+ * - The one exception to the decimalLimit gate: an integer field takes a
+ *   typed fraction, commits it rounded, and says so in its warning line
+ *   ("Saved as 1", in place of any `warning` the parent passes) until blur
+ *   shows the rounded number. Dropping the separator read "1.2" as 12
+ *   (open-msupply-internal#1169).
  *
  * - COMMITS ARE EAGER: each keystroke that forms a complete number fires
  *   onChange immediately, so the parent is never stale when a save is
@@ -197,6 +207,8 @@ export const NumberField = (props: NumberFieldProps) => {
     'onBlur',
     'width',
     'class',
+    'warning',
+    'warningTestId',
   ]);
 
   const constraints = (): NumberFieldConstraints => ({
@@ -324,17 +336,37 @@ export const NumberField = (props: NumberFieldProps) => {
     )
   );
 
+  // The selection before each input event, so a rejected keystroke can put it
+  // back whole: collapsing it to a caret left select-all then "-3" reading
+  // "03" — the rejected "-" dropped the selection the "3" should replace
+  // (open-msupply-internal#1169).
+  let selectionBefore: { start: number; end: number } | undefined;
+  const handleBeforeInput = (
+    e: InputEvent & { currentTarget: HTMLInputElement }
+  ) => {
+    const { selectionStart, selectionEnd } = e.currentTarget;
+    selectionBefore =
+      selectionStart === null || selectionEnd === null
+        ? undefined
+        : { start: selectionStart, end: selectionEnd };
+  };
+
   const handleInput = (e: InputEvent & { currentTarget: HTMLInputElement }) => {
     const el = e.currentTarget;
     const raw = el.value;
     const caret = el.selectionStart ?? raw.length;
     const result = processInput(raw, constraints(), locale(), text());
+    const before = selectionBefore;
+    selectionBefore = undefined;
     if (!result.accepted) {
       // Rejected: the text signal didn't change, so Solid won't touch the
-      // DOM — put the previous value (and the caret) back ourselves.
+      // DOM — put the previous value (and the selection) back ourselves.
       el.value = text();
-      const pos = Math.max(0, caret - (raw.length - text().length));
-      el.setSelectionRange(pos, pos);
+      if (before) el.setSelectionRange(before.start, before.end);
+      else {
+        const pos = Math.max(0, caret - (raw.length - text().length));
+        el.setSelectionRange(pos, pos);
+      }
       return;
     }
     dirty = true;
@@ -404,6 +436,7 @@ export const NumberField = (props: NumberFieldProps) => {
   };
 
   const handleFocus = (e: FocusEvent & { currentTarget: HTMLInputElement }) => {
+    selectionBefore = undefined;
     setFocused(true);
     setText(editString(local.value, constraints(), locale()));
     e.currentTarget.select();
@@ -411,6 +444,7 @@ export const NumberField = (props: NumberFieldProps) => {
   };
 
   const handleBlur = (e: FocusEvent) => {
+    selectionBefore = undefined;
     setFocused(false);
     if (dirty) finalize();
     // Untouched: just restore the display form focus stripped (grouping).
@@ -420,6 +454,22 @@ export const NumberField = (props: NumberFieldProps) => {
     // echo (Save & next seeding a line with that quantity) would be skipped.
     lastCommitted = undefined;
     local.onBlur?.(e);
+  };
+
+  // A fraction typed into an integer field is saved rounded — said on the
+  // field itself while the text still shows the fraction, so no parent has to
+  // wire onClamped for the person to see it (open-msupply-internal#1169). Gone
+  // once blur rewrites the text to the rounded value. Not in a table cell whose
+  // parent reports the adjustment itself (onClamped): the line would widen the
+  // column mid-entry to repeat the parent's banner.
+  const fractionWarning = () => {
+    if (inTableCell && local.onClamped) return undefined;
+    const rounded = roundedFraction(text(), constraints(), locale());
+    return rounded === undefined
+      ? undefined
+      : t('warning.number-whole-rounded', {
+          value: displayString(rounded, constraints(), locale()),
+        });
   };
 
   // No minus key on mobile numeric/decimal keypads — negative-capable fields
@@ -444,10 +494,15 @@ export const NumberField = (props: NumberFieldProps) => {
       // `width="compact"` itself. Measured: 20 call sites overrode this to
       // `full`, 1 asked for `compact`.
       width={local.width}
+      warning={fractionWarning() ?? local.warning}
+      warningTestId={
+        fractionWarning() ? 'number-field-rounded-warning' : local.warningTestId
+      }
       type="text"
       inputmode={inputMode()}
       autocomplete="off"
       value={text()}
+      onBeforeInput={handleBeforeInput}
       onInput={handleInput}
       onKeyDown={handleKeyDown}
       onFocus={handleFocus}

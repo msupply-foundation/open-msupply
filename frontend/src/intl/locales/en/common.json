@@ -5465,6 +5465,7 @@
   "warning.cannot-create-placeholder-packs": "There is a total of {{allocatedQuantity}} packs available for auto allocation.",
   "warning.cannot-create-placeholder-units": "There is a total of {{allocatedQuantity}} units available for auto allocation.",
   "warning.caps-lock": "Warning: Caps lock is on",
+  "warning.number-whole-rounded": "Saved as {{value}}",
   "warning.check-before-vaccinating": "Vaccination records from other stores may not be up to date. Ensure you have synced recently, and always confirm against the patient's physical vaccination card first.",
   "warning.confirm-send-ancillary-items-missing_one": "1 ancillary item has not been added to this order. Send anyway?",
   "warning.confirm-send-ancillary-items-missing_other": "{{count}} ancillary items have not been added to this order. Send anyway?",
