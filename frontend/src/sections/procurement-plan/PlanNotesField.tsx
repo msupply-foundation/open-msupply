@@ -16,7 +16,11 @@ export interface PlanNotesFieldProps {
    * a screen reader in place of the line that used to sit under it.
    */
   describedBy: string;
-  onChange: (change: PlanChange) => void;
+  /**
+   * Reports a change to save. Always `typed`: the box keeps what was typed
+   * when the save is refused (PlanDetailsCardProps.onChange).
+   */
+  onChange: (change: PlanChange, typed: boolean) => void;
 }
 
 /**
@@ -29,7 +33,7 @@ export interface PlanNotesFieldProps {
 export const PlanNotesField: Component<PlanNotesFieldProps> = props => {
   const notes = createCommitDraft(
     () => props.plan.notes ?? '',
-    value => props.onChange({ field: 'notes', value })
+    value => props.onChange({ field: 'notes', value }, true)
   );
   return (
     <Show

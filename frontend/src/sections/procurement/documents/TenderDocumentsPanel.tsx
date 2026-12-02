@@ -23,6 +23,7 @@ import {
   type TenderDocumentPurpose,
 } from './tenderDocuments';
 import { TenderOwnedDocuments } from './tenderOwnedDocuments.generated';
+import { notCounted, type TrackSave } from '../frame/saveTracker';
 
 export interface TenderDocumentsPanelProps {
   storeId: string;
@@ -51,6 +52,11 @@ export interface TenderDocumentsPanelProps {
   testId?: string;
   /** Called after an upload or a removal has landed and the list re-read. */
   onChanged?: () => void;
+  /**
+   * Counts each upload and removal for the tender header's save status, for
+   * a panel straight on the page (Plan's); a window's panel isn't counted.
+   */
+  track?: TrackSave;
 }
 
 /**
@@ -121,28 +127,38 @@ export const TenderDocumentsPanel: Component<
       setErrorMessage(batchTooLargeMessage());
       return;
     }
-    const result = await uploadTenderDocuments(
+    const uploading = uploadTenderDocuments(
       props.storeId,
       props.tenderId,
       props.purpose,
       files,
       props.owner
     );
+    await (props.track ?? notCounted)(uploading.then(sent => sent.ok));
+    const result = await uploading;
     if (result.ok) await changed();
     else showFailure(result.message);
   };
 
-  const onRemove = async (version: { id: string }) => {
-    setErrorMessage(undefined);
+  // Resolves to whether the version was removed; a refusal shows above the
+  // list.
+  const sendRemove = async (version: { id: string }): Promise<boolean> => {
     const result = await graphqlFetch(RemoveTenderDocumentVersion, {
       storeId: props.storeId,
       input: { id: version.id },
     });
-    if (result.kind !== 'success') return;
+    if (result.kind !== 'success') return false;
     const response = result.data.removeTenderDocumentVersion;
-    if (response.__typename === 'RemoveTenderDocumentVersionError')
+    if (response.__typename === 'RemoveTenderDocumentVersionError') {
       showFailure(response.error.description);
-    else await changed();
+      return false;
+    }
+    return true;
+  };
+  const onRemove = async (version: { id: string }) => {
+    setErrorMessage(undefined);
+    const removed = await (props.track ?? notCounted)(sendRemove(version));
+    if (removed) await changed();
   };
 
   return (
