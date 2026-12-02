@@ -55,20 +55,14 @@ export const routeRow = (
 };
 
 /**
- * "Confirmed by _user_ on _date and time_.", then, when the user sends it,
- * what to do next. On Health Supply Hub the stage's page says what's next.
+ * "Confirmed by _user_ on _date and time_.", on either route. What comes next
+ * is said once by the message after confirming and the mark-as-sent reminder
+ * (or, on Health Supply Hub, the stage's page), not here as well. The key is
+ * named for Health Supply Hub, where it was used first; its translations
+ * serve both routes.
  */
-export const confirmedLine = (
-  username: string,
-  datetime: string,
-  route: AdvertisingRoute | undefined = 'OTHER'
-): string =>
-  t(
-    route === 'HSH'
-      ? 'tender.sourcing.confirmed-line-hsh'
-      : 'tender.sourcing.confirmed-line',
-    { user: username, datetime }
-  );
+export const confirmedLine = (username: string, datetime: string): string =>
+  t('tender.sourcing.confirmed-line-hsh', { user: username, datetime });
 
 /**
  * "Sent on _date_ · Upload quotes after _date and time_", or "Sent _date_ ·
