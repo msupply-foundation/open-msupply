@@ -1,0 +1,98 @@
+/* The tender header's save status (SaveStatus.tsx). Every state sits in the
+   one grid cell, so the status keeps the width of its widest state and the
+   header doesn't move as it changes; the shown state is visible, the others
+   hidden from sight and from screen readers. Clear of Export/Print beside it:
+   the header's gap alone set it against the button.
+
+   Exactly a button's height, centred as the buttons are: the header's fit
+   check (Header.tsx) reads a control whose top isn't the buttons' top as a
+   row that wrapped, and sheds every button's label to an icon. */
+.status {
+  display: inline-grid;
+  place-items: center end;
+  block-size: var(--button-height);
+  margin-inline-end: var(--space-3);
+}
+
+/* As Button's own touch height (Button.module.css). */
+@media (pointer: coarse) {
+  .status {
+    block-size: var(--touch-target);
+  }
+}
+
+.state {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  visibility: hidden;
+}
+
+.state[data-shown='true'] {
+  visibility: visible;
+}
+
+.mark,
+.tick {
+  display: inline-flex;
+}
+
+.mark svg,
+.tick svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+/* On the words alone: the info mark's popover renders inside the status
+   and would inherit them, holding its help to one cut-off line. */
+.text {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
+/* Saved: the success green, not a status badge's colour, its words toned
+   toward the body text (as an Alert's are) so they read in both themes, the
+   tick in the green itself. */
+.status[data-state='saved'] {
+  color: color-mix(in srgb, var(--success-main) 80%, var(--text-body));
+}
+
+.tick {
+  color: var(--success-main);
+}
+
+.status[data-state='saving'] {
+  color: var(--text-secondary);
+}
+
+.status[data-state='failed'] {
+  color: color-mix(in srgb, var(--error-main) 70%, var(--text-body));
+}
+
+.announcer {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Below laptop width (breakpoints.navOverlay) the marks alone, as the
+   header's buttons shed their labels: the words stay for screen readers. */
+@media (max-width: 1023px) {
+  .status {
+    margin-inline-end: 0;
+  }
+
+  .text {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

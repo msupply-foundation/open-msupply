@@ -1,8 +1,9 @@
 use repository::{
-    ActivityLogRow, ActivityLogRowRepository, ActivityLogType, SyncFileReferenceRowRepository,
-    TenderContractRowRepository, TenderDocumentRowRepository, TenderExchangeRateRowRepository,
-    TenderLineRowRepository, TenderMethod, TenderQuoteRowRepository, TenderRow,
-    TenderRowRepository, TenderSourcingType, TenderStatus, TenderSupplierRowRepository,
+    ActivityLogRow, ActivityLogRowRepository, ActivityLogType, TenderContractRowRepository,
+    TenderDocumentRowRepository, TenderDocumentVersionRowRepository,
+    TenderExchangeRateRowRepository, TenderLineRowRepository, TenderMethod,
+    TenderQuoteRowRepository, TenderRow, TenderRowRepository, TenderSourcingType, TenderStatus,
+    TenderSupplierRowRepository,
     mock::{MockDataInserts, mock_store_a, mock_store_b, mock_user_account_a},
     test_db::setup_all,
 };
@@ -118,11 +119,11 @@ async fn delete_tender_and_its_parts() {
         );
     }
     for file_id in &parts.file_reference_ids {
-        let file = SyncFileReferenceRowRepository::new(&connection)
+        let version = TenderDocumentVersionRowRepository::new(&connection)
             .find_one_by_id(file_id)
             .unwrap()
             .unwrap();
-        assert!(file.deleted_datetime.is_some());
+        assert!(version.removed_datetime.is_some());
     }
 
     // covers: OMS-REG-PRCM-06.5

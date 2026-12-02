@@ -179,6 +179,9 @@ export const CommandPaletteView = (props: CommandPaletteViewProps) => {
       // A light popup with nothing to lose, so a click beside it closes it —
       // the one dialog that keeps scrim-click dismiss (Dialog › scrimDismiss).
       scrimDismiss
+      // It lists and runs the actions of the dialog it opens over, so that
+      // dialog keeps the keyboard (Dialog › takesKeys)
+      takesKeys={false}
       widthRem={34}
       testId="command-palette"
     >

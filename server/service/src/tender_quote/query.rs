@@ -172,7 +172,7 @@ pub(crate) fn document_counts(
             .collect(),
     )?
     .into_iter()
-    .map(|version| version.record_id)
+    .map(|version| version.tender_document_id)
     .collect();
     let mut counts = HashMap::new();
     for document in documents {

@@ -1,10 +1,10 @@
 use chrono::{NaiveDate, Utc};
 use repository::{
-    ActivityLogType, EqualFilter, Incoterm, SyncFileReferenceFilter, SyncFileReferenceRepository,
-    TenderAdvertisingRoute, TenderDocumentFilter, TenderDocumentRepository,
-    TenderExchangeRateRowRepository, TenderFinaliseReason, TenderLineFilter, TenderLineRepository,
-    TenderLineRow, TenderLineRowRepository, TenderMethod, TenderRow, TenderRowRepository,
-    TenderSourcingType, TenderStatus, TenderSupplierRowRepository, TenderTerm, TenderWorkflow,
+    ActivityLogType, EqualFilter, Incoterm, TenderAdvertisingRoute, TenderDocumentFilter,
+    TenderDocumentRepository, TenderDocumentVersionRowRepository, TenderExchangeRateRowRepository,
+    TenderFinaliseReason, TenderLineFilter, TenderLineRepository, TenderLineRow,
+    TenderLineRowRepository, TenderMethod, TenderRow, TenderRowRepository, TenderSourcingType,
+    TenderStatus, TenderSupplierRowRepository, TenderTerm, TenderWorkflow,
     mock::{MockDataInserts, mock_store_a, mock_user_account_a, mock_user_account_b},
     test_db::setup_all,
 };
@@ -264,15 +264,10 @@ async fn duplicate_tenders_copies_what_is_bought_and_how() {
         Some("Name at confirmation")
     );
     assert_eq!(
-        SyncFileReferenceRepository::new(&connection)
-            .count(Some(
-                SyncFileReferenceFilter::new()
-                    .record_id(EqualFilter::equal_to(
-                        "finalised_internal_document".to_string()
-                    ))
-                    .is_deleted(false)
-            ))
-            .unwrap(),
+        TenderDocumentVersionRowRepository::new(&connection)
+            .find_many_by_document_ids(&["finalised_internal_document".to_string()])
+            .unwrap()
+            .len(),
         2
     );
 }

@@ -7,10 +7,8 @@ use graphql_core::{
     },
     standard_graphql_error::{StandardGraphqlError, validate_auth},
 };
-use graphql_types::types::{ItemNode, SyncFileReferenceNode, UserNode, filter_custom_fields};
-use repository::{
-    SyncFileReferenceRow, TenderDocumentRow, TenderRow, sync_file_reference::SyncFileReference,
-};
+use graphql_types::types::{ItemNode, UserNode, filter_custom_fields};
+use repository::{TenderDocumentRow, TenderDocumentVersionRow, TenderRow};
 use service::{
     ListResult,
     auth::{Resource, ResourceAccessRequest},
@@ -569,7 +567,7 @@ impl TenderStatusHistoryNode {
 
 pub struct TenderDocumentNode {
     pub document: TenderDocumentRow,
-    pub versions: Vec<SyncFileReferenceRow>,
+    pub versions: Vec<TenderDocumentVersionRow>,
 }
 
 #[Object]
@@ -610,15 +608,11 @@ impl TenderDocumentNode {
     /// The versions that haven't been removed, oldest first: a version's number is its place
     /// in this list, counting from 1. Each is downloaded from
     /// `/sync_files/tender_document/{document id}/{version id}`
-    pub async fn versions(&self) -> Vec<SyncFileReferenceNode> {
+    pub async fn versions(&self) -> Vec<TenderDocumentVersionNode> {
         self.versions
             .iter()
             .cloned()
-            .map(|sync_file_reference_row| {
-                SyncFileReferenceNode::from_domain(SyncFileReference {
-                    sync_file_reference_row,
-                })
-            })
+            .map(|version| TenderDocumentVersionNode { version })
             .collect()
     }
 }
@@ -629,6 +623,40 @@ impl TenderDocumentNode {
             document: document.document,
             versions: document.versions,
         }
+    }
+}
+
+/// One version of a tender document: a file
+pub struct TenderDocumentVersionNode {
+    pub version: TenderDocumentVersionRow,
+}
+
+#[Object]
+impl TenderDocumentVersionNode {
+    pub async fn id(&self) -> &str {
+        &self.version.id
+    }
+
+    pub async fn file_name(&self) -> &str {
+        &self.version.file_name
+    }
+
+    pub async fn mime_type(&self) -> &Option<String> {
+        &self.version.mime_type
+    }
+
+    pub async fn total_bytes(&self) -> i32 {
+        self.version.total_bytes
+    }
+
+    /// When the file was uploaded, or downloaded from Health Supply Hub
+    pub async fn created_datetime(&self) -> DateTime<Utc> {
+        DateTime::<Utc>::from_naive_utc_and_offset(self.version.created_datetime, Utc)
+    }
+
+    /// The user who uploaded the file, or downloaded it from Health Supply Hub
+    pub async fn user(&self, ctx: &Context<'_>) -> Result<Option<UserNode>> {
+        load_user(ctx, Some(&self.version.created_by)).await
     }
 }
 

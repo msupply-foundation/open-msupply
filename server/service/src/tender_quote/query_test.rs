@@ -1,9 +1,9 @@
 use chrono::Utc;
 use repository::{
-    SyncFileReferenceRow, SyncFileReferenceRowRepository, TenderDocumentPurpose, TenderDocumentRow,
-    TenderDocumentRowRepository, TenderLineRowRepository, TenderQuoteRow, TenderQuoteRowRepository,
-    TenderRow, TenderRowRepository, TenderStatus, TenderSupplierAddedBy,
-    TenderSupplierRowRepository,
+    TenderDocumentPurpose, TenderDocumentRow, TenderDocumentRowRepository,
+    TenderDocumentVersionRow, TenderDocumentVersionRowRepository, TenderLineRowRepository,
+    TenderQuoteRow, TenderQuoteRowRepository, TenderRow, TenderRowRepository, TenderStatus,
+    TenderSupplierAddedBy, TenderSupplierRowRepository,
     mock::{
         MockDataInserts, currency_b, mock_item_a, mock_item_b, mock_name_a, mock_name_b,
         mock_store_a, mock_store_b, mock_user_account_a,
@@ -16,7 +16,6 @@ use crate::{
     tender::test_util::{
         LineQuantity, tender_at_status, tender_line_row, tender_quote_row, tender_supplier_row,
     },
-    tender_document::TENDER_DOCUMENT_TABLE_NAME,
     tender_quote::{GetTenderQuotesError, TenderQuoteDetail, TenderQuotesFilter},
 };
 
@@ -95,14 +94,14 @@ async fn reading_a_tenders_quotes() {
                 hsh_file_id: None,
             })
             .unwrap();
-        SyncFileReferenceRowRepository::new(&connection)
-            .upsert_one(&SyncFileReferenceRow {
+        TenderDocumentVersionRowRepository::new(&connection)
+            .upsert_one(&TenderDocumentVersionRow {
                 id: format!("{document_id}_v1"),
-                table_name: TENDER_DOCUMENT_TABLE_NAME.to_string(),
-                record_id: document_id.to_string(),
+                tender_document_id: document_id.to_string(),
                 file_name: format!("{document_id}.jpg"),
                 created_datetime: Utc::now().naive_utc(),
-                deleted_datetime: deleted,
+                removed_datetime: deleted,
+                created_by: mock_user_account_a().id,
                 ..Default::default()
             })
             .unwrap();

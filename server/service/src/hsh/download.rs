@@ -21,9 +21,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use chrono::{DateTime, FixedOffset, NaiveDate, Utc};
 use repository::{
     ActivityLogType, CurrencyRow, EqualFilter, NameFilter, NameRepository, NameRow,
-    RepositoryError, StorageConnection, SyncFileDirection, SyncFileReferenceRow,
-    SyncFileReferenceRowRepository, SyncFileStatus, TenderDocumentFilter, TenderDocumentPurpose,
-    TenderDocumentRepository, TenderDocumentRow, TenderDocumentRowRepository, TenderLineFilter,
+    RepositoryError, StorageConnection, TenderDocumentFilter, TenderDocumentPurpose,
+    TenderDocumentRepository, TenderDocumentRow, TenderDocumentRowRepository,
+    TenderDocumentVersionRow, TenderDocumentVersionRowRepository, TenderLineFilter,
     TenderLineRepository, TenderQuoteEvaluationOutcome, TenderQuoteFilter, TenderQuoteRepository,
     TenderQuoteRow, TenderQuoteRowRepository, TenderRow, TenderRowRepository, TenderStatus,
     TenderSupplierAddedBy, TenderSupplierRow, TenderSupplierRowRepository, TransactionError,
@@ -927,21 +927,18 @@ fn apply_supplier(
             purpose: TenderDocumentPurpose::FromSupplier,
             hsh_file_id: Some(attachment.hsh_file_id.clone()),
         })?;
-        SyncFileReferenceRowRepository::new(connection).upsert_one(&SyncFileReferenceRow {
-            id: file.file_id.clone(),
-            table_name: TENDER_DOCUMENT_TABLE_NAME.to_string(),
-            record_id: file.document_id.clone(),
-            file_name: attachment.file_name.clone(),
-            mime_type: attachment.mime_type.clone(),
-            total_bytes: file.total_bytes,
-            uploaded_bytes: 0,
-            created_datetime: Utc::now().naive_utc(),
-            deleted_datetime: None,
-            status: SyncFileStatus::New,
-            direction: SyncFileDirection::Upload,
-            user_id: Some(ctx.user_id.clone()),
-            ..Default::default()
-        })?;
+        TenderDocumentVersionRowRepository::new(connection).upsert_one(
+            &TenderDocumentVersionRow {
+                id: file.file_id.clone(),
+                tender_document_id: file.document_id.clone(),
+                file_name: attachment.file_name.clone(),
+                mime_type: attachment.mime_type.clone(),
+                total_bytes: file.total_bytes,
+                created_datetime: Utc::now().naive_utc(),
+                created_by: ctx.user_id.clone(),
+                removed_datetime: None,
+            },
+        )?;
         applied.document_count += 1;
     }
     for failed in submitted

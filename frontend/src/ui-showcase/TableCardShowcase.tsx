@@ -12,6 +12,7 @@ import {
   type SortState,
 } from '../ui/elements/table/DataTable';
 import {
+  CellMessage,
   CommentHeader,
   formatCurrencyCell,
   getCellDefinition,
@@ -763,23 +764,14 @@ const CellErrorsDemo = () => {
           quantityError(row) ? 'error' : undefined,
       }),
       size: remToPx(8),
-      // The number, and the error in words beneath it: the cell's own
-      // alignment places both, at the end in table view (a number column)
-      // and at the start on a card.
+      // The number, and the error in words beneath it (CellMessage): the
+      // cell's own alignment places both, at the end in table view (a number
+      // column) and at the start on a card.
       cell: info => (
         <>
           {info.row.original.quantity}
           <Show when={quantityError(info.row.original)}>
-            <span
-              style={{
-                display: 'block',
-                color: 'var(--error-main)',
-                'font-size': 'var(--text-xs)',
-                'white-space': 'normal',
-              }}
-            >
-              Would take stock below zero
-            </span>
+            <CellMessage>Would take stock below zero</CellMessage>
           </Show>
         </>
       ),
