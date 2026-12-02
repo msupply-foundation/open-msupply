@@ -4689,6 +4689,7 @@
   "tender.items.master-list-title": "ເພີ່ມລາຍການຈາກບັນຊີລາຍການຫຼັກ",
   "tender.items.master-list-to-add": "ຈະເພີ່ມ",
   "tender.items.month-range": "{{start}} – {{end}}",
+  "tender.items.move-failed": "ບັນທຶກການຍ້າຍບໍ່ໄດ້. ລາຍການສະແດງແຖວຕາມທີ່ເປັນຢູ່ຕອນນີ້.",
   "tender.items.move-title_other": "ຍ້າຍ {{count}} ລາຍການ",
   "tender.items.move-to-line": "ຍ້າຍໄປແຖວ…",
   "tender.items.next-source": "ຕໍ່ໄປ: ແຫຼ່ງ",
