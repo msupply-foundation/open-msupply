@@ -94,14 +94,33 @@ pub enum UploadTenderToHshError {
     ResponseDeadlinePassed,
     /// A document for suppliers has no file on this server
     DocumentFileMissing(String),
-    /// HSH refused a part of the upload or couldn't be reached. What was sent stays on HSH, and
-    /// uploading again carries on from it.
+    /// HSH refused one step of sending the tender, or couldn't be reached for it. The steps
+    /// before it are on HSH, and uploading again carries on from it.
+    SendFailed {
+        step: HshUploadStep,
+        /// The file name of the document for suppliers HSH refused, or couldn't be reached for,
+        /// when it stopped sending one
+        document: Option<String>,
+        error: HshError,
+    },
+    /// HSH refused the upload or couldn't be reached before any part of the tender was sent,
+    /// such as while signing in
     Hsh(HshError),
     /// Every part reached HSH, and the tender is uploaded, but HSH didn't publish it: the publish
     /// failed, or HSH holds the tender at a status other than open or closed, such as withdrawn.
     /// Uploading again, or the next check, publishes a draft.
     PublishFailed(HshError),
     DatabaseError(RepositoryError),
+}
+
+/// The steps of sending a tender to HSH, in the order they run: each starts only once the one
+/// before it is on HSH
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HshUploadStep {
+    /// Creating the tender request, or finding the one an earlier upload created
+    TenderRequest,
+    Lines,
+    DocumentsForSuppliers,
 }
 
 /// Everything an upload sends, read from the tender when the upload starts
@@ -176,9 +195,7 @@ pub async fn upload_tender_to_hsh(
             let ctx = service_provider.context(store_id.to_string(), user_id.to_string())?;
             start_hsh_upload(&ctx, &plan, Utc::now().naive_utc())?;
         }
-        let sent = send_hsh_upload(&client, &organisation.id, &plan)
-            .await
-            .map_err(UploadTenderToHshError::Hsh)?;
+        let sent = send_hsh_upload(&client, &organisation.id, &plan).await?;
         let ctx = service_provider.context(store_id.to_string(), user_id.to_string())?;
         record_hsh_upload(&ctx, &plan, sent, Utc::now().naive_utc())?;
     }
@@ -399,26 +416,37 @@ fn documents(
 
 /// Sends the plan to HSH, skipping what HSH says it already has. HSH starts every tender request
 /// as Standard; a Governance tender's workflow is set when it is published, as HSH's own Publish
-/// Tender button sets it.
+/// Tender button sets it. A failure says which step it stopped at, and which document if it
+/// stopped sending one.
 pub async fn send_hsh_upload(
     client: &HshClient,
     organisation_id: &str,
     plan: &HshUploadPlan,
-) -> Result<HshUploadSent, HshError> {
-    let tender_request = tender_request(client, organisation_id, plan).await?;
+) -> Result<HshUploadSent, UploadTenderToHshError> {
+    let stopped_at = |step: HshUploadStep| {
+        move |error: HshError| UploadTenderToHshError::SendFailed {
+            step,
+            document: None,
+            error,
+        }
+    };
+    let tender_request = tender_request(client, organisation_id, plan)
+        .await
+        .map_err(stopped_at(HshUploadStep::TenderRequest))?;
 
     for line in &plan.lines {
         match client.insert_tender_request_line(line).await {
             Ok(_) => {}
             Err(error) if error.details() == Some(TENDER_REQUEST_LINE_ALREADY_EXISTS) => {}
-            Err(error) => return Err(error),
+            Err(error) => return Err(stopped_at(HshUploadStep::Lines)(error)),
         }
     }
 
     // HSH gives each file its own id, so a file HSH already has is known by its name
     let mut on_hsh: Vec<String> = client
         .tender_request_uploads(organisation_id, &tender_request.id)
-        .await?
+        .await
+        .map_err(stopped_at(HshUploadStep::DocumentsForSuppliers))?
         .into_iter()
         .map(|upload| upload.file_name)
         .collect();
@@ -429,7 +457,12 @@ pub async fn send_hsh_upload(
         }
         client
             .upload_tender_request_file(&tender_request.id, document)
-            .await?;
+            .await
+            .map_err(|error| UploadTenderToHshError::SendFailed {
+                step: HshUploadStep::DocumentsForSuppliers,
+                document: Some(document.file_name.clone()),
+                error,
+            })?;
     }
 
     Ok(HshUploadSent {
