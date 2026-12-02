@@ -19,6 +19,7 @@ import {
   formatCalendarDate,
   formatPlaceholder,
   hhmmToTime,
+  localPartsToEndInstant,
   localPartsToInstant,
   parseDateInput,
   timeToHhmm,
@@ -47,6 +48,11 @@ export interface DateTimeFieldProps {
   min?: string;
   /** Latest selectable instant, UTC ISO (date-level bound on the calendar). */
   max?: string;
+  /**
+   * The inclusive end of a range (a filter's To): a blank time means the end
+   * of the day, and the instant sent is the last of the chosen minute.
+   */
+  rangeEnd?: boolean;
   /** Date display + typed-entry format (see DateField). */
   format?: string;
   /**
@@ -93,10 +99,10 @@ const NO_TIME: TimeValue = {};
  * the DEVICE timezone (no store/server timezone). Editing the date (typed or
  * picked) or the time recombines the two local parts into the UTC instant;
  * nothing above sees anything but UTC. A date with a blank time defaults to
- * midnight; clearing the date (or the ✕, which empties the time too) emits
- * null. A required field has no ✕ but can still be blanked, so the form's
- * required check reports it. Both parts are buffered locally so the time
- * survives being set before a date.
+ * midnight (23:59 for a `rangeEnd` field); clearing the date (or the ✕,
+ * which empties the time too) emits null. A required field has no ✕ but can
+ * still be blanked, so the form's required check reports it. Both parts are
+ * buffered locally so the time survives being set before a date.
  */
 export const DateTimeField = (props: DateTimeFieldProps) => {
   const autoId = createUniqueId();
@@ -141,9 +147,10 @@ export const DateTimeField = (props: DateTimeFieldProps) => {
   );
 
   const emit = (dateIso: string | null, t: TimeValue | undefined) => {
-    const next = dateIso
-      ? localPartsToInstant(dateIso, timeToHhmm(t) ?? '')
-      : null;
+    const toInstant = props.rangeEnd
+      ? localPartsToEndInstant
+      : localPartsToInstant;
+    const next = dateIso ? toInstant(dateIso, timeToHhmm(t) ?? '') : null;
     // Still empty: unsent typing cleared, or a time with no date.
     if (next === null && shown === null) return;
     shown = next;
