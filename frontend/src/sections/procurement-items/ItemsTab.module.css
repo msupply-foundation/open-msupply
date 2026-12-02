@@ -9,12 +9,6 @@
   background: var(--bg-white);
 }
 
-/* The empty page instead shows the tender page's shade through the table
-   (DataTable `emptyPageSurface="page"`), so the tab paints no white under it. */
-.root[data-empty-page] {
-  background: transparent;
-}
-
 /* The Line cell's drag grip: a grab cursor while it can be dragged. */
 .grip {
   cursor: grab;

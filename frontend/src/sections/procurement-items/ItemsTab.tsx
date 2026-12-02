@@ -35,7 +35,8 @@ import { smoothScrollOptions } from '@/ui/utils/createMediaQuery';
 import { ContentContainer } from '@/ui/layout/ContentContainer/ContentContainer';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
-import { AddItemsChoices, addChoiceIcon } from './AddItemsChoices';
+import { addChoiceIcon } from './addChoices';
+import { AddItemsChoices } from './AddItemsChoices';
 import { DeleteLinesWindow } from './DeleteLinesWindow';
 import { ImportItemsWindow } from './ImportItemsWindow';
 import { importedMessage, templateCsv, type Added } from './importItems';
@@ -719,7 +720,6 @@ export const ItemsTab: Component = () => {
             </HStack>
           </HStack>
         }
-        emptyPageSurface="page"
         emptyPage={
           <Show when={addChoices()}>
             <AddItemsChoices

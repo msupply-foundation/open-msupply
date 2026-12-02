@@ -4,7 +4,6 @@ import {
   onCleanup,
   Show,
   type Component,
-  type JSX,
 } from 'solid-js';
 import { t, tAround } from '@/intl';
 import type { SaveBlobResult } from '@/platform/openDocument';
@@ -12,7 +11,6 @@ import { InlineLinkButton } from '@/ui/elements/buttons/InlineLinkButton';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { ErrorDetails } from '@/ui/elements/feedback/ErrorDetails';
 import { Text } from '@/ui/elements/typography/Text';
-import { CatalogueIcon, PlusCircleIcon, UploadIcon } from '@/ui/icons';
 import { CardGrid } from '@/ui/layout/CardGrid/CardGrid';
 import { DetailCard } from '@/ui/layout/Detail/DetailCard';
 import { Stack } from '@/ui/layout/Stack/Stack';
@@ -20,21 +18,9 @@ import {
   createFileDownload,
   downloadLabel,
 } from '@/domain/reportFiles/fileDownload';
-import { carriesFiles, type AddChoice } from './itemsList';
+import { addChoiceIcon } from './addChoices';
+import { carriesFiles } from './itemsList';
 import styles from './AddItemsChoices.module.css';
-
-/**
- * Each way to add items' icon: on its option in Add items' menu and on its
- * card on the empty page, so the two read as the same choice.
- */
-export const addChoiceIcon = (choice: AddChoice): JSX.Element =>
-  choice === 'spreadsheet' ? (
-    <UploadIcon />
-  ) : choice === 'master-list' ? (
-    <CatalogueIcon />
-  ) : (
-    <PlusCircleIcon />
-  );
 
 export interface AddItemsChoicesProps {
   /** The toolbar's Add items, which the drawn arrow points to. */
@@ -183,21 +169,20 @@ export const AddItemsChoices: Component<AddItemsChoicesProps> = props => {
               </Text>
               <Text class={styles.text}>
                 {templateLine()[0]}
-                {/* A live region of its own, so "Saved" or "Download failed"
-                    is read out when the link says it. */}
-                <span aria-live="polite">
-                  <InlineLinkButton
-                    tone="action"
-                    busy={template.busy()}
-                    testId="tender-items-choice-template"
-                    onClick={() => void template.run(props.downloadTemplate)}
-                  >
-                    {downloadLabel(
-                      template.outcome(),
-                      t('tender.items.download-the-template')
-                    )}
-                  </InlineLinkButton>
-                </span>
+                {/* Live, so "Saved" or "Download failed" is read out when
+                    the link says it. */}
+                <InlineLinkButton
+                  tone="action"
+                  busy={template.busy()}
+                  aria-live="polite"
+                  testId="tender-items-choice-template"
+                  onClick={() => void template.run(props.downloadTemplate)}
+                >
+                  {downloadLabel(
+                    template.outcome(),
+                    t('tender.items.download-the-template')
+                  )}
+                </InlineLinkButton>
                 {templateLine()[1]}
               </Text>
               <Show when={template.failure()}>

@@ -77,8 +77,10 @@ export interface DetailCardProps {
   /**
    * A small icon before the title, in the secondary text colour, for cards
    * that stand for the options of a menu with the same icons (the tender
-   * Items tab's ways to add items, one card per Add items option). Decoration
-   * only (`aria-hidden`): the title names the card. Needs a title.
+   * Items tab's ways to add items, one card per Add items option). Secondary
+   * rather than the title's colour (`SectionTitle`) or a tinted chip
+   * (`DashboardCard`), as the tenders prototype draws those cards' icons.
+   * Decoration only (`aria-hidden`): the title names the card. Needs a title.
    */
   icon?: JSX.Element;
   /**
