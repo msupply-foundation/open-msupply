@@ -64,6 +64,8 @@ import {
   itemsGaps,
   itemsToConfirm,
   lineColumnValue,
+  linesAfterRead,
+  moveAlert,
   moveInput,
   moveOneTarget,
   rowWarning,
@@ -78,6 +80,7 @@ import {
   type Direction,
   type ItemsFilter,
   type LineColumn,
+  type MoveOutcome,
   type TenderLine,
 } from './itemsList';
 import { saveTenderLine } from './lineSave';
@@ -130,13 +133,17 @@ export const ItemsTab: Component = () => {
   // selected and windows are open.
   const [data, { mutate, refetch }] = createResource(
     () => ({ storeId: page.storeId, tenderId: page.tenderId }),
-    async (variables): Promise<Lines | undefined> => {
+    async (variables, info): Promise<Lines | undefined> => {
       const result = await page.saves.refresh(
         ITEMS_LIST,
         graphqlFetch(TenderLines, variables),
         read => read.kind === 'success'
       );
-      return result.kind === 'success' ? result.data.tenderLines : undefined;
+      return linesAfterRead(
+        result.kind === 'success' ? result.data.tenderLines : undefined,
+        info.value,
+        info.refetching !== false
+      );
     }
   );
   // Leaving the tab drops a refusal shown under the list.
@@ -359,33 +366,41 @@ export const ItemsTab: Component = () => {
     page.saves.refreshed(ITEMS_LIST);
     return { kind: 'done' };
   };
+  // The move may have landed with its answer lost, so the lines are read
+  // again rather than kept: a next move works from the numbers the server
+  // holds. Resolves whether the read worked; a failed one leaves the lines
+  // shown as they are.
+  const rereadAfterFailedMove = async (): Promise<boolean> => {
+    const result = await page.saves.refresh(
+      ITEMS_LIST,
+      graphqlFetch(TenderLines, {
+        storeId: page.storeId,
+        tenderId: page.tenderId,
+      }),
+      read => read.kind === 'success'
+    );
+    if (result.kind !== 'success') return false;
+    mutate(result.data.tenderLines);
+    return true;
+  };
   const moveTo = async (
     ids: readonly TenderLine[],
     lineNumber: number
-  ): Promise<WindowOutcome<string>> => {
-    if (saving()) return { kind: 'failed' };
+  ): Promise<MoveOutcome> => {
+    if (saving()) return { kind: 'failed', reread: false };
     setSaving(true);
     const moving = sendMove(ids, lineNumber);
     await page.saves.track(MOVE_SAVE_KEY, moving.then(isDone));
     setSaving(false);
     const outcome = await moving;
-    // The move may have landed with its answer lost, so the lines are read
-    // again rather than kept: a next move works from the numbers the server
-    // holds.
-    if (outcome.kind === 'failed') await refetch();
-    return outcome;
+    if (outcome.kind !== 'failed') return outcome;
+    return { kind: 'failed', reread: await rereadAfterFailedMove() };
   };
 
   // A move outside a window shows its refusal, or that it failed, under the
   // table.
-  const showRefusal = (outcome: WindowOutcome<string>) =>
-    setMoveRefusal(
-      outcome.kind === 'refused'
-        ? outcome.refusal
-        : outcome.kind === 'failed'
-          ? t('tender.items.move-failed')
-          : undefined
-    );
+  const showRefusal = (outcome: MoveOutcome) =>
+    setMoveRefusal(moveAlert(outcome));
 
   // Move up and Move down are the keyboard's way to reorder (the grip is
   // pointer-only), so focus stays on the pressed button across a move, or

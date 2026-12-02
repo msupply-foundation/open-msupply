@@ -26,6 +26,8 @@ import {
   itemsDone,
   itemsStepFlag,
   lineColumnValue,
+  linesAfterRead,
+  moveAlert,
   moveHint,
   moveInput,
   moveMax,
@@ -826,6 +828,43 @@ describe('OMS-REG-PRCM-ITM-06.4 dropping a dragged row above or below another mo
     expect(dropIndexLineNumber(shown, 'l6', 0)).toBe(2);
     // Line 2 dragged to the end lands below line 6.
     expect(dropIndexLineNumber(shown, 'l2', 2)).toBe(6);
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-06.11 a move that failed reads the lines again', () => {
+  it('says the move was not saved once the list has been read again', () => {
+    expect(moveAlert({ kind: 'failed', reread: true })).toBe(
+      "The move couldn't be saved. The list shows the lines as they are now."
+    );
+  });
+
+  it('says nothing under the table when the list could not be read again either', () => {
+    expect(moveAlert({ kind: 'failed', reread: false })).toBeUndefined();
+  });
+
+  it("shows the server's refusal, and nothing for a move that was saved", () => {
+    expect(moveAlert({ kind: 'refused', refusal: 'Not in Planning' })).toBe(
+      'Not in Planning'
+    );
+    expect(moveAlert({ kind: 'done' })).toBeUndefined();
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-06.11 a failed re-read keeps the lines shown', () => {
+  const shown = { totalCount: 2, nodes: linesOf(2) };
+  const read = { totalCount: 1, nodes: linesOf(1) };
+
+  it("shows the server's answer when the read works", () => {
+    expect(linesAfterRead(read, shown, true)).toBe(read);
+    expect(linesAfterRead(read, undefined, false)).toBe(read);
+  });
+
+  it('keeps the lines shown when a re-read fails, rather than emptying the table', () => {
+    expect(linesAfterRead(undefined, shown, true)).toBe(shown);
+  });
+
+  it("keeps nothing when a tender's first read fails: the lines shown are another tender's", () => {
+    expect(linesAfterRead(undefined, shown, false)).toBeUndefined();
   });
 });
 

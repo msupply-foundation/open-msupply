@@ -4,6 +4,7 @@ import type {
   StepFlag,
 } from '../procurement/frame/TenderPageContext';
 import type { ToConfirmContent } from '../procurement/frame/toConfirm';
+import type { WindowOutcome } from './lineWindows';
 import type { TenderStatus } from '../procurement/frame/tenderSteps';
 import type {
   MoveTenderLinesVariables,
@@ -372,6 +373,42 @@ export const dropIndexLineNumber = (
   if (before) return dropLineNumber(dragged, before, 'below');
   return undefined;
 };
+
+// ── Reading the list again ──────────────────────────────────────────────────
+
+/**
+ * How a move went, as a window's outcome, with a failed move saying whether
+ * the lines were read again after it. The move may have landed with its
+ * answer lost, so only a list read afterwards shows where the lines are.
+ */
+export type MoveOutcome =
+  | Exclude<WindowOutcome<string>, { kind: 'failed' }>
+  | { kind: 'failed'; reread: boolean };
+
+/**
+ * What a move made outside a window shows under the table: the server's
+ * refusal, or that a failed move wasn't saved and the list was read again. A
+ * failed move whose re-read failed too shows nothing here: the error modal has
+ * reported it, and the lines shown are the ones last read.
+ */
+export const moveAlert = (outcome: MoveOutcome): string | undefined => {
+  if (outcome.kind === 'refused') return outcome.refusal;
+  if (outcome.kind === 'failed' && outcome.reread)
+    return t('tender.items.move-failed');
+  return undefined;
+};
+
+/**
+ * The lines a read of the list publishes: the server's answer, or, when a
+ * re-read fails, the lines already shown, so a lost connection doesn't empty
+ * the table. A failed first read of a tender keeps nothing: the lines shown
+ * then are another tender's.
+ */
+export const linesAfterRead = <T>(
+  read: T | undefined,
+  shown: T | undefined,
+  refetching: boolean
+): T | undefined => read ?? (refetching ? shown : undefined);
 
 // ── Delete window ───────────────────────────────────────────────────────────
 
