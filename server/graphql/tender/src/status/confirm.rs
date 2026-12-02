@@ -89,9 +89,6 @@ fn map_error(error: ServiceError) -> Result<ConfirmErrorInterface> {
 
     let structured = match error {
         ServiceError::TenderDoesNotExist => Interface::RecordNotFound(RecordNotFound),
-        ServiceError::NotThisStoreTender => {
-            Interface::RecordBelongsToAnotherStore(RecordBelongsToAnotherStore)
-        }
         ServiceError::TenderNotInPlanning => {
             Interface::ConfirmTenderNotInPlanning(ConfirmTenderNotInPlanning)
         }
@@ -167,7 +164,7 @@ pub fn get_tender_confirm_permission(
         tender_id,
     ) {
         Ok(blocked) => blocked,
-        Err(ServiceError::TenderDoesNotExist) | Err(ServiceError::NotThisStoreTender) => {
+        Err(ServiceError::TenderDoesNotExist) => {
             return Ok(ConfirmPermissionResponse::Error(NodeError {
                 error: NodeErrorInterface::record_not_found(),
             }));

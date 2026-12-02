@@ -45,7 +45,6 @@ pub struct TenderSupplierWithDetails {
 #[derive(Debug, PartialEq)]
 pub enum GetTenderSuppliersError {
     TenderDoesNotExist,
-    NotThisStoreTender,
     /// An invited supplier's name can't be read, because it was deleted. The name id.
     SupplierNameNotFound(String),
     DatabaseError(RepositoryError),
@@ -142,7 +141,6 @@ pub struct InvitableSupplierFilter {
 #[derive(Debug, PartialEq)]
 pub enum GetInvitableSuppliersError {
     TenderDoesNotExist,
-    NotThisStoreTender,
     ListError(ListError),
     DatabaseError(RepositoryError),
 }
@@ -219,7 +217,6 @@ impl From<TenderLookupError> for GetTenderSuppliersError {
     fn from(error: TenderLookupError) -> Self {
         match error {
             TenderLookupError::DoesNotExist => GetTenderSuppliersError::TenderDoesNotExist,
-            TenderLookupError::NotThisStore => GetTenderSuppliersError::NotThisStoreTender,
             TenderLookupError::DatabaseError(error) => {
                 GetTenderSuppliersError::DatabaseError(error)
             }
@@ -243,7 +240,6 @@ impl From<TenderLookupError> for GetInvitableSuppliersError {
     fn from(error: TenderLookupError) -> Self {
         match error {
             TenderLookupError::DoesNotExist => GetInvitableSuppliersError::TenderDoesNotExist,
-            TenderLookupError::NotThisStore => GetInvitableSuppliersError::NotThisStoreTender,
             TenderLookupError::DatabaseError(error) => {
                 GetInvitableSuppliersError::DatabaseError(error)
             }

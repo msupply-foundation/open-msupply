@@ -212,7 +212,11 @@ mod test {
         let stock_line_row_repo = StockLineRowRepository::new(&connection);
 
         // stock line exists before delete
-        assert!(stock_line_row_repo.find_one_by_id(&stock_line().id).is_ok());
+        assert!(
+            stock_line_row_repo
+                .find_one_by_id_any_store(&stock_line().id)
+                .is_ok()
+        );
 
         service
             .delete_customer_return(&context, return_to_delete().id)
@@ -229,7 +233,7 @@ mod test {
         // stock has been deleted
         assert_eq!(
             stock_line_row_repo
-                .find_one_by_id(&stock_line().id)
+                .find_one_by_id_any_store(&stock_line().id)
                 .unwrap(),
             None
         )

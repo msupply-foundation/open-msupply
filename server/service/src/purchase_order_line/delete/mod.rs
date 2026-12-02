@@ -49,7 +49,7 @@ pub fn delete_purchase_order_lines(
                 let mut outcomes = Vec::with_capacity(ids.len());
 
                 for id in ids {
-                    let outcome = match validate(&id, connection) {
+                    let outcome = match validate(&id, &ctx.store_id, connection) {
                         Ok(line) => {
                             activity_log_entry(
                                 ctx,

@@ -176,7 +176,6 @@ impl<'a> ChangelogRepository<'a> {
     ///
     /// Currently supports the variants in the `Row` enum. Other variants will
     /// trigger `unimplemented!()`. Callers should restrict `filter` accordingly.
-
     pub fn query_with_data(
         &self,
         filter: ChangelogCondition::Inner,
@@ -184,7 +183,7 @@ impl<'a> ChangelogRepository<'a> {
     ) -> Result<QueryWithData, RepositoryError> {
         let mut output_by_key: HashMap<(ChangelogTableName, String), RowOrDelete> = HashMap::new();
         let mut current_cursor = cursor;
-        let mut need = limit as i64;
+        let mut need = limit;
 
         let (max_cursor, last_cursor_in_batch) = loop {
             let ChangelogQuery {
@@ -333,7 +332,7 @@ fn fetch_rows_for_table(
                 }
             }
             ChangelogTableName::Location => {
-                for r in LocationRowRepository::new(connection).find_many_by_id(chunk)? {
+                for r in LocationRowRepository::new(connection).find_many_by_id_any_store(chunk)? {
                     out.insert(r.id.clone(), Row::Location(r));
                 }
             }
@@ -358,22 +357,26 @@ fn fetch_rows_for_table(
                 }
             }
             ChangelogTableName::PurchaseOrder => {
-                for r in PurchaseOrderRowRepository::new(connection).find_many_by_id(chunk)? {
+                for r in
+                    PurchaseOrderRowRepository::new(connection).find_many_by_id_any_store(chunk)?
+                {
                     out.insert(r.id.clone(), Row::PurchaseOrder(r));
                 }
             }
             ChangelogTableName::PurchaseOrderLine => {
-                for r in PurchaseOrderLineRowRepository::new(connection).find_many_by_id(chunk)? {
+                for r in PurchaseOrderLineRowRepository::new(connection)
+                    .find_many_by_id_any_store(chunk)?
+                {
                     out.insert(r.id.clone(), Row::PurchaseOrderLine(r));
                 }
             }
             ChangelogTableName::Sensor => {
-                for r in SensorRowRepository::new(connection).find_many_by_id(chunk)? {
+                for r in SensorRowRepository::new(connection).find_many_by_id_any_store(chunk)? {
                     out.insert(r.id.clone(), Row::Sensor(r));
                 }
             }
             ChangelogTableName::StockLine => {
-                for r in StockLineRowRepository::new(connection).find_many_by_ids(chunk)? {
+                for r in StockLineRowRepository::new(connection).find_many_by_id_any_store(chunk)? {
                     out.insert(r.id.clone(), Row::StockLine(r));
                 }
             }
@@ -390,7 +393,9 @@ fn fetch_rows_for_table(
                 }
             }
             ChangelogTableName::StockRelocation => {
-                for r in StockRelocationRowRepository::new(connection).find_many_by_id(chunk)? {
+                for r in StockRelocationRowRepository::new(connection)
+                    .find_many_by_id_any_store(chunk)?
+                {
                     out.insert(r.id.clone(), Row::StockRelocation(r));
                 }
             }
@@ -410,7 +415,9 @@ fn fetch_rows_for_table(
                 }
             }
             ChangelogTableName::TemperatureBreach => {
-                for r in TemperatureBreachRowRepository::new(connection).find_many_by_id(chunk)? {
+                for r in TemperatureBreachRowRepository::new(connection)
+                    .find_many_by_id_any_store(chunk)?
+                {
                     out.insert(r.id.clone(), Row::TemperatureBreach(r));
                 }
             }
@@ -597,7 +604,7 @@ fn fetch_rows_for_table(
                 }
             }
             ChangelogTableName::Asset => {
-                for r in AssetRowRepository::new(connection).find_many_by_id(chunk)? {
+                for r in AssetRowRepository::new(connection).find_many_by_id_any_store(chunk)? {
                     out.insert(r.id.clone(), Row::Asset(r));
                 }
             }

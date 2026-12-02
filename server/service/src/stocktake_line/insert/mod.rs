@@ -466,7 +466,7 @@ mod stocktake_line_test {
 
         // check that the donor_id was set correctly
         let stock_line_row = StockLineRowRepository::new(&context.connection)
-            .find_one_by_id(&stock_line.id)
+            .find_one_by_id_any_store(&stock_line.id)
             .unwrap()
             .unwrap();
         assert_eq!(stock_line_row.donor_id, Some(donor_id));

@@ -6,8 +6,8 @@ use util::constants::DEFAULT_SERVICE_ITEM_CODE;
 
 use crate::{
     invoice::{
-        check_invoice_exists, check_invoice_lines_are_editable, check_invoice_type, check_store,
-        inbound_shipment::InboundShipmentType,
+        check_invoice_exists, check_invoice_lines_are_editable, check_invoice_store,
+        check_invoice_type, inbound_shipment::InboundShipmentType,
     },
     invoice_line::validate::{check_item_exists, check_line_exists},
     validate::check_other_party_store_is_disabled,
@@ -42,7 +42,7 @@ pub fn validate(
 
     let invoice = check_invoice_exists(&input.invoice_id, connection)?
         .ok_or(OutError::InvoiceDoesNotExist)?;
-    if !check_store(&invoice, store_id) {
+    if !check_invoice_store(&invoice, store_id) {
         return Err(OutError::NotThisStoreInvoice);
     }
     if !check_invoice_type(&invoice, InvoiceType::InboundShipment) {

@@ -227,9 +227,7 @@ fn user_today(timezone_offset: Option<i32>) -> Result<NaiveDate> {
 fn map_error(error: ServiceError) -> Result<NodeError> {
     match error {
         // A tender in another store isn't one this store can see.
-        ServiceError::TenderDoesNotExist
-        | ServiceError::NotThisStoreTender
-        | ServiceError::TenderLineDoesNotExist => Ok(NodeError {
+        ServiceError::TenderDoesNotExist | ServiceError::TenderLineDoesNotExist => Ok(NodeError {
             error: NodeErrorInterface::record_not_found(),
         }),
         error @ ServiceError::DatabaseError(_) => {

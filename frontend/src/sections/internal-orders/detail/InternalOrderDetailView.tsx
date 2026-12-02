@@ -222,9 +222,9 @@ const InternalOrderDetailView: Component = () => {
   // sort/filter); a non-empty selection swaps the status footer for the
   // bulk-action bar.
   const [selectedIds, setSelectedIds] = createSignal<string[]>([]);
-  // Lines a send's reasons-backstop refusal named (OMS-REG-REPL-04.81): their
-  // Reason cells flag until the next send, or until a line edit refetches the
-  // table.
+  // Lines a reasons refusal named — a send's (OMS-REG-REPL-04.81) or a header
+  // save's (OMS-REG-REPL-04.112): their Reason cells flag until a send or
+  // header save succeeds, or a line edit refetches the table.
   const [reasonFlaggedIds, setReasonFlaggedIds] = createSignal<Set<string>>(
     new Set()
   );
@@ -235,6 +235,11 @@ const InternalOrderDetailView: Component = () => {
     desc: false,
   });
   const [supplierError, setSupplierError] = createSignal<string>();
+  // A header save's whole-order refusal (the variance-reason scan, the
+  // emergency cap, cannot-edit — rules › editing lines / emergency orders):
+  // not about the field just edited, so it shows on its own row beneath the
+  // header cluster until a header save succeeds.
+  const [headerError, setHeaderError] = createSignal<string>();
   // A refused target change (the store fixes it to its supply interval +
   // safety buffer, OMS-REG-REPL-17.18) — shown as an error notice beneath the
   // header cluster until the next target change.
@@ -505,7 +510,10 @@ const InternalOrderDetailView: Component = () => {
 
   // Header-level save (updateRequestRequisition), spliced back wholesale — the
   // response carries the refreshed node (with recalculated suggestions after a
-  // threshold change), so no refetch is needed.
+  // threshold change), so no refetch is needed. A whole-order refusal shows
+  // on the header banner and — for the reasons scan — flags the offending
+  // lines' Reason cells (OMS-REG-REPL-04.112), keeping the entered value in
+  // the buffer.
   const saveField = async (patch: Record<string, unknown>): Promise<void> => {
     const node = info();
     if (!node) return;
@@ -513,9 +521,16 @@ const InternalOrderDetailView: Component = () => {
       id: node.id,
       ...patch,
     });
-    if (result.kind === 'saved') mutate(() => result.node);
+    if (result.kind === 'saved') {
+      setHeaderError(undefined);
+      setReasonFlaggedIds(new Set<string>());
+      mutate(() => result.node);
+    }
     if (result.kind === 'error') {
-      if (result.field === 'target') setTargetError(result.message);
+      if (result.field === 'order') {
+        setHeaderError(result.message);
+        setReasonFlaggedIds(new Set(result.reasonLineIds));
+      } else if (result.field === 'target') setTargetError(result.message);
       else setSupplierError(result.message);
     }
   };
@@ -533,7 +548,10 @@ const InternalOrderDetailView: Component = () => {
     return saveField({ maxMonthsOfStock: months });
   };
 
-  const onSent = (node: InternalOrderInfoFragment) => mutate(() => node);
+  const onSent = (node: InternalOrderInfoFragment) => {
+    setHeaderError(undefined);
+    mutate(() => node);
+  };
 
   // --- Read-only line table: client-side filter + sort over nested lines. ---
 
@@ -1156,7 +1174,9 @@ const InternalOrderDetailView: Component = () => {
                       collapsible="narrow"
                       testId="add-item-button"
                       disabled={!canAddLines()}
-                      disabledTitle={t('error.cannot-add-items-to-requisition')}
+                      disabledReason={t(
+                        'error.cannot-add-items-to-requisition'
+                      )}
                       value={addChoice()}
                       onValueChange={setAddChoice}
                       shortcut={ALT_N}
@@ -1254,6 +1274,19 @@ const InternalOrderDetailView: Component = () => {
                       onChangeTarget={changeTarget}
                     />
                   </HeaderToolbar>
+                  {/* A header save's whole-order refusal keeps its own
+                    full-width row beneath the cluster, as on the customer
+                    requisition: it is order-level and names no header field,
+                    so it sits under none of them. */}
+                  <Show when={headerError()}>
+                    {message => (
+                      <Toolbar>
+                        <Alert severity="error" testId="header-save-error">
+                          {message()}
+                        </Alert>
+                      </Toolbar>
+                    )}
+                  </Show>
                   {/* The ancillary banner keeps its own full-width row beneath
                     the cluster (spec S3 § toolbar): it carries CONTROLS
                     (Details popover + Add/Update + inline error), which the

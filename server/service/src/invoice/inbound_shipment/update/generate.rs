@@ -353,9 +353,11 @@ fn generate_cost_price_update_for_lines(
         1.0
     };
 
+    // Any store's reads: the shipment's own order and its lines, which the shipment was
+    // linked to after a store check
     let po_line_repo = PurchaseOrderLineRowRepository::new(connection);
     let supplier_discount_factor = PurchaseOrderRowRepository::new(connection)
-        .find_one_by_id(purchase_order_id)?
+        .find_one_by_id_any_store(purchase_order_id)?
         .map(|order| order.supplier_discount_factor())
         .unwrap_or(1.0);
 
@@ -372,7 +374,7 @@ fn generate_cost_price_update_for_lines(
         let row = &invoice_line.invoice_line_row;
         let po_line_id = &invoice_line.invoice_line_row.purchase_order_line_id;
         let po_price_local = if let Some(po_line_id) = po_line_id {
-            if let Some(po_line) = po_line_repo.find_one_by_id(po_line_id)? {
+            if let Some(po_line) = po_line_repo.find_one_by_id_any_store(po_line_id)? {
                 po_line.price_per_pack_after_discount * supplier_discount_factor * safe_rate
             } else {
                 // No PO line found, keep current cost price

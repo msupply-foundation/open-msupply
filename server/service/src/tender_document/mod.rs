@@ -40,8 +40,9 @@ pub fn is_tender_document_file(
     file_id: &str,
 ) -> Result<bool, RepositoryError> {
     Ok(table_name.eq_ignore_ascii_case(TENDER_DOCUMENT_TABLE_NAME)
+        // Any store's: the generic file routes refuse every tender document version's file
         || TenderDocumentVersionRowRepository::new(connection)
-            .find_one_by_id(file_id)?
+            .find_one_by_id_any_store(file_id)?
             .is_some())
 }
 

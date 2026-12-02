@@ -275,7 +275,7 @@ async fn an_action_disabled_at_the_status_is_rejected() {
     let repo = TenderRowRepository::new(&connection);
     repo.upsert_one(&tender_row("finalised", 1, TenderStatus::Finalised))
         .unwrap();
-    let before = repo.find_one_by_id("finalised").unwrap().unwrap();
+    let before = repo.find_one_by_id_any_store("finalised").unwrap().unwrap();
 
     // covers: OMS-REG-PRCM-03.2
     // At Finalised every action that would change the tender is disabled: finalising it again
@@ -291,7 +291,10 @@ async fn an_action_disabled_at_the_status_is_rejected() {
             "{reason:?}"
         );
     }
-    assert_eq!(repo.find_one_by_id("finalised").unwrap().unwrap(), before);
+    assert_eq!(
+        repo.find_one_by_id_any_store("finalised").unwrap().unwrap(),
+        before
+    );
     assert!(tender_logs(&connection, "finalised", ActivityLogType::TenderFinalised).is_empty());
 }
 
@@ -328,7 +331,8 @@ async fn editing_notes_while_finalising_keeps_the_tender_finalised() {
             context()
                 .connection
                 .transaction_sync(|connection| {
-                    TenderRowRepository::new(connection).find_one_by_id_for_update("tender")?;
+                    TenderRowRepository::new(connection)
+                        .find_one_by_id_for_update(&mock_store_a().id, "tender")?;
                     held.wait();
                     std::thread::sleep(QUEUE_TIME * 2);
                     Ok::<_, RepositoryError>(())
@@ -368,7 +372,7 @@ async fn editing_notes_while_finalising_keeps_the_tender_finalised() {
 
     // The tender stays finalised, with its reason, whichever went first.
     let tender = TenderRowRepository::new(&connection)
-        .find_one_by_id("tender")
+        .find_one_by_id_any_store("tender")
         .unwrap()
         .unwrap();
     assert_eq!(tender.status, TenderStatus::Finalised);

@@ -218,6 +218,35 @@ export const canPressUpload = (
   uploading: boolean
 ): boolean => blockers.length === 0 && !uploading;
 
+/** The step of sending the tender HSH refused, or couldn't be reached for. */
+export type HshUploadStep = NonNullable<
+  Extract<UploadError, { __typename: 'HshUploadFailed' }>['failedStep']
+>;
+
+/**
+ * What is on HSH and what isn't, once an upload has stopped part way (hsh
+ * rules § uploading a tender). The steps run in order, each once the one
+ * before is on HSH, so the step HSH refused says what got through, and a
+ * document HSH refused is named when the server knows which. One that
+ * stopped at the tender request, or before sending began, has nothing known
+ * to be on HSH, and says only why it failed, as before.
+ */
+export const partWayText = (
+  step: HshUploadStep | null | undefined,
+  document?: string | null
+): string | undefined => {
+  switch (step) {
+    case 'LINES':
+      return t('tender.sourcing.hsh-part-way-items');
+    case 'DOCUMENTS_FOR_SUPPLIERS':
+      return document
+        ? t('tender.sourcing.hsh-part-way-document-named', { file: document })
+        : t('tender.sourcing.hsh-part-way-documents');
+    default:
+      return undefined;
+  }
+};
+
 /**
  * The answer to an upload:
  *
@@ -225,7 +254,9 @@ export const canPressUpload = (
  * - `blocked`: the server found what the window checks for (another user
  *   changed something since the window read it).
  * - `failed`: HSH couldn't be reached or refused part of it. What was sent
- *   stays on HSH, and uploading again carries on.
+ *   stays on HSH, and uploading again carries on. One that stopped after the
+ *   tender request reached HSH also says what is on HSH and what isn't
+ *   (`partWay`, from `partWayText`), under the reason.
  * - `not-published`: every part reached HSH, but publishing failed. Uploading
  *   again, or reopening the Source tab, publishes it.
  * - `already`: someone else uploaded and published it in the meantime.
@@ -239,7 +270,7 @@ export const canPressUpload = (
 export type UploadOutcome =
   | { kind: 'uploaded' }
   | { kind: 'blocked'; blockers: UploadBlocker[] }
-  | { kind: 'failed'; reason: string; hshWords: string }
+  | { kind: 'failed'; reason: string; partWay?: string; hshWords: string }
   | { kind: 'not-published'; reason: string; hshWords: string }
   | { kind: 'already' }
   | { kind: 'refused'; message: string; detail?: string }
@@ -257,12 +288,15 @@ export const uploadOutcome = (
       return { kind: 'blocked', blockers: [{ kind: 'not-connected' }] };
     case 'TenderResponseDeadlinePassed':
       return { kind: 'blocked', blockers: [{ kind: 'deadline' }] };
-    case 'HshUploadFailed':
+    case 'HshUploadFailed': {
+      const partWay = partWayText(error.failedStep, error.failedDocument);
       return {
         kind: 'failed',
         reason: hshRefusalText(error).message,
+        ...(partWay ? { partWay } : {}),
         hshWords: error.hshDescription,
       };
+    }
     case 'HshPublishFailed':
       return {
         kind: 'not-published',

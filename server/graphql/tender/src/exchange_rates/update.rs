@@ -162,9 +162,6 @@ fn map_error(error: ServiceError) -> Result<UpdateTenderExchangeRatesErrorInterf
 
     let structured = match error {
         ServiceError::TenderDoesNotExist => Interface::RecordNotFound(RecordNotFound),
-        ServiceError::NotThisStoreTender => {
-            Interface::RecordBelongsToAnotherStore(RecordBelongsToAnotherStore)
-        }
         ServiceError::TenderHasNotReachedResponsesReceived => {
             Interface::TenderHasNotReachedResponsesReceived(TenderHasNotReachedResponsesReceived)
         }

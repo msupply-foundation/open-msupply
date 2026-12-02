@@ -118,9 +118,6 @@ fn map_error(error: ServiceError) -> Result<UpdateErrorInterface> {
 
     let structured = match error {
         ServiceError::TenderLineDoesNotExist => Interface::RecordNotFound(RecordNotFound),
-        ServiceError::NotThisStoreTender => {
-            Interface::RecordBelongsToAnotherStore(RecordBelongsToAnotherStore)
-        }
         ServiceError::TenderNotInPlanning => Interface::TenderNotInPlanning(TenderNotInPlanning),
         ServiceError::TenderIsFinalised => Interface::TenderIsFinalised(TenderIsFinalised),
         ServiceError::InvalidQuantity(problem) => {

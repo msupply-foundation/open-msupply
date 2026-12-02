@@ -73,7 +73,7 @@ fn map_error(error: ServiceError) -> Result<UpdateResponse> {
     let graphql_error = match error {
         // Standard Graphql Errors
         ServiceError::NotAnSupplierReturn
-        | ServiceError::ReturnDoesNotBelongToCurrentStore
+        | ServiceError::NotThisStoreInvoice
         | ServiceError::ReturnIsNotEditable
         | ServiceError::CannotReverseInvoiceStatus
         | ServiceError::CannotChangeStatusOfInvoiceOnHold

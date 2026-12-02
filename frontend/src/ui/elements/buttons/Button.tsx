@@ -12,6 +12,7 @@ import { createConfirmClaim } from './createConfirmClaim';
 import type { ConfirmRole } from '../feedback/dialogConfirm';
 // The collapse tiers, shared with <SplitButton> so the two can't drift.
 import { collapseTier, type Collapsible } from './collapsible';
+import { callHandler, createDisabledReason } from './DisabledReason';
 import styles from './Button.module.css';
 
 export interface ButtonProps extends JSX.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -39,6 +40,24 @@ export interface ButtonProps extends JSX.ButtonHTMLAttributes<HTMLButtonElement>
    * marks it
    *  aria-busy (so a click can't re-fire an in-flight action). */
   loading?: boolean;
+  /**
+   * Why the button is disabled, for a block the user can do something about
+   * (ui-standards/controls § blocked affordances). Only read while `disabled`.
+   * The button then looks disabled but stays focusable: a press, tap, focus or
+   * hover shows this in a bubble beside it instead of acting, and a screen
+   * reader reads it as the button's description (kdd/disabled-reason). It
+   * replaces `title` while it shows — never put a reason in `title`, which a
+   * touch screen, a keyboard and Chromium's disabled buttons all never show.
+   *
+   * Leave it out where the block names itself: a Save waiting on a form whose
+   * fields say what's missing, or a busy `loading` button.
+   */
+  disabledReason?: string;
+  /**
+   * Test hook (e2e/TESTIDS.md). The reason bubble takes
+   * `<id>-disabled-reason`.
+   */
+  'data-testid'?: string;
   /**
    * Collapse to just the icon to save toolbar space (ui-standards #btn-icons).
    * Opt-in, and only meaningful with an `icon`. The label stays in the DOM
@@ -104,6 +123,14 @@ export const Button = (props: ButtonProps) => {
     'class',
     'type',
     'disabled',
+    'disabledReason',
+    'title',
+    'aria-describedby',
+    'onClick',
+    'onFocus',
+    'onBlur',
+    'onMouseEnter',
+    'onMouseLeave',
     'onPointerDown',
     'shortcut',
     'confirms',
@@ -146,6 +173,17 @@ export const Button = (props: ButtonProps) => {
     return undefined;
   };
   const ripple = createRipple();
+  // Disabled with a reason: aria-disabled instead of disabled, and the reason
+  // shown on press, focus or hover (DisabledReason). Not while loading — busy
+  // is its own state, natively disabled so nothing re-fires.
+  const blocked = createDisabledReason(
+    () =>
+      local.disabled && !local.loading
+        ? local.disabledReason || undefined
+        : undefined,
+    () => props['data-testid']
+  );
+  const isBlocked = () => blocked.reason() !== undefined;
   // JSX-element props are lazy getters: each is read twice below (the <Show>
   // test + the insertion), and raw reads would create the passed element twice
   // per evaluation — resolve once (kdd/solid-reactivity-pitfalls §3).
@@ -156,6 +194,7 @@ export const Button = (props: ButtonProps) => {
     <button
       ref={el => {
         confirmClaim.ref(el);
+        blocked.anchor(el);
         if (typeof local.ref === 'function')
           (local.ref as (e: HTMLButtonElement) => void)(el);
       }}
@@ -168,7 +207,17 @@ export const Button = (props: ButtonProps) => {
       // CSS matches the bare attribute for the first and the value for the
       // second, so 'narrow' collapses at both widths.
       data-collapsible={collapseTier(local.collapsible)}
-      disabled={local.disabled || local.loading}
+      disabled={(local.disabled && !isBlocked()) || local.loading}
+      aria-disabled={isBlocked() ? 'true' : undefined}
+      aria-describedby={
+        isBlocked()
+          ? [blocked.id, local['aria-describedby']].filter(Boolean).join(' ')
+          : local['aria-describedby']
+      }
+      // The reason's bubble stands in for any tooltip while it applies —
+      // the one place a title is withheld while disabled, by design.
+      // eslint-disable-next-line no-restricted-syntax
+      title={isBlocked() ? undefined : local.title}
       aria-busy={local.loading || undefined}
       // The ARIA grammar, not the platform spelling — the badge renders the
       // human form from the same value (KB-M1, OMS-REG-KBD-01.26).
@@ -178,10 +227,36 @@ export const Button = (props: ButtonProps) => {
       // context. It is also `overflow: hidden` for the same reason, which is
       // why the badge sits just INSIDE the corner rather than outside it.
       onPointerDown={event => {
-        if (local.loading) return;
+        if (local.loading || isBlocked()) return;
         ripple.onPointerDown(event);
         if (typeof local.onPointerDown === 'function')
           local.onPointerDown(event);
+      }}
+      // Blocked, a press (click, tap, Enter, Space) shows the reason and does
+      // nothing else: not the caller's onClick, and not a form submit.
+      onClick={event => {
+        if (isBlocked()) {
+          event.preventDefault();
+          blocked.show();
+          return;
+        }
+        callHandler(local.onClick, event);
+      }}
+      onFocus={event => {
+        if (isBlocked()) blocked.show();
+        callHandler(local.onFocus, event);
+      }}
+      onBlur={event => {
+        if (isBlocked()) blocked.hide();
+        callHandler(local.onBlur, event);
+      }}
+      onMouseEnter={event => {
+        if (isBlocked()) blocked.show();
+        callHandler(local.onMouseEnter, event);
+      }}
+      onMouseLeave={event => {
+        if (isBlocked()) blocked.hide();
+        callHandler(local.onMouseLeave, event);
       }}
       {...rest}
     >
@@ -203,6 +278,7 @@ export const Button = (props: ButtonProps) => {
         {shortcut => <ShortcutBadge shortcut={shortcut()} />}
       </Show>
       <Ripple ripples={ripple.ripples()} onDone={ripple.dismiss} />
+      <blocked.Bubble />
     </button>
   );
 };

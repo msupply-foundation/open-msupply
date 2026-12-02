@@ -196,8 +196,9 @@ pub fn create_reverse_prescription(
         // Add the stock back to the stock line
         if let Some(stock_line_id) = &line.invoice_line_row.stock_line_id {
             let stock_line_repo = StockLineRowRepository::new(connection);
+            // The line's own stock, on the store's prescription
             let mut stock_line = stock_line_repo
-                .find_one_by_id(stock_line_id)?
+                .find_one_by_id_any_store(stock_line_id)?
                 .ok_or(RepositoryError::NotFound)?;
 
             stock_line.total_number_of_packs += line.invoice_line_row.number_of_packs;
@@ -555,7 +556,7 @@ mod test {
                 .filter_map(|invoice| invoice.stock_line_id.to_owned())
                 .collect();
             StockLineRowRepository::new(&connection)
-                .find_many_by_ids(&stock_line_ids)
+                .find_many_by_id_any_store(&stock_line_ids)
                 .unwrap()
         };
 
@@ -778,7 +779,7 @@ mod test {
         let stock_line_repo = StockLineRowRepository::new(&connection);
         let stock_total = || {
             stock_line_repo
-                .find_one_by_id(&mock_stock_line_a().id)
+                .find_one_by_id_any_store(&mock_stock_line_a().id)
                 .unwrap()
                 .unwrap()
                 .total_number_of_packs

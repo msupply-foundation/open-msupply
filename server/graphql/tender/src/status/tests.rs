@@ -373,7 +373,7 @@ async fn confirm_permission_says_when_the_user_has_no_confirm_ability() {
     assert!(response.get("errors").is_some(), "{response:#}");
     assert_eq!(
         TenderRowRepository::new(&connection)
-            .find_one_by_id("own")
+            .find_one_by_id_any_store("own")
             .unwrap()
             .unwrap()
             .status,
@@ -466,7 +466,7 @@ async fn mark_tender_as_sent_needs_a_supplier_and_a_route_other_than_hsh() {
     // Today, in the time zone the request gives (UTC).
     assert_eq!(
         suppliers
-            .find_one_by_id("tender_supplier")
+            .find_one_by_id_any_store("tender_supplier")
             .unwrap()
             .unwrap()
             .date_sent,
@@ -542,7 +542,7 @@ async fn hsh_upload_and_check_answers() {
     );
 
     // Uploaded, as a completed upload leaves it
-    let tender = tenders.find_one_by_id("hsh").unwrap().unwrap();
+    let tender = tenders.find_one_by_id_any_store("hsh").unwrap().unwrap();
     tenders
         .upsert_one(&TenderRow {
             hsh_uploaded_datetime: Some(tender.created_datetime),

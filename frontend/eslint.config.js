@@ -138,6 +138,30 @@ const dateFormatRestriction = {
     '[callee.property.name=/^(DateTimeFormat|RelativeTimeFormat|NumberFormat)$/]',
   message: dateFormatMessage,
 };
+/*
+ * A disabled control's reason in a `title` (#2854, kdd/disabled-reason): a
+ * touch screen has no hover, Chromium never shows the title of a disabled
+ * button, and a keyboard can't focus one, so the reason is never read. The
+ * shape caught is the one a reason takes — a title set only some of the time
+ * (`title={ok ? undefined : reason}`, `title={!ok && reason}`) on an element
+ * that has `disabled`, and a `title` on an option object that has `disabled`.
+ * A title that names the control (an icon-only button's label) is always set,
+ * so it passes.
+ */
+const disabledReasonMessage =
+  "A disabled control's reason goes in `disabledReason`, not `title`: touch " +
+  "screens, keyboards and Chromium's disabled buttons never show a title " +
+  '(kdd/disabled-reason).';
+const disabledTitleRestrictions = [
+  "JSXOpeningElement:has(> JSXAttribute[name.name='disabled']) > " +
+    "JSXAttribute[name.name='title'] > JSXExpressionContainer > " +
+    "ConditionalExpression:has(> Identifier[name='undefined'])",
+  "JSXOpeningElement:has(> JSXAttribute[name.name='disabled']) > " +
+    "JSXAttribute[name.name='title'] > JSXExpressionContainer > " +
+    'LogicalExpression',
+  "ObjectExpression:has(> Property[key.name='disabled']) > " +
+    "Property[key.name='title']",
+].map(selector => ({ selector, message: disabledReasonMessage }));
 // Every front-end file's no-restricted-syntax list. A block that adds to it
 // spreads this, since flat config replaces a rule's options, not merges them.
 const appSyntaxRestrictions = [
@@ -145,6 +169,7 @@ const appSyntaxRestrictions = [
   jsxDownloadRestriction,
   isoStringSliceRestriction,
   dateFormatRestriction,
+  ...disabledTitleRestrictions,
 ];
 // date-fns is for date arithmetic: its formatting writes English, or its own
 // locale data beside CLDR's.

@@ -8,8 +8,9 @@ pub fn validate(
     store_id: &str,
     connection: &StorageConnection,
 ) -> Result<NameRow, InsertPurchaseOrderError> {
+    // Any store's: a new order's id mustn't be taken in any store
     if PurchaseOrderRowRepository::new(connection)
-        .find_one_by_id(&input.id)?
+        .find_one_by_id_any_store(&input.id)?
         .is_some()
     {
         return Err(InsertPurchaseOrderError::PurchaseOrderAlreadyExists);

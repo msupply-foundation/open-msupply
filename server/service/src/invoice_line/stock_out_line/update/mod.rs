@@ -159,18 +159,19 @@ impl From<RepositoryError> for UpdateStockOutLineError {
 mod test {
     use repository::{
         EqualFilter, InvoiceLineRow, InvoiceLineRowRepository, InvoiceLineType, InvoiceRow,
-        InvoiceRowRepository, InvoiceStatus, InvoiceType, StockLineRow, StockLineRowRepository,
+        InvoiceRowRepository, InvoiceStatus, InvoiceType, LocationRow, StockLineRow,
+        StockLineRowRepository,
         mock::{
-            MockDataInserts, mock_item_a, mock_item_b_lines, mock_name_store_a,
-            mock_outbound_shipment_a, mock_outbound_shipment_a_invoice_lines,
+            MockData, MockDataInserts, mock_item_a, mock_item_b_lines, mock_location_on_hold,
+            mock_name_store_a, mock_outbound_shipment_a, mock_outbound_shipment_a_invoice_lines,
             mock_outbound_shipment_b_invoice_lines, mock_outbound_shipment_c,
             mock_outbound_shipment_c_invoice_lines, mock_outbound_shipment_no_stock_line,
-            mock_patient, mock_prescription_a_invoice_lines, mock_stock_line_b,
-            mock_stock_line_location_is_on_hold, mock_stock_line_on_hold, mock_store_a,
-            mock_store_b, mock_store_c, mock_vvm_status_a, mock_vvm_status_b,
+            mock_patient, mock_prescription_a_invoice_lines, mock_stock_line_a, mock_stock_line_b,
+            mock_stock_line_ci_c, mock_stock_line_location_is_on_hold, mock_stock_line_on_hold,
+            mock_store_a, mock_store_b, mock_store_c, mock_vvm_status_a, mock_vvm_status_b,
             stock_line_with_volume,
         },
-        test_db::setup_all,
+        test_db::{setup_all, setup_all_with_data},
         vvm_status::vvm_status_log::{VVMStatusLogFilter, VVMStatusLogRepository},
     };
 
@@ -189,8 +190,30 @@ mod test {
 
     #[actix_rt::test]
     async fn update_stock_out_line_errors() {
-        let (_, _, connection_manager, _) =
-            setup_all("update_stock_out_line_errors", MockDataInserts::all()).await;
+        // The stock and location issued on store_b's outbound shipment, moved into store_b
+        let (_, connection, connection_manager, _) = setup_all_with_data(
+            "update_stock_out_line_errors",
+            MockDataInserts::all(),
+            MockData {
+                stock_lines: vec![
+                    mock_stock_line_a(),
+                    mock_stock_line_on_hold()[0].clone(),
+                    mock_stock_line_location_is_on_hold()[0].clone(),
+                ]
+                .into_iter()
+                .map(|stock_line| StockLineRow {
+                    store_id: mock_store_b().id,
+                    ..stock_line
+                })
+                .collect(),
+                locations: vec![LocationRow {
+                    store_id: mock_store_b().id,
+                    ..mock_location_on_hold()
+                }],
+                ..Default::default()
+            },
+        )
+        .await;
 
         let service_provider = ServiceProvider::new(connection_manager);
         let mut context = service_provider
@@ -359,18 +382,133 @@ mod test {
                 mock_outbound_shipment_a_invoice_lines()[1].id.clone()
             ))
         );
+
+        // StockLineNotFound: changing the line to another store's stock line
+        let other_store_stock_line = mock_stock_line_b();
+        let line_before = InvoiceLineRowRepository::new(&connection)
+            .find_one_by_id(&mock_outbound_shipment_a_invoice_lines()[0].id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            service.update_stock_out_line(
+                &context,
+                UpdateStockOutLine {
+                    id: mock_outbound_shipment_a_invoice_lines()[0].id.clone(),
+                    stock_line_id: Some(other_store_stock_line.id.clone()),
+                    number_of_packs: Some(1.0),
+                    r#type: Some(StockOutType::OutboundShipment),
+                    ..Default::default()
+                },
+            ),
+            Err(ServiceError::StockLineNotFound)
+        );
+        // The line and the other store's stock are unchanged
+        assert_eq!(
+            InvoiceLineRowRepository::new(&connection)
+                .find_one_by_id(&mock_outbound_shipment_a_invoice_lines()[0].id)
+                .unwrap(),
+            Some(line_before)
+        );
+        assert_eq!(
+            StockLineRowRepository::new(&connection)
+                .find_one_by_id_any_store(&other_store_stock_line.id)
+                .unwrap(),
+            Some(other_store_stock_line)
+        );
+    }
+
+    // A line saved before the store check existed can already issue another
+    // store's stock. Updating it is refused like any other stock line the
+    // store can't see, and nothing is saved.
+    #[actix_rt::test]
+    async fn update_stock_out_line_existing_stock_line_in_another_store() {
+        let (_, connection, connection_manager, _) = setup_all(
+            "update_stock_out_line_existing_stock_line_in_another_store",
+            MockDataInserts::all(),
+        )
+        .await;
+
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_b().id, "".to_string())
+            .unwrap();
+        let service = service_provider.invoice_line_service;
+
+        // store_b's outbound shipment line issues store_a's stock line
+        let line = mock_outbound_shipment_a_invoice_lines()[0].clone();
+        let other_store_stock_line = mock_stock_line_a();
+        assert_eq!(mock_outbound_shipment_a().store_id, context.store_id);
+        assert_eq!(line.stock_line_id, Some(other_store_stock_line.id.clone()));
+        assert_eq!(other_store_stock_line.store_id, mock_store_a().id);
+
+        let line_before = InvoiceLineRowRepository::new(&connection)
+            .find_one_by_id(&line.id)
+            .unwrap()
+            .unwrap();
+        let stock_line_before = StockLineRowRepository::new(&connection)
+            .find_one_by_id_any_store(&other_store_stock_line.id)
+            .unwrap()
+            .unwrap();
+
+        // Changing the amount, and naming the same stock line again
+        for stock_line_id in [None, Some(other_store_stock_line.id.clone())] {
+            assert_eq!(
+                service.update_stock_out_line(
+                    &context,
+                    UpdateStockOutLine {
+                        id: line.id.clone(),
+                        stock_line_id,
+                        number_of_packs: Some(1.0),
+                        r#type: Some(StockOutType::OutboundShipment),
+                        ..Default::default()
+                    },
+                ),
+                Err(ServiceError::StockLineNotFound)
+            );
+        }
+
+        // The line and the other store's stock are unchanged
+        assert_eq!(
+            InvoiceLineRowRepository::new(&connection)
+                .find_one_by_id(&line.id)
+                .unwrap(),
+            Some(line_before)
+        );
+        assert_eq!(
+            StockLineRowRepository::new(&connection)
+                .find_one_by_id_any_store(&other_store_stock_line.id)
+                .unwrap(),
+            Some(stock_line_before)
+        );
     }
 
     #[actix_rt::test]
     async fn update_stock_out_line_success() {
-        let (_, connection, connection_manager, _) =
-            setup_all("update_stock_out_line_success", MockDataInserts::all()).await;
+        // The stock each outbound shipment issues, moved into its store
+        let in_store = |stock_line: StockLineRow, store_id: String| StockLineRow {
+            store_id,
+            ..stock_line
+        };
+        let (_, connection, connection_manager, _) = setup_all_with_data(
+            "update_stock_out_line_success",
+            MockDataInserts::all(),
+            MockData {
+                stock_lines: vec![
+                    in_store(mock_stock_line_ci_c()[0].clone(), mock_store_c().id),
+                    in_store(mock_stock_line_b(), mock_store_c().id),
+                    in_store(mock_stock_line_a(), mock_store_b().id),
+                    in_store(stock_line_with_volume(), mock_store_b().id),
+                ],
+                ..Default::default()
+            },
+        )
+        .await;
 
         // helpers to compare total
         let stock_line_for_invoice_line = |invoice_line: &InvoiceLineRow| {
             let stock_line_id = invoice_line.stock_line_id.as_ref().unwrap();
             StockLineRowRepository::new(&connection)
-                .find_one_by_id(stock_line_id)
+                .find_one_by_id_any_store(stock_line_id)
                 .unwrap()
                 .unwrap()
         };
@@ -409,7 +547,7 @@ mod test {
 
         // New line on new outbound invoice
         let previous_available_number_of_packs = StockLineRowRepository::new(&connection)
-            .find_one_by_id(
+            .find_one_by_id_any_store(
                 &mock_outbound_shipment_c_invoice_lines()[0]
                     .stock_line_id
                     .clone()
@@ -465,7 +603,7 @@ mod test {
 
         // Update line for Allocated invoices with different stock line
         let previous_available_number_of_packs = StockLineRowRepository::new(&connection)
-            .find_one_by_id(
+            .find_one_by_id_any_store(
                 &mock_outbound_shipment_c_invoice_lines()[0]
                     .stock_line_id
                     .clone()
@@ -475,7 +613,7 @@ mod test {
             .unwrap()
             .available_number_of_packs;
         let new_available_number_of_packs = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&mock_stock_line_b().id.clone())
+            .find_one_by_id_any_store(&mock_stock_line_b().id.clone())
             .unwrap()
             .unwrap()
             .available_number_of_packs;
@@ -527,7 +665,7 @@ mod test {
 
         // Update line for Picked invoices
         let previous_totals = StockLineRowRepository::new(&connection)
-            .find_one_by_id(
+            .find_one_by_id_any_store(
                 &mock_outbound_shipment_a_invoice_lines()[0]
                     .stock_line_id
                     .clone()
@@ -588,7 +726,7 @@ mod test {
             )
             .unwrap();
         let stock_line = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&stock_line_with_volume().id)
+            .find_one_by_id_any_store(&stock_line_with_volume().id)
             .unwrap()
             .unwrap();
         assert_eq!(
@@ -608,7 +746,7 @@ mod test {
             )
             .unwrap();
         let stock_line = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&stock_line_with_volume().id)
+            .find_one_by_id_any_store(&stock_line_with_volume().id)
             .unwrap()
             .unwrap();
         assert_eq!(
@@ -826,8 +964,19 @@ mod test {
 
     #[actix_rt::test]
     async fn update_stock_out_line_picked_date() {
-        let (_, connection, connection_manager, _) =
-            setup_all("update_stock_out_line_picked_date", MockDataInserts::all()).await;
+        // mock_stock_line_b, moved into the prescriptions' store (store_b)
+        let (_, connection, connection_manager, _) = setup_all_with_data(
+            "update_stock_out_line_picked_date",
+            MockDataInserts::all(),
+            MockData {
+                stock_lines: vec![StockLineRow {
+                    store_id: mock_store_b().id,
+                    ..mock_stock_line_b()
+                }],
+                ..Default::default()
+            },
+        )
+        .await;
         let service_provider = ServiceProvider::new(connection_manager);
         let context = service_provider
             .context(mock_store_b().id, "".to_string())
@@ -976,9 +1125,17 @@ mod test {
 
     #[actix_rt::test]
     async fn update_stock_out_line_prescribed_quantity() {
-        let (_, connection, connection_manager, _) = setup_all(
+        // mock_stock_line_b, moved into the prescription's store (store_b)
+        let (_, connection, connection_manager, _) = setup_all_with_data(
             "update_stock_out_line_prescribed_quantity",
             MockDataInserts::all(),
+            MockData {
+                stock_lines: vec![StockLineRow {
+                    store_id: mock_store_b().id,
+                    ..mock_stock_line_b()
+                }],
+                ..Default::default()
+            },
         )
         .await;
 
@@ -1062,7 +1219,9 @@ mod test {
         let invoice_line_service = service_provider.invoice_line_service;
         let stock_line_repo = StockLineRowRepository::new(&connection);
 
+        // mock_stock_line_b, moved into the request's store
         let batch = StockLineRow {
+            store_id: context.store_id.clone(),
             vvm_status_id: Some(mock_vvm_status_a().id),
             ..mock_stock_line_b()
         };
@@ -1105,7 +1264,10 @@ mod test {
             )
             .unwrap();
 
-        let after = stock_line_repo.find_one_by_id(&batch.id).unwrap().unwrap();
+        let after = stock_line_repo
+            .find_one_by_id_any_store(&batch.id)
+            .unwrap()
+            .unwrap();
         assert_eq!(after.vvm_status_id, Some(mock_vvm_status_a().id));
         assert_eq!(
             after.available_number_of_packs,
@@ -1131,7 +1293,9 @@ mod test {
         let invoice_line_service = service_provider.invoice_line_service;
         let stock_line_repo = StockLineRowRepository::new(&connection);
 
+        // mock_stock_line_b, moved into the request's store
         let batch = StockLineRow {
+            store_id: context.store_id.clone(),
             vvm_status_id: Some(mock_vvm_status_a().id),
             ..mock_stock_line_b()
         };
@@ -1175,7 +1339,10 @@ mod test {
             )
             .unwrap();
 
-        let after = stock_line_repo.find_one_by_id(&batch.id).unwrap().unwrap();
+        let after = stock_line_repo
+            .find_one_by_id_any_store(&batch.id)
+            .unwrap()
+            .unwrap();
         assert_eq!(after.vvm_status_id, None);
     }
 
@@ -1196,7 +1363,9 @@ mod test {
         let invoice_line_service = service_provider.invoice_line_service;
         let stock_line_repo = StockLineRowRepository::new(&connection);
 
+        // mock_stock_line_b, moved into the request's store
         let batch = StockLineRow {
+            store_id: context.store_id.clone(),
             vvm_status_id: Some(mock_vvm_status_a().id),
             ..mock_stock_line_b()
         };
@@ -1239,7 +1408,10 @@ mod test {
             )
             .unwrap();
 
-        let after = stock_line_repo.find_one_by_id(&batch.id).unwrap().unwrap();
+        let after = stock_line_repo
+            .find_one_by_id_any_store(&batch.id)
+            .unwrap()
+            .unwrap();
         assert_eq!(after.vvm_status_id, Some(mock_vvm_status_b().id));
 
         let logs = VVMStatusLogRepository::new(&connection)
