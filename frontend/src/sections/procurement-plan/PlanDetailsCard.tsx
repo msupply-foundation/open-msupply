@@ -82,10 +82,9 @@ export interface PlanDetailsCardProps {
  * description as a value with Edit beside it, or once the tender is confirmed
  * who confirmed it and when, then the fields in one grid of three columns,
  * each taking the next free column, with Term on its own row. Notes is in the
- * Internal notes and documents card instead. Each field is an input while its
- * status makes it editable and a read-only labelled value otherwise. Each
- * change is reported
- * as it is made; text fields report on commit.
+ * Internal notes and documents card. Each field is an input while its status
+ * makes it editable and a read-only labelled value otherwise. Each change is
+ * reported as it is made; text fields report on commit.
  */
 export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
   const status = () => props.plan.status;
