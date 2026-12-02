@@ -36,6 +36,14 @@ export interface UploadZoneProps extends PartitionOptions {
    * loading `Button` does.
    */
   loading?: boolean;
+  /**
+   * What the zone is doing while `loading`, such as "Checking the file", for
+   * work long enough that a spinner alone looks stuck. It replaces the drop
+   * invitation until loading ends. That line is a polite live region, mounted
+   * whatever the state, so a screen reader announces the change; a zone
+   * without a status never changes it, so announces nothing.
+   */
+  status?: string;
   class?: string;
   /**
    * `data-testid` for the hidden `<input type="file">` (locale-stable test
@@ -63,6 +71,7 @@ export const UploadZone = (props: UploadZoneProps): JSX.Element => {
     'multiple',
     'disabled',
     'loading',
+    'status',
     'accept',
     'maxSize',
     'class',
@@ -145,7 +154,11 @@ export const UploadZone = (props: UploadZoneProps): JSX.Element => {
           <Spinner sizeRem={2.25} />
         </span>
       </Show>
-      <p class={styles.invite}>{t('messages.upload-invite')}</p>
+      <p class={styles.invite} role="status" aria-live="polite">
+        {local.loading && local.status
+          ? local.status
+          : t('messages.upload-invite')}
+      </p>
       <p class={styles.or}>{t('messages.upload-or')}</p>
       {/* The keyboard-operable control; its click bubbles to the zone's
           onClick to open the picker (single handler). */}
