@@ -124,7 +124,7 @@ export const MasterListWindow: Component<MasterListWindowProps> = props => {
             (masterListCounts says why). A live region on the window from the
             start, so a screen reader reads the counts out when they appear;
             a status region added together with its text is often not read. */}
-        <LiveRegion>
+        <LiveRegion testId="tender-items-master-list-status">
           <Show when={counts()}>
             {lines => (
               <Stack gap="sm" data-testid="tender-items-master-list-summary">
