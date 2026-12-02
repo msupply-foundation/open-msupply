@@ -286,6 +286,24 @@ describe('OMS-REG-PRCM-SRC-04.6 the window shows what each step confirms', () =>
     );
   });
 
+  it('leaves out a description and a method the tender doesn’t have yet', () => {
+    const unfinished = confirmSummary(
+      tender({
+        description: '  ',
+        method: null,
+        confirmGaps: ['DESCRIPTION', 'METHOD'],
+      }),
+      lines,
+      []
+    );
+    expect(unfinished.plan.description).toBeUndefined();
+    expect(unfinished.plan.sourcing).toBe('label.competitive');
+    expect(en['label.competitive']).toBe('Competitive');
+    expect(
+      confirmSummary(tender({ description: null }), lines, []).plan.description
+    ).toBeUndefined();
+  });
+
   it('shows direct contracting, which has no method', () => {
     expect(
       confirmSummary(

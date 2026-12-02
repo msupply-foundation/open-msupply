@@ -1,4 +1,5 @@
 import { createSignal, Show } from 'solid-js';
+import { MemoryRouter, Route } from '@solidjs/router';
 import { CardGrid } from '../ui/layout/CardGrid/CardGrid';
 import { Stack } from '../ui/layout/Stack/Stack';
 import { DashboardCard } from '../ui/elements/dashboard/DashboardCard';
@@ -842,7 +843,10 @@ export const ButtonsShowcase = () => {
             <code>LinkButton</code> go to another screen. Live in a tender
             page's "To confirm" notice. With <code>tone="action"</code> it is
             the action blue instead, for an action that ends a sentence, such as
-            a success alert's <strong>Dismiss</strong>.
+            a success alert's <strong>Dismiss</strong>. Given an{' '}
+            <code>href</code> it is the router's link instead, drawn the same
+            way, for words in a notice that go to another page: the tender's
+            Review and confirm window lists each gap as one, opening its tab.
           </Lead>
           <p>
             To confirm, fill in:{' '}
@@ -859,6 +863,21 @@ export const ButtonsShowcase = () => {
             min={1}
             ref={el => (batchSize = el)}
           />
+          {/* MemoryRouter: the link is the router's <A>, which needs a router
+              context to render; here it resolves but goes nowhere. */}
+          <MemoryRouter>
+            <Route
+              path="*"
+              component={() => (
+                <Alert severity="warning">
+                  Fix this before confirming:{' '}
+                  <InlineLinkButton href="/demo?tab=plan">
+                    Plan: Incoterm not filled in
+                  </InlineLinkButton>
+                </Alert>
+              )}
+            />
+          </MemoryRouter>
           <Alert severity="success">
             <strong>Tender confirmed.</strong> Plan and Items are now locked.{' '}
             <InlineLinkButton tone="action" onClick={() => undefined}>

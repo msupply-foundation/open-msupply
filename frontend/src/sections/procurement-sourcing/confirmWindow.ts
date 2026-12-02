@@ -238,10 +238,12 @@ export type SummaryFact = { label: string; value: string; testId: string };
 export type SummarySupplier = { code: string; name: string };
 
 /**
- * What the approver reads when nothing is missing, one part per step, as the
- * tenders prototype lays it out:
+ * What the approver confirms, one part per step, as the tenders prototype
+ * lays it out. It shows beside the gaps too, so what isn't filled in yet is
+ * left out or shown as "—":
  *
- * - Plan: the description, "Competitive · _method_" (or "Direct
+ * - Plan: the description (left out while it has none), "Competitive ·
+ *   _method_" ("Competitive" while it has no method, or "Direct
  *   contracting"), then Our reference, Category (only where the deployment
  *   shows the field), Incoterm, Advertised from, Bids or Quotes close and
  *   Term, then the documents for suppliers by file name (their latest
@@ -253,8 +255,12 @@ export type SummarySupplier = { code: string; name: string };
  */
 export type ConfirmSummary = {
   plan: {
-    description: string;
-    /** "Competitive · _method_", or "Direct contracting". */
+    /** Undefined while the tender has no description. */
+    description: string | undefined;
+    /**
+     * "Competitive · _method_", "Competitive" while it has no method, or
+     * "Direct contracting".
+     */
     sourcing: string;
     facts: SummaryFact[];
     /** The documents for suppliers by file name; empty shows "None". */
@@ -288,13 +294,15 @@ export const confirmSummary = (
     iso ? localisedDateTime(iso) : EMPTY_FIELD_VALUE;
   return {
     plan: {
-      description: tender.description ?? '',
+      description: tender.description?.trim() ? tender.description : undefined,
       sourcing:
         tender.sourcingType === 'DIRECT_CONTRACTING'
           ? t('label.direct-contracting')
-          : t('tender.sourcing.summary-competitive', {
-              method: tender.method ? methodChoiceLabel(tender.method) : '',
-            }),
+          : tender.method
+            ? t('tender.sourcing.summary-competitive', {
+                method: methodChoiceLabel(tender.method),
+              })
+            : t('label.competitive'),
       facts: [
         {
           label: t('label.our-reference'),

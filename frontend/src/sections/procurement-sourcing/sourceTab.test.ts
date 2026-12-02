@@ -924,6 +924,14 @@ describe('OMS-REG-PRCM-SRC-04.10 after confirming, a message says what changed a
     );
   });
 
+  it('says what comes next on a tender with no stored route, which is sent by the user', () => {
+    // A direct-contracting tender, or one made on a server not connected to
+    // HSH, has no route stored and is sent by the user.
+    expect(confirmedNotice(null).detail).toBe(
+      'tender.sourcing.confirmed-locked-yourself'
+    );
+  });
+
   it('clears it on the next status move', () => {
     expect(
       visibleNotice(confirmedNotice('OTHER'), 'ADVERTISED')

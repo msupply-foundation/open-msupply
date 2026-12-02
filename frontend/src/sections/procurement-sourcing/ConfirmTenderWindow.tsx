@@ -8,7 +8,7 @@ import {
   type Component,
   type JSX,
 } from 'solid-js';
-import { useNavigate, useLocation } from '@solidjs/router';
+import { useLocation } from '@solidjs/router';
 import { t, tPlural } from '@/intl';
 import {
   customFieldDefinitions,
@@ -176,15 +176,8 @@ export const ConfirmTenderWindow: Component<{
     }
   };
 
-  // A gap's link closes the window and opens its step's tab, as the Review
-  // links do; a button in the notice's own words, so it goes by the router.
-  const navigate = useNavigate();
-  const openGap = (step: GapStep) => {
-    props.onClose();
-    navigate(
-      `${location.pathname}?${new URLSearchParams(gapLinkSearch(step))}`
-    );
-  };
+  const gapHref = (step: GapStep) =>
+    `${location.pathname}?${new URLSearchParams(gapLinkSearch(step))}`;
   const reviewHref = (step: GapStep) =>
     `${location.pathname}?${new URLSearchParams(reviewLinkSearch(step))}`;
 
@@ -287,8 +280,9 @@ export const ConfirmTenderWindow: Component<{
                       ref={el => {
                         if (index === 0) firstGap.ref(el);
                       }}
+                      href={gapHref(line().step)}
                       testId={`tender-confirm-gap-${line().step}`}
-                      onClick={() => openGap(line().step)}
+                      onClick={() => props.onClose()}
                     >
                       {gapText(line())}
                     </InlineLinkButton>
@@ -308,9 +302,13 @@ export const ConfirmTenderWindow: Component<{
                 testId="tender-confirm-step-plan"
               >
                 <Stack gap="sm">
-                  <Text variant="heading" level={4}>
-                    {read().plan.description}
-                  </Text>
+                  <Show when={read().plan.description}>
+                    {description => (
+                      <Text variant="heading" level={4}>
+                        {description()}
+                      </Text>
+                    )}
+                  </Show>
                   <div class={styles.muted}>
                     <Text>{read().plan.sourcing}</Text>
                   </div>

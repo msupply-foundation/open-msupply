@@ -1,9 +1,8 @@
-import { type JSX } from 'solid-js';
+import { Show, type JSX } from 'solid-js';
+import { A } from '@solidjs/router';
 import styles from './InlineLinkButton.module.css';
 
-export interface InlineLinkButtonProps {
-  /** What pressing it does here: put the cursor in a field, open a window. */
-  onClick: () => void;
+interface InlineLinkButtonBase {
   /** Its words, already translated: part of the sentence around it. */
   children: JSX.Element;
   /**
@@ -17,11 +16,32 @@ export interface InlineLinkButtonProps {
   /** `data-testid` (locale-stable test hook, e2e/TESTIDS.md). */
   testId?: string;
   /**
-   * The focusable span — what a focus target binds to
-   * (ui/utils/createFocusTarget), as DateField forwards its own `ref`.
+   * The focusable element, the span or the link — what a focus target binds
+   * to (ui/utils/createFocusTarget), as DateField forwards its own `ref`.
    */
-  ref?: (el: HTMLSpanElement) => void;
+  ref?: (el: HTMLElement) => void;
 }
+
+/** Acts on the screen it is on: a button. */
+interface InlineButtonProps extends InlineLinkButtonBase {
+  /** What pressing it does here: put the cursor in a field, open a window. */
+  onClick: () => void;
+  href?: undefined;
+}
+
+/** Goes somewhere: a link with the same look. */
+interface InlineLinkProps extends InlineLinkButtonBase {
+  /**
+   * Where it goes, an in-app route: the words are then the router's link,
+   * for a notice naming what to fix on another page (the tender's Review and
+   * confirm window's gaps, each opening its tab).
+   */
+  href: string;
+  /** Also run on the way, such as closing the window the link is in. */
+  onClick?: () => void;
+}
+
+export type InlineLinkButtonProps = InlineButtonProps | InlineLinkProps;
 
 /*
  * InlineLinkButton — a few words inside running text that DO something on the
@@ -31,8 +51,12 @@ export interface InlineLinkButtonProps {
  * beside the sentence's own tone. `tone="action"` colours it the action blue
  * instead, for an action that ends a sentence rather than words inside it.
  *
- * A button, not a link: it goes nowhere, so there is nothing to open in a new
- * tab (RecordLink and LinkButton are the controls that go to another screen).
+ * A button by default: it goes nowhere, so there is nothing to open in a new
+ * tab. Given an `href` it is the router's link instead, drawn the same way,
+ * for words in a notice that go to another page, so assistive technology
+ * names it a link and it opens in a new tab like any other. (RecordLink and
+ * LinkButton are the controls that go to another record or screen outside a
+ * sentence.)
  *
  * A `<span role="button">`, not a native `<button>`: browsers lay a button out
  * as one unbreakable box even with `display: inline`, so a long link ("1 item
@@ -46,10 +70,11 @@ export interface InlineLinkButtonProps {
  * 2.5.8, inline exception), and takes the shared focus ring.
  */
 export const InlineLinkButton = (props: InlineLinkButtonProps) => {
+  const press = () => props.onClick?.();
   const onKeyDown: JSX.EventHandler<HTMLSpanElement, KeyboardEvent> = event => {
     if (event.key === 'Enter') {
       event.preventDefault();
-      props.onClick();
+      press();
     } else if (event.key === ' ') {
       // Pressed on keyup, as a native button is; stop the page scrolling.
       event.preventDefault();
@@ -58,22 +83,42 @@ export const InlineLinkButton = (props: InlineLinkButtonProps) => {
   const onKeyUp: JSX.EventHandler<HTMLSpanElement, KeyboardEvent> = event => {
     if (event.key === ' ') {
       event.preventDefault();
-      props.onClick();
+      press();
     }
   };
   return (
-    <span
-      ref={el => props.ref?.(el)}
-      role="button"
-      tabIndex={0}
-      class={styles.button}
-      data-tone={props.tone ?? 'text'}
-      data-testid={props.testId}
-      onClick={() => props.onClick()}
-      onKeyDown={onKeyDown}
-      onKeyUp={onKeyUp}
+    <Show
+      when={props.href}
+      fallback={
+        <span
+          ref={el => props.ref?.(el)}
+          role="button"
+          tabIndex={0}
+          class={styles.button}
+          data-tone={props.tone ?? 'text'}
+          data-testid={props.testId}
+          onClick={press}
+          onKeyDown={onKeyDown}
+          onKeyUp={onKeyUp}
+        >
+          {props.children}
+        </span>
+      }
     >
-      {props.children}
-    </span>
+      {href => (
+        // A native link: Enter follows it and the browser offers a new tab,
+        // so none of the span's key handling is needed.
+        <A
+          ref={el => props.ref?.(el)}
+          href={href()}
+          class={styles.button}
+          data-tone={props.tone ?? 'text'}
+          data-testid={props.testId}
+          onClick={press}
+        >
+          {props.children}
+        </A>
+      )}
+    </Show>
   );
 };
