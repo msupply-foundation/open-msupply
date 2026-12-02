@@ -14,7 +14,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  * document's body.
  */
 import '../../utils/fakeDom';
-import { fakeDocument, fire, type FakeElement } from '../../utils/fakeDom';
+import {
+  FakeElement,
+  fakeDocument,
+  fire,
+  fireOnDocument,
+} from '../../utils/fakeDom';
 
 import { Button, type ButtonProps } from './Button';
 
@@ -116,6 +121,55 @@ describe('a button disabled with a reason', () => {
     expect(bubble()?.getAttribute('data-testid')).toBe(
       'edit-dispense-button-disabled-reason'
     );
+  });
+
+  // Showing an `auto` popover closes every other open one: a pointer crossing
+  // a blocked button on its way to a colour picker or comment bubble would
+  // close the very popover it was reaching for (PR #2999 review).
+  it('leaves any other open popover open when it shows its reason', () => {
+    vi.useFakeTimers();
+    const { button, bubble } = mount({ disabledReason: REASON });
+    const other = new FakeElement('div');
+    other.setAttribute('popover', 'auto');
+    fakeDocument.body.appendChild(other);
+    other.showPopover();
+
+    fire(button, 'mouseenter');
+    expect(bubble()?.popoverOpen).toBe(true);
+    fire(button, 'mouseleave');
+    vi.runAllTimers();
+    button.focus();
+    button.blur();
+    vi.runAllTimers();
+    fire(button, 'click');
+    expect(bubble()?.popoverOpen).toBe(true);
+    expect(other.popoverOpen).toBe(true);
+
+    other.hidePopover();
+    fakeDocument.body.removeChild(other);
+  });
+
+  it('closes its reason on a tap elsewhere, not on the button or the bubble', () => {
+    const { button, bubble } = mount({ disabledReason: REASON });
+    fire(button, 'click');
+    fireOnDocument('pointerdown', button);
+    expect(bubble()?.popoverOpen).toBe(true);
+    fireOnDocument('pointerdown', bubble()!);
+    expect(bubble()?.popoverOpen).toBe(true);
+    fireOnDocument('pointerdown', fakeDocument.body);
+    expect(bubble()?.popoverOpen).toBe(false);
+  });
+
+  it('closes its reason on Escape, before anything under it does', () => {
+    const { button, bubble } = mount({ disabledReason: REASON });
+    fire(button, 'click');
+    const escape = fireOnDocument('keydown', button, { key: 'Escape' });
+    expect(bubble()?.popoverOpen).toBe(false);
+    // As the topmost layer: the dialog or panel under it stays open.
+    expect(escape.defaultPrevented).toBe(true);
+    // Closed, it lets the next Escape through.
+    const next = fireOnDocument('keydown', button, { key: 'Escape' });
+    expect(next.defaultPrevented).toBe(false);
   });
 
   it('acts again, and drops the reason, once it is enabled', () => {

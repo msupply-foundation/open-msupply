@@ -46,7 +46,12 @@ export interface FakeEvent {
   newState?: 'open' | 'closed';
   defaultPrevented: boolean;
   preventDefault: () => void;
+  propagationStopped: boolean;
+  stopPropagation: () => void;
 }
+
+// Every open popover, in any tree: what showing an `auto` one closes.
+const openPopovers = new Set<FakeElement>();
 
 export class FakeElement extends FakeNodeBase {
   nodeType = 1;
@@ -92,15 +97,24 @@ export class FakeElement extends FakeNodeBase {
       c => c === node || (c instanceof FakeElement && c.contains(node))
     );
   }
-  // The native Popover API, as far as a component drives it: open state, and
-  // the `toggle` event a closing popover fires (light dismiss, Escape).
+  // The native Popover API, as far as a component drives it: open state, the
+  // `toggle` event a closing popover fires (light dismiss, Escape), and the
+  // platform's rule that showing an `auto` popover closes every open `auto`
+  // popover that isn't its ancestor (a `manual` one closes nothing).
   popoverOpen = false;
   showPopover() {
+    if (this.popoverOpen) return;
+    if (this.getAttribute('popover') === 'auto')
+      for (const open of [...openPopovers])
+        if (open.getAttribute('popover') === 'auto' && !open.contains(this))
+          open.hidePopover();
     this.popoverOpen = true;
+    openPopovers.add(this);
   }
   hidePopover() {
     if (!this.popoverOpen) return;
     this.popoverOpen = false;
+    openPopovers.delete(this);
     fire(this, 'toggle', { newState: 'closed' });
   }
   matches(selector: string) {
@@ -229,6 +243,10 @@ export const fire = (
     preventDefault() {
       event.defaultPrevented = true;
     },
+    propagationStopped: false,
+    stopPropagation() {
+      event.propagationStopped = true;
+    },
     ...init,
   };
   const delegated = el[`$$${type}`];
@@ -292,8 +310,45 @@ export const fakeDocument = {
         }
       : new FakeElement(tag),
   createTextNode: (data: string) => new FakeText(data),
-  addEventListener: () => {},
-  removeEventListener: () => {},
+  // Document listeners (Solid's delegation, a component's outside-press and
+  // Escape handlers): kept, and run only by fireOnDocument.
+  listeners: new Map<string, ((e: FakeEvent) => void)[]>(),
+  addEventListener(type: string, fn: (e: FakeEvent) => void) {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]);
+  },
+  removeEventListener(type: string, fn: (e: FakeEvent) => void) {
+    this.listeners.set(
+      type,
+      (this.listeners.get(type) ?? []).filter(f => f !== fn)
+    );
+  },
+};
+
+/**
+ * Dispatch `type` to the document's listeners, as an event from `target`
+ * reaching the document. Returns the event, to check `defaultPrevented`.
+ */
+export const fireOnDocument = (
+  type: string,
+  target: FakeElement,
+  init: Partial<FakeEvent> = {}
+): FakeEvent => {
+  const event: FakeEvent = {
+    type,
+    target,
+    currentTarget: target,
+    defaultPrevented: false,
+    preventDefault() {
+      event.defaultPrevented = true;
+    },
+    propagationStopped: false,
+    stopPropagation() {
+      event.propagationStopped = true;
+    },
+    ...init,
+  };
+  for (const fn of fakeDocument.listeners.get(type) ?? []) fn(event);
+  return event;
 };
 
 vi.stubGlobal('document', fakeDocument);

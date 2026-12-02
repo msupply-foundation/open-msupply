@@ -27,6 +27,11 @@ import styles from './DisabledReason.module.css';
  * containing dialog or popover panel when there is one (ui/utils/portalMount),
  * else <body> — so nothing about the control's own box changes: its text
  * content, its siblings, and the styles it would otherwise pass down.
+ *
+ * It is a `manual` popover, closed by our own outside press and Escape. An
+ * `auto` one, shown from <body>, would close every other open popover on the
+ * page — so a pointer crossing a blocked button on its way to a colour picker
+ * or comment bubble would close the very thing it was reaching for.
  */
 export interface DisabledReason {
   /** The reason while the control is disabled with one, else undefined. */
@@ -55,7 +60,8 @@ export const createDisabledReason = (
   let anchorEl: HTMLElement | undefined;
   let panel: HTMLElement | undefined;
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
-  let stopFollowing = () => {};
+  // Undoes what showing set up: anchor tracking and the dismiss listeners.
+  let release = () => {};
 
   const isOpen = () => panel?.matches(':popover-open') === true;
   const place = () => {
@@ -67,30 +73,55 @@ export const createDisabledReason = (
     if (hideTimer) clearTimeout(hideTimer);
     hideTimer = undefined;
   };
+  const close = () => {
+    cancelHide();
+    if (isOpen()) panel?.hidePopover();
+    release();
+  };
+  // A press anywhere but the control or the bubble: a tap away on touch.
+  const onPointerDown = (event: PointerEvent) => {
+    const target = event.target as Node | null;
+    if (panel?.contains(target) || anchorEl?.contains(target)) return;
+    close();
+  };
+  // Escape closes the bubble only, as the topmost layer: a dialog or panel
+  // under it waits for the next Escape.
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    close();
+  };
   const show = () => {
     cancelHide();
     if (!panel || !anchorEl || isOpen()) return;
     panel.showPopover();
     place();
-    stopFollowing();
-    stopFollowing = followAnchor(place);
+    release();
+    const stopFollowing = followAnchor(place);
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    release = () => {
+      stopFollowing();
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+      release = () => {};
+    };
   };
   const hide = () => {
     cancelHide();
-    hideTimer = setTimeout(() => {
-      if (isOpen()) panel?.hidePopover();
-    }, HIDE_DELAY_MS);
+    hideTimer = setTimeout(close, HIDE_DELAY_MS);
   };
   onCleanup(() => {
     cancelHide();
-    stopFollowing();
+    release();
   });
 
   const Bubble = () => (
     <Show when={reason()}>
       {text => {
         onCleanup(() => {
-          stopFollowing();
+          release();
           panel = undefined;
         });
         return (
@@ -100,18 +131,13 @@ export const createDisabledReason = (
             <div
               ref={el => (panel = el)}
               id={id}
-              // `auto`: light dismiss and Escape come from the platform, and
-              // mounted inside a popover panel it nests rather than closing it.
-              popover="auto"
+              // `manual`: showing it closes no other popover (see above).
+              popover="manual"
               role="tooltip"
               class={styles.bubble}
               data-testid={testId() ? `${testId()}-disabled-reason` : undefined}
               onMouseEnter={cancelHide}
               onMouseLeave={hide}
-              // Closed by light dismiss or Escape: stop following the anchor.
-              onToggle={() => {
-                if (!isOpen()) stopFollowing();
-              }}
             >
               {text()}
             </div>
