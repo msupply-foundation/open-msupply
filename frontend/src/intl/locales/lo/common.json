@@ -5294,5 +5294,6 @@
   "warning.insufficient-recent-stocktake-items": "ທ່ານຍັງບໍ່ໄດ້ເຮັດການກວດນັບສະຕ໋ອກທີ່ມີຢ່າງໜ້ອຍ {{ minItems }} ລາຍການ ໃນ {{maxAge}} ວັນຜ່ານມາ. ລະດັບສະຕ໋ອກຂອງທ່ານອາດບໍ່ຖືກຕ້ອງ. ທ່ານແນ່ໃຈບໍວ່າຕ້ອງການດຳເນີນການຕໍ່?",
   "warning.manual-store-requisition": "ການໃສ່ໃບສະເໜີຂໍສຳລັບສາງນີ້ອາດເຮັດໃຫ້ມີຂໍ້ມູນຊ້ຳກັນ ຖ້າສາງນັ້ນສົ່ງໃບສັ່ງຊື້ພາຍໃນນຳ.",
   "warning.nothing-to-supply": "ບໍ່ມີຫຍັງເຫຼືອໃຫ້ສະໜອງ!",
+  "warning.number-whole-rounded": "ບັນທຶກເປັນ {{value}}",
   "warning.requested-exceeds-suggested": "ຈຳນວນທີ່ທ່ານຮ້ອງຂໍສູງກວ່າຈຳນວນທີ່ແນະນຳ"
 }
