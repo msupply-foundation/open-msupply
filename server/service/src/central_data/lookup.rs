@@ -422,12 +422,14 @@ fn reference_conflict(
     )
 }
 
-/// For `Found::NewIdBesideKey`: the row repeats `record`'s whole key with another id.
-fn new_id_conflict(row: &Row, record: &str, saved_id: &str, id: &str) -> RowError {
-    row.error(
-        "id",
-        format!("id conflict: {record} has id {saved_id}, but this row has id {id}"),
-    )
+/// For `Found::NewIdBesideKey`: the row repeats `record`'s whole key with another id. Names the
+/// earlier row that has it, or else the record's id.
+fn new_id_conflict(row: &Row, record: &str, saved_id: &str) -> RowError {
+    let message = match row.changed_by(saved_id) {
+        Some(earlier_row) => format!("{record} already exists on row {earlier_row}"),
+        None => format!("{record} already exists (id {saved_id})"),
+    };
+    row.error("id", message)
 }
 
 /// How `find_by_id_or_composite_key` found the record it passes to `check`.
@@ -516,7 +518,7 @@ pub fn key_conflict<D>(
             record_id,
             id,
         ),
-        _ => new_id_conflict(row, &record, record_id, id),
+        _ => new_id_conflict(row, &record, record_id),
     }))
 }
 

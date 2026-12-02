@@ -7276,7 +7276,7 @@ async fn a_name_store_join_row_cannot_change_its_store_or_name() {
             (
                 3,
                 Some("id"),
-                "id conflict: Main store (MAIN) in store MS has id join_own, but this row has id copied"
+                "Main store (MAIN) in store MS already exists (id join_own)"
             ),
             (
                 4,
@@ -7445,7 +7445,7 @@ async fn another_servers_join_for_a_new_stores_own_name_takes_the_place_of_the_o
         vec![(
             3,
             Some("id"),
-            "id conflict: Main store (MAIN) in store MS has id join_own, but this row has id copied"
+            "Main store (MAIN) in store MS already exists (id join_own)"
         )]
     );
 
@@ -8081,7 +8081,7 @@ async fn a_user_permission_finds_its_references_and_cannot_change_them() {
             (
                 4,
                 Some("id"),
-                "id conflict: anna: STOCKTAKE_QUERY in store MS has id anna_stocktake, but this row has id copy"
+                "anna: STOCKTAKE_QUERY in store MS already exists (id anna_stocktake)"
             ),
             (
                 5,
@@ -8947,7 +8947,7 @@ async fn a_user_store_finds_its_references_and_cannot_change_them() {
             (
                 6,
                 Some("id"),
-                "id conflict: anna in store MS has id anna_store_ms, but this row has id copy"
+                "anna in store MS already exists (id anna_store_ms)"
             ),
             (7, Some("store_code"), "store_code \"XX\" not found"),
         ]
@@ -10249,7 +10249,7 @@ async fn a_master_list_line_finds_its_references_and_cannot_change_them() {
             (
                 7,
                 Some("id"),
-                "id conflict: Paracetamol (PARA) on Essential medicines has id line_eml_para, but this row has id copied"
+                "Paracetamol (PARA) on Essential medicines already exists (id line_eml_para)"
             ),
             (
                 8,
@@ -10801,7 +10801,7 @@ async fn a_master_list_name_join_finds_its_references_and_cannot_change_them() {
             (
                 11,
                 Some("id"),
-                "id conflict: Main store (MAIN) on Essential medicines has id mlnj_eml_main, but this row has id copied"
+                "Main store (MAIN) on Essential medicines already exists (id mlnj_eml_main)"
             ),
         ]
     );
@@ -10856,7 +10856,7 @@ async fn a_master_list_cannot_be_given_to_a_deleted_name_or_twice() {
             (
                 4,
                 Some("id"),
-                "id conflict: Main store (MAIN) on Clinic list has id first, but this row has id second"
+                "Main store (MAIN) on Clinic list already exists on row 3"
             ),
         ]
     );
@@ -11668,7 +11668,7 @@ async fn an_item_store_join_finds_its_references_and_cannot_change_them() {
             (
                 7,
                 Some("id"),
-                "id conflict: Paracetamol (PARA) in store MS has id isj_main_para, but this row has id copied"
+                "Paracetamol (PARA) in store MS already exists (id isj_main_para)"
             ),
             (
                 8,
