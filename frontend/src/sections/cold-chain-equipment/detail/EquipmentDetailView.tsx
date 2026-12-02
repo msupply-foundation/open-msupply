@@ -199,7 +199,8 @@ const EquipmentDetailView: Component = () => {
   // Editing, saving and deleting all need ASSET_MUTATE (rules ›
   // permissions). Without it the fields are closed and Delete and Save stay on
   // screen, disabled with this reason beside them (ui-standards/validation §
-  // permission gating, OMS-REG-CCE-07.23).
+  // permission gating; the fields and Save OMS-REG-CCE-06.52, Delete
+  // OMS-REG-CCE-07.23).
   const editReason = () =>
     hasPermission('ASSET_MUTATE')
       ? undefined

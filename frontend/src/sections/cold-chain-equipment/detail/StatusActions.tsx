@@ -41,8 +41,6 @@ export const StatusActions: Component<StatusActionsProps> = props => {
       ? undefined
       : t('messages.update-equipment-status-not-allowed');
 
-  const trigger = (action: Action) => setOpen(action);
-
   return (
     <>
       <Show
@@ -53,7 +51,7 @@ export const StatusActions: Component<StatusActionsProps> = props => {
             icon={<PlusCircleIcon />}
             data-testid="update-status-button"
             disabledReason={reason()}
-            onClick={() => trigger('update-status')}
+            onClick={() => setOpen('update-status')}
           >
             {t('button.update-status')}
           </Button>
@@ -69,7 +67,7 @@ export const StatusActions: Component<StatusActionsProps> = props => {
             { value: 'update-status', label: t('button.update-status') },
             { value: 'record-mapping', label: t('label.temperature-mapping') },
           ]}
-          onAction={value => trigger(value as Action)}
+          onAction={value => setOpen(value as Action)}
         />
       </Show>
 
