@@ -314,15 +314,16 @@ impl UpdateInboundShipment {
 mod test {
     use chrono::{Duration, Utc};
     use repository::{
-        ActivityLogRowRepository, ActivityLogType, EqualFilter, InvoiceLineFilter, InvoiceLineRow,
-        InvoiceLineRowRepository, InvoiceLineStatus, InvoiceLineType, InvoiceRow,
-        InvoiceRowRepository, InvoiceStatus, InvoiceType, NameRow, NameStoreJoinRow,
-        StockLineRowRepository,
+        ActivityLogRowRepository, ActivityLogType, ChangelogCondition, ChangelogRepository,
+        CursorAndLimit, EqualFilter, InvoiceLineFilter, InvoiceLineRow, InvoiceLineRowRepository,
+        InvoiceLineStatus, InvoiceLineType, InvoiceRow, InvoiceRowRepository, InvoiceStatus,
+        InvoiceType, NameRow, NameStoreJoinRow, StockLineRowRepository,
         mock::{
-            MockData, MockDataInserts, mock_campaign_a, mock_donor_a, mock_donor_b,
-            mock_inbound_shipment_a, mock_inbound_shipment_a_invoice_lines,
-            mock_inbound_shipment_b, mock_inbound_shipment_c, mock_inbound_shipment_e,
-            mock_inbound_shipment_f, mock_item_a, mock_name_a, mock_name_linked_to_store_join,
+            MockData, MockDataInserts, currency_a, currency_b, currency_c, mock_campaign_a,
+            mock_donor_a, mock_donor_b, mock_inbound_shipment_a,
+            mock_inbound_shipment_a_invoice_lines, mock_inbound_shipment_b,
+            mock_inbound_shipment_c, mock_inbound_shipment_e, mock_inbound_shipment_f, mock_item_a,
+            mock_item_service_item, mock_name_a, mock_name_linked_to_store_join,
             mock_name_not_linked_to_store_join, mock_outbound_shipment_e, mock_stock_line_a,
             mock_store_a, mock_store_b, mock_store_linked_to_name, mock_user_account_a,
             mock_vaccine_item_a, mock_vvm_status_a,
@@ -3043,5 +3044,416 @@ mod test {
             )
             .unwrap();
         assert_eq!(saved_campaign(), None);
+    }
+
+    #[actix_rt::test]
+    async fn update_inbound_shipment_currency_change_reprices_service_lines() {
+        // #2997: a new currency or rate re-prices every line, service charges included,
+        // and leaves each line's own tax alone.
+        fn supplier() -> NameRow {
+            NameRow {
+                id: "fx_supplier".to_string(),
+                ..Default::default()
+            }
+        }
+
+        fn supplier_join() -> NameStoreJoinRow {
+            NameStoreJoinRow {
+                id: "fx_supplier_join".to_string(),
+                name_id: supplier().id,
+                store_id: mock_store_a().id,
+                name_is_supplier: true,
+                ..Default::default()
+            }
+        }
+
+        fn invoice() -> InvoiceRow {
+            InvoiceRow {
+                id: "fx_inbound".to_string(),
+                name_id: supplier().id,
+                store_id: mock_store_a().id,
+                r#type: InvoiceType::InboundShipment,
+                status: InvoiceStatus::New,
+                currency_id: Some(currency_b().id),
+                currency_rate: 0.5,
+                tax_percentage: Some(10.0),
+                ..Default::default()
+            }
+        }
+
+        fn line(
+            id: &str,
+            r#type: InvoiceLineType,
+            item_id: String,
+            before: f64,
+            tax: f64,
+        ) -> InvoiceLineRow {
+            let is_service = r#type == InvoiceLineType::Service;
+            InvoiceLineRow {
+                id: id.to_string(),
+                invoice_id: invoice().id,
+                item_id,
+                r#type,
+                pack_size: 1.0,
+                number_of_packs: if is_service { 0.0 } else { 10.0 },
+                total_before_tax: before,
+                total_after_tax: before * (1.0 + tax / 100.0),
+                tax_percentage: Some(tax),
+                // Priced at the shipment's opening rate of 0.5
+                foreign_currency_price_before_tax: Some(before / 0.5),
+                ..Default::default()
+            }
+        }
+
+        let stock_line = || {
+            line(
+                "fx_inbound_stock",
+                InvoiceLineType::StockIn,
+                mock_item_a().id,
+                100.0,
+                10.0,
+            )
+        };
+        let service_line = || {
+            line(
+                "fx_inbound_service",
+                InvoiceLineType::Service,
+                mock_item_service_item().id,
+                50.0,
+                15.0,
+            )
+        };
+
+        let (_, connection, connection_manager, _) = setup_all_with_data(
+            "update_inbound_shipment_currency_change_reprices_service_lines",
+            MockDataInserts::all(),
+            MockData {
+                names: vec![supplier()],
+                name_store_joins: vec![supplier_join()],
+                invoices: vec![invoice()],
+                invoice_lines: vec![stock_line(), service_line()],
+                ..Default::default()
+            },
+        )
+        .await;
+
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_a().id, mock_user_account_a().id)
+            .unwrap();
+        let service = service_provider.invoice_service;
+        let line_repo = InvoiceLineRowRepository::new(&connection);
+        let find = |id: &str| line_repo.find_one_by_id(id).unwrap().unwrap();
+
+        // Save the currency again at a new rate
+        let changelog_mark = ChangelogRepository::new(&connection).max_cursor().unwrap();
+        service
+            .update_inbound_shipment(
+                &context,
+                UpdateInboundShipment {
+                    id: invoice().id,
+                    currency_id: Some(currency_b().id),
+                    currency_rate: Some(2.0),
+                    ..Default::default()
+                },
+                InboundShipmentType::InboundShipment,
+            )
+            .unwrap();
+
+        let stock = find(&stock_line().id);
+        assert_eq!(stock.foreign_currency_price_before_tax, Some(50.0));
+        assert_eq!(stock.tax_percentage, Some(10.0));
+
+        let service_charge = find(&service_line().id);
+        assert_eq!(service_charge.foreign_currency_price_before_tax, Some(25.0));
+        assert_eq!(service_charge.tax_percentage, Some(15.0));
+        assert_eq!(
+            service_charge.total_after_tax,
+            service_line().total_after_tax
+        );
+
+        // The re-priced lines sync, as an upsert of them would
+        let changed: Vec<String> = ChangelogRepository::new(&connection)
+            .query(
+                ChangelogCondition::True(),
+                CursorAndLimit {
+                    cursor: changelog_mark as i64,
+                    limit: 1000,
+                },
+            )
+            .unwrap()
+            .rows
+            .into_iter()
+            .map(|row| row.record_id)
+            .collect();
+        assert!(changed.contains(&stock_line().id), "{changed:?}");
+        assert!(changed.contains(&service_line().id), "{changed:?}");
+
+        // A new rate on its own re-prices them too
+        service
+            .update_inbound_shipment(
+                &context,
+                UpdateInboundShipment {
+                    id: invoice().id,
+                    currency_rate: Some(4.0),
+                    ..Default::default()
+                },
+                InboundShipmentType::InboundShipment,
+            )
+            .unwrap();
+        assert_eq!(
+            find(&stock_line().id).foreign_currency_price_before_tax,
+            Some(25.0)
+        );
+        assert_eq!(
+            find(&service_line().id).foreign_currency_price_before_tax,
+            Some(12.5)
+        );
+
+        // Back to the home currency: no line has a foreign price
+        service
+            .update_inbound_shipment(
+                &context,
+                UpdateInboundShipment {
+                    id: invoice().id,
+                    currency_id: Some(currency_a().id),
+                    currency_rate: Some(1.0),
+                    ..Default::default()
+                },
+                InboundShipmentType::InboundShipment,
+            )
+            .unwrap();
+        assert_eq!(
+            find(&stock_line().id).foreign_currency_price_before_tax,
+            None
+        );
+        assert_eq!(
+            find(&service_line().id).foreign_currency_price_before_tax,
+            None
+        );
+    }
+
+    #[actix_rt::test]
+    async fn update_inbound_shipment_rate_change_reprices_order_service_lines() {
+        // #2997: a service charge carried from a purchase order keeps the order's amount
+        // in the foreign currency, so a new rate changes its local total, as it does the
+        // stock lines'. A service charge added on the shipment keeps its local total,
+        // and its foreign price follows the rate.
+        use repository::{PurchaseOrderLineRow, PurchaseOrderRow, PurchaseOrderStatus};
+
+        fn supplier() -> NameRow {
+            NameRow {
+                id: "po_fx_supplier".to_string(),
+                ..Default::default()
+            }
+        }
+
+        fn supplier_join() -> NameStoreJoinRow {
+            NameStoreJoinRow {
+                id: "po_fx_supplier_join".to_string(),
+                name_id: supplier().id,
+                store_id: mock_store_a().id,
+                name_is_supplier: true,
+                ..Default::default()
+            }
+        }
+
+        fn purchase_order() -> PurchaseOrderRow {
+            PurchaseOrderRow {
+                id: "po_fx_po".to_string(),
+                store_id: mock_store_a().id,
+                supplier_name_id: mock_name_a().id,
+                purchase_order_number: 1,
+                status: PurchaseOrderStatus::Sent,
+                created_datetime: chrono::NaiveDateTime::default(),
+                foreign_exchange_rate: 2.0,
+                ..Default::default()
+            }
+        }
+
+        fn po_stock_line() -> PurchaseOrderLineRow {
+            PurchaseOrderLineRow {
+                id: "po_fx_po_stock_line".to_string(),
+                store_id: mock_store_a().id,
+                purchase_order_id: purchase_order().id,
+                line_number: 1,
+                item_id: mock_item_a().id,
+                item_name: "Item A".to_string(),
+                price_per_pack_after_discount: 10.0,
+                requested_pack_size: 1.0,
+                line_total: 50.0,
+                ..Default::default()
+            }
+        }
+
+        fn po_service_line() -> PurchaseOrderLineRow {
+            PurchaseOrderLineRow {
+                id: "po_fx_po_service_line".to_string(),
+                store_id: mock_store_a().id,
+                purchase_order_id: purchase_order().id,
+                line_number: 2,
+                item_id: mock_item_service_item().id,
+                item_name: "Freight".to_string(),
+                line_total: 100.0,
+                ..Default::default()
+            }
+        }
+
+        fn invoice() -> InvoiceRow {
+            InvoiceRow {
+                id: "po_fx_invoice".to_string(),
+                name_id: supplier().id,
+                store_id: mock_store_a().id,
+                r#type: InvoiceType::InboundShipment,
+                status: InvoiceStatus::New,
+                currency_id: Some(currency_b().id),
+                currency_rate: 2.0,
+                ..Default::default()
+            }
+        }
+
+        // 5 packs at the order's 10 a pack, at rate 2
+        fn stock_line() -> InvoiceLineRow {
+            InvoiceLineRow {
+                id: "po_fx_stock".to_string(),
+                invoice_id: invoice().id,
+                item_id: mock_item_a().id,
+                r#type: InvoiceLineType::StockIn,
+                pack_size: 1.0,
+                number_of_packs: 5.0,
+                cost_price_per_pack: 20.0,
+                sell_price_per_pack: 20.0,
+                total_before_tax: 100.0,
+                total_after_tax: 100.0,
+                foreign_currency_price_before_tax: Some(50.0),
+                ..Default::default()
+            }
+        }
+
+        // The order's freight of 100 at rate 2, at 10% tax
+        fn order_service_line() -> InvoiceLineRow {
+            InvoiceLineRow {
+                id: "po_fx_order_service".to_string(),
+                invoice_id: invoice().id,
+                item_id: mock_item_service_item().id,
+                r#type: InvoiceLineType::Service,
+                total_before_tax: 200.0,
+                total_after_tax: 220.0,
+                tax_percentage: Some(10.0),
+                foreign_currency_price_before_tax: Some(100.0),
+                ..Default::default()
+            }
+        }
+
+        // A local charge of 30 added on the shipment
+        fn shipment_service_line() -> InvoiceLineRow {
+            InvoiceLineRow {
+                id: "po_fx_shipment_service".to_string(),
+                invoice_id: invoice().id,
+                item_id: mock_item_service_item().id,
+                r#type: InvoiceLineType::Service,
+                total_before_tax: 30.0,
+                total_after_tax: 30.0,
+                foreign_currency_price_before_tax: Some(15.0),
+                ..Default::default()
+            }
+        }
+
+        let (_, connection, connection_manager, _) = setup_all_with_data(
+            "update_inbound_shipment_rate_change_reprices_order_service_lines",
+            MockDataInserts::all(),
+            MockData {
+                names: vec![supplier()],
+                name_store_joins: vec![supplier_join()],
+                purchase_order: vec![purchase_order()],
+                purchase_order_line: vec![po_stock_line(), po_service_line()],
+                invoices: vec![invoice()],
+                invoice_lines: vec![stock_line(), order_service_line(), shipment_service_line()],
+                ..Default::default()
+            },
+        )
+        .await;
+
+        // Link the invoice and its lines to the order once both exist
+        InvoiceRowRepository::new(&connection)
+            .upsert_one(&InvoiceRow {
+                purchase_order_id: Some(purchase_order().id),
+                ..invoice()
+            })
+            .unwrap();
+        let line_repo = InvoiceLineRowRepository::new(&connection);
+        line_repo
+            .upsert_one(&InvoiceLineRow {
+                purchase_order_line_id: Some(po_stock_line().id),
+                ..stock_line()
+            })
+            .unwrap();
+        line_repo
+            .upsert_one(&InvoiceLineRow {
+                purchase_order_line_id: Some(po_service_line().id),
+                ..order_service_line()
+            })
+            .unwrap();
+
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_a().id, mock_user_account_a().id)
+            .unwrap();
+
+        service_provider
+            .invoice_service
+            .update_inbound_shipment(
+                &context,
+                UpdateInboundShipment {
+                    id: invoice().id,
+                    currency_id: Some(currency_b().id),
+                    currency_rate: Some(2.5),
+                    ..Default::default()
+                },
+                InboundShipmentType::InboundShipmentExternal,
+            )
+            .unwrap();
+
+        let find = |id: &str| line_repo.find_one_by_id(id).unwrap().unwrap();
+
+        let stock = find(&stock_line().id);
+        assert_eq!(stock.total_before_tax, 125.0);
+        assert_eq!(stock.foreign_currency_price_before_tax, Some(50.0));
+
+        let order_service = find(&order_service_line().id);
+        assert_eq!(order_service.total_before_tax, 250.0);
+        assert_eq!(order_service.total_after_tax, 275.0);
+        assert_eq!(order_service.tax_percentage, Some(10.0));
+        assert_eq!(order_service.foreign_currency_price_before_tax, Some(100.0));
+
+        let shipment_service = find(&shipment_service_line().id);
+        assert_eq!(shipment_service.total_before_tax, 30.0);
+        assert_eq!(
+            shipment_service.foreign_currency_price_before_tax,
+            Some(12.0)
+        );
+
+        // Charges don't apply to service charges: changing them alone leaves the
+        // order's freight as the user last saved it
+        let edited_freight = InvoiceLineRow {
+            total_before_tax: 300.0,
+            total_after_tax: 330.0,
+            foreign_currency_price_before_tax: Some(120.0),
+            ..find(&order_service_line().id)
+        };
+        line_repo.upsert_one(&edited_freight).unwrap();
+        service_provider
+            .invoice_service
+            .update_inbound_shipment(
+                &context,
+                UpdateInboundShipment {
+                    id: invoice().id,
+                    charges_local_currency: Some(10.0),
+                    ..Default::default()
+                },
+                InboundShipmentType::InboundShipmentExternal,
+            )
+            .unwrap();
+        assert_eq!(find(&order_service_line().id), edited_freight);
     }
 }
