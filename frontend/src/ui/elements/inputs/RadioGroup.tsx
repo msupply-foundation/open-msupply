@@ -1,6 +1,7 @@
-import { createUniqueId, For, Show, type JSX } from 'solid-js';
+import { createEffect, createUniqueId, For, Show, type JSX } from 'solid-js';
 import { AlertTriangleIcon } from '../../icons';
 import type { FocusTarget } from '../../utils/createFocusTarget';
+import { radioFocusIndex } from './radioFocus';
 import styles from './RadioGroup.module.css';
 
 export interface RadioOption {
@@ -55,7 +56,8 @@ export interface RadioGroupProps {
   disabled?: boolean;
   /**
    * Puts the cursor in the group on request (ui/utils/createFocusTarget): on
-   * its first radio, as Tab does when nothing is chosen. As <Checkbox>.
+   * the checked radio, or the first enabled one while nothing is checked — the
+   * radio Tab lands on. Follows the value as it changes. As <Checkbox>.
    */
   focusTarget?: FocusTarget;
   /**
@@ -136,6 +138,16 @@ export const RadioGroup = (props: RadioGroupProps): JSX.Element => {
     for (const input of items.querySelectorAll('input'))
       input.checked = input.value === props.value;
   };
+  // Bind the focus target to the radio Tab would land on, and move it when the
+  // value or the options change: the handle's `ref` takes a new element. The
+  // radios are read in DOM order, which is the options' order once <For> has
+  // rendered them (effects run after it).
+  createEffect(() => {
+    const target = props.focusTarget;
+    const index = radioFocusIndex(props.options, props.value, props.disabled);
+    const input = items.querySelectorAll('input')[index];
+    if (target && input) target.ref(input);
+  });
   return (
     <fieldset
       class={props.class ? `${styles.root} ${props.class}` : styles.root}
@@ -201,9 +213,6 @@ export const RadioGroup = (props: RadioGroupProps): JSX.Element => {
                 checked={props.value === option.value}
                 disabled={props.disabled || option.disabled}
                 required={props.required}
-                ref={(el: HTMLInputElement) => {
-                  if (index() === 0) props.focusTarget?.ref(el);
-                }}
                 aria-invalid={props.error ? 'true' : undefined}
                 // The label wraps the description too, so the radio is named
                 // by its label text alone and described by the line under it;

@@ -453,9 +453,6 @@ describe('OMS-REG-PRCM-PLN-02.16 a field required to confirm is marked as requir
       'term',
     ]);
   });
-  it('marks the term: No term is a choice, and one is needed', () => {
-    expect(isRequiredToConfirm('term')).toBe(true);
-  });
   it('marks the method for direct contracting too: it is the choice', () => {
     expect(isRequiredToConfirm('method')).toBe(true);
   });

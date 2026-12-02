@@ -37,6 +37,7 @@ import {
   contractPeriodMonths,
   contractPeriodText,
   dateText,
+  termLabel,
 } from '../procurement/frame/tenderDetails';
 import { createCommitDraft } from './createCommitDraft';
 import {
@@ -50,7 +51,6 @@ import {
   showsContractPeriod,
   showsRequiredMark,
   TERM_CHOICES,
-  termLabel,
   type PlanChange,
   type PlanField,
   type TenderPlan,

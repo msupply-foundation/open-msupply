@@ -8,8 +8,9 @@ impl MigrationFragment for Migrate {
     }
 
     /// A tender's term is blank until one is chosen, and No term is a choice of its own,
-    /// `NO_TERM`. Until now a blank term was No term, and a tender could be confirmed with it,
-    /// so a tender that has been confirmed with a blank term had No term: it gets `NO_TERM`.
+    /// `NO_TERM`. Before 3.5.0, a blank term meant No term, and a tender could be confirmed
+    /// with it, so a tender that has been confirmed with a blank term had No term: it gets
+    /// `NO_TERM`.
     /// A tender still in Planning keeps its blank term, so the user chooses one before
     /// confirming it. The term is text in both databases, so `NO_TERM` needs no new enum value.
     ///

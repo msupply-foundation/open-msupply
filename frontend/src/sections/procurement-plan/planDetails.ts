@@ -12,7 +12,7 @@ import {
   sourcingAndMethod,
   type TenderBasics,
 } from '../procurement/basics/tenderBasics';
-import { periodText } from '../procurement/frame/tenderDetails';
+import { periodText, termLabel } from '../procurement/frame/tenderDetails';
 import type {
   ToConfirmContent,
   ToConfirmGap,
@@ -471,15 +471,6 @@ export const incotermLabel = (incoterm: Incoterm): string =>
 
 export const incotermOptions = (): SelectOption[] =>
   INCOTERMS.map(value => ({ value, label: incotermLabel(value) }));
-
-const TERM_LABEL: Record<TenderTerm, LocaleKey> = {
-  ONE_OFF: 'label.one-off-purchase',
-  CONTRACT_PERIOD: 'tender.plan.term-contract-period',
-  CONTRACT_END_DATE: 'tender.plan.term-contract-end-date',
-  NO_TERM: 'tender.plan.term-none',
-};
-
-export const termLabel = (term: TenderTerm): string => t(TERM_LABEL[term]);
 
 const termOption = (value: TenderTerm): RadioOption => ({
   value,
