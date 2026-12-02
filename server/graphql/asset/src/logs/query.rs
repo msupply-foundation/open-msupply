@@ -33,6 +33,7 @@ pub fn asset_logs(
         .asset_service
         .get_asset_logs(
             &service_context.connection,
+            &store_id,
             page.map(PaginationOption::from),
             filter.map(AssetLogFilter::from),
             // Currently only one sort option is supported, use the first from the list.

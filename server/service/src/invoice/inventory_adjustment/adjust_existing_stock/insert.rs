@@ -355,7 +355,7 @@ mod test {
             .unwrap();
 
         let updated_stockline = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&mock_stock_line_a().id)
+            .find_one_by_id_any_store(&mock_stock_line_a().id)
             .unwrap()
             .unwrap();
 
@@ -395,7 +395,7 @@ mod test {
             .unwrap();
 
         let updated_stockline = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&mock_stock_line_b().id)
+            .find_one_by_id_any_store(&mock_stock_line_b().id)
             .unwrap()
             .unwrap();
 
@@ -701,7 +701,7 @@ mod test {
 
         // Stock line was incremented
         let updated_stockline = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&mock_stock_line_a().id)
+            .find_one_by_id_any_store(&mock_stock_line_a().id)
             .unwrap()
             .unwrap();
         assert_eq!(

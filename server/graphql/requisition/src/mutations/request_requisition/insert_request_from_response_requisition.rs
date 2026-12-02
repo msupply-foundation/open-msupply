@@ -104,6 +104,9 @@ pub fn map_error(error: ServiceError) -> Result<InsertFromResponseErrorInterface
         }
         // Standard Graphql Errors
         ServiceError::RequisitionAlreadyExists
+        | ServiceError::RequisitionDoesNotExist
+        | ServiceError::NotThisStoreRequisition
+        | ServiceError::NotAResponseRequisition
         | ServiceError::OtherPartyDoesNotExist
         | ServiceError::OtherPartyIsNotAStore => BadUserInput(formatted_error),
         ServiceError::NewlyCreatedRequisitionDoesNotExist => InternalError(formatted_error),

@@ -341,7 +341,7 @@ async fn insert_update_and_read_a_tender() {
 
     // Once confirmed, a locked detail is rejected naming the field.
     let mut confirmed = TenderRowRepository::new(&connection)
-        .find_one_by_id("new_tender")
+        .find_one_by_id_any_store("new_tender")
         .unwrap()
         .unwrap();
     confirmed.status = TenderStatus::Confirmed;
@@ -443,7 +443,7 @@ async fn values_outside_their_lists_are_rejected() {
     }
 
     let tender = TenderRowRepository::new(&connection)
-        .find_one_by_id("planning")
+        .find_one_by_id_any_store("planning")
         .unwrap()
         .unwrap();
     assert_eq!(tender.incoterm, None::<Incoterm>);
@@ -514,7 +514,7 @@ async fn the_type_is_supplies_and_cannot_be_changed() {
     );
     assert!(response["data"].is_null(), "{response}");
     let row = TenderRowRepository::new(&connection)
-        .find_one_by_id("tender")
+        .find_one_by_id_any_store("tender")
         .unwrap()
         .unwrap();
     assert_eq!(row.description.as_deref(), Some("Syringes"));
@@ -645,7 +645,7 @@ async fn delete_and_duplicate_answer_for_each_tender() {
             ("missing".to_string(), "RecordNotFound".to_string()),
         ]
     );
-    assert_eq!(repo.find_one_by_id("planning").unwrap(), None);
+    assert_eq!(repo.find_one_by_id_any_store("planning").unwrap(), None);
 }
 
 #[actix_rt::test]
@@ -965,13 +965,13 @@ async fn each_tender_operation_needs_its_ability_in_the_store() {
     };
     let written = |id: &str| {
         TenderRowRepository::new(&connection)
-            .find_one_by_id(id)
+            .find_one_by_id_any_store(id)
             .unwrap()
             .is_some()
     };
     let description = || {
         TenderRowRepository::new(&connection)
-            .find_one_by_id("tender")
+            .find_one_by_id_any_store("tender")
             .unwrap()
             .unwrap()
             .description
@@ -1100,7 +1100,7 @@ async fn only_an_approver_takes_a_tender_off_hsh() {
     });
     let route = || {
         TenderRowRepository::new(&connection)
-            .find_one_by_id("on_hsh")
+            .find_one_by_id_any_store("on_hsh")
             .unwrap()
             .unwrap()
             .advertising_route

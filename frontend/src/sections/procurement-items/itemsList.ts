@@ -4,6 +4,7 @@ import type {
   StepFlag,
 } from '../procurement/frame/TenderPageContext';
 import type { ToConfirmContent } from '../procurement/frame/toConfirm';
+import type { WindowOutcome } from './lineWindows';
 import type { TenderStatus } from '../procurement/frame/tenderSteps';
 import type {
   MoveTenderLinesVariables,
@@ -351,12 +352,63 @@ export const dropLineNumber = (
   return number === dragged.lineNumber ? undefined : number;
 };
 
-/** Above the row's middle drops above it, otherwise below. */
-export const dropPosition = (
-  pointerY: number,
-  rowTop: number,
-  rowHeight: number
-): DropPosition => (pointerY < rowTop + rowHeight / 2 ? 'above' : 'below');
+/**
+ * Where a line dragged through the rows shown lands, from its index in their
+ * new order: above the row it now comes before, or below the last. The line
+ * number to move it to, or undefined when the drop changes nothing. In a
+ * filtered list it lands beside the shown line it was dropped by, whatever is
+ * hidden between them.
+ */
+export const dropIndexLineNumber = (
+  shown: readonly TenderLine[],
+  draggedId: string,
+  index: number
+): number | undefined => {
+  const dragged = shown.find(line => line.id === draggedId);
+  if (!dragged) return undefined;
+  const others = shown.filter(line => line.id !== draggedId);
+  const after = others[index];
+  if (after) return dropLineNumber(dragged, after, 'above');
+  const before = others[index - 1];
+  if (before) return dropLineNumber(dragged, before, 'below');
+  return undefined;
+};
+
+// ── Reading the list again ──────────────────────────────────────────────────
+
+/**
+ * How a move went, as a window's outcome, with a failed move saying whether
+ * the lines were read again after it. The move may have landed with its
+ * answer lost, so only a list read afterwards shows where the lines are.
+ */
+export type MoveOutcome =
+  | Exclude<WindowOutcome<string>, { kind: 'failed' }>
+  | { kind: 'failed'; reread: boolean };
+
+/**
+ * What a move made outside a window shows under the table: the server's
+ * refusal, or that a failed move wasn't saved and the list was read again. A
+ * failed move whose re-read failed too shows nothing here: the error modal has
+ * reported it, and the lines shown are the ones last read.
+ */
+export const moveAlert = (outcome: MoveOutcome): string | undefined => {
+  if (outcome.kind === 'refused') return outcome.refusal;
+  if (outcome.kind === 'failed' && outcome.reread)
+    return t('tender.items.move-failed');
+  return undefined;
+};
+
+/**
+ * The lines a read of the list publishes: the server's answer, or, when a
+ * re-read fails, the lines already shown, so a lost connection doesn't empty
+ * the table. A failed first read of a tender keeps nothing: the lines shown
+ * then are another tender's.
+ */
+export const linesAfterRead = <T>(
+  read: T | undefined,
+  shown: T | undefined,
+  refetching: boolean
+): T | undefined => read ?? (refetching ? shown : undefined);
 
 // ── Delete window ───────────────────────────────────────────────────────────
 
@@ -401,17 +453,6 @@ export const itemsGaps = (lines: readonly TenderLine[]): ItemsGap[] => {
   const count = lines.filter(line => line.isIncomplete).length;
   return count > 0 ? [{ kind: 'incomplete', count }] : [];
 };
-
-/**
- * The lines the Review and confirm window lists under Items: "none added", or
- * how many lines are missing a total quantity.
- */
-export const gapLines = (gaps: readonly ItemsGap[]): string[] =>
-  gaps.map(gap =>
-    gap.kind === 'noLines'
-      ? t('tender.items.gap-none-added')
-      : tPlural('tender.items.gap-missing-quantity', gap.count)
-  );
 
 /**
  * A gap's words in the "To confirm:" notice at the top of the tab: "no items

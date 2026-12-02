@@ -5139,6 +5139,7 @@
   "tender.items.master-list-title": "Ajouter des articles depuis une liste maîtresse",
   "tender.items.master-list-to-add": "À ajouter",
   "tender.items.month-range": "{{start}} – {{end}}",
+  "tender.items.move-failed": "Sauvegarde du déplacement impossible. La liste affiche les lignes dans leur état actuel.",
   "tender.items.move-title_many": "Déplacer {{count}} articles",
   "tender.items.move-title_one": "Déplacer l'article",
   "tender.items.move-title_other": "Déplacer {{count}} articles",

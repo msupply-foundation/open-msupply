@@ -132,9 +132,6 @@ fn map_error(error: ServiceError) -> Result<UpdateTenderSupplierErrorInterface> 
 
     let structured = match error {
         ServiceError::TenderSupplierDoesNotExist => Interface::RecordNotFound(RecordNotFound),
-        ServiceError::NotThisStoreTender => {
-            Interface::RecordBelongsToAnotherStore(RecordBelongsToAnotherStore)
-        }
         ServiceError::TenderIsFinalised => Interface::TenderIsFinalised(TenderIsFinalised),
         ServiceError::DatesFromHsh => {
             Interface::TenderSupplierDatesFromHsh(TenderSupplierDatesFromHsh)

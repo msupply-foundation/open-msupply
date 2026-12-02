@@ -543,7 +543,8 @@ fn location(
     connection: &StorageConnection,
     id: Option<&str>,
 ) -> Result<Option<LocationRow>, RepositoryError> {
-    id.map(|id| LocationRowRepository::new(connection).find_one_by_id(id))
+    // The export reads every store's joins on central, so their locations are any store's
+    id.map(|id| LocationRowRepository::new(connection).find_one_by_id_any_store(id))
         .transpose()
         .map(Option::flatten)
 }

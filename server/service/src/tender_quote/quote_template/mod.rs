@@ -34,7 +34,6 @@ pub enum GenerateQuoteTemplateError {
     TenderSupplierDoesNotExist,
     /// The generic template's tender doesn't exist.
     TenderDoesNotExist,
-    NotThisStoreTender,
     /// The invited supplier's name can't be read, because it was deleted. The name id.
     SupplierNameNotFound(String),
     /// A tender line's item can't be read. The item id.
@@ -56,7 +55,6 @@ impl From<TenderLookupError> for GenerateQuoteTemplateError {
             TenderLookupError::DoesNotExist => {
                 GenerateQuoteTemplateError::TenderSupplierDoesNotExist
             }
-            TenderLookupError::NotThisStore => GenerateQuoteTemplateError::NotThisStoreTender,
             TenderLookupError::DatabaseError(error) => error.into(),
         }
     }

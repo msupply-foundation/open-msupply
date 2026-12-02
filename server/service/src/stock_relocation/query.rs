@@ -5,7 +5,8 @@ use chrono::NaiveDate;
 use repository::{
     EqualFilter, PaginationOption, RepositoryError, StockLine, StockLineFilter,
     StockLineRepository, StockRelocation, StockRelocationFilter, StockRelocationLineRow,
-    StockRelocationLineRowRepository, StockRelocationRepository, StockRelocationSort,
+    StockRelocationLineRowRepository, StockRelocationRepository, StockRelocationRowRepository,
+    StockRelocationSort,
 };
 
 #[derive(Debug, Clone, Default)]
@@ -86,10 +87,19 @@ pub fn get_stock_relocation_draft_lines(
         else {
             return Ok(vec![]);
         };
+        // Another store's line is treated as not found
+        if StockRelocationRowRepository::new(&ctx.connection)
+            .find_one_by_id(store_id, &line.stock_relocation_id)?
+            .is_none()
+        {
+            return Ok(vec![]);
+        }
 
         let Some(stock_line) = stock_line_repo
             .query_by_filter(
-                StockLineFilter::new().id(EqualFilter::equal_to(line.stock_line_id.clone())),
+                StockLineFilter::new()
+                    .id(EqualFilter::equal_to(line.stock_line_id.clone()))
+                    .store_id(EqualFilter::equal_to(store_id.to_string())),
                 Some(store_id.to_string()),
             )?
             .pop()
@@ -153,6 +163,8 @@ pub fn get_stock_relocation(
 #[cfg(test)]
 mod test {
     use repository::{
+        StockLineRow, StockLineRowRepository, StockRelocationLineRow,
+        StockRelocationLineRowRepository, StockRelocationRow, StockRelocationRowRepository,
         mock::{MockDataInserts, mock_stock_line_a},
         test_db::setup_all,
     };
@@ -250,5 +262,96 @@ mod test {
                 .iter()
                 .all(|line| line.stock_line_id != mock_stock_line_a().id)
         );
+    }
+
+    #[actix_rt::test]
+    async fn stock_relocation_draft_line_by_id_is_store_scoped() {
+        let (_, connection, connection_manager, _) = setup_all(
+            "stock_relocation_draft_line_by_id_is_store_scoped",
+            MockDataInserts::all(),
+        )
+        .await;
+
+        let store_b_stock_line = StockLineRow {
+            id: "store_b_stock_line".to_string(),
+            item_id: mock_stock_line_a().item_id,
+            store_id: "store_b".to_string(),
+            pack_size: 1.0,
+            available_number_of_packs: 10.0,
+            total_number_of_packs: 10.0,
+            ..Default::default()
+        };
+        StockLineRowRepository::new(&connection)
+            .upsert_one(&store_b_stock_line)
+            .unwrap();
+        let relocation_repo = StockRelocationRowRepository::new(&connection);
+        for (id, store_id) in [
+            ("store_a_relocation", "store_a"),
+            ("store_b_relocation", "store_b"),
+        ] {
+            relocation_repo
+                .upsert_one(&StockRelocationRow {
+                    id: id.to_string(),
+                    store_id: store_id.to_string(),
+                    created_by: "user_account_a".to_string(),
+                    ..Default::default()
+                })
+                .unwrap();
+        }
+        let line_repo = StockRelocationLineRowRepository::new(&connection);
+        for (id, relocation_id, stock_line_id) in [
+            ("own_line", "store_a_relocation", mock_stock_line_a().id),
+            (
+                "store_b_line",
+                "store_b_relocation",
+                store_b_stock_line.id.clone(),
+            ),
+            // Mismatched rows: either half being another store's hides the line
+            (
+                "own_line_b_stock",
+                "store_a_relocation",
+                store_b_stock_line.id.clone(),
+            ),
+            (
+                "b_line_own_stock",
+                "store_b_relocation",
+                mock_stock_line_a().id,
+            ),
+        ] {
+            line_repo
+                .upsert_one(&StockRelocationLineRow {
+                    id: id.to_string(),
+                    stock_relocation_id: relocation_id.to_string(),
+                    stock_line_id,
+                    number_of_packs: 1.0,
+                    ..Default::default()
+                })
+                .unwrap();
+        }
+
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider.basic_context().unwrap();
+        let draft_lines = |line_id: &str| {
+            service_provider
+                .stock_relocation_service
+                .get_stock_relocation_draft_lines(
+                    &context,
+                    "store_a",
+                    StockRelocationDraftFilter {
+                        stock_relocation_line_id: Some(line_id.to_string()),
+                        ..Default::default()
+                    },
+                )
+                .unwrap()
+        };
+
+        let own = draft_lines("own_line");
+        assert_eq!(own.len(), 1);
+        assert_eq!(own[0].id, "own_line");
+        assert_eq!(own[0].stock_line_id, mock_stock_line_a().id);
+
+        assert!(draft_lines("store_b_line").is_empty());
+        assert!(draft_lines("own_line_b_stock").is_empty());
+        assert!(draft_lines("b_line_own_stock").is_empty());
     }
 }

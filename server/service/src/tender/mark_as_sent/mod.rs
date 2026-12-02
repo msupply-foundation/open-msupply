@@ -25,7 +25,6 @@ pub struct MarkTenderAsSentInput {
 #[derive(PartialEq, Debug)]
 pub enum MarkTenderAsSentError {
     TenderDoesNotExist,
-    NotThisStoreTender,
     /// Only a confirmed tender can be marked as sent.
     TenderNotConfirmed,
     /// A tender advertised through HSH is uploaded to HSH instead.
@@ -77,7 +76,8 @@ pub fn mark_tender_as_sent(
             )?;
 
             repository
-                .find_one_by_id(&advertised.id)?
+                // Any store's read: the tender validate checked, read back after the change
+                .find_one_by_id_any_store(&advertised.id)?
                 .ok_or(MarkTenderAsSentError::UpdatedRecordNotFound)
         })
         .map_err(|error: TransactionError<MarkTenderAsSentError>| error.to_inner_error())
@@ -125,7 +125,6 @@ impl From<TenderLookupError> for MarkTenderAsSentError {
     fn from(error: TenderLookupError) -> Self {
         match error {
             TenderLookupError::DoesNotExist => MarkTenderAsSentError::TenderDoesNotExist,
-            TenderLookupError::NotThisStore => MarkTenderAsSentError::NotThisStoreTender,
             TenderLookupError::DatabaseError(error) => MarkTenderAsSentError::DatabaseError(error),
         }
     }

@@ -65,8 +65,7 @@ export const PRINT_LABEL_TEST_URL = '/print/label-test';
 // which a later GraphQL call consumes. Shared, through api/postFiles.ts's
 // `uploadFile`, by the plugin install, the report-bundle install and the
 // central data import, so a change here reaches all three. Session auth only, no
-// permission, and it answers HTTP 500 — not 401 — when not signed in, so a
-// status check must not read 401 as the signed-out signal. The server's form
+// permission, and it answers HTTP 401 when not signed in. The server's form
 // caps the body at 50 MB. Proxied to the backend in dev (see vite.config.ts).
 export const UPLOAD_URL = '/upload';
 

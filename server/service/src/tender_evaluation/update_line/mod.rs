@@ -32,7 +32,6 @@ pub struct UpdateTenderLineEvaluationInput {
 #[derive(Debug, PartialEq)]
 pub enum UpdateTenderLineEvaluationError {
     TenderDoesNotExist,
-    NotThisStoreTender,
     /// The tender has no line with the id.
     TenderLineDoesNotExist,
     EvaluationNotStarted,
@@ -61,7 +60,7 @@ pub fn update_tender_line_evaluation(
             )?;
             let repository = TenderLineRowRepository::new(connection);
             let line = repository
-                .find_one_by_id(&input.id)?
+                .find_one_by_id(store_id, &input.id)?
                 .filter(|line| line.tender_id == tender.id)
                 .ok_or(UpdateTenderLineEvaluationError::TenderLineDoesNotExist)?;
 
@@ -113,7 +112,6 @@ impl From<EvaluationWriteCheckError> for UpdateTenderLineEvaluationError {
         use UpdateTenderLineEvaluationError as Error;
         match error {
             Check::TenderDoesNotExist => Error::TenderDoesNotExist,
-            Check::NotThisStoreTender => Error::NotThisStoreTender,
             Check::EvaluationNotStarted => Error::EvaluationNotStarted,
             Check::ResponseDeadlineNotPassed { response_deadline } => {
                 Error::ResponseDeadlineNotPassed { response_deadline }
@@ -129,7 +127,6 @@ impl From<TenderEvaluationReadError> for UpdateTenderLineEvaluationError {
         use UpdateTenderLineEvaluationError as Error;
         match error {
             TenderEvaluationReadError::TenderDoesNotExist => Error::TenderDoesNotExist,
-            TenderEvaluationReadError::NotThisStoreTender => Error::NotThisStoreTender,
             TenderEvaluationReadError::TenderLineDoesNotExist => Error::TenderLineDoesNotExist,
             TenderEvaluationReadError::DatabaseError(error) => Error::DatabaseError(error),
         }

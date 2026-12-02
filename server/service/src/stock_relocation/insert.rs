@@ -27,7 +27,8 @@ pub fn insert_stock_relocation(
     ctx.connection
         .transaction_sync(|connection| {
             let repo = StockRelocationRowRepository::new(connection);
-            if repo.find_one_by_id(&input.id)?.is_some() {
+            // Any store's: a new relocation's id mustn't be taken in any store
+            if repo.find_one_by_id_any_store(&input.id)?.is_some() {
                 return Err(InsertStockRelocationError::StockRelocationAlreadyExists);
             }
 

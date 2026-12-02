@@ -62,8 +62,9 @@ fn validate(
     store_id: &str,
     input: &InsertTenderInput,
 ) -> Result<(), InsertTenderError> {
+    // Any store's: a new tender's id mustn't be taken in any store
     if TenderRowRepository::new(connection)
-        .find_one_by_id(&input.id)?
+        .find_one_by_id_any_store(&input.id)?
         .is_some()
     {
         return Err(InsertTenderError::TenderAlreadyExists);

@@ -998,6 +998,6 @@ async fn update_tender_lookup_errors() {
     );
     assert_eq!(
         service.update_tender(&context, &mock_store_a().id, update("other_store")),
-        Err(UpdateTenderError::NotThisStoreTender)
+        Err(UpdateTenderError::TenderDoesNotExist)
     );
 }

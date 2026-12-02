@@ -80,7 +80,6 @@ pub(super) async fn lock_tender_upload(tender_id: &str) -> OwnedMutexGuard<()> {
 #[derive(Debug, PartialEq)]
 pub enum UploadTenderToHshError {
     TenderDoesNotExist,
-    NotThisStoreTender,
     /// The tender's advertising route is Other
     NotAdvertisedThroughHsh,
     /// The central server isn't connected to HSH
@@ -563,7 +562,8 @@ pub fn record_hsh_upload(
                 serde_json::to_string(&sent).ok(),
             )?;
             repository
-                .find_one_by_id(&uploaded.id)?
+                // Any store's read: the tender checked above, read back after the upload
+                .find_one_by_id_any_store(&uploaded.id)?
                 .ok_or(UploadTenderToHshError::DatabaseError(
                     RepositoryError::NotFound,
                 ))
@@ -581,7 +581,6 @@ impl From<CheckTenderOnHshError> for UploadTenderToHshError {
     fn from(error: CheckTenderOnHshError) -> Self {
         match error {
             CheckTenderOnHshError::TenderDoesNotExist => UploadTenderToHshError::TenderDoesNotExist,
-            CheckTenderOnHshError::NotThisStoreTender => UploadTenderToHshError::NotThisStoreTender,
             // The upload recorded it just before
             CheckTenderOnHshError::NotUploaded => {
                 UploadTenderToHshError::DatabaseError(RepositoryError::NotFound)
@@ -597,7 +596,6 @@ impl From<TenderLookupError> for UploadTenderToHshError {
     fn from(error: TenderLookupError) -> Self {
         match error {
             TenderLookupError::DoesNotExist => UploadTenderToHshError::TenderDoesNotExist,
-            TenderLookupError::NotThisStore => UploadTenderToHshError::NotThisStoreTender,
             TenderLookupError::DatabaseError(error) => UploadTenderToHshError::DatabaseError(error),
         }
     }

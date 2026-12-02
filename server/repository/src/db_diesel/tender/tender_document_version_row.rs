@@ -1,3 +1,4 @@
+use super::{tender_document_row::tender_document, tender_row::tender};
 use crate::{RepositoryError, StorageConnection};
 use chrono::NaiveDateTime;
 use diesel::prelude::*;
@@ -14,6 +15,9 @@ table! {
         removed_datetime -> Nullable<Timestamp>,
     }
 }
+
+allow_tables_to_appear_in_same_query!(tender_document_version, tender_document);
+allow_tables_to_appear_in_same_query!(tender_document_version, tender);
 
 /// One version of a tender document: the file stored under the document, by the version's id.
 /// A version's number is its place among the document's versions that haven't been removed, in
@@ -56,7 +60,37 @@ impl<'a> TenderDocumentVersionRowRepository<'a> {
     }
 
     /// The version, removed or not.
+    /// The store's document version with this id, by its tender's store. `None` when there's no such
+    /// row or it's another store's: a request can't tell those apart.
     pub fn find_one_by_id(
+        &self,
+        store_id: &str,
+        id: &str,
+    ) -> Result<Option<TenderDocumentVersionRow>, RepositoryError> {
+        let result = tender_document_version::table
+            .filter(tender_document_version::id.eq(id))
+            .filter(
+                tender_document_version::tender_document_id.eq_any(
+                    tender_document::table
+                        .filter(
+                            tender_document::tender_id.eq_any(
+                                tender::table
+                                    .filter(tender::store_id.eq(store_id))
+                                    .select(tender::id),
+                            ),
+                        )
+                        .select(tender_document::id),
+                ),
+            )
+            .first(self.connection.lock().connection())
+            .optional()?;
+        Ok(result)
+    }
+
+    /// Reads any store's row. Request code reads within its store with `find_one_by_id`;
+    /// call this directly only from sync, transfer processors, loaders, migrations, or with
+    /// a comment saying why.
+    pub fn find_one_by_id_any_store(
         &self,
         id: &str,
     ) -> Result<Option<TenderDocumentVersionRow>, RepositoryError> {

@@ -185,22 +185,22 @@ mod insert {
 
         // Get the purchase order lines from the repository
         let purchase_order_lines_1_1 = PurchaseOrderLineRowRepository::new(&context.connection)
-            .find_one_by_id("purchase_order_line_id_1_1")
+            .find_one_by_id_any_store("purchase_order_line_id_1_1")
             .unwrap()
             .unwrap();
 
         let purchase_order_lines_1_2 = PurchaseOrderLineRowRepository::new(&context.connection)
-            .find_one_by_id("purchase_order_line_id_1_2")
+            .find_one_by_id_any_store("purchase_order_line_id_1_2")
             .unwrap()
             .unwrap();
 
         let purchase_order_lines_2_1 = PurchaseOrderLineRowRepository::new(&context.connection)
-            .find_one_by_id("purchase_order_line_id_2_1")
+            .find_one_by_id_any_store("purchase_order_line_id_2_1")
             .unwrap()
             .unwrap();
 
         let purchase_order_lines_2_2 = PurchaseOrderLineRowRepository::new(&context.connection)
-            .find_one_by_id("purchase_order_line_id_2_2")
+            .find_one_by_id_any_store("purchase_order_line_id_2_2")
             .unwrap()
             .unwrap();
 
@@ -303,8 +303,14 @@ mod insert {
             .unwrap();
 
         let repo = PurchaseOrderLineRowRepository::new(&context.connection);
-        let line_1 = repo.find_one_by_id("po_line_total_1").unwrap().unwrap();
-        let line_2 = repo.find_one_by_id("po_line_total_2").unwrap().unwrap();
+        let line_1 = repo
+            .find_one_by_id_any_store("po_line_total_1")
+            .unwrap()
+            .unwrap();
+        let line_2 = repo
+            .find_one_by_id_any_store("po_line_total_2")
+            .unwrap()
+            .unwrap();
         assert_eq!(line_1.line_total, 60.0);
         assert_eq!(line_2.line_total, 0.0);
     }
@@ -376,14 +382,17 @@ mod insert {
             .unwrap();
 
         let freight = PurchaseOrderLineRowRepository::new(&context.connection)
-            .find_one_by_id("po_service_freight")
+            .find_one_by_id_any_store("po_service_freight")
             .unwrap()
             .unwrap();
         assert_eq!(freight.price_per_pack_after_discount, 25.0);
         assert_eq!(freight.line_total, 25.0);
 
         let order_repo = PurchaseOrderRowRepository::new(&context.connection);
-        let mut order = order_repo.find_one_by_id("po_service").unwrap().unwrap();
+        let mut order = order_repo
+            .find_one_by_id_any_store("po_service")
+            .unwrap()
+            .unwrap();
         order.supplier_discount_percentage = Some(10.0);
         order_repo.upsert_one(&order).unwrap();
 
@@ -437,7 +446,7 @@ mod insert {
             .unwrap();
 
         let line = PurchaseOrderLineRowRepository::new(&connection)
-            .find_one_by_id("line_default_pack")
+            .find_one_by_id_any_store("line_default_pack")
             .unwrap()
             .unwrap();
         assert_eq!(line.requested_pack_size, 12.0);

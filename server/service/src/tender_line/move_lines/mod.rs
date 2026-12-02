@@ -28,7 +28,6 @@ pub struct MoveTenderLinesInput {
 #[derive(PartialEq, Debug)]
 pub enum MoveTenderLinesError {
     TenderDoesNotExist,
-    NotThisStoreTender,
     /// Lines change only while the tender is in Planning.
     TenderNotInPlanning,
     /// The line isn't one of the tender's.
@@ -140,7 +139,6 @@ impl From<TenderLookupError> for MoveTenderLinesError {
     fn from(error: TenderLookupError) -> Self {
         match error {
             TenderLookupError::DoesNotExist => MoveTenderLinesError::TenderDoesNotExist,
-            TenderLookupError::NotThisStore => MoveTenderLinesError::NotThisStoreTender,
             TenderLookupError::DatabaseError(error) => MoveTenderLinesError::DatabaseError(error),
         }
     }

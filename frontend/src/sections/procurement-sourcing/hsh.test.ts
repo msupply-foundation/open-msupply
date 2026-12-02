@@ -764,11 +764,11 @@ describe('hsh ui-surface H2: the band at the top of the tab', () => {
 
 describe('OMS-REG-PRCM-HSH-03.15 on the HSH route, confirming says only what changed', () => {
   it('says the tender is confirmed and the plan and items are locked, not to send the quote template', () => {
-    expect(confirmedNotice()).toMatchObject({
+    expect(confirmedNotice('HSH')).toMatchObject({
       headline: 'tender.sourcing.confirmed-headline',
-      detail: 'tender.sourcing.confirmed-detail',
+      detail: 'tender.sourcing.confirmed-locked',
     });
-    expect(catalogue['tender.sourcing.confirmed-detail']).not.toMatch(
+    expect(catalogue['tender.sourcing.confirmed-locked']).not.toMatch(
       /template/i
     );
   });

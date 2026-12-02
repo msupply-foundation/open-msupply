@@ -178,7 +178,7 @@ mod test {
             .stock_line_id
             .unwrap();
         let original_stock_line = stock_line_row_repo
-            .find_one_by_id(&stock_line_id)
+            .find_one_by_id_any_store(&stock_line_id)
             .unwrap()
             .unwrap();
 
@@ -195,7 +195,7 @@ mod test {
         );
 
         let updated_stock_line = stock_line_row_repo
-            .find_one_by_id(&stock_line_id)
+            .find_one_by_id_any_store(&stock_line_id)
             .unwrap()
             .unwrap();
 

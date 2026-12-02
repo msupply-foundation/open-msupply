@@ -666,7 +666,7 @@ async fn delete_tender_suppliers() {
     assert_eq!(typename(4), "TenderSupplierHasQuotes");
     assert!(
         TenderSupplierRowRepository::new(&connection)
-            .find_one_by_id("plain")
+            .find_one_by_id_any_store("plain")
             .unwrap()
             .is_none()
     );

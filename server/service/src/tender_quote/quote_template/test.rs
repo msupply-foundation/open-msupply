@@ -188,7 +188,7 @@ fn seed(connection: &StorageConnection) {
 
 fn set_status(connection: &StorageConnection, status: TenderStatus) {
     let repo = TenderRowRepository::new(connection);
-    let tender = repo.find_one_by_id(TENDER).unwrap().unwrap();
+    let tender = repo.find_one_by_id_any_store(TENDER).unwrap().unwrap();
     let at_status = tender_at_status(TENDER, tender.tender_number, status);
     repo.upsert_one(&TenderRow {
         status,
@@ -201,7 +201,7 @@ fn set_status(connection: &StorageConnection, status: TenderStatus) {
 
 fn update_tender(connection: &StorageConnection, update: impl FnOnce(TenderRow) -> TenderRow) {
     let repo = TenderRowRepository::new(connection);
-    let tender = repo.find_one_by_id(TENDER).unwrap().unwrap();
+    let tender = repo.find_one_by_id_any_store(TENDER).unwrap().unwrap();
     repo.upsert_one(&update(tender)).unwrap();
 }
 
@@ -364,7 +364,7 @@ async fn tender_quote_template_is_the_chosen_suppliers() {
         harness
             .generate(&mock_store_b().id, SUPPLIER_ONE)
             .unwrap_err(),
-        GenerateQuoteTemplateError::NotThisStoreTender
+        GenerateQuoteTemplateError::TenderSupplierDoesNotExist
     );
 }
 
@@ -409,7 +409,7 @@ async fn tender_quote_template_generic() {
     );
     assert_eq!(
         generate(&mock_store_b().id, TENDER).unwrap_err(),
-        GenerateQuoteTemplateError::NotThisStoreTender
+        GenerateQuoteTemplateError::TenderDoesNotExist
     );
 }
 
@@ -429,7 +429,7 @@ async fn tender_quote_template_file_name() {
 async fn tender_quote_template_file_name_on_an_rft() {
     let harness = Harness::new("tender_quote_template_file_name_on_an_rft").await;
     let repo = TenderRowRepository::new(&harness.connection);
-    let tender = repo.find_one_by_id(TENDER).unwrap().unwrap();
+    let tender = repo.find_one_by_id_any_store(TENDER).unwrap().unwrap();
     repo.upsert_one(&TenderRow {
         method: Some(TenderMethod::Rft),
         ..tender
@@ -767,7 +767,7 @@ async fn tender_quote_template_frozen_item_details() {
     set_status(&harness.connection, TenderStatus::Confirmed);
     let lines = TenderLineRowRepository::new(&harness.connection);
     let line = lines
-        .find_one_by_id("quote_template_line_1")
+        .find_one_by_id_any_store("quote_template_line_1")
         .unwrap()
         .unwrap();
     lines
@@ -791,7 +791,7 @@ async fn tender_quote_template_frozen_item_details() {
         .unwrap();
     // Line 2's item had no unit at confirmation, so the line kept none, and was given one after.
     let line = lines
-        .find_one_by_id("quote_template_line_2")
+        .find_one_by_id_any_store("quote_template_line_2")
         .unwrap()
         .unwrap();
     lines

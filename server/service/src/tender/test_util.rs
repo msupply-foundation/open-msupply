@@ -465,7 +465,7 @@ mod test {
                 ))
                 .unwrap();
             let line = TenderLineRowRepository::new(&connection)
-                .find_one_by_id(&id)
+                .find_one_by_id_any_store(&id)
                 .unwrap()
                 .unwrap();
             assert_eq!(
@@ -486,7 +486,7 @@ mod test {
             ))
             .unwrap();
         let supplier = TenderSupplierRowRepository::new(&connection)
-            .find_one_by_id("hsh_supplier")
+            .find_one_by_id_any_store("hsh_supplier")
             .unwrap()
             .unwrap();
         assert_eq!(supplier.added_by, TenderSupplierAddedBy::Hsh);

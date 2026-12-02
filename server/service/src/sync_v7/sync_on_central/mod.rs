@@ -1267,7 +1267,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(err, sync_api_paused_error(&input().version));
         // Neither the legacy server nor a COMS sync was touched
-        assert_eq!(upgrade.hits(), 0);
+        assert_eq!(upgrade.calls(), 0);
         assert!(sync_receiver.try_recv().is_err());
 
         // An already v7 site still gets through, so it can report the pause
@@ -1831,7 +1831,7 @@ mod tests {
         // The ordinary record still integrates.
         assert_eq!(
             LocationRowRepository::new(&connection)
-                .find_one_by_id(&location.id)
+                .find_one_by_id_any_store(&location.id)
                 .unwrap(),
             Some(location)
         );

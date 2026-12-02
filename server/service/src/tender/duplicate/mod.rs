@@ -20,7 +20,6 @@ mod test;
 #[derive(PartialEq, Debug)]
 pub enum DuplicateTenderError {
     TenderDoesNotExist,
-    NotThisStoreTender,
     /// The store isn't hosted by the central server.
     NotACentralServerStore,
     DatabaseError(RepositoryError),
@@ -185,7 +184,6 @@ impl From<TenderLookupError> for DuplicateTenderError {
     fn from(error: TenderLookupError) -> Self {
         match error {
             TenderLookupError::DoesNotExist => DuplicateTenderError::TenderDoesNotExist,
-            TenderLookupError::NotThisStore => DuplicateTenderError::NotThisStoreTender,
             TenderLookupError::DatabaseError(error) => DuplicateTenderError::DatabaseError(error),
         }
     }

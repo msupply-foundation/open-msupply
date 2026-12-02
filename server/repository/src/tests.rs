@@ -396,7 +396,7 @@ mod repository_test {
         let stock_line_repo = StockLineRowRepository::new(&connection);
         stock_line_repo.upsert_one(&stock_line).unwrap();
         let loaded_item = stock_line_repo
-            .find_one_by_id(stock_line.id.as_str())
+            .find_one_by_id_any_store(stock_line.id.as_str())
             .unwrap()
             .unwrap();
         assert_eq!(stock_line, loaded_item);

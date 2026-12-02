@@ -56,7 +56,7 @@ async fn delete_tender_and_its_parts() {
     assert_eq!(result[0].result, Ok("draft".to_string()));
     assert_eq!(
         TenderRowRepository::new(&connection)
-            .find_one_by_id("draft")
+            .find_one_by_id_any_store("draft")
             .unwrap(),
         None
     );
@@ -79,7 +79,7 @@ async fn delete_tender_and_its_parts() {
     for line_id in &parts.line_ids {
         assert_eq!(
             TenderLineRowRepository::new(&connection)
-                .find_one_by_id(line_id)
+                .find_one_by_id_any_store(line_id)
                 .unwrap(),
             None
         );
@@ -87,25 +87,25 @@ async fn delete_tender_and_its_parts() {
     // covers: OMS-REG-PRCM-OVW-04.6
     assert_eq!(
         TenderSupplierRowRepository::new(&connection)
-            .find_one_by_id(&parts.supplier_id)
+            .find_one_by_id_any_store(&parts.supplier_id)
             .unwrap(),
         None
     );
     assert_eq!(
         TenderQuoteRowRepository::new(&connection)
-            .find_one_by_id(&parts.quote_id)
+            .find_one_by_id_any_store(&parts.quote_id)
             .unwrap(),
         None
     );
     assert_eq!(
         TenderContractRowRepository::new(&connection)
-            .find_one_by_id(&parts.contract_id)
+            .find_one_by_id_any_store(&parts.contract_id)
             .unwrap(),
         None
     );
     assert_eq!(
         TenderExchangeRateRowRepository::new(&connection)
-            .find_one_by_id(&parts.exchange_rate_id)
+            .find_one_by_id_any_store(&parts.exchange_rate_id)
             .unwrap(),
         None
     );
@@ -113,14 +113,14 @@ async fn delete_tender_and_its_parts() {
     for document_id in &parts.document_ids {
         assert_eq!(
             TenderDocumentRowRepository::new(&connection)
-                .find_one_by_id(document_id)
+                .find_one_by_id_any_store(document_id)
                 .unwrap(),
             None
         );
     }
     for file_id in &parts.file_reference_ids {
         let version = TenderDocumentVersionRowRepository::new(&connection)
-            .find_one_by_id(file_id)
+            .find_one_by_id_any_store(file_id)
             .unwrap()
             .unwrap();
         assert!(version.removed_datetime.is_some());
@@ -214,7 +214,11 @@ async fn delete_tenders_checks_each_on_its_own() {
             "{}",
             result.input
         );
-        assert!(repo.find_one_by_id(&result.input).unwrap().is_some());
+        assert!(
+            repo.find_one_by_id_any_store(&result.input)
+                .unwrap()
+                .is_some()
+        );
     }
 
     // covers: OMS-REG-PRCM-OVW-04.3
@@ -248,12 +252,20 @@ async fn delete_tenders_checks_each_on_its_own() {
             ),
             (
                 "other_store".to_string(),
-                Err(DeleteTenderError::NotThisStoreTender)
+                Err(DeleteTenderError::TenderDoesNotExist)
             ),
             ("draft_two".to_string(), Ok("draft_two".to_string())),
         ]
     );
-    assert!(repo.find_one_by_id("returned").unwrap().is_some());
-    assert!(repo.find_one_by_id("draft_one").unwrap().is_none());
-    assert!(repo.find_one_by_id("draft_two").unwrap().is_none());
+    assert!(repo.find_one_by_id_any_store("returned").unwrap().is_some());
+    assert!(
+        repo.find_one_by_id_any_store("draft_one")
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        repo.find_one_by_id_any_store("draft_two")
+            .unwrap()
+            .is_none()
+    );
 }

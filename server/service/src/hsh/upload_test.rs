@@ -617,7 +617,7 @@ async fn hsh_upload_finishes_publishing() {
     let result = upload().await;
     assert!(matches!(result, Err(Error::PublishFailed(_))), "{result:?}");
     let tender = TenderRowRepository::new(&connection)
-        .find_one_by_id(TENDER)
+        .find_one_by_id_any_store(TENDER)
         .unwrap()
         .unwrap();
     assert!(tender.hsh_uploaded_datetime.is_some());
@@ -698,7 +698,7 @@ async fn hsh_upload_carries_on_after_stopping() {
         })
     ));
     let tender = TenderRowRepository::new(&connection)
-        .find_one_by_id(TENDER)
+        .find_one_by_id_any_store(TENDER)
         .unwrap()
         .unwrap();
     assert_eq!(tender.hsh_uploaded_datetime, None);
@@ -949,7 +949,7 @@ async fn hsh_upload_against_real_hsh() {
 /// The tender as the database has it
 fn read_tender(connection: &repository::StorageConnection) -> TenderRow {
     TenderRowRepository::new(connection)
-        .find_one_by_id(TENDER)
+        .find_one_by_id_any_store(TENDER)
         .unwrap()
         .unwrap()
 }
@@ -1014,7 +1014,7 @@ fn assert_held(service_provider: &ServiceProvider, connection: &repository::Stor
     assert_eq!(tender.advertising_route, Some(TenderAdvertisingRoute::Hsh));
     assert!(
         TenderSupplierRowRepository::new(connection)
-            .find_one_by_id("held_supplier")
+            .find_one_by_id_any_store("held_supplier")
             .unwrap()
             .is_some()
     );

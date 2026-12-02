@@ -136,9 +136,9 @@ export const confirmPlacement = (
 // ── Sending it yourself with no supplier ────────────────────────────────────
 
 /**
- * "Press Add suppliers above to choose them from mSupply. Then press Confirm
- * tender below.", the buttons' names filled in from their own labels so the
- * line can't drift from them.
+ * "Press Add suppliers above to choose them from mSupply. Then press Review
+ * and confirm below.", the buttons' names filled in from their own labels so
+ * the line can't drift from them.
  */
 export const yourselfLine = (direct: boolean): string =>
   t(
@@ -151,7 +151,7 @@ export const yourselfLine = (direct: boolean): string =>
           ? 'tender.sourcing.add-supplier'
           : 'tender.sourcing.add-suppliers'
       ),
-      confirm: t('tender.sourcing.confirm-tender'),
+      confirm: t('tender.sourcing.review-and-confirm'),
     }
   );
 
@@ -192,7 +192,7 @@ export const HSH_STAGE_TEXT: Record<
 > = {
   planning: {
     heading: 'tender.sourcing.hsh-planning-heading',
-    line: 'tender.sourcing.hsh-planning-line',
+    line: 'tender.sourcing.hsh-planning-review-line',
   },
   confirmed: {
     heading: 'tender.sourcing.hsh-confirmed-heading',

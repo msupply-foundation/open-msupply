@@ -35,7 +35,7 @@ fn mark_as_sent(id: &str) -> MarkTenderAsSentInput {
 
 fn supplier(connection: &StorageConnection, id: &str) -> TenderSupplierRow {
     TenderSupplierRowRepository::new(connection)
-        .find_one_by_id(id)
+        .find_one_by_id_any_store(id)
         .unwrap()
         .unwrap()
 }
@@ -176,7 +176,7 @@ async fn mark_tender_as_sent_needs_an_invited_supplier() {
     );
     assert_eq!(
         TenderRowRepository::new(&connection)
-            .find_one_by_id("tender")
+            .find_one_by_id_any_store("tender")
             .unwrap()
             .unwrap()
             .status,
@@ -248,7 +248,7 @@ async fn mark_tender_as_sent_is_rejected_except_from_confirmed() {
             Err(MarkTenderAsSentError::TenderNotConfirmed),
             "{status:?}"
         );
-        assert_eq!(repo.find_one_by_id(&id).unwrap().unwrap(), tender);
+        assert_eq!(repo.find_one_by_id_any_store(&id).unwrap().unwrap(), tender);
         assert_eq!(
             supplier(&connection, &format!("{id}_supplier")).date_sent,
             None
