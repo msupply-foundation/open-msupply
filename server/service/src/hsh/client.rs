@@ -676,8 +676,9 @@ fn id_of(value: &Value) -> Result<String, HshError> {
 
 /// A multipart part's name, ready to go out unencoded inside `name="…"`. `\` and `"` are escaped
 /// as an RFC quoted string, the way reqwest escapes a file name. A browser percent-encodes `"`
-/// instead, but HSH reads the escaped form back as written. A line break, which would end the
-/// header, is made a space.
+/// instead, but HSH reads its uploads with actix-web, which unescapes a quoted string, so it reads
+/// this form back as written, and would keep a browser's `%22` as it is. A line break, which
+/// would end the header, is made a space.
 fn quoted_part_name(name: &str) -> String {
     name.replace('\\', "\\\\")
         .replace('"', "\\\"")

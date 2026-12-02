@@ -137,12 +137,16 @@ pub enum HshUploadStep {
 
 /// Health Supply Hub couldn't be reached, or refused part of the upload. What was sent stays on
 /// HSH, and uploading again carries on from it. The step it stopped at, once sending had begun,
-/// goes with it.
-pub struct HshUploadFailed(pub HshError, pub Option<ServiceUploadStep>);
+/// goes with it, and the document if it stopped sending one.
+pub struct HshUploadFailed {
+    pub error: HshError,
+    pub step: Option<ServiceUploadStep>,
+    pub document: Option<String>,
+}
 #[Object]
 impl HshUploadFailed {
     pub async fn description(&self) -> &str {
-        match self.0 {
+        match self.error {
             HshError::CannotReach(_) => "Health Supply Hub can't be reached",
             HshError::InvalidCredentials(_) => {
                 "Health Supply Hub refused the user name or password"
@@ -156,18 +160,24 @@ impl HshUploadFailed {
 
     /// Why it failed
     pub async fn kind(&self) -> HshFailureKind {
-        HshFailureKind::from(&self.0)
+        HshFailureKind::from(&self.error)
     }
 
     /// The step HSH refused, or couldn't be reached for: the steps before it are on HSH. Null
     /// when the upload stopped before sending began, such as while signing in.
     pub async fn failed_step(&self) -> Option<HshUploadStep> {
-        self.1.map(HshUploadStep::from)
+        self.step.map(HshUploadStep::from)
+    }
+
+    /// The file name of the document for suppliers HSH refused, or couldn't be reached for, when
+    /// the upload stopped sending one. Null otherwise.
+    pub async fn failed_document(&self) -> Option<&str> {
+        self.document.as_deref()
     }
 
     /// What Health Supply Hub said, in its own words
     pub async fn hsh_description(&self) -> String {
-        self.0.to_string()
+        self.error.to_string()
     }
 }
 
@@ -241,10 +251,20 @@ pub async fn upload_tender(
         ServiceUploadError::DocumentFileMissing(name) => {
             Interface::TenderDocumentFileMissing(TenderDocumentFileMissing(name))
         }
-        ServiceUploadError::SendFailed { step, error } => {
-            Interface::HshUploadFailed(HshUploadFailed(error, Some(step)))
-        }
-        ServiceUploadError::Hsh(error) => Interface::HshUploadFailed(HshUploadFailed(error, None)),
+        ServiceUploadError::SendFailed {
+            step,
+            document,
+            error,
+        } => Interface::HshUploadFailed(HshUploadFailed {
+            error,
+            step: Some(step),
+            document,
+        }),
+        ServiceUploadError::Hsh(error) => Interface::HshUploadFailed(HshUploadFailed {
+            error,
+            step: None,
+            document: None,
+        }),
         ServiceUploadError::DatabaseError(error) => {
             return Err(StandardGraphqlError::InternalError(format!("{error:#?}")).extend());
         }

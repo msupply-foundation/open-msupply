@@ -643,6 +643,7 @@ async fn hsh_upload_carries_on_after_stopping() {
         result,
         Err(Error::SendFailed {
             step: HshUploadStep::DocumentsForSuppliers,
+            document: None,
             error: HshError::CannotReach(_)
         })
     ));
@@ -1017,13 +1018,14 @@ async fn hsh_upload_stopped_part_way_holds_the_tender() {
     });
 
     // covers: OMS-REG-PRCM-HSH-03.35 — a stop at the listing of the documents already on HSH,
-    // before any file is sent, is a stop at the documents for suppliers
+    // before any file is sent, is a stop at the documents for suppliers, with no document named
     let result =
         upload_tender_to_hsh(&service_provider, &store_id, &user_id, TENDER, &base_dir).await;
     assert!(matches!(
         result,
         Err(Error::SendFailed {
             step: HshUploadStep::DocumentsForSuppliers,
+            document: None,
             ..
         })
     ));
@@ -1095,15 +1097,20 @@ async fn hsh_upload_refused_at_a_document_says_the_tender_and_lines_reached_hsh(
     refused.assert();
 
     // covers: OMS-REG-PRCM-HSH-03.35 — the error names the step HSH refused, the documents for
-    // suppliers, so the tender request and its lines are on HSH; HSH's own words go with it
+    // suppliers, so the tender request and its lines are on HSH, and the document it refused;
+    // HSH's own words go with it
     match result {
         Err(Error::SendFailed {
             step: HshUploadStep::DocumentsForSuppliers,
+            document,
             error: HshError::Rejected { message, .. },
-        }) => assert_eq!(
-            message,
-            "No Content-Disposition `form-data` header (HTTP status 400 Bad Request)"
-        ),
+        }) => {
+            assert_eq!(document.as_deref(), Some("Terms of supply v2.pdf"));
+            assert_eq!(
+                message,
+                "No Content-Disposition `form-data` header (HTTP status 400 Bad Request)"
+            );
+        }
         other => panic!("{other:?}"),
     }
     let tender = read_tender(&connection);

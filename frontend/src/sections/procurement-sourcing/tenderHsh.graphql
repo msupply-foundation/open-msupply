@@ -23,6 +23,7 @@ mutation uploadTenderToHsh($storeId: String!, $input: UploadTenderToHshInput!) {
         ... on HshUploadFailed {
           kind
           failedStep
+          failedDocument
           hshDescription
         }
         # Selected so each is its own member of the generated union.

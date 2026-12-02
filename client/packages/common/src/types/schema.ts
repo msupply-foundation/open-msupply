@@ -5026,6 +5026,11 @@ export type HshUploadFailed = UploadTenderToHshErrorInterface & {
   __typename: 'HshUploadFailed';
   description: Scalars['String']['output'];
   /**
+   * The file name of the document for suppliers HSH refused, or couldn't be reached for, when
+   * the upload stopped sending one. Null otherwise.
+   */
+  failedDocument?: Maybe<Scalars['String']['output']>;
+  /**
    * The step HSH refused, or couldn't be reached for: the steps before it are on HSH. Null
    * when the upload stopped before sending began, such as while signing in.
    */
