@@ -118,6 +118,8 @@ import {
   packsOfText,
   productText,
   packsText,
+  lineReadScope,
+  lineScope,
   pagerText,
   QUOTE_COLUMN,
   QUOTE_PINNING,
@@ -139,10 +141,12 @@ import {
   showPricesIsNextStep,
   showsLowest,
   showsRankCheapestFirst,
+  shownScope,
   specificationText,
   supplierDocumentRows,
   totalHeader,
   totalText,
+  typedScope,
   underMonthsText,
   unitCostHeader,
   unitCostText,
@@ -229,6 +233,15 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
   const [userSort, setUserSort] = createSignal<QuoteSort>();
   const sort = () => quoteSort(userSort(), props.showPrices);
 
+  // The line the page shows, in a store (kdd/solid-reactivity-pitfalls › No
+  // remounts on interaction): a save answers with the line, which is merged
+  // in by id, so a judged quote's row changes in place and an input in
+  // another row keeps its focus. A fresh read (another line, a sort, new
+  // rates) gives the table new rows, as its figures may all have changed.
+  const [shown, setShown] = createStore<{ line: PageLine | undefined }>({
+    line: undefined,
+  });
+
   // Keyed by the serialised variables, so an equal read never refetches.
   const [data, { refetch: rereadLine }] = createResource(
     () =>
@@ -243,10 +256,17 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
       const { rates: _rates, ...variables } = JSON.parse(serialised);
       // The offset is the browser's: a shelf life given as an expiry date is
       // counted from the user's today.
-      const result = await graphqlFetch(TenderEvaluationLine, {
-        ...variables,
-        timezoneOffset: browserTimezoneOffsetHours(),
-      });
+      const result = await page.saves.refresh(
+        lineReadScope(
+          variables.tenderLineId,
+          untrack(() => shown.line?.id)
+        ),
+        graphqlFetch(TenderEvaluationLine, {
+          ...variables,
+          timezoneOffset: browserTimezoneOffsetHours(),
+        }),
+        read => read.kind === 'success'
+      );
       if (result.kind !== 'success') return undefined;
       // `null`: the server answered the id as no line of this tender, as
       // against `undefined`, a failed read (api/gated.ts › notFound).
@@ -258,14 +278,6 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
   );
   const detail = () => gated(data) ?? undefined;
 
-  // The line the page shows, in a store (kdd/solid-reactivity-pitfalls › No
-  // remounts on interaction): a save answers with the line, which is merged
-  // in by id, so a judged quote's row changes in place and an input in
-  // another row keeps its focus. A fresh read (another line, a sort, new
-  // rates) gives the table new rows, as its figures may all have changed.
-  const [shown, setShown] = createStore<{ line: PageLine | undefined }>({
-    line: undefined,
-  });
   const [read, setRead] = createSignal(0);
   // The store writes into what it is given: a copy, never the fetched object.
   const mergeLine = (next: TenderEvaluationPageLineFragment) =>
@@ -345,7 +357,16 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
   // it reads.
   const [saveError, setSaveError] = createSignal<string>();
   const queueSave = createSaveQueue();
-  const lineKey = () => shown.line?.id ?? props.lineId;
+  // The line on screen, which every save changes and whose saves the header
+  // counts under its scope (`lineScope`). While the pager's next line loads,
+  // the last one is still on screen. The line's read goes by the line it
+  // reads instead (`lineReadScope`).
+  const lineKey = createMemo(() => shown.line?.id ?? props.lineId);
+  // Leaving the line on screen drops what its comments and note held.
+  createEffect(() => {
+    const lineId = lineKey();
+    onCleanup(() => page.saves.discard(lineScope(lineId)));
+  });
   const saved = async (
     response:
       | ({ __typename: 'TenderEvaluationLineNode' } & PageLine)
@@ -358,6 +379,8 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
       const { __typename: _typename, ...answer } = response;
       const next = savedLine(shown.line, answer);
       if (next) mergeLine(next);
+      // The answer is the whole line, every decision and rank redrawn.
+      page.saves.refreshed(shownScope(lineKey()));
       return true;
     }
     if (!('error' in response)) return false;
@@ -367,13 +390,15 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     if (rereadsAfterRejection(response.error)) await rereadLine();
     return false;
   };
+  // Each send resolves to whether its change was kept (nothing to send
+  // counts as kept), for the header's save status.
   const sendEvaluation = async (
     id: string,
     change: (quote: LineQuote) => EvaluateQuoteInput | undefined
-  ) => {
+  ): Promise<boolean> => {
     const quote = shown.line?.quotes.find(candidate => candidate.id === id);
     const input = quote && change(quote);
-    if (!input) return;
+    if (!input) return true;
     setSaveError(undefined);
     const statusBefore = status();
     const result = await graphqlFetch(EvaluateTenderQuote, {
@@ -383,38 +408,48 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     });
     if (result.kind !== 'success') {
       setSaveError(t('error.problem-saving'));
-      return;
+      return false;
     }
+    const kept = await saved(result.data.evaluateTenderQuote);
     // The first outcome at Responses Received moves the tender to Evaluation:
     // the frame re-reads it, so its status and steps follow (core 02.8).
-    if (
-      (await saved(result.data.evaluateTenderQuote)) &&
-      movesTenderOn(statusBefore, input)
-    )
-      page.refetch();
+    if (kept && movesTenderOn(statusBefore, input)) page.refetch();
+    return kept;
   };
-  /** Resolves once the save is answered (or there was nothing to save). */
-  const evaluate = (
+  /**
+   * Resolves once the save is answered (or there was nothing to save). Counted
+   * as saving for the header from the moment it is queued, under the quote and
+   * what it changes on it.
+   */
+  const evaluate = async (
     quote: LineQuote,
+    what: 'decision' | 'comment' | 'rank',
     change: (quote: LineQuote) => EvaluateQuoteInput | undefined
   ): Promise<void> => {
     const id = quote.id;
     // Runs later, from the queue: an untracked one-off, never an effect.
-    return queueSave(lineKey(), () =>
-      untrack(() => sendEvaluation(id, change))
+    await page.saves.track(
+      `${what === 'comment' ? typedScope(lineKey()) : shownScope(lineKey())}:quote:${id}:${what}`,
+      queueSave(lineKey(), () => untrack(() => sendEvaluation(id, change)))
     );
   };
   const tenderId = () => page.tenderId;
   const pressQuote = (quote: LineQuote, option: DecisionOption) =>
-    evaluate(quote, current => pressDecision(tenderId(), current, option));
+    evaluate(quote, 'decision', current =>
+      pressDecision(tenderId(), current, option)
+    );
   const selectQuote = (quote: LineQuote, value: DecisionOption | '') =>
-    evaluate(quote, current => selectDecision(tenderId(), current, value));
+    evaluate(quote, 'decision', current =>
+      selectDecision(tenderId(), current, value)
+    );
   const saveComment = (quote: LineQuote, text: string) =>
-    void evaluate(quote, current => commentChange(tenderId(), current, text));
+    void evaluate(quote, 'comment', current =>
+      commentChange(tenderId(), current, text)
+    );
   // A rank given by hand: the server swaps it with the quote that held the
   // place, and the line answers with every rank as it now stands.
   const rankQuote = (quote: LineQuote, value: string) =>
-    void evaluate(quote, current => {
+    void evaluate(quote, 'rank', current => {
       // The line as the queue reaches this save: its count of acceptable
       // quotes bounds the rank.
       const now = untrack(line);
@@ -422,10 +457,10 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     });
   const sendLineEvaluation = async (
     change: (line: PageLine) => LineEvaluationInput | undefined
-  ) => {
+  ): Promise<boolean> => {
     const current = shown.line;
     const input = current && change(current);
-    if (!input) return;
+    if (!input) return true;
     setSaveError(undefined);
     const result = await graphqlFetch(UpdateTenderLineEvaluation, {
       storeId: page.storeId,
@@ -434,19 +469,24 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     });
     if (result.kind !== 'success') {
       setSaveError(t('error.problem-saving'));
-      return;
+      return false;
     }
-    await saved(result.data.updateTenderLineEvaluation);
+    return saved(result.data.updateTenderLineEvaluation);
   };
   /** Queued with the line's other saves; works out its change in its turn. */
-  const evaluateLine = (
+  const evaluateLine = async (
+    what: 'note' | 'rank',
     change: (line: PageLine) => LineEvaluationInput | undefined
-  ): Promise<void> =>
-    queueSave(lineKey(), () => untrack(() => sendLineEvaluation(change)));
+  ): Promise<void> => {
+    await page.saves.track(
+      `${what === 'note' ? typedScope(lineKey()) : shownScope(lineKey())}:line:${what}`,
+      queueSave(lineKey(), () => untrack(() => sendLineEvaluation(change)))
+    );
+  };
   const saveNote = (text: string) =>
-    evaluateLine(current => noteChange(tenderId(), current, text));
+    evaluateLine('note', current => noteChange(tenderId(), current, text));
   const rankCheapestFirst = () =>
-    evaluateLine(current => returnToCostOrder(tenderId(), current));
+    evaluateLine('rank', current => returnToCostOrder(tenderId(), current));
 
   // The decision badge under the supplier's name shows while the Decision
   // column is scrolled out of sight (ui-surface EV2 › decision). Each

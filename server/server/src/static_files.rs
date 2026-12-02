@@ -7,9 +7,7 @@ use actix_multipart::form::tempfile::TempFile;
 
 use actix_web::error::InternalError;
 use actix_web::http::StatusCode;
-use actix_web::http::header::{
-    ContentDisposition, DispositionParam, DispositionType, HeaderValue, X_CONTENT_TYPE_OPTIONS,
-};
+use actix_web::http::header::{DispositionType, HeaderValue, X_CONTENT_TYPE_OPTIONS};
 use actix_web::web::Data;
 use actix_web::{Error, HttpRequest, HttpResponse, delete, get, guard, post, web};
 
@@ -51,6 +49,7 @@ use util::{format_error, sanitize_filename};
 use crate::authentication::{
     validate_cookie_auth, validate_resource_access, validate_store_resource,
 };
+use crate::download_name::content_disposition;
 use crate::middleware::limit_content_length;
 
 #[derive(Debug, MultipartForm)]
@@ -486,10 +485,7 @@ async fn files(
     // Stays inline for every type: the report viewer shows generated HTML from here
     // in a frame, which a download would leave blank.
     let mut response = fs::NamedFile::open(file.path)?
-        .set_content_disposition(ContentDisposition {
-            disposition: DispositionType::Inline,
-            parameters: vec![DispositionParam::Filename(file.name)],
-        })
+        .set_content_disposition(content_disposition(DispositionType::Inline, &file.name))
         .into_response(&req);
     response
         .headers_mut()
@@ -896,10 +892,7 @@ async fn download_sync_file(
                 DispositionType::Attachment
             };
             let mut response = named_file
-                .set_content_disposition(ContentDisposition {
-                    disposition,
-                    parameters: vec![DispositionParam::Filename(file_name)],
-                })
+                .set_content_disposition(content_disposition(disposition, &file_name))
                 .into_response(&req);
             response
                 .headers_mut()
@@ -2426,6 +2419,87 @@ mod test {
             response.headers().get(X_CONTENT_TYPE_OPTIONS).unwrap(),
             "nosniff"
         );
+    }
+
+    /// The name a browser saves a download under, from the response's
+    /// Content-Disposition: `filename*` when it is there, otherwise `filename`.
+    fn downloaded_name(response: &actix_web::dev::ServiceResponse) -> String {
+        let header = response.headers().get(CONTENT_DISPOSITION).unwrap();
+        // Browsers read a header as Latin-1, so anything but ASCII in it gets garbled
+        assert!(
+            header.to_str().is_ok(),
+            "header is not all ASCII: {header:?}"
+        );
+        let parsed = actix_web::http::header::ContentDisposition::from_raw(header).unwrap();
+        match parsed.get_filename_ext() {
+            Some(ext) => String::from_utf8(ext.value.clone()).unwrap(),
+            None => parsed.get_filename().unwrap().to_string(),
+        }
+    }
+
+    /// A report or form whose name isn't in English downloads under that name (#2990):
+    /// Laos report names are in Lao, the Afghanistan stock delivery record's in Dari.
+    #[actix_rt::test]
+    async fn a_report_with_a_non_english_name_downloads_under_its_name() {
+        let harness = help_document_harness("report_non_english_download_name").await;
+        let app = sync_files_app!(harness);
+        let file_service = StaticFileService::new(&harness.settings.server.base_dir).unwrap();
+
+        for name in [
+            "20261201_203525_GRY_ລາຍການຕາມຊື່ (ຕາຕະລາງໄຂວ້).xlsx",
+            "20261201_212326_GRY_سند تسلیمی موجودی.xlsx",
+            "20261201_204349_GRY_Dispatch Summary.pdf",
+        ] {
+            let file = file_service
+                .store_file(name, StaticFileCategory::Temporary, b"report")
+                .unwrap();
+            let response = actix_test::call_service(
+                &app,
+                TestRequest::get()
+                    .uri(&format!("/files?id={}", file.id))
+                    .insert_header(("Cookie", harness.user_cookie.clone()))
+                    .to_request(),
+            )
+            .await;
+            assert_eq!(response.status(), StatusCode::OK, "{name}");
+            assert_eq!(downloaded_name(&response), name);
+        }
+    }
+
+    /// An attached file (a help document here; tender documents take the same route)
+    /// keeps a non-English name too (#2990).
+    #[actix_rt::test]
+    async fn an_attached_file_with_a_non_english_name_downloads_under_its_name() {
+        let harness = help_document_harness("sync_file_non_english_download_name").await;
+        let app = sync_files_app!(harness);
+        let file_service = StaticFileService::new(&harness.settings.server.base_dir).unwrap();
+
+        for name in [
+            "ຄູ່ມືຜູ້ໃຊ້.pdf",
+            "رهنمود کاربر.pdf",
+            "Guide d'utilisation é.html",
+        ] {
+            let file = file_service
+                .store_file(
+                    name,
+                    StaticFileCategory::SyncFile(
+                        HELP_DOCUMENT_TABLE.to_string(),
+                        HELP_DOCUMENT_ID.to_string(),
+                    ),
+                    b"guide",
+                )
+                .unwrap();
+            let response = actix_test::call_service(
+                &app,
+                TestRequest::get()
+                    .uri(&format!("{HELP_DOCUMENT_URI}/{}", file.id))
+                    .insert_header(("Cookie", harness.user_cookie.clone()))
+                    .to_request(),
+            )
+            .await;
+            assert_eq!(response.status(), StatusCode::OK, "{name}");
+            assert_eq!(downloaded_name(&response), name);
+        }
     }
 
     #[test]

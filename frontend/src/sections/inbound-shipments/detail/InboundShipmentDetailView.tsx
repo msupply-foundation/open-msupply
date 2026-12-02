@@ -708,7 +708,7 @@ const InboundShipmentDetailView: Component = () => {
       value: 'masterList',
       label: t('label.add-from-master-list'),
       disabled: !!masterListReason,
-      title: masterListReason,
+      disabledReason: masterListReason,
     });
     // Add-from-internal-order — store allows the manual link, the shipment is
     // still editable, and it carries a MANUALLY linked internal order (spec
@@ -736,7 +736,7 @@ const InboundShipmentDetailView: Component = () => {
         value: 'internalOrder',
         label: t('label.add-from-internal-order'),
         disabled: !!ioReason,
-        title: ioReason,
+        disabledReason: ioReason,
       });
     }
     return opts;

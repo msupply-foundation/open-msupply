@@ -22,6 +22,8 @@ import {
   isShort,
   lineCrumb,
   linePath,
+  lineReadScope,
+  lineScope,
   offeredQuantityText,
   openQuote,
   opensLinePage,
@@ -58,6 +60,8 @@ import {
   type LinePage,
   type LineQuote,
   type PageLine,
+  shownScope,
+  typedScope,
 } from './linePage';
 import type { TenderStatus } from './evaluateList';
 
@@ -729,5 +733,26 @@ describe('quote table columns', () => {
   it('keeps Pref · Rank in its place whether or not prices show', () => {
     expect(quoteColumnVisibility(true).rank).toBe(true);
     expect(quoteColumnVisibility(false).rank).toBe(true);
+  });
+});
+
+describe('OMS-REG-PRCM-10.21 the saves a read of the line puts right (#2444)', () => {
+  it('puts every save of the line right on arriving at it, comments and note too', () => {
+    expect(lineReadScope('line-1', undefined)).toBe('evaluate:line-1');
+    expect(lineReadScope('line-2', 'line-1')).toBe('evaluate:line-2');
+  });
+
+  it('names every save of a line under the one scope', () => {
+    expect(lineScope('line-1')).toBe('evaluate:line-1');
+    expect(shownScope('line-1').startsWith(`${lineScope('line-1')}:`)).toBe(
+      true
+    );
+    expect(typedScope('line-1').startsWith(`${lineScope('line-1')}:`)).toBe(
+      true
+    );
+  });
+
+  it('puts only decisions and ranks right on a re-read of the line on screen', () => {
+    expect(lineReadScope('line-1', 'line-1')).toBe('evaluate:line-1:shown');
   });
 });

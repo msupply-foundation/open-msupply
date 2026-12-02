@@ -24,12 +24,12 @@ import { Alert } from '@/ui/elements/feedback/Alert';
 import { StatusBadge } from '@/ui/elements/feedback/StatusBadge';
 import { FilterBar } from '@/ui/elements/selectors/FilterBar';
 import { DataTable, type Column } from '@/ui/elements/table/DataTable';
+import { createRowDrag } from '@/ui/elements/table/createRowDrag';
+import { RowDragHandle } from '@/ui/elements/table/RowDragHandle';
 import { getNumberCell, getTextCell } from '@/ui/elements/table/tableHelpers';
 import { Text } from '@/ui/elements/typography/Text';
 import {
   CatalogueIcon,
-  LockIcon,
-  MenuLinesIcon,
   PlusCircleIcon,
   TrashIcon,
   UploadIcon,
@@ -51,20 +51,21 @@ import { MoveLinesWindow } from './MoveLinesWindow';
 import { createItemsNextSource } from './itemsNextSource';
 import { itemsFilterFields } from './itemsFilters';
 import { ToConfirmNotice } from '../procurement/frame/ToConfirmNotice';
-import { confirmedNotice } from '../procurement/frame/tenderDetails';
 import {
   actedOn,
+  addItemsReason,
   arrivalFromConfirm,
   canChangeLines,
   deleteRefusals,
-  dropLineNumber,
-  dropPosition,
+  dropIndexLineNumber,
   duplicateBadge,
   emptyState,
   incompleteBadge,
   itemsGaps,
   itemsToConfirm,
   lineColumnValue,
+  linesAfterRead,
+  moveAlert,
   moveInput,
   moveOneTarget,
   rowWarning,
@@ -73,18 +74,18 @@ import {
   showsAddItems,
   showsGapsNotice,
   showsGrip,
-  showsLockedNotice,
   visibleLines,
   DEFAULT_FILTER,
   type AddChoice,
   type Direction,
   type ItemsFilter,
   type LineColumn,
+  type MoveOutcome,
   type TenderLine,
 } from './itemsList';
 import { saveTenderLine } from './lineSave';
 import { neighbourId, type LineError, type LineSave } from './lineWindow';
-import type { WindowOutcome } from './lineWindows';
+import { isDone, type WindowOutcome } from './lineWindows';
 import { TenderLineWindow } from './TenderLineWindow';
 import {
   DeleteTenderLines,
@@ -97,6 +98,14 @@ import {
 import styles from './ItemsTab.module.css';
 
 type Lines = { totalCount: number; nodes: TenderLine[] };
+
+// The list's own changes, for the header's save status (saveTracker.ts): a
+// move or a delete. The line, import and master list windows keep their own
+// Save button instead. A re-read of the list (or a move's answer, which is
+// the whole list) shows what is kept again.
+const ITEMS_LIST = 'items:list';
+const MOVE_SAVE_KEY = `${ITEMS_LIST}:move`;
+const DELETE_SAVE_KEY = `${ITEMS_LIST}:delete`;
 
 /** The id of Add items' reason while it is disabled. */
 const ADD_REASON_ID = 'tender-items-add-reason';
@@ -124,11 +133,21 @@ export const ItemsTab: Component = () => {
   // selected and windows are open.
   const [data, { mutate, refetch }] = createResource(
     () => ({ storeId: page.storeId, tenderId: page.tenderId }),
-    async (variables): Promise<Lines | undefined> => {
-      const result = await graphqlFetch(TenderLines, variables);
-      return result.kind === 'success' ? result.data.tenderLines : undefined;
+    async (variables, info): Promise<Lines | undefined> => {
+      const result = await page.saves.refresh(
+        ITEMS_LIST,
+        graphqlFetch(TenderLines, variables),
+        read => read.kind === 'success'
+      );
+      return linesAfterRead(
+        result.kind === 'success' ? result.data.tenderLines : undefined,
+        info.value,
+        info.refetching !== false
+      );
     }
   );
+  // Leaving the tab drops a refusal shown under the list.
+  onCleanup(() => page.saves.discard(ITEMS_LIST));
   const lines = (): TenderLine[] => gated(data)?.nodes ?? [];
 
   // Arriving from the Confirm window's Items link (`?gaps=1`) shows the
@@ -328,29 +347,60 @@ export const ItemsTab: Component = () => {
   const [deleteWindow, setDeleteWindow] = createSignal<TenderLine[]>();
   const [moveRefusal, setMoveRefusal] = createSignal<string>();
 
-  let saving = false;
-  const moveTo = async (
+  // A signal, so a drag in progress ends when a move by the buttons or the
+  // Move window starts.
+  const [saving, setSaving] = createSignal(false);
+  const sendMove = async (
     ids: readonly TenderLine[],
     lineNumber: number
   ): Promise<WindowOutcome<string>> => {
-    if (saving) return { kind: 'failed' };
-    saving = true;
     const result = await graphqlFetch(MoveTenderLines, {
       storeId: page.storeId,
       input: moveInput(page.tenderId, ids, lineNumber),
     });
-    saving = false;
     if (result.kind !== 'success') return { kind: 'failed' };
     const response = result.data.moveTenderLines;
     if (response.__typename === 'MoveTenderLinesError')
       return { kind: 'refused', refusal: response.error.description };
     mutate({ totalCount: response.totalCount, nodes: response.nodes });
+    page.saves.refreshed(ITEMS_LIST);
     return { kind: 'done' };
   };
+  // The move may have landed with its answer lost, so the lines are read
+  // again rather than kept: a next move works from the numbers the server
+  // holds. Resolves whether the read worked; a failed one leaves the lines
+  // shown as they are.
+  const rereadAfterFailedMove = async (): Promise<boolean> => {
+    const result = await page.saves.refresh(
+      ITEMS_LIST,
+      graphqlFetch(TenderLines, {
+        storeId: page.storeId,
+        tenderId: page.tenderId,
+      }),
+      read => read.kind === 'success'
+    );
+    if (result.kind !== 'success') return false;
+    mutate(result.data.tenderLines);
+    return true;
+  };
+  const moveTo = async (
+    ids: readonly TenderLine[],
+    lineNumber: number
+  ): Promise<MoveOutcome> => {
+    if (saving()) return { kind: 'failed', reread: false };
+    setSaving(true);
+    const moving = sendMove(ids, lineNumber);
+    await page.saves.track(MOVE_SAVE_KEY, moving.then(isDone));
+    setSaving(false);
+    const outcome = await moving;
+    if (outcome.kind !== 'failed') return outcome;
+    return { kind: 'failed', reread: await rereadAfterFailedMove() };
+  };
 
-  // A move outside a window shows its refusal under the table.
-  const showRefusal = (outcome: WindowOutcome<string>) =>
-    setMoveRefusal(outcome.kind === 'refused' ? outcome.refusal : undefined);
+  // A move outside a window shows its refusal, or that it failed, under the
+  // table.
+  const showRefusal = (outcome: MoveOutcome) =>
+    setMoveRefusal(moveAlert(outcome));
 
   // Move up and Move down are the keyboard's way to reorder (the grip is
   // pointer-only), so focus stays on the pressed button across a move, or
@@ -359,13 +409,15 @@ export const ItemsTab: Component = () => {
   const MOVE_BUTTONS = 'selection';
 
   const moveOne = async (direction: Direction) => {
+    // A press while a move saves waits for nothing: it would fail as busy.
+    if (saving()) return;
     const target = moveOneTarget(acted(), lines().length, direction);
     if (target === undefined) return;
     showRefusal(await moveTo(acted(), target));
     moveButtons.restore(MOVE_BUTTONS, direction);
   };
 
-  const deleteLines = async (
+  const sendDelete = async (
     toDelete: readonly TenderLine[]
   ): Promise<WindowOutcome<string[]>> => {
     const ids = toDelete.map(line => line.id);
@@ -381,30 +433,35 @@ export const ItemsTab: Component = () => {
         .map(outcome => outcome.id)
     );
     setSelectedIds(selectedIds().filter(id => !deleted.has(id)));
-    await refetch();
     return refusals.length > 0
       ? { kind: 'refused', refusal: refusals }
       : { kind: 'done' };
   };
+  const deleteLines = async (
+    toDelete: readonly TenderLine[]
+  ): Promise<WindowOutcome<string[]>> => {
+    const deleting = sendDelete(toDelete);
+    await page.saves.track(DELETE_SAVE_KEY, deleting.then(isDone));
+    const outcome = await deleting;
+    if (outcome.kind !== 'failed') await refetch();
+    return outcome;
+  };
 
   // ── Drag to reorder ──────────────────────────────────────────────────────
-  const [dragging, setDragging] = createSignal<TenderLine>();
-  const dropOn = async (target: TenderLine, event: DragEvent) => {
-    const dragged = dragging();
-    setDragging(undefined);
-    if (!dragged) return;
-    const row = (event.currentTarget as HTMLElement).closest('tr');
-    const box = (
-      row ?? (event.currentTarget as HTMLElement)
-    ).getBoundingClientRect();
-    const lineNumber = dropLineNumber(
-      dragged,
-      target,
-      dropPosition(event.clientY, box.top, box.height)
-    );
-    if (lineNumber !== undefined)
-      showRefusal(await moveTo([dragged], lineNumber));
-  };
+  // The grip drags its row through the rows shown, and the release moves the
+  // line to where it was dropped: one save per drag.
+  const drag = createRowDrag({
+    keyAttribute: 'data-row-key',
+    disabled: saving,
+    onDrop: async (id, index) => {
+      const lineNumber = dropIndexLineNumber(shown(), id, index);
+      const dragged = shown().find(line => line.id === id);
+      if (lineNumber === undefined || !dragged) return false;
+      const outcome = await moveTo([dragged], lineNumber);
+      showRefusal(outcome);
+      return outcome.kind === 'done';
+    },
+  });
 
   // ── Columns ──────────────────────────────────────────────────────────────
   // A cut-short note shows its full text on hover.
@@ -428,36 +485,13 @@ export const ItemsTab: Component = () => {
       cell: info => {
         const line = info.row.original;
         return (
-          <HStack
-            gap="sm"
-            align="center"
-            onDragOver={event => {
-              if (dragging()) event.preventDefault();
-            }}
-            onDrop={event => {
-              event.preventDefault();
-              void dropOn(line, event);
-            }}
-          >
+          <HStack gap="sm" align="center">
             <Show when={showsGrip(status(), canMutate())}>
-              <span
-                class={styles.grip}
-                draggable="true"
-                title={t('reorder.drag-handle')}
-                aria-hidden="true"
-                data-testid="tender-line-grip"
-                onClick={event => event.stopPropagation()}
-                onDragStart={event => {
-                  setDragging(line);
-                  // A payload is required for Firefox to start the drag.
-                  event.dataTransfer?.setData('text/plain', line.id);
-                  if (event.dataTransfer)
-                    event.dataTransfer.effectAllowed = 'move';
-                }}
-                onDragEnd={() => setDragging(undefined)}
-              >
-                <MenuLinesIcon />
-              </span>
+              <RowDragHandle
+                drag={drag}
+                rowId={line.id}
+                testId="tender-line-grip"
+              />
             </Show>
             {line.lineNumber}
           </HStack>
@@ -617,39 +651,18 @@ export const ItemsTab: Component = () => {
 
   return (
     <Stack gap="md" class={styles.root} ref={root}>
-      {/* The tender page's body is full-bleed for the table, so the notices
-          take the body's edge padding themselves. */}
-      <Show
-        when={
-          showsGapsNotice(listed(), status(), gaps()) ||
-          showsLockedNotice(status())
-        }
-      >
+      {/* The tender page's body is full-bleed for the table, so the notice
+          takes the body's edge padding itself. */}
+      <Show when={showsGapsNotice(listed(), status(), gaps())}>
         <ContentContainer size="wide" padded align="start">
-          <Stack gap="sm">
-            <Show when={showsGapsNotice(listed(), status(), gaps())}>
-              <ToConfirmNotice
-                {...itemsToConfirm(gaps(), {
-                  canAdd: canChangeLines(status(), canMutate()),
-                  onShowIncomplete: showIncomplete,
-                  onAddItem: () => openLine(),
-                })}
-                testId="tender-items-gaps"
-              />
-            </Show>
-            <Show when={showsLockedNotice(status())}>
-              <Alert
-                severity="neutral"
-                icon={LockIcon}
-                testId="tender-items-locked-notice"
-              >
-                {confirmedNotice(
-                  'tender.items.confirmed-notice',
-                  page.tender()
-                )}
-              </Alert>
-            </Show>
-          </Stack>
+          <ToConfirmNotice
+            {...itemsToConfirm(gaps(), {
+              canAdd: canChangeLines(status(), canMutate()),
+              onShowIncomplete: showIncomplete,
+              onAddItem: () => openLine(),
+            })}
+            testId="tender-items-gaps"
+          />
         </ContentContainer>
       </Show>
 
@@ -692,7 +705,7 @@ export const ItemsTab: Component = () => {
                   as="span"
                   variant="bodySmall"
                   id={ADD_REASON_ID}
-                  data-testid="tender-items-add-disabled-reason"
+                  data-testid="tender-items-add-unlock-note"
                 >
                   {t('tender.items.add-disabled-reason')}
                 </Text>
@@ -703,6 +716,7 @@ export const ItemsTab: Component = () => {
                   icon={<PlusCircleIcon />}
                   options={addOptions()}
                   disabled={!canChangeLines(status(), canMutate())}
+                  disabledReason={addItemsReason(status(), canMutate())}
                   describedBy={
                     canChangeLines(status(), canMutate())
                       ? undefined

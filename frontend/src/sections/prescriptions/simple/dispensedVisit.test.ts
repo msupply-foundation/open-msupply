@@ -4,6 +4,7 @@ import {
   afterCancelRead,
   canCancelVisit,
   cannotEditReason,
+  cannotPrintReason,
   printableVisit,
   visitHeading,
   visitLines,
@@ -14,7 +15,7 @@ describe('printableVisit (spec/prescriptions rules › printing a dispensed visi
   const screen = {
     viewing: false,
     openedId: undefined,
-    editing: false,
+    editingId: undefined,
     listed: 0,
     namedId: undefined,
   };
@@ -45,7 +46,32 @@ describe('printableVisit (spec/prescriptions rules › printing a dispensed visi
   // OMS-REG-DIS-12.304
   it('prints nothing while a visit is being edited', () => {
     expect(
-      printableVisit({ ...screen, editing: true, listed: 2 })
+      printableVisit({ ...screen, editingId: 'rx-3', listed: 2 })
+    ).toBeUndefined();
+    expect(
+      printableVisit({ ...screen, editingId: 'rx-3', namedId: 'rx-1' })
+    ).toBeUndefined();
+  });
+
+  // OMS-REG-DIS-12.426
+  it('prints another visit opened during an edit, but not the one being edited', () => {
+    expect(
+      printableVisit({
+        ...screen,
+        viewing: true,
+        openedId: 'rx-2',
+        editingId: 'rx-3',
+        listed: 1,
+      })
+    ).toBe('rx-2');
+    expect(
+      printableVisit({
+        ...screen,
+        viewing: true,
+        openedId: 'rx-3',
+        editingId: 'rx-3',
+        listed: 1,
+      })
     ).toBeUndefined();
   });
 });
@@ -250,6 +276,39 @@ describe('visitHeading (spec/prescriptions rules › a dispensed visit)', () => 
 
   it('says when a record still New was created', () => {
     expect(visitHeading(record({ status: 'NEW' })).kind).toBe('created');
+  });
+});
+
+describe('cannotPrintReason (spec/prescriptions rules › printing a dispensed visit)', () => {
+  const screen = { viewing: false, openedId: undefined, editingId: undefined };
+
+  // OMS-REG-DIS-12.303
+  it('says only a dispensed visit can be printed when there is none', () => {
+    expect(cannotPrintReason(screen)).toBe(
+      'messages.print-dispensed-visit-only'
+    );
+    // A visit opened during an edit, not read yet: not the edit's reason.
+    expect(
+      cannotPrintReason({ ...screen, viewing: true, editingId: 'rx-3' })
+    ).toBe('messages.print-dispensed-visit-only');
+  });
+
+  // OMS-REG-DIS-12.304
+  it('says to save or discard the changes while a visit is edited', () => {
+    expect(cannotPrintReason({ ...screen, editingId: 'rx-3' })).toBe(
+      'messages.print-save-or-discard-first'
+    );
+  });
+
+  // OMS-REG-DIS-12.426
+  it('says to save or discard the changes with the visit being edited open', () => {
+    expect(
+      cannotPrintReason({
+        viewing: true,
+        openedId: 'rx-3',
+        editingId: 'rx-3',
+      })
+    ).toBe('messages.print-save-or-discard-first');
   });
 });
 

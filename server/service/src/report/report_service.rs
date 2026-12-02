@@ -756,8 +756,22 @@ fn now_at(
     Ok(datetime.into())
 }
 
-/// Tera's own `date` filter, which [`date_in_timezone`] wraps.
-static TERA_DATE: LazyLock<tera::Tera> = LazyLock::new(tera::Tera::default);
+/// Tera's own filters, for [`date_in_timezone`] and [`round_without_negative_zero`] to wrap.
+static TERA_BUILT_INS: LazyLock<tera::Tera> = LazyLock::new(tera::Tera::default);
+
+/// Tera's `round` filter, but zero always shows as `0`. Quantities are floating point, so what's
+/// left of a used-up batch can come to a hair below zero, which Tera rounds and prints as `-0`.
+fn round_without_negative_zero(
+    value: &tera::Value,
+    args: &HashMap<String, tera::Value>,
+) -> tera::Result<tera::Value> {
+    let rounded = TERA_BUILT_INS.get_filter("round")?.filter(value, args)?;
+    Ok(match rounded.as_f64() {
+        // -0.0 == 0.0
+        Some(number) if number == 0.0 => tera::Value::from(0.0),
+        _ => rounded,
+    })
+}
 
 /// Tera's `date` filter, with `timezone` defaulting to the report's; a template's own `timezone=`
 /// still wins. Calendar dates (`2026-01-05`) are shown as the day they name.
@@ -774,7 +788,7 @@ fn date_in_timezone(timezone: Tz) -> impl tera::Filter {
             Some(utc) => tera::Value::String(utc),
             None => value.clone(),
         };
-        TERA_DATE.get_filter("date")?.filter(&value, &args)
+        TERA_BUILT_INS.get_filter("date")?.filter(&value, &args)
     }
 }
 
@@ -821,6 +835,7 @@ fn generate_report(
 
     let mut tera = tera::Tera::default();
     tera.register_filter("date", date_in_timezone(timezone));
+    tera.register_filter("round", round_without_negative_zero);
 
     tera.register_function(
         "qr_code",
@@ -1435,6 +1450,76 @@ mod now_test {
         // clock, so a server never needs a timezone set up
         assert_eq!(render(None), "+0000|+0430");
         assert_eq!(render(Some(json!({ "timezone": "Narnia" }))), "+0000|+0430");
+    }
+}
+
+#[cfg(test)]
+mod round_test {
+    use std::collections::HashMap;
+
+    use repository::{mock::MockDataInserts, test_db::setup_all};
+    use serde_json::json;
+
+    use super::{ResolvedReportDefinition, generate_report};
+    use crate::{
+        report::definition::{ReportOutputType, TeraTemplate},
+        service_provider::ServiceProvider,
+    };
+
+    #[actix_rt::test]
+    async fn round_never_shows_negative_zero() {
+        let (_, connection, connection_manager, _) =
+            setup_all("round_never_shows_negative_zero", MockDataInserts::none()).await;
+        let localisations = ServiceProvider::new(connection_manager)
+            .localisations_service
+            .get_localisations(&connection)
+            .unwrap();
+
+        let render = |template: &str, data| {
+            let report = ResolvedReportDefinition {
+                name: "round.html".to_string(),
+                template: "round.html".to_string(),
+                templates: HashMap::from([(
+                    "round.html".to_string(),
+                    TeraTemplate {
+                        template: template.to_string(),
+                        output: ReportOutputType::Html,
+                    },
+                )]),
+                ..Default::default()
+            };
+            generate_report(&report, data, None, &localisations, Some("en".to_string()))
+                .unwrap()
+                .document
+        };
+
+        // Quantities are floating point, so what's left of a used-up batch can come to a hair
+        // below zero, which rounds to zero
+        let used_up = -1e-15;
+        let data = json!({ "used_up": used_up, "negative_zero": -0.0 });
+        assert_eq!(
+            render(
+                "{{ data.used_up | round(precision=2) }}|{{ data.used_up | round }}|{{ data.negative_zero | round }}",
+                data.clone(),
+            ),
+            "0|0|0"
+        );
+        assert_eq!(
+            render(
+                r#"{{ data.used_up | round(method="ceil") }}|{{ data.used_up | round(method="floor") }}"#,
+                data,
+            ),
+            "0|-1"
+        );
+
+        // Everything else rounds as Tera's own filter does
+        assert_eq!(
+            render(
+                r#"{{ 2.346 | round(precision=2) }}|{{ -2.346 | round(precision=2) }}|{{ 2.5 | round }}|{{ 2.1 | round(method="ceil") }}|{{ -0.004 | round(precision=2, method="floor") }}"#,
+                json!(null),
+            ),
+            "2.35|-2.35|3|3|-0.01"
+        );
     }
 }
 

@@ -14,7 +14,14 @@ import {
   shownAmount,
   type MedicineCard,
 } from './simpleDispensingLogic';
-import { amountFigure, amountText, countUnit, countedOf } from './amountText';
+import {
+  amountFigure,
+  amountText,
+  countUnit,
+  countedOf,
+  tidyUnit,
+  unitValue,
+} from './amountText';
 import { CorrectStockAction } from './CorrectStockDialog';
 import styles from './SimpleDispensing.module.css';
 
@@ -74,16 +81,18 @@ export const AmountDialog = (props: {
     const limit = amountLimit(props.card.stock, props.available);
     if (limit.selected <= 0)
       return amountText(counted(), 'messages.system-shows-only', limit.stock);
-    return tPlural(
-      'messages.system-shows-only-selected',
-      shownAmount(props.card, limit.selected),
-      {
-        quantity: amountFigure(counted(), limit.stock),
-        unit: countUnit(counted(), limit.stock),
-        selected: amountFigure(counted(), limit.selected),
-        available: amountFigure(counted(), limit.upTo),
-      }
-    ).replace(/\s+/g, ' ');
+    return tidyUnit(
+      tPlural(
+        'messages.system-shows-only-selected',
+        shownAmount(props.card, limit.selected),
+        {
+          quantity: amountFigure(counted(), limit.stock),
+          unit: unitValue(counted(), limit.stock),
+          selected: amountFigure(counted(), limit.selected),
+          available: amountFigure(counted(), limit.upTo),
+        }
+      )
+    );
   };
 
   // Under the field's error, or the notice that none is available.

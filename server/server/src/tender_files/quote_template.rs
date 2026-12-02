@@ -6,7 +6,7 @@ use actix_web::{
     error::InternalError,
     get,
     http::StatusCode,
-    http::header::{ContentDisposition, DispositionParam, DispositionType},
+    http::header::DispositionType,
     web::{self, Data},
 };
 use service::{
@@ -17,6 +17,7 @@ use service::{
 };
 
 use crate::authentication::validate_store_resource;
+use crate::download_name::content_disposition;
 
 const XLSX_CONTENT_TYPE: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
@@ -96,10 +97,10 @@ async fn download_quote_template(
 fn xlsx_response(file: QuoteTemplateFile) -> HttpResponse {
     HttpResponse::Ok()
         .content_type(XLSX_CONTENT_TYPE)
-        .insert_header(ContentDisposition {
-            disposition: DispositionType::Attachment,
-            parameters: vec![DispositionParam::Filename(file.file_name)],
-        })
+        .insert_header(content_disposition(
+            DispositionType::Attachment,
+            &file.file_name,
+        ))
         .body(file.bytes)
 }
 

@@ -28,7 +28,8 @@ import { InfoTooltip } from '@/ui/elements/feedback/InfoTooltip';
 import { Combobox } from '@/ui/elements/selectors/Combobox';
 import { Select } from '@/ui/elements/selectors/Select';
 import { LabelledValue } from '@/ui/elements/typography/LabelledValue';
-import { EditIcon } from '@/ui/icons';
+import { Text } from '@/ui/elements/typography/Text';
+import { EditIcon, LockIcon } from '@/ui/icons';
 import { DetailCard } from '@/ui/layout/Detail/DetailCard';
 import { HStack } from '@/ui/layout/Stack/HStack';
 import type { FocusTarget } from '@/ui/utils/createFocusTarget';
@@ -39,6 +40,7 @@ import {
 } from '../procurement/frame/tenderDetails';
 import { createCommitDraft } from './createCommitDraft';
 import {
+  confirmedByText,
   fieldState,
   incotermLabel,
   contractPeriodHelp,
@@ -69,7 +71,14 @@ export interface PlanDetailsCardProps {
   canMutate: boolean;
   /** A rejected change's message, by the field it belongs at. */
   errors: Partial<Record<PlanField, string>>;
-  onChange: (change: PlanChange) => void;
+  /**
+   * Reports a change to save. `typed`: the change comes from a box that keeps
+   * what was typed when the save is refused (Our reference, Notes, the
+   * contract period), so a later answer from the server doesn't redraw it,
+   * and the header's save status keeps its failure until it is saved again
+   * or the tab is left.
+   */
+  onChange: (change: PlanChange, typed: boolean) => void;
   /** Opens the Edit tender window, where the description and method change. */
   onEditBasics: () => void;
   /** Focus handles for the fields a gap can name. */
@@ -78,9 +87,10 @@ export interface PlanDetailsCardProps {
 
 /**
  * The Tender details card (spec/procurement/plan ui-surface P1): the
- * description as a value with Edit beside it, then the fields in one grid of
- * three columns, each taking the next free column, with Term on its own row
- * and Notes the full width. Each field is an input while its status makes it
+ * description as a value with Edit beside it, or once the tender is confirmed
+ * who confirmed it and when, then the fields in one grid of three columns,
+ * each taking the next free column, with Term on its own row and Notes the
+ * full width. Each field is an input while its status makes it
  * editable and a read-only labelled value otherwise. Each change is reported
  * as it is made; text fields report on commit.
  */
@@ -94,11 +104,11 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
 
   const reference = createCommitDraft(
     () => props.plan.reference ?? '',
-    value => props.onChange({ field: 'reference', value })
+    value => props.onChange({ field: 'reference', value }, true)
   );
   const notes = createCommitDraft(
     () => props.plan.notes ?? '',
-    value => props.onChange({ field: 'notes', value })
+    value => props.onChange({ field: 'notes', value }, true)
   );
 
   // TO-DO: `surface="panel"` goes with the tender page's `shaded` body. Remove
@@ -112,8 +122,11 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
     >
       <div class={styles.grid}>
         <div class={styles.fullRow}>
-          <HStack justify="between" align="start">
-            <LabelledValue label={t('label.description')}>
+          <HStack justify="between" align="start" wrap>
+            <LabelledValue
+              label={t('label.description')}
+              class={styles.description}
+            >
               <span
                 class={styles.headline}
                 data-testid="tender-plan-description"
@@ -131,6 +144,22 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
               >
                 {t('button.edit')}
               </Button>
+            </Show>
+            {/* In Edit's place once confirmed: it says why the fields below
+                are read only, and wraps under the description on a narrow
+                card. */}
+            <Show when={confirmedByText(props.plan)}>
+              {text => (
+                <Text
+                  as="span"
+                  variant="bodySmall"
+                  class={styles.confirmedBy}
+                  data-testid="tender-plan-confirmed-by"
+                >
+                  <LockIcon />
+                  {text()}
+                </Text>
+              )}
             </Show>
           </HStack>
         </div>
@@ -190,7 +219,7 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
             testId="tender-plan-advertise-date"
             onChange={value => {
               if (value !== props.plan.plannedAdvertisementDatetime)
-                props.onChange({ field: 'advertiseDate', value });
+                props.onChange({ field: 'advertiseDate', value }, false);
             }}
           />
         </Show>
@@ -223,7 +252,7 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
             testId="tender-plan-quote-deadline"
             onChange={value => {
               if (value !== props.plan.responseDeadlineDatetime)
-                props.onChange({ field: 'quoteDeadline', value });
+                props.onChange({ field: 'quoteDeadline', value }, false);
             }}
           />
         </Show>
@@ -256,10 +285,13 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
             focusTarget={props.focus.incoterm}
             testId="tender-plan-incoterm"
             onValueChange={value =>
-              props.onChange({
-                field: 'incoterm',
-                value: value as NonNullable<TenderPlan['incoterm']>,
-              })
+              props.onChange(
+                {
+                  field: 'incoterm',
+                  value: value as NonNullable<TenderPlan['incoterm']>,
+                },
+                false
+              )
             }
           />
         </Show>
@@ -293,7 +325,10 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
               value={termChoice(props.plan.term)}
               error={props.errors.term}
               onChange={choice =>
-                props.onChange({ field: 'term', value: termOfChoice(choice) })
+                props.onChange(
+                  { field: 'term', value: termOfChoice(choice) },
+                  false
+                )
               }
             />
           </Show>
@@ -306,7 +341,7 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
             error={props.errors.contractPeriod}
             focus={props.focus.contractPeriod}
             onChange={months =>
-              props.onChange({ field: 'contractPeriod', value: months })
+              props.onChange({ field: 'contractPeriod', value: months }, true)
             }
           />
         </Show>
@@ -328,7 +363,7 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
               testId="tender-plan-contract-end-date"
               onChange={value => {
                 if (value !== props.plan.contractEndDate)
-                  props.onChange({ field: 'contractEndDate', value });
+                  props.onChange({ field: 'contractEndDate', value }, false);
               }}
             />
           </Show>
@@ -424,11 +459,10 @@ const CategoryField = (
             onChange={item => {
               const id = item?.option.id ?? null;
               if (id !== (current() || null))
-                props.onChange({
-                  field: 'category',
-                  key: CATEGORY_KEY,
-                  value: id,
-                });
+                props.onChange(
+                  { field: 'category', key: CATEGORY_KEY, value: id },
+                  false
+                );
             }}
           />
         </Show>

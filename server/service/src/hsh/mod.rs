@@ -34,7 +34,7 @@ pub use settings::{
     DEFAULT_HSH_URL, HshSettings, get_hsh_settings, is_central_server_connected_to_hsh,
 };
 pub use suppliers::suppliers_by_hsh_id;
-pub use upload::{UploadTenderToHshError, upload_tender_to_hsh};
+pub use upload::{HshUploadStep, UploadTenderToHshError, upload_tender_to_hsh};
 
 /// The saved connection as the set-up page shows it. The password is never sent back.
 #[derive(Debug, Clone, PartialEq)]
