@@ -253,20 +253,19 @@ export const FeedbackShowcase = () => {
             <StatusBadge label="Disabled" icon={<LockIcon />} />
           </Row>
           <Lead>
-            <code>labelTone="body"</code> keeps a tone's tint and sets the label
-            in the normal text colour, for a tone that groups badges rather than
-            escalating a state: who sees a card's contents, beside its title
-            (the tender Plan tab). Any tone takes it.
+            Who sees something, beside a card's title (the tender Plan tab): the
+            neutral tone for what stays with your team, and{' '}
+            <code>tone="external"</code> for what leaves it. It carries no
+            severity, so, unlike the other tones, its label stays in the normal
+            text colour over its tint.
           </Lead>
           <Row gap="sm">
             <StatusBadge label="Your team only" icon={<EyeOffIcon />} />
             <StatusBadge
               label="Suppliers see these"
-              tone="warning"
-              labelTone="body"
+              tone="external"
               icon={<EyeIcon />}
             />
-            <StatusBadge label="Priority" tone="info" labelTone="body" />
           </Row>
         </DashboardCard>
 

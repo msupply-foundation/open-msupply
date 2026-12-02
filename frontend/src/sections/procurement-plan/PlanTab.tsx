@@ -256,8 +256,7 @@ export const PlanTab: Component = () => {
               titleBadge={
                 <StatusBadge
                   label={t('tender.suppliers-see-these')}
-                  tone="warning"
-                  labelTone="body"
+                  tone="external"
                   icon={<EyeIcon />}
                   testId="tender-plan-suppliers-see-tag"
                 />
