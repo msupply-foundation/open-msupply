@@ -1038,6 +1038,12 @@ fn errors_file(ctx: &ServiceContext, path: &Path) -> Result<Vec<u8>, ImportError
     let sheets = read_file(path)?;
     // Rolled back, so the date is never kept or shown.
     let summary = run_sheets(ctx, &sheets, false, date_now(), usize::MAX)?;
+    // A refused sheet is left out, as the preview leaves out its rows: it can hold passwords.
+    let refused = refused_tables(ctx, &sheets).map_err(ImportError::DatabaseError)?;
+    let sheets: Vec<_> = sheets
+        .into_iter()
+        .filter(|sheet| !find_table(sheet).is_some_and(|table| refused.contains(&table.table())))
+        .collect();
     sheet::write(errors_file_sheets(&sheets, &summary.errors)).map_err(ImportError::CannotWriteFile)
 }
 

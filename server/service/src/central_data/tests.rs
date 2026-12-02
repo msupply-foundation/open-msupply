@@ -4465,6 +4465,59 @@ async fn only_a_server_admin_can_import_or_export_users() {
     assert_eq!(rows, [Some(3)], "only the conflict");
 }
 
+// covers: OMS-REG-CDIO-01.218
+
+#[actix_rt::test]
+async fn the_errors_file_leaves_out_user_sheets_for_anyone_but_a_server_admin() {
+    let (connection, service_provider, dir, _) =
+        user_setup("central_data_user_errors_file_admin_only").await;
+    // Anna can import central data, but isn't a server admin.
+    let ctx = as_user(&service_provider, "anna");
+    let users = sheet_data(
+        "user",
+        &USER_HEADERS,
+        vec![user_row("", "ben", &[(2, "taken over")])],
+    );
+    let units = sheet_data(
+        "unit",
+        &["name", "index", "is_active"],
+        vec![vec![Value::Text("Vial".to_string()), 9.into(), true.into()]],
+    );
+    let path = write_file(dir.path(), sheet::write(vec![units, users]).unwrap());
+    let errors_file = |ctx: &ServiceContext| {
+        let errors_path = dir.path().join("errors.xlsx");
+        std::fs::write(
+            &errors_path,
+            CentralDataService.import_errors_file(ctx, &path).unwrap(),
+        )
+        .unwrap();
+        sheet::read(&errors_path, MAX_IMPORT_ROWS).ok().unwrap()
+    };
+
+    let sheets = errors_file(&ctx);
+    let names: Vec<_> = sheets.iter().map(|sheet| sheet.name.as_str()).collect();
+    assert_eq!(names, ["errors", "unit"]);
+    assert_eq!(
+        sheets[0].rows[0].cells,
+        ["user", "", "", "Only a server admin can import this sheet"]
+    );
+    assert!(
+        !sheets
+            .iter()
+            .flat_map(|sheet| &sheet.rows)
+            .flat_map(|row| &row.cells)
+            .any(|cell| cell.contains("taken over") || cell == "ben")
+    );
+
+    // A server admin gets the user sheet back.
+    grant_server_admin(&connection, "anna");
+    let names: Vec<_> = errors_file(&ctx)
+        .into_iter()
+        .map(|sheet| sheet.name)
+        .collect();
+    assert_eq!(names, ["unit", "user"]);
+}
+
 // Master lists
 
 const MASTER_LIST_HEADERS: [&str; 7] = [
