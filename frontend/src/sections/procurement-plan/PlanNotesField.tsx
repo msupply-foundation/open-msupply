@@ -11,13 +11,19 @@ export interface PlanNotesFieldProps {
   canMutate: boolean;
   /** The server's refusal of the last notes change, if any. */
   error: string | undefined;
+  /**
+   * The id of the card's "Your team only" badge, which describes the box to
+   * a screen reader in place of the line that used to sit under it.
+   */
+  describedBy: string;
   onChange: (change: PlanChange) => void;
 }
 
 /**
  * Notes, first in the Internal notes and documents card (spec/procurement/plan
  * ui-surface P1). No line under it: the card's "Your team only" badge says
- * suppliers don't see it. An input until the tender is finalised; what is
+ * suppliers don't see it, and describes the box (`aria-describedby`, beside a
+ * save error's message). An input until the tender is finalised; what is
  * typed is saved when the box is left.
  */
 export const PlanNotesField: Component<PlanNotesFieldProps> = props => {
@@ -41,6 +47,7 @@ export const PlanNotesField: Component<PlanNotesFieldProps> = props => {
         rows={3}
         value={notes.draft()}
         error={props.error}
+        aria-describedby={props.describedBy}
         data-testid="tender-plan-notes"
         onInput={e => notes.onInput(e.currentTarget.value)}
         onFocus={notes.onFocus}

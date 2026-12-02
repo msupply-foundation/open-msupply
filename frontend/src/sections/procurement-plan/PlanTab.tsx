@@ -60,6 +60,9 @@ import {
 import { TenderPlan, UpdateTenderDetails } from './tenderPlan.generated';
 import styles from './PlanTab.module.css';
 
+/** The internal card's "Your team only" badge, which describes Notes. */
+const TEAM_ONLY_ID = 'tender-plan-notes-team-only';
+
 /**
  * The Plan tab of the tender page (spec/procurement/plan ui-surface P1):
  * notices, the Tender details card, Documents for suppliers, and Internal
@@ -286,12 +289,14 @@ export const PlanTab: Component = () => {
             </DetailCard>
 
             {/* Everything only the team sees in one card: Notes, then the
-                internal documents. Its badge says suppliers don't see them. */}
+                internal documents. Its badge says suppliers don't see them,
+                and describes the Notes box to a screen reader. */}
             <DetailCard
               surface="panel"
               title={t('tender.plan.internal-notes-title')}
               titleBadge={
                 <TeamOnlyBadge
+                  id={TEAM_ONLY_ID}
                   icon={<EyeOffIcon />}
                   testId="tender-plan-team-only-tag"
                 />
@@ -303,6 +308,7 @@ export const PlanTab: Component = () => {
                   plan={node()}
                   canMutate={canMutate()}
                   error={errors.notes}
+                  describedBy={TEAM_ONLY_ID}
                   onChange={save}
                 />
                 <FormSection title={t('label.documents')} headingLevel="h3">

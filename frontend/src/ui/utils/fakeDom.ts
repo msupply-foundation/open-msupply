@@ -61,6 +61,10 @@ export class FakeElement extends FakeNodeBase {
   get firstChild() {
     return this.childNodes[0] ?? null;
   }
+  // Read by Solid's spread (a component spreading its rest, and Dynamic).
+  get nodeName() {
+    return this.tagName.toUpperCase();
+  }
   setAttribute(name: string, value: string) {
     this.attributes.set(name, String(value));
   }
@@ -217,12 +221,17 @@ export const parse = (html: string): FakeElement => {
 
 export const fakeDocument = {
   activeElement: null as FakeElement | null,
-  createElement: () => ({
-    set innerHTML(html: string) {
-      this.content = { firstChild: parse(html).firstChild };
-    },
-    content: undefined as unknown,
-  }),
+  // Solid's templates come through a <template>; an element Dynamic renders
+  // by name (a heading at its rank) is created as itself.
+  createElement: (tag: string) =>
+    tag === 'template'
+      ? {
+          set innerHTML(html: string) {
+            this.content = { firstChild: parse(html).firstChild };
+          },
+          content: undefined as unknown,
+        }
+      : new FakeElement(tag),
   createTextNode: (data: string) => new FakeText(data),
   addEventListener: () => {},
   removeEventListener: () => {},
