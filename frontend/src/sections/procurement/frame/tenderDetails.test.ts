@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { localisedDate } from '@/intl';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { localisedDate, localisedDateTime } from '@/intl';
+import { setDictionaries, setLocale } from '@/intl/intl';
+import commonEn from '@/intl/locales/en/common.json';
 import { navDestinations } from '@/nav/navConfig';
 import {
   calendarDaysUntil,
@@ -11,7 +13,6 @@ import {
   sourcingTypeText,
   stageFact,
   tenderCrumbLabel,
-  tenderFacts,
   tenderOfStore,
   termLine,
   termTagText,
@@ -107,7 +108,14 @@ describe('S1 header details: days to the deadline', () => {
   });
 });
 
-describe('S1 header details: the popover and the stage detail', () => {
+describe('S1 header details: the stage detail beside the status', () => {
+  // Read in English, so the countdown and each phrase show.
+  beforeAll(() => {
+    setDictionaries({ en: commonEn });
+    setLocale('en');
+  });
+  afterAll(() => setDictionaries({}));
+
   const now = new Date(2026, 9, 28, 12, 0);
   const at = (days: number) =>
     new Date(2026, 9, 28 + days, 14, 0).toISOString();
@@ -125,104 +133,45 @@ describe('S1 header details: the popover and the stage detail', () => {
     contractEndDate: null,
     ...over,
   });
-  const kinds = (t: FactsTender) => tenderFacts(t, now).map(fact => fact.kind);
-  const deadline = (t: FactsTender) =>
-    tenderFacts(t, now).find(fact => fact.kind === 'deadline');
+  const text = (t: FactsTender) => stageFact(t, now)?.text;
 
-  it('lists only the details that have a value, in order', () => {
-    expect(kinds(tender())).toEqual([]);
+  it('reads "Advertising from" and the planned day while Confirmed, even once that day has passed', () => {
     expect(
-      kinds(
-        tender({
-          method: 'RFT',
-          reference: 'MOH/2027',
-          plannedAdvertisementDatetime: at(-5),
-          responseDeadlineDatetime: at(3),
-          term: 'ONE_OFF',
-        })
-      )
-    ).toEqual(['method', 'reference', 'advertisement', 'deadline', 'term']);
-    expect(kinds(tender({ sourcingType: 'DIRECT_CONTRACTING' }))).toEqual([
-      'method',
-    ]);
-  });
-
-  const advertisement = (t: FactsTender) =>
-    tenderFacts(t, now).find(fact => fact.kind === 'advertisement');
-
-  it('reads "Advertised" with the day the tender went out, not the day planned', () => {
-    expect(
-      advertisement(
-        tender({
-          status: 'ADVERTISED',
-          plannedAdvertisementDatetime: at(-6),
-          advertisedDatetime: at(-4),
-        })
+      stageFact(
+        tender({ status: 'CONFIRMED', plannedAdvertisementDatetime: at(-2) }),
+        now
       )
     ).toEqual({
       kind: 'advertisement',
-      label: 'tender.details.advertised',
-      value: localisedDate(at(-4)),
-    });
-  });
-
-  it('reads "Advertising from" and the planned day until the tender goes out, even once that day has passed', () => {
-    const confirmed = tender({
-      status: 'CONFIRMED',
-      plannedAdvertisementDatetime: at(-2),
-    });
-    const expected = {
-      kind: 'advertisement',
-      label: 'tender.details.advertising-from',
-      value: localisedDate(at(-2)),
-    };
-    expect(advertisement(confirmed)).toEqual(expected);
-    // Beside the status, label and value are one phrase from one key.
-    expect(stageFact(confirmed, now)).toEqual({
-      kind: 'advertisement',
-      text: 'tender.details.advertising-from-date',
+      text: `Advertising from ${localisedDate(at(-2))}`,
     });
   });
 
   it('counts down to a deadline only once the tender is advertised, and from 14 days out', () => {
+    const due = (days: number) => localisedDateTime(at(days));
     expect(
-      deadline(
-        tender({ status: 'ADVERTISED', responseDeadlineDatetime: at(3) })
-      )
-    ).toMatchObject({
-      label: 'tender.details.quotes-due',
-      value: 'tender.details.due-in-days',
-    });
+      text(tender({ status: 'ADVERTISED', responseDeadlineDatetime: at(3) }))
+    ).toBe(`Quotes due ${due(3)} (in 3 days)`);
     expect(
-      deadline(
+      text(
         tender({
           status: 'RESPONSES_RECEIVED',
           responseDeadlineDatetime: at(1),
         })
-      )?.value
-    ).toBe('tender.details.due-tomorrow');
+      )
+    ).toBe(`Quotes due ${due(1)} (tomorrow)`);
     expect(
-      deadline(
-        tender({ status: 'ADVERTISED', responseDeadlineDatetime: at(0) })
-      )?.value
-    ).toBe('tender.details.due-today');
+      text(tender({ status: 'ADVERTISED', responseDeadlineDatetime: at(0) }))
+    ).toBe(`Quotes due ${due(0)} (today)`);
     expect(
-      deadline(
-        tender({ status: 'ADVERTISED', responseDeadlineDatetime: at(15) })
-      )?.value
-    ).not.toMatch(/^tender\.details/);
-    expect(
-      deadline(tender({ status: 'CONFIRMED', responseDeadlineDatetime: at(3) }))
-        ?.value
-    ).not.toMatch(/^tender\.details/);
+      text(tender({ status: 'ADVERTISED', responseDeadlineDatetime: at(15) }))
+    ).toBe(`Quotes due ${due(15)}`);
   });
 
   it('reads "Quotes closed" once the deadline has passed', () => {
     expect(
-      deadline(
-        tender({ status: 'ADVERTISED', responseDeadlineDatetime: at(-1) })
-      )?.label
-    ).toBe('tender.details.quotes-closed');
+      text(tender({ status: 'EVALUATION', responseDeadlineDatetime: at(-1) }))
+    ).toBe(`Quotes closed ${localisedDate(at(-1))}`);
   });
 
   it('shows beside the status nothing while planning, the advertisement date once confirmed, then the deadline', () => {
@@ -246,21 +195,6 @@ describe('S1 header details: the popover and the stage detail', () => {
     ).toBeUndefined();
   });
 
-  it('says the deadline beside the status as one phrase, due or closed', () => {
-    expect(
-      stageFact(
-        tender({ status: 'ADVERTISED', responseDeadlineDatetime: at(20) }),
-        now
-      )
-    ).toEqual({ kind: 'deadline', text: 'tender.details.quotes-due-datetime' });
-    expect(
-      stageFact(
-        tender({ status: 'EVALUATION', responseDeadlineDatetime: at(-1) }),
-        now
-      )
-    ).toEqual({ kind: 'deadline', text: 'tender.details.quotes-closed-date' });
-  });
-
   it('treats a tender finalised before it was advertised as never asking for quotes', () => {
     const neverSent = tender({
       status: 'FINALISED',
@@ -268,10 +202,6 @@ describe('S1 header details: the popover and the stage detail', () => {
       responseDeadlineDatetime: at(-5),
     });
     expect(stageFact(neverSent, now)).toBeUndefined();
-    expect(deadline(neverSent)?.label).toBe('tender.plan.quote-deadline');
-    expect(tenderFacts(neverSent, now)[0]?.label).toBe(
-      'tender.details.advertising-from'
-    );
 
     const sent = tender({
       status: 'FINALISED',
@@ -279,11 +209,7 @@ describe('S1 header details: the popover and the stage detail', () => {
       advertisedDatetime: at(-20),
       responseDeadlineDatetime: at(-5),
     });
-    expect(stageFact(sent, now)).toEqual({
-      kind: 'deadline',
-      text: 'tender.details.quotes-closed-date',
-    });
-    expect(tenderFacts(sent, now)[0]?.label).toBe('tender.details.advertised');
+    expect(text(sent)).toBe(`Quotes closed ${localisedDate(at(-5))}`);
   });
 });
 
@@ -342,13 +268,71 @@ describe('S1 header: the term line under the title', () => {
       termLine(tender({ term: 'ONE_OFF', reference: 'MOH/DEN/2026-05' }))
     ).toEqual({
       term: 'label.one-off-purchase',
+      advertised: '',
       reference: 'MOH/DEN/2026-05',
     });
     expect(termLine(tender({ status: 'FINALISED', reference: 'R1' }))).toEqual({
       term: '',
+      advertised: '',
       reference: 'R1',
     });
     expect(termLine(tender())).toBeUndefined();
+  });
+
+  it('OMS-REG-PRCM-10.25 shows the day the tender was advertised once it is out, between the term and our reference', () => {
+    const advertisedDatetime = '2026-11-17T09:00:00Z';
+    for (const status of [
+      'ADVERTISED',
+      'RESPONSES_RECEIVED',
+      'EVALUATION',
+      'NEGOTIATION_AND_AWARD',
+      'FINALISED',
+    ] as const)
+      expect(
+        termLine(
+          tender({
+            status,
+            term: 'ONE_OFF',
+            reference: 'R1',
+            plannedAdvertisementDatetime: '2026-11-10T09:00:00Z',
+            advertisedDatetime,
+          })
+        ),
+        status
+      ).toEqual({
+        term: 'label.one-off-purchase',
+        advertised: 'tender.details.advertised-date',
+        reference: 'R1',
+      });
+    // The date alone makes the line.
+    expect(
+      termLine(tender({ status: 'ADVERTISED', advertisedDatetime }))
+    ).toEqual({
+      term: '',
+      advertised: 'tender.details.advertised-date',
+      reference: '',
+    });
+  });
+
+  it('OMS-REG-PRCM-10.25 shows no advertised date before the tender goes out', () => {
+    // While Confirmed the planned date is the stage detail beside the status.
+    expect(
+      termLine(
+        tender({
+          status: 'CONFIRMED',
+          plannedAdvertisementDatetime: '2026-11-17T09:00:00Z',
+        })
+      )
+    ).toBeUndefined();
+    // Finalised without ever being advertised.
+    expect(
+      termLine(
+        tender({
+          status: 'FINALISED',
+          plannedAdvertisementDatetime: '2026-11-17T09:00:00Z',
+        })
+      )
+    ).toBeUndefined();
   });
 
   it('shows no term line while planning', () => {

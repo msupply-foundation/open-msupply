@@ -102,10 +102,9 @@ const TenderPageView: Component = () => {
     )
   );
   const [notice, setNotice] = createSignal<PageNotice>();
-  // The log in the side panel, opened from the header's Log button, the
-  // status popover or Alt+M (the page's more-info panel, KB-R2). It starts
-  // closed and closes when the user moves to another tender. Only a user who
-  // can view the log has it.
+  // The log in the side panel, opened from the header's Log button or Alt+M
+  // (the page's more-info panel, KB-R2). It starts closed and closes when the
+  // user moves to another tender. Only a user who can view the log has it.
   const canViewLog = () => hasPermission('LOG_QUERY');
 
   // Evaluate's line page has its own details panel in the same slot, and
@@ -266,16 +265,7 @@ const TenderPageView: Component = () => {
                         },
                         ...(lineCrumb() ? [{ label: lineCrumb()! }] : []),
                       ]}
-                      status={
-                        <TenderTitleStatus
-                          tender={node()}
-                          onViewLog={
-                            showsLog(canViewLog())
-                              ? () => setLogOpen(true)
-                              : undefined
-                          }
-                        />
-                      }
+                      status={<TenderTitleStatus tender={node()} />}
                       wrapStatus
                     />
                     <HeaderButtons>

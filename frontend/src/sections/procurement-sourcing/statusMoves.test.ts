@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import commonEn from '@/intl/locales/en/common.json';
 import type { ActivityLogFragment } from '@/domain/activityLog/activityLog.generated';
-import { buildStatusHistory } from '../procurement/frame/tenderStatus';
 import { visibleNotice } from '../procurement/frame/TenderPageContext';
 import { canPressConfirm, cannotConfirmMessage } from './confirmWindow';
 import { routeRow, type TenderStatus } from './invitedSuppliers';
@@ -48,29 +47,6 @@ describe('OMS-REG-PRCM-02.2 confirming a tender in Planning moves it to Confirme
     expect(visibleNotice(confirmedNotice(), 'CONFIRMED')).toEqual(
       confirmedNotice()
     );
-  });
-});
-
-describe('OMS-REG-PRCM-02.3 confirming records the user who confirmed the tender', () => {
-  it('shows who confirmed it in the status history', () => {
-    const history = buildStatusHistory(
-      [
-        { status: 'PLANNING', datetime: '2027-01-01T09:00:00Z', user: null },
-        {
-          status: 'CONFIRMED',
-          datetime: '2027-01-02T09:00:00Z',
-          user: { username: 'approver' },
-        },
-      ],
-      'CONFIRMED'
-    );
-    expect(history.find(e => e.status === 'CONFIRMED')).toEqual({
-      status: 'CONFIRMED',
-      current: true,
-      datetime: '2027-01-02T09:00:00Z',
-      username: 'approver',
-    });
-    expect(en['label.confirmed-by-user']).toContain('{{user}}');
   });
 });
 

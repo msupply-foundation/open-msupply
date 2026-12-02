@@ -67,10 +67,7 @@ export const stepMark = (step: StepKey, status: TenderStatus): StepMark => {
 export const openingTab = (status: TenderStatus): TabKey =>
   CURRENT_STEP[status] ?? 'summary';
 
-/**
- * The Log button, and the status popover's View the full log, are shown only
- * to a user who can view the log.
- */
+/** The Log button is shown only to a user who can view the log. */
 export const showsLog = (canViewLog: boolean): boolean => canViewLog;
 
 /**
