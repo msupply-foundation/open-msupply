@@ -14743,6 +14743,7 @@ export enum TenderConfirmGap {
   NoLines = 'NO_LINES',
   ResponseDeadline = 'RESPONSE_DEADLINE',
   ResponseDeadlineBeforeAdvertisement = 'RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT',
+  Term = 'TERM',
 }
 
 export type TenderConfirmPermissionNode = {
@@ -15880,6 +15881,7 @@ export type TenderSuppliersResponse = NodeError | TenderSupplierConnector;
 export enum TenderTerm {
   ContractEndDate = 'CONTRACT_END_DATE',
   ContractPeriod = 'CONTRACT_PERIOD',
+  NoTerm = 'NO_TERM',
   OneOff = 'ONE_OFF',
 }
 
