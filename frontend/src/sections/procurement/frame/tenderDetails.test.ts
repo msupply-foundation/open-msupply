@@ -133,18 +133,14 @@ describe('S1 header details: the stage detail beside the status', () => {
     contractEndDate: null,
     ...over,
   });
-  const text = (t: FactsTender) => stageFact(t, now)?.text;
+  const text = (t: FactsTender) => stageFact(t, now);
 
   it('reads "Advertising from" and the planned day while Confirmed, even once that day has passed', () => {
     expect(
-      stageFact(
-        tender({ status: 'CONFIRMED', plannedAdvertisementDatetime: at(-2) }),
-        now
+      text(
+        tender({ status: 'CONFIRMED', plannedAdvertisementDatetime: at(-2) })
       )
-    ).toEqual({
-      kind: 'advertisement',
-      text: `Advertising from ${localisedDate(at(-2))}`,
-    });
+    ).toBe(`Advertising from ${localisedDate(at(-2))}`);
   });
 
   it('counts down to a deadline only once the tender is advertised, and from 14 days out', () => {
@@ -180,18 +176,18 @@ describe('S1 header details: the stage detail beside the status', () => {
       plannedAdvertisementDatetime: at(2),
       responseDeadlineDatetime: at(20),
     };
-    expect(stageFact(tender({ ...filled }), now)).toBeUndefined();
+    expect(text(tender({ ...filled }))).toBeUndefined();
+    expect(text(tender({ ...filled, status: 'CONFIRMED' }))).toBe(
+      `Advertising from ${localisedDate(at(2))}`
+    );
+    expect(text(tender({ ...filled, status: 'ADVERTISED' }))).toBe(
+      `Quotes due ${localisedDateTime(at(20))}`
+    );
+    expect(text(tender({ ...filled, status: 'EVALUATION' }))).toBe(
+      `Quotes due ${localisedDateTime(at(20))}`
+    );
     expect(
-      stageFact(tender({ ...filled, status: 'CONFIRMED' }), now)?.kind
-    ).toBe('advertisement');
-    expect(
-      stageFact(tender({ ...filled, status: 'ADVERTISED' }), now)?.kind
-    ).toBe('deadline');
-    expect(
-      stageFact(tender({ ...filled, status: 'EVALUATION' }), now)?.kind
-    ).toBe('deadline');
-    expect(
-      stageFact(tender({ status: 'CONFIRMED', method: 'RFT' }), now)
+      text(tender({ status: 'CONFIRMED', method: 'RFT' }))
     ).toBeUndefined();
   });
 
@@ -201,7 +197,7 @@ describe('S1 header details: the stage detail beside the status', () => {
       plannedAdvertisementDatetime: at(-20),
       responseDeadlineDatetime: at(-5),
     });
-    expect(stageFact(neverSent, now)).toBeUndefined();
+    expect(text(neverSent)).toBeUndefined();
 
     const sent = tender({
       status: 'FINALISED',
@@ -279,60 +275,68 @@ describe('S1 header: the term line under the title', () => {
     expect(termLine(tender())).toBeUndefined();
   });
 
-  it('OMS-REG-PRCM-10.25 shows the day the tender was advertised once it is out, between the term and our reference', () => {
-    const advertisedDatetime = '2026-11-17T09:00:00Z';
-    for (const status of [
-      'ADVERTISED',
-      'RESPONSES_RECEIVED',
-      'EVALUATION',
-      'NEGOTIATION_AND_AWARD',
-      'FINALISED',
-    ] as const)
+  describe('the advertised date, read in English', () => {
+    beforeAll(() => {
+      setDictionaries({ en: commonEn });
+      setLocale('en');
+    });
+    afterAll(() => setDictionaries({}));
+
+    it('OMS-REG-PRCM-10.25 shows the day the tender was advertised once it is out, between the term and our reference', () => {
+      const advertisedDatetime = '2026-11-17T09:00:00Z';
+      for (const status of [
+        'ADVERTISED',
+        'RESPONSES_RECEIVED',
+        'EVALUATION',
+        'NEGOTIATION_AND_AWARD',
+        'FINALISED',
+      ] as const)
+        expect(
+          termLine(
+            tender({
+              status,
+              term: 'ONE_OFF',
+              reference: 'R1',
+              plannedAdvertisementDatetime: '2026-11-10T09:00:00Z',
+              advertisedDatetime,
+            })
+          ),
+          status
+        ).toEqual({
+          term: 'One-off purchase',
+          advertised: `Advertised ${localisedDate(advertisedDatetime)}`,
+          reference: 'R1',
+        });
+      // The date alone makes the line.
+      expect(
+        termLine(tender({ status: 'ADVERTISED', advertisedDatetime }))
+      ).toEqual({
+        term: '',
+        advertised: `Advertised ${localisedDate(advertisedDatetime)}`,
+        reference: '',
+      });
+    });
+
+    it('OMS-REG-PRCM-10.25 shows no advertised date before the tender goes out', () => {
+      // While Confirmed the planned date is the stage detail beside the status.
       expect(
         termLine(
           tender({
-            status,
-            term: 'ONE_OFF',
-            reference: 'R1',
-            plannedAdvertisementDatetime: '2026-11-10T09:00:00Z',
-            advertisedDatetime,
+            status: 'CONFIRMED',
+            plannedAdvertisementDatetime: '2026-11-17T09:00:00Z',
           })
-        ),
-        status
-      ).toEqual({
-        term: 'label.one-off-purchase',
-        advertised: 'tender.details.advertised-date',
-        reference: 'R1',
-      });
-    // The date alone makes the line.
-    expect(
-      termLine(tender({ status: 'ADVERTISED', advertisedDatetime }))
-    ).toEqual({
-      term: '',
-      advertised: 'tender.details.advertised-date',
-      reference: '',
+        )
+      ).toBeUndefined();
+      // Finalised without ever being advertised.
+      expect(
+        termLine(
+          tender({
+            status: 'FINALISED',
+            plannedAdvertisementDatetime: '2026-11-17T09:00:00Z',
+          })
+        )
+      ).toBeUndefined();
     });
-  });
-
-  it('OMS-REG-PRCM-10.25 shows no advertised date before the tender goes out', () => {
-    // While Confirmed the planned date is the stage detail beside the status.
-    expect(
-      termLine(
-        tender({
-          status: 'CONFIRMED',
-          plannedAdvertisementDatetime: '2026-11-17T09:00:00Z',
-        })
-      )
-    ).toBeUndefined();
-    // Finalised without ever being advertised.
-    expect(
-      termLine(
-        tender({
-          status: 'FINALISED',
-          plannedAdvertisementDatetime: '2026-11-17T09:00:00Z',
-        })
-      )
-    ).toBeUndefined();
   });
 
   it('shows no term line while planning', () => {

@@ -64,7 +64,6 @@ import {
   STEP_KEYS,
   STEP_LABEL_KEY,
   resolveTab,
-  showsLog,
   stepMark,
   tabSearch,
 } from './tenderSteps';
@@ -116,9 +115,9 @@ const TenderPageView: Component = () => {
   const [linePageOpen, setLinePageOpen] = createSignal(false);
   const [logChoice, setLogOpen] = createSidePanelOpen({
     responsive: false,
-    disabled: () => !showsLog(canViewLog()) || (linePageOpen() && !logChoice()),
+    disabled: () => !canViewLog() || (linePageOpen() && !logChoice()),
   });
-  const logOpen = () => showsLog(canViewLog()) && logChoice();
+  const logOpen = () => canViewLog() && logChoice();
   createEffect(
     on(
       () => params.id,
@@ -245,9 +244,7 @@ const TenderPageView: Component = () => {
                 sidePanelOpen={logOpen()}
                 sidePanelTitle={t('label.log')}
                 sidePanelContent={
-                  showsLog(canViewLog()) ? (
-                    <TenderLog open={logOpen()} />
-                  ) : undefined
+                  canViewLog() ? <TenderLog open={logOpen()} /> : undefined
                 }
                 onSidePanelClose={() => setLogOpen(false)}
                 header={
@@ -285,7 +282,7 @@ const TenderPageView: Component = () => {
                       />
                       {/* The log: a reference opened now and then, like the
                           reports, not a step. Hidden while it is open. */}
-                      <Show when={showsLog(canViewLog()) && !logOpen()}>
+                      <Show when={canViewLog() && !logOpen()}>
                         <Button
                           variant="secondary"
                           icon={<ClockIcon />}

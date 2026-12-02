@@ -18,9 +18,8 @@ const TAG_COLOUR: Record<TenderTag['kind'], string> = {
 // The breadcrumb's status slot (spec S1 § header): the status badge, the one
 // detail that matters at this stage, then what kind of tender it is. Each
 // part wraps under the tender's name on its own when the line can't hold it
-// (the breadcrumb's `wrapStatus`), the tags as one group. The badge is plain
-// text, not a button: the tender's details are in the header and its status
-// history is in the log.
+// (the breadcrumb's `wrapStatus`), the tags as one group. The status is a
+// plain chip (S1 § header).
 export const TenderTitleStatus: Component<{
   tender: TenderFrameFragment;
 }> = props => (
@@ -34,7 +33,7 @@ export const TenderTitleStatus: Component<{
     <Show when={stageFact(props.tender, new Date())}>
       {fact => (
         <span class={styles.detail} data-testid="tender-stage-detail">
-          {fact().text}
+          {fact()}
         </span>
       )}
     </Show>

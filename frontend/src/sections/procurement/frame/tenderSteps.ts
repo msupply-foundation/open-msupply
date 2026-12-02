@@ -67,9 +67,6 @@ export const stepMark = (step: StepKey, status: TenderStatus): StepMark => {
 export const openingTab = (status: TenderStatus): TabKey =>
   CURRENT_STEP[status] ?? 'summary';
 
-/** The Log button is shown only to a user who can view the log. */
-export const showsLog = (canViewLog: boolean): boolean => canViewLog;
-
 /**
  * The tab to show for the `?tab=` value: the value itself when it names a
  * tab, otherwise the opening tab (no value, or an unknown one, such as `log`
