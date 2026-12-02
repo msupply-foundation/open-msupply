@@ -15,8 +15,9 @@ pub enum UpsertNameError {
     /// Checked only when the save changes it. The currency and supplying store aren't checked: the
     /// caller finds the currency, and sync saves a name before its store arrives.
     InvalidCustomData,
-    /// Checked only when the save changes it. Legacy mSupply saves 0 on names never given one.
-    NegativeFreightFactor,
+    /// Below 0.1, the least legacy mSupply's name screen takes. Checked only when the save changes it,
+    /// as legacy mSupply saves 0 on a name never given one.
+    FreightFactorBelowMinimum,
 }
 
 #[derive(Debug, PartialEq)]
@@ -117,10 +118,10 @@ pub fn name_errors(
         errors.push(UpsertNameError::InvalidCustomData);
     }
     if let Some(freight_factor) = row.freight_factor
-        && freight_factor < 0.0
+        && freight_factor < 0.1
         && saved.is_none_or(|saved| saved.freight_factor != row.freight_factor)
     {
-        errors.push(UpsertNameError::NegativeFreightFactor);
+        errors.push(UpsertNameError::FreightFactorBelowMinimum);
     }
     Ok(errors)
 }
@@ -251,34 +252,36 @@ mod tests {
     // covers: OMS-REG-CDIO-01.214
 
     #[actix_rt::test]
-    async fn a_negative_freight_factor_is_refused_but_a_saved_one_stays_editable() {
+    async fn a_freight_factor_below_0_1_is_refused_but_a_saved_one_stays_editable() {
         let (_, connection, _, _) =
             setup_all("upsert_name_freight_factor", MockDataInserts::none()).await;
         let with_freight = |freight_factor| NameRow {
             freight_factor: Some(freight_factor),
             ..facility("a", "CL1")
         };
-        assert_eq!(
-            save(&connection, &with_freight(-0.5)),
-            Err(vec![UpsertNameError::NegativeFreightFactor])
-        );
-        // Legacy mSupply saves 0 on a name never given one.
-        save(&connection, &with_freight(0.0)).unwrap();
+        for freight_factor in [0.09, 0.0, -0.5] {
+            assert_eq!(
+                save(&connection, &with_freight(freight_factor)),
+                Err(vec![UpsertNameError::FreightFactorBelowMinimum])
+            );
+        }
+        save(&connection, &with_freight(0.1)).unwrap();
 
+        // Legacy mSupply saves 0 on a name never given one.
         NameRowRepository::new(&connection)
-            .upsert_one(&with_freight(-1.0))
+            .upsert_one(&with_freight(0.0))
             .unwrap();
         save(
             &connection,
             &NameRow {
                 name: "Clinic renamed".to_string(),
-                ..with_freight(-1.0)
+                ..with_freight(0.0)
             },
         )
         .unwrap();
         assert_eq!(
-            save(&connection, &with_freight(-2.0)),
-            Err(vec![UpsertNameError::NegativeFreightFactor])
+            save(&connection, &with_freight(-1.0)),
+            Err(vec![UpsertNameError::FreightFactorBelowMinimum])
         );
     }
 

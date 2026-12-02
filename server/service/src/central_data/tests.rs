@@ -5415,7 +5415,7 @@ async fn name_setup(name: &str) -> (StorageConnection, ServiceProvider, TempDir)
 // covers: OMS-REG-CDIO-01.214
 
 #[actix_rt::test]
-async fn a_name_row_cant_give_a_negative_freight_factor() {
+async fn a_name_row_cant_give_a_freight_factor_below_0_1() {
     let (connection, service_provider, dir) = name_setup("central_data_name_freight").await;
     let ctx = service_provider.basic_context().unwrap();
     let sheet = |freight_factor: &str| {
@@ -5429,26 +5429,27 @@ async fn a_name_row_cant_give_a_negative_freight_factor() {
         write_file(dir.path(), bytes)
     };
 
-    let summary = CentralDataService
-        .preview_import(&ctx, &sheet("-0.5"))
-        .unwrap();
-    assert_eq!(
-        row_errors(&summary),
-        vec![(
-            2,
-            Some("freight_factor"),
-            "freight_factor can't be negative"
-        )]
-    );
+    for freight_factor in ["0", "-0.5"] {
+        let summary = CentralDataService
+            .preview_import(&ctx, &sheet(freight_factor))
+            .unwrap();
+        assert_eq!(
+            row_errors(&summary),
+            vec![(
+                2,
+                Some("freight_factor"),
+                "freight_factor must be 0.1 or more"
+            )]
+        );
+    }
 
-    // Legacy mSupply saves 0 on a name never given one.
     let summary = CentralDataService
-        .import(&ctx, &sheet("0"), &no_sessions(), today())
+        .import(&ctx, &sheet("0.1"), &no_sessions(), today())
         .unwrap();
     assert_eq!(summary.errors, vec![]);
     assert_eq!(
         find_name(&connection, "clinic").unwrap().freight_factor,
-        Some(0.0)
+        Some(0.1)
     );
 }
 
