@@ -41,25 +41,10 @@
   text-decoration-thickness: 1px;
 }
 
-/* The busy ring before the words: Button's in-flight spinner at the text's
-   size (a ring in currentColor on a faint track), so a busy link looks like
-   every other busy control. Inline, so the sentence wraps around it. */
-.spinner {
-  display: inline-block;
-  inline-size: 0.85em;
-  block-size: 0.85em;
+/* The busy ring before the words: the library's Spinner at the text's size
+   (decorative, as aria-busy says it), spaced from the words and sitting on
+   the text's line. Inline, so the sentence wraps around it. */
+.busyRing {
   margin-inline-end: 0.3em;
   vertical-align: -0.1em;
-  border: 2px solid color-mix(in srgb, currentcolor 30%, transparent);
-  border-block-start-color: currentcolor;
-  border-radius: 50%;
-  /* --motion-spin slows under reduced motion rather than stopping — a frozen
-     ring reads as a hung action (tokens.css). */
-  animation: inline-link-spin var(--motion-spin) linear infinite;
-}
-
-@keyframes inline-link-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }

@@ -788,7 +788,8 @@ export const ButtonsShowcase = () => {
           <Lead>
             <code>busy</code> is for an action that keeps running after the
             press, such as a download being handed over: a small ring before the
-            words, a progress cursor, and <code>aria-busy</code> with{' '}
+            words (<code>Spinner</code>, decorative, at the text's size), a
+            progress cursor, and <code>aria-busy</code> with{' '}
             <code>aria-disabled</code>, so a second press does nothing until it
             ends. Press the link below to see it for two seconds.
           </Lead>

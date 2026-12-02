@@ -1573,18 +1573,6 @@ tr[data-accent='error'] > :first-child::before {
   border-block-end: 1px solid var(--color-border-value);
 }
 
-/* `emptyPageSurface="page"`, while the empty page shows: the table's white
-   steps back so the page body behind it shows through the empty page (the
-   shade of a `Page` with `shaded`), and the toolbar keeps the table's white,
-   so the bar reads as the same table it will be once rows arrive. */
-.root[data-empty-page-surface='page'] {
-  background: transparent;
-}
-
-.root[data-empty-page-surface='page'] > .toolbar {
-  background: var(--bg-white);
-}
-
 /* The filter-bar slot — claims the inline-start and the free width (its chips
    wrap inside it), leaving the controls their natural width at the end. Holds
    the page's filter controls: usually the FilterBar alone, or a free-text

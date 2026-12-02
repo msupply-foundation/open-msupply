@@ -1,4 +1,5 @@
 import { Show, type JSX } from 'solid-js';
+import { Spinner } from '../feedback/Spinner';
 import styles from './InlineLinkButton.module.css';
 
 export interface InlineLinkButtonProps {
@@ -21,12 +22,19 @@ export interface InlineLinkButtonProps {
   tone?: 'text' | 'action';
   /**
    * The action it started is still running (a file being handed over): a
-   * small spinning ring before the words, a progress cursor, `aria-busy`, and
-   * `aria-disabled`, so a second press does nothing until it ends. As Button's
-   * `loading`, it reads as busy rather than disabled: the words keep their
-   * colour.
+   * small spinning ring before the words (`Spinner`, decorative, at the
+   * text's size), a progress cursor, `aria-busy`, and `aria-disabled`, so a
+   * second press does nothing until it ends. As Button's `loading`, it reads
+   * as busy rather than disabled: the words keep their colour.
    */
   busy?: boolean;
+  /**
+   * `polite` makes its own words a live region, as Button's `aria-live`, so a
+   * screen reader reads out a label swap after the press ("Saved", "Download
+   * failed"). Set it from the start: a live region has to exist before its
+   * text changes for the change to be read.
+   */
+  'aria-live'?: 'polite' | 'off';
   /** `data-testid` (locale-stable test hook, e2e/TESTIDS.md). */
   testId?: string;
 }
@@ -83,13 +91,16 @@ export const InlineLinkButton = (props: InlineLinkButtonProps) => {
       data-tone={props.tone ?? 'text'}
       aria-busy={props.busy ? 'true' : undefined}
       aria-disabled={props.busy ? 'true' : undefined}
+      aria-live={props['aria-live']}
       data-testid={props.testId}
       onClick={press}
       onKeyDown={onKeyDown}
       onKeyUp={onKeyUp}
     >
       <Show when={props.busy}>
-        <span class={styles.spinner} aria-hidden="true" />
+        <span class={styles.busyRing}>
+          <Spinner sizeEm={0.85} decorative />
+        </span>
       </Show>
       {props.children}
     </span>

@@ -1,4 +1,4 @@
-import { createRoot } from 'solid-js';
+import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 /*
@@ -42,6 +42,16 @@ class FakeElement extends FakeNodeBase {
   nodeType = 1;
   childNodes: Child[] = [];
   attributes = new Map<string, string>();
+  // Inline styles Solid sets property by property (Spinner's size).
+  style = {
+    props: new Map<string, string>(),
+    setProperty(name: string, value: string) {
+      this.props.set(name, value);
+    },
+    removeProperty(name: string) {
+      this.props.delete(name);
+    },
+  };
   // Solid's delegated handlers (`$$keydown`) and plain properties land here.
   [key: string]: unknown;
   tagName: string;
@@ -157,7 +167,11 @@ afterEach(() => {
   dispose = undefined;
 });
 
-const mount = (tone?: 'text' | 'action', busy?: () => boolean) => {
+const mount = (
+  tone?: 'text' | 'action',
+  busy?: () => boolean,
+  live?: 'polite'
+) => {
   const onClick = vi.fn();
   const span = createRoot(d => {
     dispose = d;
@@ -166,6 +180,7 @@ const mount = (tone?: 'text' | 'action', busy?: () => boolean) => {
         onClick={onClick}
         tone={tone}
         busy={busy?.()}
+        aria-live={live}
         testId="gap-link"
       >
         Incoterm
@@ -232,6 +247,14 @@ describe('InlineLinkButton', () => {
     expect(down.preventDefault).not.toHaveBeenCalled();
   });
 
+  it('is a polite live region when asked, so a label swap is read out', () => {
+    expect(mount().span.getAttribute('aria-live')).toBeNull();
+    dispose?.();
+    expect(
+      mount('action', undefined, 'polite').span.getAttribute('aria-live')
+    ).toBe('polite');
+  });
+
   it('is pressed by a click', () => {
     const { span, onClick } = mount();
     (span.$$click as (e: unknown) => void)({
@@ -242,35 +265,75 @@ describe('InlineLinkButton', () => {
   });
 
   describe('busy, while what it started is still running', () => {
-    const ring = (span: FakeElement) =>
-      span.childNodes.find(
-        c =>
-          c instanceof FakeElement && c.getAttribute('aria-hidden') === 'true'
+    const descendants = (el: FakeElement): FakeElement[] =>
+      el.childNodes.flatMap(c =>
+        c instanceof FakeElement ? [c, ...descendants(c)] : []
       );
+    // The ring: the library's Spinner, decorative.
+    const ring = (span: FakeElement) =>
+      descendants(span).find(c => c.getAttribute('aria-hidden') === 'true');
+    const click = (span: FakeElement) =>
+      (span.$$click as (e: unknown) => void)({
+        currentTarget: span,
+        target: span,
+      });
 
     it('says so to assistive technology, and draws a ring before its words', () => {
       const { span } = mount('action', () => true);
       expect(span.getAttribute('aria-busy')).toBe('true');
       expect(span.getAttribute('aria-disabled')).toBe('true');
       expect(ring(span)).toBeDefined();
-      expect(span.childNodes.indexOf(ring(span)!)).toBeLessThan(
+      const ringHolder = span.childNodes.find(
+        c => c instanceof FakeElement && descendants(c).includes(ring(span)!)
+      )!;
+      expect(span.childNodes.indexOf(ringHolder)).toBeLessThan(
         span.childNodes.findIndex(
           c => c instanceof FakeText && c.data === 'Incoterm'
         )
       );
-      // Still in the tab order, so focus stays put while it runs.
-      expect(span.getAttribute('tabindex')).toBe('0');
     });
 
-    it('ignores a click, Enter and Space until it ends', () => {
+    it("draws the ring at the text's size, without announcing it a second time", () => {
+      const { span } = mount('action', () => true);
+      const spinner = ring(span)!;
+      // Decorative: aria-busy on the link already says it is working.
+      expect(spinner.getAttribute('role')).toBeNull();
+      expect(spinner.getAttribute('aria-label')).toBeNull();
+      // Sized in em, so it follows the sentence's text.
+      expect(spinner.style.props.get('font-size')).toBe('0.85em');
+    });
+
+    it('ignores a click, Enter and Space until it ends, keeping its place in the tab order', () => {
       const { span, onClick, key } = mount('action', () => true);
-      (span.$$click as (e: unknown) => void)({
-        currentTarget: span,
-        target: span,
-      });
+      click(span);
+      const enter = key('keydown', 'Enter');
+      const spaceDown = key('keydown', ' ');
+      const spaceUp = key('keyup', ' ');
+      // The press is ignored, not just marked as disabled.
+      expect(onClick).not.toHaveBeenCalled();
+      // The keys are still taken, so Space doesn't scroll the page away.
+      expect(enter.preventDefault).toHaveBeenCalled();
+      expect(spaceDown.preventDefault).toHaveBeenCalled();
+      expect(spaceUp.preventDefault).toHaveBeenCalled();
+      // Still focusable and not natively disabled, so focus stays on it.
+      expect(span.getAttribute('tabindex')).toBe('0');
+      expect(span.getAttribute('disabled')).toBeNull();
+    });
+
+    it('is pressed again once it ends', () => {
+      const [busy, setBusy] = createSignal(true);
+      // An accessor handed on as one: the JSX inside mount reads it.
+      // eslint-disable-next-line solid/reactivity
+      const { span, onClick, key } = mount('action', busy);
+      click(span);
+      expect(onClick).not.toHaveBeenCalled();
+      setBusy(false);
+      expect(span.getAttribute('aria-busy')).toBeNull();
+      expect(ring(span)).toBeUndefined();
+      click(span);
       key('keydown', 'Enter');
       key('keyup', ' ');
-      expect(onClick).not.toHaveBeenCalled();
+      expect(onClick).toHaveBeenCalledTimes(3);
     });
 
     it('has no busy state or ring otherwise', () => {

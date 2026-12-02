@@ -45,10 +45,6 @@ import {
 } from './toolbarState';
 import { autoFitWidth } from './autoFitWidth';
 import {
-  emptyPageSurfaceAttribute,
-  showsEmptyPage as showsEmptyPageFor,
-} from './emptyPageState';
-import {
   displayedRows,
   groupPositions,
   NO_GROUP_RUNS,
@@ -334,14 +330,6 @@ export type DataTableProps<T, K extends string, G extends string = never> = {
    * rule (ui-standards › tables § empty & loading).
    */
   emptyPage?: JSX.Element;
-  /**
-   * What the empty page sits on. `table` (default): the table's own white,
-   * as the table it stands in for. `page`: the page body shows through it,
-   * so on a `Page` with `shaded` the empty page takes the shade and white
-   * panel cards on it stand out (the tender Items tab, #2443). The toolbar
-   * keeps the table's white either way, and nothing changes once rows arrive.
-   */
-  emptyPageSurface?: 'table' | 'page';
   /**
    * Show the empty state's illustration and "Nothing here" heading. Default
    * true. Pass false for a table that sits among other content — a dialog's
@@ -1676,11 +1664,7 @@ export function DataTable<T, K extends string, G extends string = never>(
 
   // The empty page shows in place of the table (see `emptyPage`).
   const showsEmptyPage = () =>
-    showsEmptyPageFor({
-      hasEmptyPage: !!emptyPage(),
-      loading: !!props.loading,
-      rowCount: table.getRowModel().rows.length,
-    });
+    !!emptyPage() && !props.loading && table.getRowModel().rows.length === 0;
 
   const controls = (): JSX.Element => (
     <div
@@ -1887,12 +1871,6 @@ export function DataTable<T, K extends string, G extends string = never>(
           : undefined
       }
       data-no-toolbar={hasToolbar() ? undefined : ''}
-      // The page body shows through the empty page (see `emptyPageSurface`),
-      // only while it shows.
-      data-empty-page-surface={emptyPageSurfaceAttribute(
-        showsEmptyPage(),
-        props.emptyPageSurface
-      )}
       // Body-cell block alignment (see `cellAlign`). Only the opt-in is
       // stamped; the default stays the UA's `middle` on .td.
       data-cell-align={props.cellAlign === 'start' ? 'start' : undefined}

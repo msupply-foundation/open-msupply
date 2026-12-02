@@ -543,6 +543,15 @@ export const FeedbackShowcase = () => {
           <div style={{ 'block-size': '8rem' }}>
             <Spinner center label="Loading report" />
           </div>
+          <Note>
+            Inside a line of text, <code>sizeEm</code> sizes it to the words
+            around it, and <code>decorative</code> drops its role and label
+            where the control it sits in already says it is busy — a busy{' '}
+            <code>InlineLinkButton</code> (Buttons › Inline text action):
+          </Note>
+          <p>
+            <Spinner sizeEm={0.85} decorative /> Handing over the file…
+          </p>
         </DashboardCard>
 
         <DashboardCard
