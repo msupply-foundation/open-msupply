@@ -4891,6 +4891,7 @@
   "tender.items.master-list-title": "Add items from a master list",
   "tender.items.master-list-to-add": "To add",
   "tender.items.month-range": "{{start}} – {{end}}",
+  "tender.items.move-failed": "The move couldn't be saved. The list shows the lines as they are now.",
   "tender.items.move-title_one": "Move item",
   "tender.items.move-title_other": "Move {{count}} items",
   "tender.items.move-to-line": "Move to line…",

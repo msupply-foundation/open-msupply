@@ -2516,3 +2516,41 @@ tr[data-accent='error'] > :first-child::before {
   :is([data-field-message='error'], [data-field-message='warning']) {
   min-inline-size: 16rem;
 }
+
+/* A row dragged by a handle in one of its cells (createRowDrag): lifted, as
+   ReorderableList's row in hand is — a shadow and an accent edge at full
+   strength — on an opaque surface, so the rows it passes over don't show
+   through its cells. It paints above the other rows and under the sticky
+   header (z 2): while it drags, the other rows' pinned cells come down from
+   their z 1, which only matters on a horizontal scroll, and nothing scrolls
+   sideways mid-drag. The body carries the grabbing cursor, since it holds the
+   pointer wherever it goes. */
+.table > tbody[data-dragging] {
+  cursor: grabbing;
+}
+
+.table > tbody[data-dragging] > tr > [data-pinned] {
+  z-index: 0;
+}
+
+.table > tbody > tr[data-dragging] {
+  position: relative;
+  z-index: 1;
+  background: var(--surface-raised);
+  outline: 1px solid var(--secondary-main);
+  box-shadow: var(--shadow-3);
+}
+
+/* In card view the row is a full-width band around a rounded card, so the
+   card is what lifts: the band stays clear, and the shadow and accent edge
+   follow the card's own corners. */
+.table > tbody > tr.cardRow[data-dragging] {
+  background: none;
+  outline: none;
+  box-shadow: none;
+}
+
+.cardRow[data-dragging] > .cardCell > .card {
+  border-color: var(--secondary-main);
+  box-shadow: var(--shadow-3);
+}

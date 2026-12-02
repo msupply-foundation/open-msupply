@@ -1,9 +1,10 @@
+use crate::download_name::content_disposition;
 use actix_web::{
     HttpRequest, HttpResponse, Responder,
     dev::HttpServiceFactory,
     http::{
         StatusCode,
-        header::{AUTHORIZATION, ContentDisposition, DispositionParam, DispositionType},
+        header::{AUTHORIZATION, DispositionType},
     },
     post,
     web::{self, Data, Json},
@@ -140,10 +141,10 @@ async fn download_file(
 
     let response = match result {
         Ok((named_file, file_description)) => named_file
-            .set_content_disposition(ContentDisposition {
-                disposition: DispositionType::Inline,
-                parameters: vec![DispositionParam::Filename(file_description.name)],
-            })
+            .set_content_disposition(content_disposition(
+                DispositionType::Inline,
+                &file_description.name,
+            ))
             .into_response(&http_req),
         Err(error) => {
             let status = match &error {

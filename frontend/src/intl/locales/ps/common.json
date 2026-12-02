@@ -4925,6 +4925,7 @@
   "tender.items.master-list-title": "له ماسټر لیست څخه توکي اضافه کړئ",
   "tender.items.master-list-to-add": "اضافه کیږي",
   "tender.items.month-range": "{{start}} – {{end}}",
+  "tender.items.move-failed": "لیږد خوندي نه شو. لیست کرښې هماغسې ښيي لکه څنګه چې اوس دي.",
   "tender.items.move-title_one": "توکی ولیږدوئ",
   "tender.items.move-title_other": "{{count}} توکي ولیږدوئ",
   "tender.items.move-to-line": "کرښې ته لیږدول…",
