@@ -112,7 +112,7 @@ export const showsAddItems = (
  * Add items' tooltip while it is shown disabled, at Confirmed: items are
  * locked (core S5). `undefined` wherever it can be pressed.
  */
-export const addItemsTitle = (
+export const addItemsReason = (
   status: TenderStatus,
   canMutate: boolean
 ): string | undefined =>
