@@ -27,7 +27,6 @@ pub struct UpdateTenderAdvertisingRouteInput {
 #[derive(PartialEq, Debug)]
 pub enum UpdateTenderAdvertisingRouteError {
     TenderDoesNotExist,
-    NotThisStoreTender,
     /// The route changes only until the tender is sent: in Planning, or Confirmed and not yet
     /// uploaded to HSH.
     RouteLocked,
@@ -133,7 +132,8 @@ pub fn update_tender_advertising_route(
             )?;
 
             repository
-                .find_one_by_id(&updated.id)?
+                // Any store's read: the supplier validate checked, read back after the change
+                .find_one_by_id_any_store(&updated.id)?
                 .ok_or(UpdateTenderAdvertisingRouteError::UpdatedRecordNotFound)
         })
         .map_err(
@@ -193,9 +193,6 @@ impl From<TenderLookupError> for UpdateTenderAdvertisingRouteError {
         match error {
             TenderLookupError::DoesNotExist => {
                 UpdateTenderAdvertisingRouteError::TenderDoesNotExist
-            }
-            TenderLookupError::NotThisStore => {
-                UpdateTenderAdvertisingRouteError::NotThisStoreTender
             }
             TenderLookupError::DatabaseError(error) => {
                 UpdateTenderAdvertisingRouteError::DatabaseError(error)

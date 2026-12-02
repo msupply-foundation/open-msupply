@@ -43,12 +43,12 @@ async fn deleting_a_quote() {
     // covers: OMS-REG-PRCM-SRC-08.6
     assert_eq!(
         TenderDocumentRowRepository::new(&fixture.connection)
-            .find_one_by_id(QUOTE_1B_PHOTO)
+            .find_one_by_id_any_store(QUOTE_1B_PHOTO)
             .unwrap(),
         None
     );
     let version = TenderDocumentVersionRowRepository::new(&fixture.connection)
-        .find_one_by_id(QUOTE_1B_PHOTO_VERSION)
+        .find_one_by_id_any_store(QUOTE_1B_PHOTO_VERSION)
         .unwrap()
         .unwrap();
     assert!(version.removed_datetime.is_some());
@@ -118,7 +118,7 @@ async fn a_delete_needs_a_reason() {
     assert!(fixture.quote(QUOTE_1B).is_some());
     assert!(
         TenderDocumentRowRepository::new(&fixture.connection)
-            .find_one_by_id(QUOTE_1B_PHOTO)
+            .find_one_by_id_any_store(QUOTE_1B_PHOTO)
             .unwrap()
             .is_some()
     );
@@ -183,7 +183,7 @@ async fn quotes_are_deleted_from_responses_received_until_finalised() {
 
     assert_eq!(
         fixture.delete(delete(OTHER_STORE_QUOTE, "Withdrawn")),
-        Err(DeleteTenderQuoteError::NotThisStoreTender)
+        Err(DeleteTenderQuoteError::TenderQuoteDoesNotExist)
     );
     assert!(fixture.quote(OTHER_STORE_QUOTE).is_some());
     assert_eq!(

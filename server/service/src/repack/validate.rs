@@ -1,6 +1,9 @@
 use repository::{RepositoryError, StockLine, StockLineRow, StorageConnection};
 
-use crate::common::{CommonStockLineError, check_stock_line_exists};
+use crate::{
+    check_location_in_store,
+    common::{CommonStockLineError, check_stock_line_exists},
+};
 
 use super::insert::{InsertRepack, InsertRepackError};
 
@@ -25,6 +28,12 @@ pub fn validate(
 
     if check_packs_are_fractional(input, &stock_line.stock_line_row) {
         return Err(CannotHaveFractionalPack);
+    }
+
+    if let Some(location_id) = &input.new_location_id
+        && !check_location_in_store(connection, store_id, location_id)?
+    {
+        return Err(LocationDoesNotExist);
     }
 
     Ok(stock_line)

@@ -121,14 +121,19 @@ async fn remove_tender_suppliers() {
     // covers: OMS-REG-PRCM-SRC-02.11
     // covers: OMS-REG-PRCM-SRC-02.33
     assert_eq!(result("plain"), Ok("plain"));
-    assert!(suppliers.find_one_by_id("plain").unwrap().is_none());
+    assert!(
+        suppliers
+            .find_one_by_id_any_store("plain")
+            .unwrap()
+            .is_none()
+    );
 
     // covers: OMS-REG-PRCM-SRC-02.15
     // Each version is marked removed, and the document goes with its supplier.
     for file_id in ["plain_file_1", "plain_file_2"] {
         assert!(
             versions
-                .find_one_by_id(file_id)
+                .find_one_by_id_any_store(file_id)
                 .unwrap()
                 .unwrap()
                 .removed_datetime
@@ -138,7 +143,7 @@ async fn remove_tender_suppliers() {
     }
     assert!(
         documents
-            .find_one_by_id("plain_document")
+            .find_one_by_id_any_store("plain_document")
             .unwrap()
             .is_none()
     );
@@ -162,11 +167,21 @@ async fn remove_tender_suppliers() {
 
     // covers: OMS-REG-PRCM-SRC-02.12
     assert_eq!(result("quoted"), Err(&Error::SupplierHasQuotes));
-    assert!(suppliers.find_one_by_id("quoted").unwrap().is_some());
+    assert!(
+        suppliers
+            .find_one_by_id_any_store("quoted")
+            .unwrap()
+            .is_some()
+    );
 
     // covers: OMS-REG-PRCM-SRC-02.13
     assert_eq!(result("from_hsh"), Err(&Error::SupplierAddedByHsh));
-    assert!(suppliers.find_one_by_id("from_hsh").unwrap().is_some());
+    assert!(
+        suppliers
+            .find_one_by_id_any_store("from_hsh")
+            .unwrap()
+            .is_some()
+    );
 
     assert_eq!(result("finalised_a"), Err(&Error::TenderIsFinalised));
     assert_eq!(result("missing"), Err(&Error::TenderSupplierDoesNotExist));
@@ -177,7 +192,7 @@ async fn remove_tender_suppliers() {
     );
     assert_eq!(
         service.delete_tender_suppliers(&context, "store_b", vec!["quoted".to_string()])[0].result,
-        Err(Error::NotThisStoreTender)
+        Err(Error::TenderSupplierDoesNotExist)
     );
 
     // covers: OMS-REG-PRCM-SRC-02.30
@@ -188,5 +203,10 @@ async fn remove_tender_suppliers() {
         service.delete_tender_suppliers(&context, &store_id, vec!["quoted".to_string()])[0].result,
         Ok("quoted".to_string())
     );
-    assert!(suppliers.find_one_by_id("quoted").unwrap().is_none());
+    assert!(
+        suppliers
+            .find_one_by_id_any_store("quoted")
+            .unwrap()
+            .is_none()
+    );
 }

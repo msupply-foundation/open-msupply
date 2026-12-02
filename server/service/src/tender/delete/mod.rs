@@ -20,7 +20,6 @@ mod test;
 #[derive(PartialEq, Debug)]
 pub enum DeleteTenderError {
     TenderDoesNotExist,
-    NotThisStoreTender,
     /// Only a tender in Planning can be deleted.
     TenderNotInPlanning,
     /// A tender that has been confirmed is part of the record, even after it is returned to
@@ -144,7 +143,6 @@ impl From<TenderLookupError> for DeleteTenderError {
     fn from(error: TenderLookupError) -> Self {
         match error {
             TenderLookupError::DoesNotExist => DeleteTenderError::TenderDoesNotExist,
-            TenderLookupError::NotThisStore => DeleteTenderError::NotThisStoreTender,
             TenderLookupError::DatabaseError(error) => DeleteTenderError::DatabaseError(error),
         }
     }

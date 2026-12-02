@@ -30,7 +30,8 @@ export interface DeleteStockMovementsActionProps {
 //
 // Untyped is not unreadable: the server writes the service-error variant into
 // extensions.details, and every refusal this mutation raises is a unit variant
-// — RelocationAlreadyFinalised, RelocationDoesNotExist, NotThisStoreRelocation
+// — RelocationAlreadyFinalised and RelocationDoesNotExist (another store's
+// relocation reads as not existing)
 // (server graphql/stock_relocation → mutations/delete.rs `map_error`) — so
 // rejectionFrom translates the actual cause. It names the finalised case ONLY
 // when that is the case; hard-coding it reported a reason that was not the

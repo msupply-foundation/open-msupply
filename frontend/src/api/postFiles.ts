@@ -61,11 +61,6 @@ export const readFileId = (payload: unknown): string | undefined => {
 export type UploadOutcome =
   { kind: 'uploaded'; fileId: string } | { kind: 'failed'; message: string };
 
-// `/upload`'s refusal of a request with no session: a 500 with this plain
-// text, not a 401. A 401 is read the same way, should the route ever answer
-// one.
-const SIGNED_OUT_TEXT = 'You need to be logged in';
-
 // A reason worth showing: one short line of plain text. Anything longer, or
 // an HTML error page, is left out and the status stands alone.
 const shortReason = (text: string): string | undefined => {
@@ -92,11 +87,8 @@ export const uploadFile = async (file: File): Promise<UploadOutcome> => {
   if (!response.ok) {
     const status = `${response.status} ${response.statusText}`.trim();
     const reason = shortReason(await response.text().catch(() => ''));
-    if (
-      response.status === 401 ||
-      (response.status === 500 && reason === SIGNED_OUT_TEXT)
-    )
-      reportUnauthenticated();
+    // `/upload` refuses a request with no session with a 401
+    if (response.status === 401) reportUnauthenticated();
     return {
       kind: 'failed',
       message: reason ? `${status}: ${reason}` : status,

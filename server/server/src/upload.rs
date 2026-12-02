@@ -16,7 +16,10 @@ use service::{
 
 use std::slice;
 
-use crate::{authentication::validate_cookie_auth, static_files::refuse_files_that_run_script};
+use crate::{
+    authentication::{auth_error_response, validate_cookie_auth},
+    static_files::refuse_files_that_run_script,
+};
 
 pub fn get_default_directory(settings: &Settings) -> TempFileConfig {
     TempFileConfig::default().directory(&settings.server.base_dir)
@@ -42,8 +45,8 @@ async fn upload(
     request: HttpRequest,
 ) -> HttpResponse {
     // Check that the user is authenticated
-    if validate_cookie_auth(request.clone(), &auth_data).is_err() {
-        return HttpResponse::InternalServerError().body("You need to be logged in");
+    if let Err(error) = validate_cookie_auth(request.clone(), &auth_data) {
+        return auth_error_response(error, "You need to be logged in").error_response();
     };
 
     // `/files` serves what's uploaded here inline on the app's own origin, so a file a
@@ -113,8 +116,8 @@ mod tests {
             test::call_service(&app, request).await.status()
         };
 
-        // Under the limit it reaches the login check.
-        assert_eq!(send(1024).await, StatusCode::INTERNAL_SERVER_ERROR);
+        // Under the limit it reaches the login check, which refuses it as not signed in.
+        assert_eq!(send(1024).await, StatusCode::UNAUTHORIZED);
         assert!(send(50 * 1024 * 1024 + 1).await.is_client_error());
     }
 }

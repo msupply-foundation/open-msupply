@@ -32,7 +32,6 @@ pub struct TenderExchangeRateDetail {
 #[derive(Debug, PartialEq)]
 pub enum GetTenderExchangeRatesError {
     TenderDoesNotExist,
-    NotThisStoreTender,
     DatabaseError(RepositoryError),
 }
 
@@ -96,7 +95,6 @@ impl From<TenderLookupError> for GetTenderExchangeRatesError {
     fn from(error: TenderLookupError) -> Self {
         match error {
             TenderLookupError::DoesNotExist => GetTenderExchangeRatesError::TenderDoesNotExist,
-            TenderLookupError::NotThisStore => GetTenderExchangeRatesError::NotThisStoreTender,
             TenderLookupError::DatabaseError(error) => {
                 GetTenderExchangeRatesError::DatabaseError(error)
             }

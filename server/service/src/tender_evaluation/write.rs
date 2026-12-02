@@ -22,7 +22,6 @@ use crate::{activity_log::activity_log_entry_with_diff_keeping, service_provider
 #[derive(Debug, PartialEq)]
 pub enum EvaluationWriteCheckError {
     TenderDoesNotExist,
-    NotThisStoreTender,
     /// Before Responses Received there are no quotes to evaluate.
     EvaluationNotStarted,
     /// At Responses Received, evaluation opens once the response deadline has passed.
@@ -34,7 +33,7 @@ pub enum EvaluationWriteCheckError {
     DatabaseError(RepositoryError),
 }
 
-/// The tender, when it is the store's and its evaluation can be changed at `now`: from
+/// The store's tender, when its evaluation can be changed at `now`: from
 /// Responses Received once the response deadline has passed, through Evaluation and
 /// Negotiation & Award, and not once it is Finalised.
 ///
@@ -48,11 +47,8 @@ pub fn check_evaluation_open(
     now: NaiveDateTime,
 ) -> Result<TenderRow, EvaluationWriteCheckError> {
     let tender = TenderRowRepository::new(connection)
-        .find_one_by_id_for_update(tender_id)?
+        .find_one_by_id_for_update(store_id, tender_id)?
         .ok_or(EvaluationWriteCheckError::TenderDoesNotExist)?;
-    if tender.store_id != store_id {
-        return Err(EvaluationWriteCheckError::NotThisStoreTender);
-    }
     match tender.status {
         TenderStatus::Planning | TenderStatus::Confirmed | TenderStatus::Advertised => {
             Err(EvaluationWriteCheckError::EvaluationNotStarted)
@@ -119,8 +115,9 @@ pub(crate) fn quote_supplier_name(
     connection: &StorageConnection,
     quote: &TenderQuoteRow,
 ) -> Result<String, RepositoryError> {
-    let Some(supplier) =
-        TenderSupplierRowRepository::new(connection).find_one_by_id(&quote.tender_supplier_id)?
+    // The quote was read within the request's store, so its supplier is that store's too.
+    let Some(supplier) = TenderSupplierRowRepository::new(connection)
+        .find_one_by_id_any_store(&quote.tender_supplier_id)?
     else {
         return Ok(String::new());
     };

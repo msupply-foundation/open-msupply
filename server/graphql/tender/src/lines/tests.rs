@@ -668,7 +668,7 @@ async fn graphql_tender_line_changes_need_create_and_edit_tenders() {
     assert_eq!(refused["errors"][0]["message"], "Forbidden");
     assert!(
         TenderLineRowRepository::new(&connection)
-            .find_one_by_id("by_viewer")
+            .find_one_by_id_any_store("by_viewer")
             .unwrap()
             .is_none()
     );

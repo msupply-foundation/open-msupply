@@ -135,7 +135,7 @@ fn seed(connection: &StorageConnection, status: TenderStatus) {
 
 fn quote_row(connection: &StorageConnection, id: &str) -> Option<TenderQuoteRow> {
     TenderQuoteRowRepository::new(connection)
-        .find_one_by_id(id)
+        .find_one_by_id_any_store(id)
         .unwrap()
 }
 
@@ -365,7 +365,7 @@ async fn graphql_supplier_tender_quotes() {
     let (connection, _, settings) = setup("graphql_supplier_tender_quotes").await;
     seed(&connection, TenderStatus::Finalised);
     let supplier = TenderSupplierRowRepository::new(&connection)
-        .find_one_by_id("supplier_a")
+        .find_one_by_id_any_store("supplier_a")
         .unwrap()
         .unwrap();
     TenderSupplierRowRepository::new(&connection)

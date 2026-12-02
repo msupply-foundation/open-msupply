@@ -213,7 +213,7 @@ impl Fixture {
                     ambiguous_manufacturers: Vec::new(),
                     replaced_quote_count: 0,
                     quotes_loaded_datetime: TenderSupplierRowRepository::new(&self.connection)
-                        .find_one_by_id(tender_supplier_id)
+                        .find_one_by_id_any_store(tender_supplier_id)
                         .unwrap()
                         .and_then(|supplier| supplier.quotes_loaded_datetime),
                 },
@@ -251,14 +251,14 @@ impl Fixture {
 
     fn tender(&self, id: &str) -> TenderRow {
         TenderRowRepository::new(&self.connection)
-            .find_one_by_id(id)
+            .find_one_by_id_any_store(id)
             .unwrap()
             .unwrap()
     }
 
     fn supplier(&self, id: &str) -> TenderSupplierRow {
         TenderSupplierRowRepository::new(&self.connection)
-            .find_one_by_id(id)
+            .find_one_by_id_any_store(id)
             .unwrap()
             .unwrap()
     }
@@ -1423,12 +1423,12 @@ async fn replacing_a_suppliers_quotes() {
     // The replaced quote's document goes with it; its version is kept, marked removed.
     assert_eq!(
         TenderDocumentRowRepository::new(&fixture.connection)
-            .find_one_by_id(&photo_document.id)
+            .find_one_by_id_any_store(&photo_document.id)
             .unwrap(),
         None
     );
     let photo = TenderDocumentVersionRowRepository::new(&fixture.connection)
-        .find_one_by_id("load_quote_photo_v1")
+        .find_one_by_id_any_store("load_quote_photo_v1")
         .unwrap()
         .unwrap();
     assert!(photo.removed_datetime.is_some());
@@ -1725,7 +1725,7 @@ async fn a_tender_advertised_through_hsh_loads_no_quote_template() {
     let mut template = fixture.template(SUPPLIER_A);
     fill(&mut template, LINE_1_ROW, &offer());
     let tenders = TenderRowRepository::new(&fixture.connection);
-    let tender = tenders.find_one_by_id(TENDER).unwrap().unwrap();
+    let tender = tenders.find_one_by_id_any_store(TENDER).unwrap().unwrap();
     tenders
         .upsert_one(&TenderRow {
             advertising_route: Some(TenderAdvertisingRoute::Hsh),

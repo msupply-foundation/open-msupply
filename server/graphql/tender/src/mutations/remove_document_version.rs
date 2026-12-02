@@ -66,15 +66,16 @@ pub fn remove_tender_document_version(
 ) -> Result<RemoveDocumentVersionResponse> {
     let service_context = mutate_tender_context(ctx, store_id)?;
 
-    let owner_resource = match document_version_owner_kind(&service_context.connection, &input.id)
-        .map_err(StandardGraphqlError::from_repository_error)?
-    {
-        Some(TenderDocumentOwnerKind::Supplier | TenderDocumentOwnerKind::Quote) => {
-            Some(Resource::QueryTenderQuote)
-        }
-        Some(TenderDocumentOwnerKind::Contract) => Some(Resource::QueryTenderContract),
-        Some(TenderDocumentOwnerKind::Tender) | None => None,
-    };
+    let owner_resource =
+        match document_version_owner_kind(&service_context.connection, store_id, &input.id)
+            .map_err(StandardGraphqlError::from_repository_error)?
+        {
+            Some(TenderDocumentOwnerKind::Supplier | TenderDocumentOwnerKind::Quote) => {
+                Some(Resource::QueryTenderQuote)
+            }
+            Some(TenderDocumentOwnerKind::Contract) => Some(Resource::QueryTenderContract),
+            Some(TenderDocumentOwnerKind::Tender) | None => None,
+        };
     if let Some(resource) = owner_resource {
         validate_auth(
             ctx,
@@ -97,17 +98,19 @@ pub fn remove_tender_document_version(
     )
 }
 
-/// The kind of owner whose document this is a version of, if the version exists.
+/// The kind of owner whose document this is a version of, if the version is the store's.
 fn document_version_owner_kind(
     connection: &StorageConnection,
+    store_id: &str,
     id: &str,
 ) -> Result<Option<TenderDocumentOwnerKind>, repository::RepositoryError> {
-    let Some(version) = TenderDocumentVersionRowRepository::new(connection).find_one_by_id(id)?
+    let Some(version) =
+        TenderDocumentVersionRowRepository::new(connection).find_one_by_id(store_id, id)?
     else {
         return Ok(None);
     };
     Ok(TenderDocumentRowRepository::new(connection)
-        .find_one_by_id(&version.tender_document_id)?
+        .find_one_by_id(store_id, &version.tender_document_id)?
         .map(|document| purpose_owner_kind(document.purpose)))
 }
 
@@ -132,9 +135,6 @@ fn map_error(error: ServiceError) -> Result<RemoveDocumentVersionErrorInterface>
 
     let structured = match error {
         ServiceError::VersionDoesNotExist => Interface::RecordNotFound(RecordNotFound),
-        ServiceError::NotThisStoreTender => {
-            Interface::RecordBelongsToAnotherStore(RecordBelongsToAnotherStore)
-        }
         ServiceError::TenderIsFinalised => Interface::TenderIsFinalised(TenderIsFinalised),
         ServiceError::DocumentsForSuppliersLocked => {
             Interface::DocumentsForSuppliersLocked(DocumentsForSuppliersLocked)

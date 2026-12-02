@@ -344,7 +344,7 @@ mod test {
         let service = service_provider.invoice_service;
         let stock_line_repo = StockLineRowRepository::new(&connection);
         let stock_before = stock_line_repo
-            .find_one_by_id(&mock_stock_line_a().id)
+            .find_one_by_id_any_store(&mock_stock_line_a().id)
             .unwrap()
             .unwrap();
 
@@ -370,7 +370,7 @@ mod test {
         );
         assert_eq!(
             stock_line_repo
-                .find_one_by_id(&mock_stock_line_a().id)
+                .find_one_by_id_any_store(&mock_stock_line_a().id)
                 .unwrap()
                 .unwrap(),
             stock_before
@@ -405,7 +405,7 @@ mod test {
 
         // Picking took the stock line's packs out of stock
         let stock_after = stock_line_repo
-            .find_one_by_id(&mock_stock_line_a().id)
+            .find_one_by_id_any_store(&mock_stock_line_a().id)
             .unwrap()
             .unwrap();
         assert_eq!(

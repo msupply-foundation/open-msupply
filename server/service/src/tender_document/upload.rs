@@ -64,7 +64,6 @@ pub struct RecordTenderDocumentUploadInput {
 #[derive(Debug, PartialEq)]
 pub enum UploadTenderDocumentError {
     TenderDoesNotExist,
-    NotThisStoreTender,
     /// Nothing on a finalised tender can change.
     TenderIsFinalised,
     /// Documents for suppliers lock when the tender leaves Planning.
@@ -128,7 +127,7 @@ pub fn prepare_returned_quote_template(
     tender_supplier_id: &str,
     file_name: &str,
 ) -> Result<TenderDocumentUploadTarget, UploadTenderDocumentError> {
-    let upload = returned_quote_template(&ctx.connection, tender_supplier_id, file_name)?;
+    let upload = returned_quote_template(&ctx.connection, store_id, tender_supplier_id, file_name)?;
     prepare(ctx, store_id, &upload, UploadSource::LoadedQuotes)
 }
 
@@ -145,7 +144,8 @@ pub fn record_returned_quote_template(
         document_id,
         file,
     } = input;
-    let upload = returned_quote_template(&ctx.connection, &tender_supplier_id, &file_name)?;
+    let upload =
+        returned_quote_template(&ctx.connection, store_id, &tender_supplier_id, &file_name)?;
     record(
         ctx,
         store_id,
@@ -161,11 +161,12 @@ pub fn record_returned_quote_template(
 /// The upload of a returned quote template to the invited supplier.
 fn returned_quote_template(
     connection: &StorageConnection,
+    store_id: &str,
     tender_supplier_id: &str,
     file_name: &str,
 ) -> Result<UploadTenderDocumentInput, UploadTenderDocumentError> {
     let supplier = TenderSupplierRowRepository::new(connection)
-        .find_one_by_id(tender_supplier_id)?
+        .find_one_by_id(store_id, tender_supplier_id)?
         .ok_or(UploadTenderDocumentError::OwnerDoesNotExist)?;
     Ok(UploadTenderDocumentInput {
         tender_id: supplier.tender_id,
@@ -247,7 +248,8 @@ fn record(
             let tender = validate(connection, store_id, upload, source)?;
 
             let document_repository = TenderDocumentRowRepository::new(connection);
-            match document_repository.find_one_by_id(document_id)? {
+            // Any store's: an id another store's document has is refused below, not overwritten
+            match document_repository.find_one_by_id_any_store(document_id)? {
                 Some(document) => {
                     let matches = document.tender_id == tender.id
                         && document.purpose == upload.purpose
@@ -273,7 +275,11 @@ fn record(
             document_repository.upsert_one(&new_document(document_id, upload))?;
 
             let version_repository = TenderDocumentVersionRowRepository::new(connection);
-            if version_repository.find_one_by_id(&file.id)?.is_some() {
+            // Any store's: a new version's file id mustn't be taken in any store
+            if version_repository
+                .find_one_by_id_any_store(&file.id)?
+                .is_some()
+            {
                 return Err(UploadTenderDocumentError::FileAlreadyRecorded);
             }
             let version = TenderDocumentVersionRow {
@@ -331,7 +337,7 @@ fn validate(
     if purpose_owner_kind(input.purpose) != input.owner.kind() {
         return Err(UploadTenderDocumentError::PurposeNotAllowedForOwner);
     }
-    if !owner_is_on_tender(connection, &tender.id, &input.owner)? {
+    if !owner_is_on_tender(connection, store_id, &tender.id, &input.owner)? {
         return Err(UploadTenderDocumentError::OwnerDoesNotExist);
     }
     match document_lock(&tender, input.purpose) {
@@ -348,25 +354,26 @@ fn validate(
 
 fn owner_is_on_tender(
     connection: &StorageConnection,
+    store_id: &str,
     tender_id: &str,
     owner: &TenderDocumentOwner,
 ) -> Result<bool, RepositoryError> {
     let supplier_on_tender = |supplier_id: &str| -> Result<bool, RepositoryError> {
         Ok(TenderSupplierRowRepository::new(connection)
-            .find_one_by_id(supplier_id)?
+            .find_one_by_id(store_id, supplier_id)?
             .is_some_and(|supplier| supplier.tender_id == tender_id))
     };
     match owner {
         TenderDocumentOwner::Tender => Ok(true),
         TenderDocumentOwner::Supplier(id) => supplier_on_tender(id),
         TenderDocumentOwner::Quote(id) => {
-            match TenderQuoteRowRepository::new(connection).find_one_by_id(id)? {
+            match TenderQuoteRowRepository::new(connection).find_one_by_id(store_id, id)? {
                 Some(quote) => supplier_on_tender(&quote.tender_supplier_id),
                 None => Ok(false),
             }
         }
         TenderDocumentOwner::Contract(id) => {
-            match TenderContractRowRepository::new(connection).find_one_by_id(id)? {
+            match TenderContractRowRepository::new(connection).find_one_by_id(store_id, id)? {
                 Some(contract) => supplier_on_tender(&contract.tender_supplier_id),
                 None => Ok(false),
             }
@@ -458,7 +465,6 @@ impl From<TenderLookupError> for UploadTenderDocumentError {
     fn from(error: TenderLookupError) -> Self {
         match error {
             TenderLookupError::DoesNotExist => UploadTenderDocumentError::TenderDoesNotExist,
-            TenderLookupError::NotThisStore => UploadTenderDocumentError::NotThisStoreTender,
             TenderLookupError::DatabaseError(error) => {
                 UploadTenderDocumentError::DatabaseError(error)
             }

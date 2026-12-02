@@ -253,7 +253,7 @@ async fn tender_evaluation_lines_only_for_the_stores_tender() {
             input("other_store_tender"),
             util::date_now()
         ),
-        Err(TenderEvaluationReadError::NotThisStoreTender)
+        Err(TenderEvaluationReadError::TenderDoesNotExist)
     );
     assert_eq!(
         service.get_tender_evaluation_lines(

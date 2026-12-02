@@ -1,7 +1,9 @@
 use repository::{InvoiceLine, InvoiceRow, InvoiceType, ItemRow, ItemType, StorageConnection};
 
 use crate::{
-    invoice::{check_invoice_exists, check_invoice_is_editable, check_invoice_type, check_store},
+    invoice::{
+        check_invoice_exists, check_invoice_is_editable, check_invoice_store, check_invoice_type,
+    },
     invoice_line::validate::{check_item_exists, check_line_belongs_to_invoice, check_line_exists},
     validate::check_other_party_store_is_disabled,
 };
@@ -28,7 +30,7 @@ pub fn validate(
         return Err(UpdateOutboundShipmentServiceLineError::NotAServiceItem);
     }
 
-    if !check_store(&invoice, store_id) {
+    if !check_invoice_store(&invoice, store_id) {
         return Err(NotThisStoreInvoice);
     }
     if !check_invoice_type(&invoice, InvoiceType::OutboundShipment) {
