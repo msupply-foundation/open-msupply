@@ -15,7 +15,6 @@ import { gated } from '@/api/gated';
 import { hasPermission } from '@/store/storeContext';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { StatusBadge } from '@/ui/elements/feedback/StatusBadge';
-import { Text } from '@/ui/elements/typography/Text';
 import { EyeIcon, EyeOffIcon, LockIcon } from '@/ui/icons';
 import { ContentContainer } from '@/ui/layout/ContentContainer/ContentContainer';
 import { DetailCard } from '@/ui/layout/Detail/DetailCard';
@@ -58,7 +57,6 @@ import {
   type PlanField,
 } from './planDetails';
 import { TenderPlan, UpdateTenderDetails } from './tenderPlan.generated';
-import styles from './PlanTab.module.css';
 
 /** The internal card's "Your team only" badge, which describes Notes. */
 const TEAM_ONLY_ID = 'tender-plan-notes-team-only';
@@ -311,10 +309,11 @@ export const PlanTab: Component = () => {
                   describedBy={TEAM_ONLY_ID}
                   onChange={save}
                 />
-                <FormSection title={t('label.documents')} headingLevel="h3">
-                  <Text variant="body" class={styles.examples}>
-                    {t('tender.plan.internal-documents-examples')}
-                  </Text>
+                <FormSection
+                  title={t('label.documents')}
+                  headingLevel="h3"
+                  description={t('tender.plan.internal-documents-examples')}
+                >
                   <TenderDocumentsPanel
                     storeId={page.storeId}
                     tenderId={page.tenderId}
