@@ -255,6 +255,31 @@ async fn hsh_check_leaves_a_withdrawn_tender() {
 }
 
 #[actix_rt::test]
+async fn hsh_check_leaves_a_closed_tender_hsh_never_published() {
+    let (service_provider, connection) =
+        setup("hsh_check_leaves_a_closed_tender_hsh_never_published").await;
+    let before = tender(&connection);
+    let ctx = service_provider
+        .context(mock_store_a().id, mock_user_account_a().id)
+        .unwrap();
+
+    // covers: OMS-REG-PRCM-HSH-04.18 — Closed on HSH with no publish date: nobody published it,
+    // so the tender stays Confirmed and nothing is logged
+    let check = apply_hsh_check(
+        &ctx,
+        &mock_store_a().id,
+        TENDER,
+        &tender_request(HshTenderRequestStatus::Closed, None),
+        &[],
+        &FixedOffset::east_opt(0).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(check.tender.status, TenderStatus::Confirmed);
+    assert!(tender_logs(&connection, TENDER, ActivityLogType::TenderPublishedOnHsh).is_empty());
+    assert_eq!(tender(&connection), before);
+}
+
+#[actix_rt::test]
 async fn hsh_check_leaves_a_draft_for_the_user_to_publish() {
     let (service_provider, connection) =
         setup("hsh_check_leaves_a_draft_for_the_user_to_publish").await;

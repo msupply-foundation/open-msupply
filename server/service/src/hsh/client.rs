@@ -25,7 +25,6 @@ const INSERT_TENDER_REQUEST: &str = include_str!("operations/insert_tender_reque
 const INSERT_TENDER_REQUEST_LINE: &str =
     include_str!("operations/insert_tender_request_line.graphql");
 const INVITE_SUPPLIER: &str = include_str!("operations/invite_supplier.graphql");
-const UPDATE_TENDER_REQUEST: &str = include_str!("operations/update_tender_request.graphql");
 const TENDER_REQUESTS: &str = include_str!("operations/tender_requests.graphql");
 const QUOTES: &str = include_str!("operations/quotes.graphql");
 const QUOTE_LINES: &str = include_str!("operations/quote_lines.graphql");
@@ -320,15 +319,6 @@ impl HshClient {
             )
             .await?;
         id_of(&invite)
-    }
-
-    pub async fn update_tender_request(
-        &self,
-        input: &HshUpdateTenderRequest,
-    ) -> Result<HshTenderRequest, HshError> {
-        let query = format!("{UPDATE_TENDER_REQUEST}\n{TENDER_REQUEST_FRAGMENT}");
-        self.request_field(&query, json!({ "input": input }), "updateTenderRequest")
-            .await
     }
 
     /// The organisation's tender request with this id, if HSH has it

@@ -165,10 +165,13 @@ pub fn apply_hsh_check(
                 return Err(CheckTenderOnHshError::NotUploaded);
             }
             let repository = TenderRowRepository::new(connection);
-            let published = matches!(
-                tender_request.status,
-                HshTenderRequestStatus::Open | HshTenderRequestStatus::Closed
-            );
+            // Closed counts only once HSH has published it: HSH closes only a tender it has
+            // published, so a Closed request with no publish date wasn't published by anyone.
+            let published = match tender_request.status {
+                HshTenderRequestStatus::Open => true,
+                HshTenderRequestStatus::Closed => tender_request.published_datetime.is_some(),
+                _ => false,
+            };
             let tender = if tender.status == TenderStatus::Confirmed && published {
                 let advertised = TenderRow {
                     status: TenderStatus::Advertised,
