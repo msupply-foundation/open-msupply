@@ -28,7 +28,7 @@ export const RowDragHandle = (props: RowDragHandleProps): JSX.Element => (
     title={props.title ?? t('reorder.drag-handle')}
     aria-hidden="true"
     data-testid={props.testId}
-    data-disabled={props.drag.saving() ? '' : undefined}
+    data-disabled={props.drag.disabled() ? '' : undefined}
     onClick={event => event.stopPropagation()}
     onPointerDown={event => props.drag.start(event, props.rowId)}
   >

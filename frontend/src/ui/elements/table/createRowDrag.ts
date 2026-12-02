@@ -36,8 +36,11 @@ export interface RowDragOptions {
 export interface RowDrag {
   /** The key of the row in hand, from press to release. */
   draggingId: Accessor<string | undefined>;
-  /** While a dropped row's move is being saved: no new drag starts. */
-  saving: Accessor<boolean>;
+  /**
+   * While no drag can start: a dropped row's move is being saved, or the
+   * caller's `disabled` is true.
+   */
+  disabled: Accessor<boolean>;
   /** The handle's pointerdown: picks up the row the handle is in. */
   start: (event: PointerEvent, id: string) => void;
 }
@@ -211,8 +214,10 @@ export const createRowDrag = (options: RowDragOptions): RowDrag => {
     putBack();
   }
 
+  const disabled = () => saving() || (options.disabled?.() ?? false);
+
   const start = (event: PointerEvent, id: string) => {
-    if (container || saving() || options.disabled?.()) return;
+    if (container || disabled()) return;
     // Primary button only; a touch or pen press reports button 0 too.
     if (event.button !== 0) return;
     const handle = event.currentTarget as HTMLElement;
@@ -270,5 +275,5 @@ export const createRowDrag = (options: RowDragOptions): RowDrag => {
     forget();
   });
 
-  return { draggingId, saving, start };
+  return { draggingId, disabled, start };
 };
