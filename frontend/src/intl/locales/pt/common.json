@@ -3582,6 +3582,7 @@
   "tender.items.move-title_one": "Mover item",
   "tender.items.move-title_other": "Mover {{count}} itens",
   "tender.items.move-to-line": "Mover para a linha…",
+  "tender.items.move-to-line-all-selected": "Todas as linhas estão selecionadas, por isso não há para onde movê-las.",
   "tender.items.next-source": "Próximo: Prospecção",
   "tender.items.no-items-added": "nenhum item adicionado",
   "tender.items.no-matches": "Nenhum item corresponde aos filtros.",

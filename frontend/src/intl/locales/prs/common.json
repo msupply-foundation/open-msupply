@@ -4928,6 +4928,7 @@
   "tender.items.move-title_one": "انتقال قلم",
   "tender.items.move-title_other": "انتقال {{count}} قلم",
   "tender.items.move-to-line": "انتقال به خط…",
+  "tender.items.move-to-line-all-selected": "همه سطرها انتخاب شده‌اند، بنابراین جایی برای انتقال آن‌ها نیست.",
   "tender.items.next-source": "بعدی: منبع",
   "tender.items.no-items-added": "هیچ قلمی اضافه نشده است",
   "tender.items.no-matches": "هیچ قلمی با فلترها مطابقت ندارد.",
