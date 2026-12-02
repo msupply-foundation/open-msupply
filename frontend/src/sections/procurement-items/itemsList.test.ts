@@ -1136,7 +1136,7 @@ describe('OMS-REG-PRCM-ITM-12.11 once the tender is marked as sent, Add items is
   });
 });
 
-describe('OMS-REG-PRCM-ITM-12.13 once the upload to Health Supply Hub has started, Add items is not shown', () => {
+describe('OMS-REG-PRCM-ITM-12.14 once the upload to Health Supply Hub has started, Add items is not shown', () => {
   it('is gone at Confirmed once the upload has started, as the tender can no longer return to Planning', () => {
     expect(showsAddItems('CONFIRMED', true, true)).toBe(false);
   });
