@@ -3626,6 +3626,7 @@
   "messages.verify-external-inbound-shipments-not-allowed": "You don't have permission to verify external inbound shipments",
   "messages.verify-inbound-shipments-not-allowed": "You don't have permission to verify inbound shipments",
   "messages.verify-manual-inbound-shipments-not-allowed": "You don't have permission to verify manual inbound shipments",
+  "messages.view-reports-not-allowed": "You don't have permission to view reports",
   "messages.vvm-status-not-allowed": "You don't have permission to record VVM status",
   "messages.waiting-for-central-server": "Waiting for the central server to prepare this site…",
   "messages.waiting-for-sync-status": "Waiting for sync status…",

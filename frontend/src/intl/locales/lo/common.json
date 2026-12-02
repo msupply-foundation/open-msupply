@@ -3505,6 +3505,7 @@
   "messages.verify-external-inbound-shipments-not-allowed": "ທ່ານບໍ່ມີສິດຢືນຢັນໃບຮັບສິນຄ້າເຂົ້າຈາກພາຍນອກ",
   "messages.verify-inbound-shipments-not-allowed": "ທ່ານບໍ່ມີສິດຢືນຢັນໃບຮັບສິນຄ້າເຂົ້າ",
   "messages.verify-manual-inbound-shipments-not-allowed": "ທ່ານບໍ່ມີສິດຢືນຢັນໃບຮັບສິນຄ້າເຂົ້າທີ່ສ້າງດ້ວຍມື",
+  "messages.view-reports-not-allowed": "ທ່ານບໍ່ມີສິດເບິ່ງບົດລາຍງານ",
   "messages.vvm-status-not-allowed": "ທ່ານບໍ່ມີສິດບັນທຶກສະຖານະ VVM",
   "messages.waiting-for-central-server": "ກຳລັງລໍຖ້າເຊີບເວີກາງກຽມສະຖານທີ່ນີ້…",
   "messages.waiting-for-sync-status": "ກຳລັງລໍຖ້າສະຖານະການຊິງຄ໌…",

@@ -1912,6 +1912,7 @@
   "messages.verify-external-inbound-shipments-not-allowed": "ليس لديك إذن للتحقق من التسليمات الداخلة الخارجية",
   "messages.verify-inbound-shipments-not-allowed": "ليس لديك إذن للتحقق من التسليمات الداخلة",
   "messages.verify-manual-inbound-shipments-not-allowed": "ليس لديك إذن للتحقق من التسليمات الداخلة اليدوية",
+  "messages.view-reports-not-allowed": "ليس لديك إذن لعرض التقارير",
   "messages.vvm-status-not-allowed": "ليس لديك إذن لتسجيل حالة VVM",
   "messages.waiting-for-sync-status": "في انتظار حالة المزامنة…",
   "messages.yes": "نعم",

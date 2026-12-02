@@ -12,6 +12,7 @@ export {
   type GenerateResult,
 } from './csvToExcel';
 export { toCsv, parseCsv, readCsvFile, sniffSeparator } from './csv';
+export { viewReportsReason } from './reportPermission';
 export {
   listExportCsvFilename,
   listExportExcelFilename,

@@ -683,6 +683,7 @@
   "messages.verify-external-inbound-shipments-not-allowed": "Laiha permisaun atu verifika remessa esternu sira ne'ebe tama",
   "messages.verify-inbound-shipments-not-allowed": "Laiha permisaun atu verifika remessa sasan sira ne'ebe tama",
   "messages.verify-manual-inbound-shipments-not-allowed": "Laiha permisaun atu verifika remessa manuál sira ne'ebe tama",
+  "messages.view-reports-not-allowed": "Laiha permisaun atu hare relatoriu sira",
   "messages.vvm-status-not-allowed": "Laiha permisaun atu rejista estatus VVM",
   "outbound-shipment": "Remessa sasan Sai",
   "outbound-shipments": "Remessas sasan sira ne'ebe sai",

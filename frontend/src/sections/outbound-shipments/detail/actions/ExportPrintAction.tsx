@@ -2,7 +2,10 @@ import { createSignal, Show, type Component } from 'solid-js';
 import { t } from '../../../../intl';
 import { Button } from '../../../../ui/elements/buttons/Button';
 import { PrinterIcon } from '../../../../ui/icons';
-import { SelectReportModal } from '../../../../domain/reports';
+import {
+  SelectReportModal,
+  viewReportsReason,
+} from '../../../../domain/reports';
 
 // The outbound-shipment detail Export/Print action (spec S3 → reports S4,
 // OMS-REG-DIST-04.9–E3): the header trigger button + the shared "Select a
@@ -29,6 +32,7 @@ export const ExportPrintAction: Component<ExportPrintActionProps> = props => {
         // beside the breadcrumb instead of taking a row of its own.
         collapsible="narrow"
         title={t('button.export-or-print')}
+        disabledReason={viewReportsReason()}
         data-testid="export-print-button"
         onClick={() => setOpen(true)}
       >

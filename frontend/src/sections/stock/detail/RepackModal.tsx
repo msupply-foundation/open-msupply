@@ -21,7 +21,7 @@ import { createAddAction } from '../../../ui/utils/keyActions';
 import { createFocusTarget } from '../../../ui/utils/createFocusTarget';
 import { ALT_N } from '../../../ui/utils/shortcuts';
 import { LocationVolumeSelect } from '../../../domain/location';
-import { SelectReportModal } from '../../../domain/reports';
+import { SelectReportModal, viewReportsReason } from '../../../domain/reports';
 import {
   PlusCircleIcon,
   XCircleIcon,
@@ -329,6 +329,7 @@ const RepackContent = (props: {
               variant="secondary"
               icon={<PrinterIcon />}
               disabled={!panel().canPrint}
+              disabledReason={viewReportsReason()}
               data-testid="repack-print-button"
               onClick={() => setPrintOpen(true)}
             >

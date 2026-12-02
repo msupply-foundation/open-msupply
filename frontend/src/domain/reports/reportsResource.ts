@@ -61,6 +61,10 @@ export const listReportsByContext = async (
 export type ReportChoices =
   { kind: 'forbidden' } | { kind: 'listed'; reports: Report[] };
 
+// `hasPermission` is read inside the fetcher, which Solid doesn't track: a
+// store switch doesn't refetch an open dialog. The trigger is disabled without
+// the permission (viewReportsReason), so this is the fallback for a dialog
+// opened before the permission went away.
 export const reportChoices = async (
   context: ReportContext,
   extraFilter?: ReportsExtraFilter

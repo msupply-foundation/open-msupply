@@ -2,7 +2,7 @@ import { createSignal, Show, type Component } from 'solid-js';
 import { t } from '@/intl';
 import { Button } from '@/ui/elements/buttons/Button';
 import { PrinterIcon } from '@/ui/icons';
-import { SelectReportModal } from '@/domain/reports';
+import { SelectReportModal, viewReportsReason } from '@/domain/reports';
 
 // The R&R form Export/Print action (spec/rnr-forms/ui-surface.md S3 → reports
 // S4): the trigger + the reports vertical's shared record-report selector,
@@ -20,6 +20,7 @@ export const ExportPrintRnrFormAction: Component<{
         icon={<PrinterIcon />}
         collapsible="narrow"
         title={t('button.export-or-print')}
+        disabledReason={viewReportsReason()}
         data-testid="export-or-print-button"
         onClick={() => setOpen(true)}
       >

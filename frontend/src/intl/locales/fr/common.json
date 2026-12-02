@@ -3877,6 +3877,7 @@
   "messages.verify-external-inbound-shipments-not-allowed": "Vous n'avez pas la permission de vérifier les livraisons entrantes externes",
   "messages.verify-inbound-shipments-not-allowed": "Vous n'avez pas la permission de vérifier les livraisons entrantes",
   "messages.verify-manual-inbound-shipments-not-allowed": "Vous n'avez pas la permission de vérifier les livraisons entrantes manuelles",
+  "messages.view-reports-not-allowed": "Vous n'avez pas la permission d'afficher les rapports",
   "messages.vvm-status-not-allowed": "Vous n'avez pas la permission d'enregistrer le statut PCV",
   "messages.waiting-for-central-server": "En attendant que le serveur central prépare ce site…",
   "messages.waiting-for-sync-status": "En attente de l'état de synchronisation…",

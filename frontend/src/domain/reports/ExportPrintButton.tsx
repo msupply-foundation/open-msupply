@@ -9,6 +9,7 @@ import {
 import { t } from '@/intl';
 import { Button } from '@/ui/elements/buttons/Button';
 import { PrinterIcon } from '@/ui/icons';
+import { viewReportsReason } from '../reportFiles/reportPermission';
 import {
   SelectReportModal,
   type SelectReportModalProps,
@@ -18,7 +19,7 @@ export type ExportPrintButtonProps = Omit<SelectReportModalProps, 'onClose'> & {
   /**
    * Nothing to print yet (a screen whose record comes and goes, as the Simple
    * dispensing screen's does): the trigger is shown, disabled, with
-   * `disabledReason` as its tooltip.
+   * `disabledReason` beside it.
    */
   disabled?: boolean;
   disabledReason?: string;
@@ -47,10 +48,13 @@ export const ExportPrintButton: Component<ExportPrintButtonProps> = props => {
         variant="secondary"
         icon={<PrinterIcon />}
         collapsible="narrow"
-        title={
-          local.disabled && local.disabledReason
-            ? local.disabledReason
-            : t('button.export-or-print')
+        title={t('button.export-or-print')}
+        // Without View reports every form is refused, so the trigger says so
+        // before the click (OMS-REG-RPT-12.6); the screen's own reason
+        // follows.
+        disabledReason={
+          viewReportsReason() ??
+          (local.disabled ? local.disabledReason : undefined)
         }
         disabled={local.disabled}
         data-testid="export-or-print-button"

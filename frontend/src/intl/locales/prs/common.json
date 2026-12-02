@@ -3693,6 +3693,7 @@
   "messages.verify-external-inbound-shipments-not-allowed": "شما مجوز تأیید نهایی محموله‌های ورودی خارجی را ندارید",
   "messages.verify-inbound-shipments-not-allowed": "شما مجوز تأیید نهایی محموله‌های ورودی را ندارید",
   "messages.verify-manual-inbound-shipments-not-allowed": "شما مجوز تأیید نهایی محموله‌های ورودی دستی را ندارید",
+  "messages.view-reports-not-allowed": "شما مجوز مشاهده گزارش‌ها را ندارید",
   "messages.vvm-status-not-allowed": "شما مجوز ثبت وضعیت VVM را ندارید",
   "messages.waiting-for-central-server": "در انتظار سرور مرکزی برای آماده‌سازی این سایت…",
   "messages.waiting-for-sync-status": "در انتظار وضعیت همگام‌سازی…",

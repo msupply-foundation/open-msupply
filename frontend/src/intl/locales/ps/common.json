@@ -3693,6 +3693,7 @@
   "messages.verify-external-inbound-shipments-not-allowed": "تاسو د بهرنیو دننه بار وړلو د تصدیق اجازه نلرئ",
   "messages.verify-inbound-shipments-not-allowed": "تاسو د دننه بار وړلو د تصدیق اجازه نلرئ",
   "messages.verify-manual-inbound-shipments-not-allowed": "تاسو د لاسي دننه بار وړلو د تصدیق اجازه نلرئ",
+  "messages.view-reports-not-allowed": "تاسو د راپورونو لیدلو اجازه نلرئ",
   "messages.vvm-status-not-allowed": "تاسو د VVM وضعیت د ثبتولو اجازه نلرئ",
   "messages.waiting-for-central-server": "د دې سایټ چمتو کولو لپاره مرکزي سرور ته انتظار کول ...",
   "messages.waiting-for-sync-status": "د همغږي وضعیت ته انتظار کول…",

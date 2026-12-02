@@ -2257,6 +2257,7 @@
   "messages.verify-external-inbound-shipments-not-allowed": "У вас нет разрешения на подтверждение внешних входящих поставок",
   "messages.verify-inbound-shipments-not-allowed": "У вас нет разрешения на подтверждение входящих поставок",
   "messages.verify-manual-inbound-shipments-not-allowed": "У вас нет разрешения на подтверждение ручных входящих поставок",
+  "messages.view-reports-not-allowed": "У вас нет разрешения на просмотр отчетов",
   "messages.vvm-status-not-allowed": "У вас нет разрешения на запись статуса ИКВ",
   "messages.yes": "Да",
   "messages.zero-line-quantities_few": "Количество {{count}} строк было установлено равным 0",

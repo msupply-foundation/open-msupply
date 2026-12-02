@@ -12,10 +12,11 @@ import { ExportPrintButton } from './ExportPrintButton';
 interface ButtonProps {
   onClick: () => void;
   disabled?: boolean;
-  title?: string;
+  disabledReason?: string;
 }
 const buttons: ButtonProps[] = [];
 const dialogs: { dataId: string }[] = [];
+const held = new Set<string>(['REPORT']);
 
 vi.mock('@/ui/elements/buttons/Button', () => ({
   Button: (props: ButtonProps) => {
@@ -31,10 +32,15 @@ vi.mock('./SelectReportModal', () => ({
 }));
 vi.mock('@/ui/icons', () => ({ PrinterIcon: () => null }));
 vi.mock('@/intl', () => ({ t: (key: string) => key }));
+vi.mock('@/store/storeContext', () => ({
+  hasPermission: (permission: string) => held.has(permission),
+}));
 
 afterEach(() => {
   buttons.length = 0;
   dialogs.length = 0;
+  held.clear();
+  held.add('REPORT');
 });
 
 /** What a Show (or any accessor) currently renders. */
@@ -70,11 +76,28 @@ describe('ExportPrintButton', () => {
     screen.dispose();
   });
 
-  it('is disabled with its reason as the tooltip when there is nothing to print', () => {
+  it('is disabled with its reason when there is nothing to print', () => {
     const screen = mount();
+    expect(screen.button().disabledReason).toBeUndefined();
     screen.setDisabled(true);
     expect(screen.button().disabled).toBe(true);
-    expect(screen.button().title).toBe('Nothing to print');
+    expect(screen.button().disabledReason).toBe('Nothing to print');
+    screen.dispose();
+  });
+
+  // OMS-REG-RPT-12.6: every form needs View reports, so without it the
+  // trigger is withheld with the reason, not refused after the click.
+  it('is disabled with the View reports reason without the permission', () => {
+    held.clear();
+    const screen = mount();
+    expect(screen.button().disabledReason).toBe(
+      'messages.view-reports-not-allowed'
+    );
+    // The permission reason wins over the screen's own.
+    screen.setDisabled(true);
+    expect(screen.button().disabledReason).toBe(
+      'messages.view-reports-not-allowed'
+    );
     screen.dispose();
   });
 

@@ -294,7 +294,7 @@ export const SelectReportModal: Component<SelectReportModalProps> = props => {
               <div data-testid="report-no-forms">
                 {t(
                   choices()?.kind === 'forbidden'
-                    ? 'error.no-form-permission'
+                    ? 'messages.view-reports-not-allowed'
                     : 'error.no-forms-available'
                 )}
               </div>

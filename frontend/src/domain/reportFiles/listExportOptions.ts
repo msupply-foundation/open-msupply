@@ -1,5 +1,5 @@
 import { t } from '../../intl';
-import { hasPermission } from '../../store/storeContext';
+import { viewReportsReason } from './reportPermission';
 import type { SplitButtonOption } from '../../ui/elements/buttons/SplitButton';
 
 /*
@@ -14,8 +14,6 @@ export const listExportOptions = (): SplitButtonOption[] => [
   {
     value: 'excel',
     label: t('button.export-excel'),
-    disabledReason: hasPermission('REPORT')
-      ? undefined
-      : t('error.no-report-permission'),
+    disabledReason: viewReportsReason(),
   },
 ];

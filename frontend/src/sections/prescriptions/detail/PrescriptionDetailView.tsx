@@ -53,7 +53,7 @@ import { createFlash } from '../../../ui/utils/createFlash';
 import { createDebouncedEdit } from '../../../domain/debouncedEdit';
 import { ActivityLogPanel } from '../../../domain/activityLog';
 import { CustomFieldsEditTab } from '../../../domain/customFields';
-import { SelectReportModal } from '../../../domain/reports';
+import { SelectReportModal, viewReportsReason } from '../../../domain/reports';
 import {
   hasPermission,
   prescriptionPreferences,
@@ -636,6 +636,8 @@ const PrescriptionDetailView: Component = () => {
                       {
                         value: 'report',
                         label: t('button.export-or-print'),
+                        // Every form needs View reports (OMS-REG-RPT-12.6).
+                        disabledReason: viewReportsReason(),
                       },
                     ]}
                     defaultValue="labels"
