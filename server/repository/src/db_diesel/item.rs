@@ -70,6 +70,10 @@ pub struct ItemFilter {
     pub code_or_name: Option<StringFilter>,
     #[ts(optional)]
     pub is_active: Option<bool>,
+    /// If true it returns active items, and inactive items with stock on hand. With
+    /// is_visible_or_on_hand, an item with stock is offered whether it's visible or active.
+    #[ts(optional)]
+    pub is_active_or_on_hand: Option<bool>,
     #[ts(optional)]
     pub is_vaccine: Option<bool>,
     #[ts(optional)]
@@ -170,6 +174,11 @@ impl ItemFilter {
 
     pub fn is_active(mut self, value: bool) -> Self {
         self.is_active = Some(value);
+        self
+    }
+
+    pub fn is_active_or_on_hand(mut self, value: bool) -> Self {
+        self.is_active_or_on_hand = Some(value);
         self
     }
 
@@ -313,6 +322,7 @@ impl<'a> ItemRepository<'a> {
                 is_visible,
                 code_or_name,
                 is_active,
+                is_active_or_on_hand,
                 is_vaccine,
                 has_stock_on_hand,
                 is_visible_or_on_hand,
@@ -405,6 +415,15 @@ impl<'a> ItemRepository<'a> {
                         .and(store_stock_on_hand::store_id.eq(store_id.clone())),
                 )
                 .group_by(store_stock_on_hand::item_id);
+
+            // Not handling Some(false), as for is_visible_or_on_hand
+            if is_active_or_on_hand == Some(true) {
+                query = query.filter(
+                    item::is_active
+                        .eq(true)
+                        .or(item::id.eq_any(item_ids_with_stock_on_hand.clone().into_boxed())),
+                );
+            }
 
             query = match (is_visible_or_on_hand, has_stock_on_hand) {
                 // visible items AND non-visible items with stock on hand
@@ -1127,6 +1146,27 @@ mod tests {
                 .map(|r| r.id.clone())
                 .filter(|id| id != "item3")
                 .collect::<Vec<String>>()
+        );
+
+        // An inactive item with stock is offered as a non-visible one with stock is
+        for id in ["item1", "item3"] {
+            let row = item_rows.iter().find(|r| r.id == id).unwrap();
+            ItemRowRepository::new(&storage_connection)
+                .upsert_one(&ItemRow {
+                    is_active: false,
+                    ..row.clone()
+                })
+                .unwrap();
+        }
+        assert_eq!(
+            ids(ItemFilter::new()
+                .visible_or_on_hand(true)
+                .is_active_or_on_hand(true)),
+            vec!["item2", "item3"]
+        );
+        assert_eq!(
+            ids(ItemFilter::new().visible_or_on_hand(true).is_active(true)),
+            vec!["item2"]
         );
     }
 

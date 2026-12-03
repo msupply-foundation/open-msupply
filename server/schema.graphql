@@ -6511,6 +6511,10 @@ input ItemFilterInput {
 	hasStockOnHand: Boolean
 	codeOrName: StringFilterInput
 	isActive: Boolean
+	"""
+	Active items OR there is available stock of that item in this store. With `is_visible_or_on_hand`, an item with stock is included whether it's visible or active
+	"""
+	isActiveOrOnHand: Boolean
 	isVaccine: Boolean
 	masterListId: EqualFilterStringInput
 	isProgramItem: Boolean
