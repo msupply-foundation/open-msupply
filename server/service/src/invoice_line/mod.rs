@@ -20,6 +20,9 @@ use self::inbound_shipment_service_line::*;
 pub mod outbound_shipment_service_line;
 use self::outbound_shipment_service_line::*;
 
+pub mod prescription_service_line;
+use self::prescription_service_line::*;
+
 pub mod get_draft_outbound_lines;
 use self::get_draft_outbound_lines::*;
 
@@ -183,6 +186,31 @@ pub trait InvoiceLineServiceTrait: Sync + Send {
         input: DeleteStockOutLine,
     ) -> Result<String, DeleteOutboundShipmentServiceLineError> {
         delete_outbound_shipment_service_line(ctx, input)
+    }
+
+    // Prescription
+    fn insert_prescription_service_line(
+        &self,
+        ctx: &ServiceContext,
+        input: InsertPrescriptionServiceLine,
+    ) -> Result<InvoiceLine, InsertPrescriptionServiceLineError> {
+        insert_prescription_service_line(ctx, input)
+    }
+
+    fn update_prescription_service_line(
+        &self,
+        ctx: &ServiceContext,
+        input: UpdatePrescriptionServiceLine,
+    ) -> Result<InvoiceLine, UpdatePrescriptionServiceLineError> {
+        update_prescription_service_line(ctx, input)
+    }
+
+    fn delete_prescription_service_line(
+        &self,
+        ctx: &ServiceContext,
+        input: DeletePrescriptionServiceLine,
+    ) -> Result<String, DeletePrescriptionServiceLineError> {
+        delete_prescription_service_line(ctx, input)
     }
 
     fn insert_outbound_shipment_unallocated_line(

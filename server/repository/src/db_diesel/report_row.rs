@@ -35,6 +35,7 @@ pub enum ContextType {
     /// OG "replenishment"
     StockMovement,
     PrescriptionRequest,
+    Tender,
 }
 
 table! {

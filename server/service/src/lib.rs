@@ -33,9 +33,12 @@ pub mod auth_data;
 pub mod backend_plugin;
 pub mod barcode;
 pub mod catalogue;
+pub mod central_data;
 pub mod clinician;
 pub mod cold_chain;
 mod common;
+pub mod common_medicine;
+pub mod consumption_estimate;
 pub mod contact;
 pub mod contact_form;
 pub mod currency;
@@ -48,12 +51,14 @@ pub mod display_settings_service;
 pub mod document;
 pub mod email;
 pub mod help_document;
+pub mod hsh;
 pub mod insurance;
 pub mod insurance_provider;
 pub mod invoice;
 pub mod invoice_line;
 pub mod item;
 pub mod item_stats;
+pub mod item_store_join;
 pub mod item_warning_join;
 pub mod json_translate;
 pub mod label_printer_settings_service;
@@ -66,6 +71,7 @@ pub mod login;
 pub mod master_list;
 pub mod name;
 pub mod name_property;
+pub mod name_store_join;
 pub mod number;
 pub mod period_schedule;
 pub mod permission;
@@ -83,6 +89,7 @@ pub mod programs;
 pub mod purchase_order;
 pub mod purchase_order_line;
 pub mod reason_option;
+pub(crate) mod record_key;
 pub mod repack;
 pub mod report;
 pub mod requisition;
@@ -110,7 +117,18 @@ pub mod sync;
 pub mod sync_message;
 pub mod sync_v7;
 pub mod temperature_excursion;
+pub mod tender;
+pub mod tender_document;
+pub mod tender_evaluation;
+pub mod tender_exchange_rate;
+pub mod tender_line;
+pub mod tender_quote;
+pub mod tender_supplier;
+pub mod unit;
 pub mod user_account;
+pub mod user_on_store;
+pub mod user_permission;
+pub mod user_store_join;
 pub mod vaccination;
 pub mod vaccine_course;
 pub mod validate;
@@ -323,7 +341,7 @@ pub fn nullable_update<T: Clone>(
     }
 }
 
-fn check_location_exists(
+fn check_location_in_store(
     connection: &StorageConnection,
     store_id: &str,
     location_id: &str,

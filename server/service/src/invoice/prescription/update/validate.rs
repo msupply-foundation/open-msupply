@@ -1,12 +1,12 @@
 use crate::invoice::{
     UpdatePrescriptionStatus, can_cancel_invoice, check_invoice_exists, check_invoice_is_editable,
-    check_invoice_type, check_status_change, check_store,
+    check_invoice_store, check_invoice_type, check_status_change,
     custom_fields::check_invoice_custom_fields_patch, is_generated_dispensation,
 };
 use crate::validate::check_patient_exists;
 use repository::{
     ClinicianLinkRowRepository, ClinicianRowRepository, ClinicianRowRepositoryTrait, EqualFilter,
-    InvoiceLineFilter, InvoiceLineRepository, RepositoryError,
+    InvoiceLineFilter, InvoiceLineRepository, InvoiceLineType, RepositoryError,
 };
 use repository::{InvoiceRow, InvoiceType, StorageConnection};
 
@@ -20,7 +20,7 @@ pub fn validate(
     use UpdatePrescriptionError::*;
 
     let invoice = check_invoice_exists(&patch.id, connection)?.ok_or(InvoiceDoesNotExist)?;
-    if !check_store(&invoice, store_id) {
+    if !check_invoice_store(&invoice, store_id) {
         return Err(NotThisStoreInvoice);
     }
     // "Verified" prescriptions can be updated to "Cancelled", which is the one
@@ -64,9 +64,12 @@ pub fn validate(
     }
 
     if patch.backdated_datetime.is_some() {
-        // Check if we have any lines allocated to this invoice, if so we can't backdate
+        // Check if we have any lines allocated to this invoice, if so we can't backdate.
+        // Service lines hold no stock, so they don't stop it.
         let line_count = InvoiceLineRepository::new(connection).count(Some(
-            InvoiceLineFilter::new().invoice_id(EqualFilter::equal_to(patch.id.to_string())),
+            InvoiceLineFilter::new()
+                .invoice_id(EqualFilter::equal_to(patch.id.to_string()))
+                .r#type(InvoiceLineType::Service.not_equal_to()),
         ))?;
         if line_count > 0 {
             return Err(CantBackDate(

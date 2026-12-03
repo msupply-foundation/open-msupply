@@ -27,7 +27,8 @@ pub fn check_batch(
     connection: &StorageConnection,
 ) -> Result<bool, RepositoryError> {
     if let Some(batch_id) = &line.stock_line_id {
-        match StockLineRowRepository::new(connection).find_one_by_id(batch_id) {
+        // The line's own stock, on the store's invoice
+        match StockLineRowRepository::new(connection).find_one_by_id_any_store(batch_id) {
             Ok(batch) => return check_batch_stock_reserved(line, batch),
             Err(error) => return Err(error),
         };

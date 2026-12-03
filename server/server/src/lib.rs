@@ -63,6 +63,9 @@ mod changelog_partitions;
 pub mod cold_chain;
 pub mod configuration;
 pub mod cors;
+mod download_name;
+#[cfg(test)]
+mod cross_store_routes;
 pub mod environment;
 mod logging;
 pub mod middleware;
@@ -71,6 +74,7 @@ mod scheduled_tasks;
 mod serve_frontend;
 pub mod static_files;
 pub mod support;
+mod tender_files;
 mod upload_fridge_tag;
 pub use self::logging::*;
 mod custom_translations;

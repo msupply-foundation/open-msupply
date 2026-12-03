@@ -517,11 +517,15 @@ impl LoginService {
         // every hash, so re-hashing per login would make the user row always
         // look changed and defeat upsert_user's delta detection (#12612).
         // Central has already accepted `password` at this point.
-        let hashed_password = UserAccountRowRepository::new(&service_ctx.connection)
+        let existing = UserAccountRowRepository::new(&service_ctx.connection)
             .find_one_by_id(&user_info.user.id)
-            .map_err(UpdateUserError::DatabaseError)?
-            .filter(|existing| bcrypt::verify(password, &existing.hashed_password).unwrap_or(false))
-            .map(|existing| existing.hashed_password);
+            .map_err(UpdateUserError::DatabaseError)?;
+        let hashed_password = existing
+            .as_ref()
+            .filter(|existing| {
+                UserAccountService::password_matches(password, &existing.hashed_password)
+            })
+            .map(|existing| existing.hashed_password.clone());
         let hashed_password = match hashed_password {
             Some(existing_hash) => existing_hash,
             None => UserAccountService::hash_password(password)
@@ -551,6 +555,8 @@ impl LoginService {
             job_title: user_info.user.job_title,
             last_successful_sync: Some(Utc::now().naive_utc()),
             is_active: user_info.user.active,
+            // Central doesn't know about it, so a user deleted here stays deleted.
+            deleted_datetime: existing.and_then(|existing| existing.deleted_datetime),
         };
         let stores_permissions: Vec<StorePermissions> = user_info
             .user_stores
@@ -609,8 +615,9 @@ mod test {
 
     use httpmock::{Method::POST, MockServer};
     use repository::{
-        EqualFilter, KeyType, KeyValueStoreRepository, SyncVersion, UserAccountRowRepository,
-        UserFilter, UserPermissionFilter, UserPermissionRepository, UserRepository,
+        EqualFilter, KeyType, KeyValueStoreRepository, PermissionType, SyncVersion, UserAccountRow,
+        UserAccountRowRepository, UserFilter, UserPermissionFilter, UserPermissionRepository,
+        UserPermissionRow, UserPermissionRowRepository, UserRepository, UserStoreJoinRowRepository,
         mock::{
             MockDataInserts, mock_store_a, mock_user_account_a, mock_user_empty_hashed_password,
             mock_user_store_join_a_store_a,
@@ -856,6 +863,58 @@ mod test {
         assert!(login().await.is_ok());
     }
 
+    /// spec/procurement/data.md § Permissions: the tender permissions come only from the user's
+    /// 4D permissions, so a login that reads the stored permissions (here an offline V7 login)
+    /// gives none the user doesn't already hold.
+    #[actix_rt::test]
+    async fn login_gives_no_tender_permission_the_user_does_not_hold() {
+        let mut fixture =
+            SessionFixture::new_v7("login_gives_no_tender_permission_the_user_does_not_hold").await;
+        // Nothing listens on port 1, so central is unreachable and the login is verified locally
+        fixture.central_server_url = "http://127.0.0.1:1".to_string();
+
+        let connection = &fixture.context.connection;
+        let tender_permissions = || {
+            UserPermissionRepository::new(connection)
+                .query_by_filter(
+                    UserPermissionFilter::new()
+                        .user_id(EqualFilter::equal_to(fixture.user_id.clone()))
+                        .permission(EqualFilter::equal_any(vec![
+                            PermissionType::TenderQuery,
+                            PermissionType::TenderMutate,
+                            PermissionType::TenderConfirm,
+                            PermissionType::TenderQuoteQuery,
+                            PermissionType::TenderQuoteMutate,
+                            PermissionType::TenderContractQuery,
+                        ])),
+                )
+                .unwrap()
+        };
+        assert!(
+            !UserStoreJoinRowRepository::new(connection)
+                .find_many_by_user_id(&fixture.user_id)
+                .unwrap()
+                .is_empty()
+        );
+
+        // One held before the login stays the only one
+        UserPermissionRowRepository::new(connection)
+            .upsert_one(&UserPermissionRow {
+                id: "held_before_login".to_string(),
+                user_id: fixture.user_id.clone(),
+                store_id: Some(mock_store_a().id),
+                permission: PermissionType::TenderQuery,
+                context_id: None,
+            })
+            .unwrap();
+
+        fixture.login().await;
+
+        let held = tender_permissions();
+        assert_eq!(held.len(), 1);
+        assert_eq!(held[0].id, "held_before_login");
+    }
+
     /// Security audit DS-4: a session issued against the old credentials must not
     /// survive the password changing. Before this, `revoke_all_for_user` had no
     /// production caller and only a server restart evicted a stolen token.
@@ -923,6 +982,61 @@ mod test {
         fixture.login().await;
 
         assert!(fixture.session_is_live(&existing_session));
+    }
+
+    /// Login writes the whole user as central sends it, so a field central has emptied is
+    /// cleared here too, not left as it was.
+    #[actix_rt::test]
+    async fn login_clears_an_email_central_no_longer_has() {
+        let fixture = SessionFixture::new("login_clears_an_emptied_email").await;
+        fixture.login().await;
+
+        let repo = UserAccountRowRepository::new(&fixture.context.connection);
+        let mut user = repo.find_one_by_id(&fixture.user_id).unwrap().unwrap();
+        user.email = Some("old@example.org".to_string());
+        repo.upsert_one(&user).unwrap();
+
+        // Central's user has an empty e_mail.
+        fixture.login().await;
+
+        let user = repo.find_one_by_id(&fixture.user_id).unwrap().unwrap();
+        assert_eq!(user.email, None);
+    }
+
+    // covers: OMS-REG-CDIO-01.98
+
+    /// Central knows nothing of a delete made here, so it accepting the password changes nothing.
+    #[actix_rt::test]
+    async fn login_keeps_a_deleted_user_deleted() {
+        let fixture = SessionFixture::new("login_keeps_a_deleted_user_deleted").await;
+        fixture.login().await;
+
+        let repo = UserAccountRowRepository::new(&fixture.context.connection);
+        let deleted = UserAccountRow {
+            deleted_datetime: chrono::NaiveDate::from_ymd_opt(2026, 1, 2)
+                .unwrap()
+                .and_hms_opt(3, 4, 5),
+            ..repo.find_one_by_id(&fixture.user_id).unwrap().unwrap()
+        };
+        repo.upsert_one(&deleted).unwrap();
+
+        let result = LoginService::login(
+            &fixture.service_provider,
+            &fixture.auth_data,
+            LoginInput {
+                username: fixture.username.clone(),
+                password: "password".to_string(),
+                central_server_url: fixture.central_server_url.clone(),
+            },
+            0,
+        )
+        .await;
+        assert_matches!(
+            result,
+            Err(LoginError::LoginFailure(LoginFailure::InvalidCredentials))
+        );
+        let user = repo.find_one_by_id(&fixture.user_id).unwrap().unwrap();
+        assert_eq!(user.deleted_datetime, deleted.deleted_datetime);
     }
 
     /// The v7 transport is the one the stored-hash comparison cannot see a reset

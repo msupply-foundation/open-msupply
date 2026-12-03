@@ -65,7 +65,7 @@
 #                     runs only
 #                     e2e/specs/plugins/<profile>/ (playwright.config.ts picks
 #                     the project from the same variable). A profile is a
-#                     plugin directory name: plugins/<profile>/, whose
+#                     plugin directory name: private/plugins/<profile>/, whose
 #                     package.json `name` is the plugin code. Profiles are
 #                     listed in e2e/README.md, not here — this script names
 #                     no deployment.
@@ -99,9 +99,9 @@ FE_DIR=$(cd "$SCRIPT_DIR/../.." && pwd)
 # Resolve a plugin profile up front, before any build: an unknown one is a
 # typo, and should cost nothing.
 if [[ -n "$PLUGIN_PROFILE" ]]; then
-  PLUGIN_MANIFEST="$FE_DIR/plugins/$PLUGIN_PROFILE/package.json"
+  PLUGIN_MANIFEST="$FE_DIR/../private/plugins/$PLUGIN_PROFILE/package.json"
   if [[ "$PLUGIN_PROFILE" == */* || ! -f "$PLUGIN_MANIFEST" ]]; then
-    echo "Unknown E2E_PLUGIN_PROFILE '$PLUGIN_PROFILE': no plugins/$PLUGIN_PROFILE/package.json" >&2
+    echo "Unknown E2E_PLUGIN_PROFILE '$PLUGIN_PROFILE': no private/plugins/$PLUGIN_PROFILE/package.json" >&2
     exit 1
   fi
   if [[ ! -d "$FE_DIR/e2e/specs/plugins/$PLUGIN_PROFILE" ]]; then
@@ -261,7 +261,9 @@ server_source_key() {
   done < <(git -C "$OMS_DIR" ls-files -z --cached --others --exclude-standard server)
   {
     # rustc -V: an unpinned toolchain updated by rustup changes no file here.
-    echo "host=$(uname -sm) profile=debug rustc=$(cd "$SERVER_DIR" && rustc -V 2>/dev/null)"
+    # cache=v2: entries built before pipeline worktrees built through
+    # cargo-locked.py may hold another worktree's crates, so none of them match.
+    echo "host=$(uname -sm) profile=debug rustc=$(cd "$SERVER_DIR" && rustc -V 2>/dev/null) cache=v2"
     (cd "$OMS_DIR" && printf '%s\0' ${files[@]+"${files[@]}"} | xargs -0 shasum -a 256)
   } | shasum -a 256 | cut -c1-16
 }
@@ -289,6 +291,9 @@ else
     cp "$BIN_DIR/remote_server" "$BIN_DIR/remote_server_cli" "$CACHE_TMP/"
     [[ -d "$SERVER_CACHE_DIR" ]] || mv "$CACHE_TMP" "$SERVER_CACHE_DIR"
     rm -rf "$CACHE_TMP"
+    # Run from the cached copy, as a cache hit does: the target dir may be
+    # shared, and another build can replace its binaries before they start.
+    BIN_DIR="$SERVER_CACHE_DIR"
     echo "Server build cached for next time ($SERVER_CACHE_DIR)"
     # Each entry is ~0.8GB of debug binaries: keep the 5 most recently used,
     # and sweep temp dirs an interrupted copy left behind.

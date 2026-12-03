@@ -166,9 +166,9 @@ declare module '@tanstack/solid-table' {
      * text — the header's tooltip content (spec/internal-orders § S3 lists the
      * `description.*` key per column; a plugin column carries its own key,
      * resolved in the plugin's namespace). Threaded here so the header tooltip
-     * is declared once per column, wherever the column came from. ⚠️ The
-     * header-cell tooltip render is a host follow-up; setting this today is how
-     * a column declares the text, not yet how it shows.
+     * is declared once per column, wherever the column came from. The header
+     * cell shows it behind an info mark beside the label (HeaderCell); card
+     * view does not show it.
      */
     description?: string;
     /**
@@ -331,6 +331,15 @@ export type Column<T, K extends string, G extends string = never> = {
 // which is what we want (a `size` default is a SOFT default — freely draggable
 // smaller). Width caps use `maxSize` (delivered as max-width). See
 // docs/CELL_TYPES.md.
+
+// The DataTable's sort options. Without `sortDescFirst: false`, TanStack picks
+// the first-click direction from the top row's value (string → asc, else desc).
+// A column's own `sortDescFirst` still wins.
+export const SORTING_OPTIONS = {
+  manualSorting: true,
+  enableSortingRemoval: false,
+  sortDescFirst: false,
+} as const;
 
 // Map our Column → the TanStack ColumnDef it feeds to createSolidTable,
 // translating the `c` identity into the matching TanStack fields and

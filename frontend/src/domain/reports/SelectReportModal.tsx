@@ -1,4 +1,11 @@
-import { createResource, createSignal, Show, type Component } from 'solid-js';
+import {
+  children,
+  createResource,
+  createSignal,
+  Show,
+  type Component,
+  type JSX,
+} from 'solid-js';
 import { gated } from '../../api/gated';
 import { t, type LocaleKey } from '../../intl';
 import { Dialog } from '../../ui/elements/feedback/Dialog';
@@ -7,6 +14,7 @@ import { Alert } from '../../ui/elements/feedback/Alert';
 import { ErrorDetails } from '../../ui/elements/feedback/ErrorDetails';
 import { Stack } from '../../ui/layout/Stack/Stack';
 import { Button } from '../../ui/elements/buttons/Button';
+import { SplitButton } from '../../ui/elements/buttons/SplitButton';
 import { Combobox } from '../../ui/elements/selectors/Combobox';
 import { Spinner } from '../../ui/elements/feedback/Spinner';
 import { DownloadIcon, PrinterIcon, XCircleIcon } from '../../ui/icons';
@@ -29,9 +37,9 @@ import { reportLabel } from './reportLabel';
 // trigger and pass their context + record id + current sort (spec: "their
 // surfaces name the trigger, this vertical owns the dialog").
 //
-// Flow: list the context's reports → the user picks one and a format (Export to
-// Excel / Print / Download PDF, all disabled until a report is selected;
-// Download PDF is not offered on Android) → if the report declares an argument
+// Flow: list the context's reports → the user picks one and a format (Print,
+// or the Download split button's PDF / Excel, all disabled until a report is
+// selected; PDF is not offered on Android) → if the report declares an argument
 // schema, S3 (ArgumentsModal) collects filters first → generate → fetch the
 // file handle → print (HTML, hidden-iframe window.print, desktop) or download
 // (Excel/PDF). Errors show INLINE in the dialog body (spec/reports S5 — never
@@ -61,6 +69,12 @@ export interface SelectReportModalProps {
    * (spec/internal-orders rules § printing).
    */
   seedArgs?: Record<string, unknown>;
+  /**
+   * The host's own downloads, beneath the form picker (spec/reports S4): a
+   * file of the record that isn't one of its reports, such as a tender's
+   * items list. Each closes nothing; it downloads and the dialog stays.
+   */
+  extra?: JSX.Element;
   onClose: () => void;
 }
 
@@ -195,6 +209,10 @@ export const SelectReportModal: Component<SelectReportModalProps> = props => {
     void runGenerate(format);
   };
 
+  // Read to test and to render, so resolved once (kdd/solid-reactivity-
+  // pitfalls §3).
+  const extra = children(() => props.extra);
+
   const busy = () => phase() === 'generating';
   const disabled = () => !selected() || busy();
 
@@ -231,15 +249,6 @@ export const SelectReportModal: Component<SelectReportModalProps> = props => {
             </Button>
             <Button
               variant="secondary"
-              icon={<DownloadIcon />}
-              disabled={disabled()}
-              data-testid="report-format-EXCEL"
-              onClick={() => onFormat('EXCEL')}
-            >
-              {t('button.export-to-excel')}
-            </Button>
-            <Button
-              variant="secondary"
               icon={<PrinterIcon />}
               disabled={disabled()}
               data-testid="report-format-HTML"
@@ -247,20 +256,43 @@ export const SelectReportModal: Component<SelectReportModalProps> = props => {
             >
               {t('button.print')}
             </Button>
-            {/* Download PDF is not offered on Android (spec/reports S4): the
-                server renders PDFs by driving headless Chrome, and a tablet
-                server has no Chrome executable to launch, so the format can
-                only ever fail there. */}
-            <Show when={!isAndroid()}>
-              <Button
-                variant="secondary"
+            {/* One Download control for the two file formats (spec/reports
+                S4), the dialog's one filled action and last in the row
+                (ui-standards › footer button identity). A split button: the
+                main half downloads a PDF and the menu offers PDF or Excel,
+                so the dialog never shows two Download buttons. Download PDF
+                is not offered on Android: the server renders PDFs by driving
+                headless Chrome, and a tablet server has no Chrome executable
+                to launch, so the format can only ever fail there. That
+                leaves Excel alone, as a plain button. */}
+            <Show
+              when={!isAndroid()}
+              fallback={
+                <Button
+                  variant="primary"
+                  icon={<DownloadIcon />}
+                  disabled={disabled()}
+                  data-testid="report-download-main"
+                  onClick={() => onFormat('EXCEL')}
+                >
+                  {t('button.download-excel')}
+                </Button>
+              }
+            >
+              <SplitButton
+                variant="primary"
                 icon={<DownloadIcon />}
+                options={[
+                  { value: 'PDF', label: t('button.download-pdf') },
+                  { value: 'EXCEL', label: t('button.download-excel') },
+                ]}
                 disabled={disabled()}
-                data-testid="report-format-PDF"
-                onClick={() => onFormat('PDF')}
-              >
-                {t('button.download-pdf')}
-              </Button>
+                menuLabel={t('button.download')}
+                testId="report-download"
+                onAction={value =>
+                  onFormat(value === 'EXCEL' ? 'EXCEL' : 'PDF')
+                }
+              />
             </Show>
           </>
         }
@@ -274,6 +306,9 @@ export const SelectReportModal: Component<SelectReportModalProps> = props => {
               label={t('title.select-a-form')}
               hideLabel
               focusTarget={picker}
+              // The dialog opens on the picker; its listbox waits for the
+              // user, so it doesn't cover the dialog's buttons on arrival.
+              openOnFocus={false}
               inputTestId="report-select-input"
               items={options()}
               itemToString={reportLabel}
@@ -301,6 +336,9 @@ export const SelectReportModal: Component<SelectReportModalProps> = props => {
                 </Stack>
               </Alert>
             )}
+          </Show>
+          <Show when={extra()}>
+            <div data-testid="report-extra">{extra()}</div>
           </Show>
           <Show when={busy()}>
             <Spinner center />

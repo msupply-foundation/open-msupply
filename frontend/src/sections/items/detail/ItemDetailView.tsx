@@ -11,6 +11,7 @@ import { graphqlFetch } from '../../../api/graphql';
 import { gated } from '../../../api/gated';
 import { createTableConfig } from '../../../api/createTableConfig';
 import { isCentralServer } from '../../../api/serverInfo';
+import { itemStockPath } from '@/plugin-sdk/deepLinks';
 import { t } from '../../../intl';
 import { Page } from '../../../ui/layout/Page/Page';
 import { Header } from '../../../ui/layout/Header/Header';
@@ -163,8 +164,10 @@ const ItemDetailView: Component = () => {
 
   const tabs = (): TabDef[] => visibleTabs(isCentralServer());
 
-  const stockHref = () =>
-    `/${params.storeId}/inventory/stock?itemId=${params.itemId}`;
+  // The stock-on-hand figures drill down to the register searched by this
+  // item's code (spec/items rules, #1790).
+  const stockHref = (itemCode: string) =>
+    `/${params.storeId}/${itemStockPath(itemCode)}`;
 
   // Column config for the Master lists tab's table — also what puts the Columns
   // + Settings controls in its toolbar (DataTable renders both only when
@@ -300,14 +303,14 @@ const ItemDetailView: Component = () => {
                     <StatsPanel
                       testId="item-stat-stock-on-hand"
                       title={t('title.stock-on-hand')}
-                      titleHref={stockHref()}
+                      titleHref={stockHref(i().code)}
                       state={{ status: 'ready' }}
                     >
                       <Statistic
                         testId="item-stat-stock-on-hand-units"
                         label={t('label.units')}
                         value={formatUnits(i().stats.stockOnHand)}
-                        href={stockHref()}
+                        href={stockHref(i().code)}
                       />
                       <Show when={showDoses()}>
                         <Statistic
@@ -316,7 +319,7 @@ const ItemDetailView: Component = () => {
                           value={formatUnits(
                             dosesEquivalent(i().stats.stockOnHand, i().doses)
                           )}
-                          href={stockHref()}
+                          href={stockHref(i().code)}
                         />
                       </Show>
                     </StatsPanel>
@@ -536,18 +539,6 @@ const ItemDetailView: Component = () => {
                           </LabelledValue>
                         </FormRow>
                       </FormSection>
-                      <FormSection title={t('title.pricing')}>
-                        <FormRow>
-                          <LabelledValue
-                            variant="field"
-                            data-testid="item-field-margin"
-                            label={t('label.margin')}
-                          >
-                            {/* A percentage — its own precision, not the configured places. */}
-                            <Num value={formatUnits(i().margin, 2)} />
-                          </LabelledValue>
-                        </FormRow>
-                      </FormSection>
                     </FormColumn>
                   </FormColumns>
                 </ContentContainer>
@@ -569,6 +560,23 @@ const ItemDetailView: Component = () => {
                               i().itemStoreProperties
                                 ?.defaultSellPricePerPack ?? 0
                             )}
+                          </LabelledValue>
+                        </FormRow>
+                        <FormRow>
+                          <LabelledValue
+                            variant="field"
+                            data-testid="item-field-margin"
+                            label={t('label.margin')}
+                          >
+                            {/* The store's margin, not the item's: legacy mSupply
+                                keeps margin per store. A percentage — its own
+                                precision, not the configured places. */}
+                            <Num
+                              value={formatUnits(
+                                i().itemStoreProperties?.margin ?? 0,
+                                2
+                              )}
+                            />
                           </LabelledValue>
                         </FormRow>
                       </FormSection>
