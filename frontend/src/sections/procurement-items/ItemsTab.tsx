@@ -68,6 +68,7 @@ import {
   moveAlert,
   moveInput,
   moveOneTarget,
+  moveOneReason,
   moveToLineReason,
   rowWarning,
   selectionEnabled,
@@ -605,6 +606,10 @@ export const ItemsTab: Component = () => {
   // the tender, counted against the whole tender, not just the lines shown.
   const moveToLineBlock = () =>
     moveToLineReason(acted().length, lines().length);
+  // Why Move up or Move down is disabled: the selected lines, hidden ones
+  // included, tell several selected from a selection the search hides.
+  const moveOneBlock = (direction: Direction) =>
+    moveOneReason(acted(), selectedIds().length, lines().length, direction);
   // The empty page, once the lines are read, in place of the table.
   const addChoices = () =>
     gated(data) !== undefined &&
@@ -621,6 +626,7 @@ export const ItemsTab: Component = () => {
         ref={moveButtons.ref(MOVE_BUTTONS, 'up')}
         data-testid="tender-items-move-up"
         disabled={moveOneTarget(acted(), lines().length, 'up') === undefined}
+        disabledReason={moveOneBlock('up')}
         onClick={() => void moveOne('up')}
       >
         {t('table.move-up')}
@@ -630,6 +636,7 @@ export const ItemsTab: Component = () => {
         ref={moveButtons.ref(MOVE_BUTTONS, 'down')}
         data-testid="tender-items-move-down"
         disabled={moveOneTarget(acted(), lines().length, 'down') === undefined}
+        disabledReason={moveOneBlock('down')}
         onClick={() => void moveOne('down')}
       >
         {t('table.move-down')}

@@ -31,6 +31,7 @@ import {
   moveHint,
   moveInput,
   moveMax,
+  moveOneReason,
   moveOneTarget,
   moveToLineReason,
   moveStart,
@@ -895,6 +896,49 @@ describe('OMS-REG-PRCM-ITM-06.8 Move up is disabled on line 1, Move down on the 
     expect(moveOneTarget(actedOn(['l1'], lines), 4, 'down')).toBe(2);
     expect(moveOneTarget(actedOn(['l4'], lines), 4, 'down')).toBeUndefined();
     expect(moveOneTarget(actedOn(['l4'], lines), 4, 'up')).toBe(3);
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-06.13 Move up and Move down say why they are disabled', () => {
+  const lines = linesOf(4);
+
+  it('says one line moves at a time when several are selected', () => {
+    const acted = actedOn(['l2', 'l3'], lines);
+    for (const direction of ['up', 'down'] as const)
+      expect(moveOneReason(acted, 2, 4, direction)).toBe(
+        'Several lines are selected. Select one line to move it one place.'
+      );
+  });
+
+  it('says the selection is hidden when the search or Show hides every selected line', () => {
+    // l2 is selected, but the list shows only l1 and l3.
+    const shown = [lines[0], lines[2]];
+    expect(moveOneReason(actedOn(['l2'], shown), 1, 4, 'up')).toBe(
+      "The selected line is hidden by the search or Show, so there's nothing to move."
+    );
+    expect(moveOneReason(actedOn(['l2', 'l4'], shown), 2, 4, 'down')).toBe(
+      "The selected lines are hidden by the search or Show, so there's nothing to move."
+    );
+  });
+
+  it('says the first line cannot move up and the last cannot move down', () => {
+    expect(moveOneReason(actedOn(['l1'], lines), 1, 4, 'up')).toBe(
+      "This is the first line, so it can't move up."
+    );
+    expect(moveOneReason(actedOn(['l4'], lines), 1, 4, 'down')).toBe(
+      "This is the last line, so it can't move down."
+    );
+  });
+
+  it('gives no reason while the line can move, or with nothing selected', () => {
+    expect(moveOneReason(actedOn(['l1'], lines), 1, 4, 'down')).toBeUndefined();
+    expect(moveOneReason(actedOn(['l4'], lines), 1, 4, 'up')).toBeUndefined();
+    expect(moveOneReason(actedOn(['l2'], lines), 1, 4, 'up')).toBeUndefined();
+    // One shown line acted on, with another selected but hidden: it moves.
+    expect(
+      moveOneReason(actedOn(['l2', 'l4'], [lines[1]]), 2, 4, 'up')
+    ).toBeUndefined();
+    expect(moveOneReason([], 0, 4, 'up')).toBeUndefined();
   });
 });
 
