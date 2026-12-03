@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ItemPageOptions } from './itemResource';
 
 const filters: unknown[] = [];
 
@@ -15,23 +16,8 @@ vi.mock('@/api/graphql', async () => ({
 
 const { itemPageFetcher } = await import('./itemResource');
 
-const fetchFilter = async (options: {
-  hiddenWithStock?: boolean;
-  inactiveWithStock?: boolean;
-}) => {
-  const fetchPage = itemPageFetcher(
-    'store',
-    () => [],
-    20,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    () => options.hiddenWithStock,
-    () => options.inactiveWithStock
-  );
-  await fetchPage('', 0);
+const fetchFilter = async (options: Omit<ItemPageOptions, 'storeId'>) => {
+  await itemPageFetcher(20, () => ({ storeId: 'store', ...options }))('', 0);
   return filters.at(-1);
 };
 
@@ -43,8 +29,8 @@ beforeEach(() => {
 describe('an item search where an inactive item’s stock may still go out', () => {
   it('offers an inactive item with stock on hand as it does a non-visible one', async () => {
     const filter = await fetchFilter({
-      hiddenWithStock: true,
-      inactiveWithStock: true,
+      includeHiddenWithStock: true,
+      includeInactiveWithStock: true,
     });
     expect(filter).toMatchObject({
       isVisibleOrOnHand: true,
@@ -58,7 +44,7 @@ describe('an item search where an inactive item’s stock may still go out', () 
 describe('an item search that offers hidden items with stock, but not inactive ones', () => {
   // The common medicines editor: its save refuses an inactive item.
   it('still offers only active items', async () => {
-    const filter = await fetchFilter({ hiddenWithStock: true });
+    const filter = await fetchFilter({ includeHiddenWithStock: true });
     expect(filter).toMatchObject({ isVisibleOrOnHand: true, isActive: true });
     expect(filter).not.toHaveProperty('isActiveOrOnHand');
   });

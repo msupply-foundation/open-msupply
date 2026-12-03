@@ -139,21 +139,20 @@ export interface ItemSearchProps {
  * AsyncCombobox owns the combobox + pagination.
  */
 export const ItemSearch = (props: ItemSearchProps): JSX.Element => {
-  // The fetcher reads the exclusions accessor per call, so a later change is
-  // picked up on the next fetch. excludeItemIds is optional — every line
-  // editor omits it → default to [].
-  const basePage = itemPageFetcher(
-    props.storeId,
-    () => props.excludeItemIds ?? [],
-    PAGE_SIZE,
-    () => props.hasStockOnHand,
-    () => props.masterListId,
-    () => (props.orderableOnly ? false : undefined),
-    () => props.includeServiceItems,
-    () => props.categoryName,
-    () => props.includeHiddenWithStock,
-    () => props.includeInactiveWithStock
-  );
+  // The fetcher reads these per call, so a later prop change is picked up on
+  // the next fetch.
+  // eslint-disable-next-line solid/reactivity -- an accessor, read on each fetch
+  const basePage = itemPageFetcher(PAGE_SIZE, () => ({
+    storeId: props.storeId,
+    excludeItemIds: props.excludeItemIds,
+    hasStockOnHand: props.hasStockOnHand,
+    masterListId: props.masterListId,
+    ignoreForOrders: props.orderableOnly ? false : undefined,
+    includeServiceItems: props.includeServiceItems,
+    categoryName: props.categoryName,
+    includeHiddenWithStock: props.includeHiddenWithStock,
+    includeInactiveWithStock: props.includeInactiveWithStock,
+  }));
 
   // itemId → already-on-document, filled page-by-page by the caller's
   // presentInDocument probe. Accumulates across pages; each probe answer
