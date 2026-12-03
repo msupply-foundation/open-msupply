@@ -402,7 +402,7 @@ mod test {
         // The stock the Received shipment's line put in went with it
         assert_eq!(
             StockLineRowRepository::new(&connection)
-                .find_one_by_id(&received_stock.id)
+                .find_one_by_id_any_store(&received_stock.id)
                 .unwrap(),
             None
         );
