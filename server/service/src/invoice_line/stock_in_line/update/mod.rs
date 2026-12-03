@@ -539,7 +539,7 @@ mod test {
         );
     }
 
-    // covers: OMS-REG-DIST-07.60, OMS-REG-REPL-09.50
+    // covers: OMS-REG-DIST-07.60, OMS-REG-REPL-09.53, OMS-REG-REPL-09.54
     #[actix_rt::test]
     async fn an_inactive_items_return_line_can_be_edited_but_not_an_inbound_line() {
         let inactive = ItemRow {
@@ -569,12 +569,36 @@ mod test {
             r#type: InvoiceLineType::StockIn,
             ..Default::default()
         };
+        // A transfer received for an item made inactive while it was on its way
+        let new_inbound = InvoiceRow {
+            id: "new_inbound_inactive_item".to_string(),
+            store_id: mock_store_b().id,
+            name_id: mock_name_a().id,
+            r#type: InvoiceType::InboundShipment,
+            status: InvoiceStatus::New,
+            ..Default::default()
+        };
+        let inactive_inbound_line = InvoiceLineRow {
+            id: "inactive_inbound_line".to_string(),
+            invoice_id: new_inbound.id.clone(),
+            item_id: inactive.id.clone(),
+            item_code: inactive.code.clone(),
+            pack_size: 1.0,
+            number_of_packs: 1.0,
+            r#type: InvoiceLineType::StockIn,
+            ..Default::default()
+        };
         let (_, connection, connection_manager, _) = setup_all_with_data(
             "update_stock_in_line_inactive_item",
             MockDataInserts::all(),
             MockData {
                 items: vec![inactive.clone()],
-                invoice_lines: vec![return_line.clone(), inbound_line.clone()],
+                invoices: vec![new_inbound],
+                invoice_lines: vec![
+                    return_line.clone(),
+                    inbound_line.clone(),
+                    inactive_inbound_line.clone(),
+                ],
                 ..Default::default()
             },
         )
@@ -602,6 +626,25 @@ mod test {
             .unwrap()
             .unwrap();
         assert_eq!(saved.number_of_packs, 2.0);
+
+        // An inbound line keeps its own inactive item, which the old UI resends with every edit
+        update_stock_in_line(
+            &context,
+            UpdateStockInLine {
+                id: inactive_inbound_line.id.clone(),
+                item_id: Some(inactive.id.clone()),
+                number_of_packs: Some(3.0),
+                r#type: StockInType::InboundShipment,
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+        let saved = InvoiceLineRowRepository::new(&connection)
+            .find_one_by_id(&inactive_inbound_line.id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(saved.number_of_packs, 3.0);
 
         let context = service_provider
             .context(mock_store_a().id, mock_user_account_a().id)

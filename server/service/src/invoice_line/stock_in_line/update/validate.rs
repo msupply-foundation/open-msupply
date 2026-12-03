@@ -64,7 +64,7 @@ pub fn validate(
         return Err(CannotSetManufactureDateInFuture);
     }
 
-    let item = check_item_option(&input.item_id, &input.r#type, connection)?;
+    let item = check_item_option(&input.item_id, &line.item_row.id, &input.r#type, connection)?;
 
     let invoice =
         check_invoice_exists(&line_row.invoice_id, connection)?.ok_or(InvoiceDoesNotExist)?;
@@ -213,13 +213,15 @@ pub fn validate(
 
 fn check_item_option(
     item_id_option: &Option<String>,
+    line_item_id: &str,
     r#type: &StockInType,
     connection: &StorageConnection,
 ) -> Result<Option<ItemRow>, UpdateStockInLineError> {
     let Some(item_id) = item_id_option else {
         return Ok(None);
     };
-    let item = if r#type.allows_inactive_item() {
+    // The line's own item, resent unchanged, stays valid after it becomes inactive.
+    let item = if r#type.allows_inactive_item() || item_id == line_item_id {
         check_item_exists_including_inactive(connection, item_id)?
     } else {
         check_active_item_exists(connection, item_id)?
