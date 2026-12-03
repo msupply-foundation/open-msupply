@@ -16,7 +16,6 @@ import { ConfirmDialog } from '../feedback/ConfirmDialog';
 import { Spinner } from '../feedback/Spinner';
 import { IconButton } from '../buttons/IconButton';
 import { Text } from '../typography/Text';
-import type { FileRejection } from '../inputs/uploadFiles';
 import { DocumentUploadSection } from './DocumentUploadSection';
 import styles from './DocumentUploadPanel.module.css';
 
@@ -55,12 +54,6 @@ export interface DocumentUploadPanelProps {
    * */
   onUpload?: (files: File[]) => void;
   onDelete?: (document: DocumentFile) => void;
-  /**
-   * Told of the files a pick or drop refused, after the panel has opened its
-   * own dialog naming them — so a caller need not, and should not, report
-   * them again. Accepted files from the same pick still reach `onUpload`.
-   */
-  onRejected?: (rejections: FileRejection<File>[]) => void;
   /** Hide the upload zone even when `onUpload` is given (e.g. read-only
    * status). */
   canUpload?: boolean;
@@ -243,7 +236,6 @@ export const DocumentUploadPanel = (
     'documents',
     'onUpload',
     'onDelete',
-    'onRejected',
     'canUpload',
     'accept',
     'maxSize',
@@ -414,7 +406,6 @@ export const DocumentUploadPanel = (
           <DocumentUploadSection
             headingHidden={local.headingsHidden}
             onUpload={files => local.onUpload?.(files)}
-            onRejected={local.onRejected}
             accept={local.accept}
             maxSize={local.maxSize}
           />

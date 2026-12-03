@@ -11,7 +11,6 @@ import styles from './DocumentUploadPanel.module.css';
 
 export interface DocumentUploadSectionProps {
   onUpload: (files: File[]) => void;
-  onRejected?: (rejections: FileRejection<File>[]) => void;
   accept?: string;
   maxSize?: number;
   /** Leave out the "Upload documents" heading (the panel's
@@ -30,12 +29,11 @@ export interface DocumentUploadSectionProps {
  * sentence before picking: it describes the zone's Browse button
  * (aria-describedby) from a hidden element, so nothing extra shows on screen
  * and the two can't drift. Accepted files from the same pick or drop go to
- * `onUpload` as usual; the caller hears of the refused ones through
- * `onRejected`, after the dialog has opened, and has nothing left to show.
+ * `onUpload` as usual; the refused ones are the dialog's alone, so the caller
+ * has nothing to report.
  *
- * Its own file, apart from DocumentUploadPanel, so the refusal can be tested
- * without a DOM: what the tests read renders through components alone (the
- * text through `Text`), never a bare element.
+ * Its own file, apart from DocumentUploadPanel, so its tests render the
+ * upload half alone, with the real zone.
  */
 export const DocumentUploadSection = (
   props: DocumentUploadSectionProps
@@ -58,14 +56,12 @@ export const DocumentUploadSection = (
       </Show>
       <UploadZone
         onFiles={files => props.onUpload(files)}
-        onRejected={rejections => {
-          setRefused(rejections);
-          props.onRejected?.(rejections);
-        }}
+        onRejected={rejections => setRefused(rejections)}
         accept={props.accept}
         maxSize={props.maxSize}
         multiple
         inputTestId="document-upload-input"
+        testId="document-upload-zone"
         describedBy={accepts() ? acceptsId : undefined}
       />
       {/* Hidden, yet still read as the Browse button's description: a

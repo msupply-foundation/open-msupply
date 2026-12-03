@@ -15,6 +15,10 @@ class FakeNodeBase {
     const siblings = this.parentNode?.childNodes ?? [];
     return siblings[siblings.indexOf(this as unknown as Child) + 1] ?? null;
   }
+  // Solid removes a node this way when a <Show> closes over several nodes.
+  remove() {
+    this.parentNode?.removeChild(this as unknown as Child);
+  }
 }
 
 export class FakeText extends FakeNodeBase {
