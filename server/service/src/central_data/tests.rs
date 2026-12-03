@@ -3601,6 +3601,110 @@ async fn a_saved_item_with_a_pack_size_of_0_can_be_renamed_but_not_given_one() {
     );
 }
 
+// covers: OMS-REG-CDIO-01.220
+
+#[actix_rt::test]
+async fn an_item_an_open_inbound_shipment_would_bring_in_stays_active() {
+    use repository::{
+        InvoiceLineRow, InvoiceLineRowRepository, InvoiceStatus, InvoiceType, StockLineRow,
+        StockLineRowRepository, StocktakeLineRow, StocktakeLineRowRepository, StocktakeRow,
+        StocktakeRowRepository, StocktakeStatus,
+        mock::{mock_item_a, mock_name_a, mock_store_a},
+    };
+    let (_, connection, connection_manager, _) = setup_all(
+        "central_data_item_in_use",
+        MockDataInserts::none().names().stores().units().items(),
+    )
+    .await;
+    let item = ItemRow {
+        default_pack_size: 1.0,
+        ..mock_item_a()
+    };
+    ItemRowRepository::new(&connection)
+        .upsert_one(&item)
+        .unwrap();
+    // Stock and an open stocktake don't count.
+    StockLineRowRepository::new(&connection)
+        .upsert_one(&StockLineRow {
+            id: "stock".to_string(),
+            item_id: item.id.clone(),
+            store_id: mock_store_a().id,
+            pack_size: 1.0,
+            total_number_of_packs: 10.0,
+            ..Default::default()
+        })
+        .unwrap();
+    StocktakeRowRepository::new(&connection)
+        .upsert_one(&StocktakeRow {
+            id: "stocktake".to_string(),
+            store_id: mock_store_a().id,
+            status: StocktakeStatus::New,
+            ..Default::default()
+        })
+        .unwrap();
+    StocktakeLineRowRepository::new(&connection)
+        .upsert_one(&StocktakeLineRow {
+            id: "stocktake_line".to_string(),
+            stocktake_id: "stocktake".to_string(),
+            item_id: item.id.clone(),
+            ..Default::default()
+        })
+        .unwrap();
+    let mut inbound = InvoiceRow {
+        id: "inbound".to_string(),
+        name_id: mock_name_a().id,
+        store_id: mock_store_a().id,
+        invoice_number: 4,
+        r#type: InvoiceType::InboundShipment,
+        status: InvoiceStatus::Delivered,
+        ..Default::default()
+    };
+    let invoices = InvoiceRowRepository::new(&connection);
+    invoices.upsert_one(&inbound).unwrap();
+    InvoiceLineRowRepository::new(&connection)
+        .upsert_one(&InvoiceLineRow {
+            id: "inbound_line".to_string(),
+            invoice_id: inbound.id.clone(),
+            item_id: item.id.clone(),
+            ..Default::default()
+        })
+        .unwrap();
+    let ctx = ServiceProvider::new(connection_manager)
+        .basic_context()
+        .unwrap();
+    let dir = TempDir::new().unwrap();
+    let path = write_file(
+        dir.path(),
+        sheet::write(vec![sheet_data(
+            "item",
+            &["code", "is_active"],
+            vec![vec![
+                Value::Text("item_a_code".to_string()),
+                Value::Text("FALSE".to_string()),
+            ]],
+        )])
+        .unwrap(),
+    );
+
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("is_active"),
+            "Item A (item_a_code) is on inbound shipment 4 in store code, so it must stay active until that's verified or the item is taken off it"
+        )]
+    );
+
+    inbound.status = InvoiceStatus::Verified;
+    invoices.upsert_one(&inbound).unwrap();
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert!(!find_item(&connection, "item_a_code").is_active);
+}
+
 // Users
 
 const USER_HEADERS: [&str; 11] = [

@@ -1,5 +1,8 @@
 use crate::record_key::{KeyCase, other_with_key};
-use repository::{ItemRow, ItemRowRepository, RepositoryError, StorageConnection};
+use repository::{
+    ItemRow, ItemRowRepository, OpenStockIn, OpenStockInRepository, RepositoryError,
+    StorageConnection,
+};
 
 #[derive(Debug, PartialEq)]
 pub enum UpsertItemError {
@@ -12,6 +15,8 @@ pub enum UpsertItemError {
     DefaultPackSizeNotPositive,
     NegativeVaccineDoses,
     NegativeVolumePerPack,
+    /// On an open document that would bring it in.
+    HasOpenStockIn(OpenStockIn),
 }
 
 /// Adds or updates one item, which `item_errors` has passed. `saved` is the item with `row.id`,
@@ -66,6 +71,13 @@ pub fn item_errors(
         |other| &other.id,
     )? {
         errors.push(UpsertItemError::DuplicateCode { other_id: other.id });
+    }
+    if saved.is_some_and(|saved| saved.is_active)
+        && !row.is_active
+        && let Some(open_stock_in) =
+            OpenStockInRepository::new(connection).first_for_item(&row.id)?
+    {
+        errors.push(UpsertItemError::HasOpenStockIn(open_stock_in));
     }
     Ok(errors)
 }
