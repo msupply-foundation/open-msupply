@@ -122,13 +122,7 @@ pub enum StockLineGroupSortField {
 
 pub type StockLineGroupSort = Sort<StockLineGroupSortField>;
 
-type StockLineGroupJoin = (
-    String,
-    i64,
-    Option<f64>,
-    Option<f64>,
-    Option<f64>,
-);
+type StockLineGroupJoin = (String, i64, Option<f64>, Option<f64>, Option<f64>);
 
 pub struct StockLineRepository<'a> {
     connection: &'a StorageConnection,
@@ -397,18 +391,14 @@ impl<'a> StockLineRepository<'a> {
         Ok(result
             .into_iter()
             .map(
-                |(
-                    item_id,
-                    line_count,
-                    stock_on_hand,
-                    available_stock_on_hand,
-                    total_value,
-                )| StockLineGroup {
-                    item_id,
-                    line_count,
-                    stock_on_hand: stock_on_hand.unwrap_or_default(),
-                    available_stock_on_hand: available_stock_on_hand.unwrap_or_default(),
-                    total_value: total_value.unwrap_or_default(),
+                |(item_id, line_count, stock_on_hand, available_stock_on_hand, total_value)| {
+                    StockLineGroup {
+                        item_id,
+                        line_count,
+                        stock_on_hand: stock_on_hand.unwrap_or_default(),
+                        available_stock_on_hand: available_stock_on_hand.unwrap_or_default(),
+                        total_value: total_value.unwrap_or_default(),
+                    }
                 },
             )
             .collect())
