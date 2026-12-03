@@ -138,6 +138,8 @@
   "button.enter-expiry-date": "Enter expiry date",
   "button.export": "Export",
   "button.export-csv": "Export CSV",
+  "button.export-batches-csv": "Export batches (CSV)",
+  "button.export-batches-excel": "Export batches (Excel)",
   "button.export-excel": "Export Excel",
   "button.export-or-print": "Export/Print",
   "button.export-to-excel": "Export to Excel",

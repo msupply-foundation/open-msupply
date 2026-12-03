@@ -33,9 +33,9 @@ describe('groupedSort', () => {
       { key: 'itemCode', desc: true },
     ]);
   });
-  it('sorts both groups and lines by pack quantity, which both have', () => {
+  it('sorts only the lines by pack quantity, which is in no one unit across an item', () => {
     expect(groupedSort({ key: 'numberOfPacks', desc: true })).toEqual({
-      sort: [{ key: 'numberOfPacks', desc: true }],
+      sort: [{ key: 'itemName', desc: false }],
       lineSort: [{ key: 'numberOfPacks', desc: true }],
     });
   });

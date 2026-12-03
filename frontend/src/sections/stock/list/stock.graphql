@@ -102,7 +102,6 @@ query stockLineGroups(
       totalCount
       nodes {
         itemId
-        totalNumberOfPacks
         stockOnHand
         availableStockOnHand
         totalValue

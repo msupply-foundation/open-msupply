@@ -3,7 +3,7 @@
 // turns it into what each query takes. Grouped, a column's sort orders the
 // GROUPS when a group has a figure for it (its item's name or code, or one of
 // its totals) and the lines WITHIN each group otherwise — a group has no one
-// expiry or batch to sort by.
+// expiry, batch or pack quantity to sort by.
 import type {
   StockLineGroupsVariables,
   StockLinesVariables,
@@ -59,10 +59,8 @@ export const groupedSort = (
     case 'itemName':
     case 'itemCode':
       return { sort: [{ key, desc }], lineSort: DEFAULT_LINE_SORT };
-    // Pack quantity is a column a group totals AND a line has, so it sorts
-    // both: the biggest item first, and its biggest batch first.
-    case 'numberOfPacks':
-      return { sort: [{ key, desc }], lineSort: [{ key, desc }] };
+    // Pack quantity included: an item's batches can differ in pack size, so
+    // the items have no pack figure to sort by (REVIEW.md › Units).
     default:
       return { sort: DEFAULT_GROUP_SORT, lineSort: [{ key, desc }] };
   }

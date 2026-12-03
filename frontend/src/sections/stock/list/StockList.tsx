@@ -1,15 +1,9 @@
-import {
-  Show,
-  createEffect,
-  createMemo,
-  createResource,
-  createSignal,
-  on,
-} from 'solid-js';
+import { Show, createMemo, createResource, createSignal } from 'solid-js';
 import type { Component, JSX } from 'solid-js';
 import type { AggregationFn } from '@tanstack/solid-table';
 import { useNavigate, useParams } from '@solidjs/router';
 import { graphqlFetch } from '../../../api/graphql';
+import { gated } from '../../../api/gated';
 import { t, tPlural } from '../../../intl';
 import { doseEquivalent } from '../stockCalc';
 import { Num } from '../../../ui/elements/typography/Num';
@@ -167,23 +161,17 @@ const StockList: Component = () => {
   const isCompact = useIsCompact();
   const grouped = () => isRowGrouped(tableConfig.config(), isCompact());
 
-  // Turning grouping on or off goes back to the first page — an offset counts
-  // lines in one list and items in the other — and drops a group-total sort
-  // the flat list can't do.
-  createEffect(
-    on(
-      grouped,
-      isGrouped =>
-        setQuery({
-          ...query(),
-          offset: 0,
-          sort: isGrouped
-            ? query().sort
-            : flatSort(query().sort[0], DEFAULT_SORT),
-        }),
-      { defer: true }
-    )
-  );
+  // A user's change to the table's layout that turns grouping on or off (the
+  // group toggle, the card toggle, Reset table) goes back to the first page:
+  // an offset counts lines in one list and items in the other. Done at the
+  // write, not in an effect on grouped(): the global default arriving late, or
+  // a resize across the compact breakpoint, isn't the user's change and keeps
+  // their page.
+  const setConfig: typeof tableConfig.setConfig = (key, value) => {
+    const wasGrouped = grouped();
+    tableConfig.setConfig(key, value);
+    if (grouped() !== wasGrouped) setQuery({ ...query(), offset: 0 });
+  };
 
   const filter = () => ({
     ...stripEmpty(query().filter),
@@ -207,7 +195,7 @@ const StockList: Component = () => {
   // Global resource-style fetch (kdd/state-management): the serialised
   // variables are the resource source (a stable string —
   // kdd/solid-reactivity-pitfalls). Only the list on screen fetches: the other
-  // resource's source is false. Each is read through `ready`, not `.latest`
+  // resource's source is false. Each is read through `gated`, not `.latest`
   // alone, since the one the user switches to first fetches on that click and
   // a bare `.latest` would suspend the open screen on its first load.
   const [lineData] = createResource(
@@ -232,24 +220,16 @@ const StockList: Component = () => {
       return result.data.stockLineGroups;
     }
   );
-  const ready = <T,>(resource: {
-    state: string;
-    latest: T | undefined;
-  }): T | undefined =>
-    resource.state === 'ready' || resource.state === 'refreshing'
-      ? resource.latest
-      : undefined;
-
-  const groups = (): Group[] => ready(groupData)?.nodes ?? [];
+  const groups = (): Group[] => gated(groupData)?.nodes ?? [];
   const groupRows = createMemo(() => groups().flatMap(g => g.lines.nodes));
   const groupByItem = createMemo(
     () => new Map(groups().map(group => [group.itemId, group]))
   );
 
   const rows = (): Row[] =>
-    grouped() ? groupRows() : (ready(lineData)?.nodes ?? []);
+    grouped() ? groupRows() : (gated(lineData)?.nodes ?? []);
   const totalCount = () =>
-    (grouped() ? ready(groupData) : ready(lineData))?.totalCount ?? 0;
+    (grouped() ? gated(groupData) : gated(lineData))?.totalCount ?? 0;
   const loading = () => (grouped() ? groupData.loading : lineData.loading);
 
   // A group row's figure in a totalled column: the server's total for the
@@ -262,8 +242,13 @@ const StockList: Component = () => {
       return group ? total(group) : undefined;
     };
 
+  // The sort the headers show is the one the list on screen uses: ungrouped, a
+  // group-total sort left in the URL reads as the flat list's fallback rather
+  // than being rewritten, so it comes back if the user groups again.
   const currentSort = (): SortState<SortKey> | undefined => {
-    const s = query().sort[0];
+    const s = grouped()
+      ? query().sort[0]
+      : flatSort(query().sort[0], DEFAULT_SORT)[0];
     return s ? { key: s.key, desc: s.desc ?? false } : undefined;
   };
 
@@ -315,6 +300,20 @@ const StockList: Component = () => {
   // (Code first, sortable, hidden on the card) and a card-only primary placed
   // AFTER Name. Every other column is a single def serving both views.
   const columns = (): Column<Row, SortKey, GroupKey>[] => [
+    {
+      // The item — what Group by item groups on (rowGroup), shown nowhere.
+      // Keyed on the item id, as the server's groups are: item codes aren't
+      // enforced unique, and grouping by code would merge two items. Its
+      // cell is the code, which is what the group row's label shows.
+      c: { accessor: r => r.itemId, id: 'item' },
+      header: () => t('label.code'),
+      ...getCellDefinition('itemCode', {
+        hideOnTable: true,
+        hideOnCard: true,
+        hideFromColumnSettings: true,
+      }),
+      cell: info => info.row.original.item.code,
+    },
     {
       // Code — table face (OMS position 1): sortable, hidden on the card.
       c: { accessor: r => r.item.code, id: 'itemCode' },
@@ -450,7 +449,10 @@ const StockList: Component = () => {
       header: () => t('label.pack-qty'),
       cardGroup: 'more',
       ...getCellDefinition('numberOfPacks'),
-      aggregationFn: groupTotal(g => g.totalNumberOfPacks),
+      // No group total: an item's batches can differ in pack size, so their
+      // packs don't add up to one figure (REVIEW.md › Units). SOH is the
+      // item's quantity.
+      aggregationFn: undefined,
     },
     {
       // SOH — card: More details. Worked out per line in the browser, so only
@@ -581,6 +583,7 @@ const StockList: Component = () => {
               storeId={params.storeId}
               filter={() => query().filter}
               sort={() => flatSort(query().sort[0], DEFAULT_SORT)}
+              grouped={grouped}
             />
           </HeaderButtons>
         </Header>
@@ -601,7 +604,7 @@ const StockList: Component = () => {
         }
         loading={loading()}
         rowGroup={{
-          columnId: 'itemCode',
+          columnId: 'item',
           label: () => t('label.group-by-item'),
         }}
         sort={currentSort()}
@@ -613,7 +616,7 @@ const StockList: Component = () => {
         emptyMessage={t('error.no-stock')}
         empty={emptyCreate()}
         config={tableConfig.config()}
-        setConfig={tableConfig.setConfig}
+        setConfig={setConfig}
         onSaveGlobalDefault={
           tableConfig.canSaveGlobalDefault()
             ? tableConfig.saveGlobalTableConfig
