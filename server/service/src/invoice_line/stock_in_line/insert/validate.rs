@@ -10,7 +10,7 @@ use crate::{
     invoice_line::{
         stock_in_line::{check_lines_locked_by_authorisation, check_pack_size},
         validate::{
-            check_item_exists, check_line_exists, check_number_of_packs,
+            check_active_item_exists, check_line_exists, check_number_of_packs,
             check_price_is_not_negative,
         },
     },
@@ -52,7 +52,7 @@ pub fn validate(
         return Err(CannotSetManufactureDateInFuture);
     }
 
-    let item = check_item_exists(connection, &input.item_id)?.ok_or(ItemNotFound)?;
+    let item = check_active_item_exists(connection, &input.item_id)?.ok_or(ItemNotFound)?;
 
     if let Some(NullableUpdate {
         value: Some(location),

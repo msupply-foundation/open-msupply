@@ -12,7 +12,7 @@ use crate::{
     invoice_line::{
         stock_in_line::{check_batch, check_pack_size},
         validate::{
-            check_item_exists, check_line_belongs_to_invoice, check_line_exists,
+            check_active_item_exists, check_line_belongs_to_invoice, check_line_exists,
             check_line_not_associated_with_stocktake, check_number_of_packs,
             check_price_is_not_negative,
         },
@@ -216,7 +216,8 @@ fn check_item_option(
 ) -> Result<Option<ItemRow>, UpdateStockInLineError> {
     if let Some(item_id) = item_id_option {
         Ok(Some(
-            check_item_exists(connection, item_id)?.ok_or(UpdateStockInLineError::ItemNotFound)?,
+            check_active_item_exists(connection, item_id)?
+                .ok_or(UpdateStockInLineError::ItemNotFound)?,
         ))
     } else {
         Ok(None)

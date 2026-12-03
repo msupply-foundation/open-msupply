@@ -4,7 +4,9 @@ use crate::{
     invoice::{
         check_invoice_exists, check_invoice_is_editable, check_invoice_store, check_invoice_type,
     },
-    invoice_line::validate::{check_item_exists, check_line_belongs_to_invoice, check_line_exists},
+    invoice_line::validate::{
+        check_active_item_exists, check_line_belongs_to_invoice, check_line_exists,
+    },
     validate::check_other_party_store_is_disabled,
 };
 
@@ -22,7 +24,7 @@ pub fn validate(
         .ok_or(InvoiceDoesNotExist)?;
 
     let item = if let Some(item_id) = &input.item_id {
-        check_item_exists(connection, item_id)?.ok_or(ItemNotFound)?
+        check_active_item_exists(connection, item_id)?.ok_or(ItemNotFound)?
     } else {
         line.item_row.clone()
     };

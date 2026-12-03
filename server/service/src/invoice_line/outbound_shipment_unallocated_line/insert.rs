@@ -9,7 +9,7 @@ use crate::invoice::check_invoice_store;
 use crate::invoice_line::query::get_invoice_line;
 use crate::invoice_line::validate::check_line_exists;
 use crate::{
-    invoice::check_invoice_exists, invoice_line::validate::check_item_exists,
+    invoice::check_invoice_exists, invoice_line::validate::check_active_item_exists,
     service_provider::ServiceContext,
 };
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -64,7 +64,8 @@ fn validate(
         return Err(OutError::LineAlreadyExists);
     }
 
-    let item_row = check_item_exists(connection, &input.item_id)?.ok_or(OutError::ItemNotFound)?;
+    let item_row =
+        check_active_item_exists(connection, &input.item_id)?.ok_or(OutError::ItemNotFound)?;
 
     if item_row.r#type != ItemType::Stock {
         return Err(OutError::NotAStockItem);

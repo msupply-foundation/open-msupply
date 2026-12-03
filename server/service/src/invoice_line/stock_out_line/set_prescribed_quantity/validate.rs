@@ -5,7 +5,7 @@ use crate::{
         check_invoice_exists, check_invoice_store, is_generated_dispensation,
         prescriber_prescribed_quantity,
     },
-    invoice_line::validate::check_item_exists,
+    invoice_line::validate::check_active_item_exists,
 };
 
 use super::{SetPrescribedQuantity, SetPrescribedQuantityError};
@@ -15,7 +15,7 @@ pub fn validate(
     store_id: &str,
     input: &SetPrescribedQuantity,
 ) -> Result<ItemRow, SetPrescribedQuantityError> {
-    let item_row = check_item_exists(connection, &input.item_id)?
+    let item_row = check_active_item_exists(connection, &input.item_id)?
         .ok_or(SetPrescribedQuantityError::ItemNotFound)?;
 
     if item_row.r#type != ItemType::Stock {

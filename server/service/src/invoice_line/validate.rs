@@ -19,7 +19,7 @@ pub fn check_price_is_not_negative(price_option: Option<f64>) -> bool {
     !matches!(price_option, Some(price) if price < 0.0)
 }
 
-pub fn check_item_exists(
+pub fn check_active_item_exists(
     connection: &StorageConnection,
     id: &str,
 ) -> Result<Option<ItemRow>, RepositoryError> {
