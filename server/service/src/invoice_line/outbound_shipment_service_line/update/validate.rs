@@ -23,7 +23,8 @@ pub fn validate(
     let invoice = check_invoice_exists(&line.invoice_line_row.invoice_id, connection)?
         .ok_or(InvoiceDoesNotExist)?;
 
-    let item = if let Some(item_id) = &input.item_id {
+    // The line's own item, resent unchanged, stays valid after it becomes inactive.
+    let item = if let Some(item_id) = input.item_id.as_ref().filter(|id| **id != line.item_row.id) {
         check_active_item_exists(connection, item_id)?.ok_or(ItemNotFound)?
     } else {
         line.item_row.clone()
