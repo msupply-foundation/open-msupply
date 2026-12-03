@@ -1,7 +1,7 @@
 use crate::{
     invoice::{
-        check_invoice_exists, check_invoice_lines_are_editable, check_invoice_type, check_store,
-        inbound_shipment::InboundShipmentType,
+        check_invoice_exists, check_invoice_lines_are_editable, check_invoice_store,
+        check_invoice_type, inbound_shipment::InboundShipmentType,
     },
     invoice_line::{
         stock_in_line::DeleteStockInLine,
@@ -24,7 +24,7 @@ pub fn validate(
     let line = check_line_row_exists(connection, &input.id)?.ok_or(LineDoesNotExist)?;
     let invoice = check_invoice_exists(&line.invoice_id, connection)?.ok_or(InvoiceDoesNotExist)?;
 
-    if !check_store(&invoice, store_id) {
+    if !check_invoice_store(&invoice, store_id) {
         return Err(NotThisStoreInvoice);
     }
     if !check_invoice_type(&invoice, InvoiceType::InboundShipment) {

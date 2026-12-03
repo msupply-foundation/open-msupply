@@ -146,12 +146,6 @@ export const calendarDaysUntil = (due: Date, now: Date): number => {
   return Math.round((day(due) - day(now)) / 86_400_000);
 };
 
-export type TenderFact = {
-  kind: 'method' | 'reference' | 'advertisement' | 'deadline' | 'term';
-  label: string;
-  value: string;
-};
-
 export type FactsTender = Pick<
   Tender,
   | 'status'
@@ -179,121 +173,51 @@ const deadlineValue = (tender: FactsTender, due: Date, now: Date): string => {
   return datetime;
 };
 
-/**
- * A detail that can also stand beside the status, where its label and value
- * read as one phrase from one key, so each language chooses the order. A
- * detail that never stands there (a deadline that passed before the tender
- * went out) has no phrase.
- */
-type StageDetail = TenderFact & {
-  kind: 'advertisement' | 'deadline';
-  text?: string;
-};
+/** "Advertised 17/11/2026": the date the tender went out, with no time. */
+const advertisedText = (datetime: string): string =>
+  t('tender.details.advertised-date', { date: localisedDate(datetime) });
 
-// The day it went out, as the status history and the tenders list show it;
-// until then the day it is planned to.
-const advertisementDetail = (tender: FactsTender): StageDetail | undefined => {
-  if (tender.advertisedDatetime) {
-    const date = localisedDate(tender.advertisedDatetime);
-    return {
-      kind: 'advertisement',
-      label: t('tender.details.advertised'),
-      value: date,
-      text: t('tender.details.advertised-date', { date }),
-    };
-  }
-  if (tender.plannedAdvertisementDatetime) {
-    const date = localisedDate(tender.plannedAdvertisementDatetime);
-    return {
-      kind: 'advertisement',
-      label: t('tender.details.advertising-from'),
-      value: date,
-      text: t('tender.details.advertising-from-date', { date }),
-    };
-  }
+// The day it went out, as the tenders list shows it; until then the day it is
+// planned to.
+const advertisementDetail = (tender: FactsTender): string | undefined => {
+  if (tender.advertisedDatetime)
+    return advertisedText(tender.advertisedDatetime);
+  if (tender.plannedAdvertisementDatetime)
+    return t('tender.details.advertising-from-date', {
+      date: localisedDate(tender.plannedAdvertisementDatetime),
+    });
   return undefined;
 };
 
-const deadlineDetail = (
-  tender: FactsTender,
-  now: Date
-): StageDetail | undefined => {
+// The deadline still to come, or "closed" once it has passed. Only an
+// advertised tender's quotes closed; one never sent out has no stage detail.
+const deadlineDetail = (tender: FactsTender, now: Date): string | undefined => {
   if (!tender.responseDeadlineDatetime) return undefined;
   const due = new Date(tender.responseDeadlineDatetime);
-  if (due > now) {
-    const datetime = deadlineValue(tender, due, now);
-    return {
-      kind: 'deadline',
-      label: t('tender.details.quotes-due'),
-      value: datetime,
-      text: t('tender.details.quotes-due-datetime', { datetime }),
-    };
-  }
-  const date = localisedDate(due);
-  // Only an advertised tender's quotes closed; one never sent out just had a
-  // deadline.
-  return advertised(tender)
-    ? {
-        kind: 'deadline',
-        label: t('tender.details.quotes-closed'),
-        value: date,
-        text: t('tender.details.quotes-closed-date', { date }),
-      }
-    : {
-        kind: 'deadline',
-        label: t('tender.plan.quote-deadline'),
-        value: date,
-      };
-};
-
-/**
- * The tender's details for the status chip's popover, each only when it has a
- * value: method, our reference, advertisement date, deadline and term. Dates
- * have no time, except a deadline still to come.
- */
-export const tenderFacts = (tender: FactsTender, now: Date): TenderFact[] => {
-  const facts: TenderFact[] = [];
-  const method = methodText(tender);
-  if (method)
-    facts.push({ kind: 'method', label: t('label.method'), value: method });
-  if (tender.reference)
-    facts.push({
-      kind: 'reference',
-      label: t('label.our-reference'),
-      value: tender.reference,
+  if (due > now)
+    return t('tender.details.quotes-due-datetime', {
+      datetime: deadlineValue(tender, due, now),
     });
-  for (const detail of [
-    advertisementDetail(tender),
-    deadlineDetail(tender, now),
-  ])
-    if (detail)
-      facts.push({
-        kind: detail.kind,
-        label: detail.label,
-        value: detail.value,
-      });
-  const term = termText(tender);
-  if (term) facts.push({ kind: 'term', label: t('label.term'), value: term });
-  return facts;
+  if (!advertised(tender)) return undefined;
+  return t('tender.details.quotes-closed-date', { date: localisedDate(due) });
 };
 
 /**
  * The one detail beside the status chip, the one that matters at this stage,
- * as one phrase ("Quotes due 12/11/2026 10:00"): none while planning, the
- * advertisement date once confirmed, then the deadline. None for a tender
- * finalised before it was advertised: it never asked for quotes.
+ * as one phrase from one key, so each language chooses the order ("Quotes due
+ * 12/11/2026 10:00"): none while planning, the advertisement date once
+ * confirmed, then the deadline. None for a tender finalised before it was
+ * advertised: it never asked for quotes.
  */
 export const stageFact = (
   tender: FactsTender,
   now: Date
-): { kind: StageDetail['kind']; text: string } | undefined => {
+): string | undefined => {
   if (tender.status === 'PLANNING') return undefined;
   if (tender.status === 'FINALISED' && !advertised(tender)) return undefined;
-  const detail =
-    tender.status === 'CONFIRMED'
-      ? advertisementDetail(tender)
-      : deadlineDetail(tender, now);
-  return detail?.text ? { kind: detail.kind, text: detail.text } : undefined;
+  return tender.status === 'CONFIRMED'
+    ? advertisementDetail(tender)
+    : deadlineDetail(tender, now);
 };
 
 export type TenderTag = { kind: 'method' | 'sourcing' | 'term'; label: string };
@@ -339,18 +263,25 @@ export const termTagText = (tender: FactsTender): string => {
 };
 
 /**
- * The line under the title: the term tag and our reference, each only when it
- * has a value. None while planning, when both are still drafts on Plan, or
- * when neither has a value.
+ * The line under the title: the term tag, "Advertised" and the date the tender
+ * went out, and our reference, each only when it has a value. None while
+ * planning, when they are still drafts on Plan, or when none has a value.
  */
 export const termLine = (
   tender: FactsTender
-): { term: string; reference: string } | undefined => {
+): { term: string; advertised: string; reference: string } | undefined => {
   if (tender.status === 'PLANNING') return undefined;
   const term = termTagText(tender);
+  const advertisedDate =
+    advertised(tender) && tender.advertisedDatetime
+      ? advertisedText(tender.advertisedDatetime)
+      : '';
   const reference = tender.reference ?? '';
-  return term || reference ? { term, reference } : undefined;
+  return term || advertisedDate || reference
+    ? { term, advertised: advertisedDate, reference }
+    : undefined;
 };
+
 /**
  * The tender's crumb, the page title: its number, then its description when it
  * has one (S1 § header).
@@ -371,22 +302,3 @@ export const tenderOfStore = <T extends Pick<Tender, 'storeId'>>(
   tender: T | undefined,
   storeId: string
 ): T | undefined => (tender?.storeId === storeId ? tender : undefined);
-
-/**
- * A tab's locked notice from Confirmed on: who confirmed the tender and when,
- * then what that tab has locked and what can still change, or (Source) what
- * to do next, in the tab's own words (`key`).
- */
-export const confirmedNotice = (
-  key:
-    | 'tender.plan.confirmed-notice'
-    | 'tender.items.confirmed-notice'
-    | 'tender.sourcing.confirmed-line',
-  tender: Pick<Tender, 'confirmedBy' | 'confirmedDatetime'> | undefined
-): string =>
-  t(key, {
-    user: tender?.confirmedBy?.username ?? '',
-    datetime: tender?.confirmedDatetime
-      ? localisedDateTime(tender.confirmedDatetime)
-      : '',
-  });

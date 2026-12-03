@@ -60,6 +60,16 @@ pub struct Item {
 }
 ```
 
+### Store-owned records
+
+Most records belong to one store: an invoice, a requisition, a purchase order, a stock line, a location, a tender. A user signed in to one store must not be able to read or change another store's record by sending its id, so the repository applies the store, and a request can't forget to:
+
+- A store-owned table's repository reads by id within a store: `find_one_by_id(store_id, id)`. It returns `None` for another store's record, the same as for an id that doesn't exist, so a request can't tell the two apart. A row with no `store_id` of its own (an order's line, a tender's quote) is scoped through its parent: the lookup joins the parent and filters on the parent's store.
+- Reading any store's record is a separate method with a name that stands out in review: `find_one_by_id_any_store`, `find_many_by_id_any_store`. Code that has no request store calls it (sync, transfer processors, loaders, migrations), and request code calls it only with a comment saying why, for example central managing every store's equipment.
+- Services pass the request's store (`ctx.store_id`) and answer another store's record with their usual "does not exist" error. A separate "belongs to another store" error tells the caller the record exists, so new code doesn't add one. Reading a row by id and comparing its store afterwards does the same job, but every new caller has to remember the comparison, so use the scoped lookup instead.
+- A list that takes a store filters by it, so a filter that names another store can only narrow the result.
+- `server/graphql/tests/cross_store.rs` lists every id the GraphQL API takes, and fails when a new one isn't listed. Each id is store-owned, shared (items, names, master lists), a new record's id, or exempt with a reason. A store-owned id gets a case that calls it as a store A user with store B's record and pins the refusal. `server/server/src/cross_store_routes.rs` does the same for the REST routes.
+
 ## Service Layer
 
 The service layer contains the main business logic and uses the repository layer to query or mutate data while enforcing invariants.

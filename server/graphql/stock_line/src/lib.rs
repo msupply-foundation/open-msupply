@@ -1,6 +1,8 @@
+pub mod groups;
 pub mod mutations;
 use async_graphql::*;
 use chrono::{DateTime, NaiveDate, Utc};
+use graphql_core::loader::StockLineGroupScope;
 use graphql_core::{
     ContextExt,
     generic_filters::{DateFilterInput, EqualFilterStringInput, StringFilterInput},
@@ -9,6 +11,7 @@ use graphql_core::{
 };
 use graphql_general::{ItemSortInput, ItemsResponse};
 use graphql_types::types::*;
+use groups::{StockLineGroupConnector, StockLineGroupSortInput, StockLineGroupsResponse};
 use repository::{
     DateFilter, EqualFilter, PaginationOption, StockLineFilter, StockLineSort, StockLineSortField,
     StringFilter, location::LocationFilter,
@@ -163,6 +166,64 @@ impl StockLineQueries {
 
         Ok(StockLinesResponse::Response(
             StockLineConnector::from_domain(stock_lines),
+        ))
+    }
+
+    /// The stock lines matching `filter`, grouped by item: one group per item
+    /// with at least one matching line, carrying the totals of those lines and
+    /// (in `lines`) the lines themselves. Paged and sorted by group, so a page
+    /// never splits an item and groups can be sorted by their totals.
+    /// `totalCount` counts groups.
+    pub async fn stock_line_groups(
+        &self,
+        ctx: &Context<'_>,
+        store_id: String,
+        #[graphql(desc = "Pagination option (first and offset), counted in groups")] page: Option<
+            PaginationInput,
+        >,
+        #[graphql(desc = "Stock-line filter (same shape as the `stockLines` query)")]
+        filter: Option<StockLineFilterInput>,
+        #[graphql(desc = "Group sort (only first sort input is evaluated)")] sort: Option<
+            Vec<StockLineGroupSortInput>,
+        >,
+        #[graphql(desc = "Timezone offset")] timezone_offset: Option<i32>,
+    ) -> Result<StockLineGroupsResponse> {
+        let user = validate_auth(
+            ctx,
+            &ResourceAccessRequest {
+                resource: Resource::QueryStockLine,
+                store_id: Some(store_id.clone()),
+                require_central_standalone: false,
+            },
+        )?;
+
+        let service_provider = ctx.service_provider();
+        let service_context = service_provider.context(store_id.clone(), user.user_id)?;
+
+        let today = today_in(timezone_offset)?;
+        // always filter by store_id (mirrors the `stock_lines` query)
+        let filter = filter
+            .map(|f| f.to_domain(today))
+            .unwrap_or_default()
+            .store_id(EqualFilter::equal_to(store_id.to_string()));
+
+        let groups = service_provider
+            .stock_line_service
+            .get_stock_line_groups(
+                &service_context,
+                page.map(PaginationOption::from),
+                Some(filter.clone()),
+                sort.and_then(|mut sort_list| sort_list.pop())
+                    .map(|sort| sort.to_domain()),
+                Some(store_id.clone()),
+            )
+            .map_err(StandardGraphqlError::from_list_error)?;
+
+        // The groups' `lines` are the lines matching this same filter
+        let scope = StockLineGroupScope { store_id, filter };
+
+        Ok(StockLineGroupsResponse::Response(
+            StockLineGroupConnector::from_domain(groups, scope),
         ))
     }
 

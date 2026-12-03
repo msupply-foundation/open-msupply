@@ -1,4 +1,5 @@
 import { createSignal, Show } from 'solid-js';
+import { MemoryRouter, Route } from '@solidjs/router';
 import { CardGrid } from '../ui/layout/CardGrid/CardGrid';
 import { Stack } from '../ui/layout/Stack/Stack';
 import { DashboardCard } from '../ui/elements/dashboard/DashboardCard';
@@ -48,6 +49,16 @@ const ADD_OPTIONS = [
   { value: 'master-list', label: 'Add from master list' },
 ];
 
+const ADD_OPTIONS_BLOCKED = [
+  { value: 'item', label: 'Add item' },
+  {
+    value: 'master-list',
+    label: 'Add from master list',
+    disabled: true,
+    disabledReason: 'Only a new shipment can take a master list.',
+  },
+];
+
 const STATUS_OPTIONS = [
   { value: 'allocated', label: 'Confirm Allocated' },
   { value: 'picked', label: 'Confirm Picked' },
@@ -77,7 +88,15 @@ export const buttonsMetadata: PageMetadata = {
     {
       id: 'buttons-sizes-states',
       title: 'Sizes, states & collapsing',
-      searchTerms: ['size', 'small', 'disabled', 'loading', 'collapsible'],
+      searchTerms: [
+        'size',
+        'small',
+        'disabled',
+        'disabledReason',
+        'reason',
+        'loading',
+        'collapsible',
+      ],
     },
     {
       id: 'buttons-icon',
@@ -366,6 +385,58 @@ export const ButtonsShowcase = () => {
             <Button class={styles.focusDemo}>Focus</Button>
             <Button loading>Saving…</Button>
             <Button disabled>Disabled</Button>
+          </Row>
+        </DashboardCard>
+
+        <DashboardCard title="Disabled, saying why (disabledReason)">
+          <Lead>
+            A block the user can lift (a permission, a selection, a status)
+            carries its reason in <code>disabledReason</code>, never{' '}
+            <code>title</code>, which a touch screen, a keyboard and Chromium's
+            disabled buttons never show (kdd/disabled-reason).{' '}
+            <strong>Tap, click, tab to or hover</strong> one: it looks disabled
+            but stays focusable, and shows its reason instead of acting. A split
+            button's reason sits on its main half; a disabled menu option shows
+            its reason under its label — open the caret on the last one.
+          </Lead>
+          <Row>
+            <Button
+              variant="secondary"
+              disabled
+              disabledReason="Dispense or clear the list first, then edit."
+            >
+              Edit
+            </Button>
+            <Button
+              variant="danger"
+              icon={<TrashIcon />}
+              disabled
+              disabledReason="You don't have permission to delete this."
+            >
+              Delete
+            </Button>
+            <IconButton
+              icon={<CopyIcon />}
+              label="Make a copy"
+              bordered
+              disabled
+              disabledReason="Select a single shipment to make a copy."
+            />
+            <SplitButton
+              icon={<PlusCircleIcon />}
+              options={ADD_OPTIONS}
+              menuLabel="Add options"
+              disabled
+              disabledReason="This requisition can't be edited."
+              onAction={() => undefined}
+            />
+            <SplitButton
+              variant="secondary"
+              icon={<PlusCircleIcon />}
+              options={ADD_OPTIONS_BLOCKED}
+              menuLabel="Add options"
+              onAction={() => undefined}
+            />
           </Row>
         </DashboardCard>
 
@@ -691,14 +762,15 @@ export const ButtonsShowcase = () => {
               options={[]}
               onSelect={() => undefined}
               disabled
+              disabledReason="Items are locked once the tender is confirmed."
               describedBy="showcase-menu-disabled-reason"
             />
           </Row>
           <Note>
             Last pick: {lastMenuPick() ?? '—'}. Disabled, the reason is text
-            beside the button, which names it with <code>describedBy</code>:
-            never only a tooltip, which hover alone reveals (controls ›
-            buttons).
+            beside the button, which names it with <code>describedBy</code>, and{' '}
+            <code>disabledReason</code> shows on press: never only a tooltip,
+            which hover alone reveals (controls › buttons).
           </Note>
         </DashboardCard>
 
@@ -771,7 +843,10 @@ export const ButtonsShowcase = () => {
             <code>LinkButton</code> go to another screen. Live in a tender
             page's "To confirm" notice. With <code>tone="action"</code> it is
             the action blue instead, for an action that ends a sentence, such as
-            a success alert's <strong>Dismiss</strong>.
+            a success alert's <strong>Dismiss</strong>. Given an{' '}
+            <code>href</code> it is the router's link instead, drawn the same
+            way, for words in a notice that go to another page: the tender's
+            Review and confirm window lists each gap as one, opening its tab.
           </Lead>
           <p>
             To confirm, fill in:{' '}
@@ -788,6 +863,21 @@ export const ButtonsShowcase = () => {
             min={1}
             ref={el => (batchSize = el)}
           />
+          {/* MemoryRouter: the link is the router's <A>, which needs a router
+              context to render; here it resolves but goes nowhere. */}
+          <MemoryRouter>
+            <Route
+              path="*"
+              component={() => (
+                <Alert severity="warning">
+                  Fix this before confirming:{' '}
+                  <InlineLinkButton href="/demo?tab=plan">
+                    Plan: Incoterm not filled in
+                  </InlineLinkButton>
+                </Alert>
+              )}
+            />
+          </MemoryRouter>
           <Alert severity="success">
             <strong>Tender confirmed.</strong> Plan and Items are now locked.{' '}
             <InlineLinkButton tone="action" onClick={() => undefined}>

@@ -94,6 +94,13 @@ pub async fn get_loaders(
         tokio::spawn,
     );
 
+    let stock_lines_in_group_loader = DataLoader::new(
+        StockLinesInGroupLoader {
+            connection_manager: connection_manager.clone(),
+        },
+        tokio::spawn,
+    );
+
     let stock_line_by_location_id_loader = DataLoader::new(
         StockLineByLocationIdLoader {
             connection_manager: connection_manager.clone(),
@@ -312,6 +319,7 @@ pub async fn get_loaders(
     loaders.insert(invoice_line_for_requisition_line);
     loaders.insert(stock_line_by_item_id_and_store_id_loader);
     loaders.insert(stock_line_by_location_id_loader);
+    loaders.insert(stock_lines_in_group_loader);
     loaders.insert(stock_line_by_id_loader);
     loaders.insert(user_account_loader);
     loaders.insert(location_by_id_loader);

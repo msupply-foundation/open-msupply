@@ -5,7 +5,11 @@
 // try the subscription; any failure calls onFailure exactly once so the caller
 // can fall back to polling.
 import type { TypedDocument } from './graphql';
-import { GRAPHQL_WS_PATH } from '../config';
+import {
+  GRAPHQL_WS_PATH,
+  SUBSCRIPTION_PING_INTERVAL_MS,
+  SUBSCRIPTION_PONG_TIMEOUT_MS,
+} from '../config';
 
 type Handlers<TResult> = {
   onData: (data: TResult) => void;
@@ -27,8 +31,47 @@ export function subscribe<TResult, TVariables>(
   let disposed = false;
   let failed = false;
   let ws: WebSocket;
+  let pingTimer: ReturnType<typeof setInterval> | undefined;
+  let pongTimer: ReturnType<typeof setTimeout> | undefined;
+
+  // Heartbeat (`window.document` — `document` here is the GraphQL one). The
+  // server only pushes, so a socket whose far end has gone
+  // without the close ever reaching us stays OPEN here for good — the
+  // subscription would read as live while delivering nothing. Android does
+  // exactly this to the embedded server's loopback socket while the device
+  // dozes. Writing is what exposes it: the ping either fails at once (the peer
+  // answers with a reset, so the socket closes) or goes unanswered, and either
+  // way the channel is failed and the caller reconnects.
+  const stopHeartbeat = () => {
+    clearInterval(pingTimer);
+    clearTimeout(pongTimer);
+    pingTimer = undefined;
+    pongTimer = undefined;
+    window.document.removeEventListener('visibilitychange', onVisibilityChange);
+  };
+  const ping = () => {
+    // One ping outstanding at a time; its timeout is the verdict.
+    if (pongTimer != null) return;
+    try {
+      ws.send(JSON.stringify({ type: 'ping' }));
+    } catch {
+      return fail();
+    }
+    pongTimer = setTimeout(fail, SUBSCRIPTION_PONG_TIMEOUT_MS);
+  };
+  // Coming back to the app (screen on, app resumed) is when a dead socket is
+  // most likely, and when the user is about to look at sync — check at once
+  // rather than waiting for the next interval.
+  function onVisibilityChange() {
+    if (window.document.visibilityState === 'visible') ping();
+  }
+  const startHeartbeat = () => {
+    pingTimer = setInterval(ping, SUBSCRIPTION_PING_INTERVAL_MS);
+    window.document.addEventListener('visibilitychange', onVisibilityChange);
+  };
 
   const fail = () => {
+    stopHeartbeat();
     if (disposed || failed) return;
     failed = true;
     handlers.onFailure();
@@ -50,6 +93,9 @@ export function subscribe<TResult, TVariables>(
   ws.onerror = fail;
   ws.onclose = fail;
   ws.onmessage = event => {
+    // A pong timeout fails the channel without closing the socket (that is the
+    // caller's dispose), so frames can still land after it.
+    if (failed || disposed) return;
     let message: { type?: string; payload?: { data?: unknown } };
     try {
       message = JSON.parse(String(event.data)) as typeof message;
@@ -65,6 +111,7 @@ export function subscribe<TResult, TVariables>(
             payload: { query: document.query, variables },
           })
         );
+        startHeartbeat();
         handlers.onEstablished?.();
         break;
       case 'next':
@@ -73,6 +120,10 @@ export function subscribe<TResult, TVariables>(
         break;
       case 'ping':
         ws.send(JSON.stringify({ type: 'pong' }));
+        break;
+      case 'pong':
+        clearTimeout(pongTimer);
+        pongTimer = undefined;
         break;
       case 'error':
       case 'complete':
@@ -83,6 +134,7 @@ export function subscribe<TResult, TVariables>(
 
   return () => {
     disposed = true;
+    stopHeartbeat();
     try {
       ws.close();
     } catch {

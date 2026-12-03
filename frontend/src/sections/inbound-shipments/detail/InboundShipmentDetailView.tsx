@@ -460,9 +460,13 @@ const InboundShipmentDetailView: Component = () => {
   // Edit surfaces add the status rule: read-only at Picked, Shipped, Verified.
   const isDisabled = () =>
     writeBlocked() || !isEditable(current()?.status ?? '');
-  // Delete keeps the server's own window, which still admits Shipped.
+  // Disables Delete at the statuses the server refuses.
   const deleteDisabled = () =>
-    writeBlocked() || !isDeletable(current()?.status ?? '');
+    writeBlocked() ||
+    !isDeletable(
+      current()?.status ?? '',
+      current()?.otherParty.store?.id === params.storeId
+    );
   // The line-selection actions close earlier on a PO-linked shipment — at
   // Received (issue #873); its lines still open, and items are still added.
   const bulkLocked = () =>
@@ -708,7 +712,7 @@ const InboundShipmentDetailView: Component = () => {
       value: 'masterList',
       label: t('label.add-from-master-list'),
       disabled: !!masterListReason,
-      title: masterListReason,
+      disabledReason: masterListReason,
     });
     // Add-from-internal-order — store allows the manual link, the shipment is
     // still editable, and it carries a MANUALLY linked internal order (spec
@@ -736,7 +740,7 @@ const InboundShipmentDetailView: Component = () => {
         value: 'internalOrder',
         label: t('label.add-from-internal-order'),
         disabled: !!ioReason,
-        title: ioReason,
+        disabledReason: ioReason,
       });
     }
     return opts;

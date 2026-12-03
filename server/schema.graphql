@@ -192,6 +192,7 @@ enum ActivityLogNodeType {
 	TENDER_UPLOADED_TO_HSH
 	TENDER_PUBLISHED_ON_HSH
 	TENDER_QUOTES_DOWNLOADED_FROM_HSH
+	LABEL_PRINTER_SETTINGS_UPDATED
 }
 
 union ActivityLogResponse = ActivityLogConnector
@@ -4461,9 +4462,29 @@ type HshUploadFailed implements UploadTenderToHshErrorInterface {
 	"""
 	kind: HshFailureKind!
 	"""
+	The step HSH refused, or couldn't be reached for: the steps before it are on HSH. Null
+	when the upload stopped before sending began, such as while signing in.
+	"""
+	failedStep: HshUploadStep
+	"""
+	The file name of the document for suppliers HSH refused, or couldn't be reached for, when
+	the upload stopped sending one. Null otherwise.
+	"""
+	failedDocument: String
+	"""
 	What Health Supply Hub said, in its own words
 	"""
 	hshDescription: String!
+}
+
+"""
+A step of sending a tender to Health Supply Hub, in the order they run: each starts only once
+the one before it is on HSH
+"""
+enum HshUploadStep {
+	TENDER_REQUEST
+	LINES
+	DOCUMENTS_FOR_SUPPLIERS
 }
 
 type HshUserHasNoOrganisation implements UpdateHshSettingsErrorInterface & TestHshConnectionErrorInterface {
@@ -8458,6 +8479,7 @@ enum PreferenceKey {
 	isGaps
 	displayPopulationBasedForecasting
 	globalTableConfigs
+	globalTableDefaultConfigs
 	backdating
 	receivePaymentsFromPrescriptions
 	globalLogo
@@ -8552,6 +8574,7 @@ type PreferencesNode {
 	isGaps: Boolean!
 	displayPopulationBasedForecasting: Boolean!
 	globalTableConfigs: JSON!
+	globalTableDefaultConfigs: JSON!
 	backdating: BackdatingNode!
 	receivePaymentsFromPrescriptions: Boolean!
 	"""
@@ -9858,6 +9881,31 @@ type Queries {
 		"""
 		timezoneOffset: Int
 	): StockLinesResponse!
+	"""
+	The stock lines matching `filter`, grouped by item: one group per item
+	with at least one matching line, carrying the totals of those lines and
+	(in `lines`) the lines themselves. Paged and sorted by group, so a page
+	never splits an item and groups can be sorted by their totals.
+	`totalCount` counts groups.
+	"""
+	stockLineGroups(		storeId: String!,
+		"""
+		Pagination option (first and offset), counted in groups
+		"""
+		page: PaginationInput,
+		"""
+		Stock-line filter (same shape as the `stockLines` query)
+		"""
+		filter: StockLineFilterInput,
+		"""
+		Group sort (only first sort input is evaluated)
+		"""
+		sort: [StockLineGroupSortInput!],
+		"""
+		Timezone offset
+		"""
+		timezoneOffset: Int
+	): StockLineGroupsResponse!
 	"""
 	Query for items that have at least one stock_line matching `filter`
 	in `store_id`, sorted/paginated by item attributes. Companion to
@@ -11454,6 +11502,68 @@ input StockLineFilterInput {
 	"""
 	isExpired: Boolean
 }
+
+type StockLineGroupConnector {
+	"""
+	The number of groups (items), not lines
+	"""
+	totalCount: Int!
+	nodes: [StockLineGroupNode!]!
+}
+
+type StockLineGroupNode {
+	itemId: String!
+	item: ItemNode!
+	"""
+	The number of the item's lines that match the filter
+	"""
+	lineCount: Int!
+	"""
+	Σ packs × pack size of the matching lines
+	"""
+	stockOnHand: Float!
+	"""
+	Σ available packs × pack size of the matching lines
+	"""
+	availableStockOnHand: Float!
+	"""
+	Σ packs × cost price per pack of the matching lines
+	"""
+	totalValue: Float!
+	"""
+	The item's lines that match the query's filter. Every group on the page
+	is answered by one query.
+	"""
+	lines(
+		"""
+		Sort options (only first sort input is evaluated for this endpoint)
+		"""
+		sort: [StockLineSortInput!]
+	): StockLineConnector!
+}
+
+enum StockLineGroupSortFieldInput {
+	itemName
+	itemCode
+	lineCount
+	stockOnHand
+	availableStockOnHand
+	totalValue
+}
+
+input StockLineGroupSortInput {
+	"""
+	Sort query result by `key`
+	"""
+	key: StockLineGroupSortFieldInput!
+	"""
+	Sort query result is sorted descending or ascending (if not provided the default is
+	ascending)
+	"""
+	desc: Boolean
+}
+
+union StockLineGroupsResponse = StockLineGroupConnector
 
 type StockLineIsOnHold implements InsertOutboundShipmentLineErrorInterface & UpdateOutboundShipmentLineErrorInterface & InsertPrescriptionLineErrorInterface & UpdatePrescriptionLineErrorInterface {
 	description: String!
@@ -15514,6 +15624,7 @@ input UpsertPreferencesInput {
 	isGaps: Boolean
 	displayPopulationBasedForecasting: Boolean
 	globalTableConfigs: JSON
+	globalTableDefaultConfigs: JSON
 	backdating: BackdatingInput
 	receivePaymentsFromPrescriptions: Boolean
 	globalLogo: String

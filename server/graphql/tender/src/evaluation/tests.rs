@@ -412,7 +412,7 @@ async fn graphql_tender_evaluation_shelf_life_counts_from_the_users_date() {
         .checked_add_months(chrono::Months::new(24))
         .unwrap();
     let repository = TenderQuoteRowRepository::new(&connection);
-    let mut q2a = repository.find_one_by_id("q2a").unwrap().unwrap();
+    let mut q2a = repository.find_one_by_id_any_store("q2a").unwrap().unwrap();
     q2a.shelf_life = format!("Exp {}", expiry.format("%Y-%m-%d"));
     repository.upsert_one(&q2a).unwrap();
 

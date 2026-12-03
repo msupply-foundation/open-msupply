@@ -49,6 +49,7 @@ pub fn seed_tender_exchange_rates(
 /// one was.
 pub fn add_tender_exchange_rate_for_currency(
     connection: &StorageConnection,
+    store_id: &str,
     tender_id: &str,
     currency_id: &str,
 ) -> Result<Option<TenderExchangeRateRow>, RepositoryError> {
@@ -71,7 +72,7 @@ pub fn add_tender_exchange_rate_for_currency(
     let tender_repository = TenderRowRepository::new(connection);
     // Read under the tender row's lock, as every change that writes the whole row back does.
     let tender = tender_repository
-        .find_one_by_id_for_update(tender_id)?
+        .find_one_by_id_for_update(store_id, tender_id)?
         .ok_or(RepositoryError::NotFound)?;
 
     let rate = copy_rate(tender_id, &currency);

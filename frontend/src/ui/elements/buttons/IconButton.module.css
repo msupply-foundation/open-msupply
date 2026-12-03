@@ -114,7 +114,10 @@
   box-shadow: var(--focus-ring-error);
 }
 
-.iconButton:disabled {
+/* `aria-disabled`: disabled WITH a reason, focusable so the reason can show
+   (DisabledReason.tsx) — and looking the same. */
+.iconButton:disabled,
+.iconButton[aria-disabled='true'] {
   opacity: var(--disabled-opacity);
   cursor: not-allowed;
 }

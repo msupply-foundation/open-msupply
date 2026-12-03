@@ -214,7 +214,7 @@ async fn tender_lines_list_and_marks() {
             "tender",
             TenderLinesFilter::default()
         ),
-        Err(TenderLinesError::NotThisStoreTender)
+        Err(TenderLinesError::TenderDoesNotExist)
     );
 }
 

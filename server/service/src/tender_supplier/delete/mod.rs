@@ -25,7 +25,6 @@ mod test;
 #[derive(PartialEq, Debug)]
 pub enum DeleteTenderSupplierError {
     TenderSupplierDoesNotExist,
-    NotThisStoreTender,
     /// Nothing on a finalised tender can change.
     TenderIsFinalised,
     /// Health Supply Hub can't withdraw an invitation, so once an upload has started the tender's
@@ -65,7 +64,7 @@ pub fn delete_tender_supplier(
         .transaction_sync(|connection| {
             let row_repository = TenderSupplierRowRepository::new(connection);
             let supplier = row_repository
-                .find_one_by_id(id)?
+                .find_one_by_id(store_id, id)?
                 .ok_or(DeleteTenderSupplierError::TenderSupplierDoesNotExist)?;
             let tender = find_store_tender(connection, store_id, &supplier.tender_id)?;
             if suppliers_locked(&tender) {
@@ -129,7 +128,6 @@ impl From<TenderLookupError> for DeleteTenderSupplierError {
             TenderLookupError::DoesNotExist => {
                 DeleteTenderSupplierError::TenderSupplierDoesNotExist
             }
-            TenderLookupError::NotThisStore => DeleteTenderSupplierError::NotThisStoreTender,
             TenderLookupError::DatabaseError(error) => {
                 DeleteTenderSupplierError::DatabaseError(error)
             }
@@ -147,9 +145,6 @@ impl From<RemoveTenderDocumentVersionError> for DeleteTenderSupplierError {
             }
             RemoveTenderDocumentVersionError::TenderIsFinalised => {
                 DeleteTenderSupplierError::TenderIsFinalised
-            }
-            RemoveTenderDocumentVersionError::NotThisStoreTender => {
-                DeleteTenderSupplierError::NotThisStoreTender
             }
             // A supplier with documents from HSH was added by HSH, and isn't removed
             RemoveTenderDocumentVersionError::VersionDoesNotExist

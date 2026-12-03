@@ -10,3 +10,10 @@ const SHADED_TABS: ReadonlySet<TabKey> = new Set(['summary', 'plan']);
 
 export const noticeSurface = (tab: TabKey): 'shaded' | 'white' =>
   SHADED_TABS.has(tab) ? 'shaded' : 'white';
+
+/**
+ * Whether a status move's success message sits at the top of the page body
+ * on this tab. Source places it in its own flow, by what comes next (spec
+ * sourcing ui-surface SR1 › notices); every other tab shows it at the top.
+ */
+export const noticeAtPageTop = (tab: TabKey): boolean => tab !== 'source';

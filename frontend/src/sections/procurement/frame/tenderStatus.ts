@@ -1,5 +1,4 @@
 import { t, type LocaleKey } from '@/intl';
-import type { TenderFrameFragment } from '../tender.generated';
 import type { TenderStatus } from './tenderSteps';
 
 // How the tender lifecycle is presented (spec/procurement rules § status
@@ -36,36 +35,3 @@ export const tenderStatusColour = (status: TenderStatus): string =>
     : status === 'PLANNING'
       ? 'var(--status-new)'
       : 'var(--status-allocated)';
-
-export type StatusHistoryEntry = {
-  status: TenderStatus;
-  /** When the tender reached it; absent for a status not reached. */
-  datetime?: string;
-  /** The confirming user, for Confirmed only. */
-  username?: string;
-  /** The tender's status now. */
-  current: boolean;
-};
-
-type HistoryNode = TenderFrameFragment['statusHistory'][number];
-
-/**
- * The status history as the popover lists it: every status in lifecycle
- * order, each with when the tender reached it, or none for a status not
- * reached. Only Confirmed carries its user.
- */
-export const buildStatusHistory = (
-  history: readonly HistoryNode[],
-  current: TenderStatus
-): StatusHistoryEntry[] =>
-  TENDER_STATUSES.map(status => {
-    const reached = history.find(node => node.status === status);
-    return {
-      status,
-      current: status === current,
-      ...(reached ? { datetime: reached.datetime } : {}),
-      ...(status === 'CONFIRMED' && reached?.user
-        ? { username: reached.user.username }
-        : {}),
-    };
-  });

@@ -11,6 +11,7 @@ import type { IconProps } from '@/ui/icons';
 import type { PriceBlindState } from '../../procurement-evaluation/priceBlind';
 import type { TenderFrameFragment } from '../tender.generated';
 import type { StepKey, TabKey, TenderStatus } from './tenderSteps';
+import type { SaveTracker } from './saveTracker';
 
 /**
  * A flag on a step's tab: something on it must be fixed before the tender can
@@ -58,8 +59,8 @@ export type PageNotice = {
  * What the tender page gives every stage tab, through `useTenderPage()`:
  *
  * - `storeId`, `tenderId`: the route's store and tender.
- * - `tender`: the frame's tender data (status, details, finalise reasons,
- *   status history). `undefined` until loaded; read it reactively.
+ * - `tender`: the frame's tender data (status, details, finalise reasons).
+ *   `undefined` until loaded; read it reactively.
  * - `refetch()`: re-reads the frame's tender after a change that alters it (a
  *   status move, a detail the header shows).
  * - `setStepFlag(step, flag | undefined)`: sets or clears a step's flag. A tab
@@ -93,6 +94,8 @@ export type PageNotice = {
  *   panel, and closing it. A tab with a side panel of its own hides it while
  *   the log is open, so the log takes the panel over and closing it returns to
  *   the tab's (S3). Opening the tab's own panel closes the log.
+ * - `saves`: each change saved as it is made, straight on the page, goes
+ *   through `saves.track`, for the header's save status (saveTracker.ts).
  */
 export interface TenderPage {
   storeId: string;
@@ -112,6 +115,7 @@ export interface TenderPage {
   notice: Accessor<PageNotice | undefined>;
   logOpen: Accessor<boolean>;
   closeLog: () => void;
+  saves: SaveTracker;
 }
 
 const TenderPageContext = createContext<TenderPage>();

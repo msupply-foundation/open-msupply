@@ -36,20 +36,11 @@ describe('uploadFile', () => {
     expect((init?.body as FormData).getAll('files')).toHaveLength(1);
   });
 
-  it("OMS-REG-MNG-07.4, .64 — an unauthenticated 500 fails with the server's reason and reports the session ended", async () => {
-    answer('You need to be logged in', 500, 'Internal Server Error');
+  it("OMS-REG-MNG-07.4, .64 — an unauthenticated 401 fails with the server's reason and reports the session ended", async () => {
+    answer('You need to be logged in', 401, 'Unauthorized');
     expect(await uploadFile(file())).toEqual({
       kind: 'failed',
-      message: '500 Internal Server Error: You need to be logged in',
-    });
-    expect(reportUnauthenticated).toHaveBeenCalledOnce();
-  });
-
-  it('OMS-REG-MNG-07.64 — a 401 is read as signed out too', async () => {
-    answer('', 401, 'Unauthorized');
-    expect(await uploadFile(file())).toEqual({
-      kind: 'failed',
-      message: '401 Unauthorized',
+      message: '401 Unauthorized: You need to be logged in',
     });
     expect(reportUnauthenticated).toHaveBeenCalledOnce();
   });

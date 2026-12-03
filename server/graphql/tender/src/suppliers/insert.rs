@@ -118,9 +118,6 @@ fn map_error(error: ServiceError) -> Result<InsertTenderSuppliersErrorInterface>
 
     let structured = match error {
         ServiceError::TenderDoesNotExist => Interface::RecordNotFound(RecordNotFound),
-        ServiceError::NotThisStoreTender => {
-            Interface::RecordBelongsToAnotherStore(RecordBelongsToAnotherStore)
-        }
         ServiceError::TenderSupplierAlreadyExists(_) => {
             Interface::RecordAlreadyExist(RecordAlreadyExist)
         }

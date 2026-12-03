@@ -47,11 +47,13 @@ import { autoFitWidth } from './autoFitWidth';
 import {
   displayedRows,
   groupPositions,
+  isRowGrouped,
   NO_GROUP_RUNS,
   type GroupPosition,
 } from './rowGroups';
 import {
   resolveColumnVisibility,
+  SORTING_OPTIONS,
   toColumnDef,
   type CardGroup,
   type Column,
@@ -499,11 +501,15 @@ export type DataTableProps<T, K extends string, G extends string = never> = {
    * every column that names an `aggregationFn` (a column without one stays
    * blank on the group row). A group of one row shows as that row.
    *
-   * Table view only, and only on a table whose rows all arrive together: a
-   * group is built from the rows on screen, so on a paged table it would
-   * total one page. The toggle persists as `groupRows` config (needs
-   * `setConfig`); expansion is the table's own, and starts collapsed.
-   * `label` names the toggle ("Group by item").
+   * Table view only, and only on a table where a page never splits a group:
+   * a group is built from the rows on screen, so a group cut across pages
+   * would total part of itself. Either every row arrives together, or the
+   * server pages by group (a `<entity>Groups` query, e.g. the stock list's
+   * `stockLineGroups`) — that page reads `isRowGrouped` to know when to ask
+   * for groups, and can sort the groups by a total the server worked out.
+   * The toggle persists as `groupRows` config (needs `setConfig`); expansion
+   * is the table's own, and starts collapsed. `label` names the toggle
+   * ("Group by item").
    *
    * Grouping leaves the column ORDER alone (groupedColumnMode: false) — the
    * group row's label leads the first visible column wherever `columnId` sits,
@@ -661,11 +667,10 @@ export function DataTable<T, K extends string, G extends string = never>(
 
   // --- Row grouping (rowGroup) --- On only in table view, and only when the
   // page offers it AND the persisted toggle says so. Cards never group: a card
-  // is one record. Expansion is ephemeral table state, like row focus.
+  // is one record. Expansion is ephemeral table state, like row focus. The
+  // test is isRowGrouped, which a server-grouped page shares to pick its query.
   const grouped = () =>
-    props.rowGroup !== undefined &&
-    viewMode() === 'table' &&
-    props.config?.groupRows === true;
+    props.rowGroup !== undefined && isRowGrouped(props.config, isCompact());
   // Same reference-keeping as columnOrder above: a fresh `[]` here also makes
   // TanStack rebuild every cell.
   const grouping = createMemo(
@@ -849,8 +854,7 @@ export function DataTable<T, K extends string, G extends string = never>(
         return expanded();
       },
     },
-    manualSorting: true,
-    enableSortingRemoval: false,
+    ...SORTING_OPTIONS,
     enableColumnResizing: true,
     columnResizeMode: 'onChange',
     // A group row is never selected itself — ticking it selects its rows
@@ -1906,7 +1910,8 @@ export function DataTable<T, K extends string, G extends string = never>(
               without the host passing anything extra. */}
           <Show when={props.pagination?.total !== undefined}>
             <span class={styles.toolbarCount} data-testid="table-row-count">
-              {tPlural('pagination.rows-total', props.pagination?.total ?? 0)}
+              {props.pagination?.totalLabel?.(props.pagination.total ?? 0) ??
+                tPlural('pagination.rows-total', props.pagination?.total ?? 0)}
             </span>
           </Show>
           <Show when={!props.controlsMount}>{controls()}</Show>

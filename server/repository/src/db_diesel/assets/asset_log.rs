@@ -1,5 +1,6 @@
 use super::super::user_row::user_account;
 use super::asset_log_row::{AssetLogRow, asset_log};
+use super::asset_row::asset;
 use diesel::{
     dsl::{IntoBoxed, sql},
     prelude::*,
@@ -31,6 +32,8 @@ pub struct AssetLogFilter {
     pub user: Option<StringFilter>,
     pub reason_id: Option<EqualFilter<String>>,
     pub r#type: Option<EqualFilter<AssetLogType>>,
+    /// Only logs of assets held by this store or by no store
+    pub asset_in_store_or_unassigned: Option<String>,
 }
 
 impl AssetLogFilter {
@@ -64,6 +67,10 @@ impl AssetLogFilter {
     }
     pub fn r#type(mut self, filter: EqualFilter<AssetLogType>) -> Self {
         self.r#type = Some(filter);
+        self
+    }
+    pub fn asset_in_store_or_unassigned(mut self, store_id: &str) -> Self {
+        self.asset_in_store_or_unassigned = Some(store_id.to_string());
         self
     }
 }
@@ -167,6 +174,7 @@ fn create_filtered_query(filter: Option<AssetLogFilter>) -> BoxedAssetLogQuery {
             user,
             reason_id,
             r#type,
+            asset_in_store_or_unassigned,
         } = f;
 
         apply_equal_filter!(query, id, asset_log::id);
@@ -181,6 +189,13 @@ fn create_filtered_query(filter: Option<AssetLogFilter>) -> BoxedAssetLogQuery {
             let mut sub_query = user_account::table.select(user_account::id).into_boxed();
             apply_string_filter!(sub_query, Some(user), user_account::username);
             query = query.filter(asset_log::user_id.eq_any(sub_query));
+        }
+
+        if let Some(store_id) = asset_in_store_or_unassigned {
+            let asset_ids = asset::table
+                .select(asset::id)
+                .filter(asset::store_id.eq(store_id).or(asset::store_id.is_null()));
+            query = query.filter(asset_log::asset_id.eq_any(asset_ids));
         }
     }
     query

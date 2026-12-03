@@ -36,7 +36,6 @@ pub struct UpdateTenderLineInput {
 #[derive(PartialEq, Debug)]
 pub enum UpdateTenderLineError {
     TenderLineDoesNotExist,
-    NotThisStoreTender,
     /// The quantity, supply conditions and estimated price change only in Planning.
     TenderNotInPlanning,
     /// Nothing on a finalised tender can change, the internal comment included.
@@ -95,7 +94,8 @@ pub fn update_tender_line(
             )?;
 
             repository
-                .find_one_by_id(&updated.id)?
+                // Any store's read: the line validate checked, read back after the change
+                .find_one_by_id_any_store(&updated.id)?
                 .ok_or(UpdateTenderLineError::UpdatedLineDoesNotExist)
         })
         .map_err(|error: TransactionError<UpdateTenderLineError>| error.to_inner_error())
@@ -153,7 +153,6 @@ impl From<LineLookupError> for UpdateTenderLineError {
     fn from(error: LineLookupError) -> Self {
         match error {
             LineLookupError::DoesNotExist => UpdateTenderLineError::TenderLineDoesNotExist,
-            LineLookupError::NotThisStore => UpdateTenderLineError::NotThisStoreTender,
             LineLookupError::DatabaseError(error) => UpdateTenderLineError::DatabaseError(error),
         }
     }

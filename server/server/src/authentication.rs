@@ -1,7 +1,8 @@
-use actix_web::HttpRequest;
+use actix_web::{HttpRequest, error::InternalError, http::StatusCode};
 use service::{
     auth::{
-        AuthError, Resource, ResourceAccessRequest, ValidatedUser, ValidatedUserAuth, validate_auth,
+        AuthDeniedKind, AuthError, Resource, ResourceAccessRequest, ValidatedUser,
+        ValidatedUserAuth, validate_auth,
     },
     auth_data::AuthData,
     service_provider::ServiceProvider,
@@ -38,28 +39,32 @@ pub(crate) fn validate_resource_access(
     auth_data: &AuthData,
     resource: Resource,
 ) -> Result<ValidatedUser, AuthError> {
-    let service_context = service_provider.basic_context()?;
-    service_provider.validation_service.validate(
-        &service_context,
-        auth_data,
-        &request_auth_token(request, auth_data),
-        &None,
-        &ResourceAccessRequest {
-            resource,
-            store_id: None,
-            require_central_standalone: false,
-        },
-    )
+    validate_access(request, service_provider, auth_data, resource, None)
 }
 
-/// Validates that a request comes from a signed-in user with access to the resource in the
-/// store, as the GraphQL layer checks it.
-pub(crate) fn validate_store_resource(
+/// Validates that a request comes from a signed-in user with access to a resource in a store.
+pub(crate) fn validate_store_resource_access(
     request: &HttpRequest,
     service_provider: &ServiceProvider,
     auth_data: &AuthData,
     resource: Resource,
     store_id: &str,
+) -> Result<ValidatedUser, AuthError> {
+    validate_access(
+        request,
+        service_provider,
+        auth_data,
+        resource,
+        Some(store_id.to_string()),
+    )
+}
+
+fn validate_access(
+    request: &HttpRequest,
+    service_provider: &ServiceProvider,
+    auth_data: &AuthData,
+    resource: Resource,
+    store_id: Option<String>,
 ) -> Result<ValidatedUser, AuthError> {
     let service_context = service_provider.basic_context()?;
     service_provider.validation_service.validate(
@@ -69,7 +74,7 @@ pub(crate) fn validate_store_resource(
         &None,
         &ResourceAccessRequest {
             resource,
-            store_id: Some(store_id.to_string()),
+            store_id,
             require_central_standalone: false,
         },
     )
@@ -82,4 +87,23 @@ pub(crate) fn validate_server_admin(
     auth_data: &AuthData,
 ) -> Result<ValidatedUser, AuthError> {
     validate_resource_access(request, service_provider, auth_data, Resource::ServerAdmin)
+}
+
+/// The HTTP answer to a refused request on a route outside the GraphQL pipeline: 401 when
+/// nobody is signed in, 403 with `denied_message` when the user may not do this, and 500
+/// for anything else (a poisoned session store, a database error), which is the server's
+/// fault rather than the caller's, so monitoring looks at the server.
+pub(crate) fn auth_error_response(error: AuthError, denied_message: &str) -> actix_web::Error {
+    match error {
+        AuthError::Denied(AuthDeniedKind::NotAuthenticated(_)) => {
+            InternalError::new("You need to be logged in", StatusCode::UNAUTHORIZED).into()
+        }
+        AuthError::Denied(_) => {
+            InternalError::new(denied_message.to_string(), StatusCode::FORBIDDEN).into()
+        }
+        AuthError::InternalError(reason) => {
+            log::error!("{reason}");
+            InternalError::new(reason, StatusCode::INTERNAL_SERVER_ERROR).into()
+        }
+    }
 }

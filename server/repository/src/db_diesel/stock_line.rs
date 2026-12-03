@@ -24,7 +24,10 @@ use crate::{
 };
 
 use chrono::NaiveDate;
-use diesel::{dsl::IntoBoxed, prelude::*};
+use diesel::{
+    dsl::{IntoBoxed, count, sum},
+    prelude::*,
+};
 
 #[derive(Debug, PartialEq, Clone, Default)]
 pub struct StockLine {
@@ -37,6 +40,7 @@ pub struct StockLine {
     pub campaign_row: Option<CampaignRow>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StockLineSortField {
     ExpiryDate,
     ManufactureDate,
@@ -54,7 +58,7 @@ pub enum StockLineSortField {
     OnHold,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct StockLineFilter {
     pub id: Option<EqualFilter<String>>,
     pub item_code_or_name: Option<StringFilter>,
@@ -90,6 +94,42 @@ type StockLineJoin = (
     Option<VVMStatusRow>,
     Option<CampaignRow>,
 );
+
+/// One item's share of a filtered stock-line list: the item and the totals of
+/// its lines that match the filter (not of all its stock). There's no pack
+/// total: an item's lines can have different pack sizes, so their packs don't
+/// add up — the totals are in units.
+#[derive(Debug, PartialEq, Clone, Default)]
+pub struct StockLineGroup {
+    pub item_id: String,
+    pub line_count: i64,
+    /// Σ packs × pack size
+    pub stock_on_hand: f64,
+    /// Σ available packs × pack size
+    pub available_stock_on_hand: f64,
+    /// Σ packs × cost price per pack
+    pub total_value: f64,
+}
+
+pub enum StockLineGroupSortField {
+    ItemName,
+    ItemCode,
+    LineCount,
+    StockOnHand,
+    AvailableStockOnHand,
+    TotalValue,
+}
+
+pub type StockLineGroupSort = Sort<StockLineGroupSortField>;
+
+type StockLineGroupJoin = (
+    String,
+    i64,
+    Option<f64>,
+    Option<f64>,
+    Option<f64>,
+);
+
 pub struct StockLineRepository<'a> {
     connection: &'a StorageConnection,
 }
@@ -282,6 +322,96 @@ impl<'a> StockLineRepository<'a> {
             .filter(item::id.eq_any(item_id_subquery))
             .count()
             .get_result(self.connection.lock().connection())?)
+    }
+
+    /// The stock lines matching `filter`, grouped by item: one row per item
+    /// with at least one matching line, carrying the totals of those lines.
+    /// Paged and sorted by group, so a page never splits an item. Count with
+    /// `count_items_by_filter`, which counts the same groups.
+    pub fn query_groups(
+        &self,
+        pagination: Pagination,
+        filter: Option<StockLineFilter>,
+        sort: Option<StockLineGroupSort>,
+        store_id: Option<String>,
+    ) -> Result<Vec<StockLineGroup>, RepositoryError> {
+        // The filtered query is a wide boxed join that Diesel can't GROUP BY,
+        // so it only picks the line ids; the grouping runs over a narrow join
+        // of just the lines and their item. The narrow join takes the store
+        // too: without it Postgres reads every store's lines before the IN
+        // narrows them, which on a central server is the whole table.
+        let store_filter = filter.as_ref().and_then(|f| f.store_id.clone());
+        let line_ids = Self::create_filtered_query(filter, store_id).select(stock_line::id);
+
+        let stock_on_hand = sum(stock_line::total_number_of_packs * stock_line::pack_size);
+        let available_stock_on_hand =
+            sum(stock_line::available_number_of_packs * stock_line::pack_size);
+        let total_value = sum(stock_line::total_number_of_packs * stock_line::cost_price_per_pack);
+
+        let mut query = stock_line::table
+            .inner_join(item::table)
+            .filter(stock_line::id.eq_any(line_ids))
+            .group_by((item::id, item::name, item::code))
+            .select((
+                item::id,
+                count(stock_line::id),
+                stock_on_hand,
+                available_stock_on_hand,
+                total_value,
+            ))
+            .into_boxed();
+        apply_equal_filter!(query, store_filter, stock_line::store_id);
+
+        match sort {
+            Some(sort) => match sort.key {
+                StockLineGroupSortField::ItemName => {
+                    apply_sort_no_case!(query, sort, item::name);
+                }
+                StockLineGroupSortField::ItemCode => {
+                    apply_sort_no_case!(query, sort, item::code);
+                }
+                StockLineGroupSortField::LineCount => {
+                    apply_sort!(query, sort, count(stock_line::id));
+                }
+                StockLineGroupSortField::StockOnHand => {
+                    apply_sort!(query, sort, stock_on_hand);
+                }
+                StockLineGroupSortField::AvailableStockOnHand => {
+                    apply_sort!(query, sort, available_stock_on_hand);
+                }
+                StockLineGroupSortField::TotalValue => {
+                    apply_sort!(query, sort, total_value);
+                }
+            },
+            None => query = query.order(item::name.asc()),
+        }
+
+        // Stable tiebreaker, as in `query_items_by_filter`: totals and names
+        // both tie.
+        let result = query
+            .then_order_by(item::id.asc())
+            .offset(pagination.offset as i64)
+            .limit(pagination.limit as i64)
+            .load::<StockLineGroupJoin>(self.connection.lock().connection())?;
+
+        Ok(result
+            .into_iter()
+            .map(
+                |(
+                    item_id,
+                    line_count,
+                    stock_on_hand,
+                    available_stock_on_hand,
+                    total_value,
+                )| StockLineGroup {
+                    item_id,
+                    line_count,
+                    stock_on_hand: stock_on_hand.unwrap_or_default(),
+                    available_stock_on_hand: available_stock_on_hand.unwrap_or_default(),
+                    total_value: total_value.unwrap_or_default(),
+                },
+            )
+            .collect())
     }
 
     pub fn create_filtered_query(
@@ -538,8 +668,9 @@ mod test {
     use chrono::NaiveDate;
 
     use crate::{
-        ItemRow, Pagination, StockLine, StockLineFilter, StockLineRepository, StockLineRow,
-        StockLineSort, StockLineSortField,
+        ItemRow, Pagination, StockLine, StockLineFilter, StockLineGroup, StockLineGroupSort,
+        StockLineGroupSortField, StockLineRepository, StockLineRow, StockLineSort,
+        StockLineSortField,
         mock::MockDataInserts,
         mock::{MockData, mock_item_a, mock_item_b, mock_store_a},
         test_db,
@@ -923,5 +1054,148 @@ mod test {
             .unwrap();
         let item_ids: Vec<String> = result.iter().map(|i| i.item_row.id.clone()).collect();
         assert_eq!(item_ids, vec![mock_item_a().id]);
+    }
+
+    /// Groups carry the totals of the lines that MATCH the filter, not of all
+    /// the item's stock; they sort by those totals; and they page by group.
+    #[actix_rt::test]
+    async fn test_stock_line_query_groups() {
+        fn line(
+            id: &str,
+            item_id: String,
+            packs: f64,
+            available: f64,
+            pack_size: f64,
+            cost: f64,
+            expiry: NaiveDate,
+        ) -> StockLineRow {
+            StockLineRow {
+                id: id.to_string(),
+                store_id: mock_store_a().id,
+                item_id,
+                pack_size,
+                total_number_of_packs: packs,
+                available_number_of_packs: available,
+                cost_price_per_pack: cost,
+                expiry_date: Some(expiry),
+                ..Default::default()
+            }
+        }
+        let today = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap();
+        let expired = NaiveDate::from_ymd_opt(2020, 1, 1).unwrap();
+        let in_date = NaiveDate::from_ymd_opt(2030, 1, 1).unwrap();
+
+        let (_, connection, _, _) = test_db::setup_all_with_data(
+            "test_stock_line_query_groups",
+            MockDataInserts::none().stores().items().names().units(),
+            MockData {
+                stock_lines: vec![
+                    line("a_expired", mock_item_a().id, 2.0, 2.0, 10.0, 5.0, expired),
+                    line("a_in_date", mock_item_a().id, 3.0, 1.0, 10.0, 4.0, in_date),
+                    line(
+                        "b_in_date",
+                        mock_item_b().id,
+                        1.0,
+                        1.0,
+                        100.0,
+                        50.0,
+                        in_date,
+                    ),
+                    // No packs on hand: filtered out by has_packs_in_store
+                    line("b_empty", mock_item_b().id, 0.0, 0.0, 100.0, 50.0, in_date),
+                ],
+                ..Default::default()
+            },
+        )
+        .await;
+
+        let repo = StockLineRepository::new(&connection);
+        let store = Some(mock_store_a().id);
+        let on_hand = || StockLineFilter::new().has_packs_in_store(true);
+        let groups =
+            |filter: StockLineFilter, sort: Option<StockLineGroupSort>, pagination: Pagination| {
+                repo.query_groups(pagination, Some(filter), sort, store.clone())
+                    .unwrap()
+            };
+        let item_ids =
+            |groups: Vec<StockLineGroup>| groups.into_iter().map(|g| g.item_id).collect::<Vec<_>>();
+
+        // Default order is by item name; totals span the item's matching lines
+        assert_eq!(
+            groups(on_hand(), None, Pagination::new()),
+            vec![
+                StockLineGroup {
+                    item_id: mock_item_a().id,
+                    line_count: 2,
+                    stock_on_hand: 50.0,
+                    available_stock_on_hand: 30.0,
+                    total_value: 2.0 * 5.0 + 3.0 * 4.0,
+                },
+                StockLineGroup {
+                    item_id: mock_item_b().id,
+                    line_count: 1,
+                    stock_on_hand: 100.0,
+                    available_stock_on_hand: 100.0,
+                    total_value: 50.0,
+                },
+            ]
+        );
+
+        // A line-level filter narrows the totals, not just the items
+        let in_date_groups = groups(on_hand().is_expired(false, today), None, Pagination::new());
+        assert_eq!(in_date_groups[0].item_id, mock_item_a().id);
+        assert_eq!(in_date_groups[0].line_count, 1);
+        assert_eq!(in_date_groups[0].stock_on_hand, 30.0);
+        assert_eq!(in_date_groups[0].total_value, 12.0);
+
+        // An item with no matching line has no group, and isn't counted
+        assert_eq!(
+            item_ids(groups(
+                on_hand().is_expired(true, today),
+                None,
+                Pagination::new()
+            )),
+            vec![mock_item_a().id]
+        );
+        assert_eq!(
+            repo.count_items_by_filter(Some(on_hand().is_expired(true, today)), store.clone())
+                .unwrap(),
+            1
+        );
+
+        // Groups sort by their totals
+        let order = |key: StockLineGroupSortField, desc: bool| {
+            item_ids(groups(
+                on_hand(),
+                Some(StockLineGroupSort {
+                    key,
+                    desc: Some(desc),
+                }),
+                Pagination::new(),
+            ))
+        };
+        let a_then_b = vec![mock_item_a().id, mock_item_b().id];
+        let b_then_a = vec![mock_item_b().id, mock_item_a().id];
+        assert_eq!(order(StockLineGroupSortField::TotalValue, true), b_then_a);
+        assert_eq!(order(StockLineGroupSortField::StockOnHand, false), a_then_b);
+        assert_eq!(order(StockLineGroupSortField::LineCount, true), a_then_b);
+        assert_eq!(
+            order(StockLineGroupSortField::AvailableStockOnHand, true),
+            b_then_a
+        );
+        assert_eq!(order(StockLineGroupSortField::ItemCode, true), b_then_a);
+
+        // Pages count groups, not lines
+        assert_eq!(
+            item_ids(groups(
+                on_hand(),
+                None,
+                Pagination {
+                    offset: 1,
+                    limit: 1,
+                }
+            )),
+            vec![mock_item_b().id]
+        );
     }
 }

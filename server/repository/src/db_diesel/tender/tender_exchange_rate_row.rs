@@ -49,7 +49,31 @@ impl<'a> TenderExchangeRateRowRepository<'a> {
         Ok(())
     }
 
+    /// The store's exchange rate with this id, by its tender's store. `None` when there's no such
+    /// row or it's another store's: a request can't tell those apart.
     pub fn find_one_by_id(
+        &self,
+        store_id: &str,
+        id: &str,
+    ) -> Result<Option<TenderExchangeRateRow>, RepositoryError> {
+        let result = tender_exchange_rate::table
+            .filter(tender_exchange_rate::id.eq(id))
+            .filter(
+                tender_exchange_rate::tender_id.eq_any(
+                    tender::table
+                        .filter(tender::store_id.eq(store_id))
+                        .select(tender::id),
+                ),
+            )
+            .first(self.connection.lock().connection())
+            .optional()?;
+        Ok(result)
+    }
+
+    /// Reads any store's row. Request code reads within its store with `find_one_by_id`;
+    /// call this directly only from sync, transfer processors, loaders, migrations, or with
+    /// a comment saying why.
+    pub fn find_one_by_id_any_store(
         &self,
         id: &str,
     ) -> Result<Option<TenderExchangeRateRow>, RepositoryError> {

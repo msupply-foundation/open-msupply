@@ -48,11 +48,13 @@ import {
   UploadIcon,
 } from '@/ui/icons';
 import { remToPx } from '@/ui/utils/rem';
+import { notCounted, type TrackSave } from '../procurement/frame/saveTracker';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { ToConfirmNotice } from '../procurement/frame/ToConfirmNotice';
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
 import { AddSuppliersWindow } from './AddSuppliersWindow';
 import { ConfirmTenderWindow } from './ConfirmTenderWindow';
+import { PageNoticeAlert } from '../procurement/frame/PageNoticeAlert';
 import {
   downloadQuoteTemplate,
   QuoteTemplateWindow,
@@ -148,6 +150,15 @@ const ADD_REASON_ID = 'tender-suppliers-add-reason';
 const ROW_TEMPLATE_REASON_ID = 'tender-supplier-template-reason';
 const DOWNLOAD_REASON_ID = 'tender-source-download-reason';
 
+// The tab's own changes, for the header's save status (saveTracker.ts): the
+// route chosen on the tab, and Remove. The Change route window keeps its own
+// Save button instead. Neither change holds anything once refused, so a
+// re-read of the suppliers (which every answer to them starts) shows what is
+// kept again.
+const SOURCE_TAB = 'source:tab';
+const TAB_ROUTE_KEY = `${SOURCE_TAB}:route`;
+const REMOVE_SUPPLIERS_KEY = `${SOURCE_TAB}:remove-suppliers`;
+
 /**
  * The Source tab of the tender page (spec/procurement/sourcing ui-surface
  * SR1): the route row with Return to Planning at Confirmed, the step note, the
@@ -211,10 +222,11 @@ export const SourceTab: Component = () => {
     () => JSON.stringify([page.storeId, page.tenderId, status()]),
     async key => {
       const [storeId, tenderId] = JSON.parse(key) as [string, string];
-      const result = await graphqlFetch(TenderSuppliers, {
-        storeId,
-        tenderId,
-      });
+      const result = await page.saves.refresh(
+        SOURCE_TAB,
+        graphqlFetch(TenderSuppliers, { storeId, tenderId }),
+        read => read.kind === 'success'
+      );
       return result.kind === 'success' &&
         result.data.tenderSuppliers.__typename === 'TenderSupplierConnector'
         ? result.data.tenderSuppliers.nodes
@@ -222,6 +234,8 @@ export const SourceTab: Component = () => {
     }
   );
   const suppliers = (): InvitedSupplier[] => gated(suppliersData) ?? [];
+  // Leaving the tab drops a refusal shown on it.
+  onCleanup(() => page.saves.discard(SOURCE_TAB));
   const loaded = () => gated(suppliersData) !== undefined;
 
   // How far the upload to HSH has got (hsh rules § uploading a tender).
@@ -407,46 +421,64 @@ export const SourceTab: Component = () => {
   const [routeWindowOpen, setRouteWindowOpen] = createSignal(false);
   const [choosing, setChoosing] = createSignal(false);
 
-  /** Chooses or changes the route; the server removes the suppliers added
-   * here when the tender moves onto HSH. Resolves to the server's reason when
-   * it refuses, for the question to show on the tab and the Change window
-   * inside itself, where the tab's alert would be behind the window. */
-  const saveRoute = async (next: Route): Promise<string | undefined> => {
-    setError(undefined);
-    setChoosing(true);
+  /** Sends the route: kept, refused with the server's reason, or neither
+   * when the server wasn't reached. */
+  const putRoute = async (
+    next: Route
+  ): Promise<{ kept: boolean; refused?: string }> => {
     const result = await graphqlFetch(
       UpdateTenderAdvertisingRoute,
       routeVariables(page.storeId, page.tenderId, next)
     );
-    setChoosing(false);
-    if (result.kind !== 'success') return;
+    if (result.kind !== 'success') return { kept: false };
     const response = result.data.updateTenderAdvertisingRoute;
-    const refused =
-      response.__typename === 'UpdateTenderAdvertisingRouteError'
-        ? response.error.description
-        : undefined;
-    if (!refused) setRouteWindowOpen(false);
+    return response.__typename === 'UpdateTenderAdvertisingRouteError'
+      ? { kept: false, refused: response.error.description }
+      : { kept: true };
+  };
+  /** Chooses or changes the route; the server removes the suppliers added
+   * here when the tender moves onto HSH. Resolves to the server's reason when
+   * it refuses, for the question to show on the tab and the Change window
+   * inside itself, where the tab's alert would be behind the window. */
+  const saveRoute = async (
+    next: Route,
+    track: TrackSave = notCounted
+  ): Promise<string | undefined> => {
+    setError(undefined);
+    setChoosing(true);
+    const sending = putRoute(next);
+    await track(sending.then(answer => answer.kept));
+    const answer = await sending;
+    setChoosing(false);
+    if (!answer.kept && answer.refused === undefined) return;
+    if (answer.kept) setRouteWindowOpen(false);
     void refetchSuppliers();
     page.refetch();
-    return refused;
+    return answer.refused;
   };
 
-  const remove = async () => {
-    setRemoveOpen(false);
-    if (busy()) return;
-    setBusy(true);
-    setError(undefined);
+  /** Removes the selected suppliers; resolves to whether every one was
+   * removed, a refusal shown on the tab. */
+  const sendRemove = async (): Promise<boolean> => {
     const before = suppliers();
     const result = await graphqlFetch(DeleteTenderSuppliers, {
       storeId: page.storeId,
       ids: selectedIds(),
     });
-    setBusy(false);
-    if (result.kind !== 'success') return;
+    if (result.kind !== 'success') return false;
     const refused = removeRefusals(result.data.deleteTenderSuppliers, before);
     if (refused.reason) setError(removeRefusalMessage(refused));
     setSelectedIds([]);
     void refetchSuppliers();
+    return !refused.reason;
+  };
+  const remove = async () => {
+    setRemoveOpen(false);
+    if (busy()) return;
+    setBusy(true);
+    setError(undefined);
+    await page.saves.track(REMOVE_SUPPLIERS_KEY, sendRemove());
+    setBusy(false);
   };
 
   // The supplier whose window a row opened.
@@ -826,8 +858,7 @@ export const SourceTab: Component = () => {
                     confirmedTender()?.confirmedBy?.username ?? '',
                     confirmedTender()?.confirmedDatetime
                       ? localisedDateTime(confirmedTender()!.confirmedDatetime!)
-                      : '',
-                    sendRoute() ?? undefined
+                      : ''
                   )}
                 </Text>
                 <Show
@@ -916,10 +947,22 @@ export const SourceTab: Component = () => {
             </>
           )}
         </Show>
+        {/* The success message after confirming, uploading, marking as sent
+            or downloading, on its own row above the filter bar, so the bar
+            stays on one line; on Health Supply Hub's stage page it sits
+            above the heading instead. */}
+        <Show when={!hshPage() && page.notice()}>
+          {shown => (
+            <div class={styles.note}>
+              <PageNoticeAlert
+                notice={shown()}
+                onDismiss={() => page.setNotice(undefined)}
+              />
+            </div>
+          )}
+        </Show>
         {/* The step note, the page's "To confirm" notice as Plan's and
-            Items' are; the success messages after confirming, uploading and
-            marking as sent are at the top of the page body, as Mark as sent
-            is pressed on any tab. */}
+            Items' are. */}
         <Show when={showsStepNote()}>
           <ToConfirmNotice
             sentence="tender.sourcing.to-confirm-suppliers"
@@ -1004,6 +1047,16 @@ export const SourceTab: Component = () => {
                         : 'tender-source-yourself-page'
                     }
                   >
+                    <Show when={hshPage() && page.notice()}>
+                      {shown => (
+                        <div class={styles.pageNotice}>
+                          <PageNoticeAlert
+                            notice={shown()}
+                            onDismiss={() => page.setNotice(undefined)}
+                          />
+                        </div>
+                      )}
+                    </Show>
                     <Text variant="heading" level={2}>
                       {pageText().heading}
                     </Text>
@@ -1139,7 +1192,9 @@ export const SourceTab: Component = () => {
             busy={choosing()}
             canChoose={canMutate()}
             onChoose={next =>
-              void saveRoute(next).then(refused => setError(refused))
+              void saveRoute(next, work =>
+                page.saves.track(TAB_ROUTE_KEY, work)
+              ).then(refused => setError(refused))
             }
           />
         </Match>

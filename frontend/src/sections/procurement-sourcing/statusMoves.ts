@@ -29,7 +29,7 @@ export type MoveAbilities = { mutate: boolean; confirm: boolean };
 // ── Confirm tender ──────────────────────────────────────────────────────────
 
 /**
- * Confirm tender as the page footer's main action while the Source tab is
+ * Review and confirm as the page footer's main action while the Source tab is
  * open: only in Planning, only to a user who can create and edit or confirm
  * tenders, and not while invited-supplier rows are selected (the bulk-action
  * bar takes the footer's place). It opens the Confirm window.
@@ -42,7 +42,7 @@ export const confirmTenderAction = (
 ): NextAction | undefined =>
   status === 'PLANNING' && (abilities.mutate || abilities.confirm) && !selecting
     ? {
-        label: t('tender.sourcing.confirm-tender'),
+        label: t('tender.sourcing.review-and-confirm'),
         testId: 'tender-source-confirm',
         onPress: open,
       }
@@ -165,12 +165,19 @@ export const markTenderAsSent = async (
 // ── The success messages ────────────────────────────────────────────────────
 
 /**
- * After confirming, only what changed: the plan and items are locked. Shown
- * at the top of the page while the tender is Confirmed.
+ * After confirming, what changed: Plan and Items are locked. Sending it
+ * yourself, it goes on to what comes next, naming the reminder banner's Mark
+ * as sent from its own label; on HSH the stage page under it says to upload.
+ * Shown while the tender is Confirmed.
  */
-export const confirmedNotice = (): PageNotice => ({
+export const confirmedNotice = (route: AdvertisingRoute): PageNotice => ({
   headline: t('tender.sourcing.confirmed-headline'),
-  detail: t('tender.sourcing.confirmed-detail'),
+  detail:
+    route === 'HSH'
+      ? t('tender.sourcing.confirmed-locked')
+      : t('tender.sourcing.confirmed-locked-yourself', {
+          markAsSent: t('tender.sourcing.mark-as-sent'),
+        }),
   testId: 'tender-source-confirmed-success',
   atStatus: 'CONFIRMED',
 });

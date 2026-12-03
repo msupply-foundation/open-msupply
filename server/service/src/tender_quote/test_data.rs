@@ -201,7 +201,7 @@ impl Fixture {
 
     pub(crate) fn quote(&self, id: &str) -> Option<TenderQuoteRow> {
         TenderQuoteRowRepository::new(&self.connection)
-            .find_one_by_id(id)
+            .find_one_by_id_any_store(id)
             .unwrap()
     }
 

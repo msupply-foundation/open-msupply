@@ -34,9 +34,25 @@
   }
 }
 
+/* The description takes the row's free width, its text wrapping beside Edit
+   or Confirmed by; the row wraps them under it only on a card too narrow for
+   a 16rem description beside them. */
+.description {
+  flex: 1 1 16rem;
+}
+
 /* The tender's name: semi-bold, a step above the fields' text and no larger
    than the page title. */
 .headline {
   font-size: var(--text-md);
   font-weight: var(--weight-semibold);
+}
+
+/* Who confirmed the tender and when, in Edit's place on the description's
+   row: a lock and small secondary text. */
+.confirmedBy {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  color: var(--text-secondary);
 }
