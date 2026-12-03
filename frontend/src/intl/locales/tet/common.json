@@ -1729,5 +1729,6 @@
   "title.stock-on-hand": "Stock on Hand",
   "tools": "Ekipamentus",
   "warning.caps-lock": "Alerta: Caps Lock ativu hela",
-  "warning.nothing-to-supply": "Laiha buat ida atu distribui!"
+  "warning.nothing-to-supply": "Laiha buat ida atu distribui!",
+  "warning.number-whole-rounded": "Salva hanesan {{value}}"
 }

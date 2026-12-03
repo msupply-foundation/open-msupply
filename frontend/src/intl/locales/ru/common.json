@@ -3669,5 +3669,6 @@
   "warning.field-not-parsed": "{{field}} не проанализировано",
   "warning.foreign-exchange-rate-different": "Этот курс не совпадает с валютой.",
   "warning.manual-store-requisition": "Ввод заявки для этого хранилища может привести к появлению дубликатов, если хранилище также отправит Внутренний Заказ.",
-  "warning.nothing-to-supply": "Больше нечего поставить!"
+  "warning.nothing-to-supply": "Больше нечего поставить!",
+  "warning.number-whole-rounded": "Сохранено как {{value}}"
 }

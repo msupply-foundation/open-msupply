@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { getNumberSymbols } from '../../../intl/formatNumber';
+import type { SupportedLocale } from '../../../intl/locales';
 import {
   displayString,
   finalizeText,
   isIncomplete,
   processInput,
+  roundedFraction,
   stepValue,
   textRepresents,
   valueRewritesText,
@@ -289,13 +291,9 @@ describe('gate and repair', () => {
     // ⚠ old OMS deleted the "." and read "1.5" as 15.
     expect(processInput('1.5', o(), 'en')).toEqual({
       accepted: true,
-      text: '2',
+      text: '1.5',
       commit: { value: 2, adjustedFrom: 1.5 },
     });
-  });
-
-  it('ignores a typed decimal point in an integer field', () => {
-    expect(processInput('1.', o(), 'en', '1')).toEqual({ accepted: false });
   });
 
   it('drops a letter typed into a number', () => {
@@ -348,6 +346,133 @@ describe('a keystroke past the decimal limit', () => {
 
   it('never trims trailing zeros', () => {
     expect(type('0.105')).toEqual(['0', '0.', '0.1', '0.10', '0.10']);
+  });
+});
+
+describe('a decimal typed into an integer field (open-msupply-internal#1169)', () => {
+  // Each step is one keystroke: the text before it and the text after it.
+  const type = (keys: string, locale: SupportedLocale = 'en') => {
+    let text = '';
+    let commit;
+    for (const key of keys) {
+      const r = processInput(text + key, o(), locale, text);
+      if (r.accepted) {
+        text = r.text;
+        if (r.commit) commit = r.commit;
+      }
+    }
+    return { text, commit };
+  };
+
+  it('keeps the decimal point, so typing 1.2 never reads as 12', () => {
+    expect(type('1.2')).toEqual({
+      text: '1.2',
+      commit: { value: 1, adjustedFrom: 1.2 },
+    });
+  });
+
+  it('reports the rounding of a typed fraction (OMS-REG-SMV-11.33)', () => {
+    expect(type('2.5')).toEqual({
+      text: '2.5',
+      commit: { value: 3, adjustedFrom: 2.5 },
+    });
+  });
+
+  it('commits nothing for a trailing decimal point', () => {
+    expect(processInput('1.', o(), 'en', '1')).toEqual({
+      accepted: true,
+      text: '1.',
+    });
+  });
+
+  it('takes the locale decimal separator, and a numpad "."', () => {
+    expect(type('1,2', 'fr').commit).toEqual({ value: 1, adjustedFrom: 1.2 });
+    expect(type('1.2', 'fr')).toEqual({
+      text: '1,2',
+      commit: { value: 1, adjustedFrom: 1.2 },
+    });
+  });
+
+  it('rounds on blur and reports the entry', () => {
+    expect(finalizeText('1.2', o(), 'en')).toEqual({
+      value: 1,
+      text: '1',
+      adjustedFrom: 1.2,
+    });
+  });
+
+  it('names what a typed fraction will be saved as, for the field to say so', () => {
+    expect(roundedFraction('1.2', o(), 'en')).toBe(1);
+    expect(roundedFraction('2.5', o(), 'en')).toBe(3);
+    expect(roundedFraction('1,2', o(), 'fr')).toBe(1);
+    expect(roundedFraction('9.7', o({ max: 5 }), 'en')).toBe(5);
+  });
+
+  it('says nothing for whole or unfinished text, or a field that takes decimals', () => {
+    expect(roundedFraction('12', o(), 'en')).toBeUndefined();
+    expect(roundedFraction('1.', o(), 'en')).toBeUndefined();
+    expect(roundedFraction('', o(), 'en')).toBeUndefined();
+    expect(
+      roundedFraction('1.2', o({ decimalLimit: 2 }), 'en')
+    ).toBeUndefined();
+  });
+
+  it('says a typed fraction of zeros is saved whole too', () => {
+    expect(roundedFraction('1.0', o(), 'en')).toBe(1);
+    expect(roundedFraction('1,000', o(), 'es')).toBe(1);
+  });
+
+  // es, pt and lo group with "." and use "," for decimals: a key at a time,
+  // "1." becomes "1," before the zeros come, so one thousand reads "1,000".
+  // It is saved as 1 — never without the field saying so.
+  it('says a thousands figure typed with a "." is saved as 1, where "." groups', () => {
+    for (const locale of ['es', 'pt', 'lo'] as const) {
+      const { text, commit } = type('1.000', locale);
+      expect(text).toBe('1,000');
+      expect(commit).toEqual({ value: 1 });
+      expect(roundedFraction(text, o(), locale)).toBe(1);
+    }
+  });
+
+  it('reads a pasted "1.000" as one thousand, where "." groups', () => {
+    const r = processInput('1.000', o(), 'es');
+    expect(r).toEqual({
+      accepted: true,
+      text: '1000',
+      commit: { value: 1000 },
+    });
+    expect(roundedFraction('1.000', o(), 'es')).toBeUndefined();
+  });
+
+  // As in the browser's own number input, a typed "." is the decimal point
+  // even where three digits follow it.
+  it('reads a "." typed into the middle as the decimal point, where "." groups', () => {
+    expect(processInput('1.234', o(), 'es', '1234')).toEqual({
+      accepted: true,
+      text: '1,234',
+      commit: { value: 1, adjustedFrom: 1.234 },
+    });
+  });
+
+  // A group can't follow a zero or more than three digits.
+  it('reads a pasted "0.125" or "1234.567" as a decimal, where "." groups', () => {
+    const c = o({ decimalLimit: 3 });
+    expect(processInput('0.125', c, 'es')).toEqual({
+      accepted: true,
+      text: '0,125',
+      commit: { value: 0.125 },
+    });
+    expect(processInput('1234.567', c, 'es')).toEqual({
+      accepted: true,
+      text: '1234,567',
+      commit: { value: 1234.567 },
+    });
+  });
+
+  it('still refuses a second decimal point', () => {
+    expect(processInput('1.2.', o(), 'en', '1.2')).toEqual({
+      accepted: false,
+    });
   });
 });
 
