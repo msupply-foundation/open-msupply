@@ -359,7 +359,8 @@ export const InboundShipmentSidePanel: Component<
       <SidePanelSection value="actions" title={t('heading.actions')}>
         <SidePanelActions>
           {/* Delete — disabled where the server refuses it outright
-              (Picked, Verified, a write block; issue #628); elsewhere it is
+              (Picked, except a transfer from this store to itself, Verified,
+              a write block; issue #628); elsewhere it is
               submitted and the server's own reason surfaced (issue #1134).
               The confirmation warns that the shipment's stock goes with it
               ONLY where the delete would actually take stock: Received, and

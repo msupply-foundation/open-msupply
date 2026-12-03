@@ -1,5 +1,6 @@
 use crate::invoice::{
     check_invoice_exists, check_invoice_is_editable, check_invoice_store, check_invoice_type,
+    is_deletable_self_transfer,
 };
 use crate::validate::check_other_party_store_is_disabled;
 use repository::{InvoiceRow, InvoiceType, StorageConnection};
@@ -25,7 +26,7 @@ pub fn validate(
     if !r#type.matches_input(invoice.purchase_order_id.is_some()) {
         return Err(WrongInboundShipmentType);
     }
-    if !check_invoice_is_editable(&invoice) {
+    if !check_invoice_is_editable(&invoice) && !is_deletable_self_transfer(&invoice) {
         return Err(CannotEditFinalised);
     }
     if check_other_party_store_is_disabled(connection, store_id, &invoice.name_id)? {

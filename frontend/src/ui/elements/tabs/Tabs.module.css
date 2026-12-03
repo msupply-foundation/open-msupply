@@ -194,6 +194,11 @@
   font-size: var(--text-xs);
   font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
+  /* The open step's 2px ring leaves 18px inside the circle, less than the
+     strip's line height; a taller line box was pushed down, dropping the
+     number below centre (#2977). One line of the glyph's own height fits
+     inside any ring, so the number sits in the same place open or closed. */
+  line-height: 1;
 }
 
 /* Ticked: data-step-ticked, beside the data-step-mark e2e reads. */

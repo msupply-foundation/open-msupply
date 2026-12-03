@@ -52,6 +52,7 @@ import {
 } from './rowGroups';
 import {
   resolveColumnVisibility,
+  SORTING_OPTIONS,
   toColumnDef,
   type CardGroup,
   type Column,
@@ -855,8 +856,7 @@ export function DataTable<T, K extends string, G extends string = never>(
         return expanded();
       },
     },
-    manualSorting: true,
-    enableSortingRemoval: false,
+    ...SORTING_OPTIONS,
     enableColumnResizing: true,
     columnResizeMode: 'onChange',
     // A group row is never selected itself — ticking it selects its rows

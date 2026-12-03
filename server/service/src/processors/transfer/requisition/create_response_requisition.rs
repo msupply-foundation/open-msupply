@@ -35,9 +35,11 @@ impl RequisitionTransferProcessor for CreateResponseRequisitionProcessor {
     /// 2. Source requisition is Request requisition
     /// 3. Source requisition is Status is Sent
     /// 4. Response requisition does not exist (no link is found for source requisition)
+    /// 5. Source requisition's store is not the receiving store (a request to this store's own name)
+    /// 6. Source requisition was not sent before the cutoff set by the PreventTransfersMonthsBeforeInitialisation preference
     ///
     /// Only runs once:
-    /// 5. Because new response requisition is linked to source requisition when it's created and `4.` will never be true again
+    /// 7. Because new response requisition is linked to source requisition when it's created and `4.` will never be true again
     fn try_process_record(
         &self,
         connection: &StorageConnection,
@@ -62,6 +64,10 @@ impl RequisitionTransferProcessor for CreateResponseRequisitionProcessor {
             return Ok(RequisitionTransferOutput::HasResponse);
         }
         // 5.
+        if &request_requisition.requisition_row.store_id == other_party_store_id {
+            return Ok(RequisitionTransferOutput::TransferToSelf);
+        }
+        // 6.
         if let Some(sent_datetime) = request_requisition.requisition_row.sent_datetime {
             let pref_months = PreventTransfersMonthsBeforeInitialisation {}
                 .load(connection, None)
@@ -254,7 +260,7 @@ fn generate_response_requisition(
         max_months_of_stock: request_requisition_row.max_months_of_stock,
         min_months_of_stock: request_requisition_row.min_months_of_stock,
         comment: Some(comment),
-        // 5.
+        // 7.
         linked_requisition_id: Some(request_requisition_row.id.clone()),
         expected_delivery_date: request_requisition_row.expected_delivery_date,
         program_id: request_requisition_row.program_id.clone(),
@@ -469,6 +475,7 @@ mod test {
 
         let requisition_row_old = RequisitionRow {
             id: "requisition_row_old".to_string(),
+            store_id: mock_store_b().id,
             status: RequisitionStatus::Sent,
             created_datetime: NaiveDateTime::new(
                 NaiveDate::from_ymd_opt(2020, 6, 6).unwrap(),
@@ -550,6 +557,7 @@ mod test {
     async fn test_create_response_requisition_price_per_unit() {
         let requisition_row = RequisitionRow {
             id: "requisition_row".to_string(),
+            store_id: mock_store_b().id,
             status: RequisitionStatus::Sent,
             created_datetime: NaiveDateTime::new(
                 NaiveDate::from_ymd_opt(2020, 6, 6).unwrap(),

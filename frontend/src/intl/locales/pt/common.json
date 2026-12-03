@@ -2562,7 +2562,7 @@
   "messages.created-clinician": "Clínico criado com sucesso",
   "messages.created-new-vaccine-course": "Esquema de vacinação criado com sucesso",
   "messages.currency-rate-info": "O número de unidades da moeda estrangeira (PO) por cada unidade da moeda local. Por exemplo, se a moeda local for o NZD e a moeda estrangeira for o USD, uma taxa de 0,6 significa que 1 NZD = 0,6 USD.",
-  "messages.custom-translations-editing-language": "A editar traduções personalizadas para: {{language}}. Mude de idioma utilizando o seletor na parte inferior do ecrã para editar outro idioma.",
+  "messages.custom-translations-editing-language": "A editar traduções personalizadas para: {{language}}. Mude de idioma para editar outro idioma.",
   "messages.custom-translations-import-multi-language": "Pode carregar um único ficheiro JSON que contenha traduções para vários idiomas e espaços de nomes (idioma → espaço de nomes → chave → valor). Um ficheiro simples com pares chave → valor será importado para o idioma e espaço de nomes atualmente selecionados.",
   "messages.custom-translations-language-changed": "O idioma de visualização mudou, mas este editor continua a editar traduções para {{language}}. Feche e reabra o editor para editar o novo idioma. A função de guardar está desativada para evitar a substituição do idioma errado.",
   "messages.custom-translations-legacy-banner": "Estas traduções antigas aplicam-se a todas as línguas e são enviadas para clientes de sincronização mais antigos. O seletor de língua não as afeta. A sua eliminação também removerá as descrições dos relatórios enviadas para clientes mais antigos.",

@@ -83,17 +83,18 @@ import {
 } from '@/ui/icons';
 import {
   StockLinesByItem,
-  StocktakeItemVariants,
   StocktakeLines,
-  type StocktakeItemVariantsResult,
   type StocktakeLineFragment,
   type StockLinesByItemResult,
 } from '../lines/stocktakeDetail.generated';
 import {
+  fetchItemVariants,
+  ItemVariantChoiceDialog,
   variantUpdateField,
   variantVolumeForLine,
   variantVolumePerPack,
-} from '../lines/itemVariant';
+  type ItemVariant,
+} from '@/domain/itemVariant';
 import {
   runBatchStocktakeLines,
   type BatchStocktakeLinesInput,
@@ -164,12 +165,6 @@ type ItemStockLine = Extract<
   { __typename: 'StockLineConnector' }
 >['nodes'][number];
 
-// One of the edited item's variants (from stocktakeItemVariants).
-type ItemVariant = Extract<
-  StocktakeItemVariantsResult['items'],
-  { __typename: 'ItemConnector' }
->['nodes'][number]['variants'][number];
-
 // A draft row: the line fragment plus client-only bookkeeping (see the original
 // notes) — isNew / stockLineId / countThisLine / deleted / variantEdited.
 type DraftLine = Omit<StocktakeLineFragment, 'volumePerPack'> & {
@@ -212,6 +207,17 @@ const adjustmentDirection = (
   return null;
 };
 
+// A batch with nothing in it yet: a saved line with no stock behind it (a
+// zero-stock item's generated line) that has no batch, variant or count. An
+// item whose batches are all like this has no stock to tell its variant from,
+// so the editor asks for one when the item loads (#225).
+const isBlankPlaceholder = (line: DraftLine): boolean =>
+  !line.isNew &&
+  !line.stockLine &&
+  !line.batch &&
+  !line.itemVariantId &&
+  line.countedNumberOfPacks == null;
+
 // How long a count's typing must pause before its difference and
 // awaiting-a-reason marking catch up (see typingCount) — the app's usual
 // keystroke debounce.
@@ -236,22 +242,6 @@ const fetchExistingLines = async (
     page: { first: ITEM_LINES_PAGE },
   });
   return result.kind === 'success' ? result.data.stocktakeLines.nodes : [];
-};
-
-// Fetch the item's variants for the Item variant field. [] on a failed fetch,
-// which just leaves the field hidden (graphqlFetch already surfaced the error).
-const fetchItemVariants = async (
-  storeId: string,
-  itemId: string
-): Promise<ItemVariant[]> => {
-  const result = await graphqlFetch(StocktakeItemVariants, {
-    storeId,
-    itemId,
-  });
-  return result.kind === 'success' &&
-    result.data.items.__typename === 'ItemConnector'
-    ? (result.data.items.nodes[0]?.variants ?? [])
-    : [];
 };
 
 // How many lines one presence probe may return: a page of search results is
@@ -543,6 +533,15 @@ const StocktakeLineEditContent = (
   // seedItem, not a resource, so loading an item never suspends the open
   // dialog.
   const [variants, setVariants] = createSignal<ItemVariant[]>([]);
+  // The open variant choice dialog (#225), or undefined when closed. `lineId`
+  // is the placeholder batch the answer fills; without one, the answer adds a
+  // batch.
+  const [variantPrompt, setVariantPrompt] = createSignal<{ lineId?: string }>();
+  // Which item load is current: seedItem takes a ticket before its fetches and
+  // drops its result if another load (or a return to the search) came after,
+  // so a slow load can't seed — or ask about the variants of — an item the
+  // user has already moved off. Not reactive. As the inbound editor's.
+  let loadTicket = 0;
   // Mode: 'update' (opened from a row — "OK & next" steps to the next item) or
   // 'add' ("Add item", or fallen into when an update walk runs out — "OK &
   // next" clears the selector to add another). Only ever flips update → add,
@@ -761,6 +760,7 @@ const StocktakeLineEditContent = (
     focusLineId?: string,
     knownExisting?: StocktakeLineFragment[]
   ) => {
+    const ticket = ++loadTicket;
     setCurrentItem(item);
     coveredItemIds.add(item.id);
     setLineErrors(new Map());
@@ -780,12 +780,21 @@ const StocktakeLineEditContent = (
       existing,
       existing.length === 0
     );
+    if (ticket !== loadTicket) return;
     setVariants(itemVariants);
-    setDraft(reconcile(seeded, { key: 'id' }));
+    // Deep-copied, as the store writes edits into the objects it holds and
+    // graphqlFetch reuses an unchanged response: a cancelled edit would
+    // otherwise show on the next open.
+    setDraft(reconcile(structuredClone(seeded), { key: 'id' }));
     // Focus the requested batch, else the first row — the focus effect runs
     // when loadingLines flips false below.
     batchFields.focus(focusLineId ?? seeded[0]?.id ?? '');
     setLoadingLines(false);
+    // An item with variants and no stock to count yet — nothing on the
+    // stocktake but a blank placeholder, or nothing at all — asks which variant
+    // the stock is straight away (#225), as "Add batch" would.
+    if (itemVariants.length > 0 && seeded.every(isBlankPlaceholder))
+      setVariantPrompt({ lineId: seeded[0]?.id });
   };
 
   // The user picked an item in the search (or a row opened one). We only have
@@ -840,10 +849,14 @@ const StocktakeLineEditContent = (
   // the × clear, by "OK & next" in add mode, or when an update walk runs out of
   // items. Always add mode from here on.
   const backToSearch = () => {
+    // A load still in flight is dropped, so it won't clear the loading flag.
+    ++loadTicket;
+    setLoadingLines(false);
     setMode('add');
     setCurrentItem(undefined);
     setLineErrors(new Map());
     setVariants([]);
+    setVariantPrompt(undefined);
     setDraft(reconcile([], { key: 'id' }));
     itemSearch.focus();
   };
@@ -981,10 +994,18 @@ const StocktakeLineEditContent = (
     unlisted: true,
     shortcut: PLUS,
     run: () => addBatch(),
-    disabled: noItemYet,
+    disabled: () => noItemYet() || variantPrompt() !== undefined,
   });
 
+  // "Add batch" on an item with variants first asks which variant the stock is
+  // (#225); the batch is added once that's answered.
   const addBatch = () => {
+    if (variants().length > 0) setVariantPrompt({});
+    else appendBatch();
+  };
+
+  // Append a fresh batch, applying `variant` to it when one was chosen.
+  const appendBatch = (variant?: ItemVariant) => {
     const item = currentItem();
     if (!item) return;
     const id = generateUUID();
@@ -1041,7 +1062,46 @@ const StocktakeLineEditContent = (
         })
       )
     );
+    const added = draft.find(line => line.id === id);
+    if (variant && added) chooseVariant(added, variant);
     batchFields.focus(id);
+  };
+
+  // The variant choice dialog's answers. A prompt with a `lineId` fills that
+  // placeholder batch; one without adds a new batch. "Enter values manually"
+  // adds the batch with no variant; Escape backs out of adding one at all.
+  const chooseFromPrompt = (variant: ItemVariant) => {
+    const prompt = variantPrompt();
+    setVariantPrompt(undefined);
+    const line = prompt?.lineId
+      ? draft.find(l => l.id === prompt.lineId)
+      : undefined;
+    if (line) {
+      chooseVariant(line, variant);
+      batchFields.focus(line.id);
+    } else appendBatch(variant);
+  };
+  const enterManually = () => {
+    const prompt = variantPrompt();
+    setVariantPrompt(undefined);
+    if (prompt?.lineId) batchFields.focus(prompt.lineId);
+    else appendBatch();
+  };
+  // Escape: no batch is added, and a placeholder the prompt was asked for
+  // takes the focus its load meant to give it (the editor was inert under the
+  // prompt when that focus was due).
+  const dismissPrompt = () => {
+    const lineId = variantPrompt()?.lineId;
+    setVariantPrompt(undefined);
+    if (lineId) batchFields.focus(lineId);
+  };
+  // The pack size a card's volume is worked out at: the placeholder's own, or
+  // the pack size a new batch starts at.
+  const promptPackSize = (): number | null | undefined => {
+    const lineId = variantPrompt()?.lineId;
+    if (lineId) return draft.find(l => l.id === lineId)?.packSize;
+    const item = currentItem();
+    return item ? defaultedPackSize(item) : undefined;
   };
 
   // Soft-delete a row (isNew splices out; existing flagged deleted → sent as a
@@ -1066,11 +1126,14 @@ const StocktakeLineEditContent = (
   // inserted right after the source.
   const duplicateLine = (line: DraftLine) => {
     const copy: DraftLine = {
-      ...unwrap(line),
+      // Deep copy, so the duplicate is fully separate from its source.
+      ...structuredClone(unwrap(line)),
       id: generateUUID(),
       isNew: true,
       snapshotNumberOfPacks: 0,
       countedNumberOfPacks: null,
+      // A reason explains a count, and the copy has none yet.
+      reasonOption: null,
       // A duplicate is a fresh batch with no stock behind it, so it always
       // inserts by item. It must not keep the source's stockLineId: a stock
       // line can sit on a stocktake only once, so a second insert against it
@@ -1858,7 +1921,16 @@ const StocktakeLineEditContent = (
             itemIds={[line.item.id]}
             disabled={!line.countThisLine}
             programId={line.program?.id}
-            onChange={program => update(line.id, 'program', program)}
+            // A copy, not the picker's own option: the store merges a later
+            // choice into the object it holds, which would change the option
+            // list and every batch holding the same option.
+            onChange={program =>
+              update(
+                line.id,
+                'program',
+                program ? { id: program.id, name: program.name } : null
+              )
+            }
           />
         );
       },
@@ -1877,7 +1949,14 @@ const StocktakeLineEditContent = (
             disabled={!line.countThisLine}
             campaignId={line.campaign?.id}
             campaign={line.campaign}
-            onChange={campaign => update(line.id, 'campaign', campaign)}
+            // A copy, as for Program above.
+            onChange={campaign =>
+              update(
+                line.id,
+                'campaign',
+                campaign ? { id: campaign.id, name: campaign.name } : null
+              )
+            }
           />
         );
       },
@@ -2114,7 +2193,7 @@ const StocktakeLineEditContent = (
   // has loaded, so the buttons spin rather than acting on an empty/stale draft.
   const busy = () => saving() || loadingLines();
 
-  return (
+  const editor = (
     <Dialog
       open
       onClose={props.onClose}
@@ -2336,5 +2415,22 @@ const StocktakeLineEditContent = (
         />
       </Show>
     </Dialog>
+  );
+
+  return (
+    <>
+      {editor}
+      {/* A sibling, not a child: the native top layer stacks it over the
+        editor. */}
+      <ItemVariantChoiceDialog
+        open={variantPrompt() !== undefined}
+        itemName={currentItem()?.name ?? ''}
+        variants={variants()}
+        packSize={promptPackSize()}
+        onChoose={chooseFromPrompt}
+        onManual={enterManually}
+        onClose={dismissPrompt}
+      />
+    </>
   );
 };
