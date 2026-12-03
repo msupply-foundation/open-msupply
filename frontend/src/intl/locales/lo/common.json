@@ -4680,8 +4680,6 @@
   "tender.items.check-unit-differs": "ຫົວໜ່ວຍແຕກຕ່າງ. ໃນໄຟລ໌: {{unit}}",
   "tender.items.confirmed-notice": "ຢືນຢັນໂດຍ {{user}} ເມື່ອ {{datetime}}. ລາຍການສິນຄ້າຖືກລ໋ອກແລ້ວ; ຄຳເຫັນພາຍໃນຍັງສາມາດປ່ຽນແປງໄດ້.",
   "tender.items.days_other": "{{count}} ວັນ",
-  "tender.items.delete-line": "ແຖວ {{line}}: {{name}}",
-  "tender.items.delete-title_other": "ລຶບ {{count}} ລາຍການບໍ?",
   "tender.items.download-list": "ດາວໂຫຼດບັນຊີລາຍການ",
   "tender.items.download-list-hint": "ລາຍການຂອງການປະມູນ ໃນຖັນຂອງແບບຟອມນຳເຂົ້າ, ເປັນໄຟລ໌ CSV ເພື່ອແກ້ໄຂ ແລະ ນຳເຂົ້າໄປໃນການປະມູນອື່ນ.",
   "tender.items.download-list-unread": "ບໍ່ສາມາດອ່ານລາຍການຂອງການປະມູນໄດ້. ປິດໜ້າຕ່າງນີ້ ແລ້ວເປີດໃໝ່ອີກຄັ້ງ ເພື່ອລອງໃໝ່.",

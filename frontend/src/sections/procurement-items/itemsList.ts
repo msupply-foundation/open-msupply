@@ -412,17 +412,12 @@ export const linesAfterRead = <T>(
 
 // ── Delete window ───────────────────────────────────────────────────────────
 
-export const deleteTitle = (count: number): string =>
-  tPlural('tender.items.delete-title', count);
-
-/** One line per line to delete: "Line 3: Amoxicillin 250mg". */
-export const deleteListing = (acted: readonly TenderLine[]): string[] =>
-  inLineOrder(acted).map(line =>
-    t('tender.items.delete-line', {
-      line: line.lineNumber,
-      name: shownItemDetails(line).name,
-    })
-  );
+/**
+ * What the Delete window asks: how many lines it deletes, as every other
+ * screen's bulk delete asks, not each line by name.
+ */
+export const deleteMessage = (count: number): string =>
+  tPlural('messages.confirm-delete-tender-lines', count);
 
 export type DeleteOutcome = {
   id: string;

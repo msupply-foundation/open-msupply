@@ -4,10 +4,9 @@ import { Alert } from '@/ui/elements/feedback/Alert';
 import { Dialog } from '@/ui/elements/feedback/Dialog';
 import { Button } from '@/ui/elements/buttons/Button';
 import { CancelButton } from '@/ui/elements/buttons/StandardButtons';
-import { Stack } from '@/ui/layout/Stack/Stack';
 import { Text } from '@/ui/elements/typography/Text';
-import { HelpIcon } from '@/ui/icons';
-import { deleteListing, deleteTitle, type TenderLine } from './itemsList';
+import { TrashIcon } from '@/ui/icons';
+import { deleteMessage, type TenderLine } from './itemsList';
 import { createDeleteWindow, type DeleteWindowOptions } from './lineWindows';
 
 export interface DeleteLinesWindowProps extends DeleteWindowOptions {
@@ -15,19 +14,21 @@ export interface DeleteLinesWindowProps extends DeleteWindowOptions {
   lines: TenderLine[];
 }
 
-// The Delete window (spec/procurement/items ui-surface I1 § delete window): a
-// confirmation listing each line to be deleted, Delete marked as destructive.
-// It waits on the server, so it is composed on Dialog as the library's phased
-// confirmation is: busy while deleting, and a refusal shown in the window.
+// The Delete window (spec/procurement/items ui-surface I1 § delete window):
+// the app's bulk line delete confirmation, as the shipment, order and return
+// screens ask it: "Are you sure?" and how many lines it removes, Delete marked
+// as destructive. It waits on the server, so it is composed on Dialog as those
+// screens' phased confirmations are: busy while deleting, and a refusal shown
+// in the window.
 export const DeleteLinesWindow: Component<DeleteLinesWindowProps> = props => {
   const state = createDeleteWindow(props);
-
   return (
     <Dialog
       open
       onClose={state.cancel}
-      icon={<HelpIcon />}
-      title={deleteTitle(props.lines.length)}
+      icon={<TrashIcon />}
+      title={t('heading.are-you-sure')}
+      description={deleteMessage(props.lines.length)}
       width="prose"
       testId="tender-items-delete-window"
       actions={
@@ -43,21 +44,16 @@ export const DeleteLinesWindow: Component<DeleteLinesWindowProps> = props => {
             loading={state.busy()}
             onClick={() => void state.remove()}
           >
-            {t('button.delete')}
+            {t('button.delete-lines')}
           </Button>
         </>
       }
     >
-      <Stack gap="sm">
-        <For each={deleteListing(props.lines)}>
-          {line => <Text>{line}</Text>}
-        </For>
-        <Show when={state.refusals().length > 0}>
-          <Alert severity="error">
-            <For each={state.refusals()}>{reason => <Text>{reason}</Text>}</For>
-          </Alert>
-        </Show>
-      </Stack>
+      <Show when={state.refusals().length > 0}>
+        <Alert severity="error">
+          <For each={state.refusals()}>{reason => <Text>{reason}</Text>}</For>
+        </Alert>
+      </Show>
     </Dialog>
   );
 };

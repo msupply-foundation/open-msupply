@@ -13,9 +13,8 @@ import {
   addItemsReason,
   arrivalFromConfirm,
   canChangeLines,
-  deleteListing,
   deleteRefusals,
-  deleteTitle,
+  deleteMessage,
   dropIndexLineNumber,
   dropLineNumber,
   duplicateBadge,
@@ -511,14 +510,14 @@ describe('OMS-REG-PRCM-ITM-05.2 deleting renumbers the lines after it', () => {
   });
 });
 
-describe('OMS-REG-PRCM-ITM-05.3 the Delete window lists each line by number and name', () => {
-  it('reads "Line n: name" for each, in line order', () => {
-    expect(deleteListing([paracetamol, amoxicillin])).toEqual([
-      'Line 1: Amoxicillin 250mg',
-      'Line 2: Paracetamol 500mg',
-    ]);
-    expect(deleteTitle(1)).toBe('Delete 1 item?');
-    expect(deleteTitle(3)).toBe('Delete 3 items?');
+describe('OMS-REG-PRCM-ITM-05.3 the Delete window says how many lines it deletes', () => {
+  it('counts the lines, as every bulk delete does', () => {
+    expect(deleteMessage(1)).toBe(
+      'This will permanently remove 1 line from this tender'
+    );
+    expect(deleteMessage(3)).toBe(
+      'This will permanently remove 3 lines from this tender'
+    );
   });
 });
 
@@ -541,7 +540,6 @@ describe('OMS-REG-PRCM-ITM-05.5 Delete acts only on the selected lines the list 
     const shown = visibleLines(lines, { codeOrName: 'amox' });
     const acted = actedOn([amoxicillin.id, zinc.id], shown);
     expect(ids(acted)).toEqual([amoxicillin.id]);
-    expect(deleteListing(acted)).toEqual(['Line 1: Amoxicillin 250mg']);
   });
 
   it('leaves a selected line Show has hidden', () => {
@@ -1068,7 +1066,6 @@ describe('OMS-REG-PRCM-03.6 after confirmation the line keeps its item name', ()
     expect(lineColumnValue(confirmedLine, 'itemName')).toBe(
       'Amoxicillin 250mg (as confirmed)'
     );
-    expect(deleteListing([confirmedLine])[0]).toContain('(as confirmed)');
   });
 });
 
