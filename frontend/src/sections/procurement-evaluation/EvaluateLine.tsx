@@ -52,6 +52,7 @@ import { ALT_M } from '@/ui/utils/shortcuts';
 import { remToPx } from '@/ui/utils/rem';
 import { smoothScrollOptions, useIsCompact } from '@/ui/utils/createMediaQuery';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
+import { createLatestSaves } from '../procurement/frame/latestSaves';
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
 import { ChangeQuoteWindow } from '../procurement-sourcing/ChangeQuoteWindow';
 import {
@@ -100,6 +101,15 @@ import {
   quotedPricePerPackText,
 } from './evaluateLineCurrency';
 import { createSaveQueue } from './saveQueue';
+import {
+  choiceInput,
+  choiceOf,
+  lineAsChosen,
+  quoteAsChosen,
+  quoteChoiceKey,
+  waitsOnServer,
+  type QuoteChoice,
+} from './quoteChoices';
 import {
   changeQuoteAction,
   decisionText,
@@ -220,9 +230,11 @@ const HintedHeader = (props: { text: string; hint: string }) => (
  * or the rates change, and the previous line stays on screen until the next
  * one lands. The decisions, comments and note are saved as they are made,
  * by whoever may judge once evaluation is open (judging.ts), as are the
- * ranks and price adjustments (ranking.ts, adjustment.ts). The ranks shown
- * are always the server's: a rank given by hand, an adjustment or Rank
- * cheapest first answers with the line, re-ranked.
+ * ranks and price adjustments (ranking.ts, adjustment.ts). A press shows on
+ * its quote at once (quoteChoices.ts); every other rank shown is the
+ * server's: a rank given by hand, a decision, an adjustment or Rank cheapest
+ * first answers with the line, re-ranked, and the other quotes' ranks show as
+ * waiting until it does.
  */
 export const EvaluateLine: Component<EvaluateLineProps> = props => {
   const page = useTenderPage();
@@ -352,9 +364,11 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
   // would put back ranks the server no longer has (a rank on one quote moves
   // another's). A press, a comment, a rank, an adjustment, the note or Rank
   // cheapest first, while an earlier save of the line is in flight, waits for
-  // it, then works out its change from the line as that save left it. Nothing
-  // is dropped, and a double press is two presses, one undoing the other, as
-  // it reads.
+  // it, then works out its change from the line as that save left it. A
+  // decision, the star or a rank shows on its quote at once, worked out from
+  // the quote as it shows, so a double press is two presses, one undoing the
+  // other, as it reads; of a quote's presses still waiting, only the latest
+  // is sent (`choices` below, #2926).
   const [saveError, setSaveError] = createSignal<string>();
   const queueSave = createSaveQueue();
   // The line on screen, which every save changes and whose saves the header
@@ -417,44 +431,78 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
     return kept;
   };
   /**
-   * Resolves once the save is answered (or there was nothing to save). Counted
-   * as saving for the header from the moment it is queued, under the quote and
-   * what it changes on it.
+   * A comment: resolves once the save is answered (or there was nothing to
+   * save). Counted as saving for the header from the moment it is queued,
+   * under the quote.
    */
-  const evaluate = async (
+  const evaluateComment = async (
     quote: LineQuote,
-    what: 'decision' | 'comment' | 'rank',
     change: (quote: LineQuote) => EvaluateQuoteInput | undefined
   ): Promise<void> => {
     const id = quote.id;
     // Runs later, from the queue: an untracked one-off, never an effect.
     await page.saves.track(
-      `${what === 'comment' ? typedScope(lineKey()) : shownScope(lineKey())}:quote:${id}:${what}`,
+      `${typedScope(lineKey())}:quote:${id}:comment`,
       queueSave(lineKey(), () => untrack(() => sendEvaluation(id, change)))
     );
   };
   const tenderId = () => page.tenderId;
+  // A decision, the star or a rank shows on its quote at once, and the
+  // quote's latest choice is the one saved (quoteChoices.ts, #2926). Each
+  // waits in the line's queue, then asks for what the quote isn't yet.
+  const choices = createLatestSaves<QuoteChoice>({
+    keyOf: quoteChoiceKey,
+    queue: (choice, job) => queueSave(choice.lineId, job),
+    send: choice =>
+      untrack(() =>
+        sendEvaluation(choice.quoteId, current => {
+          // The line as the queue reaches this save: its count of acceptable
+          // quotes bounds a rank.
+          const now = untrack(line);
+          return now && choiceInput(tenderId(), now, current, choice);
+        })
+      ),
+  });
+  /** A quote as it shows: with its choices still saving over it. */
+  const asChosen = (quote: LineQuote): LineQuote =>
+    quoteAsChosen(quote, choices.choices());
+  /** Whether a quote's rank or star waits on the server's answer. */
+  const waits = (quote: LineQuote, field: 'rank' | 'preferred') =>
+    waitsOnServer(choices.choices(), lineKey(), quote.id, field);
+  /**
+   * Shows a press's choice at once and queues its save; resolves once the
+   * quote's latest choice is answered. Counted as saving for the header from
+   * the moment it is made, under the quote and what it changes.
+   */
+  const choose = async (
+    input: EvaluateQuoteInput | undefined
+  ): Promise<void> => {
+    const choice = choiceOf(lineKey(), input);
+    if (!choice) return;
+    await page.saves.track(
+      `${shownScope(choice.lineId)}:quote:${choice.quoteId}:${choice.field}`,
+      choices.save(choice)
+    );
+  };
+  // Worked out from the quote as it shows, so a second press undoes the
+  // first as it reads, even before the first is answered.
   const pressQuote = (quote: LineQuote, option: DecisionOption) =>
-    evaluate(quote, 'decision', current =>
-      pressDecision(tenderId(), current, option)
-    );
+    choose(pressDecision(tenderId(), asChosen(quote), option));
   const selectQuote = (quote: LineQuote, value: DecisionOption | '') =>
-    evaluate(quote, 'decision', current =>
-      selectDecision(tenderId(), current, value)
-    );
+    choose(selectDecision(tenderId(), asChosen(quote), value));
   const saveComment = (quote: LineQuote, text: string) =>
-    void evaluate(quote, 'comment', current =>
+    void evaluateComment(quote, current =>
       commentChange(tenderId(), current, text)
     );
   // A rank given by hand: the server swaps it with the quote that held the
-  // place, and the line answers with every rank as it now stands.
-  const rankQuote = (quote: LineQuote, value: string) =>
-    void evaluate(quote, 'rank', current => {
-      // The line as the queue reaches this save: its count of acceptable
-      // quotes bounds the rank.
-      const now = untrack(line);
-      return now ? rankChange(tenderId(), now, current, value) : undefined;
-    });
+  // place, and the line answers with every rank as it now stands. The
+  // other quotes' ranks wait on that answer.
+  const rankQuote = (quote: LineQuote, value: string) => {
+    const now = line();
+    if (!now) return;
+    const shownLine = lineAsChosen(now, choices.choices());
+    void choose(rankChange(tenderId(), shownLine, asChosen(quote), value));
+  };
   const sendLineEvaluation = async (
     change: (line: PageLine) => LineEvaluationInput | undefined
   ): Promise<boolean> => {
@@ -641,13 +689,16 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
               <span class={styles.supplierName}>{quote.supplierName}</span>
               <Show
                 when={decisionBadgeText(
-                  quote,
+                  asChosen(quote),
                   decisionShown() && decisionInView()
                 )}
               >
                 {text => (
                   <span data-testid="quote-decision-badge">
-                    <Badge tone={decisionBadgeTone(quote)} label={text()} />
+                    <Badge
+                      tone={decisionBadgeTone(asChosen(quote))}
+                      label={text()}
+                    />
                   </span>
                 )}
               </Show>
@@ -832,7 +883,7 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
         maxSize: remToPx(decisionWidthRem(narrow())),
         cell: info => (
           <QuoteDecision
-            quote={info.row.original}
+            quote={asChosen(info.row.original)}
             mode={mode()}
             sourcingType={props.sourcingType}
             narrow={narrow()}
@@ -887,11 +938,13 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
           <Show when={pageLine()}>
             {l => (
               <QuoteRank
-                line={l()}
-                quote={info.row.original}
+                line={lineAsChosen(l(), choices.choices())}
+                quote={asChosen(info.row.original)}
                 showPrices={props.showPrices}
                 mode={mode()}
                 offersPreferred={canPrefer()}
+                rankWaits={waits(info.row.original, 'rank')}
+                starWaits={waits(info.row.original, 'preferred')}
                 onRank={value => rankQuote(info.row.original, value)}
                 onPrefer={() => pressQuote(info.row.original, 'PREFERRED')}
               />
@@ -1070,10 +1123,10 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
                   loading={data.loading}
                   onRowClick={openQuoteDetails}
                   selectedIds={quoteId() ? [quoteId()!] : []}
-                  rowTint={quoteTint}
-                  rowAccent={quoteAccent}
+                  rowTint={quote => quoteTint(asChosen(quote))}
+                  rowAccent={quote => quoteAccent(asChosen(quote))}
                   rowState={quote =>
-                    quote.evaluationOutcome === 'DISQUALIFIED'
+                    asChosen(quote).evaluationOutcome === 'DISQUALIFIED'
                       ? 'disabled'
                       : undefined
                   }
@@ -1105,7 +1158,7 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
                       {quote => (
                         <QuoteDetails
                           line={current()}
-                          quote={quote()}
+                          quote={asChosen(quote())}
                           showPrices={props.showPrices}
                           documents={gated(documents)}
                           changeQuote={changeQuote()}
