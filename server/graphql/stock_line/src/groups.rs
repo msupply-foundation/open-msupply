@@ -170,7 +170,7 @@ mod test {
     use graphql_core::{assert_graphql_query, test_helpers::setup_graphql_test_with_data};
     use repository::{
         StockLineRow,
-        mock::{MockData, MockDataInserts, mock_item_a, mock_item_b, mock_store_a},
+        mock::{MockData, MockDataInserts, mock_item_a, mock_item_b, mock_store_a, mock_store_b},
     };
     use serde_json::json;
 
@@ -191,8 +191,8 @@ mod test {
     }
 
     // A group's totals and its `lines` both answer to the query's filter: an
-    // expired line is left out of both. Groups sort by their totals, and
-    // `lines` takes its own sort.
+    // expired line, or another store's, is left out of both. Groups sort by
+    // their totals, and `lines` takes its own sort.
     #[actix_rt::test]
     async fn test_graphql_stock_line_groups() {
         let (_, _, _, settings) = setup_graphql_test_with_data(
@@ -206,6 +206,11 @@ mod test {
                     line("a_later", mock_item_a().id, 10.0, 10),
                     line("a_sooner", mock_item_a().id, 20.0, 5),
                     line("b", mock_item_b().id, 100.0, 20),
+                    // Another store's stock: never in store_a's groups
+                    StockLineRow {
+                        store_id: mock_store_b().id,
+                        ..line("a_other_store", mock_item_a().id, 5000.0, 10)
+                    },
                 ],
                 ..Default::default()
             },

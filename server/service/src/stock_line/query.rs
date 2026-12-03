@@ -43,7 +43,7 @@ pub fn get_stock_lines(
 
 /// The stock lines matching `filter`, grouped by item, with each item's totals
 /// of those lines. Paged and sorted by group; `count` is the number of groups.
-/// The lines themselves come from `get_stock_lines_in_groups`.
+/// The lines themselves come from `StockLinesInGroupLoader`.
 pub fn get_stock_line_groups(
     ctx: &ServiceContext,
     pagination: Option<PaginationOption>,

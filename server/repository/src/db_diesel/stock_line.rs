@@ -341,7 +341,10 @@ impl<'a> StockLineRepository<'a> {
     ) -> Result<Vec<StockLineGroup>, RepositoryError> {
         // The filtered query is a wide boxed join that Diesel can't GROUP BY,
         // so it only picks the line ids; the grouping runs over a narrow join
-        // of just the lines and their item.
+        // of just the lines and their item. The narrow join takes the store
+        // too: without it Postgres reads every store's lines before the IN
+        // narrows them, which on a central server is the whole table.
+        let store_filter = filter.as_ref().and_then(|f| f.store_id.clone());
         let line_ids = Self::create_filtered_query(filter, store_id).select(stock_line::id);
 
         let packs = sum(stock_line::total_number_of_packs);
@@ -365,6 +368,7 @@ impl<'a> StockLineRepository<'a> {
                 total_value,
             ))
             .into_boxed();
+        apply_equal_filter!(query, store_filter, stock_line::store_id);
 
         match sort {
             Some(sort) => match sort.key {
