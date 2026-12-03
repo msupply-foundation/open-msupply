@@ -567,17 +567,18 @@ describe('locales', () => {
     });
     // Spanish groups with "." — pasted display text must parse as 12345.5, not
     // be read as a decimal point. (Spanish only groups from five digits up.)
+    // The text keeps its "." as given; blur writes the locale's form.
     const grouped = displayString(12345.5, c, 'es');
     expect(grouped).toBe('12.345,5');
     expect(processInput(grouped, c, 'es')).toEqual({
       accepted: true,
-      text: '12345,5',
+      text: '12.345,5',
       commit: { value: 12345.5 },
     });
     // Three digits after a lone "." read as a group too.
     expect(processInput('1.234', c, 'es')).toEqual({
       accepted: true,
-      text: '1234',
+      text: '1.234',
       commit: { value: 1234 },
     });
   });
@@ -590,7 +591,7 @@ describe('locales', () => {
     language => {
       expect(processInput('1.5', o({ decimalLimit: 1 }), language)).toEqual({
         accepted: true,
-        text: '1,5',
+        text: '1.5',
         commit: { value: 1.5 },
       });
     }
@@ -611,26 +612,92 @@ describe('locales', () => {
     });
     expect(processInput('1.5', c, 'lo')).toEqual({
       accepted: true,
-      text: '1,5',
+      text: '1.5',
       commit: { value: 1.5 },
     });
-    // Typed a key at a time: "1." is a decimal point waiting for its digits.
-    expect(processInput('1.', c, 'lo')).toMatchObject({
+    // Typed a key at a time: "1." is a decimal point waiting for its digits,
+    // kept as typed so the digits can still make it a group.
+    expect(processInput('1.', c, 'lo')).toEqual({
       accepted: true,
-      text: '1,',
+      text: '1.',
     });
+    expect(isIncomplete('1.', 'lo')).toBe(true);
     // Pasted display text groups with "." and keeps its comma.
     expect(processInput('1.234,5', c, 'lo')).toEqual({
       accepted: true,
-      text: '1234,5',
+      text: '1.234,5',
       commit: { value: 1234.5 },
     });
     expect(processInput('1.234.567', o(), 'lo')).toEqual({
       accepted: true,
-      text: '1234567',
+      text: '1.234.567',
       commit: { value: 1234567 },
     });
   });
+
+  // OMS-REG-I18N-01.42. Typed a key at a time, the "." used to become "," at once — so one
+  // thousand read "1,000" and was saved as 1, silently. The text keeps the
+  // "." and the whole of it decides what the "." is.
+  describe.each(['es', 'pt', 'lo'] as const)(
+    '%s, typed a key at a time',
+    language => {
+      const type = (keys: string, c: NumberFieldConstraints) => {
+        let text = '';
+        let commit;
+        for (const key of keys) {
+          const r = processInput(text + key, c, language, text);
+          if (r.accepted) {
+            text = r.text;
+            if (r.commit) commit = r.commit;
+          }
+        }
+        return { text, commit };
+      };
+
+      it('reads "." and three digits as thousands', () => {
+        expect(type('1.000', o())).toEqual({
+          text: '1.000',
+          commit: { value: 1000 },
+        });
+        expect(type('12.500', o())).toEqual({
+          text: '12.500',
+          commit: { value: 12500 },
+        });
+        expect(type('1.000.000', o())).toEqual({
+          text: '1.000.000',
+          commit: { value: 1000000 },
+        });
+        expect(finalizeText('1.000', o(), language)).toEqual({
+          value: 1000,
+          text: displayString(1000, o(), language),
+        });
+        expect(roundedFraction('1.000', o(), language)).toBeUndefined();
+      });
+
+      it('reads any other "." as the decimal point', () => {
+        expect(type('1.5', o({ decimalLimit: 2 }))).toEqual({
+          text: '1.5',
+          commit: { value: 1.5 },
+        });
+        expect(type('1.25', o({ decimalLimit: 2 }))).toEqual({
+          text: '1.25',
+          commit: { value: 1.25 },
+        });
+        // A whole-number field rounds it and says so.
+        expect(type('1.5', o())).toEqual({
+          text: '1.5',
+          commit: { value: 2, adjustedFrom: 1.5 },
+        });
+        expect(roundedFraction('1.5', o(), language)).toBe(2);
+      });
+
+      it('refuses a "." that cannot be a group', () => {
+        expect(type('1..5', o()).text).toBe('1.5');
+        expect(type('1.5.', o()).text).toBe('1.5');
+        expect(type('1,5.', o({ decimalLimit: 2 })).text).toBe('1,5');
+      });
+    }
+  );
 });
 
 describe('sync guards', () => {
