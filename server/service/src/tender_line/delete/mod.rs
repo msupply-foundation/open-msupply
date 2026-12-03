@@ -1,14 +1,17 @@
-use repository::{ActivityLogType, RepositoryError, TenderLineRowRepository, TransactionError};
+use std::collections::{HashMap, HashSet};
+
+use repository::{
+    ActivityLogType, RepositoryError, StorageConnection, TenderLineRow, TenderLineRowRepository,
+    TenderRow, TransactionError,
+};
 
 use crate::{
     InputWithResult,
     activity_log::activity_log_entry,
     service_provider::ServiceContext,
+    tender::common::{TenderLookupError, find_store_tender},
     tender_line::{
-        common::{
-            LineLookupError, find_store_line, line_item_details, lines_editable, renumber_lines,
-            tender_lines,
-        },
+        common::{close_line_number_gaps, items_by_id, lines_editable, shown_item_details},
         log::{TenderLineIdentityLog, TenderLineLog, to_json},
     },
 };
@@ -24,19 +27,34 @@ pub enum DeleteTenderLineError {
     DatabaseError(RepositoryError),
 }
 
-/// Each line is checked and deleted on its own, so one that can't be deleted leaves the rest
-/// to be deleted.
+/// Each line is checked on its own, so one that can't be deleted leaves the rest to be deleted.
+/// The lines that can be are deleted together, and their tender's other lines renumbered once,
+/// so the numbers run from 1 with no gaps. Deleting many lines of a long tender then reads and
+/// renumbers its lines once, not once for each line deleted. A database error deletes nothing,
+/// and is every line's result.
 pub fn delete_tender_lines(
     ctx: &ServiceContext,
     store_id: &str,
     ids: Vec<String>,
 ) -> Vec<InputWithResult<String, Result<String, DeleteTenderLineError>>> {
-    ids.into_iter()
-        .map(|id| InputWithResult {
-            result: delete_tender_line(ctx, store_id, &id),
-            input: id,
-        })
-        .collect()
+    let results = ctx
+        .connection
+        .transaction_sync(|connection| delete_lines(ctx, connection, store_id, &ids))
+        .map_err(|error: TransactionError<RepositoryError>| error.to_inner_error());
+    match results {
+        Ok(results) => ids
+            .into_iter()
+            .zip(results)
+            .map(|(input, result)| InputWithResult { input, result })
+            .collect(),
+        Err(error) => ids
+            .into_iter()
+            .map(|input| InputWithResult {
+                input,
+                result: Err(DeleteTenderLineError::DatabaseError(error.clone())),
+            })
+            .collect(),
+    }
 }
 
 /// Deletes the line and renumbers the lines after it, so the numbers run from 1 with no gaps.
@@ -45,48 +63,93 @@ pub fn delete_tender_line(
     store_id: &str,
     id: &str,
 ) -> Result<String, DeleteTenderLineError> {
-    ctx.connection
-        .transaction_sync(|connection| {
-            let (line, tender) = find_store_line(connection, store_id, id)?;
-            if !lines_editable(&tender) {
+    delete_tender_lines(ctx, store_id, vec![id.to_string()])
+        .pop()
+        .map(|line| line.result)
+        .unwrap_or(Err(DeleteTenderLineError::TenderLineDoesNotExist))
+}
+
+/// Each id's result, in the ids' order.
+fn delete_lines(
+    ctx: &ServiceContext,
+    connection: &StorageConnection,
+    store_id: &str,
+    ids: &[String],
+) -> Result<Vec<Result<String, DeleteTenderLineError>>, RepositoryError> {
+    let repository = TenderLineRowRepository::new(connection);
+    let lines: HashMap<String, TenderLineRow> = repository
+        .find_many_by_id(store_id, ids)?
+        .into_iter()
+        .map(|line| (line.id.clone(), line))
+        .collect();
+
+    let mut tenders: HashMap<String, TenderRow> = HashMap::new();
+    for line in lines.values() {
+        if tenders.contains_key(&line.tender_id) {
+            continue;
+        }
+        match find_store_tender(connection, store_id, &line.tender_id) {
+            Ok(tender) => tenders.insert(tender.id.clone(), tender),
+            // The store's line always has the store's tender.
+            Err(TenderLookupError::DoesNotExist) => None,
+            Err(TenderLookupError::DatabaseError(error)) => return Err(error),
+        };
+    }
+
+    // An id given twice is deleted once: the second time, its line no longer exists.
+    let mut deleting: Vec<(&TenderLineRow, &TenderRow)> = Vec::new();
+    let mut taken: HashSet<&String> = HashSet::new();
+    let results: Vec<_> = ids
+        .iter()
+        .map(|id| {
+            let found = lines
+                .get(id)
+                .and_then(|line| Some((line, tenders.get(&line.tender_id)?)))
+                .filter(|_| taken.insert(id));
+            let Some((line, tender)) = found else {
+                return Err(DeleteTenderLineError::TenderLineDoesNotExist);
+            };
+            if !lines_editable(tender) {
                 return Err(DeleteTenderLineError::TenderNotInPlanning);
             }
-            let item = line_item_details(connection, &tender, &line)?;
-
-            TenderLineRowRepository::new(connection).delete(id)?;
-            let after: Vec<_> = tender_lines(connection, &tender.id)?
-                .into_iter()
-                .filter(|other| other.line_number > line.line_number)
-                .map(|other| {
-                    let line_number = other.line_number - 1;
-                    (other, line_number)
-                })
-                .collect();
-            renumber_lines(connection, &after)?;
-
-            activity_log_entry(
-                ctx,
-                ActivityLogType::TenderLineDeleted,
-                Some(tender.id.clone()),
-                to_json(&TenderLineLog::new(&line, &item)),
-                to_json(&TenderLineIdentityLog::new(&line, &item)),
-            )?;
-            Ok(id.to_string())
+            deleting.push((line, tender));
+            Ok(id.clone())
         })
-        .map_err(|error: TransactionError<DeleteTenderLineError>| error.to_inner_error())
-}
-
-impl From<RepositoryError> for DeleteTenderLineError {
-    fn from(error: RepositoryError) -> Self {
-        DeleteTenderLineError::DatabaseError(error)
+        .collect();
+    if deleting.is_empty() {
+        return Ok(results);
     }
-}
 
-impl From<LineLookupError> for DeleteTenderLineError {
-    fn from(error: LineLookupError) -> Self {
-        match error {
-            LineLookupError::DoesNotExist => DeleteTenderLineError::TenderLineDoesNotExist,
-            LineLookupError::DatabaseError(error) => DeleteTenderLineError::DatabaseError(error),
-        }
+    let items = items_by_id(
+        connection,
+        deleting
+            .iter()
+            .map(|(line, _)| line.item_id.clone())
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect(),
+    )?;
+    repository.delete_many(
+        &deleting
+            .iter()
+            .map(|(line, _)| line.id.clone())
+            .collect::<Vec<_>>(),
+    )?;
+    let renumbering: HashSet<&String> = deleting.iter().map(|(_, tender)| &tender.id).collect();
+    for tender_id in renumbering {
+        close_line_number_gaps(connection, tender_id)?;
     }
+
+    // Each entry holds the number its line had when the delete was asked for.
+    for (line, tender) in deleting {
+        let item = shown_item_details(&tender.status, line, items.get(&line.item_id));
+        activity_log_entry(
+            ctx,
+            ActivityLogType::TenderLineDeleted,
+            Some(tender.id.clone()),
+            to_json(&TenderLineLog::new(line, &item)),
+            to_json(&TenderLineIdentityLog::new(line, &item)),
+        )?;
+    }
+    Ok(results)
 }

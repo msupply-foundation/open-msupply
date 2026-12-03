@@ -1,11 +1,11 @@
 use repository::{
-    ActivityLogType, TenderLineRow, TenderLineRowRepository, TenderStatus,
+    ActivityLogType, TenderLineRow, TenderLineRowRepository, TenderRowRepository, TenderStatus,
     mock::{mock_item_a, mock_item_b, mock_store_b},
 };
 use serde_json::json;
 
 use crate::{
-    tender::test_util::LineQuantity,
+    tender::test_util::{LineQuantity, tender_line_row, tender_row},
     tender_line::{
         DeleteTenderLineError,
         test_util::{json, setup},
@@ -168,4 +168,121 @@ async fn delete_tender_line_logs_its_values() {
             "item-name": mock_item_a().name,
         })
     );
+}
+
+#[actix_rt::test]
+async fn delete_tender_lines_together() {
+    let test = setup("delete_tender_lines_together", TenderStatus::Planning).await;
+    let service = &test.service_provider.tender_line_service;
+    let item = mock_item_a().id;
+    let ids: Vec<String> = (1..=8).map(|number| format!("l{number}")).collect();
+    test.seed_lines(
+        &ids.iter()
+            .map(|id| (id.as_str(), item.as_str(), LineQuantity::None))
+            .collect::<Vec<_>>(),
+    );
+    // A confirmed tender's line, which can't be deleted.
+    TenderRowRepository::new(&test.connection)
+        .upsert_one(&tender_row("confirmed", 2, TenderStatus::Confirmed))
+        .unwrap();
+    TenderLineRowRepository::new(&test.connection)
+        .upsert_one(&tender_line_row(
+            "kept",
+            "confirmed",
+            1,
+            &item,
+            LineQuantity::None,
+        ))
+        .unwrap();
+
+    // covers: OMS-REG-PRCM-ITM-05.4
+    // covers: OMS-REG-PRCM-ITM-05.6
+    let results = service.delete_tender_lines(
+        &test.context,
+        &test.store_id,
+        ["l7", "l2", "kept", "l2", "l4", "missing"]
+            .map(String::from)
+            .to_vec(),
+    );
+    assert_eq!(
+        results
+            .into_iter()
+            .map(|result| (result.input, result.result))
+            .collect::<Vec<_>>(),
+        [
+            ("l7".to_string(), Ok("l7".to_string())),
+            ("l2".to_string(), Ok("l2".to_string())),
+            (
+                "kept".to_string(),
+                Err(DeleteTenderLineError::TenderNotInPlanning)
+            ),
+            // Given twice, so already deleted the second time.
+            (
+                "l2".to_string(),
+                Err(DeleteTenderLineError::TenderLineDoesNotExist)
+            ),
+            ("l4".to_string(), Ok("l4".to_string())),
+            (
+                "missing".to_string(),
+                Err(DeleteTenderLineError::TenderLineDoesNotExist)
+            ),
+        ]
+    );
+    assert!(test.line("kept").is_some());
+
+    // covers: OMS-REG-PRCM-ITM-05.2
+    assert_eq!(
+        test.numbers(),
+        [
+            line("l1", 1),
+            line("l3", 2),
+            line("l5", 3),
+            line("l6", 4),
+            line("l8", 5)
+        ]
+    );
+
+    // covers: OMS-REG-PRCM-ITM-05.9
+    // Each entry holds the number its line had before any of them was deleted.
+    let mut logged: Vec<_> = test
+        .logs(ActivityLogType::TenderLineDeleted)
+        .iter()
+        .map(|log| json(&log.changed_to)["line-number"].as_i64().unwrap())
+        .collect();
+    logged.sort();
+    assert_eq!(logged, [2, 4, 7]);
+}
+
+#[actix_rt::test]
+async fn delete_every_line_of_a_long_tender() {
+    let test = setup("delete_every_line_of_a_long_tender", TenderStatus::Planning).await;
+    let service = &test.service_provider.tender_line_service;
+    let item = mock_item_a().id;
+    // More lines than one statement names ids for.
+    let ids: Vec<String> = (1..=1200).map(|number| format!("l{number}")).collect();
+    test.seed_lines(
+        &ids.iter()
+            .map(|id| (id.as_str(), item.as_str(), LineQuantity::None))
+            .collect::<Vec<_>>(),
+    );
+
+    // covers: OMS-REG-PRCM-ITM-05.4
+    let results = service.delete_tender_lines(&test.context, &test.store_id, ids[1..].to_vec());
+    assert!(results.iter().all(|result| result.result.is_ok()));
+    assert_eq!(test.numbers(), [line("l1", 1)]);
+    assert_eq!(test.logs(ActivityLogType::TenderLineDeleted).len(), 1199);
+
+    // Deleting the first of many leaves the rest numbered from 1.
+    test.seed_lines(
+        &ids.iter()
+            .map(|id| (id.as_str(), item.as_str(), LineQuantity::None))
+            .collect::<Vec<_>>(),
+    );
+    service
+        .delete_tender_line(&test.context, &test.store_id, "l1")
+        .unwrap();
+    let numbers = test.numbers();
+    assert_eq!(numbers.len(), 1199);
+    assert_eq!(numbers[0], line("l2", 1));
+    assert_eq!(numbers[1198], line("l1200", 1199));
 }
