@@ -1,4 +1,4 @@
-import { createSignal } from 'solid-js';
+import { createRoot, createSignal, on, createEffect } from 'solid-js';
 import { graphqlFetch } from './graphql';
 import type { SyncStatusFragment } from './initialisation.generated';
 import {
@@ -7,7 +7,7 @@ import {
   SyncStatusAndQueue,
 } from './initialisation.generated';
 import { subscribe } from './subscription';
-import { checkAuth } from '../auth/authContext';
+import { checkAuth, reLoginRequired } from '../auth/authContext';
 import { refetchStoreContext, currentStoreId } from '../store/storeContext';
 import { masterListsResource } from '../domain/masterList/masterListResource';
 import { invalidateCustomTranslations } from '../intl';
@@ -55,12 +55,24 @@ export const syncBlocked = (): boolean => syncPaused() && !maintenanceMode();
 
 const RECONNECT_BASE_MS = 1_000;
 const RECONNECT_MAX_MS = 30_000;
+// A connection must stay up this long before its failure restarts the backoff.
+// The acknowledgement alone proves nothing: a subscription the server refuses
+// (an expired session) is acknowledged and then completed a few ms later, so
+// resetting at the acknowledgement would retry — and re-read the status — every
+// second until the user signs back in.
+const RECONNECT_STABLE_MS = 10_000;
 
-let watching = false;
+// Whether the watch is running — from the shell's mount (a session exists) to
+// its teardown (logout). Read by the Sync-now machine, which must not outlive
+// the session it was armed in.
+const [watching, setWatching] = createSignal(false);
+export const syncWatchActive = watching;
 let disposeSubscription: (() => void) | undefined;
 let reconnectTimer: number | undefined;
 let reconnectDelay = RECONNECT_BASE_MS;
+let establishedAt: number | undefined;
 let wasSyncing = false;
+let disposeReconnectTriggers: (() => void) | undefined;
 
 // Spec (sync-modal › After a run completes; SYNC-03.31): when a run observed
 // while the app is open completes, re-read the session user (store list), the
@@ -95,7 +107,8 @@ const handleStatus = (status: SyncStatusFragment | null | undefined) => {
 };
 
 const connect = () => {
-  if (!watching) return;
+  reconnectTimer = undefined;
+  if (!watching()) return;
   disposeSubscription = subscribe(SyncInfoUpdated, undefined, {
     // The transport acknowledgement proves the channel — NOT the first
     // delivery: the server only pushes on change, so a healthy subscription
@@ -103,8 +116,13 @@ const connect = () => {
     // fallback polling as soon as the channel is up (the sync modal would
     // otherwise poll for its whole lifetime).
     onEstablished: () => {
-      reconnectDelay = RECONNECT_BASE_MS;
+      establishedAt = Date.now();
       setLiveConnected(true);
+      // The stream sends no initial frame, so whatever changed while the
+      // channel was down — a run that started or finished, records queued —
+      // would otherwise stay unseen until the next change. One read catches
+      // up (dropped if a live frame lands first).
+      void pollSyncStatus();
     },
     onData: data => {
       // The delivery counter invalidates any in-flight fallback poll (see
@@ -124,25 +142,65 @@ const connect = () => {
       setLiveConnected(false);
       disposeSubscription?.();
       disposeSubscription = undefined;
-      if (!watching) return;
+      if (
+        establishedAt != null &&
+        Date.now() - establishedAt >= RECONNECT_STABLE_MS
+      )
+        reconnectDelay = RECONNECT_BASE_MS;
+      establishedAt = undefined;
+      if (!watching()) return;
       reconnectTimer = window.setTimeout(connect, reconnectDelay);
       reconnectDelay = Math.min(reconnectDelay * 2, RECONNECT_MAX_MS);
     },
   });
 };
 
+// While the channel is down, reconnect at once — rather than waiting out a
+// backoff that may have grown to RECONNECT_MAX_MS — when the reason it was down
+// has likely passed: the page is visible again (screen on, app resumed), or the
+// user has just signed back in (every attempt while the session was expired
+// was refused).
+const reconnectNow = () => {
+  if (!watching() || reconnectTimer == null) return;
+  clearTimeout(reconnectTimer);
+  reconnectDelay = RECONNECT_BASE_MS;
+  connect();
+};
+const onVisibilityChange = () => {
+  if (document.visibilityState === 'visible') reconnectNow();
+};
+
 // Idempotent; the shell starts the watch once a session exists (the
 // subscription authenticates via the session cookie) and stops it on teardown.
 export const startSyncWatch = (): void => {
-  if (watching) return;
-  watching = true;
+  if (watching()) return;
+  setWatching(true);
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  createRoot(dispose => {
+    disposeReconnectTriggers = dispose;
+    createEffect(
+      on(
+        reLoginRequired,
+        (required, wasRequired) => {
+          if (wasRequired && !required) reconnectNow();
+        },
+        { defer: true }
+      )
+    );
+  });
   connect();
 };
 
 export const stopSyncWatch = (): void => {
-  watching = false;
+  setWatching(false);
+  document.removeEventListener('visibilitychange', onVisibilityChange);
+  disposeReconnectTriggers?.();
+  disposeReconnectTriggers = undefined;
   if (reconnectTimer != null) clearTimeout(reconnectTimer);
   reconnectTimer = undefined;
+  // The next session's watch starts its backoff afresh.
+  reconnectDelay = RECONNECT_BASE_MS;
+  establishedAt = undefined;
   disposeSubscription?.();
   disposeSubscription = undefined;
   setLiveConnected(false);

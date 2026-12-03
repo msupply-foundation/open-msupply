@@ -14,17 +14,34 @@ type KeepAwakePlugin = {
 export type KeepAwakeResult = { ok: true } | { ok: false; message?: string };
 
 let plugin: KeepAwakePlugin | undefined;
+// The load in progress, shared so a call made while another is still loading
+// the plugin waits for that load instead of importing it a second time. It
+// resolves to a wrapper, never to the plugin: a Capacitor plugin proxy answers
+// every property, `then` included, so a promise resolved with it calls
+// `plugin.then()`, which rejects ("KeepAwake.then()" is not implemented).
+let loading: Promise<{ plugin: KeepAwakePlugin }> | undefined;
 
 const call = async (
   method: keyof KeepAwakePlugin
 ): Promise<KeepAwakeResult> => {
   if (!isAndroid()) return { ok: false };
   try {
-    if (!plugin) {
-      const { registerPlugin } = await import('@capacitor/core');
-      plugin = registerPlugin<KeepAwakePlugin>('KeepAwake');
-    }
-    await plugin[method]();
+    // A loaded plugin is called without awaiting anything first, so the
+    // pagehide call goes out before the page does.
+    const loaded =
+      plugin ??
+      (
+        await (loading ??= import('@capacitor/core').then(
+          ({ registerPlugin }) => ({
+            plugin: (plugin = registerPlugin<KeepAwakePlugin>('KeepAwake')),
+          }),
+          error => {
+            loading = undefined; // the next call tries again
+            throw error;
+          }
+        ))
+      ).plugin;
+    await loaded[method]();
     return { ok: true };
   } catch (error) {
     return { ok: false, message: String(error) };
