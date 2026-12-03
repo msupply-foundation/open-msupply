@@ -1,8 +1,16 @@
-import { Show, createResource, createSignal } from 'solid-js';
+import {
+  Show,
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  on,
+} from 'solid-js';
 import type { Component, JSX } from 'solid-js';
+import type { AggregationFn } from '@tanstack/solid-table';
 import { useNavigate, useParams } from '@solidjs/router';
 import { graphqlFetch } from '../../../api/graphql';
-import { t } from '../../../intl';
+import { t, tPlural } from '../../../intl';
 import { doseEquivalent } from '../stockCalc';
 import { Num } from '../../../ui/elements/typography/Num';
 import { Page } from '../../../ui/layout/Page/Page';
@@ -21,7 +29,10 @@ import {
 import {
   getCellDefinition,
   getFlagCell,
+  sharedValue,
 } from '../../../ui/elements/table/tableHelpers';
+import { isRowGrouped } from '../../../ui/elements/table/rowGroups';
+import { useIsCompact } from '../../../ui/utils/createMediaQuery';
 import { remToPx } from '../../../ui/utils/rem';
 import { flashOnArrival } from '../../../ui/utils/createArrivalFlash';
 import { createTableConfig } from '../../../api/createTableConfig';
@@ -36,10 +47,20 @@ import {
 import { stripEmpty } from '../../../typeHelpers';
 import { hasPermission, stockPreferences } from '../../../store/storeContext';
 import {
+  StockLineGroups,
   StockLines,
+  type StockLineGroupsResult,
+  type StockLineGroupsVariables,
   type StockLineRowFragment,
   type StockLinesVariables,
 } from './stock.generated';
+import {
+  flatSort,
+  groupedSort,
+  type LineSort,
+  type ListSort,
+  type ListSortKey,
+} from './groupedSort';
 import { filterFields, type StockFilter } from './listFilters';
 import { NewStockModal } from './NewStockModal';
 import { ExportStockAction } from './actions/ExportStockAction';
@@ -60,9 +81,15 @@ import { ExportStockAction } from './actions/ExportStockAction';
 // (TanStack gates header sort on the accessorFn; a pure display column never
 // sorts — this is why the old id-only columns were dead, kdd/table-state).
 //
-// The grouped-by-item view is deferred this iteration — the list is the flat stock-line list only.
+// Grouped by item (spec/stock S1 › grouped view), the same table shows the
+// server's groups instead: one query pages and sorts by item (stockLineGroups)
+// and brings each item's matching lines, which DataTable's rowGroup gathers
+// under their item. The page reads isRowGrouped — DataTable's own test — to
+// know which list to ask for, so a phone (cards, never grouped) always gets
+// the flat list.
 
 type Row = StockLineRowFragment;
+type Group = StockLineGroupsResult['stockLineGroups']['nodes'][number];
 
 // Card body groups (spec/stock S1 › card view): one collapsed "More details"
 // disclosure holds every column that is neither in the header nor always shown.
@@ -71,16 +98,19 @@ const CARD_GROUPS: CardGroup<Row, GroupKey>[] = [
   { key: 'more', disclosure: 'closed' }, // no labelKey → "More details"
 ];
 
-// The server sort-field union — a column can only ever name a real key
-// (kdd/type-safety).
-type SortKey = NonNullable<StockLinesVariables['sort']>[number]['key'];
+// The server sort-field unions — a column can only ever name a real key
+// (kdd/type-safety): a line's, or a group total's (groupedSort).
+type SortKey = ListSortKey;
 
 type StockListState = {
   filter: StockFilter;
-  sort: NonNullable<StockLinesVariables['sort']>;
+  sort: ListSort[];
+  // Lines, or groups when grouped: switching resets it to the first page.
   offset: number;
   first: number;
 };
+
+const DEFAULT_SORT: LineSort[] = [{ key: 'itemName', desc: false }];
 
 const DEFAULT_STATE: StockListState = {
   // The search (batch or item code/name) is the list's default filter
@@ -90,7 +120,7 @@ const DEFAULT_STATE: StockListState = {
   // gate. A link that carries its own filter (the dashboard's expiry stats)
   // replaces this whole default, so it lands on exactly the lines it counts.
   filter: { search: null, isExpired: false },
-  sort: [{ key: 'itemName', desc: false }],
+  sort: DEFAULT_SORT,
   offset: 0,
   first: DEFAULT_PAGE_SIZE,
 };
@@ -126,20 +156,62 @@ const StockList: Component = () => {
     disabled: () => !canAdjust(),
   });
 
-  const variables = (): StockLinesVariables => ({
+  // Every column is shown by default; the user hides / reorders / pins them
+  // from the Columns control (spec/stock S1). No default columnVisibility
+  // overrides — the card view renders only VISIBLE columns, so a lean default
+  // table would strip the card of its fields.
+  const tableConfig = createTableConfig({ tableId: 'stock-list' });
+
+  // Grouped by item: the table's own test (isRowGrouped), so this page asks
+  // for groups exactly when the table will show them.
+  const isCompact = useIsCompact();
+  const grouped = () => isRowGrouped(tableConfig.config(), isCompact());
+
+  // Turning grouping on or off goes back to the first page — an offset counts
+  // lines in one list and items in the other — and drops a group-total sort
+  // the flat list can't do.
+  createEffect(
+    on(
+      grouped,
+      isGrouped =>
+        setQuery({
+          ...query(),
+          offset: 0,
+          sort: isGrouped
+            ? query().sort
+            : flatSort(query().sort[0], DEFAULT_SORT),
+        }),
+      { defer: true }
+    )
+  );
+
+  const filter = () => ({
+    ...stripEmpty(query().filter),
+    hasPacksInStore: true,
+  });
+  const page = () => ({ first: query().first, offset: query().offset });
+
+  const lineVariables = (): StockLinesVariables => ({
     storeId: params.storeId,
-    filter: { ...stripEmpty(query().filter), hasPacksInStore: true },
-    sort: query().sort,
-    page: { first: query().first, offset: query().offset },
+    filter: filter(),
+    sort: flatSort(query().sort[0], DEFAULT_SORT),
+    page: page(),
+  });
+  const groupVariables = (): StockLineGroupsVariables => ({
+    storeId: params.storeId,
+    filter: filter(),
+    ...groupedSort(query().sort[0]),
+    page: page(),
   });
 
   // Global resource-style fetch (kdd/state-management): the serialised
   // variables are the resource source (a stable string —
-  // kdd/solid-reactivity-pitfalls), and `.latest` reads never suspend, so a
-  // filter/sort/page refetch keeps the table mounted and shows the loading
-  // treatment rather than remounting.
-  const [data] = createResource(
-    () => JSON.stringify(variables()),
+  // kdd/solid-reactivity-pitfalls). Only the list on screen fetches: the other
+  // resource's source is false. Each is read through `ready`, not `.latest`
+  // alone, since the one the user switches to first fetches on that click and
+  // a bare `.latest` would suspend the open screen on its first load.
+  const [lineData] = createResource(
+    () => !grouped() && JSON.stringify(lineVariables()),
     async serialised => {
       const result = await graphqlFetch(
         StockLines,
@@ -149,9 +221,46 @@ const StockList: Component = () => {
       return result.data.stockLines;
     }
   );
+  const [groupData] = createResource(
+    () => grouped() && JSON.stringify(groupVariables()),
+    async serialised => {
+      const result = await graphqlFetch(
+        StockLineGroups,
+        JSON.parse(serialised) as StockLineGroupsVariables
+      );
+      if (result.kind !== 'success') return undefined;
+      return result.data.stockLineGroups;
+    }
+  );
+  const ready = <T,>(resource: {
+    state: string;
+    latest: T | undefined;
+  }): T | undefined =>
+    resource.state === 'ready' || resource.state === 'refreshing'
+      ? resource.latest
+      : undefined;
 
-  const rows = (): Row[] => data.latest?.nodes ?? [];
-  const totalCount = () => data.latest?.totalCount ?? 0;
+  const groups = (): Group[] => ready(groupData)?.nodes ?? [];
+  const groupRows = createMemo(() => groups().flatMap(g => g.lines.nodes));
+  const groupByItem = createMemo(
+    () => new Map(groups().map(group => [group.itemId, group]))
+  );
+
+  const rows = (): Row[] =>
+    grouped() ? groupRows() : (ready(lineData)?.nodes ?? []);
+  const totalCount = () =>
+    (grouped() ? ready(groupData) : ready(lineData))?.totalCount ?? 0;
+  const loading = () => (grouped() ? groupData.loading : lineData.loading);
+
+  // A group row's figure in a totalled column: the server's total for the
+  // item, over its lines that match the filter — the same lines the group
+  // opens to, so it agrees with adding them up.
+  const groupTotal =
+    (total: (group: Group) => number): AggregationFn<Row> =>
+    (_columnId, leafRows) => {
+      const group = groupByItem().get(leafRows[0]?.original.itemId ?? '');
+      return group ? total(group) : undefined;
+    };
 
   const currentSort = (): SortState<SortKey> | undefined => {
     const s = query().sort[0];
@@ -159,8 +268,9 @@ const StockList: Component = () => {
   };
 
   // Clicking a sortable header: the DataTable (TanStack) computes the next
-  // direction and hands back key + desc; we record it as the GraphQL sort
-  // array, resetting to the first page.
+  // direction and hands back key + desc; we record it as the list's sort,
+  // resetting to the first page. groupedSort / flatSort turn it into each
+  // query's own.
   const onSort = (key: SortKey, desc: boolean) =>
     setQuery({ ...query(), sort: [{ key, desc }], offset: 0 });
 
@@ -192,12 +302,6 @@ const StockList: Component = () => {
     );
   };
 
-  // Every column is shown by default; the user hides / reorders / pins them
-  // from the Columns control (spec/stock S1). No default columnVisibility
-  // overrides — the card view renders only VISIBLE columns, so a lean default
-  // table would strip the card of its fields.
-  const tableConfig = createTableConfig({ tableId: 'stock-list' });
-
   // Column order follows the current open-mSupply Stock ListView (Code · Name ·
   // Master lists · Batch · Expiry · Manufacture date · VVM · Location code ·
   // Location name · Unit · Pack size · Pack qty · SOH · Available stock · Cost
@@ -227,6 +331,8 @@ const StockList: Component = () => {
         headerPosition: 'primary',
         wrapLines: 2,
       }),
+      // A group row names its item beside the code it groups by.
+      aggregationFn: sharedValue,
     },
     {
       // Code — card face: the second primary, after Name; absent from the table
@@ -328,6 +434,7 @@ const StockList: Component = () => {
       c: { accessor: r => r.item.unitName ?? '', id: 'unit' },
       header: () => t('label.unit'),
       ...getCellDefinition('unit'),
+      aggregationFn: sharedValue,
     },
     {
       // Pack size — card: always shown.
@@ -343,28 +450,36 @@ const StockList: Component = () => {
       header: () => t('label.pack-qty'),
       cardGroup: 'more',
       ...getCellDefinition('numberOfPacks'),
+      aggregationFn: groupTotal(g => g.totalNumberOfPacks),
     },
     {
-      // SOH — card: More details.
+      // SOH — card: More details. Worked out per line in the browser, so only
+      // the grouped list (a server total per item) sorts by it. The cell reads
+      // getValue, not the row's line, so a group row shows its total; the
+      // vaccine figures are the item's, the same on every line of a group.
       c: { accessor: r => lineUnits(r), id: 'soh' },
+      ...(grouped() ? { sortKey: 'stockOnHand' as const } : {}),
       header: () => t('label.soh'),
       cardGroup: 'more',
       ...getCellDefinition('units'),
+      aggregationFn: groupTotal(g => g.stockOnHand),
       cell: info =>
         unitsCell(
-          lineUnits(info.row.original),
+          info.getValue<number>(),
           info.row.original.item.isVaccine,
           info.row.original.item.doses
         ),
     },
     {
-      // Available stock — card: always shown.
+      // Available stock — card: always shown. Sorts and totals as SOH.
       c: { accessor: r => lineAvailUnits(r), id: 'availableStock' },
+      ...(grouped() ? { sortKey: 'availableStockOnHand' as const } : {}),
       header: () => t('label.available-stock'),
       ...getCellDefinition('units'),
+      aggregationFn: groupTotal(g => g.availableStockOnHand),
       cell: info =>
         unitsCell(
-          lineAvailUnits(info.row.original),
+          info.getValue<number>(),
           info.row.original.item.isVaccine,
           info.row.original.item.doses
         ),
@@ -376,6 +491,9 @@ const StockList: Component = () => {
       header: () => t('label.pack-cost-price'),
       cardGroup: 'more',
       ...getCellDefinition('costPricePerPack'),
+      // A per-pack price has no item total: the currency preset's sum would
+      // add up the batches' prices, so a group row leaves it blank.
+      aggregationFn: undefined,
     },
     {
       // Sell price — card: More details.
@@ -384,13 +502,16 @@ const StockList: Component = () => {
       header: () => t('label.pack-sell-price'),
       cardGroup: 'more',
       ...getCellDefinition('sellPricePerPack'),
+      aggregationFn: undefined,
     },
     {
-      // Total — card: More details.
+      // Total — card: More details. Sorts and totals as SOH.
       c: { accessor: r => lineValue(r), id: 'total' },
+      ...(grouped() ? { sortKey: 'totalValue' as const } : {}),
       header: () => t('label.total'),
       cardGroup: 'more',
       ...getCellDefinition('total'),
+      aggregationFn: groupTotal(g => g.totalValue),
     },
     {
       // Manufacturer — card: More details.
@@ -459,7 +580,7 @@ const StockList: Component = () => {
             <ExportStockAction
               storeId={params.storeId}
               filter={() => query().filter}
-              sort={() => query().sort}
+              sort={() => flatSort(query().sort[0], DEFAULT_SORT)}
             />
           </HeaderButtons>
         </Header>
@@ -478,7 +599,11 @@ const StockList: Component = () => {
             onChange={onFilterChange}
           />
         }
-        loading={data.loading}
+        loading={loading()}
+        rowGroup={{
+          columnId: 'itemCode',
+          label: () => t('label.group-by-item'),
+        }}
         sort={currentSort()}
         onSort={onSort}
         onRowClick={row => openLine(row.id)}
@@ -498,6 +623,9 @@ const StockList: Component = () => {
           offset: query().offset,
           pageSize: query().first,
           total: totalCount(),
+          totalLabel: grouped()
+            ? count => tPlural('pagination.items-total', count)
+            : undefined,
           onOffsetChange: offset => setQuery({ ...query(), offset }),
           onPageSizeChange: first => {
             rememberPageSize(first);

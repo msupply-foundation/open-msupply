@@ -3909,6 +3909,8 @@
   "pagination.rows": "Rows per page",
   "pagination.rows-total_one": "{{count}} row",
   "pagination.rows-total_other": "{{count}} rows",
+  "pagination.items-total_one": "{{count}} item",
+  "pagination.items-total_other": "{{count}} items",
   "pagination.showing": "Showing",
   "patients": "Patients",
   "paymentMethod.Card": "Card",
