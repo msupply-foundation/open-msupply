@@ -105,6 +105,7 @@ const Body: Component<CurrencyModalProps> = props => {
             value: c.id,
             label: currencyLabel(c),
           }))}
+          testId="currency-select"
         />
         <NumberField
           label={t('label.currency-rate')}
@@ -113,6 +114,7 @@ const Body: Component<CurrencyModalProps> = props => {
           decimalLimit={6}
           emptyValue={0}
           onChange={v => setRate(v ?? 0)}
+          data-testid="currency-rate-input"
         />
       </Show>
     </Dialog>
