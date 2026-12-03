@@ -1,5 +1,53 @@
 import { describe, expect, it } from 'vitest';
-import { displayedRows, groupLabelColumnId, groupPositions } from './rowGroups';
+import {
+  displayedRows,
+  groupLabelColumnId,
+  groupPositions,
+  isGroupSelected,
+  isRowGrouped,
+} from './rowGroups';
+
+// ui-standards § tables › row groups: a group row is selected when every row
+// in it is.
+describe('isGroupSelected', () => {
+  const group = (canSelect: boolean[], allSelected: boolean) => ({
+    subRows: canSelect.map(can => ({ getCanSelect: () => can })),
+    getIsAllSubRowsSelected: () => allSelected,
+  });
+  it('is selected when all its selectable rows are ticked', () => {
+    expect(isGroupSelected(group([true, true], true))).toBe(true);
+  });
+  it('is not selected while a row is unticked', () => {
+    expect(isGroupSelected(group([true, true], false))).toBe(false);
+  });
+  it('is never selected in a table without selection, though TanStack reports all of none ticked', () => {
+    expect(isGroupSelected(group([false, false], true))).toBe(false);
+  });
+});
+
+// ui-standards § tables › row groups: grouping is a table-view choice.
+describe('isRowGrouped', () => {
+  it('is on when the user turned grouping on in table view', () => {
+    expect(isRowGrouped({ groupRows: true }, false)).toBe(true);
+    expect(isRowGrouped({ groupRows: true, viewMode: 'table' }, false)).toBe(
+      true
+    );
+  });
+  it('is off until the user turns it on', () => {
+    expect(isRowGrouped({}, false)).toBe(false);
+    expect(isRowGrouped(undefined, false)).toBe(false);
+  });
+  it('is off in card view, which never groups', () => {
+    expect(isRowGrouped({ groupRows: true, viewMode: 'card' }, false)).toBe(
+      false
+    );
+  });
+  it('is off on a compact screen, which always shows cards', () => {
+    expect(isRowGrouped({ groupRows: true, viewMode: 'table' }, true)).toBe(
+      false
+    );
+  });
+});
 
 // ui-standards § tables › grouped rows: a grouped column shows a value once per
 // run of equal consecutive values, its cells joined across the run.
