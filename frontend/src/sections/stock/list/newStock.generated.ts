@@ -47,13 +47,18 @@ export type NewStockItemResult = {
   packSize: number | null;
   volumePerUnit: number | null;
 }>;
+  locationType: {
+  id: string;
+  name: string;
+} | null;
+  vvmType: string | null;
 }>;
 }>;
 });
 };
 
 export const NewStockItem = {
-  query: "query newStockItem($storeId: String!, $itemId: EqualFilterStringInput) {\n  items(storeId: $storeId, filter: {id: $itemId}) {\n    ... on ItemConnector {\n      __typename\n      nodes {\n        id\n        code\n        name\n        unitName\n        isVaccine\n        doses\n        defaultPackSize\n        restrictedLocationTypeId\n        restrictedLocationType {\n          id\n          name\n        }\n        itemStoreProperties(storeId: $storeId) {\n          defaultSellPricePerPack\n        }\n        variants {\n          id\n          name\n          manufacturerId\n          manufacturer(storeId: $storeId) {\n            id\n            name\n          }\n          packagingVariants {\n            id\n            packagingLevel\n            packSize\n            volumePerUnit\n          }\n        }\n      }\n    }\n  }\n}",
+  query: "query newStockItem($storeId: String!, $itemId: EqualFilterStringInput) {\n  items(storeId: $storeId, filter: {id: $itemId}) {\n    ... on ItemConnector {\n      __typename\n      nodes {\n        id\n        code\n        name\n        unitName\n        isVaccine\n        doses\n        defaultPackSize\n        restrictedLocationTypeId\n        restrictedLocationType {\n          id\n          name\n        }\n        itemStoreProperties(storeId: $storeId) {\n          defaultSellPricePerPack\n        }\n        variants {\n          id\n          name\n          manufacturerId\n          manufacturer(storeId: $storeId) {\n            id\n            name\n          }\n          packagingVariants {\n            id\n            packagingLevel\n            packSize\n            volumePerUnit\n          }\n          locationType {\n            id\n            name\n          }\n          vvmType\n        }\n      }\n    }\n  }\n}",
 } as TypedDocument<NewStockItemResult, NewStockItemVariables>;
 
 export type InsertStockLineVariables = {

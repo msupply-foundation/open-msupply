@@ -7,6 +7,7 @@ use repository::{
 use serde::{Deserialize, Serialize};
 use util::{GS1, GS1DataElement};
 
+use super::validate::asset_store_scope;
 use crate::service_provider::ServiceContext;
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -48,6 +49,11 @@ fn check_if_asset_already_exists(
     log::info!("Looking up asset by serial number: {serial_number}");
 
     let mut filter = AssetFilter::new().serial_number(StringFilter::equal_to(&serial_number));
+    // Only equipment the user can see: off central, the store's own or with no store.
+    // Another store's serial is treated as new, as if this site didn't hold it.
+    if let Some(store_id) = asset_store_scope(&ctx.store_id) {
+        filter = filter.in_store_or_unassigned(store_id);
+    }
 
     let part_number = gs1
         .part_number()
@@ -145,10 +151,14 @@ pub fn get_or_create_from_gs1_data(
 
 #[cfg(test)]
 mod test {
-    use crate::{asset::parse::get_or_create_from_gs1_data, service_provider::ServiceProvider};
+    use crate::{
+        asset::parse::get_or_create_from_gs1_data, service_provider::ServiceProvider,
+        sync::test_util_set_is_central_server,
+    };
     use repository::{
-        mock::{MockDataInserts, mock_asset_a, mock_store_a},
-        test_db::setup_all,
+        assets::asset_row::AssetRow,
+        mock::{MockData, MockDataInserts, mock_asset_a, mock_store_a, mock_store_b},
+        test_db::{setup_all, setup_all_with_data},
     };
     use util::GS1;
 
@@ -215,5 +225,48 @@ mod test {
         let existing_asset = get_or_create_from_gs1_data(&ctx, gs1.to_data_elements()).unwrap();
 
         assert_eq!(existing_asset.id, mock_asset_a().id);
+    }
+
+    #[actix_rt::test]
+    async fn another_stores_equipment_is_not_found_off_central() {
+        let store_b_asset = AssetRow {
+            id: "store_b_asset".to_string(),
+            store_id: Some(mock_store_b().id),
+            serial_number: Some("store_b_serial".to_string()),
+            catalogue_item_id: mock_asset_a().catalogue_item_id,
+            ..Default::default()
+        };
+        let (_, _connection, connection_manager, _) = setup_all_with_data(
+            "another_stores_equipment_is_not_found_off_central",
+            MockDataInserts::none().names().stores().assets(),
+            MockData {
+                assets: vec![store_b_asset.clone()],
+                ..Default::default()
+            },
+        )
+        .await;
+
+        let service_provider = ServiceProvider::new(connection_manager);
+        let scan = |store_id: String| {
+            let ctx = service_provider.context(store_id, "".to_string()).unwrap();
+            // E003/002 is the catalogue item of the equipment above
+            let gs1 = GS1::from_human_readable_string(
+                "(01)00012345600012(11)241007(21)store_b_serial(241)E003/002".to_string(),
+            )
+            .unwrap();
+            get_or_create_from_gs1_data(&ctx, gs1.to_data_elements()).unwrap()
+        };
+
+        // Off central, store A's user gets a new draft rather than store B's equipment
+        test_util_set_is_central_server(false);
+        let scanned = scan(mock_store_a().id);
+        assert_eq!(scanned.id, "");
+        assert_eq!(scanned.serial_number, Some("store_b_serial".to_string()));
+        // Store B's user finds it
+        assert_eq!(scan(mock_store_b().id).id, store_b_asset.id);
+
+        // Central manages every store's equipment, so it's found from any store
+        test_util_set_is_central_server(true);
+        assert_eq!(scan(mock_store_a().id).id, store_b_asset.id);
     }
 }

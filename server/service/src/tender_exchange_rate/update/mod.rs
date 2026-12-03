@@ -42,7 +42,6 @@ pub struct TenderExchangeRateChange {
 #[derive(PartialEq, Debug)]
 pub enum UpdateTenderExchangeRatesError {
     TenderDoesNotExist,
-    NotThisStoreTender,
     /// Rates are taken when the tender reaches Responses Received.
     TenderHasNotReachedResponsesReceived,
     /// The tender has no rates to change.
@@ -79,7 +78,7 @@ pub(super) fn update_tender_exchange_rates(
             // below runs under the same lock.
             let tender_repository = TenderRowRepository::new(connection);
             let tender = tender_repository
-                .find_one_by_id_for_update(&input.tender_id)?
+                .find_one_by_id_for_update(store_id, &input.tender_id)?
                 .ok_or(UpdateTenderExchangeRatesError::TenderDoesNotExist)?;
             let rate_repository = TenderExchangeRateRowRepository::new(connection);
             let rates = rate_repository.find_many_by_tender_id(&tender.id)?;
@@ -108,7 +107,8 @@ pub(super) fn update_tender_exchange_rates(
             rerank_after_rate_change(connection, &confirmed.id)?;
 
             let tender = tender_repository
-                .find_one_by_id(&confirmed.id)?
+                // Any store's read: the tender validate checked, read back after the change
+                .find_one_by_id_any_store(&confirmed.id)?
                 .ok_or(UpdateTenderExchangeRatesError::UpdatedRecordNotFound)?;
             Ok(load_tender_exchange_rates(connection, tender)?)
         })
@@ -125,7 +125,6 @@ impl From<TenderLookupError> for UpdateTenderExchangeRatesError {
     fn from(error: TenderLookupError) -> Self {
         match error {
             TenderLookupError::DoesNotExist => UpdateTenderExchangeRatesError::TenderDoesNotExist,
-            TenderLookupError::NotThisStore => UpdateTenderExchangeRatesError::NotThisStoreTender,
             TenderLookupError::DatabaseError(error) => {
                 UpdateTenderExchangeRatesError::DatabaseError(error)
             }

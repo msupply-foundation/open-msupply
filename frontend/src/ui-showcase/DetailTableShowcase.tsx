@@ -250,7 +250,7 @@ const DATA: Line[] = Array.from({ length: 52 }, (_, i): Line => {
     reasonOption: null,
     campaign: camp ? { id: `camp-${i}`, name: camp } : null,
     program: null,
-    itemVariant: null,
+    itemVariantId: null,
     purchaseOrderLine: null,
   };
 });

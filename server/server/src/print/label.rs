@@ -146,7 +146,17 @@ pub async fn get_label_prescription(
     HttpResponse::Ok().body(serde_json::to_string_pretty(&response).unwrap())
 }
 
-pub async fn test_printer(service_provider: Data<ServiceProvider>) -> HttpResponse {
+pub async fn test_printer(
+    request: HttpRequest,
+    service_provider: Data<ServiceProvider>,
+    auth_data: Data<AuthData>,
+) -> HttpResponse {
+    // Sends to the configured printer's address, like the other print routes
+    if let Err(error) = validate_cookie_auth(request, &auth_data) {
+        let formatted_error = format!("{error:#?}");
+        return HttpResponse::Unauthorized().body(formatted_error);
+    }
+
     let settings = match get_printer_settings(service_provider) {
         Ok(settings) => settings,
         Err(error) => {
@@ -264,6 +274,39 @@ impl HostResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use actix_web::{App, http::StatusCode, test as actix_test};
+    use repository::{mock::MockDataInserts, test_db::setup_all};
+    use std::sync::{Arc, RwLock};
+
+    #[actix_rt::test]
+    async fn printer_test_needs_a_signed_in_user() {
+        let (_, _, connection_manager, _) = setup_all(
+            "printer_test_needs_a_signed_in_user",
+            MockDataInserts::none(),
+        )
+        .await;
+        let app = actix_test::init_service(
+            App::new()
+                .app_data(Data::new(ServiceProvider::new(connection_manager)))
+                .app_data(Data::new(AuthData {
+                    session_store: Arc::new(RwLock::new(Default::default())),
+                    cookie_suffix: "test".to_string(),
+                    no_ssl: true,
+                    debug_no_access_control: false,
+                }))
+                .configure(super::super::config_print),
+        )
+        .await;
+
+        let response = actix_test::call_service(
+            &app,
+            actix_test::TestRequest::post()
+                .uri("/print/label-test")
+                .to_request(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
 
     #[test]
     fn test_host_response_parse() {

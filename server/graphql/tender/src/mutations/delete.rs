@@ -66,9 +66,6 @@ fn map_error(error: ServiceError) -> DeleteErrorInterface {
     use DeleteErrorInterface as Interface;
     match error {
         ServiceError::TenderDoesNotExist => Interface::RecordNotFound(RecordNotFound),
-        ServiceError::NotThisStoreTender => {
-            Interface::RecordBelongsToAnotherStore(RecordBelongsToAnotherStore)
-        }
         ServiceError::TenderNotInPlanning => Interface::TenderNotInPlanning(TenderNotInPlanning),
         ServiceError::TenderHasBeenConfirmed => {
             Interface::TenderHasBeenConfirmed(TenderHasBeenConfirmed)

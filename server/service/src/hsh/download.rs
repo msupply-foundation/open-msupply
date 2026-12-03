@@ -65,7 +65,6 @@ static DOWNLOADING: Mutex<()> = Mutex::const_new(());
 #[derive(Debug, PartialEq)]
 pub enum DownloadHshQuotesError {
     TenderDoesNotExist,
-    NotThisStoreTender,
     /// Only an uploaded tender is on HSH
     NotUploaded,
     /// The central server isn't connected to HSH
@@ -713,7 +712,12 @@ pub fn apply_hsh_download(
                 }
                 // After the status move, which a currency's rate must not overwrite
                 for currency_id in &applied.currency_ids {
-                    add_tender_exchange_rate_for_currency(connection, &tender.id, currency_id)?;
+                    add_tender_exchange_rate_for_currency(
+                        connection,
+                        store_id,
+                        &tender.id,
+                        currency_id,
+                    )?;
                 }
             }
 
@@ -742,7 +746,8 @@ pub fn apply_hsh_download(
             }
 
             let tender = TenderRowRepository::new(connection)
-                .find_one_by_id(&tender.id)?
+                // Any store's read: the tender checked above, read back after the download
+                .find_one_by_id_any_store(&tender.id)?
                 .ok_or(RepositoryError::NotFound)?;
             Ok(HshQuotesDownload {
                 tender,
@@ -824,7 +829,8 @@ fn apply_supplier(
             )?;
             applied.added_suppliers.push(supplier.name.clone());
             supplier_rows
-                .find_one_by_id(&row.id)?
+                // Any store's read: the supplier just added to the store's tender
+                .find_one_by_id_any_store(&row.id)?
                 .ok_or(RepositoryError::NotFound)?
         }
     };
@@ -1078,7 +1084,6 @@ impl From<TenderLookupError> for DownloadHshQuotesError {
     fn from(error: TenderLookupError) -> Self {
         match error {
             TenderLookupError::DoesNotExist => DownloadHshQuotesError::TenderDoesNotExist,
-            TenderLookupError::NotThisStore => DownloadHshQuotesError::NotThisStoreTender,
             TenderLookupError::DatabaseError(error) => DownloadHshQuotesError::DatabaseError(error),
         }
     }
@@ -1088,7 +1093,6 @@ impl From<CheckTenderOnHshError> for DownloadHshQuotesError {
     fn from(error: CheckTenderOnHshError) -> Self {
         match error {
             CheckTenderOnHshError::TenderDoesNotExist => DownloadHshQuotesError::TenderDoesNotExist,
-            CheckTenderOnHshError::NotThisStoreTender => DownloadHshQuotesError::NotThisStoreTender,
             CheckTenderOnHshError::NotUploaded => DownloadHshQuotesError::NotUploaded,
             CheckTenderOnHshError::DatabaseError(error) => {
                 DownloadHshQuotesError::DatabaseError(error)

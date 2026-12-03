@@ -13,8 +13,8 @@ use service::{
     auth::{Resource, ResourceAccessRequest},
     hsh::{
         CheckTenderOnHshError as ServiceCheckError, DownloadHshQuotesError as ServiceDownloadError,
-        HshError, HshNotLoaded, HshTenderState, UploadTenderToHshError as ServiceUploadError,
-        check_tender_on_hsh, download_hsh_quotes,
+        HshError, HshNotLoaded, HshTenderState, HshUploadStep as ServiceUploadStep,
+        UploadTenderToHshError as ServiceUploadError, check_tender_on_hsh, download_hsh_quotes,
         types::{HshOrganisationRef, HshTenderRequestStatus},
         upload_tender_to_hsh,
     },
@@ -125,13 +125,28 @@ impl From<&HshError> for HshFailureKind {
     }
 }
 
+/// A step of sending a tender to Health Supply Hub, in the order they run: each starts only once
+/// the one before it is on HSH
+#[derive(Enum, Copy, Clone, PartialEq, Eq, Debug)]
+#[graphql(remote = "ServiceUploadStep")]
+pub enum HshUploadStep {
+    TenderRequest,
+    Lines,
+    DocumentsForSuppliers,
+}
+
 /// Health Supply Hub couldn't be reached, or refused part of the upload. What was sent stays on
-/// HSH, and uploading again carries on from it.
-pub struct HshUploadFailed(pub HshError);
+/// HSH, and uploading again carries on from it. The step it stopped at, once sending had begun,
+/// goes with it, and the document if it stopped sending one.
+pub struct HshUploadFailed {
+    pub error: HshError,
+    pub step: Option<ServiceUploadStep>,
+    pub document: Option<String>,
+}
 #[Object]
 impl HshUploadFailed {
     pub async fn description(&self) -> &str {
-        match self.0 {
+        match self.error {
             HshError::CannotReach(_) => "Health Supply Hub can't be reached",
             HshError::InvalidCredentials(_) => {
                 "Health Supply Hub refused the user name or password"
@@ -145,12 +160,24 @@ impl HshUploadFailed {
 
     /// Why it failed
     pub async fn kind(&self) -> HshFailureKind {
-        HshFailureKind::from(&self.0)
+        HshFailureKind::from(&self.error)
+    }
+
+    /// The step HSH refused, or couldn't be reached for: the steps before it are on HSH. Null
+    /// when the upload stopped before sending began, such as while signing in.
+    pub async fn failed_step(&self) -> Option<HshUploadStep> {
+        self.step.map(HshUploadStep::from)
+    }
+
+    /// The file name of the document for suppliers HSH refused, or couldn't be reached for, when
+    /// the upload stopped sending one. Null otherwise.
+    pub async fn failed_document(&self) -> Option<&str> {
+        self.document.as_deref()
     }
 
     /// What Health Supply Hub said, in its own words
     pub async fn hsh_description(&self) -> String {
-        self.0.to_string()
+        self.error.to_string()
     }
 }
 
@@ -231,9 +258,6 @@ pub async fn upload_tender(
     };
     let error = match error {
         ServiceUploadError::TenderDoesNotExist => Interface::RecordNotFound(RecordNotFound),
-        ServiceUploadError::NotThisStoreTender => {
-            Interface::RecordBelongsToAnotherStore(RecordBelongsToAnotherStore)
-        }
         ServiceUploadError::NotAdvertisedThroughHsh => {
             Interface::TenderNotAdvertisedThroughHsh(TenderNotAdvertisedThroughHsh)
         }
@@ -250,7 +274,20 @@ pub async fn upload_tender(
         ServiceUploadError::DocumentFileMissing(name) => {
             Interface::TenderDocumentFileMissing(TenderDocumentFileMissing(name))
         }
-        ServiceUploadError::Hsh(error) => Interface::HshUploadFailed(HshUploadFailed(error)),
+        ServiceUploadError::SendFailed {
+            step,
+            document,
+            error,
+        } => Interface::HshUploadFailed(HshUploadFailed {
+            error,
+            step: Some(step),
+            document,
+        }),
+        ServiceUploadError::Hsh(error) => Interface::HshUploadFailed(HshUploadFailed {
+            error,
+            step: None,
+            document: None,
+        }),
         ServiceUploadError::PublishFailed(error) => {
             Interface::HshPublishFailed(HshPublishFailed(error))
         }
@@ -379,9 +416,6 @@ pub async fn check_tender(
         Err(error) => {
             let error = match error {
                 ServiceCheckError::TenderDoesNotExist => Interface::RecordNotFound(RecordNotFound),
-                ServiceCheckError::NotThisStoreTender => {
-                    Interface::RecordBelongsToAnotherStore(RecordBelongsToAnotherStore)
-                }
                 ServiceCheckError::NotUploaded => {
                     Interface::TenderNotUploadedToHsh(TenderNotUploadedToHsh)
                 }
@@ -734,9 +768,6 @@ pub async fn download_quotes(
     };
     let error = match error {
         ServiceDownloadError::TenderDoesNotExist => Interface::RecordNotFound(RecordNotFound),
-        ServiceDownloadError::NotThisStoreTender => {
-            Interface::RecordBelongsToAnotherStore(RecordBelongsToAnotherStore)
-        }
         ServiceDownloadError::NotUploaded => {
             Interface::TenderNotUploadedToHsh(TenderNotUploadedToHsh)
         }

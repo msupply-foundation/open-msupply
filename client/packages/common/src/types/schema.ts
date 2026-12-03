@@ -153,6 +153,7 @@ export enum ActivityLogNodeType {
   ItemVariantUpdateLocationType = 'ITEM_VARIANT_UPDATE_LOCATION_TYPE',
   ItemVariantUpdateManufacturer = 'ITEM_VARIANT_UPDATE_MANUFACTURER',
   ItemVariantUpdateVvmType = 'ITEM_VARIANT_UPDATE_VVM_TYPE',
+  LabelPrinterSettingsUpdated = 'LABEL_PRINTER_SETTINGS_UPDATED',
   PackagingVariantCreated = 'PACKAGING_VARIANT_CREATED',
   PackagingVariantDeleted = 'PACKAGING_VARIANT_DELETED',
   PackagingVariantUpdated = 'PACKAGING_VARIANT_UPDATED',
@@ -5034,11 +5035,31 @@ export type HshUnexpectedResponse = TestHshConnectionErrorInterface &
 export type HshUploadFailed = UploadTenderToHshErrorInterface & {
   __typename: 'HshUploadFailed';
   description: Scalars['String']['output'];
+  /**
+   * The file name of the document for suppliers HSH refused, or couldn't be reached for, when
+   * the upload stopped sending one. Null otherwise.
+   */
+  failedDocument?: Maybe<Scalars['String']['output']>;
+  /**
+   * The step HSH refused, or couldn't be reached for: the steps before it are on HSH. Null
+   * when the upload stopped before sending began, such as while signing in.
+   */
+  failedStep?: Maybe<HshUploadStep>;
   /** What Health Supply Hub said, in its own words */
   hshDescription: Scalars['String']['output'];
   /** Why it failed */
   kind: HshFailureKind;
 };
+
+/**
+ * A step of sending a tender to Health Supply Hub, in the order they run: each starts only once
+ * the one before it is on HSH
+ */
+export enum HshUploadStep {
+  DocumentsForSuppliers = 'DOCUMENTS_FOR_SUPPLIERS',
+  Lines = 'LINES',
+  TenderRequest = 'TENDER_REQUEST',
+}
 
 export type HshUserHasNoOrganisation = TestHshConnectionErrorInterface &
   UpdateHshSettingsErrorInterface & {
@@ -10105,6 +10126,7 @@ export enum PreferenceKey {
   GenderOptions = 'genderOptions',
   GlobalLogo = 'globalLogo',
   GlobalTableConfigs = 'globalTableConfigs',
+  GlobalTableDefaultConfigs = 'globalTableDefaultConfigs',
   InboundShipmentAutoVerify = 'inboundShipmentAutoVerify',
   InvoiceStatusOptions = 'invoiceStatusOptions',
   IsGaps = 'isGaps',
@@ -10224,6 +10246,7 @@ export type PreferencesNode = {
    */
   globalLogo: Scalars['String']['output'];
   globalTableConfigs: Scalars['JSON']['output'];
+  globalTableDefaultConfigs: Scalars['JSON']['output'];
   inboundShipmentAutoVerify: Scalars['Boolean']['output'];
   invoiceStatusOptions: Array<InvoiceNodeStatus>;
   isGaps: Scalars['Boolean']['output'];
@@ -17625,6 +17648,7 @@ export type UpsertPreferencesInput = {
   genderOptions?: InputMaybe<Array<GenderTypeNode>>;
   globalLogo?: InputMaybe<Scalars['String']['input']>;
   globalTableConfigs?: InputMaybe<Scalars['JSON']['input']>;
+  globalTableDefaultConfigs?: InputMaybe<Scalars['JSON']['input']>;
   inboundShipmentAutoVerify?: InputMaybe<Array<BoolStorePrefInput>>;
   invoiceStatusOptions?: InputMaybe<Array<InvoiceStatusOptionsInput>>;
   isGaps?: InputMaybe<Scalars['Boolean']['input']>;

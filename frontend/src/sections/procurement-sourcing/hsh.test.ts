@@ -21,6 +21,7 @@ import {
   uploadResult,
   type HshFailureKind,
   type HshCheck,
+  type HshUploadStep,
 } from './hsh';
 import {
   addSuppliersAction,
@@ -255,6 +256,8 @@ describe('OMS-REG-PRCM-HSH-03.10 an upload that stopped part way leaves the tend
     error: {
       __typename: 'HshUploadFailed',
       kind: 'CANNOT_REACH',
+      failedStep: null,
+      failedDocument: null,
       description: "Health Supply Hub can't be reached",
       hshDescription: 'connection refused',
     },
@@ -761,11 +764,11 @@ describe('hsh ui-surface H2: the band at the top of the tab', () => {
 
 describe('OMS-REG-PRCM-HSH-03.15 on the HSH route, confirming says only what changed', () => {
   it('says the tender is confirmed and the plan and items are locked, not to send the quote template', () => {
-    expect(confirmedNotice()).toMatchObject({
+    expect(confirmedNotice('HSH')).toMatchObject({
       headline: 'tender.sourcing.confirmed-headline',
-      detail: 'tender.sourcing.confirmed-detail',
+      detail: 'tender.sourcing.confirmed-locked',
     });
-    expect(catalogue['tender.sourcing.confirmed-detail']).not.toMatch(
+    expect(catalogue['tender.sourcing.confirmed-locked']).not.toMatch(
       /template/i
     );
   });
@@ -918,5 +921,104 @@ describe("hsh ui-surface H3: a refusal is said in the user's language, with the 
       message: 'error.something-wrong',
       detail: 'Internal error',
     });
+  });
+});
+
+describe("OMS-REG-PRCM-HSH-03.35 an upload that stopped part way says why, then what reached HSH and what didn't", () => {
+  const HSH_WORDS =
+    'Health Supply Hub refused the request: No Content-Disposition `form-data` header (HTTP status 400 Bad Request)';
+  const stoppedAt = (
+    failedStep: HshUploadStep | null,
+    kind: HshFailureKind = 'REJECTED',
+    failedDocument: string | null = null
+  ) =>
+    uploadOutcome({
+      __typename: 'UploadTenderToHshError',
+      error: {
+        __typename: 'HshUploadFailed',
+        kind,
+        failedStep,
+        failedDocument,
+        description: 'Health Supply Hub refused the upload',
+        hshDescription: HSH_WORDS,
+      },
+    });
+
+  it("says why in the user's language, then that the tender and its items are on HSH when a document wasn't sent, with HSH's words under it", () => {
+    expect(stoppedAt('DOCUMENTS_FOR_SUPPLIERS')).toEqual({
+      kind: 'failed',
+      reason: 'error.hsh-rejected',
+      partWay: 'tender.sourcing.hsh-part-way-documents',
+      hshWords: HSH_WORDS,
+    });
+    expect(catalogue['tender.sourcing.hsh-part-way-documents']).toBe(
+      "The tender and its items are on Health Supply Hub, but a document for suppliers couldn't be sent."
+    );
+  });
+
+  it('names the document HSH refused, when the server says which', () => {
+    expect(
+      stoppedAt('DOCUMENTS_FOR_SUPPLIERS', 'REJECTED', 'Terms of supply.pdf')
+    ).toMatchObject({
+      kind: 'failed',
+      reason: 'error.hsh-rejected',
+      partWay: 'tender.sourcing.hsh-part-way-document-named',
+    });
+    expect(catalogue['tender.sourcing.hsh-part-way-document-named']).toBe(
+      "The tender and its items are on Health Supply Hub, but the document for suppliers {{file}} couldn't be sent."
+    );
+  });
+
+  it("tells a stop where HSH can't be reached from one where HSH refused", () => {
+    for (const step of ['LINES', 'DOCUMENTS_FOR_SUPPLIERS'] as const) {
+      const unreachable = stoppedAt(step, 'CANNOT_REACH');
+      const refused = stoppedAt(step, 'REJECTED');
+      expect(unreachable).toMatchObject({
+        kind: 'failed',
+        reason: 'error.hsh-unreachable',
+      });
+      expect(refused).toMatchObject({
+        kind: 'failed',
+        reason: 'error.hsh-rejected',
+      });
+      expect(unreachable).not.toEqual(refused);
+    }
+    expect(catalogue['error.hsh-unreachable']).not.toBe(
+      catalogue['error.hsh-rejected']
+    );
+  });
+
+  it("says the tender is on HSH when not every item was sent, whether HSH refused or couldn't be reached", () => {
+    for (const kind of ['REJECTED', 'CANNOT_REACH'] as const)
+      expect(stoppedAt('LINES', kind)).toMatchObject({
+        kind: 'failed',
+        partWay: 'tender.sourcing.hsh-part-way-items',
+      });
+    expect(catalogue['tender.sourcing.hsh-part-way-items']).toBe(
+      'The tender is on Health Supply Hub, but not all of its items could be sent.'
+    );
+  });
+
+  it('says uploading again sends the rest, and nothing twice', () => {
+    expect(catalogue['tender.sourcing.hsh-part-way-send-rest']).toBe(
+      'Upload again to send the rest: nothing is sent twice.'
+    );
+  });
+
+  it('keeps the window open and reads the tender again, as part of it is on HSH', () => {
+    expect(afterUpload(stoppedAt('LINES'))).toEqual({
+      close: false,
+      notice: false,
+      reread: true,
+    });
+  });
+
+  it('says only why, as before, when nothing is known to have reached HSH', () => {
+    for (const step of ['TENDER_REQUEST', null] as const)
+      expect(stoppedAt(step)).toEqual({
+        kind: 'failed',
+        reason: 'error.hsh-rejected',
+        hshWords: HSH_WORDS,
+      });
   });
 });

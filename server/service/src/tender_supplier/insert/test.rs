@@ -75,7 +75,7 @@ async fn invite_tender_suppliers() {
         .unwrap();
     assert_eq!(invited.len(), 2);
     for (id, name_id) in [("ts_a", SUPPLIER_A), ("ts_b", SUPPLIER_B)] {
-        let row = suppliers.find_one_by_id(id).unwrap().unwrap();
+        let row = suppliers.find_one_by_id_any_store(id).unwrap().unwrap();
         assert_eq!(row.tender_id, "planning");
         assert_eq!(row.supplier_name_id, name_id);
         assert_eq!(row.added_by, TenderSupplierAddedBy::User);
@@ -123,7 +123,12 @@ async fn invite_tender_suppliers() {
         Err(Error::SupplierAlreadyInvited(SUPPLIER_C.to_string()))
     );
     // All or nothing: nothing of a rejected request is kept.
-    assert!(suppliers.find_one_by_id("ts_c1").unwrap().is_none());
+    assert!(
+        suppliers
+            .find_one_by_id_any_store("ts_c1")
+            .unwrap()
+            .is_none()
+    );
 
     // covers: OMS-REG-PRCM-01.9
     service
@@ -136,7 +141,7 @@ async fn invite_tender_suppliers() {
         .unwrap();
     assert_eq!(
         suppliers
-            .find_one_by_id("other_a")
+            .find_one_by_id_any_store("other_a")
             .unwrap()
             .unwrap()
             .supplier_name_id,
@@ -177,7 +182,12 @@ async fn invite_tender_suppliers() {
         ),
         Err(Error::SupplierIsOnHold(SUPPLIER_ON_HOLD.to_string()))
     );
-    assert!(suppliers.find_one_by_id("ts_x").unwrap().is_none());
+    assert!(
+        suppliers
+            .find_one_by_id_any_store("ts_x")
+            .unwrap()
+            .is_none()
+    );
 
     // An id already used is rejected.
     assert_eq!(
@@ -208,7 +218,12 @@ async fn invite_tender_suppliers() {
         ),
         Err(Error::TenderSupplierAlreadyExists("ts_dup".to_string()))
     );
-    assert!(suppliers.find_one_by_id("ts_dup").unwrap().is_none());
+    assert!(
+        suppliers
+            .find_one_by_id_any_store("ts_dup")
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(
         tender_logs(
             &connection,
@@ -234,7 +249,7 @@ async fn invite_tender_suppliers() {
             invite("planning", &[("ts_x", SUPPLIER_C)]),
             today(),
         ),
-        Err(Error::NotThisStoreTender)
+        Err(Error::TenderDoesNotExist)
     );
 }
 
@@ -281,7 +296,7 @@ async fn invite_tender_suppliers_by_status() {
         .unwrap();
     assert_eq!(
         suppliers
-            .find_one_by_id("confirmed_a")
+            .find_one_by_id_any_store("confirmed_a")
             .unwrap()
             .unwrap()
             .date_sent,
@@ -300,7 +315,11 @@ async fn invite_tender_suppliers_by_status() {
             )
             .unwrap();
         assert_eq!(
-            suppliers.find_one_by_id(&id).unwrap().unwrap().date_sent,
+            suppliers
+                .find_one_by_id_any_store(&id)
+                .unwrap()
+                .unwrap()
+                .date_sent,
             Some(today()),
             "{status}"
         );
@@ -328,7 +347,12 @@ async fn invite_tender_suppliers_by_status() {
         ),
         Err(Error::TenderIsFinalised)
     );
-    assert!(suppliers.find_one_by_id("finalised_a").unwrap().is_none());
+    assert!(
+        suppliers
+            .find_one_by_id_any_store("finalised_a")
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[actix_rt::test]

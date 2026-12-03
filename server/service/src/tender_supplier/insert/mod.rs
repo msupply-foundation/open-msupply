@@ -35,7 +35,6 @@ pub struct InsertTenderSuppliersInput {
 #[derive(PartialEq, Debug)]
 pub enum InsertTenderSuppliersError {
     TenderDoesNotExist,
-    NotThisStoreTender,
     /// Nothing on a finalised tender can change.
     TenderIsFinalised,
     /// On the Health Supply Hub route suppliers are invited on HSH, and HSH adds them as they
@@ -91,7 +90,8 @@ pub fn insert_tender_suppliers(
                 )?;
                 inserted.push(
                     repository
-                        .find_one_by_id(&row.id)?
+                        // Any store's read: the supplier just added to the store's tender
+                        .find_one_by_id_any_store(&row.id)?
                         .ok_or(RepositoryError::NotFound)?,
                 );
             }
@@ -134,8 +134,11 @@ fn validate(
     let mut requested_ids = HashSet::new();
     let mut names = Vec::new();
     for supplier in &input.suppliers {
-        // An id repeated in the request would overwrite the first row and log both invitations.
-        if row_repository.find_one_by_id(&supplier.id)?.is_some()
+        // Any store's: a new invitation's id mustn't be taken in any store. An id repeated in
+        // the request would overwrite the first row and log both invitations.
+        if row_repository
+            .find_one_by_id_any_store(&supplier.id)?
+            .is_some()
             || !requested_ids.insert(supplier.id.as_str())
         {
             return Err(Error::TenderSupplierAlreadyExists(supplier.id.clone()));
@@ -181,7 +184,6 @@ impl From<TenderLookupError> for InsertTenderSuppliersError {
     fn from(error: TenderLookupError) -> Self {
         match error {
             TenderLookupError::DoesNotExist => InsertTenderSuppliersError::TenderDoesNotExist,
-            TenderLookupError::NotThisStore => InsertTenderSuppliersError::NotThisStoreTender,
             TenderLookupError::DatabaseError(error) => {
                 InsertTenderSuppliersError::DatabaseError(error)
             }

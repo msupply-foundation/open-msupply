@@ -349,7 +349,7 @@ async fn evaluation_opens_at_the_response_deadline_and_closes_when_finalised() {
         .unwrap();
     assert_eq!(
         evaluate(&other_store, outcome(a1, Acceptable)),
-        Err(Error::NotThisStoreTender)
+        Err(Error::TenderDoesNotExist)
     );
     assert_eq!(
         evaluate(

@@ -6,6 +6,7 @@ mod add_consumption_estimate_table;
 mod add_hsh_settings_key_type;
 mod add_instant_to_calendar_date_function;
 mod add_item_trim_code_index;
+mod add_label_printer_settings_activity_log_type;
 mod add_location_type_fk_indexes;
 mod add_location_type_trim_code_index;
 mod add_master_list_trim_indexes;
@@ -65,6 +66,7 @@ impl Migration for V3_05_00 {
             Box::new(reintegrate_user_store_for_tender_permissions::Migrate),
             Box::new(reintegrate_transaction_categories_for_tender_category::Migrate),
             Box::new(seed_sync_request_v7_only_tables::Migrate),
+            Box::new(add_label_printer_settings_activity_log_type::Migrate),
         ]
     }
 }

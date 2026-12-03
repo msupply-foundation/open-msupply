@@ -192,6 +192,7 @@ enum ActivityLogNodeType {
 	TENDER_UPLOADED_TO_HSH
 	TENDER_PUBLISHED_ON_HSH
 	TENDER_QUOTES_DOWNLOADED_FROM_HSH
+	LABEL_PRINTER_SETTINGS_UPDATED
 }
 
 union ActivityLogResponse = ActivityLogConnector
@@ -4461,9 +4462,29 @@ type HshUploadFailed implements UploadTenderToHshErrorInterface {
 	"""
 	kind: HshFailureKind!
 	"""
+	The step HSH refused, or couldn't be reached for: the steps before it are on HSH. Null
+	when the upload stopped before sending began, such as while signing in.
+	"""
+	failedStep: HshUploadStep
+	"""
+	The file name of the document for suppliers HSH refused, or couldn't be reached for, when
+	the upload stopped sending one. Null otherwise.
+	"""
+	failedDocument: String
+	"""
 	What Health Supply Hub said, in its own words
 	"""
 	hshDescription: String!
+}
+
+"""
+A step of sending a tender to Health Supply Hub, in the order they run: each starts only once
+the one before it is on HSH
+"""
+enum HshUploadStep {
+	TENDER_REQUEST
+	LINES
+	DOCUMENTS_FOR_SUPPLIERS
 }
 
 type HshUserHasNoOrganisation implements UpdateHshSettingsErrorInterface & TestHshConnectionErrorInterface {
@@ -8458,6 +8479,7 @@ enum PreferenceKey {
 	isGaps
 	displayPopulationBasedForecasting
 	globalTableConfigs
+	globalTableDefaultConfigs
 	backdating
 	receivePaymentsFromPrescriptions
 	globalLogo
@@ -8552,6 +8574,7 @@ type PreferencesNode {
 	isGaps: Boolean!
 	displayPopulationBasedForecasting: Boolean!
 	globalTableConfigs: JSON!
+	globalTableDefaultConfigs: JSON!
 	backdating: BackdatingNode!
 	receivePaymentsFromPrescriptions: Boolean!
 	"""
@@ -15514,6 +15537,7 @@ input UpsertPreferencesInput {
 	isGaps: Boolean
 	displayPopulationBasedForecasting: Boolean
 	globalTableConfigs: JSON
+	globalTableDefaultConfigs: JSON
 	backdating: BackdatingInput
 	receivePaymentsFromPrescriptions: Boolean
 	globalLogo: String

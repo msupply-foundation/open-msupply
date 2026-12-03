@@ -42,7 +42,6 @@ pub struct ImportTenderLinesInput {
 #[derive(PartialEq, Debug)]
 pub enum ImportTenderLinesError {
     TenderDoesNotExist,
-    NotThisStoreTender,
     /// Lines change only while the tender is in Planning.
     TenderNotInPlanning,
     /// A row the server rejects as it would reject the line added on its own. No line is
@@ -130,7 +129,6 @@ impl From<TenderLookupError> for ImportTenderLinesError {
     fn from(error: TenderLookupError) -> Self {
         match error {
             TenderLookupError::DoesNotExist => ImportTenderLinesError::TenderDoesNotExist,
-            TenderLookupError::NotThisStore => ImportTenderLinesError::NotThisStoreTender,
             TenderLookupError::DatabaseError(error) => ImportTenderLinesError::DatabaseError(error),
         }
     }

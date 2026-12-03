@@ -22,7 +22,6 @@ pub struct RemoveTenderDocumentVersionInput {
 pub enum RemoveTenderDocumentVersionError {
     /// No tender document version has the id, or it has been removed.
     VersionDoesNotExist,
-    NotThisStoreTender,
     /// Nothing on a finalised tender can change.
     TenderIsFinalised,
     /// Documents for suppliers lock when the tender leaves Planning.
@@ -44,11 +43,11 @@ pub fn remove_tender_document_version(
         .transaction_sync(|connection| {
             let version_repository = TenderDocumentVersionRowRepository::new(connection);
             let version = version_repository
-                .find_one_by_id(&input.id)?
+                .find_one_by_id(store_id, &input.id)?
                 .filter(|version| version.removed_datetime.is_none())
                 .ok_or(RemoveTenderDocumentVersionError::VersionDoesNotExist)?;
             let document = TenderDocumentRowRepository::new(connection)
-                .find_one_by_id(&version.tender_document_id)?
+                .find_one_by_id(store_id, &version.tender_document_id)?
                 .ok_or(RemoveTenderDocumentVersionError::VersionDoesNotExist)?;
             let tender = find_store_tender(connection, store_id, &document.tender_id)?;
             match document_lock(&tender, document.purpose) {
@@ -90,7 +89,8 @@ pub fn remove_tender_document_version(
             )?;
 
             version_repository
-                .find_one_by_id(&version.id)?
+                // Any store's read: the version checked above, read back after the change
+                .find_one_by_id_any_store(&version.id)?
                 .ok_or(RemoveTenderDocumentVersionError::VersionDoesNotExist)
         })
         .map_err(|error: TransactionError<RemoveTenderDocumentVersionError>| error.to_inner_error())
@@ -109,7 +109,6 @@ impl From<TenderLookupError> for RemoveTenderDocumentVersionError {
             TenderLookupError::DoesNotExist => {
                 RemoveTenderDocumentVersionError::VersionDoesNotExist
             }
-            TenderLookupError::NotThisStore => RemoveTenderDocumentVersionError::NotThisStoreTender,
             TenderLookupError::DatabaseError(error) => {
                 RemoveTenderDocumentVersionError::DatabaseError(error)
             }

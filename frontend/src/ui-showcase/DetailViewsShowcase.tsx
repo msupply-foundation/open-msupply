@@ -327,7 +327,10 @@ export const DetailViewsShowcase = () => (
           The <code>actions</code> slot takes the link back to the step's page,
           a ghost <code>LinkButton</code> with a chevron.{' '}
           <code>headingLevel</code> keeps the outline right inside a dialog,
-          whose own title is the <code>h2</code>.
+          whose own title is the <code>h2</code>. <code>attention</code> marks a
+          step that still needs something, after its title in the warning tone
+          (Items below), outside the heading so the heading keeps the step's
+          name.
         </Lead>
         <Lead>
           The counts are <code>LabelledValue layout="spread"</code>: label at
@@ -376,6 +379,7 @@ export const DetailViewsShowcase = () => (
                 <DetailCard
                   step={2}
                   title="Items"
+                  attention="· 2 to fix"
                   header="band"
                   surface="bordered"
                   headingLevel={3}

@@ -149,9 +149,37 @@ vi.hoisted(() => {
   vi.stubGlobal('window', { document: fakeDocument });
 });
 
+// The router's link, as a plain <a> with the props the component passes it:
+// enough to tell which element it drew and with what, without a router.
+vi.mock('@solidjs/router', () => ({
+  A: (p: {
+    href: string;
+    class: string;
+    'data-tone': string;
+    'data-testid'?: string;
+    ref: (el: HTMLElement) => void;
+    onClick: () => void;
+    children: unknown;
+  }) => (
+    <a
+      ref={p.ref}
+      href={p.href}
+      class={p.class}
+      data-tone={p['data-tone']}
+      data-testid={p['data-testid']}
+      onClick={() => p.onClick()}
+    >
+      {p.children as string}
+    </a>
+  ),
+}));
+
 import { InlineLinkButton } from './InlineLinkButton';
 
 let dispose: (() => void) | undefined;
+// The component returns its <Show>'s accessor: read it for the element.
+const resolve = (rendered: unknown): unknown =>
+  typeof rendered === 'function' ? (rendered as () => unknown)() : rendered;
 afterEach(() => {
   dispose?.();
   dispose = undefined;
@@ -159,14 +187,16 @@ afterEach(() => {
 
 const mount = (tone?: 'text' | 'action') => {
   const onClick = vi.fn();
-  const span = createRoot(d => {
-    dispose = d;
-    return (
-      <InlineLinkButton onClick={onClick} tone={tone} testId="gap-link">
-        Incoterm
-      </InlineLinkButton>
-    );
-  }) as unknown as FakeElement;
+  const span = resolve(
+    createRoot(d => {
+      dispose = d;
+      return (
+        <InlineLinkButton onClick={onClick} tone={tone} testId="gap-link">
+          Incoterm
+        </InlineLinkButton>
+      );
+    })
+  ) as unknown as FakeElement;
   // What Solid's delegated listener does for a key on the span: call its
   // handler with the event.
   const key = (type: 'keydown' | 'keyup', key: string) => {
@@ -190,6 +220,21 @@ describe('InlineLinkButton', () => {
     expect(span.getAttribute('tabindex')).toBe('0');
     expect(span.getAttribute('data-testid')).toBe('gap-link');
     expect(span.textContent).toBe('Incoterm');
+  });
+
+  it('hands its span to a ref, so a focus target can bind to it', () => {
+    let bound: unknown;
+    const span = resolve(
+      createRoot(d => {
+        dispose = d;
+        return (
+          <InlineLinkButton onClick={() => {}} ref={el => (bound = el)}>
+            Incoterm
+          </InlineLinkButton>
+        );
+      })
+    );
+    expect(bound).toBe(span);
   });
 
   it('takes the text colour by default, and the action blue as an action', () => {
@@ -232,6 +277,37 @@ describe('InlineLinkButton', () => {
     (span.$$click as (e: unknown) => void)({
       currentTarget: span,
       target: span,
+    });
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('is a link, with the same look and test id, when it goes somewhere', () => {
+    const onClick = vi.fn();
+    let bound: unknown;
+    const link = resolve(
+      createRoot(d => {
+        dispose = d;
+        return (
+          <InlineLinkButton
+            href="/tender?tab=plan"
+            onClick={onClick}
+            testId="gap-link"
+            ref={el => (bound = el)}
+          >
+            Plan: Incoterm not filled in
+          </InlineLinkButton>
+        );
+      })
+    ) as unknown as FakeElement;
+    expect(link.tagName).toBe('a');
+    expect(link.getAttribute('href')).toBe('/tender?tab=plan');
+    expect(link.getAttribute('role')).toBeNull();
+    expect(link.getAttribute('data-tone')).toBe('text');
+    expect(link.getAttribute('data-testid')).toBe('gap-link');
+    expect(bound).toBe(link);
+    (link.$$click as (e: unknown) => void)({
+      currentTarget: link,
+      target: link,
     });
     expect(onClick).toHaveBeenCalledTimes(1);
   });

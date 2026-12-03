@@ -2,8 +2,8 @@ use super::{
     location::set_asset_location,
     query::get_asset,
     validate::{
-        check_asset_exists, check_asset_number_exists, check_locations_are_assigned,
-        check_locations_belong_to_store,
+        asset_store_access, check_asset_number_exists, check_locations_are_assigned,
+        check_locations_in_store,
     },
 };
 use crate::{
@@ -27,7 +27,7 @@ pub enum UpdateAssetError {
     UpdatedRecordNotFound,
     DatabaseError(RepositoryError),
     LocationsAlreadyAssigned,
-    LocationDoesNotBelongToStore,
+    LocationDoesNotBelongToCurrentStore,
     AssetNumberAlreadyExists,
 }
 
@@ -56,7 +56,7 @@ pub fn update_asset(
     let asset = ctx
         .connection
         .transaction_sync(|connection| {
-            let asset_row = validate(connection, &input)?;
+            let asset_row = validate(connection, &ctx.store_id, &input)?;
             let updated_asset_row = generate(&ctx.store_id, input.clone(), asset_row.clone());
             let original_store_id = if updated_asset_row.store_id != asset_row.store_id {
                 asset_row.store_id.clone()
@@ -87,12 +87,22 @@ pub fn update_asset(
 
 pub fn validate(
     connection: &StorageConnection,
+    store_id: &str,
     input: &UpdateAsset,
 ) -> Result<AssetRow, UpdateAssetError> {
-    let asset_row = match check_asset_exists(&input.id, connection)? {
-        Some(asset_row) => asset_row,
-        None => return Err(UpdateAssetError::AssetDoesNotExist),
-    };
+    // Only equipment the store may use (see `StoreAccess`): any other reads as not found.
+    // Moving it applies the same rule to the store it moves to.
+    let access = asset_store_access(store_id);
+    let asset_row = AssetRowRepository::new(connection)
+        .find_one_by_id(access, &input.id)?
+        .ok_or(UpdateAssetError::AssetDoesNotExist)?;
+    if let Some(NullableUpdate {
+        value: new_store_id,
+    }) = &input.store_id
+        && !access.allows(new_store_id.as_deref())
+    {
+        return Err(UpdateAssetError::AssetDoesNotBelongToCurrentStore);
+    }
 
     // Check the serial number is unique only if it's being changed
     // This allows updates to assets with duplicate serial numbers (from CSV import/sync)
@@ -135,10 +145,10 @@ pub fn validate(
         // Check the asset belongs to the current store
         let store_id = match asset_row.store_id {
             Some(ref store_id) => store_id,
-            None => return Err(UpdateAssetError::LocationDoesNotBelongToStore),
+            None => return Err(UpdateAssetError::LocationDoesNotBelongToCurrentStore),
         };
 
-        match check_locations_belong_to_store(location_ids.to_vec(), store_id, connection) {
+        match check_locations_in_store(connection, store_id, location_ids.to_vec()) {
             Ok(_) => (),
             Err(error) => return Err(error),
         }

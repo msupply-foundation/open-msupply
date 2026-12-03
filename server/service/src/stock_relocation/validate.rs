@@ -1,11 +1,20 @@
 use crate::common::{CommonStockLineError, check_stock_line_exists};
-use repository::{LocationRowRepository, RepositoryError, StockLine, StorageConnection};
+use repository::{
+    LocationRow, LocationRowRepository, RepositoryError, StockLine, StorageConnection,
+};
 use util::EPSILON;
 
 pub struct LineMovement {
     pub stock_line_id: String,
     pub number_of_packs: f64,
     pub destination_location_id: Option<String>,
+}
+
+/// A movement that passed [`validate_line_movement`]: its stock line and, when it names one,
+/// its destination location.
+pub struct CheckedMovement {
+    pub stock_line: StockLine,
+    pub destination: Option<LocationRow>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -15,7 +24,6 @@ pub enum ValidateMovementError {
     SourceLocationOnHold(String),
     DestinationLocationOnHold(String),
     DestinationLocationDoesNotExist,
-    NotThisStoreLocation,
     IncorrectLocationType,
     NotEnoughStock(String),
     InvalidNumberOfPacks,
@@ -27,7 +35,7 @@ pub fn validate_line_movement(
     connection: &StorageConnection,
     store_id: &str,
     movement: &LineMovement,
-) -> Result<StockLine, ValidateMovementError> {
+) -> Result<CheckedMovement, ValidateMovementError> {
     use ValidateMovementError::*;
 
     let stock_line = check_stock_line_exists(connection, store_id, &movement.stock_line_id)
@@ -50,28 +58,32 @@ pub fn validate_line_movement(
         return Err(NotEnoughStock(stock_line.stock_line_row.id.clone()));
     }
 
-    if let Some(destination_location_id) = &movement.destination_location_id {
-        if stock_line.location_row.as_ref().map(|l| &l.id) == Some(destination_location_id) {
-            return Err(SourceAndDestinationLocationSame);
-        }
+    let destination = match &movement.destination_location_id {
+        Some(destination_location_id) => {
+            if stock_line.location_row.as_ref().map(|l| &l.id) == Some(destination_location_id) {
+                return Err(SourceAndDestinationLocationSame);
+            }
 
-        let destination = LocationRowRepository::new(connection)
-            .find_one_by_id(destination_location_id)?
-            .ok_or(DestinationLocationDoesNotExist)?;
-        if destination.store_id != store_id {
-            return Err(NotThisStoreLocation);
+            let destination = LocationRowRepository::new(connection)
+                .find_one_by_id(store_id, destination_location_id)?
+                .ok_or(DestinationLocationDoesNotExist)?;
+            if destination.on_hold {
+                return Err(DestinationLocationOnHold(destination.id.clone()));
+            }
+            if let Some(restricted_type) = &stock_line.item_row.restricted_location_type_id
+                && destination.location_type_id.as_ref() != Some(restricted_type)
+            {
+                return Err(IncorrectLocationType);
+            }
+            Some(destination)
         }
-        if destination.on_hold {
-            return Err(DestinationLocationOnHold(destination.id.clone()));
-        }
-        if let Some(restricted_type) = &stock_line.item_row.restricted_location_type_id
-            && destination.location_type_id.as_ref() != Some(restricted_type)
-        {
-            return Err(IncorrectLocationType);
-        }
-    }
+        None => None,
+    };
 
-    Ok(stock_line)
+    Ok(CheckedMovement {
+        stock_line,
+        destination,
+    })
 }
 
 impl From<RepositoryError> for ValidateMovementError {

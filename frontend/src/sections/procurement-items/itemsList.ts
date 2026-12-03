@@ -455,17 +455,6 @@ export const itemsGaps = (lines: readonly TenderLine[]): ItemsGap[] => {
 };
 
 /**
- * The lines the Review and confirm window lists under Items: "none added", or
- * how many lines are missing a total quantity.
- */
-export const gapLines = (gaps: readonly ItemsGap[]): string[] =>
-  gaps.map(gap =>
-    gap.kind === 'noLines'
-      ? t('tender.items.gap-none-added')
-      : tPlural('tender.items.gap-missing-quantity', gap.count)
-  );
-
-/**
  * A gap's words in the "To confirm:" notice at the top of the tab: "no items
  * added", or "2 items are missing a total quantity".
  */

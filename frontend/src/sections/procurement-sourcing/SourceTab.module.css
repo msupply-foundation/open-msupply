@@ -81,6 +81,14 @@
   text-align: center;
 }
 
+/* A success message above the stage page's heading: full size, about the
+   width of the dates card under it, its text at the start. */
+.pageNotice {
+  inline-size: min(100%, 40rem);
+  margin-block-end: var(--space-4);
+  text-align: start;
+}
+
 /* Sending it yourself, the arrow hangs from Add suppliers into the page
    (4rem tall, a --space-1 below the button), so the heading starts clear of
    it whatever its width in the user's language. */

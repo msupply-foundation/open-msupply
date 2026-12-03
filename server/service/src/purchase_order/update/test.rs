@@ -7,7 +7,7 @@ mod update {
         PurchaseOrderLineStatus, PurchaseOrderRowRepository, PurchaseOrderStatus,
         mock::{
             MockDataInserts, mock_item_a, mock_item_b, mock_name_a, mock_name_store_b,
-            mock_store_a, mock_user_account_a,
+            mock_purchase_order_d, mock_store_a, mock_user_account_a,
         },
         test_db::setup_all,
     };
@@ -43,7 +43,7 @@ mod update {
         let purchase_order_id = "closed_purchase_order".to_string();
         let row = |context: &crate::service_provider::ServiceContext| {
             PurchaseOrderRowRepository::new(&context.connection)
-                .find_one_by_id(&purchase_order_id)
+                .find_one_by_id_any_store(&purchase_order_id)
                 .unwrap()
                 .unwrap()
         };
@@ -252,6 +252,30 @@ mod update {
             ),
             Err(UpdatePurchaseOrderError::DonorDoesNotExist)
         );
+
+        // Store B's order, edited as store A: not found
+        let other_store_order = mock_purchase_order_d();
+        assert_eq!(
+            service.update_purchase_order(
+                &context,
+                store_id,
+                UpdatePurchaseOrderInput {
+                    id: other_store_order.id.clone(),
+                    status: Some(PurchaseOrderStatus::Confirmed),
+                    comment: Some("changed by store A".to_string()),
+                    ..Default::default()
+                },
+            ),
+            Err(UpdatePurchaseOrderError::PurchaseOrderDoesNotExist)
+        );
+        // Store B's order is unchanged
+        assert_eq!(
+            PurchaseOrderRowRepository::new(&context.connection)
+                .find_one_by_id_any_store(&other_store_order.id)
+                .unwrap()
+                .unwrap(),
+            other_store_order
+        );
     }
 
     #[actix_rt::test]
@@ -281,7 +305,7 @@ mod update {
             .unwrap();
 
         let purchase_order = PurchaseOrderRowRepository::new(&context.connection)
-            .find_one_by_id(&purchase_order_id.clone())
+            .find_one_by_id_any_store(&purchase_order_id.clone())
             .unwrap()
             .unwrap();
 
@@ -373,7 +397,7 @@ mod update {
 
         // Check the requested delivery date is now saved on the purchase order lines
         let lines = PurchaseOrderLineRowRepository::new(&context.connection)
-            .find_many_by_purchase_order_ids(&[purchase_order_id.clone()])
+            .find_many_by_purchase_order_ids(std::slice::from_ref(&purchase_order_id))
             .unwrap();
 
         assert_eq!(
@@ -384,7 +408,7 @@ mod update {
         // But not on line B which already had a date
         assert_eq!(
             lines[1].requested_delivery_date,
-            Some(NaiveDate::from_ymd_opt(2023, 12, 03).unwrap())
+            Some(NaiveDate::from_ymd_opt(2023, 12, 3).unwrap())
         );
 
         // Change Purchase Order status to Sent
@@ -402,7 +426,7 @@ mod update {
 
         // The lines will now both be at Sent status
         let lines = PurchaseOrderLineRowRepository::new(&context.connection)
-            .find_many_by_purchase_order_ids(&[purchase_order_id.clone()])
+            .find_many_by_purchase_order_ids(std::slice::from_ref(&purchase_order_id))
             .unwrap();
 
         assert_eq!(lines[0].status, PurchaseOrderLineStatus::Sent);
@@ -461,7 +485,7 @@ mod update {
         assert_eq!(lines[1].status, PurchaseOrderLineStatus::Sent);
 
         let purchase_order = PurchaseOrderRowRepository::new(&context.connection)
-            .find_one_by_id(&purchase_order_id.clone())
+            .find_one_by_id_any_store(&purchase_order_id.clone())
             .unwrap()
             .unwrap();
 
@@ -513,7 +537,7 @@ mod update {
                 )
                 .unwrap();
             PurchaseOrderRowRepository::new(&context.connection)
-                .find_one_by_id(purchase_order_id)
+                .find_one_by_id_any_store(purchase_order_id)
                 .unwrap()
                 .unwrap()
                 .status
@@ -578,7 +602,7 @@ mod update {
             .unwrap();
 
         let purchase_order = PurchaseOrderRowRepository::new(&context.connection)
-            .find_one_by_id(&purchase_order_id.clone())
+            .find_one_by_id_any_store(&purchase_order_id.clone())
             .unwrap()
             .unwrap();
 
@@ -898,7 +922,7 @@ mod update {
 
         // A key the client can't see survives a patch of a visible one
         let repo = PurchaseOrderRowRepository::new(&connection);
-        let mut row = repo.find_one_by_id(&id).unwrap().unwrap();
+        let mut row = repo.find_one_by_id_any_store(&id).unwrap().unwrap();
         row.custom_fields = Some(json!({ "hidden": "keep" }));
         repo.upsert_one(&row).unwrap();
 
@@ -910,7 +934,10 @@ mod update {
             )
             .unwrap();
         assert_eq!(
-            repo.find_one_by_id(&id).unwrap().unwrap().custom_fields,
+            repo.find_one_by_id_any_store(&id)
+                .unwrap()
+                .unwrap()
+                .custom_fields,
             Some(json!({ "purchase_order_user_field_1": "Grant 42", "hidden": "keep" }))
         );
 
@@ -922,7 +949,10 @@ mod update {
             )
             .unwrap();
         assert_eq!(
-            repo.find_one_by_id(&id).unwrap().unwrap().custom_fields,
+            repo.find_one_by_id_any_store(&id)
+                .unwrap()
+                .unwrap()
+                .custom_fields,
             Some(json!({ "hidden": "keep" }))
         );
     }
@@ -944,7 +974,7 @@ mod update {
         let purchase_order_id = "cancel_purchase_order".to_string();
         let order = |context: &crate::service_provider::ServiceContext| {
             PurchaseOrderRowRepository::new(&context.connection)
-                .find_one_by_id(&purchase_order_id)
+                .find_one_by_id_any_store(&purchase_order_id)
                 .unwrap()
                 .unwrap()
         };
@@ -1027,7 +1057,7 @@ mod update {
         assert!(cancelled.cancelled_datetime.is_some());
         assert!(cancelled.sent_datetime.is_some());
         let line = PurchaseOrderLineRowRepository::new(&context.connection)
-            .find_one_by_id("cancel_purchase_order_line")
+            .find_one_by_id_any_store("cancel_purchase_order_line")
             .unwrap()
             .unwrap();
         assert_eq!(line.status, PurchaseOrderLineStatus::Closed);

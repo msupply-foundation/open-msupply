@@ -356,7 +356,7 @@ async fn quotes_are_changed_from_responses_received_until_finalised() {
             price_per_pack: Some(9.0),
             ..change(OTHER_STORE_QUOTE, "Corrected price")
         }),
-        Err(UpdateTenderQuoteError::NotThisStoreTender)
+        Err(UpdateTenderQuoteError::TenderQuoteDoesNotExist)
     );
     assert_eq!(
         fixture.quote(OTHER_STORE_QUOTE).unwrap().price_per_pack,
@@ -433,7 +433,7 @@ async fn a_cost_change_reranks_a_line_whose_ranks_follow_cost() {
 
     // A line ranked by hand keeps the evaluators' order.
     let line = TenderLineRowRepository::new(&fixture.connection)
-        .find_one_by_id(LINE_1)
+        .find_one_by_id_any_store(LINE_1)
         .unwrap()
         .unwrap();
     TenderLineRowRepository::new(&fixture.connection)
@@ -481,7 +481,7 @@ async fn a_currency_the_tender_has_no_rate_for_gets_one() {
         .unwrap();
     assert_eq!(rates(), vec![(currency_b().id, 2.0)]);
     let tender = TenderRowRepository::new(&fixture.connection)
-        .find_one_by_id(TENDER)
+        .find_one_by_id_any_store(TENDER)
         .unwrap()
         .unwrap();
     assert_eq!(tender.exchange_rates_confirmed_datetime, Some(confirmed_at));
@@ -498,7 +498,7 @@ async fn a_currency_the_tender_has_no_rate_for_gets_one() {
         vec![(currency_b().id, 2.0), (nzd().id, nzd().rate)]
     );
     let tender = TenderRowRepository::new(&fixture.connection)
-        .find_one_by_id(TENDER)
+        .find_one_by_id_any_store(TENDER)
         .unwrap()
         .unwrap();
     assert_eq!(tender.exchange_rates_confirmed_datetime, None);

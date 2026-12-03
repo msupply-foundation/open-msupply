@@ -24,7 +24,6 @@ pub struct UpdateStockRelocation {
 #[derive(Debug, PartialEq)]
 pub enum UpdateStockRelocationError {
     StockRelocationDoesNotExist,
-    NotThisStoreRelocation,
     StockRelocationFinalised,
     CannotReverseStatus,
     MovementHasNoLines,
@@ -47,11 +46,8 @@ pub fn update_stock_relocation(
             use UpdateStockRelocationError::*;
 
             let mut row = StockRelocationRowRepository::new(connection)
-                .find_one_by_id(&input.id)?
+                .find_one_by_id(store_id, &input.id)?
                 .ok_or(StockRelocationDoesNotExist)?;
-            if row.store_id != store_id {
-                return Err(NotThisStoreRelocation);
-            }
             if row.status == StockRelocationStatus::Finalised {
                 return Err(StockRelocationFinalised);
             }
@@ -96,7 +92,7 @@ fn finalise(
     let comment = format!("Stock movement #{}", relocation.stock_movement_number);
 
     for mut line in lines {
-        let stock_line = validate_line_movement(
+        let movement = validate_line_movement(
             connection,
             store_id,
             &LineMovement {
@@ -111,7 +107,7 @@ fn finalise(
         })?;
 
         line.destination_stock_line_id =
-            apply_movement(ctx, connection, &line, stock_line, &comment)?;
+            apply_movement(ctx, connection, &line, movement.stock_line, &comment)?;
         line_repo.upsert_one(&line)?;
     }
 
@@ -283,7 +279,7 @@ mod test {
         assert!(confirmed.confirmed_datetime.is_some());
         assert_eq!(confirmed.finalised_datetime, None);
         let confirm_source = stock_line_repo
-            .find_one_by_id("confirm_sl")
+            .find_one_by_id_any_store("confirm_sl")
             .unwrap()
             .unwrap();
         assert_eq!(confirm_source.available_number_of_packs, 10.0);
@@ -301,7 +297,10 @@ mod test {
             .unwrap();
         assert_eq!(finalised.status, StockRelocationStatus::Finalised);
         assert!(finalised.finalised_datetime.is_some());
-        let full_source = stock_line_repo.find_one_by_id("full_sl").unwrap().unwrap();
+        let full_source = stock_line_repo
+            .find_one_by_id_any_store("full_sl")
+            .unwrap()
+            .unwrap();
         assert_eq!(full_source.available_number_of_packs, 10.0);
         assert_eq!(full_source.location_id, Some(mock_location_1().id));
 
@@ -316,21 +315,24 @@ mod test {
             )
             .unwrap();
         let partial_source = stock_line_repo
-            .find_one_by_id("partial_sl")
+            .find_one_by_id_any_store("partial_sl")
             .unwrap()
             .unwrap();
         assert_eq!(partial_source.available_number_of_packs, 6.0);
         let line = line_repo.find_one_by_id(&line_id).unwrap().unwrap();
         let new_id = line.destination_stock_line_id.clone().unwrap();
         assert_ne!(new_id, "partial_sl");
-        let new_line = stock_line_repo.find_one_by_id(&new_id).unwrap().unwrap();
+        let new_line = stock_line_repo
+            .find_one_by_id_any_store(&new_id)
+            .unwrap()
+            .unwrap();
         assert_eq!(new_line.pack_size, 1.0);
         assert_eq!(new_line.available_number_of_packs, 4.0);
         assert_eq!(new_line.location_id, Some(mock_location_1().id));
 
         // Partial move creates a repack invoice so it shows in the stock ledger
         let relocation = StockRelocationRowRepository::new(&ctx.connection)
-            .find_one_by_id(&partial_movement)
+            .find_one_by_id_any_store(&partial_movement)
             .unwrap()
             .unwrap();
         let repack_invoices_for = |stock_line_id: &str| {
@@ -452,7 +454,7 @@ mod test {
             .unwrap();
         let fraction_new_id = fraction_line.destination_stock_line_id.clone().unwrap();
         let fraction_new_line = stock_line_repo
-            .find_one_by_id(&fraction_new_id)
+            .find_one_by_id_any_store(&fraction_new_id)
             .unwrap()
             .unwrap();
         assert_eq!(fraction_new_line.total_number_of_packs, 2.5);
@@ -481,13 +483,13 @@ mod test {
             .unwrap();
         let reserved_new_id = reserved_line.destination_stock_line_id.clone().unwrap();
         let reserved_source = stock_line_repo
-            .find_one_by_id("reserved_sl")
+            .find_one_by_id_any_store("reserved_sl")
             .unwrap()
             .unwrap();
         assert_eq!(reserved_source.available_number_of_packs, 0.0);
         assert_eq!(reserved_source.total_number_of_packs, 4.0);
         let reserved_new = stock_line_repo
-            .find_one_by_id(&reserved_new_id)
+            .find_one_by_id_any_store(&reserved_new_id)
             .unwrap()
             .unwrap();
         assert_eq!(reserved_new.total_number_of_packs, 6.0);
