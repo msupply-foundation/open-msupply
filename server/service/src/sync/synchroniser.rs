@@ -599,7 +599,15 @@ impl<'a> SyncBufferIntegrator<'a> {
         mut logger: Option<&mut SyncLogger>,
     ) -> Result<TranslationAndIntegrationResults, RepositoryError> {
         let mut integrator = TranslationAndIntegration::new(self.connection);
-        for table in self.table_order {
+        let table_order = self.table_order.iter().copied();
+        // Get ordered table names, for upsert we sort in referential constraint order
+        // and for delete in reverse of referential constraint order
+        let tables: Vec<&str> = match action {
+            SyncAction::Upsert => table_order.collect(),
+            SyncAction::Delete => table_order.rev().collect(),
+            SyncAction::Merge => table_order.collect(),
+        };
+        for table in tables {
             loop {
                 let fetch_started = Instant::now();
                 let records = get_sync_buffer_for_table(
