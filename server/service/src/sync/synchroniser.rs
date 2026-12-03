@@ -739,6 +739,81 @@ mod tests {
         }
     }
 
+    /// An invoice deleted in legacy mSupply arrives with its line deletes in the same sync.
+    /// The lines have to be deleted before the invoice, or the invoice delete fails on the
+    /// lines' foreign key and the invoice stays, with no lines (#3067).
+    #[actix_rt::test]
+    async fn legacy_delete_of_an_invoice_and_its_lines_in_one_sync() {
+        use repository::{
+            mock::{mock_item_a, mock_name_a, mock_store_a},
+            InvoiceLineRow, InvoiceLineRowRepository, InvoiceRow, InvoiceRowRepository,
+            SyncBufferRowInsert, SyncRecordData,
+        };
+
+        let ServiceTestContext { connection, .. } = setup_all_and_service_provider(
+            "legacy_delete_of_an_invoice_and_its_lines_in_one_sync",
+            MockDataInserts::all(),
+        )
+        .await;
+
+        let invoice = InvoiceRow {
+            id: "deleted_in_legacy".to_string(),
+            name_id: mock_name_a().id,
+            store_id: mock_store_a().id,
+            ..Default::default()
+        };
+        InvoiceRowRepository::new(&connection)
+            .upsert_one(&invoice)
+            .unwrap();
+        let line_ids = ["deleted_in_legacy_line_1", "deleted_in_legacy_line_2"];
+        for line_id in line_ids {
+            InvoiceLineRowRepository::new(&connection)
+                .upsert_one(&InvoiceLineRow {
+                    id: line_id.to_string(),
+                    invoice_id: invoice.id.clone(),
+                    item_id: mock_item_a().id,
+                    ..Default::default()
+                })
+                .unwrap();
+        }
+
+        // Legacy mSupply makes the user delete the lines first, so they come first in the sync
+        let delete = |table_name: &str, record_id: &str| SyncBufferRowInsert {
+            table_name: table_name.to_string(),
+            record_id: record_id.to_string(),
+            action: SyncAction::Delete,
+            data: SyncRecordData(serde_json::json!({})),
+            ..Default::default()
+        };
+        SyncBufferRepository::new(&connection)
+            .insert_many(&[
+                delete("trans_line", line_ids[0]),
+                delete("trans_line", line_ids[1]),
+                delete("transact", &invoice.id),
+            ])
+            .unwrap();
+
+        integrate_and_translate_sync_buffer(&connection, None, 0, true).unwrap();
+
+        let errors: Vec<String> = SyncBufferRepository::new(&connection)
+            .get_all()
+            .unwrap()
+            .into_iter()
+            .filter_map(|row| row.integration_error)
+            .collect();
+        assert_eq!(errors, Vec::<String>::new());
+        for line_id in line_ids {
+            assert_eq!(
+                InvoiceLineRowRepository::new(&connection).find_one_by_id(line_id),
+                Ok(None)
+            );
+        }
+        assert_eq!(
+            InvoiceRowRepository::new(&connection).find_one_by_id(&invoice.id),
+            Ok(None)
+        );
+    }
+
     #[actix_rt::test]
     async fn test_disabled_sync() {
         let ServiceTestContext {
