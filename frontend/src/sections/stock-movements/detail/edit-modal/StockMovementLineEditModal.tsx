@@ -37,7 +37,6 @@ import {
   candidateLabel,
   canSaveLine,
   excludeAddedBatches,
-  isCandidateDisabled,
 } from './stockMovementLineEdit';
 import type { StockMovementLineFragment } from '../stockMovementDetail.generated';
 import { roundedText } from '@/intl/numberDisplay';
@@ -221,9 +220,10 @@ export const StockMovementLineEditModal: Component<
   };
 
   // Destination options honour the item's restricted storage type when set
-  // (rules § lines) — a hard narrowing, while the source location and held
-  // locations stay VISIBLE but disabled in place, labelled with the reason
-  // (ui-surface S3; OMS-REG-SMV-10.10).
+  // (rules § lines) — a hard narrowing, while the source location stays
+  // VISIBLE but disabled in place, labelled with the reason (ui-surface S3;
+  // OMS-REG-SMV-10.10). A held location is an ordinary destination: on hold
+  // stops issuing, not relocation, so stock is moved into quarantine here.
   const destinationOptions = createMemo(() => {
     const restrictedType = selectedBatch()?.restrictedLocationTypeId;
     const all = props.locations();
@@ -236,7 +236,6 @@ export const StockMovementLineEditModal: Component<
   ): string | undefined => {
     if (l.id === selectedBatch()?.sourceLocation?.id)
       return t('label.source-location');
-    if (l.onHold) return t('label.on-hold');
     return undefined;
   };
 
@@ -389,7 +388,6 @@ export const StockMovementLineEditModal: Component<
             disabled={isUpdate()}
             itemToString={candidateLabel}
             itemToValue={o => o.stockLineId}
-            itemDisabled={isCandidateDisabled}
             focusTarget={batchFocus}
             renderItem={o => <span>{candidateLabel(o)}</span>}
             value={selectedBatch()?.stockLineId}
