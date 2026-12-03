@@ -3,8 +3,8 @@
 // volume-per-pack where one exists but freely overridable").
 //
 // A variant records volume per UNIT in litres on each packaging level; a
-// stocktake line records volume per PACK in m³. So the seed comes from the
-// packaging level whose pack size matches the batch's, as
+// stocktake or inbound line records volume per PACK in m³. So the seed comes
+// from the packaging level whose pack size matches the batch's, as
 //   volumePerUnit (L) ÷ 1000 × packSize
 // and there is none when no level matches or that level has no volume — the
 // caller then keeps whatever the batch already holds.
@@ -52,7 +52,7 @@ export const variantVolumeForLine = (
     : undefined;
 };
 
-// The item-variant field a stocktake-line UPDATE carries (buildBatch). The
+// The item-variant field a line UPDATE carries (each editor's buildBatch). The
 // field rides along only once the user set OR cleared the variant on the line
 // (variantEdited); until then it is omitted, so a variant the user never
 // touched — including an auto-created barcode-only one the field can't list —

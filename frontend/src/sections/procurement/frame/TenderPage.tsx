@@ -64,7 +64,6 @@ import {
   STEP_KEYS,
   STEP_LABEL_KEY,
   resolveTab,
-  showsLog,
   stepMark,
   tabSearch,
 } from './tenderSteps';
@@ -102,10 +101,9 @@ const TenderPageView: Component = () => {
     )
   );
   const [notice, setNotice] = createSignal<PageNotice>();
-  // The log in the side panel, opened from the header's Log button, the
-  // status popover or Alt+M (the page's more-info panel, KB-R2). It starts
-  // closed and closes when the user moves to another tender. Only a user who
-  // can view the log has it.
+  // The log in the side panel, opened from the header's Log button or Alt+M
+  // (the page's more-info panel, KB-R2). It starts closed and closes when the
+  // user moves to another tender. Only a user who can view the log has it.
   const canViewLog = () => hasPermission('LOG_QUERY');
 
   // Evaluate's line page has its own details panel in the same slot, and
@@ -117,9 +115,9 @@ const TenderPageView: Component = () => {
   const [linePageOpen, setLinePageOpen] = createSignal(false);
   const [logChoice, setLogOpen] = createSidePanelOpen({
     responsive: false,
-    disabled: () => !showsLog(canViewLog()) || (linePageOpen() && !logChoice()),
+    disabled: () => !canViewLog() || (linePageOpen() && !logChoice()),
   });
-  const logOpen = () => showsLog(canViewLog()) && logChoice();
+  const logOpen = () => canViewLog() && logChoice();
   createEffect(
     on(
       () => params.id,
@@ -248,9 +246,7 @@ const TenderPageView: Component = () => {
                 sidePanelOpen={logOpen()}
                 sidePanelTitle={t('label.log')}
                 sidePanelContent={
-                  showsLog(canViewLog()) ? (
-                    <TenderLog open={logOpen()} />
-                  ) : undefined
+                  canViewLog() ? <TenderLog open={logOpen()} /> : undefined
                 }
                 onSidePanelClose={() => setLogOpen(false)}
                 header={
@@ -268,16 +264,7 @@ const TenderPageView: Component = () => {
                         },
                         ...(lineCrumb() ? [{ label: lineCrumb()! }] : []),
                       ]}
-                      status={
-                        <TenderTitleStatus
-                          tender={node()}
-                          onViewLog={
-                            showsLog(canViewLog())
-                              ? () => setLogOpen(true)
-                              : undefined
-                          }
-                        />
-                      }
+                      status={<TenderTitleStatus tender={node()} />}
                       wrapStatus
                     />
                     <HeaderButtons>
@@ -297,7 +284,7 @@ const TenderPageView: Component = () => {
                       />
                       {/* The log: a reference opened now and then, like the
                           reports, not a step. Hidden while it is open. */}
-                      <Show when={showsLog(canViewLog()) && !logOpen()}>
+                      <Show when={canViewLog() && !logOpen()}>
                         <Button
                           variant="secondary"
                           icon={<ClockIcon />}

@@ -59,8 +59,8 @@ export type PageNotice = {
  * What the tender page gives every stage tab, through `useTenderPage()`:
  *
  * - `storeId`, `tenderId`: the route's store and tender.
- * - `tender`: the frame's tender data (status, details, finalise reasons,
- *   status history). `undefined` until loaded; read it reactively.
+ * - `tender`: the frame's tender data (status, details, finalise reasons).
+ *   `undefined` until loaded; read it reactively.
  * - `refetch()`: re-reads the frame's tender after a change that alters it (a
  *   status move, a detail the header shows).
  * - `setStepFlag(step, flag | undefined)`: sets or clears a step's flag. A tab

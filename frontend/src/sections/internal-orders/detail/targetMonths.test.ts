@@ -205,8 +205,10 @@ describe('storeFixedIntervalAndBuffer (OMS-REG-REPL-17.18 / .19)', () => {
 
   it('names the supply interval and safety buffer in the lock tooltip', () => {
     const message = targetSetByStoreMessage(intervalAndBuffer);
-    expect(message).toContain('3 months');
-    expect(message).toContain('0.5 months');
+    // "3 month" rather than "3 months": the English string is edited on
+    // Weblate, which has written it as both "months" and "month(s)".
+    expect(message).toContain('3 month');
+    expect(message).toContain('0.5 month');
   });
 });
 
