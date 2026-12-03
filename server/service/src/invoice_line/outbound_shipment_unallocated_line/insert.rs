@@ -7,8 +7,7 @@ use repository::{
 
 use crate::invoice::check_invoice_store;
 use crate::invoice_line::query::get_invoice_line;
-use crate::invoice_line::validate::{check_item_exists_including_inactive, check_line_exists};
-use crate::requisition_line::common::check_item_exists_in_requisition;
+use crate::invoice_line::validate::{check_active_item_exists, check_line_exists};
 use crate::{invoice::check_invoice_exists, service_provider::ServiceContext};
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct InsertOutboundShipmentUnallocatedLine {
@@ -62,8 +61,9 @@ fn validate(
         return Err(OutError::LineAlreadyExists);
     }
 
-    let item_row = check_item_exists_including_inactive(connection, &input.item_id)?
-        .ok_or(OutError::ItemNotFound)?;
+    // An inactive item takes no placeholder, even with stock left to issue.
+    let item_row =
+        check_active_item_exists(connection, &input.item_id)?.ok_or(OutError::ItemNotFound)?;
 
     if item_row.r#type != ItemType::Stock {
         return Err(OutError::NotAStockItem);
@@ -81,20 +81,6 @@ fn validate(
 
     if invoice_row.status != InvoiceStatus::New {
         return Err(OutError::CanOnlyAddLinesToNewOutboundShipment);
-    }
-
-    // An inactive item's placeholder comes only from the requisition the shipment was raised from.
-    if !item_row.is_active {
-        let requested = match &invoice_row.requisition_id {
-            Some(requisition_id) => {
-                check_item_exists_in_requisition(connection, requisition_id, &item_row.id)?
-                    .is_some()
-            }
-            None => false,
-        };
-        if !requested {
-            return Err(OutError::ItemNotFound);
-        }
     }
 
     if !check_unallocated_line_does_not_exist(connection, &input.item_id, &invoice_row.id)? {
@@ -328,7 +314,7 @@ mod test_insert {
         );
     }
 
-    // covers: OMS-REG-DIST-03.49
+    // covers: OMS-REG-DIST-03.51
     #[actix_rt::test]
     async fn an_inactive_item_cant_get_a_placeholder_by_hand() {
         let (_, connection, connection_manager, _) = setup_all(

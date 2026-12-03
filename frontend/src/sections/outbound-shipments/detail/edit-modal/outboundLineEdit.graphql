@@ -66,6 +66,17 @@ query draftStockOutLines(
       }
     }
   }
+  # 1 if the item is still active: an inactive one takes no placeholder by
+  # hand (spec/stock rules › inactive items).
+  activeItem: items(
+    storeId: $storeId
+    filter: { id: { equalTo: $itemId }, isActive: true }
+  ) {
+    ... on ItemConnector {
+      __typename
+      totalCount
+    }
+  }
 }
 
 # The item's variants, for the batch column's variant-info popover (spec S4

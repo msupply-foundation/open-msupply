@@ -98,7 +98,11 @@ import {
   type IssueWarning,
 } from '../../../../domain/allocation';
 import { outboundShipmentPreferences } from '@/store/storeContext';
-import { activityMismatch, issueWarningMessages } from './allocationWarnings';
+import {
+  activityMismatch,
+  issueWarningMessages,
+  shortfallTakesPlaceholder,
+} from './allocationWarnings';
 import { Num } from '@/ui/elements/typography/Num';
 import {
   proposeIssuedBarcode,
@@ -527,6 +531,11 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
   // batch grid); empty for the common variant-less item.
   const [variants, setVariants] = createSignal<ItemVariant[]>([]);
   const [placeholderUnits, setPlaceholderUnits] = createSignal(0);
+  const [itemIsActive, setItemIsActive] = createSignal(true);
+  // Where false, a shortfall is warned about and only what's available is
+  // issued, as past NEW (OMS-REG-DIST-03.53).
+  const takesPlaceholder = () =>
+    shortfallTakesPlaceholder(props.isNew, itemIsActive());
   const [issueValue, setIssueValue] = createSignal<number | undefined>();
   const [allocateIn, setAllocateIn] = createSignal<AllocateUnit>({
     kind: 'units',
@@ -605,6 +614,7 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
       return;
     }
     const data = result.data.draftStockOutLines;
+    setItemIsActive(result.data.activeItem.totalCount > 0);
     // Display and distribution order (spec/stock-allocation § ordering,
     // OMS-REG-SMV-11.1): the shared comparator — FEFO, or VVM-priority-then-expiry
     // under the sort-by-VVM preference, matching the server-side bulk
@@ -709,7 +719,7 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
       (sum, line) => sum + line.numberOfPacks,
       0
     );
-    if (props.isNew && placeholder > 0 && allocatedPacks === 0) {
+    if (takesPlaceholder() && placeholder > 0 && allocatedPacks === 0) {
       onIssueChange(placeholder);
       const placed = draft.reduce((sum, line) => sum + line.numberOfPacks, 0);
       if (placed > 0)
@@ -1066,14 +1076,16 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
       const packs = result.packsById.get(draft[index]!.id) ?? 0;
       setDraft(index, 'numberOfPacks', packs);
     }
-    setPlaceholderUnits(props.isNew ? result.shortfallUnits : 0);
+    setPlaceholderUnits(takesPlaceholder() ? result.shortfallUnits : 0);
     // Structured per-category + over-allocation warnings from the shared policy
     // (OMS-REG-SMV-11.7/.11). While NEW the shortfall is surfaced separately as
     // the placeholder notice; past NEW it has no placeholder to land in, so it
     // is reported here instead (OMS-REG-SMV-11.13).
     setWarnings([
       {
-        derived: deriveIssueWarnings(result, { reportShortfall: !props.isNew }),
+        derived: deriveIssueWarnings(result, {
+          reportShortfall: !takesPlaceholder(),
+        }),
         requestedUnits: units,
         outcome: distributionOutcome(result, allocationPrefs()),
       },
@@ -1103,7 +1115,7 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
     // until blur and only then shows this figure (never mid-typing). The drop
     // can land on the value already held — the line holding everything
     // available — so the field declares `parentAnswersSynchronously`.
-    if (!props.isNew && result.shortfallUnits > 0)
+    if (!takesPlaceholder() && result.shortfallUnits > 0)
       setIssueValue(
         roundedLensValue(units - result.shortfallUnits, allocateIn())
       );
