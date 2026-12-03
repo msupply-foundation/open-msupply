@@ -3,6 +3,7 @@ use crate::StorageConnection;
 
 mod legacy_deletes_on_v7_remote;
 mod requeue_failed_legacy_parent_deletes;
+mod requeue_failed_requisition_line_deletes;
 
 pub(crate) struct V3_03_04;
 
@@ -16,7 +17,10 @@ impl Migration for V3_03_04 {
     }
 
     fn migrate_fragments(&self) -> Vec<Box<dyn MigrationFragment>> {
-        vec![Box::new(requeue_failed_legacy_parent_deletes::Migrate)]
+        vec![
+            Box::new(requeue_failed_legacy_parent_deletes::Migrate),
+            Box::new(requeue_failed_requisition_line_deletes::Migrate),
+        ]
     }
 }
 
