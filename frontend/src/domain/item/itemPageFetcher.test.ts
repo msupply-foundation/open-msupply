@@ -25,7 +25,7 @@ beforeEach(() => {
   filters.length = 0;
 });
 
-// OMS-REG-DIST-03.52, OMS-REG-SMV-07.12, OMS-REG-INV-03.105, OMS-REG-DIS-12.429
+// OMS-REG-DIST-03.52, OMS-REG-SMV-07.12, OMS-REG-INV-03.109, OMS-REG-DIS-12.429
 describe('an item search where an inactive item’s stock may still go out', () => {
   it('offers an inactive item with stock on hand as it does a non-visible one', async () => {
     const filter = await fetchFilter({

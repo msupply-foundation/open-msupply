@@ -324,7 +324,7 @@ mod test {
         assert!(result.is_ok());
     }
 
-    // covers: OMS-REG-SMV-02.50
+    // covers: OMS-REG-SMV-02.52
     #[actix_rt::test]
     async fn insert_inventory_adjustment_of_an_inactive_items_stock() {
         let (_, connection, connection_manager, _) = setup_all(

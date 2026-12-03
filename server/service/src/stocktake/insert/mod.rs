@@ -391,7 +391,7 @@ mod test {
         )]
     }
 
-    // covers: OMS-REG-INV-03.104
+    // covers: OMS-REG-INV-03.108
     #[actix_rt::test]
     async fn all_master_list_items_leaves_out_an_inactive_item_with_no_stock() {
         let lines = inactive_item_lines(
@@ -408,7 +408,7 @@ mod test {
         assert_eq!(lines, counted_with_stock_only());
     }
 
-    // covers: OMS-REG-INV-03.106
+    // covers: OMS-REG-INV-03.110
     #[actix_rt::test]
     async fn all_items_leaves_out_an_inactive_item_with_no_stock() {
         let lines = inactive_item_lines(
@@ -424,7 +424,7 @@ mod test {
         assert_eq!(lines, counted_with_stock_only());
     }
 
-    // covers: OMS-REG-INV-03.107
+    // covers: OMS-REG-INV-03.111
     #[actix_rt::test]
     async fn initial_stocktake_leaves_out_an_inactive_item_with_no_stock() {
         let lines = inactive_item_lines(
