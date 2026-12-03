@@ -39,6 +39,7 @@ export type ItemsWithStockVariables = {
     startsWith?: string | null;
   } | null;
     isActive?: boolean | null;
+    isActiveOrOnHand?: boolean | null;
     isVaccine?: boolean | null;
     masterListId?: {
     equalTo?: string | null;

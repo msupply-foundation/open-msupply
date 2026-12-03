@@ -73,10 +73,7 @@ query draftStockOutLines(
 # variant list with its own marked. Fetched by seedItem only when some draft
 # line carries a variant id — most items have none and skip this read.
 query itemVariants($storeId: String!, $itemId: String!) {
-  items(
-    storeId: $storeId
-    filter: { id: { equalTo: $itemId }, isActive: true }
-  ) {
+  items(storeId: $storeId, filter: { id: { equalTo: $itemId } }) {
     ... on ItemConnector {
       __typename
       nodes {

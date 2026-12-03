@@ -2026,6 +2026,7 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
               label={t('label.item')}
               storeId={props.storeId}
               includeHiddenWithStock
+              includeInactiveWithStock
               disabled={itemLocked() || saving()}
               focusTarget={itemSearch}
               value={item()?.id}

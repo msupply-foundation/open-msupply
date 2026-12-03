@@ -94,6 +94,12 @@ export interface ItemSearchProps {
    * ItemFilterInput.isVisibleOrOnHand). Default: visible items only.
    */
   includeHiddenWithStock?: boolean;
+  /**
+   * Also offer inactive items that have stock on hand (server-side
+   * ItemFilterInput.isActiveOrOnHand), only where that stock may still go
+   * out (spec/stock rules › inactive items). Default: active items only.
+   */
+  includeInactiveWithStock?: boolean;
   /** Passed through to the underlying combobox field (sizing/placement). */
   class?: string;
   /**
@@ -145,7 +151,8 @@ export const ItemSearch = (props: ItemSearchProps): JSX.Element => {
     () => (props.orderableOnly ? false : undefined),
     () => props.includeServiceItems,
     () => props.categoryName,
-    () => props.includeHiddenWithStock
+    () => props.includeHiddenWithStock,
+    () => props.includeInactiveWithStock
   );
 
   // itemId → already-on-document, filled page-by-page by the caller's

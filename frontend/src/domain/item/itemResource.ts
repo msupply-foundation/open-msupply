@@ -174,7 +174,11 @@ export const itemPageFetcher =
     categoryName?: () => string | undefined,
     // Also offer hidden items that have stock on hand (isVisibleOrOnHand).
     // Omitted = visible items only. The server then ignores hasStockOnHand.
-    includeHiddenWithStock?: () => boolean | undefined
+    includeHiddenWithStock?: () => boolean | undefined,
+    // Also offer inactive items that have stock on hand (isActiveOrOnHand),
+    // where their stock may still go out (spec/stock rules › inactive items).
+    // Omitted = active items only.
+    includeInactiveWithStock?: () => boolean | undefined
   ) =>
   async (
     search: string,
@@ -191,10 +195,12 @@ export const itemPageFetcher =
         type: includeServiceItems?.()
           ? { equalAny: ['STOCK', 'SERVICE'] }
           : { equalTo: 'STOCK' },
-        isActive: true,
         ...(includeHiddenWithStock?.()
           ? { isVisibleOrOnHand: true }
           : { isVisible: true }),
+        ...(includeInactiveWithStock?.()
+          ? { isActiveOrOnHand: true }
+          : { isActive: true }),
         ...(stockOnHand !== undefined ? { hasStockOnHand: stockOnHand } : {}),
         ...(search ? { codeOrName: { like: search } } : {}),
         ...(exclude.length ? { id: { notEqualAll: exclude } } : {}),

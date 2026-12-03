@@ -88,7 +88,7 @@ export type ItemVariantsResult = {
 };
 
 export const ItemVariants = {
-  query: "query itemVariants($storeId: String!, $itemId: String!) {\n  items(storeId: $storeId, filter: {id: {equalTo: $itemId}, isActive: true}) {\n    ... on ItemConnector {\n      __typename\n      nodes {\n        id\n        variants {\n          id\n          name\n          vvmType\n          manufacturer(storeId: $storeId) {\n            name\n          }\n        }\n      }\n    }\n  }\n}",
+  query: "query itemVariants($storeId: String!, $itemId: String!) {\n  items(storeId: $storeId, filter: {id: {equalTo: $itemId}}) {\n    ... on ItemConnector {\n      __typename\n      nodes {\n        id\n        variants {\n          id\n          name\n          vvmType\n          manufacturer(storeId: $storeId) {\n            name\n          }\n        }\n      }\n    }\n  }\n}",
 } as TypedDocument<ItemVariantsResult, ItemVariantsVariables>;
 
 export type SaveOutboundItemLinesVariables = {

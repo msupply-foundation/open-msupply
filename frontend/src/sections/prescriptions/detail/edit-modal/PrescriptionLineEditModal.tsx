@@ -936,6 +936,7 @@ const Body = (props: PrescriptionLineEditModalProps) => {
           hideLabel
           storeId={props.storeId}
           includeHiddenWithStock
+          includeInactiveWithStock
           focusTarget={itemSearch}
           value={itemId()}
           // Prefer the full item once the grid fetch lands; until then fall
