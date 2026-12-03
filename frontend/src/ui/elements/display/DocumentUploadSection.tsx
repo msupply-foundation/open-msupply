@@ -1,12 +1,13 @@
-import { createSignal, createUniqueId, For, Show, type JSX } from 'solid-js';
+import { createSignal, createUniqueId, Show, type JSX } from 'solid-js';
 import { t } from '../../../intl';
-import { AlertTriangleIcon } from '../../icons';
-import { Dialog } from '../feedback/Dialog';
-import { OkButton } from '../buttons/StandardButtons';
 import { Text } from '../typography/Text';
 import { UploadZone } from '../inputs/UploadZone';
 import type { FileRejection } from '../inputs/uploadFiles';
-import { acceptedFilesText, refusalReason } from './documentUploadRefusals';
+import { acceptedFilesText } from './documentUploadRefusals';
+import {
+  AcceptedFilesDescription,
+  RefusedFilesDialog,
+} from './RefusedFilesDialog';
 import styles from './DocumentUploadPanel.module.css';
 
 export interface DocumentUploadSectionProps {
@@ -64,55 +65,19 @@ export const DocumentUploadSection = (
         testId="document-upload-zone"
         describedBy={accepts() ? acceptsId : undefined}
       />
-      {/* Hidden, yet still read as the Browse button's description: a
-          description reference reads a hidden element's text. Hidden, rather
-          than visually hidden, so a screen reader reading the page doesn't
-          meet it a second time. */}
-      <Show when={accepts()}>
-        {text => (
-          <Text id={acceptsId} hidden>
-            {text()}
-          </Text>
-        )}
-      </Show>
-      {/* An acknowledgement, so one OK and no Cancel (ui-standards › controls
-          § dialogs). Mounted only while open: its ids must be unique in the
-          document (e2e/TESTIDS.md). */}
+      <AcceptedFilesDescription
+        id={acceptsId}
+        accept={props.accept}
+        maxSize={props.maxSize}
+      />
       <Show when={refused()}>
         {files => (
-          <Dialog
-            open
+          <RefusedFilesDialog
+            refused={files()}
+            accept={props.accept}
+            maxSize={props.maxSize}
             onClose={close}
-            testId="document-upload-refused-modal"
-            icon={
-              <span class={styles.refusedIcon}>
-                <AlertTriangleIcon />
-              </span>
-            }
-            title={
-              files().length === 1
-                ? t('heading.file-cant-be-uploaded')
-                : t('heading.files-cant-be-uploaded')
-            }
-            actions={
-              <OkButton data-testid="dialog-button-ok" onClick={close} />
-            }
-          >
-            <Text as="ul" class={styles.refusedFiles}>
-              <For each={files()}>
-                {rejection => (
-                  <Text as="li" data-testid="document-upload-refused-file">
-                    {refusalReason(rejection, props.maxSize)}
-                  </Text>
-                )}
-              </For>
-            </Text>
-            <Show when={accepts()}>
-              {text => (
-                <Text data-testid="document-upload-accepts">{text()}</Text>
-              )}
-            </Show>
-          </Dialog>
+          />
         )}
       </Show>
     </>

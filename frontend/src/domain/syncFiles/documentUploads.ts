@@ -1,6 +1,4 @@
 import { formatFileSize, t } from '@/intl';
-import { refusalReason } from '@/ui/elements/display/documentUploadRefusals';
-import type { FileRejection } from '@/ui/elements/inputs/uploadFiles';
 
 /*
  * What this vertical accepts when a user attaches a file — to an asset on the
@@ -48,17 +46,6 @@ export const ACCEPT = [
 ].join(',');
 export const MAX_FILE_BYTES = 50 * 1024 * 1024; // 50MB per file
 export const MAX_BATCH_BYTES = 100 * 1024 * 1024; // 100MB per request
-
-/**
- * Per-file rejections as one message: each unacceptable file named with its
- * own reason, because "some of these are wrong" leaves the user guessing which.
- * Acceptable files in the same drop still upload — UploadZone hands those on
- * separately.
- */
-export const describeRejections = (rejections: FileRejection<File>[]): string =>
-  rejections
-    .map(rejection => refusalReason(rejection, MAX_FILE_BYTES))
-    .join('\n');
 
 /** A batch at or over the per-request cap is refused whole, before anything is sent. */
 export const batchTooLarge = (files: File[]): boolean =>
