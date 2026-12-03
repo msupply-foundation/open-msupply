@@ -711,7 +711,7 @@ where
     let mut task = AbortOnDrop(tokio::spawn(async move { schema.execute(request).await }));
     match (&mut task.0).await {
         Ok(response) => response,
-        // A panic in the query stays a panic in the request that made it, as when it ran in place
+        // A panic in the query is raised again in the request that made it
         Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
         Err(error) => async_graphql::Response::from_errors(vec![async_graphql::ServerError::new(
             format!("Query did not finish: {error}"),
@@ -720,8 +720,8 @@ where
     }
 }
 
-/// Stops the spawned query when the request waiting on it goes away (the client disconnects), as
-/// dropping the query's future did when it ran in place.
+/// Stops the spawned query when the request waiting on it goes away, so a client that disconnects
+/// stops its report's data query too.
 struct AbortOnDrop<T>(tokio::task::JoinHandle<T>);
 
 impl<T> Drop for AbortOnDrop<T> {
@@ -1284,8 +1284,7 @@ mod execute_in_own_task_tests {
         execute_in_own_task(schema(Default::default()), "{ panics }".into()).await;
     }
 
-    // As dropping the query's future did when it ran in place: a client that goes away
-    // doesn't leave its report's data query running
+    // A client that disconnects stops its report's data query too
     #[actix_rt::test]
     async fn dropping_the_caller_stops_the_query() {
         let (sender, dropped) = oneshot::channel();
