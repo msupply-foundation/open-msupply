@@ -30,6 +30,7 @@ use super::{
     download::{
         DownloadHshQuotesError, HshAttachment, HshNotLoaded, HshQuotesDownload, HshSubmittedQuotes,
         StoredHshAttachment, apply_hsh_download, check_downloadable, download_hsh_quotes,
+        hsh_download_not_loaded,
     },
     settings::set_hsh_settings,
     types::{
@@ -636,6 +637,89 @@ async fn hsh_download_again_loads_only_whats_new() {
         )
         .len(),
         3
+    );
+}
+
+#[actix_rt::test]
+async fn hsh_download_keeps_what_it_couldnt_load_until_a_later_download_loads_it() {
+    let (service_provider, connection) = setup(
+        "hsh_download_keeps_what_it_couldnt_load",
+        TenderStatus::Advertised,
+    )
+    .await;
+    let is_twice_linked = |item: &HshNotLoaded| {
+        matches!(item, HshNotLoaded::SeveralSuppliersLinked { hsh_name, .. }
+            if hsh_name == "Twice Linked")
+    };
+    let reef = HshNotLoaded::UnlinkedOrganisation {
+        hsh_name: "Reef Health".to_string(),
+        hsh_code: "REEF HEALTH-CODE".to_string(),
+    };
+    // Before any download there is nothing to list
+    assert!(hsh_download_not_loaded(&tender(&connection)).is_empty());
+
+    // covers: OMS-REG-PRCM-HSH-06.28 — what the download couldn't load is kept on the tender, so
+    // it is listed after the tab is left and opened again
+    let first = apply(&service_provider, &submitted(), &[]);
+    let kept = hsh_download_not_loaded(&tender(&connection));
+    assert_eq!(kept, first.not_loaded);
+    assert!(kept.contains(&reef));
+    assert!(kept.iter().any(is_twice_linked));
+
+    // The duplicate is merged in legacy mSupply, so one supplier is linked, and the quotes are
+    // downloaded again
+    let names = NameRowRepository::new(&connection);
+    let on_hold = names.find_one_by_id(SUPPLIER_ON_HOLD).unwrap().unwrap();
+    names
+        .upsert_one(&NameRow {
+            hsh_id: None,
+            ..on_hold
+        })
+        .unwrap();
+    let again = apply(&service_provider, &submitted(), &[]);
+    assert!(again.quote_count > 0);
+
+    // covers: OMS-REG-PRCM-HSH-06.29 — what it now loads is no longer listed; what it still
+    // can't load stays
+    let kept = hsh_download_not_loaded(&tender(&connection));
+    assert_eq!(kept, again.not_loaded);
+    assert!(!kept.iter().any(is_twice_linked));
+    assert!(kept.contains(&reef));
+
+    // covers: OMS-REG-PRCM-HSH-06.30 — a download that finds nothing to list clears the list,
+    // even when it loads nothing new and so isn't logged
+    let logged = tender_logs(
+        &connection,
+        TENDER,
+        ActivityLogType::TenderQuotesDownloadedFromHsh,
+    )
+    .len();
+    let only_pacific = HshSubmittedQuotes {
+        quotes: submitted()
+            .quotes
+            .into_iter()
+            .filter(|quote| quote.organisation_id == PACIFIC)
+            .collect(),
+        lines: submitted()
+            .lines
+            .into_iter()
+            .filter(|line| line.quote_id == "q_pacific")
+            .collect(),
+        ..submitted()
+    };
+    let clean = apply(&service_provider, &only_pacific, &[]);
+    assert!(clean.not_loaded.is_empty());
+    assert_eq!(clean.quote_count, 0);
+    assert_eq!(tender(&connection).hsh_download_not_loaded, None);
+    assert!(hsh_download_not_loaded(&clean.tender).is_empty());
+    assert_eq!(
+        tender_logs(
+            &connection,
+            TENDER,
+            ActivityLogType::TenderQuotesDownloadedFromHsh
+        )
+        .len(),
+        logged
     );
 }
 

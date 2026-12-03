@@ -13527,6 +13527,12 @@ type TenderNode {
 	part of it may be on HSH, so the tender is held as it is
 	"""
 	hshUploadStartedDatetime: DateTime
+	"""
+	What the latest download from Health Supply Hub couldn't load, or loaded without a
+	detail. Each download replaces it, so it lists what is still missing until a later
+	download loads it; empty before the first download
+	"""
+	hshDownloadNotLoaded: [HshNotLoadedNode!]!
 	hshUploadedBy: UserNode
 	"""
 	The tender's page on Health Supply Hub, once it is uploaded and while the server has an
