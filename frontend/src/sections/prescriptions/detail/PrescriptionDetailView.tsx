@@ -91,12 +91,23 @@ import { PrescriptionStatusFooter } from './PrescriptionStatusFooter';
 import { HistoryModal } from './HistoryModal';
 import { PrescriptionLineEditModal } from './edit-modal/PrescriptionLineEditModal';
 import { PrescriptionLineViewModal } from './PrescriptionLineViewModal';
-import { EditPatientModal } from '../../patients';
+// By its own path, not the patients section's index: App.tsx loads that
+// index for the routes, and the modal carries the document form host
+// (spec/patients S4 allow-edit), which must stay out of the startup bundle.
+import { EditPatientModal } from '../../patients/detail/EditPatientModal';
+import {
+  createIssueScanHost,
+  ScanButton,
+  ScanStatus,
+  type IssueScan,
+} from '@/domain/barcode';
+import { Toolbar } from '@/ui/layout/Header/Toolbar';
+import { Alert } from '@/ui/elements/feedback/Alert';
 
 // The prescription detail (spec/prescriptions/ui-surface.md S3): toolbar
 // (patient / clinician / date / program), Details + Log tabs over the flat
 // line table (a row per dispensed line, plus a prescribed-quantity
-// placeholder row where an item has nothing dispensed — AC-Q1/V1),
+// placeholder row where an item has nothing dispensed — OMS-REG-DIS-03.25/.55),
 // the side panel, and the status footer. Dispensing happens in the S4 modal
 // (D53). Read-only from VERIFIED: dead affordances are hidden (D39) and a row
 // selection opens S4's read-only face rather than its editor (.73).
@@ -110,10 +121,16 @@ const PrescriptionDetailView: Component = () => {
   const [selectedIds, setSelectedIds] = createSignal<string[]>([]);
   const [sidePanelOpen, setSidePanelOpen] = createSidePanelOpen();
   const [activeTab, setActiveTab] = createSignal('details');
-  const [editState, setEditState] = createSignal<{
+  // What the S4 line editor is open on: a row's item (edit), nothing (Add
+  // item), or a scan (add mode on the scanned item — spec/barcode-scanning
+  // rules § Issuing by scanning).
+  type EditState = {
     itemId?: string;
     item?: { id: string; code: string; name: string };
-  }>();
+    scan?: IssueScan;
+  };
+  const [editState, setEditState] = createSignal<EditState>();
+  const openEditor = (state: EditState) => setEditState(state);
   // S4's read-only face (.73) — the item it's open for; undefined = closed.
   const [viewItemId, setViewItemId] = createSignal<string>();
   // The patient picker's edit-patient modal (#1038) — the id it's currently
@@ -139,9 +156,9 @@ const PrescriptionDetailView: Component = () => {
 
   // The prescription — header, side panel, AND lines in one read (a
   // prescription's line set is small; no server paging needed). A NodeError
-  // (bad id) promotes to the global modal (AC-L5's blocking surface). The
-  // first read suspends into the local <Suspense>; saves merge via mutate,
-  // line saves refetch.
+  // (bad id) promotes to the global modal (OMS-REG-DIS-03.53's blocking
+  // surface). The first read suspends into the local <Suspense>; saves merge
+  // via mutate, line saves refetch.
   const [data, { mutate, refetch }] = createResource(
     () => ({
       storeId: params.storeId,
@@ -167,7 +184,7 @@ const PrescriptionDetailView: Component = () => {
   const info = (): PrescriptionFieldsFragment | undefined => gated(data);
 
   // Insurance providers — the payment-window and insurance-status gates
-  // (AC-Y1; provider presence, not a preference — captured as-is).
+  // (OMS-REG-DIS-04.27; provider presence, not a preference — captured as-is).
   const [providersData] = createResource(
     () => params.storeId,
     async storeId => {
@@ -196,6 +213,27 @@ const PrescriptionDetailView: Component = () => {
 
   const status = () => asPrescriptionStatus(info()?.status ?? 'CANCELLED');
   const disabled = () => isReadOnly(status());
+  // A placeholder on a record that can still change: a VERIFIED record keeps
+  // its placeholders (rules › prescribed quantity), and they need no more work.
+  const isOpenPlaceholder = (line: Line) =>
+    !disabled() && isPlaceholderLine(line);
+
+  // Dispensing by scanning (spec/prescriptions ui-surface S3 page actions
+  // "Add from scanner"; the shared issuing host in domain/barcode): a scan
+  // opens S4 on the item its code means within the record's program, or
+  // empty with a warning when it means nothing yet; a scan while S4 waits
+  // for an item (after OK & next) picks it. With a hardware scanner the
+  // screen listens from arrival while the record is editable; a camera
+  // scans per press. `info()` is the `.state`-gated read, so a refetch never
+  // reads as "not editable" and stops the scanner mid-visit.
+  const issueScan = createIssueScanHost({
+    owner: 'prescription',
+    storeId: () => params.storeId,
+    disabled: () => !info() || disabled(),
+    editorOpen: () => editState() != null,
+    openEditor: scan => openEditor({ scan }),
+    masterListId: () => info()?.programId ?? undefined,
+  });
 
   // The rendered rows — dispensed lines, a cancellation reversal's returned
   // lines, and the prescribed-quantity placeholder (isRenderableLine);
@@ -240,7 +278,8 @@ const PrescriptionDetailView: Component = () => {
       mutate(prev => (prev ? { ...prev, ...outcome.node } : prev));
   };
 
-  // The AC-B2 flow: delete ALL lines, then apply the date/program change.
+  // The OMS-REG-DIS-04.26 flow: delete ALL lines, then apply the date/program
+  // change.
   const clearLinesAndSave = async (input: Omit<UpdateInput, 'id'>) => {
     const node = info();
     if (!node) return;
@@ -279,11 +318,11 @@ const PrescriptionDetailView: Component = () => {
     }
   };
 
-  // Print labels (AC-E2): gated on a configured label printer; one label per
-  // dispensed item — the whole prescription from the app bar, the selection
-  // from the bulk bar. The endpoint's answer is reported either way (.64): the
-  // printer is off-screen hardware, so a rejected print reaches the user only
-  // through this control.
+  // Print labels (OMS-REG-DIS-03.47/.71): gated on a configured label printer;
+  // one label per dispensed item — the whole prescription from the app bar, the
+  // selection from the bulk bar. The endpoint's answer is reported either way
+  // (.64): the printer is off-screen hardware, so a rejected print reaches the
+  // user only through this control.
   const runPrintLabels = async (source: PrintSource, lineIds?: string[]) => {
     const node = info();
     if (!node || printingLabels()) return;
@@ -307,25 +346,26 @@ const PrescriptionDetailView: Component = () => {
     }
   };
 
-  // Alt+N — this screen's add action (spec/keyboard KB-R2, AC-KB7). One
-  // declaration for the header button and the ghost button in the table's empty
-  // slot; each carries `shortcut={ALT_N}` for its badge. `info()` is the
-  // `.state`-gated read above, so this predicate never suspends the palette
-  // (kdd/keyboard-layer § an action's `disabled` MUST NOT read a suspending
-  // source).
+  // Alt+N — this screen's add action (spec/keyboard KB-R2,
+  // OMS-REG-KBD-01.14/.15). One declaration for the header button and the ghost
+  // button in the table's empty slot; each carries `shortcut={ALT_N}` for its
+  // badge. `info()` is the `.state`-gated read above, so this predicate never
+  // suspends the palette (kdd/keyboard-layer § an action's `disabled` MUST NOT
+  // read a suspending source).
   createAddAction({
     name: 'button.add-item',
-    run: () => setEditState({}),
+    run: () => openEditor({}),
     disabled: () => !info() || disabled(),
   });
 
   // Alt+L — print prescription labels (KB-R1's binding table, ui-surface S2). A
   // SPECIFIC action, gated on this screen because this is the only place it
-  // exists (KB-R2's contrast). Available at every status (AC-E2); inert while a
-  // print is already in flight, mirroring the footer control's `loading`. Runs
-  // the HEADER control's print, which is the control that advertises the badge.
+  // exists (KB-R2's contrast). Available at every status
+  // (OMS-REG-DIS-03.47/.71); inert while a print is already in flight,
+  // mirroring the footer control's `loading`. Runs the HEADER control's print,
+  // which is the control that advertises the badge.
   createAction({
-    name: 'button.print-prescription-label',
+    name: 'button.print-all-labels',
     shortcut: ALT_L,
     run: () => void runPrintLabels('header'),
     disabled: () => !info() || printingLabels(),
@@ -359,7 +399,7 @@ const PrescriptionDetailView: Component = () => {
   const openRow = (line: Line) => {
     if (disabled()) setViewItemId(line.itemId);
     else
-      setEditState({
+      openEditor({
         itemId: line.itemId,
         item: { id: line.itemId, code: line.itemCode, name: line.itemName },
       });
@@ -545,13 +585,19 @@ const PrescriptionDetailView: Component = () => {
                       icon={<PlusCircleIcon />}
                       shortcut={ALT_N}
                       data-testid="add-item-button"
-                      onClick={() => setEditState({})}
+                      onClick={() => openEditor({})}
                     >
                       {t('button.add-item')}
                     </Button>
                   </Show>
+                  {/* Add from scanner: a camera's Scan action, shown at every
+                      status and disabled once the record can't be edited, as
+                      on receiving. Nothing renders here for a hardware
+                      scanner, whose status is the field cluster's trailing
+                      note. */}
+                  <ScanButton control={issueScan.control} />
                   {/* Print: labels primary, the report selector as the
-                      option — both at every status (AC-E1/E2). Labels report
+                      option — both at every status (OMS-REG-DIS-03.47/.48/.71). Labels report
                       their outcome here (.64): busy, then printed / failed. */}
                   <SplitButton
                     icon={printIcon(printOutcomeOf('header'))}
@@ -559,7 +605,7 @@ const PrescriptionDetailView: Component = () => {
                     options={[
                       {
                         value: 'labels',
-                        label: t('button.print-prescription-label'),
+                        label: t('button.print-all-labels'),
                       },
                       {
                         value: 'report',
@@ -607,7 +653,20 @@ const PrescriptionDetailView: Component = () => {
                 </HeaderButtons>
                 {/* The header field cluster — never a hand-rolled <Toolbar>
                     (ui/docs/PAGES.md § header field cluster). */}
-                <HeaderToolbar>
+                {/* A scan's outcome, inline beside the action that took it —
+                    never a toast (controls › action feedback). */}
+                <Show when={issueScan.noticeShown()}>
+                  {notice => (
+                    <Toolbar>
+                      <Alert severity={notice().severity} testId="scan-notice">
+                        {notice().text}
+                      </Alert>
+                    </Toolbar>
+                  )}
+                </Show>
+                <HeaderToolbar
+                  alert={<ScanStatus control={issueScan.control} />}
+                >
                   <PrescriptionToolbar
                     storeId={params.storeId}
                     node={node()}
@@ -687,7 +746,7 @@ const PrescriptionDetailView: Component = () => {
                     onClick={() => void runPrintLabels('bulk', selectedIds())}
                   >
                     {printText(printOutcomeOf('bulk')) ??
-                      t('button.print-prescription-label')}
+                      t('button.print-selected-labels')}
                   </Button>
                   <ContentFooterActions>
                     <Button
@@ -707,10 +766,17 @@ const PrescriptionDetailView: Component = () => {
                 columns={columns()}
                 rows={rows()}
                 rowKey={line => line.id}
-                // The placeholder is a line awaiting an action — nothing is
-                // dispensed for the item yet (its own cells say so: no batch,
-                // zero packs, a prescribed quantity).
-                rowTone={line => (isPlaceholderLine(line) ? 'info' : undefined)}
+                // Placeholder rows — nothing dispensed yet, as their cells say
+                // (no batch, zero packs): CARD_TABLE_MODEL.md § rowAccent.
+                rowTint={line =>
+                  isOpenPlaceholder(line) ? 'unfinished' : undefined
+                }
+                rowAccent={line =>
+                  isOpenPlaceholder(line) ? 'unfinished' : undefined
+                }
+                cardTone={line =>
+                  isOpenPlaceholder(line) ? 'info' : undefined
+                }
                 loading={data.loading && !info()}
                 onRowClick={openRow}
                 emptyMessage={t('error.no-items')}
@@ -720,7 +786,7 @@ const PrescriptionDetailView: Component = () => {
                       variant="ghost"
                       shortcut={ALT_N}
                       data-testid="nothing-here-create-button"
-                      onClick={() => setEditState({})}
+                      onClick={() => openEditor({})}
                     >
                       {t('button.add-item')}
                     </Button>
@@ -771,11 +837,23 @@ const PrescriptionDetailView: Component = () => {
                 // and never writes it (spec/prescriptions § prescribed
                 // quantity).
                 lockPrescribedQuantity={node().prescriptionRequestId != null}
-                onClose={() => setEditState(undefined)}
+                scan={state.scan}
+                onScanReceiver={issueScan.setReceiver}
+                onBatchLabelReceiver={issueScan.setBatchLabelReceiver}
+                scanDiscarded={issueScan.discarded()}
+                onClose={() => {
+                  issueScan.editorClosed();
+                  setEditState(undefined);
+                }}
                 onSaved={() => void refetch()}
               />
             )}
           </Show>
+
+          {/* "Which item is this barcode?" for a barcode mapped to several
+              items (barcode-scanning rules § Looking a barcode up). Mounted
+              outside the editor: a scan asks before the editor opens. */}
+          <issueScan.Chooser />
 
           {/* S4's read-only face (.73) — the same surface the editor above
               occupies while the prescription is editable, opened by a row

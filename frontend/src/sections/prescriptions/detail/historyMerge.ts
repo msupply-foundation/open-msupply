@@ -1,8 +1,10 @@
 import type { PrescriptionHistoryResult } from './history.generated';
 
 // The recently-prescribed rows (spec/prescriptions/rules.md § history;
-// AC-H1): one row per ITEM per prescription — an item's lines merged, units
-// summed, the directions note carried from the first line that has one.
+// OMS-REG-DIS-03.46): one row per ITEM per prescription — an item's lines
+// merged, units summed, the directions note carried from the first line that
+// has one. A CANCELLED record's rows stay listed but carry `cancelled`, so the
+// modal can mark them — never read as medicine given (OMS-REG-DIS-03.85).
 
 type HistoryInvoice = PrescriptionHistoryResult['invoices']['nodes'][number];
 
@@ -15,6 +17,8 @@ export interface HistoryRow {
   /** The dispense date — picked when set, else created. */
   date: string;
   prescriber: string;
+  /** The record was cancelled — nothing on this row was given. */
+  cancelled: boolean;
 }
 
 export const historyRows = (invoices: HistoryInvoice[]): HistoryRow[] =>
@@ -47,5 +51,6 @@ export const historyRows = (invoices: HistoryInvoice[]): HistoryRow[] =>
       directions: item.directions,
       date: invoice.pickedDatetime ?? invoice.createdDatetime,
       prescriber: clinician,
+      cancelled: invoice.status === 'CANCELLED',
     }));
   });

@@ -1,8 +1,6 @@
 # build
 **/target
-
 /target*
-schema.graphql
 
 # emacs
 *~

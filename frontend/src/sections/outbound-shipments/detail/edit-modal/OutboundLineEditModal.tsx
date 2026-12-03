@@ -1,5 +1,6 @@
 import {
   createMemo,
+  createEffect,
   createSignal,
   For,
   Match,
@@ -11,17 +12,21 @@ import {
 } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { graphqlFetch } from '../../../../api/graphql';
-import { t } from '../../../../intl';
-import { formatNumber } from '../../../../intl/formatNumber';
+import { t, tPlural } from '../../../../intl';
+import { displayNumber, roundedText } from '../../../../intl/numberDisplay';
 import { formatCurrency } from '../../../../intl/currency';
-import { Dialog } from '../../../../ui/elements/feedback/Dialog';
-import { Alert } from '../../../../ui/elements/feedback/Alert';
+import { Dialog, DIALOG_SCROLL } from '../../../../ui/elements/feedback/Dialog';
+import {
+  Alert,
+  type AlertSeverity,
+} from '../../../../ui/elements/feedback/Alert';
 import { Popover } from '../../../../ui/elements/feedback/Popover';
 import { EmptyState } from '@/ui/elements/feedback/EmptyState';
 import { InsetPanel } from '@/ui/layout/InsetPanel/InsetPanel';
 import { LabelledValue } from '@/ui/elements/typography/LabelledValue';
 import {
   CancelButton,
+  DialogCloseButton,
   DialogSaveButton,
   SaveAndNextButton,
 } from '../../../../ui/elements/buttons/StandardButtons';
@@ -72,11 +77,14 @@ import { mirroredIssueValue, roundedLensValue } from './issueMirror';
 import {
   availableUnits as sumAvailableUnits,
   issuedUnits as sumIssuedUnits,
+  availableDoses as sumAvailableDoses,
+  issuedDoses as sumIssuedDoses,
   distinctPackSizes as packSizesIn,
   autoAllocateBarReasons,
   barReasons,
   clampManualPacks,
   deriveIssueWarnings,
+  distributionOutcome,
   isExpired,
   rowHasAllocatableStock,
   distributeIssue,
@@ -86,17 +94,28 @@ import {
   dosesToPacks,
   type AllocateUnit,
   type AllocationPreferences,
+  type DistributionOutcome,
   type IssueWarning,
 } from '../../../../domain/allocation';
 import { outboundShipmentPreferences } from '@/store/storeContext';
-import { issueWarningMessages } from './allocationWarnings';
+import { activityMismatch, issueWarningMessages } from './allocationWarnings';
+import { Num } from '@/ui/elements/typography/Num';
+import {
+  proposeIssuedBarcode,
+  scanExclusions,
+  batchLabelNarrowing,
+  ScanNarrowedNotice,
+  type BatchLabelReceiver,
+  type IssueScan,
+  type IssueScanReceiver,
+} from '@/domain/barcode';
 
 // The line editor (spec S4): the SINGLE surface for issuing an item — set the
 // quantity to issue and distribute it across batches. The batch grid is the
 // server-computed draft (draftStockOutLines: one row per batch with
 // available/in-store packs + the item's existing lines pre-filled); entry in
-// the Issue field auto-distributes FEFO client-side (AC-AL1's manual-entry
-// face), per-batch packs are directly editable bounded 0…available
+// the Issue field auto-distributes FEFO client-side (OMS-REG-SMV-11.1 — the policy's
+// client face), per-batch packs are directly editable bounded 0…available
 // (OMS-REG-DIST-03.19), and quantity beyond available becomes the placeholder
 // while NEW (OMS-REG-DIST-03.23/.9). Save is the item-set save
 // (saveOutboundShipmentItemLines, OMS-REG-DIST-03.20): lines + placeholder in
@@ -229,11 +248,26 @@ interface OutboundLineEditModalProps {
   /** NEW shipments may create placeholders (rules.md § placeholder lines). */
   isNew: boolean;
   /**
+   * The shipment's campaign (null = routine): auto-allocation fills only
+   * batches of the same campaign. Manual entry is never restricted.
+   */
+  campaignId: string | null;
+  /**
    * The item this open STARTS on (a row click) → UPDATE mode (the picker
    * locks). Omitted for "Add item" → add mode. The modal tracks its own
    * current item as the user advances with "OK & next".
    */
   initialItem?: LineEditItem;
+  /**
+   * The Activity the originating requisition asked this item be supplied FOR
+   * (issue 595), or undefined when the shipment has no requisition, the item
+   * is not on it, or the customer asked for nothing in particular. Resolved by
+   * the detail view, which already holds the requisition's lines — the editor
+   * only compares against it.
+   */
+  requestedActivity?: (
+    itemId: string
+  ) => { id: string; name: string } | undefined;
   /**
    * The clicked LINE id for a row-click open — the editor scrolls its batch
    * into view and focuses its packs input (OMS-REG-DIST-03.31; draft rows
@@ -269,13 +303,40 @@ interface OutboundLineEditModalProps {
    */
   fromCustomerRequisition: boolean;
   /**
-   * Whether the shipment is still editable (rules.md § editability). The
-   * detail view only opens this editor while it is, but the supplier-comment
-   * field mirrors the gate rather than assuming it (OMS-REG-DIST-03.42).
+   * Whether the shipment is still editable (rules.md § editability). When it
+   * isn't, a row opens the read-only view: issued batches only, no input, a
+   * lone Close (OMS-REG-DIST-03.45/.46).
    */
   editable: boolean;
   /** A save committed — the view refetches the lines page. */
   onCommitted: () => void;
+  /**
+   * Opened by a scan (spec/barcode-scanning rules § Issuing by scanning) —
+   * add mode, on the scan's item where the code resolved. The editor carries
+   * it until its first successful save, which proposes the barcode.
+   */
+  scan?: IssueScan;
+  /**
+   * While the editor waits for an item (add mode, nothing chosen — "Add
+   * item", or after Save & next), it takes a scan as its pick: the screen's
+   * scan host hands the resolved scan here instead of discarding it. Called
+   * with `undefined` once an item is chosen, while saving, and on close.
+   */
+  onScanReceiver?: (receiver: IssueScanReceiver | undefined) => void;
+  /**
+   * A scan arrived while this editor was open (or while the scan that opened
+   * it was still being looked up) and was discarded — say so here, where the
+   * user is looking, rather than behind the dialog (spec/barcode-scanning
+   * rules § Issuing by scanning: "the user is told to close the
+   * line editor to scan"; OMS-REG-BAC-01.141).
+   */
+  scanDiscarded?: boolean;
+  /**
+   * While it is open on an item, it takes a batch label's batch and narrows
+   * its stock to it (OMS-REG-BAC-01.192). Called with `undefined` while it
+   * has no item, while loading or saving, and on close.
+   */
+  onBatchLabelReceiver?: (receiver: BatchLabelReceiver | undefined) => void;
 }
 
 // The parent-facing wrapper: mount the editor ONLY while open. `<Show keyed>`
@@ -323,30 +384,101 @@ export const OutboundLineEditModal = (
 
 // Issue-entry lens (spec/stock-allocation § the allocate-in lens): units,
 // packs-of-‹size›, and — for vaccine items under manage-vaccines-in-doses —
-// doses (AC-AL7).
+// doses (OMS-REG-SMV-11.19/.20).
 
 // Resolve the shared distribution warnings (src/domain/allocation
 // deriveIssueWarnings) to the editor's inline banner strings. The mapping —
-// over-allocation surfaced (AC-AL3) and every skipped category reported
-// (AC-AL2) — is the pure issueWarningMessages (unit-tested in
+// over-allocation surfaced (OMS-REG-SMV-11.11) and every skipped category reported
+// (OMS-REG-SMV-11.7) — is the pure issueWarningMessages (unit-tested in
 // ./allocationWarnings); here we only resolve its keys/params via t(), reusing
-// the same ported vocabulary the bulk allocate report uses. The shortfall is
-// NOT reported here — outbound surfaces it as the dedicated placeholder notice
-// (NEW only) — so deriveIssueWarnings runs reportShortfall:false.
+// the same ported vocabulary the bulk allocate report uses. While NEW the
+// shortfall is NOT reported here — it becomes the placeholder, surfaced as the
+// dedicated placeholder notice — so deriveIssueWarnings reports it only past
+// NEW, where no placeholder can be created and the save issues what was
+// allocated (OMS-REG-DIST-03.23, OMS-REG-SMV-11.13).
+//
+// Each banner carries the test id of the category it reports (e2e/TESTIDS.md
+// › Distribution), so a suite can tell an over-allocation from a skip report
+// without reading copy. A skip is info — allocation handled it (stock-
+// allocation ui-surface § severity); over-allocation is a warning.
+type IssueBanner = {
+  testId: string;
+  message: string;
+  severity: AlertSeverity;
+};
 const warningMessages = (
   derived: readonly IssueWarning[],
-  requestedUnits: number
-): string[] =>
-  issueWarningMessages(derived, requestedUnits).map(message =>
-    message.key === 'messages.over-allocated'
-      ? t(message.key, {
-          quantity: formatNumber(message.quantity),
-          issueQuantity: formatNumber(message.issueQuantity),
-        })
-      : t(message.key, {
-          reasons: message.reasons.map(reason => t(reason)).join(', '),
-        })
-  );
+  requestedUnits: number,
+  lens: AllocateUnit,
+  outcome: DistributionOutcome
+): IssueBanner[] =>
+  issueWarningMessages(derived, requestedUnits, lens, outcome).map(message => {
+    switch (message.key) {
+      case 'messages.over-allocated':
+        return {
+          testId: 'outbound-over-allocated-warning',
+          message: t(message.key, {
+            quantity: roundedText(message.quantity),
+            issueQuantity: roundedText(message.issueQuantity),
+          }),
+          severity: 'warning',
+        };
+      case 'warning.cannot-create-placeholder-units':
+      case 'warning.cannot-create-placeholder-packs':
+      case 'warning.cannot-create-placeholder-doses':
+        return {
+          testId: 'outbound-shortfall-warning',
+          message: t(message.key, {
+            allocatedQuantity: roundedText(message.allocatedQuantity),
+          }),
+          severity: 'warning',
+        };
+      default:
+        return {
+          testId: `outbound-skipped-stock-warning-${message.reason}`,
+          message: t(message.key),
+          severity: 'info',
+        };
+    }
+  });
+
+// A distribution's warnings, held unresolved: the over-allocation and
+// shortfall figures read in the CURRENT lens, so a lens switch re-expresses
+// them in place (OMS-REG-SMV-11.45) — `switchLensTo` changes no allocation and
+// raises nothing new. A manual entry's adjustment (below) is held the same
+// way; any other banner is already a resolved IssueBanner.
+type DistributionReport = {
+  derived: readonly IssueWarning[];
+  requestedUnits: number;
+  outcome: DistributionOutcome;
+};
+// A manual per-batch entry the whole-pack clamp changed (OMS-REG-SMV-11.33),
+// held as packs with the line's own rates so it too reads in the current lens:
+// doses under the doses lens, otherwise packs (what the cell takes there).
+type AdjustedEntry = {
+  appliedPacks: number;
+  requestedPacks: number;
+  packSize: number;
+  dosesPerUnit: number;
+};
+type WarningEntry = IssueBanner | DistributionReport | AdjustedEntry;
+const adjustedEntryBanner = (
+  entry: AdjustedEntry,
+  lens: AllocateUnit
+): IssueBanner => {
+  const inLens = (packs: number) =>
+    lens.kind === 'doses'
+      ? packsToDoses(packs, entry.packSize, entry.dosesPerUnit)
+      : packs;
+  return {
+    testId: 'outbound-adjusted-entry-warning',
+    message: t('messages.over-allocated-line', {
+      quantity: roundedText(inLens(entry.appliedPacks)),
+      issueQuantity: roundedText(inLens(entry.requestedPacks)),
+    }),
+    severity: 'warning',
+  };
+};
 
 const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
   const [item, setItem] = createSignal<LineEditItem | undefined>(
@@ -362,6 +494,17 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
   // row), so the parent's next-item walk never offers one twice — across page
   // advances too. Seeded with each item as it loads; not reactive.
   const coveredItemIds = new Set<string>();
+  // The scan this editor was opened by, until the first save consumes it —
+  // a Save & next onto the next item must not learn the code against that
+  // one too. Read once: the content remounts on every open (the keyed Show
+  // above), so there is no later prop change to follow.
+  // eslint-disable-next-line solid/reactivity
+  const [scan, setScan] = createSignal<IssueScan | undefined>(props.scan);
+  // The item is locked in update mode, and on a scan-opened editor once it
+  // has an item — resolved by the scan, or chosen after an unknown one (.42,
+  // .43: "once an item is chosen the editor locks to it").
+  const itemLocked = () =>
+    mode() === 'update' || (scan() !== undefined && item() !== undefined);
   // The ITEM's supplier comment: one value for the whole batch set, written
   // onto every line of the item on save. Seeded from the draft and echoed back
   // untouched — the set-save OVERWRITES the column like every other line field
@@ -397,7 +540,7 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
   // zero-pack lines, silently dropping that status change (spec S4 § save).
   const [vvmConfirm, setVvmConfirm] = createSignal(false);
   // Warnings raised by the last distribution (spec S4 § warnings).
-  const [warnings, setWarnings] = createSignal<string[]>([]);
+  const [warnings, setWarnings] = createSignal<WarningEntry[]>([]);
   // Dirty gate: OK is disabled until something changed (matches the e2e
   // expectation that OK saves a real change).
   const [dirty, setDirty] = createSignal(false);
@@ -463,14 +606,19 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
     }
     const data = result.data.draftStockOutLines;
     // Display and distribution order (spec/stock-allocation § ordering,
-    // AC-AL1): the shared comparator — FEFO, or VVM-priority-then-expiry
+    // OMS-REG-SMV-11.1): the shared comparator — FEFO, or VVM-priority-then-expiry
     // under the sort-by-VVM preference, matching the server-side bulk
     // allocate's ordering — with rows holding nothing allocatable sunk to
-    // the bottom (AC-AL15). Snapshot the seeded allocation first: the
-    // on-hold manual exception and the sinking both judge it (AC-AL14).
-    const sorted = [...data.draftLines].sort((a, b) =>
-      fillOrderCompare(a, b, allocationPrefs())
-    );
+    // the bottom (OMS-REG-SMV-11.37). Snapshot the seeded allocation first: the
+    // on-hold manual exception and the sinking both judge it (OMS-REG-SMV-11.35/.36).
+    // Each row is DEEP-COPIED into the draft store: the store writes
+    // edits into the objects it holds, and graphqlFetch hands back the same
+    // parsed response when the server's answer is unchanged — so seeding the
+    // raw rows would write a cancelled edit into that shared response, and the
+    // next open would show it as if it were saved.
+    const sorted = data.draftLines
+      .map(line => structuredClone(line))
+      .sort((a, b) => fillOrderCompare(a, b, allocationPrefs()));
     seededPacksById = new Map(
       sorted.map(line => [line.id, line.numberOfPacks])
     );
@@ -480,9 +628,16 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
     nonAllocatableIds = new Set(
       sorted.filter(line => !rowHasAllocatableStock(line)).map(line => line.id)
     );
+    // A scanned batch narrows the issue to itself (.44), and the scanned
+    // barcode to stock from the same box (.190); the rows they rule out sink
+    // and disable with the non-allocatable ones until the user clears it.
+    const excluded = scanExclusions(sorted, scan());
+    setScanExcludedIds(excluded);
+    const sunk = (line: DraftLine) =>
+      nonAllocatableIds.has(line.id) || excluded.has(line.id);
     const ordered = [
-      ...sorted.filter(line => !nonAllocatableIds.has(line.id)),
-      ...sorted.filter(line => nonAllocatableIds.has(line.id)),
+      ...sorted.filter(line => !sunk(line)),
+      ...sorted.filter(sunk),
     ];
     setDraft(reconcile(ordered, { key: 'id' }));
     // Per ITEM, so any row backed by an existing line answers for all of them.
@@ -530,7 +685,13 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
         ? focusLineId
         : undefined;
     };
-    const focusRow = rowId();
+    // A scan that narrowed to its batch lands on that batch's packs, as the
+    // old app does.
+    const scannedRow = () =>
+      excluded.size > 0
+        ? sorted.find(line => !excluded.has(line.id))?.id
+        : undefined;
+    const focusRow = rowId() ?? scannedRow();
     if (focusRow) batchFields.focus(focusRow);
     else issueField.focus();
     setLoadingLines(false);
@@ -552,29 +713,37 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
       onIssueChange(placeholder);
       const placed = draft.reduce((sum, line) => sum + line.numberOfPacks, 0);
       if (placed > 0)
-        setWarnings(prev => [t('messages.auto-allocated-lines'), ...prev]);
+        setWarnings(prev => [
+          {
+            testId: 'outbound-auto-allocated-notice',
+            message: t('messages.auto-allocated-lines'),
+            severity: 'warning',
+          },
+          ...prev,
+        ]);
     }
 
-    // Old-app lens-default parity (its OutboundLineEdit Allocation.tsx): an
-    // item with exactly ONE distinct pack size opens in packs-of-that-size —
+    // Old-app lens-default parity (its OutboundLineEdit Allocation.tsx): a
+    // vaccine under manage-vaccines-in-doses opens in doses, so a number typed
+    // as doses isn't issued as that many units (OMS-REG-DIST-03.47). Otherwise
+    // an item with exactly ONE distinct pack size opens in packs-of-that-size —
     // with the store's pack-to-one preference every batch is pack size 1, so
     // this reads "packs of 1" rather than the item's unit. Applied AFTER
     // auto-allocation so the distribution ran in units; the switch only
-    // re-expresses the seeded quantity (a single-pack-size item's packs lens
-    // fills the very same batches, so nothing moves). A vaccine on the doses
-    // lens is left in units as before — the doses default is a separate parity
-    // gap, not touched here.
+    // re-expresses the seeded quantity, so nothing moves.
     const sizes = distinctPackSizes();
     const onlySize = sizes.length === 1 ? sizes[0] : undefined;
-    const vaccineInDoses = prefs().manageVaccinesInDoses && !!item()?.isVaccine;
-    if (!vaccineInDoses && onlySize)
-      switchLensTo({ kind: 'packs', size: onlySize });
+    if (prefs().manageVaccinesInDoses && picked.isVaccine)
+      switchLensTo({ kind: 'doses', dosesPerUnit: picked.doses ?? 1 });
+    else if (onlySize) switchLensTo({ kind: 'packs', size: onlySize });
   };
 
   // Back to the item-search state — add mode with no item picked. Reached by
   // "OK & next" in add mode, or when an update walk runs out of items.
   const backToSearch = () => {
     setMode('add');
+    // Moving on to another item leaves the scan behind — it named this one.
+    setScan(undefined);
     setItem(undefined);
     setDraft(reconcile([], { key: 'id' }));
     setPlaceholderUnits(0);
@@ -589,27 +758,69 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
   };
 
   onMount(() => {
-    if (props.initialItem)
-      void seedItem(props.initialItem, props.initialLineId);
+    const opening = props.initialItem ?? props.scan?.item;
+    if (opening) void seedItem(opening, props.initialLineId);
     else itemSearch.focus();
   });
 
+  // A scan while waiting for an item picks it, as the scan that opened the
+  // editor would have (spec/barcode-scanning rules § Issuing by scanning):
+  // locked where the code resolved, else the no-match warning over the
+  // still-choosable picker. The scan is then this editor's to propose.
+  const receiveScan: IssueScanReceiver = next => {
+    setScan(next);
+    if (next.item) void seedItem(next.item);
+    else itemSearch.focus();
+  };
+  createEffect(() => {
+    const waiting = mode() === 'add' && item() === undefined && !saving();
+    props.onScanReceiver?.(waiting ? receiveScan : undefined);
+  });
+  onCleanup(() => props.onScanReceiver?.(undefined));
+
+  // A batch label scanned while the editor is open on an item narrows its
+  // stock to that batch, replacing any batch a scan narrowed to (.192). The
+  // rows are not re-fetched or reordered — the user may already be entering
+  // quantities — only disabled or re-enabled in place; a quantity entered
+  // since the editor opened moves onto the label's batch.
+  const receiveBatchLabel: BatchLabelReceiver = batch => {
+    const { excluded, redistribute } = batchLabelNarrowing(
+      draft,
+      seededPacksById,
+      { batch, code: scan()?.code }
+    );
+    setScanExcludedIds(excluded);
+    if (redistribute)
+      distribute(lensToUnits(issueValue() ?? null, allocateIn()) ?? 0);
+    const row =
+      excluded.size > 0
+        ? draft.find(line => !excluded.has(line.id))?.id
+        : undefined;
+    if (row) batchFields.focus(row);
+  };
+  createEffect(() => {
+    const ready = item() !== undefined && !saving() && !loadingLines();
+    props.onBatchLabelReceiver?.(ready ? receiveBatchLabel : undefined);
+  });
+  onCleanup(() => props.onBatchLabelReceiver?.(undefined));
+
   // The shared barred-batch policy (spec/stock-allocation § barred batches,
-  // AC-AL2/AL8), fed outbound's resolved preferences — the module owns no
+  // OMS-REG-SMV-11.4–.6/.26/.31), fed outbound's resolved preferences — the module owns no
   // preference fetch.
   const allocationPrefs = (): AllocationPreferences => ({
     expiredStockPreventIssue: prefs().expiredStockPreventIssue,
     expiredStockIssueThreshold: prefs().expiredStockIssueThreshold,
     manageVvmStatusForStock: prefs().manageVvmStatusForStock,
     sortByVvmStatusThenExpiry: prefs().sortByVvmStatusThenExpiry,
+    issueCampaignId: props.campaignId,
   });
   // TWO bar rules (rules.md § barred batches): the pref-gated ISSUE bar
-  // (manual entry disabled, row dimmed — AC-AL8/AL9) vs the stricter,
+  // (manual entry disabled, row dimmed — OMS-REG-SMV-11.26/.31) vs the stricter,
   // unconditional AUTO bar (expired / unusable-VVM stock is never
-  // auto-allocated, preference or not — AC-AL2/AL10).
+  // auto-allocated, preference or not — OMS-REG-SMV-11.4–.6/.28).
   //
   // The manual bar's on-hold exception and the sunk non-allocatable rows
-  // (AC-AL14/AL15) judge the allocation AS SEEDED at editor open — plain
+  // (OMS-REG-SMV-11.35/.36/.37) judge the allocation AS SEEDED at editor open — plain
   // (non-reactive) snapshots set by seedItem, so zeroing a held row mid-edit
   // doesn't lock it and rows don't reorder underneath the user.
   let seededPacksById = new Map<string, number>();
@@ -617,6 +828,10 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
   // row's status differs from this (its change won't survive the set-save).
   let seededVvmIdById = new Map<string, string | null>();
   let nonAllocatableIds = new Set<string>();
+  // The rows a scan rules out (.44, .190): unlike the non-allocatable ones
+  // they may hold stock, so distribution must skip them too. A signal, since
+  // a batch label can narrow the open editor's rows in place (.192).
+  const [scanExcludedIds, setScanExcludedIds] = createSignal(new Set<string>());
   const isBarred = (line: DraftLine): boolean =>
     barReasons(
       {
@@ -631,11 +846,26 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
       allocationPrefs()
     ).length > 0;
   // Nothing to allocate OR adjust here — sunk to the bottom, disabled
-  // (AC-AL15), like the manual bar.
+  // (OMS-REG-SMV-11.37), like the manual bar.
   const isNonAllocatable = (line: DraftLine): boolean =>
-    nonAllocatableIds.has(line.id);
+    nonAllocatableIds.has(line.id) || scanExcludedIds().has(line.id);
   const rowDisabled = (line: DraftLine): boolean =>
     isBarred(line) || isNonAllocatable(line);
+  // What a scan's narrowing left on offer (.210): the one batch left, where
+  // it left one, and whether it left nothing — Show all clears it.
+  const scanNarrowing = () => {
+    const excluded = scanExcludedIds();
+    if (excluded.size === 0) return undefined;
+    const left = draft.filter(line => !excluded.has(line.id));
+    const batches = new Set(left.map(line => line.batch ?? ''));
+    const [only] = batches;
+    return {
+      batch: batches.size === 1 && only ? only : undefined,
+      nothingLeft: left.length === 0,
+    };
+  };
+  const inputsDisabled = (line: DraftLine): boolean =>
+    !props.editable || rowDisabled(line);
   // Calendar-expired batch (D112) — the card's error tone + Expired badge.
   // Display-only; the bar predicates own the preference/threshold logic.
   const lineExpired = (line: DraftLine): boolean =>
@@ -672,11 +902,16 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
   // both divergence records carry the matching edit (spec/PROCESS.md).
   const lineAutoBarReasons = (line: DraftLine) =>
     autoAllocateBarReasons(line, allocationPrefs());
+  // Auto-allocation skips this batch for its campaign — badged so the missing
+  // tick has a visible reason (the Campaign/program column sits far right).
+  const lineOtherCampaign = (line: DraftLine): boolean =>
+    lineAutoBarReasons(line).includes('other-campaign');
   // The tick column's predicate ("will be used in auto-allocation"): auto-
   // fillable AND, under the packs lens, of the selected pack size (the old
   // app's canAutoAllocate contract).
   const willAutoAllocate = (line: DraftLine): boolean => {
     if (line.availablePacks <= 0) return false;
+    if (scanExcludedIds().has(line.id)) return false;
     if (lineAutoBarReasons(line).length > 0) return false;
     const lens = allocateIn();
     return lens.kind !== 'packs' || line.packSize === lens.size;
@@ -694,9 +929,27 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
   // empty build. Spreading tracks the array's shape, not each row's nested
   // fields, so per-pack edits still mutate in place without rebuilding the grid
   // (no remount / focus loss — kdd/solid-reactivity-pitfalls).
-  const draftRows = createMemo(() => [...draft]);
+  // The read-only view lists only the batches this shipment issued.
+  const draftRows = createMemo(() =>
+    props.editable ? [...draft] : draft.filter(line => line.numberOfPacks > 0)
+  );
   const issuedUnits = createMemo(() => sumIssuedUnits(draft));
-  const distinctPackSizes = createMemo(() => packSizesIn(draft));
+
+  // The requisition asked for this item to be supplied for a particular
+  // Activity (issue 595). Issuing stock held for anything else — another
+  // campaign, or nothing at all — is ALLOWED: the warning informs, it never
+  // gates the save, which is why it sits with the advisory banners and not in
+  // the footer's message slot. Derived rather than pushed into `warnings`,
+  // since it must answer to every allocation — a typed pack count as much as
+  // an auto-distribution.
+  const activityMismatchBanner = createMemo(() => {
+    const currentItem = item();
+    return activityMismatch(
+      draft,
+      currentItem && props.requestedActivity?.(currentItem.id)
+    );
+  });
+  const distinctPackSizes = createMemo(() => packSizesIn(draftRows()));
 
   const unitName = () => item()?.unitName ?? t('label.unit');
 
@@ -708,6 +961,47 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
   // Per-batch doses ⇔ packs uses the LINE's own pack size / doses-per-unit (a
   // variant may override the item's), so the grid converts row by row via the
   // shared domain helpers (packsToDoses / dosesToPacks).
+  const packsInLens = (line: DraftLine, packs: number) =>
+    dosesView() ? packsToDoses(packs, line.packSize, line.dosesPerUnit) : packs;
+  const inStoreFigure = (line: DraftLine) =>
+    packsInLens(line, line.inStorePacks);
+  const availableFigure = (line: DraftLine) =>
+    line.stockLineOnHold || line.location?.onHold
+      ? 0
+      : packsInLens(line, line.availablePacks);
+
+  // The placeholder and the requested total it falls short of, as the footer
+  // and the placeholder notice both read them: doses under the doses lens
+  // (old-app parity — "Total doses"; #2067), units under the units and packs
+  // lenses. One memo, so the two can't drift apart. The doses placeholder
+  // rounds as the Issue field does: 301 doses leaves 20.333333333 units,
+  // which would read back as 60.999999999 doses.
+  const placeholderFigures = createMemo(() => {
+    const placeholder = placeholderUnits();
+    if (!dosesView())
+      return { placeholder, total: issuedUnits() + placeholder };
+    const placeholderDoses = roundedLensValue(placeholder, allocateIn());
+    return {
+      placeholder: placeholderDoses,
+      total: sumIssuedDoses(draft) + placeholderDoses,
+    };
+  });
+
+  // The banners as shown: a distribution's report resolved in the current lens.
+  const banners = createMemo(() =>
+    warnings().flatMap(entry =>
+      'derived' in entry
+        ? warningMessages(
+            entry.derived,
+            entry.requestedUnits,
+            allocateIn(),
+            entry.outcome
+          )
+        : 'appliedPacks' in entry
+          ? [adjustedEntryBanner(entry, allocateIn())]
+          : [entry]
+    )
+  );
 
   // The <Select> value string for the current allocate-in lens. Capture the
   // lens in a local so TS narrows the discriminated union without a cast (a
@@ -735,20 +1029,24 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
 
   // FEFO auto-distribution across the grid (spec S4 issue field): the shared
   // routine fills usable batches oldest-expiry-first in whole packs
-  // (src/domain/allocation distributeIssue — AC-AL1/AL3's client face); the
-  // shortfall becomes the placeholder (NEW only), and each condition raises
-  // its warning banner.
+  // (src/domain/allocation distributeIssue — OMS-REG-SMV-11.1/.9–.11's client face); the
+  // shortfall becomes the placeholder (NEW only; past NEW it is a warning
+  // banner instead), and each condition raises its warning banner.
   const distribute = (units: number) => {
     const lens = allocateIn();
     const result = distributeIssue(
       draft.map(line => ({
         id: line.id,
         packSize: line.packSize,
-        availablePacks: line.availablePacks,
+        // Not a reported skip — staying out of the other batches is what
+        // the scan asked for.
+        availablePacks: scanExcludedIds().has(line.id)
+          ? 0
+          : line.availablePacks,
         barred: lineAutoBarReasons(line),
       })),
       units,
-      // The packs lens fills only batches of the selected size (AC-AL11).
+      // The packs lens fills only batches of the selected size (OMS-REG-SMV-11.21).
       lens.kind === 'packs' ? { requiredPackSize: lens.size } : undefined
     );
     for (let index = 0; index < draft.length; index++) {
@@ -757,20 +1055,23 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
     }
     setPlaceholderUnits(props.isNew ? result.shortfallUnits : 0);
     // Structured per-category + over-allocation warnings from the shared policy
-    // (AC-AL2/AL3). Shortfall is surfaced separately as the placeholder notice,
-    // so it is excluded here (reportShortfall:false).
-    setWarnings(
-      warningMessages(
-        deriveIssueWarnings(result, { reportShortfall: false }),
-        units
-      )
-    );
+    // (OMS-REG-SMV-11.7/.11). While NEW the shortfall is surfaced separately as
+    // the placeholder notice; past NEW it has no placeholder to land in, so it
+    // is reported here instead (OMS-REG-SMV-11.13).
+    setWarnings([
+      {
+        derived: deriveIssueWarnings(result, { reportShortfall: !props.isNew }),
+        requestedUnits: units,
+        outcome: distributionOutcome(result, allocationPrefs()),
+      },
+    ]);
     setDirty(true);
     // The allocation just changed — any earlier zero-allocation / unsaved-VVM
     // confirmation no longer applies (spec S4 § save; it must be re-earned
     // against the current quantity, e.g. after raising it back above zero).
     setZeroConfirm(false);
     setVvmConfirm(false);
+    return result;
   };
 
   // NumberField hands us a committed number (already numeric-only and clamped
@@ -778,14 +1079,24 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
   // when the field is cleared.
   const onIssueChange = (value: number | undefined) => {
     setIssueValue(value);
-    const units = lensToUnits(value ?? null, allocateIn());
+    const units = lensToUnits(value ?? null, allocateIn()) ?? 0;
     // Clearing (or blanking) the Issue field distributes 0 — resetting every
     // batch's packs and the placeholder, not leaving the last distribution
     // behind.
-    distribute(units ?? 0);
+    const result = distribute(units);
+    // Past NEW a shortfall has no placeholder to hold it, so — as the old app
+    // does — the Issue field drops to what was allocated, beside the shortfall
+    // warning. Written inside onChange, so NumberField keeps the typed text
+    // until blur and only then shows this figure (never mid-typing). The drop
+    // can land on the value already held — the line holding everything
+    // available — so the field declares `parentAnswersSynchronously`.
+    if (!props.isNew && result.shortfallUnits > 0)
+      setIssueValue(
+        roundedLensValue(units - result.shortfallUnits, allocateIn())
+      );
   };
 
-  // The Issue field mirrors a manual per-batch edit (AC-AL16,
+  // The Issue field mirrors a manual per-batch edit (OMS-REG-SMV-11.24/.25,
   // OMS-REG-DIST-03.40): the grid's new total — issued + placeholder, the
   // same requested total the seed shows (D61) — in the current lens. A bare
   // setIssueValue never re-distributes.
@@ -794,10 +1105,10 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
       mirroredIssueValue(issuedUnits(), placeholderUnits(), allocateIn())
     );
 
-  // Direct per-batch edit (OMS-REG-DIST-03.19/AC-AL6): whole packs — a
+  // Direct per-batch edit (OMS-REG-DIST-03.19/OMS-REG-SMV-11.15–.18): whole packs — a
   // fractional entry rounds UP, an entry beyond availability clamps DOWN to the
   // whole-pack floor (rules.md § whole-pack arithmetic). An adjusted entry is
-  // reported (AC-AL13), and any earlier distribution banners are REPLACED —
+  // reported (OMS-REG-SMV-11.33), and any earlier distribution banners are REPLACED —
   // they describe an allocation this edit just changed.
   const setPacks = (id: string, value: number | null) => {
     const index = draft.findIndex(line => line.id === id);
@@ -819,12 +1130,14 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
       ? packsToDoses(applied, line.packSize, line.dosesPerUnit)
       : applied;
     setWarnings(
-      value != null && appliedQuantity !== value
+      requestedPacks != null && appliedQuantity !== value
         ? [
-            t('messages.over-allocated-line', {
-              quantity: formatNumber(appliedQuantity),
-              issueQuantity: formatNumber(value),
-            }),
+            {
+              appliedPacks: applied,
+              requestedPacks,
+              packSize: line.packSize,
+              dosesPerUnit: line.dosesPerUnit,
+            },
           ]
         : []
     );
@@ -855,10 +1168,23 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
   const setVvmStatus = (id: string, status: VvmStatus | null) => {
     const index = draft.findIndex(line => line.id === id);
     if (index < 0) return;
-    setDraft(index, 'vvmStatus', status);
+    // A copy, not the picker's own option: the store merges a later choice
+    // into the object it holds, which would change the option list.
+    setDraft(
+      index,
+      'vvmStatus',
+      status
+        ? {
+            id: status.id,
+            description: status.description,
+            unusable: status.unusable,
+            priority: status.priority,
+          }
+        : null
+    );
     if (status?.unusable) {
       // The forced zero is a per-batch packs change like any other — the
-      // Issue field mirrors it (AC-AL16, OMS-REG-DIST-03.40).
+      // Issue field mirrors it (OMS-REG-SMV-11.24/.25, OMS-REG-DIST-03.40).
       setDraft(index, 'numberOfPacks', 0);
       syncIssueValue();
     }
@@ -888,6 +1214,9 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
           // variance reasons are echoed through (see ./saveLineInputs).
           lines: toSaveLineInputs(draft, transferComment()),
           placeholderQuantity: placeholderUnits(),
+          // The scanned barcode (.139): the server records it on the lines;
+          // it's proposed for the item once they've saved.
+          ...(scan()?.code ? { barcode: scan()?.code } : {}),
         },
       },
       // Wire trap (contract § issuing lines): saveOutboundShipmentItemLines
@@ -901,6 +1230,10 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
     }
     if (result.kind !== 'success') return false;
     props.onCommitted();
+    // The lines are saved whatever this does (proposeIssuedBarcode).
+    void proposeIssuedBarcode(props.storeId, scan(), current.id);
+    // The scan is spent: it named this item only.
+    setScan(undefined);
     return true;
   };
 
@@ -1029,7 +1362,7 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
         textLabel: () => t('description.used-in-auto-allocation'),
       },
       cell: info => (
-        <Show when={willAutoAllocate(info.row.original)}>
+        <Show when={props.editable && willAutoAllocate(info.row.original)}>
           <Popover
             // Two renderings, one per view (DataTable.module.css § flag
             // cells): the bare check in the grid, a green StatusBadge chip
@@ -1088,13 +1421,20 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
       // The row-status badges follow (Expired / Near expiry / On hold —
       // ui-standards § table interaction, D111/D112): word chips in table
       // view; cards hide them ([data-row-badges]) and carry the states as
-      // their after-the-title chips instead.
+      // their after-the-title chips instead. A batch on an auto-created
+      // variant, which only holds a barcode, has no marker: the variant list
+      // leaves it out (decisions/2026-09-30_barcodes.md, Option 6).
       cell: info => {
         const line = info.row.original;
         return (
           <span class={styles.batchCell}>
             {line.batch ?? '—'}
-            <Show when={line.itemVariantId}>
+            <Show
+              when={
+                variants().some(variant => variant.id === line.itemVariantId) &&
+                line.itemVariantId
+              }
+            >
               {variantId => (
                 <Popover
                   trigger={<InfoIcon />}
@@ -1114,6 +1454,11 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
               expired={lineExpired(line)}
               nearExpiry={lineNearExpiry(line)}
               held={lineHeld(line)}
+              otherCampaign={
+                lineOtherCampaign(line)
+                  ? `${t('label.activity')}: ${line.campaign?.name ?? t('label.none')}`
+                  : undefined
+              }
             />
           </span>
         );
@@ -1147,7 +1492,7 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
                   label={t('label.vvm-status')}
                   hideLabel
                   size="small"
-                  disabled={rowDisabled(line)}
+                  disabled={inputsDisabled(line)}
                   value={line.vvmStatus?.id}
                   onChange={status => setVvmStatus(line.id, status)}
                 />
@@ -1156,15 +1501,26 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
           } satisfies Column<DraftLine, never, GroupKey>,
         ]
       : []),
+    // Program and Campaign — two independent fields on the batch, so two
+    // read-only columns: one combined column would hide the program on a batch
+    // carrying both.
     {
       c: {
-        accessor: line => line.campaign?.name ?? line.program?.name ?? '',
-        id: 'campaign',
+        accessor: line => line.program?.name ?? '',
+        id: 'program',
       },
-      // Wide enough that the two-word header doesn't wrap mid-word.
-      size: remToPx(12.5),
-      header: () => t('label.campaign'),
+      header: () => t('label.program'),
       cardGroup: 'pricing',
+      ...getCellDefinition('program'),
+    },
+    {
+      c: {
+        accessor: line => line.campaign?.name ?? '',
+        id: 'activity',
+      },
+      header: () => t('label.activity'),
+      cardGroup: 'pricing',
+      ...getCellDefinition('activity'),
     },
     {
       c: { accessor: line => line.location?.code ?? '', id: 'location' },
@@ -1251,46 +1607,36 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
       : []),
     {
       // In-store stock — re-expressed in doses under the doses lens (old-app
-      // parity). Static per row, so an accessor is safe: a lens flip rebuilds
-      // the whole column set (columns() reads the lens), unlike the in-place
-      // per-batch edits the canAllocate note covers.
-      c: {
-        accessor: line =>
-          dosesView()
-            ? packsToDoses(line.inStorePacks, line.packSize, line.dosesPerUnit)
-            : line.inStorePacks,
-        id: 'inStorePacks',
-      },
+      // parity). The cell reads the row, not info.getValue(): TanStack caches
+      // each row's accessor value by column id for as long as the row model
+      // lives, and a lens flip rebuilds the columns but not the rows — so a
+      // cached value would keep the previous lens's figure under the new
+      // header (#2067).
+      c: { accessor: inStoreFigure, id: 'inStorePacks' },
       header: () =>
         dosesView() ? t('label.in-store-doses') : t('label.in-store'),
       cardGroup: 'batch',
       ...getNumberCell(),
+      cell: info => (
+        <Num value={displayNumber(inStoreFigure(info.row.original))} />
+      ),
       // No CELL_DEF key — "In store (doses)" is the binding constraint.
       size: remToPx(7),
     },
     {
       // Allocatable stock — an ON-HOLD batch (stock line or location) shows 0
       // (old-app parity: nothing here may be issued); doses under the doses
-      // lens.
-      c: {
-        accessor: line => {
-          if (line.stockLineOnHold || line.location?.onHold) return 0;
-          return dosesView()
-            ? packsToDoses(
-                line.availablePacks,
-                line.packSize,
-                line.dosesPerUnit
-              )
-            : line.availablePacks;
-        },
-        id: 'availablePacks',
-      },
+      // lens. Read from the row for the reason In store is.
+      c: { accessor: availableFigure, id: 'availablePacks' },
       header: () =>
         dosesView()
           ? t('label.available-doses')
           : t('label.available-in-packs'),
       cardGroup: 'batch',
       ...getCellDefinition('availablePacks'),
+      cell: info => (
+        <Num value={displayNumber(availableFigure(info.row.original))} />
+      ),
     },
     {
       // Packs issued from this batch (OMS-REG-DIST-03.19), bounded 0…available —
@@ -1326,7 +1672,7 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
                 : line.availablePacks
             }
             decimalLimit={2}
-            disabled={rowDisabled(line)}
+            disabled={inputsDisabled(line)}
             value={
               (dosesView()
                 ? packsToDoses(
@@ -1357,12 +1703,13 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
         const line = info.row.original;
         return (
           <>
-            {formatNumber(
-              dosesView()
-                ? line.numberOfPacks
-                : line.numberOfPacks * line.packSize,
-              { maximumFractionDigits: 2 }
-            )}
+            <Num
+              value={
+                dosesView()
+                  ? line.numberOfPacks
+                  : line.numberOfPacks * line.packSize
+              }
+            />
           </>
         );
       },
@@ -1388,7 +1735,7 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
                   size="small"
                   min={0}
                   decimalLimit={2}
-                  disabled={rowDisabled(line)}
+                  disabled={inputsDisabled(line)}
                   value={line.receivedNumberOfPacks ?? undefined}
                   onChange={value => setReceived(line.id, value ?? null)}
                 />
@@ -1406,12 +1753,13 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
                 <>
                   {/* Displayed to 2 dp (the old app's number-cell default) —
                       the raw subtraction carries float dust (2.34 − 3). */}
-                  {line.receivedNumberOfPacks == null
-                    ? ''
-                    : formatNumber(
-                        line.receivedNumberOfPacks - line.numberOfPacks,
-                        { maximumFractionDigits: 2 }
-                      )}
+                  {line.receivedNumberOfPacks == null ? (
+                    ''
+                  ) : (
+                    <Num
+                      value={line.receivedNumberOfPacks - line.numberOfPacks}
+                    />
+                  )}
                 </>
               );
             },
@@ -1431,9 +1779,10 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
         const line = info.row.original;
         return (
           <>
-            {formatNumber((line.volumePerPack ?? 0) * line.numberOfPacks, {
-              maximumFractionDigits: 2,
-            })}
+            <Num
+              value={(line.volumePerPack ?? 0) * line.numberOfPacks}
+              volume
+            />
           </>
         );
       },
@@ -1507,6 +1856,22 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
         () => <AlertTriangleIcon />
       ),
     },
+    {
+      // Other-campaign flag, CARD-ONLY — the companion to the table's "Not for
+      // this activity" badge beside the batch code, which cards hide.
+      c: { accessor: lineOtherCampaign, id: 'otherCampaign' },
+      header: () => t('label.not-for-this-activity'),
+      ...getFlagCell(
+        t('label.not-for-this-activity'),
+        {
+          headerPosition: 'badge',
+          hideOnTable: true,
+          hideFromColumnSettings: true,
+        },
+        undefined,
+        () => <InfoIcon />
+      ),
+    },
   ];
 
   return (
@@ -1541,7 +1906,13 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
       // The sibling line editors already read this way — requisitions and
       // internal orders hide theirs too, and inbound's / stocktakes' title slot
       // is the item selector itself, so none of them paints a text heading (#872).
-      title={updateMode() ? t('heading.edit-line') : t('button.add-item')}
+      title={
+        !props.editable
+          ? t('heading.view-line')
+          : updateMode()
+            ? t('heading.edit-line')
+            : t('button.add-item')
+      }
       titleHidden
       actionsLead={
         // The footer's message slot, sharing the buttons' row rather than
@@ -1555,12 +1926,17 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
           fallback={
             <Show when={item()}>
               <HStack gap="md">
-                <span>
-                  {t('label.unallocated')}: {formatNumber(placeholderUnits())}
+                {/* In doses under the doses lens, units otherwise — see
+                  placeholderFigures. */}
+                <span data-testid="outbound-unallocated-units">
+                  {t('label.unallocated')}:{' '}
+                  <Num value={placeholderFigures().placeholder} />
                 </span>
-                <span>
-                  {t('label.total-units')}:{' '}
-                  {formatNumber(issuedUnits() + placeholderUnits())}
+                <span data-testid="outbound-total-units">
+                  {dosesView()
+                    ? t('label.total-doses')
+                    : t('label.total-units')}
+                  : <Num value={placeholderFigures().total} />
                 </span>
               </HStack>
             </Show>
@@ -1584,7 +1960,15 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
         </Switch>
       }
       actions={
-        <>
+        <Show
+          when={props.editable}
+          fallback={
+            <DialogCloseButton
+              data-testid="dialog-button-cancel"
+              onClick={props.onClose}
+            />
+          }
+        >
           <CancelButton
             data-testid="dialog-button-cancel"
             onClick={props.onClose}
@@ -1622,7 +2006,7 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
               onClick={onOkNext}
             />
           </Show>
-        </>
+        </Show>
       }
     >
       {/* The header row (spec S4, D76): Item picker · Issue + Allocate-in ·
@@ -1630,8 +2014,10 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
           drops to its own row as space runs out (see the module CSS). The
           registry's inset grouping panel holds them, so the cluster reads as one
           thing the modal acts on rather than four controls loose against the
-          panel (#872). */}
-      <InsetPanel class={styles.headerPanel}>
+          panel (#872). In the full-screen sheet the panel is the dialog's
+          heading strip instead (`dialogHeader`, #246): the title is hidden,
+          so this cluster stands where the stocktake editor's picker does. */}
+      <InsetPanel class={styles.headerPanel} dialogHeader>
         <div class={styles.headerRow}>
           {/* The shared server-searched item lookup (spec S4 — the registry's
             async catalogue-lookup; no client-side cached cap), locked in
@@ -1643,7 +2029,8 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
             <ItemSearch
               label={t('label.item')}
               storeId={props.storeId}
-              disabled={updateMode() || saving()}
+              includeHiddenWithStock
+              disabled={itemLocked() || saving()}
               focusTarget={itemSearch}
               value={item()?.id}
               selectedItem={item()}
@@ -1667,28 +2054,38 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
               height — NumberField's "small" (2.25rem) and Select's "sm"
               (1.75rem — the Pagination scale) don't align with each other. */}
             <div class={styles.issueGroup}>
+              {/* onIssueChange answers in place, and past New its answer can
+                  be the figure the field already holds (an over-request where
+                  the line holds everything available) — which the field could
+                  not tell from no answer, so it is told (NumberField's
+                  contract). */}
               <NumberField
                 label={t('label.issue')}
                 min={0}
+                parentAnswersSynchronously
                 data-testid="issue-quantity-input"
                 ref={issueField.ref}
                 value={issueValue()}
-                disabled={saving()}
+                disabled={saving() || !props.editable}
                 onChange={onIssueChange}
               />
               <Select
                 label={t('label.units')}
+                testId="allocate-in-select"
                 value={allocateInValue()}
+                disabled={!props.editable}
                 options={[
                   { value: 'units', label: unitName() },
-                  // The doses lens (AC-AL7): vaccine items under the
+                  // The doses lens (OMS-REG-SMV-11.19/.20): vaccine items under the
                   // manage-vaccines-in-doses preference only.
                   ...(prefs().manageVaccinesInDoses && item()?.isVaccine
                     ? [{ value: 'doses', label: t('label.doses') }]
                     : []),
                   ...distinctPackSizes().map(size => ({
                     value: `packs-${size}`,
-                    label: t('label.packs-of-pack-size', { packSize: size }),
+                    label: t('label.packs-of-pack-size', {
+                      packSize: roundedText(size),
+                    }),
                   })),
                 ]}
                 onValueChange={value => {
@@ -1708,17 +2105,35 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
               Issue's and Units' (the registry's read-only labelled value at
               variant="field": read-only reads from the ABSENCE of an input box,
               never from a different label treatment). #872, Ling's mockup. */}
-            <div class={styles.availableStat}>
-              <LabelledValue label={t('label.available')} variant="field">
-                {/* The value takes an input's height so this label lands on the
+            <Show when={props.editable}>
+              <div class={styles.availableStat}>
+                <LabelledValue label={t('label.available')} variant="field">
+                  {/* The value takes an input's height so this label lands on the
                     same line as Issue's and Units': a labelled value is shorter
                     than a labelled input, and the row's end-alignment would
                     otherwise drop its label below theirs. */}
-                <span class={styles.availableValue}>
-                  {formatNumber(availableUnits())} {unitName()}
-                </span>
-              </LabelledValue>
-            </div>
+                  <span class={styles.availableValue}>
+                    {/* Under the doses lens: doses, with the units behind them
+                      (old-app parity — "Available: 99,968 doses (9,997
+                      vials)", whole numbers both; #2067). */}
+                    <Show
+                      when={dosesView()}
+                      fallback={
+                        <>
+                          <Num value={availableUnits()} /> {unitName()}
+                        </>
+                      }
+                    >
+                      {t('label.available-doses-with-units', {
+                        doseCount: roundedText(sumAvailableDoses(draft), 0),
+                        unitCount: roundedText(Math.round(availableUnits()), 0),
+                        unitName: unitName(),
+                      })}
+                    </Show>
+                  </span>
+                </LabelledValue>
+              </div>
+            </Show>
             {/* The supplier comment (spec S4) — this store's reason for
                 sending a different quantity than the customer asked for.
                 Labelled plain "Comment" here: this store IS the supplier, so
@@ -1757,6 +2172,12 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
         </div>
       </InsetPanel>
 
+      <Show when={props.scanDiscarded}>
+        <Alert severity="warning" testId="scan-discarded">
+          {t('messages.close-line-editor-to-scan')}
+        </Alert>
+      </Show>
+
       {/* The grid + footer + banners keep their own item gate — the header
           row above renders its picker item-less in add mode. Before a pick, a
           centred prompt says what the empty body is waiting for (as the
@@ -1764,21 +2185,48 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
       <Show
         when={item()}
         fallback={
-          <EmptyState
-            graphic={false}
-            message={t('messages.select-item-to-issue')}
-          />
+          <Stack gap="sm">
+            {/* A scan that resolved no item (.43): say so, then wait for the
+                pick like any add-mode open. */}
+            <Show when={scan() && !scan()?.item}>
+              <Alert severity="warning" testId="scan-no-matching-item">
+                {t('error.no-matching-item')}
+              </Alert>
+            </Show>
+            <EmptyState
+              graphic={false}
+              message={t('messages.select-item-to-issue')}
+            />
+          </Stack>
         }
       >
         {/* The working area: the batch grid and the advisories under it scroll
             TOGETHER, so a message costs nothing until you reach the end of the
             cards (the table lays out at content height here — DataTable's
             `fitContent` — instead of owning a scroll box of its own). */}
-        <div class={styles.workArea}>
+        {/* DIALOG_SCROLL: this is the editor's OWN scroll box between the
+            dialog body and its main table, so in the full-screen sheet the
+            Dialog widens it to the sheet edges the way it widens its own
+            scroll region — otherwise the grid's edge-to-edge bleed would be
+            clipped here, hiding the first and last columns (the chain rule on
+            DialogProps.size, #246). */}
+        <div class={styles.workArea} {...DIALOG_SCROLL}>
+          {/* A scan narrowed the batches: say so, and let the user clear it
+              (.211) — the rows it ruled out sink and disable. */}
+          <Show when={scanNarrowing()}>
+            {narrowing => (
+              <ScanNarrowedNotice
+                batch={narrowing().batch}
+                nothingLeft={narrowing().nothingLeft}
+                onShowAll={() => setScanExcludedIds(new Set<string>())}
+              />
+            )}
+          </Show>
           {/* Batch grid: one row per available batch, FEFO-ordered; barred rows
-              disabled (AC-AL2 / AC-AL8). */}
+              disabled (OMS-REG-SMV-11.26/.31). */}
           <div class={styles.batchGrid}>
             <DataTable
+              dialogTable
               columns={columns()}
               rows={draftRows()}
               rowKey={line => line.id}
@@ -1796,7 +2244,7 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
               // as one. Card view only — see the prop.
               fitContent
               // The ONE row colour this grid spends: the disabled grey on a
-              // barred or non-allocatable batch (AC-AL2/AL8/AL15). Its former
+              // barred or non-allocatable batch (OMS-REG-SMV-11.26/.31/.37). Its former
               // status tints — expired red, held amber, allocated green — are
               // gone (2026-08-21, D111 revised); the badges beside each batch
               // code, the On-hold column, the reddened Expiry-date cell and
@@ -1824,21 +2272,51 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
             {/* The shortfall that became a placeholder — a consequence of the
                 Issue entry, so it reads with the batches it failed to fill,
                 not up in the header row where it reflowed the inputs as the
-                user typed. */}
+                user typed. In the footer's figures, doses under the doses
+                lens (old-app parity). */}
             <Show when={placeholderUnits() > 0}>
-              <Alert severity="info">
-                {t('messages.placeholder-allocated-units', {
-                  requestedQuantity: formatNumber(
-                    issuedUnits() + placeholderUnits()
-                  ),
-                  placeholderQuantity: formatNumber(placeholderUnits()),
-                })}
+              <Alert severity="info" testId="outbound-placeholder-notice">
+                {t(
+                  dosesView()
+                    ? 'messages.placeholder-allocated-doses'
+                    : 'messages.placeholder-allocated-units',
+                  {
+                    requestedQuantity: roundedText(placeholderFigures().total),
+                    placeholderQuantity: roundedText(
+                      placeholderFigures().placeholder
+                    ),
+                  }
+                )}
               </Alert>
             </Show>
 
+            {/* Issuing stock that is not held for the Activity the customer
+                asked for — advisory only (issue 595). */}
+            <Show when={activityMismatchBanner()}>
+              {mismatch => (
+                <Alert
+                  severity="warning"
+                  testId="outbound-activity-mismatch-warning"
+                >
+                  {tPlural(
+                    'messages.issued-stock-not-for-activity',
+                    mismatch().batches,
+                    {
+                      count: mismatch().batches,
+                      activity: mismatch().activity,
+                    }
+                  )}
+                </Alert>
+              )}
+            </Show>
+
             {/* Stacked warning banners (spec S4 § warnings). */}
-            <For each={warnings()}>
-              {message => <Alert severity="warning">{message}</Alert>}
+            <For each={banners()}>
+              {banner => (
+                <Alert severity={banner.severity} testId={banner.testId}>
+                  {banner.message}
+                </Alert>
+              )}
             </For>
           </Stack>
         </div>

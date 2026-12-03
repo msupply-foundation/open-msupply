@@ -1,6 +1,5 @@
 import { children, For, Show, type JSX } from 'solid-js';
 import { t } from '../../../intl';
-import { ChevronLeftIcon } from '../../icons';
 import { useShellSection } from '../AppShell/shellContext';
 import styles from './Breadcrumb.module.css';
 
@@ -41,6 +40,14 @@ export interface BreadcrumbProps {
   icon?: JSX.Element;
   /** The trail, root first, current page last. The page owns this data. */
   crumbs: Crumb[];
+  /**
+   * The record's status, shown right after the leaf on the title's line — a
+   * StatusChip, or a StatusMenu where the status can be changed here (the
+   * encounter screen). Part of the trail so it wraps with the title and the
+   * header measures it with the crumbs; outside the leaf's <h1>, so the page's
+   * name stays the record's.
+   */
+  status?: JSX.Element;
 }
 
 /*
@@ -49,18 +56,12 @@ export interface BreadcrumbProps {
  * The leaf renders as the page's <h1> (the page title lives in the breadcrumb
  * tail, current-app style — so pages must not render another h1; see
  * kdd/page-composition, shell integration). Separators are aria-hidden list
- * items. Hand-rolled: links + separators carry no interaction contract worth
- * buying. Ported from the RnD prototype's Breadcrumbs.
+ * items. A `status` rides the end of the trail, after the leaf. Hand-rolled:
+ * links + separators carry no interaction contract worth buying. Ported from
+ * the RnD prototype's Breadcrumbs.
  */
 export const Breadcrumb = (props: BreadcrumbProps) => {
   const isLast = (index: number) => index === props.crumbs.length - 1;
-  /*
-   * The immediate parent — where "up one level" goes (KB-X5's destination, and
-   * on a touch device the only visible way off a detail screen). It alone gets
-   * the back marker; crumbs further up the trail stay plain links, so the
-   * marker keeps meaning "out of here" rather than "this is a link".
-   */
-  const isParent = (index: number) => index === props.crumbs.length - 2;
   // The nav group's glyph for the current route, supplied by the shell — every
   // page in the shell shows one without asking (shellContext › ShellSection).
   const section = useShellSection();
@@ -71,6 +72,7 @@ export const Breadcrumb = (props: BreadcrumbProps) => {
   // Resolved once — a JSX prop read twice builds two element trees
   // (kdd/solid-reactivity-pitfalls §3).
   const icon = children(() => props.icon ?? sectionIcon());
+  const status = children(() => props.status);
 
   return (
     <nav class={styles.breadcrumb} aria-label={t('label.breadcrumb')}>
@@ -120,14 +122,6 @@ export const Breadcrumb = (props: BreadcrumbProps) => {
                       })
                     }
                   >
-                    {/* Inside the link, not beside it: the marker is part of
-                        the thing you press, so it grows the tap target instead
-                        of sitting next to it as dead pixels. It carries the
-                        icon set's own aria-hidden, so the link's accessible
-                        name stays the label alone. */}
-                    <Show when={isParent(index())}>
-                      <ChevronLeftIcon class={styles.backChevron} />
-                    </Show>
                     {crumb.label}
                   </a>
                 </Show>
@@ -136,6 +130,9 @@ export const Breadcrumb = (props: BreadcrumbProps) => {
           )}
         </For>
       </ol>
+      <Show when={status()}>
+        <span class={styles.status}>{status()}</span>
+      </Show>
     </nav>
   );
 };

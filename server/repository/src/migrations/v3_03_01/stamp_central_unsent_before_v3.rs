@@ -1,4 +1,4 @@
-use crate::{migrations::*, StorageConnection};
+use crate::{StorageConnection, migrations::*};
 use diesel::{
     dsl::{max, not, sql},
     prelude::*,

@@ -3,7 +3,7 @@ use crate::{
     activity_log::system_activity_log_entry,
     number::next_number,
     preference::{Preference, PreventTransfersMonthsBeforeInitialisation},
-    pricing::item_price::{get_pricing_for_items, ItemPriceLookup},
+    pricing::item_price::{ItemPriceLookup, get_pricing_for_items},
     processors::transfer::requisition::RequisitionTransferOutput,
     requisition::common::{get_indicative_price_pref, get_lines_for_requisition},
     store_preference::get_store_preferences,
@@ -11,13 +11,13 @@ use crate::{
 };
 use chrono::{Months, Utc};
 use repository::{
-    indicator_value::{IndicatorValueFilter, IndicatorValueRepository},
     ActivityLogType, ApprovalStatusType, EqualFilter, IndicatorValueRow,
     IndicatorValueRowRepository, ItemRow, MasterListFilter, MasterListLineFilter,
     MasterListLineRepository, MasterListRepository, NumberRowType, RepositoryError, Requisition,
     RequisitionLine, RequisitionLineRow, RequisitionLineRowRepository, RequisitionRow,
     RequisitionRowRepository, RequisitionStatus, RequisitionType, StorageConnection, StoreFilter,
     StoreRepository,
+    indicator_value::{IndicatorValueFilter, IndicatorValueRepository},
 };
 use util::uuid::uuid;
 
@@ -35,9 +35,11 @@ impl RequisitionTransferProcessor for CreateResponseRequisitionProcessor {
     /// 2. Source requisition is Request requisition
     /// 3. Source requisition is Status is Sent
     /// 4. Response requisition does not exist (no link is found for source requisition)
+    /// 5. Source requisition's store is not the receiving store (a request to this store's own name)
+    /// 6. Source requisition was not sent before the cutoff set by the PreventTransfersMonthsBeforeInitialisation preference
     ///
     /// Only runs once:
-    /// 5. Because new response requisition is linked to source requisition when it's created and `4.` will never be true again
+    /// 7. Because new response requisition is linked to source requisition when it's created and `4.` will never be true again
     fn try_process_record(
         &self,
         connection: &StorageConnection,
@@ -62,6 +64,10 @@ impl RequisitionTransferProcessor for CreateResponseRequisitionProcessor {
             return Ok(RequisitionTransferOutput::HasResponse);
         }
         // 5.
+        if &request_requisition.requisition_row.store_id == other_party_store_id {
+            return Ok(RequisitionTransferOutput::TransferToSelf);
+        }
+        // 6.
         if let Some(sent_datetime) = request_requisition.requisition_row.sent_datetime {
             let pref_months = PreventTransfersMonthsBeforeInitialisation {}
                 .load(connection, None)
@@ -254,7 +260,7 @@ fn generate_response_requisition(
         max_months_of_stock: request_requisition_row.max_months_of_stock,
         min_months_of_stock: request_requisition_row.min_months_of_stock,
         comment: Some(comment),
-        // 5.
+        // 7.
         linked_requisition_id: Some(request_requisition_row.id.clone()),
         expected_delivery_date: request_requisition_row.expected_delivery_date,
         program_id: request_requisition_row.program_id.clone(),
@@ -326,9 +332,10 @@ fn generate_response_requisition_lines(
                 price_per_unit,
                 available_volume,
                 location_type_id,
-                forecast_total_doses,
-                forecast_total_units,
-                vaccine_courses,
+                forecast_method,
+                forecast_monthly_consumption,
+                forecast_data,
+                campaign_id,
             },
         item_row: ItemRow { id: item_id, .. },
         requisition_row: _,
@@ -353,6 +360,7 @@ fn generate_response_requisition_lines(
             id: uuid(),
             requisition_id: response_requisition.id.to_string(),
             item_id: item_id,
+            campaign_id,
             requested_quantity,
             suggested_quantity,
             available_stock_on_hand,
@@ -371,9 +379,9 @@ fn generate_response_requisition_lines(
             available_volume,
             location_type_id,
             price_per_unit,
-            forecast_total_units,
-            forecast_total_doses,
-            vaccine_courses,
+            forecast_method,
+            forecast_monthly_consumption,
+            forecast_data,
             // Default
             supply_quantity: 0.0,
             approved_quantity: 0.0,
@@ -426,13 +434,13 @@ mod test {
     use super::*;
     use chrono::{NaiveDate, NaiveDateTime};
     use repository::{
-        mock::{
-            mock_item_a, mock_item_b, mock_name_b, mock_request_draft_requisition, mock_store_b,
-            MockData, MockDataInserts,
-        },
-        test_db::setup_all_with_data,
         PreferenceRow, RequisitionFilter, RequisitionLineFilter, RequisitionLineRepository,
         RequisitionRepository, SyncLogV5V6Row,
+        mock::{
+            MockData, MockDataInserts, mock_item_a, mock_item_b, mock_name_b,
+            mock_request_draft_requisition, mock_store_b,
+        },
+        test_db::setup_all_with_data,
     };
 
     #[actix_rt::test]
@@ -467,6 +475,7 @@ mod test {
 
         let requisition_row_old = RequisitionRow {
             id: "requisition_row_old".to_string(),
+            store_id: mock_store_b().id,
             status: RequisitionStatus::Sent,
             created_datetime: NaiveDateTime::new(
                 NaiveDate::from_ymd_opt(2020, 6, 6).unwrap(),
@@ -530,20 +539,25 @@ mod test {
                 result,
                 RequisitionTransferOutput::BeforeInitialisationMonths
             ),
-            "The old requisition should have been skipped due to initialisation months check, got: {:?}", result
+            "The old requisition should have been skipped due to initialisation months check, got: {:?}",
+            result
         );
 
         let result = processor
             .try_process_record(&connection, &requisition_transfer_new)
             .unwrap();
-        assert!(matches!(result, RequisitionTransferOutput::Processed(_)),
-        "The new requisition should have had a transfer generated as it is less than 3 months before initialisation date. Got: {:?}", result);
+        assert!(
+            matches!(result, RequisitionTransferOutput::Processed(_)),
+            "The new requisition should have had a transfer generated as it is less than 3 months before initialisation date. Got: {:?}",
+            result
+        );
     }
 
     #[actix_rt::test]
     async fn test_create_response_requisition_price_per_unit() {
         let requisition_row = RequisitionRow {
             id: "requisition_row".to_string(),
+            store_id: mock_store_b().id,
             status: RequisitionStatus::Sent,
             created_datetime: NaiveDateTime::new(
                 NaiveDate::from_ymd_opt(2020, 6, 6).unwrap(),
@@ -634,11 +648,7 @@ mod test {
         assert_eq!(
             response_lines
                 .iter()
-                .filter(|l| {
-                    l.requisition_line_row
-                        .price_per_unit
-                        .is_none()
-                })
+                .filter(|l| { l.requisition_line_row.price_per_unit.is_none() })
                 .count(),
             1,
             "The other line should have None as its value, copied from the original line that also has None"

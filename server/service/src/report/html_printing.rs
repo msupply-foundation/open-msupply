@@ -1,14 +1,16 @@
-use std::{fs, path::PathBuf, str::FromStr};
+use std::{fs, net::TcpListener, path::PathBuf, str::FromStr};
 
-use headless_chrome::{types::PrintToPdfOptions, Browser, LaunchOptionsBuilder};
+use headless_chrome::{
+    Browser, LaunchOptionsBuilder, browser::default_executable, types::PrintToPdfOptions,
+};
 
 /// Converts a HTML report to a PDF file and returns the PDF bytes.
 ///
 /// Rendering is done by headless Chrome/Chromium, so a Chrome/Chromium binary must
 /// be available on the server. The standard Docker image bundles Chromium's headless
 /// shell (see the Dockerfile); `headless_chrome` locates the binary via the `CHROME`
-/// environment variable or the `PATH`. If it can't be launched, we surface an
-/// actionable error rather than the raw internal message. See issue #12289.
+/// environment variable or the `PATH`. If it can't be launched, we surface a
+/// clear error rather than the raw internal message. See issue #12289.
 pub fn html_to_pdf(
     temp_dir: &str,
     document: &str,
@@ -55,20 +57,33 @@ pub fn html_to_pdf(
     // the sandbox stays enabled by default.
     let sandbox = std::env::var("OMS_HEADLESS_CHROME_NO_SANDBOX").is_err();
 
+    // Find the binary here rather than inside Browser::new, so a missing
+    // Chrome/Chromium gets a different message from one that fails to start.
+    let chrome_path = default_executable().map_err(|err| {
+        anyhow::anyhow!(
+            "Could not find Chrome/Chromium on the server for PDF export ({err}). \
+             Install a Chrome/Chromium binary (the standard Docker image bundles it) \
+             or set the CHROME environment variable to its path; see the deployment docs."
+        )
+    })?;
+
+    // With a port given, headless_chrome starts Chrome once; without one it
+    // retries up to 11 times. If another process takes the port before Chrome
+    // does, the export fails rather than retrying.
+    let port = TcpListener::bind(("127.0.0.1", 0))?.local_addr()?.port();
+
     // create a new browser and a tab in that browser using headless-chrome
     let launch_options = LaunchOptionsBuilder::default()
         .headless(true)
         .sandbox(sandbox)
+        .path(Some(chrome_path.clone()))
+        .port(Some(port))
         .build()?;
 
-    // Browser::new is where a missing or unlaunchable Chrome/Chromium binary
-    // surfaces (e.g. "Could not auto detect a chrome executable"). Wrap it with an
-    // actionable message instead of leaking the raw headless_chrome error. See #12289.
     let browser = Browser::new(launch_options).map_err(|err| {
         anyhow::anyhow!(
-            "could not launch headless Chrome/Chromium for PDF export ({err}). \
-             Install a Chrome/Chromium binary (the standard Docker image bundles it) \
-             or set the CHROME environment variable to its path; see the deployment docs."
+            "Could not run Chrome/Chromium on the server for PDF export ({}: {err}).",
+            chrome_path.display()
         )
     })?;
 

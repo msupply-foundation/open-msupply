@@ -1,8 +1,10 @@
+import { reasonName } from '@/domain/asset';
 import { createMemo, createResource, createSignal, For, Show } from 'solid-js';
 import type { Component } from 'solid-js';
 import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
 import { localisedDate, t } from '@/intl';
+import { instantBoundsFromCalendarDates } from '@/intl/calendarDate';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { ContentContainer } from '@/ui/layout/ContentContainer/ContentContainer';
 import { HStack } from '@/ui/layout/Stack/HStack';
@@ -41,6 +43,13 @@ export interface StatusHistoryTabProps {
   assetId: string;
   /** Only a cold room records mappings, so only it offers that kind (OMS-REG-CCE-06.38). */
   isColdRoom: boolean;
+  /**
+   * Bumped by the detail screen whenever an entry is recorded. The filters
+   * alone do not change when one is, so without this the list the user is
+   * looking at keeps the answer it already has and the new entry only appears
+   * once the tab is left and re-entered (OMS-REG-CCE-06.18).
+   */
+  refreshVersion: number;
 }
 
 export const StatusHistoryTab: Component<StatusHistoryTabProps> = props => {
@@ -48,36 +57,35 @@ export const StatusHistoryTab: Component<StatusHistoryTabProps> = props => {
   const [toDate, setToDate] = createSignal('');
   const [kind, setKind] = createSignal<LogEventFilter>('all');
 
-  const variables = createMemo(() => ({
-    storeId: props.storeId,
-    filter: {
-      assetId: { equalTo: props.assetId },
-      ...logKindFilter(kind(), ASSET_STATUSES),
-      // Each picked day is the DEVICE-LOCAL day, widened to instants
-      // (ui-standards/inputs § timezone authority).
-      ...(fromDate() || toDate()
-        ? {
-            logDatetime: {
-              ...(fromDate()
-                ? { afterOrEqualTo: startOfLocalDay(fromDate()) }
-                : {}),
-              ...(toDate() ? { beforeOrEqualTo: endOfLocalDay(toDate()) } : {}),
-            },
-          }
-        : {}),
-    },
-    sort: [{ key: 'logDatetime' as const, desc: true }],
-  }));
+  const variables = createMemo(() => {
+    // Each picked day is the DEVICE-LOCAL day, widened to instants
+    // (ui-standards/inputs § timezone authority).
+    const logDatetime = instantBoundsFromCalendarDates(
+      fromDate() || null,
+      toDate() || null
+    );
+    return {
+      storeId: props.storeId,
+      filter: {
+        assetId: { equalTo: props.assetId },
+        ...logKindFilter(kind(), ASSET_STATUSES),
+        ...(logDatetime ? { logDatetime } : {}),
+      },
+      sort: [{ key: 'logDatetime' as const, desc: true }],
+    };
+  });
 
   // Read non-suspending: this tab first fetches when it is opened, under an
   // already-open screen's boundary (kdd/solid-reactivity-pitfalls § no
   // remounts).
   const [data] = createResource(
-    () => JSON.stringify(variables()),
-    async serialised => {
+    () => `${JSON.stringify(variables())}#${props.refreshVersion}`,
+    async key => {
       const result = await graphqlFetch(
         AssetLogsList,
-        JSON.parse(serialised) as ReturnType<typeof variables>
+        JSON.parse(key.slice(0, key.lastIndexOf('#'))) as ReturnType<
+          typeof variables
+        >
       );
       return result.kind === 'success' ? result.data.assetLogs : undefined;
     }
@@ -206,7 +214,11 @@ const LogEntry: Component<{ log: AssetLogRowFragment }> = props => {
           <DetailRow
             label={t('label.reason')}
             align="start"
-            control={<Text>{props.log.reason?.reason ?? ABSENT}</Text>}
+            control={
+              <Text>
+                {props.log.reason ? reasonName(props.log.reason) : ABSENT}
+              </Text>
+            }
           />
           <DetailRow
             label={t('label.observations')}
@@ -247,11 +259,3 @@ const LogEntry: Component<{ log: AssetLogRowFragment }> = props => {
     </TimelineItem>
   );
 };
-
-/** The picked day's first instant, in the user's own zone. */
-const startOfLocalDay = (date: string): string =>
-  new Date(`${date}T00:00:00`).toISOString();
-
-/** The picked day's inclusive last instant, in the user's own zone. */
-const endOfLocalDay = (date: string): string =>
-  new Date(`${date}T23:59:59.999`).toISOString();

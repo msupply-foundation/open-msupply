@@ -1,9 +1,10 @@
 use base64::prelude::*;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Local, Utc};
+use chrono_tz::Tz;
 use log::error;
 use repository::{
-    migrations::Version, EqualFilter, Pagination, PaginationOption, Report, ReportFilter,
-    ReportMetaData, ReportRepository, ReportRowRepository, ReportSort, RepositoryError,
+    EqualFilter, Pagination, PaginationOption, Report, ReportFilter, ReportMetaData,
+    ReportRepository, ReportRowRepository, ReportSort, RepositoryError, migrations::Version,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -14,14 +15,14 @@ use thiserror::Error;
 use util::{format_error, sanitize_filename, uuid::uuid};
 
 use crate::{
-    boajs::{call_method, BoaJsError},
+    ListError, ListResult, UploadedFile,
+    boajs::{BoaJsError, call_method},
     get_pagination_or_default, i64_to_u32,
     localisations::{Localisations, TranslationError},
     service_provider::ServiceContext,
     settings::Settings,
     standard_reports::{ReportsData, StandardReports},
     static_files::{StaticFileCategory, StaticFileService},
-    ListError, ListResult, UploadedFile,
 };
 
 use super::{
@@ -366,9 +367,15 @@ fn format_html_document(document: GeneratedReport, language: &Option<String>) ->
     } else {
         ""
     };
+    // The charset is declared first in <head> (#2850). Headless Chrome opens
+    // the PDF's HTML from a file, which carries no charset, so without the
+    // <meta> it guesses the encoding from the first 256 KB. A store logo is an
+    // all-ASCII data URL: a big one pushes every non-ASCII character past that
+    // point, and Chrome decodes the UTF-8 as Windows-1252, printing Dari as
+    // "Ø¨Ø±Ú†Ø³Ø¨" and French "Téléphone" as "TÃ©lÃ©phone".
     format!(
         "<html dir=\"{dir}\">
-    <head>{rtl_style}</head>
+    <head><meta charset=\"utf-8\">{rtl_style}</head>
     <body>
         <table class=\"paging\">
             <thead>
@@ -393,6 +400,53 @@ fn format_html_document(document: GeneratedReport, language: &Option<String>) ->
         document.document,
         document.footer.unwrap_or("".to_string())
     )
+}
+
+#[cfg(test)]
+mod format_html_document_test {
+    use super::{GeneratedReport, format_html_document};
+
+    fn wrap(language: Option<&str>) -> String {
+        format_html_document(
+            GeneratedReport {
+                document: "<p>برچسب حمل‌ونقل</p>".to_string(),
+                header: Some("<p>header</p>".to_string()),
+                footer: None,
+            },
+            &language.map(str::to_string),
+        )
+    }
+
+    // #2850: browsers only look for a <meta charset> in the first 1024 bytes,
+    // and it has to come before any content, or Chrome guesses the encoding.
+    fn assert_declares_utf8_first(html: &str) {
+        let lower = html.to_ascii_lowercase();
+        let meta = lower
+            .find("<meta charset=\"utf-8\">")
+            .expect("declares UTF-8");
+        assert!(meta < 1024, "<meta charset> at byte {meta}, past 1024");
+        // Only the rtl wrapper has a <style>; every wrapper has a body and content.
+        assert!(lower.contains("<body") && lower.contains("<p>"));
+        for later in ["<style", "<body", "<p>"] {
+            if let Some(at) = lower.find(later) {
+                assert!(meta < at, "<meta charset> comes after {later}");
+            }
+        }
+    }
+
+    #[test]
+    fn declares_utf8_first_left_to_right() {
+        assert_declares_utf8_first(&wrap(None));
+        assert_declares_utf8_first(&wrap(Some("fr")));
+    }
+
+    #[test]
+    fn declares_utf8_first_right_to_left() {
+        // Dari takes the rtl branch, which adds a <style> to <head>.
+        let html = wrap(Some("prs"));
+        assert!(html.contains("<style>"), "the rtl wrapper has its style");
+        assert_declares_utf8_first(&html);
+    }
 }
 
 pub struct ReportService;
@@ -588,19 +642,19 @@ fn resolve_report_definition(
             "Invalid template reference: {template}"
         )));
     }
-    if let Some(header) = fully_loaded_report.index.header.clone() {
-        if !templates.contains_key(&header) {
-            return Err(ReportError::InvalidReportDefinition(format!(
-                "Invalid template header reference: {header}"
-            )));
-        }
+    if let Some(header) = fully_loaded_report.index.header.clone()
+        && !templates.contains_key(&header)
+    {
+        return Err(ReportError::InvalidReportDefinition(format!(
+            "Invalid template header reference: {header}"
+        )));
     }
-    if let Some(footer) = fully_loaded_report.index.footer.clone() {
-        if !templates.contains_key(&footer) {
-            return Err(ReportError::InvalidReportDefinition(format!(
-                "Invalid template footer reference: {footer}"
-            )));
-        }
+    if let Some(footer) = fully_loaded_report.index.footer.clone()
+        && !templates.contains_key(&footer)
+    {
+        return Err(ReportError::InvalidReportDefinition(format!(
+            "Invalid template footer reference: {footer}"
+        )));
     }
     let query_entry = fully_loaded_report
         .index
@@ -666,6 +720,41 @@ fn transform_data_boajs(data: ReportData, convert_data: String) -> Result<Report
     )
 }
 
+/// Tera's built-in `now()`, in the user's timezone rather than the server's.
+/// Without a timezone (or with one chrono-tz doesn't know) it falls back to the
+/// server's, as the built-in does. Keeps the built-in's `utc` and `timestamp`
+/// arguments.
+fn now_function(
+    timezone: Option<Tz>,
+) -> impl Fn(&HashMap<String, serde_json::Value>) -> tera::Result<tera::Value> + Send + Sync {
+    move |args| now_at(Utc::now(), timezone, args)
+}
+
+fn now_at(
+    now: DateTime<Utc>,
+    timezone: Option<Tz>,
+    args: &HashMap<String, serde_json::Value>,
+) -> tera::Result<tera::Value> {
+    let flag = |name: &str| match args.get(name) {
+        Some(value) => value.as_bool().ok_or_else(|| {
+            tera::Error::msg(format!(
+                "Function `now` received {name}={value} but `{name}` can only be a boolean"
+            ))
+        }),
+        None => Ok(false),
+    };
+    let utc = flag("utc")?;
+    if flag("timestamp")? {
+        return Ok(now.timestamp().into());
+    }
+    let datetime = match (utc, timezone) {
+        (true, _) => now.to_rfc3339(),
+        (false, Some(timezone)) => now.with_timezone(&timezone).fixed_offset().to_rfc3339(),
+        (false, None) => now.with_timezone(&Local).to_rfc3339(),
+    };
+    Ok(datetime.into())
+}
+
 fn generate_report(
     report: &ResolvedReportDefinition,
     data: serde_json::Value,
@@ -673,6 +762,11 @@ fn generate_report(
     localisations: &Localisations,
     current_language: Option<String>,
 ) -> Result<GeneratedReport, ReportError> {
+    let user_timezone = arguments
+        .as_ref()
+        .and_then(|arguments| arguments.get("timezone"))
+        .and_then(|timezone| timezone.as_str())
+        .and_then(|timezone| timezone.parse::<Tz>().ok());
     let report_data = ReportData { data, arguments };
     let report_data = transform_data(
         report_data,
@@ -716,6 +810,10 @@ fn generate_report(
         "t",
         localisations.get_translation_function(current_language),
     );
+
+    // Replaces Tera's built-in now(), which is the server's clock - UTC on
+    // Docker-hosted servers - so printed dates follow the user's clock instead.
+    tera.register_function("now", now_function(user_timezone));
 
     let mut templates: HashMap<String, String> = report
         .templates
@@ -821,8 +919,8 @@ fn resources_from_resolved_template(
         .entries
         .iter()
         .filter_map(|(name, entry)| match entry {
-            ReportDefinitionEntry::Resource(ref resource) => Some((name.clone(), resource.clone())),
-            ReportDefinitionEntry::Manifest(ref manifest) => {
+            ReportDefinitionEntry::Resource(resource) => Some((name.clone(), resource.clone())),
+            ReportDefinitionEntry::Manifest(manifest) => {
                 let Ok(value) = serde_json::to_value(manifest) else {
                     // should not happen
                     return None;
@@ -855,7 +953,7 @@ fn load_report_definition(
             return Err(ReportError::ReportDefinitionNotFound {
                 report_id: report_id.to_string(),
                 msg: "Can't find root report".to_string(),
-            })
+            });
         }
     };
     let def = serde_json::from_str::<ReportDefinition>(&row.template).map_err(|err| {
@@ -925,7 +1023,7 @@ mod report_service_test {
     use std::collections::BTreeMap;
 
     use repository::{
-        mock::MockDataInserts, test_db::setup_all, ContextType, ReportRow, ReportRowRepository,
+        ContextType, ReportRow, ReportRowRepository, mock::MockDataInserts, test_db::setup_all,
     };
 
     use crate::{
@@ -1058,7 +1156,7 @@ mod report_generation_test {
     use crate::{
         report::{
             definition::{ReportOutputType, TeraTemplate},
-            report_service::{generate_report, ResolvedReportDefinition},
+            report_service::{ResolvedReportDefinition, generate_report},
         },
         service_provider::ServiceProvider,
     };
@@ -1127,11 +1225,122 @@ mod report_generation_test {
 }
 
 #[cfg(test)]
+mod now_test {
+    use std::collections::HashMap;
+
+    use chrono::{TimeZone, Utc};
+    use chrono_tz::Tz;
+    use repository::{mock::MockDataInserts, test_db::setup_all};
+    use serde_json::json;
+
+    use super::{ResolvedReportDefinition, generate_report, now_at};
+    use crate::{
+        report::definition::{ReportOutputType, TeraTemplate},
+        service_provider::ServiceProvider,
+    };
+
+    #[test]
+    fn now_is_in_the_users_timezone() {
+        let now = Utc.with_ymd_and_hms(2026, 11, 6, 1, 10, 0).unwrap();
+        let no_args = HashMap::new();
+
+        let kabul = now_at(now, Some(Tz::Asia__Kabul), &no_args).unwrap();
+        assert_eq!(kabul, json!("2026-11-06T05:40:00+04:30"));
+
+        // Behind UTC, so the printed date is the day before
+        let los_angeles = now_at(now, Some(Tz::America__Los_Angeles), &no_args).unwrap();
+        assert_eq!(los_angeles, json!("2026-11-05T17:10:00-08:00"));
+    }
+
+    #[test]
+    fn now_keeps_the_built_in_arguments() {
+        let now = Utc.with_ymd_and_hms(2026, 11, 6, 1, 10, 0).unwrap();
+        let kabul = Some(Tz::Asia__Kabul);
+
+        let utc = now_at(
+            now,
+            kabul,
+            &HashMap::from([("utc".to_string(), json!(true))]),
+        );
+        assert_eq!(utc.unwrap(), json!("2026-11-06T01:10:00+00:00"));
+
+        let timestamp = now_at(
+            now,
+            kabul,
+            &HashMap::from([("timestamp".to_string(), json!(true))]),
+        );
+        assert_eq!(timestamp.unwrap(), json!(now.timestamp()));
+
+        let not_a_boolean = now_at(
+            now,
+            kabul,
+            &HashMap::from([("utc".to_string(), json!("yes"))]),
+        );
+        assert!(not_a_boolean.is_err());
+    }
+
+    #[actix_rt::test]
+    async fn report_now_follows_the_timezone_argument() {
+        let (_, connection, connection_manager, _) = setup_all(
+            "report_now_follows_the_timezone_argument",
+            MockDataInserts::none(),
+        )
+        .await;
+        let localisations = ServiceProvider::new(connection_manager)
+            .localisations_service
+            .get_localisations(&connection)
+            .unwrap();
+
+        let template = TeraTemplate {
+            template: r#"{{ now() | date(format="%z") }}|{{ now() | date(format="%z", timezone="Asia/Kabul") }}"#
+                .to_string(),
+            output: ReportOutputType::Html,
+        };
+        let report = ResolvedReportDefinition {
+            name: "now.html".to_string(),
+            template: "now.html".to_string(),
+            templates: HashMap::from([("now.html".to_string(), template)]),
+            ..Default::default()
+        };
+        let render = |arguments| {
+            generate_report(
+                &report,
+                json!(null),
+                arguments,
+                &localisations,
+                Some("en".to_string()),
+            )
+            .unwrap()
+            .document
+        };
+
+        // Templates that already convert to the user's timezone are unaffected
+        assert_eq!(
+            render(Some(json!({ "timezone": "Asia/Kabul" }))),
+            "+0430|+0430"
+        );
+        // A zone without daylight saving, as this reads the real clock
+        assert_eq!(
+            render(Some(json!({ "timezone": "Pacific/Pago_Pago" }))),
+            "-1100|+0430"
+        );
+
+        // Without a timezone, or with an unknown one, now() is the server's as before
+        let server_offset = chrono::Local::now().format("%z").to_string();
+        assert_eq!(render(None), format!("{server_offset}|+0430"));
+        assert_eq!(
+            render(Some(json!({ "timezone": "Narnia" }))),
+            format!("{server_offset}|+0430")
+        );
+    }
+}
+
+#[cfg(test)]
 mod report_filter_test {
     use crate::{report::report_service::report_filter_method, service_provider::ServiceProvider};
     use repository::{
-        migrations::Version, mock::MockDataInserts, test_db::setup_all, ReportFilter,
-        ReportRepository, StringFilter,
+        ReportFilter, ReportRepository, StringFilter, migrations::Version, mock::MockDataInserts,
+        test_db::setup_all,
     };
 
     // adding tests to generate reports

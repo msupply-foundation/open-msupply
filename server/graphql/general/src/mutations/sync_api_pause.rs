@@ -1,11 +1,11 @@
 use async_graphql::*;
 use graphql_core::{
-    standard_graphql_error::{validate_auth, StandardGraphqlError},
     ContextExt,
+    standard_graphql_error::{StandardGraphqlError, validate_auth},
 };
 use service::{
     auth::{Resource, ResourceAccessRequest},
-    sync::sync_api_pause::{is_sync_api_paused, set_sync_api_paused, SetSyncApiPausedError},
+    sync::sync_api_pause::{SetSyncApiPausedError, is_sync_api_paused, set_sync_api_paused},
 };
 
 /// State of central's sync API pause. Separate from `SyncPausedNode` (this server's own sync

@@ -9,6 +9,7 @@ import {
 import type { Component } from 'solid-js';
 import { useNavigate, useParams } from '@solidjs/router';
 import { graphqlFetch } from '../../../api/graphql';
+import { gated } from '../../../api/gated';
 import { t, tPlural } from '../../../intl';
 import { Page } from '../../../ui/layout/Page/Page';
 import { Header } from '../../../ui/layout/Header/Header';
@@ -30,7 +31,7 @@ import {
   AbsentValue,
   getCellDefinition,
   getFlagCell,
-  getNumberCell,
+  getVolumeCell,
   isNearOrPastExpiry,
 } from '../../../ui/elements/table/tableHelpers';
 import {
@@ -38,10 +39,7 @@ import {
   type PaginationProps,
 } from '../../../ui/elements/table/Pagination';
 import { remToPx } from '../../../ui/utils/rem';
-import {
-  useIsNavOverlay,
-  useIsShortViewport,
-} from '../../../ui/utils/createMediaQuery';
+import { useFoldTotalsIntoBar } from '../../../ui/utils/createMediaQuery';
 import { createTableConfig } from '../../../api/createTableConfig';
 import { createSidePanelOpen } from '../../../ui/layout/SidePanel/createSidePanelOpen';
 import { createAddAction } from '../../../ui/utils/keyActions';
@@ -71,6 +69,7 @@ import { CustomFieldsEditTab } from '../../../domain/customFields';
 import {
   OutboundDetail,
   OutboundLines,
+  OutboundRequestedActivities,
   UpdateOutboundShipmentName,
   type OutboundLineFragment,
   type OutboundLinesVariables,
@@ -92,6 +91,14 @@ import {
   OutboundLineEditModal,
   type LineEditItem,
 } from './edit-modal/OutboundLineEditModal';
+import {
+  createIssueScanHost,
+  ScanButton,
+  ScanStatus,
+  type IssueScan,
+} from '@/domain/barcode';
+import { Toolbar } from '@/ui/layout/Header/Toolbar';
+import { Alert } from '@/ui/elements/feedback/Alert';
 import { ServiceChargesModal } from '../../../domain/invoice';
 import {
   fetchOutboundServiceCharges,
@@ -273,8 +280,12 @@ const OutboundDetailView: Component = () => {
   // open on:
   // - { item, lineId }: opened from a ROW click — update mode.
   // - {}: opened from "Add item" — add mode (item search focused).
-  type EditState = { item?: LineEditItem; lineId?: string } | undefined;
+  // - { scan }: opened by a scan — add mode, on the scanned item where the
+  //   code resolved (spec/barcode-scanning rules § Issuing by scanning).
+  type EditState =
+    { item?: LineEditItem; lineId?: string; scan?: IssueScan } | undefined;
   const [editState, setEditState] = createSignal<EditState>();
+  const openEditor = (state: NonNullable<EditState>) => setEditState(state);
   const [serviceOpen, setServiceOpen] = createSignal(false);
   // Customer-change rejection — shown on the lookup itself (controls › action
   // feedback: inline, keyed to its cause).
@@ -364,19 +375,14 @@ const OutboundDetailView: Component = () => {
 
   // Where the totals live is a "which element renders" decision, so it is the
   // one responsive mechanism that touches JS (src/ui/CLAUDE.md #7): a band of
-  // its own above the bar on a wide screen, and ON the bar below the
-  // navOverlay line — tablet portrait and down, where the shipment's lines are
-  // worth more than a row of chrome and the bar has the room. Rendered by a
-  // function, not a stored element: the two footer faces each need their own
-  // instance, and one element can't be in two places.
-  const narrowViewport = useIsNavOverlay();
-  // …and the same trade on a SHORT one. The rule was written for tablet
-  // portrait, but a landscape tablet is the case that needs it most: wide
-  // enough that the width query never fires, short enough that a third stacked
-  // bar under the table costs a row of the thing the user came to work on.
-  // Measured at 1434×742, chrome took 52% of the screen.
-  const shortViewport = useIsShortViewport();
-  const foldTotalsIntoBar = () => narrowViewport() || shortViewport();
+  // its own above the bar on a wide screen, and ON the bar once the viewport
+  // is narrow or short — the latter being the case that needs it most, since a
+  // landscape tablet is wide enough that the width query never fires and short
+  // enough that a third stacked bar costs a row of the thing the user came to
+  // work on (measured at 1434×742, chrome took 52% of the screen).
+  const foldTotalsIntoBar = useFoldTotalsIntoBar();
+  // Rendered by a function, not a stored element: the two footer faces each
+  // need their own instance, and one element can't be in two places.
   const inlineTotals = () => (
     <Show when={foldTotalsIntoBar()}>
       <OutboundTotalsStrip
@@ -462,6 +468,37 @@ const OutboundDetailView: Component = () => {
     const current = node();
     return current ? isEditable(current.status) : false;
   };
+
+  // The Activity the originating requisition asked each item be supplied FOR
+  // (issue 595), by item id. Its OWN read, keyed on the requisition: a shipment
+  // raised without one never fetches, and the lines are pulled once per
+  // requisition rather than riding the entity read and every mutation payload
+  // that shares the OutboundInfo fragment. Read non-suspending — it first
+  // resolves while this screen is already open (kdd/solid-reactivity-pitfalls).
+  const [requestedActivityData] = createResource(
+    () => node()?.requisition?.id,
+    async requisitionId => {
+      const result = await graphqlFetch(OutboundRequestedActivities, {
+        storeId: params.storeId,
+        requisitionId,
+      });
+      return result.kind === 'success'
+        ? result.data.requisition.lines.nodes
+        : undefined;
+    }
+  );
+  const requestedActivityByItem = createMemo(
+    () =>
+      new Map(
+        (gated(requestedActivityData) ?? []).flatMap(line =>
+          line.campaign ? [[line.itemId, line.campaign] as const] : []
+        )
+      )
+  );
+  // An item the requisition doesn't carry, or one asked for with no particular
+  // activity, resolves to nothing and the editor warns about nothing.
+  const requestedActivity = (itemId: string) =>
+    requestedActivityByItem().get(itemId);
 
   // Status pre-flight (OMS-REG-DIST-04.15/OMS-REG-DIST-04.16) — whole-shipment
   // answers the current page can't give (rules.md § server-paginated line
@@ -623,7 +660,7 @@ const OutboundDetailView: Component = () => {
   // all. The editor advances through the list itself via "OK & next"
   // (OMS-REG-DIST-03.32).
   const openRow = (line: Line) =>
-    setEditState({
+    openEditor({
       item: {
         id: line.item.id,
         code: line.item.code,
@@ -634,12 +671,13 @@ const OutboundDetailView: Component = () => {
       },
       lineId: line.id,
     });
-  const openAdd = () => setEditState({});
+  const openAdd = () => openEditor({});
 
-  // Alt+N — this screen's add action (spec/keyboard KB-R2, AC-KB7). Declared by
-  // the SCREEN, once, for the two controls that trigger it (the header button and
-  // the ghost button in the table's empty slot); each carries `shortcut={ALT_N}`
-  // for its badge, neither owns the action.
+  // Alt+N — this screen's add action (spec/keyboard KB-R2,
+  // OMS-REG-KBD-01.14/.15). Declared by the SCREEN, once, for the two controls
+  // that trigger it (the header button and the ghost button in the table's
+  // empty slot); each carries `shortcut={ALT_N}` for its badge, neither owns
+  // the action.
   //
   // Gated on `.state`, NOT through `editable()` — that reads `data.latest`, which
   // suspends on the first pending read, and the palette evaluates every action's
@@ -654,6 +692,31 @@ const OutboundDetailView: Component = () => {
       return !current || !isEditable(current.status);
     },
   });
+
+  // Issuing by scanning (spec/barcode-scanning rules § Issuing by scanning;
+  // ui-surface S3 page actions "Add from scanner"): a scan opens the
+  // line editor on the item its code means, or empty with a warning when it
+  // means nothing yet. With a hardware scanner the screen listens from
+  // arrival while the shipment is editable; a camera scans per press. Gated
+  // on `.state` so a refetch never reads as "not editable" and stops the
+  // scanner mid-visit.
+  const scanDisabled = () => {
+    if (data.state !== 'ready' && data.state !== 'refreshing') return true;
+    const current = data.latest;
+    return !current || !isEditable(current.status);
+  };
+  // The shared issuing host (domain/barcode createIssueScanHost): one scan
+  // at a time, scans into an editor still waiting for an item, and the
+  // notices beside the action. Not `disabled` while the editor is open —
+  // that would stop the scanner behind every edit.
+  const issueScan = createIssueScanHost({
+    owner: 'outbound-shipment',
+    storeId: () => params.storeId,
+    disabled: scanDisabled,
+    editorOpen: () => editState() != null,
+    openEditor: result => openEditor({ scan: result }),
+  });
+  const scan = issueScan.control;
 
   // "OK & next" (update mode) asks the parent for the next item to edit. We
   // own this (not the modal) because the list is server-paginated: the next
@@ -962,7 +1025,17 @@ const OutboundDetailView: Component = () => {
           ]
         : []),
       {
-        c: { key: 'sellPricePerPack' },
+        // Price of ONE unit — pack sell price ÷ pack size; blank on a
+        // placeholder (spec § line table col 15). The id stays
+        // `sellPricePerPack` so the cell test id and saved column settings
+        // carry over.
+        c: {
+          accessor: line =>
+            line.type === 'UNALLOCATED_STOCK'
+              ? null
+              : line.sellPricePerPack / line.packSize,
+          id: 'sellPricePerPack',
+        },
         header: () => t('label.unit-sell-price'),
         ...getCellDefinition('sellPricePerPack'),
       },
@@ -988,10 +1061,10 @@ const OutboundDetailView: Component = () => {
           id: 'volume',
         },
         header: () => t('label.volume'),
-        // Same display rounding as the column's cells (ui-standards § tables'
-        // 2-dp number cell) — a 5-dp footer under 2-dp cells reads as a
-        // mismatch.
-        ...getNumberCell(),
+        // A volume's own places (ui-standards § display rounding), the same
+        // as the totals strip beneath — a footer at one precision under cells
+        // at another reads as a mismatch.
+        ...getVolumeCell(),
         // No CELL_DEF key; the "Volume (m³)" header is the binding constraint.
         size: remToPx(6),
       },
@@ -1088,6 +1161,10 @@ const OutboundDetailView: Component = () => {
                       visible={current().status === 'NEW'}
                       onCommitted={onLineOpsCommitted}
                     />
+                    {/* Add from scanner (S3 page-action matrix): a camera's
+                        Scan action, shown at every status and disabled once
+                        the shipment can't be edited, as on receiving. */}
+                    <ScanButton control={scan} />
                     {/* Export/Print — the reports vertical's record-screen
                         selector (reports S4), available at every status. A
                         self-contained action (static import), mirroring the
@@ -1109,10 +1186,24 @@ const OutboundDetailView: Component = () => {
                       </Button>
                     </Show>
                   </HeaderButtons>
+                  {/* A scan's outcome, inline beside the action that took it
+                      — never a toast (controls › action feedback). */}
+                  <Show when={issueScan.noticeShown()}>
+                    {notice => (
+                      <Toolbar>
+                        <Alert
+                          severity={notice().severity}
+                          testId="scan-notice"
+                        >
+                          {notice().text}
+                        </Alert>
+                      </Toolbar>
+                    )}
+                  </Show>
                   {/* The header field cluster — never a hand-rolled <Toolbar>
                       + FieldRow (ui/docs/PAGES.md § header field cluster). The
                       line filters live in the DataTable's own toolbar below. */}
-                  <HeaderToolbar>
+                  <HeaderToolbar alert={<ScanStatus control={scan} />}>
                     <OutboundDetailToolbar
                       storeId={params.storeId}
                       node={current()}
@@ -1121,6 +1212,9 @@ const OutboundDetailView: Component = () => {
                       customerError={customerError()}
                       onChangeCustomer={customerId =>
                         void changeCustomer(customerId)
+                      }
+                      onChangeCampaign={campaignId =>
+                        void saveField({ campaignId: { value: campaignId } })
                       }
                       onSaveCustomFields={patch =>
                         void saveField({ customFields: patch })
@@ -1259,7 +1353,7 @@ const OutboundDetailView: Component = () => {
                   loading={tableLoading()}
                   sort={currentSort()}
                   onSort={onSort}
-                  onRowClick={editable() ? openRow : undefined}
+                  onRowClick={openRow}
                   rowTint={lineRowTint}
                   // Same predicate on both channels: the tint colours the
                   // row, the bar makes the unfinished lines legible down one
@@ -1324,23 +1418,38 @@ const OutboundDetailView: Component = () => {
 
               <OutboundLineEditModal
                 open={editState() != null}
-                onClose={() => setEditState(undefined)}
+                onClose={() => {
+                  issueScan.editorClosed();
+                  setEditState(undefined);
+                }}
                 storeId={params.storeId}
                 invoiceId={current().id}
                 isNew={current().status === 'NEW'}
+                campaignId={current().campaign?.id ?? null}
                 customerIsStore={current().otherParty.store != null}
                 // Gates the editor's supplier-comment field: only a shipment
                 // raised from a customer requisition has a requested quantity
                 // for a comment to explain (spec S4 § supplier comment).
                 fromCustomerRequisition={current().requisition != null}
+                // What the customer asked each item be supplied FOR (issue
+                // 595) — the editor warns, without blocking, when the stock
+                // issued is held for something else.
+                requestedActivity={requestedActivity}
                 editable={editable()}
                 currencyCode={current().currency?.code}
                 currencyRate={current().currencyRate}
                 initialItem={editState()?.item}
                 initialLineId={editState()?.lineId}
+                scan={editState()?.scan}
+                onScanReceiver={issueScan.setReceiver}
+                onBatchLabelReceiver={issueScan.setBatchLabelReceiver}
+                scanDiscarded={issueScan.discarded()}
                 nextItem={nextItem}
                 onCommitted={onLineOpsCommitted}
               />
+              {/* "Which item is this barcode?" for a barcode mapped to several
+                  items (barcode-scanning rules § Looking a barcode up). */}
+              <issueScan.Chooser />
               {/* The shared service-charges editor (spec S5) with outbound's
                   wire twins; a committed batch refetches like any other
                   line-level change (the totals are entity aggregates). */}

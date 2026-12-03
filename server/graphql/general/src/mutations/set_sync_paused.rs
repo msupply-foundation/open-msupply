@@ -1,12 +1,12 @@
 use async_graphql::*;
 
 use graphql_core::{
-    standard_graphql_error::{validate_auth, StandardGraphqlError},
     ContextExt,
+    standard_graphql_error::{StandardGraphqlError, validate_auth},
 };
 use service::{
     auth::{Resource, ResourceAccessRequest},
-    sync::sync_pause::{set_sync_paused as set_sync_paused_service, SetSyncPausedError},
+    sync::sync_pause::{SetSyncPausedError, set_sync_paused as set_sync_paused_service},
 };
 
 #[derive(SimpleObject)]

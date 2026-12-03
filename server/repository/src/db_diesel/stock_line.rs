@@ -1,17 +1,18 @@
 use super::{
-    barcode_row::barcode,
+    DBType, LocationRow, MasterListFilter, MasterListLineFilter, StockLineRow, StorageConnection,
     campaign_row::campaign,
     item_row::item,
-    item_variant::item_variant_row::{item_variant, ItemVariantRow},
+    item_variant::item_variant_row::{ItemVariantRow, item_variant},
     location_row::location,
     name_row::name,
     stock_line_row::stock_line,
-    unit_row::{unit, UnitRow},
-    vvm_status::vvm_status_row::{vvm_status, VVMStatusRow},
-    DBType, LocationRow, MasterListFilter, MasterListLineFilter, StockLineRow, StorageConnection,
+    unit_row::{UnitRow, unit},
+    vvm_status::vvm_status_row::{VVMStatusRow, vvm_status},
 };
 
 use crate::{
+    DateFilter, EqualFilter, Item, ItemFilter, ItemRepository, ItemRow, ItemSort, ItemSortField,
+    MasterListLineRepository, NameRow, Pagination, Sort, StringFilter,
     campaign_row::CampaignRow,
     diesel_extensions::OrderByExtensions,
     diesel_macros::{
@@ -20,8 +21,6 @@ use crate::{
     },
     location::{LocationFilter, LocationRepository},
     repository_error::RepositoryError,
-    BarcodeRow, DateFilter, EqualFilter, Item, ItemFilter, ItemRepository, ItemRow, ItemSort,
-    ItemSortField, MasterListLineRepository, NameRow, Pagination, Sort, StringFilter,
 };
 
 use diesel::{dsl::IntoBoxed, prelude::*};
@@ -32,7 +31,6 @@ pub struct StockLine {
     pub item_row: ItemRow,
     pub location_row: Option<LocationRow>,
     pub supplier_name_row: Option<NameRow>,
-    pub barcode_row: Option<BarcodeRow>,
     pub item_variant_row: Option<ItemVariantRow>,
     pub vvm_status_row: Option<VVMStatusRow>,
     pub campaign_row: Option<CampaignRow>,
@@ -83,7 +81,6 @@ type StockLineJoin = (
     Option<ItemVariantRow>,
     Option<LocationRow>,
     Option<NameRow>,
-    Option<BarcodeRow>,
     Option<VVMStatusRow>,
     Option<CampaignRow>,
 );
@@ -311,19 +308,17 @@ impl<'a> StockLineRepository<'a> {
                 apply_string_filter!(query, search, stock_line::batch);
 
                 // Store id must be passed to filter
-                if let Some(store_id) = &query_store_id {
-                    if search_for_item.is_some() || item_code_or_name.is_some() {
-                        let item_filter = ItemFilter {
-                            code_or_name: search_for_item.or(item_code_or_name),
-                            ..ItemFilter::new().is_active(true)
-                        };
-                        let item_query = ItemRepository::create_filtered_query(
-                            store_id.clone(),
-                            Some(item_filter),
-                        );
+                if let Some(store_id) = &query_store_id
+                    && (search_for_item.is_some() || item_code_or_name.is_some())
+                {
+                    let item_filter = ItemFilter {
+                        code_or_name: search_for_item.or(item_code_or_name),
+                        ..ItemFilter::new().is_active(true)
+                    };
+                    let item_query =
+                        ItemRepository::create_filtered_query(store_id.clone(), Some(item_filter));
 
-                        query = query.or_filter(item::id.eq_any(item_query.select(item::id)));
-                    }
+                    query = query.or_filter(item::id.eq_any(item_query.select(item::id)));
                 }
             }
 
@@ -386,7 +381,6 @@ fn query() -> _ {
         .left_join(item_variant::table)
         .left_join(location::table)
         .left_join(name::table)
-        .left_join(barcode::table)
         .left_join(vvm_status::table)
         .left_join(campaign::table)
 }
@@ -400,7 +394,6 @@ fn to_domain(
         item_variant_row,
         location_row,
         supplier_name_row,
-        barcode_row,
         vvm_status_row,
         campaign_row,
     ): StockLineJoin,
@@ -410,7 +403,6 @@ fn to_domain(
         item_row,
         location_row,
         supplier_name_row,
-        barcode_row,
         item_variant_row,
         vvm_status_row,
         campaign_row,
@@ -501,9 +493,7 @@ impl StockLine {
     }
 
     pub fn barcode(&self) -> Option<&str> {
-        self.barcode_row
-            .as_ref()
-            .map(|barcode_row| barcode_row.gtin.as_str())
+        self.stock_line_row.barcode.as_deref()
     }
 }
 
@@ -512,10 +502,11 @@ mod test {
     use chrono::NaiveDate;
 
     use crate::{
+        ItemRow, Pagination, StockLine, StockLineFilter, StockLineRepository, StockLineRow,
+        StockLineSort, StockLineSortField,
         mock::MockDataInserts,
-        mock::{mock_item_a, mock_item_b, mock_store_a, MockData},
-        test_db, ItemRow, Pagination, StockLine, StockLineFilter, StockLineRepository,
-        StockLineRow, StockLineSort, StockLineSortField,
+        mock::{MockData, mock_item_a, mock_item_b, mock_store_a},
+        test_db,
     };
 
     fn from_row(stock_line_row: StockLineRow, item_row: ItemRow) -> StockLine {

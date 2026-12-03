@@ -767,9 +767,11 @@ fn all_permissions() -> HashMap<Resource, PermissionDSL> {
         Resource::QueryJsonSchema,
         PermissionDSL::NoPermissionRequired,
     );
+    // Form schemas are what every site draws its program forms from, and an
+    // insert replaces one by id, so only a server admin may write them.
     map.insert(
         Resource::MutateJsonSchema,
-        PermissionDSL::NoPermissionRequired,
+        PermissionDSL::HasPermission(PermissionType::ServerAdmin),
     );
 
     // patient
@@ -1426,7 +1428,7 @@ impl From<RepositoryError> for AuthError {
 mod validate_resource_permissions_test {
     use repository::{PermissionType, UserPermissionRow};
 
-    use super::{validate_resource_permissions, PermissionDSL, Resource, ResourceAccessRequest};
+    use super::{PermissionDSL, Resource, ResourceAccessRequest, validate_resource_permissions};
 
     #[actix_rt::test]
     async fn test_validate_resource_permissions() {
@@ -1679,7 +1681,7 @@ mod validate_resource_permissions_test {
 mod allocate_patient_number_test {
     use repository::{PermissionType, UserPermissionRow};
 
-    use super::{all_permissions, validate_resource_permissions, Resource, ResourceAccessRequest};
+    use super::{Resource, ResourceAccessRequest, all_permissions, validate_resource_permissions};
 
     fn permission(permission: PermissionType) -> UserPermissionRow {
         UserPermissionRow {
@@ -1721,19 +1723,23 @@ mod allocate_patient_number_test {
 
         // Store access plus patient-mutate is enough — no document/program
         // permission of any kind.
-        assert!(validate(&[
-            permission(PermissionType::StoreAccess),
-            permission(PermissionType::PatientMutate),
-        ])
-        .is_ok());
+        assert!(
+            validate(&[
+                permission(PermissionType::StoreAccess),
+                permission(PermissionType::PatientMutate),
+            ])
+            .is_ok()
+        );
 
         // ... and patient-mutate is genuinely required: the document-mutate
         // that used to gate this does not stand in for it.
-        assert!(validate(&[
-            permission(PermissionType::StoreAccess),
-            permission(PermissionType::DocumentMutate),
-        ])
-        .is_err());
+        assert!(
+            validate(&[
+                permission(PermissionType::StoreAccess),
+                permission(PermissionType::DocumentMutate),
+            ])
+            .is_err()
+        );
 
         // Store access is still required, as for every other store resource.
         assert!(validate(&[permission(PermissionType::PatientMutate)]).is_err());
@@ -1747,9 +1753,9 @@ mod permission_validation_test {
     use super::*;
     use crate::{service_provider::ServiceProvider, session_store::SessionStore};
     use repository::{
-        mock::{mock_user_account_a, MockData, MockDataInserts},
-        test_db::{setup_all, setup_all_with_data},
         NameRow, StoreRow, UserAccountRow, UserPermissionRowRepository,
+        mock::{MockData, MockDataInserts, mock_user_account_a},
+        test_db::{setup_all, setup_all_with_data},
     };
 
     #[actix_rt::test]
@@ -1779,19 +1785,21 @@ mod permission_validation_test {
         service.resource_permissions.clear();
 
         // validate user doesn't has access without resource -> permissions mapping
-        assert!(service
-            .validate(
-                &context,
-                &auth_data,
-                &Some(token.to_owned()),
-                &None,
-                &ResourceAccessRequest {
-                    resource: Resource::QueryStocktake,
-                    store_id: None,
-                    require_central_standalone: false,
-                }
-            )
-            .is_err());
+        assert!(
+            service
+                .validate(
+                    &context,
+                    &auth_data,
+                    &Some(token.to_owned()),
+                    &None,
+                    &ResourceAccessRequest {
+                        resource: Resource::QueryStocktake,
+                        store_id: None,
+                        require_central_standalone: false,
+                    }
+                )
+                .is_err()
+        );
 
         service.resource_permissions.insert(
             Resource::QueryStocktake,
@@ -1802,19 +1810,21 @@ mod permission_validation_test {
         );
 
         // validate user doesn't has access
-        assert!(service
-            .validate(
-                &context,
-                &auth_data,
-                &Some(token.to_owned()),
-                &None,
-                &ResourceAccessRequest {
-                    resource: Resource::QueryStocktake,
-                    store_id: None,
-                    require_central_standalone: false,
-                }
-            )
-            .is_err());
+        assert!(
+            service
+                .validate(
+                    &context,
+                    &auth_data,
+                    &Some(token.to_owned()),
+                    &None,
+                    &ResourceAccessRequest {
+                        resource: Resource::QueryStocktake,
+                        store_id: None,
+                        require_central_standalone: false,
+                    }
+                )
+                .is_err()
+        );
 
         // validate user can't log in with wrong permission
         permission_repo
@@ -1826,19 +1836,21 @@ mod permission_validation_test {
                 context_id: None,
             })
             .unwrap();
-        assert!(service
-            .validate(
-                &context,
-                &auth_data,
-                &Some(token.to_owned()),
-                &None,
-                &ResourceAccessRequest {
-                    resource: Resource::QueryStocktake,
-                    store_id: Some("store_a".to_string()),
-                    require_central_standalone: false,
-                }
-            )
-            .is_err());
+        assert!(
+            service
+                .validate(
+                    &context,
+                    &auth_data,
+                    &Some(token.to_owned()),
+                    &None,
+                    &ResourceAccessRequest {
+                        resource: Resource::QueryStocktake,
+                        store_id: Some("store_a".to_string()),
+                        require_central_standalone: false,
+                    }
+                )
+                .is_err()
+        );
 
         // validate user can't log in with right permission but wrong store
         permission_repo
@@ -1850,34 +1862,38 @@ mod permission_validation_test {
                 context_id: None,
             })
             .unwrap();
-        assert!(service
-            .validate(
-                &context,
-                &auth_data,
-                &Some(token.to_owned()),
-                &None,
-                &ResourceAccessRequest {
-                    resource: Resource::QueryStocktake,
-                    store_id: Some("store_b".to_string()),
-                    require_central_standalone: false,
-                }
-            )
-            .is_err());
+        assert!(
+            service
+                .validate(
+                    &context,
+                    &auth_data,
+                    &Some(token.to_owned()),
+                    &None,
+                    &ResourceAccessRequest {
+                        resource: Resource::QueryStocktake,
+                        store_id: Some("store_b".to_string()),
+                        require_central_standalone: false,
+                    }
+                )
+                .is_err()
+        );
 
         // validate user can log in with right permission and right store
-        assert!(service
-            .validate(
-                &context,
-                &auth_data,
-                &Some(token.to_owned()),
-                &None,
-                &ResourceAccessRequest {
-                    resource: Resource::QueryStocktake,
-                    store_id: Some("store_a".to_string()),
-                    require_central_standalone: false,
-                }
-            )
-            .is_err());
+        assert!(
+            service
+                .validate(
+                    &context,
+                    &auth_data,
+                    &Some(token.to_owned()),
+                    &None,
+                    &ResourceAccessRequest {
+                        resource: Resource::QueryStocktake,
+                        store_id: Some("store_a".to_string()),
+                        require_central_standalone: false,
+                    }
+                )
+                .is_err()
+        );
     }
 
     #[actix_rt::test]
@@ -1958,40 +1974,44 @@ mod permission_validation_test {
 
         let token = auth_data.session_store.write().unwrap().create(&user().id);
 
-        assert!(service_provider
-            .validation_service
-            .validate(
-                &context,
-                &auth_data,
-                &Some(token),
-                &None,
-                &ResourceAccessRequest {
-                    resource: Resource::MutateRequisition,
-                    store_id: Some(store().id),
-                    require_central_standalone: false,
-                }
-            )
-            .is_ok());
+        assert!(
+            service_provider
+                .validation_service
+                .validate(
+                    &context,
+                    &auth_data,
+                    &Some(token),
+                    &None,
+                    &ResourceAccessRequest {
+                        resource: Resource::MutateRequisition,
+                        store_id: Some(store().id),
+                        require_central_standalone: false,
+                    }
+                )
+                .is_ok()
+        );
 
         let token = auth_data
             .session_store
             .write()
             .unwrap()
             .create(&user_without_permission().id);
-        assert!(service_provider
-            .validation_service
-            .validate(
-                &context,
-                &auth_data,
-                &Some(token),
-                &None,
-                &ResourceAccessRequest {
-                    resource: Resource::MutateRequisition,
-                    store_id: Some(store().id),
-                    require_central_standalone: false,
-                }
-            )
-            .is_err());
+        assert!(
+            service_provider
+                .validation_service
+                .validate(
+                    &context,
+                    &auth_data,
+                    &Some(token),
+                    &None,
+                    &ResourceAccessRequest {
+                        resource: Resource::MutateRequisition,
+                        store_id: Some(store().id),
+                        require_central_standalone: false,
+                    }
+                )
+                .is_err()
+        );
     }
 
     #[actix_rt::test]
@@ -2153,5 +2173,60 @@ mod permission_validation_test {
             },
         );
         assert!(matches!(missing_store_id, Err(AuthError::InternalError(_))));
+    }
+}
+
+/// `insertFormSchema` writes, by id, the schemas every site draws its program
+/// forms from, so writing one needs server admin (remaining work item 10).
+#[cfg(test)]
+mod mutate_json_schema_test {
+    use repository::{PermissionType, UserPermissionRow};
+
+    use super::{Resource, ResourceAccessRequest, all_permissions, validate_resource_permissions};
+
+    #[test]
+    fn insert_form_schema_needs_a_permission() {
+        let required_permissions = all_permissions()
+            .get(&Resource::MutateJsonSchema)
+            .expect("MutateJsonSchema must be mapped")
+            .clone();
+
+        // A signed-in user holding no permission at all.
+        let result = validate_resource_permissions(
+            "test_user_id",
+            &[],
+            &ResourceAccessRequest {
+                resource: Resource::MutateJsonSchema,
+                store_id: None,
+                require_central_standalone: false,
+            },
+            &required_permissions,
+            &mut Vec::new(),
+        );
+
+        assert!(
+            result.is_err(),
+            "a user with no permission may write form schemas ({required_permissions:?})"
+        );
+
+        // A server admin may.
+        let result = validate_resource_permissions(
+            "test_user_id",
+            &[UserPermissionRow {
+                id: "server_admin".to_string(),
+                user_id: "test_user_id".to_string(),
+                permission: PermissionType::ServerAdmin,
+                store_id: None,
+                context_id: None,
+            }],
+            &ResourceAccessRequest {
+                resource: Resource::MutateJsonSchema,
+                store_id: None,
+                require_central_standalone: false,
+            },
+            &required_permissions,
+            &mut Vec::new(),
+        );
+        assert!(result.is_ok(), "{result:?}");
     }
 }

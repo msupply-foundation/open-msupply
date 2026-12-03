@@ -9,7 +9,6 @@ import type { Component } from 'solid-js';
 import { useNavigate, useParams } from '@solidjs/router';
 import { graphqlFetch } from '@/api/graphql';
 import { t } from '@/intl';
-import { formatNumber } from '@/intl/formatNumber';
 import { Page } from '@/ui/layout/Page/Page';
 import { Header } from '@/ui/layout/Header/Header';
 import { Breadcrumb } from '@/ui/layout/Header/Breadcrumb';
@@ -59,12 +58,12 @@ import { StocktakeLineFilters } from './StocktakeLineFilters';
 import { StocktakeSidePanel } from './StocktakeSidePanel';
 import { createSidePanelOpen } from '@/ui/layout/SidePanel/createSidePanelOpen';
 import { ActivityLogPanel } from '@/domain/activityLog';
+import { ExportPrintButton } from '@/domain/reports';
 import { StocktakeDocumentsTab } from './StocktakeDocumentsTab';
 import {
   DeleteLinesAction,
   ChangeLocationAction,
   ReduceToZeroAction,
-  ExportPrintAction,
 } from './actions';
 import { saveStocktakeFields } from './stocktakeUpdate';
 import type { LineEditCommit } from './lines/stocktakeLineUpdate';
@@ -83,11 +82,13 @@ import {
   rememberPageSize,
 } from '@/list/pageSize';
 import { clampPageOffset, settledTotal } from '@/list/clampPageOffset';
+import { pagedNext, rowAfter } from '@/list/pagedNext';
 import { stripEmpty } from '@/typeHelpers';
 import { stocktakePreferences } from '@/store/storeContext';
 import { dosesCounted, dosesPerUnit } from './lines/doses';
 import { isUncounted, lineDifference } from './lines/stocktakeLine';
 import styles from './StocktakeDetailView.module.css';
+import { Num } from '@/ui/elements/typography/Num';
 
 // The stocktake detail view. The page shell (breadcrumb back to the list + an
 // editable description + filters), the lines in a SERVER-paginated DataTable
@@ -202,13 +203,18 @@ const StocktakeDetailView: Component = () => {
   const [sidePanelOpen, setSidePanelOpen] = createSidePanelOpen();
   // Per-line errors from the last failed finalise/bulk action, keyed by line
   // id → the error's __typename (the shared LineErrors shape, kept raw). The
-  // Snapshot column renders it inline; cleared when a fresh page lands.
+  // Snapshot and Counted columns render it inline; cleared when a line change
+  // commits (clearLineErrors, below).
   const [lineErrors, setLineErrors] = createSignal<LineErrors>(new Map());
   // The stamped error line ids — what the "show error lines" filter (showError)
   // resolves to at query time (id.equalAny). Empty when nothing is stamped, so
   // the filter is treated as absent rather than sending an empty equalAny
   // (which the server reads as "match nothing").
   const errorLineIds = (): string[] => [...lineErrors().keys()];
+  // The line's count was refused for taking available stock below zero — the
+  // Counted cell's ring and message (table) and the card's body field.
+  const reducedBelowZero = (line: Line): boolean =>
+    lineErrors().get(line.id) === 'StockLineReducedBelowZero';
   const hasErrors = (): boolean => lineErrors().size > 0;
   // Column config (order/sizing/visibility) persists per user/store. The extra
   // editable columns start HIDDEN by default so the table isn't overwhelming —
@@ -232,7 +238,8 @@ const StocktakeDetailView: Component = () => {
           dosesPerUnit: false,
           donor: false,
           manufacturer: false,
-          campaign: false,
+          program: false,
+          activity: false,
         },
         // Code pinned to the inline-start edge, so the identifier stays put
         // while the counting columns scroll horizontally — this table is wide
@@ -373,6 +380,21 @@ const StocktakeDetailView: Component = () => {
       );
   };
 
+  // Whether every selected line is a vaccine — Reduce to 0 then offers vial-
+  // wastage reasons, as the React front end's allSelectedItemsAreVaccines did
+  // (issue #456). Read off the loaded page like selectedVolume: a selected id
+  // not on it counts as not-a-vaccine, which leaves the plain negative
+  // reasons — valid for any reduction, so never a reason the server rejects.
+  const selectedAllVaccines = (): boolean => {
+    const ids = new Set(selectedIds());
+    const selected = rows().filter(r => ids.has(r.id));
+    return (
+      selected.length > 0 &&
+      selected.length === ids.size &&
+      selected.every(r => r.item.isVaccine)
+    );
+  };
+
   // Locations WITH capacity for this store, fetched ONCE HERE (not from a
   // global cache) and passed down to the line editor + change-location picker,
   // so their % used / fullness filter reflect current stock. `volumeUsed` is
@@ -462,10 +484,10 @@ const StocktakeDetailView: Component = () => {
 
   const current = () => info();
 
-  // Alt+N — this screen's add action (spec/keyboard KB-R2, AC-KB7). One
-  // declaration for the two controls that trigger it (the toolbar button and the
-  // ghost button in the table's empty slot); each carries `shortcut={ALT_N}` for
-  // its badge, neither owns the action.
+  // Alt+N — this screen's add action (spec/keyboard KB-R2,
+  // OMS-REG-KBD-01.14/.15). One declaration for the two controls that trigger
+  // it (the toolbar button and the ghost button in the table's empty slot);
+  // each carries `shortcut={ALT_N}` for its badge, neither owns the action.
   //
   // Reads `current()` rather than the `node` the JSX binds: that one is a <Show>
   // render-prop accessor scoped inside the tree, while the action is declared at
@@ -551,8 +573,8 @@ const StocktakeDetailView: Component = () => {
   // inline via stampErrors so the offending rows flag their error.
 
   // Stamp the per-line errors (lineId → typename) — drives the inline
-  // Snapshot-cell message. An action/finalise calls this the moment a save
-  // partially fails.
+  // Snapshot- and Counted-cell messages and their rings. An action/finalise
+  // calls this the moment a save partially fails.
   const stampErrors = (errors: LineErrors) => setLineErrors(new Map(errors));
 
   // A line-level change committed (line-edit modal OR a selection action). We
@@ -588,84 +610,53 @@ const StocktakeDetailView: Component = () => {
     void refetchAfterSave();
   };
 
-  // "OK & next" (update mode) asks the parent for the next item to edit. We own
-  // this (not the modal) because the list is server-paginated: the next item
-  // may be on a later PAGE, and finding it means advancing the detail table
-  // forward — the same as the user paging. Rules (see the behaviour matrix):
-  //   1. Scan the CURRENT page's rows after the current item for the next
-  //      distinct item not in `covered` (an item spans several batch rows).
-  //   2. If none on this page and more pages exist, advance to the next page
-  //      (offset += first — the table VISIBLY moves), fetch it, and rescan.
-  //   3. Exhausted (no eligible item on any further page) → undefined; the
-  //      modal then drops into add mode. The table stays on the last page.
-  // `covered` is the modal's this-iteration set (items already stepped
-  // through), passed in so a re-appearing item isn't offered twice, across
-  // pages too.
-  //
-  // Pages beyond the first are fetched DIRECTLY (not via the reactive resource)
-  // so the walk is race-free; we still setQuery(offset) so the visible table
-  // follows along, and the resource refetches that page in the background.
-  const nextItem = async (
+  // "OK & next" (update mode) asks the parent for the next item to edit: the
+  // list is server-paginated, so the next distinct item may be on a later page
+  // and finding it pages the detail table forward (src/list/pagedNext). An item
+  // spans several batch rows; `covered` — every item stepped through this walk
+  // — keeps a re-appearing one from being offered twice, across pages too.
+  const nextItem = (
     currentId: string,
     covered: Set<string>
-  ): Promise<StocktakeLineEditItem | undefined> => {
-    // Pick the next distinct, uncovered item within a page's rows. On the
-    // CURRENT page we must start AFTER the current item's row (`fromStart` =
-    // false): items before it are uncovered but already behind us, so a `past`
-    // gate walks past the current item first. On later pages everything is
-    // "after", so `fromStart` = true. An item spans several batch rows; the
-    // covered set (which includes the current item) skips repeats.
-    const pick = (
-      pageRows: Line[],
-      fromStart: boolean
-    ): StocktakeLineEditItem | undefined => {
-      let past = fromStart;
-      for (const line of pageRows) {
-        const id = line.item.id;
-        if (id === currentId) {
-          past = true; // now past the current item's rows
-          continue;
-        }
-        if (!past || covered.has(id)) continue;
-        return {
-          id,
-          code: line.item.code,
-          name: line.itemName,
-          isVaccine: line.item.isVaccine,
-          doses: line.item.doses,
-          unitName: line.item.unitName,
-          defaultPackSize: line.item.defaultPackSize,
-        };
-      }
-      return undefined;
-    };
-
-    // 1. The current page (already loaded) — scan only after the current item.
-    const onThisPage = pick(rows(), false);
-    if (onThisPage) return onThisPage;
-
-    // 2/3. Walk forward a page at a time until we find one or run out. Later
-    // pages scan from their top (fromStart), the covered set guarding repeats.
-    let offset = query().offset;
-    const first = query().first;
-    for (;;) {
-      offset += first;
-      if (offset >= totalCount()) return undefined; // no further pages
-      // Move the visible table to this page (the resource refetches it too).
-      setQuery({ ...query(), offset });
-      const result = await graphqlFetch(StocktakeLines, {
-        storeId: params.storeId,
-        stocktakeId: params.stocktakeId,
-        filter: stripEmpty(query().filter),
-        sort: query().sort,
-        page: { first, offset },
-      });
-      if (result.kind !== 'success') return undefined;
-      const found = pick(result.data.stocktakeLines.nodes, true);
-      if (found) return found;
-      // else keep advancing
-    }
-  };
+  ): Promise<StocktakeLineEditItem | undefined> =>
+    pagedNext<Line, StocktakeLineEditItem>({
+      rows,
+      page: () => query(),
+      totalCount,
+      setOffset: offset => setQuery({ ...query(), offset }),
+      fetchPage: async (offset, first) => {
+        const result = await graphqlFetch(StocktakeLines, {
+          storeId: params.storeId,
+          stocktakeId: params.stocktakeId,
+          filter: stripEmpty(query().filter),
+          sort: query().sort,
+          page: { first, offset },
+        });
+        return result.kind === 'success'
+          ? result.data.stocktakeLines.nodes
+          : undefined;
+      },
+      pick: (pageRows, fromStart) => {
+        const line = rowAfter(
+          pageRows,
+          fromStart,
+          l => l.item.id,
+          currentId,
+          covered
+        );
+        return (
+          line && {
+            id: line.item.id,
+            code: line.item.code,
+            name: line.itemName,
+            isVaccine: line.item.isVaccine,
+            doses: line.item.doses,
+            unitName: line.item.unitName,
+            defaultPackSize: line.item.defaultPackSize,
+          }
+        );
+      },
+    });
 
   // "Show error lines" (from a failed finalise / bulk action's error dialog):
   // turn on the errors filter so the table narrows to just the stamped lines
@@ -790,8 +781,8 @@ const StocktakeDetailView: Component = () => {
       cardGroup: 'more',
       ...getCellDefinition('packSize'),
     },
-    // Doses per unit (gated by manageVaccinesInDoses) — packSize × item.doses,
-    // vaccine rows only.
+    // Doses per unit (gated by manageVaccinesInDoses) — the item's doses per
+    // unit, whatever the pack size (see lines/doses.ts); vaccine rows only.
     ...(prefs().manageVaccinesInDoses
       ? [
           {
@@ -815,16 +806,22 @@ const StocktakeDetailView: Component = () => {
             sortKey: 'snapshotNumberOfPacks',
             header: () => t('label.snapshot-num-of-packs'),
             cardGroup: 'more',
-            ...getCellDefinition('snapshotNumberOfPacks'),
+            ...getCellDefinition('snapshotNumberOfPacks', {
+              cellTone: (line: Line) =>
+                lineErrors().get(line.id) ===
+                'SnapshotCountCurrentCountMismatchLine'
+                  ? 'error'
+                  : undefined,
+            }),
             // Snapshot cell also carries the line's error beneath the count (a
             // snapshot/current-count mismatch is a "recount this line" message
-            // about the snapshot); the count itself formats like every other
-            // number column.
+            // about the snapshot), and is ringed while it does (cellTone
+            // above); the count itself formats like every other number column.
             cell: info => {
               const value = info.getValue<number | null | undefined>();
               return (
                 <>
-                  {formatNumber(value, { maximumFractionDigits: 2 })}
+                  {value == null ? '' : <Num value={value} />}
                   <Show
                     when={
                       lineErrors().get(info.row.original.id) ===
@@ -857,6 +854,8 @@ const StocktakeDetailView: Component = () => {
         align: 'right',
         headerPosition: 'badge',
         hideFromColumnSettings: true,
+        cellTone: (line: Line) =>
+          reducedBelowZero(line) ? 'error' : undefined,
       }),
       // An uncounted line has no counted value, and a blank cell says nothing —
       // it reads as "zero" or "still loading" as readily as "not counted yet",
@@ -870,14 +869,42 @@ const StocktakeDetailView: Component = () => {
       //
       // The accessor above keeps the raw number as the cell's VALUE, so
       // sorting, the hover-reveal and any export are unchanged.
-      cell: info =>
-        isUncounted(info.row.original) ? (
-          <AbsentValue label={t('label.not-counted')} />
-        ) : (
-          formatNumber(info.getValue<number | null | undefined>(), {
-            maximumFractionDigits: 2,
-          })
-        ),
+      //
+      // A count that would take the batch's available stock below zero (a
+      // reduce-to-zero the server refused) says so beneath the value, and the
+      // cell is ringed while it does (cellTone above). On a card this cell is
+      // the header badge, which has no room for a sentence: the badge drops
+      // the message (data-cell-message) and the card-only field below
+      // carries it.
+      cell: info => (
+        <>
+          {isUncounted(info.row.original) ? (
+            <AbsentValue label={t('label.not-counted')} />
+          ) : (
+            <Num value={info.getValue<number | null | undefined>() ?? 0} />
+          )}
+          <Show when={reducedBelowZero(info.row.original)}>
+            <span class={styles.lineError} data-cell-message>
+              {t('stocktake.line-error.stock-reserved')}
+            </span>
+          </Show>
+        </>
+      ),
+    },
+    // CARD-ONLY: the Counted badge's below-zero message, in the card body at
+    // full width, on the lines that carry it. Captioned with Counted's own
+    // label so it reads as that figure's error.
+    {
+      c: { id: 'countedNumberOfPacksError' },
+      header: () => t('label.counted-num-of-packs'),
+      meta: {
+        hideOnTable: true,
+        hideFromColumnSettings: true,
+        hideOnCardWhen: (line: Line) => !reducedBelowZero(line),
+      },
+      cell: () => (
+        <span class={styles.lineError}>{t('stocktake.line-error.stock-reserved')}</span>
+      ),
     },
     // Doses counted (gated by manageVaccinesInDoses) — client-side, vaccine
     // rows only (blank otherwise); nothing stored per line (see ./lines/doses).
@@ -953,16 +980,22 @@ const StocktakeDetailView: Component = () => {
       header: () => t('label.manufacturer'),
       cardGroup: 'more',
     },
+    // Program and Activity (ungated) — two independent fields on the line, so
+    // two columns. Unsortable (no server key; backend gap). Placed after
+    // Manufacturer, before Comment, matching OMS's columns.tsx campaign.
     {
-      // Campaign name (ungated) — campaign.name on the line. Unsortable (no
-      // server key; backend gap). Matches OMS's columns.tsx campaign, placed
-      // after Manufacturer, before Comment.
-      c: { accessor: line => line.campaign?.name ?? '', id: 'campaign' },
-      header: () => t('label.campaign-only'),
+      c: { accessor: line => line.program?.name ?? '', id: 'program' },
+      header: () => t('label.program'),
       cardGroup: 'more',
-      ...getCellDefinition('campaign'),
+      ...getCellDefinition('program'),
     },
-    // Comment (spec column #18) — the line's own comment text. Distinct from
+    {
+      c: { accessor: line => line.campaign?.name ?? '', id: 'activity' },
+      header: () => t('label.activity'),
+      cardGroup: 'more',
+      ...getCellDefinition('activity'),
+    },
+    // Comment (spec column #19) — the line's own comment text. Distinct from
     // note; the shared comment cell (indicator + popover).
     {
       c: { key: 'comment' },
@@ -1032,8 +1065,9 @@ const StocktakeDetailView: Component = () => {
                       does not depend on editability): print/export a report of
                       this stocktake, respecting the line table's current sort
                       (spec/stocktakes S3 → spec/reports S4). */}
-                    <ExportPrintAction
-                      stocktakeId={node().id}
+                    <ExportPrintButton
+                      context="STOCKTAKE"
+                      dataId={node().id}
                       sort={reportSort()}
                     />
                     {/* More — the closed-panel reopen affordance, at the end of
@@ -1127,6 +1161,7 @@ const StocktakeDetailView: Component = () => {
                       selectedIds={selectedIds}
                       disabled={isDisabled(node())}
                       hideReason={hideReason()}
+                      allVaccines={selectedAllVaccines()}
                       onCommit={onLinesChanged}
                       onError={stampErrors}
                       onShowErrors={showErrors}
@@ -1190,15 +1225,7 @@ const StocktakeDetailView: Component = () => {
                   // down one edge rather than reading every Counted cell. These
                   // are the lines trimmed on finalise. Flat table, so a
                   // leaf-row predicate is enough (no grouped parents to
-                  // propagate to).
-                  //
-                  // This replaces the earlier whole-row action-blue TEXT tone:
-                  // blue text is the colour row SELECTION already spends, it
-                  // recoloured every value in the row (so a counted-looking
-                  // number and a missing one differed only in hue), and it left
-                  // the at-a-glance channel — the row background — unused. The
-                  // shared marking is the outbound line table's, same tokens
-                  // and same CSS (kdd/ui-styling; --marking-unfinished).
+                  // propagate to). See CARD_TABLE_MODEL.md § rowAccent.
                   rowTint={line =>
                     isUncounted(line) ? 'unfinished' : undefined
                   }
@@ -1277,6 +1304,7 @@ const StocktakeDetailView: Component = () => {
                 onClose={() => setEditState(undefined)}
                 storeId={params.storeId}
                 stocktakeId={node().id}
+                isInitialStocktake={node().isInitialStocktake}
                 initialItemId={editState()?.itemId}
                 initialLineId={editState()?.lineId}
                 locations={locations()}

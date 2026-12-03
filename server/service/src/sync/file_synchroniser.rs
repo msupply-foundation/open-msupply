@@ -6,23 +6,23 @@ use tokio::sync::watch;
 use util::format_error;
 
 use repository::{
+    RepositoryError, SyncVersion,
     sync_file_reference_row::{
         SyncFileReferenceRow, SyncFileReferenceRowRepository, SyncFileStatus,
     },
     syncv7::SyncError as SyncErrorV7,
-    RepositoryError, SyncVersion,
 };
 
 use crate::static_files::{StaticFile, StaticFileCategory};
 use crate::sync::api::SyncApiV5;
-use crate::sync::api_v6::upload_file::UploadOutcome;
 use crate::sync::api_v6::SyncApiV6;
+use crate::sync::api_v6::upload_file::UploadOutcome;
 use crate::sync::settings::SYNC_V5_VERSION;
 use crate::sync_v7::api::SyncApiV7;
 use crate::{service_provider::ServiceProvider, static_files::StaticFileService};
 
-use super::settings::SyncSettings;
 use super::CentralServerConfig;
+use super::settings::SyncSettings;
 use super::{
     api::SyncApiV5CreatingError,
     api_v6::{SyncApiErrorVariantV6, SyncParsedErrorV6},
@@ -307,11 +307,11 @@ mod test {
     use chrono::Utc;
     use httpmock::{Method::POST, MockServer};
     use repository::{
+        KeyType, KeyValueStoreRepository,
         mock::MockDataInserts,
         sync_file_reference_row::{
             SyncFileDirection, SyncFileReferenceRow, SyncFileReferenceRowRepository, SyncFileStatus,
         },
-        KeyType, KeyValueStoreRepository,
     };
     use std::sync::Arc;
     use tokio::sync::watch;
@@ -320,7 +320,7 @@ mod test {
     use crate::{
         static_files::{StaticFileCategory, StaticFileService},
         sync::{api_v6::SyncParsedErrorV6, settings::SyncSettings},
-        test_helpers::{setup_all_and_service_provider, ServiceTestContext},
+        test_helpers::{ServiceTestContext, setup_all_and_service_provider},
     };
 
     /// A paused central is maintenance, not a failed upload: the file keeps its retry budget

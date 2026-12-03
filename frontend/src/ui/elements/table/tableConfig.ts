@@ -31,6 +31,9 @@ export type TableConfig = {
   // persist with the rest of config.
   viewMode?: ViewMode;
   viewDensity?: Density;
+  // Rows gathered under their group rows (DataTable rowGroup). Only `true` is
+  // ever stored: turning grouping off writes `undefined`, back to the default.
+  groupRows?: boolean;
 };
 
 // The keys of TableConfig — the four things `setConfig` can write, one per
@@ -51,6 +54,7 @@ export const CONFIG_KEYS: readonly TableConfigKey[] = [
   'columnVisibility',
   'viewMode',
   'viewDensity',
+  'groupRows',
 ] as const;
 
 // A config split by breakpoint band. For now only `base` and `compact` (the
@@ -89,16 +93,18 @@ export const resolveTableConfig = (
     columnVisibility: pick('columnVisibility'),
     viewMode: pick('viewMode'),
     viewDensity: pick('viewDensity'),
+    groupRows: pick('groupRows'),
   };
 };
 
-// The API's globalTableConfigs blob, parsed: a per-tableId map of layered
-// config. This is ONE value for the whole store (every table narrows to its own
-// tableId), so it's fetched once and shared — see createTableConfig's
-// module-level store-scoped resource.
+// The API's globalTableDefaultConfigs blob, parsed: a per-tableId map of
+// layered config. This is ONE value for the whole store (every table narrows
+// to its own tableId), so it's fetched once and shared — see
+// createTableConfig's module-level store-scoped resource.
 export type GlobalTableConfigs = Record<string, LayeredConfig>;
 
-// Parse the API's globalTableConfigs JSON blob into the whole per-tableId map.
+// Parse the API's globalTableDefaultConfigs JSON blob into the whole
+// per-tableId map.
 // The blob is free-form JSON from the server; on anything unexpected we fall
 // back to an empty map rather than throwing — each table then uses
 // user/default/TanStack fallback. Trusted-layer cast: the blob's shape is the

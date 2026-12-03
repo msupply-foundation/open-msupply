@@ -69,10 +69,10 @@ pub(crate) fn repair_source_site_id(
 #[cfg(test)]
 mod tests {
     use repository::{
-        mock::MockDataInserts, system_log_row::SystemLogRowRepository, test_db::setup_all,
         ChangeLogInsertRow, ChangelogCondition, ChangelogRepository, ChangelogTableName,
         CursorAndLimit, RowActionType, StorageConnection, SyncAction, SyncBufferRepository,
-        SyncBufferRowInsert, SyncRecordData,
+        SyncBufferRowInsert, SyncRecordData, mock::MockDataInserts,
+        system_log_row::SystemLogRowRepository, test_db::setup_all,
     };
     use util::datetime_now;
 
@@ -110,9 +110,11 @@ mod tests {
         ChangelogRepository::new(connection)
             .query(
                 ChangelogCondition::True(),
+                // Migrations seed changelog rows of their own, a few hundred on a fresh
+                // database, so read well past them to reach the test's row.
                 CursorAndLimit {
                     cursor: 0,
-                    limit: 100,
+                    limit: 10_000,
                 },
             )
             .unwrap()

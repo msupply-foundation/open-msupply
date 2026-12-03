@@ -2,6 +2,7 @@ pub mod campaign;
 pub mod custom_field;
 pub mod help_document;
 mod mutations;
+pub use mutations::barcode::BarcodeMutations;
 mod queries;
 mod subscriptions;
 mod sync_api_error;
@@ -17,60 +18,64 @@ pub use self::subscriptions::{InitialisationSubscriptions, SyncStatusSubscriptio
 
 use abbreviation::abbreviations;
 use diagnosis::diagnoses_active;
-use graphql_core::{pagination::PaginationInput, ContextExt};
+use graphql_core::{ContextExt, pagination::PaginationInput};
 use service::sync::CentralServerConfig;
 
 use crate::store_preference::store_preferences;
 use graphql_types::types::{
-    AbbreviationNode, CurrenciesResponse, CurrencyFilterInput, CurrencySortInput,
-    CustomFieldsResponse, DiagnosisNode, MasterListFilterInput, PeriodScheduleFilterInput,
-    PeriodScheduleRowResponse, StorePreferenceNode,
+    AbbreviationNode, BarcodeMatchNode, BarcodeNode, BarcodeProposalNode, ConsumptionOptionsInput,
+    CurrenciesResponse, CurrencyFilterInput, CurrencySortInput, CustomFieldsResponse,
+    DeleteResponse, DiagnosisNode, MasterListFilterInput, PeriodScheduleFilterInput,
+    PeriodScheduleRowResponse, StockEvolutionOptionsInput, StorePreferenceNode,
 };
 use mutations::{
-    barcode::{insert_barcode, BarcodeInput},
+    barcode::{
+        LegacyInsertBarcodeInput, LegacyInsertBarcodeResponse, ProposeBarcodeInput,
+        delete_barcode_proposal, legacy_insert_barcode, propose_barcode,
+    },
     common::SyncSettingsInput,
     display_settings::{
-        update_display_settings, DisplaySettingsInput, UpdateDisplaySettingsResponse,
+        DisplaySettingsInput, UpdateDisplaySettingsResponse, update_display_settings,
     },
     initialise_as_central_server::{
-        initialise_as_central_server, InitialiseAsCentralServerInputNode,
-        InitialiseAsCentralServerResponse,
+        InitialiseAsCentralServerInputNode, InitialiseAsCentralServerResponse,
+        initialise_as_central_server,
     },
-    initialise_site::{initialise_site, InitialiseSiteResponse},
-    insert_insurance::{insert_insurance, InsertInsuranceInput, InsertInsuranceResponse},
+    initialise_site::{InitialiseSiteResponse, initialise_site},
+    insert_insurance::{InsertInsuranceInput, InsertInsuranceResponse, insert_insurance},
     label_printer_settings::{
-        update_label_printer_settings, LabelPrinterSettingsInput,
-        UpdateLabelPrinterSettingsResponse,
+        LabelPrinterSettingsInput, UpdateLabelPrinterSettingsResponse,
+        update_label_printer_settings,
     },
-    log::{update_log_level, LogLevelInput, UpsertLogLevelResponse},
+    log::{LogLevelInput, UpsertLogLevelResponse, update_log_level},
     maintenance_mode::{
+        MaintenanceModeNode, ProcessorsPausedNode, SetMaintenanceModeResponse,
         is_maintenance_mode_query, maintenance_mode_query, processors_paused_query,
-        set_maintenance_mode_mutation, set_processors_paused_mutation, MaintenanceModeNode,
-        ProcessorsPausedNode, SetMaintenanceModeResponse,
+        set_maintenance_mode_mutation, set_processors_paused_mutation,
     },
     manual_sync::manual_sync,
-    set_sync_paused::{set_sync_paused, SyncPausedNode},
-    sync_api_pause::{set_sync_api_paused_mutation, sync_api_paused_query, SyncApiPausedNode},
-    sync_settings::{update_sync_settings, UpdateSyncSettingsResponse},
-    update_insurance::{update_insurance, UpdateInsuranceInput, UpdateInsuranceResponse},
+    set_sync_paused::{SyncPausedNode, set_sync_paused},
+    sync_api_pause::{SyncApiPausedNode, set_sync_api_paused_mutation, sync_api_paused_query},
+    sync_settings::{UpdateSyncSettingsResponse, update_sync_settings},
+    update_insurance::{UpdateInsuranceInput, UpdateInsuranceResponse, update_insurance},
     update_name_properties::{
-        update_name_properties, UpdateNamePropertiesInput, UpdateNamePropertiesResponse,
+        UpdateNamePropertiesInput, UpdateNamePropertiesResponse, update_name_properties,
     },
 };
 use queries::{
     abbreviation::AbbreviationFilterInput,
     currency::currencies,
-    display_settings::{display_settings, DisplaySettingsHash, DisplaySettingsNode},
-    initialisation_status::{initialisation_status, InitialisationStatusNode},
+    display_settings::{DisplaySettingsHash, DisplaySettingsNode, display_settings},
+    initialisation_status::{InitialisationStatusNode, initialisation_status},
     insurance_policies::{
-        insurance_policies, insurance_policy, InsuranceResponse, InsuranceSortInput,
-        InsurancesResponse,
+        InsuranceResponse, InsuranceSortInput, InsurancesResponse, insurance_policies,
+        insurance_policy,
     },
-    insurance_providers::{insurance_providers, InsuranceProvidersResponse},
-    migration_status::{migration_status, MigrationStatusNode},
-    requisition_line_chart::{ConsumptionOptionsInput, StockEvolutionOptionsInput},
-    shipping_method::{get_shipping_methods, ShippingMethodFilterInput, ShippingMethodsResponse},
-    sync_settings::{sync_settings, SyncSettingsNode},
+    insurance_providers::{InsuranceProvidersResponse, insurance_providers},
+    migration_status::{MigrationStatusNode, migration_status},
+    requisition_line_forecast_preview::RequisitionLineForecastPreviewInput,
+    shipping_method::{ShippingMethodFilterInput, ShippingMethodsResponse, get_shipping_methods},
+    sync_settings::{SyncSettingsNode, sync_settings},
 };
 
 #[derive(Default, Clone)]
@@ -304,6 +309,18 @@ impl GeneralQueries {
         )
     }
 
+    /// An item's request line as the line editor's draft would save it, under a chosen
+    /// forecast method, without saving anything: the line already on the order, or the one
+    /// adding the item would create
+    pub async fn requisition_line_forecast_preview(
+        &self,
+        ctx: &Context<'_>,
+        store_id: String,
+        input: RequisitionLineForecastPreviewInput,
+    ) -> Result<requisition_line_forecast_preview::PreviewResponse> {
+        requisition_line_forecast_preview::forecast_preview(ctx, &store_id, input).await
+    }
+
     pub async fn activity_logs(
         &self,
         ctx: &Context<'_>,
@@ -412,6 +429,21 @@ impl GeneralQueries {
         store_preferences(ctx, &store_id)
     }
 
+    /// Everything a scan of `barcode` (as scanned or typed) matches: confirmed
+    /// barcodes first, then proposals made on this site, one per item and only
+    /// for items visible in the store. Empty for a barcode nobody has mapped yet.
+    pub async fn barcode_matches(
+        &self,
+        ctx: &Context<'_>,
+        store_id: String,
+        barcode: String,
+    ) -> Result<Vec<BarcodeMatchNode>> {
+        barcode_matches(ctx, store_id, barcode)
+    }
+
+    /// Deprecated: use `barcodeMatches`. Answers with the one item a scan of `gtin`
+    /// matches; RecordNotFound when it matches none, or several items.
+    #[graphql(deprecation = "Use `barcodeMatches`")]
     pub async fn barcode_by_gtin(
         &self,
         ctx: &Context<'_>,
@@ -419,6 +451,27 @@ impl GeneralQueries {
         gtin: String,
     ) -> Result<BarcodeResponse> {
         barcode_by_gtin(ctx, store_id, gtin)
+    }
+
+    /// The item's confirmed barcodes
+    pub async fn item_barcodes(
+        &self,
+        ctx: &Context<'_>,
+        store_id: String,
+        item_id: String,
+    ) -> Result<Vec<BarcodeNode>> {
+        item_barcodes(ctx, store_id, item_id)
+    }
+
+    /// Proposals for the item central hasn't confirmed or removed: every store's
+    /// on central, this site's elsewhere
+    pub async fn item_barcode_proposals(
+        &self,
+        ctx: &Context<'_>,
+        store_id: String,
+        item_id: String,
+    ) -> Result<Vec<BarcodeProposalNode>> {
+        item_barcode_proposals(ctx, store_id, item_id)
     }
 
     pub async fn requisition_counts(
@@ -657,13 +710,38 @@ impl GeneralMutations {
         update_display_settings(ctx, input)
     }
 
+    /// Records that a user picked an item for a barcode in this store, for central
+    /// to review. Call it when the line the scan opened is saved.
+    pub async fn propose_barcode(
+        &self,
+        ctx: &Context<'_>,
+        store_id: String,
+        input: ProposeBarcodeInput,
+    ) -> Result<BarcodeMatchNode> {
+        propose_barcode(ctx, &store_id, input)
+    }
+
+    /// Withdraws a proposal made by a store on this site. It stops matching scans
+    /// here, and central stops reviewing it.
+    pub async fn delete_barcode_proposal(
+        &self,
+        ctx: &Context<'_>,
+        store_id: String,
+        id: String,
+    ) -> Result<DeleteResponse> {
+        delete_barcode_proposal(ctx, &store_id, &id)
+    }
+
+    /// Deprecated: use `proposeBarcode`, or `centralServer.barcode.insertBarcode`
+    /// on central. Adds a confirmed barcode on central and proposes one elsewhere.
+    #[graphql(deprecation = "Use `proposeBarcode`")]
     pub async fn insert_barcode(
         &self,
         ctx: &Context<'_>,
         store_id: String,
-        input: BarcodeInput,
-    ) -> Result<mutations::barcode::InsertResponse> {
-        insert_barcode(ctx, &store_id, input)
+        input: LegacyInsertBarcodeInput,
+    ) -> Result<LegacyInsertBarcodeResponse> {
+        legacy_insert_barcode(ctx, &store_id, input)
     }
 
     pub async fn update_log_level(

@@ -6,7 +6,7 @@ use std::env;
 use crate::{
     app_data::{AppDataService, AppDataServiceTrait},
     sync::{
-        api::{to_json, SyncApiError, SyncApiSettings, SyncApiV5},
+        api::{SyncApiError, SyncApiSettings, SyncApiV5, to_json},
         settings::SyncSettings,
     },
 };
@@ -161,7 +161,6 @@ impl ConfigureCentralServer {
                 // fresh data file has 230 central change logs
                 // and a small number makes integration tests super slow
                 batch_size: Default::default(),
-                disable_integration_transaction: false,
                 relax_hardware_id_token_checks: false,
             },
             new_site_properties,

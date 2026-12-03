@@ -5,13 +5,13 @@ use crate::{
     service_provider::{ServiceContext, ServiceProvider},
     sync::settings::SyncSettings,
 };
-use repository::{migrations::Version, KeyType, KeyValueStoreRepository};
-use reqwest::{header::HeaderMap, Response, Url};
-use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use repository::{KeyType, KeyValueStoreRepository, migrations::Version};
+use reqwest::{Response, Url, header::HeaderMap};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::json;
 use thiserror::Error;
 use url::ParseError;
-use util::{format_error, log_body_read, with_retries_opts, RetrySeconds};
+use util::{RetrySeconds, format_error, log_body_read, with_retries_opts};
 
 use super::*;
 
@@ -214,7 +214,9 @@ impl SyncApiV5 {
         let start = std::time::SystemTime::now();
         let poll_period = std::time::Duration::from_secs(poll_period_seconds);
         let timeout = std::time::Duration::from_secs(timeout_seconds);
-        log::info!("Central server busy with another sync session for this site; waiting for it to become idle...");
+        log::info!(
+            "Central server busy with another sync session for this site; waiting for it to become idle..."
+        );
         loop {
             tokio::time::sleep(poll_period).await;
 
@@ -271,7 +273,8 @@ const DROPPED_BODY_RETRY_DELAYS_SECONDS: [u64; 3] = if cfg!(test) { [0, 0, 0] } 
 /// handling the request, so re-sending it can't overlap work still running server-side.
 /// Connect errors, timeouts and request-phase drops are left to `with_retries_opts` and its
 /// per-endpoint policy - retrying them again here would overlap sync v5's in-flight
-/// requests, and multiply sync v6's existing attempts.
+/// requests, and multiply sync v6's existing attempts. Sync v7 also passes a body that
+/// stalls past the idle timeout (see `RequestError::BodyCutOff` in `sync_v7::api`).
 ///
 /// Create one per batch: the budget then resets after every successful read, so a long
 /// pull isn't capped globally - only a persistently broken connection gives up.
@@ -314,8 +317,8 @@ impl DroppedBodyRetries {
 
 #[derive(Error, Debug)]
 pub enum ParsingResponseError {
-    /// The connection dropped part-way through the response body (reset, incomplete
-    /// message). Nothing was parsed - the body never arrived in full - so this is a
+    /// The connection dropped part-way through the response body (incomplete message, reset,
+    /// abort, broken pipe, early EOF). Nothing was parsed - the body never arrived in full - so this is a
     /// transport failure and the request can be retried.
     #[error("Connection dropped while reading response body")]
     ConnectionDropped(#[source] reqwest::Error),

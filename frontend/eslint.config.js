@@ -4,6 +4,7 @@ import solid from 'eslint-plugin-solid/configs/typescript';
 import commentLength from 'eslint-plugin-comment-length';
 import compat from 'eslint-plugin-compat';
 import globals from 'globals';
+import pluginImports from './scripts/eslint/pluginImports.mjs';
 
 /*
  * Comment line-length cap. `overflow-only` wraps ONLY lines that exceed the
@@ -104,15 +105,8 @@ export default tseslint.config(
       '**/*.generated.ts',
       '**/*.css.d.ts',
       'codegen/**', // CommonJS (.cjs) with its own node:test suite
-      // CIV's backend half. It BUILDS here (vite/backendPluginBuild.ts) and
-      // is type-checked here (tsconfig.backend-plugins.json), but its source
-      // arrived from msupply-foundation/civ-plugins formatted to that repo's
-      // conventions; #417 carries bringing it under ESLint and Prettier,
-      // first reformat and all (plugins/civ/backend/README.md). Named rather
-      // than globbed as `plugins/*/backend/**`: backend halves written HERE —
-      // the reference plugin's and cook_islands' — are linted, below.
-      'plugins/civ/backend/**',
-      // A prebuilt bundle is a build artifact wherever it appears.
+      // A prebuilt bundle is a build artifact wherever it appears — it is
+      // packed verbatim, so it is output, not source.
       'plugins/*/backend/prebuilt/**',
     ],
   },
@@ -121,13 +115,13 @@ export default tseslint.config(
   // APIs unsupported by the minimum browser (browserslist in package.json —
   // Chromium 132, the WebView on the oldest Android 8.1 tablets deployed).
   // The example
-  // plugins (examples/) are the same: ordinary Solid components running in the
+  // plugins (plugins/examples/) are the same: ordinary Solid components running in the
   // host's runtime, so they answer to the same rules.
   {
-    files: ['src/**/*.{ts,tsx}', 'examples/**/*.{ts,tsx}'],
+    files: ['src/**/*.{ts,tsx}', 'plugins/examples/**/*.{ts,tsx}'],
     // The reference BACKEND plugin is not browser code — it has its own block
     // below rather than Solid, DOM globals and browser-compat rules.
-    ignores: ['examples/*/backend/**'],
+    ignores: ['plugins/examples/*/backend/**'],
     extends: [
       js.configs.recommended,
       tseslint.configs.recommended,
@@ -147,7 +141,11 @@ export default tseslint.config(
         cryptoRandomUuidRestriction,
         createObjectUrlRestriction,
       ],
-      'no-restricted-syntax': ['error', anchorDownloadRestriction, jsxDownloadRestriction],
+      'no-restricted-syntax': [
+        'error',
+        anchorDownloadRestriction,
+        jsxDownloadRestriction,
+      ],
     },
   },
 
@@ -164,16 +162,22 @@ export default tseslint.config(
   },
 
   /*
-   * The in-repo country plugins (plugins/<code>/src). Same rules as app source —
+   * The in-repo country plugins (plugins/<code>/src, and a form plugin's root
+   * module, catalogues and `forms/` tree). Same rules as app source —
    * they are Solid components in the host's runtime, so the reactivity and
    * browser-compat rules apply identically — plus the import boundary
    * (spec/plugins/sdk-contract.md § imports): a plugin may import ONLY the SDK
-   * and solid-js. tsconfig.plugins.json and the plugin build preset
-   * (vite/pluginBuild.ts) already make a reach into host source unresolvable;
-   * this makes the failure say why.
+   * and solid-js, and its own files. tsconfig.plugins.json and the plugin
+   * build preset (vite/pluginBuild.ts) leave `@/` unresolvable, but not a
+   * relative path out of the plugin, which only this rule catches.
    */
   {
-    files: ['plugins/*/src/**/*.{ts,tsx}'],
+    files: [
+      'plugins/*/src/**/*.{ts,tsx}',
+      'plugins/*/*.{ts,tsx}',
+      'plugins/*/translations/**/*.ts',
+      'plugins/*/forms/**/*.{ts,tsx}',
+    ],
     extends: [
       js.configs.recommended,
       tseslint.configs.recommended,
@@ -184,64 +188,62 @@ export default tseslint.config(
       globals: globals.browser,
       parserOptions: { ecmaVersion: 2023, sourceType: 'module' },
     },
+    plugins: { plugin: { rules: { imports: pluginImports } } },
     rules: {
       ...sharedRules,
       'no-console': ['error', { allow: ['info', 'warn', 'error'] }],
       // Same Android WebView, same dead click (#1169) — a plugin needing to
       // hand the user a file is an SDK gap, not a hand-rolled download.
       'no-restricted-properties': ['error', createObjectUrlRestriction],
-      'no-restricted-syntax': ['error', anchorDownloadRestriction, jsxDownloadRestriction],
-      /*
-       * The `@/` alias is already unresolvable here (tsconfig.plugins.json and
-       * the plugin build preset both omit it), but a RELATIVE reach —
-       * `../../../src/intl` — resolves fine at both type-check and build time.
-       * Only lint closes that, so these patterns are load-bearing rather than
-       * belt-and-braces: without them a plugin could silently bundle a frozen
-       * copy of host code, which is the exact failure the old client had.
-       */
-      'no-restricted-imports': [
+      'no-restricted-syntax': [
         'error',
-        {
-          patterns: [
-            {
-              // `@/…`; any path reaching into src/; and any escape above the
-              // plugin's own tree (plugins/<dir>/src/x sits 3 levels down, so
-              // four-or-more `../` can only mean leaving the plugin).
-              group: ['@/*', '**/src/*', '../../../../*'],
-              message:
-                'A plugin may import only @openmsupply/plugin-sdk and solid-js ' +
-                '(spec/plugins/sdk-contract.md § imports). Missing something? ' +
-                'That is a gap to add to the SDK.',
-            },
-          ],
-        },
+        anchorDownloadRestriction,
+        jsxDownloadRestriction,
       ],
+      // What a plugin may import, resolved against each file
+      // (scripts/eslint/pluginImports.mjs).
+      'plugin/imports': 'error',
     },
   },
 
   /*
-   * The BACKEND halves written here — the reference plugin
-   * (examples/<code>/backend) and cook_islands' — which run in the server's
-   * BoaJS engine. No Solid, no DOM, and deliberately NO `globals.browser`:
-   * the only globals they have are the host functions the engine binds, which
-   * each plugin declares ambiently (its `host.d.ts`), so an accidental
-   * `document` or `window` should be an undefined-variable error rather than
-   * something the config quietly permits. `no-console` is absent
-   * for the same reason — there is no console in the engine, so a stray
-   * `console.log` is already an error here, and `log()` is the way out.
+   * The Afghanistan plugin's stored shapes are wire constraints: rows the
+   * React bundle wrote are in the field and the Afghanistan reports compile
+   * against a copy of its type module, so payload field names stay snake_case
+   * (plugins/afghanistan/rules.md § data conventions). Property names and the
+   * destructured reads of them are exempt from camelcase there; identifiers
+   * the plugin coins are not.
+   */
+  {
+    files: ['plugins/afghanistan/src/**/*.{ts,tsx}'],
+    rules: {
+      camelcase: ['error', { properties: 'never', ignoreDestructuring: true }],
+    },
+  },
+
+  /*
+   * Every BACKEND half — the reference plugin (plugins/examples/<code>/backend) and
+   * the country plugins' — which run in the server's BoaJS engine. No Solid,
+   * no DOM, and deliberately NO `globals.browser`: the only globals they have
+   * are the host functions the engine binds, so an accidental `document` or
+   * `window` should be an undefined-variable error rather than something the
+   * config quietly permits. `no-console` is absent for the same reason —
+   * there is no console in the engine, so a stray `console.log` is already an
+   * error here, and `log()` is the way out.
    *
-   * These are written in this repo and owned outright, so they answer to the
-   * shared rules. CIV's backend half builds here too, but stays lint-ignored
-   * above until #417 reformats the source it arrived with.
+   * Where those globals come from is the one thing that differs, and the
+   * rules do not care: cook_islands and the reference plugin declare them
+   * ambiently (`host.d.ts`), CIV imports `@common/types`. All of it is
+   * written and owned here, so all of it answers to the shared rules.
    */
   {
     files: [
-      'examples/*/backend/**/*.ts',
-      'plugins/cook_islands/backend/**/*.ts',
+      'plugins/examples/*/backend/**/*.ts',
+      'plugins/*/backend/**/*.ts',
       // The wire contract both halves import. Type-only, so it needs the TS
       // parser and nothing else — and it sits outside `src/`, the only plugin
       // path the app block covers.
-      'plugins/cook_islands/shared/**/*.ts',
+      'plugins/*/shared/**/*.ts',
     ],
     extends: [js.configs.recommended, tseslint.configs.recommended],
     languageOptions: {
@@ -267,9 +269,9 @@ export default tseslint.config(
     files: [
       'src/**/*.{ts,tsx}',
       'plugins/*/src/**/*.{ts,tsx}',
-      'plugins/cook_islands/backend/**/*.ts',
-      'plugins/cook_islands/shared/**/*.ts',
-      'examples/**/*.{ts,tsx}',
+      'plugins/*/backend/**/*.ts',
+      'plugins/*/shared/**/*.ts',
+      'plugins/examples/**/*.{ts,tsx}',
       '*.config.{ts,js}',
       'scripts/**/*.mjs',
     ],

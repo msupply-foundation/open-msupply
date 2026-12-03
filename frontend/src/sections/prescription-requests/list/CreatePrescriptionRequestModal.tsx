@@ -9,7 +9,7 @@ import { Alert } from '../../../ui/elements/feedback/Alert';
 import { Button } from '../../../ui/elements/buttons/Button';
 import { FieldRow } from '../../../ui/elements/inputs/FieldRow';
 import { DateField } from '../../../ui/elements/inputs/DateField';
-import { localTodayIso } from '../../../ui/elements/inputs/dateTimeConvert';
+import { todayCalendarDate } from '../../../intl/calendarDate';
 import { PatientSearch, type PatientOption } from '../../../domain/patient';
 import {
   ClinicianSelect,
@@ -20,17 +20,18 @@ import { newPrescriptionRequestDate } from '../detail/prescriptionRequestUpdate'
 import { InsertPrescriptionRequest } from './createPrescriptionRequest.generated';
 
 // The create-request dialog (spec/prescription-requests/ui-surface.md S2,
-// AC-C1.. C3): patient (the one required field — the reusable patient picker),
-// date (defaults today, capped at today) and clinician. Create is unavailable
-// until a patient is chosen; a rejection shows in-dialog with entries intact
-// (rejections here are all generic — contract § wire traps); success navigates
-// to the new request's detail.
+// OMS-REG-DIS-08.1/.2.. C3): patient (the one required field — the reusable
+// patient picker), date (defaults today, capped at today) and clinician. Create
+// is unavailable until a patient is chosen; a rejection shows in-dialog with
+// entries intact (rejections here are all generic — contract § wire traps);
+// success navigates to the new request's detail.
 //
-// The clinician is chosen HERE rather than at the hand-over (AC-C6): it is a
-// field of the request, like the patient beside it, and asking for it at the
-// one moment the request can no longer be edited put it in the wrong place. It
-// defaults to the clinician whose code is the signed-in username, because the
-// prescriber usually enters their own script (see clinicianMatchingUser).
+// The clinician is chosen HERE rather than at the hand-over
+// (OMS-REG-DIS-08.14–.16): it is a field of the request, like the patient
+// beside it, and asking for it at the one moment the request can no longer be
+// edited put it in the wrong place. It defaults to the clinician whose code is
+// the signed-in username, because the prescriber usually enters their own
+// script (see clinicianMatchingUser).
 
 export interface CreatePrescriptionRequestModalProps {
   open: boolean;
@@ -44,7 +45,7 @@ export const CreatePrescriptionRequestModal: Component<
   const navigate = useNavigate();
 
   const [patient, setPatient] = createSignal<PatientOption | null>(null);
-  const [date, setDate] = createSignal<string>(localTodayIso());
+  const [date, setDate] = createSignal<string>(todayCalendarDate());
   const [clinicianId, setClinicianId] = createSignal<string>();
   // The default only ever applies to an UNTOUCHED field: once the user has
   // picked (or cleared) a clinician, the seed below leaves it alone.
@@ -66,7 +67,7 @@ export const CreatePrescriptionRequestModal: Component<
 
   const reset = () => {
     setPatient(null);
-    setDate(localTodayIso());
+    setDate(todayCalendarDate());
     setClinicianId(undefined);
     setClinicianTouched(false);
     setError(undefined);
@@ -169,8 +170,8 @@ export const CreatePrescriptionRequestModal: Component<
           hideLabel
           testId="date-field"
           value={date()}
-          max={localTodayIso()}
-          onChange={value => setDate(value ?? localTodayIso())}
+          max={todayCalendarDate()}
+          onChange={value => setDate(value ?? todayCalendarDate())}
         />
       </FieldRow>
       <FieldRow label={t('label.clinician')}>

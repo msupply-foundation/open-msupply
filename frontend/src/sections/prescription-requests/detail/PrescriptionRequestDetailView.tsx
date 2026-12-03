@@ -52,14 +52,18 @@ import {
 import { PrescriptionRequestStatusFooter } from './PrescriptionRequestStatusFooter';
 import { ExportPrintAction } from './actions/ExportPrintAction';
 import { RequestLineEditModal } from './edit-modal/RequestLineEditModal';
-import { EditPatientModal } from '../../patients';
+// By its own path, not the patients section's index: App.tsx loads that
+// index for the routes, and the modal carries the document form host
+// (spec/patients S4 allow-edit), which must stay out of the startup bundle.
+import { EditPatientModal } from '../../patients/detail/EditPatientModal';
 
 // The prescription-request detail (spec/prescription-requests/ui-surface.md
 // S3): toolbar (patient / date of birth / clinician / date / diagnosis /
 // prominent custom fields), Details + Custom fields + Log tabs over the line
 // table, the side panel, and the status footer with the Ready-to-dispense
 // hand-over. Read-only past New: dead affordances are hidden and a row click
-// opens the line editor's read-only face (AC-N5, AC-R3).
+// opens the line editor's read-only face (OMS-REG-DIS-08.41/.42,
+// OMS-REG-DIS-09.10/.11).
 
 type Line = PrescriptionRequestFieldsFragment['lines']['nodes'][number];
 
@@ -245,7 +249,7 @@ const PrescriptionRequestDetailView: Component = () => {
                     </Button>
                   </Show>
                   {/* Export/Print — a read, so offered at every status
-                      (AC-E1). */}
+                      (OMS-REG-DIS-10.5–.7). */}
                   <ExportPrintAction
                     requestId={node().id}
                     leadingAction={disabled()}
@@ -378,7 +382,7 @@ const PrescriptionRequestDetailView: Component = () => {
           </Page>
 
           {/* The S4 line editor — mounted fresh per open; the read-only face
-              past New (AC-N5). */}
+              past New (OMS-REG-DIS-08.41/.42). */}
           <Show when={editState()} keyed>
             {state => (
               <RequestLineEditModal

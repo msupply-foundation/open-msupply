@@ -1,7 +1,14 @@
 import { canConfirmNewStock, packSizeValid } from './newStockEntry';
 import { generateUUID } from '../../../uuid';
-import { createResource, createSignal, Show, type JSX } from 'solid-js';
-import { createStore } from 'solid-js/store';
+import {
+  createEffect,
+  createResource,
+  createSignal,
+  on,
+  Show,
+  type JSX,
+} from 'solid-js';
+import { createStore, reconcile } from 'solid-js/store';
 import { graphqlFetch } from '../../../api/graphql';
 import { gated } from '../../../api/gated';
 import { t } from '../../../intl';
@@ -26,11 +33,24 @@ import { ItemSearch, type ItemOption } from '../../../domain/item';
 import { LocationVolumeSelect } from '../../../domain/location';
 import { NameSearch } from '../../../domain/name';
 import { VvmStatusSelect } from '../../../domain/vvmStatus';
+import {
+  ItemVariantChoiceDialog,
+  variantVolumeForLine,
+  variantVolumePerPack,
+} from '../../../domain/itemVariant';
 import { ReasonSelect, reasonsOfKind } from '../../../domain/reasonOptions';
-import { CampaignOrProgramSelect } from '../../../domain/campaign';
+import { ActivitySelect, ProgramSelect } from '@/domain/campaign';
+import {
+  barcodeFieldFill,
+  createScanControl,
+  proposeBarcode,
+  ScanFieldButton,
+  ScanNotice,
+  scanFieldHelper,
+} from '../../../domain/barcode';
 import { stockPreferences } from '../../../store/storeContext';
 import { runInsertStockLine } from '../stockApi';
-import { localTodayIso } from '../../../ui/elements/inputs/dateTimeConvert';
+import { todayCalendarDate } from '../../../intl/calendarDate';
 import { fetchStockLocations, locationsForItem } from '../stockLocations';
 import {
   NewStockItem,
@@ -38,7 +58,7 @@ import {
   type InsertStockLineVariables,
 } from './newStock.generated';
 
-// The new-stock modal (spec/stock S3, FL5). Item-first: the rest of the form
+// The new-stock modal (spec/stock S3). Item-first: the rest of the form
 // appears once an item is chosen (its defaults seed pack size + sell price; its
 // variants are offered). Mechanically a finalised inventory addition
 // (insertStockLine). Follows the shared dialog lifecycle (busy OK, close on
@@ -72,8 +92,8 @@ interface Draft {
   donorId: string | null;
   donorName: string | null;
   reasonOption: Reason | null;
-  // Campaign and program are one mutually-exclusive field (the campaign-or-
-  // program lookup) — never both set at once.
+  // Campaign and program are two INDEPENDENT fields (separate pickers) — a
+  // new line may carry either, both, or neither.
   campaignId: string | null;
   programId: string | null;
 }
@@ -126,8 +146,20 @@ const NewStockContent = (props: {
   // by typing (spec S3).
   const itemSearch = createFocusTarget();
 
+  // The Barcode field's scan affordance — the same as the stock line
+  // detail's (barcode-scanning rules § Setting a code on a stock line:
+  // "Creating a new stock line with a code does the same"). The field only
+  // exists once an item is chosen, so until then a scan has nowhere to go
+  // and a hardware scanner is not listening (.134).
+  const scanner = createScanControl({
+    owner: 'new-stock',
+    mode: 'field',
+    disabled: () => saving() || !item(),
+    onScan: scan => setDraft(barcodeFieldFill(scan)),
+  });
+
   const prefs = () => stockPreferences();
-  const today = localTodayIso();
+  const today = todayCalendarDate();
 
   // The chosen item's defaults + variants (spec S3: seed pack size + sell
   // price; offer variants). Keyed on the item id; undefined until an item is
@@ -175,8 +207,14 @@ const NewStockContent = (props: {
   // (kdd/solid-reactivity-pitfalls › No remounts on interaction). The value
   // also lingers after the item is cleared, so every read stays gated on there
   // still being a chosen item — else a cleared search would keep the old item's
-  // variants / location narrowing.
-  const detail = () => (item() ? gated(itemDetail) : undefined);
+  // variants / location narrowing. And while the next item loads, the resource
+  // is 'refreshing' with the PREVIOUS item's detail, so it's only read when it
+  // is the chosen item's — else, on a slow connection, the Item variant field
+  // would offer the previous item's variants for the new line.
+  const detail = () => {
+    const node = gated(itemDetail);
+    return node && node.id === item()?.id ? node : undefined;
+  };
 
   const locations = () =>
     locationsForItem(
@@ -186,24 +224,48 @@ const NewStockContent = (props: {
 
   const variants = (): ItemVariant[] => detail()?.variants ?? [];
 
+  // The variant choice dialog (#225), put up once a picked item's variants
+  // have landed — keyed on the loaded item, so it opens with that item's
+  // variants and not the previous one's. "Enter values manually" and Escape
+  // both just close it: there is one stock line here, and the Item variant
+  // field stays for a later change.
+  const [variantPromptOpen, setVariantPromptOpen] = createSignal(false);
+  createEffect(
+    on(
+      () => detail()?.id,
+      id => {
+        if (id && variants().length > 0) setVariantPromptOpen(true);
+      },
+      { defer: true }
+    )
+  );
+
   // Choosing a variant fills the variant id, manufacturer, and volume per pack
-  // (from its packaging).
+  // — the volume from the packaging level matching the pack size, as the line
+  // editors do (variantVolumePerPack); with no level there it stays as it was.
   const chooseVariant = (variant: ItemVariant | null) => {
     if (!variant) {
       setDraft('itemVariantId', null);
       return;
     }
-    const packaging = variant.packagingVariants.find(
-      p => p.volumePerUnit != null
-    );
     setDraft(d => ({
       ...d,
       itemVariantId: variant.id,
       manufacturer: variant.manufacturer
         ? { id: variant.manufacturer.id, name: variant.manufacturer.name }
         : d.manufacturer,
-      volumePerPack: packaging?.volumePerUnit ?? d.volumePerPack,
+      volumePerPack:
+        variantVolumePerPack(variant.packagingVariants, d.packSize) ??
+        d.volumePerPack,
     }));
+  };
+
+  // A pack-size change re-seeds the volume from the chosen variant's level at
+  // the new size, when it has one.
+  const changePackSize = (value: number | undefined) => {
+    setDraft('packSize', value);
+    const volume = variantVolumeForLine(variants(), draft.itemVariantId, value);
+    if (volume !== undefined) setDraft('volumePerPack', volume);
   };
 
   const positiveReasonsRequired = () => reasonsOfKind('positive').length > 0;
@@ -223,7 +285,10 @@ const NewStockContent = (props: {
       hasReason: !!draft.reasonOption,
     });
 
-  const onOk = async () => {
+  // OK records the barcode on the new line and learns it for the item; it
+  // never changes what the barcode is mapped to for other items
+  // (barcode-scanning rules § Setting a barcode on a stock line).
+  const commit = async () => {
     const it = chosenItem();
     if (!it || !canConfirm()) return;
     setSaving(true);
@@ -257,21 +322,29 @@ const NewStockContent = (props: {
       setError(outcome.message);
       return;
     }
+    // The line is saved whatever this does; it's learned next time if not now.
+    if (draft.barcode)
+      void proposeBarcode(props.storeId, {
+        barcode: draft.barcode,
+        itemId: it.id,
+        packSize: draft.packSize,
+      });
     props.onCreated(outcome.data.id);
   };
 
-  return (
+  const editor = (
     <Dialog
       open
       onClose={props.onClose}
       dismissable={!saving()}
       // A form dialog, not a workbench (#771): fixed at the width the
-      // two-column form needs, growing downward as the sections reveal once an
-      // item is chosen. The body reserves enough height to OWN the item
+      // two-column form needs, growing downward as the sections reveal once
+      // an item is chosen. The body reserves enough height to OWN the item
       // search's open suggestions list (the create/search-modal convention —
       // CustomerSearchModal et al), which otherwise dangles past the card:
-      // header + field + the listbox's 18rem cap + padding (#1029 — the old 24
-      // left the bottom ~2rem of a full listbox hanging past the dialog).
+      // header + field + the listbox's 18rem cap + padding (#1029 — the old
+      // 24 left the bottom ~2rem of a full listbox hanging past the
+      // dialog).
       widthRem={56}
       minBodyHeightRem={27}
       testId="new-stock-modal"
@@ -279,7 +352,11 @@ const NewStockContent = (props: {
       title={t('heading.stock-line-details')}
       actionsLead={
         <Show when={error()}>
-          {message => <Alert severity="error">{message()}</Alert>}
+          {message => (
+            <Alert severity="error" testId="new-stock-error">
+              {message()}
+            </Alert>
+          )}
         </Show>
       }
       actions={
@@ -300,7 +377,7 @@ const NewStockContent = (props: {
             confirms="plain"
             disabled={!canConfirm()}
             data-testid="dialog-button-ok"
-            onClick={() => void onOk()}
+            onClick={() => void commit()}
           >
             {t('button.ok')}
           </Button>
@@ -322,8 +399,11 @@ const NewStockContent = (props: {
                 // Picking (or clearing) an item resets the form, so the newly
                 // chosen item's defaults (pack size, sell price) seed cleanly
                 // rather than carrying over the previous item's typed values.
+                // Reconciled, not merged: EMPTY_DRAFT leaves the number fields
+                // out, and a merge would keep the previous item's pack size.
                 setItem(picked ?? undefined);
-                setDraft({ ...EMPTY_DRAFT });
+                setDraft(reconcile({ ...EMPTY_DRAFT }));
+                setVariantPromptOpen(false);
               }}
               placeholder={t('placeholder.enter-an-item-code-or-name')}
             />
@@ -342,14 +422,14 @@ const NewStockContent = (props: {
 
           <Show when={chosenItem()}>
             {/* The sectioned edit form (spec/ui-standards detail-views): S2's
-              sections adapted to this field set (spec/stock S3 Layout). */}
+            sections adapted to this field set (spec/stock S3 Layout). */}
             <FormColumns>
               <FormColumn>
                 <FormSection title={t('heading.stock-levels')}>
                   <FormRow>
                     {/* NumberField's default min is 0 (no negatives), so the pack
-                      count can't go negative from the input
-                          (spec OMS-REG-SMV-02.34). */}
+                    count can't go negative from the input
+                        (spec OMS-REG-SMV-02.34). */}
                     <NumberField
                       label={t('label.pack-qty')}
                       data-testid="field-pack-quantity"
@@ -370,7 +450,7 @@ const NewStockContent = (props: {
                           ? t('error.pack-size-min')
                           : undefined
                       }
-                      onChange={v => setDraft('packSize', v)}
+                      onChange={changePackSize}
                     />
                   </FormRow>
                 </FormSection>
@@ -387,7 +467,14 @@ const NewStockContent = (props: {
                     data-testid="field-barcode"
                     value={draft.barcode}
                     onInput={e => setDraft('barcode', e.currentTarget.value)}
+                    helperText={scanFieldHelper(scanner)}
+                    endAction={
+                      scanner.needsPress() ? (
+                        <ScanFieldButton control={scanner} />
+                      ) : undefined
+                    }
                   />
+                  <ScanNotice control={scanner} />
                   <FormRow>
                     <DateField
                       label={t('label.expiry-date')}
@@ -404,8 +491,8 @@ const NewStockContent = (props: {
                     />
                   </FormRow>
                   {/* VVM status editable when the gate is on
-                      (spec OMS-REG-INV-06.11: the field
-                    shows when manageVvmStatusForStock OR sortByVvmStatusThenExpiry). */}
+                    (spec OMS-REG-INV-06.11: the field
+                  shows when manageVvmStatusForStock OR sortByVvmStatusThenExpiry). */}
                   <Show
                     when={
                       prefs().manageVvmStatusForStock ||
@@ -449,10 +536,10 @@ const NewStockContent = (props: {
                     />
                   </FormRow>
                   {/* Required iff active positive reasons are configured (spec
-                    OMS-REG-SMV-02.36) — the same condition that gates OK,
-                    marked on the
-                    field so a disabled OK is explained rather than mysterious
-                    (#601). */}
+                  OMS-REG-SMV-02.36) — the same condition that gates OK,
+                  marked on the
+                  field so a disabled OK is explained rather than mysterious
+                  (#601). */}
                   <ReasonSelect
                     kind="positive"
                     label={t('label.reason')}
@@ -520,11 +607,6 @@ const NewStockContent = (props: {
                         ? {
                             id: draft.manufacturer.id,
                             name: draft.manufacturer.name,
-                            code: '',
-                            isSupplier: false,
-                            isDonor: false,
-                            isOnHold: false,
-                            isStore: false,
                           }
                         : undefined
                     }
@@ -543,7 +625,7 @@ const NewStockContent = (props: {
                   />
                   <FormRow>
                     {/* Donor field gated by allowTrackingOfStockByDonor
-                        (spec OMS-REG-SMV-02.40). */}
+                      (spec OMS-REG-SMV-02.40). */}
                     <Show when={prefs().allowTrackingOfStockByDonor}>
                       <NameSearch
                         label={t('label.donor')}
@@ -555,11 +637,6 @@ const NewStockContent = (props: {
                             ? {
                                 id: draft.donorId,
                                 name: draft.donorName ?? '',
-                                code: '',
-                                isSupplier: false,
-                                isDonor: true,
-                                isOnHold: false,
-                                isStore: false,
                               }
                             : undefined
                         }
@@ -570,18 +647,19 @@ const NewStockContent = (props: {
                         }}
                       />
                     </Show>
-                    <CampaignOrProgramSelect
-                      label={t('label.campaign')}
-                      inputTestId="field-campaign-or-program"
+                    <ProgramSelect
+                      inputTestId="field-program"
                       storeId={props.storeId}
-                      itemId={chosenItem()?.id ?? ''}
-                      campaignId={draft.campaignId ?? undefined}
+                      itemIds={[chosenItem()?.id].filter(
+                        id => id !== undefined
+                      )}
                       programId={draft.programId ?? undefined}
-                      placeholder={t('label.none')}
-                      onChange={v => {
-                        setDraft('campaignId', v?.campaign?.id ?? null);
-                        setDraft('programId', v?.program?.id ?? null);
-                      }}
+                      onChange={p => setDraft('programId', p?.id ?? null)}
+                    />
+                    <ActivitySelect
+                      inputTestId="field-activity"
+                      campaignId={draft.campaignId ?? undefined}
+                      onChange={c => setDraft('campaignId', c?.id ?? null)}
                     />
                   </FormRow>
                 </FormSection>
@@ -591,5 +669,25 @@ const NewStockContent = (props: {
         </Stack>
       </ContentContainer>
     </Dialog>
+  );
+
+  return (
+    <>
+      {editor}
+      {/* A sibling, not a child: the native top layer stacks it over the
+        form. */}
+      <ItemVariantChoiceDialog
+        open={variantPromptOpen()}
+        itemName={chosenItem()?.name ?? ''}
+        variants={variants()}
+        packSize={draft.packSize}
+        onChoose={variant => {
+          setVariantPromptOpen(false);
+          chooseVariant(variant);
+        }}
+        onManual={() => setVariantPromptOpen(false)}
+        onClose={() => setVariantPromptOpen(false)}
+      />
+    </>
   );
 };

@@ -1,9 +1,9 @@
 use crate::{
-    invoice::common::generate_invoice_user_id_update, service_provider::ServiceContext, WithDBError,
+    WithDBError, invoice::common::generate_invoice_user_id_update, service_provider::ServiceContext,
 };
 use repository::{
-    vvm_status::vvm_status_log_row::VVMStatusLogRowRepository, InvoiceLineRowRepository,
-    InvoiceRowRepository, RepositoryError, StockLineRowRepository,
+    InvoiceLineRowRepository, InvoiceRowRepository, RepositoryError, StockLineRowRepository,
+    vvm_status::vvm_status_log_row::VVMStatusLogRowRepository,
 };
 
 mod validate;
@@ -12,7 +12,7 @@ use validate::validate;
 
 use crate::invoice::inbound_shipment::InboundShipmentType;
 
-use super::{get_existing_vvm_status_log_id, StockInType};
+use super::{StockInType, get_existing_vvm_status_log_id};
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct DeleteStockInLine {
@@ -27,19 +27,42 @@ pub fn delete_stock_in_line(
     input: DeleteStockInLine,
     inbound_shipment_type: Option<InboundShipmentType>,
 ) -> Result<String, OutError> {
+    delete_line(ctx, input, inbound_shipment_type, false)
+}
+
+/// Deletes one line while deleting a whole inbound shipment from this store to itself. Allows
+/// any status before Verified and doesn't refuse the line for coming from a transfer; every
+/// other line check still runs.
+pub(crate) fn delete_self_transfer_stock_in_line(
+    ctx: &ServiceContext,
+    input: DeleteStockInLine,
+) -> Result<String, OutError> {
+    delete_line(ctx, input, None, true)
+}
+
+fn delete_line(
+    ctx: &ServiceContext,
+    input: DeleteStockInLine,
+    inbound_shipment_type: Option<InboundShipmentType>,
+    deleting_self_transfer_shipment: bool,
+) -> Result<String, OutError> {
     let line_id = ctx
         .connection
         .transaction_sync(|connection| {
-            let (invoice_row, line) =
-                validate(&input, &ctx.store_id, connection, inbound_shipment_type)?;
+            let (invoice_row, line) = validate(
+                &input,
+                &ctx.store_id,
+                connection,
+                inbound_shipment_type,
+                deleting_self_transfer_shipment,
+            )?;
             let delete_batch_id_option = line.stock_line_id.clone();
 
-            if let Some(batch_id) = &delete_batch_id_option {
-                if let Some(existing_log_id) =
+            if let Some(batch_id) = &delete_batch_id_option
+                && let Some(existing_log_id) =
                     get_existing_vvm_status_log_id(connection, batch_id, &line.id)?
-                {
-                    VVMStatusLogRowRepository::new(connection).delete(&existing_log_id)?;
-                }
+            {
+                VVMStatusLogRowRepository::new(connection).delete(&existing_log_id)?;
             }
 
             InvoiceLineRowRepository::new(connection).delete(&line.id)?;
@@ -49,7 +72,10 @@ pub fn delete_stock_in_line(
                 StockLineRowRepository::new(connection).delete(&id)?;
             }
 
-            if let Some(invoice_row) = generate_invoice_user_id_update(&ctx.user_id, invoice_row) {
+            if !deleting_self_transfer_shipment
+                && let Some(invoice_row) =
+                    generate_invoice_user_id_update(&ctx.user_id, invoice_row)
+            {
                 InvoiceRowRepository::new(connection).upsert_one(&invoice_row)?;
             }
 
@@ -97,24 +123,24 @@ where
 #[cfg(test)]
 mod test {
     use repository::{
+        EqualFilter, InvoiceLineRow, InvoiceLineRowRepository, InvoiceLineType, InvoiceRow,
+        InvoiceStatus, InvoiceType, PreferenceRow, StockLineRow, StockLineRowRepository,
         mock::{
-            mock_customer_return_a, mock_customer_return_a_invoice_line_a,
-            mock_customer_return_a_invoice_line_b, mock_item_a, mock_name_store_b,
-            mock_purchase_order_a, mock_store_a, mock_store_b,
+            MockData, MockDataInserts, mock_customer_return_a,
+            mock_customer_return_a_invoice_line_a, mock_customer_return_a_invoice_line_b,
+            mock_item_a, mock_name_store_b, mock_purchase_order_a, mock_store_a, mock_store_b,
             mock_supplier_return_b_invoice_line_a, mock_transferred_inbound_shipment_a,
             mock_transferred_inbound_shipment_a_line_b, mock_user_account_a, mock_vaccine_item_a,
-            mock_vvm_status_a, MockData, MockDataInserts,
+            mock_vvm_status_a,
         },
         test_db::setup_all_with_data,
         vvm_status::vvm_status_log::{VVMStatusLogFilter, VVMStatusLogRepository},
-        EqualFilter, InvoiceLineRow, InvoiceLineRowRepository, InvoiceLineType, InvoiceRow,
-        InvoiceStatus, InvoiceType, PreferenceRow, StockLineRow, StockLineRowRepository,
     };
 
     use crate::{
         invoice_line::stock_in_line::{
-            delete::DeleteStockInLine, delete_stock_in_line, insert_stock_in_line,
             DeleteStockInLineError as ServiceError, InsertStockInLine, StockInType,
+            delete::DeleteStockInLine, delete_stock_in_line, insert_stock_in_line,
         },
         service_provider::ServiceProvider,
     };

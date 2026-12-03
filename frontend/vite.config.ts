@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { defineConfig, loadEnv } from 'vite';
 import solid from 'vite-plugin-solid';
 import { devPluginsPlugin } from './vite/devPlugins.ts';
+import { lazyChunkGuardPlugin } from './vite/lazyChunkGuard.ts';
+import { legacyTableConfigMapPlugin } from './vite/legacyTableConfigMap.ts';
 import { sharedModulesPlugin } from './vite/sharedModules.ts';
 
 /*
@@ -76,6 +78,12 @@ const backendProxy = (proxyTarget: string) => ({
   '/coldchain': { target: proxyTarget, changeOrigin: true },
   // Support tools.
   '/support': { target: proxyTarget, changeOrigin: true },
+  // The legacy React UI, served by the backend from its frontend dir's old-ui/
+  // subdirectory (server/server/src/serve_frontend.rs). The login page's "Use
+  // old interface" link leads here; left to the SPA fallback, this app would
+  // load in its place and App.tsx's old-UI preference would redirect it back
+  // to /old-ui/ endlessly.
+  '/old-ui': { target: proxyTarget, changeOrigin: true },
 });
 
 export default defineConfig(({ mode }) => {
@@ -93,7 +101,17 @@ export default defineConfig(({ mode }) => {
     // enumerates plugin sources when SERVING — in a build it resolves its
     // virtual module to an empty map, which is dead code the DEV branch in
     // src/plugins/loader.ts treeshakes away, so build output is unaffected.
-    plugins: [solid(), sharedModulesPlugin(), devPluginsPlugin()],
+    // lazyChunkGuardPlugin fails the build if the form library reaches the
+    // eager entry (vite/lazyChunkGuard.ts). legacyTableConfigMapPlugin serves
+    // the server migration's table id map as virtual:legacy-table-config-map
+    // (vite/legacyTableConfigMap.ts).
+    plugins: [
+      solid(),
+      sharedModulesPlugin(),
+      devPluginsPlugin(),
+      lazyChunkGuardPlugin(),
+      legacyTableConfigMapPlugin(),
+    ],
     // "@/x" → src/x. Keep in sync with tsconfig.app.json "paths" and
     // vitest.config.ts (the showcase config inherits it via mergeConfig).
     // "@openmsupply/plugin-sdk" resolves the SDK from source so in-tree code

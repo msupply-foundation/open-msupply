@@ -19,16 +19,14 @@ import { usePortalMount } from '../../utils/portalMount';
 import type { FocusTarget } from '../../utils/createFocusTarget';
 import { keepPopupOpenOnInsideContent } from './dismissInsideGuard';
 import {
+  sectionOptions,
   typedQuery,
   visibleOptions,
+  type Section,
   type VisibleOptions,
 } from './comboboxLogic';
+import { isNearScrollEnd } from '../../utils/createPaginatedSearch';
 import styles from './Combobox.module.css';
-
-// Server-mode infinite scroll: fetch the next page once the listbox is scrolled
-// to within this many px of the bottom (a small lead so the next page is on its
-// way before the user hits the very end).
-const NEXT_PAGE_THRESHOLD_PX = 100;
 
 /*
  * Client mode: how many matching options are MOUNTED at once (see
@@ -51,7 +49,7 @@ const NEXT_PAGE_THRESHOLD_PX = 100;
  */
 const DEFAULT_MAX_VISIBLE_OPTIONS = 100;
 
-interface ComboboxProps<T> {
+export interface ComboboxProps<T> {
   label: string;
   /** The full option set; filtered locally as the user types. */
   items: T[];
@@ -102,6 +100,20 @@ interface ComboboxProps<T> {
    * Kobalte's optionDisabled, which exposes it as aria-disabled on the option.
    */
   itemDisabled?: (item: T) => boolean;
+  /**
+   * GROUPED mode: the heading an item belongs under, or `undefined` to PIN it
+   * above the groups. Passing it turns one flat list into two tiers — the
+   * pinned items, a divider, then each group behind its own small-caps
+   * heading — so a set with a few standing choices and a long tail stays ONE
+   * control and one click (the bulk Activity field's None above its Routine and
+   * Campaign tiers).
+   *
+   * Pinned items are never filtered: they are the choices that must always be
+   * reachable, whatever is typed. Typing narrows the GROUPED items only, and a
+   * group whose items all fail drops out with its heading. Omit for the plain
+   * flat list every other picker uses.
+   */
+  itemGroup?: (item: T) => string | undefined;
   placeholder?: string;
   helperText?: string;
   /**
@@ -116,6 +128,16 @@ interface ComboboxProps<T> {
    * e2e/TESTIDS.md) — mirrors TextField's `errorTestId`.
    */
   errorTestId?: string;
+  /**
+   * Advisory warning shown below the field when there's no error — mirrors
+   * TextField's `warning`: the error line's icon + text anatomy in the warning
+   * colour, with none of the error semantics (no aria-invalid, border
+   * unchanged; an error displaces it). For a step still to take rather than a
+   * wrong value — e.g. a stocktake line awaiting its adjustment reason.
+   */
+  warning?: string;
+  /** `data-testid` for the warning message (e2e/TESTIDS.md). */
+  warningTestId?: string;
   /**
    * Marks the field required: an asterisk on the label (TextField's marker, so
    * a lookup and a text field read alike) plus `aria-required` on the input.
@@ -398,13 +420,19 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
   // portal is used.
   const portalMount = usePortalMount();
 
-  const matches = (item: T, input: string) =>
-    props.filter
+  const matches = (item: T, input: string) => {
+    // Grouped mode: an item with no group is PINNED, and a pinned item is
+    // never searched for — it stays listed whatever is typed. Applied here, so
+    // the rule holds for the capped client list AND Kobalte's own filter
+    // below, which share this predicate.
+    if (props.itemGroup && props.itemGroup(item) === undefined) return true;
+    return props.filter
       ? props.filter(item, input)
       : props
           .itemToString(item)
           .toLocaleLowerCase()
           .includes(input.toLocaleLowerCase());
+  };
 
   // What this combobox is searching for: the input text ONLY counts while it's
   // something the user typed, never when it just mirrors the committed
@@ -549,10 +577,14 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
   // options EXCEPT that pin (so the label survives a refetch). The pin is added
   // after the cap, never subject to it: it is in the collection so the current
   // selection RESOLVES to a label, and capping it out would blank the field.
-  const options = createMemo<T[]>(() => {
+  const options = createMemo<(T | Section<T>)[]>(() => {
     const base = props.loading ? [] : shown().items;
     const pin = pinned();
-    return pin ? [pin, ...base] : base;
+    const flat = pin ? [pin, ...base] : base;
+    const group = props.itemGroup;
+    if (!group) return flat;
+
+    return sectionOptions(flat, group);
   });
 
   // Server-mode infinite scroll: when the listbox is scrolled near its bottom,
@@ -561,11 +593,7 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
   // sentinel. The caller's onReachEnd is a no-op when there are no more pages
   // or a fetch is already in flight, so firing per scroll event is safe.
   const onListboxScroll = (event: Event) => {
-    const el = event.currentTarget as HTMLElement;
-    if (
-      el.scrollHeight - el.scrollTop - el.clientHeight <
-      NEXT_PAGE_THRESHOLD_PX
-    )
+    if (isNearScrollEnd(event.currentTarget as HTMLElement))
       props.onReachEnd?.();
   };
 
@@ -590,7 +618,7 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
   );
 
   return (
-    <KCombobox.Root<T>
+    <KCombobox.Root<T, Section<T>>
       class={props.class ? `${styles.field} ${props.class}` : styles.field}
       data-width={props.width ?? 'full'}
       data-size={props.size ?? 'default'}
@@ -615,6 +643,17 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
       onChange={handleChange}
       onInputChange={handleInputChange}
       onOpenChange={open => props.onOpenChange?.(open)}
+      // Grouped mode ONLY: the key that marks a node as a SECTION rather than
+      // an option, plus the heading it renders as. It must stay undefined for
+      // a flat list — set, Kobalte reads the key off EVERY top-level node
+      // without checking it is there, so each plain option is treated as a
+      // group and its filter throws on the missing array.
+      optionGroupChildren={props.itemGroup ? 'options' : undefined}
+      sectionComponent={sectionProps => (
+        <KCombobox.Section class={styles.section}>
+          {sectionProps.section.rawValue.label}
+        </KCombobox.Section>
+      )}
       // Popup width: match the trigger by default; opt out to size-to-content
       // (bounded by .contentGrow below). See matchTriggerWidth.
       sameWidth={props.matchTriggerWidth ?? true}
@@ -746,23 +785,45 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
           <span class={styles.endAction}>{endAction()}</span>
         </Show>
       </KCombobox.Control>
-      {/* Error message (with an alert icon) takes precedence over helperText — mirrors
-          TextField. Nothing is conveyed by colour alone (icon + text). */}
+      {/* Error message (with an alert icon) takes precedence over the warning,
+          and the warning over helperText — mirrors TextField. Nothing is
+          conveyed by colour alone (icon + text). */}
       <Show
         when={props.error}
         fallback={
-          <Show when={props.helperText}>
-            <KCombobox.Description class={styles.helper}>
-              {props.helperText}
+          <Show
+            when={props.warning}
+            fallback={
+              <Show when={props.helperText}>
+                <KCombobox.Description
+                  class={styles.helper}
+                  data-field-message="helper"
+                >
+                  {props.helperText}
+                </KCombobox.Description>
+              </Show>
+            }
+          >
+            {/* role="status", as TextField's: the warning can appear while the
+                user works elsewhere in the form, so it's announced politely. */}
+            <KCombobox.Description
+              class={styles.warning}
+              data-field-message="warning"
+              role="status"
+              data-testid={props.warningTestId}
+            >
+              <AlertTriangleIcon class={styles.messageIcon} />
+              {props.warning}
             </KCombobox.Description>
           </Show>
         }
       >
         <KCombobox.Description
           class={styles.error}
+          data-field-message="error"
           data-testid={props.errorTestId}
         >
-          <AlertTriangleIcon class={styles.errorIcon} />
+          <AlertTriangleIcon class={styles.messageIcon} />
           {props.error}
         </KCombobox.Description>
       </Show>
