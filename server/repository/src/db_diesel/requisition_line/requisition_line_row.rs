@@ -219,8 +219,10 @@ impl Delete for RequisitionLineRowDelete {
             ChangelogSyncType::SyncTypeV7 { changelog_row } => changelog_row,
         };
 
-        diesel::delete(requisition_line::table.filter(requisition_line::id.eq(&self.0)))
-            .execute(con.lock().connection())?;
+        diesel::delete(
+            requisition_line_with_links::table.filter(requisition_line_with_links::id.eq(&self.0)),
+        )
+        .execute(con.lock().connection())?;
         ChangelogRepository::new(con).insert(&changelog)?;
         Ok(())
     }
