@@ -1,5 +1,6 @@
 import {
   createEffect,
+  createMemo,
   createResource,
   createSignal,
   on,
@@ -33,6 +34,7 @@ import {
 } from '../procurement/basics/tenderBasics';
 import { PlanDetailsCard } from './PlanDetailsCard';
 import { ToConfirmNotice } from '../procurement/frame/ToConfirmNotice';
+import { createLatestSaves } from '../procurement/frame/latestSaves';
 import {
   basicsUpdateInput,
   changesInBasicsWindow,
@@ -44,6 +46,7 @@ import {
   planDone,
   planStepFlag,
   planToConfirm,
+  planAsChosen,
   pressNextItems,
   rejectionField,
   suppliersDocumentsLocked,
@@ -63,12 +66,14 @@ import { TenderPlan, UpdateTenderDetails } from './tenderPlan.generated';
 // which each answer redraws.
 const PLAN_SHOWN = 'plan:shown';
 
-/** What a Plan change saves: its field, and which category. */
-const planSaveKey = (change: PlanChange, typed: boolean): string => {
-  const field =
-    change.field === 'category' ? `category:${change.key}` : change.field;
-  return typed ? `plan:typed:${field}` : `${PLAN_SHOWN}:${field}`;
-};
+/** The field a Plan change is to, and for a category which one. */
+const planFieldKey = (change: PlanChange): string =>
+  change.field === 'category' ? `category:${change.key}` : change.field;
+/** What a Plan change saves, for the header's save status. */
+const planSaveKey = (change: PlanChange, typed: boolean): string =>
+  typed
+    ? `plan:typed:${planFieldKey(change)}`
+    : `${PLAN_SHOWN}:${planFieldKey(change)}`;
 /** An upload or removal in one of the tab's document panels. */
 const documentsSaveKey = (purpose: string) => `plan:documents:${purpose}`;
 
@@ -76,8 +81,10 @@ const documentsSaveKey = (purpose: string) => `plan:documents:${purpose}`;
  * The Plan tab of the tender page (spec/procurement/plan ui-surface P1):
  * notices, the Tender details card and the two document cards, with Next:
  * Items in the page's footer.
- * Each change is saved as it is made; saves run one after another so a late
- * answer never overwrites a newer one.
+ * Each change is saved as it is made, and shows at once: saves run one after
+ * another, a field's latest choice replaces its change still waiting to be
+ * sent, and a late answer never takes a field back to an older choice
+ * (`createLatestSaves`, #2926).
  */
 export const PlanTab: Component = () => {
   const page = useTenderPage();
@@ -110,7 +117,6 @@ export const PlanTab: Component = () => {
   const [errors, setErrors] = createStore<Partial<Record<PlanField, string>>>(
     {}
   );
-  let saves: Promise<void> = Promise.resolve();
   // Resolves to whether the change was kept, for the header's save status.
   const runSave = async (change: PlanChange): Promise<boolean> => {
     setErrors(change.field, undefined);
@@ -133,14 +139,20 @@ export const PlanTab: Component = () => {
     page.refetch();
     return true;
   };
+  const latest = createLatestSaves<PlanChange>({
+    keyOf: planFieldKey,
+    send: runSave,
+  });
+  // What the tab shows: the plan with each choice still saving over it.
+  const shownPlan = createMemo(() => {
+    const node = plan();
+    return node && planAsChosen(node, latest.choices());
+  });
   // Counted as saving from the moment it is queued, so the status doesn't
   // flicker to Saved between two queued saves.
   // Resolves to whether the change was kept, for the box that made it.
-  const save = (change: PlanChange, typed: boolean): Promise<boolean> => {
-    const run = saves.then(() => runSave(change));
-    saves = run.then(() => undefined);
-    return page.saves.track(planSaveKey(change, typed), run);
-  };
+  const save = (change: PlanChange, typed: boolean): Promise<boolean> =>
+    page.saves.track(planSaveKey(change, typed), latest.save(change));
 
   // The Edit tender window changes the description and method, which aren't
   // fields on the tab (spec/procurement/overview S2). Its save queues behind
@@ -173,9 +185,7 @@ export const PlanTab: Component = () => {
     setEditingBasics(true);
   };
   const saveBasics = async (form: TenderBasics): Promise<BasicsSaveResult> => {
-    const run = saves.then(() => runBasicsSave(form));
-    saves = run.then(() => undefined);
-    const result = await run;
+    const result = await latest.run(() => runBasicsSave(form));
     if (result.saved && basicsFromGap) focusFirstGap();
     return result;
   };
@@ -241,7 +251,7 @@ export const PlanTab: Component = () => {
   onCleanup(() => page.saves.discard('plan'));
 
   return (
-    <Show when={plan()}>
+    <Show when={shownPlan()}>
       {node => (
         <ContentContainer size="detail" padded>
           <Stack gap="lg">

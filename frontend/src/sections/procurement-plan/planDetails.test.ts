@@ -19,6 +19,7 @@ import {
   planDone,
   planStepFlag,
   planStepNote,
+  planAsChosen,
   pressNextItems,
   quoteDeadlineMin,
   rejectionField,
@@ -38,6 +39,7 @@ import {
   PLAN_FIELDS,
   type ConfirmGap,
   type PlanField,
+  type TenderPlan,
   type TenderStatus,
 } from './planDetails';
 import { createCommitDraft } from './createCommitDraft';
@@ -850,5 +852,66 @@ describe('typing keeps what was typed (text commit)', () => {
     setSaved('Changed elsewhere');
     expect(field.draft()).toBe('Changed elsewhere');
     dispose();
+  });
+});
+
+describe('OMS-REG-PRCM-10.24 a field shows the latest choice at once (the plan as chosen)', () => {
+  const plan: TenderPlan = {
+    id: 't1',
+    number: 1,
+    status: 'PLANNING',
+    type: 'SUPPLIES',
+    sourcingType: 'COMPETITIVE',
+    advertisingRoute: null,
+    reference: 'REF',
+    description: 'A tender',
+    method: 'RFQ',
+    incoterm: null,
+    customFields: { [KEY]: 'old', other: 'kept' },
+    plannedAdvertisementDatetime: null,
+    responseDeadlineDatetime: null,
+    term: null,
+    contractPeriodYears: null,
+    contractPeriodMonths: null,
+    contractEndDate: null,
+    notes: null,
+    confirmedDatetime: null,
+    confirmedBy: null,
+    confirmGaps: [],
+  };
+
+  it('returns the plan as it came while nothing is saving', () => {
+    expect(planAsChosen(plan, [])).toBe(plan);
+  });
+
+  it('shows each choice still saving over the plan', () => {
+    const shown = planAsChosen(plan, [
+      { field: 'term', value: 'CONTRACT_PERIOD' },
+      { field: 'incoterm', value: 'FOB' },
+      { field: 'category', key: KEY, value: 'new' },
+      { field: 'advertiseDate', value: '2026-12-01T00:00:00Z' },
+      { field: 'quoteDeadline', value: '2026-12-10T00:00:00Z' },
+      { field: 'contractEndDate', value: '2027-12-31' },
+    ]);
+    expect(shown).toMatchObject({
+      term: 'CONTRACT_PERIOD',
+      incoterm: 'FOB',
+      customFields: { [KEY]: 'new', other: 'kept' },
+      plannedAdvertisementDatetime: '2026-12-01T00:00:00Z',
+      responseDeadlineDatetime: '2026-12-10T00:00:00Z',
+      contractEndDate: '2027-12-31',
+    });
+    // The server's plan isn't changed.
+    expect(plan.term).toBeNull();
+  });
+
+  it('leaves the boxes that hold what is typed to show their own text', () => {
+    expect(
+      planAsChosen(plan, [
+        { field: 'reference', value: 'typed' },
+        { field: 'notes', value: 'typed' },
+        { field: 'contractPeriod', value: 12 },
+      ])
+    ).toEqual(plan);
   });
 });
