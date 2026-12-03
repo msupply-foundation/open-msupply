@@ -444,6 +444,31 @@ describe('a decimal typed into an integer field (open-msupply-internal#1169)', (
     expect(roundedFraction('1.000', o(), 'es')).toBeUndefined();
   });
 
+  // As in the browser's own number input, a typed "." is the decimal point
+  // even where three digits follow it.
+  it('reads a "." typed into the middle as the decimal point, where "." groups', () => {
+    expect(processInput('1.234', o(), 'es', '1234')).toEqual({
+      accepted: true,
+      text: '1,234',
+      commit: { value: 1, adjustedFrom: 1.234 },
+    });
+  });
+
+  // A group can't follow a zero or more than three digits.
+  it('reads a pasted "0.125" or "1234.567" as a decimal, where "." groups', () => {
+    const c = o({ decimalLimit: 3 });
+    expect(processInput('0.125', c, 'es')).toEqual({
+      accepted: true,
+      text: '0,125',
+      commit: { value: 0.125 },
+    });
+    expect(processInput('1234.567', c, 'es')).toEqual({
+      accepted: true,
+      text: '1234,567',
+      commit: { value: 1234.567 },
+    });
+  });
+
   it('still refuses a second decimal point', () => {
     expect(processInput('1.2.', o(), 'en', '1.2')).toEqual({
       accepted: false,
