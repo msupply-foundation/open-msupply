@@ -416,55 +416,46 @@ impl<'a> ItemRepository<'a> {
                 )
                 .group_by(store_stock_on_hand::item_id);
 
-            // Not handling Some(false), as for is_visible_or_on_hand
-            if is_active_or_on_hand == Some(true) {
-                query = query.filter(
-                    item::is_active
-                        .eq(true)
-                        .or(item::id.eq_any(item_ids_with_stock_on_hand.clone().into_boxed())),
-                );
-            }
-
-            query = match (is_visible_or_on_hand, has_stock_on_hand) {
-                // visible items AND non-visible items with stock on hand
-                (Some(true), _) => query.filter(
+            // Not handling Some(false) of either: no use case for it
+            let visible_or_on_hand = is_visible_or_on_hand == Some(true);
+            let active_or_on_hand = is_active_or_on_hand == Some(true);
+            let on_hand = item::id.eq_any(item_ids_with_stock_on_hand.clone().into_boxed());
+            query = match (visible_or_on_hand, active_or_on_hand) {
+                (true, true) => query.filter(
                     item::id
                         .eq_any(visible_item_ids.clone().into_boxed())
-                        .or(item::id.eq_any(item_ids_with_stock_on_hand.clone().into_boxed())),
+                        .and(item::is_active.eq(true))
+                        .or(on_hand),
                 ),
-                // Not handling Some(false) of is_visible_or_on_hand here - no use case for returning non-visible items
-                // Items with stock on hand
-                (_, Some(true)) => {
-                    query.filter(item::id.eq_any(item_ids_with_stock_on_hand.clone().into_boxed()))
-                }
-
-                // Items with no stock on hand
-                (_, Some(false)) => query.filter(not(
-                    item::id.eq_any(item_ids_with_stock_on_hand.clone().into_boxed())
-                )),
-
-                // no stock_on_hand filters
-                (_, _) => query,
-            };
-
-            query = match (is_visible_or_on_hand, is_visible) {
-                // visible items AND non-visible items with stock on hand
-                (Some(true), _) => query.filter(
+                (true, false) => query.filter(
                     item::id
-                        .eq_any(visible_item_ids.into_boxed())
-                        .or(item::id.eq_any(item_ids_with_stock_on_hand.into_boxed())),
+                        .eq_any(visible_item_ids.clone().into_boxed())
+                        .or(on_hand),
                 ),
-                // visible items
-                (_, Some(true)) => query.filter(item::id.eq_any(visible_item_ids.into_boxed())),
-
-                // invisible items
-                (_, Some(false)) => {
-                    query.filter(not(item::id.eq_any(visible_item_ids.into_boxed())))
-                }
-
-                // no visibility filters
-                (_, _) => query,
+                (false, true) => query.filter(item::is_active.eq(true).or(on_hand)),
+                (false, false) => query,
             };
+
+            // is_visible_or_on_hand overrides the stock on hand and visibility filters
+            if !visible_or_on_hand {
+                query = match has_stock_on_hand {
+                    Some(true) => {
+                        query.filter(item::id.eq_any(item_ids_with_stock_on_hand.into_boxed()))
+                    }
+                    Some(false) => query.filter(not(
+                        item::id.eq_any(item_ids_with_stock_on_hand.into_boxed())
+                    )),
+                    None => query,
+                };
+
+                query = match is_visible {
+                    Some(true) => query.filter(item::id.eq_any(visible_item_ids.into_boxed())),
+                    Some(false) => {
+                        query.filter(not(item::id.eq_any(visible_item_ids.into_boxed())))
+                    }
+                    None => query,
+                };
+            }
 
             if let Some(is_program_item_filter) = is_program_item {
                 let program_master_list_ids = program::table
