@@ -131,6 +131,45 @@ describe('createLatestSaves', () => {
     expect(saves.choices()).toEqual([]);
   });
 
+  it('queues a replaced choice last, so saves of fields that touch each other go in the order they show', async () => {
+    const { saves, sent } = harness();
+    saves.save({ field: 'outcome', value: 'ACCEPTABLE' });
+    await settle();
+    saves.save({ field: 'preferred', value: 'true' });
+    saves.save({ field: 'outcome', value: 'DISQUALIFIED' });
+    // The preferred mark again: its queued change is dropped and queued after
+    // the outcome, as it was made after it.
+    saves.save({ field: 'preferred', value: 'false' });
+    expect(saves.choices().map(c => c.field)).toEqual(['outcome', 'preferred']);
+    for (let i = 0; i < 3; i++) {
+      sent[i].answer(true);
+      await settle();
+    }
+    expect(sent.map(s => `${s.change.field}=${s.change.value}`)).toEqual([
+      'outcome=ACCEPTABLE',
+      'outcome=DISQUALIFIED',
+      'preferred=false',
+    ]);
+    expect(saves.choices()).toEqual([]);
+  });
+
+  it("runs each save in the page's own queue when given one", async () => {
+    const queued: string[] = [];
+    const saves = createRoot(() =>
+      createLatestSaves<Change & { line: string }>({
+        keyOf: change => `${change.line}:${change.field}`,
+        send: async () => true,
+        queue: (change, job) => {
+          queued.push(change.line);
+          return job();
+        },
+      })
+    );
+    await saves.save({ line: 'L1', field: 'rank', value: '2' });
+    await saves.save({ line: 'L2', field: 'rank', value: '1' });
+    expect(queued).toEqual(['L1', 'L2']);
+  });
+
   it('queues other work behind the saves already made', async () => {
     const { saves, sent } = harness();
     saves.save({ field: 'term', value: 'ONE_OFF' });
