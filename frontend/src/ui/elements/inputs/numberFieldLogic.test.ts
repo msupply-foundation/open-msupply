@@ -473,8 +473,8 @@ describe('locales', () => {
   });
 
   it('prs: extended-Arabic digits gate and parse', () => {
-    // Dari and Pashto format through fa-AF, a different digit block from
-    // Arabic's — the gate has to admit both.
+    // Dari and Pashto write extended-Arabic digits, a different digit block
+    // from Arabic's — the gate has to admit both.
     expect(processInput('۱۲۳', o(), 'prs')).toEqual({
       accepted: true,
       text: '۱۲۳',
@@ -485,7 +485,7 @@ describe('locales', () => {
     expect(r.accepted && r.commit?.value).toBe(12.5);
   });
 
-  it('es: dot groups rather than aliasing to the decimal comma', () => {
+  it('es: a dot that reads as grouping groups', () => {
     const c = o({ decimalLimit: 1 });
     expect(processInput('1234,5', c, 'es')).toEqual({
       accepted: true,
@@ -500,6 +500,62 @@ describe('locales', () => {
       accepted: true,
       text: '12345,5',
       commit: { value: 12345.5 },
+    });
+    // Three digits after a lone "." read as a group too.
+    expect(processInput('1.234', c, 'es')).toEqual({
+      accepted: true,
+      text: '1234',
+      commit: { value: 1234 },
+    });
+  });
+
+  // A numpad types "." in every language. Spanish and Portuguese write
+  // decimals with a comma and used to drop a lone "." as grouping, saving
+  // "1.5" as 15 (OMS-REG-I18N-01.41's rule, which is theirs as much as Lao's).
+  it.each(['es', 'pt'] as const)(
+    '%s: a lone numpad dot is the decimal point',
+    language => {
+      expect(processInput('1.5', o({ decimalLimit: 1 }), language)).toEqual({
+        accepted: true,
+        text: '1,5',
+        commit: { value: 1.5 },
+      });
+    }
+  );
+
+  /*
+   * Lao groups with "." and writes decimals with "," (OMS-REG-I18N-01.41),
+   * but a laptop's numpad types "." — and on desktop Chrome, Lao staff wrote
+   * "1,234.5" until the app carried its own Lao data. A lone "." is the
+   * decimal point: dropping it as grouping saved "1.5" as 15, silently.
+   */
+  it('lo: a numpad dot is the decimal point unless it reads as grouping', () => {
+    const c = o({ decimalLimit: 2 });
+    expect(processInput('1,5', c, 'lo')).toEqual({
+      accepted: true,
+      text: '1,5',
+      commit: { value: 1.5 },
+    });
+    expect(processInput('1.5', c, 'lo')).toEqual({
+      accepted: true,
+      text: '1,5',
+      commit: { value: 1.5 },
+    });
+    // Typed a key at a time: "1." is a decimal point waiting for its digits.
+    expect(processInput('1.', c, 'lo')).toMatchObject({
+      accepted: true,
+      text: '1,',
+    });
+    // Pasted display text groups with "." and keeps its comma.
+    expect(processInput('1.234,5', c, 'lo')).toEqual({
+      accepted: true,
+      text: '1234,5',
+      commit: { value: 1234.5 },
+    });
+    expect(processInput('1.234.567', o(), 'lo')).toEqual({
+      accepted: true,
+      text: '1234567',
+      commit: { value: 1234567 },
     });
   });
 });

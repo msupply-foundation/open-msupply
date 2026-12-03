@@ -34,7 +34,7 @@ below are numbers of translated keys, so small totals mean thin evidence.
 - **Plurals of loan nouns** usually take the Portuguese _-s_: _linas_ (17) vs _lina sira_ (2),
   _Items_ (14) vs _item sira_ (2). In `_one`/`_other` pairs, 9 add _-s_ to the `_other` noun,
   5 leave it bare and 3 use _sira_. Use _-s_ on the noun in `_other` forms and plural labels.
-- **Number format**: `tet` formats numbers as `en-US` (`locales.ts`: `numberLocale: 'en-US'`), so
+- **Number format**: `tet` formats numbers as `en-GB` (`locales.ts`: `cldr: 'en-GB'`), so
   a number written into a string uses a comma for thousands (_100,000_) to match `{{…}}` values.
 - **Ellipsis**: three dots `...` (4), not `…` (0).
 
