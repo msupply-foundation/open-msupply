@@ -3,8 +3,8 @@ use crate::{
     service_provider::ServiceContext,
 };
 use repository::{
-    EqualFilter, Item, ItemSort, PaginationOption, StockLine, StockLineFilter, StockLineRepository,
-    StockLineSort,
+    EqualFilter, Item, ItemSort, PaginationOption, StockLine, StockLineFilter, StockLineGroup,
+    StockLineGroupSort, StockLineRepository, StockLineSort,
 };
 
 pub const MAX_LIMIT: u32 = 5000;
@@ -38,6 +38,25 @@ pub fn get_stock_lines(
     Ok(ListResult {
         rows: repository.query(pagination, filter.clone(), sort, store_id.clone())?,
         count: i64_to_u32(repository.count(filter, store_id)?),
+    })
+}
+
+/// The stock lines matching `filter`, grouped by item, with each item's totals
+/// of those lines. Paged and sorted by group; `count` is the number of groups.
+/// The lines themselves come from `get_stock_lines_in_groups`.
+pub fn get_stock_line_groups(
+    ctx: &ServiceContext,
+    pagination: Option<PaginationOption>,
+    filter: Option<StockLineFilter>,
+    sort: Option<StockLineGroupSort>,
+    store_id: Option<String>,
+) -> Result<ListResult<StockLineGroup>, ListError> {
+    let pagination = get_pagination_or_default(pagination)?;
+    let repository = StockLineRepository::new(&ctx.connection);
+
+    Ok(ListResult {
+        rows: repository.query_groups(pagination, filter.clone(), sort, store_id.clone())?,
+        count: i64_to_u32(repository.count_items_by_filter(filter, store_id)?),
     })
 }
 
