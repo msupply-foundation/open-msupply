@@ -3462,6 +3462,7 @@
   "messages.prescription-created": "ສ້າງການຈ່າຍຢາ #{{count}} ແລ້ວ",
   "messages.prescription-given": "ສັ່ງຢາ {{amount}} {{item}} ວັນທີ {{date}}",
   "messages.prescription-not-in-store": "ບໍ່ສາມາດສະແດງການຈ່າຍຢາຂອງການຢ້ຽມຢາມນີ້ໃນສາງນີ້ໄດ້: ມັນຖືກສ້າງໃນສາງອື່ນ, ຫຼື ບໍ່ເຄີຍຖືກບັນທຶກ.",
+  "messages.prescription-request-inactive-items_other": "{{items}} ບໍ່ໄດ້ໃຊ້ງານແລ້ວ. ກະລຸນາປ່ຽນ ຫຼື ລຶບອອກ ກ່ອນສົ່ງໃບສັ່ງຢານີ້ໄປຫ້ອງຢາ.",
   "messages.prescription-verified": "ຢືນຢັນແລ້ວ - ບັນທຶກການຈ່າຍຢາແລ້ວ",
   "messages.prescription-will-be-created": "ການຈ່າຍຢາຈະຖືກສ້າງເມື່ອບັນທຶກແບບຟອມ",
   "messages.press-an-amount-or-search": "ກົດຈຳນວນ ຫຼື ຄົ້ນຫາ",

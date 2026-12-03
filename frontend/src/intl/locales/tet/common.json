@@ -898,6 +898,8 @@
   "messages.other-stores-skipped": "Buka deit iha Store seluk husi sitio ida ne'e: momentu uluk liu labele konekta ba servedor sentral.",
   "messages.other-stores-skipped-slow": "Buka deit iha Store seluk husi sitio ida ne'e: momentu uluk liu servedor sentral kleur liu atu responde.",
   "messages.outbound-shipment-created-on": "Remessa sasan sai kria iha data {{date}}",
+  "messages.prescription-request-inactive-items_one": "{{items}} la'ós ona ativu. Troka ka hasai ida-ne'e molok haruka reseita ida-ne'e ba dispensariu.",
+  "messages.prescription-request-inactive-items_other": "{{items}} la'ós ona ativu. Troka ka hasai sira molok haruka reseita ida-ne'e ba dispensariu.",
   "messages.press-an-amount-or-search": "Hanehan kuantidade ida, ka buka",
   "messages.press-an-amount-to-start": "Hanehan kuantidade ida atu hahu.",
   "messages.record-not-found": "Registu la hetan",

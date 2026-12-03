@@ -3603,6 +3603,8 @@
   "messages.prescription-created": "Dispensing record #{{count}} created",
   "messages.prescription-given": "Prescribed {{amount}} {{item}} on {{date}}",
   "messages.prescription-not-in-store": "This visit's dispensing record cannot be shown in this store: it was made in another store, or never written.",
+  "messages.prescription-request-inactive-items_one": "{{items}} is no longer active. Replace it or remove it before sending this prescription to the dispensary.",
+  "messages.prescription-request-inactive-items_other": "{{items}} are no longer active. Replace them or remove them before sending this prescription to the dispensary.",
   "messages.prescription-verified": "Verified - dispensing record saved",
   "messages.prescription-will-be-created": "Dispensing record will be created when form is saved",
   "messages.press-an-amount-or-search": "Press an amount, or search",

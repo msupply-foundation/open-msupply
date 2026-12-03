@@ -3675,6 +3675,8 @@
   "messages.prescription-created": "نسخه #{{count}} ایجاد شد",
   "messages.prescription-given": "{{amount}} {{item}} در {{date}} تجویز شد",
   "messages.prescription-not-in-store": "سابقه توزیع این ویزیت در این ذخیره گاه قابل نمایش نیست: در ذخیره گاه دیگری ساخته شده یا هرگز نوشته نشده است.",
+  "messages.prescription-request-inactive-items_one": "{{items}} دیگر فعال نیست. قبل از ارسال این نسخه به دواخانه، آن را تعویض یا حذف کنید.",
+  "messages.prescription-request-inactive-items_other": "{{items}} دیگر فعال نیستند. قبل از ارسال این نسخه به دواخانه، آن‌ها را تعویض یا حذف کنید.",
   "messages.prescription-verified": "تأیید شد - سابقه توزیع ذخیره شد",
   "messages.prescription-will-be-created": "نسخه هنگام ذخیره فرم ایجاد خواهد شد",
   "messages.press-an-amount": "روی یکی از مقدارهای یک دوا فشار دهید",

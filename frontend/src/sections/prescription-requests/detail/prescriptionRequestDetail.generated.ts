@@ -162,3 +162,23 @@ export type DeletePrescriptionRequestLinesResult = {
 export const DeletePrescriptionRequestLines = {
   query: "mutation deletePrescriptionRequestLines($storeId: String!, $ids: [String!]!) {\n  batchPrescriptionRequest(\n    storeId: $storeId\n    input: {deletePrescriptionRequestLines: $ids}\n  ) {\n    deletePrescriptionRequestLines {\n      id\n      response {\n        ... on DeleteResponse {\n          id\n        }\n      }\n    }\n  }\n}",
 } as TypedDocument<DeletePrescriptionRequestLinesResult, DeletePrescriptionRequestLinesVariables>;
+
+export type PrescriptionRequestInactiveItemsVariables = {
+  storeId: string;
+  itemIds: Array<string>;
+};
+
+export type PrescriptionRequestInactiveItemsResult = {
+  items: ({
+  __typename: "ItemConnector";
+} & {
+  nodes: Array<{
+  id: string;
+  name: string;
+}>;
+});
+};
+
+export const PrescriptionRequestInactiveItems = {
+  query: "query prescriptionRequestInactiveItems($storeId: String!, $itemIds: [String!]!) {\n  items(storeId: $storeId, filter: {id: {equalAny: $itemIds}, isActive: false}) {\n    ... on ItemConnector {\n      __typename\n      nodes {\n        id\n        name\n      }\n    }\n  }\n}",
+} as TypedDocument<PrescriptionRequestInactiveItemsResult, PrescriptionRequestInactiveItemsVariables>;

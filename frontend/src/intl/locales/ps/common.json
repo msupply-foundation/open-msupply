@@ -3675,6 +3675,8 @@
   "messages.prescription-created": "نسخه #{{count}} جوړ شو",
   "messages.prescription-given": "وړاندیز شوی {{amount}} {{item}} په {{date}} کې",
   "messages.prescription-not-in-store": "د دې لیدنې توزیع ریکارډ پدې پلورنځي کې نشي ښودل کیدی: دا په بل پلورنځي کې جوړ شوی ، یا هیڅکله نه دی لیکل شوی.",
+  "messages.prescription-request-inactive-items_one": "{{items}} نور فعال نه دی. ډسپنسري ته د دې نسخې لیږلو دمخه یې بدل یا لرې کړئ.",
+  "messages.prescription-request-inactive-items_other": "{{items}} نور فعال نه دي. ډسپنسري ته د دې نسخې لیږلو دمخه یې بدل یا لرې کړئ.",
   "messages.prescription-verified": "تایید شوی - د توزیع ریکارډ خوندي شوی",
   "messages.prescription-will-be-created": "نسخه به رامینځته شي کله چې فورمه خوندي شي",
   "messages.press-an-amount": "د یو درمل پر یوه مقدار کلیک وکړئ",
