@@ -69,40 +69,99 @@ export const panelVisibility = (
     can('PRESCRIPTION_REQUEST_QUERY') && dispensary,
 });
 
-/** The panels of one widget, in render order. */
+/**
+ * Whether each built-in panel belongs on THIS user's dashboard in this store
+ * at all, before asking whether they can read its counts. The Prescriptions
+ * panel needs a dispensary store. The External inbound panel needs its own
+ * read: it is the purchase-order-linked slice of inbound shipments, which most
+ * stores never use, so a user without that read has no use for being told
+ * about it (OMS-REG-DB-01.36). Every other panel is offered everywhere.
+ *
+ * The split from `panelVisibility` is what tells the two reasons a panel is
+ * missing apart (rules.md § permission gates): a panel that isn't offered is
+ * simply not part of this dashboard, while a panel that is offered and the
+ * user cannot read is either shown as "No permission" (inside a widget that
+ * still has a panel to show) or named in the Hidden panels card (when its
+ * whole widget is hidden).
+ */
+export type PanelOffered = Readonly<Record<DashboardPanelId, boolean>>;
+
+export const panelOffered = (
+  can: (permission: UserPermission) => boolean,
+  dispensary: boolean
+): PanelOffered => ({
+  [ids.replenishment.inbound.id]: true,
+  [ids.replenishment.inboundExternal.id]: can(
+    'INBOUND_SHIPMENT_EXTERNAL_QUERY'
+  ),
+  [ids.replenishment.internalOrder.id]: true,
+  [ids.distribution.shipments.id]: true,
+  [ids.distribution.customerRequisition.id]: true,
+  [ids.inventory.expiringStock.id]: true,
+  [ids.inventory.stockLevels.id]: true,
+  [ids.prescriptions.requests.id]: dispensary,
+});
+
+/** The four built-in widgets, in render order. */
+const WIDGET_IDS = [
+  ids.replenishment.id,
+  ids.distribution.id,
+  ids.inventory.id,
+  ids.prescriptions.id,
+] as const;
+
+/** Each built-in widget's panels, in render order. */
+const WIDGET_PANELS: Readonly<Record<string, readonly DashboardPanelId[]>> = {
+  [ids.replenishment.id]: [
+    ids.replenishment.inbound.id,
+    ids.replenishment.inboundExternal.id,
+    ids.replenishment.internalOrder.id,
+  ],
+  [ids.distribution.id]: [
+    ids.distribution.shipments.id,
+    ids.distribution.customerRequisition.id,
+  ],
+  [ids.inventory.id]: [
+    ids.inventory.expiringStock.id,
+    ids.inventory.stockLevels.id,
+  ],
+  [ids.prescriptions.id]: [ids.prescriptions.requests.id],
+};
+
+/**
+ * The panels of one widget, in render order.
+ *
+ * Without `offered`, `hidden` is the panel's own readability — what decides
+ * whether its widget renders at all (`widgetShowsPanel`). With it, `hidden`
+ * is whether the panel is actually ON SCREEN, which is what an anchoring
+ * contribution needs: a panel the store offers but the user cannot read is
+ * rendered, as "No permission", whenever its widget renders.
+ */
 export const panelBuiltIns = (
   widget: string,
-  panels: PanelVisibility
+  panels: PanelVisibility,
+  offered?: PanelOffered
 ): readonly RegionBuiltIn[] => {
-  const panel = (id: DashboardPanelId): RegionBuiltIn => ({
+  // A plugin widget's panel region: its built-ins are the plugin's own, which
+  // this host module knows nothing about.
+  const ownPanels = WIDGET_PANELS[widget] ?? [];
+  const widgetRenders = ownPanels.some(id => panels[id]);
+  return ownPanels.map(id => ({
     id,
-    hidden: !panels[id],
-  });
-  switch (widget) {
-    case ids.replenishment.id:
-      return [
-        panel(ids.replenishment.inbound.id),
-        panel(ids.replenishment.inboundExternal.id),
-        panel(ids.replenishment.internalOrder.id),
-      ];
-    case ids.distribution.id:
-      return [
-        panel(ids.distribution.shipments.id),
-        panel(ids.distribution.customerRequisition.id),
-      ];
-    case ids.inventory.id:
-      return [
-        panel(ids.inventory.expiringStock.id),
-        panel(ids.inventory.stockLevels.id),
-      ];
-    case ids.prescriptions.id:
-      return [panel(ids.prescriptions.requests.id)];
-    default:
-      // A plugin widget's panel region: its built-ins are the plugin's own,
-      // which this host module knows nothing about.
-      return [];
-  }
+    hidden: !(panels[id] || (offered?.[id] === true && widgetRenders)),
+  }));
 };
+
+/**
+ * A panel the store offers but the user cannot read. Inside a widget that
+ * renders, it shows "No permission" in place of its statistics, so the user
+ * can see what is there and that they cannot read it (OMS-REG-DB-01.67).
+ */
+export const panelLacksPermission = (
+  id: DashboardPanelId,
+  panels: PanelVisibility,
+  offered: PanelOffered
+): boolean => offered[id] && !panels[id];
 
 /**
  * A widget renders while at least one of its panels does
@@ -120,12 +179,23 @@ export const widgetShowsPanel = (
 export const widgetBuiltIns = (
   panels: PanelVisibility
 ): readonly RegionBuiltIn[] =>
-  [
-    ids.replenishment.id,
-    ids.distribution.id,
-    ids.inventory.id,
-    ids.prescriptions.id,
-  ].map(id => ({ id, hidden: !widgetShowsPanel(id, panels) }));
+  WIDGET_IDS.map(id => ({ id, hidden: !widgetShowsPanel(id, panels) }));
+
+/**
+ * The widgets hidden because the user cannot read any of their panels, in
+ * render order — the ones the Hidden panels card names (OMS-REG-DB-01.68). A
+ * widget whose only panels the store does not offer (Prescriptions outside a
+ * dispensary store) is not part of this dashboard, so it is not named.
+ */
+export const permissionHiddenWidgets = (
+  panels: PanelVisibility,
+  offered: PanelOffered
+): string[] =>
+  WIDGET_IDS.filter(
+    id =>
+      !widgetShowsPanel(id, panels) &&
+      WIDGET_PANELS[id].some(panel => offered[panel])
+  );
 
 /** The statistics of one panel, in render order. */
 export const statBuiltIns = (

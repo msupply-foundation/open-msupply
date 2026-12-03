@@ -4,10 +4,11 @@
 //
 // The forbidden outcome is the RESIDUAL permission path (contract.md §
 // permission gates): a family the user cannot read is not requested at all and
-// its panel is absent (OMS-REG-DB-01.60), so a Forbidden here means the
-// permission went away while the screen was open. It still errors IN the panel,
-// naming the permission problem, rather than tripping the global permission
-// modal. Pure — the page resolves the message key through t() at render.
+// its panel says No permission (OMS-REG-DB-01.67), so a Forbidden here means
+// the permission went away while the screen was open. It still errors IN the
+// panel, naming the permission problem, rather than tripping the global
+// permission modal. Pure — the page resolves the message key through t() at
+// render.
 
 export type CountValue<T> =
   { kind: 'ready'; data: T } | { kind: 'forbidden' } | { kind: 'error' };

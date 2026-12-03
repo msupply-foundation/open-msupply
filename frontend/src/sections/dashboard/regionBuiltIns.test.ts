@@ -4,7 +4,10 @@ import type { DashboardGates } from './dashboardGates';
 import { publishedIds, DASHBOARD_IDS } from './regions';
 import {
   panelBuiltIns,
+  panelLacksPermission,
+  panelOffered,
   panelVisibility,
+  permissionHiddenWidgets,
   statBuiltIns,
   widgetBuiltIns,
   widgetShowsPanel,
@@ -132,7 +135,7 @@ describe('the region built-ins', () => {
 });
 
 describe('panel visibility', () => {
-  // Each panel names the permission its counts need (OMS-REG-DB-01.60), and
+  // Each panel names the permission its counts need (OMS-REG-DB-01.67), and
   // the two that carry a store gate as well need both.
   it('maps each panel to the permission the server checks', () => {
     const panels = (...withheld: UserPermission[]) =>
@@ -165,7 +168,7 @@ describe('panel visibility', () => {
     ]);
   });
 
-  it('OMS-REG-DB-01.36: shows the external panel on the external read alone', () => {
+  it('OMS-REG-DB-01.36: reads the external panel on the external read alone', () => {
     const externalShown = (can: (permission: UserPermission) => boolean) =>
       panelVisibility(can, true)[
         DASHBOARD_IDS.replenishment.inboundExternal.id
@@ -211,5 +214,145 @@ describe('panel visibility', () => {
     const none = panelVisibility(holdingNone, true);
     expect(Object.values(none).some(Boolean)).toBe(false);
     expect(widgetBuiltIns(none).every(w => w.hidden)).toBe(true);
+  });
+});
+
+describe('panels the user cannot read', () => {
+  const offeredEverywhere = panelOffered(holdingAll(), /* dispensary */ true);
+
+  it('OMS-REG-DB-01.67: a panel the user cannot read says No permission inside a widget that renders', () => {
+    // Distribution keeps its requisition panel, so its shipments panel stays
+    // on screen as "No permission" rather than vanishing.
+    const noOutbound = panelVisibility(
+      holdingAll('OUTBOUND_SHIPMENT_QUERY'),
+      true
+    );
+    expect(
+      panelLacksPermission(
+        DASHBOARD_IDS.distribution.shipments.id,
+        noOutbound,
+        offeredEverywhere
+      )
+    ).toBe(true);
+    expect(
+      panelLacksPermission(
+        DASHBOARD_IDS.distribution.customerRequisition.id,
+        noOutbound,
+        offeredEverywhere
+      )
+    ).toBe(false);
+    // On screen, so a contribution anchored to it still lands beside it.
+    expect(
+      panelBuiltIns(
+        DASHBOARD_IDS.distribution.id,
+        noOutbound,
+        offeredEverywhere
+      )
+    ).toEqual([
+      { id: DASHBOARD_IDS.distribution.shipments.id, hidden: false },
+      { id: DASHBOARD_IDS.distribution.customerRequisition.id, hidden: false },
+    ]);
+    // Without the store's offer the flags are readability alone — what
+    // decides whether the widget renders.
+    expect(
+      panelBuiltIns(DASHBOARD_IDS.distribution.id, noOutbound).map(
+        p => p.hidden
+      )
+    ).toEqual([true, false]);
+  });
+
+  it('OMS-REG-DB-01.67: a panel the store does not offer is never shown as No permission', () => {
+    const offeredHere = panelOffered(holdingAll(), /* dispensary */ false);
+    const panels = panelVisibility(holdingAll(), false);
+    expect(
+      panelLacksPermission(
+        DASHBOARD_IDS.prescriptions.requests.id,
+        panels,
+        offeredHere
+      )
+    ).toBe(false);
+    expect(
+      panelBuiltIns(DASHBOARD_IDS.prescriptions.id, panels, offeredHere)
+    ).toEqual([{ id: DASHBOARD_IDS.prescriptions.requests.id, hidden: true }]);
+  });
+
+  it('OMS-REG-DB-01.36: without the external read, the external panel is absent, never No permission', () => {
+    const can = holdingAll('INBOUND_SHIPMENT_EXTERNAL_QUERY');
+    const panels = panelVisibility(can, true);
+    const offered = panelOffered(can, true);
+    expect(
+      panelLacksPermission(
+        DASHBOARD_IDS.replenishment.inboundExternal.id,
+        panels,
+        offered
+      )
+    ).toBe(false);
+    expect(
+      panelBuiltIns(DASHBOARD_IDS.replenishment.id, panels, offered).find(
+        p => p.id === DASHBOARD_IDS.replenishment.inboundExternal.id
+      )?.hidden
+    ).toBe(true);
+    // Holding neither inbound read, the plain inbound panel still says No
+    // permission while the external one stays out of it.
+    const neither = holdingAll(
+      'INBOUND_SHIPMENT_QUERY',
+      'INBOUND_SHIPMENT_EXTERNAL_QUERY'
+    );
+    expect(
+      panelLacksPermission(
+        DASHBOARD_IDS.replenishment.inbound.id,
+        panelVisibility(neither, true),
+        panelOffered(neither, true)
+      )
+    ).toBe(true);
+  });
+
+  it('OMS-REG-DB-01.68: names each widget with no panel the user can read, in render order', () => {
+    const noStockNoOutbound = panelVisibility(
+      holdingAll('STOCK_LINE_QUERY', 'OUTBOUND_SHIPMENT_QUERY'),
+      true
+    );
+    // Distribution keeps its requisition panel, so only Inventory goes.
+    expect(
+      permissionHiddenWidgets(noStockNoOutbound, offeredEverywhere)
+    ).toEqual([DASHBOARD_IDS.inventory.id]);
+
+    expect(
+      permissionHiddenWidgets(
+        panelVisibility(holdingAll(), true),
+        offeredEverywhere
+      )
+    ).toEqual([]);
+  });
+
+  it('OMS-REG-DB-01.68: does not name a widget the store does not offer', () => {
+    // Outside a dispensary store the Prescriptions widget is not part of the
+    // dashboard, so no permission would bring it back.
+    expect(
+      permissionHiddenWidgets(
+        panelVisibility(holdingAll('PRESCRIPTION_REQUEST_QUERY'), false),
+        panelOffered(holdingAll('PRESCRIPTION_REQUEST_QUERY'), false)
+      )
+    ).toEqual([]);
+    expect(
+      permissionHiddenWidgets(
+        panelVisibility(holdingAll('PRESCRIPTION_REQUEST_QUERY'), true),
+        offeredEverywhere
+      )
+    ).toEqual([DASHBOARD_IDS.prescriptions.id]);
+  });
+
+  it('OMS-REG-DB-01.69: names every widget when the user holds no count permission', () => {
+    expect(
+      permissionHiddenWidgets(
+        panelVisibility(holdingNone, true),
+        offeredEverywhere
+      )
+    ).toEqual([
+      DASHBOARD_IDS.replenishment.id,
+      DASHBOARD_IDS.distribution.id,
+      DASHBOARD_IDS.inventory.id,
+      DASHBOARD_IDS.prescriptions.id,
+    ]);
   });
 });
