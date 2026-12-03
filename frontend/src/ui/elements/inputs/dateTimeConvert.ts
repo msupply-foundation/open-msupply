@@ -155,10 +155,10 @@ export const formatCalendarDate = (
 
 /**
  * Typed date text → ISO `YYYY-MM-DD`, interpreting the day/month/year ORDER
- * from `format`. Lenient about separators (`/ - .`, spaces) and month form
+ * from `format`. Lenient about separators (`/ - .`, spaces), month form
  * (numeric or a localised name) and digit system (Latin, Arabic-Indic or
- * extended Arabic). A format with no day token (`MMM yyyy`, a
- * month-only field) reads a month and year as that month's 1st. '' → null
+ * extended Arabic). A format with no day token (`MMM yyyy`, a month-only
+ * field) reads a month and year as that month's 1st. '' → null
  * (cleared); anything unparseable or out-of-range → undefined (invalid — the
  * caller keeps the text for a fix).
  */
