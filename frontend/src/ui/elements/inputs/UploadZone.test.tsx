@@ -34,7 +34,8 @@ const mount = (status?: string) => {
     root
       .all()
       .find(el => el.tagName === 'p' && el.getAttribute('role') === 'status');
-  return { line, setLoading };
+  const browse = () => root.all().find(el => el.tagName === 'button');
+  return { root, line, browse, setLoading };
 };
 
 describe('UploadZone status', () => {
@@ -56,5 +57,28 @@ describe('UploadZone status', () => {
     const { line, setLoading } = mount();
     setLoading(true);
     expect(line()?.textContent).toBe('messages.upload-invite');
+  });
+
+  it('drops "or" and Browse while the status shows, and brings them back after', () => {
+    const { root, browse, setLoading } = mount('Checking the file');
+    const or = () =>
+      root.all().find(el => el.textContent === 'messages.upload-or');
+    expect(browse()).toBeDefined();
+    expect(or()).toBeDefined();
+
+    setLoading(true);
+    expect(browse()).toBeUndefined();
+    expect(or()).toBeUndefined();
+
+    setLoading(false);
+    expect(browse()).toBeDefined();
+    expect(or()).toBeDefined();
+  });
+
+  it('keeps a busy, disabled Browse while loading without a status', () => {
+    const { browse, setLoading } = mount();
+    setLoading(true);
+    expect(browse()?.getAttribute('aria-busy')).toBe('true');
+    expect(browse()?.disabled).toBe(true);
   });
 });

@@ -15,6 +15,9 @@ class FakeNodeBase {
     const siblings = this.parentNode?.childNodes ?? [];
     return siblings[siblings.indexOf(this as unknown as Child) + 1] ?? null;
   }
+  remove() {
+    this.parentNode?.removeChild(this as unknown as Child);
+  }
 }
 
 export class FakeText extends FakeNodeBase {

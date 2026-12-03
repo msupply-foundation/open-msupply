@@ -39,9 +39,10 @@ export interface UploadZoneProps extends PartitionOptions {
   /**
    * What the zone is doing while `loading`, such as "Checking the file", for
    * work long enough that a spinner alone looks stuck. It replaces the drop
-   * invitation until loading ends. That line is a polite live region, mounted
-   * whatever the state, so a screen reader announces the change; a zone
-   * without a status never changes it, so announces nothing.
+   * invitation until loading ends, and the "or" and Browse button leave with
+   * it, since there is nothing to pick until then. That line is a polite live
+   * region, mounted whatever the state, so a screen reader announces the
+   * change; a zone without a status never changes it, so announces nothing.
    */
   status?: string;
   class?: string;
@@ -85,6 +86,7 @@ export const UploadZone = (props: UploadZoneProps): JSX.Element => {
   let dragDepth = 0;
   let inputRef: HTMLInputElement | undefined;
   const inactive = () => local.disabled || local.loading;
+  const showingStatus = () => !!(local.loading && local.status);
 
   const dispatch = (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
@@ -155,21 +157,21 @@ export const UploadZone = (props: UploadZoneProps): JSX.Element => {
         </span>
       </Show>
       <p class={styles.invite} role="status" aria-live="polite">
-        {local.loading && local.status
-          ? local.status
-          : t('messages.upload-invite')}
+        {showingStatus() ? local.status : t('messages.upload-invite')}
       </p>
-      <p class={styles.or}>{t('messages.upload-or')}</p>
-      {/* The keyboard-operable control; its click bubbles to the zone's
-          onClick to open the picker (single handler). */}
-      <button
-        type="button"
-        class={styles.browse}
-        disabled={inactive()}
-        aria-busy={local.loading || undefined}
-      >
-        {t('button.browse-files')}
-      </button>
+      <Show when={!showingStatus()}>
+        <p class={styles.or}>{t('messages.upload-or')}</p>
+        {/* The keyboard-operable control; its click bubbles to the zone's
+            onClick to open the picker (single handler). */}
+        <button
+          type="button"
+          class={styles.browse}
+          disabled={inactive()}
+          aria-busy={local.loading || undefined}
+        >
+          {t('button.browse-files')}
+        </button>
+      </Show>
     </div>
   );
 };
