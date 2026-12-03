@@ -3,8 +3,8 @@ mod delete {
     use repository::{
         ActivityLogRowRepository, ActivityLogType, PurchaseOrderLineRowRepository,
         mock::{
-            MockDataInserts, mock_item_a, mock_name_a, mock_purchase_order_b_line_1, mock_store_a,
-            mock_user_account_a,
+            MockDataInserts, mock_item_a, mock_name_a, mock_purchase_order_a_line_1,
+            mock_purchase_order_b_line_1, mock_store_a, mock_store_b, mock_user_account_a,
         },
         test_db::setup_all,
     };
@@ -42,6 +42,37 @@ mod delete {
         assert_eq!(
             result,
             Err(DeletePurchaseOrderLineError::CannotEditPurchaseOrder)
+        );
+
+        // Store A's line, deleted as store B: not found
+        let store_b_context = service_provider
+            .context(mock_store_b().id, mock_user_account_a().id)
+            .unwrap();
+        let other_store_line = mock_purchase_order_a_line_1();
+        assert_eq!(
+            service_provider
+                .purchase_order_line_service
+                .delete_purchase_order_lines(&store_b_context, vec![other_store_line.id.clone()]),
+            Ok(vec![(
+                other_store_line.id.clone(),
+                Err(DeletePurchaseOrderLineError::PurchaseOrderLineDoesNotExist)
+            )])
+        );
+        // The line is still there and nothing was logged against its order
+        assert_eq!(
+            PurchaseOrderLineRowRepository::new(&context.connection)
+                .find_one_by_id_any_store(&other_store_line.id)
+                .unwrap(),
+            Some(other_store_line.clone())
+        );
+        assert_eq!(
+            ActivityLogRowRepository::new(&context.connection)
+                .find_many_by_record_id(&other_store_line.purchase_order_id)
+                .unwrap()
+                .into_iter()
+                .filter(|log| log.r#type == ActivityLogType::PurchaseOrderLineDeleted)
+                .count(),
+            0
         );
     }
 

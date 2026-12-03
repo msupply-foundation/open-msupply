@@ -1,9 +1,6 @@
-use super::{
-    query::{get_sensor, get_sensor_logs_filter_for_breach},
-    validate::check_sensor_exists,
-};
+use super::query::{get_sensor, get_sensor_logs_filter_for_breach};
 use crate::{
-    NullableUpdate, SingleRecordError, activity_log::activity_log_entry,
+    NullableUpdate, SingleRecordError, activity_log::activity_log_entry, check_location_in_store,
     service_provider::ServiceContext,
 };
 
@@ -16,8 +13,8 @@ use repository::{
 #[derive(PartialEq, Debug)]
 pub enum UpdateSensorError {
     SensorDoesNotExist,
-    SensorDoesNotBelongToCurrentStore,
     UpdatedRecordNotFound,
+    LocationDoesNotExist,
     LocationIsOnHold,
     DatabaseError(RepositoryError),
 }
@@ -72,12 +69,16 @@ pub fn validate(
     store_id: &str,
     input: &UpdateSensor,
 ) -> Result<SensorRow, UpdateSensorError> {
-    let sensor_row = match check_sensor_exists(&input.id, connection)? {
-        Some(sensor_row) => sensor_row,
-        None => return Err(UpdateSensorError::SensorDoesNotExist),
-    };
-    if sensor_row.store_id != *store_id {
-        return Err(UpdateSensorError::SensorDoesNotBelongToCurrentStore);
+    let sensor_row = SensorRowRepository::new(connection)
+        .find_one_by_id(store_id, &input.id)?
+        .ok_or(UpdateSensorError::SensorDoesNotExist)?;
+    // A null location unassigns the sensor
+    if let Some(NullableUpdate {
+        value: Some(location_id),
+    }) = &input.location_id
+        && !check_location_in_store(connection, store_id, location_id)?
+    {
+        return Err(UpdateSensorError::LocationDoesNotExist);
     }
 
     Ok(sensor_row)

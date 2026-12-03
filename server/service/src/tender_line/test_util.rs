@@ -121,7 +121,7 @@ impl TestSetup {
 
     pub(crate) fn line(&self, id: &str) -> Option<TenderLineRow> {
         TenderLineRowRepository::new(&self.connection)
-            .find_one_by_id(id)
+            .find_one_by_id_any_store(id)
             .unwrap()
     }
 

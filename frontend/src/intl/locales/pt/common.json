@@ -3582,6 +3582,7 @@
   "tender.items.master-list-title": "Adicionar itens de uma lista mestra",
   "tender.items.master-list-to-add": "A adicionar",
   "tender.items.month-range": "{{start}} – {{end}}",
+  "tender.items.move-failed": "Não foi possível salvar a mudança de posição. A lista mostra as linhas tal como estão agora.",
   "tender.items.move-title_many": "Mover {{count}} itens",
   "tender.items.move-title_one": "Mover item",
   "tender.items.move-title_other": "Mover {{count}} itens",

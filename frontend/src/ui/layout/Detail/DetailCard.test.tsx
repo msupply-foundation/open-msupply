@@ -230,6 +230,26 @@ describe('DetailCard as a numbered step', () => {
     expect(all(root, el => el.tagName === 'h3')).toHaveLength(1);
   });
 
+  it('puts its attention note after the title on the same line, outside the heading', () => {
+    const root = card({ step: 1, attention: '· 1 to fix' });
+    const [heading] = all(root, el => el.tagName === 'h2');
+    expect(heading?.textContent).toBe('Plan');
+    const [note] = all(
+      root,
+      el => el.tagName === 'span' && el.textContent === '· 1 to fix'
+    );
+    expect(note).toBeDefined();
+    const line = heading!.parentNode!;
+    expect(note!.parentNode).toBe(line);
+    expect(line.childNodes.indexOf(heading!)).toBeLessThan(
+      line.childNodes.indexOf(note!)
+    );
+  });
+
+  it('has no attention note unless given one', () => {
+    expect(all(card(), el => el.textContent === '· 1 to fix')).toHaveLength(0);
+  });
+
   it('draws the header as a band only when asked', () => {
     expect(card().getAttribute('data-header')).toBe('plain');
     dispose?.();

@@ -378,7 +378,7 @@ mod test {
             "a line added to a received invoice should be linked to a newly created stock line",
         );
         let stock_line = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&stock_line_id)
+            .find_one_by_id_any_store(&stock_line_id)
             .unwrap()
             .unwrap();
         assert_eq!(stock_line.total_number_of_packs, 5.0);

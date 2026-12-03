@@ -1,4 +1,5 @@
 import { createSignal, Show } from 'solid-js';
+import { MemoryRouter, Route } from '@solidjs/router';
 import { CardGrid } from '../ui/layout/CardGrid/CardGrid';
 import { Stack } from '../ui/layout/Stack/Stack';
 import { DashboardCard } from '../ui/elements/dashboard/DashboardCard';
@@ -854,7 +855,10 @@ export const ButtonsShowcase = () => {
             <code>tone="action"</code> it is the action blue's readable shade
             instead, for an action that ends or starts a sentence, such as a
             success alert's <strong>Dismiss</strong>, or the tender Items page's{' '}
-            <strong>Download the template</strong>, which saves a file.
+            <strong>Download the template</strong>, which saves a file. Given an{' '}
+            <code>href</code> it is the router's link instead, drawn the same
+            way, for words in a notice that go to another page: the tender's
+            Review and confirm window lists each gap as one, opening its tab.
           </Lead>
           <Lead>
             <code>busy</code> is for an action that keeps running after the
@@ -893,6 +897,21 @@ export const ButtonsShowcase = () => {
             min={1}
             ref={el => (batchSize = el)}
           />
+          {/* MemoryRouter: the link is the router's <A>, which needs a router
+              context to render; here it resolves but goes nowhere. */}
+          <MemoryRouter>
+            <Route
+              path="*"
+              component={() => (
+                <Alert severity="warning">
+                  Fix this before confirming:{' '}
+                  <InlineLinkButton href="/demo?tab=plan">
+                    Plan: Incoterm not filled in
+                  </InlineLinkButton>
+                </Alert>
+              )}
+            />
+          </MemoryRouter>
           <Alert severity="success">
             <strong>Tender confirmed.</strong> Plan and Items are now locked.{' '}
             <InlineLinkButton tone="action" onClick={() => undefined}>

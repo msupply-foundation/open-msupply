@@ -25,7 +25,6 @@ pub struct FinaliseTenderInput {
 #[derive(PartialEq, Debug)]
 pub enum FinaliseTenderError {
     TenderDoesNotExist,
-    NotThisStoreTender,
     TenderAlreadyFinalised,
     ReasonRequired,
     /// Only the reasons that fit the tender's status can be given.
@@ -72,7 +71,8 @@ pub fn finalise_tender(
             )?;
 
             repository
-                .find_one_by_id(&finalised.id)?
+                // Any store's read: the tender validate checked, read back after the change
+                .find_one_by_id_any_store(&finalised.id)?
                 .ok_or(FinaliseTenderError::UpdatedRecordNotFound)
         })
         .map_err(|error: TransactionError<FinaliseTenderError>| error.to_inner_error())
@@ -150,7 +150,6 @@ impl From<TenderLookupError> for FinaliseTenderError {
     fn from(error: TenderLookupError) -> Self {
         match error {
             TenderLookupError::DoesNotExist => FinaliseTenderError::TenderDoesNotExist,
-            TenderLookupError::NotThisStore => FinaliseTenderError::NotThisStoreTender,
             TenderLookupError::DatabaseError(error) => FinaliseTenderError::DatabaseError(error),
         }
     }

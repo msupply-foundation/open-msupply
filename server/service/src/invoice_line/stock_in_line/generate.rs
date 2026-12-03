@@ -69,8 +69,10 @@ pub fn generate_batch(
         None => uuid(),
     };
 
+    // A new stock line's id, or stock the calling service already holds (a stocktake's, an
+    // adjustment's), never a stock line id a stock-in line input names
     let existing_stock_line =
-        StockLineRowRepository::new(connection).find_one_by_id(&stock_line_id)?;
+        StockLineRowRepository::new(connection).find_one_by_id_any_store(&stock_line_id)?;
 
     // Update existing stock level values if stock line already exists
     let StockLevels {

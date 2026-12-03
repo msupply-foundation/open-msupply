@@ -2,9 +2,15 @@
 mod insert {
     use repository::{
         StockLineRowRepository,
-        mock::{MockDataInserts, mock_stock_line_a, mock_store_a, mock_user_account_a},
+        mock::{
+            MockDataInserts, mock_item_b_stock_line_a, mock_stock_line_a, mock_store_a,
+            mock_user_account_a,
+        },
         test_db::setup_all,
-        vvm_status::vvm_status_row::{VVMStatusRow, VVMStatusRowRepository},
+        vvm_status::{
+            vvm_status_log_row::VVMStatusLogRowRepository,
+            vvm_status_row::{VVMStatusRow, VVMStatusRowRepository},
+        },
     };
 
     use crate::{
@@ -70,6 +76,36 @@ mod insert {
             Err(InsertVVMStatusLogError::StockLineDoesNotExist)
         );
 
+        // StockLineDoesNotExist: store B's stock line, requested as store A, reads as not found
+        assert_eq!(
+            service.insert_vvm_status_log(
+                &context,
+                store_id,
+                InsertVVMStatusLogInput {
+                    id: "test_id".to_string(),
+                    stock_line_id: mock_item_b_stock_line_a().id,
+                    status_id: "vvm_status_id".to_string(),
+                    comment: Some("comment".to_string())
+                },
+            ),
+            Err(InsertVVMStatusLogError::StockLineDoesNotExist)
+        );
+        // Nothing is changed on store B's stock
+        let other_store_stock_line = StockLineRowRepository::new(&context.connection)
+            .find_one_by_id_any_store(&mock_item_b_stock_line_a().id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            other_store_stock_line.vvm_status_id,
+            mock_item_b_stock_line_a().vvm_status_id
+        );
+        assert_eq!(
+            VVMStatusLogRowRepository::new(&context.connection)
+                .find_one_by_id("test_id")
+                .unwrap(),
+            None
+        );
+
         // After verifying StockLineDoesNotExist error,
         // Use the mock_stock_line_a() to continue testing the other error cases
         let input: InsertVVMStatusLogInput = InsertVVMStatusLogInput {
@@ -130,7 +166,7 @@ mod insert {
 
         // Check if the VVM Status Id is updated in the stock line
         let updated_stock_line = StockLineRowRepository::new(&context.connection)
-            .find_one_by_id(&result.stock_line_id)
+            .find_one_by_id_any_store(&result.stock_line_id)
             .unwrap()
             .unwrap();
 

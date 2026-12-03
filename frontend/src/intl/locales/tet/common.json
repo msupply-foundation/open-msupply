@@ -1196,6 +1196,7 @@
   "tender.items.master-list-title": "Aumenta items husi Master List",
   "tender.items.master-list-to-add": "Atu aumenta",
   "tender.items.month-range": "{{start}} – {{end}}",
+  "tender.items.move-failed": "Labele salva muda fatin ne'e. Lista hatudu linas hanesan sira iha agora.",
   "tender.items.move-title_one": "Muda fatin item",
   "tender.items.move-title_other": "Muda fatin items {{count}}",
   "tender.items.move-to-line": "Muda ba lina…",

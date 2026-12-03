@@ -34,7 +34,7 @@ pub fn generate_supplier_return_lines(
 ) -> Result<ListResult<SupplierReturnLine>, ListError> {
     // If a return_id is provided, get all existing lines for the provided stock_line_ids and item_id
     let existing_return_lines =
-        get_existing_return_lines(ctx, return_id, &stock_line_ids, &item_id)?;
+        get_existing_return_lines(ctx, store_id, return_id, &stock_line_ids, &item_id)?;
 
     // Add stock line ids from existing_return_lines
     let stock_line_ids = stock_line_ids
@@ -84,7 +84,9 @@ fn stock_lines_from_stock_line_ids(
 ) -> Result<Vec<StockLine>, RepositoryError> {
     let stock_line_repo = StockLineRepository::new(&ctx.connection);
 
-    let filter = StockLineFilter::new().id(EqualFilter::equal_any(stock_line_ids.clone()));
+    let filter = StockLineFilter::new()
+        .id(EqualFilter::equal_any(stock_line_ids.clone()))
+        .store_id(EqualFilter::equal_to(store_id.to_string()));
 
     stock_line_repo.query_by_filter(filter, Some(store_id.to_string()))
 }
@@ -113,6 +115,7 @@ fn stock_lines_for_item_id(
 
 fn get_existing_return_lines(
     ctx: &ServiceContext,
+    store_id: &str,
     return_id: Option<String>,
     stock_line_ids: &Vec<String>,
     item_id: &Option<String>,
@@ -120,8 +123,10 @@ fn get_existing_return_lines(
     let Some(return_id) = return_id else {
         return Ok(vec![]);
     };
-    let base_filter =
-        InvoiceLineFilter::new().invoice_id(EqualFilter::equal_to(return_id.to_string()));
+    // Another store's return has no lines here
+    let base_filter = InvoiceLineFilter::new()
+        .invoice_id(EqualFilter::equal_to(return_id.to_string()))
+        .store_id(EqualFilter::equal_to(store_id.to_string()));
     let repo = InvoiceLineRepository::new(&ctx.connection);
 
     let lines_by_stock_line = repo.query_by_filter(
@@ -206,11 +211,13 @@ fn outbound_line_from_stock_line_and_invoice_line(
 mod test {
     use crate::{ListError, service_provider::ServiceProvider};
     use repository::{
-        InvoiceLineRow, ItemRow, ItemType, RepositoryError, StockLineRow,
+        InvoiceLineRow, InvoiceLineType, InvoiceRow, InvoiceStatus, InvoiceType, ItemRow, ItemType,
+        RepositoryError, StockLineRow,
         mock::{
-            MockData, MockDataInserts, mock_item_a, mock_stock_line_a, mock_stock_line_b,
-            mock_stock_line_ci_c, mock_store_a, mock_supplier_return_a,
-            mock_supplier_return_a_invoice_line_a, mock_supplier_return_b,
+            MockData, MockDataInserts, mock_item_a, mock_name_store_b, mock_stock_line_a,
+            mock_stock_line_b, mock_stock_line_ci_c, mock_store_a, mock_store_b,
+            mock_supplier_return_a, mock_supplier_return_a_invoice_line_a, mock_supplier_return_b,
+            mock_supplier_return_b_invoice_line_a,
         },
         test_db::{setup_all, setup_all_with_data},
     };
@@ -621,9 +628,36 @@ mod test {
 
     #[actix_rt::test]
     async fn generate_supplier_return_lines_dedupes_existing_lines() {
-        let (_, _, connection_manager, _) = setup_all(
+        fn store_a_return() -> InvoiceRow {
+            InvoiceRow {
+                id: "store_a_return".to_string(),
+                name_id: mock_name_store_b().id,
+                store_id: mock_store_a().id,
+                r#type: InvoiceType::SupplierReturn,
+                status: InvoiceStatus::New,
+                ..Default::default()
+            }
+        }
+        // Matches both the stock line id and the item id given below
+        fn store_a_return_line() -> InvoiceLineRow {
+            InvoiceLineRow {
+                id: "store_a_return_line".to_string(),
+                invoice_id: store_a_return().id,
+                item_id: mock_item_a().id,
+                stock_line_id: Some(mock_stock_line_a().id),
+                number_of_packs: 5.0,
+                r#type: InvoiceLineType::StockOut,
+                ..Default::default()
+            }
+        }
+        let (_, _, connection_manager, _) = setup_all_with_data(
             "generate_supplier_return_lines_dedupes_existing_lines",
             MockDataInserts::all(),
+            MockData {
+                invoices: vec![store_a_return()],
+                invoice_lines: vec![store_a_return_line()],
+                ..Default::default()
+            },
         )
         .await;
 
@@ -635,7 +669,7 @@ mod test {
 
         let stock_line_ids = vec![mock_stock_line_a().id]; // has item_id of item_a
         let item_id = Some(mock_item_a().id);
-        let return_id = Some(mock_supplier_return_b().id); // has stock_line_a
+        let return_id = Some(store_a_return().id);
 
         let result = service
             .generate_supplier_return_lines(
@@ -657,5 +691,76 @@ mod test {
             .collect::<Vec<_>>();
 
         assert_eq!(existing_lines.len(), 1);
+    }
+
+    #[actix_rt::test]
+    async fn generate_supplier_return_lines_other_store() {
+        fn store_b_stock_line() -> StockLineRow {
+            StockLineRow {
+                id: "store_b_stock_line".to_string(),
+                item_id: mock_item_a().id,
+                store_id: mock_store_b().id,
+                pack_size: 1.0,
+                available_number_of_packs: 5.0,
+                total_number_of_packs: 5.0,
+                ..Default::default()
+            }
+        }
+        let (_, _, connection_manager, _) = setup_all_with_data(
+            "generate_supplier_return_lines_other_store",
+            MockDataInserts::all(),
+            MockData {
+                stock_lines: vec![store_b_stock_line()],
+                ..Default::default()
+            },
+        )
+        .await;
+
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider.basic_context().unwrap();
+        let service = service_provider.invoice_service;
+        let generate = |stock_line_ids: Vec<String>, return_id: Option<String>| {
+            service
+                .generate_supplier_return_lines(
+                    &context,
+                    &mock_store_a().id,
+                    ServiceInput {
+                        stock_line_ids,
+                        item_id: None,
+                        return_id,
+                    },
+                )
+                .unwrap()
+                .rows
+        };
+
+        // Store B's stock line gives nothing, the store's own still comes back
+        assert!(generate(vec![store_b_stock_line().id], None).is_empty());
+        let own = generate(vec![mock_stock_line_a().id], None);
+        assert_eq!(own.len(), 1);
+        assert_eq!(own[0].stock_line.stock_line_row.id, mock_stock_line_a().id);
+
+        // Store B's return has a line on stock line A, but it isn't read: a new line is suggested
+        let from_other_return = generate(
+            vec![mock_stock_line_a().id],
+            Some(mock_supplier_return_b().id),
+        );
+        assert_eq!(from_other_return.len(), 1);
+        assert_ne!(
+            from_other_return[0].id,
+            mock_supplier_return_b_invoice_line_a().id
+        );
+        assert_eq!(from_other_return[0].number_of_packs, 0.0);
+        assert_eq!(from_other_return[0].note, None);
+        // The store's own return still gives its line
+        let from_own_return = generate(
+            vec![mock_stock_line_a().id],
+            Some(mock_supplier_return_a().id),
+        );
+        assert_eq!(from_own_return.len(), 1);
+        assert_eq!(
+            from_own_return[0].id,
+            mock_supplier_return_a_invoice_line_a().id
+        );
     }
 }

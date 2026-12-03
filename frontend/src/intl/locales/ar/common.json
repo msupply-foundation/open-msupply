@@ -2901,6 +2901,7 @@
   "tender.items.master-list-title": "إضافة عناصر من قائمة رئيسية",
   "tender.items.master-list-to-add": "سيُضاف",
   "tender.items.month-range": "{{start}} – {{end}}",
+  "tender.items.move-failed": "تعذّر حفظ نقل الأسطر. تعرض القائمة الأسطر كما هي الآن.",
   "tender.items.move-title_few": "نقل {{count}} عناصر",
   "tender.items.move-title_many": "نقل {{count}} عنصرًا",
   "tender.items.move-title_one": "نقل العنصر",

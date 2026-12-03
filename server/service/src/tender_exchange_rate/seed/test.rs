@@ -2,7 +2,7 @@ use chrono::{NaiveDate, Utc};
 use repository::{
     CurrencyRow, CurrencyRowRepository, StorageConnection, TenderExchangeRateRowRepository,
     TenderRowRepository, TenderStatus,
-    mock::{MockDataInserts, currency_a, currency_b},
+    mock::{MockDataInserts, currency_a, currency_b, mock_store_a},
     test_db::setup_all,
 };
 
@@ -81,27 +81,45 @@ async fn adding_a_quote_currency() {
 
     // A currency the tender has a rate for adds nothing, and leaves the rates confirmed.
     assert_eq!(
-        add_tender_exchange_rate_for_currency(&connection, "tender", &nzd().id).unwrap(),
+        add_tender_exchange_rate_for_currency(&connection, &mock_store_a().id, "tender", &nzd().id)
+            .unwrap(),
         None
     );
     // The home currency never has a rate.
     assert_eq!(
-        add_tender_exchange_rate_for_currency(&connection, "tender", &currency_a().id).unwrap(),
+        add_tender_exchange_rate_for_currency(
+            &connection,
+            &mock_store_a().id,
+            "tender",
+            &currency_a().id
+        )
+        .unwrap(),
         None
     );
-    let tender = tender_repository.find_one_by_id("tender").unwrap().unwrap();
+    let tender = tender_repository
+        .find_one_by_id_any_store("tender")
+        .unwrap()
+        .unwrap();
     assert!(tender.exchange_rates_confirmed_datetime.is_some());
 
     // A currency that isn't active is added, with open mSupply's rate and date, and the rates
     // are no longer confirmed.
-    let added = add_tender_exchange_rate_for_currency(&connection, "tender", &inactive_aud().id)
-        .unwrap()
-        .unwrap();
+    let added = add_tender_exchange_rate_for_currency(
+        &connection,
+        &mock_store_a().id,
+        "tender",
+        &inactive_aud().id,
+    )
+    .unwrap()
+    .unwrap();
     assert_eq!(
         (added.rate, added.rate_date),
         (0.65, NaiveDate::from_ymd_opt(2026, 2, 1).unwrap())
     );
-    let tender = tender_repository.find_one_by_id("tender").unwrap().unwrap();
+    let tender = tender_repository
+        .find_one_by_id_any_store("tender")
+        .unwrap()
+        .unwrap();
     assert_eq!(tender.exchange_rates_confirmed_datetime, None);
     assert_eq!(rates_by_currency(&connection, "tender").len(), 3);
 
@@ -110,9 +128,14 @@ async fn adding_a_quote_currency() {
     tender_repository
         .upsert_one(&tender_at_status("new", 2, TenderStatus::Advertised))
         .unwrap();
-    add_tender_exchange_rate_for_currency(&connection, "new", &inactive_aud().id)
-        .unwrap()
-        .unwrap();
+    add_tender_exchange_rate_for_currency(
+        &connection,
+        &mock_store_a().id,
+        "new",
+        &inactive_aud().id,
+    )
+    .unwrap()
+    .unwrap();
     seed_tender_exchange_rates(&connection, "new").unwrap();
     assert_eq!(
         rates_by_currency(&connection, "new")
@@ -160,7 +183,8 @@ async fn later_currency_changes_leave_the_tender_alone() {
         .unwrap();
     assert_eq!(rates_by_currency(&connection, "tender"), before);
     // Nor does a later quote in NZD refresh it.
-    add_tender_exchange_rate_for_currency(&connection, "tender", &nzd().id).unwrap();
+    add_tender_exchange_rate_for_currency(&connection, &mock_store_a().id, "tender", &nzd().id)
+        .unwrap();
     assert_eq!(rates_by_currency(&connection, "tender"), before);
     assert!(
         before

@@ -128,7 +128,7 @@ fn seed(
 
 fn quote_row(connection: &StorageConnection, id: &str) -> TenderQuoteRow {
     TenderQuoteRowRepository::new(connection)
-        .find_one_by_id(id)
+        .find_one_by_id_any_store(id)
         .unwrap()
         .unwrap()
 }
@@ -407,7 +407,7 @@ async fn graphql_update_tender_line_evaluation() {
     assert_eq!(result["quotes"].as_array().unwrap().len(), 2);
     assert_eq!(
         TenderLineRowRepository::new(&connection)
-            .find_one_by_id("line")
+            .find_one_by_id_any_store("line")
             .unwrap()
             .unwrap()
             .evaluation_note

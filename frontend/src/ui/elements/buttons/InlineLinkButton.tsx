@@ -1,13 +1,9 @@
 import { Show, type JSX } from 'solid-js';
+import { A } from '@solidjs/router';
 import { Spinner } from '../feedback/Spinner';
 import styles from './InlineLinkButton.module.css';
 
-export interface InlineLinkButtonProps {
-  /**
-   * What pressing it does here: put the cursor in a field, open a window,
-   * start a download.
-   */
-  onClick: () => void;
+interface InlineLinkButtonBase {
   /** Its words, already translated: part of the sentence around it. */
   children: JSX.Element;
   /**
@@ -21,14 +17,6 @@ export interface InlineLinkButtonProps {
    */
   tone?: 'text' | 'action';
   /**
-   * The action it started is still running (a file being handed over): a
-   * small spinning ring before the words (`Spinner`, decorative, at the
-   * text's size), a progress cursor, `aria-busy`, and `aria-disabled`, so a
-   * second press does nothing until it ends. As Button's `loading`, it reads
-   * as busy rather than disabled: the words keep their colour.
-   */
-  busy?: boolean;
-  /**
    * `polite` makes its own words a live region, as Button's `aria-live`, so a
    * screen reader reads out a label swap after the press ("Saved", "Download
    * failed"). Set it from the start: a live region has to exist before its
@@ -37,7 +25,45 @@ export interface InlineLinkButtonProps {
   'aria-live'?: 'polite' | 'off';
   /** `data-testid` (locale-stable test hook, e2e/TESTIDS.md). */
   testId?: string;
+  /**
+   * The focusable element, the span or the link — what a focus target binds
+   * to (ui/utils/createFocusTarget), as DateField forwards its own `ref`.
+   */
+  ref?: (el: HTMLElement) => void;
 }
+
+/** Acts on the screen it is on: a button. */
+interface InlineButtonProps extends InlineLinkButtonBase {
+  /**
+   * What pressing it does here: put the cursor in a field, open a window,
+   * start a download.
+   */
+  onClick: () => void;
+  /**
+   * The action it started is still running (a file being handed over): a
+   * small spinning ring before the words (`Spinner`, decorative, at the
+   * text's size), a progress cursor, `aria-busy`, and `aria-disabled`, so a
+   * second press does nothing until it ends. As Button's `loading`, it reads
+   * as busy rather than disabled: the words keep their colour.
+   */
+  busy?: boolean;
+  href?: undefined;
+}
+
+/** Goes somewhere: a link with the same look. */
+interface InlineLinkProps extends InlineLinkButtonBase {
+  /**
+   * Where it goes, an in-app route: the words are then the router's link,
+   * for a notice naming what to fix on another page (the tender's Review and
+   * confirm window's gaps, each opening its tab).
+   */
+  href: string;
+  /** Also run on the way, such as closing the window the link is in. */
+  onClick?: () => void;
+  busy?: undefined;
+}
+
+export type InlineLinkButtonProps = InlineButtonProps | InlineLinkProps;
 
 /*
  * InlineLinkButton — a few words inside running text that DO something on the
@@ -48,9 +74,13 @@ export interface InlineLinkButtonProps {
  * own tone. `tone="action"` colours it the action blue instead, for an action
  * that ends or starts a sentence rather than words inside it.
  *
- * A button, not a link: it goes nowhere, so there is nothing to open in a new
- * tab (RecordLink and LinkButton are the controls that go to another screen).
- * A download it starts is the app saving a file it holds, not a page to open.
+ * A button by default: it goes nowhere, so there is nothing to open in a new
+ * tab. A download it starts is the app saving a file it holds, not a page to
+ * open. Given an `href` it is the router's link instead, drawn the same way,
+ * for words in a notice that go to another page, so assistive technology
+ * names it a link and it opens in a new tab like any other. (RecordLink and
+ * LinkButton are the controls that go to another record or screen outside a
+ * sentence.)
  *
  * A `<span role="button">`, not a native `<button>`: browsers lay a button out
  * as one unbreakable box even with `display: inline`, so a long link ("1 item
@@ -66,7 +96,7 @@ export interface InlineLinkButtonProps {
  */
 export const InlineLinkButton = (props: InlineLinkButtonProps) => {
   const press = () => {
-    if (!props.busy) props.onClick();
+    if (!props.busy) props.onClick?.();
   };
   const onKeyDown: JSX.EventHandler<HTMLSpanElement, KeyboardEvent> = event => {
     if (event.key === 'Enter') {
@@ -84,25 +114,47 @@ export const InlineLinkButton = (props: InlineLinkButtonProps) => {
     }
   };
   return (
-    <span
-      role="button"
-      tabIndex={0}
-      class={styles.button}
-      data-tone={props.tone ?? 'text'}
-      aria-busy={props.busy ? 'true' : undefined}
-      aria-disabled={props.busy ? 'true' : undefined}
-      aria-live={props['aria-live']}
-      data-testid={props.testId}
-      onClick={press}
-      onKeyDown={onKeyDown}
-      onKeyUp={onKeyUp}
-    >
-      <Show when={props.busy}>
-        <span class={styles.busyRing}>
-          <Spinner sizeEm={0.85} decorative />
+    <Show
+      when={props.href}
+      fallback={
+        <span
+          ref={el => props.ref?.(el)}
+          role="button"
+          tabIndex={0}
+          class={styles.button}
+          data-tone={props.tone ?? 'text'}
+          aria-busy={props.busy ? 'true' : undefined}
+          aria-disabled={props.busy ? 'true' : undefined}
+          aria-live={props['aria-live']}
+          data-testid={props.testId}
+          onClick={press}
+          onKeyDown={onKeyDown}
+          onKeyUp={onKeyUp}
+        >
+          <Show when={props.busy}>
+            <span class={styles.busyRing}>
+              <Spinner sizeEm={0.85} decorative />
+            </span>
+          </Show>
+          {props.children}
         </span>
-      </Show>
-      {props.children}
-    </span>
+      }
+    >
+      {href => (
+        // A native link: Enter follows it and the browser offers a new tab,
+        // so none of the span's key handling is needed.
+        <A
+          ref={el => props.ref?.(el)}
+          href={href()}
+          class={styles.button}
+          data-tone={props.tone ?? 'text'}
+          aria-live={props['aria-live']}
+          data-testid={props.testId}
+          onClick={press}
+        >
+          {props.children}
+        </A>
+      )}
+    </Show>
   );
 };

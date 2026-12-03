@@ -320,7 +320,7 @@ fn quotes_of(connection: &StorageConnection, tender_supplier_id: &str) -> Vec<Te
 
 fn tender(connection: &StorageConnection) -> TenderRow {
     TenderRowRepository::new(connection)
-        .find_one_by_id(TENDER)
+        .find_one_by_id_any_store(TENDER)
         .unwrap()
         .unwrap()
 }
@@ -832,7 +832,7 @@ async fn hsh_download_keeps_attachments_and_locks_what_came_from_hsh() {
     assert_eq!(documents[0].purpose, TenderDocumentPurpose::FromSupplier);
     assert_eq!(documents[0].hsh_file_id.as_deref(), Some("hsh_file_1"));
     let version = TenderDocumentVersionRowRepository::new(&connection)
-        .find_one_by_id("hsh_document_1_v1")
+        .find_one_by_id_any_store("hsh_document_1_v1")
         .unwrap()
         .unwrap();
     assert_eq!(version.tender_document_id, documents[0].id);
@@ -890,7 +890,7 @@ async fn hsh_download_keeps_attachments_and_locks_what_came_from_hsh() {
     );
     assert!(
         TenderQuoteRowRepository::new(&connection)
-            .find_one_by_id(&quote.id)
+            .find_one_by_id_any_store(&quote.id)
             .unwrap()
             .is_some()
     );
