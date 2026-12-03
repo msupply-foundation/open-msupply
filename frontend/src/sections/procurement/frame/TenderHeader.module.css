@@ -1,6 +1,6 @@
-/* The stage detail, the advertised date and our reference: secondary text. Each moves under the
-   tender's name whole when it doesn't fit beside it, and wraps its own words
-   only where a whole line can't hold it (a phone). */
+/* The stage detail, the advertised date and our reference: secondary text.
+   Each moves under the tender's name whole when it doesn't fit beside it, and
+   wraps its own words only where a whole line can't hold it (a phone). */
 .detail {
   color: var(--text-secondary);
   font-size: var(--text-sm);

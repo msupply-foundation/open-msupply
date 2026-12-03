@@ -205,9 +205,9 @@ const deadlineDetail = (tender: FactsTender, now: Date): string | undefined => {
 /**
  * The one detail beside the status chip, the one that matters at this stage,
  * as one phrase from one key, so each language chooses the order ("Quotes due
- * 12/11/2026 10:00"): none while planning, the
- * advertisement date once confirmed, then the deadline. None for a tender
- * finalised before it was advertised: it never asked for quotes.
+ * 12/11/2026 10:00"): none while planning, the advertisement date once
+ * confirmed, then the deadline. None for a tender finalised before it was
+ * advertised: it never asked for quotes.
  */
 export const stageFact = (
   tender: FactsTender,
