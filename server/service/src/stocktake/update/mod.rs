@@ -613,7 +613,7 @@ mod test {
             .pop()
             .unwrap();
         let stock_line = StockLineRowRepository::new(&context.connection)
-            .find_one_by_id(&shipment_line.stock_line_id.unwrap())
+            .find_one_by_id_any_store(&shipment_line.stock_line_id.unwrap())
             .unwrap()
             .unwrap();
         let stocktake_line = mock_stocktake_line_new_stock_line();
@@ -688,7 +688,7 @@ mod test {
         assert_eq!(stocktake_line.len(), 0);
 
         let stock_line = StockLineRowRepository::new(&context.connection)
-            .find_one_by_id(&mock_existing_stock_line_b().id)
+            .find_one_by_id_any_store(&mock_existing_stock_line_b().id)
             .unwrap()
             .unwrap();
 
@@ -903,7 +903,7 @@ mod test {
             .pop()
             .unwrap();
         let stock_line = StockLineRowRepository::new(&context.connection)
-            .find_one_by_id(&shipment_line.stock_line_id.unwrap())
+            .find_one_by_id_any_store(&shipment_line.stock_line_id.unwrap())
             .unwrap();
         assert!(
             stock_line.is_some(),
@@ -1001,7 +1001,7 @@ mod test {
             InvoiceLineType::StockIn
         );
         let updated_stock_line = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&stock_line_with_invisible_program.id)
+            .find_one_by_id_any_store(&stock_line_with_invisible_program.id)
             .unwrap()
             .unwrap();
         assert_eq!(updated_stock_line.total_number_of_packs, 10.0);
@@ -1096,7 +1096,7 @@ mod test {
         // visibility).
         assert!(result.inventory_addition_id.is_some());
         let updated_stock_line = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&stock_line_with_invisible_manufacturer.id)
+            .find_one_by_id_any_store(&stock_line_with_invisible_manufacturer.id)
             .unwrap()
             .unwrap();
         assert_eq!(updated_stock_line.total_number_of_packs, 10.0);
@@ -1220,7 +1220,7 @@ mod test {
 
         // Inventory adjustment applied exactly once: 5 -> 10 packs (not 15).
         let adjusted_stock_line = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&stock_line.id)
+            .find_one_by_id_any_store(&stock_line.id)
             .unwrap()
             .unwrap();
         assert_eq!(adjusted_stock_line.total_number_of_packs, 10.0);
@@ -1327,7 +1327,7 @@ mod test {
                 .stock_line_id
                 .unwrap();
             StockLineRowRepository::new(&connection)
-                .find_one_by_id(&stock_line_id)
+                .find_one_by_id_any_store(&stock_line_id)
                 .unwrap()
                 .unwrap()
                 .sell_price_per_pack

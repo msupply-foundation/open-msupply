@@ -34,7 +34,6 @@ pub struct UpdateTenderSupplierInput {
 #[derive(PartialEq, Debug)]
 pub enum UpdateTenderSupplierError {
     TenderSupplierDoesNotExist,
-    NotThisStoreTender,
     /// Nothing on a finalised tender can change.
     TenderIsFinalised,
     /// Once an upload to Health Supply Hub has started, the dates sent and responded come from
@@ -95,7 +94,7 @@ pub fn update_tender_supplier(
         .transaction_sync(|connection| {
             let repository = TenderSupplierRowRepository::new(connection);
             let supplier = repository
-                .find_one_by_id(&input.id)?
+                .find_one_by_id(store_id, &input.id)?
                 .ok_or(UpdateTenderSupplierError::TenderSupplierDoesNotExist)?;
             let tender = find_store_tender(connection, store_id, &supplier.tender_id)?;
             if suppliers_locked(&tender) {
@@ -126,7 +125,8 @@ pub fn update_tender_supplier(
             )?;
 
             repository
-                .find_one_by_id(&updated.id)?
+                // Any store's read: the supplier checked above, read back after the change
+                .find_one_by_id_any_store(&updated.id)?
                 .ok_or(UpdateTenderSupplierError::UpdatedRecordNotFound)
         })
         .map_err(|error: TransactionError<UpdateTenderSupplierError>| error.to_inner_error())
@@ -211,7 +211,6 @@ impl From<TenderLookupError> for UpdateTenderSupplierError {
             TenderLookupError::DoesNotExist => {
                 UpdateTenderSupplierError::TenderSupplierDoesNotExist
             }
-            TenderLookupError::NotThisStore => UpdateTenderSupplierError::NotThisStoreTender,
             TenderLookupError::DatabaseError(error) => {
                 UpdateTenderSupplierError::DatabaseError(error)
             }

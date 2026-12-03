@@ -3034,6 +3034,7 @@
   "tender.items.master-list-title": "Добавить товары из предзаданного списка",
   "tender.items.master-list-to-add": "К добавлению",
   "tender.items.month-range": "{{start}} – {{end}}",
+  "tender.items.move-failed": "Не удалось сохранить перемещение. В списке показаны строки в их текущем состоянии.",
   "tender.items.move-title_few": "Переместить {{count}} товара",
   "tender.items.move-title_many": "Переместить {{count}} товаров",
   "tender.items.move-title_one": "Переместить {{count}} товар",

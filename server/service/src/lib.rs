@@ -341,7 +341,7 @@ pub fn nullable_update<T: Clone>(
     }
 }
 
-fn check_location_exists(
+fn check_location_in_store(
     connection: &StorageConnection,
     store_id: &str,
     location_id: &str,

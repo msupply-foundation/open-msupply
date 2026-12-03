@@ -28,7 +28,6 @@ pub struct ConfirmTenderInput {
 #[derive(PartialEq, Debug)]
 pub enum ConfirmTenderError {
     TenderDoesNotExist,
-    NotThisStoreTender,
     /// Only a tender in Planning can be confirmed.
     TenderNotInPlanning,
     /// The store's preference stops the user who created a tender from confirming it.
@@ -72,7 +71,8 @@ pub fn confirm_tender(
             )?;
 
             repository
-                .find_one_by_id(&confirmed.id)?
+                // Any store's read: the tender validate checked, read back after the change
+                .find_one_by_id_any_store(&confirmed.id)?
                 .ok_or(ConfirmTenderError::UpdatedRecordNotFound)
         })
         .map_err(|error: TransactionError<ConfirmTenderError>| error.to_inner_error())
@@ -188,7 +188,6 @@ impl From<TenderLookupError> for ConfirmTenderError {
     fn from(error: TenderLookupError) -> Self {
         match error {
             TenderLookupError::DoesNotExist => ConfirmTenderError::TenderDoesNotExist,
-            TenderLookupError::NotThisStore => ConfirmTenderError::NotThisStoreTender,
             TenderLookupError::DatabaseError(error) => ConfirmTenderError::DatabaseError(error),
         }
     }

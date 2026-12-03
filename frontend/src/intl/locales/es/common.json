@@ -2408,6 +2408,7 @@
   "tender.items.master-list-title": "Agregar artículos desde una lista maestra",
   "tender.items.master-list-to-add": "Por agregar",
   "tender.items.month-range": "{{start}} – {{end}}",
+  "tender.items.move-failed": "No se pudo guardar el cambio de posición. La lista muestra las líneas tal como están ahora.",
   "tender.items.move-title_many": "Mover {{count}} artículos",
   "tender.items.move-title_one": "Mover artículo",
   "tender.items.move-title_other": "Mover {{count}} artículos",

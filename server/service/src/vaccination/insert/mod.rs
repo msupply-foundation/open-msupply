@@ -592,7 +592,7 @@ mod insert {
 
         // Check stock was adjusted
         let stock_line = StockLineRowRepository::new(&context.connection)
-            .find_one_by_id(&mock_stock_line_vaccine_item_a().id)
+            .find_one_by_id_any_store(&mock_stock_line_vaccine_item_a().id)
             .unwrap()
             .unwrap();
         // 5 doses per unit, 2 units per pack. 1 dose given, was 5.0, so 4.9 left

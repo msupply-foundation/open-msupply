@@ -16,11 +16,11 @@ use repository::{
 use serde_json::json;
 
 use super::{
-    HshSettings,
+    HshError, HshSettings,
     settings::set_hsh_settings,
     upload::{
-        HshUploadSent, UploadTenderToHshError as Error, prepare_hsh_upload, record_hsh_upload,
-        start_hsh_upload, upload_tender_to_hsh,
+        HshUploadSent, HshUploadStep, UploadTenderToHshError as Error, prepare_hsh_upload,
+        record_hsh_upload, start_hsh_upload, upload_tender_to_hsh,
     },
 };
 use crate::{
@@ -104,7 +104,10 @@ fn add_document(connection: &repository::StorageConnection, base_dir: &str) {
         })
         .unwrap();
     let files = StaticFileService::new(base_dir).unwrap();
-    for (index, name) in ["terms-v1.pdf", "terms-v2.pdf"].into_iter().enumerate() {
+    for (index, name) in ["Terms of supply v1.pdf", "Terms of supply v2.pdf"]
+        .into_iter()
+        .enumerate()
+    {
         let file = files
             .store_file(
                 name,
@@ -407,15 +410,19 @@ async fn hsh_upload_sends_the_tender() {
             "totalCount": 0, "nodes": []
         } } }));
     });
-    // covers: OMS-REG-PRCM-HSH-03.8 — the latest version only
+    // covers: OMS-REG-PRCM-HSH-03.8 — the latest version only, its file name as the part's name
+    // (HSH's description for it) as a browser sends it: HSH reads no `name*=`, so a name with a
+    // space has to arrive as written
     let file = server.mock(|when, then| {
         when.method(POST)
             .path(format!("/files/tender_requests/{TENDER}"))
             .header("authorization", "Bearer t1")
-            .body_includes("filename=\"terms-v2.pdf\"")
-            .body_includes("terms-v2.pdf");
+            .body_includes(
+                "Content-Disposition: form-data; name=\"Terms of supply v2.pdf\"; \
+                 filename=\"Terms of supply v2.pdf\"\r\n",
+            );
         then.status(200).json_body(json!([{
-            "id": "hsh_file", "name": "terms-v2.pdf", "filename": "terms-v2.pdf",
+            "id": "hsh_file", "name": "Terms of supply v2.pdf", "filename": "Terms of supply v2.pdf",
             "mime_type": "application/pdf"
         }]));
     });
@@ -460,6 +467,94 @@ async fn hsh_upload_sends_the_tender() {
         tender_logs(&connection, TENDER, ActivityLogType::TenderPublishedOnHsh).len(),
         1
     );
+}
+
+#[actix_rt::test]
+async fn hsh_upload_sends_a_document_name_as_written() {
+    use super::{HshClient, types::HshFile};
+
+    let server = MockServer::start();
+    mock_sign_in(&server);
+    let client = HshClient::new(HshSettings {
+        is_enabled: true,
+        url: server.base_url(),
+        username: "integration".to_string(),
+        password: "secret".to_string(),
+        ..Default::default()
+    })
+    .unwrap();
+    let document = |description: &str, file_name: &str| HshFile {
+        file_name: file_name.to_string(),
+        description: description.to_string(),
+        mime_type: Some("application/pdf".to_string()),
+        bytes: bytes::Bytes::from_static(b"Terms"),
+    };
+
+    // covers: OMS-REG-PRCM-HSH-03.8 — accents, `#` and `%` go out as written inside `name="…"`,
+    // never as reqwest's percent-encoded `name*=utf-8''…`, which HSH doesn't read
+    let mut accented = server.mock(|when, then| {
+        when.method(POST)
+            .path(format!("/files/tender_requests/{TENDER}"))
+            .body_includes(r#"Content-Disposition: form-data; name="Términos #2 100%.pdf";"#)
+            .body_excludes("name*=");
+        then.status(200).json_body(json!([{
+            "id": "hsh_file", "name": "Términos #2 100%.pdf",
+            "filename": "Términos #2 100%.pdf", "mime_type": "application/pdf"
+        }]));
+    });
+    let sent = client
+        .upload_tender_request_file(
+            TENDER,
+            &document("Términos #2 100%.pdf", "Términos #2 100%.pdf"),
+        )
+        .await
+        .unwrap();
+    accented.assert();
+    assert_eq!(sent[0].description, "Términos #2 100%.pdf");
+    accented.delete();
+
+    // covers: OMS-REG-PRCM-HSH-03.8 — `"` and `\` are escaped as an RFC quoted string, which HSH
+    // reads back as written
+    let mut quoted = server.mock(|when, then| {
+        when.method(POST)
+            .path(format!("/files/tender_requests/{TENDER}"))
+            .body_includes(
+                r#"Content-Disposition: form-data; name="Terms \"final\" C:\\v2.pdf"; filename="Terms \"final\" C:\\v2.pdf""#,
+            );
+        then.status(200).json_body(json!([{
+            "id": "hsh_file", "name": "Terms \"final\" C:\\v2.pdf",
+            "filename": "Terms \"final\" C:\\v2.pdf", "mime_type": "application/pdf"
+        }]));
+    });
+    let sent = client
+        .upload_tender_request_file(
+            TENDER,
+            &document(r#"Terms "final" C:\v2.pdf"#, r#"Terms "final" C:\v2.pdf"#),
+        )
+        .await
+        .unwrap();
+    quoted.assert();
+    assert_eq!(sent[0].description, r#"Terms "final" C:\v2.pdf"#);
+    quoted.delete();
+
+    // A line break would end the header, so it goes as a space
+    let line_break = server.mock(|when, then| {
+        when.method(POST)
+            .path(format!("/files/tender_requests/{TENDER}"))
+            .body_includes(
+                "Content-Disposition: form-data; name=\"Terms of  supply.pdf\"; \
+                 filename=\"terms.pdf\"\r\n",
+            );
+        then.status(200).json_body(json!([{
+            "id": "hsh_file", "name": "Terms of  supply.pdf", "filename": "terms.pdf",
+            "mime_type": "application/pdf"
+        }]));
+    });
+    client
+        .upload_tender_request_file(TENDER, &document("Terms of\r\nsupply.pdf", "terms.pdf"))
+        .await
+        .unwrap();
+    line_break.assert();
 }
 
 #[actix_rt::test]
@@ -522,7 +617,7 @@ async fn hsh_upload_finishes_publishing() {
     let result = upload().await;
     assert!(matches!(result, Err(Error::PublishFailed(_))), "{result:?}");
     let tender = TenderRowRepository::new(&connection)
-        .find_one_by_id(TENDER)
+        .find_one_by_id_any_store(TENDER)
         .unwrap()
         .unwrap();
     assert!(tender.hsh_uploaded_datetime.is_some());
@@ -596,10 +691,14 @@ async fn hsh_upload_carries_on_after_stopping() {
     let result = upload().await;
     assert!(matches!(
         result,
-        Err(Error::Hsh(super::HshError::CannotReach(_)))
+        Err(Error::SendFailed {
+            step: HshUploadStep::DocumentsForSuppliers,
+            document: None,
+            error: HshError::CannotReach(_)
+        })
     ));
     let tender = TenderRowRepository::new(&connection)
-        .find_one_by_id(TENDER)
+        .find_one_by_id_any_store(TENDER)
         .unwrap()
         .unwrap();
     assert_eq!(tender.hsh_uploaded_datetime, None);
@@ -631,7 +730,7 @@ async fn hsh_upload_carries_on_after_stopping() {
             .body_includes("query TenderRequestUploads(");
         then.status(200).json_body(json!({ "data": { "tenderRequestUploads": {
             "totalCount": 1,
-            "nodes": [{ "id": "hsh_file", "fileName": "terms-v2.pdf", "description": "terms-v2.pdf" }]
+            "nodes": [{ "id": "hsh_file", "fileName": "Terms of supply v2.pdf", "description": "Terms of supply v2.pdf" }]
         } } }));
     });
     let file = server.mock(|when, then| {
@@ -682,7 +781,17 @@ async fn hsh_upload_stopped_part_way_carries_on_after_the_deadline() {
         then.status(503).body("Service Unavailable");
     });
     let result = upload().await;
-    assert!(matches!(result, Err(Error::Hsh(_))), "{result:?}");
+    // covers: OMS-REG-PRCM-HSH-03.35 — it stopped at the lines, so the tender request is on HSH
+    assert!(
+        matches!(
+            result,
+            Err(Error::SendFailed {
+                step: HshUploadStep::Lines,
+                ..
+            })
+        ),
+        "{result:?}"
+    );
     assert!(
         read_tender(&connection)
             .hsh_upload_started_datetime
@@ -840,7 +949,7 @@ async fn hsh_upload_against_real_hsh() {
 /// The tender as the database has it
 fn read_tender(connection: &repository::StorageConnection) -> TenderRow {
     TenderRowRepository::new(connection)
-        .find_one_by_id(TENDER)
+        .find_one_by_id_any_store(TENDER)
         .unwrap()
         .unwrap()
 }
@@ -905,7 +1014,7 @@ fn assert_held(service_provider: &ServiceProvider, connection: &repository::Stor
     assert_eq!(tender.advertising_route, Some(TenderAdvertisingRoute::Hsh));
     assert!(
         TenderSupplierRowRepository::new(connection)
-            .find_one_by_id("held_supplier")
+            .find_one_by_id_any_store("held_supplier")
             .unwrap()
             .is_some()
     );
@@ -962,9 +1071,18 @@ async fn hsh_upload_stopped_part_way_holds_the_tender() {
         then.status(503).body("Service Unavailable");
     });
 
+    // covers: OMS-REG-PRCM-HSH-03.35 — a stop at the listing of the documents already on HSH,
+    // before any file is sent, is a stop at the documents for suppliers, with no document named
     let result =
         upload_tender_to_hsh(&service_provider, &store_id, &user_id, TENDER, &base_dir).await;
-    assert!(matches!(result, Err(Error::Hsh(_))));
+    assert!(matches!(
+        result,
+        Err(Error::SendFailed {
+            step: HshUploadStep::DocumentsForSuppliers,
+            document: None,
+            ..
+        })
+    ));
 
     // covers: OMS-REG-PRCM-HSH-03.26, OMS-REG-PRCM-HSH-05.13, OMS-REG-PRCM-HSH-05.14,
     // OMS-REG-PRCM-HSH-05.15, OMS-REG-PRCM-SRC-01.22
@@ -974,6 +1092,84 @@ async fn hsh_upload_stopped_part_way_holds_the_tender() {
     assert!(tender.hsh_upload_started_datetime.is_some());
     assert_eq!(tender.hsh_uploaded_datetime, None);
     assert_held(&service_provider, &connection);
+}
+
+#[actix_rt::test]
+async fn hsh_upload_refused_at_a_document_says_the_tender_and_lines_reached_hsh() {
+    let (service_provider, connection, base_dir) =
+        setup("hsh_upload_refused_at_a_document_says_the_tender_and_lines_reached_hsh").await;
+    let server = MockServer::start();
+    connect(&connection, &server.base_url());
+    TenderRowRepository::new(&connection)
+        .upsert_one(&confirmed_hsh_tender())
+        .unwrap();
+    add_line(&connection);
+    add_document(&connection, &base_dir);
+    mock_sign_in(&server);
+
+    // HSH takes the tender request and its line, then refuses the document
+    let insert = server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("mutation InsertTenderRequest(");
+        then.status(200)
+            .json_body(tender_request_body("insertTenderRequest", "STANDARD"));
+    });
+    let line = server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("mutation InsertTenderRequestLine(");
+        then.status(200)
+            .json_body(json!({ "data": { "insertTenderRequestLine": { "id": "hsh_line" } } }));
+    });
+    server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("query TenderRequestUploads(");
+        then.status(200)
+            .json_body(json!({ "data": { "tenderRequestUploads": {
+            "totalCount": 0, "nodes": []
+        } } }));
+    });
+    let refused = server.mock(|when, then| {
+        when.method(POST)
+            .path(format!("/files/tender_requests/{TENDER}"));
+        then.status(400)
+            .body("No Content-Disposition `form-data` header");
+    });
+
+    let result = upload_tender_to_hsh(
+        &service_provider,
+        &mock_store_a().id,
+        &mock_user_account_a().id,
+        TENDER,
+        &base_dir,
+    )
+    .await;
+    insert.assert();
+    line.assert();
+    refused.assert();
+
+    // covers: OMS-REG-PRCM-HSH-03.35 — the error names the step HSH refused, the documents for
+    // suppliers, so the tender request and its lines are on HSH, and the document it refused;
+    // HSH's own words go with it
+    match result {
+        Err(Error::SendFailed {
+            step: HshUploadStep::DocumentsForSuppliers,
+            document,
+            error: HshError::Rejected { message, .. },
+        }) => {
+            assert_eq!(document.as_deref(), Some("Terms of supply v2.pdf"));
+            assert_eq!(
+                message,
+                "No Content-Disposition `form-data` header (HTTP status 400 Bad Request)"
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+    let tender = read_tender(&connection);
+    assert!(tender.hsh_upload_started_datetime.is_some());
+    assert_eq!(tender.hsh_uploaded_datetime, None);
 }
 
 #[actix_rt::test]
@@ -995,6 +1191,7 @@ async fn hsh_upload_that_reaches_nothing_leaves_the_tender_free() {
 
     let result =
         upload_tender_to_hsh(&service_provider, &store_id, &user_id, TENDER, &base_dir).await;
+    // covers: OMS-REG-PRCM-HSH-03.35 — stopped before sending began, so no step goes with it
     assert!(matches!(result, Err(Error::Hsh(_))));
 
     // covers: OMS-REG-PRCM-HSH-03.27

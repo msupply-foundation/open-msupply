@@ -41,7 +41,7 @@ import {
 } from './tenderDetails';
 import { MarkAsSentReminder } from './MarkAsSentReminder';
 import { PageNoticeAlert } from './PageNoticeAlert';
-import { noticeSurface } from './pageNotice';
+import { noticeAtPageTop, noticeSurface } from './pageNotice';
 import { SaveStatus } from './SaveStatus';
 import { createSaveTracker } from './saveTracker';
 import { TenderPageFooter } from './TenderPageFooter';
@@ -185,6 +185,8 @@ const TenderPageView: Component = () => {
 
   const openTab = (node: TenderFrameFragment) =>
     resolveTab(search.tab, node.status);
+  const topNotice = (node: TenderFrameFragment) =>
+    noticeAtPageTop(openTab(node)) ? page.notice() : undefined;
 
   const listPath = () => `/${params.storeId}/replenishment/procurement`;
   const toList = () => navigate(listPath(), { replace: true });
@@ -337,8 +339,9 @@ const TenderPageView: Component = () => {
                     Finalised: one notice (S5), on every tab. After a status
                     move pressed on any tab (confirming, uploading, marking as
                     sent): its success message, until dismissed or the next
-                    status move. */}
-                <Show when={node().status === 'FINALISED' || page.notice()}>
+                    status move, on every tab but Source, which places it in
+                    its own flow. */}
+                <Show when={node().status === 'FINALISED' || topNotice(node())}>
                   <div
                     class={styles.notices}
                     data-surface={noticeSurface(openTab(node()))}
@@ -351,7 +354,7 @@ const TenderPageView: Component = () => {
                         {t('messages.tender-finalised-notice')}
                       </Alert>
                     </Show>
-                    <Show when={page.notice()}>
+                    <Show when={topNotice(node())}>
                       {shown => (
                         <PageNoticeAlert
                           notice={shown()}

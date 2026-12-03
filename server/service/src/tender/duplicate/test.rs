@@ -68,7 +68,10 @@ async fn duplicate_tenders_copies_what_is_bought_and_how() {
     // The original's lines hold the item details kept at its confirmation.
     let line_repo = TenderLineRowRepository::new(&connection);
     for line_id in ["finalised_line_1", "finalised_line_2"] {
-        let line = line_repo.find_one_by_id(line_id).unwrap().unwrap();
+        let line = line_repo
+            .find_one_by_id_any_store(line_id)
+            .unwrap()
+            .unwrap();
         line_repo
             .upsert_one(&TenderLineRow {
                 item_name: Some("Name at confirmation".to_string()),
@@ -257,7 +260,10 @@ async fn duplicate_tenders_copies_what_is_bought_and_how() {
     assert_eq!(created[0].user_id, Some(mock_user_account_b().id));
 
     // covers: OMS-REG-PRCM-OVW-03.21
-    assert_eq!(repo.find_one_by_id("finalised").unwrap(), Some(finalised));
+    assert_eq!(
+        repo.find_one_by_id_any_store("finalised").unwrap(),
+        Some(finalised)
+    );
     assert_eq!(original_lines.len(), 2);
     assert_eq!(
         original_lines[0].item_name.as_deref(),

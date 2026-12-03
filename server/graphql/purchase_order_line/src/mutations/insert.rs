@@ -167,7 +167,6 @@ pub fn map_error(error: ServiceError) -> Result<InsertErrorInterface> {
             ));
         }
         ServiceError::ItemDoesNotExist
-        | ServiceError::IncorrectStoreId
         | ServiceError::OtherPartyDoesNotExist
         | ServiceError::OtherPartyNotAManufacturer
         | ServiceError::ItemCannotBeOrdered => BadUserInput(formatted_error),

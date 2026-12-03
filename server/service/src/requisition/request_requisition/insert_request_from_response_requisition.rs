@@ -29,6 +29,10 @@ pub enum InsertFromResponseStatus {
 #[derive(Debug, PartialEq)]
 pub enum InsertFromResponseRequisitionError {
     RequisitionAlreadyExists,
+    // Response requisition validation
+    RequisitionDoesNotExist,
+    NotThisStoreRequisition,
+    NotAResponseRequisition,
     // Name validation
     OtherPartyDoesNotExist,
     OtherPartyNotVisible,
@@ -97,6 +101,16 @@ pub fn validate(
 
     if (check_requisition_row_exists(connection, &input.id)?).is_some() {
         return Err(OutError::RequisitionAlreadyExists);
+    }
+
+    let response_requisition =
+        check_requisition_row_exists(connection, &input.response_requisition_id)?
+            .ok_or(OutError::RequisitionDoesNotExist)?;
+    if response_requisition.store_id != ctx.store_id {
+        return Err(OutError::NotThisStoreRequisition);
+    }
+    if response_requisition.r#type != RequisitionType::Response {
+        return Err(OutError::NotAResponseRequisition);
     }
 
     let other_party = check_other_party(
@@ -250,16 +264,19 @@ impl From<PluginOrRepositoryError> for InsertFromResponseRequisitionError {
 mod test_insert_request_from_response_requisition {
     use crate::{
         requisition::request_requisition::{
-            GenerateSuggestedQuantity, InsertFromResponseRequisition, generate_suggested_quantity,
+            GenerateSuggestedQuantity, InsertFromResponseRequisition,
+            InsertFromResponseRequisitionError as ServiceError, generate_suggested_quantity,
         },
         service_provider::ServiceProvider,
     };
     use repository::{
         EqualFilter, NameRowRepository, PreferenceRow, PreferenceRowRepository,
-        RequisitionLineFilter, RequisitionLineRepository, RequisitionRowRepository,
+        RequisitionLineFilter, RequisitionLineRepository, RequisitionLineRow, RequisitionRow,
+        RequisitionRowRepository, RequisitionStatus, RequisitionType,
         mock::{
             MockData, MockDataInserts, mock_full_new_response_requisition_for_update_test,
-            mock_name_store_a, mock_name_store_c, mock_store_a,
+            mock_item_a, mock_name_store_a, mock_name_store_c, mock_request_draft_requisition,
+            mock_store_a, mock_store_b,
         },
         test_db::setup_all_with_data,
     };
@@ -394,5 +411,104 @@ mod test_insert_request_from_response_requisition {
                 })
             );
         }
+    }
+
+    #[actix_rt::test]
+    async fn insert_request_from_response_requisition_errors() {
+        // A customer's requisition held by store B
+        fn other_store_response() -> RequisitionRow {
+            RequisitionRow {
+                id: "other_store_response".to_string(),
+                requisition_number: 1,
+                name_id: mock_name_store_a().id,
+                store_id: mock_store_b().id,
+                r#type: RequisitionType::Response,
+                status: RequisitionStatus::New,
+                comment: Some("store B comment".to_string()),
+                ..Default::default()
+            }
+        }
+        fn other_store_response_line() -> RequisitionLineRow {
+            RequisitionLineRow {
+                id: "other_store_response_line".to_string(),
+                requisition_id: other_store_response().id,
+                item_id: mock_item_a().id,
+                requested_quantity: 10.0,
+                comment: Some("store B line comment".to_string()),
+                ..Default::default()
+            }
+        }
+
+        let (_, connection, connection_manager, _) = setup_all_with_data(
+            "insert_request_from_response_requisition_errors",
+            MockDataInserts::all(),
+            MockData {
+                requisitions: vec![other_store_response()],
+                requisition_lines: vec![other_store_response_line()],
+                ..Default::default()
+            },
+        )
+        .await;
+
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_a().id, "".to_string())
+            .unwrap();
+        let service = service_provider.requisition_service;
+        let input = |response_requisition_id: &str| InsertFromResponseRequisition {
+            id: "new_request_requisition".to_string(),
+            response_requisition_id: response_requisition_id.to_string(),
+            other_party_id: mock_name_store_c().id,
+            comment: None,
+            status: None,
+        };
+
+        // RequisitionDoesNotExist
+        assert_eq!(
+            service.insert_request_from_response_requisition(&context, input("invalid")),
+            Err(ServiceError::RequisitionDoesNotExist)
+        );
+
+        // NotThisStoreRequisition
+        assert_eq!(
+            service.insert_request_from_response_requisition(
+                &context,
+                input(&other_store_response().id)
+            ),
+            Err(ServiceError::NotThisStoreRequisition)
+        );
+
+        // NotAResponseRequisition
+        assert_eq!(
+            service.insert_request_from_response_requisition(
+                &context,
+                input(&mock_request_draft_requisition().id)
+            ),
+            Err(ServiceError::NotAResponseRequisition)
+        );
+
+        // Nothing was created, and store B's requisition is unchanged
+        assert_eq!(
+            RequisitionRowRepository::new(&connection)
+                .find_one_by_id("new_request_requisition")
+                .unwrap(),
+            None
+        );
+        assert!(
+            RequisitionLineRepository::new(&connection)
+                .query_by_filter(
+                    RequisitionLineFilter::new().requisition_id(EqualFilter::equal_to(
+                        "new_request_requisition".to_string()
+                    ))
+                )
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            RequisitionRowRepository::new(&connection)
+                .find_one_by_id(&other_store_response().id)
+                .unwrap(),
+            Some(other_store_response())
+        );
     }
 }

@@ -1,14 +1,14 @@
 #[cfg(test)]
 mod query {
     use chrono::NaiveDateTime;
+    use repository::{EqualFilter, PaginationOption, Sort};
     use repository::{
         mock::MockDataInserts,
         temperature_breach::{TemperatureBreachFilter, TemperatureBreachSortField},
         test_db::setup_all,
     };
-    use repository::{EqualFilter, PaginationOption, Sort};
 
-    use crate::{service_provider::ServiceProvider, ListError, SingleRecordError};
+    use crate::{ListError, SingleRecordError, service_provider::ServiceProvider};
 
     #[actix_rt::test]
     async fn cold_chain_service_pagination() {
@@ -74,7 +74,7 @@ mod query {
                 None,
                 Some(
                     TemperatureBreachFilter::new()
-                        .id(EqualFilter::equal_to("temperature_breach_1")),
+                        .id(EqualFilter::equal_to("temperature_breach_1".to_string())),
                 ),
                 None,
             )

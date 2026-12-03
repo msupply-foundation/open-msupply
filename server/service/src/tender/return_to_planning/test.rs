@@ -123,7 +123,7 @@ async fn return_to_planning_is_rejected_except_from_confirmed() {
             Err(ReturnTenderToPlanningError::TenderNotConfirmed),
             "{status:?}"
         );
-        assert_eq!(repo.find_one_by_id(&id).unwrap().unwrap(), tender);
+        assert_eq!(repo.find_one_by_id_any_store(&id).unwrap().unwrap(), tender);
     }
 }
 
@@ -212,7 +212,7 @@ async fn status_moves_never_skip_or_go_back() {
                     )
                     .is_ok(),
             };
-            let after = repo.find_one_by_id(&id).unwrap().unwrap().status;
+            let after = repo.find_one_by_id_any_store(&id).unwrap().unwrap().status;
             let (from, to) = (position(status), position(after));
 
             // covers: OMS-REG-PRCM-02.13

@@ -8,11 +8,11 @@ use repository::{
 
 use crate::tender::common::{TenderLookupError, find_store_tender};
 
-/// Why a line named in a request can't be used by the request's store.
+/// Why a line named in a request can't be used by the request's store. Another store's line
+/// doesn't exist, as far as the request can tell.
 #[derive(Debug, PartialEq)]
 pub(crate) enum LineLookupError {
     DoesNotExist,
-    NotThisStore,
     DatabaseError(RepositoryError),
 }
 
@@ -22,20 +22,19 @@ impl From<RepositoryError> for LineLookupError {
     }
 }
 
-/// The line and its tender, when the line exists and its tender belongs to the store.
+/// The store's line with this id, and its tender.
 pub(crate) fn find_store_line(
     connection: &StorageConnection,
     store_id: &str,
     id: &str,
 ) -> Result<(TenderLineRow, TenderRow), LineLookupError> {
     let line = TenderLineRowRepository::new(connection)
-        .find_one_by_id(id)?
+        .find_one_by_id(store_id, id)?
         .ok_or(LineLookupError::DoesNotExist)?;
     let tender =
         find_store_tender(connection, store_id, &line.tender_id).map_err(|error| match error {
-            // A line always has its tender.
+            // The store's line always has the store's tender.
             TenderLookupError::DoesNotExist => LineLookupError::DoesNotExist,
-            TenderLookupError::NotThisStore => LineLookupError::NotThisStore,
             TenderLookupError::DatabaseError(error) => LineLookupError::DatabaseError(error),
         })?;
     Ok((line, tender))

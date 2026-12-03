@@ -66,7 +66,7 @@ pub fn update_purchase_order_line(
     let purchase_order_line = ctx
         .connection
         .transaction_sync(|connection| {
-            let (current_purchase_order_line, item) = validate(&input, connection)?;
+            let (current_purchase_order_line, item) = validate(&input, store_id, connection)?;
 
             let updated_purchase_order_line =
                 generate(current_purchase_order_line.clone(), &item, input)?;

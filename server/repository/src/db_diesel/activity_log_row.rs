@@ -170,6 +170,7 @@ pub enum ActivityLogType {
     TenderUploadedToHsh,
     TenderPublishedOnHsh,
     TenderQuotesDownloadedFromHsh,
+    LabelPrinterSettingsUpdated,
 }
 
 impl ActivityLogType {

@@ -59,7 +59,6 @@ pub fn get_tender_supplier_documents(
         }),
         // A tender of another store is as good as missing to this one.
         Err(GetTenderDocumentsError::TenderDoesNotExist)
-        | Err(GetTenderDocumentsError::NotThisStoreTender)
         | Err(GetTenderDocumentsError::TenderSupplierDoesNotExist) => {
             TenderSupplierDocumentsResponse::Error(NodeError {
                 error: NodeErrorInterface::record_not_found(),

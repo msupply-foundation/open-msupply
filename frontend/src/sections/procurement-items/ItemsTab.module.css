@@ -9,15 +9,6 @@
   background: var(--bg-white);
 }
 
-/* The Line cell's drag grip: a grab cursor while it can be dragged. */
-.grip {
-  cursor: grab;
-}
-
-.grip:active {
-  cursor: grabbing;
-}
-
 /* The toolbar's own row fills the table's filter slot, and Export and Add
    item hold its inline end, on the filters' line or on their own once the row
    wraps. */

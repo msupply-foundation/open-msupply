@@ -82,6 +82,13 @@ export interface DetailCardProps {
    */
   step?: number;
   /**
+   * What the card still needs, as a short note after the title on its line,
+   * in the warning tone: the tender's Review and confirm window marks a step
+   * holding a gap "· 1 to fix". Outside the heading, so the heading keeps the
+   * card's name. Needs a title.
+   */
+  attention?: JSX.Element;
+  /**
    * Header treatment. `plain` (default): the header sits in the card's
    * padding, over the body. `band`: the header is a lightly tinted strip
    * across the card's top, edged by a hairline, with the body under it — for
@@ -132,6 +139,7 @@ export const DetailCard = (props: DetailCardProps): JSX.Element => {
   const subtitle = children(() => props.subtitle);
   const meta = children(() => props.meta);
   const titleBadge = children(() => props.titleBadge);
+  const attention = children(() => props.attention);
   const shownTitle = () => (props.titleHidden ? undefined : props.title);
   const heading = () => `h${props.headingLevel ?? 2}`;
   return (
@@ -174,6 +182,9 @@ export const DetailCard = (props: DetailCardProps): JSX.Element => {
                         {shownTitle()}
                       </Dynamic>
                       <Show when={titleBadge()}>{titleBadge()}</Show>
+                      <Show when={attention()}>
+                        <span class={styles.attention}>{attention()}</span>
+                      </Show>
                     </div>
                   </Show>
                   <Show when={meta()}>

@@ -36,7 +36,9 @@ use service::{
 };
 use util::{sanitize_filename, timezone::offset_to_timezone};
 
-use crate::{authentication::validate_store_resource, static_files::MAX_SYNC_FILE_SIZE_BYTES};
+use crate::{
+    authentication::validate_store_resource_access, static_files::MAX_SYNC_FILE_SIZE_BYTES,
+};
 
 pub fn config(cfg: &mut web::ServiceConfig) {
     cfg.service(upload_returned_quote_template);
@@ -101,7 +103,7 @@ async fn upload_returned_quote_template(
         .map(|reason| reason.into_inner())
         .filter(|reason| !reason.trim().is_empty());
     let validate = |resource: Resource| {
-        validate_store_resource(&request, &service_provider, &auth_data, resource, &store_id)
+        validate_store_resource_access(&request, &service_provider, &auth_data, resource, &store_id)
             .map(|user| user.user_id)
             .map_err(auth_error_response)
     };
@@ -274,7 +276,7 @@ fn load(
 fn load_error_response(error: LoadTenderQuotesError) -> Refusal {
     use LoadTenderQuotesError as E;
     match error {
-        E::TenderSupplierDoesNotExist | E::NotThisStoreTender => {
+        E::TenderSupplierDoesNotExist => {
             error_response(StatusCode::NOT_FOUND, "TENDER_SUPPLIER_NOT_FOUND")
         }
         E::TenderNotAdvertised => error_response(StatusCode::BAD_REQUEST, "TENDER_NOT_ADVERTISED"),

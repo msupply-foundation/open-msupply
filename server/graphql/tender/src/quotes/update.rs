@@ -139,9 +139,7 @@ fn map_error(error: ServiceError) -> Result<UpdateTenderQuoteErrorInterface> {
 
     let structured = match error {
         // A quote on another store's tender isn't one this store can see.
-        ServiceError::TenderQuoteDoesNotExist | ServiceError::NotThisStoreTender => {
-            Interface::RecordNotFound(RecordNotFound)
-        }
+        ServiceError::TenderQuoteDoesNotExist => Interface::RecordNotFound(RecordNotFound),
         ServiceError::QuotesNotReceived => {
             Interface::TenderQuotesNotReceived(TenderQuotesNotReceived)
         }

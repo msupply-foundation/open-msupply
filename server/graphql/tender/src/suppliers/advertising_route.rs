@@ -102,9 +102,6 @@ fn map_error(error: ServiceError) -> Result<UpdateTenderAdvertisingRouteErrorInt
 
     let structured = match error {
         ServiceError::TenderDoesNotExist => Interface::RecordNotFound(RecordNotFound),
-        ServiceError::NotThisStoreTender => {
-            Interface::RecordBelongsToAnotherStore(RecordBelongsToAnotherStore)
-        }
         ServiceError::RouteLocked => Interface::AdvertisingRouteLocked(AdvertisingRouteLocked),
         ServiceError::NotConnectedToHsh => Interface::NotConnectedToHsh(NotConnectedToHsh),
         ServiceError::TenderSentToSupplier => Interface::TenderSentToSupplier(TenderSentToSupplier),

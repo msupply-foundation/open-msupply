@@ -190,9 +190,6 @@ fn map_error(error: ServiceError) -> Result<UpdateErrorInterface> {
 
     let structured = match error {
         ServiceError::TenderDoesNotExist => Interface::RecordNotFound(RecordNotFound),
-        ServiceError::NotThisStoreTender => {
-            Interface::RecordBelongsToAnotherStore(RecordBelongsToAnotherStore)
-        }
         ServiceError::TenderIsFinalised => Interface::TenderIsFinalised(TenderIsFinalised),
         ServiceError::FieldReadOnly(field) => {
             Interface::TenderFieldReadOnly(TenderFieldReadOnly(field.into()))

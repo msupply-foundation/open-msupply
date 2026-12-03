@@ -90,7 +90,7 @@ async fn tender_rows_keep_every_column() {
         .unwrap();
     assert_eq!(
         TenderRowRepository::new(&connection)
-            .find_one_by_id("tender")
+            .find_one_by_id_any_store("tender")
             .unwrap(),
         Some(tender_row)
     );
@@ -114,7 +114,7 @@ async fn tender_rows_keep_every_column() {
         .unwrap();
     assert_eq!(
         TenderLineRowRepository::new(&connection)
-            .find_one_by_id("line")
+            .find_one_by_id_any_store("line")
             .unwrap(),
         Some(line_row)
     );
@@ -136,7 +136,7 @@ async fn tender_rows_keep_every_column() {
         .unwrap();
     assert_eq!(
         TenderSupplierRowRepository::new(&connection)
-            .find_one_by_id("supplier")
+            .find_one_by_id_any_store("supplier")
             .unwrap(),
         Some(supplier_row)
     );
@@ -167,7 +167,7 @@ async fn tender_rows_keep_every_column() {
         .unwrap();
     assert_eq!(
         TenderQuoteRowRepository::new(&connection)
-            .find_one_by_id("quote")
+            .find_one_by_id_any_store("quote")
             .unwrap(),
         Some(quote_row)
     );
@@ -527,12 +527,18 @@ async fn tender_document_versions_by_document() {
     ] {
         versions.upsert_one(&row).unwrap();
     }
-    assert_eq!(versions.find_one_by_id("first").unwrap(), Some(first));
+    assert_eq!(
+        versions.find_one_by_id_any_store("first").unwrap(),
+        Some(first)
+    );
 
     // A removed version keeps the time it was first removed
     versions.mark_removed("removed", datetime(5)).unwrap();
     versions.mark_removed("removed", datetime(6)).unwrap();
-    let removed = versions.find_one_by_id("removed").unwrap().unwrap();
+    let removed = versions
+        .find_one_by_id_any_store("removed")
+        .unwrap()
+        .unwrap();
     assert_eq!(removed.removed_datetime, Some(datetime(5)));
 
     // Oldest first, without removed versions
@@ -553,8 +559,11 @@ async fn tender_document_versions_by_document() {
         .mark_removed_by_document_ids(&["document".to_string()], datetime(7))
         .unwrap();
     assert_eq!(listed(&["document", "other_document"]), vec!["other"]);
-    let removed = versions.find_one_by_id("removed").unwrap().unwrap();
+    let removed = versions
+        .find_one_by_id_any_store("removed")
+        .unwrap()
+        .unwrap();
     assert_eq!(removed.removed_datetime, Some(datetime(5)));
-    let first = versions.find_one_by_id("first").unwrap().unwrap();
+    let first = versions.find_one_by_id_any_store("first").unwrap().unwrap();
     assert_eq!(first.removed_datetime, Some(datetime(7)));
 }
