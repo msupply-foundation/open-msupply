@@ -280,7 +280,14 @@ export const finalizeText = (
 /**
  * What an integer field will save a typed fraction as ("1.2" → 1), for the
  * field to say so while the text still shows the fraction — undefined when
- * the field takes decimals or the text is whole.
+ * the field takes decimals or the text has no digits after a decimal
+ * separator.
+ *
+ * Zeros after the separator count too: where the locale groups with `.`
+ * (Spanish, Portuguese, Lao), one thousand typed a key at a time reads
+ * "1,000" — the "." became the decimal separator before the zeros came — and
+ * is saved as 1. The value doesn't change in rounding, so nothing else would
+ * say so.
  */
 export const roundedFraction = (
   text: string,
@@ -289,8 +296,11 @@ export const roundedFraction = (
 ): number | undefined => {
   if (o.decimalLimit > 0) return undefined;
   const symbols = getNumberSymbols(locale);
-  const parsed = parseNumber(normalize(text, symbols), symbols.decimal);
-  if (Number.isNaN(parsed) || Number.isInteger(parsed)) return undefined;
+  const normalized = normalize(text, symbols);
+  if (!new RegExp(`${escapeRegex(symbols.decimal)}${DIGIT}`).test(normalized))
+    return undefined;
+  const parsed = parseNumber(normalized, symbols.decimal);
+  if (Number.isNaN(parsed)) return undefined;
   return commitValue(parsed, o);
 };
 

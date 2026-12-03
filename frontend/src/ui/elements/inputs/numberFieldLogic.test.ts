@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getNumberSymbols } from '../../../intl/formatNumber';
+import type { SupportedLocale } from '../../../intl/locales';
 import {
   displayString,
   finalizeText,
@@ -350,7 +351,7 @@ describe('a keystroke past the decimal limit', () => {
 
 describe('a decimal typed into an integer field (open-msupply-internal#1169)', () => {
   // Each step is one keystroke: the text before it and the text after it.
-  const type = (keys: string, locale: 'en' | 'fr' = 'en') => {
+  const type = (keys: string, locale: SupportedLocale = 'en') => {
     let text = '';
     let commit;
     for (const key of keys) {
@@ -410,11 +411,37 @@ describe('a decimal typed into an integer field (open-msupply-internal#1169)', (
   it('says nothing for whole or unfinished text, or a field that takes decimals', () => {
     expect(roundedFraction('12', o(), 'en')).toBeUndefined();
     expect(roundedFraction('1.', o(), 'en')).toBeUndefined();
-    expect(roundedFraction('1.0', o(), 'en')).toBeUndefined();
     expect(roundedFraction('', o(), 'en')).toBeUndefined();
     expect(
       roundedFraction('1.2', o({ decimalLimit: 2 }), 'en')
     ).toBeUndefined();
+  });
+
+  it('says a typed fraction of zeros is saved whole too', () => {
+    expect(roundedFraction('1.0', o(), 'en')).toBe(1);
+    expect(roundedFraction('1,000', o(), 'es')).toBe(1);
+  });
+
+  // es, pt and lo group with "." and use "," for decimals: a key at a time,
+  // "1." becomes "1," before the zeros come, so one thousand reads "1,000".
+  // It is saved as 1 — never without the field saying so.
+  it('says a thousands figure typed with a "." is saved as 1, where "." groups', () => {
+    for (const locale of ['es', 'pt', 'lo'] as const) {
+      const { text, commit } = type('1.000', locale);
+      expect(text).toBe('1,000');
+      expect(commit).toEqual({ value: 1 });
+      expect(roundedFraction(text, o(), locale)).toBe(1);
+    }
+  });
+
+  it('reads a pasted "1.000" as one thousand, where "." groups', () => {
+    const r = processInput('1.000', o(), 'es');
+    expect(r).toEqual({
+      accepted: true,
+      text: '1000',
+      commit: { value: 1000 },
+    });
+    expect(roundedFraction('1.000', o(), 'es')).toBeUndefined();
   });
 
   it('still refuses a second decimal point', () => {
