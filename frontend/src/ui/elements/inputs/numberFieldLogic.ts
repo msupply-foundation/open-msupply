@@ -80,61 +80,26 @@ const BIDI_MARKS = /[\u061C\u200E\u200F\u200B]/g;
  * separator already there, or exactly three digits before the end: pasted
  * "1.234" is one thousand two hundred and thirty-four, not
  * one-point-two-three-four. Any other `.` is the numpad's decimal point.
- * Dropping it instead turned a Lao laptop's "1.5" into 15, silently. This
- * reads the whole text, so typed text keeps its `.` (see `shownText`): turned
- * into "1," at the first key, one thousand typed a key at a time read "1,000"
- * and was saved as 1.
+ * Dropping it instead turned a Lao laptop's "1.5" into 15, silently. Typed a
+ * key at a time, "1." becomes "1," at once, so the digits that follow never
+ * get to look like a group.
  */
 const normalize = (raw: string, symbols: NumberSymbols): string => {
   let s = raw.replace(BIDI_MARKS, '').replace(/\s/g, '');
-  if (dotIsDecimal(s, symbols)) s = s.split('.').join(symbols.decimal);
+  if (
+    symbols.decimal !== '.' &&
+    (symbols.group !== '.' ||
+      (s.split('.').length === 2 &&
+        !s.includes(symbols.decimal) &&
+        !new RegExp(`\\.${DIGIT}{3}$`).test(s)))
+  )
+    s = s.split('.').join(symbols.decimal);
   s = s.split(symbols.group).join('');
   const minus = symbols.minusSign.replace(BIDI_MARKS, '');
   if (minus && minus !== '-') s = s.split(minus).join('-');
   s = s.split('−').join('-'); // typographic minus
   return s;
 };
-
-const groupsWithDot = (symbols: NumberSymbols): boolean =>
-  symbols.decimal !== '.' && symbols.group === '.';
-
-/** Whether a `.` in the text is a decimal point — `normalize`'s rule. */
-const dotIsDecimal = (s: string, symbols: NumberSymbols): boolean =>
-  symbols.decimal !== '.' &&
-  (symbols.group !== '.' ||
-    (s.split('.').length === 2 &&
-      !s.includes(symbols.decimal) &&
-      !new RegExp(`\\.${DIGIT}{3}$`).test(s)));
-
-/**
- * The text the field shows for a raw input: `normalize`'s, except that where
- * the locale groups with `.` a typed `.` stays as typed, for `normalize` to
- * read once the digits after it are in ("1.000" is one thousand, "1.5" one
- * and a half). Blur rewrites it to the locale's form.
- */
-const shownText = (raw: string, symbols: NumberSymbols): string => {
-  if (!groupsWithDot(symbols)) return normalize(raw, symbols);
-  let s = raw.replace(BIDI_MARKS, '').replace(/\s/g, '');
-  const minus = symbols.minusSign.replace(BIDI_MARKS, '');
-  if (minus && minus !== '-') s = s.split(minus).join('-');
-  return s.split('−').join('-'); // typographic minus
-};
-
-/**
- * Where `.` groups, a `.` read as grouping has to sit where a group can:
- * after a digit, before any decimal separator, every group but the one being
- * typed three digits long. Otherwise "1.5." would read as 15 and "1,5." keep
- * a `.` that means nothing.
- */
-const dotsInPlace = (shown: string, symbols: NumberSymbols): boolean =>
-  !groupsWithDot(symbols) ||
-  !shown.includes('.') ||
-  dotIsDecimal(shown, symbols) ||
-  new RegExp(
-    `^-?${DIGIT}+(?:\\.${DIGIT}{3})*(?:\\.${DIGIT}{0,2}|${escapeRegex(
-      symbols.decimal
-    )}${DIGIT}*)?$`
-  ).test(shown);
 
 const gateRegex = (
   o: NumberFieldConstraints,
@@ -241,9 +206,7 @@ export const processInput = (
   previous = ''
 ): ProcessedInput => {
   const symbols = getNumberSymbols(locale);
-  // What the text means (gated and parsed), and what the field shows.
   const text = normalize(raw, symbols);
-  const shown = shownText(raw, symbols);
 
   // Emptied: the text stays empty — so the next figure typed replaces it
   // whole — while the commit says what empty stands for.
@@ -258,13 +221,13 @@ export const processInput = (
     };
 
   const gate = gateRegex(o, symbols);
-  if (gate.test(text) && dotsInPlace(shown, symbols)) {
-    if (isIncompleteText(text, symbols)) return { accepted: true, text: shown };
+  if (gate.test(text)) {
+    if (isIncompleteText(text, symbols)) return { accepted: true, text };
     const parsed = parseNumber(text, symbols.decimal);
-    if (Number.isNaN(parsed)) return { accepted: true, text: shown };
+    if (Number.isNaN(parsed)) return { accepted: true, text };
     return {
       accepted: true,
-      text: shown,
+      text,
       commit: commitResult(parsed, commitValue(parsed, o)),
     };
   }
