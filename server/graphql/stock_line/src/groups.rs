@@ -30,8 +30,6 @@ pub enum StockLineGroupSortFieldInput {
     ItemName,
     ItemCode,
     LineCount,
-    NumberOfPacks,
-    AvailableNumberOfPacks,
     StockOnHand,
     AvailableStockOnHand,
     TotalValue,
@@ -115,14 +113,6 @@ impl StockLineGroupNode {
     /// The number of the item's lines that match the filter
     pub async fn line_count(&self) -> u32 {
         usize_to_u32(self.group.line_count as usize)
-    }
-
-    pub async fn total_number_of_packs(&self) -> f64 {
-        self.group.total_number_of_packs
-    }
-
-    pub async fn available_number_of_packs(&self) -> f64 {
-        self.group.available_number_of_packs
     }
 
     /// Σ packs × pack size of the matching lines

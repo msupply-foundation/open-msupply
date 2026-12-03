@@ -409,7 +409,7 @@ export type StockLineGroupsVariables = {
     isExpired?: boolean | null;
   } | null;
   sort?: Array<{
-    key: "itemName" | "itemCode" | "lineCount" | "numberOfPacks" | "availableNumberOfPacks" | "stockOnHand" | "availableStockOnHand" | "totalValue";
+    key: "itemName" | "itemCode" | "lineCount" | "stockOnHand" | "availableStockOnHand" | "totalValue";
     desc?: boolean | null;
   }> | null;
   lineSort?: Array<{

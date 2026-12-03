@@ -96,13 +96,13 @@ type StockLineJoin = (
 );
 
 /// One item's share of a filtered stock-line list: the item and the totals of
-/// its lines that match the filter (not of all its stock).
+/// its lines that match the filter (not of all its stock). There's no pack
+/// total: an item's lines can have different pack sizes, so their packs don't
+/// add up — the totals are in units.
 #[derive(Debug, PartialEq, Clone, Default)]
 pub struct StockLineGroup {
     pub item_id: String,
     pub line_count: i64,
-    pub total_number_of_packs: f64,
-    pub available_number_of_packs: f64,
     /// Σ packs × pack size
     pub stock_on_hand: f64,
     /// Σ available packs × pack size
@@ -115,8 +115,6 @@ pub enum StockLineGroupSortField {
     ItemName,
     ItemCode,
     LineCount,
-    NumberOfPacks,
-    AvailableNumberOfPacks,
     StockOnHand,
     AvailableStockOnHand,
     TotalValue,
@@ -127,8 +125,6 @@ pub type StockLineGroupSort = Sort<StockLineGroupSortField>;
 type StockLineGroupJoin = (
     String,
     i64,
-    Option<f64>,
-    Option<f64>,
     Option<f64>,
     Option<f64>,
     Option<f64>,
@@ -347,8 +343,6 @@ impl<'a> StockLineRepository<'a> {
         let store_filter = filter.as_ref().and_then(|f| f.store_id.clone());
         let line_ids = Self::create_filtered_query(filter, store_id).select(stock_line::id);
 
-        let packs = sum(stock_line::total_number_of_packs);
-        let available_packs = sum(stock_line::available_number_of_packs);
         let stock_on_hand = sum(stock_line::total_number_of_packs * stock_line::pack_size);
         let available_stock_on_hand =
             sum(stock_line::available_number_of_packs * stock_line::pack_size);
@@ -361,8 +355,6 @@ impl<'a> StockLineRepository<'a> {
             .select((
                 item::id,
                 count(stock_line::id),
-                packs,
-                available_packs,
                 stock_on_hand,
                 available_stock_on_hand,
                 total_value,
@@ -380,12 +372,6 @@ impl<'a> StockLineRepository<'a> {
                 }
                 StockLineGroupSortField::LineCount => {
                     apply_sort!(query, sort, count(stock_line::id));
-                }
-                StockLineGroupSortField::NumberOfPacks => {
-                    apply_sort!(query, sort, packs);
-                }
-                StockLineGroupSortField::AvailableNumberOfPacks => {
-                    apply_sort!(query, sort, available_packs);
                 }
                 StockLineGroupSortField::StockOnHand => {
                     apply_sort!(query, sort, stock_on_hand);
@@ -414,16 +400,12 @@ impl<'a> StockLineRepository<'a> {
                 |(
                     item_id,
                     line_count,
-                    total_number_of_packs,
-                    available_number_of_packs,
                     stock_on_hand,
                     available_stock_on_hand,
                     total_value,
                 )| StockLineGroup {
                     item_id,
                     line_count,
-                    total_number_of_packs: total_number_of_packs.unwrap_or_default(),
-                    available_number_of_packs: available_number_of_packs.unwrap_or_default(),
                     stock_on_hand: stock_on_hand.unwrap_or_default(),
                     available_stock_on_hand: available_stock_on_hand.unwrap_or_default(),
                     total_value: total_value.unwrap_or_default(),
@@ -1145,8 +1127,6 @@ mod test {
                 StockLineGroup {
                     item_id: mock_item_a().id,
                     line_count: 2,
-                    total_number_of_packs: 5.0,
-                    available_number_of_packs: 3.0,
                     stock_on_hand: 50.0,
                     available_stock_on_hand: 30.0,
                     total_value: 2.0 * 5.0 + 3.0 * 4.0,
@@ -1154,8 +1134,6 @@ mod test {
                 StockLineGroup {
                     item_id: mock_item_b().id,
                     line_count: 1,
-                    total_number_of_packs: 1.0,
-                    available_number_of_packs: 1.0,
                     stock_on_hand: 100.0,
                     available_stock_on_hand: 100.0,
                     total_value: 50.0,
@@ -1167,7 +1145,7 @@ mod test {
         let in_date_groups = groups(on_hand().is_expired(false, today), None, Pagination::new());
         assert_eq!(in_date_groups[0].item_id, mock_item_a().id);
         assert_eq!(in_date_groups[0].line_count, 1);
-        assert_eq!(in_date_groups[0].total_number_of_packs, 3.0);
+        assert_eq!(in_date_groups[0].stock_on_hand, 30.0);
         assert_eq!(in_date_groups[0].total_value, 12.0);
 
         // An item with no matching line has no group, and isn't counted
@@ -1202,8 +1180,8 @@ mod test {
         assert_eq!(order(StockLineGroupSortField::StockOnHand, false), a_then_b);
         assert_eq!(order(StockLineGroupSortField::LineCount, true), a_then_b);
         assert_eq!(
-            order(StockLineGroupSortField::NumberOfPacks, true),
-            a_then_b
+            order(StockLineGroupSortField::AvailableStockOnHand, true),
+            b_then_a
         );
         assert_eq!(order(StockLineGroupSortField::ItemCode, true), b_then_a);
 

@@ -11496,8 +11496,6 @@ type StockLineGroupNode {
 	The number of the item's lines that match the filter
 	"""
 	lineCount: Int!
-	totalNumberOfPacks: Float!
-	availableNumberOfPacks: Float!
 	"""
 	Σ packs × pack size of the matching lines
 	"""
@@ -11526,8 +11524,6 @@ enum StockLineGroupSortFieldInput {
 	itemName
 	itemCode
 	lineCount
-	numberOfPacks
-	availableNumberOfPacks
 	stockOnHand
 	availableStockOnHand
 	totalValue
