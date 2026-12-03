@@ -34,6 +34,7 @@ import {
   moveHint,
   moveInput,
   moveMax,
+  linesAsMoved,
   moveOneTarget,
   moveStart,
   moveTitle,
@@ -835,6 +836,44 @@ describe('OMS-REG-PRCM-ITM-06.4 dropping a dragged row above or below another mo
     expect(dropIndexLineNumber(shown, 'l6', 0)).toBe(2);
     // Line 2 dragged to the end lands below line 6.
     expect(dropIndexLineNumber(shown, 'l2', 2)).toBe(6);
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-06.12 Move up and Move down show at once, moving on from where the line shows', () => {
+  it('returns the lines as they came while nothing is moving', () => {
+    const lines = linesOf(4);
+    expect(linesAsMoved(lines, [])).toBe(lines);
+  });
+
+  it('puts the moved line at its number, the others in their order around it', () => {
+    const lines = linesOf(4);
+    const moved = linesAsMoved(lines, [{ ids: ['l4'], lineNumber: 3 }]);
+    expect(ids(moved)).toEqual(['l1', 'l2', 'l4', 'l3']);
+    expect(moved.find(l => l.id === 'l4')?.lineNumber).toBe(3);
+    // The others keep the server's numbers (and their rows) until it answers.
+    expect(moved.find(l => l.id === 'l3')).toBe(lines[2]);
+  });
+
+  it('works each press out from where the line shows, so three presses of Move up move it three places', () => {
+    const lines = linesOf(4);
+    let pending: { ids: string[]; lineNumber: number }[] = [];
+    for (let press = 0; press < 3; press++) {
+      const shown = linesAsMoved(lines, pending);
+      const acted = shown.filter(l => l.id === 'l4');
+      const target = moveOneTarget(acted, shown.length, 'up');
+      // A newer press for the line replaces the one still waiting.
+      pending = [{ ids: ['l4'], lineNumber: target! }];
+    }
+    expect(pending).toEqual([{ ids: ['l4'], lineNumber: 1 }]);
+    expect(ids(linesAsMoved(lines, pending))).toEqual(['l4', 'l1', 'l2', 'l3']);
+  });
+
+  it('applies the moves in the order made', () => {
+    const moved = linesAsMoved(linesOf(4), [
+      { ids: ['l1'], lineNumber: 2 },
+      { ids: ['l4'], lineNumber: 1 },
+    ]);
+    expect(ids(moved)).toEqual(['l4', 'l2', 'l1', 'l3']);
   });
 });
 

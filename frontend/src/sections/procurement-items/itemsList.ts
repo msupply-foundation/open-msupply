@@ -304,6 +304,42 @@ export const moveOneTarget = (
   return target >= 1 && target <= lineCount ? target : undefined;
 };
 
+/**
+ * A move still saving: the lines it moves and the line number it sends the
+ * first of them to.
+ */
+export type LineMove = { ids: readonly string[]; lineNumber: number };
+
+/**
+ * The lines as the user last moved them, for Move up and Move down shown at
+ * once (#2926; core ui-surface S1 › saving): each move still saving, in the
+ * order made, takes its lines out and puts them back at its line number, with
+ * that number and the ones after it. The other lines keep the numbers the
+ * server gave them until it answers, which may renumber them (they show as
+ * waiting). With nothing moving, the lines are returned as they came.
+ */
+export const linesAsMoved = (
+  lines: readonly TenderLine[],
+  moves: readonly LineMove[]
+): readonly TenderLine[] => {
+  if (moves.length === 0) return lines;
+  return moves.reduce<readonly TenderLine[]>((order, move) => {
+    const ids = new Set(move.ids);
+    const moving = order.filter(line => ids.has(line.id));
+    if (moving.length === 0) return order;
+    const rest = order.filter(line => !ids.has(line.id));
+    const at = Math.min(Math.max(move.lineNumber - 1, 0), rest.length);
+    return [
+      ...rest.slice(0, at),
+      ...moving.map((line, index) => ({
+        ...line,
+        lineNumber: move.lineNumber + index,
+      })),
+      ...rest.slice(at),
+    ];
+  }, inLineOrder(lines));
+};
+
 /** The highest line number `count` lines can go to: the rest must fit after. */
 export const moveMax = (lineCount: number, count: number): number =>
   lineCount - count + 1;

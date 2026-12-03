@@ -25,6 +25,7 @@ import { StatusBadge } from '@/ui/elements/feedback/StatusBadge';
 import { FilterBar } from '@/ui/elements/selectors/FilterBar';
 import { DataTable, type Column } from '@/ui/elements/table/DataTable';
 import { createRowDrag } from '@/ui/elements/table/createRowDrag';
+import { createLatestSaves } from '../procurement/frame/latestSaves';
 import { RowDragHandle } from '@/ui/elements/table/RowDragHandle';
 import { getNumberCell, getTextCell } from '@/ui/elements/table/tableHelpers';
 import { Text } from '@/ui/elements/typography/Text';
@@ -67,7 +68,9 @@ import {
   linesAfterRead,
   moveAlert,
   moveInput,
+  linesAsMoved,
   moveOneTarget,
+  type LineMove,
   rowWarning,
   selectionEnabled,
   showsAddChoices,
@@ -156,7 +159,25 @@ export const ItemsTab: Component = () => {
   const [filter, setFilter] = createSignal<ItemsFilter>(
     arriving ? arrivalFromConfirm([]).filter : DEFAULT_FILTER
   );
-  const shown = createMemo(() => visibleLines(lines(), filter()));
+  // Move up and Move down show at once, worked out from the list as it shows;
+  // of the presses still waiting to be sent, only the latest is (#2926).
+  // The moves go one at a time with the drag's and the Move window's
+  // (`moves.run`).
+  const moves = createLatestSaves<LineMove>({
+    keyOf: move => move.ids.join(','),
+    send: move => sendLineMove(move),
+  });
+  const shown = createMemo(() =>
+    visibleLines([...linesAsMoved(lines(), moves.choices())], filter())
+  );
+  /** While Move up or Move down is saving, the other lines' numbers wait on
+   *  the server's answer, which may renumber them. */
+  const numberWaits = (line: TenderLine): boolean => {
+    const pending = moves.choices();
+    return (
+      pending.length > 0 && !pending.some(move => move.ids.includes(line.id))
+    );
+  };
 
   const [selectedIds, setSelectedIds] = createSignal<string[]>([]);
   const acted = createMemo(() => actedOn(selectedIds(), shown()));
@@ -389,7 +410,7 @@ export const ItemsTab: Component = () => {
   ): Promise<MoveOutcome> => {
     if (saving()) return { kind: 'failed', reread: false };
     setSaving(true);
-    const moving = sendMove(ids, lineNumber);
+    const moving = moves.run(() => sendMove(ids, lineNumber));
     await page.saves.track(MOVE_SAVE_KEY, moving.then(isDone));
     setSaving(false);
     const outcome = await moving;
@@ -408,13 +429,34 @@ export const ItemsTab: Component = () => {
   const moveButtons = moveFocus<Direction>({ up: 'down', down: 'up' });
   const MOVE_BUTTONS = 'selection';
 
-  const moveOne = async (direction: Direction) => {
-    // A press while a move saves waits for nothing: it would fail as busy.
-    if (saving()) return;
-    const target = moveOneTarget(acted(), lines().length, direction);
+  // Move up and Move down: the line moves at once, and a press while it is
+  // saving moves it on from where it shows.
+  const moveOne = (direction: Direction) => {
+    const acting = acted();
+    const target = moveOneTarget(acting, lines().length, direction);
     if (target === undefined) return;
-    showRefusal(await moveTo(acted(), target));
+    setMoveRefusal(undefined);
+    void page.saves.track(
+      MOVE_SAVE_KEY,
+      moves.save({ ids: acting.map(line => line.id), lineNumber: target })
+    );
     moveButtons.restore(MOVE_BUTTONS, direction);
+  };
+  // Sends one Move up or Move down in its turn: the line to the number it was
+  // last moved to, from where the server has it. A refusal or a failure shows
+  // under the table, and the list goes back to the server's order.
+  const sendLineMove = async (move: LineMove): Promise<boolean> => {
+    const moving = lines().filter(line => move.ids.includes(line.id));
+    if (moving.length === 0) return false;
+    // Moved and moved back before it was sent: nothing to save.
+    if (moving[0].lineNumber === move.lineNumber) return true;
+    const outcome = await sendMove(moving, move.lineNumber);
+    if (outcome.kind !== 'failed') {
+      showRefusal(outcome);
+      return outcome.kind === 'done';
+    }
+    showRefusal({ kind: 'failed', reread: await rereadAfterFailedMove() });
+    return false;
   };
 
   const sendDelete = async (
@@ -452,7 +494,7 @@ export const ItemsTab: Component = () => {
   // line to where it was dropped: one save per drag.
   const drag = createRowDrag({
     keyAttribute: 'data-row-key',
-    disabled: saving,
+    disabled: () => saving() || moves.choices().length > 0,
     onDrop: async (id, index) => {
       const lineNumber = dropIndexLineNumber(shown(), id, index);
       const dragged = shown().find(line => line.id === id);
@@ -493,7 +535,13 @@ export const ItemsTab: Component = () => {
                 testId="tender-line-grip"
               />
             </Show>
-            {line.lineNumber}
+            <span
+              data-waits={numberWaits(line) ? '' : undefined}
+              aria-busy={numberWaits(line) ? 'true' : undefined}
+              class={styles.lineNumber}
+            >
+              {line.lineNumber}
+            </span>
           </HStack>
         );
       },
