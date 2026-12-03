@@ -60,6 +60,7 @@ import {
   widgetShowsPanel,
 } from './regionBuiltIns';
 import { HiddenPanelsCard } from './HiddenPanelsCard';
+import styles from './DashboardBuiltInBody.module.css';
 import { PluginRegion } from './PluginRegion';
 import {
   customerRequisitionListHref,
@@ -481,14 +482,18 @@ export const DashboardBuiltInBody: Component = () => {
       {/* Nothing to show (OMS-REG-DB-01.69): every built-in widget is hidden by
           its own gates — a user holding none of the count permissions — and no
           plugin widget is visible. A plain message ABOVE the grid, which still
-          holds the Hidden panels card naming what is missing. Rendered as the
+          holds the Hidden panels card naming what is missing — no illustration,
+          and only its own height, so the card stays in view. Rendered as the
           grid's SIBLING so no reactive condition wraps the grid or its plugin
           outlets, which would remount a live contribution. */}
       <Show when={suppression().empty}>
-        <EmptyState
-          message={t('messages.dashboard-no-widgets')}
-          data-testid="dashboard-empty"
-        />
+        <div class={styles.noWidgets}>
+          <EmptyState
+            graphic={false}
+            message={t('messages.dashboard-no-widgets')}
+            data-testid="dashboard-empty"
+          />
+        </div>
       </Show>
 
       {/* Each card stops growing at a card's width, because how many render
