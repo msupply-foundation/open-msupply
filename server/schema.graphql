@@ -6502,17 +6502,17 @@ input ItemFilterInput {
 	"""
 	isVisibleOrOnHand: Boolean
 	"""
-	Items that are part of a masterlist which is visible in this store. This filter is ignored if `is_visible_or_on_hand` is true
+	Items that are part of a masterlist which is visible in this store. This filter is ignored if `isVisibleOrOnHand` is true
 	"""
 	isVisible: Boolean
 	"""
-	Items with available stock on hand, regardless of item visibility. This filter is ignored if `is_visible_or_on_hand` is true
+	Items with available stock on hand, regardless of item visibility. This filter is ignored if `isVisibleOrOnHand` is true
 	"""
 	hasStockOnHand: Boolean
 	codeOrName: StringFilterInput
 	isActive: Boolean
 	"""
-	Active items OR there is available stock of that item in this store. With `is_visible_or_on_hand`, an item with stock is included whether it's visible or active
+	Active items OR there is available stock of that item in this store. With `isVisibleOrOnHand`, an item with stock is included whether it's visible or active
 	"""
 	isActiveOrOnHand: Boolean
 	isVaccine: Boolean
