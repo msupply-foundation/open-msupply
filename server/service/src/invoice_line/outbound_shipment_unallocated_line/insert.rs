@@ -7,11 +7,9 @@ use repository::{
 
 use crate::invoice::check_invoice_store;
 use crate::invoice_line::query::get_invoice_line;
-use crate::invoice_line::validate::check_line_exists;
-use crate::{
-    invoice::check_invoice_exists, invoice_line::validate::check_active_item_exists,
-    service_provider::ServiceContext,
-};
+use crate::invoice_line::validate::{check_item_exists_including_inactive, check_line_exists};
+use crate::requisition_line::common::check_item_exists_in_requisition;
+use crate::{invoice::check_invoice_exists, service_provider::ServiceContext};
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct InsertOutboundShipmentUnallocatedLine {
     pub id: String,
@@ -64,8 +62,8 @@ fn validate(
         return Err(OutError::LineAlreadyExists);
     }
 
-    let item_row =
-        check_active_item_exists(connection, &input.item_id)?.ok_or(OutError::ItemNotFound)?;
+    let item_row = check_item_exists_including_inactive(connection, &input.item_id)?
+        .ok_or(OutError::ItemNotFound)?;
 
     if item_row.r#type != ItemType::Stock {
         return Err(OutError::NotAStockItem);
@@ -83,6 +81,20 @@ fn validate(
 
     if invoice_row.status != InvoiceStatus::New {
         return Err(OutError::CanOnlyAddLinesToNewOutboundShipment);
+    }
+
+    // An inactive item's placeholder comes only from the requisition the shipment was raised from.
+    if !item_row.is_active {
+        let requested = match &invoice_row.requisition_id {
+            Some(requisition_id) => {
+                check_item_exists_in_requisition(connection, requisition_id, &item_row.id)?
+                    .is_some()
+            }
+            None => false,
+        };
+        if !requested {
+            return Err(OutError::ItemNotFound);
+        }
     }
 
     if !check_unallocated_line_does_not_exist(connection, &input.item_id, &invoice_row.id)? {
@@ -172,7 +184,7 @@ impl From<RepositoryError> for InsertOutboundShipmentUnallocatedLineError {
 #[cfg(test)]
 mod test_insert {
     use repository::{
-        InvoiceLineRow, InvoiceLineRowRepository, InvoiceLineType, ItemRowRepository,
+        InvoiceLineRow, InvoiceLineRowRepository, InvoiceLineType, ItemRow, ItemRowRepository,
         mock::{
             MockDataInserts, mock_allocated_invoice, mock_inbound_shipment_a,
             mock_item_service_item, mock_new_invoice_with_unallocated_line, mock_store_a,
@@ -313,6 +325,44 @@ mod test_insert {
                 },
             ),
             Err(ServiceError::UnallocatedLineForItemAlreadyExistsInInvoice)
+        );
+    }
+
+    // covers: OMS-REG-DIST-03.49
+    #[actix_rt::test]
+    async fn an_inactive_item_cant_get_a_placeholder_by_hand() {
+        let (_, connection, connection_manager, _) = setup_all(
+            "insert_unallocated_line_inactive_item",
+            MockDataInserts::all(),
+        )
+        .await;
+        let items = ItemRowRepository::new(&connection);
+        let item = ItemRow {
+            is_active: false,
+            ..items
+                .find_one_by_id(&mock_unallocated_line2().item_id)
+                .unwrap()
+                .unwrap()
+        };
+        items.upsert_one(&item).unwrap();
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_c().id, "".to_string())
+            .unwrap();
+
+        assert_eq!(
+            service_provider
+                .invoice_line_service
+                .insert_outbound_shipment_unallocated_line(
+                    &context,
+                    InsertOutboundShipmentUnallocatedLine {
+                        id: "new_line".to_string(),
+                        invoice_id: mock_new_invoice_with_unallocated_line().id,
+                        item_id: item.id,
+                        quantity: 4,
+                    },
+                ),
+            Err(ServiceError::ItemNotFound)
         );
     }
 

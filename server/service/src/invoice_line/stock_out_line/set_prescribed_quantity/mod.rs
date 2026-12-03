@@ -141,7 +141,7 @@ fn update_prescribed_quantity(
 mod test {
     use repository::{
         EqualFilter, InvoiceLineFilter, InvoiceLineRepository, InvoiceLineRow,
-        InvoiceLineRowRepository, InvoiceLineType,
+        InvoiceLineRowRepository, InvoiceLineType, ItemRow, ItemRowRepository,
         mock::{
             MockData, MockDataInserts, mock_item_a, mock_item_b, mock_prescription_picked,
             mock_stock_line_a, mock_stock_line_b, mock_store_a,
@@ -427,5 +427,48 @@ mod test {
             .unwrap();
 
         assert!(result.is_none());
+    }
+
+    // covers: OMS-REG-SMV-07.11
+    #[actix_rt::test]
+    async fn set_prescribed_quantity_for_an_inactive_item() {
+        let (_, connection, connection_manager, _) = setup_all_with_data(
+            "set_prescribed_quantity_inactive_item",
+            MockDataInserts::all(),
+            MockData {
+                invoice_lines: vec![mock_prescription_unallocated_invoice_line()],
+                ..Default::default()
+            },
+        )
+        .await;
+        let items = ItemRowRepository::new(&connection);
+        items
+            .upsert_one(&ItemRow {
+                is_active: false,
+                ..items.find_one_by_id(&mock_item_a().id).unwrap().unwrap()
+            })
+            .unwrap();
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_a().id, "".to_string())
+            .unwrap();
+
+        service_provider
+            .invoice_line_service
+            .set_prescribed_quantity(
+                &context,
+                SetPrescribedQuantity {
+                    invoice_id: mock_prescription_picked().id,
+                    item_id: mock_item_a().id,
+                    prescribed_quantity: 20.0,
+                },
+            )
+            .unwrap();
+
+        let line = InvoiceLineRowRepository::new(&connection)
+            .find_one_by_id(&mock_prescription_unallocated_invoice_line().id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(line.prescribed_quantity, Some(20.0));
     }
 }

@@ -100,8 +100,9 @@ pub fn generate_invoice_lines(
     let mut invoice_line_rows = vec![];
 
     for requisition_line_supply_status in requisition_line_supply_statuses.into_iter() {
+        // An inactive item's stock can still be issued.
         let item_row = ItemRowRepository::new(connection)
-            .find_active_by_id(requisition_line_supply_status.item_id())?
+            .find_one_by_id(requisition_line_supply_status.item_id())?
             .ok_or(OutError::ProblemFindingItem)?;
 
         invoice_line_rows.push(InvoiceLineRow {

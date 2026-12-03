@@ -26,6 +26,14 @@ pub fn check_active_item_exists(
     ItemRowRepository::new(connection).find_active_by_id(id)
 }
 
+/// For a movement an inactive item's stock can still make.
+pub fn check_item_exists_including_inactive(
+    connection: &StorageConnection,
+    id: &str,
+) -> Result<Option<ItemRow>, RepositoryError> {
+    ItemRowRepository::new(connection).find_one_by_id(id)
+}
+
 pub fn check_line_row_exists(
     connection: &StorageConnection,
     id: &str,

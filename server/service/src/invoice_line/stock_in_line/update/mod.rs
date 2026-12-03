@@ -171,12 +171,12 @@ mod test {
     use repository::{
         EqualFilter, InvoiceLineFilter, InvoiceLineRepository, InvoiceLineRow,
         InvoiceLineRowRepository, InvoiceLineStatus, InvoiceLineType, InvoiceRow, InvoiceStatus,
-        InvoiceType, StockLineRow, StockLineRowRepository, StocktakeLineRow, StocktakeRow,
+        InvoiceType, ItemRow, StockLineRow, StockLineRowRepository, StocktakeLineRow, StocktakeRow,
         StorePreferenceRow, StorePreferenceRowRepository,
         mock::{
-            MockData, MockDataInserts, currency_b, mock_customer_return_a_invoice_line_a,
-            mock_customer_return_a_invoice_line_b, mock_immunisation_program_a,
-            mock_inbound_shipment_a, mock_item_a, mock_item_b,
+            MockData, MockDataInserts, currency_b, mock_customer_return_a,
+            mock_customer_return_a_invoice_line_a, mock_customer_return_a_invoice_line_b,
+            mock_immunisation_program_a, mock_inbound_shipment_a, mock_item_a, mock_item_b,
             mock_item_restricted_location_type_b, mock_location_with_restricted_location_type_a,
             mock_name_a, mock_name_store_b, mock_outbound_shipment_a, mock_purchase_order_a,
             mock_reason_option, mock_shipment_variance_reason_option, mock_store_a, mock_store_b,
@@ -536,6 +536,88 @@ mod test {
                 None
             ),
             Err(ServiceError::IncorrectLocationType)
+        );
+    }
+
+    // covers: OMS-REG-DIST-07.60, OMS-REG-REPL-09.50
+    #[actix_rt::test]
+    async fn an_inactive_items_return_line_can_be_edited_but_not_an_inbound_line() {
+        let inactive = ItemRow {
+            id: "inactive_item".to_string(),
+            code: "inactive_item".to_string(),
+            name: "Inactive item".to_string(),
+            default_pack_size: 1.0,
+            is_active: false,
+            ..Default::default()
+        };
+        let return_line = InvoiceLineRow {
+            id: "inactive_return_line".to_string(),
+            invoice_id: mock_customer_return_a().id,
+            item_id: inactive.id.clone(),
+            item_code: inactive.code.clone(),
+            pack_size: 1.0,
+            number_of_packs: 1.0,
+            r#type: InvoiceLineType::StockIn,
+            ..Default::default()
+        };
+        let inbound_line = InvoiceLineRow {
+            id: "inbound_line".to_string(),
+            invoice_id: mock_inbound_shipment_a().id,
+            item_id: mock_item_a().id,
+            pack_size: 1.0,
+            number_of_packs: 1.0,
+            r#type: InvoiceLineType::StockIn,
+            ..Default::default()
+        };
+        let (_, connection, connection_manager, _) = setup_all_with_data(
+            "update_stock_in_line_inactive_item",
+            MockDataInserts::all(),
+            MockData {
+                items: vec![inactive.clone()],
+                invoice_lines: vec![return_line.clone(), inbound_line.clone()],
+                ..Default::default()
+            },
+        )
+        .await;
+        let service_provider = ServiceProvider::new(connection_manager);
+
+        // The return editor resends the item with every edit.
+        let context = service_provider
+            .context(mock_store_b().id, mock_user_account_a().id)
+            .unwrap();
+        update_stock_in_line(
+            &context,
+            UpdateStockInLine {
+                id: return_line.id.clone(),
+                item_id: Some(inactive.id.clone()),
+                number_of_packs: Some(2.0),
+                r#type: StockInType::CustomerReturn,
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+        let saved = InvoiceLineRowRepository::new(&connection)
+            .find_one_by_id(&return_line.id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(saved.number_of_packs, 2.0);
+
+        let context = service_provider
+            .context(mock_store_a().id, mock_user_account_a().id)
+            .unwrap();
+        assert_eq!(
+            update_stock_in_line(
+                &context,
+                UpdateStockInLine {
+                    id: inbound_line.id.clone(),
+                    item_id: Some(inactive.id.clone()),
+                    r#type: StockInType::InboundShipment,
+                    ..Default::default()
+                },
+                None,
+            ),
+            Err(ServiceError::ItemNotFound)
         );
     }
 

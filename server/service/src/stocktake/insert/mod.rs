@@ -87,10 +87,10 @@ mod test {
     };
     use chrono::{NaiveDate, Utc};
     use repository::{
-        EqualFilter, ItemFilter, ItemRepository, MasterListLineRow, MasterListLineRowRepository,
-        MasterListNameJoinRow, StockLineFilter, StockLineRepository, StockLineRow,
-        StockLineRowRepository, StocktakeLineFilter, StocktakeLineRepository, StocktakeRow,
-        StocktakeRowRepository, StocktakeStatus,
+        EqualFilter, ItemFilter, ItemRepository, ItemRow, MasterListLineRow,
+        MasterListLineRowRepository, MasterListNameJoinRow, StockLineFilter, StockLineRepository,
+        StockLineRow, StockLineRowRepository, StocktakeLineFilter, StocktakeLineRepository,
+        StocktakeRow, StocktakeRowRepository, StocktakeStatus,
         mock::{
             MockData, MockDataInserts, item_query_test1, mock_item_a, mock_item_b, mock_location_1,
             mock_master_list_item_query_test1, mock_master_list_master_list_line_filter_test,
@@ -299,6 +299,65 @@ mod test {
             .unwrap();
 
         assert_eq!(stocktake_rows.len(), 1);
+    }
+
+    // covers: OMS-REG-INV-03.104
+    #[actix_rt::test]
+    async fn insert_stocktake_names_an_inactive_master_list_item() {
+        let inactive = ItemRow {
+            id: "stocktake_inactive_item".to_string(),
+            code: "stocktake_inactive_item".to_string(),
+            name: "Stocktake inactive item".to_string(),
+            is_active: false,
+            ..Default::default()
+        };
+        let master_list_id = mock_master_list_item_query_test1().master_list.id;
+        let (_, connection, connection_manager, _) = setup_all_with_data(
+            "insert_stocktake_names_an_inactive_master_list_item",
+            MockDataInserts::all(),
+            MockData {
+                items: vec![inactive.clone()],
+                ..Default::default()
+            },
+        )
+        .await;
+        MasterListLineRowRepository::new(&connection)
+            .upsert_one(&MasterListLineRow {
+                id: "inactive_item_line".to_string(),
+                master_list_id: master_list_id.clone(),
+                item_id: inactive.id.clone(),
+                ..Default::default()
+            })
+            .unwrap();
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_a().id, mock_user_account_a().id)
+            .unwrap();
+
+        service_provider
+            .stocktake_service
+            .insert_stocktake(
+                &context,
+                InsertStocktake {
+                    id: "inactive_item_stocktake".to_string(),
+                    master_list_id: Some(master_list_id),
+                    include_all_master_list_items: Some(true),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+
+        let line = StocktakeLineRepository::new(&connection)
+            .query_by_filter(
+                StocktakeLineFilter::new()
+                    .stocktake_id(EqualFilter::equal_to("inactive_item_stocktake".to_string()))
+                    .item_id(EqualFilter::equal_to(inactive.id.clone())),
+                None,
+            )
+            .unwrap()
+            .pop()
+            .unwrap();
+        assert_eq!(line.line.item_name, inactive.name);
     }
 
     #[actix_rt::test]

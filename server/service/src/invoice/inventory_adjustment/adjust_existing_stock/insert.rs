@@ -144,8 +144,9 @@ impl From<crate::preference::PreferenceError> for InsertInventoryAdjustmentError
 #[cfg(test)]
 mod test {
     use repository::{
-        EqualFilter, InvoiceRowRepository, InvoiceStatus, ReasonOptionRow, ReasonOptionType,
-        StockLineFilter, StockLineRepository, StockLineRowRepository,
+        EqualFilter, InvoiceRowRepository, InvoiceStatus, ItemRow, ItemRowRepository,
+        ReasonOptionRow, ReasonOptionType, StockLineFilter, StockLineRepository,
+        StockLineRowRepository,
         mock::{
             MockData, MockDataInserts, mock_stock_line_a, mock_stock_line_b, mock_store_a,
             mock_store_b, mock_user_account_a,
@@ -321,6 +322,53 @@ mod test {
         );
 
         assert!(result.is_ok());
+    }
+
+    // covers: OMS-REG-SMV-02.50
+    #[actix_rt::test]
+    async fn insert_inventory_adjustment_of_an_inactive_items_stock() {
+        let (_, connection, connection_manager, _) = setup_all(
+            "insert_inventory_adjustment_inactive_item",
+            MockDataInserts::all(),
+        )
+        .await;
+        let items = ItemRowRepository::new(&connection);
+        items
+            .upsert_one(&ItemRow {
+                is_active: false,
+                ..items
+                    .find_one_by_id(&mock_stock_line_a().item_id)
+                    .unwrap()
+                    .unwrap()
+            })
+            .unwrap();
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_a().id, mock_user_account_a().id)
+            .unwrap();
+        let adjust = |adjustment_type, adjustment| {
+            service_provider
+                .invoice_service
+                .insert_inventory_adjustment(
+                    &context,
+                    InsertInventoryAdjustment {
+                        stock_line_id: mock_stock_line_a().id,
+                        adjustment_type,
+                        adjustment,
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+            StockLineRowRepository::new(&connection)
+                .find_one_by_id_any_store(&mock_stock_line_a().id)
+                .unwrap()
+                .unwrap()
+                .total_number_of_packs
+        };
+
+        let total = mock_stock_line_a().total_number_of_packs;
+        assert_eq!(adjust(AdjustmentType::Addition, 2.0), total + 2.0);
+        assert_eq!(adjust(AdjustmentType::Reduction, 3.0), total - 1.0);
     }
 
     #[actix_rt::test]

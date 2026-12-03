@@ -305,7 +305,7 @@ fn generate_lines_from_item_ids(
             )
             .unwrap();
         let item_name = ItemRowRepository::new(connection)
-            .find_active_by_id(item_id)
+            .find_one_by_id(item_id)
             .unwrap_or_default()
             .unwrap_or_default()
             .name;
