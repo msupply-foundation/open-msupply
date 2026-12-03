@@ -601,6 +601,10 @@ export const ItemsTab: Component = () => {
   ];
 
   const empty = () => emptyState(lines(), shown());
+  // Why Move to line… is disabled when the lines it acts on are every line of
+  // the tender, counted against the whole tender, not just the lines shown.
+  const moveToLineBlock = () =>
+    moveToLineReason(acted().length, lines().length);
   // The empty page, once the lines are read, in place of the table.
   const addChoices = () =>
     gated(data) !== undefined &&
@@ -633,11 +637,8 @@ export const ItemsTab: Component = () => {
       <Button
         variant="secondary"
         data-testid="tender-items-move-to-line"
-        disabled={
-          acted().length === 0 ||
-          moveToLineReason(acted().length, lines().length) !== undefined
-        }
-        disabledReason={moveToLineReason(acted().length, lines().length)}
+        disabled={acted().length === 0 || moveToLineBlock() !== undefined}
+        disabledReason={moveToLineBlock()}
         onClick={() => setMoveWindow(acted())}
       >
         {t('tender.items.move-to-line')}

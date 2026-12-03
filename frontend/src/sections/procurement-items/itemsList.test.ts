@@ -904,7 +904,7 @@ describe('OMS-REG-PRCM-ITM-06.12 Move to line… is disabled, saying why, while 
       "Every line is selected, so there's nowhere to move them to."
     );
     expect(moveToLineReason(1, 1)).toBe(
-      "Every line is selected, so there's nowhere to move them to."
+      "The only line is selected, so there's nowhere to move it to."
     );
   });
 

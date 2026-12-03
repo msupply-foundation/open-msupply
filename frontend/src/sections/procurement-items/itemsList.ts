@@ -314,7 +314,7 @@ export const moveToLineReason = (
   lineCount: number
 ): string | undefined =>
   actedCount > 0 && actedCount >= lineCount
-    ? t('tender.items.move-to-line-all-selected')
+    ? tPlural('tender.items.move-to-line-all-selected', actedCount)
     : undefined;
 
 /** The highest line number `count` lines can go to: the rest must fit after. */
