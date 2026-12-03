@@ -29,13 +29,13 @@ import { ShippingMethodSelect } from '../../../domain/shippingMethod';
 import { DeleteShipmentAction } from './actions';
 import { DuplicateShipmentAction } from '../list/actions/DuplicateShipmentAction';
 import { PickedDateField } from './PickedDateField';
-import { CurrencyModal } from '../../../domain/invoice';
-import { isDeletable } from '../outboundStatus';
-import { changeShipmentCurrency, type OutboundNode } from './outboundUpdate';
 import {
+  CurrencyModal,
   foreignCurrencyTotal,
   formatForeignTotal,
-} from './foreignCurrencyTotal';
+} from '../../../domain/invoice';
+import { isDeletable } from '../outboundStatus';
+import { changeShipmentCurrency, type OutboundNode } from './outboundUpdate';
 import { graphqlFetch } from '../../../api/graphql';
 import {
   FullOutbound,

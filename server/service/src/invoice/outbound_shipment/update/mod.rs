@@ -260,12 +260,12 @@ impl UpdateOutboundShipment {
 mod test {
     use chrono::NaiveDate;
     use repository::{
-        ActivityLogRowRepository, ActivityLogType, InvoiceLineRow, InvoiceLineRowRepository,
-        InvoiceLineType, InvoiceRow, InvoiceRowRepository, InvoiceStatus, InvoiceType, NameRow,
-        NameStoreJoinRow, PreferenceRow, PreferenceRowRepository, StockLineRow,
-        StockLineRowRepository, StorageConnection,
+        ActivityLogRowRepository, ActivityLogType, ChangelogCondition, ChangelogRepository,
+        CursorAndLimit, InvoiceLineRow, InvoiceLineRowRepository, InvoiceLineType, InvoiceRow,
+        InvoiceRowRepository, InvoiceStatus, InvoiceType, NameRow, NameStoreJoinRow, PreferenceRow,
+        PreferenceRowRepository, StockLineRow, StockLineRowRepository, StorageConnection,
         mock::{
-            MockData, MockDataInserts, currency_a, currency_b, currency_c, mock_campaign_a,
+            MockData, MockDataInserts, currency_a, currency_b, mock_campaign_a,
             mock_inbound_shipment_a, mock_item_a, mock_item_service_item, mock_name_a,
             mock_outbound_shipment_b, mock_outbound_shipment_c, mock_outbound_shipment_on_hold,
             mock_outbound_shipment_picked, mock_store_a, mock_store_c,
@@ -2127,6 +2127,58 @@ mod test {
                 foreign_currency_price_before_tax: Some(12.5),
                 ..service_line()
             }
+        );
+
+        // A save that changes no line's price writes no line, so nothing extra syncs
+        let changelog = ChangelogRepository::new(&connection);
+        let changelog_mark = changelog.max_cursor().unwrap();
+        service
+            .update_outbound_shipment(
+                &context,
+                UpdateOutboundShipment {
+                    id: invoice().id,
+                    comment: Some("no line changes".to_string()),
+                    currency_id: Some(currency_b().id),
+                    currency_rate: Some(4.0),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let changed: Vec<String> = changelog
+            .query(
+                ChangelogCondition::True(),
+                CursorAndLimit {
+                    cursor: changelog_mark as i64,
+                    limit: 1000,
+                },
+            )
+            .unwrap()
+            .rows
+            .into_iter()
+            .map(|row| row.record_id)
+            .collect();
+        assert!(!changed.contains(&stock_line().id), "{changed:?}");
+        assert!(!changed.contains(&service_line().id), "{changed:?}");
+
+        // A rate that can't be divided by (the outbound API accepts one) gives no
+        // foreign price, rather than infinity
+        service
+            .update_outbound_shipment(
+                &context,
+                UpdateOutboundShipment {
+                    id: invoice().id,
+                    currency_rate: Some(0.0),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            find(&stock_line().id).foreign_currency_price_before_tax,
+            None
+        );
+        assert_eq!(
+            find(&service_line().id).foreign_currency_price_before_tax,
+            None
         );
 
         // Back to the home currency: no line has a foreign price

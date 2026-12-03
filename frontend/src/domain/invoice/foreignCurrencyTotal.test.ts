@@ -4,10 +4,16 @@ import {
   formatForeignTotal,
 } from './foreignCurrencyTotal';
 
-// ui-surface § Foreign currency, OMS-REG-DIST-02.32
+// ui-surface § Foreign currency (inbound and outbound)
 describe('foreignCurrencyTotal', () => {
   it('shows the total of a shipment in a foreign currency', () => {
     expect(foreignCurrencyTotal(29, { isHomeCurrency: false })).toBe(29);
+  });
+
+  it('shows 0 in a foreign currency when no line has a foreign price', () => {
+    // SQLite sends null where Postgres sends 0 (no lines, or placeholders only)
+    expect(foreignCurrencyTotal(null, { isHomeCurrency: false })).toBe(0);
+    expect(foreignCurrencyTotal(0, { isHomeCurrency: false })).toBe(0);
   });
 
   it('shows nothing in the home currency, whatever the server sends', () => {
@@ -18,10 +24,8 @@ describe('foreignCurrencyTotal', () => {
     ).toBeUndefined();
   });
 
-  it('shows nothing when the server has no total', () => {
-    expect(
-      foreignCurrencyTotal(null, { isHomeCurrency: false })
-    ).toBeUndefined();
+  it('shows nothing when the shipment has no currency', () => {
+    expect(foreignCurrencyTotal(0, null)).toBeUndefined();
     expect(foreignCurrencyTotal(undefined, undefined)).toBeUndefined();
   });
 });

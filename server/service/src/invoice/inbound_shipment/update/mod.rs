@@ -156,18 +156,13 @@ pub fn update_inbound_shipment(
 
             if let Some(update_tax) = update_tax_for_lines {
                 for line in update_tax {
-                    invoice_line_repository.update_tax(
-                        &line.id,
-                        line.tax_percentage,
-                        line.total_after_tax,
-                    )?;
+                    invoice_line_repository.update_tax(&line)?;
                 }
             }
 
             if let Some(update_currency) = update_currency_for_lines {
                 for line in update_currency {
-                    invoice_line_repository
-                        .update_currency(&line.id, line.foreign_currency_price_before_tax)?;
+                    invoice_line_repository.update_currency(&line)?;
                 }
             }
 
@@ -319,14 +314,13 @@ mod test {
         InvoiceLineStatus, InvoiceLineType, InvoiceRow, InvoiceRowRepository, InvoiceStatus,
         InvoiceType, NameRow, NameStoreJoinRow, StockLineRowRepository,
         mock::{
-            MockData, MockDataInserts, currency_a, currency_b, currency_c, mock_campaign_a,
-            mock_donor_a, mock_donor_b, mock_inbound_shipment_a,
-            mock_inbound_shipment_a_invoice_lines, mock_inbound_shipment_b,
-            mock_inbound_shipment_c, mock_inbound_shipment_e, mock_inbound_shipment_f, mock_item_a,
-            mock_item_service_item, mock_name_a, mock_name_linked_to_store_join,
-            mock_name_not_linked_to_store_join, mock_outbound_shipment_e, mock_stock_line_a,
-            mock_store_a, mock_store_b, mock_store_linked_to_name, mock_user_account_a,
-            mock_vaccine_item_a, mock_vvm_status_a,
+            MockData, MockDataInserts, currency_a, currency_b, mock_campaign_a, mock_donor_a,
+            mock_donor_b, mock_inbound_shipment_a, mock_inbound_shipment_a_invoice_lines,
+            mock_inbound_shipment_b, mock_inbound_shipment_c, mock_inbound_shipment_e,
+            mock_inbound_shipment_f, mock_item_a, mock_item_service_item, mock_name_a,
+            mock_name_linked_to_store_join, mock_name_not_linked_to_store_join,
+            mock_outbound_shipment_e, mock_stock_line_a, mock_store_a, mock_store_b,
+            mock_store_linked_to_name, mock_user_account_a, mock_vaccine_item_a, mock_vvm_status_a,
         },
         test_db::{setup_all, setup_all_with_data},
         vvm_status::vvm_status_log::{VVMStatusLogFilter, VVMStatusLogRepository},
@@ -3144,9 +3138,26 @@ mod test {
         let service = service_provider.invoice_service;
         let line_repo = InvoiceLineRowRepository::new(&connection);
         let find = |id: &str| line_repo.find_one_by_id(id).unwrap().unwrap();
+        let changelog = ChangelogRepository::new(&connection);
+        // Records with a changelog row (so they sync) after the mark
+        let changed_since = |mark: u64| -> Vec<String> {
+            changelog
+                .query(
+                    ChangelogCondition::True(),
+                    CursorAndLimit {
+                        cursor: mark as i64,
+                        limit: 1000,
+                    },
+                )
+                .unwrap()
+                .rows
+                .into_iter()
+                .map(|row| row.record_id)
+                .collect()
+        };
 
         // Save the currency again at a new rate
-        let changelog_mark = ChangelogRepository::new(&connection).max_cursor().unwrap();
+        let changelog_mark = changelog.max_cursor().unwrap();
         service
             .update_inbound_shipment(
                 &context,
@@ -3173,19 +3184,7 @@ mod test {
         );
 
         // The re-priced lines sync, as an upsert of them would
-        let changed: Vec<String> = ChangelogRepository::new(&connection)
-            .query(
-                ChangelogCondition::True(),
-                CursorAndLimit {
-                    cursor: changelog_mark as i64,
-                    limit: 1000,
-                },
-            )
-            .unwrap()
-            .rows
-            .into_iter()
-            .map(|row| row.record_id)
-            .collect();
+        let changed = changed_since(changelog_mark);
         assert!(changed.contains(&stock_line().id), "{changed:?}");
         assert!(changed.contains(&service_line().id), "{changed:?}");
 
@@ -3209,6 +3208,70 @@ mod test {
             find(&service_line().id).foreign_currency_price_before_tax,
             Some(12.5)
         );
+
+        // Saving the currency on its own re-prices them at the shipment's rate
+        line_repo
+            .upsert_one(&InvoiceLineRow {
+                foreign_currency_price_before_tax: Some(999.0),
+                ..find(&service_line().id)
+            })
+            .unwrap();
+        service
+            .update_inbound_shipment(
+                &context,
+                UpdateInboundShipment {
+                    id: invoice().id,
+                    currency_id: Some(currency_b().id),
+                    ..Default::default()
+                },
+                InboundShipmentType::InboundShipment,
+            )
+            .unwrap();
+        assert_eq!(
+            find(&service_line().id).foreign_currency_price_before_tax,
+            Some(12.5)
+        );
+
+        // A save that changes no line's price writes no line, so nothing extra syncs
+        let changelog_mark = changelog.max_cursor().unwrap();
+        service
+            .update_inbound_shipment(
+                &context,
+                UpdateInboundShipment {
+                    id: invoice().id,
+                    comment: Some("no line changes".to_string()),
+                    ..Default::default()
+                },
+                InboundShipmentType::InboundShipment,
+            )
+            .unwrap();
+        let changed = changed_since(changelog_mark);
+        assert!(!changed.contains(&stock_line().id), "{changed:?}");
+        assert!(!changed.contains(&service_line().id), "{changed:?}");
+
+        // A new tax re-taxes the stock line, which syncs; the service charge keeps
+        // its own tax
+        let changelog_mark = changelog.max_cursor().unwrap();
+        service
+            .update_inbound_shipment(
+                &context,
+                UpdateInboundShipment {
+                    id: invoice().id,
+                    tax: Some(ShipmentTaxUpdate {
+                        percentage: Some(20.0),
+                    }),
+                    ..Default::default()
+                },
+                InboundShipmentType::InboundShipment,
+            )
+            .unwrap();
+        let stock = find(&stock_line().id);
+        assert_eq!(stock.tax_percentage, Some(20.0));
+        assert_eq!(stock.total_after_tax, 120.0);
+        assert_eq!(find(&service_line().id).tax_percentage, Some(15.0));
+        let changed = changed_since(changelog_mark);
+        assert!(changed.contains(&stock_line().id), "{changed:?}");
+        assert!(!changed.contains(&service_line().id), "{changed:?}");
 
         // Back to the home currency: no line has a foreign price
         service
@@ -3238,7 +3301,9 @@ mod test {
         // #2997: a service charge carried from a purchase order keeps the order's amount
         // in the foreign currency, so a new rate changes its local total, as it does the
         // stock lines'. A service charge added on the shipment keeps its local total,
-        // and its foreign price follows the rate.
+        // and its foreign price follows the rate. Only a new rate in the order's own
+        // currency replaces a freight amount edited on the shipment: saving the same
+        // rate, the charges, or another currency keeps it.
         use repository::{PurchaseOrderLineRow, PurchaseOrderRow, PurchaseOrderStatus};
 
         fn supplier() -> NameRow {
@@ -3266,6 +3331,7 @@ mod test {
                 purchase_order_number: 1,
                 status: PurchaseOrderStatus::Sent,
                 created_datetime: chrono::NaiveDateTime::default(),
+                currency_id: Some(currency_b().id),
                 foreign_exchange_rate: 2.0,
                 ..Default::default()
             }
@@ -3400,6 +3466,7 @@ mod test {
             .context(mock_store_a().id, mock_user_account_a().id)
             .unwrap();
 
+        let changelog_mark = ChangelogRepository::new(&connection).max_cursor().unwrap();
         service_provider
             .invoice_service
             .update_inbound_shipment(
@@ -3415,6 +3482,23 @@ mod test {
             .unwrap();
 
         let find = |id: &str| line_repo.find_one_by_id(id).unwrap().unwrap();
+
+        // The re-priced lines sync, as an upsert of them would
+        let changed: Vec<String> = ChangelogRepository::new(&connection)
+            .query(
+                ChangelogCondition::True(),
+                CursorAndLimit {
+                    cursor: changelog_mark as i64,
+                    limit: 1000,
+                },
+            )
+            .unwrap()
+            .rows
+            .into_iter()
+            .map(|row| row.record_id)
+            .collect();
+        assert!(changed.contains(&stock_line().id), "{changed:?}");
+        assert!(changed.contains(&order_service_line().id), "{changed:?}");
 
         let stock = find(&stock_line().id);
         assert_eq!(stock.total_before_tax, 125.0);
@@ -3442,6 +3526,7 @@ mod test {
             ..find(&order_service_line().id)
         };
         line_repo.upsert_one(&edited_freight).unwrap();
+        let changelog_mark = ChangelogRepository::new(&connection).max_cursor().unwrap();
         service_provider
             .invoice_service
             .update_inbound_shipment(
@@ -3455,5 +3540,100 @@ mod test {
             )
             .unwrap();
         assert_eq!(find(&order_service_line().id), edited_freight);
+        // The charges re-cost the stock line, which syncs
+        let changed: Vec<String> = ChangelogRepository::new(&connection)
+            .query(
+                ChangelogCondition::True(),
+                CursorAndLimit {
+                    cursor: changelog_mark as i64,
+                    limit: 1000,
+                },
+            )
+            .unwrap()
+            .rows
+            .into_iter()
+            .map(|row| row.record_id)
+            .collect();
+        assert!(changed.contains(&stock_line().id), "{changed:?}");
+        assert!(!changed.contains(&order_service_line().id), "{changed:?}");
+
+        // The currency modal sends the rate with every save: the same rate again
+        // keeps the edited freight
+        service_provider
+            .invoice_service
+            .update_inbound_shipment(
+                &context,
+                UpdateInboundShipment {
+                    id: invoice().id,
+                    currency_id: Some(currency_b().id),
+                    currency_rate: Some(2.5),
+                    ..Default::default()
+                },
+                InboundShipmentType::InboundShipmentExternal,
+            )
+            .unwrap();
+        assert_eq!(find(&order_service_line().id), edited_freight);
+
+        // In the home currency the order's amount means nothing: the freight keeps its
+        // local total and has no foreign price
+        service_provider
+            .invoice_service
+            .update_inbound_shipment(
+                &context,
+                UpdateInboundShipment {
+                    id: invoice().id,
+                    currency_id: Some(currency_a().id),
+                    currency_rate: Some(1.0),
+                    ..Default::default()
+                },
+                InboundShipmentType::InboundShipmentExternal,
+            )
+            .unwrap();
+        let freight = find(&order_service_line().id);
+        assert_eq!(freight.total_before_tax, 300.0);
+        assert_eq!(freight.total_after_tax, 330.0);
+        assert_eq!(freight.foreign_currency_price_before_tax, None);
+
+        // Back in the order's currency at 2.5, with the freight still holding the
+        // order's amount but priced at the order's own rate of 1.8 (#3018): saving the
+        // same rate again prices it at the shipment's rate, as it does the stock lines
+        service_provider
+            .invoice_service
+            .update_inbound_shipment(
+                &context,
+                UpdateInboundShipment {
+                    id: invoice().id,
+                    currency_id: Some(currency_b().id),
+                    currency_rate: Some(2.5),
+                    ..Default::default()
+                },
+                InboundShipmentType::InboundShipmentExternal,
+            )
+            .unwrap();
+        line_repo
+            .upsert_one(&InvoiceLineRow {
+                total_before_tax: 180.0,
+                total_after_tax: 198.0,
+                foreign_currency_price_before_tax: Some(100.0),
+                ..find(&order_service_line().id)
+            })
+            .unwrap();
+        service_provider
+            .invoice_service
+            .update_inbound_shipment(
+                &context,
+                UpdateInboundShipment {
+                    id: invoice().id,
+                    currency_id: Some(currency_b().id),
+                    currency_rate: Some(2.5),
+                    ..Default::default()
+                },
+                InboundShipmentType::InboundShipmentExternal,
+            )
+            .unwrap();
+        let freight = find(&order_service_line().id);
+        assert_eq!(freight.total_before_tax, 250.0);
+        assert_eq!(freight.total_after_tax, 275.0);
+        assert_eq!(freight.foreign_currency_price_before_tax, Some(100.0));
     }
 }

@@ -216,35 +216,28 @@ impl<'a> InvoiceLineRowRepository<'a> {
         Ok(())
     }
 
-    pub fn update_tax(
-        &self,
-        record_id: &str,
-        tax_input: Option<f64>,
-        total_after_tax_calculation: f64,
-    ) -> Result<(), RepositoryError> {
+    /// Writes the line's tax_percentage and total_after_tax
+    pub fn update_tax(&self, line: &InvoiceLineRow) -> Result<(), RepositoryError> {
         let updated = diesel::update(invoice_line_with_links::table)
-            .filter(invoice_line_with_links::id.eq(record_id))
+            .filter(invoice_line_with_links::id.eq(&line.id))
             .set((
-                invoice_line_with_links::tax_percentage.eq(tax_input),
-                invoice_line_with_links::total_after_tax.eq(total_after_tax_calculation),
+                invoice_line_with_links::tax_percentage.eq(line.tax_percentage),
+                invoice_line_with_links::total_after_tax.eq(line.total_after_tax),
             ))
             .execute(self.connection.lock().connection())?;
-        self.insert_upsert_changelog(updated, record_id)
+        self.insert_upsert_changelog(updated, line)
     }
 
-    pub fn update_currency(
-        &self,
-        record_id: &str,
-        foreign_currency_price_before_tax_calculation: Option<f64>,
-    ) -> Result<(), RepositoryError> {
+    /// Writes the line's foreign_currency_price_before_tax
+    pub fn update_currency(&self, line: &InvoiceLineRow) -> Result<(), RepositoryError> {
         let updated = diesel::update(invoice_line_with_links::table)
-            .filter(invoice_line_with_links::id.eq(record_id))
+            .filter(invoice_line_with_links::id.eq(&line.id))
             .set(
                 invoice_line_with_links::foreign_currency_price_before_tax
-                    .eq(foreign_currency_price_before_tax_calculation),
+                    .eq(line.foreign_currency_price_before_tax),
             )
             .execute(self.connection.lock().connection())?;
-        self.insert_upsert_changelog(updated, record_id)
+        self.insert_upsert_changelog(updated, line)
     }
 
     pub fn update_cost_price(&self, line: &InvoiceLineRow) -> Result<(), RepositoryError> {
@@ -259,22 +252,24 @@ impl<'a> InvoiceLineRowRepository<'a> {
                     .eq(line.foreign_currency_price_before_tax),
             ))
             .execute(self.connection.lock().connection())?;
-        self.insert_upsert_changelog(updated, &line.id)
+        self.insert_upsert_changelog(updated, line)
     }
 
     /// A partial update changes the line like an upsert does, so it has to sync too
     /// (#2997): changelog rows are written here, not by database triggers. A line
     /// that's no longer there (trimmed in the same save) has nothing to sync.
+    /// The changelog only reads the line's id and invoice, which a partial update
+    /// doesn't change.
     fn insert_upsert_changelog(
         &self,
         updated: usize,
-        record_id: &str,
+        line: &InvoiceLineRow,
     ) -> Result<(), RepositoryError> {
         if updated == 0 {
             return Ok(());
         }
         let changelog = InvoiceLineRow::generate_changelog(
-            RowOrId::Id(record_id),
+            RowOrId::Row(line),
             self.connection,
             RowActionType::Upsert,
             SourceSiteId::CurrentSiteId,

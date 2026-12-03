@@ -83,6 +83,11 @@ pub fn calculate_foreign_currency_total(
     if currency_id == currency.currency_row.id {
         return Ok(None);
     }
+    // A rate that can't be divided by (possible in synced data, or through the
+    // outbound API) gives no foreign price rather than infinity
+    if *currency_rate <= 0.0 {
+        return Ok(None);
+    }
 
     Ok(Some(total / currency_rate))
 }

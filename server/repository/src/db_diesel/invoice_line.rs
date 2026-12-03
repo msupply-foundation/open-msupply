@@ -667,6 +667,7 @@ mod test {
                     invoice("stats_stock_first"),
                     invoice("stats_service_first"),
                     invoice("stats_home_currency"),
+                    invoice("stats_partly_foreign"),
                 ],
                 invoice_lines: vec![
                     stock("stats_a_stock", "stats_stock_first", Some(100.0)),
@@ -675,6 +676,8 @@ mod test {
                     stock("stats_b_stock", "stats_service_first", Some(100.0)),
                     stock("stats_c_stock", "stats_home_currency", None),
                     service("stats_c_service", "stats_home_currency", None),
+                    stock("stats_d_stock", "stats_partly_foreign", Some(100.0)),
+                    service("stats_d_service", "stats_partly_foreign", None),
                 ],
                 ..Default::default()
             },
@@ -692,6 +695,10 @@ mod test {
 
         assert_eq!(foreign_total("stats_stock_first"), Some(150.0));
         assert_eq!(foreign_total("stats_service_first"), Some(150.0));
+        // Only the untaxed stock line has a foreign price, so the service charge's tax
+        // isn't applied to it. Applying the invoice's overall tax ratio, as the
+        // Postgres view did, gave 100 * 150 / 140 = 107.14.
+        assert_eq!(foreign_total("stats_partly_foreign"), Some(100.0));
         // No line has a foreign price (home currency): unchanged by #5793's fix
         let home = foreign_total("stats_home_currency");
         if cfg!(feature = "postgres") {

@@ -332,7 +332,7 @@ fn generate_update_for_lines(
 
     let mut result = Vec::new();
     for invoice_line in invoice_lines {
-        let mut invoice_line_row = invoice_line.invoice_line_row;
+        let mut invoice_line_row = invoice_line.invoice_line_row.clone();
 
         if tax_percentage.is_some() && invoice_line_row.r#type == InvoiceLineType::StockOut {
             invoice_line_row.tax_percentage = tax_percentage;
@@ -340,17 +340,17 @@ fn generate_update_for_lines(
                 calculate_total_after_tax(invoice_line_row.total_before_tax, tax_percentage);
         }
 
-        // A rate that can't be divided by (possible in synced data) leaves the prices alone
-        if *currency_rate > 0.0 {
-            invoice_line_row.foreign_currency_price_before_tax = calculate_foreign_currency_total(
-                connection,
-                invoice_line_row.total_before_tax,
-                currency_id.clone(),
-                currency_rate,
-            )?;
-        }
+        invoice_line_row.foreign_currency_price_before_tax = calculate_foreign_currency_total(
+            connection,
+            invoice_line_row.total_before_tax,
+            currency_id.clone(),
+            currency_rate,
+        )?;
 
-        result.push(invoice_line_row);
+        // Only write lines that change, so a save doesn't rewrite (and sync) every line
+        if invoice_line_row != invoice_line.invoice_line_row {
+            result.push(invoice_line_row);
+        }
     }
 
     Ok(result)
