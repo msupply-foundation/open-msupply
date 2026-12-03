@@ -10,6 +10,7 @@ import {
   Switch,
   untrack,
   type Component,
+  type JSX,
 } from 'solid-js';
 import { useSearchParams } from '@solidjs/router';
 import { localisedDate, localisedDateTime, t } from '@/intl';
@@ -65,9 +66,11 @@ import {
   DatesCardView,
   RouteLine,
   RouteQuestion,
+  withEmphasis,
 } from './SourceRoute';
 import {
   asksRoute,
+  bandOnlyOpensHsh,
   confirmPlacement,
   datesCard,
   effectiveRoute,
@@ -681,8 +684,13 @@ export const SourceTab: Component = () => {
   // Open on Health Supply Hub, and a chip for what the stage heading can't
   // say: HSH couldn't be read, or holds the tender withdrawn or cancelled.
   const chip = () => hshChip(hshCheck());
+  // Once bids are ready to download, the band holds only Open on Health
+  // Supply Hub: no closing note and no search (hsh ui-surface H2).
+  const linkOnlyBand = () => bandOnlyOpensHsh(hshPage(), stage());
   const closesOn = () =>
-    hshClosesOn(hshCheck(), page.tender()?.responseDeadlineDatetime);
+    linkOnlyBand()
+      ? undefined
+      : hshClosesOn(hshCheck(), page.tender()?.responseDeadlineDatetime);
   const hshUrl = () => page.tender()?.hshUrl ?? undefined;
 
   // Download bids (hsh rules § downloading quotes), at once, as the tenders
@@ -753,10 +761,13 @@ export const SourceTab: Component = () => {
   // yourself, what to do, with the arrow on Add suppliers. The table's
   // toolbar stays mounted, so Add suppliers keeps its place when the first
   // supplier arrives, and focus goes back to it when its window closes.
-  const emptyPage = () => {
+  const emptyPage = (): { heading: string; line: JSX.Element } | undefined => {
     if (hshPage()) {
       const text = HSH_STAGE_TEXT[stage()];
-      return { heading: t(text.heading), line: t(text.line) };
+      return {
+        heading: t(text.heading),
+        line: withEmphasis(text.line, { download: downloadLabel() }),
+      };
     }
     if (yourselfPage())
       return {
@@ -844,6 +855,124 @@ export const SourceTab: Component = () => {
         </Button>
       </Show>
     </div>
+  );
+
+  // The page with no supplier listed (emptyPage above): on Health Supply Hub
+  // the stage's heading, line, dates card and step; sending it yourself, what
+  // to do. In the table's place, or alone once only Open on Health Supply Hub
+  // is above it.
+  const stagePage = () => (
+    <Show when={emptyPage()}>
+      {pageText => (
+        <Stack
+          gap="sm"
+          class={styles.emptyPage}
+          data-arrow={yourselfPage() ? '' : undefined}
+          data-stage={hshPage() ? '' : undefined}
+          data-testid={
+            hshPage() ? 'tender-source-hsh-page' : 'tender-source-yourself-page'
+          }
+        >
+          <Show when={hshPage() && page.notice()}>
+            {shown => (
+              <div class={styles.pageNotice}>
+                <PageNoticeAlert
+                  notice={shown()}
+                  onDismiss={() => page.setNotice(undefined)}
+                />
+              </div>
+            )}
+          </Show>
+          <Text
+            variant="heading"
+            level={2}
+            class={hshPage() ? styles.stageHeading : undefined}
+          >
+            {pageText().heading}
+          </Text>
+          <Text>{pageText().line}</Text>
+          <Show when={hshPage() && card()}>
+            {shown => <DatesCardView card={shown()} />}
+          </Show>
+          <Show when={hshPage() && stage() === 'planning' && confirmAction()}>
+            {action => (
+              <div>
+                <Button
+                  variant="primary"
+                  data-testid={action().testId}
+                  onClick={() => action().onPress()}
+                >
+                  {action().label}
+                </Button>
+              </div>
+            )}
+          </Show>
+          <Show
+            when={
+              hshPage() &&
+              stageUploads(stage()) &&
+              showsUploadAction(
+                status(),
+                page.tender()?.advertisingRoute,
+                canMutate()
+              )
+            }
+          >
+            <div>
+              <Button
+                variant="primary"
+                icon={<UploadIcon />}
+                data-testid="tender-source-upload"
+                onClick={() => setUploadOpen(true)}
+              >
+                {t('tender.sourcing.upload-to-hsh')}
+              </Button>
+            </div>
+          </Show>
+          <Show
+            when={hshPage() && (stage() === 'waiting' || stage() === 'ready')}
+          >
+            {/* Done, then what comes next: a greyed-out
+                "Uploaded" with a tick, and Download bids, greyed
+                out until the deadline with its reason under it. */}
+            <HStack gap="sm" wrap justify="center">
+              <Button
+                variant="secondary"
+                icon={<CheckIcon />}
+                disabled
+                data-testid="tender-source-uploaded"
+              >
+                {t('tender.sourcing.uploaded-button')}
+              </Button>
+              <Show when={downloadShown()}>
+                <Button
+                  variant="primary"
+                  icon={<DownloadIcon />}
+                  disabled={locked()}
+                  loading={downloading()}
+                  aria-describedby={locked() ? DOWNLOAD_REASON_ID : undefined}
+                  data-testid="tender-source-download"
+                  onClick={() => void download()}
+                >
+                  {downloadLabel()}
+                </Button>
+              </Show>
+            </HStack>
+            <Show when={downloadHint(locked(), closing())}>
+              {hint => (
+                <Text
+                  variant="bodySmall"
+                  id={DOWNLOAD_REASON_ID}
+                  data-testid="tender-source-download-reason"
+                >
+                  {hint()}
+                </Text>
+              )}
+            </Show>
+          </Show>
+        </Stack>
+      )}
+    </Show>
   );
 
   return (
@@ -1034,125 +1163,7 @@ export const SourceTab: Component = () => {
             // the list has never held a supplier (ui-standards › tables §
             // empty & loading). The toolbar stays, so Add suppliers keeps its
             // place.
-            emptyPage={
-              <Show when={emptyPage()}>
-                {pageText => (
-                  <Stack
-                    gap="sm"
-                    class={styles.emptyPage}
-                    data-arrow={yourselfPage() ? '' : undefined}
-                    data-testid={
-                      hshPage()
-                        ? 'tender-source-hsh-page'
-                        : 'tender-source-yourself-page'
-                    }
-                  >
-                    <Show when={hshPage() && page.notice()}>
-                      {shown => (
-                        <div class={styles.pageNotice}>
-                          <PageNoticeAlert
-                            notice={shown()}
-                            onDismiss={() => page.setNotice(undefined)}
-                          />
-                        </div>
-                      )}
-                    </Show>
-                    <Text variant="heading" level={2}>
-                      {pageText().heading}
-                    </Text>
-                    <Text>{pageText().line}</Text>
-                    <Show when={hshPage() && card()}>
-                      {shown => <DatesCardView card={shown()} />}
-                    </Show>
-                    <Show
-                      when={
-                        hshPage() && stage() === 'planning' && confirmAction()
-                      }
-                    >
-                      {action => (
-                        <div>
-                          <Button
-                            variant="primary"
-                            data-testid={action().testId}
-                            onClick={() => action().onPress()}
-                          >
-                            {action().label}
-                          </Button>
-                        </div>
-                      )}
-                    </Show>
-                    <Show
-                      when={
-                        hshPage() &&
-                        stageUploads(stage()) &&
-                        showsUploadAction(
-                          status(),
-                          page.tender()?.advertisingRoute,
-                          canMutate()
-                        )
-                      }
-                    >
-                      <div>
-                        <Button
-                          variant="primary"
-                          icon={<UploadIcon />}
-                          data-testid="tender-source-upload"
-                          onClick={() => setUploadOpen(true)}
-                        >
-                          {t('tender.sourcing.upload-to-hsh')}
-                        </Button>
-                      </div>
-                    </Show>
-                    <Show
-                      when={
-                        hshPage() &&
-                        (stage() === 'waiting' || stage() === 'ready')
-                      }
-                    >
-                      {/* Done, then what comes next: a greyed-out
-                          "Uploaded" with a tick, and Download bids, greyed
-                          out until the deadline with its reason under it. */}
-                      <HStack gap="sm" wrap justify="center">
-                        <Button
-                          variant="secondary"
-                          icon={<CheckIcon />}
-                          disabled
-                          data-testid="tender-source-uploaded"
-                        >
-                          {t('tender.sourcing.uploaded-button')}
-                        </Button>
-                        <Show when={downloadShown()}>
-                          <Button
-                            variant="primary"
-                            icon={<DownloadIcon />}
-                            disabled={locked()}
-                            loading={downloading()}
-                            aria-describedby={
-                              locked() ? DOWNLOAD_REASON_ID : undefined
-                            }
-                            data-testid="tender-source-download"
-                            onClick={() => void download()}
-                          >
-                            {downloadLabel()}
-                          </Button>
-                        </Show>
-                      </HStack>
-                      <Show when={downloadHint(locked(), closing())}>
-                        {hint => (
-                          <Text
-                            variant="bodySmall"
-                            id={DOWNLOAD_REASON_ID}
-                            data-testid="tender-source-download-reason"
-                          >
-                            {hint()}
-                          </Text>
-                        )}
-                      </Show>
-                    </Show>
-                  </Stack>
-                )}
-              </Show>
-            }
+            emptyPage={stagePage()}
             config={tableConfig.config()}
             setConfig={tableConfig.setConfig}
             enableSelection={changeSuppliers()}
@@ -1187,6 +1198,10 @@ export const SourceTab: Component = () => {
           />
         }
       >
+        {/* Once bids are ready to download and none are listed, the stage
+            page alone under the band, with no filter bar: nothing to search
+            or press there until bids are downloaded (hsh ui-surface H2). */}
+        <Match when={linkOnlyBand()}>{stagePage()}</Match>
         <Match when={asking()}>
           <RouteQuestion
             busy={choosing()}

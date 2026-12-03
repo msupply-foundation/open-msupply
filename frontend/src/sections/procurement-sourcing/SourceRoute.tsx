@@ -8,7 +8,6 @@ import {
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { Dialog } from '@/ui/elements/feedback/Dialog';
 import { RadioGroup } from '@/ui/elements/inputs/RadioGroup';
-import { LabelledValue } from '@/ui/elements/typography/LabelledValue';
 import { Text } from '@/ui/elements/typography/Text';
 import { CardGrid } from '@/ui/layout/CardGrid/CardGrid';
 import { HStack } from '@/ui/layout/Stack/HStack';
@@ -35,11 +34,15 @@ import styles from './SourceTab.module.css';
 /**
  * A whole sentence with one emphasised stretch, marked in the string by
  * `{{start}}` and `{{end}}` so a language places the emphasis where its own
- * word order puts it.
+ * word order puts it. A sentence with no marks is shown as it is.
  */
-const withEmphasis = (key: LocaleKey): JSX.Element => {
+export const withEmphasis = (
+  key: LocaleKey,
+  values: Record<string, string> = {}
+): JSX.Element => {
   const [start, end] = ['\u0001', '\u0002'];
-  const text = t(key, { start, end });
+  const text = t(key, { ...values, start, end });
+  if (!text.includes(start)) return text;
   const [before, rest = ''] = text.split(start);
   const [strong = '', after = ''] = rest.split(end);
   return (
@@ -247,8 +250,10 @@ export const ChangeRouteWindow = (props: {
 };
 
 /**
- * The dates card, from confirming on: label beside value, Advertised from and
- * Quotes close with a countdown, or Quotes closed alone after the deadline.
+ * The dates card, from confirming on: Advertised from and Quotes close with a
+ * countdown, or Quotes closed alone after the deadline. A white card on the
+ * grey stage page, each label in grey at the start and its date in bold at
+ * the end, as the tenders prototype has it.
  */
 export const DatesCardView = (props: { card: DatesCard }) => {
   const rows = (): { label: string; value: string }[] => {
@@ -276,15 +281,16 @@ export const DatesCardView = (props: { card: DatesCard }) => {
     ];
   };
   return (
-    <Stack gap="sm" class={styles.datesCard} data-testid="tender-source-dates">
+    <dl class={styles.datesCard} data-testid="tender-source-dates">
       <For each={rows()}>
         {row => (
-          <LabelledValue layout="inline" label={row.label}>
-            {row.value}
-          </LabelledValue>
+          <>
+            <dt class={styles.datesLabel}>{row.label}</dt>
+            <dd class={styles.datesValue}>{row.value}</dd>
+          </>
         )}
       </For>
-    </Stack>
+    </dl>
   );
 };
 

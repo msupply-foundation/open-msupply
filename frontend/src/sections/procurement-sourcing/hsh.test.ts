@@ -31,6 +31,7 @@ import {
   type TenderStatus,
 } from './invitedSuppliers';
 import {
+  bandOnlyOpensHsh,
   datesCard,
   HSH_STAGE_TEXT,
   hshStage,
@@ -487,6 +488,55 @@ describe('OMS-REG-PRCM-HSH-03.24 a completed upload shows one success message, a
     expect(catalogue['tender.sourcing.hsh-waiting-line_bid']).toBe(
       'Suppliers who bid are added here when you download their bids after the deadline.'
     );
+  });
+});
+
+describe('OMS-REG-PRCM-HSH-06.28 once bids are ready to download, the stage page names the button to press', () => {
+  it('says to press Download bids, the button named in bold by its own label', () => {
+    const line = HSH_STAGE_TEXT.ready.line;
+    expect(line).toBe('tender.sourcing.hsh-ready-press-line');
+    expect(catalogue[`${line}_bid`]).toBe(
+      'Press {{start}}{{download}}{{end}} below. Suppliers who bid are added here.'
+    );
+    expect(catalogue[line]).toBe(
+      'Press {{start}}{{download}}{{end}} below. Suppliers who quoted are added here.'
+    );
+    expect(downloadLabel()).toBe('tender.sourcing.download-quotes');
+    expect(catalogue['tender.sourcing.download-quotes_bid']).toBe(
+      'Download bids'
+    );
+  });
+
+  it('no longer has the line that said to download from Health Supply Hub', () => {
+    expect(catalogue['tender.sourcing.hsh-ready-line']).toBeUndefined();
+    expect(catalogue['tender.sourcing.hsh-ready-line_bid']).toBeUndefined();
+  });
+
+  it('gives Bids closed alone in the dates card', () => {
+    expect(
+      datesCard(tenderAt('ADVERTISED'), new Date('2026-12-01T00:00:00Z')).kind
+    ).toBe('closed');
+    expect(catalogue['tender.sourcing.dates-quotes-closed_bid']).toBe(
+      'Bids closed'
+    );
+  });
+});
+
+describe('OMS-REG-PRCM-HSH-06.29 once bids are ready to download, the band holds only Open on Health Supply Hub', () => {
+  it('drops the closing date and the search on the ready stage page', () => {
+    expect(bandOnlyOpensHsh(true, 'ready')).toBe(true);
+  });
+
+  it('keeps them at every other stage, and once suppliers are listed', () => {
+    for (const stage of [
+      'planning',
+      'confirmed',
+      'resume',
+      'publish',
+      'waiting',
+    ] as const)
+      expect(bandOnlyOpensHsh(true, stage)).toBe(false);
+    expect(bandOnlyOpensHsh(false, 'ready')).toBe(false);
   });
 });
 

@@ -96,14 +96,48 @@
   padding-block-start: calc(4rem + var(--space-1) + var(--space-4));
 }
 
-/* The dates card: a white card of label-beside-value rows. */
+/* Health Supply Hub's stage page, as the tenders prototype draws it: grey,
+   filling the table's room, the heading at page-heading size and the dates
+   in a white card. */
+.emptyPage[data-stage] {
+  flex: 1;
+  background: var(--bg-drawer);
+}
+
+/* Out-specifies Text's own heading size: the stage page's heading is the
+   page's title, as the route question's place is. */
+.emptyPage[data-stage] .stageHeading {
+  margin-block-end: var(--space-2);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+}
+
+/* The dates card: a white card of rows, each label in grey at the start and
+   its date in bold at the end, the card as wide as its longest row. */
 .datesCard {
-  margin-block-start: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--bg-group-dark);
-  border-radius: var(--radius-md);
-  background: var(--bg-white);
+  display: grid;
+  grid-template-columns: minmax(10rem, auto) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-6);
+  inline-size: max-content;
+  max-inline-size: 100%;
+  margin-block: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-border-value);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
   text-align: start;
+}
+
+.datesLabel {
+  color: var(--text-secondary);
+}
+
+.datesValue {
+  margin: 0;
+  color: var(--text-body);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
 }
 
 /* Add suppliers, holding the arrow that points at it. */
