@@ -27,6 +27,7 @@ use crate::{
         ReturnTenderToPlanningError, ReturnTenderToPlanningInput,
         test_util::{tender_logs, tender_row, tender_supplier_row},
     },
+    tender_evaluation::{EvaluationWriteCheckError, check_evaluation_open},
     tender_supplier::{
         DeleteTenderSupplierError, InsertTenderSupplier, InsertTenderSuppliersError,
         InsertTenderSuppliersInput, UpdateTenderSupplierError, UpdateTenderSupplierInput,
@@ -234,15 +235,19 @@ async fn hsh_check_leaves_a_withdrawn_tender() {
         .context(mock_store_a().id, mock_user_account_a().id)
         .unwrap();
 
-    // covers: OMS-REG-PRCM-HSH-04.8
+    // covers: OMS-REG-PRCM-HSH-04.8 — HSH holds the tender's own closing date, so nothing
+    // differs
     let check = apply_hsh_check(
         &ctx,
         &mock_store_a().id,
         TENDER,
-        &tender_request(
-            HshTenderRequestStatus::Withdrawn,
-            Some("2026-11-21T09:30:00Z"),
-        ),
+        &HshTenderRequest {
+            closing_datetime: before.response_deadline_datetime.unwrap().and_utc(),
+            ..tender_request(
+                HshTenderRequestStatus::Withdrawn,
+                Some("2026-11-21T09:30:00Z"),
+            )
+        },
         &[],
         &FixedOffset::east_opt(0).unwrap(),
     )
@@ -511,4 +516,122 @@ async fn hsh_locks_an_uploaded_tender() {
     .unwrap();
     assert_eq!(updated.supplier_reference.as_deref(), Some("REF-1"));
     assert_eq!(updated.notes.as_deref(), Some("Notes"));
+}
+
+/// HSH's closing date, with `days` from now, to the second
+fn closing_in(days: i64) -> DateTime<Utc> {
+    (Utc::now() + Duration::days(days))
+        .with_nanosecond(0)
+        .unwrap()
+}
+
+#[actix_rt::test]
+async fn hsh_check_saves_hsh_closing_date() {
+    let (service_provider, connection) = setup("hsh_check_saves_hsh_closing_date").await;
+    let ctx = service_provider
+        .context(mock_store_a().id, mock_user_account_a().id)
+        .unwrap();
+    let store = mock_store_a().id;
+    let utc_zone = FixedOffset::east_opt(0).unwrap();
+    let before = tender(&connection).response_deadline_datetime;
+    let closing_log = || {
+        tender_logs(
+            &connection,
+            TENDER,
+            ActivityLogType::TenderClosingDateChangedOnHsh,
+        )
+    };
+    let request = |closing: DateTime<Utc>| HshTenderRequest {
+        closing_datetime: closing,
+        ..tender_request(HshTenderRequestStatus::Open, Some("2026-11-21T09:30:00Z"))
+    };
+
+    // covers: OMS-REG-PRCM-HSH-07.1 — extended on HSH: the check saves HSH's closing date
+    let extended = closing_in(14);
+    let check = apply_hsh_check(&ctx, &store, TENDER, &request(extended), &[], &utc_zone).unwrap();
+    assert_eq!(
+        check.tender.response_deadline_datetime,
+        Some(extended.naive_utc())
+    );
+    assert_eq!(
+        tender(&connection).response_deadline_datetime,
+        Some(extended.naive_utc())
+    );
+
+    // covers: OMS-REG-PRCM-HSH-07.2 — logged with the old date and the new one
+    let logs = closing_log();
+    assert_eq!(logs.len(), 1);
+    let from: serde_json::Value =
+        serde_json::from_str(logs[0].changed_from.as_deref().unwrap()).unwrap();
+    let to: serde_json::Value =
+        serde_json::from_str(logs[0].changed_to.as_deref().unwrap()).unwrap();
+    assert_eq!(
+        from["response-deadline"],
+        serde_json::json!(before.unwrap())
+    );
+    assert_eq!(
+        to["response-deadline"],
+        serde_json::json!(extended.naive_utc())
+    );
+
+    // covers: OMS-REG-PRCM-HSH-07.3 — the same closing date again changes nothing, logs nothing
+    let saved = tender(&connection);
+    apply_hsh_check(&ctx, &store, TENDER, &request(extended), &[], &utc_zone).unwrap();
+    assert_eq!(tender(&connection), saved);
+    assert_eq!(closing_log().len(), 1);
+
+    // Bids have come in, and the new deadline is still to come
+    TenderRowRepository::new(&connection)
+        .upsert_one(&TenderRow {
+            status: TenderStatus::ResponsesReceived,
+            ..tender(&connection)
+        })
+        .unwrap();
+    let now = Utc::now().naive_utc();
+
+    // covers: OMS-REG-PRCM-HSH-07.4 — evaluation waits for HSH's later closing date
+    assert!(matches!(
+        check_evaluation_open(&connection, &store, TENDER, now),
+        Err(EvaluationWriteCheckError::ResponseDeadlineNotPassed { response_deadline })
+            if response_deadline == extended.naive_utc()
+    ));
+
+    // covers: OMS-REG-PRCM-HSH-07.5 — brought forward on HSH to a time that has passed:
+    // evaluation opens
+    let brought_forward = closing_in(-1);
+    apply_hsh_check(
+        &ctx,
+        &store,
+        TENDER,
+        &request(brought_forward),
+        &[],
+        &utc_zone,
+    )
+    .unwrap();
+    assert_eq!(
+        tender(&connection).response_deadline_datetime,
+        Some(brought_forward.naive_utc())
+    );
+    assert_eq!(closing_log().len(), 2);
+    assert!(check_evaluation_open(&connection, &store, TENDER, now).is_ok());
+
+    // covers: OMS-REG-PRCM-HSH-07.6 — a finalised tender keeps its deadline
+    let finalised = TenderRow {
+        status: TenderStatus::Finalised,
+        ..tender(&connection)
+    };
+    TenderRowRepository::new(&connection)
+        .upsert_one(&finalised)
+        .unwrap();
+    apply_hsh_check(
+        &ctx,
+        &store,
+        TENDER,
+        &request(closing_in(30)),
+        &[],
+        &utc_zone,
+    )
+    .unwrap();
+    assert_eq!(tender(&connection), finalised);
+    assert_eq!(closing_log().len(), 2);
 }

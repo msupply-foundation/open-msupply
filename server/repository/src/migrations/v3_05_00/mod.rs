@@ -15,6 +15,7 @@ mod add_name_reference_indexes;
 mod add_name_trim_code_index;
 mod add_patient_search_indexes;
 mod add_standalone_central_admin_key_pg_enum;
+mod add_tender_closing_date_changed_on_hsh_log_type;
 mod add_tender_enum_values;
 mod add_tender_tables;
 mod add_unit_lower_trim_name_index;
@@ -67,6 +68,7 @@ impl Migration for V3_05_00 {
             Box::new(reintegrate_transaction_categories_for_tender_category::Migrate),
             Box::new(seed_sync_request_v7_only_tables::Migrate),
             Box::new(add_label_printer_settings_activity_log_type::Migrate),
+            Box::new(add_tender_closing_date_changed_on_hsh_log_type::Migrate),
         ]
     }
 }
