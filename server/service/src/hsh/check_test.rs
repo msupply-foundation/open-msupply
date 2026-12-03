@@ -127,7 +127,7 @@ async fn setup(name: &str) -> (ServiceProvider, repository::StorageConnection) {
 
 fn tender(connection: &repository::StorageConnection) -> TenderRow {
     TenderRowRepository::new(connection)
-        .find_one_by_id(TENDER)
+        .find_one_by_id_any_store(TENDER)
         .unwrap()
         .unwrap()
 }
@@ -193,7 +193,10 @@ async fn hsh_check_moves_a_published_tender_to_advertised() {
     );
 
     // covers: OMS-REG-PRCM-HSH-04.3
-    let invited = suppliers.find_one_by_id("invited_a").unwrap().unwrap();
+    let invited = suppliers
+        .find_one_by_id_any_store("invited_a")
+        .unwrap()
+        .unwrap();
     assert_eq!(invited.date_sent, NaiveDate::from_ymd_opt(2026, 11, 22));
 
     // The check still reports the organisations on HSH that no supplier is linked to. Nothing

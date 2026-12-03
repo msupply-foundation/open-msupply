@@ -55,7 +55,6 @@ pub enum TenderQuoteDetailField {
 #[derive(Debug, PartialEq)]
 pub enum UpdateTenderQuoteError {
     TenderQuoteDoesNotExist,
-    NotThisStoreTender,
     /// Quotes are changed from Responses Received on.
     QuotesNotReceived,
     TenderIsFinalised,
@@ -105,6 +104,7 @@ pub fn update_tender_quote(
             if new.currency_id != old.currency_id {
                 add_tender_exchange_rate_for_currency(
                     connection,
+                    store_id,
                     &checked.tender.id,
                     &new.currency_id,
                 )?;
@@ -118,7 +118,8 @@ pub fn update_tender_quote(
 
             // Read back, so the entry holds a rank the re-ranking moved.
             let new = TenderQuoteRowRepository::new(connection)
-                .find_one_by_id(&new.id)?
+                // Any store's read: the quote checked above, read back after the change
+                .find_one_by_id_any_store(&new.id)?
                 .ok_or(RepositoryError::NotFound)?;
             let identity = QuoteIdentity::of(connection, &new, &checked.line)?;
             let old_log = QuoteLog::new(connection, &identity, &old)?;
@@ -138,7 +139,8 @@ pub fn update_tender_quote(
         .map_err(|error: TransactionError<UpdateTenderQuoteError>| error.to_inner_error())?;
 
     let quote = TenderQuoteRowRepository::new(&ctx.connection)
-        .find_one_by_id(&quote_id)?
+        // Any store's read: the quote checked in the transaction above, read back after it
+        .find_one_by_id_any_store(&quote_id)?
         .ok_or(UpdateTenderQuoteError::TenderQuoteDoesNotExist)?;
     quote_details(&ctx.connection, vec![quote])?
         .pop()
@@ -248,7 +250,6 @@ impl From<QuoteWriteCheckError> for UpdateTenderQuoteError {
             QuoteWriteCheckError::TenderQuoteDoesNotExist => {
                 UpdateTenderQuoteError::TenderQuoteDoesNotExist
             }
-            QuoteWriteCheckError::NotThisStoreTender => UpdateTenderQuoteError::NotThisStoreTender,
             QuoteWriteCheckError::QuotesNotReceived => UpdateTenderQuoteError::QuotesNotReceived,
             QuoteWriteCheckError::TenderIsFinalised => UpdateTenderQuoteError::TenderIsFinalised,
             QuoteWriteCheckError::DatabaseError(error) => {

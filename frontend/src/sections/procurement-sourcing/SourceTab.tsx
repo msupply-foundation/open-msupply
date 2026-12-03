@@ -53,6 +53,7 @@ import { ToConfirmNotice } from '../procurement/frame/ToConfirmNotice';
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
 import { AddSuppliersWindow } from './AddSuppliersWindow';
 import { ConfirmTenderWindow } from './ConfirmTenderWindow';
+import { PageNoticeAlert } from '../procurement/frame/PageNoticeAlert';
 import {
   downloadQuoteTemplate,
   QuoteTemplateWindow,
@@ -922,8 +923,7 @@ export const SourceTab: Component = () => {
                     confirmedTender()?.confirmedBy?.username ?? '',
                     confirmedTender()?.confirmedDatetime
                       ? localisedDateTime(confirmedTender()!.confirmedDatetime!)
-                      : '',
-                    sendRoute() ?? undefined
+                      : ''
                   )}
                 </Text>
                 <Show
@@ -1014,10 +1014,22 @@ export const SourceTab: Component = () => {
             </>
           )}
         </Show>
+        {/* The success message after confirming, uploading, marking as sent
+            or downloading, on its own row above the filter bar, so the bar
+            stays on one line; on Health Supply Hub's stage page it sits
+            above the heading instead. */}
+        <Show when={!hshPage() && page.notice()}>
+          {shown => (
+            <div class={styles.note}>
+              <PageNoticeAlert
+                notice={shown()}
+                onDismiss={() => page.setNotice(undefined)}
+              />
+            </div>
+          )}
+        </Show>
         {/* The step note, the page's "To confirm" notice as Plan's and
-            Items' are; the success messages after confirming, uploading and
-            marking as sent are at the top of the page body, as Mark as sent
-            is pressed on any tab. */}
+            Items' are. */}
         <Show when={showsStepNote()}>
           <ToConfirmNotice
             sentence="tender.sourcing.to-confirm-suppliers"
@@ -1102,6 +1114,16 @@ export const SourceTab: Component = () => {
                         : 'tender-source-yourself-page'
                     }
                   >
+                    <Show when={hshPage() && page.notice()}>
+                      {shown => (
+                        <div class={styles.pageNotice}>
+                          <PageNoticeAlert
+                            notice={shown()}
+                            onDismiss={() => page.setNotice(undefined)}
+                          />
+                        </div>
+                      )}
+                    </Show>
                     <Text
                       variant="heading"
                       level={2}

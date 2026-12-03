@@ -6,7 +6,7 @@ use actix_web::{
     error::InternalError,
     get,
     http::StatusCode,
-    http::header::{ContentDisposition, DispositionParam, DispositionType},
+    http::header::DispositionType,
     web::{self, Data},
 };
 use service::{
@@ -16,7 +16,8 @@ use service::{
     tender_quote::{GenerateQuoteTemplateError, QuoteTemplateFile},
 };
 
-use crate::authentication::validate_store_resource;
+use crate::authentication::validate_store_resource_access;
+use crate::download_name::content_disposition;
 
 const XLSX_CONTENT_TYPE: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
@@ -35,7 +36,7 @@ async fn download_generic_quote_template(
     auth_data: Data<AuthData>,
 ) -> Result<HttpResponse, Error> {
     let (store_id, tender_id) = path.into_inner();
-    let user = validate_store_resource(
+    let user = validate_store_resource_access(
         &request,
         &service_provider,
         &auth_data,
@@ -68,7 +69,7 @@ async fn download_quote_template(
     auth_data: Data<AuthData>,
 ) -> Result<HttpResponse, Error> {
     let (store_id, tender_supplier_id) = path.into_inner();
-    let user = validate_store_resource(
+    let user = validate_store_resource_access(
         &request,
         &service_provider,
         &auth_data,
@@ -96,17 +97,17 @@ async fn download_quote_template(
 fn xlsx_response(file: QuoteTemplateFile) -> HttpResponse {
     HttpResponse::Ok()
         .content_type(XLSX_CONTENT_TYPE)
-        .insert_header(ContentDisposition {
-            disposition: DispositionType::Attachment,
-            parameters: vec![DispositionParam::Filename(file.file_name)],
-        })
+        .insert_header(content_disposition(
+            DispositionType::Attachment,
+            &file.file_name,
+        ))
         .body(file.bytes)
 }
 
 fn generate_error_response(error: GenerateQuoteTemplateError) -> Error {
     use GenerateQuoteTemplateError::*;
     match error {
-        TenderSupplierDoesNotExist | NotThisStoreTender => {
+        TenderSupplierDoesNotExist => {
             InternalError::new("The invited supplier doesn't exist", StatusCode::NOT_FOUND).into()
         }
         TenderDoesNotExist => {
@@ -188,7 +189,7 @@ mod test {
 
         fn set_status(&self, status: TenderStatus) {
             let repo = TenderRowRepository::new(&self.connection);
-            let tender = repo.find_one_by_id(TENDER).unwrap().unwrap();
+            let tender = repo.find_one_by_id_any_store(TENDER).unwrap().unwrap();
             repo.upsert_one(&TenderRow { status, ..tender }).unwrap();
         }
     }

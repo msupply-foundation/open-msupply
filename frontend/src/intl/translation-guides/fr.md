@@ -83,13 +83,19 @@ Where this file and the glossary disagree, the glossary wins. Fix this file to m
 | recorded consumption                               | consommation constatée                                         | avoids the Non utilisé verb _enregistrer_                                              |
 | delivery lead time                                 | délai de livraison                                             |                                                                                        |
 | tag (store tag)                                    | étiquette                                                      | from `label.tag-colour`; also the word for printed labels                              |
-| common medicines | articles courants | settled 2026-11-26 (Simple screen common medicines editor) |
+| common medicines                                   | articles courants                                              | settled 2026-11-26 (Simple screen common medicines editor)                             |
 
 ### Terms settled for the Health Supply Hub settings (2026-11-27)
 
 - **integration user** → _utilisateur d'intégration_
 - **custom server** → _serveur personnalisé_
 - **live (HSH, against a test server)** → _serveur de production_
+
+### Terms settled in the v3.5.0-RC backlog drafts (2026-12-02)
+
+- **device location (GPS)** → _localisation_; "no location recorded" → _Aucune localisation renseignée_ (avoids _enregistrer_)
+- **packs (a count shown as "80 packs of 50 Vial")** → _Conditionnements_, not _Nb de cond._
+- **Line# / Internal Line ID** (quote template column names) stay in English
 
 ## `fr-DJ` (Djibouti) watch list
 
@@ -121,6 +127,7 @@ replaces:
   _consultation_ as the catalog does (`messages.print-dispensed-visit-only`), or reword around
   it (_Délivrance impossible._).
 - **Unnamed patient**: _patient anonyme_ vs the literal _patient sans nom_.
+- **save: _enregistrer_ vs _sauvegarder_** (2026-12): the glossary prescribes _Sauvegarder_ and lists _Enregistrer_ as Non utilisé, but the catalog is split 93 to 92, and `common.save` itself says _Enregistrer_ (also `button.save-draft`, `stocktake.line-edit.save-errors`). New drafts use _sauvegarder_ (`tender.items.move-failed`: _Sauvegarde du déplacement impossible._). Changing the existing strings is a terminology update for the PMs to ask for.
 - **Count chips as nouns** (`label.count-new`, `-updated`, `-deleted`, `-unchanged`): _3 ajouts_, _3 suppressions_ read the same for feminine records (_unités_). The fallback is the masculine _3 nouveaux_, _3 supprimés_.
 - **Importation et exportation vs Import et export** (`central-data`, a Manage menu entry): the drafts use the longer form, matching the catalog's other import nouns. The short form may fit the menu better.
 - **prescription vs ordonnance**: the prescription-request screens need two words. The drafts

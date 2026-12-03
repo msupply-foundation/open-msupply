@@ -3,7 +3,9 @@ use repository::{
 };
 
 use crate::{
-    invoice::{check_invoice_exists, check_invoice_is_editable, check_invoice_type, check_store},
+    invoice::{
+        check_invoice_exists, check_invoice_is_editable, check_invoice_store, check_invoice_type,
+    },
     invoice_line::validate::{
         check_item_exists, check_line_belongs_to_invoice, check_line_exists,
         check_price_is_not_negative,
@@ -23,7 +25,7 @@ pub fn validate(
     let invoice = check_invoice_exists(&line.invoice_line_row.invoice_id, connection)?
         .ok_or(InvoiceDoesNotExist)?;
 
-    if !check_store(&invoice, store_id) {
+    if !check_invoice_store(&invoice, store_id) {
         return Err(NotThisStoreInvoice);
     }
     if !check_invoice_type(&invoice, InvoiceType::Prescription) {

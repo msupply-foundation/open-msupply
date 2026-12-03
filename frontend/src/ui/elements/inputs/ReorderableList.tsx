@@ -16,6 +16,7 @@ import {
   ChevronsUpIcon,
   MenuLinesIcon,
 } from '../../icons';
+import { createDragAutoScroll } from './dragAutoScroll';
 import { moveFocus } from './moveFocus';
 import { keepIdentities, moveTo, reorderBy, slotAmong } from './reorderLogic';
 import styles from './ReorderableList.module.css';
@@ -250,49 +251,10 @@ export const ReorderableList = (props: ReorderableListProps): JSX.Element => {
    * a long list's far end is otherwise out of reach of a drag. The scroll
    * re-places the row through the scroll listener below.
    */
-  let autoScroll: number | undefined;
-  const scroller = (): HTMLElement => {
-    for (let el = list.parentElement; el; el = el.parentElement) {
-      const overflow = getComputedStyle(el).overflowY;
-      if (
-        (overflow === 'auto' || overflow === 'scroll') &&
-        el.scrollHeight > el.clientHeight
-      )
-        return el;
-    }
-    return document.scrollingElement as HTMLElement;
-  };
-  const scrollStep = () => {
-    autoScroll = undefined;
-    if (draggingId() === undefined) return;
-    const area = scroller();
-    const isPage = area === document.scrollingElement;
-    const rect = isPage
-      ? { top: 0, bottom: window.innerHeight }
-      : area.getBoundingClientRect();
-    // The edge zone, three lines of text tall, in px from the root size.
-    const zone =
-      3 * parseFloat(getComputedStyle(document.documentElement).fontSize);
-    const top = Math.max(rect.top, 0);
-    const bottom = Math.min(rect.bottom, window.innerHeight);
-    // Only toward list still out of view, and no further than its end: the
-    // scroll is for reaching rows, not for what lies past the list.
-    const shown = list.getBoundingClientRect();
-    const by =
-      pointerY < top + zone
-        ? Math.max(
-            -Math.ceil(((top + zone - pointerY) / zone) * 12),
-            Math.min(shown.top - top, 0)
-          )
-        : pointerY > bottom - zone
-          ? Math.min(
-              Math.ceil(((pointerY - (bottom - zone)) / zone) * 12),
-              Math.max(shown.bottom - bottom, 0)
-            )
-          : 0;
-    if (by !== 0) area.scrollBy(0, by);
-    autoScroll = requestAnimationFrame(scrollStep);
-  };
+  const autoScroll = createDragAutoScroll({
+    rows: () => list,
+    pointerY: () => pointerY,
+  });
 
   const onScroll = () => place();
 
@@ -302,8 +264,7 @@ export const ReorderableList = (props: ReorderableListProps): JSX.Element => {
     if (dragPointer !== undefined && list.hasPointerCapture(dragPointer))
       list.releasePointerCapture(dragPointer);
     dragPointer = undefined;
-    if (autoScroll !== undefined) cancelAnimationFrame(autoScroll);
-    autoScroll = undefined;
+    autoScroll.stop();
     document.removeEventListener('scroll', onScroll, true);
     setDraggingId(undefined);
     // Set down: the row settles from under the pointer into its slot, its
@@ -330,7 +291,7 @@ export const ReorderableList = (props: ReorderableListProps): JSX.Element => {
     // Capture phase: a scroll doesn't bubble, and the scroller may be any
     // ancestor, the dialog body or the page.
     document.addEventListener('scroll', onScroll, true);
-    autoScroll = requestAnimationFrame(scrollStep);
+    autoScroll.start();
   };
 
   const dragOver = (event: PointerEvent) => {

@@ -244,6 +244,25 @@ impl<'a> RequisitionRowRepository<'a> {
         .get_result(self.connection.lock().connection())?;
         Ok(exists)
     }
+
+    /// The stores that hold a requisition linked to this one by a transfer. The link is
+    /// checked both ways, as the transfer processor does: the other requisition is the
+    /// one this row's `linked_requisition_id` names, or one whose `linked_requisition_id`
+    /// names this row.
+    pub fn find_linked_store_ids(
+        &self,
+        requisition: &RequisitionRow,
+    ) -> Result<Vec<String>, RepositoryError> {
+        let mut query = requisition::table
+            .filter(requisition::linked_requisition_id.eq(&requisition.id))
+            .select(requisition::store_id)
+            .distinct()
+            .into_boxed();
+        if let Some(linked_requisition_id) = &requisition.linked_requisition_id {
+            query = query.or_filter(requisition::id.eq(linked_requisition_id));
+        }
+        Ok(query.load(self.connection.lock().connection())?)
+    }
 }
 
 #[derive(Debug, Clone)]

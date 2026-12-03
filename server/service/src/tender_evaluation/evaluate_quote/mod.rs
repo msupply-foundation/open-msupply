@@ -54,7 +54,6 @@ pub struct EvaluateTenderQuoteInput {
 #[derive(Debug, PartialEq)]
 pub enum EvaluateTenderQuoteError {
     TenderDoesNotExist,
-    NotThisStoreTender,
     /// The tender has no quote with the id.
     TenderQuoteDoesNotExist,
     EvaluationNotStarted,
@@ -110,10 +109,10 @@ pub fn evaluate_tender_quote(
                 Utc::now().naive_utc(),
             )?;
             let quote = TenderQuoteRowRepository::new(connection)
-                .find_one_by_id(&input.id)?
+                .find_one_by_id(store_id, &input.id)?
                 .ok_or(EvaluateTenderQuoteError::TenderQuoteDoesNotExist)?;
             let line = TenderLineRowRepository::new(connection)
-                .find_one_by_id(&quote.tender_line_id)?
+                .find_one_by_id(store_id, &quote.tender_line_id)?
                 .filter(|line| line.tender_id == tender.id)
                 .ok_or(EvaluateTenderQuoteError::TenderQuoteDoesNotExist)?;
             validate(&tender, &input)?;
@@ -180,7 +179,8 @@ pub fn evaluate_tender_quote(
             };
 
             let judged = repository
-                .find_one_by_id(&quote.id)?
+                // Any store's read: the quote checked above, read back after the change
+                .find_one_by_id_any_store(&quote.id)?
                 .ok_or(EvaluateTenderQuoteError::TenderQuoteDoesNotExist)?;
             if judged == quote && unmarked.is_empty() && ranked_line == line {
                 return Ok(line.id);
@@ -376,7 +376,6 @@ impl From<EvaluationWriteCheckError> for EvaluateTenderQuoteError {
         use EvaluationWriteCheckError as Check;
         match error {
             Check::TenderDoesNotExist => EvaluateTenderQuoteError::TenderDoesNotExist,
-            Check::NotThisStoreTender => EvaluateTenderQuoteError::NotThisStoreTender,
             Check::EvaluationNotStarted => EvaluateTenderQuoteError::EvaluationNotStarted,
             Check::ResponseDeadlineNotPassed { response_deadline } => {
                 EvaluateTenderQuoteError::ResponseDeadlineNotPassed { response_deadline }
@@ -392,9 +391,6 @@ impl From<TenderEvaluationReadError> for EvaluateTenderQuoteError {
         match error {
             TenderEvaluationReadError::TenderDoesNotExist => {
                 EvaluateTenderQuoteError::TenderDoesNotExist
-            }
-            TenderEvaluationReadError::NotThisStoreTender => {
-                EvaluateTenderQuoteError::NotThisStoreTender
             }
             TenderEvaluationReadError::TenderLineDoesNotExist => {
                 EvaluateTenderQuoteError::TenderQuoteDoesNotExist

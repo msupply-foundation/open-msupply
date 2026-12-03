@@ -28,10 +28,10 @@ async fn a_finalised_tender_rejects_every_change_to_its_parts() {
     let (context, store_id) = (fixture.context(), mock_store_a().id);
     let services = &fixture.service_provider;
     let line = TenderLineRowRepository::new(&fixture.connection)
-        .find_one_by_id(LINE_1)
+        .find_one_by_id_any_store(LINE_1)
         .unwrap();
     let supplier = TenderSupplierRowRepository::new(&fixture.connection)
-        .find_one_by_id(SUPPLIER_A)
+        .find_one_by_id_any_store(SUPPLIER_A)
         .unwrap();
     let quotes = TenderQuoteRowRepository::new(&fixture.connection)
         .find_many_by_tender_line_ids(&[LINE_1.to_string(), LINE_2.to_string()])
@@ -122,13 +122,13 @@ async fn a_finalised_tender_rejects_every_change_to_its_parts() {
     // Nothing changed.
     assert_eq!(
         TenderLineRowRepository::new(&fixture.connection)
-            .find_one_by_id(LINE_1)
+            .find_one_by_id_any_store(LINE_1)
             .unwrap(),
         line
     );
     assert_eq!(
         TenderSupplierRowRepository::new(&fixture.connection)
-            .find_one_by_id(SUPPLIER_A)
+            .find_one_by_id_any_store(SUPPLIER_A)
             .unwrap(),
         supplier
     );
@@ -141,7 +141,7 @@ async fn a_finalised_tender_rejects_every_change_to_its_parts() {
     // Its tender is still the finalised one the fixture made.
     assert_eq!(
         repository::TenderRowRepository::new(&fixture.connection)
-            .find_one_by_id(TENDER)
+            .find_one_by_id_any_store(TENDER)
             .unwrap()
             .map(|tender| tender.status),
         Some(tender_at_status(TENDER, 1, TenderStatus::Finalised).status)

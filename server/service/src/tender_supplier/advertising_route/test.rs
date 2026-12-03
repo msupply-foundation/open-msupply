@@ -159,7 +159,7 @@ async fn advertising_route_changes() {
     );
     assert_eq!(
         tenders
-            .find_one_by_id("planning")
+            .find_one_by_id_any_store("planning")
             .unwrap()
             .unwrap()
             .advertising_route,
@@ -211,7 +211,7 @@ async fn advertising_route_changes() {
     );
     assert_eq!(
         tenders
-            .find_one_by_id("planning_other")
+            .find_one_by_id_any_store("planning_other")
             .unwrap()
             .unwrap()
             .advertising_route,
@@ -285,7 +285,7 @@ async fn advertising_route_changes() {
             "store_b",
             route("planning", TenderAdvertisingRoute::Other),
         ),
-        Err(Error::NotThisStoreTender)
+        Err(Error::TenderDoesNotExist)
     );
 
     // covers: OMS-REG-PRCM-SRC-01.6
@@ -438,7 +438,7 @@ async fn advertising_route_chosen_and_moved_onto_hsh() {
     );
     assert_eq!(
         tenders
-            .find_one_by_id("unchosen_hsh")
+            .find_one_by_id_any_store("unchosen_hsh")
             .unwrap()
             .unwrap()
             .advertising_route,
@@ -463,8 +463,14 @@ async fn advertising_route_chosen_and_moved_onto_hsh() {
         )
         .unwrap();
     assert!(
-        suppliers.find_one_by_id("supplier_a").unwrap().is_none()
-            && suppliers.find_one_by_id("supplier_b").unwrap().is_none()
+        suppliers
+            .find_one_by_id_any_store("supplier_a")
+            .unwrap()
+            .is_none()
+            && suppliers
+                .find_one_by_id_any_store("supplier_b")
+                .unwrap()
+                .is_none()
     );
     assert_eq!(
         tender_logs(
@@ -536,11 +542,21 @@ async fn a_tender_sent_to_a_supplier_stays_off_hsh() {
         ),
         Err(Error::TenderSentToSupplier)
     );
-    assert!(suppliers.find_one_by_id("sent").unwrap().is_some());
-    assert!(suppliers.find_one_by_id("not_sent").unwrap().is_some());
+    assert!(
+        suppliers
+            .find_one_by_id_any_store("sent")
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        suppliers
+            .find_one_by_id_any_store("not_sent")
+            .unwrap()
+            .is_some()
+    );
     assert_eq!(
         TenderRowRepository::new(&connection)
-            .find_one_by_id("sent_one")
+            .find_one_by_id_any_store("sent_one")
             .unwrap()
             .unwrap()
             .advertising_route,
@@ -558,7 +574,12 @@ async fn a_tender_sent_to_a_supplier_stays_off_hsh() {
             route("sent_one", TenderAdvertisingRoute::Hsh),
         )
         .unwrap();
-    assert!(suppliers.find_one_by_id("sent").unwrap().is_none());
+    assert!(
+        suppliers
+            .find_one_by_id_any_store("sent")
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[actix_rt::test]

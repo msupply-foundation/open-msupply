@@ -167,7 +167,7 @@ async fn changing_and_confirming_rates() {
     assert!(confirmed >= before);
     assert_eq!(
         TenderRowRepository::new(connection)
-            .find_one_by_id("tender")
+            .find_one_by_id_any_store("tender")
             .unwrap()
             .unwrap()
             .exchange_rates_confirmed_datetime,
@@ -210,7 +210,10 @@ async fn changing_and_confirming_rates() {
     // The tender's rates last confirmed a week ago, as when a check is due again.
     let a_week_ago = confirmed - Duration::days(7);
     let tender_repository = TenderRowRepository::new(connection);
-    let tender = tender_repository.find_one_by_id("tender").unwrap().unwrap();
+    let tender = tender_repository
+        .find_one_by_id_any_store("tender")
+        .unwrap()
+        .unwrap();
     tender_repository
         .upsert_one(&repository::TenderRow {
             exchange_rates_confirmed_datetime: Some(a_week_ago),
@@ -250,7 +253,7 @@ async fn rejected_rates_keep_nothing() {
     let assert_unchanged = || {
         assert_eq!(stored_rates(connection, "tender"), original);
         let tender = TenderRowRepository::new(connection)
-            .find_one_by_id("tender")
+            .find_one_by_id_any_store("tender")
             .unwrap()
             .unwrap();
         assert_eq!(tender.exchange_rates_confirmed_datetime, None);
@@ -460,7 +463,7 @@ async fn when_rates_can_change() {
         .unwrap();
     assert_eq!(
         setup.update(bump("elsewhere")),
-        Err(Error::NotThisStoreTender)
+        Err(Error::TenderDoesNotExist)
     );
     assert_eq!(
         setup.update(bump("missing")),
@@ -474,7 +477,10 @@ async fn confirming_rates_writes_back_only_the_confirmation() {
     let connection = &setup.connection;
     tender_with_rates(connection, "tender", 1, TenderStatus::Evaluation);
     let tender_repository = TenderRowRepository::new(connection);
-    let before = tender_repository.find_one_by_id("tender").unwrap().unwrap();
+    let before = tender_repository
+        .find_one_by_id_any_store("tender")
+        .unwrap()
+        .unwrap();
 
     // The tender is read under its row's lock and written back as read, so a status another
     // writer set (a first evaluation outcome moving it to Evaluation) is kept: everything but
@@ -485,7 +491,10 @@ async fn confirming_rates_writes_back_only_the_confirmation() {
             vec![change(&nzd().id, 0.7, Utc::now().date_naive())],
         ))
         .unwrap();
-    let after = tender_repository.find_one_by_id("tender").unwrap().unwrap();
+    let after = tender_repository
+        .find_one_by_id_any_store("tender")
+        .unwrap()
+        .unwrap();
     assert!(after.exchange_rates_confirmed_datetime.is_some());
     assert_eq!(
         after,
@@ -548,7 +557,8 @@ async fn confirming_rates_while_a_first_outcome_moves_the_tender_keeps_both() {
             context()
                 .connection
                 .transaction_sync(|connection| {
-                    TenderRowRepository::new(connection).find_one_by_id_for_update("tender")?;
+                    TenderRowRepository::new(connection)
+                        .find_one_by_id_for_update(&mock_store_a().id, "tender")?;
                     held.wait();
                     std::thread::sleep(QUEUE_TIME * 2);
                     Ok::<_, RepositoryError>(())
@@ -588,7 +598,7 @@ async fn confirming_rates_while_a_first_outcome_moves_the_tender_keeps_both() {
 
     // The status the outcome set and the confirmation both stand.
     let tender = TenderRowRepository::new(connection)
-        .find_one_by_id("tender")
+        .find_one_by_id_any_store("tender")
         .unwrap()
         .unwrap();
     assert_eq!(tender.status, TenderStatus::Evaluation);
@@ -643,7 +653,8 @@ async fn finalising_while_rates_are_confirmed_keeps_both() {
             context()
                 .connection
                 .transaction_sync(|connection| {
-                    TenderRowRepository::new(connection).find_one_by_id_for_update("tender")?;
+                    TenderRowRepository::new(connection)
+                        .find_one_by_id_for_update(&mock_store_a().id, "tender")?;
                     held.wait();
                     std::thread::sleep(QUEUE_TIME * 2);
                     Ok::<_, RepositoryError>(())
@@ -680,7 +691,7 @@ async fn finalising_while_rates_are_confirmed_keeps_both() {
 
     // The finalisation stands, and so does the confirmation whenever it was accepted.
     let tender = TenderRowRepository::new(connection)
-        .find_one_by_id("tender")
+        .find_one_by_id_any_store("tender")
         .unwrap()
         .unwrap();
     assert_eq!(tender.status, TenderStatus::Finalised);
