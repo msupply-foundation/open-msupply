@@ -6838,6 +6838,125 @@ async fn a_store_on_the_servers_own_site_can_be_moved_and_disabled() {
     assert_eq!((central.site_id, central.is_disabled), (1, true));
 }
 
+/// `user_store_setup` on store a's site, where Anna, server admin, also has MS, disabled.
+async fn last_store_setup(name: &str) -> (StorageConnection, ServiceProvider, TempDir) {
+    let (connection, service_provider, dir) = user_store_setup(name).await;
+    grant_server_admin(&connection, "anna");
+    KeyValueStoreRepository::new(&connection)
+        .set_i32(KeyType::SettingsSyncSiteId, Some(mock_store_a().site_id))
+        .unwrap();
+    SiteRowRepository::new(&connection)
+        .upsert(&SiteRow {
+            id: 1,
+            code: "S1".to_string(),
+            name: "Site 1".to_string(),
+            ..Default::default()
+        })
+        .unwrap();
+    StoreRowRepository::new(&connection)
+        .upsert_one(&StoreRow {
+            site_id: mock_store_a().site_id,
+            is_disabled: true,
+            ..find_store(&connection, "store_ms").unwrap()
+        })
+        .unwrap();
+    (connection, service_provider, dir)
+}
+
+// covers: OMS-REG-CDIO-01.219
+
+#[actix_rt::test]
+async fn a_store_row_cannot_disable_or_move_away_your_last_store() {
+    let (connection, service_provider, dir) = last_store_setup("central_data_store_last").await;
+    let ctx = as_user(&service_provider, "anna");
+
+    // A disabled store isn't one Anna can log in to.
+    let path = write_file(
+        dir.path(),
+        store_sheet(vec![
+            store_row(&[("id", "store_a"), ("is_disabled", "TRUE")]),
+            store_row(&[("id", "store_a"), ("site_id", "1")]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (
+                2,
+                Some("is_disabled"),
+                "This is your last store on this server. You can't disable it, or you couldn't log in again"
+            ),
+            (
+                3,
+                Some("site_id"),
+                "This is your last store on this server. You can't move it to another site, or you couldn't log in again"
+            ),
+        ]
+    );
+    let store_a = find_store(&connection, "store_a").unwrap();
+    assert_eq!((store_a.site_id, store_a.is_disabled), (100, false));
+
+    // Enabling MS first leaves her a store.
+    let path = write_file(
+        dir.path(),
+        store_sheet(vec![
+            store_row(&[("id", "store_ms"), ("is_disabled", "FALSE")]),
+            store_row(&[("id", "store_a"), ("is_disabled", "TRUE")]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert!(find_store(&connection, "store_a").unwrap().is_disabled);
+}
+
+// covers: OMS-REG-CDIO-01.157, .167
+
+#[actix_rt::test]
+async fn a_disabled_store_doesnt_count_as_one_you_can_log_in_to() {
+    let (connection, service_provider, dir) =
+        last_store_setup("central_data_last_store_disabled_other").await;
+    let ctx = as_user(&service_provider, "anna");
+
+    let path = write_file(
+        dir.path(),
+        user_store_sheet(vec![user_store_row(&[
+            ("username", "anna"),
+            ("store_id", "store_a"),
+            ("delete", "DELETE"),
+        ])]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("delete"),
+            "This is your last store on this server. You can't take it away, or you couldn't log in again"
+        )]
+    );
+
+    let path = write_file(
+        dir.path(),
+        permission_sheet(vec![permission_row(&[
+            ("id", "anna_access_a"),
+            ("delete", "DELETE"),
+        ])]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors.len(), 1);
+    assert_eq!(summary.errors[0].column.as_deref(), Some("delete"));
+    assert_eq!(store_joins_of(&connection, "anna").len(), 2);
+}
+
 const JOIN_HEADERS: [&str; 9] = [
     "id",
     "store_code",
