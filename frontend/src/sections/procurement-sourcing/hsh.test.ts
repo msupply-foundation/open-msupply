@@ -4,7 +4,7 @@ import {
   afterUpload,
   blockerText,
   canPressUpload,
-  checkMovedTender,
+  checkChangedTender,
   downloadHint,
   downloadLabel,
   hshChip,
@@ -38,6 +38,7 @@ import {
   stageUploads,
 } from './routeChoice';
 import { confirmedNotice, showsReturnToPlanning } from './statusMoves';
+import { closingDateOnHshNote } from '../procurement/frame/tenderDetails';
 import {
   canSave,
   detailsFromHsh,
@@ -123,7 +124,7 @@ const check = (
   failureDescription: null,
   publishedDatetime: null,
   closingDatetime: null,
-  tender: { id: 't1', status: 'CONFIRMED' },
+  tender: { id: 't1', status: 'CONFIRMED', responseDeadlineDatetime: TOMORROW },
   ...extra,
 });
 
@@ -439,14 +440,24 @@ describe('OMS-REG-PRCM-HSH-03.14 a tender with no invited suppliers can be uploa
 
 describe('OMS-REG-PRCM-HSH-04.10 a completed upload makes the tender Advertised', () => {
   it('re-reads the tender once a check has moved it', () => {
+    const confirmed = {
+      status: 'CONFIRMED' as const,
+      responseDeadlineDatetime: TOMORROW,
+    };
     expect(
-      checkMovedTender(
-        check('OPEN', { tender: { id: 't1', status: 'ADVERTISED' } }),
-        'CONFIRMED'
+      checkChangedTender(
+        check('OPEN', {
+          tender: {
+            id: 't1',
+            status: 'ADVERTISED',
+            responseDeadlineDatetime: TOMORROW,
+          },
+        }),
+        confirmed
       )
     ).toBe(true);
-    expect(checkMovedTender(check('OPEN'), 'CONFIRMED')).toBe(false);
-    expect(checkMovedTender(undefined, 'CONFIRMED')).toBe(false);
+    expect(checkChangedTender(check('OPEN'), confirmed)).toBe(false);
+    expect(checkChangedTender(undefined, confirmed)).toBe(false);
   });
 
   it('shows the page waiting for bids, dated when HSH published it', () => {
@@ -511,7 +522,12 @@ describe("OMS-REG-PRCM-HSH-04.7 a check that can't reach HSH changes nothing, an
         check('UNREACHABLE').state === 'CLOSED'
       )
     ).toBe('waiting');
-    expect(checkMovedTender(check('UNREACHABLE'), 'CONFIRMED')).toBe(false);
+    expect(
+      checkChangedTender(check('UNREACHABLE'), {
+        status: 'CONFIRMED',
+        responseDeadlineDatetime: TOMORROW,
+      })
+    ).toBe(false);
   });
 
   it('shows no chip while the check is pending, or for Open and Closed, which the heading says', () => {
@@ -527,6 +543,90 @@ describe('OMS-REG-PRCM-HSH-04.8 a tender withdrawn on HSH keeps its status, and 
     expect(hshChipLabel('withdrawn')).toBe('tender.sourcing.hsh-withdrawn');
     expect(hshChip(check('CANCELLED'))).toBe('cancelled');
     expect(hshChipLabel('cancelled')).toBe('tender.sourcing.hsh-cancelled');
+  });
+});
+
+describe("OMS-REG-PRCM-HSH-07.1 a check saves HSH's closing date as the tender's deadline", () => {
+  const advertised = {
+    status: 'ADVERTISED' as const,
+    responseDeadlineDatetime: TOMORROW,
+  };
+  const checked = (deadline: string) =>
+    check('OPEN', {
+      closingDatetime: deadline,
+      tender: {
+        id: 't1',
+        status: 'ADVERTISED',
+        responseDeadlineDatetime: deadline,
+      },
+    });
+
+  it('re-reads the tender when the check saved a later closing date', () => {
+    expect(
+      checkChangedTender(checked('2026-12-01T10:00:00Z'), advertised)
+    ).toBe(true);
+  });
+
+  // OMS-REG-PRCM-HSH-07.5: one brought forward too, so Evaluate and the
+  // header follow it
+  it('re-reads the tender when the check brought the closing date forward', () => {
+    expect(checkChangedTender(checked(YESTERDAY), advertised)).toBe(true);
+  });
+
+  it('reads the same instant written another way as unchanged', () => {
+    expect(
+      checkChangedTender(checked('2026-11-25T10:00:00.000Z'), advertised)
+    ).toBe(false);
+  });
+
+  it("shows no separate HSH closing note once the tender has HSH's date", () => {
+    expect(hshClosesOn(checked(YESTERDAY), YESTERDAY)).toBeUndefined();
+  });
+});
+
+describe('OMS-REG-PRCM-HSH-07.7 where an uploaded tender shows its closing date, a note says to change it on HSH', () => {
+  const uploaded = {
+    advertisingRoute: 'HSH' as const,
+    hshUploadedDatetime: '2026-11-20T00:00:00Z',
+  };
+
+  it('notes it once the tender is uploaded, until finalised', () => {
+    for (const status of [
+      'CONFIRMED',
+      'ADVERTISED',
+      'RESPONSES_RECEIVED',
+      'EVALUATION',
+      'NEGOTIATION_AND_AWARD',
+    ] as const)
+      expect(closingDateOnHshNote({ ...uploaded, status })).toBe(
+        'tender.details.closing-date-on-hsh'
+      );
+    expect(
+      closingDateOnHshNote({ ...uploaded, status: 'FINALISED' })
+    ).toBeUndefined();
+  });
+
+  it('says nothing before the upload, or off the HSH route', () => {
+    expect(
+      closingDateOnHshNote({
+        ...uploaded,
+        hshUploadedDatetime: null,
+        status: 'CONFIRMED',
+      })
+    ).toBeUndefined();
+    expect(
+      closingDateOnHshNote({
+        ...uploaded,
+        advertisingRoute: 'OTHER',
+        status: 'ADVERTISED',
+      })
+    ).toBeUndefined();
+  });
+
+  it("names HSH's Extend Closing Date", () => {
+    expect(catalogue['tender.details.closing-date-on-hsh']).toBe(
+      'Change this date on Health Supply Hub, with Extend Closing Date.'
+    );
   });
 });
 

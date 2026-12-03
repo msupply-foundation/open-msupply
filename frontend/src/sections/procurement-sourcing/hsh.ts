@@ -804,9 +804,19 @@ export const hshClosesOn = (
 
 /**
  * Whether the tab refreshes the page's tender after a check: the check moved
- * it on (to Advertised, once HSH published it).
+ * it on (to Advertised, once HSH published it), or saved HSH's closing date as
+ * its response deadline (hsh rules § checking HSH), which Evaluate and the
+ * header follow.
  */
-export const checkMovedTender = (
+export const checkChangedTender = (
   check: Pick<HshCheck, 'tender'> | undefined,
-  status: TenderStatus | undefined
-): boolean => !!check && !!status && check.tender.status !== status;
+  tender:
+    Pick<TenderFrameFragment, 'status' | 'responseDeadlineDatetime'> | undefined
+): boolean => {
+  if (!check || !tender) return false;
+  if (check.tender.status !== tender.status) return true;
+  const saved = check.tender.responseDeadlineDatetime;
+  const shown = tender.responseDeadlineDatetime;
+  if (!saved || !shown) return saved !== shown;
+  return new Date(saved).getTime() !== new Date(shown).getTime();
+};

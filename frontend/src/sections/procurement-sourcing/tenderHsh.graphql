@@ -5,8 +5,8 @@
 # suppliers submitted there once HSH has closed it (rules § downloading quotes).
 #
 # Checking is a mutation because a check publishes a tender whose publishing
-# stopped, moves a published one to Advertised, and fills each invited
-# supplier's date sent.
+# stopped, moves a published one to Advertised, saves HSH's closing date as the
+# response deadline, and fills each invited supplier's date sent.
 # `timezoneOffset` is the browser's offset in hours, the day a date sent is
 # counted in.
 
@@ -85,9 +85,12 @@ mutation checkTenderOnHsh(
       failureDescription
       publishedDatetime
       closingDatetime
+      # The check saves HSH's closing date as the deadline, so the page reads
+      # the tender again when either moved
       tender {
         id
         status
+        responseDeadlineDatetime
       }
     }
   }

@@ -52,6 +52,7 @@ import { notCounted, type TrackSave } from '../procurement/frame/saveTracker';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { ToConfirmNotice } from '../procurement/frame/ToConfirmNotice';
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
+import { closingDateOnHshNote } from '../procurement/frame/tenderDetails';
 import { AddSuppliersWindow } from './AddSuppliersWindow';
 import { ConfirmTenderWindow } from './ConfirmTenderWindow';
 import { PageNoticeAlert } from '../procurement/frame/PageNoticeAlert';
@@ -85,7 +86,7 @@ import { SupplierWindow } from './SupplierWindow';
 import { ReturnToPlanningWindow } from './StatusMoveWindows';
 import { UploadToHshWindow } from './UploadToHshWindow';
 import {
-  checkMovedTender,
+  checkChangedTender,
   downloadHint,
   downloadLabel,
   downloadLocked,
@@ -246,7 +247,8 @@ export const SourceTab: Component = () => {
   // Where an uploaded tender has got to on HSH (hsh rules § checking HSH):
   // checked each time the tab opens, as the tab mounts on opening, and once
   // an upload completes. Read without suspending: the tab is open. A check
-  // that finds the tender published moves it to Advertised, so the page's
+  // that finds the tender published moves it to Advertised, and one that
+  // finds HSH's closing date changed saves it as the deadline, so the page's
   // tender is read again.
   const [hshCheckData] = createResource(
     () => {
@@ -278,9 +280,9 @@ export const SourceTab: Component = () => {
   createEffect(
     on(hshCheck, check => {
       if (
-        checkMovedTender(
+        checkChangedTender(
           check,
-          untrack(() => page.tender()?.status)
+          untrack(() => page.tender())
         )
       )
         page.refetch();
@@ -1062,7 +1064,12 @@ export const SourceTab: Component = () => {
                     </Text>
                     <Text>{pageText().line}</Text>
                     <Show when={hshPage() && card()}>
-                      {shown => <DatesCardView card={shown()} />}
+                      {shown => (
+                        <DatesCardView
+                          card={shown()}
+                          note={closingDateOnHshNote(page.tender())}
+                        />
+                      )}
                     </Show>
                     <Show
                       when={

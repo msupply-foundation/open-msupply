@@ -302,3 +302,19 @@ export const tenderOfStore = <T extends Pick<Tender, 'storeId'>>(
   tender: T | undefined,
   storeId: string
 ): T | undefined => (tender?.storeId === storeId ? tender : undefined);
+
+/**
+ * Once a tender is uploaded, Health Supply Hub owns its dates (spec/procurement
+ * hsh rules § checking HSH): where the closing date shows, a note says it is
+ * changed there. None before upload, and once finalised.
+ */
+export const closingDateOnHshNote = (
+  tender:
+    | Pick<Tender, 'status' | 'hshUploadedDatetime' | 'advertisingRoute'>
+    | undefined
+): string | undefined =>
+  tender?.advertisingRoute === 'HSH' &&
+  tender.hshUploadedDatetime &&
+  tender.status !== 'FINALISED'
+    ? t('tender.details.closing-date-on-hsh')
+    : undefined;

@@ -250,7 +250,11 @@ export const ChangeRouteWindow = (props: {
  * The dates card, from confirming on: label beside value, Advertised from and
  * Quotes close with a countdown, or Quotes closed alone after the deadline.
  */
-export const DatesCardView = (props: { card: DatesCard }) => {
+export const DatesCardView = (props: {
+  card: DatesCard;
+  /** Under the dates: where they are changed, once HSH owns them. */
+  note?: string;
+}) => {
   const rows = (): { label: string; value: string }[] => {
     const card = props.card;
     if (card.kind === 'closed')
@@ -284,6 +288,13 @@ export const DatesCardView = (props: { card: DatesCard }) => {
           </LabelledValue>
         )}
       </For>
+      <Show when={props.note}>
+        {note => (
+          <Text variant="bodySmall" data-testid="tender-source-dates-on-hsh">
+            {note()}
+          </Text>
+        )}
+      </Show>
     </Stack>
   );
 };
