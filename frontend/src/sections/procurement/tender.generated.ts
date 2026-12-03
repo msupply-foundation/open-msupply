@@ -29,6 +29,16 @@ export type TenderFrameFragment = {
   username: string;
 } | null;
   hshUrl: string | null;
+  hshDownloadNotLoaded: Array<{
+  reason: "UNLINKED_ORGANISATION" | "SEVERAL_SUPPLIERS_LINKED" | "SUPPLIER_NOT_VISIBLE" | "CURRENCY_MISSING" | "MANUFACTURER_NOT_LISTED" | "FIGURES_NOT_USABLE" | "TENDER_LINE_NOT_FOUND" | "ATTACHMENT_NOT_LOADED";
+  hshName: string | null;
+  hshCode: string | null;
+  supplier: string | null;
+  suppliers: Array<string>;
+  currency: string | null;
+  quoteCount: number | null;
+  fileName: string | null;
+}>;
   confirmedDatetime: string | null;
   confirmedBy: {
   username: string;
@@ -58,7 +68,7 @@ export type TenderFrameResult = {
 };
 
 export const TenderFrame = {
-  query: "query tenderFrame($storeId: String!, $id: String!, $timezoneOffset: Int) {\n  tender(storeId: $storeId, id: $id, timezoneOffset: $timezoneOffset) {\n    __typename\n    ... on TenderNode {\n      ...TenderFrame\n    }\n  }\n}\n\nfragment TenderFrame on TenderNode {\n  id\n  storeId\n  number\n  status\n  sourcingType\n  advertisingRoute\n  description\n  method\n  term\n  contractPeriodYears\n  contractPeriodMonths\n  contractEndDate\n  reference\n  responseDeadlineDatetime\n  plannedAdvertisementDatetime\n  advertisedDatetime\n  finaliseReason\n  finaliseComment\n  finalisedDatetime\n  finaliseReasons\n  hshUploadStartedDatetime\n  hshUploadedDatetime\n  hshUploadedBy {\n    username\n  }\n  hshUrl\n  confirmedDatetime\n  confirmedBy {\n    username\n  }\n}",
+  query: "query tenderFrame($storeId: String!, $id: String!, $timezoneOffset: Int) {\n  tender(storeId: $storeId, id: $id, timezoneOffset: $timezoneOffset) {\n    __typename\n    ... on TenderNode {\n      ...TenderFrame\n    }\n  }\n}\n\nfragment TenderFrame on TenderNode {\n  id\n  storeId\n  number\n  status\n  sourcingType\n  advertisingRoute\n  description\n  method\n  term\n  contractPeriodYears\n  contractPeriodMonths\n  contractEndDate\n  reference\n  responseDeadlineDatetime\n  plannedAdvertisementDatetime\n  advertisedDatetime\n  finaliseReason\n  finaliseComment\n  finalisedDatetime\n  finaliseReasons\n  hshUploadStartedDatetime\n  hshUploadedDatetime\n  hshUploadedBy {\n    username\n  }\n  hshUrl\n  hshDownloadNotLoaded {\n    reason\n    hshName\n    hshCode\n    supplier\n    suppliers\n    currency\n    quoteCount\n    fileName\n  }\n  confirmedDatetime\n  confirmedBy {\n    username\n  }\n}",
 } as TypedDocument<TenderFrameResult, TenderFrameVariables>;
 
 export type FinaliseTenderVariables = {

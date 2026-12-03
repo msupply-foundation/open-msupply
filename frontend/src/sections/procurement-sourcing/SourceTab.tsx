@@ -3,6 +3,7 @@ import {
   createMemo,
   createResource,
   createSignal,
+  For,
   on,
   onCleanup,
   Match,
@@ -99,6 +100,7 @@ import {
   hshUploadProgress,
   isUploadedToHsh,
   lostDownloadLanded,
+  notLoadedLines,
   showsUploadAction,
 } from './hsh';
 import {
@@ -686,6 +688,11 @@ export const SourceTab: Component = () => {
   const closesOn = () =>
     hshClosesOn(hshCheck(), page.tender()?.responseDeadlineDatetime);
   const hshUrl = () => page.tender()?.hshUrl ?? undefined;
+  // What the latest download couldn't load (hsh ui-surface H4), but while the
+  // download's own notice lists it.
+  const notLoaded = createMemo(() =>
+    notLoadedLines(page.tender(), page.notice())
+  );
 
   // Download bids (hsh rules § downloading quotes), at once, as the tenders
   // prototype has it. A refusal shows in the band, with Health Supply Hub's
@@ -962,6 +969,20 @@ export const SourceTab: Component = () => {
               />
             </div>
           )}
+        </Show>
+        {/* What the latest download couldn't load, until a later download
+            loads it: kept on the tender, so it shows each time the tab
+            opens. */}
+        <Show when={notLoaded().length > 0}>
+          <div class={styles.note}>
+            {/* Drawn as the download's notice is, which it outlasts. */}
+            <Alert severity="warning" testId="tender-source-not-loaded">
+              <strong>{t('tender.sourcing.hsh-not-loaded-heading')}</strong>
+              <ul data-testid="tender-source-not-loaded-details">
+                <For each={notLoaded()}>{line => <li>{line}</li>}</For>
+              </ul>
+            </Alert>
+          </div>
         </Show>
         {/* The step note, the page's "To confirm" notice as Plan's and
             Items' are. */}

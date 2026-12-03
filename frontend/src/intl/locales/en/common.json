@@ -5207,6 +5207,7 @@
   "tender.sourcing.hsh-none-submitted_bid": "No supplier submitted a bid on Health Supply Hub. You can finalise the tender with the reason No bids received.",
   "tender.sourcing.hsh-not-linked": "{{organisation}} isn't linked to a supplier, so its quotes weren't loaded. Link it in legacy mSupply, then download again.",
   "tender.sourcing.hsh-not-linked_bid": "{{organisation}} isn't linked to a supplier, so its bids weren't loaded. Link it in legacy mSupply, then download again.",
+  "tender.sourcing.hsh-not-loaded-heading": "The last download from Health Supply Hub couldn't load everything.",
   "tender.sourcing.hsh-not-reachable": "Health Supply Hub not reachable",
   "tender.sourcing.hsh-not-uploaded": "This tender hasn't been uploaded to Health Supply Hub.",
   "tender.sourcing.hsh-not-visible": "{{supplier}} isn't a supplier in this store, so its quotes weren't loaded. In legacy mSupply, make it visible in this store as a supplier, then download again.",

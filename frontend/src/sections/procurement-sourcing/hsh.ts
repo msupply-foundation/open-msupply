@@ -529,6 +529,9 @@ export const downloadHint = (
       })
     : undefined;
 
+/** The notice a download leaves, which lists what it couldn't load. */
+const DOWNLOADED_NOTICE_ID = 'tender-source-downloaded';
+
 type DownloadNode = Extract<
   DownloadTenderQuotesFromHshResult['downloadTenderQuotesFromHsh'],
   { __typename: 'TenderHshDownloadNode' }
@@ -646,7 +649,7 @@ export const downloadNotice = (download: DownloadNode): PageNotice => {
   return {
     headline,
     detail: rest.length > 0 ? rest.join(' ') : undefined,
-    testId: 'tender-source-downloaded',
+    testId: DOWNLOADED_NOTICE_ID,
     atStatus: download.tender.status,
     severity: details.length > 0 ? 'warning' : 'success',
     lines: details,
@@ -820,3 +823,26 @@ export const checkChangedTender = (
   if (!saved || !shown) return saved !== shown;
   return new Date(saved).getTime() !== new Date(shown).getTime();
 };
+
+// ── What the latest download couldn't load ──────────────────────────────────
+
+/**
+ * What the tender's latest download couldn't load, one line each, listed on
+ * the Source tab until a later download loads it (hsh rules § downloading
+ * quotes, ui-surface H4): on the HSH route, until the tender is finalised.
+ * None while the download's own notice is on the tab, as it lists the same.
+ */
+export const notLoadedLines = (
+  tender:
+    | Pick<
+        TenderFrameFragment,
+        'status' | 'advertisingRoute' | 'hshDownloadNotLoaded'
+      >
+    | undefined,
+  notice: Pick<PageNotice, 'testId'> | undefined
+): string[] =>
+  tender?.advertisingRoute === 'HSH' &&
+  tender.status !== 'FINALISED' &&
+  notice?.testId !== DOWNLOADED_NOTICE_ID
+    ? tender.hshDownloadNotLoaded.map(notLoadedText)
+    : [];
