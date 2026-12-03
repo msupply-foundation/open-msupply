@@ -431,7 +431,7 @@ mod test {
         );
     }
 
-    // covers: OMS-REG-REPL-04.112
+    // covers: OMS-REG-REPL-04.113
     #[actix_rt::test]
     async fn an_internal_order_takes_no_new_line_for_an_inactive_item() {
         let inactive = ItemRow {
