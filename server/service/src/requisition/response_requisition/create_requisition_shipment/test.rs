@@ -14,7 +14,8 @@ mod test_update {
     use repository::mock::{mock_new_response_program_requisition, mock_store_a, mock_store_b};
     use repository::{EqualFilter, ItemRow, ItemRowRepository};
     use repository::{
-        InvoiceLineFilter, InvoiceLineRepository, InvoiceRowRepository,
+        InvoiceFilter, InvoiceLineFilter, InvoiceLineRepository, InvoiceRepository,
+        InvoiceRowRepository,
         mock::{
             MockDataInserts, mock_finalised_response_requisition,
             mock_new_response_requisition_for_update_test, mock_new_response_requisition_test,
@@ -136,6 +137,52 @@ mod test_update {
                 ),
             Err(InsertOutboundShipmentUnallocatedLineError::ItemNotFound)
         );
+    }
+
+    // covers: OMS-REG-DIST-06.50
+    #[actix_rt::test]
+    async fn only_inactive_items_left_to_supply_raise_nothing() {
+        let (_, connection, connection_manager, _) = setup_all(
+            "create_requisition_shipment_only_inactive_items",
+            MockDataInserts::all(),
+        )
+        .await;
+        let items = ItemRowRepository::new(&connection);
+        for item_id in [mock_item_a().id, mock_item_b().id] {
+            items
+                .upsert_one(&ItemRow {
+                    is_active: false,
+                    ..items.find_one_by_id(&item_id).unwrap().unwrap()
+                })
+                .unwrap();
+        }
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_a().id, "".to_string())
+            .unwrap();
+        let requisition_id = mock_new_response_requisition_test().requisition.id;
+        let shipments = || {
+            InvoiceRepository::new(&connection)
+                .count(Some(
+                    InvoiceFilter::new()
+                        .requisition_id(EqualFilter::equal_to(requisition_id.clone())),
+                ))
+                .unwrap()
+        };
+        let before = shipments();
+
+        assert_eq!(
+            service_provider
+                .requisition_service
+                .create_requisition_shipment(
+                    &context,
+                    CreateRequisitionShipment {
+                        response_requisition_id: requisition_id.clone(),
+                    },
+                ),
+            Err(ServiceError::NothingRemainingToSupply)
+        );
+        assert_eq!(shipments(), before);
     }
 
     #[actix_rt::test]

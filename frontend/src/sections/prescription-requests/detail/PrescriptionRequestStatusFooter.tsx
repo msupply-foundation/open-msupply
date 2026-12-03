@@ -1,6 +1,5 @@
 import { createSignal, Show, type Component } from 'solid-js';
 import { formatList, t, tPlural } from '../../../intl';
-import { graphqlFetch } from '../../../api/graphql';
 import { Button } from '../../../ui/elements/buttons/Button';
 import { CancelButton } from '../../../ui/elements/buttons/StandardButtons';
 import { createAction } from '../../../ui/utils/keyActions';
@@ -20,10 +19,8 @@ import {
   statusSteps,
 } from '../prescriptionRequestStatus';
 import { savePrescriptionRequest } from './prescriptionRequestUpdate';
-import {
-  PrescriptionRequestInactiveItems,
-  type PrescriptionRequestFieldsFragment,
-} from './prescriptionRequestDetail.generated';
+import { inactiveItems as findInactiveItems } from '../../../domain/item';
+import type { PrescriptionRequestFieldsFragment } from './prescriptionRequestDetail.generated';
 
 // The detail status footer (spec/prescription-requests/ui-surface.md S3 §
 // status footer): the lifecycle crumbs and — while New — the hand-over action
@@ -67,13 +64,13 @@ export const PrescriptionRequestStatusFooter: Component<
     if (props.node.lines.totalCount === 0) return setNoLinesOpen(true);
     // An item made inactive since it was prescribed blocks too, naming it
     // (OMS-REG-DIS-09.28); the server refuses the same.
-    const result = await graphqlFetch(PrescriptionRequestInactiveItems, {
-      storeId: props.storeId,
-      itemIds: props.node.lines.nodes.map(line => line.itemId),
-    });
-    if (result.kind !== 'success') return;
-    const inactive = result.data.items.nodes.map(item => item.name);
-    if (inactive.length > 0) return setInactiveItems(inactive);
+    const inactive = await findInactiveItems(
+      props.storeId,
+      props.node.lines.nodes.map(line => line.itemId)
+    );
+    if (!inactive) return;
+    if (inactive.length > 0)
+      return setInactiveItems(inactive.map(item => item.name));
     setConfirmOpen(true);
   };
 

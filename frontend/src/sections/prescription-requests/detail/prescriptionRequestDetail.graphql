@@ -131,23 +131,3 @@ mutation deletePrescriptionRequestLines($storeId: String!, $ids: [String!]!) {
     }
   }
 }
-
-# The request's items that are no longer active: the hand-over is refused while
-# any line holds one (rules § the hand-over).
-query prescriptionRequestInactiveItems(
-  $storeId: String!
-  $itemIds: [String!]!
-) {
-  items(
-    storeId: $storeId
-    filter: { id: { equalAny: $itemIds }, isActive: false }
-  ) {
-    ... on ItemConnector {
-      __typename
-      nodes {
-        id
-        name
-      }
-    }
-  }
-}

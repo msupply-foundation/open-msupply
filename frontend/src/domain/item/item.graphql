@@ -56,3 +56,20 @@ query itemsWithStock(
     }
   }
 }
+
+# Which of the given items are no longer active: a document checks before an
+# action that would need them (spec/stock rules › inactive items).
+query inactiveItems($storeId: String!, $itemIds: [String!]!) {
+  items(
+    storeId: $storeId
+    filter: { id: { equalAny: $itemIds }, isActive: false }
+  ) {
+    ... on ItemConnector {
+      __typename
+      nodes {
+        id
+        name
+      }
+    }
+  }
+}

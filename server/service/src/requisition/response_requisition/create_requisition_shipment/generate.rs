@@ -103,10 +103,6 @@ pub fn generate_invoice_lines(
         let item_row = ItemRowRepository::new(connection)
             .find_one_by_id(requisition_line_supply_status.item_id())?
             .ok_or(OutError::ProblemFindingItem)?;
-        // An inactive item takes no placeholder; its stock is issued from the line editor.
-        if !item_row.is_active {
-            continue;
-        }
 
         invoice_line_rows.push(InvoiceLineRow {
             id: uuid(),
