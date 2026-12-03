@@ -3487,6 +3487,7 @@
   "messages.import-replaces-warning": "هشدار: وارد کردن ترجمه‌ها، تمام ترجمه‌های سفارشی موجود را جایگزین می‌کند، لطفاً ابتدا دانلود کنید تا از دست دادن داده‌ها جلوگیری شود.",
   "messages.import-warning-on-upload": "هشدار برخی مقادیر تجزیه نشدند. لطفاً برطرف کنید یا هنگام بارگذاری نادیده گرفته می‌شوند",
   "messages.imported": "وارد شد",
+  "messages.inactive-item-prescribed-needs-stock": "این واکسین و مواد خشک دیگر فعال نیست، بنابراین مقدار تجویز شده آن فقط زمانی ذخیره می‌شود که موجودی آن توزیع شود.",
   "messages.inbound-shipment-created-on": "محموله ورودی در {{date}} ایجاد شد",
   "messages.inbound-shipment-line-saved": "ذخیره شد 🥳",
   "messages.insurance-created": "بیمه با موفقیت ایجاد شد",

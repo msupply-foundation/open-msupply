@@ -869,6 +869,7 @@
   "messages.finalise-tender-no-purchase-order": "Seidauk kria orden kompra ruma husi tender ida ne'e. Bainhira finaliza ona, labele kria tan orden.",
   "messages.finalised-stock-take": "Stocktake ida ne'e finaliza ona no labele tan atu hadia",
   "messages.hsh-connected": "Konekta ona ba {{organisation}} hanesan {{username}}.",
+  "messages.inactive-item-prescribed-needs-stock": "Item ne'e la'ós ona ativu, nune'e nia kuantidade preskrita bele salva de'it ho Stock ne'ebé dispensa ona.",
   "messages.inbound-shipment-created-on": "Remessa sasan tama kria iha {{date}}",
   "messages.internal-order-created-on": "Pedidu Internal kria iha {{date}}",
   "messages.line-errors_one": "Lina {{ count }} iha erru.",

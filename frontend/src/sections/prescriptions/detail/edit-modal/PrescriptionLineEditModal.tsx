@@ -60,6 +60,7 @@ import {
   allocateUnits,
   buildSaveInput,
   canSave,
+  prescribedNeedsStock,
   draftAvailableUnits,
   scanNarrowing,
   seedDraftLines,
@@ -265,6 +266,7 @@ const Body = (props: PrescriptionLineEditModalProps) => {
 
   const [lines, setLines] = createStore<DraftLine[]>([]);
   const [itemInfo, setItemInfo] = createSignal<ItemInfo>();
+  const [itemIsActive, setItemIsActive] = createSignal(true);
   const [prescribedQuantity, setPrescribedQuantity] = createSignal<number>();
   const [note, setNote] = createSignal('');
   const [abbrevEntry, setAbbrevEntry] = createSignal('');
@@ -306,6 +308,7 @@ const Body = (props: PrescriptionLineEditModalProps) => {
     const draft = result.data.draftStockOutLines;
     const item = result.data.items.nodes[0];
     setItemInfo(item);
+    setItemIsActive(result.data.activeItem.totalCount > 0);
     // A vaccine under the doses preference opens in the doses lens (.63);
     // everything else in units. State stays unit-denominated either way —
     // the lens only shapes the fields' entry/display.
@@ -577,6 +580,7 @@ const Body = (props: PrescriptionLineEditModalProps) => {
       dirty: dirty(),
       allocatedUnits: allocatedUnits(),
       prescribedQuantity: prescribedQuantity(),
+      itemIsActive: itemIsActive(),
     });
 
   const save = async (): Promise<boolean> => {
@@ -675,6 +679,7 @@ const Body = (props: PrescriptionLineEditModalProps) => {
     cancelAllocate();
     setItemId(undefined);
     setItemInfo(undefined);
+    setItemIsActive(true);
     setLines(reconcile([]));
     setPrescribedQuantity(undefined);
     setNote('');
@@ -1039,6 +1044,17 @@ const Body = (props: PrescriptionLineEditModalProps) => {
             which only restates the request the field already shows. Dropping
             it took every catalog: an unmatched {{ token }} renders as itself,
             so a stale translation would have shown the raw name. */}
+          <Show
+            when={prescribedNeedsStock({
+              itemIsActive: itemIsActive(),
+              allocatedUnits: allocatedUnits(),
+              prescribedQuantity: prescribedQuantity(),
+            })}
+          >
+            <Alert severity="info" testId="prescription-inactive-needs-stock">
+              {t('messages.inactive-item-prescribed-needs-stock')}
+            </Alert>
+          </Show>
           <Show when={shortfall() > 0}>
             <Alert severity="warning" testId="prescription-shortfall-warning">
               {t(

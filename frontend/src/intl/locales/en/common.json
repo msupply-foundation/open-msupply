@@ -3418,6 +3418,7 @@
   "messages.import-replaces-warning": "WARNING: importing translations will replace all the existing custom translations, please download first to avoid losing data.",
   "messages.import-warning-on-upload": "Warning some values failed to parse. Please fix or these will be ignored on upload",
   "messages.imported": "Imported",
+  "messages.inactive-item-prescribed-needs-stock": "This item is no longer active, so its prescribed quantity can only be saved with stock dispensed.",
   "messages.inbound-shipment-created-on": "Inbound shipment created on {{date}}",
   "messages.inbound-shipment-line-saved": "Line saved",
   "messages.insurance-created": "Insurance created successfully",

@@ -1983,6 +1983,7 @@
   "messages.import-error-on-upload": "خطأ في الاستيراد عند التحميل. يرجى إصلاح الأخطاء وإعادة التحميل",
   "messages.import-generic": "تم الاستيراد بنجاح",
   "messages.import-warning-on-upload": "تحذير فشل تحليل بعض القيم. يرجى الإصلاح وإلا سيتم تجاهلها عند التحميل",
+  "messages.inactive-item-prescribed-needs-stock": "هذا العنصر لم يعد نشطًا، لذا لا يمكن حفظ الكمية الموصوفة له إلا مع صرف مخزون منه.",
   "messages.inbound-shipment-created-on": "تم إنشاء شحنة داخلة بتاريخ {{date}}",
   "messages.internal-order-created-on": "طلب داخلي تم إنشاؤه في {{date}}",
   "messages.invalid-file": "ملف غير صالح",

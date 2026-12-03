@@ -3656,6 +3656,7 @@
   "messages.import-replaces-warning": "ATTENTION : importer des traductions remplacera les traductions existantes. Téléchargez-les d’abord pour éviter toute perte de données.",
   "messages.import-warning-on-upload": "Alerte : certaines valeurs n'ont pas pu être analysées. Veuillez corriger ces valeurs, sinon elles seront ignorées lors de l'import",
   "messages.imported": "Importé",
+  "messages.inactive-item-prescribed-needs-stock": "Cet article n'est plus actif : sa quantité prescrite ne peut être sauvegardée qu'avec du stock délivré.",
   "messages.inbound-shipment-created-on": "Livraison entrante créée le {{date}}",
   "messages.inbound-shipment-line-saved": "Sauvergardé 🥳",
   "messages.insurance-created": "Assurance créée avec succès",

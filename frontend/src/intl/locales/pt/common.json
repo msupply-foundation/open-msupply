@@ -2700,6 +2700,7 @@
   "messages.import-replaces-warning": "AVISO: a importação de traduções substituirá todas as traduções personalizadas existentes; por favor, faça primeiro uma cópia de segurança para evitar a perda de dados.",
   "messages.import-warning-on-upload": "Aviso: alguns valores falharam ao ser analisados. Por favor conserte ou estes serão ignorados no carregamento",
   "messages.imported": "Importado",
+  "messages.inactive-item-prescribed-needs-stock": "Este artigo já não está ativo, por isso a sua quantidade prescrita só pode ser salva com estoque dispensado.",
   "messages.inbound-shipment-created-on": "Entrada criada em {{date}}",
   "messages.inbound-shipment-line-saved": "Salvo 🥳",
   "messages.insurance-created": "Seguro criado com sucesso",

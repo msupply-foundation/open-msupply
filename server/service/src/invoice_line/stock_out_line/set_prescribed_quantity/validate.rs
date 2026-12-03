@@ -13,7 +13,7 @@ pub fn validate(
     store_id: &str,
     input: &SetPrescribedQuantity,
 ) -> Result<ItemRow, SetPrescribedQuantityError> {
-    // An inactive item's stock can still be dispensed.
+    // An inactive item's stock can still be dispensed, but it takes no new placeholder (mod.rs).
     let item_row = check_item_exists_including_inactive(connection, &input.item_id)?
         .ok_or(SetPrescribedQuantityError::ItemNotFound)?;
 

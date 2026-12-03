@@ -1820,6 +1820,7 @@
   "messages.import-error-on-upload": "Error de importación al subir el archivo. Por favor, corrige los errores y vuelve a subirlo",
   "messages.import-generic": "Importación exitosa",
   "messages.import-warning-on-upload": "Advertencia: algunos valores no se pudieron analizar. Por favor, corrígelos o serán ignorados al subir",
+  "messages.inactive-item-prescribed-needs-stock": "Este artículo ya no está activo, por lo que su cantidad prescrita solo se puede guardar si se dispensan existencias.",
   "messages.inbound-shipment-created-on": "Entrada creada el {{date}}",
   "messages.internal-order-created-on": "Orden Interna creada el {{date}}",
   "messages.invalid-file": "Archivo inválido",

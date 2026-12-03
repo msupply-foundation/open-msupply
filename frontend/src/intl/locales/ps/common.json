@@ -3487,6 +3487,7 @@
   "messages.import-replaces-warning": "خبرداری: د ژباړو وارداتول به ټولې موجودې دودیزې ژباړې بدلې کړي، مهرباني وکړئ د معلوماتو له لاسه ورکولو د مخنیوي لپاره لومړی ډاونلوډ کړئ.",
   "messages.import-warning-on-upload": "خبرداری ځینې ارزښتونه په پارس کولو کې پاتې راغلل. مهرباني وکړئ سم کړئ یا دا به په اپلوډ کې له پامه غورځول شي",
   "messages.imported": "وارد شو",
+  "messages.inactive-item-prescribed-needs-stock": "دا توکی نور فعال نه دی، نو ټاکل شوی مقدار یې یوازې هغه وخت خوندي کېدای شي چې ذخیره یې توزیع شي.",
   "messages.inbound-shipment-created-on": "دننه بار وړل په {{date}} جوړ شوی",
   "messages.inbound-shipment-line-saved": "خوندي شوی 🥳",
   "messages.insurance-created": "بیمه په بریالیتوب سره رامینځته شوه",
