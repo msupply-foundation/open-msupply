@@ -52,7 +52,7 @@ import { ALT_M } from '@/ui/utils/shortcuts';
 import { remToPx } from '@/ui/utils/rem';
 import { smoothScrollOptions, useIsCompact } from '@/ui/utils/createMediaQuery';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
-import { createLatestSaves } from '../procurement/frame/latestSaves';
+import { createLatestSaves, createSaveQueue } from '@/domain/debouncedEdit';
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
 import { ChangeQuoteWindow } from '../procurement-sourcing/ChangeQuoteWindow';
 import {
@@ -100,7 +100,6 @@ import {
   linePriceDetails,
   quotedPricePerPackText,
 } from './evaluateLineCurrency';
-import { createSaveQueue } from './saveQueue';
 import {
   choiceInput,
   choiceOf,
@@ -452,7 +451,8 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
   // waits in the line's queue, then asks for what the quote isn't yet.
   const choices = createLatestSaves<QuoteChoice>({
     keyOf: quoteChoiceKey,
-    queue: (choice, job) => queueSave(choice.lineId, job),
+    queue: queueSave,
+    laneOf: choice => choice.lineId,
     send: choice =>
       untrack(() =>
         sendEvaluation(choice.quoteId, current => {

@@ -1,6 +1,7 @@
 import { createRoot } from 'solid-js';
 import { describe, expect, it } from 'vitest';
-import { createLatestSaves } from './latestSaves';
+import { createLatestSaves } from './createLatestSaves';
+import { createSaveQueue } from './createSaveQueue';
 
 /*
  * A tender tab's saves made straight from its fields show the latest choice at
@@ -153,21 +154,53 @@ describe('createLatestSaves', () => {
     expect(saves.choices()).toEqual([]);
   });
 
-  it("runs each save in the page's own queue when given one", async () => {
+  it("runs each save in its lane of the screen's own queue when given one", async () => {
     const queued: string[] = [];
+    const lanes = createSaveQueue();
+    const queue = <T,>(lane: string, job: () => Promise<T>) => {
+      queued.push(lane);
+      return lanes(lane, job);
+    };
     const saves = createRoot(() =>
       createLatestSaves<Change & { line: string }>({
         keyOf: change => `${change.line}:${change.field}`,
         send: async () => true,
-        queue: (change, job) => {
-          queued.push(change.line);
-          return job();
-        },
+        queue,
+        laneOf: change => change.line,
       })
     );
     await saves.save({ line: 'L1', field: 'rank', value: '2' });
     await saves.save({ line: 'L2', field: 'rank', value: '1' });
     expect(queued).toEqual(['L1', 'L2']);
+  });
+
+  it("queues other work in the screen's own queue, behind the saves in its lane", async () => {
+    const lanes = createSaveQueue();
+    const sent: { line: string; answer: (kept: boolean) => void }[] = [];
+    const saves = createRoot(() =>
+      createLatestSaves<Change & { line: string }>({
+        keyOf: change => `${change.line}:${change.field}`,
+        send: change =>
+          new Promise<boolean>(answer => {
+            sent.push({ line: change.line, answer });
+          }),
+        queue: lanes,
+        laneOf: change => change.line,
+      })
+    );
+    saves.save({ line: 'L1', field: 'rank', value: '2' });
+    const order: string[] = [];
+    const sameLine = saves.run(async () => {
+      order.push('L1 note');
+    }, 'L1');
+    const otherLine = saves.run(async () => {
+      order.push('L2 note');
+    }, 'L2');
+    await otherLine;
+    expect(order).toEqual(['L2 note']);
+    sent[0].answer(true);
+    await sameLine;
+    expect(order).toEqual(['L2 note', 'L1 note']);
   });
 
   it('queues other work behind the saves already made', async () => {

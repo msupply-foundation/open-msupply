@@ -33,6 +33,11 @@ import { createSignal, onCleanup, untrack } from 'solid-js';
  *
  * Dispose saves what is pending rather than dropping it (a no-Save-button
  * screen — the same durability rule as createDebouncedEdit).
+ *
+ * For one typed field. Clicks and picks that save at once with no pause, over
+ * many fields or ones that come and go, where one field's save can change
+ * another's, or where the screen shows what still waits on the server, use
+ * createLatestSaves instead (the tender tabs' fields, #2926).
  */
 
 export interface DebouncedFieldOptions<V> {

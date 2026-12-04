@@ -25,7 +25,7 @@ import { StatusBadge } from '@/ui/elements/feedback/StatusBadge';
 import { FilterBar } from '@/ui/elements/selectors/FilterBar';
 import { DataTable, type Column } from '@/ui/elements/table/DataTable';
 import { createRowDrag } from '@/ui/elements/table/createRowDrag';
-import { createLatestSaves } from '../procurement/frame/latestSaves';
+import { createLatestSaves } from '@/domain/debouncedEdit';
 import { RowDragHandle } from '@/ui/elements/table/RowDragHandle';
 import { getNumberCell, getTextCell } from '@/ui/elements/table/tableHelpers';
 import { Text } from '@/ui/elements/typography/Text';

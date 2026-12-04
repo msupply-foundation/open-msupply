@@ -36,7 +36,7 @@ import {
 import { PlanDetailsCard } from './PlanDetailsCard';
 import { PlanNotesField } from './PlanNotesField';
 import { ToConfirmNotice } from '../procurement/frame/ToConfirmNotice';
-import { createLatestSaves } from '../procurement/frame/latestSaves';
+import { createLatestSaves } from '@/domain/debouncedEdit';
 import {
   basicsUpdateInput,
   changesInBasicsWindow,
