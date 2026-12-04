@@ -1,4 +1,4 @@
-import { createSignal, For } from 'solid-js';
+import { createSignal, For, Show } from 'solid-js';
 import { ContentContainer } from '../ui/layout/ContentContainer/ContentContainer';
 import { Stack } from '../ui/layout/Stack/Stack';
 import { DashboardCard } from '../ui/elements/dashboard/DashboardCard';
@@ -15,6 +15,9 @@ import { Comment } from '../ui/elements/feedback/Comment';
 import { InfoTooltip } from '../ui/elements/feedback/InfoTooltip';
 import { ErrorDetails } from '../ui/elements/feedback/ErrorDetails';
 import { Spinner } from '../ui/elements/feedback/Spinner';
+import { LiveRegion } from '../ui/elements/feedback/LiveRegion';
+import { Button } from '../ui/elements/buttons/Button';
+import { Text } from '../ui/elements/typography/Text';
 import { TextField } from '../ui/elements/inputs/TextField';
 import { Checkbox } from '../ui/elements/inputs/Checkbox';
 import {
@@ -109,12 +112,26 @@ export const feedbackMetadata: PageMetadata = {
       title: 'Spinner',
       searchTerms: ['loading', 'wait', 'progress', 'busy', 'ring'],
     },
+    {
+      id: 'feedback-live-region',
+      title: 'Live region',
+      searchTerms: [
+        'live region',
+        'status',
+        'announce',
+        'screen reader',
+        'aria-live',
+        'polite',
+        'counts',
+      ],
+    },
   ],
 };
 
 export const FeedbackShowcase = () => {
   const [menuStatus, setMenuStatus] = createSignal('PENDING');
   const menuChip = () => ENCOUNTER_STATUSES.find(s => s.value === menuStatus());
+  const [picked, setPicked] = createSignal(false);
   return (
     <ContentContainer size="form" align="start">
       <Stack gap="lg">
@@ -315,11 +332,11 @@ export const FeedbackShowcase = () => {
 
           <Lead>
             <strong>Line appearance.</strong> <code>appearance="line"</code>{' '}
-            drops the panel: the severity's icon, darkened toward the body
-            text, before body-coloured text, on whatever the page is. For a
-            notice that should not read as a filled banner beside other marks
-            in the same tone — a tender page's "Needed before you confirm" line
-            under a step's amber "!". Words in it that act on the screen are an{' '}
+            drops the panel: the severity's icon, darkened toward the body text,
+            before body-coloured text, on whatever the page is. For a notice
+            that should not read as a filled banner beside other marks in the
+            same tone — a tender page's "Needed before you confirm" line under a
+            step's amber "!". Words in it that act on the screen are an{' '}
             <code>InlineLinkButton</code>, underlined in the text colour.
           </Lead>
           <Stack gap="sm" class={styles.hugStart}>
@@ -526,6 +543,45 @@ export const FeedbackShowcase = () => {
           <div style={{ 'block-size': '8rem' }}>
             <Spinner center label="Loading report" />
           </div>
+          <Note>
+            Inside a line of text, <code>sizeEm</code> sizes it to the words
+            around it, and <code>decorative</code> drops its role and label
+            where the control it sits in already says it is busy — a busy{' '}
+            <code>InlineLinkButton</code> (Buttons › Inline text action):
+          </Note>
+          <p>
+            <Spinner sizeEm={0.85} decorative /> Handing over the file…
+          </p>
+        </DashboardCard>
+
+        <DashboardCard
+          id="feedback-live-region"
+          title="Live region — status text read out when it appears"
+        >
+          <Lead>
+            <code>LiveRegion</code> is a polite, atomic{' '}
+            <code>role="status"</code> region for plain text that appears after
+            the user does something: what a choice they just made would do, such
+            as the counts in the tender Items page's master list window. Not a
+            banner, because a success banner's tick would say it is already
+            done. It is always on the page, empty until there is something to
+            say, because a screen reader often skips a status region inserted
+            together with its text. While empty it takes no room. Something the
+            user must act on is an <code>Alert</code> instead.
+          </Lead>
+          <Row>
+            <Button variant="secondary" onClick={() => setPicked(p => !p)}>
+              {picked() ? 'Clear the list' : 'Pick a list'}
+            </Button>
+          </Row>
+          <LiveRegion testId="showcase-live-region">
+            <Show when={picked()}>
+              <Stack gap="sm">
+                <Text>1 item to add.</Text>
+                <Text>7 items already on the tender are not added again.</Text>
+              </Stack>
+            </Show>
+          </LiveRegion>
         </DashboardCard>
       </Stack>
     </ContentContainer>

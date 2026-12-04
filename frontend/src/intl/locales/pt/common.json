@@ -2960,6 +2960,7 @@
   "paymentMethod.Cheque": "Cheque",
   "paymentMethod.Mobile": "Módulo de pagamento",
   "placeholder.add-translation": "Adicionar tradução",
+  "placeholder.choose-a-list": "Escolha uma lista",
   "placeholder.enter-an-item-code-or-name": "Insira o código do item",
   "placeholder.enter-code-or-name": "Insira código ou nome",
   "placeholder.enter-facility-name": "Insira o nome da unidade de saúde",
@@ -3493,10 +3494,13 @@
   "tender.items.add-from-master-list-text": "Para uma lista fixa de itens. Todos os itens da lista são adicionados; depois, informe as quantidades.",
   "tender.items.add-from-spreadsheet": "De uma planilha",
   "tender.items.add-from-spreadsheet-drop": "Ou solte o ficheiro preenchido em qualquer lugar desta página.",
+  "tender.items.add-from-spreadsheet-hint": "Para muitos itens, com as suas quantidades. Preencha o modelo ou use uma lista descarregada de outro concurso.",
+  "tender.items.add-from-spreadsheet-template": "{{download}}. Ou solte o ficheiro preenchido em qualquer lugar desta página.",
   "tender.items.add-from-spreadsheet-text": "Para muitos itens, com as suas quantidades. Preencha o modelo, uma linha por item.",
   "tender.items.add-heading": "Adicione os itens deste concurso",
   "tender.items.add-items": "Adicionar itens",
   "tender.items.add-lead": "Pressione Adicionar itens acima e escolha uma destas opções:",
+  "tender.items.add-lead-with-button": "Pressione {{addItems}} acima e escolha uma destas opções:",
   "tender.items.add-locked-hint": "Os itens ficam bloqueados quando o concurso é confirmado.",
   "tender.items.add-n-items_many": "Adicionar {{count}} itens",
   "tender.items.add-n-items_one": "Adicionar {{count}} item",
@@ -4203,5 +4207,6 @@
   "warning.insufficient-recent-stocktake-items": "Não concluiu nenhum inventário com, pelo menos, {{ minItems }} artigos nos últimos {{maxAge}} dias. Os seus níveis de estoque podem não estar corretos. Tens certeza de que deseja continuar?",
   "warning.manual-store-requisition": "Inserir uma requisição para esta loja pode resultar em duplicados se a loja também enviar um pedido interno.",
   "warning.nothing-to-supply": "Nada para fornecer!",
+  "warning.number-whole-rounded": "Salvo como {{value}}",
   "warning.requested-exceeds-suggested": "A quantidade solicitada é superior à sugerida"
 }

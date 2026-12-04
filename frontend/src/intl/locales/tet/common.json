@@ -924,6 +924,7 @@
   "messages.verify-all-not-read": "Labele lee registus dispensasaun ne'ebe atu verifika.",
   "outbound-shipment": "Remessa sasan Sai",
   "outbound-shipments": "Remessas sasan sira ne'ebe sai",
+  "placeholder.choose-a-list": "Hili lista ida",
   "placeholder.enter-an-item-code-or-name": "Hatama item nia kodigu ka naran",
   "placeholder.filter-by-status": "Filter tuir estatus",
   "placeholder.filter-items": "Filter items",
@@ -1119,10 +1120,13 @@
   "tender.items.add-from-master-list-text": "Ba lista item ne'ebe uza beibeik. Item hotu iha lista sei aumenta, no ita hatama kuantidade sira depois.",
   "tender.items.add-from-spreadsheet": "Husi folha kálkulu",
   "tender.items.add-from-spreadsheet-drop": "Ka hatuun arkivu ne'ebe prenche ona iha fatin ruma iha pájina ida ne'e.",
+  "tender.items.add-from-spreadsheet-hint": "Ba items barak, ho sira nia kuantidade. Prenche formatu, ka uza lista ne'ebe download husi tender seluk.",
+  "tender.items.add-from-spreadsheet-template": "{{download}}. Ka hatuun arkivu ne'ebe prenche ona iha fatin ruma iha pájina ida ne'e.",
   "tender.items.add-from-spreadsheet-text": "Ba items barak, ho sira nia kuantidade. Prenche formatu, lina ida ba item ida.",
   "tender.items.add-heading": "Aumenta items ba tender ida ne'e",
   "tender.items.add-items": "Aumenta Items",
   "tender.items.add-lead": "Klik Aumenta Items iha leten no hili ida husi sira ne'e:",
+  "tender.items.add-lead-with-button": "Klik {{addItems}} iha leten no hili ida husi sira ne'e:",
   "tender.items.add-locked-hint": "Item sira taka metin bainhira tender konfirma ona.",
   "tender.items.add-n-items_one": "Aumenta item 1",
   "tender.items.add-n-items_other": "Aumenta items {{count}}",
@@ -1732,5 +1736,6 @@
   "title.stock-on-hand": "Stock on Hand",
   "tools": "Ekipamentus",
   "warning.caps-lock": "Alerta: Caps Lock ativu hela",
-  "warning.nothing-to-supply": "Laiha buat ida atu distribui!"
+  "warning.nothing-to-supply": "Laiha buat ida atu distribui!",
+  "warning.number-whole-rounded": "Salva hanesan {{value}}"
 }

@@ -4249,6 +4249,7 @@
   "permission.TenderQuoteQuery": "Afficher les offres des fournisseurs",
   "permission.ViewAndEditVvmStatus": "Afficher et modifier l'état de la VVM",
   "placeholder.add-translation": "Ajouter une traduction",
+  "placeholder.choose-a-list": "Choisir une liste",
   "placeholder.choose-program": "Choisir un programme",
   "placeholder.enter-an-item-code-or-name": "Entrer le code ou le nom de l'article",
   "placeholder.enter-code-or-name": "Saisir le code ou le nom",
@@ -5102,10 +5103,13 @@
   "tender.items.add-from-master-list-text": "Pour une liste d'articles prédéfinie. Tous les articles de la liste sont ajoutés, et vous saisissez les quantités ensuite.",
   "tender.items.add-from-spreadsheet": "Depuis un tableur",
   "tender.items.add-from-spreadsheet-drop": "Ou déposez le fichier rempli n'importe où sur cette page.",
+  "tender.items.add-from-spreadsheet-hint": "Pour de nombreux articles, avec leurs quantités. Remplissez le modèle, ou utilisez une liste téléchargée depuis un autre appel d'offres.",
+  "tender.items.add-from-spreadsheet-template": "{{download}}. Ou déposez le fichier rempli n'importe où sur cette page.",
   "tender.items.add-from-spreadsheet-text": "Pour de nombreux articles, avec leurs quantités. Remplissez le modèle, une ligne par article.",
   "tender.items.add-heading": "Ajoutez les articles de cet appel d'offres",
   "tender.items.add-items": "Ajouter des articles",
   "tender.items.add-lead": "Cliquez sur « Ajouter des articles » ci-dessus et choisissez l'une de ces options :",
+  "tender.items.add-lead-with-button": "Cliquez sur {{addItems}} ci-dessus et choisissez l'une de ces options :",
   "tender.items.add-locked-hint": "Les articles sont verrouillés une fois l'appel d'offres confirmé.",
   "tender.items.add-n-items_many": "Ajouter {{count}} articles",
   "tender.items.add-n-items_one": "Ajouter 1 article",
@@ -5839,5 +5843,6 @@
   "warning.insufficient-recent-stocktake-items": "Vous n'avez pas effectué d'inventaire contenant au moins {{ minItems }} articles au cours des {{maxAge}} derniers jours. Vos niveaux de stock peuvent ne pas être exacts. Êtes-vous sûr de vouloir continuer ?",
   "warning.manual-store-requisition": "Attention - La saisie d'une réquisition client pour un dépôt peut entraîner des doublons si ce dépôt soumet aussi une commande interne.",
   "warning.nothing-to-supply": "La quantité demandée à été fournie !",
+  "warning.number-whole-rounded": "Sauvegardé comme {{value}}",
   "warning.requested-exceeds-suggested": "La quantité demandée est supérieure à la quantité suggérée par le système"
 }

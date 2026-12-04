@@ -4057,6 +4057,7 @@
   "permission.TenderQuoteQuery": "د عرضه کوونکو د نرخ وړاندیزونه وګورئ",
   "permission.ViewAndEditVvmStatus": "د VVM حالت وګورئ او ایډیټ کړئ",
   "placeholder.add-translation": "ژباړه اضافه کړئ",
+  "placeholder.choose-a-list": "یو لیست غوره کړئ",
   "placeholder.choose-program": "یو برنامه غوره کړئ",
   "placeholder.enter-an-item-code-or-name": "د توکي کوډ یا نوم دننه کړئ",
   "placeholder.enter-code-or-name": "کوډ یا نوم دننه کړئ",
@@ -4897,10 +4898,13 @@
   "tender.items.add-from-master-list-text": "د توکو د ثابت لیست لپاره. د لیست ټول توکي اضافه کیږي، او مقدارونه وروسته دننه کوئ.",
   "tender.items.add-from-spreadsheet": "له سپریډشیټ څخه",
   "tender.items.add-from-spreadsheet-drop": "یا ډکه شوې دوتنه د دې پاڼې په هر ځای کې ډراپ کړئ.",
+  "tender.items.add-from-spreadsheet-hint": "د ډېرو توکو لپاره، د هغوی له مقدارونو سره. ټیمپلیټ ډک کړئ، یا هغه لیست وکاروئ چې له بلې داوطلبۍ څخه ډاونلوډ شوی.",
+  "tender.items.add-from-spreadsheet-template": "{{download}}. یا ډکه شوې دوتنه د دې پاڼې په هر ځای کې ډراپ کړئ.",
   "tender.items.add-from-spreadsheet-text": "د ډېرو توکو لپاره، د هغوی له مقدارونو سره. ټیمپلیټ ډک کړئ، په هر قطار کې یو توکی.",
   "tender.items.add-heading": "د دې داوطلبۍ توکي اضافه کړئ",
   "tender.items.add-items": "توکي اضافه کړئ",
   "tender.items.add-lead": "پورته په \"توکي اضافه کړئ\" کلیک وکړئ او له دې لارو څخه یوه وټاکئ:",
+  "tender.items.add-lead-with-button": "پورته په {{addItems}} کلیک وکړئ او له دې لارو څخه یوه وټاکئ:",
   "tender.items.add-locked-hint": "د داوطلبۍ له تایید وروسته توکي تړل کیږي.",
   "tender.items.add-n-items_one": "1 توکی اضافه کړئ",
   "tender.items.add-n-items_other": "{{count}} توکي اضافه کړئ",
@@ -5583,5 +5587,6 @@
   "warning.insufficient-recent-stocktake-items": "تاسو په تیرو {{maxAge}} ورځو کې لږ تر لږه {{ minItems }} توکي لرونکی سټاک ټیک نه دی بشپړ کړی. ستاسو د ذخیره کچه ممکن سمه نه وي. ایا تاسو ډاډه یاست چې تاسو غواړئ دوام ورکړئ؟",
   "warning.manual-store-requisition": "د دې پلورنځي لپاره د غوښتنې داخلول ممکن د نقلونو پایله ولري که چیرې پلورنځي داخلي امر هم وسپاري.",
   "warning.nothing-to-supply": "د عرضه کولو لپاره هیڅ شی نه دی پاتې!",
+  "warning.number-whole-rounded": "د {{value}} په توګه خوندي شوی",
   "warning.requested-exceeds-suggested": "ستاسو غوښتل شوي مقدار د وړاندیز شوي څخه لوړ دی"
 }

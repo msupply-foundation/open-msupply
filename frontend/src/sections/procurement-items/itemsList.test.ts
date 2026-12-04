@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createRoot } from 'solid-js';
-import { setDictionaries, setLocale } from '@/intl/intl';
+import { setDictionaries, setLocale, tAround } from '@/intl/intl';
 import commonEn from '@/intl/locales/en/common.json';
 import { parseCsv } from '@/domain/reportFiles/csv';
 import type { TenderStatus } from '../procurement/frame/tenderSteps';
@@ -1139,13 +1139,18 @@ describe('OMS-REG-PRCM-ITM-12.3 a planning tender with no lines shows the ways t
     expect(commonEn['tender.items.add-heading']).toBe(
       'Add the items for this tender'
     );
-    expect(commonEn['tender.items.add-lead']).toBe(
-      'Press Add items above and choose one of these:'
-    );
     expect(commonEn['tender.items.add-from-spreadsheet']).toBe(
       'From a spreadsheet'
     );
     expect(commonEn['tender.items.add-one-at-a-time']).toBe('One at a time');
+  });
+
+  it('says to press Add items, with Add items set apart so it can be bold', () => {
+    expect(tAround('tender.items.add-lead-with-button', 'addItems')).toEqual([
+      'Press ',
+      ' above and choose one of these:',
+    ]);
+    expect(commonEn['tender.items.add-items']).toBe('Add items');
   });
 });
 

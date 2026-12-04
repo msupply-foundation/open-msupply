@@ -9,8 +9,11 @@ pub enum UpsertItemError {
     DuplicateCode {
         other_id: String,
     },
-    DefaultPackSizeNotPositive,
+    /// Legacy mSupply's item screen takes nothing smaller.
+    DefaultPackSizeBelowOne,
     NegativeVaccineDoses,
+    /// Legacy mSupply's item screens only show doses for a vaccine.
+    DosesOnNonVaccine,
     NegativeVolumePerPack,
 }
 
@@ -41,12 +44,20 @@ pub fn item_errors(
         (row.code.trim().is_empty(), UpsertItemError::CodeRequired),
         (row.name.trim().is_empty(), UpsertItemError::NameRequired),
         (
-            row.default_pack_size <= 0.0 && changes(|item| item.default_pack_size),
-            UpsertItemError::DefaultPackSizeNotPositive,
+            row.default_pack_size < 1.0 && changes(|item| item.default_pack_size),
+            UpsertItemError::DefaultPackSizeBelowOne,
         ),
         (
             row.vaccine_doses < 0 && changes(|item| item.vaccine_doses.into()),
             UpsertItemError::NegativeVaccineDoses,
+        ),
+        // Unmaking a vaccine counts as a change, as its doses would then be left behind.
+        (
+            !row.is_vaccine
+                && row.vaccine_doses > 0
+                && (changes(|item| item.vaccine_doses.into())
+                    || saved.is_some_and(|saved| saved.is_vaccine)),
+            UpsertItemError::DosesOnNonVaccine,
         ),
         (
             row.volume_per_pack < 0.0 && changes(|item| item.volume_per_pack),
@@ -163,10 +174,10 @@ mod tests {
             ),
             (
                 ItemRow {
-                    default_pack_size: 0.0,
+                    default_pack_size: 0.5,
                     ..item("a", "PARA")
                 },
-                UpsertItemError::DefaultPackSizeNotPositive,
+                UpsertItemError::DefaultPackSizeBelowOne,
             ),
             (
                 ItemRow {
@@ -182,11 +193,72 @@ mod tests {
                 },
                 UpsertItemError::NegativeVolumePerPack,
             ),
+            (
+                ItemRow {
+                    vaccine_doses: 5,
+                    ..item("a", "PARA")
+                },
+                UpsertItemError::DosesOnNonVaccine,
+            ),
         ];
         for (row, error) in checks {
             assert_eq!(upsert(&connection, &row), Err(vec![error]));
         }
         upsert(&connection, &item("a", "PARA")).unwrap();
+    }
+
+    // covers: OMS-REG-CDIO-01.215
+
+    #[actix_rt::test]
+    async fn only_a_vaccine_can_be_given_doses() {
+        let (_, connection, _, _) = setup_all("upsert_item_doses", MockDataInserts::none()).await;
+        let vaccine = ItemRow {
+            is_vaccine: true,
+            vaccine_doses: 10,
+            ..item("a", "VAX")
+        };
+        upsert(&connection, &vaccine).unwrap();
+
+        // Unmaking a vaccine leaves its doses behind unless the row clears them.
+        let unmade = ItemRow {
+            is_vaccine: false,
+            ..vaccine.clone()
+        };
+        assert_eq!(
+            upsert(&connection, &unmade),
+            Err(vec![UpsertItemError::DosesOnNonVaccine])
+        );
+        upsert(
+            &connection,
+            &ItemRow {
+                vaccine_doses: 0,
+                ..unmade.clone()
+            },
+        )
+        .unwrap();
+
+        // A saved non-vaccine with doses, as legacy data may have, stays editable.
+        ItemRowRepository::new(&connection)
+            .upsert_one(&unmade)
+            .unwrap();
+        upsert(
+            &connection,
+            &ItemRow {
+                name: "Vaccine, retired".to_string(),
+                ..unmade.clone()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            upsert(
+                &connection,
+                &ItemRow {
+                    vaccine_doses: 20,
+                    ..unmade
+                }
+            ),
+            Err(vec![UpsertItemError::DosesOnNonVaccine])
+        );
     }
 
     #[actix_rt::test]
@@ -229,7 +301,7 @@ mod tests {
         };
         assert_eq!(
             upsert(&connection, &changed),
-            Err(vec![UpsertItemError::DefaultPackSizeNotPositive])
+            Err(vec![UpsertItemError::DefaultPackSizeBelowOne])
         );
         let negative_volume = ItemRow {
             volume_per_pack: -0.5,

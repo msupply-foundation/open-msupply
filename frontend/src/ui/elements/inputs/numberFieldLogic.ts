@@ -11,6 +11,8 @@
  *   job (blur/Enter).
  * - "Incomplete" text ("-", "1.", "") is accepted as text but commits nothing
  *   (except clearing, which commits undefined immediately).
+ * - An integer field (decimalLimit 0) accepts a typed fraction as text and
+ *   commits it rounded, reporting the entry as adjusted ("1.2" → 1).
  * - All locale awareness comes from getNumberSymbols/parseNumber/formatNumber
  *   in src/intl — the same layer the coming Currency field will use.
  */
@@ -73,23 +75,29 @@ const BIDI_MARKS = /[\u061C\u200E\u200F\u200B]/g;
  * alias `.` to the locale decimal separator (numpads emit `.` regardless of
  * locale).
  *
- * Where the locale also groups with `.` (Spanish, Portuguese, Lao), a `.`
- * that reads as grouping stays grouping — more than one, beside a decimal
- * separator already there, or exactly three digits before the end: pasted
- * "1.234" is one thousand two hundred and thirty-four, not
- * one-point-two-three-four. Any other `.` is the numpad's decimal point.
- * Dropping it instead turned a Lao laptop's "1.5" into 15, silently. Typed a
- * key at a time, "1." becomes "1," at once, so the digits that follow never
- * get to look like a group.
+ * A typed `.` (`typed`: one keystroke) is always the decimal point, as in
+ * the browser's own number input — nobody types a group separator into a
+ * field that drops them while focused. Where the locale also groups with `.`
+ * (Spanish, Portuguese, Lao), a pasted `.` that reads as grouping stays
+ * grouping — more than one, beside a decimal separator already there, or a
+ * lone `.` with exactly three digits after it and one to three before, not
+ * led by a zero: pasted "1.234" is one thousand two hundred and thirty-four,
+ * but "0.125" and "1234.567" can't be grouped. Any other `.` is the decimal
+ * point: dropping it turned "1.5" into 15, silently.
  */
-const normalize = (raw: string, symbols: NumberSymbols): string => {
+const normalize = (
+  raw: string,
+  symbols: NumberSymbols,
+  typed = false
+): string => {
   let s = raw.replace(BIDI_MARKS, '').replace(/\s/g, '');
   if (
     symbols.decimal !== '.' &&
-    (symbols.group !== '.' ||
+    (typed ||
+      symbols.group !== '.' ||
       (s.split('.').length === 2 &&
         !s.includes(symbols.decimal) &&
-        !new RegExp(`\\.${DIGIT}{3}$`).test(s)))
+        !new RegExp(`^[-−]?[1-9١-٩۱-۹]${DIGIT}{0,2}\\.${DIGIT}{3}$`).test(s)))
   )
     s = s.split('.').join(symbols.decimal);
   s = s.split(symbols.group).join('');
@@ -104,10 +112,13 @@ const gateRegex = (
   symbols: NumberSymbols
 ): RegExp => {
   const sign = o.min < 0 ? '-?' : '';
-  const frac =
-    o.decimalLimit > 0
-      ? `(?:${escapeRegex(symbols.decimal)}${DIGIT}{0,${o.decimalLimit}})?`
-      : '';
+  // An integer field still takes a decimal separator and any digits after it,
+  // so the commit rounds and reports the entry. Dropping the separator as a
+  // rejected keystroke read "1.2" as 12 — ten times what was meant
+  // (open-msupply-internal#1169).
+  const frac = `(?:${escapeRegex(symbols.decimal)}${DIGIT}${
+    o.decimalLimit > 0 ? `{0,${o.decimalLimit}}` : '*'
+  })?`;
   return new RegExp(`^${sign}${DIGIT}*${frac}$`);
 };
 
@@ -201,7 +212,8 @@ export const processInput = (
   previous = ''
 ): ProcessedInput => {
   const symbols = getNumberSymbols(locale);
-  const text = normalize(raw, symbols);
+  const typed = insertedLength(raw, previous) <= 1;
+  const text = normalize(raw, symbols, typed);
 
   // Emptied: the text stays empty — so the next figure typed replaces it
   // whole — while the commit says what empty stands for.
@@ -230,7 +242,7 @@ export const processInput = (
   // Gate failed on a single keystroke: drop it and leave the text as it was.
   // Repairing it would rewrite text the user is still building — "0.00" + "0"
   // would round to "0", so the next "1" reads "01".
-  if (insertedLength(raw, previous) <= 1) return { accepted: false };
+  if (typed) return { accepted: false };
 
   // Gate failed on a paste ("$1,234.567", "-5" where negatives are banned,
   // over-precise decimals). Try to repair: parse what was given, strip a
@@ -270,6 +282,33 @@ export const finalizeText = (
     text: displayString(value, o, locale),
     ...(parsed === value ? {} : { adjustedFrom: parsed }),
   };
+};
+
+/**
+ * What an integer field will save a typed fraction as ("1.2" → 1), for the
+ * field to say so while the text still shows the fraction — undefined when
+ * the field takes decimals or the text has no digits after a decimal
+ * separator.
+ *
+ * Zeros after the separator count too: where the locale groups with `.`
+ * (Spanish, Portuguese, Lao), one thousand typed a key at a time reads
+ * "1,000" — the "." became the decimal separator before the zeros came — and
+ * is saved as 1. The value doesn't change in rounding, so nothing else would
+ * say so.
+ */
+export const roundedFraction = (
+  text: string,
+  o: NumberFieldConstraints,
+  locale: SupportedLocale
+): number | undefined => {
+  if (o.decimalLimit > 0) return undefined;
+  const symbols = getNumberSymbols(locale);
+  const normalized = normalize(text, symbols);
+  if (!new RegExp(`${escapeRegex(symbols.decimal)}${DIGIT}`).test(normalized))
+    return undefined;
+  const parsed = parseNumber(normalized, symbols.decimal);
+  if (Number.isNaN(parsed)) return undefined;
+  return commitValue(parsed, o);
 };
 
 /** Arrow-key stepping: from the current value (or 0/min when empty). */
