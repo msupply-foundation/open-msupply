@@ -1148,6 +1148,8 @@
   "tender.items.days_one": "Loron {{count}}",
   "tender.items.days_other": "Loron {{count}}",
   "tender.items.delete-line": "Lina {{line}}: {{name}}",
+  "tender.items.delete-selected-hidden_one": "Lina ne'ebé hili ona subar husi buka ka Hatudu, nune'e la iha buat ida atu hamos.",
+  "tender.items.delete-selected-hidden_other": "Lina sira ne'ebé hili ona subar husi buka ka Hatudu, nune'e la iha buat ida atu hamos.",
   "tender.items.delete-title_one": "Hamos item 1?",
   "tender.items.delete-title_other": "Hamos items {{count}}?",
   "tender.items.download-list": "Download lista items",

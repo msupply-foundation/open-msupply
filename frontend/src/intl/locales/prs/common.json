@@ -4925,6 +4925,8 @@
   "tender.items.days_one": "{{count}} روز",
   "tender.items.days_other": "{{count}} روز",
   "tender.items.delete-line": "خط {{line}}: {{name}}",
+  "tender.items.delete-selected-hidden_one": "سطر انتخاب‌شده با جستجو یا «نمایش» پنهان شده است، بنابراین چیزی برای حذف نیست.",
+  "tender.items.delete-selected-hidden_other": "سطرهای انتخاب‌شده با جستجو یا «نمایش» پنهان شده‌اند، بنابراین چیزی برای حذف نیست.",
   "tender.items.delete-title_one": "۱ قلم حذف شود؟",
   "tender.items.delete-title_other": "{{count}} قلم حذف شود؟",
   "tender.items.download-list": "دانلود فهرست اقلام",

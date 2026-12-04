@@ -4925,6 +4925,8 @@
   "tender.items.days_one": "{{count}} ورځ",
   "tender.items.days_other": "{{count}} ورځې",
   "tender.items.delete-line": "کرښه {{line}}: {{name}}",
+  "tender.items.delete-selected-hidden_one": "ټاکل شوې کرښه د لټون یا «ښودل» له امله پټه ده، نو د ړنګولو لپاره څه نشته.",
+  "tender.items.delete-selected-hidden_other": "ټاکل شوې کرښې د لټون یا «ښودل» له امله پټې دي، نو د ړنګولو لپاره څه نشته.",
   "tender.items.delete-title_one": "1 توکی ړنګ کړئ؟",
   "tender.items.delete-title_other": "{{count}} توکي ړنګ کړئ؟",
   "tender.items.download-list": "د توکو لیست ډاونلوډ کړئ",

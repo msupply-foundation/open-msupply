@@ -333,16 +333,37 @@ export const moveOneReason = (
 };
 
 /**
- * Why Move to line… is disabled when every line of the tender is acted on, or
- * undefined otherwise: the only line they fit at is the one they're already
- * on, so the window could move nothing.
+ * Why Move to line… is disabled, or undefined while it can move the lines (or
+ * nothing is selected, when the bar isn't shown): every selected line is
+ * hidden by the search or Show, so none is acted on; or the lines acted on are
+ * every line of the tender, so the only line they fit at is the one they're
+ * already on and the window could move nothing.
  */
 export const moveToLineReason = (
   actedCount: number,
+  selectedCount: number,
   lineCount: number
-): string | undefined =>
-  actedCount > 0 && actedCount >= lineCount
+): string | undefined => {
+  if (actedCount === 0)
+    return selectedCount > 0
+      ? tPlural('tender.items.move-selected-hidden', selectedCount)
+      : undefined;
+  return actedCount >= lineCount
     ? tPlural('tender.items.move-to-line-all-selected', actedCount)
+    : undefined;
+};
+
+/**
+ * Why Delete is disabled, or undefined while it can delete the lines (or
+ * nothing is selected, when the bar isn't shown): every selected line is
+ * hidden by the search or Show, so none is acted on.
+ */
+export const deleteLinesReason = (
+  actedCount: number,
+  selectedCount: number
+): string | undefined =>
+  actedCount === 0 && selectedCount > 0
+    ? tPlural('tender.items.delete-selected-hidden', selectedCount)
     : undefined;
 
 /** The highest line number `count` lines can go to: the rest must fit after. */

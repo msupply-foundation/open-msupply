@@ -4841,6 +4841,8 @@
   "tender.items.days_one": "{{count}} day",
   "tender.items.days_other": "{{count}} days",
   "tender.items.delete-line": "Line {{line}}: {{name}}",
+  "tender.items.delete-selected-hidden_one": "The selected line is hidden by the search or Show, so there's nothing to delete.",
+  "tender.items.delete-selected-hidden_other": "The selected lines are hidden by the search or Show, so there's nothing to delete.",
   "tender.items.delete-title_one": "Delete 1 item?",
   "tender.items.delete-title_other": "Delete {{count}} items?",
   "tender.items.download-list": "Download items list",

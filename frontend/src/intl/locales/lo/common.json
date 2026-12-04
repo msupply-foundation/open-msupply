@@ -4689,6 +4689,7 @@
   "tender.items.confirmed-notice": "ຢືນຢັນໂດຍ {{user}} ເມື່ອ {{datetime}}. ລາຍການສິນຄ້າຖືກລ໋ອກແລ້ວ; ຄຳເຫັນພາຍໃນຍັງສາມາດປ່ຽນແປງໄດ້.",
   "tender.items.days_other": "{{count}} ວັນ",
   "tender.items.delete-line": "ແຖວ {{line}}: {{name}}",
+  "tender.items.delete-selected-hidden_other": "ແຖວທີ່ເລືອກຖືກເຊື່ອງໂດຍການຊອກຫາ ຫຼື ສະແດງ, ຈຶ່ງບໍ່ມີຫຍັງໃຫ້ລຶບ.",
   "tender.items.delete-title_other": "ລຶບ {{count}} ລາຍການບໍ?",
   "tender.items.download-list": "ດາວໂຫຼດບັນຊີລາຍການ",
   "tender.items.download-list-hint": "ລາຍການຂອງການປະມູນ ໃນຖັນຂອງແບບຟອມນຳເຂົ້າ, ເປັນໄຟລ໌ CSV ເພື່ອແກ້ໄຂ ແລະ ນຳເຂົ້າໄປໃນການປະມູນອື່ນ.",
