@@ -124,6 +124,8 @@ export const ItemsTab: Component = () => {
   }>();
   const canMutate = () => hasPermission('TENDER_MUTATE');
   const status = () => page.tender()?.status ?? 'PLANNING';
+  // Once the upload to HSH has started the tender can't go back to Planning
+  const hshUploadStarted = () => !!page.tender()?.hshUploadStartedDatetime;
 
   // Read without suspending: a move republishes the lines while rows are
   // selected and windows are open.
@@ -693,7 +695,7 @@ export const ItemsTab: Component = () => {
                   beside the button as text the button is described by. */}
               <Show
                 when={
-                  showsAddItems(status(), canMutate()) &&
+                  showsAddItems(status(), canMutate(), hshUploadStarted()) &&
                   !canChangeLines(status(), canMutate())
                 }
               >
@@ -706,7 +708,9 @@ export const ItemsTab: Component = () => {
                   {t('tender.items.add-disabled-reason')}
                 </Text>
               </Show>
-              <Show when={showsAddItems(status(), canMutate())}>
+              <Show
+                when={showsAddItems(status(), canMutate(), hshUploadStarted())}
+              >
                 <MenuButton
                   label={t('tender.items.add-items')}
                   icon={<PlusCircleIcon />}

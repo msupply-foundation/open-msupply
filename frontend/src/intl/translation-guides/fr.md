@@ -117,6 +117,8 @@ replaces:
   These questions aren't settled by the glossary. Each lists where the variants appear; where the
   drafts had to choose, the choice is noted.
 
+- **A draft on Health Supply Hub** (tenders, 2026-12): HSH's own draft state, which suppliers can't see (`tender.sourcing.hsh-draft-line`, `upload-next-draft`, `uploaded-to-hsh-draft`). The glossary's _Créé_ is for open mSupply's Draft status, so the drafts use _en brouillon_ here. The PMs should confirm.
+
 - **_médicament_ on the Simple dispensing screen.** The English says "medicine" on purpose there
   (`label.medicines`, `heading.choose-medicines`, `messages.no-common-medicines` and others), and
   _médicament_ is the natural word, but the glossary lists it as Non utilisé (for Item). The

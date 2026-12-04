@@ -104,27 +104,6 @@ pub enum HshWorkflowType {
     Unknown,
 }
 
-/// A status to set on a tender request. Separate from `HshTenderRequestStatus`, which can be
-/// `Unknown`, so only a status HSH knows can be sent.
-#[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum HshTenderRequestStatusInput {
-    Draft,
-    Open,
-    Closed,
-    Cancelled,
-    Withdrawn,
-}
-
-/// A workflow type to set on a tender request. Separate from `HshWorkflowType`, which can be
-/// `Unknown`, so only a type HSH knows can be sent.
-#[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum HshWorkflowTypeInput {
-    Standard,
-    Governance,
-}
-
 #[derive(Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct HshTenderRequest {
@@ -172,22 +151,6 @@ pub struct HshInsertTenderRequestLine {
     pub comments: String,
     pub msupply_line_number: i32,
     pub product_specifications: Option<String>,
-}
-
-#[derive(Serialize, Debug, Clone, PartialEq, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct HshUpdateTenderRequest {
-    pub id: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub status: Option<HshTenderRequestStatusInput>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub closing_datetime: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reason: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub workflow_type: Option<HshWorkflowTypeInput>,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
