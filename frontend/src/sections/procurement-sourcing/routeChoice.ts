@@ -254,9 +254,10 @@ export const HSH_STAGE_TEXT: Record<
 /**
  * Whether the band above the stage page holds only Open on Health Supply Hub
  * (hsh ui-surface H2): once bids are ready to download and none are listed
- * yet, HSH's closing date is already in the dates card, and there is nothing
- * to search until bids are downloaded. A chip for what the heading can't say
- * (HSH not reachable, withdrawn or cancelled) still shows.
+ * yet, HSH's closing date is already in the dates card. The table's toolbar
+ * stays, without its search box, as there is nothing to search until bids
+ * are downloaded. A chip for what the heading can't say (HSH not reachable,
+ * withdrawn or cancelled) still shows.
  */
 export const bandOnlyOpensHsh = (
   onStagePage: boolean,

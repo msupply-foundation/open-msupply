@@ -753,7 +753,8 @@ export const SourceTab: Component = () => {
   // say: HSH couldn't be read, or holds the tender withdrawn or cancelled.
   const chip = () => hshChip(hshCheck());
   // Once bids are ready to download, the band holds only Open on Health
-  // Supply Hub: no closing note and no search (hsh ui-surface H2).
+  // Supply Hub (no closing note), and the table's toolbar has no search box:
+  // nothing to search until bids are downloaded (hsh ui-surface H2).
   const linkOnlyBand = () => bandOnlyOpensHsh(hshPage(), stage());
   const closesOn = () =>
     linkOnlyBand()
@@ -927,8 +928,7 @@ export const SourceTab: Component = () => {
 
   // The page with no supplier listed (emptyPage above): on Health Supply Hub
   // the stage's heading, line, dates card and step; sending it yourself, what
-  // to do. In the table's place, or alone once only Open on Health Supply Hub
-  // is above it.
+  // to do. In the table's place, under its toolbar.
   const stagePage = () => (
     <Show when={emptyPage()}>
       {pageText => (
@@ -1236,13 +1236,15 @@ export const SourceTab: Component = () => {
             filters={
               <>
                 {routeLine()}
-                <SearchField
-                  label={t('placeholder.search-by-name-or-code')}
-                  placeholder={t('placeholder.search-by-name-or-code')}
-                  debounceMs={0}
-                  value={search()}
-                  onSearch={setSearch}
-                />
+                <Show when={!linkOnlyBand()}>
+                  <SearchField
+                    label={t('placeholder.search-by-name-or-code')}
+                    placeholder={t('placeholder.search-by-name-or-code')}
+                    debounceMs={0}
+                    value={search()}
+                    onSearch={setSearch}
+                  />
+                </Show>
                 {toolbarActions()}
               </>
             }
@@ -1287,10 +1289,6 @@ export const SourceTab: Component = () => {
           />
         }
       >
-        {/* Once bids are ready to download and none are listed, the stage
-            page alone under the band, with no filter bar: nothing to search
-            or press there until bids are downloaded (hsh ui-surface H2). */}
-        <Match when={linkOnlyBand()}>{stagePage()}</Match>
         <Match when={asking()}>
           <RouteQuestion
             busy={choosing()}
