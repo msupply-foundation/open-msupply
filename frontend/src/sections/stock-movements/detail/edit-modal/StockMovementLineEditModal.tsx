@@ -444,6 +444,7 @@ export const StockMovementLineEditModal: Component<
                 loading={props.locationsLoading()}
                 value={destinationId()}
                 itemDisabledReason={destinationDisabledReason}
+                itemNote={l => (l.onHold ? t('label.on-hold') : undefined)}
                 onChange={l => {
                   setPickedDestinationId(l?.id ?? null);
                   // Last field in the chain — the quantity is all that is
