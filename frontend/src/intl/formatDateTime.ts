@@ -1,149 +1,144 @@
 import {
-  format,
   differenceInYears,
   differenceInMonths,
   differenceInDays,
   differenceInCalendarDays,
   addMonths,
 } from 'date-fns';
-import type { Locale } from 'date-fns';
-import { createSignal } from 'solid-js';
-// English is the fallback every other language resolves through, so it's the
-// one locale worth carrying statically.
-import { enGB } from 'date-fns/locale/en-GB';
-import type { SupportedLocale } from './locales';
 import { locale, t, tPlural } from './intl';
-import { intlNumberFormat } from './formatNumber';
 import { calendarDateOrInstantToDate } from './calendarDate';
-
-// The rest load on demand, one chunk each, alongside the language's dictionary
-// (changeLanguage → loadLocaleAssets): a date-fns locale is 7–14 KB gzipped and
-// ten of them statically imported would be ~6% of the bundle spent on languages
-// a given user never selects. The date-fns methods themselves tree-shake; the
-// locale objects don't, which is why they need explicit imports.
-//
-// Exported so a test can pin what `exportDate` writes under EVERY language the
-// app can be read in — the import that reads those files back has to accept
-// each shape, and only this map knows which shapes there are.
-type DateFnsLoaders = Record<SupportedLocale, () => Promise<Locale>>;
-export const DATE_FNS_LOADERS: DateFnsLoaders = {
-  ar: () => import('date-fns/locale/ar').then(m => m.ar),
-  // Persian/Farsi, the closest available match for the unsupported Dari and
-  // Pashto (as in the current app).
-  prs: () => import('date-fns/locale/fa-IR').then(m => m.faIR),
-  en: () => Promise.resolve(enGB),
-  es: () => import('date-fns/locale/es').then(m => m.es),
-  fr: () => import('date-fns/locale/fr').then(m => m.fr),
-  'fr-DJ': () => import('date-fns/locale/fr').then(m => m.fr),
-  // Lao has no date-fns locale either; English (GB), as in the current app.
-  lo: () => Promise.resolve(enGB),
-  ps: () => import('date-fns/locale/fa-IR').then(m => m.faIR),
-  pt: () => import('date-fns/locale/pt').then(m => m.pt),
-  ru: () => import('date-fns/locale/ru').then(m => m.ru),
-  // Tetum has no date-fns locale; English (GB) formatting stands in.
-  tet: () => Promise.resolve(enGB),
-};
-
-// Loaded locale objects, in the module's plain-signal style — a signal (not a
-// plain map) so a component formatting a date re-runs once its locale lands.
-const [dateFnsLocales, setDateFnsLocales] = createSignal<
-  Partial<Record<SupportedLocale, Locale>>
->({ en: enGB, lo: enGB, tet: enGB });
-
-/**
- * Ensure a language's date-fns locale is resident. Awaited before the locale
- * signal flips (changeLanguage), so dates are never formatted against the wrong
- * language. Never throws — a failed chunk load leaves the locale absent and
- * formatting falls back to English until the next attempt.
- */
-export const loadDateFnsLocale = async (l: SupportedLocale): Promise<void> => {
-  if (dateFnsLocales()[l]) return;
-  try {
-    const loaded = await DATE_FNS_LOADERS[l]();
-    setDateFnsLocales(previous => ({ ...previous, [l]: loaded }));
-  } catch {
-    // best-effort; English formatting stands in
-  }
-};
-
-const dateFnsLocale = (l?: SupportedLocale): Locale =>
-  dateFnsLocales()[l ?? locale()] ?? enGB;
-
-// Every formatter reads its value through `calendarDateOrInstantToDate`
-// (calendarDate.ts): a calendar date (`YYYY-MM-DD`, GraphQL NaiveDate) is the
-// LOCAL day it names, anything else is an instant. `new Date('2025-10-01')` would read the day as UTC midnight —
-// the previous evening west of Greenwich — and show the day before (#1500).
-// Ages of the very young notice the other side too: a baby born today reads as
-// a day old in New York, and in Auckland the date of birth looks like the
-// future and no age shows at all.
+import { cldrData, cldrTag, writeNumber } from './cldr';
+import { dateParts, unitsAgo, type DatePart } from './dateParts';
+import type { DateFormatKey } from './cldrFormats';
 
 /*
- * date-fns writes Latin digits in every language, while numbers on the same row
- * go through Intl with the locale's own numbering system (locales.ts →
- * `numberLocale`). Left alone, an Arabic sensor row reads `٤٠%` battery and
- * `؜-١٨٫٥°م` beside a `06/09/2026` date — one row, two scripts. Map a formatted
- * date's digits into the system its neighbours already use.
+ * Every date and time a user reads is written here, in the app language, from
+ * one source: the language's CLDR data, bundled with the app rather than read
+ * from the browser (why: cldrFormats.ts). The forms are the named ones in
+ * cldrFormats.ts rather than pattern strings, so each language writes them in
+ * its own order, words and digits. date-fns is for date arithmetic only.
  *
- * Derived from Intl rather than a hard-coded table, so it follows whatever
- * `numberLocale` says; `null` means "Latin already", which is every locale but
- * Arabic, Dari and Pashto, and costs those nothing.
+ * Every formatter reads its value through `calendarDateOrInstantToDate`
+ * (calendarDate.ts): a calendar date (`YYYY-MM-DD`, GraphQL NaiveDate) is the
+ * LOCAL day it names, anything else is an instant. `new Date('2025-10-01')`
+ * would read the day as UTC midnight — the previous evening west of Greenwich
+ * — and show the day before (#1500). Ages of the very young notice the other
+ * side too: a baby born today reads as a day old in New York, and in Auckland
+ * the date of birth looks like the future and no age shows at all.
+ *
+ * Digits are the language's own, matching the numbers beside them (one CLDR
+ * locale writes both, LOCALE_META.cldr): an Arabic row
+ * reads `٤٠%` battery beside a `٠٦/٠٩/٢٠٢٦` date, not two scripts in one line.
+ * A date bound for a FILE is the exception, in Latin digits (exportDate).
  */
-const digitSets = new Map<SupportedLocale, readonly string[] | null>();
 
-const digitsFor = (l: SupportedLocale): readonly string[] | null => {
-  const cached = digitSets.get(l);
-  if (cached !== undefined) return cached;
-  const fmt = intlNumberFormat(l, { useGrouping: false });
-  const digits = Array.from({ length: 10 }, (_, n) => fmt.format(n));
-  const set = digits.join('') === '0123456789' ? null : digits;
-  digitSets.set(l, set);
-  return set;
+const LATIN = '0123456789';
+
+// Arabic writes its numeric dates with right-to-left marks between the
+// fields; they belong on screen, but not in a file or a field's pattern.
+const BIDI_MARKS = /[\u200e\u200f\u061c]/g;
+
+const data = () => cldrData(locale());
+
+const text = (parts: DatePart[]): string => parts.map(p => p.value).join('');
+
+/*
+ * A short date's day and month at two digits and its year at four, in the
+ * locale's own order and separators: `05/11/2026`, `05.11.2026`,
+ * `۲۰۲۶/۱۱/۰۵`. The locale's short pattern alone is sometimes narrower
+ * (Spanish `5/11/26`), and a table column of dates reads best at one width.
+ */
+const widened = (parts: DatePart[], date: Date, digits: string): DatePart[] =>
+  parts.map(part => {
+    switch (part.type) {
+      case 'day':
+        return { ...part, value: writeNumber(date.getDate(), digits, 2) };
+      case 'month':
+        return { ...part, value: writeNumber(date.getMonth() + 1, digits, 2) };
+      case 'year':
+        return { ...part, value: writeNumber(date.getFullYear(), digits) };
+      default:
+        return part;
+    }
+  });
+
+const render = (
+  key: DateFormatKey,
+  value: Date | string | number,
+  latin = false
+): string => {
+  const date = calendarDateOrInstantToDate(value);
+  const digits = latin ? LATIN : data().digits;
+  const parts = dateParts(data(), key, date, digits);
+  return key === 'shortDate' || key === 'shortDateTime'
+    ? text(widened(parts, date, digits))
+    : text(parts);
 };
 
-const localiseDigits = (formatted: string): string => {
-  const digits = digitsFor(locale());
-  return digits
-    ? formatted.replace(/[0-9]/g, d => digits[Number(d)] ?? d)
-    : formatted;
-};
-
-// Locale-aware date/time formatting bound to the current locale. Plain
-// functions in the app's direct-call style; each reads locale() so use within
-// an effect stays reactive.
+/** `05/11/2026` in English, the language's numeric short date */
 export const localisedDate = (value: Date | string | number): string =>
-  localiseDigits(
-    format(calendarDateOrInstantToDate(value), 'P', { locale: dateFnsLocale() })
-  );
+  render('shortDate', value);
 
+/** `14:07` in English, the language's short time */
 export const localisedTime = (value: Date | string | number): string =>
-  localiseDigits(
-    format(calendarDateOrInstantToDate(value), 'p', { locale: dateFnsLocale() })
-  );
+  render('shortTime', value);
+
+/** `05/11/2026, 14:07` in English */
+export const localisedDateTime = (value: Date | string | number): string =>
+  render('shortDateTime', value);
+
+/** `November 2026` in English, `ພະຈິກ 2026` in Lao */
+export const localisedMonthYear = (value: Date | string | number): string =>
+  render('monthYear', value);
+
+/** `Nov 2026` in English */
+export const localisedMonthYearShort = (
+  value: Date | string | number
+): string => render('monthYearShort', value);
+
+/** `5 Nov` in English */
+export const localisedDayMonth = (value: Date | string | number): string =>
+  render('dayMonth', value);
+
+/** `05/11` in English: a chart axis, where the year is the chart's */
+export const localisedDayMonthNumeric = (
+  value: Date | string | number
+): string => render('dayMonthNumeric', value);
+
+/** `Nov` in English: a chart axis */
+export const localisedMonthShort = (value: Date | string | number): string =>
+  render('monthShort', value);
+
+const monthNamesCache = new WeakMap<
+  object,
+  readonly { short: string; long: string }[]
+>();
 
 /**
- * A month and its year in the app's language, e.g. "October 2026" or, in Lao,
- * "ຕຸລາ 2026". From the browser's own month names, as the date picker's
- * (dateTimeConvert.ts, MonthYearGrids.tsx), not date-fns: date-fns has no Lao,
- * so it would name Lao staff the month in English. The calendar is pinned to
- * Gregorian, or Dari and Pashto would name the Solar Hijri month, and the
- * digits go through the app's own digit rule, as every date here does.
+ * The twelve month names, January first, as they stand alone (a date picker's
+ * heading and month grid) — which isn't always how they read inside a date:
+ * Russian names November `ноябрь` alone but `5 нояб.` in one.
  */
-export const localisedMonthYear = (value: Date | string | number): string =>
-  localiseDigits(
-    new Intl.DateTimeFormat(locale(), {
-      month: 'long',
-      year: 'numeric',
-      calendar: 'gregory',
-      numberingSystem: 'latn',
-    }).format(calendarDateOrInstantToDate(value))
-  );
+export const monthNames = (): readonly { short: string; long: string }[] => {
+  // Read by date fields on every keystroke they parse; the names are a fact
+  // of the language's data, so built once per language.
+  let names = monthNamesCache.get(data());
+  if (!names) {
+    names = Array.from({ length: 12 }, (_, i) => {
+      const first = new Date(2000, i, 1);
+      return {
+        short: render('monthShort', first),
+        long: render('month', first),
+      };
+    });
+    monthNamesCache.set(data(), names);
+  }
+  return names;
+};
 
-export const localisedDateTime = (value: Date | string | number): string =>
-  localiseDigits(
-    format(calendarDateOrInstantToDate(value), 'Pp', {
-      locale: dateFnsLocale(),
-    })
-  );
+/** A date's weekday: `Thursday` (`long`) or `T` (`narrow`) in English */
+export const weekdayName = (date: Date, width: 'long' | 'narrow'): string =>
+  render(width === 'long' ? 'weekday' : 'weekdayNarrow', date);
 
 /**
  * A timestamp in UTC, for a field that is LABELLED as UTC — an export column,
@@ -160,32 +155,20 @@ export const utcDateTime = (value: Date | string | number): string =>
     .replace('T', ' ');
 
 /**
- * An explicit date pattern. Digits are left Latin: the caller chose the shape,
- * which is the signal that the value is going somewhere specific — a filename,
- * a key, a fixed column — rather than being read as a date on screen. Anything
- * a user reads wants {@link localisedDate} and its siblings.
- */
-export const customDate = (
-  value: Date | string | number,
-  formatString: string
-): string =>
-  format(calendarDateOrInstantToDate(value), formatString, {
-    locale: dateFnsLocale(),
-  });
-
-/**
  * A date for a FILE rather than a screen — the CSV exports, and anything else
  * a machine reads back. Same shape as {@link localisedDate}, so a user opening
  * the export still sees the date order their locale writes, but its digits
  * stay Latin for two reasons: the figures beside it in an export are raw values
  * that never went through Intl, so localising only the date would put two
  * numbering systems in one row; and a spreadsheet that meets Arabic-Indic
- * digits in a date column reads the whole column as text.
+ * digits in a date column reads the whole column as text. For the same
+ * spreadsheet, it carries none of the right-to-left marks Arabic puts between
+ * a date's fields on screen.
  *
  * Anything a user reads on screen wants {@link localisedDate} instead.
  */
 export const exportDate = (value: Date | string | number): string =>
-  format(calendarDateOrInstantToDate(value), 'P', { locale: dateFnsLocale() });
+  render('shortDate', value, true).replace(BIDI_MARKS, '');
 
 /**
  * A time for a FILE, beside {@link exportDate} and for the same reasons: the
@@ -193,49 +176,35 @@ export const exportDate = (value: Date | string | number): string =>
  * {@link localisedTime} instead.
  */
 export const exportTime = (value: Date | string | number): string =>
-  format(calendarDateOrInstantToDate(value), 'p', { locale: dateFnsLocale() });
+  render('shortTime', value, true).replace(BIDI_MARKS, '');
 
 /**
- * The app language's NUMERIC short-date pattern — the `P` that
+ * The app language's NUMERIC short-date pattern — the date that
  * {@link localisedDate} renders — in the token vocabulary the date fields
  * format and parse with (`dd`, `MM`, `yyyy` plus literal separators):
- * `dd/MM/yyyy` for English, French, Spanish, Portuguese and Arabic,
+ * `dd/MM/yyyy` for English, French, Spanish, Portuguese, Lao and Arabic,
  * `dd.MM.yyyy` for Russian, `yyyy/MM/dd` for Dari and Pashto. It is what a
  * date field shows and accepts by default (#774), so a date keeps the same
  * component order and separators typed into a field as in the table cell
  * beside it (the cell may render its digits in the language's own numerals —
- * Arabic, Dari and Pashto — where the field keeps Latin digits). date-fns writes
- * an unpadded year as a lone `y`, which the fields' tokeniser does not know, so
- * a year of any width is widened to the four-digit token. Reads the locale, so
- * a field re-renders its text and hint when the language changes.
+ * Arabic, Dari and Pashto — where the field keeps Latin digits). Reads the
+ * locale, so a field re-renders its text and hint when the language changes.
  */
 export const localeDateFormat = (): string =>
-  dateFnsLocale()
-    .formatLong.date({ width: 'short' })
-    .replace(/y+/g, y => (y.length === 2 ? 'yy' : 'yyyy'));
-
-/*
- * The BCP-47 tag to hand Intl for a supported language. Mirrors the date-fns
- * substitutions above, so the two formatters never disagree about which
- * language a user is reading: Dari and Pashto borrow Persian, and Tetum and Lao
- * — which date-fns doesn't carry — fall back to the app's English rather than
- * to whatever the browser happens to be set to, which is what Intl would pick
- * on its own for an unknown tag. (Intl does know `lo`, but a Lao date beside an
- * English one from date-fns would be worse than either alone.)
- */
-const INTL_TAGS: Record<SupportedLocale, string> = {
-  ar: 'ar',
-  prs: 'fa-IR',
-  en: 'en-GB',
-  es: 'es',
-  fr: 'fr',
-  'fr-DJ': 'fr',
-  lo: 'en-GB',
-  ps: 'fa-IR',
-  pt: 'pt',
-  ru: 'ru',
-  tet: 'en-GB',
-};
+  dateParts(data(), 'shortDate', new Date(2000, 0, 1), LATIN)
+    .map(part => {
+      switch (part.type) {
+        case 'day':
+          return 'dd';
+        case 'month':
+          return 'MM';
+        case 'year':
+          return 'yyyy';
+        default:
+          return part.value.replace(BIDI_MARKS, '');
+      }
+    })
+    .join('');
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
@@ -251,13 +220,11 @@ const HOUR_MS = 3_600_000;
  *   yesterday      → "yesterday"     (a calendar day, not a 24-hour window)
  *   older          → "14 Aug"        (relative stops being informative)
  *
- * Intl.RelativeTimeFormat, not date-fns's formatDistance: `style: 'narrow'`
- * yields the short forms above and the correct short forms in every other
- * language, where date-fns gives full words and hedges ("about 9 hours ago").
- * It is also native, so it costs no locale chunk.
- *
- * `numeric: 'auto'` is what turns the day rung into the word "yesterday"
- * instead of "1 day ago"; the rungs above pass 'always', since "this minute"
+ * CLDR's narrow relative time, not a "{{count}} min ago" string per language:
+ * the narrow style yields the short forms above, and the correct short forms
+ * in every other language, where a translated abbreviation wouldn't be the
+ * locale's own (OMS-REG-FTR-03.23). "yesterday" is CLDR's word for one day
+ * back, rather than "1 day ago"; the rungs above count, since "this minute"
  * would be a worse reading of a 40-second-old sync than "just now".
  */
 export const localisedTimeAgo = (
@@ -266,42 +233,28 @@ export const localisedTimeAgo = (
 ): string => {
   const then = calendarDateOrInstantToDate(value);
   const elapsed = now.getTime() - then.getTime();
-  const tag = INTL_TAGS[locale()];
-  /*
-   * Every rung goes through `localiseDigits`, not just the date one. The rungs
-   * disagree otherwise: INTL_TAGS names a LANGUAGE, and ICU resolves a bare
-   * `ar` to Latin digits, while `numberLocale` pins Arabic to `ar-u-nu-arab`.
-   * Left alone an Arabic indicator reads `قبل 3 ساعات` for three hours and
-   * `١٤ أغسطس` once it ages past a day — the same row, two digit systems, an
-   * hour apart. Mapping here makes `localiseDigits` the module's one answer to
-   * "which digits", whatever the two tag tables say; it is a no-op wherever
-   * they already agree (Dari and Pashto format through `fa-AF`, which is
-   * already extended-Arabic, and every Latin locale resolves to "nothing to
-   * do").
-   */
-  const ago = (
-    numeric: 'always' | 'auto',
-    value: number,
-    unit: Intl.RelativeTimeFormatUnit
-  ): string =>
-    localiseDigits(
-      new Intl.RelativeTimeFormat(tag, { style: 'narrow', numeric }).format(
-        value,
-        unit
-      )
-    );
 
   // A clock skewed into the future reads as the present, never as a countdown.
   if (elapsed < MINUTE_MS) return t('label.just-now');
   if (elapsed < HOUR_MS)
-    return ago('always', -Math.floor(elapsed / MINUTE_MS), 'minute');
+    return unitsAgo(
+      data(),
+      cldrTag(locale()),
+      Math.floor(elapsed / MINUTE_MS),
+      'minute'
+    );
   if (elapsed < 24 * HOUR_MS)
-    return ago('always', -Math.floor(elapsed / HOUR_MS), 'hour');
+    return unitsAgo(
+      data(),
+      cldrTag(locale()),
+      Math.floor(elapsed / HOUR_MS),
+      'hour'
+    );
   // Past a day, "yesterday" is a CALENDAR fact: 30 hours ago can be two dates
   // back, and calling that yesterday would be wrong.
   const days = differenceInCalendarDays(now, then);
-  if (days === 1) return ago('auto', -1, 'day');
-  return localiseDigits(format(then, 'd MMM', { locale: dateFnsLocale() }));
+  if (days === 1) return data().dates.yesterday;
+  return localisedDayMonth(then);
 };
 
 // Friendly age for display, relative to today: whole years once a patient is

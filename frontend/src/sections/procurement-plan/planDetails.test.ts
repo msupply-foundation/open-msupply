@@ -855,7 +855,7 @@ describe('typing keeps what was typed (text commit)', () => {
   });
 });
 
-describe('OMS-REG-PRCM-10.24 a field shows the latest choice at once (the plan as chosen)', () => {
+describe('OMS-REG-PRCM-10.26 a field shows the latest choice at once (the plan as chosen)', () => {
   const plan: TenderPlan = {
     id: 't1',
     number: 1,

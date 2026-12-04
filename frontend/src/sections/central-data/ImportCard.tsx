@@ -46,7 +46,10 @@ export const createImport = () => {
   // After an Import whose reply was lost, that the preview was run again.
   const [rechecked, setRechecked] = createSignal(false);
   const [preview, setPreview] = createSignal<Preview>();
-  const [imported, setImported] = createSignal<ReturnType<typeof totals>>();
+  const [imported, setImported] = createSignal<{
+    fileName: string;
+    counts: ReturnType<typeof totals>;
+  }>();
   const [downloadingErrors, setDownloadingErrors] = createSignal(false);
 
   /** A refusal ends this upload: nothing more can be done with it, so its
@@ -160,7 +163,10 @@ export const createImport = () => {
     );
     if (outcome.kind === 'summary' && outcome.summary.errorCount === 0) {
       setPreview(undefined);
-      setImported(totals(outcome.summary));
+      setImported({
+        fileName: current.fileName,
+        counts: totals(outcome.summary),
+      });
     } else if (outcome.kind === 'summary') {
       // The import's own check found errors; nothing was applied.
       setPreview({ ...current, summary: outcome.summary });
@@ -203,6 +209,7 @@ export const ImportCard = (props: { state: ImportState }) => (
                 accept={IMPORT_ACCEPT}
                 maxSize={MAX_UPLOAD_BYTES}
                 loading={props.state.busy()}
+                status={t('messages.central-data-checking')}
                 inputTestId="central-data-import-input"
                 onPick={(accepted, rejected) =>
                   props.state.pick(chooseOne(accepted, rejected))
@@ -241,10 +248,11 @@ export const ImportCard = (props: { state: ImportState }) => (
     <Show when={props.state.imported()}>
       {done => (
         <Alert severity="success" testId="central-data-imported">
-          {t('messages.central-data-imported', {
-            new: formatNumber(done().inserted),
-            updated: formatNumber(done().updated),
-            deleted: formatNumber(done().deleted),
+          {t('messages.central-data-imported-file', {
+            fileName: done().fileName,
+            new: formatNumber(done().counts.inserted),
+            updated: formatNumber(done().counts.updated),
+            deleted: formatNumber(done().counts.deleted),
           })}
         </Alert>
       )}

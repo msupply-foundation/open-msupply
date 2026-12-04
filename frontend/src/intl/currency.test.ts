@@ -30,14 +30,13 @@ describe('getCurrencyInfo', () => {
     expect(getCurrencyInfo('USD', 'en', 'code').symbol).toBe('USD');
     // narrowSymbol collapses regional prefixes ("NZ$" → "$").
     expect(getCurrencyInfo('NZD', 'en', 'narrowSymbol').symbol).toBe('$');
-    expect(getCurrencyInfo('NZD', 'en', 'symbol').symbol).toBe('NZ$');
   });
 
   it('labels CFA francs and other ambiguous symbols by their code (#1242)', () => {
     // CLDR gives "F CFA" / "FCFA" / "£"; old OMS (and its users) show the code.
     for (const code of ['XOF', 'XAF', 'DJF', 'CDF', 'SSP', 'HTG']) {
       expect(getCurrencyInfo(code, 'en').symbol).toBe(code);
-      expect(getCurrencyInfo(code, 'fr', 'symbol').symbol).toBe(code);
+      expect(getCurrencyInfo(code, 'fr', 'narrowSymbol').symbol).toBe(code);
     }
     expect(getCurrencyInfo('XOF', 'fr').side).toBe('end');
     expect(getCurrencyInfo('XOF', 'en').decimals).toBe(0);

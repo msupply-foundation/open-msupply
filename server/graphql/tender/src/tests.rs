@@ -1040,7 +1040,7 @@ async fn each_tender_operation_needs_its_ability_in_the_store() {
         }
     }"#;
     let tender_vars = json!({ "storeId": store_a, "id": "tender" });
-    // covers: OMS-REG-PRCM-HSH-03.18
+    // covers: OMS-REG-PRCM-HSH-03.30
     forbidden(&run_as(&settings, "viewer", upload, tender_vars.clone()).await);
     forbidden(&run_as(&settings, "other_store", upload, tender_vars.clone()).await);
     let uploaded = run_as(&settings, "editor", upload, tender_vars.clone()).await;

@@ -158,31 +158,56 @@ export const yourselfLine = (direct: boolean): string =>
 // ── Health Supply Hub, stage by stage ───────────────────────────────────────
 
 export type HshStage =
-  'planning' | 'confirmed' | 'resume' | 'publish' | 'waiting' | 'ready';
+  | 'planning'
+  | 'confirmed'
+  | 'resume'
+  | 'publish'
+  | 'expired'
+  | 'stopped'
+  | 'waiting'
+  | 'ready';
 
 /** How far the tender's upload to HSH has got (hsh rules § uploading). */
 export type HshUpload = 'none' | 'started' | 'uploaded';
 
 /**
+ * What the last check read of the tender on HSH: still a draft, published
+ * (Open, or Closed after HSH published it), withdrawn or cancelled there
+ * (`stopped`), or not known, before a check answers or when it can't reach
+ * HSH.
+ */
+export type HshPublication = 'draft' | 'published' | 'stopped' | 'unknown';
+
+/**
  * Until quotes are downloaded there are no suppliers to list, so the page
  * says the one step to take now: confirm; upload; carry on with an upload
- * that stopped part-way (`resume`); publish one whose every part reached HSH
- * but whose publishing failed (`publish`); wait for the deadline; or
- * download, once it has passed or HSH has closed the tender.
+ * that stopped part-way (`resume`); publish it on HSH, where the upload left
+ * it a draft (`publish`: the user invites suppliers and publishes it there,
+ * and the next check makes it Advertised); extend its closing date there,
+ * where the deadline passed while it was still a draft (`expired`); wait for
+ * the deadline; or download, once it has passed or HSH has closed the
+ * tender. A tender withdrawn or cancelled on HSH says so (`stopped`).
+ *
+ * The stage follows what the check read as well as the status: a check by a
+ * user who can't change the tender reads HSH without moving it on, so a
+ * tender HSH has published can still be Confirmed here.
  */
 export const hshStage = (
   status: TenderStatus,
   deadlinePassed: boolean,
   upload: HshUpload = 'none',
-  closedOnHsh = false
+  closedOnHsh = false,
+  onHsh: HshPublication = 'unknown'
 ): HshStage => {
   if (status === 'PLANNING') return 'planning';
-  if (status === 'CONFIRMED')
-    return upload === 'uploaded'
-      ? 'publish'
-      : upload === 'started'
-        ? 'resume'
-        : 'confirmed';
+  if (onHsh === 'stopped' && (status !== 'CONFIRMED' || upload === 'uploaded'))
+    return 'stopped';
+  if (status === 'CONFIRMED') {
+    if (upload === 'started') return 'resume';
+    if (upload === 'none') return 'confirmed';
+    if (onHsh !== 'published')
+      return onHsh === 'draft' && deadlinePassed ? 'expired' : 'publish';
+  }
   return deadlinePassed || closedOnHsh ? 'ready' : 'waiting';
 };
 
@@ -192,19 +217,27 @@ export const HSH_STAGE_TEXT: Record<
 > = {
   planning: {
     heading: 'tender.sourcing.hsh-planning-heading',
-    line: 'tender.sourcing.hsh-planning-review-line',
+    line: 'tender.sourcing.hsh-planning-review-publish-line',
   },
   confirmed: {
     heading: 'tender.sourcing.hsh-confirmed-heading',
-    line: 'tender.sourcing.hsh-confirmed-line',
+    line: 'tender.sourcing.hsh-confirmed-publish-line',
   },
   resume: {
     heading: 'tender.sourcing.hsh-confirmed-heading',
     line: 'tender.sourcing.hsh-resume-line',
   },
   publish: {
-    heading: 'tender.sourcing.hsh-confirmed-heading',
-    line: 'tender.sourcing.hsh-lead-publish',
+    heading: 'tender.sourcing.hsh-draft-heading',
+    line: 'tender.sourcing.hsh-draft-line',
+  },
+  expired: {
+    heading: 'tender.sourcing.hsh-expired-heading',
+    line: 'tender.sourcing.hsh-expired-line',
+  },
+  stopped: {
+    heading: 'tender.sourcing.hsh-stopped-heading',
+    line: 'tender.sourcing.hsh-stopped-line',
   },
   waiting: {
     heading: 'tender.sourcing.hsh-waiting-heading',
@@ -216,10 +249,31 @@ export const HSH_STAGE_TEXT: Record<
   },
 };
 
-/** Upload to Health Supply Hub is the stage's step from confirming until it
- * is published. */
+/** Upload to Health Supply Hub is the stage's step from confirming until
+ * every part is on HSH. */
 export const stageUploads = (stage: HshStage): boolean =>
-  stage === 'confirmed' || stage === 'resume' || stage === 'publish';
+  stage === 'confirmed' || stage === 'resume';
+
+/** Open on Health Supply Hub is the stage's step while the tender is a draft
+ * there, waiting for the user to invite suppliers and publish it, or to
+ * extend its closing date first. */
+export const stageOpensHsh = (stage: HshStage): boolean =>
+  stage === 'publish' || stage === 'expired';
+
+/** The band's Open on Health Supply Hub, beside the status chip: not while
+ * the stage page's own is the step, so the page shows it once. */
+export const bandOpensHsh = (
+  stagePageShown: boolean,
+  stage: HshStage
+): boolean => !(stagePageShown && stageOpensHsh(stage));
+
+/** Done, then what comes next: the stages that show the greyed-out
+ * Uploaded to Health Supply Hub. */
+export const stageShowsUploaded = (stage: HshStage): boolean =>
+  stageOpensHsh(stage) ||
+  stage === 'stopped' ||
+  stage === 'waiting' ||
+  stage === 'ready';
 
 // ── The dates card ──────────────────────────────────────────────────────────
 
@@ -251,7 +305,8 @@ export const closesValue = (datetime: string, days: number): string =>
 export type DatesCard =
   | {
       kind: 'open';
-      /** The date suppliers see it from; undefined reads "When uploaded". */
+      /** The date suppliers see it from; undefined reads "When published on
+       * Health Supply Hub". */
       advertisedFrom: string | undefined;
       closes: string | undefined;
       days: number | undefined;
@@ -259,10 +314,10 @@ export type DatesCard =
   | { kind: 'closed'; closed: string | undefined };
 
 /**
- * The dates card, from confirming on: Advertised from ("When uploaded" until
- * it is, as uploading publishes it on HSH straight away; then the date it was
- * advertised) and Quotes close with a countdown. After the deadline, Quotes
- * closed only.
+ * The dates card, from confirming on: Advertised from ("When published on
+ * Health Supply Hub" until it is Advertised, as suppliers see it from when the
+ * user publishes it there; then the date it was advertised) and Quotes close
+ * with a countdown. After the deadline, Quotes closed only.
  */
 export const datesCard = (
   tender: {

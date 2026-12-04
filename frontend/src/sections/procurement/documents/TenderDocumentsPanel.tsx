@@ -1,17 +1,15 @@
 import { createResource, createSignal, Show, type Component } from 'solid-js';
-import { formatFileSize, t } from '@/intl';
+import { t } from '@/intl';
 import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
 import {
   ACCEPT,
   batchTooLarge,
-  describeRejections,
-  MAX_BATCH_BYTES,
+  batchTooLargeMessage,
   MAX_FILE_BYTES,
 } from '@/domain/syncFiles/documentUploads';
 import { DocumentUploadPanel } from '@/ui/elements/display/DocumentUploadPanel';
 import { Alert } from '@/ui/elements/feedback/Alert';
-import type { FileRejection } from '@/ui/elements/inputs/uploadFiles';
 import {
   RemoveTenderDocumentVersion,
   TenderDocuments,
@@ -19,6 +17,7 @@ import {
 import {
   documentRows,
   ownedDocumentsVariables,
+  panelEmptyText,
   uploadTenderDocuments,
   type TenderDocumentOwner,
   type TenderDocumentPurpose,
@@ -40,8 +39,15 @@ export interface TenderDocumentsPanelProps {
   /** The list heading, already translated. */
   heading?: string;
   /** Shown when the tender (or the owner) has no documents for this
-   * purpose. */
+   * purpose. Unset, an empty list shows nothing while the upload area is
+   * there (the panel ends at it), and "No documents have been uploaded" once
+   * it isn't (`panelEmptyText`). */
   emptyText?: string;
+  /** Leave out the upload and list headings, inside a card titled for its
+   * documents (DocumentUploadPanel `headingsHidden`). */
+  headingsHidden?: boolean;
+  /** Fill the card's width (DocumentUploadPanel `fullWidth`). */
+  fullWidth?: boolean;
   /** `data-testid` on the panel's wrapper (e2e/TESTIDS.md). */
   testId?: string;
   /** Called after an upload or a removal has landed and the list re-read. */
@@ -118,11 +124,7 @@ export const TenderDocumentsPanel: Component<
   const onUpload = async (files: File[]) => {
     setErrorMessage(undefined);
     if (batchTooLarge(files)) {
-      setErrorMessage(
-        t('error.upload-too-large', {
-          maxSize: formatFileSize(MAX_BATCH_BYTES),
-        })
-      );
+      setErrorMessage(batchTooLargeMessage());
       return;
     }
     const uploading = uploadTenderDocuments(
@@ -159,9 +161,6 @@ export const TenderDocumentsPanel: Component<
     if (removed) await changed();
   };
 
-  const onRejected = (rejections: FileRejection<File>[]) =>
-    setErrorMessage(describeRejections(rejections));
-
   return (
     <div data-testid={props.testId}>
       <Show when={errorMessage()}>
@@ -175,13 +174,14 @@ export const TenderDocumentsPanel: Component<
         documents={rows()}
         versioned
         listHeading={props.heading}
-        emptyText={props.emptyText}
+        emptyText={panelEmptyText(props.emptyText, props.canUpload)}
+        headingsHidden={props.headingsHidden}
+        fullWidth={props.fullWidth}
         accept={ACCEPT}
         maxSize={MAX_FILE_BYTES}
         canUpload={props.canUpload}
         onUpload={files => void onUpload(files)}
         onDelete={version => void onRemove(version)}
-        onRejected={onRejected}
       />
     </div>
   );

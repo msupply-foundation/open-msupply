@@ -4,7 +4,6 @@ import {
   currentStep,
   openingTab,
   resolveTab,
-  showsLog,
   stepMark,
   tabSearch,
   type StepKey,
@@ -120,18 +119,6 @@ describe('OMS-REG-PRCM-SRC-04.4 only a gap link opens a tab with its gaps listed
   it("drops the gap link's ?gaps=1 when a tab is picked on the stepper", () => {
     expect(tabSearch('items')).toEqual({ tab: 'items', gaps: undefined });
     expect('gaps' in tabSearch('plan')).toBe(true);
-  });
-});
-
-describe('OMS-REG-PRCM-05.8 a user without the "view the log" ability can\'t see a tender\'s log', () => {
-  it('gives the user no Log button', () => {
-    expect(showsLog(false)).toBe(false);
-  });
-});
-
-describe('OMS-REG-PRCM-05.15 a user with the "view the log" ability can see a tender\'s log', () => {
-  it('gives the user the Log button', () => {
-    expect(showsLog(true)).toBe(true);
   });
 });
 

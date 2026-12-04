@@ -5,7 +5,7 @@ import { createLatestSaves } from './latestSaves';
 /*
  * A tender tab's saves made straight from its fields show the latest choice at
  * once, and the latest choice is what is saved (#2926; spec/procurement
- * ui-surface S1 › saving, OMS-REG-PRCM-10.24, .25). A .tsx suite so it runs in
+ * ui-surface S1 › saving, OMS-REG-PRCM-10.26, .27). A .tsx suite so it runs in
  * the `solid` vitest project, whose browser resolve conditions make signals
  * track.
  */

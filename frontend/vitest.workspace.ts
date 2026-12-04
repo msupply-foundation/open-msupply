@@ -70,6 +70,7 @@ export default defineWorkspace([
         '../private/plugins/*/src/**/*.test.tsx',
       ],
       environment: 'node',
+      setupFiles: ['src/intl/cldr.setup.ts'],
     },
   },
   {

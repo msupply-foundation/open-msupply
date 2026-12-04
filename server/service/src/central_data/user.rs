@@ -147,7 +147,7 @@ impl ImportTable for UserTable {
                 USERNAME,
                 row.text(ID).as_deref(),
                 row.text(USERNAME).as_deref(),
-                |user| &user.username,
+                user_label,
                 std::convert::identity,
             )?
             .ok()
@@ -224,7 +224,7 @@ impl SheetImport for UserSheet {
             USERNAME,
             id.as_deref(),
             username.as_deref(),
-            |saved| &saved.username,
+            user_label,
             std::convert::identity,
         )? {
             Ok(existing) => existing,
@@ -452,6 +452,14 @@ fn upsert_failure(row: &Row, error: UpsertUserError) -> RowFailure {
             message: format!("This user can't be saved: {error:?}"),
         }
         .into(),
+    }
+}
+
+/// How a conflict names a saved user: a deleted one can't be told from their username alone.
+fn user_label(user: &UserAccountRow) -> &str {
+    match user.deleted_datetime {
+        Some(_) => "a deleted user",
+        None => &user.username,
     }
 }
 

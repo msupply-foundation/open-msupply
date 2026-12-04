@@ -29,12 +29,7 @@ import { createLatestSaves } from '../procurement/frame/latestSaves';
 import { RowDragHandle } from '@/ui/elements/table/RowDragHandle';
 import { getNumberCell, getTextCell } from '@/ui/elements/table/tableHelpers';
 import { Text } from '@/ui/elements/typography/Text';
-import {
-  CatalogueIcon,
-  PlusCircleIcon,
-  TrashIcon,
-  UploadIcon,
-} from '@/ui/icons';
+import { PlusCircleIcon, TrashIcon } from '@/ui/icons';
 import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { remToPx } from '@/ui/utils/rem';
@@ -43,6 +38,7 @@ import { smoothScrollOptions } from '@/ui/utils/createMediaQuery';
 import { ContentContainer } from '@/ui/layout/ContentContainer/ContentContainer';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
+import { addChoiceIcon } from './addChoices';
 import { AddItemsChoices } from './AddItemsChoices';
 import { DeleteLinesWindow } from './DeleteLinesWindow';
 import { ImportItemsWindow } from './ImportItemsWindow';
@@ -131,6 +127,8 @@ export const ItemsTab: Component = () => {
   }>();
   const canMutate = () => hasPermission('TENDER_MUTATE');
   const status = () => page.tender()?.status ?? 'PLANNING';
+  // Once the upload to HSH has started the tender can't go back to Planning
+  const hshUploadStarted = () => !!page.tender()?.hshUploadStartedDatetime;
 
   // Read without suspending: a move republishes the lines while rows are
   // selected and windows are open.
@@ -278,17 +276,17 @@ export const ItemsTab: Component = () => {
     {
       value: 'spreadsheet',
       label: t('tender.items.add-from-spreadsheet'),
-      icon: <UploadIcon />,
+      icon: addChoiceIcon('spreadsheet'),
     },
     {
       value: 'master-list',
       label: t('tender.items.add-from-master-list'),
-      icon: <CatalogueIcon />,
+      icon: addChoiceIcon('master-list'),
     },
     {
       value: 'one',
       label: t('tender.items.add-one-at-a-time'),
-      icon: <PlusCircleIcon />,
+      icon: addChoiceIcon('one'),
     },
   ];
   // A signal, so the empty page's arrow follows a remounted button.
@@ -745,7 +743,7 @@ export const ItemsTab: Component = () => {
                   beside the button as text the button is described by. */}
               <Show
                 when={
-                  showsAddItems(status(), canMutate()) &&
+                  showsAddItems(status(), canMutate(), hshUploadStarted()) &&
                   !canChangeLines(status(), canMutate())
                 }
               >
@@ -758,7 +756,9 @@ export const ItemsTab: Component = () => {
                   {t('tender.items.add-disabled-reason')}
                 </Text>
               </Show>
-              <Show when={showsAddItems(status(), canMutate())}>
+              <Show
+                when={showsAddItems(status(), canMutate(), hshUploadStarted())}
+              >
                 <MenuButton
                   label={t('tender.items.add-items')}
                   icon={<PlusCircleIcon />}
