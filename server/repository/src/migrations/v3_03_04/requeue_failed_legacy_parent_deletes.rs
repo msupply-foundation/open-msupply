@@ -30,18 +30,17 @@ impl MigrationFragment for Migrate {
     }
 
     /// Move the failed legacy (v5/v6) deletes of invoices, purchase orders, purchase order
-    /// lines, requisitions and VVM statuses back to pending, so the next integration applies
-    /// them. They failed because they were applied before the deletes of the records that
-    /// point at them, and integrated rows are never retried.
+    /// lines and requisitions back to pending, so the next integration applies them. They
+    /// failed because they were applied before the deletes of the records that point at
+    /// them, and integrated rows are never retried.
     ///
     /// Only a delete that is still the latest buffer row for its record, so a record that
     /// was sent again after its delete failed is left alone.
     ///
     /// On a remote site already on v7 the failed deletes of requisitions and invoices are
-    /// rewritten as v7 rows instead, see `rewrite_failed_legacy_deletes_as_v7`. The other
-    /// three tables are left as they are there: the v7 integration on a remote refuses
-    /// purchase orders and purchase order lines, and nothing on a v7 site reads a pending
-    /// legacy row.
+    /// rewritten as v7 rows instead, see `rewrite_failed_legacy_deletes_as_v7`. Purchase
+    /// orders and purchase order lines are left as they are there: the v7 integration on a
+    /// remote refuses them, and nothing on a v7 site reads a pending legacy row.
     fn migrate(&self, connection: &StorageConnection) -> anyhow::Result<()> {
         if is_v7_remote(connection)? {
             rewrite_failed_legacy_deletes_as_v7(connection, &REQUISITION)?;
@@ -64,8 +63,7 @@ impl MigrationFragment for Migrate {
                                 'transact',
                                 'purchase_order',
                                 'purchase_order_line',
-                                'requisition',
-                                'vaccine_vial_monitor_status'
+                                'requisition'
                             )
                             GROUP BY table_name, record_id
                             HAVING MAX(cursor) = MAX(
@@ -127,7 +125,7 @@ mod test {
             .unwrap()
     }
 
-    /// The failed legacy deletes of the five tables that are still their record's latest
+    /// The failed legacy deletes of the four tables that are still their record's latest
     /// row go back to pending; everything else stays integrated.
     #[actix_rt::test]
     async fn requeues_failed_legacy_parent_deletes() {
@@ -144,7 +142,6 @@ mod test {
             "purchase_order",
             "purchase_order_line",
             "requisition",
-            "vaccine_vial_monitor_status",
         ];
         for (cursor, table_name) in (1..).zip(tables) {
             insert_row(
@@ -181,12 +178,12 @@ mod test {
         // Run on its own, as other migrations of this version requeue rows too
         super::Migrate.migrate(&connection).unwrap();
 
-        assert_eq!(pending(&connection), vec![1, 2, 3, 4, 5]);
+        assert_eq!(pending(&connection), vec![1, 2, 3, 4]);
     }
 
     /// On a remote site already on v7, the failed legacy deletes of a requisition and an
-    /// invoice become pending v7 rows with the stores of the record; the other tables and
-    /// a record that is no longer here are left as they are.
+    /// invoice become pending v7 rows with the stores of the record; purchase orders,
+    /// purchase order lines and a record that is no longer here are left as they are.
     #[actix_rt::test]
     async fn rewrites_failed_legacy_deletes_as_v7_on_a_v7_remote() {
         let SetupResult { connection, .. } = setup_test(SetupOption {
@@ -244,13 +241,6 @@ mod test {
             &connection,
             5,
             delete("purchase_order_line", "a"),
-            "V5_V6",
-            "ERROR",
-        );
-        insert_row(
-            &connection,
-            6,
-            delete("vaccine_vial_monitor_status", "a"),
             "V5_V6",
             "ERROR",
         );
