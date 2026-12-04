@@ -193,3 +193,58 @@ describe('default date format (numeric, #774)', () => {
     }
   });
 });
+
+// #1327: a Dari or Pashto keyboard types extended-Arabic digits, an Arabic
+// one Arabic-Indic; a date typed in either must commit, not be dropped.
+describe('OMS-REG-I18N-01.42 — dates typed in the locale’s own digits', () => {
+  const EXTENDED = '۰۱۲۳۴۵۶۷۸۹';
+  const ARABIC_INDIC = '٠١٢٣٤٥٦٧٨٩';
+  const inDigits = (s: string, digits: string) =>
+    s.replace(/\d/g, d => digits[Number(d)]);
+
+  it('parses a date typed in extended-Arabic digits in Dari and Pashto', () => {
+    try {
+      for (const language of ['prs', 'ps'] as const) {
+        setLocale(language);
+        const typed = inDigits(formatCalendarDate('2027-06-10'), EXTENDED);
+        expect(typed, language).toMatch(/[۰-۹]/);
+        expect(parseDateInput(typed), `${language}: "${typed}"`).toBe(
+          '2027-06-10'
+        );
+      }
+    } finally {
+      setLocale('en');
+    }
+  });
+
+  it('parses a date typed in Arabic-Indic digits in Arabic', () => {
+    try {
+      setLocale('ar');
+      const typed = inDigits(formatCalendarDate('2027-06-10'), ARABIC_INDIC);
+      expect(parseDateInput(typed), `"${typed}"`).toBe('2027-06-10');
+    } finally {
+      setLocale('en');
+    }
+  });
+
+  it('parses a month name with extended-Arabic digits', () => {
+    try {
+      setLocale('prs');
+      expect(parseDateInput('۱۰ اکتوبر ۲۰۲۶', 'dd MMMM yyyy')).toBe(
+        '2026-10-10'
+      );
+      expect(parseDateInput('اکتوبر ۲۰۲۶', 'MMM yyyy')).toBe('2026-10-01');
+    } finally {
+      setLocale('en');
+    }
+  });
+
+  it('still rejects an impossible date typed in extended-Arabic digits', () => {
+    try {
+      setLocale('prs');
+      expect(parseDateInput('۲۰۲۷/۰۲/۳۱', 'yyyy/MM/dd')).toBeUndefined();
+    } finally {
+      setLocale('en');
+    }
+  });
+});
