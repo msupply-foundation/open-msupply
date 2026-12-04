@@ -40,36 +40,35 @@ export const DEFAULT_LOCALE: SupportedLocale = 'en';
 export const isSupported = (code: string): code is SupportedLocale =>
   (SUPPORTED_LOCALES as readonly string[]).includes(code);
 
-// Locale metadata. `numberLocale` overrides the BCP-47 tag passed to Intl so
-// digit systems render correctly (see formatNumber). `dir` drives document.dir.
-// `base` names the locale a regional variant sits on top of: its catalog is a
-// thin overlay, and every key it doesn't restate resolves through the base
-// before English (see intl.ts → activeDict).
+// Locale metadata. `cldr` names the CLDR locale the language writes its dates,
+// times and numbers in, from the data bundled in cldr-data/ (cldr.ts) — and
+// so its digits: dates and numbers on one row always share them. `dir` drives
+// document.dir. `base` names the locale a regional variant sits on top of: its
+// catalog is a thin overlay, and every key it doesn't restate resolves through
+// the base before English (see intl.ts → activeDict).
 type LocaleMeta = {
   readonly dir: 'ltr' | 'rtl';
-  readonly numberLocale: string;
+  readonly cldr: string;
   readonly base?: SupportedLocale;
 };
 
 export const LOCALE_META: Record<SupportedLocale, LocaleMeta> = {
-  // Arabic-Indic digits (٠-٩) rather than Latin.
-  ar: { dir: 'rtl', numberLocale: 'ar-u-nu-arab' },
-  // Dari (prs) and Pashto (ps), Afghanistan — both render extended-Arabic
-  // digits (۰-۹). Tagging the numbering system doesn't work: ICU pins `ps` to
-  // Latin digits and silently ignores a `-u-nu-arabext` override on it. Afghan
-  // Persian (`fa-AF`) natively uses the same digits and separators, so both
-  // languages format through it.
-  prs: { dir: 'rtl', numberLocale: 'fa-AF' },
-  en: { dir: 'ltr', numberLocale: 'en' },
-  es: { dir: 'ltr', numberLocale: 'es' },
-  fr: { dir: 'ltr', numberLocale: 'fr' },
-  'fr-DJ': { dir: 'ltr', numberLocale: 'fr', base: 'fr' },
-  lo: { dir: 'ltr', numberLocale: 'lo' },
-  ps: { dir: 'rtl', numberLocale: 'fa-AF' },
-  pt: { dir: 'ltr', numberLocale: 'pt' },
-  ru: { dir: 'ltr', numberLocale: 'ru' },
-  // Tetum has no ICU data; format its numbers as English (US).
-  tet: { dir: 'ltr', numberLocale: 'en-US' },
+  // Arabic-Indic digits (٠-٩) rather than the Latin ones CLDR now defaults
+  // Arabic to.
+  ar: { dir: 'rtl', cldr: 'ar-u-nu-arab' },
+  // Dari has no CLDR locale of its own; Afghan Persian is the same language.
+  prs: { dir: 'rtl', cldr: 'fa-AF' },
+  // British: day-first dates and the 24-hour clock, as the app always has.
+  en: { dir: 'ltr', cldr: 'en-GB' },
+  es: { dir: 'ltr', cldr: 'es' },
+  fr: { dir: 'ltr', cldr: 'fr' },
+  'fr-DJ': { dir: 'ltr', cldr: 'fr', base: 'fr' },
+  lo: { dir: 'ltr', cldr: 'lo' },
+  ps: { dir: 'rtl', cldr: 'ps' },
+  pt: { dir: 'ltr', cldr: 'pt' },
+  ru: { dir: 'ltr', cldr: 'ru' },
+  // CLDR has no Tetum; it formats as English.
+  tet: { dir: 'ltr', cldr: 'en-GB' },
 };
 
 export const isRtl = (locale: SupportedLocale): boolean =>

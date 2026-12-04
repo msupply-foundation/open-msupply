@@ -275,7 +275,7 @@ export const TabList = (props: {
                     title={tab().step?.attention}
                     aria-hidden="true"
                   >
-                    <span class={styles.marker}>
+                    <span class={styles.marker} data-step-marker="">
                       <Switch fallback={view(value).number}>
                         <Match when={view(value).ticked}>
                           <CheckIcon />

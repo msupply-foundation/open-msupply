@@ -18,7 +18,15 @@ import { NumberField } from '../ui/elements/inputs/NumberField';
 import { LinkButton } from '../ui/elements/buttons/LinkButton';
 import { LabelledValue } from '../ui/elements/typography/LabelledValue';
 import { Text } from '../ui/elements/typography/Text';
-import { ChevronRightIcon, EditIcon, EyeOffIcon, TrashIcon } from '../ui/icons';
+import {
+  CatalogueIcon,
+  ChevronRightIcon,
+  EditIcon,
+  EyeOffIcon,
+  PlusCircleIcon,
+  TrashIcon,
+  UploadIcon,
+} from '../ui/icons';
 import { Page } from '../ui/layout/Page/Page';
 import { FormPreview, Lead, PageFrame, SectionTOC } from './common';
 import type { PageMetadata } from './metadata';
@@ -81,7 +89,14 @@ export const detailViewsMetadata: PageMetadata = {
     {
       id: 'detail-views-panel',
       title: 'Panels on a shaded page body',
-      searchTerms: ['panel', 'shaded', 'canvas', 'background', 'tender'],
+      searchTerms: [
+        'panel',
+        'shaded',
+        'canvas',
+        'background',
+        'tender',
+        'icon',
+      ],
     },
   ],
 };
@@ -447,6 +462,13 @@ export const DetailViewsShowcase = () => (
           and wraps under it on a narrow card: a <code>StatusBadge</code> saying
           who sees the card's contents (the second card below).
         </Lead>
+        <Lead>
+          An <code>icon</code> sits before the title, at its size, in secondary
+          text, for cards that stand for a menu's options and carry the same
+          icons (the tender Items tab's ways to add items, one card per Add
+          items option). It is decoration: the title names the card. The cards
+          in the row at the bottom have one.
+        </Lead>
         <PageFrame>
           <Page shaded>
             <Stack gap="lg">
@@ -483,6 +505,29 @@ export const DetailViewsShowcase = () => (
                   />
                 </DetailSection>
               </DetailCard>
+              <CardGrid minColumnWidth="12rem" equalHeight>
+                <DetailCard
+                  surface="panel"
+                  icon={<UploadIcon />}
+                  title="From a spreadsheet"
+                >
+                  <Text>For many items, with their quantities.</Text>
+                </DetailCard>
+                <DetailCard
+                  surface="panel"
+                  icon={<CatalogueIcon />}
+                  title="From a master list"
+                >
+                  <Text>For a standing list of items.</Text>
+                </DetailCard>
+                <DetailCard
+                  surface="panel"
+                  icon={<PlusCircleIcon />}
+                  title="One at a time"
+                >
+                  <Text>For a few items.</Text>
+                </DetailCard>
+              </CardGrid>
             </Stack>
           </Page>
         </PageFrame>

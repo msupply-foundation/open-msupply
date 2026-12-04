@@ -12,6 +12,7 @@ export type PrescriptionHistoryResult = {
   invoices: ({
   nodes: Array<{
   id: string;
+  status: "NEW" | "ALLOCATED" | "PICKED" | "SHIPPED" | "DELIVERED" | "RECEIVED" | "VERIFIED" | "CANCELLED";
   pickedDatetime: string | null;
   createdDatetime: string;
   clinician: {
@@ -32,5 +33,5 @@ export type PrescriptionHistoryResult = {
 };
 
 export const PrescriptionHistory = {
-  query: "query prescriptionHistory($storeId: String!, $patientId: String!, $statuses: [InvoiceNodeStatus!]) {\n  invoices(\n    storeId: $storeId\n    type: [PRESCRIPTION]\n    filter: {otherPartyId: {equalTo: $patientId}, status: {equalAny: $statuses}}\n    sort: [{key: pickedDatetime, desc: true}]\n    page: {first: 20}\n  ) {\n    ... on InvoiceConnector {\n      nodes {\n        id\n        pickedDatetime\n        createdDatetime\n        clinician {\n          firstName\n          lastName\n        }\n        lines {\n          nodes {\n            itemId\n            itemName\n            packSize\n            numberOfPacks\n            note\n          }\n        }\n      }\n    }\n  }\n}",
+  query: "query prescriptionHistory($storeId: String!, $patientId: String!, $statuses: [InvoiceNodeStatus!]) {\n  invoices(\n    storeId: $storeId\n    type: [PRESCRIPTION]\n    filter: {otherPartyId: {equalTo: $patientId}, status: {equalAny: $statuses}}\n    sort: [{key: pickedDatetime, desc: true}]\n    page: {first: 20}\n  ) {\n    ... on InvoiceConnector {\n      nodes {\n        id\n        status\n        pickedDatetime\n        createdDatetime\n        clinician {\n          firstName\n          lastName\n        }\n        lines {\n          nodes {\n            itemId\n            itemName\n            packSize\n            numberOfPacks\n            note\n          }\n        }\n      }\n    }\n  }\n}",
 } as TypedDocument<PrescriptionHistoryResult, PrescriptionHistoryVariables>;

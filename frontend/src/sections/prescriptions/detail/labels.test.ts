@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadDateFnsLocale, localisedDate } from '../../../intl/formatDateTime';
+import { localisedDate } from '../../../intl/formatDateTime';
 import { setLocale } from '../../../intl/intl';
 import { buildLabels } from './labels';
 import type { PrescriptionFieldsFragment } from './prescriptionDetail.generated';
@@ -101,7 +101,6 @@ describe('buildLabels (.47 — one label per dispensed item)', () => {
     // The server blanks non-ASCII digits when it writes the ZPL, so an Arabic
     // label printed "Central Store -   /  /     " with no quantity.
     it('prints the date and quantity in Latin digits', async () => {
-      await loadDateFnsLocale('ar');
       setLocale('ar');
       const [label] = buildLabels(prescription, 'Central Store');
       expect(label.itemDetails).toBe('21 tablet Aspirin');
@@ -110,7 +109,6 @@ describe('buildLabels (.47 — one label per dispensed item)', () => {
     });
 
     it("keeps the language's date order", async () => {
-      await loadDateFnsLocale('ps');
       setLocale('ps');
       const [label] = buildLabels(prescription, 'Central Store');
       expect(label.details).toMatch(/ - 2026\/07\/(19|20) - /);

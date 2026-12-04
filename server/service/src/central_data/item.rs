@@ -301,7 +301,8 @@ impl SheetImport for ItemSheet {
         let change = Change::between(existing.as_ref(), &item, |item| item.is_active);
         if change != Change::Unchanged {
             for error in item_errors(connection, saved, &item)? {
-                upsert_failure(row, error).add_to(&mut errors)?;
+                let reads = reads(&error);
+                upsert_failure(row, error).add_rule(reads, &mut errors)?;
             }
         }
         fail_if_any(&mut errors)?;
@@ -357,6 +358,14 @@ fn cells(item: &ItemRow, references: &References) -> Vec<Value> {
     ]
 }
 
+/// The columns `error`'s rule reads beside the one it's reported on.
+fn reads(error: &UpsertItemError) -> &'static [&'static str] {
+    match error {
+        UpsertItemError::DosesOnNonVaccine => &[IS_VACCINE],
+        _ => &[],
+    }
+}
+
 fn upsert_failure(row: &Row, error: UpsertItemError) -> RowFailure {
     match error {
         UpsertItemError::CodeRequired => row.error(CODE, "code is required").into(),
@@ -365,11 +374,17 @@ fn upsert_failure(row: &Row, error: UpsertItemError) -> RowFailure {
         UpsertItemError::DuplicateCode { other_id } => row
             .error(CODE, format!("item {other_id} has this code"))
             .into(),
-        UpsertItemError::DefaultPackSizeNotPositive => row
-            .error(DEFAULT_PACK_SIZE, "default_pack_size must be above 0")
+        UpsertItemError::DefaultPackSizeBelowOne => row
+            .error(DEFAULT_PACK_SIZE, "default_pack_size must be 1 or more")
             .into(),
         UpsertItemError::NegativeVaccineDoses => row
             .error(VACCINE_DOSES, "vaccine_doses can't be negative")
+            .into(),
+        UpsertItemError::DosesOnNonVaccine => row
+            .error(
+                VACCINE_DOSES,
+                "vaccine_doses must be 0 or blank when is_vaccine is FALSE",
+            )
             .into(),
         UpsertItemError::NegativeVolumePerPack => row
             .error(VOLUME_PER_PACK, "volume_per_pack can't be negative")

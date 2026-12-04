@@ -34,9 +34,10 @@
   --secondary-light: #5b8def;
   --secondary-dark: #3568d4;
   /* The action blue as text and thin marks on a surface (a stepper's ticks,
-     its open step's label and ring): 4.5:1 on --bg-white and --header-bg in
-     both themes. Light takes -dark, dark takes -main, as each theme's own
-     readable blue. */
+     its open step's label and ring, an action link in a sentence): 4.5:1 on
+     --bg-white, --header-bg and --surface-raised in both themes. Light takes
+     -dark (5.1:1 on white); dark takes -light, as dark's -main is 4.3:1 on a
+     raised card (5.7:1 with -light). */
   --secondary-text: var(--secondary-dark);
 
   --error-main: #e63535;
@@ -606,7 +607,7 @@
   --secondary-main: #5b8def;
   --secondary-light: #7ba5f5;
   --secondary-dark: #4a7ce8;
-  --secondary-text: var(--secondary-main);
+  --secondary-text: var(--secondary-light);
 
   /* Feedback */
   --error-main: #ff5f5f;
