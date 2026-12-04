@@ -76,6 +76,7 @@ import {
   effectiveRoute,
   HSH_STAGE_TEXT,
   hshStage,
+  hshStageLine,
   routeChange,
   routeVariables,
   showsRouteLine,
@@ -832,10 +833,13 @@ export const SourceTab: Component = () => {
   // supplier arrives, and focus goes back to it when its window closes.
   const emptyPage = (): { heading: string; line: JSX.Element } | undefined => {
     if (hshPage()) {
-      const text = HSH_STAGE_TEXT[stage()];
       return {
-        heading: t(text.heading),
-        line: withEmphasis(text.line, { download: downloadLabel() }),
+        heading: t(HSH_STAGE_TEXT[stage()].heading),
+        line: withEmphasis(
+          hshStageLine(stage(), downloadShown()),
+          { download: downloadLabel() },
+          'tender-source-stage-line-button'
+        ),
       };
     }
     if (yourselfPage())
@@ -962,7 +966,7 @@ export const SourceTab: Component = () => {
           >
             {pageText().heading}
           </Text>
-          <Text>{pageText().line}</Text>
+          <Text data-testid="tender-source-stage-line">{pageText().line}</Text>
           <Show when={hshPage() && card()}>
             {shown => <DatesCardView card={shown()} />}
           </Show>

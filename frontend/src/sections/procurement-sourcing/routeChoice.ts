@@ -252,6 +252,19 @@ export const HSH_STAGE_TEXT: Record<
 };
 
 /**
+ * The line under the stage's heading. Once bids are ready to download it
+ * names Download bids, the button under it, so a user who isn't shown that
+ * button (hsh rules § abilities) reads a line that names none.
+ */
+export const hshStageLine = (
+  stage: HshStage,
+  downloadShown: boolean
+): LocaleKey =>
+  stage === 'ready' && !downloadShown
+    ? 'tender.sourcing.hsh-ready-view-line'
+    : HSH_STAGE_TEXT[stage].line;
+
+/**
  * Whether the band above the stage page holds only Open on Health Supply Hub
  * (hsh ui-surface H2): once bids are ready to download and none are listed
  * yet, HSH's closing date is already in the dates card. The table's toolbar

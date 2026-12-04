@@ -23,6 +23,7 @@ import {
   type Route,
   type RouteChange,
 } from './routeChoice';
+import { EMPHASIS_MARKS, emphasisParts } from './emphasis';
 import styles from './SourceTab.module.css';
 
 // The Source tab's route surfaces (spec/procurement/sourcing ui-surface SR1):
@@ -35,21 +36,21 @@ import styles from './SourceTab.module.css';
  * A whole sentence with one emphasised stretch, marked in the string by
  * `{{start}}` and `{{end}}` so a language places the emphasis where its own
  * word order puts it. A sentence with no marks is shown as it is.
+ * `strongTestId` names the emphasised stretch for the e2e suites.
  */
 export const withEmphasis = (
   key: LocaleKey,
-  values: Record<string, string> = {}
+  values: Record<string, string> = {},
+  strongTestId?: string
 ): JSX.Element => {
-  const [start, end] = ['\u0001', '\u0002'];
-  const text = t(key, { ...values, start, end });
-  if (!text.includes(start)) return text;
-  const [before, rest = ''] = text.split(start);
-  const [strong = '', after = ''] = rest.split(end);
+  const text = t(key, { ...values, ...EMPHASIS_MARKS });
+  const parts = emphasisParts(text);
+  if (!parts) return text;
   return (
     <>
-      {before}
-      <strong>{strong}</strong>
-      {after}
+      {parts.before}
+      <strong data-testid={strongTestId}>{parts.strong}</strong>
+      {parts.after}
     </>
   );
 };

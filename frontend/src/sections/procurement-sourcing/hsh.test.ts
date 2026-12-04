@@ -19,6 +19,7 @@ import {
   knownPublication,
   publishedWhileOpen,
   RETURN_CHECK_GAP_MS,
+  showsDownloadAction,
   showsUploadAction,
   uploadBlockers,
   uploadedNotice,
@@ -42,11 +43,13 @@ import {
   datesCard,
   HSH_STAGE_TEXT,
   hshStage,
+  hshStageLine,
   routeChange,
   stageOpensHsh,
   stageShowsUploaded,
   stageUploads,
 } from './routeChoice';
+import { EMPHASIS_MARKS, emphasisParts } from './emphasis';
 import { confirmedNotice, showsReturnToPlanning } from './statusMoves';
 import {
   canSave,
@@ -63,6 +66,15 @@ import { responseWording } from '../procurement/frame/tenderDetails';
 // `t()` answers with the key, so a text is checked by the key it reads.
 
 const catalogue: Record<string, string> = commonEn;
+
+/** A catalogue string with its `{{name}}` values filled in, as `t()` fills
+ * them, the emphasis marks included. */
+const fill = (text: string, values: Record<string, string> = {}): string =>
+  text.replace(
+    /\{\{(\w+)\}\}/g,
+    (_, name: string) =>
+      ({ ...values, ...EMPHASIS_MARKS })[name] ?? `{{${name}}}`
+  );
 
 const STATUSES: TenderStatus[] = [
   'PLANNING',
@@ -704,9 +716,21 @@ describe('OMS-REG-PRCM-HSH-06.28 once bids are ready to download, the stage page
     );
   });
 
-  it('no longer has the line that said to download from Health Supply Hub', () => {
-    expect(catalogue['tender.sourcing.hsh-ready-line']).toBeUndefined();
-    expect(catalogue['tender.sourcing.hsh-ready-line_bid']).toBeUndefined();
+  it('shows the line to a user shown Download bids', () => {
+    expect(hshStageLine('ready', true)).toBe(
+      'tender.sourcing.hsh-ready-press-line'
+    );
+  });
+
+  it('bolds the button name filled into the line', () => {
+    const line = fill(catalogue['tender.sourcing.hsh-ready-press-line_bid']!, {
+      download: catalogue['tender.sourcing.download-quotes_bid']!,
+    });
+    expect(emphasisParts(line)).toEqual({
+      before: 'Press ',
+      strong: 'Download bids',
+      after: ' below. Suppliers who bid are added here.',
+    });
   });
 
   it('gives Bids closed alone in the dates card', () => {
@@ -730,10 +754,50 @@ describe('OMS-REG-PRCM-HSH-06.29 once bids are ready to download, the band holds
       'confirmed',
       'resume',
       'publish',
+      'expired',
+      'stopped',
       'waiting',
     ] as const)
       expect(bandOnlyOpensHsh(true, stage)).toBe(false);
     expect(bandOnlyOpensHsh(false, 'ready')).toBe(false);
+  });
+});
+
+describe('OMS-REG-PRCM-HSH-06.30 once bids are ready to download, a user not shown Download bids reads a line naming no button', () => {
+  it('without the abilities downloading needs, the line names no button', () => {
+    const shown = showsDownloadAction('ADVERTISED', 'HSH', true, {
+      mutate: false,
+      viewQuotes: true,
+    });
+    expect(shown).toBe(false);
+    expect(hshStageLine('ready', shown)).toBe(
+      'tender.sourcing.hsh-ready-view-line'
+    );
+    expect(catalogue['tender.sourcing.hsh-ready-view-line_bid']).toBe(
+      'Suppliers who bid are added here once their bids are downloaded.'
+    );
+    expect(catalogue['tender.sourcing.hsh-ready-view-line']).toBe(
+      'Suppliers who quoted are added here once their quotes are downloaded.'
+    );
+  });
+
+  it('has no emphasis to show, so the line is shown as it is', () => {
+    const line = fill(catalogue['tender.sourcing.hsh-ready-view-line_bid']!);
+    expect(emphasisParts(line)).toBeUndefined();
+  });
+
+  it('every other stage keeps its own line, whoever reads it', () => {
+    for (const stage of [
+      'planning',
+      'confirmed',
+      'resume',
+      'publish',
+      'expired',
+      'stopped',
+      'waiting',
+    ] as const)
+      for (const shown of [true, false])
+        expect(hshStageLine(stage, shown)).toBe(HSH_STAGE_TEXT[stage].line);
   });
 });
 
