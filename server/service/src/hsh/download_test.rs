@@ -47,6 +47,7 @@ use crate::{
         RemoveTenderDocumentVersionError, RemoveTenderDocumentVersionInput,
         TENDER_DOCUMENT_TABLE_NAME, remove_version::remove_tender_document_version,
     },
+    tender_evaluation::check_evaluation_open,
     tender_quote::{
         delete::{DeleteTenderQuoteError, DeleteTenderQuoteInput, delete_tender_quote},
         update::{UpdateTenderQuoteInput, update_tender_quote},
@@ -1352,6 +1353,11 @@ fn hsh_download_waits_for_hsh_to_close_and_release_the_quotes() {
 /// A mock HSH answering the purchaser's reads for a closed tender: one submitted quote, a draft
 /// and a withdrawn one, and an attachment
 fn mock_hsh(server: &MockServer, status: &str) {
+    mock_hsh_closing(server, status, "2026-12-20T03:00:00Z");
+}
+
+/// As `mock_hsh`, with HSH's closing date at `closing`
+fn mock_hsh_closing(server: &MockServer, status: &str, closing: &str) {
     server.mock(|when, then| {
         when.method(POST)
             .path("/graphql")
@@ -1369,7 +1375,7 @@ fn mock_hsh(server: &MockServer, status: &str) {
     let request = json!({
         "id": TENDER, "description": "Gloves", "status": status,
         "createdDatetime": "2026-11-20T00:00:00Z", "modifiedDatetime": "2026-11-20T00:00:00Z",
-        "publishedDatetime": "2026-11-20T00:00:00Z", "closingDatetime": "2026-12-20T03:00:00Z",
+        "publishedDatetime": "2026-11-20T00:00:00Z", "closingDatetime": closing,
         "organisationId": "purchaser_org", "lineCount": 5, "incoterm": null,
         "workflowType": "STANDARD", "quotesDownloadable": status == "CLOSED"
     });
@@ -1560,6 +1566,79 @@ async fn hsh_download_against_a_mock_hsh() {
         )
         .len(),
         1
+    );
+}
+
+#[actix_rt::test]
+async fn hsh_download_saves_a_closing_date_brought_forward_on_hsh() {
+    let (service_provider, connection) = setup(
+        "hsh_download_saves_a_closing_date_brought_forward",
+        TenderStatus::Advertised,
+    )
+    .await;
+    // The tender's deadline is a week away; on HSH it was brought forward to yesterday, so HSH
+    // has closed the tender
+    let now = Utc::now().naive_utc().with_nanosecond(0).unwrap();
+    let deadline = now + Duration::days(7);
+    let brought_forward = now - Duration::days(1);
+    TenderRowRepository::new(&connection)
+        .upsert_one(&TenderRow {
+            response_deadline_datetime: Some(deadline),
+            ..tender(&connection)
+        })
+        .unwrap();
+    let server = MockServer::start();
+    connect(&connection, &server.base_url());
+    mock_hsh_closing(&server, "CLOSED", &brought_forward.and_utc().to_rfc3339());
+    mock_attachments(&server, &[CERTIFICATE]);
+    let base_dir = tempfile::tempdir().unwrap();
+
+    let download = download_hsh_quotes(
+        &service_provider,
+        &mock_store_a().id,
+        &mock_user_account_a().id,
+        TENDER,
+        base_dir.path().to_str().unwrap(),
+        fiji(),
+    )
+    .await
+    .unwrap();
+
+    // covers: OMS-REG-PRCM-HSH-07.1 — the download's check saves HSH's closing date as the
+    // tender's response deadline
+    assert_eq!(download.quote_count, 1);
+    assert_eq!(download.tender.status, TenderStatus::ResponsesReceived);
+    assert_eq!(
+        download.tender.response_deadline_datetime,
+        Some(brought_forward)
+    );
+    assert_eq!(
+        tender(&connection).response_deadline_datetime,
+        Some(brought_forward)
+    );
+
+    // covers: OMS-REG-PRCM-HSH-07.2 — logged with the deadline before and after
+    let logs = tender_logs(
+        &connection,
+        TENDER,
+        ActivityLogType::TenderClosingDateChangedOnHsh,
+    );
+    assert_eq!(logs.len(), 1);
+    let from: Value = serde_json::from_str(logs[0].changed_from.as_deref().unwrap()).unwrap();
+    let to: Value = serde_json::from_str(logs[0].changed_to.as_deref().unwrap()).unwrap();
+    assert_eq!(from["response-deadline"], json!(deadline));
+    assert_eq!(to["response-deadline"], json!(brought_forward));
+
+    // covers: OMS-REG-PRCM-HSH-07.5 — brought forward to a time that has passed: evaluation
+    // opens, though the old deadline is still a week away
+    assert!(
+        check_evaluation_open(
+            &connection,
+            &mock_store_a().id,
+            TENDER,
+            Utc::now().naive_utc()
+        )
+        .is_ok()
     );
 }
 

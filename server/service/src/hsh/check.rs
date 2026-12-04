@@ -238,7 +238,9 @@ pub fn apply_hsh_check(
 /// Saves HSH's closing date as the tender's response deadline, where they differ, and logs the
 /// change with both dates. HSH owns the dates of an uploaded tender: its Extend Closing Date, or
 /// a correction there, can move it either way. A finalised tender keeps its deadline. Only whole
-/// seconds are compared, so a deadline HSH holds to a coarser time isn't saved again on each check.
+/// seconds are compared, so a closing date HSH holds to a finer time than the deadline isn't saved
+/// again, and logged, on each check. HSH keeps microseconds; a deadline set on screen is to the
+/// minute, and one the upload sent may have held more digits than HSH kept.
 fn save_closing_date(
     ctx: &ServiceContext,
     repository: &TenderRowRepository,

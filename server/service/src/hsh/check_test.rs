@@ -40,6 +40,10 @@ use crate::{
 
 const TENDER: &str = "hsh_check_tender";
 
+/// The uploaded tender's response deadline, and the closing date the mocks of HSH hold unless a
+/// test gives another: the same, so a check that isn't about the closing date saves none
+const DEADLINE: &str = "2026-12-20T00:00:00Z";
+
 fn utc(text: &str) -> DateTime<Utc> {
     DateTime::parse_from_rfc3339(text).unwrap().to_utc()
 }
@@ -59,18 +63,20 @@ fn connect(connection: &repository::StorageConnection, url: &str) {
     .unwrap();
 }
 
-/// A confirmed tender on the HSH route, uploaded an hour ago
+/// A confirmed tender on the HSH route, uploaded an hour ago, with HSH's closing date as its
+/// response deadline
 fn uploaded_tender() -> TenderRow {
     let now = Utc::now().naive_utc().with_nanosecond(0).unwrap();
     TenderRow {
         advertising_route: Some(TenderAdvertisingRoute::Hsh),
-        response_deadline_datetime: Some(now + Duration::days(7)),
+        response_deadline_datetime: Some(utc(DEADLINE).naive_utc()),
         hsh_uploaded_datetime: Some(now - Duration::hours(1)),
         hsh_uploaded_by: Some(mock_user_account_a().id),
         ..tender_row(TENDER, 1, TenderStatus::Confirmed)
     }
 }
 
+/// HSH's tender request for the uploaded tender, closing at the tender's own deadline
 fn tender_request(status: HshTenderRequestStatus, published: Option<&str>) -> HshTenderRequest {
     HshTenderRequest {
         id: TENDER.to_string(),
@@ -79,7 +85,7 @@ fn tender_request(status: HshTenderRequestStatus, published: Option<&str>) -> Hs
         created_datetime: utc("2026-11-20T00:00:00Z"),
         modified_datetime: utc("2026-11-20T00:00:00Z"),
         published_datetime: published.map(utc),
-        closing_datetime: utc("2026-12-20T00:00:00Z"),
+        closing_datetime: utc(DEADLINE),
         organisation_id: "purchaser_org".to_string(),
         line_count: 1,
         incoterm: None,
@@ -634,4 +640,93 @@ async fn hsh_check_saves_hsh_closing_date() {
     .unwrap();
     assert_eq!(tender(&connection), finalised);
     assert_eq!(closing_log().len(), 2);
+}
+
+/// A mock HSH answering a check's reads: the tender request at `status`, published at
+/// `published`, closing at `closing`, with no invitations
+fn mock_hsh_check(server: &MockServer, status: &str, published: Option<&str>, closing: &str) {
+    server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("authToken");
+        then.status(200)
+            .json_body(serde_json::json!({ "data": { "authToken": {
+            "__typename": "AuthToken", "token": "t1"
+        } } }));
+    });
+    server.mock(|when, then| {
+        when.method(POST).path("/graphql").body_includes("query Me");
+        then.status(200)
+            .json_body(serde_json::json!({ "data": { "me": {
+            "id": "user", "username": "integration", "displayName": "Integration",
+            "organisation": { "id": "purchaser_org", "code": "MOH", "name": "Ministry of Health" }
+        } } }));
+    });
+    let request = serde_json::json!({
+        "id": TENDER, "description": "Antibiotics", "status": status,
+        "createdDatetime": "2026-11-20T00:00:00Z", "modifiedDatetime": "2026-11-20T00:00:00Z",
+        "publishedDatetime": published, "closingDatetime": closing,
+        "organisationId": "purchaser_org", "lineCount": 1, "incoterm": null,
+        "workflowType": "STANDARD", "quotesDownloadable": false
+    });
+    server.mock(move |when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("query TenderRequests(");
+        then.status(200)
+            .json_body(serde_json::json!({ "data": { "tenderRequests": {
+            "totalCount": 1, "nodes": [request]
+        } } }));
+    });
+    server.mock(|when, then| {
+        when.method(POST)
+            .path("/graphql")
+            .body_includes("query QuoteSummary(");
+        then.status(200)
+            .json_body(serde_json::json!({ "data": { "quoteSummary": {
+            "__typename": "QuoteSummaryConnector", "totalCount": 0, "nodes": []
+        } } }));
+    });
+}
+
+#[actix_rt::test]
+async fn hsh_check_by_a_viewer_leaves_the_closing_date() {
+    let (service_provider, connection) =
+        setup("hsh_check_by_a_viewer_leaves_the_closing_date").await;
+    let before = tender(&connection);
+    let server = MockServer::start();
+    connect(&connection, &server.base_url());
+    // Extended on HSH: a week after the tender's deadline
+    let extended = utc(DEADLINE) + Duration::days(7);
+    mock_hsh_check(
+        &server,
+        "OPEN",
+        Some("2026-11-21T09:30:00Z"),
+        &extended.to_rfc3339(),
+    );
+
+    // covers: OMS-REG-PRCM-HSH-04.12 — a user who can only view tenders reads HSH's closing
+    // date, but the check saves nothing and logs nothing (the save of HSH-07.1 is a change)
+    let check = check_tender_on_hsh(
+        &service_provider,
+        &mock_store_a().id,
+        &mock_user_account_a().id,
+        TENDER,
+        FixedOffset::east_opt(0).unwrap(),
+        false,
+    )
+    .await
+    .unwrap();
+    assert!(matches!(check.state, HshTenderState::Found(ref found)
+        if found.closing_datetime == extended));
+    assert_eq!(check.tender, before);
+    assert_eq!(tender(&connection), before);
+    assert!(
+        tender_logs(
+            &connection,
+            TENDER,
+            ActivityLogType::TenderClosingDateChangedOnHsh
+        )
+        .is_empty()
+    );
 }
