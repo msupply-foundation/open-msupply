@@ -1,6 +1,24 @@
+use super::legacy_deletes_on_v7_remote::{
+    is_v7_remote, rewrite_failed_legacy_deletes_as_v7, LegacyDelete,
+};
 use crate::migrations::*;
 
 pub(crate) struct Migrate;
+
+const REQUISITION_LINE: LegacyDelete = LegacyDelete {
+    legacy_table: "requisition_line",
+    table: "requisition_line",
+    store_id: "SELECT r.store_id FROM requisition_line rl
+        JOIN requisition r ON r.id = rl.requisition_id
+        WHERE rl.id = sync_buffer.record_id",
+    transfer_store_id: "SELECT s.id FROM requisition_line rl
+        JOIN requisition r ON r.id = rl.requisition_id
+        JOIN name_link requisition_name_link ON requisition_name_link.id = r.name_link_id
+        JOIN name_link store_name_link ON store_name_link.name_id = requisition_name_link.name_id
+        JOIN store s ON s.name_link_id = store_name_link.id
+        WHERE rl.id = sync_buffer.record_id
+        LIMIT 1",
+};
 
 impl MigrationFragment for Migrate {
     fn identifier(&self) -> &'static str {
@@ -19,7 +37,18 @@ impl MigrationFragment for Migrate {
     ///
     /// The reference id is cleared, so a v7 row pulled by a store move is picked up by the
     /// main sync.
+    ///
+    /// On a remote site already on v7 the failed legacy deletes are rewritten as v7 rows
+    /// instead, see `rewrite_failed_legacy_deletes_as_v7`, and only v7 rows go back to
+    /// pending, as nothing on a v7 site reads a pending legacy row.
     fn migrate(&self, connection: &StorageConnection) -> anyhow::Result<()> {
+        let retried = if is_v7_remote(connection)? {
+            rewrite_failed_legacy_deletes_as_v7(connection, &REQUISITION_LINE)?;
+            "sync_version = 'V7'"
+        } else {
+            "(table_name = 'requisition_line' OR sync_version = 'V7')"
+        };
+
         sql!(
             connection,
             r#"
@@ -37,8 +66,7 @@ impl MigrationFragment for Migrate {
                             HAVING MAX(cursor) = MAX(
                                 CASE WHEN action = 'DELETE'
                                         AND integration_result = 'ERROR'
-                                        AND (table_name = 'requisition_line'
-                                            OR sync_version = 'V7')
+                                        AND {retried}
                                     THEN cursor END
                             )
                     );
@@ -55,13 +83,17 @@ mod test {
         migrations::{v3_03_04::V3_03_04, *},
         test_db::*,
     };
-    use diesel::{prelude::*, sql_query, RunQueryDsl};
+    use diesel::{connection::SimpleConnection, prelude::*, sql_query, RunQueryDsl};
 
     table! {
         sync_buffer (cursor) {
             cursor -> Integer,
             is_integrated -> Bool,
             reference_id -> Nullable<Text>,
+            sync_version -> Text,
+            source_site_id -> Integer,
+            store_id -> Nullable<Text>,
+            transfer_store_id -> Nullable<Text>,
         }
     }
 
@@ -154,5 +186,102 @@ mod test {
         super::Migrate.migrate(&connection).unwrap();
 
         assert_eq!(pending(&connection), vec![(1, None), (2, None), (3, None)]);
+    }
+
+    /// On a remote site already on v7, the failed legacy delete of a requisition line
+    /// becomes a pending v7 row with the stores of its requisition, the failed v7 deletes
+    /// go back to pending, and a legacy row that can't be rewritten is left as it is.
+    #[actix_rt::test]
+    async fn rewrites_failed_legacy_line_deletes_as_v7_on_a_v7_remote() {
+        let SetupResult { connection, .. } = setup_test(SetupOption {
+            db_name: "migration_requeue_failed_requisition_line_deletes_v7_remote",
+            version: Some(V3_03_04.version()),
+            ..Default::default()
+        })
+        .await;
+
+        // This site has `our_store`. The requisition belongs to `their_store` on another
+        // site, with `our_store` as the other party.
+        connection
+            .lock()
+            .connection()
+            .batch_execute(
+                r#"
+                DELETE FROM key_value_store WHERE id = 'SETTINGS_SYNC_VERSION';
+                INSERT INTO key_value_store (id, value_string) VALUES ('SETTINGS_SYNC_VERSION', 'V7');
+                INSERT INTO key_value_store (id, value_int) VALUES
+                    ('SYNC_PUSH_CURSOR_V7', 10),
+                    ('SETTINGS_SYNC_CENTRAL_SERVER_SITE_ID', 2);
+
+                INSERT INTO name (id, type, is_customer, is_supplier, code, name) VALUES
+                    ('our_name', 'FACILITY', true, true, 'OUR', 'Our store'),
+                    ('their_name', 'FACILITY', true, true, 'THEIR', 'Their store');
+                INSERT INTO name_link (id, name_id) VALUES
+                    ('our_name', 'our_name'),
+                    ('their_name', 'their_name');
+                INSERT INTO store (id, name_link_id, code, site_id) VALUES
+                    ('our_store', 'our_name', 'OUR', 100),
+                    ('their_store', 'their_name', 'THEIR', 200);
+
+                INSERT INTO item (id, name, code, default_pack_size, type, legacy_record) VALUES
+                    ('item', 'Item', 'ITEM', 1.0, 'STOCK', '');
+                INSERT INTO item_link (id, item_id) VALUES ('item', 'item');
+
+                INSERT INTO requisition (id, name_link_id, store_id, requisition_number, type, status, created_datetime, max_months_of_stock, min_months_of_stock) VALUES
+                    ('requisition', 'our_name', 'their_store', 1, 'REQUEST', 'DRAFT', '2026-01-01 00:00:00', 3.0, 1.0);
+                INSERT INTO requisition_line (id, requisition_id, item_link_id, requested_quantity, suggested_quantity, supply_quantity, available_stock_on_hand, average_monthly_consumption) VALUES
+                    ('line', 'requisition', 'item', 0, 0, 0, 0, 0);
+                "#,
+            )
+            .unwrap();
+
+        let delete = |table_name, id| (table_name, id, "DELETE");
+        let line = "requisition_line";
+        insert_row(&connection, 1, delete(line, "line"), "V5_V6", "ERROR", None);
+        // The line is no longer here
+        insert_row(&connection, 2, delete(line, "gone"), "V5_V6", "ERROR", None);
+        // Failed v7 deletes go back to pending as on any other site
+        insert_row(&connection, 3, delete(line, "c"), "V7", "ERROR", None);
+        insert_row(
+            &connection,
+            4,
+            delete("requisition", "d"),
+            "V7",
+            "ERROR",
+            Some("ref"),
+        );
+        // Left for the migration of legacy parent deletes
+        insert_row(
+            &connection,
+            5,
+            delete("requisition", "requisition"),
+            "V5_V6",
+            "ERROR",
+            None,
+        );
+
+        super::Migrate.migrate(&connection).unwrap();
+
+        assert_eq!(pending(&connection), vec![(1, None), (3, None), (4, None)]);
+
+        let rewritten: (String, i32, Option<String>, Option<String>) = sync_buffer::table
+            .filter(sync_buffer::cursor.eq(1))
+            .select((
+                sync_buffer::sync_version,
+                sync_buffer::source_site_id,
+                sync_buffer::store_id,
+                sync_buffer::transfer_store_id,
+            ))
+            .first(connection.lock().connection())
+            .unwrap();
+        assert_eq!(
+            rewritten,
+            (
+                "V7".to_string(),
+                2,
+                Some("their_store".to_string()),
+                Some("our_store".to_string())
+            )
+        );
     }
 }
