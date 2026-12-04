@@ -936,6 +936,89 @@ mod test {
         assert!(unit.is_active);
     }
 
+    #[actix_rt::test]
+    async fn integrate_legacy_delete_rewritten_as_v7() {
+        // The shape the 3.3.4 migrations give a failed legacy delete on a v7 remote: a v7
+        // delete row carrying the stores of the record. The requisition belongs to a store
+        // on another site, with this site's store as the other party.
+        use repository::mock::{mock_item_a, mock_store_b};
+
+        let connection = setup(
+            "integrate_legacy_delete_rewritten_as_v7",
+            MockDataInserts::all(),
+        )
+        .await;
+
+        let requisition = RequisitionRow {
+            id: "from_legacy".to_string(),
+            name_id: mock_store_a().name_id,
+            store_id: mock_store_b().id,
+            ..Default::default()
+        };
+        RequisitionRowRepository::new(&connection)
+            .upsert_one(&requisition)
+            .unwrap();
+        RequisitionLineRowRepository::new(&connection)
+            .upsert_one(&RequisitionLineRow {
+                id: "from_legacy_line".to_string(),
+                requisition_id: requisition.id.clone(),
+                item_id: mock_item_a().id,
+                ..Default::default()
+            })
+            .unwrap();
+
+        let delete = |table_name: &str, record_id: &str| SyncBufferRowInsert {
+            table_name: table_name.to_string(),
+            store_id: Some(mock_store_b().id),
+            transfer_store_id: Some(mock_store_a().id),
+            ..buffer_row(record_id, SyncAction::Delete, serde_json::json!({}))
+        };
+        SyncBufferRepository::new(&connection)
+            .insert_many(&[
+                delete("requisition_line", "from_legacy_line"),
+                delete("requisition", "from_legacy"),
+            ])
+            .unwrap();
+
+        // Not initialising, as on a site that has been syncing over v7
+        validate_translate_integrate(
+            &connection,
+            None,
+            SOURCE_SITE_ID,
+            None,
+            SyncContext::Remote {
+                is_initialising: false,
+                active_stores: ActiveStoresOnSite::get(&connection).unwrap(),
+                is_multi_device: false,
+            },
+            false,
+        )
+        .unwrap();
+
+        let results: Vec<_> = SyncBufferRepository::new(&connection)
+            .get_all()
+            .unwrap()
+            .into_iter()
+            .filter(|row| row.record_id.starts_with("from_legacy"))
+            .map(|row| (row.integration_result, row.integration_error))
+            .collect();
+        assert_eq!(
+            results,
+            vec![
+                (Some(IntegrationResult::Success), None),
+                (Some(IntegrationResult::Success), None)
+            ]
+        );
+        assert_eq!(
+            RequisitionLineRowRepository::new(&connection).find_one_by_id("from_legacy_line"),
+            Ok(None)
+        );
+        assert_eq!(
+            RequisitionRowRepository::new(&connection).find_one_by_id("from_legacy"),
+            Ok(None)
+        );
+    }
+
     #[test]
     fn superseded_cursors_picks_max_per_key() {
         let keys = [
