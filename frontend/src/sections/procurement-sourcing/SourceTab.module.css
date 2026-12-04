@@ -105,14 +105,6 @@
   background: var(--page-body-shade);
 }
 
-/* Out-specifies Text's own heading size: the stage page's heading is the
-   page's title, as the route question's place is. */
-.emptyPage[data-stage] .stageHeading {
-  margin-block-end: var(--space-2);
-  font-size: var(--text-xl);
-  font-weight: var(--weight-semibold);
-}
-
 /* The dates card: a white card of rows, each label in grey at the start and
    its date in bold at the end, the card as wide as its longest row. The
    panel card's look (DetailCard surface="panel"), as the route cards on the

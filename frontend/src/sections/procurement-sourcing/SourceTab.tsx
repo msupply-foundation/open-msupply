@@ -951,12 +951,13 @@ export const SourceTab: Component = () => {
               </div>
             )}
           </Show>
+          {/* Health Supply Hub's stage page leads the tab with its heading,
+              as the tenders prototype draws it. */}
           <Text
-            variant="heading"
+            variant={hshPage() ? 'leadHeading' : 'heading'}
             level={2}
             ref={stageHeading}
             tabIndex={-1}
-            class={hshPage() ? styles.stageHeading : undefined}
             data-testid="tender-source-stage-heading"
           >
             {pageText().heading}

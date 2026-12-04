@@ -101,7 +101,9 @@ export const RouteQuestion = (props: {
   return (
     <section class={styles.question} data-testid="tender-source-route-question">
       <Stack gap="md" class={styles.questionBody}>
-        <Text variant="heading" level={2}>
+        {/* The tab leads with the question, as the stage page after it leads
+            with its heading. */}
+        <Text variant="leadHeading" level={2}>
           {t('tender.sourcing.route-question')}
         </Text>
         {/* Equal height, so the two buttons line up at the cards' foot. */}
