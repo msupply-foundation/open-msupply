@@ -319,7 +319,7 @@ mod test {
         );
     }
 
-    // covers: OMS-REG-DIS-12.428
+    // covers: OMS-REG-DIS-12.430
     #[actix_rt::test]
     async fn an_inactive_service_items_line_stays_editable() {
         let (_, connection, connection_manager, _) = setup_all_with_data(

@@ -233,7 +233,7 @@ mod test {
 
     use crate::{GeneralMutations, GeneralQueries};
 
-    // OMS-REG-LGN-03.32, .33
+    // OMS-REG-LGN-03.36, .37
     #[actix_rt::test]
     async fn the_home_currency_code_reaches_setup() {
         let (_, connection, _, settings) = setup_graphql_test(

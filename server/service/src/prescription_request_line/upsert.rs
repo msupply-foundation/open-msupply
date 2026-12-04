@@ -262,7 +262,7 @@ mod test {
         );
     }
 
-    // covers: OMS-REG-DIS-08.62
+    // covers: OMS-REG-DIS-08.63
     #[actix_rt::test]
     async fn an_inactive_item_takes_no_new_line_but_its_line_stays_editable() {
         let (service_provider, ctx) =
