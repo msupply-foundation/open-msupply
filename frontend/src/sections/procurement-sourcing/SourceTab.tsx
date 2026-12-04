@@ -974,9 +974,15 @@ export const SourceTab: Component = () => {
             loads it: kept on the tender, so it shows each time the tab
             opens. */}
         <Show when={notLoaded().length > 0}>
-          <div class={styles.note}>
+          {/* A standing condition, so announced politely, as a standing
+              banner is, not read out as an alert on every visit. */}
+          <div class={styles.note} role="status">
             {/* Drawn as the download's notice is, which it outlasts. */}
-            <Alert severity="warning" testId="tender-source-not-loaded">
+            <Alert
+              severity="warning"
+              testId="tender-source-not-loaded"
+              announce={false}
+            >
               <strong>{t('tender.sourcing.hsh-not-loaded-heading')}</strong>
               <ul data-testid="tender-source-not-loaded-details">
                 <For each={notLoaded()}>{line => <li>{line}</li>}</For>

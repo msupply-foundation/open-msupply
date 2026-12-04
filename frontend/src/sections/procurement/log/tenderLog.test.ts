@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { localisedDateTime } from '@/intl/formatDateTime';
 import commonEn from '@/intl/locales/en/common.json';
 import {
   ActivityLog,
@@ -217,13 +218,15 @@ describe('OMS-REG-PRCM-HSH-07.2 a closing date saved from HSH is logged with the
         after: '2026-12-17T05:00:00',
       },
     ]);
+    // The server writes the deadline without a zone; it is UTC. Tests run west
+    // of UTC (vitest.config.ts), so reading it as local time would differ.
     expect(
       valueText(
         'response-deadline',
         '2026-12-17T05:00:00',
         'TENDER_CLOSING_DATE_CHANGED_ON_HSH'
       )
-    ).not.toBe('2026-12-17T05:00:00');
+    ).toBe(localisedDateTime('2026-12-17T05:00:00Z'));
   });
 });
 
