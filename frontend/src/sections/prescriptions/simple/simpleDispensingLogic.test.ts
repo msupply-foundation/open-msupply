@@ -8,6 +8,7 @@ import {
   canSaveCount,
   correctedNext,
   correctionBatch,
+  correctOffer,
   correctionPacks,
   correctionReason,
   countLens,
@@ -1550,6 +1551,40 @@ describe('correcting the stock', () => {
       TODAY
     );
     expect(target).toBeUndefined();
+  });
+
+  it('OMS-REG-DIS-12.429: with none in stock and no batch to add to, it says to receive the stock, for anyone', () => {
+    const held = [batch('held', { availableNumberOfPacks: 5, onHold: true })];
+    expect(correctOffer(0, [], true, PREFS, TODAY)).toBe('receive-first');
+    expect(correctOffer(0, held, true, PREFS, TODAY)).toBe('receive-first');
+    expect(correctOffer(0, held, false, PREFS, TODAY)).toBe('receive-first');
+  });
+
+  it('OMS-REG-DIS-12.429: an expired batch, empty or not, gives none to add to either', () => {
+    const expired = [
+      batch('expired', { availableNumberOfPacks: 5, expiryDate: '2026-11-01' }),
+      batch('expired-empty', {
+        availableNumberOfPacks: 0,
+        expiryDate: '2026-10-01',
+      }),
+    ];
+    expect(correctOffer(0, expired, true, PREFS, TODAY)).toBe('receive-first');
+  });
+
+  it('OMS-REG-DIS-12.429: with none in stock, Correct the stock waits for the batches, and an empty batch still takes the count', () => {
+    const empty = [batch('empty', { availableNumberOfPacks: 0 })];
+    expect(correctOffer(0, undefined, true, PREFS, TODAY)).toBe('checking');
+    expect(correctOffer(0, empty, true, PREFS, TODAY)).toBe('correct');
+    expect(correctOffer(0, empty, false, PREFS, TODAY)).toBe('ask-someone');
+  });
+
+  it('OMS-REG-DIS-12.429: batches that could not be read still offer Correct the stock, whose dialog says why', () => {
+    expect(correctOffer(0, null, true, PREFS, TODAY)).toBe('correct');
+  });
+
+  it('OMS-REG-DIS-12.250: with some in stock there is a batch to add to, so no read is needed', () => {
+    expect(correctOffer(12, null, true, PREFS, TODAY)).toBe('correct');
+    expect(correctOffer(12, null, false, PREFS, TODAY)).toBe('ask-someone');
   });
 
   it('OMS-REG-DIS-12.255: only a count above the figure can be saved', () => {
