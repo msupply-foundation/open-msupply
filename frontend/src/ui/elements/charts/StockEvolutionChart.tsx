@@ -1,7 +1,5 @@
 import { createMemo, For, Show } from 'solid-js';
-import { format } from 'date-fns';
-import { t } from '../../../intl';
-import { calendarDateOrInstantToDate } from '../../../intl/calendarDate';
+import { localisedDayMonth, localisedDayMonthNumeric, t } from '../../../intl';
 import { roundedText } from '../../../intl/numberDisplay';
 import { SvgPlot, linePath } from './svgPlot';
 
@@ -46,13 +44,11 @@ export const StockEvolutionChart = (props: {
           maxValue={maxValue()}
           width={props.width}
           height={props.height}
-          xLabel={i =>
-            format(calendarDateOrInstantToDate(data()[i].date), 'd/M')
-          }
+          xLabel={i => localisedDayMonthNumeric(data()[i].date)}
           tooltip={i => (
             <>
               <div class={styles.tooltipHead}>
-                {format(calendarDateOrInstantToDate(data()[i].date), 'd MMM')}
+                {localisedDayMonth(data()[i].date)}
               </div>
               <div>
                 {t('label.stock-level')}: {fmt(data()[i].stockOnHand)}

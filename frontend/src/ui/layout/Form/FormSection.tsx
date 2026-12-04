@@ -1,4 +1,9 @@
-import { splitProps, type JSX } from 'solid-js';
+import {
+  children as resolveChildren,
+  Show,
+  splitProps,
+  type JSX,
+} from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import styles from './FormSection.module.css';
 
@@ -24,6 +29,14 @@ export interface FormSectionProps extends JSX.HTMLAttributes<HTMLElement> {
    * and a group heading would render quieter than the field labels beneath it.
    */
   heading?: 'group' | 'subgroup';
+  /**
+   * A line under the heading, in secondary text, set close under it so it
+   * reads as the heading's own line rather than the first of the fields — what
+   * belongs in the section, say, with examples (the tender Plan tab's
+   * Documents: "For example: business case, …"). As DetailCard's `subtitle`.
+   * Already translated.
+   */
+  description?: JSX.Element;
   children: JSX.Element;
 }
 
@@ -42,27 +55,44 @@ export interface FormSectionProps extends JSX.HTMLAttributes<HTMLElement> {
  * outline is a semantic fact and the treatment a visual one, and a nested
  * surface can need a top-level-looking group at h3. The default derives one
  * from the other, so a caller only names both when they diverge.
+ *
+ * A `description` joins the heading in a group of its own, its line much
+ * closer under the heading than the gap down to the fields. Without one the
+ * heading is the section's first child, as it always was.
  */
 export const FormSection = (props: FormSectionProps) => {
   const [local, rest] = splitProps(props, [
     'title',
     'headingLevel',
     'heading',
+    'description',
     'class',
     'children',
   ]);
+  // Read in the <Show> test and the insertion: resolve once
+  // (kdd/solid-reactivity-pitfalls §3).
+  const description = resolveChildren(() => local.description);
   const rank = () => local.headingLevel ?? 'h2';
   const treatment = () =>
     local.heading ?? (rank() === 'h3' ? 'subgroup' : 'group');
+  const Heading = () => (
+    <Dynamic component={rank()} class={styles.heading}>
+      {local.title}
+    </Dynamic>
+  );
   return (
     <section
       class={local.class ? `${styles.section} ${local.class}` : styles.section}
       data-heading={treatment()}
       {...rest}
     >
-      <Dynamic component={rank()} class={styles.heading}>
-        {local.title}
-      </Dynamic>
+      {/* A local component so the heading renders fresh in either branch. */}
+      <Show when={description()} fallback={<Heading />}>
+        <div class={styles.head}>
+          <Heading />
+          <p class={styles.description}>{description()}</p>
+        </div>
+      </Show>
       {local.children}
     </section>
   );

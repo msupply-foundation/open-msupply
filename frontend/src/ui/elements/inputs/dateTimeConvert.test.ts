@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { setLocale, type SupportedLocale } from '../../../intl';
-import {
-  DATE_FNS_LOADERS,
-  loadDateFnsLocale,
-} from '../../../intl/formatDateTime';
+import { setLocale } from '../../../intl';
+import { SUPPORTED_LOCALES } from '../../../intl/locales';
 import { calendarDateToInstant } from '../../../intl/calendarDate';
 import {
   addDays,
@@ -98,7 +95,9 @@ describe('default date format (numeric, #774)', () => {
   });
 
   it('an explicit format still wins over the default', () => {
-    expect(formatCalendarDate('2026-09-19', 'dd MMM yyyy')).toBe('19 Sep 2026');
+    expect(formatCalendarDate('2026-09-19', 'dd MMM yyyy')).toBe(
+      '19 Sept 2026'
+    );
     expect(formatCalendarDate('2026-09-19', 'MM/dd/yyyy')).toBe('09/19/2026');
     expect(parseDateInput('09/19/2026', 'MM/dd/yyyy')).toBe('2026-09-19');
   });
@@ -111,16 +110,13 @@ describe('default date format (numeric, #774)', () => {
     expect(parseDateInput('13 Oct 2026', 'MMM yyyy')).toBeUndefined();
   });
 
-  // Every language the app can be read in, so a date-fns locale added later is
+  // Every language the app can be read in, so a language added later is
   // covered too: its default must be one day, one month and one year token
   // between separators, and a date shown in it must read back as that day.
   it('round-trips the default of every language', async () => {
     const tokens = /yyyy|yy|MM|M|dd|d/g;
     try {
-      for (const language of Object.keys(
-        DATE_FNS_LOADERS
-      ) as SupportedLocale[]) {
-        await loadDateFnsLocale(language);
+      for (const language of SUPPORTED_LOCALES) {
         setLocale(language);
         const pattern = defaultDateFormat();
         const kinds = (pattern.match(tokens) ?? []).map(token => token[0]);
@@ -150,10 +146,7 @@ describe('default date format (numeric, #774)', () => {
   // dots (`ມິ.ຖ.`, `ຕຸລາ`), so every month is tried, not just one.
   it('round-trips the month format of every language', async () => {
     try {
-      for (const language of Object.keys(
-        DATE_FNS_LOADERS
-      ) as SupportedLocale[]) {
-        await loadDateFnsLocale(language);
+      for (const language of SUPPORTED_LOCALES) {
         setLocale(language);
         for (const format of ['MMM yyyy', 'MMMM yyyy']) {
           for (let month = 1; month <= 12; month++) {
@@ -183,7 +176,6 @@ describe('default date format (numeric, #774)', () => {
         ['prs', 'جنوری'],
         ['ps', 'جنوري'],
       ] as const) {
-        await loadDateFnsLocale(language);
         setLocale(language);
         expect(formatCalendarDate('2026-01-01', 'MMMM yyyy')).toBe(
           `${january} 2026`

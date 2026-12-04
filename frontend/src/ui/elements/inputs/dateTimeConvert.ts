@@ -2,14 +2,14 @@
  * Pure conversions shared by DateField / DateTimeField / TimeField. All local
  * arithmetic uses the device timezone (see ui-standards/inputs.md § Dates &
  * times) on plain JS Dates; the parsing and formatting here use no date
- * library. The default pattern is the app language's date-fns short date
- * (`localeDateFormat()`), the same `P` the table cells render, and month names
- * come from `locale()`: both are src/intl boundary imports recorded in
- * src/ui/CLAUDE.md. They follow the APP language, not the device locale: a
+ * library. The default pattern is the app language's numeric short date
+ * (`localeDateFormat()`), the same date the table cells render, and month
+ * names come from `monthNames()`: both are src/intl boundary imports recorded
+ * in src/ui/CLAUDE.md. They follow the APP language, not the device locale: a
  * French UI shows "juil.", whatever the OS is set to.
  */
 
-import { locale, localeDateFormat } from '../../../intl';
+import { locale, localeDateFormat, monthNames } from '../../../intl';
 import {
   dateToCalendarDate,
   calendarDateToDate,
@@ -87,24 +87,6 @@ export const startOfWeek = (d: Date): Date =>
 export const defaultDateFormat = (): string => localeDateFormat();
 
 const TOKEN = /yyyy|yy|MMMM|MMM|MM|M|dd|d/g;
-
-/**
- * Localised month names for the app language, `[short, long]` per month.
- * Always the Gregorian months the value is stored in: left to the browser,
- * Dari and Pashto would name the Solar Hijri month instead (Mizan for most
- * of October).
- */
-const monthNames = (): { short: string; long: string }[] =>
-  Array.from({ length: 12 }, (_, i) => ({
-    short: new Date(2000, i, 1).toLocaleDateString(locale(), {
-      month: 'short',
-      calendar: 'gregory',
-    }),
-    long: new Date(2000, i, 1).toLocaleDateString(locale(), {
-      month: 'long',
-      calendar: 'gregory',
-    }),
-  }));
 
 // Placeholder token letters per language — only the letters that differ from
 // English (day/year initials): French jour/année → J/A; M (mois) coincides.

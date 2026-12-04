@@ -733,7 +733,7 @@ export const InputsShowcase = () => {
                 value={yenPrice()}
                 onChange={setYenPrice}
                 currency="JPY"
-                helperText="0 minor units — the decimal point isn't typeable"
+                helperText="0 minor units — a typed fraction rounds, and the field says so"
               />
               <ValueReadout value={yenPrice()} />
             </Field>

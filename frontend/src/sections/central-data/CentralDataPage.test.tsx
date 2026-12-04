@@ -14,6 +14,7 @@ import {
 
 interface UploadZoneProps {
   loading?: boolean;
+  status?: string;
   onPick: (
     accepted: File[],
     rejected: { file: File; reason: 'type' | 'size' }[]
@@ -470,7 +471,41 @@ describe('CentralDataPage import', () => {
     ]);
   });
 
-  it('imports the previewed upload, then replaces the preview with the counts (OMS-REG-CDIO-01.14, .18, .108)', async () => {
+  it('the zone says the file is being checked; the footer is busy while it imports (OMS-REG-CDIO-01.215)', async () => {
+    uploadFile.mockResolvedValue({ kind: 'uploaded', fileId: 'f1' });
+    let answerPreview!: (value: unknown) => void;
+    graphqlFetch.mockReturnValueOnce(
+      new Promise(resolve => (answerPreview = resolve))
+    );
+    open();
+    shown.zone!.onPick([xlsx()], []);
+    await settle();
+    render();
+    expect(shown.zone!.loading).toBe(true);
+    expect(shown.zone!.status).toBe('messages.central-data-checking');
+
+    answerPreview(answer('importPreview', summary()));
+    await settle();
+    render();
+    expect(shown.footer!.busy).toBe(false);
+
+    let answerImport!: (value: unknown) => void;
+    graphqlFetch.mockReturnValueOnce(
+      new Promise(resolve => (answerImport = resolve))
+    );
+    shown.footer!.onConfirm();
+    await settle();
+    render();
+    // The footer, where Import was pressed, says it's importing.
+    expect(shown.footer!.busy).toBe(true);
+
+    answerImport(answer('import', summary()));
+    await settle();
+    render();
+    expect(shown.footer).toBeUndefined();
+  });
+
+  it('imports the previewed upload, then replaces the preview with the file and its counts (OMS-REG-CDIO-01.14, .18, .108)', async () => {
     await previewed();
     graphqlFetch.mockResolvedValueOnce(answer('import', summary()));
     // Late evening: the user's date, not UTC's, which west of Greenwich is
@@ -492,7 +527,7 @@ describe('CentralDataPage import', () => {
     expect(alerts()).toEqual([
       [
         'central-data-imported',
-        'messages.central-data-imported {"new":"0","updated":"1","deleted":"0"}',
+        'messages.central-data-imported-file {"fileName":"units.xlsx","new":"0","updated":"1","deleted":"0"}',
       ],
     ]);
   });
