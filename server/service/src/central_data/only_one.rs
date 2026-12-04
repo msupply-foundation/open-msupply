@@ -35,6 +35,10 @@ impl OnlyOneRows {
         self.given.push((error, id.to_string()));
     }
 
+    pub fn gave(&self, id: &str) -> bool {
+        self.given.iter().any(|(_, given)| given == id)
+    }
+
     /// With more than one holder: an error on each row that gave one the flag, else on the sheet.
     pub fn finish(&mut self, flag: &OnlyOne<'_>, holders: &[Holder], sheet: &str) -> Vec<RowError> {
         self.finish_with(flag, holders, |message| {
@@ -95,7 +99,7 @@ impl OnlyOneRows {
             message += &format!(". Set {column} to FALSE for all but one{add_rows}");
             return message;
         }
-        message += &kept_sentences(flag, &kept);
+        message += &format!(". {}", kept_sentences(flag, &kept));
         if !unlocked.is_empty() {
             message += &format!(
                 ". Set {column} to FALSE for {}{}",
@@ -126,7 +130,7 @@ impl OnlyOneRows {
             let targets: Vec<&Holder> = given.iter().chain(&unlocked).copied().collect();
             return format!(
                 "{}. Set {column} to FALSE for {}{}",
-                kept_sentences(flag, &kept).trim_start_matches(". "),
+                kept_sentences(flag, &kept),
                 labels(&targets),
                 self.add_rows(&targets, &unlocked)
             );
@@ -179,12 +183,13 @@ fn kept_sentences(flag: &OnlyOne<'_>, kept: &[&Holder]) -> String {
     kept.iter()
         .map(|holder| {
             format!(
-                ". {} is {what} and {}, so it must stay {what}",
+                "{} is {what} and {}, so it must stay {what}",
                 label(holder),
                 holder.locked.as_deref().unwrap_or_default()
             )
         })
-        .collect()
+        .collect::<Vec<_>>()
+        .join(". ")
 }
 
 /// Inactive records count too, so they're marked.

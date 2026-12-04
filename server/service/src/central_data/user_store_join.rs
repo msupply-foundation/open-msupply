@@ -132,13 +132,20 @@ impl ImportTable for UserStoreJoinTable {
             server_users: server_user_ids(),
             setup_admin: SetupAdmin::read(connection)?,
             importer: start.user_id.to_string(),
-            default_checks: Vec::new(),
-            in_file: HashSet::new(),
+            defaults: HashMap::new(),
             written: Vec::new(),
             removed: Vec::new(),
             deleted: HashSet::new(),
         }))
     }
+}
+
+/// A user's rows, for their default store check.
+#[derive(Default)]
+struct UserDefaults {
+    rows: OnlyOneRows,
+    /// Each row that adds or changes one of their stores, for an error when no row gives a default.
+    changed: Vec<RowError>,
 }
 
 /// A user's default store is checked after the sheet's last row, so rows moving it can come in
@@ -154,11 +161,8 @@ struct UserStoreJoinSheet {
     server_users: Vec<String>,
     setup_admin: Option<SetupAdmin>,
     importer: String,
-    /// Each row that adds or changes a join, with the join and whether the row makes it the user's
-    /// default, should the sheet leave the user more than one. Its message is set then.
-    default_checks: Vec<(RowError, UserStoreJoinRow, bool)>,
-    /// Saved joins the file has a row for.
-    in_file: HashSet<String>,
+    /// For the check that each user has at most one default store.
+    defaults: HashMap<String, UserDefaults>,
     /// Each row that adds or changes a join, with the join, should the file take it away or leave
     /// the user without store access there. Its message is set then.
     written: Vec<(RowError, UserStoreJoinRow)>,
@@ -218,7 +222,8 @@ impl SheetImport for UserStoreJoinSheet {
         }
         let saved = existing.as_ref();
         if let Some(saved) = saved {
-            self.in_file.insert(saved.id.clone());
+            let user = self.defaults.entry(saved.user_id.clone()).or_default();
+            user.rows.found(&saved.id);
         }
         let user_id = user_id.or(saved.map(|join| join.user_id.clone()));
         let store_id = store_id.or(saved.map(|join| join.store_id.clone()));
@@ -274,11 +279,12 @@ impl SheetImport for UserStoreJoinSheet {
         if change != Change::Unchanged {
             upsert_user_store_join_unchecked(connection, saved, &new)?;
             let gives_default = new.is_default && !saved.is_some_and(|saved| saved.is_default);
-            self.default_checks.push((
-                row.error(IS_DEFAULT, String::new()),
-                new.clone(),
-                gives_default,
-            ));
+            let user = self.defaults.entry(new.user_id.clone()).or_default();
+            user.changed.push(row.error(IS_DEFAULT, String::new()));
+            if gives_default {
+                user.rows
+                    .given(row.error(IS_DEFAULT, String::new()), &new.id);
+            }
             self.written
                 .push((row.error(STORE_CODE, String::new()), new.clone()));
             // Gives back a store an earlier row took away, so that row's check is this row's.
@@ -312,31 +318,19 @@ impl SheetImport for UserStoreJoinSheet {
         connection: &StorageConnection,
         _sheet: &str,
     ) -> Result<Vec<RowError>, RepositoryError> {
-        let checks = std::mem::take(&mut self.default_checks);
-        if checks.is_empty() {
+        let mut users = std::mem::take(&mut self.defaults);
+        users.retain(|_, user| !user.changed.is_empty());
+        if users.is_empty() {
             return Ok(Vec::new());
         }
-        let mut user_ids: Vec<String> = checks
-            .iter()
-            .map(|(_, join, _)| join.user_id.clone())
-            .collect();
-        user_ids.sort();
-        user_ids.dedup();
         // Every user's at once.
         let mut defaults: HashMap<String, Vec<UserStoreJoinRow>> = HashMap::new();
-        for join in default_stores(connection, user_ids)? {
+        for join in default_stores(connection, users.keys().cloned().collect())? {
             defaults.entry(join.user_id.clone()).or_default().push(join);
         }
-        let mut by_user: HashMap<&str, Vec<&(RowError, UserStoreJoinRow, bool)>> = HashMap::new();
-        for check in &checks {
-            by_user
-                .entry(check.1.user_id.as_str())
-                .or_default()
-                .push(check);
-        }
         let mut errors = Vec::new();
-        for (user_id, checks) in by_user {
-            let Some(user_defaults) = defaults.get(user_id).filter(|joins| joins.len() > 1) else {
+        for (user_id, UserDefaults { mut rows, changed }) in users {
+            let Some(user_defaults) = defaults.get(&user_id).filter(|joins| joins.len() > 1) else {
                 continue;
             };
             let mut holders: Vec<Holder> = user_defaults
@@ -349,28 +343,18 @@ impl SheetImport for UserStoreJoinSheet {
                 })
                 .collect();
             holders.sort_by(|a, b| a.name.cmp(&b.name));
-            let mut rows = OnlyOneRows::default();
-            for join in user_defaults
-                .iter()
-                .filter(|join| self.in_file.contains(&join.id))
-            {
-                rows.found(&join.id);
-            }
-            for (error, join, _) in checks.iter().filter(|(_, _, gives)| *gives) {
-                rows.given(error.clone(), &join.id);
-            }
-            let what = format!("{}'s default store", self.users.key_or_id(user_id));
+            let what = format!("{}'s default store", self.users.key_or_id(&user_id));
             let flag = OnlyOne {
                 what: &what,
                 kind: "store",
                 column: IS_DEFAULT,
             };
             errors.extend(rows.finish_with(&flag, &holders, |message| {
-                checks
-                    .iter()
-                    .map(|(error, _, _)| RowError {
+                changed
+                    .into_iter()
+                    .map(|error| RowError {
                         message: message.clone(),
-                        ..error.clone()
+                        ..error
                     })
                     .collect()
             }));

@@ -233,7 +233,8 @@ impl SheetImport for CurrencySheet {
         let holders = homes
             .into_iter()
             .map(|home| {
-                let locked = match homes_count > 1 {
+                // Only a saved home currency can be locked.
+                let locked = match homes_count > 1 && !self.homes.gave(&home.id) {
                     true => repo
                         .used_by(&home.id)?
                         .map(|user| format!("is used by {}", user_name(user))),
