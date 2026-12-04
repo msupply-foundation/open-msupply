@@ -291,7 +291,7 @@ mod tests {
         .unwrap();
     }
 
-    // OMS-REG-CDIO-01.213
+    // OMS-REG-CDIO-01.221
     #[actix_rt::test]
     async fn a_code_must_be_three_letters() {
         let (_, connection, _, _) =
