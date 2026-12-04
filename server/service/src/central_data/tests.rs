@@ -2311,7 +2311,7 @@ async fn only_one_currency_can_be_the_home_currency() {
     let home_error = (
         2,
         Some("is_home_currency"),
-        "NZD would be the home currency, and so would USD, but there can be only one. Set is_home_currency to FALSE for all but one",
+        "USD is already the home currency, and only one currency can be. To make NZD the home currency, also set is_home_currency to FALSE for USD, adding a row for it",
     );
 
     let path = write_file(
@@ -2324,7 +2324,7 @@ async fn only_one_currency_can_be_the_home_currency() {
     assert_eq!(row_errors(&summary), vec![home_error]);
     assert!(!find_currency(&connection, "nzd").unwrap().is_home_currency);
 
-    // An inactive home currency is still the home currency.
+    // An inactive home currency still counts, and is marked.
     CurrencyRowRepository::new(&connection)
         .upsert_one(&CurrencyRow {
             is_active: false,
@@ -2332,7 +2332,14 @@ async fn only_one_currency_can_be_the_home_currency() {
         })
         .unwrap();
     let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
-    assert_eq!(row_errors(&summary), vec![home_error]);
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("is_home_currency"),
+            "USD (inactive) is already the home currency, and only one currency can be. To make NZD the home currency, also set is_home_currency to FALSE for USD (inactive), adding a row for it",
+        )]
+    );
 
     // Currencies that already share it must be put right in the same sheet, even by a row that
     // doesn't touch them: no row is to blame, so the sheet gets the error.
@@ -2354,7 +2361,7 @@ async fn only_one_currency_can_be_the_home_currency() {
             sheet: "currency".to_string(),
             row: None,
             column: Some("is_home_currency".to_string()),
-            message: "NZD and USD are each the home currency, but there can be only one. Set is_home_currency to FALSE for all but one".to_string(),
+            message: "NZD and USD (inactive) are each already the home currency, and only one currency can be. Set is_home_currency to FALSE for all but one, adding a row for any not in this file".to_string(),
         }]
     );
 
@@ -2501,7 +2508,7 @@ async fn a_server_with_no_home_currency_must_be_given_one() {
         (
             2,
             Some("is_home_currency"),
-            "NZD would be the home currency, and so would EUR and USD, but there can be only one. Set is_home_currency to FALSE for all but one"
+            "EUR, NZD and USD are all set as the home currency in this file, and only one currency can be. Set is_home_currency to FALSE on all but one"
         )
     );
     assert_eq!(summary.error_count, 3);
@@ -2526,7 +2533,7 @@ async fn a_server_with_no_home_currency_must_be_given_one() {
     );
 }
 
-// covers: OMS-REG-CDIO-01.119
+// covers: OMS-REG-CDIO-01.112, .119
 
 #[actix_rt::test]
 async fn a_home_currency_an_invoice_uses_stays_the_home_currency() {
@@ -2559,15 +2566,53 @@ async fn a_home_currency_an_invoice_uses_stays_the_home_currency() {
     let summary = CentralDataService
         .import(&ctx, &path, &no_sessions(), today())
         .unwrap();
-    assert!(row_errors(&summary).contains(&(
+    let stays_home = (
+        2,
+        Some("is_home_currency"),
+        "USD is the home currency and is used by an invoice, so it must stay the home currency. Set is_home_currency to FALSE for NZD",
+    );
+    let errors = row_errors(&summary);
+    assert!(errors.contains(&(
         3,
         Some("is_home_currency"),
         "USD is used by an invoice as the home currency, so it must stay the home currency"
     )));
+    assert!(errors.contains(&stays_home));
     // Row 2's error is found after the sheet's last row, and takes it out of the count.
     assert_eq!(summary.tables[0].updated, 0);
     assert_eq!(find_currency(&connection, "usd"), Some(usd()));
     assert_eq!(find_currency(&connection, "nzd"), Some(nzd()));
+
+    // No row is asked for USD, as it can't change.
+    let path = write_file(
+        dir.path(),
+        currency_sheet(vec![currency_row(["", "NZD", "1", "TRUE", "", ""])]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(row_errors(&summary), vec![stays_home]);
+
+    // Two saved home currencies, one in use: the sheet is told to unset the other.
+    repo.upsert_one(&CurrencyRow {
+        is_home_currency: true,
+        rate: 1.0,
+        ..nzd()
+    })
+    .unwrap();
+    let path = write_file(
+        dir.path(),
+        currency_sheet(vec![currency_row(["", "EUR", "0.9", "FALSE", "", "TRUE"])]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        summary.errors,
+        vec![RowError {
+            sheet: "currency".to_string(),
+            row: None,
+            column: Some("is_home_currency".to_string()),
+            message: "NZD and USD are each already the home currency, and only one currency can be. USD is the home currency and is used by an invoice, so it must stay the home currency. Set is_home_currency to FALSE for NZD, adding a row for it".to_string(),
+        }]
+    );
+    repo.upsert_one(&nzd()).unwrap();
 
     // A sheet that leaves USD the home currency imports.
     let path = write_file(
