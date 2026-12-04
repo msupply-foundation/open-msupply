@@ -2,12 +2,12 @@ use super::cells::{RowError, and_list};
 use std::collections::HashSet;
 
 /// A flag at most one record may hold, such as the default price list.
-pub(super) struct OnlyOne {
-    /// `default price list`
-    pub what: &'static str,
+pub(super) struct OnlyOne<'a> {
+    /// `the default price list`, `bob's default store`
+    pub what: &'a str,
     /// `master list`
-    pub kind: &'static str,
-    pub column: &'static str,
+    pub kind: &'a str,
+    pub column: &'a str,
 }
 
 pub(super) struct Holder {
@@ -36,7 +36,24 @@ impl OnlyOneRows {
     }
 
     /// With more than one holder: an error on each row that gave one the flag, else on the sheet.
-    pub fn finish(&mut self, flag: &OnlyOne, holders: &[Holder], sheet: &str) -> Vec<RowError> {
+    pub fn finish(&mut self, flag: &OnlyOne<'_>, holders: &[Holder], sheet: &str) -> Vec<RowError> {
+        self.finish_with(flag, holders, |message| {
+            vec![RowError {
+                sheet: sheet.to_string(),
+                row: None,
+                column: Some(flag.column.to_string()),
+                message,
+            }]
+        })
+    }
+
+    /// As `finish`, with `no_row` placing the message when no row gave the flag.
+    pub fn finish_with(
+        &mut self,
+        flag: &OnlyOne<'_>,
+        holders: &[Holder],
+        no_row: impl FnOnce(String) -> Vec<RowError>,
+    ) -> Vec<RowError> {
         if holders.len() <= 1 {
             self.given.clear();
             return Vec::new();
@@ -46,12 +63,7 @@ impl OnlyOneRows {
             .iter()
             .partition(|holder| given_ids.contains(holder.id.as_str()));
         if given.is_empty() {
-            return vec![RowError {
-                sheet: sheet.to_string(),
-                row: None,
-                column: Some(flag.column.to_string()),
-                message: self.sheet_message(flag, &saved),
-            }];
+            return no_row(self.sheet_message(flag, &saved));
         }
         let given_rows = std::mem::take(&mut self.given);
         given_rows
@@ -65,10 +77,10 @@ impl OnlyOneRows {
             .collect()
     }
 
-    fn sheet_message(&self, flag: &OnlyOne, saved: &[&Holder]) -> String {
+    fn sheet_message(&self, flag: &OnlyOne<'_>, saved: &[&Holder]) -> String {
         let OnlyOne { what, kind, column } = flag;
         let mut message = format!(
-            "{} are each already the {what}, and only one {kind} can be",
+            "{} are each already {what}, and only one {kind} can be",
             labels(saved)
         );
         let (kept, unlocked) = split_locked(saved);
@@ -97,7 +109,7 @@ impl OnlyOneRows {
 
     fn row_message(
         &self,
-        flag: &OnlyOne,
+        flag: &OnlyOne<'_>,
         this: &Holder,
         given: &[&Holder],
         saved: &[&Holder],
@@ -106,7 +118,7 @@ impl OnlyOneRows {
         if saved.is_empty() {
             let both_or_all = if given.len() == 2 { "both" } else { "all" };
             return format!(
-                "{} are {both_or_all} set as the {what} in this file, and only one {kind} can be. Set {column} to FALSE on all but one",
+                "{} are {both_or_all} set as {what} in this file, and only one {kind} can be. Set {column} to FALSE on all but one",
                 labels(given)
             );
         }
@@ -127,18 +139,15 @@ impl OnlyOneRows {
             .collect();
         let is_or_are = if saved.len() == 1 { "is" } else { "are each" };
         let mut message = format!(
-            "{} {is_or_are} already the {what}, and only one {kind} can be",
+            "{} {is_or_are} already {what}, and only one {kind} can be",
             labels(saved)
         );
         if !also_given.is_empty() {
-            message += &format!(
-                ". This file also sets {} as the {what}",
-                labels(&also_given)
-            );
+            message += &format!(". This file also sets {} as {what}", labels(&also_given));
         }
         let others: Vec<&Holder> = saved.iter().chain(&also_given).copied().collect();
         message += &format!(
-            ". To make {} the {what}, also set {column} to FALSE for {}{}",
+            ". To make {} {what}, also set {column} to FALSE for {}{}",
             label(this),
             labels(&others),
             self.add_rows(&others, saved)
@@ -166,12 +175,12 @@ fn split_locked<'a>(saved: &[&'a Holder]) -> (Vec<&'a Holder>, Vec<&'a Holder>) 
     saved.iter().partition(|holder| holder.locked.is_some())
 }
 
-fn kept_sentences(flag: &OnlyOne, kept: &[&Holder]) -> String {
+fn kept_sentences(flag: &OnlyOne<'_>, kept: &[&Holder]) -> String {
     let what = flag.what;
     kept.iter()
         .map(|holder| {
             format!(
-                ". {} is the {what} and {}, so it must stay the {what}",
+                ". {} is {what} and {}, so it must stay {what}",
                 label(holder),
                 holder.locked.as_deref().unwrap_or_default()
             )

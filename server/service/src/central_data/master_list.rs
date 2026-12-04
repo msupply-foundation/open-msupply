@@ -21,7 +21,7 @@ const IS_ACTIVE: &str = "is_active";
 const IS_DEFAULT_PRICE_LIST: &str = "is_default_price_list";
 const DISCOUNT_PERCENTAGE: &str = "discount_percentage";
 const DEFAULT_PRICE_LIST: OnlyOne = OnlyOne {
-    what: "default price list",
+    what: "the default price list",
     kind: "master list",
     column: IS_DEFAULT_PRICE_LIST,
 };

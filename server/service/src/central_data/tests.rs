@@ -27,7 +27,7 @@ use repository::{
     UserAccountRowRepository, UserStoreJoinRow, UserStoreJoinRowRepository, VENCategory,
     mock::{
         MockDataInserts, mock_draft_request_requisition_line, mock_item_a_variant_1,
-        mock_outbound_shipment_a, mock_store_a,
+        mock_outbound_shipment_a, mock_store_a, mock_store_b,
     },
     test_db::setup_all,
 };
@@ -9371,7 +9371,7 @@ async fn a_row_that_gives_a_user_a_second_default_store_is_a_row_error() {
         vec![(
             2,
             Some("is_default"),
-            "MS would be anna's default store, and so would code, but a user has only one. Set is_default to FALSE for all but one"
+            "code is already anna's default store, and only one store can be. To make MS anna's default store, also set is_default to FALSE for code, adding a row for it"
         )]
     );
     // Counted only as an error.
@@ -9380,6 +9380,55 @@ async fn a_row_that_gives_a_user_a_second_default_store_is_a_row_error() {
         (0, 1)
     );
     assert_eq!(store_joins_of(&connection, "anna"), before);
+
+    // Two rows giving a default beside the saved one; setting one to FALSE still leaves two.
+    StoreRowRepository::new(&connection)
+        .upsert_one(&StoreRow {
+            code: "B".to_string(),
+            ..mock_store_b()
+        })
+        .unwrap();
+    let store_b = |is_default| {
+        user_store_row(&[
+            ("username", "anna"),
+            ("store_id", "store_b"),
+            ("is_default", is_default),
+        ])
+    };
+    let make_ms_default = || user_store_row(&[("id", "anna_store_ms"), ("is_default", "TRUE")]);
+    let path = write_file(
+        dir.path(),
+        user_store_sheet(vec![make_ms_default(), store_b("TRUE")]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (
+                2,
+                Some("is_default"),
+                "code is already anna's default store, and only one store can be. This file also sets B as anna's default store. To make MS anna's default store, also set is_default to FALSE for code and B, adding a row for code"
+            ),
+            (
+                3,
+                Some("is_default"),
+                "code is already anna's default store, and only one store can be. This file also sets MS as anna's default store. To make B anna's default store, also set is_default to FALSE for code and MS, adding a row for code"
+            ),
+        ]
+    );
+    let path = write_file(
+        dir.path(),
+        user_store_sheet(vec![make_ms_default(), store_b("FALSE")]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("is_default"),
+            "code is already anna's default store, and only one store can be. To make MS anna's default store, also set is_default to FALSE for code, adding a row for it"
+        )]
+    );
 
     // Moving it, in either order, leaves one.
     let path = write_file(
@@ -9422,7 +9471,7 @@ async fn a_row_that_gives_a_user_a_second_default_store_is_a_row_error() {
         vec![(
             2,
             Some("is_default"),
-            "anna's default stores are MS and code, but a user has only one. Set is_default to FALSE for all but one"
+            "MS and code are each already anna's default store, and only one store can be. Set is_default to FALSE for all but one, adding a row for any not in this file"
         )]
     );
     let path = write_file(

@@ -24,7 +24,7 @@ const DATE_UPDATED: &str = "date_updated";
 const IS_ACTIVE: &str = "is_active";
 const COLUMNS: &[&str] = &[ID, CODE, RATE, IS_HOME_CURRENCY, IS_ACTIVE];
 const HOME_CURRENCY: OnlyOne = OnlyOne {
-    what: "home currency",
+    what: "the home currency",
     kind: "currency",
     column: IS_HOME_CURRENCY,
 };
