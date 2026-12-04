@@ -44,8 +44,7 @@ pub fn get_tender_suppliers(
             TenderSuppliersResponse::Response(TenderSupplierConnector::from_domain(suppliers))
         }
         // A tender of another store is as good as missing to this one.
-        Err(GetTenderSuppliersError::TenderDoesNotExist)
-        | Err(GetTenderSuppliersError::NotThisStoreTender) => {
+        Err(GetTenderSuppliersError::TenderDoesNotExist) => {
             TenderSuppliersResponse::Error(NodeError {
                 error: NodeErrorInterface::record_not_found(),
             })
@@ -150,8 +149,7 @@ pub fn get_invitable_suppliers(
                     .collect(),
             })
         }
-        Err(GetInvitableSuppliersError::TenderDoesNotExist)
-        | Err(GetInvitableSuppliersError::NotThisStoreTender) => {
+        Err(GetInvitableSuppliersError::TenderDoesNotExist) => {
             TenderInvitableSuppliersResponse::Error(NodeError {
                 error: NodeErrorInterface::record_not_found(),
             })

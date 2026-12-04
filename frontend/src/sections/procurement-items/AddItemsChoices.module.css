@@ -1,6 +1,8 @@
 /* The empty Items page: it fills the table's room, and its drawn arrow and
    drop hint are placed against it. A size container, so the arrow follows the
-   page's own width. */
+   page's own width. On the page body's shade, edge to edge under the table's
+   white toolbar, so the white panel cards stand out from it, as the tenders
+   prototype draws it. */
 .page {
   /* Measured from Add items and set on the element (AddItemsChoices); the
      arrows show only once it is. */
@@ -10,7 +12,10 @@
   position: relative;
   flex: 1;
   padding: var(--space-6) var(--space-5);
-  border-radius: 1rem;
+  /* TO-DO: the shade goes with the tender page's `shaded` body, a trial on
+     this page alone. Revisit it with that trial, and remove it if the trial
+     is dropped (#2172). */
+  background: var(--page-body-shade);
   transition: background-color var(--motion-fast) ease;
 }
 
@@ -21,7 +26,11 @@
 .page[data-file-over] {
   outline: 2px dashed var(--secondary-dark);
   outline-offset: -2px;
-  background: color-mix(in srgb, var(--secondary-main) 12%, transparent);
+  background: color-mix(
+    in srgb,
+    var(--secondary-main) 12%,
+    var(--page-body-shade)
+  );
 }
 
 /* The heading, the lead line and the cards, at a reading width. */
@@ -36,7 +45,8 @@
   text-align: center;
 }
 
-.lead,
+/* The cards' text is secondary; the line under the heading keeps the body
+   colour, an instruction with Add items in bold. */
 .text {
   color: var(--text-secondary);
 }

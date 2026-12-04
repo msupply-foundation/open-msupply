@@ -142,6 +142,7 @@ mod tests {
             number: 4,
             headers: &headers,
             cells: &cells,
+            changed_by: None,
         });
     }
 
@@ -155,6 +156,7 @@ mod tests {
                 number: 4,
                 headers: &headers,
                 cells: &cells,
+                changed_by: None,
             };
             let Ok(outcome) = already_deleted_by(&row, key, |(item, store)| {
                 format!("{item} in store {store}")
@@ -189,6 +191,7 @@ mod tests {
             number: 4,
             headers: &headers,
             cells: &cells,
+            changed_by: None,
         };
         assert_eq!(is_delete(&row), Ok(false));
     }
@@ -286,6 +289,7 @@ mod tests {
                 number: 4,
                 headers: &headers,
                 cells: &cells,
+                changed_by: None,
             };
             check_unchanged(&row, &saved, &[]).map_err(|error| error.message)
         };

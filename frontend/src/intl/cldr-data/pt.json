@@ -1,0 +1,295 @@
+{
+  "cldr": "47.0",
+  "digits": "0123456789",
+  "dates": {
+    "formats": {
+      "shortDate": [
+        { "type": "day", "width": "2-digit" },
+        { "type": "literal", "value": "/" },
+        { "type": "month", "width": "2-digit" },
+        { "type": "literal", "value": "/" },
+        { "type": "year", "width": "numeric" }
+      ],
+      "shortTime": [
+        { "type": "hour", "width": "2-digit", "cycle": "h23" },
+        { "type": "literal", "value": ":" },
+        { "type": "minute", "width": "2-digit" }
+      ],
+      "shortDateTime": [
+        { "type": "day", "width": "2-digit" },
+        { "type": "literal", "value": "/" },
+        { "type": "month", "width": "2-digit" },
+        { "type": "literal", "value": "/" },
+        { "type": "year", "width": "numeric" },
+        { "type": "literal", "value": ", " },
+        { "type": "hour", "width": "2-digit", "cycle": "h23" },
+        { "type": "literal", "value": ":" },
+        { "type": "minute", "width": "2-digit" }
+      ],
+      "monthYear": [
+        {
+          "type": "month",
+          "names": [
+            "janeiro",
+            "fevereiro",
+            "março",
+            "abril",
+            "maio",
+            "junho",
+            "julho",
+            "agosto",
+            "setembro",
+            "outubro",
+            "novembro",
+            "dezembro"
+          ]
+        },
+        { "type": "literal", "value": " de " },
+        { "type": "year", "width": "numeric" }
+      ],
+      "monthYearShort": [
+        {
+          "type": "month",
+          "names": [
+            "jan.",
+            "fev.",
+            "mar.",
+            "abr.",
+            "mai.",
+            "jun.",
+            "jul.",
+            "ago.",
+            "set.",
+            "out.",
+            "nov.",
+            "dez."
+          ]
+        },
+        { "type": "literal", "value": " de " },
+        { "type": "year", "width": "numeric" }
+      ],
+      "dayMonth": [
+        { "type": "day", "width": "numeric" },
+        { "type": "literal", "value": " de " },
+        {
+          "type": "month",
+          "names": [
+            "jan.",
+            "fev.",
+            "mar.",
+            "abr.",
+            "mai.",
+            "jun.",
+            "jul.",
+            "ago.",
+            "set.",
+            "out.",
+            "nov.",
+            "dez."
+          ]
+        }
+      ],
+      "dayMonthNumeric": [
+        { "type": "day", "width": "2-digit" },
+        { "type": "literal", "value": "/" },
+        { "type": "month", "width": "2-digit" }
+      ],
+      "month": [
+        {
+          "type": "month",
+          "names": [
+            "janeiro",
+            "fevereiro",
+            "março",
+            "abril",
+            "maio",
+            "junho",
+            "julho",
+            "agosto",
+            "setembro",
+            "outubro",
+            "novembro",
+            "dezembro"
+          ]
+        }
+      ],
+      "monthShort": [
+        {
+          "type": "month",
+          "names": [
+            "jan.",
+            "fev.",
+            "mar.",
+            "abr.",
+            "mai.",
+            "jun.",
+            "jul.",
+            "ago.",
+            "set.",
+            "out.",
+            "nov.",
+            "dez."
+          ]
+        }
+      ],
+      "weekday": [
+        {
+          "type": "weekday",
+          "names": [
+            "domingo",
+            "segunda-feira",
+            "terça-feira",
+            "quarta-feira",
+            "quinta-feira",
+            "sexta-feira",
+            "sábado"
+          ]
+        }
+      ],
+      "weekdayNarrow": [
+        { "type": "weekday", "names": ["D", "S", "T", "Q", "Q", "S", "S"] }
+      ]
+    },
+    "relative": {
+      "minute": { "one": ["há ", " min."], "other": ["há ", " min."] },
+      "hour": { "one": ["há ", " h"], "other": ["há ", " h"] }
+    },
+    "yesterday": "ontem"
+  },
+  "numbers": {
+    "decimal": ",",
+    "group": ".",
+    "minusSign": "-",
+    "grouping": [3, 3],
+    "minimumGroupingDigits": 1,
+    "plain": { "positive": "{n}", "negative": "-{n}" },
+    "percent": { "positive": "{n}%", "negative": "-{n}%" },
+    "currency": {
+      "symbol": { "positive": "{c} {n}", "negative": "-{c} {n}" },
+      "letters": { "positive": "{c} {n}", "negative": "-{c} {n}" }
+    },
+    "currencyExceptions": {},
+    "currencies": {
+      "AFN": "؋",
+      "AMD": "֏",
+      "AOA": "Kz",
+      "ARS": "$",
+      "AUD": "$",
+      "AZN": "₼",
+      "BAM": "KM",
+      "BBD": "$",
+      "BDT": "৳",
+      "BMD": "$",
+      "BND": "$",
+      "BOB": "Bs",
+      "BRL": "R$",
+      "BSD": "$",
+      "BWP": "P",
+      "BYN": "р.",
+      "BZD": "$",
+      "CAD": "$",
+      "CLP": "$",
+      "CNY": "¥",
+      "COP": "$",
+      "CRC": "₡",
+      "CUC": "$",
+      "CUP": "$",
+      "CZK": "Kč",
+      "DKK": "kr",
+      "DOP": "$",
+      "EGP": "E£",
+      "EUR": "€",
+      "FJD": "$",
+      "FKP": "£",
+      "GBP": "£",
+      "GEL": "₾",
+      "GHS": "GH₵",
+      "GIP": "£",
+      "GNF": "FG",
+      "GTQ": "Q",
+      "GYD": "$",
+      "HKD": "$",
+      "HNL": "L",
+      "HRK": "kn",
+      "HUF": "Ft",
+      "IDR": "Rp",
+      "ILS": "₪",
+      "INR": "₹",
+      "ISK": "kr",
+      "JMD": "$",
+      "JPY": "¥",
+      "KGS": "⃀",
+      "KHR": "៛",
+      "KMF": "CF",
+      "KPW": "₩",
+      "KRW": "₩",
+      "KYD": "$",
+      "KZT": "₸",
+      "LAK": "₭",
+      "LBP": "L£",
+      "LKR": "Rs",
+      "LRD": "$",
+      "MGA": "Ar",
+      "MMK": "K",
+      "MNT": "₮",
+      "MUR": "Rs",
+      "MXN": "$",
+      "MYR": "RM",
+      "NAD": "$",
+      "NGN": "₦",
+      "NIO": "C$",
+      "NOK": "kr",
+      "NPR": "Rs",
+      "NZD": "$",
+      "PHP": "₱",
+      "PKR": "Rs",
+      "PLN": "zł",
+      "PYG": "₲",
+      "RON": "L",
+      "RUB": "₽",
+      "RWF": "RF",
+      "SBD": "$",
+      "SEK": "kr",
+      "SGD": "$",
+      "SHP": "£",
+      "SRD": "$",
+      "SSP": "£",
+      "STN": "Db",
+      "SYP": "S£",
+      "THB": "฿",
+      "TOP": "T$",
+      "TRY": "₺",
+      "TTD": "$",
+      "TWD": "NT$",
+      "UAH": "₴",
+      "USD": "$",
+      "UYU": "$",
+      "VND": "₫",
+      "XAF": "FCFA",
+      "XCD": "$",
+      "XCG": "Cg.",
+      "XOF": "F CFA",
+      "XPF": "CFPF",
+      "ZAR": "R",
+      "ZMW": "ZK"
+    },
+    "units": {
+      "celsius": {
+        "one": { "positive": "{n} °C", "negative": "-{n} °C" },
+        "other": { "positive": "{n} °C", "negative": "-{n} °C" }
+      },
+      "day": {
+        "one": { "positive": "{n} dia", "negative": "-{n} dia" },
+        "other": { "positive": "{n} dias", "negative": "-{n} dias" }
+      },
+      "hour": {
+        "one": { "positive": "{n} h", "negative": "-{n} h" },
+        "other": { "positive": "{n} h", "negative": "-{n} h" }
+      },
+      "minute": {
+        "one": { "positive": "{n} min", "negative": "-{n} min" },
+        "other": { "positive": "{n} min", "negative": "-{n} min" }
+      }
+    }
+  }
+}

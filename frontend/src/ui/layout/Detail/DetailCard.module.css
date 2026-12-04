@@ -81,6 +81,14 @@
   max-inline-size: 100%;
 }
 
+/* `titleBadge`: the badge follows the title and wraps under it on a narrow
+   card, rather than squeezing the title. Only a line with a badge wraps, so a
+   step ring never parts from its title. */
+.titleLine[data-badged] {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
+
 /* `step`: the step's number in a ring, as the step tabs draw it (their
    marker's size and type), in the action blue's readable shade, so the number
    clears 4.5:1 in light and dark. */
@@ -96,6 +104,33 @@
   font-size: var(--text-xs);
   font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
+}
+
+/* `icon`: a small glyph before the title, at the title's size, in the
+   secondary text colour, so it marks the card without competing with its
+   name (the same icon as the menu option the card stands for). Secondary,
+   as the tenders prototype draws its add-items cards' icons, where
+   SectionTitle's icon takes the title's colour. */
+.icon {
+  flex: none;
+  display: inline-flex;
+  color: var(--text-secondary);
+  font-size: var(--text-md);
+}
+
+.card[data-density='compact'] .icon {
+  font-size: var(--text-sm);
+}
+
+/* `attention`: what the card still needs, after the title on its line, in
+   the warning severity mixed into the body text as Alert's warning text is,
+   so it holds its contrast in both themes. It wraps within itself rather
+   than pushing the header's actions off the line. */
+.attention {
+  min-inline-size: 0;
+  color: color-mix(in srgb, var(--warning-main) 40%, var(--text-body));
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
 }
 
 .title {

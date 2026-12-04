@@ -40,7 +40,6 @@ import { Text } from '@/ui/elements/typography/Text';
 import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import {
-  CheckIcon,
   DownloadIcon,
   ExternalLinkIcon,
   PlusCircleIcon,
@@ -54,6 +53,7 @@ import { ToConfirmNotice } from '../procurement/frame/ToConfirmNotice';
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
 import { AddSuppliersWindow } from './AddSuppliersWindow';
 import { ConfirmTenderWindow } from './ConfirmTenderWindow';
+import { PageNoticeAlert } from '../procurement/frame/PageNoticeAlert';
 import {
   downloadQuoteTemplate,
   QuoteTemplateWindow,
@@ -67,6 +67,7 @@ import {
 } from './SourceRoute';
 import {
   asksRoute,
+  bandOpensHsh,
   confirmPlacement,
   datesCard,
   effectiveRoute,
@@ -75,16 +76,25 @@ import {
   routeChange,
   routeVariables,
   showsRouteLine,
+  stageOpensHsh,
+  stageShowsUploaded,
   stageUploads,
   yourselfLine,
+  type HshPublication,
   type HshUpload,
   type Route,
 } from './routeChoice';
 import { SupplierWindow } from './SupplierWindow';
 import { ReturnToPlanningWindow } from './StatusMoveWindows';
 import { UploadToHshWindow } from './UploadToHshWindow';
+import { UploadedToHshButton } from './UploadedToHshButton';
 import {
   checkMovedTender,
+  checksAgainOnReturn,
+  hshPublication,
+  publishedNotice,
+  knownPublication,
+  publishedWhileOpen,
   downloadHint,
   downloadLabel,
   downloadLocked,
@@ -167,10 +177,12 @@ const REMOVE_SUPPLIERS_KEY = `${SOURCE_TAB}:remove-suppliers`;
  * window (SR6).
  *
  * On Health Supply Hub (spec/procurement/hsh ui-surface H2) the stage page
- * has the step's button: Confirm tender, Upload to Health Supply Hub (H3), or
- * Download bids, greyed out until the deadline. Once the tender is uploaded
- * the tab checks it on HSH each time it opens, which also finishes a stopped
- * publish, and the band at the top links to its page there. Download bids
+ * has the step's button: Confirm tender, Upload to Health Supply Hub (H3),
+ * Open on Health Supply Hub while the upload has left it a draft there for
+ * the user to invite suppliers and publish, or Download bids, greyed out until
+ * the deadline. Once the tender is uploaded the tab checks it on HSH each time
+ * it opens, which moves it to Advertised once it has been published there, and
+ * the band at the top links to its page there. Download bids
  * runs at once, as the tenders prototype has it: its notice says what came
  * and what didn't, and once bids have arrived the page opens Evaluate.
  * Suppliers who bid arrive with their bids, and the list then takes the
@@ -243,11 +255,15 @@ export const SourceTab: Component = () => {
   const uploadStarted = () => hshUpload() !== 'none';
 
   // Where an uploaded tender has got to on HSH (hsh rules § checking HSH):
-  // checked each time the tab opens, as the tab mounts on opening, and once
-  // an upload completes. Read without suspending: the tab is open. A check
-  // that finds the tender published moves it to Advertised, so the page's
-  // tender is read again.
-  const [hshCheckData] = createResource(
+  // checked each time the tab opens, as the tab mounts on opening, once an
+  // upload completes, and while the tender is a draft on HSH, each time the
+  // user comes back to the tab. Read without suspending: the tab is open. A
+  // check that finds the tender published moves it to Advertised, so the
+  // page's tender is read again.
+  // When the last check started, so coming back to the tab doesn't check
+  // again within a short gap of it.
+  let lastCheckAt: number | undefined;
+  const [hshCheckData, { refetch: refetchHshCheck }] = createResource(
     () => {
       const node = page.tender();
       return node?.advertisingRoute === 'HSH' &&
@@ -262,6 +278,7 @@ export const SourceTab: Component = () => {
     },
     async key => {
       const [storeId, tenderId] = JSON.parse(key) as [string, string];
+      lastCheckAt = Date.now();
       const result = await graphqlFetch(CheckTenderOnHsh, {
         storeId,
         input: { id: tenderId },
@@ -274,6 +291,57 @@ export const SourceTab: Component = () => {
     }
   );
   const hshCheck = () => gated(hshCheckData);
+  const onHsh = () => hshPublication(hshCheck());
+  let lastFocused: HTMLElement | undefined;
+  let stageHeading: HTMLElement | undefined;
+  // The user publishes a draft on HSH in another browser tab or window, so
+  // coming back to this one checks again: listened for only while the
+  // tender is a draft there.
+  createEffect(() => {
+    if (!stageOpensHsh(stage())) return;
+    const checkOnReturn = () => {
+      if (
+        checksAgainOnReturn(
+          stage(),
+          document.visibilityState,
+          hshCheckData.loading,
+          lastCheckAt === undefined ? Infinity : Date.now() - lastCheckAt
+        )
+      )
+        void refetchHshCheck();
+    };
+    // The last element focused while the step was on the page: its Open on
+    // Health Supply Hub, once the user has pressed it.
+    const noteFocus = (event: FocusEvent) => {
+      if (event.target instanceof HTMLElement) lastFocused = event.target;
+    };
+    document.addEventListener('visibilitychange', checkOnReturn);
+    window.addEventListener('focus', checkOnReturn);
+    document.addEventListener('focusin', noteFocus);
+    onCleanup(() => {
+      document.removeEventListener('visibilitychange', checkOnReturn);
+      window.removeEventListener('focus', checkOnReturn);
+      document.removeEventListener('focusin', noteFocus);
+    });
+  });
+  // A check that finds the tender published, after an earlier one found it
+  // a draft, says so at the top of the page. The step the user was on has
+  // gone, so focus moves to the stage heading when it was in that step.
+  // Compared with what the tab last knew, so a check in between that
+  // couldn't reach HSH doesn't hide the change.
+  let knownOnHsh: HshPublication | undefined;
+  createEffect(
+    on(onHsh, now => {
+      const before = knownOnHsh;
+      knownOnHsh = knownPublication(now, before);
+      if (!publishedWhileOpen(now, before)) return;
+      const movedTo = untrack(() => hshCheck()?.tender.status ?? status());
+      if (movedTo) page.setNotice(publishedNotice(movedTo));
+      if (lastFocused && !lastFocused.isConnected)
+        queueMicrotask(() => stageHeading?.focus());
+      lastFocused = undefined;
+    })
+  );
   createEffect(
     on(hshCheck, check => {
       if (
@@ -669,7 +737,8 @@ export const SourceTab: Component = () => {
       status(),
       deadlinePassed(closing(), now()),
       hshUpload(),
-      hshCheck()?.state === 'CLOSED'
+      hshCheck()?.state === 'CLOSED',
+      onHsh()
     );
   const card = () => {
     const node = page.tender();
@@ -857,8 +926,7 @@ export const SourceTab: Component = () => {
                     confirmedTender()?.confirmedBy?.username ?? '',
                     confirmedTender()?.confirmedDatetime
                       ? localisedDateTime(confirmedTender()!.confirmedDatetime!)
-                      : '',
-                    sendRoute() ?? undefined
+                      : ''
                   )}
                 </Text>
                 <Show
@@ -903,8 +971,10 @@ export const SourceTab: Component = () => {
                       </Text>
                     )}
                   </Show>
-                  {/* A real link to the tender's page on HSH, in a new tab. */}
-                  <Show when={hshUrl()}>
+                  {/* A real link to the tender's page on HSH, in a new tab.
+                      Not while the stage page's own Open on Health Supply
+                      Hub is the step, so it shows once. */}
+                  <Show when={bandOpensHsh(hshPage(), stage()) && hshUrl()}>
                     {href => (
                       <LinkButton
                         external
@@ -947,10 +1017,22 @@ export const SourceTab: Component = () => {
             </>
           )}
         </Show>
+        {/* The success message after confirming, uploading, marking as sent
+            or downloading, on its own row above the filter bar, so the bar
+            stays on one line; on Health Supply Hub's stage page it sits
+            above the heading instead. */}
+        <Show when={!hshPage() && page.notice()}>
+          {shown => (
+            <div class={styles.note}>
+              <PageNoticeAlert
+                notice={shown()}
+                onDismiss={() => page.setNotice(undefined)}
+              />
+            </div>
+          )}
+        </Show>
         {/* The step note, the page's "To confirm" notice as Plan's and
-            Items' are; the success messages after confirming, uploading and
-            marking as sent are at the top of the page body, as Mark as sent
-            is pressed on any tab. */}
+            Items' are. */}
         <Show when={showsStepNote()}>
           <ToConfirmNotice
             sentence="tender.sourcing.to-confirm-suppliers"
@@ -1035,7 +1117,23 @@ export const SourceTab: Component = () => {
                         : 'tender-source-yourself-page'
                     }
                   >
-                    <Text variant="heading" level={2}>
+                    <Show when={hshPage() && page.notice()}>
+                      {shown => (
+                        <div class={styles.pageNotice}>
+                          <PageNoticeAlert
+                            notice={shown()}
+                            onDismiss={() => page.setNotice(undefined)}
+                          />
+                        </div>
+                      )}
+                    </Show>
+                    <Text
+                      variant="heading"
+                      level={2}
+                      ref={stageHeading}
+                      tabIndex={-1}
+                      data-testid="tender-source-stage-heading"
+                    >
                       {pageText().heading}
                     </Text>
                     <Text>{pageText().line}</Text>
@@ -1066,7 +1164,8 @@ export const SourceTab: Component = () => {
                         showsUploadAction(
                           status(),
                           page.tender()?.advertisingRoute,
-                          canMutate()
+                          canMutate(),
+                          hshUpload()
                         )
                       }
                     >
@@ -1081,25 +1180,34 @@ export const SourceTab: Component = () => {
                         </Button>
                       </div>
                     </Show>
-                    <Show
-                      when={
-                        hshPage() &&
-                        (stage() === 'waiting' || stage() === 'ready')
-                      }
-                    >
-                      {/* Done, then what comes next: a greyed-out
-                          "Uploaded" with a tick, and Download bids, greyed
-                          out until the deadline with its reason under it. */}
+                    <Show when={hshPage() && stageShowsUploaded(stage())}>
+                      {/* Done, then the step: a greyed-out "Uploaded" with a
+                          tick, then, while the tender is a draft on HSH, a
+                          real link to its page there, in a new tab, where the
+                          user invites suppliers and publishes it; once it is
+                          published, Download bids, greyed out until the
+                          deadline with its reason under it. */}
                       <HStack gap="sm" wrap justify="center">
-                        <Button
-                          variant="secondary"
-                          icon={<CheckIcon />}
-                          disabled
-                          data-testid="tender-source-uploaded"
+                        <UploadedToHshButton />
+                        <Show when={stageOpensHsh(stage()) && hshUrl()}>
+                          {href => (
+                            <LinkButton
+                              external
+                              href={href()}
+                              variant="primary"
+                              icon={<ExternalLinkIcon />}
+                              data-testid="tender-source-publish-on-hsh"
+                            >
+                              {t('tender.sourcing.open-on-hsh')}
+                            </LinkButton>
+                          )}
+                        </Show>
+                        <Show
+                          when={
+                            (stage() === 'waiting' || stage() === 'ready') &&
+                            downloadShown()
+                          }
                         >
-                          {t('tender.sourcing.uploaded-button')}
-                        </Button>
-                        <Show when={downloadShown()}>
                           <Button
                             variant="primary"
                             icon={<DownloadIcon />}
@@ -1115,6 +1223,13 @@ export const SourceTab: Component = () => {
                           </Button>
                         </Show>
                       </HStack>
+                    </Show>
+                    <Show
+                      when={
+                        hshPage() &&
+                        (stage() === 'waiting' || stage() === 'ready')
+                      }
+                    >
                       <Show when={downloadHint(locked(), closing())}>
                         {hint => (
                           <Text

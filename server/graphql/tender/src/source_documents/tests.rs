@@ -340,7 +340,7 @@ async fn remove_supplier_and_quote_document_versions() {
     );
 
     let mut tender = TenderRowRepository::new(&connection)
-        .find_one_by_id("tender")
+        .find_one_by_id_any_store("tender")
         .unwrap()
         .unwrap();
     tender.status = TenderStatus::Finalised;
@@ -418,7 +418,7 @@ async fn supplier_and_quote_documents_need_view_quotes_to_read_or_remove() {
         .await;
         assert!(has_errors(&response), "{version_id}: {response:#}");
         let kept = TenderDocumentVersionRowRepository::new(&connection)
-            .find_one_by_id(version_id)
+            .find_one_by_id_any_store(version_id)
             .unwrap()
             .unwrap();
         assert!(kept.removed_datetime.is_none(), "{version_id}");

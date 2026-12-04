@@ -3,6 +3,7 @@ import {
   createResource,
   createSignal,
   For,
+  Index,
   Show,
   type Component,
   type JSX,
@@ -23,7 +24,7 @@ import { Button } from '@/ui/elements/buttons/Button';
 import { LinkButton } from '@/ui/elements/buttons/LinkButton';
 import { CancelButton } from '@/ui/elements/buttons/StandardButtons';
 import { LabelledValue } from '@/ui/elements/typography/LabelledValue';
-import { RecordLink } from '@/ui/elements/typography/RecordLink';
+import { InlineLinkButton } from '@/ui/elements/buttons/InlineLinkButton';
 import { Text } from '@/ui/elements/typography/Text';
 import { ChevronRightIcon, LockIcon } from '@/ui/icons';
 import { CardGrid } from '@/ui/layout/CardGrid/CardGrid';
@@ -31,6 +32,8 @@ import { DetailCard } from '@/ui/layout/Detail/DetailCard';
 import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { hasPermission } from '@/store/storeContext';
+import { userDisplayName } from '@/auth/authContext';
+import { createFocusTarget } from '@/ui/utils/createFocusTarget';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { TenderLines } from '../procurement-items/tenderItems.generated';
 import { STEP_LABEL_KEY } from '../procurement/frame/tenderSteps';
@@ -40,12 +43,15 @@ import {
   confirmGapLines,
   confirmSummary,
   gapLinkSearch,
+  gapsHeading,
   gapText,
   listsSourceGap,
   openingStepFlags,
   reviewLinkSearch,
   reviewSourceLink,
   routeSummary,
+  stepFixCounts,
+  stepFixText,
   type GapStep,
 } from './confirmWindow';
 import { confirmTender, confirmedNotice } from './statusMoves';
@@ -58,12 +64,12 @@ const CATEGORY_KEY = 'tender_category';
 /**
  * The Review and confirm window (spec/procurement/sourcing ui-surface SR7),
  * laid out as the tenders prototype draws it: why the user can't confirm,
- * every page's gaps as links to their tabs, or, with nothing missing, what the
- * approver confirms, one numbered card per step (Plan, Items, Source), each
- * with a link back to its page; then the lock note. Opening it
- * lists every page's gaps on its step. Confirming closes it and leaves the
- * success message at the top of the page; a rejection shows here, and the
- * window stays open and re-reads what is missing.
+ * every page's gaps as links to their tabs, the first one focused, then what
+ * the approver confirms, one numbered card per step (Plan, Items, Source),
+ * each with what it holds to fix and a link back to its page; then the lock
+ * note. Opening it lists every page's gaps on its step. Confirming closes it
+ * and leaves the success message on the Source tab; a rejection shows here,
+ * and the window stays open and re-reads what is missing.
  *
  * It is opened from the Source tab, which owns the Source step's flag: the
  * window calls `onSourceGapListed` when it lists the Source gap, and
@@ -111,7 +117,14 @@ export const ConfirmTenderWindow: Component<{
   const gaps = () => loaded()?.tender.confirmGaps ?? [];
   const lines = () => loaded()?.lines ?? [];
   const gapList = () => confirmGapLines(gaps(), lines());
-  const cannot = () => cannotConfirmMessage(loaded()?.permission);
+  const cannot = () =>
+    cannotConfirmMessage(loaded()?.permission, userDisplayName());
+  const fixCounts = () => stepFixCounts(gapList());
+  // The first gap's link has focus when the window opens, so Enter goes
+  // straight to the first fix. The window opens before its read lands, and
+  // the handle waits for its link to attach; with no gaps it never lands,
+  // and focus stays on the window.
+  const firstGap = createFocusTarget();
   // The category's name where the deployment shows the field, as Plan does.
   // Read without suspending, like the window's own read.
   const categoryDefinitions = customFieldDefinitions('tender');
@@ -127,7 +140,7 @@ export const ConfirmTenderWindow: Component<{
   };
   const summary = () => {
     const read = loaded();
-    return read && gaps().length === 0
+    return read
       ? confirmSummary(read.tender, read.lines, read.suppliers, category())
       : undefined;
   };
@@ -151,7 +164,9 @@ export const ConfirmTenderWindow: Component<{
     const outcome = await confirmTender(page.storeId, page.tenderId);
     setWorking(false);
     if (outcome.kind === 'moved') {
-      page.setNotice(confirmedNotice());
+      page.setNotice(
+        confirmedNotice(loaded()?.tender.advertisingRoute ?? null)
+      );
       page.refetch();
       props.onClose();
     } else if (outcome.kind === 'rejected') {
@@ -166,8 +181,8 @@ export const ConfirmTenderWindow: Component<{
   const reviewHref = (step: GapStep) =>
     `${location.pathname}?${new URLSearchParams(reviewLinkSearch(step))}`;
 
-  // One card per step: its number and name, and the link back to its page,
-  // which closes the window.
+  // One card per step: its number and name, what it holds to fix, and the
+  // link back to its page, which closes the window.
   const StepCard = (card: {
     step: number;
     stepKey: GapStep;
@@ -178,6 +193,15 @@ export const ConfirmTenderWindow: Component<{
     <DetailCard
       step={card.step}
       title={t(STEP_LABEL_KEY[card.stepKey])}
+      attention={
+        <Show when={stepFixText(fixCounts()[card.stepKey])}>
+          {text => (
+            <span data-testid={`tender-confirm-to-fix-${card.stepKey}`}>
+              {text()}
+            </span>
+          )}
+        </Show>
+      }
       header="band"
       surface="bordered"
       headingLevel={3}
@@ -211,6 +235,7 @@ export const ConfirmTenderWindow: Component<{
       dismissable={!working()}
       width="form"
       closeButton
+      initialFocus={firstGap}
       title={t('tender.sourcing.review-and-confirm-title')}
       testId="tender-confirm-window"
       actions={
@@ -236,28 +261,34 @@ export const ConfirmTenderWindow: Component<{
       <Stack gap="md">
         <Show when={cannot()}>
           {message => (
-            <Alert severity="warning" testId="tender-confirm-cannot">
+            <Alert severity="info" testId="tender-confirm-cannot">
               {message()}
             </Alert>
           )}
         </Show>
         <Show when={gapList().length > 0}>
-          <Alert severity="error" testId="tender-confirm-gaps">
-            <Text>{t('tender.sourcing.gaps-heading')}</Text>
+          <Alert severity="warning" testId="tender-confirm-gaps">
+            <Text>{gapsHeading(gapList().length)}</Text>
             <ul class={styles.gaps}>
-              <For each={gapList()}>
-                {line => (
+              {/* By position, not by line: the list is worked out afresh
+                  on every read, and a re-read would otherwise replace each
+                  link, the focused first one included. */}
+              <Index each={gapList()}>
+                {(line, index) => (
                   <li>
-                    <RecordLink
-                      href={gapHref(line.step)}
-                      testId={`tender-confirm-gap-${line.step}`}
+                    <InlineLinkButton
+                      ref={el => {
+                        if (index === 0) firstGap.ref(el);
+                      }}
+                      href={gapHref(line().step)}
+                      testId={`tender-confirm-gap-${line().step}`}
                       onClick={() => props.onClose()}
                     >
-                      {gapText(line)}
-                    </RecordLink>
+                      {gapText(line())}
+                    </InlineLinkButton>
                   </li>
                 )}
-              </For>
+              </Index>
             </ul>
           </Alert>
         </Show>
@@ -271,9 +302,13 @@ export const ConfirmTenderWindow: Component<{
                 testId="tender-confirm-step-plan"
               >
                 <Stack gap="sm">
-                  <Text variant="heading" level={4}>
-                    {read().plan.description}
-                  </Text>
+                  <Show when={read().plan.description}>
+                    {description => (
+                      <Text variant="heading" level={4}>
+                        {description()}
+                      </Text>
+                    )}
+                  </Show>
                   <div class={styles.muted}>
                     <Text>{read().plan.sourcing}</Text>
                   </div>
@@ -359,7 +394,7 @@ export const ConfirmTenderWindow: Component<{
                         class={styles.muted}
                         data-testid="tender-confirm-hsh-suppliers"
                       >
-                        <Text>{t('tender.sourcing.summary-hsh')}</Text>
+                        <Text>{t('tender.sourcing.summary-hsh-publish')}</Text>
                       </div>
                     }
                   >

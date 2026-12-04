@@ -138,6 +138,17 @@ Applied across the catalog, pending a Lao reviewer's confirmation. Change them h
 | namespace                        | ເນມສະເປດ                    | transliterated, like other computing words                                                                |
 | vendor / product ID (USB device) | ID ຜູ້ຜະລິດ / ID ຜະລິດຕະພັນ | _ສິນຄ້າ_ is a stock product; this is the device's                                                         |
 
+### Terms settled in the v3.5.0-RC backlog drafts (2026-12-02)
+
+| English                | Lao                   | Notes                                                      |
+| ---------------------- | --------------------- | ---------------------------------------------------------- |
+| device location (GPS)  | ຕຳແໜ່ງທີ່ຕັ້ງ         | _ຕຳແໜ່ງ_ alone is a storage location; _ສະຖານທີ່_ is a site |
+| delivery time          | ໄລຍະເວລາຈັດສົ່ງ       | a length of time, as `label.delivery-time-weeks`           |
+| commercially sensitive | ເປັນຄວາມລັບທາງການຄ້າ  |                                                            |
+| requirements           | ຂໍ້ກຳນົດ              |                                                            |
+| supplier identifier    | ເລກອ້າງອີງຂອງຜູ້ສະໜອງ |                                                            |
+| hide                   | ຊ່ອນ                  | catalog 8 to 2 over _ເຊື່ອງ_                               |
+
 ## Open questions
 
 - **bid vs quote** (tenders, 2026-11): an RFT's responses are bids and an RFQ's quotes, on screen. Drafts use _ຂໍ້ສະເໜີປະມູນ_ for bid (to bid: _ຍື່ນປະມູນ_) and _ໃບສະເໜີລາຄາ_ for quote. The catalog had no noun for bid; `tender.sourcing.lines-bid` uses the quote verb.

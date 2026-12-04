@@ -18,7 +18,15 @@ import { NumberField } from '../ui/elements/inputs/NumberField';
 import { LinkButton } from '../ui/elements/buttons/LinkButton';
 import { LabelledValue } from '../ui/elements/typography/LabelledValue';
 import { Text } from '../ui/elements/typography/Text';
-import { ChevronRightIcon, EditIcon, TrashIcon } from '../ui/icons';
+import {
+  CatalogueIcon,
+  ChevronRightIcon,
+  EditIcon,
+  EyeOffIcon,
+  PlusCircleIcon,
+  TrashIcon,
+  UploadIcon,
+} from '../ui/icons';
 import { Page } from '../ui/layout/Page/Page';
 import { FormPreview, Lead, PageFrame, SectionTOC } from './common';
 import type { PageMetadata } from './metadata';
@@ -81,7 +89,14 @@ export const detailViewsMetadata: PageMetadata = {
     {
       id: 'detail-views-panel',
       title: 'Panels on a shaded page body',
-      searchTerms: ['panel', 'shaded', 'canvas', 'background', 'tender'],
+      searchTerms: [
+        'panel',
+        'shaded',
+        'canvas',
+        'background',
+        'tender',
+        'icon',
+      ],
     },
   ],
 };
@@ -327,7 +342,10 @@ export const DetailViewsShowcase = () => (
           The <code>actions</code> slot takes the link back to the step's page,
           a ghost <code>LinkButton</code> with a chevron.{' '}
           <code>headingLevel</code> keeps the outline right inside a dialog,
-          whose own title is the <code>h2</code>.
+          whose own title is the <code>h2</code>. <code>attention</code> marks a
+          step that still needs something, after its title in the warning tone
+          (Items below), outside the heading so the heading keeps the step's
+          name.
         </Lead>
         <Lead>
           The counts are <code>LabelledValue layout="spread"</code>: label at
@@ -376,6 +394,7 @@ export const DetailViewsShowcase = () => (
                 <DetailCard
                   step={2}
                   title="Items"
+                  attention="· 2 to fix"
                   header="band"
                   surface="bordered"
                   headingLevel={3}
@@ -438,6 +457,18 @@ export const DetailViewsShowcase = () => (
           content already reads as its name (the tender's description heading
           the Plan tab's Tender details card). The third card below has one.
         </Lead>
+        <Lead>
+          A <code>titleBadge</code> sits on the title's line, straight after it,
+          and wraps under it on a narrow card: a <code>StatusBadge</code> saying
+          who sees the card's contents (the second card below).
+        </Lead>
+        <Lead>
+          An <code>icon</code> sits before the title, at its size, in secondary
+          text, for cards that stand for a menu's options and carry the same
+          icons (the tender Items tab's ways to add items, one card per Add
+          items option). It is decoration: the title names the card. The cards
+          in the row at the bottom have one.
+        </Lead>
         <PageFrame>
           <Page shaded>
             <Stack gap="lg">
@@ -455,7 +486,13 @@ export const DetailViewsShowcase = () => (
                   <DetailRow label="Sourcing" value="Competitive" />
                 </DetailSection>
               </DetailCard>
-              <DetailCard surface="panel" title="Internal documents">
+              <DetailCard
+                surface="panel"
+                title="Internal notes and documents"
+                titleBadge={
+                  <StatusBadge label="Your team only" icon={<EyeOffIcon />} />
+                }
+              >
                 <DetailSection>
                   <DetailRow label="Documents" value="None yet" />
                 </DetailSection>
@@ -468,6 +505,29 @@ export const DetailViewsShowcase = () => (
                   />
                 </DetailSection>
               </DetailCard>
+              <CardGrid minColumnWidth="12rem" equalHeight>
+                <DetailCard
+                  surface="panel"
+                  icon={<UploadIcon />}
+                  title="From a spreadsheet"
+                >
+                  <Text>For many items, with their quantities.</Text>
+                </DetailCard>
+                <DetailCard
+                  surface="panel"
+                  icon={<CatalogueIcon />}
+                  title="From a master list"
+                >
+                  <Text>For a standing list of items.</Text>
+                </DetailCard>
+                <DetailCard
+                  surface="panel"
+                  icon={<PlusCircleIcon />}
+                  title="One at a time"
+                >
+                  <Text>For a few items.</Text>
+                </DetailCard>
+              </CardGrid>
             </Stack>
           </Page>
         </PageFrame>

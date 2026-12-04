@@ -114,9 +114,6 @@ pub(super) fn map_error(error: ServiceError) -> Result<InsertErrorInterface> {
     let structured = match error {
         ServiceError::TenderLineAlreadyExists => Interface::RecordAlreadyExist(RecordAlreadyExist),
         ServiceError::TenderDoesNotExist => Interface::RecordNotFound(RecordNotFound),
-        ServiceError::NotThisStoreTender => {
-            Interface::RecordBelongsToAnotherStore(RecordBelongsToAnotherStore)
-        }
         ServiceError::TenderNotInPlanning => Interface::TenderNotInPlanning(TenderNotInPlanning),
         // An item that doesn't exist isn't visible in the store either.
         ServiceError::ItemDoesNotExist | ServiceError::ItemNotVisibleInStore => {

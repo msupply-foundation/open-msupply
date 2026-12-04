@@ -13,6 +13,7 @@ import {
   confirmGapLines,
   confirmSummary,
   gapLinkSearch,
+  gapsHeading,
   listsSourceGap,
   openingStepFlags,
   hasSourceGap,
@@ -22,6 +23,8 @@ import {
   sourceGapStillListed,
   sourceStepFlag,
   showsSourceStepNote,
+  stepFixCounts,
+  stepFixText,
   type ConfirmPermission,
   type ConfirmSupplier,
   type ConfirmTender,
@@ -103,11 +106,20 @@ const ownTender: ConfirmPermission = {
 
 const COMPLETE = [line('1')];
 
-/** The Plan gap's named fields, as the window lists them. */
-const planFields = (gaps: ConfirmGap[]): string | undefined =>
-  confirmGapLines(gaps, COMPLETE).find(
-    (gap: GapLine) => gap.key === 'tender.sourcing.gap-plan-missing'
-  )?.vars?.fields;
+/**
+ * The Plan's missing fields, as the window lists them: one line each, so the
+ * field the line names, or undefined with none missing.
+ */
+const planFields = (gaps: ConfirmGap[]): string | string[] | undefined => {
+  const fields = confirmGapLines(gaps, COMPLETE)
+    .filter((gap: GapLine) => gap.key === 'tender.sourcing.gap-plan-missing')
+    .map(gap => gap.vars?.fields ?? '');
+  return fields.length === 0
+    ? undefined
+    : fields.length === 1
+      ? fields[0]
+      : fields;
+};
 
 describe('OMS-REG-PRCM-SRC-04.3 the Confirm window lists every page’s gaps, each starting with its page’s name', () => {
   const gaps: ConfirmGap[] = [
@@ -121,8 +133,19 @@ describe('OMS-REG-PRCM-SRC-04.3 the Confirm window lists every page’s gaps, ea
     expect(confirmGapLines(gaps, []).map(gap => [gap.step, gap.key])).toEqual([
       ['plan', 'tender.sourcing.gap-plan-missing'],
       ['plan', 'tender.sourcing.gap-plan-deadline'],
-      ['items', 'tender.sourcing.gap-items'],
+      ['items', 'tender.sourcing.gap-items-none'],
       ['source', 'tender.sourcing.gap-source'],
+    ]);
+  });
+
+  it('lists each missing Plan detail on its own line, in field order', () => {
+    expect(
+      confirmGapLines(['INCOTERM', 'DESCRIPTION'], COMPLETE).map(
+        gap => gap.vars
+      )
+    ).toEqual([
+      { fields: 'label.description' },
+      { fields: 'tender.plan.incoterm' },
     ]);
   });
 
@@ -132,13 +155,14 @@ describe('OMS-REG-PRCM-SRC-04.3 the Confirm window lists every page’s gaps, ea
     );
     expect(en['tender.sourcing.gap-plan-deadline']).toMatch(/^Plan: /);
     expect(en['tender.sourcing.gap-items']).toBe('Items: {{gap}}');
+    expect(en['tender.sourcing.gap-items-none']).toBe('Items: No items added');
     expect(en['tender.sourcing.gap-source']).toBe('Source: No suppliers added');
   });
 
-  it('words the Items gaps as the Items tab does', () => {
-    expect(confirmGapLines(['NO_LINES'], [])[0]?.vars).toEqual({
-      gap: 'tender.items.gap-none-added',
-    });
+  it('words the Items gaps: none added, or how many lines miss a quantity', () => {
+    expect(confirmGapLines(['NO_LINES'], [])).toEqual([
+      { step: 'items', key: 'tender.sourcing.gap-items-none' },
+    ]);
     const incomplete = [
       line('1', { isIncomplete: true, totalQuantity: null }),
       line('2', { isIncomplete: true, totalQuantity: null }),
@@ -151,7 +175,6 @@ describe('OMS-REG-PRCM-SRC-04.3 the Confirm window lists every page’s gaps, ea
         vars: { gap: 'tender.items.gap-missing-quantity' },
       },
     ]);
-    expect(en['tender.items.gap-none-added']).toBe('none added');
   });
 
   it('lists nothing when no page holds a gap', () => {
@@ -233,7 +256,7 @@ describe('OMS-REG-PRCM-SRC-04.5 once the Confirm window has listed the Source ga
   });
 });
 
-describe('OMS-REG-PRCM-SRC-04.6 with no gaps, the window summarises the tender', () => {
+describe('OMS-REG-PRCM-SRC-04.6 the window shows what each step confirms', () => {
   const lines = [
     line('1', { productSpecifications: 'Blister packs', supplyConditions: '' }),
     line('2', { supplyConditions: 'Cold chain', packSize: null }),
@@ -261,6 +284,24 @@ describe('OMS-REG-PRCM-SRC-04.6 with no gaps, the window summarises the tender',
     expect(en['tender.sourcing.summary-competitive']).toBe(
       'Competitive · {{method}}'
     );
+  });
+
+  it('leaves out a description and a method the tender doesn’t have yet', () => {
+    const unfinished = confirmSummary(
+      tender({
+        description: '  ',
+        method: null,
+        confirmGaps: ['DESCRIPTION', 'METHOD'],
+      }),
+      lines,
+      []
+    );
+    expect(unfinished.plan.description).toBeUndefined();
+    expect(unfinished.plan.sourcing).toBe('label.competitive');
+    expect(en['label.competitive']).toBe('Competitive');
+    expect(
+      confirmSummary(tender({ description: null }), lines, []).plan.description
+    ).toBeUndefined();
   });
 
   it('shows direct contracting, which has no method', () => {
@@ -376,13 +417,13 @@ describe('OMS-REG-PRCM-SRC-04.7 Confirm is disabled while any gap remains', () =
   });
 });
 
-describe('OMS-REG-PRCM-SRC-04.8 a user without the “confirm tenders” ability is told why, and Confirm is disabled', () => {
-  it('says only a procurement approver can confirm', () => {
-    expect(cannotConfirmMessage(noAbility)).toBe(
-      'tender.sourcing.cannot-confirm-ability'
+describe('OMS-REG-PRCM-SRC-04.8 a user without the “confirm tenders” ability is told why, and Confirm tender is disabled', () => {
+  it('says only a procurement approver can confirm, naming the user as a procurement officer', () => {
+    expect(cannotConfirmMessage(noAbility, 'Ana Lima')).toBe(
+      'tender.sourcing.cannot-confirm-officer'
     );
-    expect(en['tender.sourcing.cannot-confirm-ability']).toBe(
-      'Only a procurement approver can confirm a tender.'
+    expect(en['tender.sourcing.cannot-confirm-officer']).toBe(
+      'Only a procurement approver can confirm a tender. You are signed in as {{name}}, a procurement officer.'
     );
     expect(canPressConfirm([], noAbility, false)).toBe(false);
   });
@@ -390,7 +431,7 @@ describe('OMS-REG-PRCM-SRC-04.8 a user without the “confirm tenders” ability
 
 describe('OMS-REG-PRCM-SRC-04.9 with “confirm own tender” off, the creator is told why they can’t confirm', () => {
   it('says someone else must confirm it', () => {
-    expect(cannotConfirmMessage(ownTender)).toBe(
+    expect(cannotConfirmMessage(ownTender, 'Ana Lima')).toBe(
       'tender.sourcing.cannot-confirm-own'
     );
     expect(en['tender.sourcing.cannot-confirm-own']).toBe(
@@ -400,8 +441,8 @@ describe('OMS-REG-PRCM-SRC-04.9 with “confirm own tender” off, the creator i
   });
 
   it('says nothing to a user who can confirm', () => {
-    expect(cannotConfirmMessage(can)).toBeUndefined();
-    expect(cannotConfirmMessage(undefined)).toBeUndefined();
+    expect(cannotConfirmMessage(can, 'Ana Lima')).toBeUndefined();
+    expect(cannotConfirmMessage(undefined, 'Ana Lima')).toBeUndefined();
   });
 });
 
@@ -472,9 +513,11 @@ describe('OMS-REG-PRCM-PLN-02.3 confirming is rejected while the description, ad
   it('names each, in field order', () => {
     expect(
       planFields(['RESPONSE_DEADLINE', 'DESCRIPTION', 'ADVERTISEMENT_DATE'])
-    ).toBe(
-      'label.description, tender.plan.advertise-date, and tender.plan.quote-deadline'
-    );
+    ).toEqual([
+      'label.description',
+      'tender.plan.advertise-date',
+      'tender.plan.quote-deadline',
+    ]);
     expect(canPressConfirm(['DESCRIPTION'], can, false)).toBe(false);
   });
 });
@@ -524,9 +567,10 @@ describe('OMS-REG-PRCM-PLN-02.20 confirming a competitive tender is rejected whi
 
 describe('OMS-REG-PRCM-03.4 confirming is rejected while a field required to confirm is empty', () => {
   it('lists the field and keeps Confirm disabled', () => {
-    expect(planFields(['DESCRIPTION', 'INCOTERM'])).toBe(
-      'label.description and tender.plan.incoterm'
-    );
+    expect(planFields(['DESCRIPTION', 'INCOTERM'])).toEqual([
+      'label.description',
+      'tender.plan.incoterm',
+    ]);
     expect(canPressConfirm(['DESCRIPTION', 'INCOTERM'], can, false)).toBe(
       false
     );
@@ -593,8 +637,8 @@ describe('OMS-REG-PRCM-SRC-04.16 the summary’s Source section names the route'
     expect(routeSummary({ route: 'HSH', suppliers: [] })).toBe(
       'heading.health-supply-hub'
     );
-    expect(en['tender.sourcing.summary-hsh']).toBe(
-      'After confirming, upload it to Health Supply Hub and invite suppliers there.'
+    expect(en['tender.sourcing.summary-hsh-publish']).toBe(
+      'After confirming, upload it to Health Supply Hub, then invite suppliers and publish it there.'
     );
     expect(reviewSourceLink('HSH', true)).toBe('tender.sourcing.review-source');
     expect(reviewSourceLink('HSH', false)).toBeUndefined();
@@ -605,5 +649,62 @@ describe('OMS-REG-PRCM-SRC-04.16 the summary’s Source section names the route'
       confirmSummary(tender({ advertisingRoute: 'HSH' }), COMPLETE, []).route
     ).toBe('HSH');
     expect(confirmSummary(tender(), COMPLETE, []).route).toBe('OTHER');
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-04.17 the gaps are headed by how many there are', () => {
+  it('reads “Fix this” for one and “Fix these n things” for more', () => {
+    expect(gapsHeading(1)).toBe('tender.sourcing.fix-before-confirming');
+    expect(en['tender.sourcing.fix-before-confirming_one']).toBe(
+      'Fix this before confirming:'
+    );
+    expect(en['tender.sourcing.fix-before-confirming_other']).toBe(
+      'Fix these {{count}} things before confirming:'
+    );
+  });
+
+  it('counts the lines it heads', () => {
+    const lines = confirmGapLines(
+      ['DESCRIPTION', 'INCOTERM', 'NO_INVITED_SUPPLIER'],
+      COMPLETE
+    );
+    expect(lines).toHaveLength(3);
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-04.19 a step holding a gap shows how many things it holds to fix', () => {
+  const incomplete = [
+    line('1', { isIncomplete: true, totalQuantity: null }),
+    line('2', { isIncomplete: true, totalQuantity: null }),
+    line('3'),
+  ];
+
+  it('counts each step’s lines in the list, so the steps add up to the heading', () => {
+    const gaps: ConfirmGap[] = [
+      'INCOTERM',
+      'RESPONSE_DEADLINE',
+      'INCOMPLETE_LINES',
+      'NO_INVITED_SUPPLIER',
+    ];
+    const listed = confirmGapLines(gaps, incomplete);
+    // Two items missing a quantity are one line, so one thing to fix.
+    expect(stepFixCounts(listed)).toEqual({ plan: 2, items: 1, source: 1 });
+    const counts = stepFixCounts(listed);
+    expect(counts.plan + counts.items + counts.source).toBe(listed.length);
+  });
+
+  it('counts no items as one thing to fix', () => {
+    expect(stepFixCounts(confirmGapLines(['NO_LINES'], [])).items).toBe(1);
+  });
+
+  it('shows “· n to fix” only while the step holds a gap', () => {
+    expect(stepFixText(2)).toBe('tender.sourcing.step-to-fix');
+    expect(en['tender.sourcing.step-to-fix_other']).toBe('· {{count}} to fix');
+    expect(stepFixText(0)).toBeUndefined();
+    expect(stepFixCounts(confirmGapLines([], COMPLETE))).toEqual({
+      plan: 0,
+      items: 0,
+      source: 0,
+    });
   });
 });

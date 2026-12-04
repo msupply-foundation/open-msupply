@@ -80,7 +80,6 @@ pub struct TenderEstimatedCosts {
 #[derive(Debug, PartialEq)]
 pub enum TenderEstimatedCostsError {
     TenderDoesNotExist,
-    NotThisStoreTender,
     /// The period must be at least one month.
     InvalidMonths,
     DatabaseError(RepositoryError),
@@ -194,7 +193,6 @@ impl From<TenderLookupError> for TenderEstimatedCostsError {
     fn from(error: TenderLookupError) -> Self {
         match error {
             TenderLookupError::DoesNotExist => TenderEstimatedCostsError::TenderDoesNotExist,
-            TenderLookupError::NotThisStore => TenderEstimatedCostsError::NotThisStoreTender,
             TenderLookupError::DatabaseError(error) => {
                 TenderEstimatedCostsError::DatabaseError(error)
             }

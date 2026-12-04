@@ -1,0 +1,285 @@
+{
+  "cldr": "47.0",
+  "digits": "0123456789",
+  "dates": {
+    "formats": {
+      "shortDate": [
+        { "type": "day", "width": "numeric" },
+        { "type": "literal", "value": "/" },
+        { "type": "month", "width": "numeric" },
+        { "type": "literal", "value": "/" },
+        { "type": "year", "width": "numeric" }
+      ],
+      "shortTime": [
+        { "type": "hour", "width": "numeric", "cycle": "h23" },
+        { "type": "literal", "value": ":" },
+        { "type": "minute", "width": "2-digit" }
+      ],
+      "shortDateTime": [
+        { "type": "day", "width": "numeric" },
+        { "type": "literal", "value": "/" },
+        { "type": "month", "width": "numeric" },
+        { "type": "literal", "value": "/" },
+        { "type": "year", "width": "numeric" },
+        { "type": "literal", "value": ", " },
+        { "type": "hour", "width": "numeric", "cycle": "h23" },
+        { "type": "literal", "value": ":" },
+        { "type": "minute", "width": "2-digit" }
+      ],
+      "monthYear": [
+        {
+          "type": "month",
+          "names": [
+            "ມັງກອນ",
+            "ກຸມພາ",
+            "ມີນາ",
+            "ເມສາ",
+            "ພຶດສະພາ",
+            "ມິຖຸນາ",
+            "ກໍລະກົດ",
+            "ສິງຫາ",
+            "ກັນຍາ",
+            "ຕຸລາ",
+            "ພະຈິກ",
+            "ທັນວາ"
+          ]
+        },
+        { "type": "literal", "value": " " },
+        { "type": "year", "width": "numeric" }
+      ],
+      "monthYearShort": [
+        {
+          "type": "month",
+          "names": [
+            "ມ.ກ.",
+            "ກ.ພ.",
+            "ມ.ນ.",
+            "ມ.ສ.",
+            "ພ.ພ.",
+            "ມິ.ຖ.",
+            "ກ.ລ.",
+            "ສ.ຫ.",
+            "ກ.ຍ.",
+            "ຕ.ລ.",
+            "ພ.ຈ.",
+            "ທ.ວ."
+          ]
+        },
+        { "type": "literal", "value": " " },
+        { "type": "year", "width": "numeric" }
+      ],
+      "dayMonth": [
+        { "type": "day", "width": "numeric" },
+        { "type": "literal", "value": " " },
+        {
+          "type": "month",
+          "names": [
+            "ມ.ກ.",
+            "ກ.ພ.",
+            "ມ.ນ.",
+            "ມ.ສ.",
+            "ພ.ພ.",
+            "ມິ.ຖ.",
+            "ກ.ລ.",
+            "ສ.ຫ.",
+            "ກ.ຍ.",
+            "ຕ.ລ.",
+            "ພ.ຈ.",
+            "ທ.ວ."
+          ]
+        }
+      ],
+      "dayMonthNumeric": [
+        { "type": "day", "width": "numeric" },
+        { "type": "literal", "value": "/" },
+        { "type": "month", "width": "numeric" }
+      ],
+      "month": [
+        {
+          "type": "month",
+          "names": [
+            "ມັງກອນ",
+            "ກຸມພາ",
+            "ມີນາ",
+            "ເມສາ",
+            "ພຶດສະພາ",
+            "ມິຖຸນາ",
+            "ກໍລະກົດ",
+            "ສິງຫາ",
+            "ກັນຍາ",
+            "ຕຸລາ",
+            "ພະຈິກ",
+            "ທັນວາ"
+          ]
+        }
+      ],
+      "monthShort": [
+        {
+          "type": "month",
+          "names": [
+            "ມ.ກ.",
+            "ກ.ພ.",
+            "ມ.ນ.",
+            "ມ.ສ.",
+            "ພ.ພ.",
+            "ມິ.ຖ.",
+            "ກ.ລ.",
+            "ສ.ຫ.",
+            "ກ.ຍ.",
+            "ຕ.ລ.",
+            "ພ.ຈ.",
+            "ທ.ວ."
+          ]
+        }
+      ],
+      "weekday": [
+        {
+          "type": "weekday",
+          "names": [
+            "ວັນອາທິດ",
+            "ວັນຈັນ",
+            "ວັນອັງຄານ",
+            "ວັນພຸດ",
+            "ວັນພະຫັດ",
+            "ວັນສຸກ",
+            "ວັນເສົາ"
+          ]
+        }
+      ],
+      "weekdayNarrow": [
+        { "type": "weekday", "names": ["ອາ", "ຈ", "ອ", "ພ", "ພຫ", "ສຸ", "ສ"] }
+      ]
+    },
+    "relative": {
+      "minute": { "other": ["", " ນທ. ກ່ອນ"] },
+      "hour": { "other": ["", " ຊມ. ກ່ອນ"] }
+    },
+    "yesterday": "ມື້ວານ"
+  },
+  "numbers": {
+    "decimal": ",",
+    "group": ".",
+    "minusSign": "-",
+    "grouping": [3, 3],
+    "minimumGroupingDigits": 1,
+    "plain": { "positive": "{n}", "negative": "-{n}" },
+    "percent": { "positive": "{n}%", "negative": "-{n}%" },
+    "currency": {
+      "symbol": { "positive": "{c}{n}", "negative": "{c}-{n}" },
+      "letters": { "positive": "{c} {n}", "negative": "{c}-{n}" }
+    },
+    "currencyExceptions": {},
+    "currencies": {
+      "AFN": "؋",
+      "AMD": "֏",
+      "AOA": "Kz",
+      "ARS": "$",
+      "AUD": "$",
+      "AZN": "₼",
+      "BAM": "KM",
+      "BBD": "$",
+      "BDT": "৳",
+      "BMD": "$",
+      "BND": "$",
+      "BOB": "Bs",
+      "BRL": "R$",
+      "BSD": "$",
+      "BWP": "P",
+      "BYN": "р.",
+      "BZD": "$",
+      "CAD": "$",
+      "CLP": "$",
+      "CNY": "¥",
+      "COP": "$",
+      "CRC": "₡",
+      "CUC": "$",
+      "CUP": "$",
+      "CZK": "Kč",
+      "DKK": "kr",
+      "DOP": "$",
+      "EGP": "E£",
+      "EUR": "€",
+      "FJD": "$",
+      "FKP": "£",
+      "GBP": "£",
+      "GEL": "₾",
+      "GHS": "GH₵",
+      "GIP": "£",
+      "GNF": "FG",
+      "GTQ": "Q",
+      "GYD": "$",
+      "HKD": "$",
+      "HNL": "L",
+      "HRK": "kn",
+      "HUF": "Ft",
+      "IDR": "Rp",
+      "ILS": "₪",
+      "INR": "₹",
+      "ISK": "kr",
+      "JMD": "$",
+      "JPY": "¥",
+      "KGS": "⃀",
+      "KHR": "៛",
+      "KMF": "CF",
+      "KPW": "₩",
+      "KRW": "₩",
+      "KYD": "$",
+      "KZT": "₸",
+      "LAK": "₭",
+      "LBP": "L£",
+      "LKR": "Rs",
+      "LRD": "$",
+      "MGA": "Ar",
+      "MMK": "K",
+      "MNT": "₮",
+      "MUR": "Rs",
+      "MXN": "$",
+      "MYR": "RM",
+      "NAD": "$",
+      "NGN": "₦",
+      "NIO": "C$",
+      "NOK": "kr",
+      "NPR": "Rs",
+      "NZD": "$",
+      "PHP": "₱",
+      "PKR": "Rs",
+      "PLN": "zł",
+      "PYG": "₲",
+      "RON": "lei",
+      "RUB": "₽",
+      "RWF": "RF",
+      "SBD": "$",
+      "SEK": "kr",
+      "SGD": "$",
+      "SHP": "£",
+      "SRD": "$",
+      "SSP": "£",
+      "STN": "Db",
+      "SYP": "£",
+      "THB": "฿",
+      "TOP": "T$",
+      "TRY": "₺",
+      "TTD": "$",
+      "TWD": "NT$",
+      "UAH": "₴",
+      "USD": "$",
+      "UYU": "$",
+      "VND": "₫",
+      "XAF": "FCFA",
+      "XCD": "$",
+      "XCG": "Cg.",
+      "XOF": "F CFA",
+      "XPF": "CFPF",
+      "ZAR": "R",
+      "ZMW": "ZK"
+    },
+    "units": {
+      "celsius": {
+        "other": { "positive": "{n} ອົງສາ ຊີ.", "negative": "-{n} ອົງສາ ຊີ." }
+      },
+      "day": { "other": { "positive": "{n} ມື້", "negative": "-{n} ມື້" } },
+      "hour": { "other": { "positive": "{n} ຊມ", "negative": "-{n} ຊມ" } },
+      "minute": { "other": { "positive": "{n} ນທ", "negative": "-{n} ນທ" } }
+    }
+  }
+}

@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createRoot } from 'solid-js';
-import { setDictionaries, setLocale } from '@/intl/intl';
+import { setDictionaries, setLocale, tAround } from '@/intl/intl';
 import commonEn from '@/intl/locales/en/common.json';
 import { parseCsv } from '@/domain/reportFiles/csv';
 import type { TenderStatus } from '../procurement/frame/tenderSteps';
+import {
+  confirmGapLines,
+  gapText,
+} from '../procurement-sourcing/confirmWindow';
 import {
   actedOn,
   addItemsReason,
@@ -19,7 +23,6 @@ import {
   emptyState,
   itemsDownload,
   itemsDownloadDisabled,
-  gapLines,
   incompleteBadge,
   inLineOrder,
   itemsGaps,
@@ -385,7 +388,10 @@ describe('OMS-REG-PRCM-ITM-01.17 from Confirmed on, rows carry no incomplete mar
 describe('OMS-REG-PRCM-ITM-01.11 a tender with no lines can not be confirmed', () => {
   it('counts no lines as a gap', () => {
     expect(itemsGaps([])).toEqual([{ kind: 'noLines' }]);
-    expect(gapLines(itemsGaps([]))).toEqual(['none added']);
+    // As the Review and confirm window lists it.
+    expect(confirmGapLines(['NO_LINES'], []).map(gapText)).toEqual([
+      'Items: No items added',
+    ]);
   });
 });
 
@@ -397,12 +403,13 @@ describe('OMS-REG-PRCM-ITM-01.12 a tender with an incomplete line can not be con
       line({ totalQuantity: null, isIncomplete: true }),
     ];
     expect(itemsGaps(lines)).toEqual([{ kind: 'incomplete', count: 2 }]);
-    expect(gapLines(itemsGaps(lines))).toEqual([
-      '2 items are missing a total quantity',
+    // As the Review and confirm window lists them.
+    expect(confirmGapLines(['INCOMPLETE_LINES'], lines).map(gapText)).toEqual([
+      'Items: 2 items are missing a total quantity',
     ]);
-    expect(gapLines([{ kind: 'incomplete', count: 1 }])).toEqual([
-      '1 item is missing a total quantity',
-    ]);
+    expect(
+      confirmGapLines(['INCOMPLETE_LINES'], lines.slice(0, 2)).map(gapText)
+    ).toEqual(['Items: 1 item is missing a total quantity']);
   });
 });
 
@@ -1195,13 +1202,18 @@ describe('OMS-REG-PRCM-ITM-12.3 a planning tender with no lines shows the ways t
     expect(commonEn['tender.items.add-heading']).toBe(
       'Add the items for this tender'
     );
-    expect(commonEn['tender.items.add-lead']).toBe(
-      'Press Add items above and choose one of these:'
-    );
     expect(commonEn['tender.items.add-from-spreadsheet']).toBe(
       'From a spreadsheet'
     );
     expect(commonEn['tender.items.add-one-at-a-time']).toBe('One at a time');
+  });
+
+  it('says to press Add items, with Add items set apart so it can be bold', () => {
+    expect(tAround('tender.items.add-lead-with-button', 'addItems')).toEqual([
+      'Press ',
+      ' above and choose one of these:',
+    ]);
+    expect(commonEn['tender.items.add-items']).toBe('Add items');
   });
 });
 
@@ -1253,6 +1265,16 @@ describe('OMS-REG-PRCM-ITM-12.11 once the tender is marked as sent, Add items is
       status => status !== 'CONFIRMED'
     ))
       expect(showsAddItems(status, true)).toBe(false);
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-12.14 once the upload to Health Supply Hub has started, Add items is not shown', () => {
+  it('is gone at Confirmed once the upload has started, as the tender can no longer return to Planning', () => {
+    expect(showsAddItems('CONFIRMED', true, true)).toBe(false);
+  });
+
+  it('stays, disabled, at Confirmed before the upload starts', () => {
+    expect(showsAddItems('CONFIRMED', true, false)).toBe(true);
   });
 });
 

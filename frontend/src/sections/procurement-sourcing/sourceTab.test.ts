@@ -280,14 +280,23 @@ describe('OMS-REG-PRCM-SRC-01.15 a direct-contracting tender is never asked: it 
 
 describe('OMS-REG-PRCM-SRC-01.17 on Health Supply Hub, the confirmed line doesn’t say to send the quote template', () => {
   it('names who confirmed it and when, and nothing to do by hand', () => {
-    expect(confirmedLine('Ann', 'today', 'HSH')).toBe(
+    expect(confirmedLine('Ann', 'today')).toBe(
       'tender.sourcing.confirmed-line-hsh'
-    );
-    expect(confirmedLine('Ann', 'today', 'OTHER')).toBe(
-      'tender.sourcing.confirmed-line'
     );
     expect(en['tender.sourcing.confirmed-line-hsh']).toBe(
       'Confirmed by {{user}} on {{datetime}}.'
+    );
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-04.21 sending it yourself, the confirmed line names who confirmed and when, and nothing more', () => {
+  it('leaves what comes next to the message after confirming and the reminder', () => {
+    expect(confirmedLine('Ann', 'today')).toBe(
+      'tender.sourcing.confirmed-line-hsh'
+    );
+    expect(en['tender.sourcing.confirmed-line-hsh']).not.toMatch(/template/i);
+    expect(confirmedNotice('OTHER').detail).toBe(
+      'tender.sourcing.confirmed-locked-yourself'
     );
   });
 });
@@ -323,13 +332,23 @@ describe('OMS-REG-PRCM-SRC-01.17 on HSH with no supplier listed, the page says t
   it('follows the tender', () => {
     expect(hshStage('PLANNING', false)).toBe('planning');
     expect(hshStage('CONFIRMED', false)).toBe('confirmed');
+    expect(hshStage('CONFIRMED', false, 'uploaded')).toBe('publish');
     expect(hshStage('ADVERTISED', false)).toBe('waiting');
     expect(hshStage('ADVERTISED', true)).toBe('ready');
     expect(en[HSH_STAGE_TEXT.planning.heading]).toBe(
       'Suppliers are invited on Health Supply Hub'
     );
+    expect(en[HSH_STAGE_TEXT.planning.line]).toBe(
+      'Review and confirm the tender, then upload it to Health Supply Hub, invite suppliers and publish it there.'
+    );
     expect(en[HSH_STAGE_TEXT.confirmed.heading]).toBe(
       'Upload the tender to Health Supply Hub'
+    );
+    expect(en[HSH_STAGE_TEXT.confirmed.line]).toBe(
+      'These are the dates suppliers will see. After uploading, invite suppliers and publish the tender on Health Supply Hub.'
+    );
+    expect(en[HSH_STAGE_TEXT.publish.heading]).toBe(
+      'Publish the tender on Health Supply Hub'
     );
     expect(en[HSH_STAGE_TEXT.waiting.heading]).toBe('Waiting for quotes');
     expect(en[HSH_STAGE_TEXT.ready.heading]).toBe(
@@ -371,13 +390,15 @@ describe('OMS-REG-PRCM-SRC-01.18 from confirming on, the dates card says when su
     );
   });
 
-  it('reads "When uploaded" until it is, as uploading publishes it straight away', () => {
+  it('reads "When published on Health Supply Hub" until it is Advertised, as the user publishes it there', () => {
     const card = datesCard(
       { status: 'CONFIRMED', responseDeadlineDatetime: at(3) },
       now
     );
     expect(card).toMatchObject({ kind: 'open', advertisedFrom: undefined });
-    expect(en['tender.sourcing.dates-when-uploaded']).toBe('When uploaded');
+    expect(en['tender.sourcing.dates-when-published']).toBe(
+      'When published on Health Supply Hub'
+    );
   });
 
   it('shows Quotes closed only after the deadline', () => {
@@ -853,15 +874,17 @@ describe('OMS-REG-PRCM-SRC-02.17 removing a supplier adds an "invited supplier r
 const en = commonEn as Record<string, string>;
 const BOTH = { mutate: true, confirm: true };
 
-describe('OMS-REG-PRCM-SRC-04.14 Confirm tender is offered only while the tender is in Planning', () => {
+describe('OMS-REG-PRCM-SRC-04.14 Review and confirm is offered only while the tender is in Planning', () => {
   const open = () => {};
 
-  it('is the page footer’s main action in Planning', () => {
+  it('is the page footer’s main action in Planning, named for opening the review', () => {
     expect(confirmTenderAction('PLANNING', BOTH, false, open)).toEqual({
-      label: 'tender.sourcing.confirm-tender',
+      label: 'tender.sourcing.review-and-confirm',
       testId: 'tender-source-confirm',
       onPress: open,
     });
+    expect(en['tender.sourcing.review-and-confirm']).toBe('Review and confirm');
+    // The window's own button is the step that confirms.
     expect(en['tender.sourcing.confirm-tender']).toBe('Confirm tender');
   });
 
@@ -894,25 +917,47 @@ describe('OMS-REG-PRCM-SRC-04.14 Confirm tender is offered only while the tender
   });
 });
 
-describe('OMS-REG-PRCM-SRC-04.10 after confirming, a message says only what changed', () => {
-  it('shows the confirmed message at the top of the page while Confirmed', () => {
-    expect(confirmedNotice()).toEqual({
+describe('OMS-REG-PRCM-SRC-04.10 after confirming, a message says what changed and what comes next', () => {
+  it('says Plan and Items are locked, then, sending it yourself, what to do next', () => {
+    expect(confirmedNotice('OTHER')).toEqual({
       headline: 'tender.sourcing.confirmed-headline',
-      detail: 'tender.sourcing.confirmed-detail',
+      detail: 'tender.sourcing.confirmed-locked-yourself',
       testId: 'tender-source-confirmed-success',
       atStatus: 'CONFIRMED',
     });
     // The headline and what it means are separate strings, so the bold
     // headline is never cut out of a translated sentence.
     expect(en['tender.sourcing.confirmed-headline']).toBe('Tender confirmed.');
-    expect(en['tender.sourcing.confirmed-detail']).toBe(
-      'The plan and items can no longer be changed.'
+    expect(en['tender.sourcing.confirmed-locked-yourself']).toBe(
+      'Plan and Items are now locked. Next, send each supplier their quote template, then press {{markAsSent}}.'
+    );
+    expect(en['tender.sourcing.confirmed-locked-yourself_bid']).toBe(
+      'Plan and Items are now locked. Next, send each supplier their bid template, then press {{markAsSent}}.'
+    );
+  });
+
+  it('says only that Plan and Items are locked on Health Supply Hub', () => {
+    expect(confirmedNotice('HSH').detail).toBe(
+      'tender.sourcing.confirmed-locked'
+    );
+    expect(en['tender.sourcing.confirmed-locked']).toBe(
+      'Plan and Items are now locked.'
+    );
+  });
+
+  it('says what comes next on a tender with no stored route, which is sent by the user', () => {
+    // A direct-contracting tender, or one made on a server not connected to
+    // HSH, has no route stored and is sent by the user.
+    expect(confirmedNotice(null).detail).toBe(
+      'tender.sourcing.confirmed-locked-yourself'
     );
   });
 
   it('clears it on the next status move', () => {
-    expect(visibleNotice(confirmedNotice(), 'ADVERTISED')).toBeUndefined();
-    expect(visibleNotice(confirmedNotice(), 'PLANNING')).toBeUndefined();
+    expect(
+      visibleNotice(confirmedNotice('OTHER'), 'ADVERTISED')
+    ).toBeUndefined();
+    expect(visibleNotice(confirmedNotice('OTHER'), 'PLANNING')).toBeUndefined();
   });
 });
 

@@ -1,18 +1,16 @@
 import { createSignal, Show, type JSX } from 'solid-js';
-import { formatFileSize, t } from '@/intl';
+import { t } from '@/intl';
 import {
   DocumentUploadPanel,
   type DocumentFile,
 } from '@/ui/elements/display/DocumentUploadPanel';
 import { Alert } from '@/ui/elements/feedback/Alert';
-import type { FileRejection } from '@/ui/elements/inputs/uploadFiles';
 import { deleteSyncFile, syncFileUrl, uploadSyncFiles } from './syncFiles';
 import { groupDocumentVersions } from './documentVersions';
 import {
   ACCEPT,
   batchTooLarge,
-  describeRejections,
-  MAX_BATCH_BYTES,
+  batchTooLargeMessage,
   MAX_FILE_BYTES,
 } from './documentUploads';
 
@@ -78,11 +76,7 @@ export const RecordDocumentsTab = <T extends RecordDocument>(
   const onUpload = async (files: File[]) => {
     setErrorMessage(undefined);
     if (batchTooLarge(files)) {
-      setErrorMessage(
-        t('error.upload-too-large', {
-          maxSize: formatFileSize(MAX_BATCH_BYTES),
-        })
-      );
+      setErrorMessage(batchTooLargeMessage());
       return;
     }
     const result = await uploadSyncFiles(
@@ -108,9 +102,6 @@ export const RecordDocumentsTab = <T extends RecordDocument>(
     if (result.ok) props.onChanged();
     else showFailure(result.message);
   };
-
-  const onRejected = (rejections: FileRejection<File>[]) =>
-    setErrorMessage(describeRejections(rejections));
 
   const toFile = (document: T): DocumentFile => ({
     id: document.id,
@@ -156,7 +147,6 @@ export const RecordDocumentsTab = <T extends RecordDocument>(
         canUpload={props.canUpload !== false}
         onUpload={files => void onUpload(files)}
         onDelete={document => void onDelete(document)}
-        onRejected={onRejected}
       />
     </>
   );

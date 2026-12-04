@@ -69,6 +69,10 @@ impl PreferenceQueries {
         let service_context = service_provider.context(store_id.clone(), user.user_id)?;
         let service = &service_provider.preference_service;
 
+        // `pref_context.store_id` is deliberately not limited to the signed-in store: the
+        // preferences page is a central-data page (saving needs `EditCentralData`) that
+        // reads any store's values to edit them, and preferences are settings, not
+        // another store's transactions.
         let prefs = service.get_preference_descriptions(
             service_context.connection,
             pref_context.store_id,

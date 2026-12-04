@@ -91,6 +91,12 @@ Where this file and the glossary disagree, the glossary wins. Fix this file to m
 - **custom server** → _serveur personnalisé_
 - **live (HSH, against a test server)** → _serveur de production_
 
+### Terms settled in the v3.5.0-RC backlog drafts (2026-12-02)
+
+- **device location (GPS)** → _localisation_; "no location recorded" → _Aucune localisation renseignée_ (avoids _enregistrer_)
+- **packs (a count shown as "80 packs of 50 Vial")** → _Conditionnements_, not _Nb de cond._
+- **Line# / Internal Line ID** (quote template column names) stay in English
+
 ## `fr-DJ` (Djibouti) watch list
 
 `fr-DJ` is a hand-maintained overlay. The skill never writes to it. When a new French string
@@ -110,6 +116,8 @@ replaces:
 - **bid vs quote** (tenders, 2026-11): an RFT's responses are bids and an RFQ's quotes, on screen. Drafts use _soumission_ (to bid: _soumissionner_) for bid and the catalog's _offre_ for quote. `tender.sourcing.lines-bid` already says _offre_ for bid (_Lignes avec offre_): the PMs should decide whether bids keep their own word.
   These questions aren't settled by the glossary. Each lists where the variants appear; where the
   drafts had to choose, the choice is noted.
+
+- **A draft on Health Supply Hub** (tenders, 2026-12): HSH's own draft state, which suppliers can't see (`tender.sourcing.hsh-draft-line`, `upload-next-draft`, `uploaded-to-hsh-draft`). The glossary's _Créé_ is for open mSupply's Draft status, so the drafts use _en brouillon_ here. The PMs should confirm.
 
 - **_médicament_ on the Simple dispensing screen.** The English says "medicine" on purpose there
   (`label.medicines`, `heading.choose-medicines`, `messages.no-common-medicines` and others), and

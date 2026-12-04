@@ -41,7 +41,7 @@ import {
 } from './tenderDetails';
 import { MarkAsSentReminder } from './MarkAsSentReminder';
 import { PageNoticeAlert } from './PageNoticeAlert';
-import { noticeSurface } from './pageNotice';
+import { noticeAtPageTop, noticeSurface } from './pageNotice';
 import { SaveStatus } from './SaveStatus';
 import { createSaveTracker } from './saveTracker';
 import { TenderPageFooter } from './TenderPageFooter';
@@ -64,7 +64,6 @@ import {
   STEP_KEYS,
   STEP_LABEL_KEY,
   resolveTab,
-  showsLog,
   stepMark,
   tabSearch,
 } from './tenderSteps';
@@ -102,10 +101,9 @@ const TenderPageView: Component = () => {
     )
   );
   const [notice, setNotice] = createSignal<PageNotice>();
-  // The log in the side panel, opened from the header's Log button, the
-  // status popover or Alt+M (the page's more-info panel, KB-R2). It starts
-  // closed and closes when the user moves to another tender. Only a user who
-  // can view the log has it.
+  // The log in the side panel, opened from the header's Log button or Alt+M
+  // (the page's more-info panel, KB-R2). It starts closed and closes when the
+  // user moves to another tender. Only a user who can view the log has it.
   const canViewLog = () => hasPermission('LOG_QUERY');
 
   // Evaluate's line page has its own details panel in the same slot, and
@@ -117,9 +115,9 @@ const TenderPageView: Component = () => {
   const [linePageOpen, setLinePageOpen] = createSignal(false);
   const [logChoice, setLogOpen] = createSidePanelOpen({
     responsive: false,
-    disabled: () => !showsLog(canViewLog()) || (linePageOpen() && !logChoice()),
+    disabled: () => !canViewLog() || (linePageOpen() && !logChoice()),
   });
-  const logOpen = () => showsLog(canViewLog()) && logChoice();
+  const logOpen = () => canViewLog() && logChoice();
   createEffect(
     on(
       () => params.id,
@@ -185,6 +183,8 @@ const TenderPageView: Component = () => {
 
   const openTab = (node: TenderFrameFragment) =>
     resolveTab(search.tab, node.status);
+  const topNotice = (node: TenderFrameFragment) =>
+    noticeAtPageTop(openTab(node)) ? page.notice() : undefined;
 
   const listPath = () => `/${params.storeId}/replenishment/procurement`;
   const toList = () => navigate(listPath(), { replace: true });
@@ -246,9 +246,7 @@ const TenderPageView: Component = () => {
                 sidePanelOpen={logOpen()}
                 sidePanelTitle={t('label.log')}
                 sidePanelContent={
-                  showsLog(canViewLog()) ? (
-                    <TenderLog open={logOpen()} />
-                  ) : undefined
+                  canViewLog() ? <TenderLog open={logOpen()} /> : undefined
                 }
                 onSidePanelClose={() => setLogOpen(false)}
                 header={
@@ -266,16 +264,7 @@ const TenderPageView: Component = () => {
                         },
                         ...(lineCrumb() ? [{ label: lineCrumb()! }] : []),
                       ]}
-                      status={
-                        <TenderTitleStatus
-                          tender={node()}
-                          onViewLog={
-                            showsLog(canViewLog())
-                              ? () => setLogOpen(true)
-                              : undefined
-                          }
-                        />
-                      }
+                      status={<TenderTitleStatus tender={node()} />}
                       wrapStatus
                     />
                     <HeaderButtons>
@@ -295,7 +284,7 @@ const TenderPageView: Component = () => {
                       />
                       {/* The log: a reference opened now and then, like the
                           reports, not a step. Hidden while it is open. */}
-                      <Show when={showsLog(canViewLog()) && !logOpen()}>
+                      <Show when={canViewLog() && !logOpen()}>
                         <Button
                           variant="secondary"
                           icon={<ClockIcon />}
@@ -337,8 +326,9 @@ const TenderPageView: Component = () => {
                     Finalised: one notice (S5), on every tab. After a status
                     move pressed on any tab (confirming, uploading, marking as
                     sent): its success message, until dismissed or the next
-                    status move. */}
-                <Show when={node().status === 'FINALISED' || page.notice()}>
+                    status move, on every tab but Source, which places it in
+                    its own flow. */}
+                <Show when={node().status === 'FINALISED' || topNotice(node())}>
                   <div
                     class={styles.notices}
                     data-surface={noticeSurface(openTab(node()))}
@@ -351,7 +341,7 @@ const TenderPageView: Component = () => {
                         {t('messages.tender-finalised-notice')}
                       </Alert>
                     </Show>
-                    <Show when={page.notice()}>
+                    <Show when={topNotice(node())}>
                       {shown => (
                         <PageNoticeAlert
                           notice={shown()}

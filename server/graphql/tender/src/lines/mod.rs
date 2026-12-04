@@ -90,7 +90,7 @@ impl TenderLineQueries {
                 TenderLineConnector::from_domain(details),
             )),
             // A tender in another store isn't one this store can see.
-            Err(TenderLinesError::TenderDoesNotExist | TenderLinesError::NotThisStoreTender) => {
+            Err(TenderLinesError::TenderDoesNotExist) => {
                 Ok(TenderLinesResponse::Error(NodeError {
                     error: NodeErrorInterface::record_not_found(),
                 }))

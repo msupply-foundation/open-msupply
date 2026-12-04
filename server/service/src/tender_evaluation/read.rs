@@ -194,7 +194,6 @@ impl EvaluationLine {
 #[derive(Debug, PartialEq)]
 pub enum TenderEvaluationReadError {
     TenderDoesNotExist,
-    NotThisStoreTender,
     /// The tender has no line with the id.
     TenderLineDoesNotExist,
     DatabaseError(RepositoryError),
@@ -271,7 +270,6 @@ fn tender_evaluation_quotes(
             Error::TenderDoesNotExist | Error::TenderSupplierDoesNotExist => {
                 TenderEvaluationReadError::TenderDoesNotExist
             }
-            Error::NotThisStoreTender => TenderEvaluationReadError::NotThisStoreTender,
             Error::DatabaseError(error) => TenderEvaluationReadError::DatabaseError(error),
         }
     })?;
@@ -341,7 +339,6 @@ impl From<TenderLookupError> for TenderEvaluationReadError {
     fn from(error: TenderLookupError) -> Self {
         match error {
             TenderLookupError::DoesNotExist => TenderEvaluationReadError::TenderDoesNotExist,
-            TenderLookupError::NotThisStore => TenderEvaluationReadError::NotThisStoreTender,
             TenderLookupError::DatabaseError(error) => {
                 TenderEvaluationReadError::DatabaseError(error)
             }

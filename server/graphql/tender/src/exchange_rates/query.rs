@@ -114,7 +114,7 @@ pub(super) fn get_tender_exchange_rates(
             TenderExchangeRatesNode { rates },
         )),
         // A tender in another store isn't one this store can see.
-        Err(ServiceError::TenderDoesNotExist | ServiceError::NotThisStoreTender) => {
+        Err(ServiceError::TenderDoesNotExist) => {
             Ok(TenderExchangeRatesResponse::Error(NodeError {
                 error: NodeErrorInterface::record_not_found(),
             }))

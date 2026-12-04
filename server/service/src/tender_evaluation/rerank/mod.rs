@@ -249,7 +249,9 @@ pub fn rerank_line_after_cost_change(
     connection: &StorageConnection,
     tender_line_id: &str,
 ) -> Result<(), RepositoryError> {
-    let Some(line) = TenderLineRowRepository::new(connection).find_one_by_id(tender_line_id)?
+    // Any store's read: the caller checked the line's tender is the store's and holds its lock
+    let Some(line) =
+        TenderLineRowRepository::new(connection).find_one_by_id_any_store(tender_line_id)?
     else {
         return Ok(());
     };
@@ -271,11 +273,12 @@ pub fn take_quote_out_of_ranks(
     tender_quote_id: &str,
 ) -> Result<(), RepositoryError> {
     let repository = TenderQuoteRowRepository::new(connection);
-    let Some(quote) = repository.find_one_by_id(tender_quote_id)? else {
+    // Any store's read: the caller checked the quote's tender is the store's and holds its lock
+    let Some(quote) = repository.find_one_by_id_any_store(tender_quote_id)? else {
         return Ok(());
     };
     let Some(line) =
-        TenderLineRowRepository::new(connection).find_one_by_id(&quote.tender_line_id)?
+        TenderLineRowRepository::new(connection).find_one_by_id_any_store(&quote.tender_line_id)?
     else {
         return Ok(());
     };

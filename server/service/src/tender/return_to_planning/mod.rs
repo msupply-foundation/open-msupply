@@ -24,7 +24,6 @@ pub struct ReturnTenderToPlanningInput {
 #[derive(PartialEq, Debug)]
 pub enum ReturnTenderToPlanningError {
     TenderDoesNotExist,
-    NotThisStoreTender,
     /// Only a confirmed tender can be returned to Planning: once it is Advertised, suppliers
     /// have seen it.
     TenderNotConfirmed,
@@ -73,7 +72,8 @@ pub fn return_tender_to_planning(
             )?;
 
             repository
-                .find_one_by_id(&returned.id)?
+                // Any store's read: the tender validate checked, read back after the change
+                .find_one_by_id_any_store(&returned.id)?
                 .ok_or(ReturnTenderToPlanningError::UpdatedRecordNotFound)
         })
         .map_err(|error: TransactionError<ReturnTenderToPlanningError>| error.to_inner_error())
@@ -109,7 +109,6 @@ impl From<TenderLookupError> for ReturnTenderToPlanningError {
     fn from(error: TenderLookupError) -> Self {
         match error {
             TenderLookupError::DoesNotExist => ReturnTenderToPlanningError::TenderDoesNotExist,
-            TenderLookupError::NotThisStore => ReturnTenderToPlanningError::NotThisStoreTender,
             TenderLookupError::DatabaseError(error) => {
                 ReturnTenderToPlanningError::DatabaseError(error)
             }

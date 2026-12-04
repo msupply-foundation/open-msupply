@@ -118,7 +118,6 @@ pub struct LoadedTenderQuotes {
 #[derive(Debug, PartialEq)]
 pub enum LoadTenderQuotesError {
     TenderSupplierDoesNotExist,
-    NotThisStoreTender,
     /// Quotes are loaded from Advertised on.
     TenderNotAdvertised,
     /// While the tender is Advertised, quotes are loaded only once its response deadline has
@@ -161,7 +160,7 @@ pub fn prepare_tender_quotes_load(
     file: &TenderQuotesFile,
 ) -> Result<PreparedTenderQuotesLoad, LoadTenderQuotesError> {
     let connection = &ctx.connection;
-    let supplier = invited_supplier(connection, &file.tender_supplier_id)?;
+    let supplier = invited_supplier(connection, store_id, &file.tender_supplier_id)?;
     let tender = find_store_tender(connection, store_id, &supplier.tender_id)?;
     let (check, _) = check_file(connection, &tender, &supplier, file)?;
     let target = prepare_returned_quote_template(ctx, store_id, &supplier.id, &file.file_name)
@@ -185,18 +184,16 @@ pub fn load_tender_quotes(
 ) -> Result<LoadedTenderQuotes, LoadTenderQuotesError> {
     ctx.connection
         .transaction_sync(|connection| {
-            let tender_id = invited_supplier(connection, &input.file.tender_supplier_id)?.tender_id;
+            let tender_id =
+                invited_supplier(connection, store_id, &input.file.tender_supplier_id)?.tender_id;
             // Locked until the transaction ends, so two loads on one tender run one after the
             // other: only the first makes the move to Responses Received, and the second sees
             // the quotes the first kept.
             let tender = TenderRowRepository::new(connection)
-                .find_one_by_id_for_update(&tender_id)?
+                .find_one_by_id_for_update(store_id, &tender_id)?
                 .ok_or(LoadTenderQuotesError::TenderSupplierDoesNotExist)?;
-            if tender.store_id != store_id {
-                return Err(LoadTenderQuotesError::NotThisStoreTender);
-            }
             // Read under the lock, so a load that finished while this one waited is seen.
-            let supplier = invited_supplier(connection, &input.file.tender_supplier_id)?;
+            let supplier = invited_supplier(connection, store_id, &input.file.tender_supplier_id)?;
             // Before anything is written or the file is recorded as the next version of the
             // supplier's returned quote template.
             if supplier.quotes_loaded_datetime != input.checked_quotes_loaded_datetime {
@@ -240,7 +237,12 @@ pub fn load_tender_quotes(
                 .map(|quote| quote.currency_id.as_str())
                 .collect();
             for currency_id in currency_ids {
-                add_tender_exchange_rate_for_currency(connection, &tender.id, currency_id)?;
+                add_tender_exchange_rate_for_currency(
+                    connection,
+                    store_id,
+                    &tender.id,
+                    currency_id,
+                )?;
             }
 
             TenderSupplierRowRepository::new(connection).upsert_one(&TenderSupplierRow {
@@ -291,7 +293,8 @@ pub fn load_tender_quotes(
             }
 
             let tender = TenderRowRepository::new(connection)
-                .find_one_by_id(&tender.id)?
+                // Any store's read: the tender checked above, read back after the load
+                .find_one_by_id_any_store(&tender.id)?
                 .ok_or(LoadTenderQuotesError::TenderSupplierDoesNotExist)?;
             Ok(LoadedTenderQuotes {
                 check,
@@ -304,10 +307,11 @@ pub fn load_tender_quotes(
 
 fn invited_supplier(
     connection: &StorageConnection,
+    store_id: &str,
     tender_supplier_id: &str,
 ) -> Result<TenderSupplierRow, LoadTenderQuotesError> {
     TenderSupplierRowRepository::new(connection)
-        .find_one_by_id(tender_supplier_id)?
+        .find_one_by_id(store_id, tender_supplier_id)?
         .ok_or(LoadTenderQuotesError::TenderSupplierDoesNotExist)
 }
 
@@ -654,7 +658,6 @@ impl From<TenderLookupError> for LoadTenderQuotesError {
         match error {
             // The invited supplier's tender is always there: the supplier row refers to it.
             TenderLookupError::DoesNotExist => LoadTenderQuotesError::TenderSupplierDoesNotExist,
-            TenderLookupError::NotThisStore => LoadTenderQuotesError::NotThisStoreTender,
             TenderLookupError::DatabaseError(error) => error.into(),
         }
     }

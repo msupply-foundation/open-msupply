@@ -35,13 +35,6 @@ fragment TenderFrame on TenderNode {
   confirmedBy {
     username
   }
-  statusHistory {
-    status
-    datetime
-    user {
-      username
-    }
-  }
 }
 
 query tenderFrame($storeId: String!, $id: String!, $timezoneOffset: Int) {

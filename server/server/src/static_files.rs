@@ -17,14 +17,18 @@ use repository::SyncFileDirection;
 use repository::sync_file_reference_row::SyncFileReferenceRowRepository;
 use repository::sync_file_reference_row::SyncFileStatus;
 use repository::{
-    EqualFilter, HelpDocumentRowRepository, PurchaseOrderFilter, PurchaseOrderRepository,
-    PurchaseOrderStatus, RepositoryError, TenderDocumentPurpose, TenderDocumentRowRepository,
-    TenderDocumentVersionRowRepository, TenderRowRepository,
+    EqualFilter, HelpDocumentRowRepository, InvoiceRowRepository, InvoiceType, PurchaseOrderFilter,
+    PurchaseOrderRepository, PurchaseOrderRowRepository, PurchaseOrderStatus, RepositoryError,
+    RequisitionRowRepository, StocktakeRowRepository, StorageConnection, SyncMessageRowRepository,
+    TenderDocumentPurpose, TenderDocumentRowRepository, TenderDocumentVersionRowRepository,
+    TenderRowRepository,
+    assets::{asset_log_row::AssetLogRowRepository, asset_row::AssetRowRepository},
 };
 use serde::Deserialize;
 
 use repository::sync_file_reference_row::SyncFileReferenceRow;
 
+use service::asset::asset_store_scope;
 use service::auth::{AuthDeniedKind, AuthError, Resource};
 use service::auth_data::AuthData;
 use service::help_document::HELP_DOCUMENT_TABLE;
@@ -47,7 +51,8 @@ use thiserror::Error;
 use util::{format_error, sanitize_filename};
 
 use crate::authentication::{
-    validate_cookie_auth, validate_resource_access, validate_store_resource,
+    auth_error_response, validate_cookie_auth, validate_resource_access,
+    validate_store_resource_access,
 };
 use crate::download_name::content_disposition;
 use crate::middleware::limit_content_length;
@@ -182,7 +187,7 @@ fn refuse_tender_documents(
     Ok(())
 }
 
-fn auth_error_response(error: AuthError) -> actix_web::Error {
+fn tender_auth_error_response(error: AuthError) -> actix_web::Error {
     match error {
         AuthError::Denied(AuthDeniedKind::NotAuthenticated(_)) => {
             InternalError::new("You need to be logged in", StatusCode::UNAUTHORIZED).into()
@@ -249,8 +254,10 @@ fn authorise_tender_document_download(
     };
 
     let connection = service_provider.connection().map_err(internal)?;
+    // Any store's reads: the URL names no store, so the tender's own store is found here and
+    // the user's permissions are checked in it below.
     let version = TenderDocumentVersionRowRepository::new(&connection)
-        .find_one_by_id(file_id)
+        .find_one_by_id_any_store(file_id)
         .map_err(internal)?;
     let Some(version) = version else {
         if table_name.eq_ignore_ascii_case(TENDER_DOCUMENT_TABLE_NAME) {
@@ -259,23 +266,23 @@ fn authorise_tender_document_download(
         return Ok(());
     };
     let document = TenderDocumentRowRepository::new(&connection)
-        .find_one_by_id(&version.tender_document_id)
+        .find_one_by_id_any_store(&version.tender_document_id)
         .map_err(internal)?
         .ok_or_else(not_found)?;
     let tender = TenderRowRepository::new(&connection)
-        .find_one_by_id(&document.tender_id)
+        .find_one_by_id_any_store(&document.tender_id)
         .map_err(internal)?
         .ok_or_else(not_found)?;
 
     for resource in tender_document_resources(Resource::QueryTender, document.purpose) {
-        validate_store_resource(
+        validate_store_resource_access(
             request,
             service_provider,
             auth_data,
             resource,
             &tender.store_id,
         )
-        .map_err(auth_error_response)?;
+        .map_err(tender_auth_error_response)?;
     }
     Ok(())
 }
@@ -305,18 +312,7 @@ fn check_help_document_editable(
         Resource::MutateHelpDocuments,
     )
     .map_err(|err| {
-        // A denied permission is the caller's fault — a 403 with the reason. Anything
-        // else (a poisoned session store, a database error) is the server's — 500, so
-        // monitoring looks at the server rather than the caller.
-        match &err {
-            service::auth::AuthError::Denied(_) => InternalError::new(
-                "You don't have permission to change help documents".to_string(),
-                StatusCode::FORBIDDEN,
-            ),
-            service::auth::AuthError::InternalError(reason) => {
-                InternalError::new(reason.clone(), StatusCode::INTERNAL_SERVER_ERROR)
-            }
-        }
+        auth_error_response(err, "You don't have permission to change help documents")
     })?;
 
     let connection = service_provider
@@ -327,15 +323,272 @@ fn check_help_document_editable(
         .find_one_by_id(record_id)
         .map_err(|err| InternalError::new(err, StatusCode::INTERNAL_SERVER_ERROR))?;
 
-    if !help_document.is_some_and(|row| row.deleted_datetime.is_none()) {
+    if help_document.is_none_or(|row| row.deleted_datetime.is_some()) {
         return Err(InternalError::new("Help document not found", StatusCode::NOT_FOUND).into());
     }
 
     Ok(())
 }
 
-/// A file can only be deleted through its own table and record, so the checks above
-/// can't be skipped by putting a different table in the URL.
+/// Whether a sync file route reads a record's files or changes them.
+#[derive(Clone, Copy, PartialEq)]
+enum FileAccess {
+    Read,
+    Change,
+}
+
+/// Who may use the files attached to a record.
+enum RecordFileAccess {
+    /// The user needs this permission in the store that holds the record
+    InStore {
+        store_id: String,
+        resource: Resource,
+    },
+    /// The user needs this permission in at least one of these stores
+    InOneOfStores {
+        store_ids: Vec<String>,
+        resource: Resource,
+    },
+    /// The user needs this permission in any of their stores
+    InAnyStore(Resource),
+    /// Any signed-in user: changes to the files of equipment with no store, or of any
+    /// equipment on the central server (see `asset_file_access`)
+    AnySignedInUser,
+    /// Help documents have their own checks (`check_help_document_editable`)
+    HelpDocument,
+}
+
+enum RecordLookup {
+    UnknownTable,
+    NotFound,
+    Found(RecordFileAccess),
+}
+
+/// The same rule for equipment as its GraphQL calls (`asset_store_scope`): a store's
+/// equipment is that store's, unless this is the central server. The status logs' files
+/// follow their equipment: they're added with the log, which needs the same permission
+/// as editing the equipment.
+fn asset_file_access(asset_store_id: Option<String>, access: FileAccess) -> RecordFileAccess {
+    let resource = match access {
+        FileAccess::Read => Resource::QueryAsset,
+        FileAccess::Change => Resource::EditAsset,
+    };
+    match (
+        asset_store_id.as_deref().and_then(asset_store_scope),
+        access,
+    ) {
+        (Some(store_id), _) => RecordFileAccess::InStore {
+            store_id: store_id.to_string(),
+            resource,
+        },
+        // Equipment with no store, or the central server: reading needs the permission
+        // to see equipment, which isn't tied to a store
+        (None, FileAccess::Read) => RecordFileAccess::InAnyStore(resource),
+        // Changing needs `EditAsset` in the store the user is signed in to, which this
+        // route isn't told. Without a store, `EditAsset` only passes for a central data
+        // editor, so it would refuse a store user the GraphQL calls let edit this
+        // equipment. Signing in is checked until the front ends send the store.
+        (None, FileAccess::Change) => RecordFileAccess::AnySignedInUser,
+    }
+}
+
+fn invoice_resource(invoice_type: &InvoiceType, external: bool, access: FileAccess) -> Resource {
+    use FileAccess::*;
+    match (invoice_type, access) {
+        (InvoiceType::OutboundShipment, Read) => Resource::QueryOutboundShipment,
+        (InvoiceType::OutboundShipment, Change) => Resource::MutateOutboundShipment,
+        (InvoiceType::InboundShipment, Read) if external => Resource::QueryInboundShipmentExternal,
+        (InvoiceType::InboundShipment, Change) if external => {
+            Resource::MutateInboundShipmentExternal
+        }
+        (InvoiceType::InboundShipment, Read) => Resource::QueryInboundShipment,
+        (InvoiceType::InboundShipment, Change) => Resource::MutateInboundShipment,
+        (InvoiceType::Prescription, Read) => Resource::QueryPrescription,
+        (InvoiceType::Prescription, Change) => Resource::MutatePrescription,
+        (InvoiceType::SupplierReturn, Read) => Resource::QuerySupplierReturn,
+        (InvoiceType::SupplierReturn, Change) => Resource::MutateSupplierReturn,
+        (InvoiceType::CustomerReturn, Read) => Resource::QueryCustomerReturn,
+        (InvoiceType::CustomerReturn, Change) => Resource::MutateCustomerReturn,
+        (InvoiceType::InventoryAddition | InvoiceType::InventoryReduction, Read)
+        | (InvoiceType::Repack, Read) => Resource::QueryStockLine,
+        (InvoiceType::InventoryAddition | InvoiceType::InventoryReduction, Change) => {
+            Resource::MutateInventoryAdjustment
+        }
+        (InvoiceType::Repack, Change) => Resource::CreateRepack,
+    }
+}
+
+/// Finds who may use a record's files, from the table named in the URL. Only tables
+/// that have files are accepted, so an unknown table can't skip the checks.
+fn record_file_access(
+    connection: &StorageConnection,
+    table_name: &str,
+    record_id: &str,
+    access: FileAccess,
+) -> Result<RecordLookup, RepositoryError> {
+    use FileAccess::*;
+    let in_store = |store_id: String, read: Resource, change: Resource| {
+        Some(RecordFileAccess::InStore {
+            store_id,
+            resource: if access == Read { read } else { change },
+        })
+    };
+
+    // Each record is read from any store: the file permission is then checked in the
+    // record's own store
+    let file_access = match table_name {
+        "purchase_order" => PurchaseOrderRowRepository::new(connection)
+            .find_one_by_id_any_store(record_id)?
+            .and_then(|row| {
+                in_store(
+                    row.store_id,
+                    Resource::QueryPurchaseOrder,
+                    Resource::MutatePurchaseOrder,
+                )
+            }),
+        "requisition" => {
+            let repo = RequisitionRowRepository::new(connection);
+            match (repo.find_one_by_id(record_id)?, access) {
+                // A transferred requisition's Documents tab lists the files of its linked
+                // requisition, which is in the other party's store. So they can also be
+                // read from a store that holds a requisition linked to this one; changing
+                // them stays with the record's own store.
+                (Some(row), Read) => {
+                    let mut store_ids = repo.find_linked_store_ids(&row)?;
+                    store_ids.insert(0, row.store_id);
+                    Some(RecordFileAccess::InOneOfStores {
+                        store_ids,
+                        resource: Resource::QueryRequisition,
+                    })
+                }
+                (Some(row), Change) => in_store(
+                    row.store_id,
+                    Resource::QueryRequisition,
+                    Resource::MutateRequisition,
+                ),
+                (None, _) => None,
+            }
+        }
+        "stocktake" => StocktakeRowRepository::new(connection)
+            .find_one_by_id(record_id)?
+            .and_then(|row| {
+                in_store(
+                    row.store_id,
+                    Resource::QueryStocktake,
+                    Resource::MutateStocktake,
+                )
+            }),
+        "invoice" => InvoiceRowRepository::new(connection)
+            .find_one_by_id(record_id)?
+            .map(|row| RecordFileAccess::InStore {
+                resource: invoice_resource(&row.r#type, row.purchase_order_id.is_some(), access),
+                store_id: row.store_id,
+            }),
+        "asset" => AssetRowRepository::new(connection)
+            .find_one_by_id_any_store(record_id)?
+            .map(|row| asset_file_access(row.store_id, access)),
+        "asset_log" => match AssetLogRowRepository::new(connection).find_one_by_id(record_id)? {
+            Some(log) => AssetRowRepository::new(connection)
+                .find_one_by_id_any_store(&log.asset_id)?
+                .map(|asset| asset_file_access(asset.store_id, access)),
+            None => None,
+        },
+        // Sync messages and their files are listed to a server admin for every store
+        // (the `syncMessages` query), so they need that permission, not a store's
+        "sync_message" => SyncMessageRowRepository::new(connection)
+            .find_one_by_id(record_id)?
+            .map(|_| RecordFileAccess::InAnyStore(Resource::ServerAdmin)),
+        HELP_DOCUMENT_TABLE => Some(RecordFileAccess::HelpDocument),
+        _ => return Ok(RecordLookup::UnknownTable),
+    };
+
+    Ok(match file_access {
+        Some(file_access) => RecordLookup::Found(file_access),
+        None => RecordLookup::NotFound,
+    })
+}
+
+/// A record's files are read and changed with the same permission as the record itself,
+/// in the store that holds it, so a user can't use another store's files by putting its
+/// record in the URL. A requisition's files can also be read from the store holding the
+/// requisition linked to it by a transfer (see `record_file_access`). The record-kind
+/// checks (sent purchase orders, help documents) run on top of this.
+fn check_record_file_access(
+    request: &HttpRequest,
+    service_provider: &ServiceProvider,
+    auth_data: &AuthData,
+    table_name: &str,
+    record_id: &str,
+    access: FileAccess,
+) -> Result<(), actix_web::Error> {
+    let connection = service_provider
+        .connection()
+        .map_err(|err| InternalError::new(err, StatusCode::INTERNAL_SERVER_ERROR))?;
+
+    let file_access = match record_file_access(&connection, table_name, record_id, access)
+        .map_err(|err| InternalError::new(err, StatusCode::INTERNAL_SERVER_ERROR))?
+    {
+        RecordLookup::Found(file_access) => file_access,
+        RecordLookup::UnknownTable => {
+            return Err(InternalError::new(
+                format!("Files can't be attached to '{table_name}' records"),
+                StatusCode::BAD_REQUEST,
+            )
+            .into());
+        }
+        RecordLookup::NotFound => {
+            return Err(InternalError::new("Record not found", StatusCode::NOT_FOUND).into());
+        }
+    };
+
+    let result = match file_access {
+        RecordFileAccess::InStore { store_id, resource } => validate_store_resource_access(
+            request,
+            service_provider,
+            auth_data,
+            resource,
+            &store_id,
+        ),
+        RecordFileAccess::InOneOfStores {
+            store_ids,
+            resource,
+        } => {
+            // Refused unless one store allows it, with the first store's refusal (the
+            // record's own) when none does
+            let mut first_refusal = None;
+            for store_id in &store_ids {
+                match validate_store_resource_access(
+                    request,
+                    service_provider,
+                    auth_data,
+                    resource.clone(),
+                    store_id,
+                ) {
+                    Ok(_) => return Ok(()),
+                    Err(err) => {
+                        first_refusal.get_or_insert(err);
+                    }
+                }
+            }
+            Err(first_refusal.unwrap_or_else(|| {
+                AuthError::InternalError("No store to check the record's files against".into())
+            }))
+        }
+        RecordFileAccess::InAnyStore(resource) => {
+            validate_resource_access(request, service_provider, auth_data, resource)
+        }
+        RecordFileAccess::AnySignedInUser | RecordFileAccess::HelpDocument => return Ok(()),
+    };
+
+    result.map(|_| ()).map_err(|err| {
+        auth_error_response(err, "You don't have permission to use this record's files")
+    })
+}
+
+/// A file can only be read or deleted through its own table and record, so the checks
+/// above can't be skipped by naming a record the user may use and another record's file.
+/// That matters most on a remote site, where a file that isn't on disk is fetched from
+/// central by its id alone.
 fn check_file_belongs_to_record(
     service_provider: &ServiceProvider,
     table_name: &str,
@@ -466,12 +719,8 @@ async fn files(
 ) -> Result<HttpResponse, Error> {
     // Temporary files are where generated report output lands, so the file id must not
     // be the only thing standing between a request and someone's report data.
-    validate_cookie_auth(req.clone(), &auth_data).map_err(|_err| {
-        InternalError::new(
-            "You must be logged in to download files",
-            StatusCode::UNAUTHORIZED,
-        )
-    })?;
+    validate_cookie_auth(req.clone(), &auth_data)
+        .map_err(|err| auth_error_response(err, "You need to be logged in"))?;
 
     let service = StaticFileService::new(&settings.server.base_dir)
         .map_err(|err| InternalError::new(err, StatusCode::INTERNAL_SERVER_ERROR))?;
@@ -502,16 +751,20 @@ async fn delete_sync_file(
     request: HttpRequest,
     auth_data: Data<AuthData>,
 ) -> Result<HttpResponse, Error> {
-    validate_cookie_auth(request.clone(), &auth_data).map_err(|_err| {
-        InternalError::new(
-            "You must be logged in to delete files",
-            StatusCode::INTERNAL_SERVER_ERROR,
-        )
-    })?;
+    validate_cookie_auth(request.clone(), &auth_data)
+        .map_err(|err| auth_error_response(err, "You need to be logged in"))?;
 
     let (table_name, record_id, file_id) = path.into_inner();
 
     refuse_tender_documents(&service_provider, &table_name, Some(&file_id))?;
+    check_record_file_access(
+        &request,
+        &service_provider,
+        &auth_data,
+        &table_name,
+        &record_id,
+        FileAccess::Change,
+    )?;
     check_purchase_order_document_editable(&service_provider, &table_name, &record_id)?;
     check_help_document_editable(
         &request,
@@ -561,20 +814,24 @@ async fn upload_sync_file(
     request: HttpRequest,
     auth_data: Data<AuthData>,
 ) -> Result<HttpResponse, Error> {
-    // Access follows the record kind: a purchase order refuses documents after it is
+    // Access follows the record: the permission to change it, in its store, and then
+    // the record kind: a purchase order refuses documents after it is
     // sent/finalised/cancelled, and a help document needs the server-admin permission
-    // on the central server (#1640). The file UUID is normally only exposed to users
-    // who already have access to the record.
-    let user = validate_cookie_auth(request.clone(), &auth_data).map_err(|_err| {
-        InternalError::new(
-            "You need to be logged in",
-            StatusCode::INTERNAL_SERVER_ERROR,
-        )
-    })?;
+    // on the central server (#1640).
+    let user = validate_cookie_auth(request.clone(), &auth_data)
+        .map_err(|err| auth_error_response(err, "You need to be logged in"))?;
 
     let path_inner = path.into_inner();
 
     refuse_tender_documents(&service_provider, &path_inner.0, None)?;
+    check_record_file_access(
+        &request,
+        &service_provider,
+        &auth_data,
+        &path_inner.0,
+        &path_inner.1,
+        FileAccess::Change,
+    )?;
     check_purchase_order_document_editable(&service_provider, &path_inner.0, &path_inner.1)?;
     check_help_document_editable(
         &request,
@@ -649,9 +906,14 @@ async fn upload_tender_documents(
     }
     let mut user_id = None;
     for resource in tender_document_resources(Resource::MutateTender, purpose) {
-        let user =
-            validate_store_resource(&request, &service_provider, &auth_data, resource, &store_id)
-                .map_err(auth_error_response)?;
+        let user = validate_store_resource_access(
+            &request,
+            &service_provider,
+            &auth_data,
+            resource,
+            &store_id,
+        )
+        .map_err(tender_auth_error_response)?;
         user_id = Some(user.user_id);
     }
     let user_id = user_id.unwrap_or_default();
@@ -775,9 +1037,7 @@ fn upload_tender_document(
 fn upload_error_response(error: UploadTenderDocumentError) -> actix_web::Error {
     use UploadTenderDocumentError as E;
     let (message, status) = match error {
-        E::TenderDoesNotExist | E::NotThisStoreTender => {
-            ("The tender doesn't exist", StatusCode::NOT_FOUND)
-        }
+        E::TenderDoesNotExist => ("The tender doesn't exist", StatusCode::NOT_FOUND),
         E::OwnerDoesNotExist => (
             "The document's owner isn't part of the tender",
             StatusCode::NOT_FOUND,
@@ -869,14 +1129,25 @@ async fn download_sync_file(
     auth_data: Data<AuthData>,
     service_provider: Data<ServiceProvider>,
 ) -> Result<HttpResponse, Error> {
-    // Downloading stays signed-in-only: reading a document is universal, editing is
-    // not (the record-kind checks live on the upload/delete routes — #1640). The file
-    // UUID is normally only exposed to users who already have access to the record.
+    // Reading a record's files needs the permission to read the record, in its store.
+    // Help documents are shown to every signed-in user (#1640). A tender document's file
+    // is checked against its tender instead, wherever the URL puts it.
     validate_cookie_auth(req.clone(), &auth_data)
-        .map_err(|_err| InternalError::new("You need to be logged in", StatusCode::UNAUTHORIZED))?;
+        .map_err(|err| auth_error_response(err, "You need to be logged in"))?;
 
     let (table_name, record_id, file_id) = path.into_inner();
     authorise_tender_document_download(&req, &service_provider, &auth_data, &table_name, &file_id)?;
+    if !table_name.eq_ignore_ascii_case(TENDER_DOCUMENT_TABLE_NAME) {
+        check_record_file_access(
+            &req,
+            &service_provider,
+            &auth_data,
+            &table_name,
+            &record_id,
+            FileAccess::Read,
+        )?;
+        check_file_belongs_to_record(&service_provider, &table_name, &record_id, &file_id)?;
+    }
 
     let error = match download_sync_file_inner(
         service_provider,
@@ -1180,7 +1451,7 @@ mod test {
 
             fn set_status(&self, status: TenderStatus) {
                 let repo = TenderRowRepository::new(&self.connection);
-                let mut tender = repo.find_one_by_id(TENDER).unwrap().unwrap();
+                let mut tender = repo.find_one_by_id_any_store(TENDER).unwrap().unwrap();
                 tender.status = status;
                 repo.upsert_one(&tender).unwrap();
             }
@@ -1672,8 +1943,14 @@ mod test {
 
             // The same name again is a new version of the same document.
             let versions = TenderDocumentVersionRowRepository::new(&harness.connection);
-            let first_version = versions.find_one_by_id(&first[0]).unwrap().unwrap();
-            let second_version = versions.find_one_by_id(&second[0]).unwrap().unwrap();
+            let first_version = versions
+                .find_one_by_id_any_store(&first[0])
+                .unwrap()
+                .unwrap();
+            let second_version = versions
+                .find_one_by_id_any_store(&second[0])
+                .unwrap()
+                .unwrap();
             assert_eq!(
                 first_version.tender_document_id,
                 second_version.tender_document_id
@@ -1681,7 +1958,7 @@ mod test {
             assert_eq!(first_version.file_name, "budget.pdf");
             assert_eq!(first_version.created_by, "editor");
             let document = TenderDocumentRowRepository::new(&harness.connection)
-                .find_one_by_id(&first_version.tender_document_id)
+                .find_one_by_id_any_store(&first_version.tender_document_id)
                 .unwrap()
                 .unwrap();
             assert_eq!(document.purpose, TenderDocumentPurpose::Internal);
@@ -1808,11 +2085,11 @@ mod test {
             let document_of = |body: &str| {
                 let ids: Vec<String> = serde_json::from_str(body).unwrap();
                 let version = TenderDocumentVersionRowRepository::new(&harness.connection)
-                    .find_one_by_id(&ids[0])
+                    .find_one_by_id_any_store(&ids[0])
                     .unwrap()
                     .unwrap();
                 TenderDocumentRowRepository::new(&harness.connection)
-                    .find_one_by_id(&version.tender_document_id)
+                    .find_one_by_id_any_store(&version.tender_document_id)
                     .unwrap()
                     .unwrap()
             };
@@ -1921,11 +2198,14 @@ mod test {
     use actix_web::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE};
     use actix_web::test::{self as actix_test, TestRequest};
     use repository::mock::{
-        MockDataInserts, mock_store_a, mock_user_account_a, mock_user_account_b,
+        MockDataInserts, mock_name_store_a, mock_name_store_c, mock_purchase_order_a,
+        mock_purchase_order_d, mock_store_a, mock_store_b, mock_store_c, mock_user_account_a,
+        mock_user_account_b,
     };
     use repository::test_db::setup_all;
     use repository::{
-        HelpDocumentRow, PermissionType, UserPermissionRow, UserPermissionRowRepository,
+        HelpDocumentRow, PermissionType, RequisitionRow, RequisitionType, UserPermissionRow,
+        UserPermissionRowRepository,
     };
     use service::session_store::SessionStore;
     use service::sync::test_util_set_is_central_server;
@@ -1946,11 +2226,18 @@ mod test {
     }
 
     async fn help_document_harness(db_name: &str) -> HelpDocumentHarness {
-        let (_, connection, connection_manager, _) = setup_all(
+        help_document_harness_with(
             db_name,
             MockDataInserts::none().names().stores().user_accounts(),
         )
-        .await;
+        .await
+    }
+
+    async fn help_document_harness_with(
+        db_name: &str,
+        inserts: MockDataInserts,
+    ) -> HelpDocumentHarness {
+        let (_, connection, connection_manager, _) = setup_all(db_name, inserts).await;
 
         UserPermissionRowRepository::new(&connection)
             .upsert_one(&UserPermissionRow {
@@ -2222,11 +2509,24 @@ mod test {
         }
         assert!(help_document_file_ids(&harness.service_provider).is_empty());
 
-        // Other tables' documents aren't judged by type here; downloads cover them
+        // Other tables' documents aren't judged by type here; downloads cover them.
+        // Equipment's files are open to any signed-in user on the central server.
+        repository::assets::asset_row::AssetRowRepository::new(
+            &harness.service_provider.connection().unwrap(),
+        )
+        .upsert_one(
+            &repository::assets::asset_row::AssetRow {
+                id: "some_asset".to_string(),
+                store_id: Some(mock_store_a().id),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
         let response = actix_test::call_service(
             &app,
             upload_request(
-                "/sync_files/invoice/some_invoice",
+                "/sync_files/asset/some_asset",
                 &harness.user_cookie,
                 "notes.html",
                 "text/html",
@@ -2236,6 +2536,562 @@ mod test {
         )
         .await;
         assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    /// A server that isn't central, where user A (the harness's `admin_cookie`) and
+    /// user B (`user_cookie`) each have the given permissions in their own store: user A
+    /// in store A, user B in store B.
+    async fn store_files_harness(
+        db_name: &str,
+        inserts: MockDataInserts,
+        permissions: &[PermissionType],
+    ) -> HelpDocumentHarness {
+        let harness = help_document_harness_with(db_name, inserts).await;
+        test_util_set_is_central_server(false);
+        let connection = harness.service_provider.connection().unwrap();
+        let users = [
+            (mock_user_account_a().id, mock_store_a().id),
+            (mock_user_account_b().id, mock_store_b().id),
+        ];
+        for (user_id, store_id) in users {
+            for permission in [PermissionType::StoreAccess]
+                .iter()
+                .chain(permissions.iter())
+            {
+                UserPermissionRowRepository::new(&connection)
+                    .upsert_one(&UserPermissionRow {
+                        id: format!("{user_id}_{permission:?}"),
+                        user_id: user_id.clone(),
+                        store_id: Some(store_id.clone()),
+                        permission: permission.clone(),
+                        context_id: None,
+                    })
+                    .unwrap();
+            }
+        }
+        harness
+    }
+
+    fn delete_request(uri: &str, cookie: &str) -> TestRequest {
+        TestRequest::delete()
+            .uri(uri)
+            .insert_header(("Cookie", cookie.to_string()))
+    }
+
+    fn download_request(uri: &str, cookie: &str) -> TestRequest {
+        TestRequest::get()
+            .uri(uri)
+            .insert_header(("Cookie", cookie.to_string()))
+    }
+
+    fn record_file_ids(service_provider: &ServiceProvider, record_id: &str) -> Vec<String> {
+        let connection = service_provider.connection().unwrap();
+        repository::SyncFileReferenceRepository::new(&connection)
+            .query_by_filter(
+                repository::SyncFileReferenceFilter::new()
+                    .record_id(EqualFilter::equal_to(record_id.to_string()))
+                    .is_deleted(false),
+            )
+            .unwrap()
+            .into_iter()
+            .map(|file| file.sync_file_reference_row.id)
+            .collect()
+    }
+
+    #[actix_rt::test]
+    async fn sync_files_need_the_records_permission_in_its_store() {
+        // Both users may read and change purchase orders, each in their own store
+        let harness = store_files_harness(
+            "sync_files_need_the_records_permission_in_its_store",
+            MockDataInserts::none()
+                .names()
+                .stores()
+                .user_accounts()
+                .purchase_order(),
+            &[
+                PermissionType::PurchaseOrderQuery,
+                PermissionType::PurchaseOrderMutate,
+            ],
+        )
+        .await;
+        let app = sync_files_app!(harness);
+        let purchase_order = mock_purchase_order_a();
+        assert_eq!(purchase_order.store_id, mock_store_a().id);
+        let uri = format!("/sync_files/purchase_order/{}", purchase_order.id);
+        let upload = |cookie: &str| {
+            upload_request(&uri, cookie, "quote.pdf", "application/pdf", "%PDF-1.7").to_request()
+        };
+
+        // User B can't attach a file to store A's purchase order
+        let response = actix_test::call_service(&app, upload(&harness.user_cookie)).await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert!(record_file_ids(&harness.service_provider, &purchase_order.id).is_empty());
+
+        // User A can
+        let response = actix_test::call_service(&app, upload(&harness.admin_cookie)).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let file_id = record_file_ids(&harness.service_provider, &purchase_order.id)
+            .pop()
+            .unwrap();
+        let file_uri = format!("{uri}/{file_id}");
+
+        // Only user A can read it
+        let response = actix_test::call_service(
+            &app,
+            download_request(&file_uri, &harness.user_cookie).to_request(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        let response = actix_test::call_service(
+            &app,
+            download_request(&file_uri, &harness.admin_cookie).to_request(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+
+        // and delete it
+        let response = actix_test::call_service(
+            &app,
+            delete_request(&file_uri, &harness.user_cookie).to_request(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            record_file_ids(&harness.service_provider, &purchase_order.id),
+            vec![file_id.clone()]
+        );
+        let response = actix_test::call_service(
+            &app,
+            delete_request(&file_uri, &harness.admin_cookie).to_request(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(record_file_ids(&harness.service_provider, &purchase_order.id).is_empty());
+
+        // A record that doesn't exist, or a table that has no files, is refused
+        let response = actix_test::call_service(
+            &app,
+            upload_request(
+                "/sync_files/purchase_order/no_such_order",
+                &harness.admin_cookie,
+                "quote.pdf",
+                "application/pdf",
+                "%PDF-1.7",
+            )
+            .to_request(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        let response = actix_test::call_service(
+            &app,
+            upload_request(
+                &format!("/sync_files/store/{}", mock_store_a().id),
+                &harness.admin_cookie,
+                "quote.pdf",
+                "application/pdf",
+                "%PDF-1.7",
+            )
+            .to_request(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[actix_rt::test]
+    async fn sync_files_refuse_another_records_file_named_under_your_own_record() {
+        // Both users may read and change purchase orders, each in their own store
+        let harness = store_files_harness(
+            "sync_files_refuse_another_records_file_named_under_your_own_record",
+            MockDataInserts::none()
+                .names()
+                .stores()
+                .user_accounts()
+                .purchase_order(),
+            &[
+                PermissionType::PurchaseOrderQuery,
+                PermissionType::PurchaseOrderMutate,
+            ],
+        )
+        .await;
+        let app = sync_files_app!(harness);
+        let store_a_order = mock_purchase_order_a();
+        let store_b_order = mock_purchase_order_d();
+        assert_eq!(store_a_order.store_id, mock_store_a().id);
+        assert_eq!(store_b_order.store_id, mock_store_b().id);
+
+        // User B attaches a file to store B's order
+        let store_b_uri = format!("/sync_files/purchase_order/{}", store_b_order.id);
+        let response = actix_test::call_service(
+            &app,
+            upload_request(
+                &store_b_uri,
+                &harness.user_cookie,
+                "quote.pdf",
+                "application/pdf",
+                "%PDF-1.7",
+            )
+            .to_request(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let file_id = record_file_ids(&harness.service_provider, &store_b_order.id)
+            .pop()
+            .unwrap();
+        let file_before =
+            SyncFileReferenceRowRepository::new(&harness.service_provider.connection().unwrap())
+                .find_one_by_id(&file_id)
+                .unwrap()
+                .unwrap();
+
+        // User A names that file under store A's own order. It isn't in that order's
+        // folder, so this server would otherwise ask central for it by id alone.
+        let file_under_own_order =
+            format!("/sync_files/purchase_order/{}/{file_id}", store_a_order.id);
+        let response = actix_test::call_service(
+            &app,
+            download_request(&file_under_own_order, &harness.admin_cookie).to_request(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        // and can't delete it that way either
+        let response = actix_test::call_service(
+            &app,
+            delete_request(&file_under_own_order, &harness.admin_cookie).to_request(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+
+        // The file is untouched: no attempt to fetch it from central was recorded on it
+        let file_after =
+            SyncFileReferenceRowRepository::new(&harness.service_provider.connection().unwrap())
+                .find_one_by_id(&file_id)
+                .unwrap()
+                .unwrap();
+        assert_eq!(file_after, file_before);
+
+        // User B still reads it through store B's order
+        let response = actix_test::call_service(
+            &app,
+            download_request(&format!("{store_b_uri}/{file_id}"), &harness.user_cookie)
+                .to_request(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    #[actix_rt::test]
+    async fn linked_requisition_files_can_be_read_from_the_other_store() {
+        // Both users may read and change requisitions, each in their own store
+        let harness = store_files_harness(
+            "linked_requisition_files_can_be_read_from_the_other_store",
+            MockDataInserts::none().names().stores().user_accounts(),
+            &[
+                PermissionType::RequisitionQuery,
+                PermissionType::RequisitionMutate,
+            ],
+        )
+        .await;
+        let app = sync_files_app!(harness);
+        let connection = harness.service_provider.connection().unwrap();
+        let repo = RequisitionRowRepository::new(&connection);
+
+        // Store A's internal order to store C
+        let mut request = RequisitionRow {
+            id: "request_a".to_string(),
+            store_id: mock_store_a().id,
+            name_id: mock_name_store_c().id,
+            r#type: RequisitionType::Request,
+            ..Default::default()
+        };
+        repo.upsert_one(&request).unwrap();
+        let uri = format!("/sync_files/requisition/{}", request.id);
+        let response = actix_test::call_service(
+            &app,
+            upload_request(
+                &uri,
+                &harness.admin_cookie,
+                "order.pdf",
+                "application/pdf",
+                "%PDF-1.7",
+            )
+            .to_request(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let file_id = record_file_ids(&harness.service_provider, &request.id)
+            .pop()
+            .unwrap();
+        let file_uri = format!("{uri}/{file_id}");
+        let read = |cookie: &str| download_request(&file_uri, cookie).to_request();
+
+        // Store C's copy of it: user B, who only has store B, still can't read its files
+        repo.upsert_one(&RequisitionRow {
+            id: "response_c".to_string(),
+            store_id: mock_store_c().id,
+            name_id: mock_name_store_a().id,
+            r#type: RequisitionType::Response,
+            linked_requisition_id: Some(request.id.clone()),
+            ..Default::default()
+        })
+        .unwrap();
+        let response = actix_test::call_service(&app, read(&harness.user_cookie)).await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+
+        // Sent to store B instead: user B can read them from store B's copy
+        repo.upsert_one(&RequisitionRow {
+            id: "response_b".to_string(),
+            store_id: mock_store_b().id,
+            name_id: mock_name_store_a().id,
+            r#type: RequisitionType::Response,
+            linked_requisition_id: Some(request.id.clone()),
+            ..Default::default()
+        })
+        .unwrap();
+        let response = actix_test::call_service(&app, read(&harness.user_cookie)).await;
+        assert_eq!(response.status(), StatusCode::OK);
+
+        // but can't add to them or delete them
+        let response = actix_test::call_service(
+            &app,
+            upload_request(
+                &uri,
+                &harness.user_cookie,
+                "note.pdf",
+                "application/pdf",
+                "%PDF-1.7",
+            )
+            .to_request(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        let response = actix_test::call_service(
+            &app,
+            delete_request(&file_uri, &harness.user_cookie).to_request(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            record_file_ids(&harness.service_provider, &request.id),
+            vec![file_id]
+        );
+
+        // The link the other way, from the internal order to store B's requisition, lets
+        // user A read the files of store B's requisition
+        let response_uri = "/sync_files/requisition/response_b";
+        let response = actix_test::call_service(
+            &app,
+            upload_request(
+                response_uri,
+                &harness.user_cookie,
+                "reply.pdf",
+                "application/pdf",
+                "%PDF-1.7",
+            )
+            .to_request(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let reply_id = record_file_ids(&harness.service_provider, "response_b")
+            .pop()
+            .unwrap();
+        let reply_uri = format!("{response_uri}/{reply_id}");
+        // (`response_b` names the internal order too, so unlink it first)
+        repo.upsert_one(&RequisitionRow {
+            linked_requisition_id: None,
+            ..repo.find_one_by_id("response_b").unwrap().unwrap()
+        })
+        .unwrap();
+        let response = actix_test::call_service(
+            &app,
+            download_request(&reply_uri, &harness.admin_cookie).to_request(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        request.linked_requisition_id = Some("response_b".to_string());
+        repo.upsert_one(&request).unwrap();
+        let response = actix_test::call_service(
+            &app,
+            download_request(&reply_uri, &harness.admin_cookie).to_request(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    #[actix_rt::test]
+    async fn equipment_files_follow_the_equipment_store_rule() {
+        let harness = store_files_harness(
+            "equipment_files_follow_the_equipment_store_rule",
+            MockDataInserts::none().names().stores().user_accounts(),
+            &[PermissionType::AssetQuery, PermissionType::AssetMutate],
+        )
+        .await;
+        let connection = harness.service_provider.connection().unwrap();
+        let asset = |id: &str, store_id: Option<String>| {
+            repository::assets::asset_row::AssetRowRepository::new(&connection)
+                .upsert_one(
+                    &repository::assets::asset_row::AssetRow {
+                        id: id.to_string(),
+                        store_id,
+                        ..Default::default()
+                    },
+                    None,
+                )
+                .unwrap();
+        };
+        asset("store_b_asset", Some(mock_store_b().id));
+        asset("no_store_asset", None);
+        repository::assets::asset_log_row::AssetLogRowRepository::new(&connection)
+            .upsert_one(&repository::assets::asset_log_row::AssetLogRow {
+                id: "store_b_asset_log".to_string(),
+                asset_id: "store_b_asset".to_string(),
+                user_id: mock_user_account_b().id,
+                ..Default::default()
+            })
+            .unwrap();
+        let app = sync_files_app!(harness);
+        let upload = |uri: &str| {
+            upload_request(
+                uri,
+                &harness.admin_cookie,
+                "photo.png",
+                "image/png",
+                "not really a png",
+            )
+            .to_request()
+        };
+
+        // Off central, user A can't use store B's equipment files, or its logs' files
+        for uri in [
+            "/sync_files/asset/store_b_asset",
+            "/sync_files/asset_log/store_b_asset_log",
+        ] {
+            let response = actix_test::call_service(&app, upload(uri)).await;
+            assert_eq!(response.status(), StatusCode::FORBIDDEN, "{uri}");
+        }
+        // Equipment with no store is open
+        let response =
+            actix_test::call_service(&app, upload("/sync_files/asset/no_store_asset")).await;
+        assert_eq!(response.status(), StatusCode::OK);
+
+        // The central server manages every store's equipment
+        test_util_set_is_central_server(true);
+        let response =
+            actix_test::call_service(&app, upload("/sync_files/asset/store_b_asset")).await;
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    #[actix_rt::test]
+    async fn sync_files_refuse_a_request_with_nobody_signed_in_as_unauthorised() {
+        let harness = help_document_harness("sync_files_refuse_nobody_signed_in").await;
+        let app = sync_files_app!(harness);
+        // No session cookie, and one that isn't a session
+        for cookie in ["", "session_test=not_a_session"] {
+            for request in [
+                upload_request(
+                    HELP_DOCUMENT_URI,
+                    cookie,
+                    "guide.pdf",
+                    "application/pdf",
+                    "%PDF-1.7",
+                ),
+                download_request(&format!("{HELP_DOCUMENT_URI}/some_file"), cookie),
+                delete_request(&format!("{HELP_DOCUMENT_URI}/some_file"), cookie),
+            ] {
+                let response = actix_test::call_service(&app, request.to_request()).await;
+                assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{cookie:?}");
+                let body = to_bytes(response.into_body()).await.unwrap();
+                assert_eq!(body, "You need to be logged in");
+            }
+        }
+    }
+
+    #[actix_rt::test]
+    async fn reading_equipment_files_needs_the_permission_to_see_equipment() {
+        // Neither user may see equipment, until user A is given the permission below
+        let harness = store_files_harness(
+            "reading_equipment_files_needs_the_permission_to_see_equipment",
+            MockDataInserts::none().names().stores().user_accounts(),
+            &[],
+        )
+        .await;
+        let connection = harness.service_provider.connection().unwrap();
+        UserPermissionRowRepository::new(&connection)
+            .upsert_one(&UserPermissionRow {
+                id: "user_a_asset_query".to_string(),
+                user_id: mock_user_account_a().id,
+                store_id: Some(mock_store_a().id),
+                permission: PermissionType::AssetQuery,
+                context_id: None,
+            })
+            .unwrap();
+        for (id, store_id) in [
+            ("no_store_asset", None),
+            ("store_b_asset", Some(mock_store_b().id)),
+        ] {
+            repository::assets::asset_row::AssetRowRepository::new(&connection)
+                .upsert_one(
+                    &repository::assets::asset_row::AssetRow {
+                        id: id.to_string(),
+                        store_id,
+                        ..Default::default()
+                    },
+                    None,
+                )
+                .unwrap();
+        }
+        repository::assets::asset_log_row::AssetLogRowRepository::new(&connection)
+            .upsert_one(&repository::assets::asset_log_row::AssetLogRow {
+                id: "store_b_asset_log".to_string(),
+                asset_id: "store_b_asset".to_string(),
+                user_id: mock_user_account_b().id,
+                ..Default::default()
+            })
+            .unwrap();
+        let app = sync_files_app!(harness);
+
+        // Uploads a file as user B (changes only need a signed-in user here) and checks
+        // that only user A, who may see equipment, can read it back
+        let check = async |uri: &str| {
+            let response = actix_test::call_service(
+                &app,
+                upload_request(
+                    uri,
+                    &harness.user_cookie,
+                    "photo.png",
+                    "image/png",
+                    "not really a png",
+                )
+                .to_request(),
+            )
+            .await;
+            assert_eq!(response.status(), StatusCode::OK, "{uri}");
+            let record_id = uri.rsplit('/').next().unwrap();
+            let file_id = record_file_ids(&harness.service_provider, record_id)
+                .pop()
+                .unwrap();
+            let file_uri = format!("{uri}/{file_id}");
+
+            let response = actix_test::call_service(
+                &app,
+                download_request(&file_uri, &harness.user_cookie).to_request(),
+            )
+            .await;
+            assert_eq!(response.status(), StatusCode::FORBIDDEN, "{file_uri}");
+            let response = actix_test::call_service(
+                &app,
+                download_request(&file_uri, &harness.admin_cookie).to_request(),
+            )
+            .await;
+            assert_eq!(response.status(), StatusCode::OK, "{file_uri}");
+        };
+
+        // Equipment with no store
+        check("/sync_files/asset/no_store_asset").await;
+
+        // Any store's equipment on the central server, and its status logs
+        test_util_set_is_central_server(true);
+        check("/sync_files/asset/store_b_asset").await;
+        check("/sync_files/asset_log/store_b_asset_log").await;
     }
 
     #[actix_rt::test]

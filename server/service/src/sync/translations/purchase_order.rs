@@ -296,7 +296,7 @@ impl SyncTranslation for PurchaseOrderTranslation {
 
         // Only central maps the mSupply-owned keys; a remote keeps whatever it already has.
         let existing_custom_fields = PurchaseOrderRowRepository::new(connection)
-            .find_one_by_id(&id)?
+            .find_one_by_id_any_store(&id)?
             .and_then(|row| row.custom_fields);
         let custom_fields = if CentralServerConfig::is_central_server() {
             merge_legacy_custom_fields(
@@ -641,7 +641,7 @@ mod tests {
 
         let repo = PurchaseOrderRowRepository::new(&connection);
         let mut order = repo
-            .find_one_by_id(&mock_purchase_order_a().id)
+            .find_one_by_id_any_store(&mock_purchase_order_a().id)
             .unwrap()
             .unwrap();
         order.custom_fields = Some(json!({ "purchase_order_user_field_1": "Grant 42" }));
@@ -695,7 +695,7 @@ mod tests {
 
         let repo = PurchaseOrderRowRepository::new(&connection);
         let mut existing = repo
-            .find_one_by_id(&mock_purchase_order_a().id)
+            .find_one_by_id_any_store(&mock_purchase_order_a().id)
             .unwrap()
             .unwrap();
         existing.custom_fields = Some(json!({

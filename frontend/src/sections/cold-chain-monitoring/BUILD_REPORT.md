@@ -88,7 +88,7 @@ Accessibility (C4), from the rendered tree: both tables are real `table`/`row`/`
 
 **Probe residue: none.** The one write — acknowledging `seed-cce-breach-ended-hot` — was reverted by SQL to `unacknowledged = 1, comment = 'probe revert'`, and all three `seed-cce-*` rows diff byte-identical against a pre-probe `.mode insert` snapshot. The temporary `EXCURSION` config and the temporary reading were deleted. Baseline re-verified: 2 sensors, 313 logs, 63 breaches, 62 unacknowledged, 4 breach configs, 0 `EXCURSION` configs, 0 `probe-*` rows; `temperatureNotifications` back to `breaches 62 / excursions 0`.
 
-**C2 gaps** — anchors no automated test exercises against the backend: every server-side refusal (permission-withheld reads, `CommentNotProvided`, `TemperatureBreachDoesNotBelongToCurrentStore`) — none has a client path here; the `.34` real-file import; and the 3-minute poll's re-read (only its interval is asserted).
+**C2 gaps** — anchors no automated test exercises against the backend: every server-side refusal (permission-withheld reads, `CommentNotProvided`, another store's breach, which reads as `TemperatureBreachDoesNotExist`) — none has a client path here; the `.34` real-file import; and the 3-minute poll's re-read (only its interval is asserted).
 
 ## Flags
 
@@ -163,7 +163,7 @@ Every other string uses the key `ui-surface.md` cites, verbatim — all 65 alrea
 - **The band's data is module-level resource-signal state** (`notificationStore.ts`, the `createStoreScopedResource` shape): the acknowledgement calls `refetchNotifications()` directly after a save, which is why the count fell 62 → 61 live without waiting for the 3-minute poll. Its source is `undefined` while the gate fails, so the query is never issued for a user it would refuse. The poll runs only while the band is mounted. A failed re-read holds the last good digest and adds the warning row (`graphqlFetch … background: true` — the global modal is never tripped by a self-retrying poll).
 - **The filter is a UI vocabulary** (`MonitoringFilter`), the items-Ledger precedent, because one filter set drives two different generated inputs (`startDatetime` vs `datetime`, `type` vs `temperatureBreach.type`); each read's builder emits exactly the generated shape, and every builder is unit-tested. Every list read sends a **single-element sort list** (wire trap 1).
 - **The chart** is section-local hand-rolled SVG at measured pixel geometry (a `ResizeObserver` on its container), reusing the charts group's `ChartLegend`; series colours are theme-token mixes with a distinct dash pattern each; markers are HTML `Popover` triggers positioned over the plot. Tooltip tolerance is ten pixels' worth of time, so a sparse window shows the tooltip only near its readings.
-- **Durations are derived from start and end** (`durationParts`) — never `durationMilliseconds`, which is 0 for an ongoing breach (wire trap) — and formatted through `Intl`'s unit style, so no date-fns locale is needed.
+- **Durations are derived from start and end** (`durationParts`) — never `durationMilliseconds`, which is 0 for an ongoing breach (wire trap) — and formatted as CLDR's short units from the language's bundled data (`formatNumber`'s unit style).
 - **The in-flight import's leave guard** is `createConfirmOnLeave` with the new `sameRouteIsNotLeave`, so switching tabs or editing a filter mid-upload does not prompt.
 
 ## Follow-ups

@@ -230,10 +230,140 @@ describe('DetailCard as a numbered step', () => {
     expect(all(root, el => el.tagName === 'h3')).toHaveLength(1);
   });
 
+  it('puts its attention note after the title on the same line, outside the heading', () => {
+    const root = card({ step: 1, attention: '· 1 to fix' });
+    const [heading] = all(root, el => el.tagName === 'h2');
+    expect(heading?.textContent).toBe('Plan');
+    const [note] = all(
+      root,
+      el => el.tagName === 'span' && el.textContent === '· 1 to fix'
+    );
+    expect(note).toBeDefined();
+    const line = heading!.parentNode!;
+    expect(note!.parentNode).toBe(line);
+    expect(line.childNodes.indexOf(heading!)).toBeLessThan(
+      line.childNodes.indexOf(note!)
+    );
+  });
+
+  it('has no attention note unless given one', () => {
+    expect(all(card(), el => el.textContent === '· 1 to fix')).toHaveLength(0);
+  });
+
   it('draws the header as a band only when asked', () => {
     expect(card().getAttribute('data-header')).toBe('plain');
     dispose?.();
     expect(card({ header: 'band' }).getAttribute('data-header')).toBe('band');
+  });
+});
+
+describe('DetailCard title badge', () => {
+  const card = (props: Partial<Parameters<typeof DetailCard>[0]> = {}) =>
+    render(() => (
+      <DetailCard
+        title="Documents for suppliers"
+        titleBadge={<span data-testid="badge">Suppliers see these</span>}
+        {...props}
+      >
+        body
+      </DetailCard>
+    ));
+  const badgeIn = (root: FakeElement) =>
+    all(root, el => el.getAttribute('data-testid') === 'badge');
+
+  it('shows the badge straight after the title, on the title’s line', () => {
+    const root = card();
+    const [badge] = badgeIn(root);
+    const [title] = all(root, el => el.tagName === 'h2');
+    expect(badge?.textContent).toBe('Suppliers see these');
+    const line = badge!.parentNode!;
+    expect(title!.parentNode).toBe(line);
+    // Next element after the title is the badge.
+    const elements = line.childNodes.filter(c => c instanceof FakeElement);
+    expect(elements.indexOf(badge!)).toBe(elements.indexOf(title!) + 1);
+  });
+
+  it('marks the title’s line data-badged, so it can wrap the badge under the title', () => {
+    const [badge] = badgeIn(card());
+    expect(badge!.parentNode!.getAttribute('data-badged')).toBe('');
+  });
+
+  it('leaves the title’s line unmarked without a badge', () => {
+    // Rendered without the prop: mergeProps keeps the earlier value over an
+    // explicit undefined.
+    const root = render(() => (
+      <DetailCard title="Documents for suppliers">body</DetailCard>
+    ));
+    const [title] = all(root, el => el.tagName === 'h2');
+    expect(title!.parentNode!.getAttribute('data-badged')).toBeNull();
+  });
+
+  it('shows no badge when the title is hidden', () => {
+    const root = card({ titleHidden: true });
+    expect(badgeIn(root)).toHaveLength(0);
+    expect(
+      all(root, el => el.getAttribute('data-badged') !== null)
+    ).toHaveLength(0);
+    // The hidden title is still there for screen readers.
+    expect(all(root, el => el.tagName === 'h2')[0]?.textContent).toBe(
+      'Documents for suppliers'
+    );
+  });
+});
+
+describe('DetailCard icon', () => {
+  // An icon component that counts how often it is built: a lazy JSX prop read
+  // twice (the <Show> test and the insertion) would build it twice
+  // (kdd/solid-reactivity-pitfalls §3).
+  const counting = () => {
+    let built = 0;
+    const Icon = () => {
+      built += 1;
+      return <svg data-icon="" />;
+    };
+    return { Icon, built: () => built };
+  };
+  const icons = (root: FakeElement) =>
+    all(root, el => el.getAttribute('data-icon') === '');
+
+  it('renders the icon once, hidden from screen readers, before the heading', () => {
+    const { Icon, built } = counting();
+    const root = render(() => (
+      <DetailCard title="From a spreadsheet" icon={<Icon />}>
+        body
+      </DetailCard>
+    ));
+    expect(icons(root)).toHaveLength(1);
+    expect(built()).toBe(1);
+    const holder = icons(root)[0]!.parentNode!;
+    expect(holder.getAttribute('aria-hidden')).toBe('true');
+    // The holder and the heading share the title line, the icon first.
+    const line = holder.parentNode!;
+    const heading = all(line, el => el.tagName === 'h2')[0]!;
+    expect(heading.textContent).toBe('From a spreadsheet');
+    expect(line.childNodes.indexOf(holder)).toBeLessThan(
+      line.childNodes.indexOf(heading)
+    );
+  });
+
+  it('shows no icon when the title is hidden', () => {
+    const { Icon, built } = counting();
+    const root = render(() => (
+      <DetailCard title="From a spreadsheet" titleHidden icon={<Icon />}>
+        body
+      </DetailCard>
+    ));
+    expect(icons(root)).toHaveLength(0);
+    expect(built()).toBe(0);
+    // The heading stays for screen readers.
+    expect(all(root, el => el.tagName === 'h2')).toHaveLength(1);
+  });
+
+  it('shows no icon without a title', () => {
+    const { Icon, built } = counting();
+    const root = render(() => <DetailCard icon={<Icon />}>body</DetailCard>);
+    expect(icons(root)).toHaveLength(0);
+    expect(built()).toBe(0);
   });
 });
 

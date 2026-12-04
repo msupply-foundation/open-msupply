@@ -194,7 +194,8 @@ pub fn update_purchase_order(
             }
 
             purchase_order_repository
-                .find_one_by_id(&updated_purchase_order.id)?
+                // Any store's read: the order validate checked, read back after the update
+                .find_one_by_id_any_store(&updated_purchase_order.id)?
                 .ok_or(UpdatePurchaseOrderError::UpdatedRecordNotFound)
         })
         .map_err(|error: TransactionError<UpdatePurchaseOrderError>| error.to_inner_error())?;

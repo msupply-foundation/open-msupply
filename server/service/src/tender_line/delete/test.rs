@@ -86,7 +86,7 @@ async fn delete_tender_lines_renumbers_the_rest() {
     // A line of another store's tender.
     assert_eq!(
         service.delete_tender_line(&test.context, &mock_store_b().id, "l3"),
-        Err(DeleteTenderLineError::NotThisStoreTender)
+        Err(DeleteTenderLineError::TenderLineDoesNotExist)
     );
 }
 

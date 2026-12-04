@@ -1,4 +1,4 @@
-import { createRoot } from 'solid-js';
+import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 /*
@@ -42,6 +42,16 @@ class FakeElement extends FakeNodeBase {
   nodeType = 1;
   childNodes: Child[] = [];
   attributes = new Map<string, string>();
+  // Inline styles Solid sets property by property (Spinner's size).
+  style = {
+    props: new Map<string, string>(),
+    setProperty(name: string, value: string) {
+      this.props.set(name, value);
+    },
+    removeProperty(name: string) {
+      this.props.delete(name);
+    },
+  };
   // Solid's delegated handlers (`$$keydown`) and plain properties land here.
   [key: string]: unknown;
   tagName: string;
@@ -149,24 +159,64 @@ vi.hoisted(() => {
   vi.stubGlobal('window', { document: fakeDocument });
 });
 
+// The router's link, as a plain <a> with the props the component passes it:
+// enough to tell which element it drew and with what, without a router.
+vi.mock('@solidjs/router', () => ({
+  A: (p: {
+    href: string;
+    class: string;
+    'data-tone': string;
+    'data-testid'?: string;
+    ref: (el: HTMLElement) => void;
+    onClick: () => void;
+    children: unknown;
+  }) => (
+    <a
+      ref={p.ref}
+      href={p.href}
+      class={p.class}
+      data-tone={p['data-tone']}
+      data-testid={p['data-testid']}
+      onClick={() => p.onClick()}
+    >
+      {p.children as string}
+    </a>
+  ),
+}));
+
 import { InlineLinkButton } from './InlineLinkButton';
 
 let dispose: (() => void) | undefined;
+// The component returns its <Show>'s accessor: read it for the element.
+const resolve = (rendered: unknown): unknown =>
+  typeof rendered === 'function' ? (rendered as () => unknown)() : rendered;
 afterEach(() => {
   dispose?.();
   dispose = undefined;
 });
 
-const mount = (tone?: 'text' | 'action') => {
+const mount = (
+  tone?: 'text' | 'action',
+  busy?: () => boolean,
+  live?: 'polite'
+) => {
   const onClick = vi.fn();
-  const span = createRoot(d => {
-    dispose = d;
-    return (
-      <InlineLinkButton onClick={onClick} tone={tone} testId="gap-link">
-        Incoterm
-      </InlineLinkButton>
-    );
-  }) as unknown as FakeElement;
+  const span = resolve(
+    createRoot(d => {
+      dispose = d;
+      return (
+        <InlineLinkButton
+          onClick={onClick}
+          tone={tone}
+          busy={busy?.()}
+          aria-live={live}
+          testId="gap-link"
+        >
+          Incoterm
+        </InlineLinkButton>
+      );
+    })
+  ) as unknown as FakeElement;
   // What Solid's delegated listener does for a key on the span: call its
   // handler with the event.
   const key = (type: 'keydown' | 'keyup', key: string) => {
@@ -190,6 +240,21 @@ describe('InlineLinkButton', () => {
     expect(span.getAttribute('tabindex')).toBe('0');
     expect(span.getAttribute('data-testid')).toBe('gap-link');
     expect(span.textContent).toBe('Incoterm');
+  });
+
+  it('hands its span to a ref, so a focus target can bind to it', () => {
+    let bound: unknown;
+    const span = resolve(
+      createRoot(d => {
+        dispose = d;
+        return (
+          <InlineLinkButton onClick={() => {}} ref={el => (bound = el)}>
+            Incoterm
+          </InlineLinkButton>
+        );
+      })
+    );
+    expect(bound).toBe(span);
   });
 
   it('takes the text colour by default, and the action blue as an action', () => {
@@ -227,6 +292,14 @@ describe('InlineLinkButton', () => {
     expect(down.preventDefault).not.toHaveBeenCalled();
   });
 
+  it('is a polite live region when asked, so a label swap is read out', () => {
+    expect(mount().span.getAttribute('aria-live')).toBeNull();
+    dispose?.();
+    expect(
+      mount('action', undefined, 'polite').span.getAttribute('aria-live')
+    ).toBe('polite');
+  });
+
   it('is pressed by a click', () => {
     const { span, onClick } = mount();
     (span.$$click as (e: unknown) => void)({
@@ -234,5 +307,116 @@ describe('InlineLinkButton', () => {
       target: span,
     });
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('is a link, with the same look and test id, when it goes somewhere', () => {
+    const onClick = vi.fn();
+    let bound: unknown;
+    const link = resolve(
+      createRoot(d => {
+        dispose = d;
+        return (
+          <InlineLinkButton
+            href="/tender?tab=plan"
+            onClick={onClick}
+            testId="gap-link"
+            ref={el => (bound = el)}
+          >
+            Plan: Incoterm not filled in
+          </InlineLinkButton>
+        );
+      })
+    ) as unknown as FakeElement;
+    expect(link.tagName).toBe('a');
+    expect(link.getAttribute('href')).toBe('/tender?tab=plan');
+    expect(link.getAttribute('role')).toBeNull();
+    expect(link.getAttribute('data-tone')).toBe('text');
+    expect(link.getAttribute('data-testid')).toBe('gap-link');
+    expect(bound).toBe(link);
+    (link.$$click as (e: unknown) => void)({
+      currentTarget: link,
+      target: link,
+    });
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  describe('busy, while what it started is still running', () => {
+    const descendants = (el: FakeElement): FakeElement[] =>
+      el.childNodes.flatMap(c =>
+        c instanceof FakeElement ? [c, ...descendants(c)] : []
+      );
+    // The ring: the library's Spinner, decorative.
+    const ring = (span: FakeElement) =>
+      descendants(span).find(c => c.getAttribute('aria-hidden') === 'true');
+    const click = (span: FakeElement) =>
+      (span.$$click as (e: unknown) => void)({
+        currentTarget: span,
+        target: span,
+      });
+
+    it('says so to assistive technology, and draws a ring before its words', () => {
+      const { span } = mount('action', () => true);
+      expect(span.getAttribute('aria-busy')).toBe('true');
+      expect(span.getAttribute('aria-disabled')).toBe('true');
+      expect(ring(span)).toBeDefined();
+      const ringHolder = span.childNodes.find(
+        c => c instanceof FakeElement && descendants(c).includes(ring(span)!)
+      )!;
+      expect(span.childNodes.indexOf(ringHolder)).toBeLessThan(
+        span.childNodes.findIndex(
+          c => c instanceof FakeText && c.data === 'Incoterm'
+        )
+      );
+    });
+
+    it("draws the ring at the text's size, without announcing it a second time", () => {
+      const { span } = mount('action', () => true);
+      const spinner = ring(span)!;
+      // Decorative: aria-busy on the link already says it is working.
+      expect(spinner.getAttribute('role')).toBeNull();
+      expect(spinner.getAttribute('aria-label')).toBeNull();
+      // Sized in em, so it follows the sentence's text.
+      expect(spinner.style.props.get('font-size')).toBe('0.85em');
+    });
+
+    it('ignores a click, Enter and Space until it ends, keeping its place in the tab order', () => {
+      const { span, onClick, key } = mount('action', () => true);
+      click(span);
+      const enter = key('keydown', 'Enter');
+      const spaceDown = key('keydown', ' ');
+      const spaceUp = key('keyup', ' ');
+      // The press is ignored, not just marked as disabled.
+      expect(onClick).not.toHaveBeenCalled();
+      // The keys are still taken, so Space doesn't scroll the page away.
+      expect(enter.preventDefault).toHaveBeenCalled();
+      expect(spaceDown.preventDefault).toHaveBeenCalled();
+      expect(spaceUp.preventDefault).toHaveBeenCalled();
+      // Still focusable and not natively disabled, so focus stays on it.
+      expect(span.getAttribute('tabindex')).toBe('0');
+      expect(span.getAttribute('disabled')).toBeNull();
+    });
+
+    it('is pressed again once it ends', () => {
+      const [busy, setBusy] = createSignal(true);
+      // An accessor handed on as one: the JSX inside mount reads it.
+      // eslint-disable-next-line solid/reactivity
+      const { span, onClick, key } = mount('action', busy);
+      click(span);
+      expect(onClick).not.toHaveBeenCalled();
+      setBusy(false);
+      expect(span.getAttribute('aria-busy')).toBeNull();
+      expect(ring(span)).toBeUndefined();
+      click(span);
+      key('keydown', 'Enter');
+      key('keyup', ' ');
+      expect(onClick).toHaveBeenCalledTimes(3);
+    });
+
+    it('has no busy state or ring otherwise', () => {
+      const { span } = mount('action');
+      expect(span.getAttribute('aria-busy')).toBeNull();
+      expect(span.getAttribute('aria-disabled')).toBeNull();
+      expect(ring(span)).toBeUndefined();
+    });
   });
 });

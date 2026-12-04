@@ -18,14 +18,13 @@ pub(crate) struct QuoteForChange {
 #[derive(Debug, PartialEq)]
 pub(crate) enum QuoteWriteCheckError {
     TenderQuoteDoesNotExist,
-    NotThisStoreTender,
     /// Quotes are changed from Responses Received on.
     QuotesNotReceived,
     TenderIsFinalised,
     DatabaseError(RepositoryError),
 }
 
-/// The quote, its line and its tender, when the tender is the store's and its quotes can be
+/// The store's quote, its line and its tender, when the tender's quotes can be
 /// changed: from Responses Received to Negotiation & Award.
 ///
 /// The tender row stays locked until the caller's transaction ends, so a change runs after any
@@ -40,17 +39,14 @@ pub(crate) fn check_quote_changeable(
     let quotes = TenderQuoteRowRepository::new(connection);
     let lines = TenderLineRowRepository::new(connection);
     let quote = quotes
-        .find_one_by_id(quote_id)?
+        .find_one_by_id(store_id, quote_id)?
         .ok_or(QuoteWriteCheckError::TenderQuoteDoesNotExist)?;
     let line = lines
-        .find_one_by_id(&quote.tender_line_id)?
+        .find_one_by_id(store_id, &quote.tender_line_id)?
         .ok_or(QuoteWriteCheckError::TenderQuoteDoesNotExist)?;
     let tender = TenderRowRepository::new(connection)
-        .find_one_by_id_for_update(&line.tender_id)?
+        .find_one_by_id_for_update(store_id, &line.tender_id)?
         .ok_or(QuoteWriteCheckError::TenderQuoteDoesNotExist)?;
-    if tender.store_id != store_id {
-        return Err(QuoteWriteCheckError::NotThisStoreTender);
-    }
     match tender.status {
         TenderStatus::Planning | TenderStatus::Confirmed | TenderStatus::Advertised => {
             return Err(QuoteWriteCheckError::QuotesNotReceived);
@@ -62,7 +58,7 @@ pub(crate) fn check_quote_changeable(
     }
     // Read again under the tender's lock, so the change starts from what the last write left.
     let quote = quotes
-        .find_one_by_id(quote_id)?
+        .find_one_by_id(store_id, quote_id)?
         .ok_or(QuoteWriteCheckError::TenderQuoteDoesNotExist)?;
     Ok(QuoteForChange {
         tender,

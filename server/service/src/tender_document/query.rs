@@ -21,7 +21,6 @@ pub struct TenderDocumentWithVersions {
 #[derive(Debug, PartialEq)]
 pub enum GetTenderDocumentsError {
     TenderDoesNotExist,
-    NotThisStoreTender,
     /// The invited supplier isn't one of the tender's.
     TenderSupplierDoesNotExist,
     DatabaseError(RepositoryError),
@@ -98,7 +97,7 @@ pub fn get_tender_supplier_documents(
     let connection = &ctx.connection;
     find_store_tender(connection, store_id, tender_id)?;
     TenderSupplierRowRepository::new(connection)
-        .find_one_by_id(tender_supplier_id)?
+        .find_one_by_id(store_id, tender_supplier_id)?
         .filter(|supplier| supplier.tender_id == tender_id)
         .ok_or(GetTenderDocumentsError::TenderSupplierDoesNotExist)?;
 
@@ -179,7 +178,6 @@ impl From<TenderLookupError> for GetTenderDocumentsError {
     fn from(error: TenderLookupError) -> Self {
         match error {
             TenderLookupError::DoesNotExist => GetTenderDocumentsError::TenderDoesNotExist,
-            TenderLookupError::NotThisStore => GetTenderDocumentsError::NotThisStoreTender,
             TenderLookupError::DatabaseError(error) => {
                 GetTenderDocumentsError::DatabaseError(error)
             }

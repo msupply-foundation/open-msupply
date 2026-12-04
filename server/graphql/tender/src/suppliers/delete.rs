@@ -73,9 +73,6 @@ fn map_error(error: ServiceError) -> DeleteTenderSupplierErrorInterface {
     use DeleteTenderSupplierErrorInterface as Interface;
     match error {
         ServiceError::TenderSupplierDoesNotExist => Interface::RecordNotFound(RecordNotFound),
-        ServiceError::NotThisStoreTender => {
-            Interface::RecordBelongsToAnotherStore(RecordBelongsToAnotherStore)
-        }
         ServiceError::TenderIsFinalised => Interface::TenderIsFinalised(TenderIsFinalised),
         ServiceError::TenderUploadedToHsh => Interface::TenderUploadedToHsh(TenderUploadedToHsh),
         ServiceError::SupplierAddedByHsh => {

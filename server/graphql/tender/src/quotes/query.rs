@@ -60,8 +60,7 @@ pub fn get_tender_quotes(
                 .collect(),
         }),
         // A tender of another store is as good as missing to this one.
-        Err(GetTenderQuotesError::TenderDoesNotExist)
-        | Err(GetTenderQuotesError::NotThisStoreTender) => TenderQuotesResponse::Error(NodeError {
+        Err(GetTenderQuotesError::TenderDoesNotExist) => TenderQuotesResponse::Error(NodeError {
             error: NodeErrorInterface::record_not_found(),
         }),
         Err(GetTenderQuotesError::DatabaseError(error)) => {
