@@ -254,6 +254,10 @@ export const ChangeRouteWindow = (props: {
  * countdown, or Quotes closed alone after the deadline. A white card on the
  * grey stage page, each label in grey at the start and its date in bold at
  * the end, as the tenders prototype has it.
+ *
+ * A grid of its own rather than `LabelledValue layout="spread"`: the grid
+ * gives every row one label column, so the dates line up across rows, and
+ * the bold value, which `spread` doesn't.
  */
 export const DatesCardView = (props: { card: DatesCard }) => {
   const rows = (): { label: string; value: string }[] => {
