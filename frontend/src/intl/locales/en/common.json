@@ -138,6 +138,8 @@
   "button.enter-expiry-date": "Enter expiry date",
   "button.enter-values-manually": "No, enter values manually",
   "button.export": "Export",
+  "button.export-batches-csv": "Export batches (CSV)",
+  "button.export-batches-excel": "Export batches (Excel)",
   "button.export-csv": "Export CSV",
   "button.export-excel": "Export Excel",
   "button.export-or-print": "Export/Print",
@@ -3907,6 +3909,8 @@
   "outstanding-lines": "Outstanding lines",
   "pagination.first": "First page",
   "pagination.go-to-page": "Go to page {{ page }}",
+  "pagination.items-total_one": "{{count}} item",
+  "pagination.items-total_other": "{{count}} items",
   "pagination.jump-to-page": "Go to page…",
   "pagination.label": "Pagination",
   "pagination.last": "Last page",
@@ -5482,7 +5486,6 @@
   "warning.cannot-create-placeholder-packs": "There is a total of {{allocatedQuantity}} packs available for auto allocation.",
   "warning.cannot-create-placeholder-units": "There is a total of {{allocatedQuantity}} units available for auto allocation.",
   "warning.caps-lock": "Warning: Caps lock is on",
-  "warning.number-whole-rounded": "Saved as {{value}}",
   "warning.check-before-vaccinating": "Vaccination records from other stores may not be up to date. Ensure you have synced recently, and always confirm against the patient's physical vaccination card first.",
   "warning.confirm-send-ancillary-items-missing_one": "1 ancillary item has not been added to this order. Send anyway?",
   "warning.confirm-send-ancillary-items-missing_other": "{{count}} ancillary items have not been added to this order. Send anyway?",
@@ -5494,5 +5497,6 @@
   "warning.insufficient-recent-stocktake-items": "You have not completed stocktake(s) containing at least {{ minItems }} items within the last {{maxAge}} days. Your stock levels may not be accurate. Are you sure that you want to continue?",
   "warning.manual-store-requisition": "Entering a requisition for this store may result in duplicates if the store also submits an internal order.",
   "warning.nothing-to-supply": "Nothing left to supply!",
+  "warning.number-whole-rounded": "Saved as {{value}}",
   "warning.requested-exceeds-suggested": "Your requested quantity is higher than the suggested"
 }
