@@ -42,8 +42,8 @@
         <td style="text-align: right">{{item.monthConsumption}}</td>
         <td style="text-align: right">{{item.lastMonthConsumption  | round( precision=1)}}</td>
         <td style="text-align: right">{{item.twoMonthsAgoConsumption | round( precision=1)}}</td>
-        <td style="text-align: right">{{item.expiringInSixMonths}}</td>
-        <td style="text-align: right">{{item.expiringInTwelveMonths}}</td>
+        <td style="text-align: right">{{item.expiringInSixMonths | round( precision=1)}}</td>
+        <td style="text-align: right">{{item.expiringInTwelveMonths | round( precision=1)}}</td>
       </tr>
       {% endfor %}
     </tbody>
