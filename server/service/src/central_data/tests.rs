@@ -5135,6 +5135,7 @@ async fn a_master_list_sheet_leaves_at_most_one_default_price_list() {
     let clinic = ["clinic", "", "Clinic", "", "FALSE", "TRUE", ""];
 
     // A new default beside the saved one, active or not, is an error on each row that made one.
+    // The saved default is told apart from the file's rows, and inactive lists are marked.
     let path = write_file(
         dir.path(),
         master_list_sheet(vec![master_list_row(hiv), master_list_row(clinic)]),
@@ -5146,14 +5147,50 @@ async fn a_master_list_sheet_leaves_at_most_one_default_price_list() {
             (
                 2,
                 Some("is_default_price_list"),
-                "HIV program would be the default price list, and so would Clinic and Essential medicines, but there can be only one. Set is_default_price_list to FALSE for all but one"
+                "Essential medicines is already the default price list, and only one master list can be. This file also sets Clinic (inactive) as the default price list. To make HIV program the default price list, also set is_default_price_list to FALSE for Essential medicines and Clinic (inactive), adding a row for Essential medicines"
             ),
             (
                 3,
                 Some("is_default_price_list"),
-                "Clinic would be the default price list, and so would Essential medicines and HIV program, but there can be only one. Set is_default_price_list to FALSE for all but one"
+                "Essential medicines is already the default price list, and only one master list can be. This file also sets HIV program as the default price list. To make Clinic (inactive) the default price list, also set is_default_price_list to FALSE for Essential medicines and HIV program, adding a row for Essential medicines"
             ),
         ]
+    );
+
+    // Setting all but one row to FALSE still leaves the saved default.
+    let path = write_file(
+        dir.path(),
+        master_list_sheet(vec![
+            master_list_row(hiv),
+            master_list_row(["clinic", "", "Clinic", "", "FALSE", "FALSE", ""]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("is_default_price_list"),
+            "Essential medicines is already the default price list, and only one master list can be. To make HIV program the default price list, also set is_default_price_list to FALSE for Essential medicines, adding a row for it"
+        )]
+    );
+
+    // No row is asked for when the saved default has one.
+    let path = write_file(
+        dir.path(),
+        master_list_sheet(vec![
+            master_list_row(hiv),
+            master_list_row(["eml", "", "", "Changed", "", "", ""]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("is_default_price_list"),
+            "Essential medicines is already the default price list, and only one master list can be. To make HIV program the default price list, also set is_default_price_list to FALSE for Essential medicines"
+        )]
     );
 
     // Moving the default to another list imports in either row order.
@@ -5195,6 +5232,21 @@ async fn a_master_list_sheet_leaves_at_most_one_default_price_list() {
         .unwrap();
     assert_eq!(summary.errors, vec![]);
 
+    // With no saved default, only the file's rows clash.
+    let path = write_file(
+        dir.path(),
+        master_list_sheet(vec![master_list_row(hiv), master_list_row(clinic)]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    let in_file = "Clinic (inactive) and HIV program are both set as the default price list in this file, and only one master list can be. Set is_default_price_list to FALSE on all but one";
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (2, Some("is_default_price_list"), in_file),
+            (3, Some("is_default_price_list"), in_file),
+        ]
+    );
+
     // Lists that already share it must be put right in the same sheet, even by a row that doesn't
     // touch them: no row is to blame, so the sheet gets the error.
     let repo = MasterListRowRepository::new(&connection);
@@ -5218,7 +5270,7 @@ async fn a_master_list_sheet_leaves_at_most_one_default_price_list() {
             sheet: "master_list".to_string(),
             row: None,
             column: Some("is_default_price_list".to_string()),
-            message: "Essential medicines and HIV program are each the default price list, but there can be only one. Set is_default_price_list to FALSE for all but one".to_string(),
+            message: "Essential medicines and HIV program are each already the default price list, and only one master list can be. Set is_default_price_list to FALSE for all but one, adding a row for any not in this file".to_string(),
         }]
     );
 }
