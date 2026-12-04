@@ -14,15 +14,16 @@ import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
 import { hasPermission } from '@/store/storeContext';
 import { Alert } from '@/ui/elements/feedback/Alert';
-import { InfoTooltip } from '@/ui/elements/feedback/InfoTooltip';
-import { Text } from '@/ui/elements/typography/Text';
-import { LockIcon } from '@/ui/icons';
+import { StatusBadge } from '@/ui/elements/feedback/StatusBadge';
+import { EyeIcon, EyeOffIcon, LockIcon } from '@/ui/icons';
 import { ContentContainer } from '@/ui/layout/ContentContainer/ContentContainer';
 import { DetailCard } from '@/ui/layout/Detail/DetailCard';
+import { FormSection } from '@/ui/layout/Form/FormSection';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { createFocusTarget } from '@/ui/utils/createFocusTarget';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { TenderDocumentsPanel } from '../procurement/documents/TenderDocumentsPanel';
+import { TeamOnlyBadge } from '../procurement/TeamOnlyBadge';
 import {
   TenderBasicsWindow,
   type BasicsSaveResult,
@@ -32,6 +33,7 @@ import {
   type TenderBasics,
 } from '../procurement/basics/tenderBasics';
 import { PlanDetailsCard } from './PlanDetailsCard';
+import { PlanNotesField } from './PlanNotesField';
 import { ToConfirmNotice } from '../procurement/frame/ToConfirmNotice';
 import {
   basicsUpdateInput,
@@ -56,6 +58,9 @@ import {
 } from './planDetails';
 import { TenderPlan, UpdateTenderDetails } from './tenderPlan.generated';
 
+/** The internal card's "Your team only" badge, which describes Notes. */
+const TEAM_ONLY_ID = 'tender-plan-notes-team-only';
+
 // The header's save status (saveTracker.ts). A change from a box that keeps
 // the user's typing when a save is refused (`typed`, as the card reports it)
 // isn't redrawn by a later answer from the server, so its failure stays until
@@ -74,8 +79,8 @@ const documentsSaveKey = (purpose: string) => `plan:documents:${purpose}`;
 
 /**
  * The Plan tab of the tender page (spec/procurement/plan ui-surface P1):
- * notices, the Tender details card and the two document cards, with Next:
- * Items in the page's footer.
+ * notices, the Tender details card, Documents for suppliers, and Internal
+ * notes and documents, with Next: Items in the page's footer.
  * Each change is saved as it is made; saves run one after another so a late
  * answer never overwrites a newer one.
  */
@@ -274,42 +279,27 @@ export const PlanTab: Component = () => {
               onSave={saveBasics}
             />
 
-            {/* TO-DO: `surface="panel"` here and on the Tender details card
+            {/* Documents for suppliers first, straight after the details:
+                everything suppliers get comes first, and the internal card
+                closes the page (ui-surface P1).
+                TO-DO: `surface="panel"` here and on the Tender details card
                 goes with the tender page's `shaded` body. Remove it once the
                 panel is every card's look on a page body (#2172). */}
             <DetailCard
               surface="panel"
-              title={t('tender.plan.internal-title')}
-              actions={<InfoTooltip text={t('tender.plan.internal-hint')} />}
-              testId="tender-plan-internal-documents"
-            >
-              <Stack gap="sm">
-                <Text variant="bodySmall">
-                  {t('tender.plan.internal-line')}
-                </Text>
-                <TenderDocumentsPanel
-                  storeId={page.storeId}
-                  tenderId={page.tenderId}
-                  purpose="INTERNAL"
-                  track={work =>
-                    page.saves.track(documentsSaveKey('INTERNAL'), work)
-                  }
-                  {...internalDocumentsPanel(node().status, canMutate())}
-                  emptyText={t('tender.plan.internal-empty')}
-                />
-              </Stack>
-            </DetailCard>
-
-            <DetailCard
-              surface="panel"
               title={t('tender.plan.suppliers-title')}
-              actions={<InfoTooltip text={t('tender.plan.suppliers-hint')} />}
+              titleBadge={
+                <StatusBadge
+                  label={t('tender.suppliers-see-these')}
+                  tone="external"
+                  icon={<EyeIcon />}
+                  testId="tender-plan-suppliers-see-tag"
+                />
+              }
+              subtitle={t('tender.plan.suppliers-subtitle')}
               testId="tender-plan-supplier-documents"
             >
               <Stack gap="sm">
-                <Text variant="bodySmall">
-                  {t('tender.plan.suppliers-line')}
-                </Text>
                 <Show when={suppliersDocumentsLocked(node())}>
                   <Alert
                     severity="neutral"
@@ -327,8 +317,52 @@ export const PlanTab: Component = () => {
                     page.saves.track(documentsSaveKey('FOR_SUPPLIERS'), work)
                   }
                   {...suppliersDocumentsPanel(node().status, canMutate())}
-                  emptyText={t('tender.plan.suppliers-empty')}
+                  headingsHidden
+                  fullWidth
                 />
+              </Stack>
+            </DetailCard>
+
+            {/* Everything only the team sees in one card: Notes, then the
+                internal documents. Its badge says suppliers don't see them,
+                and describes the Notes box to a screen reader. */}
+            <DetailCard
+              surface="panel"
+              title={t('tender.plan.internal-notes-title')}
+              titleBadge={
+                <TeamOnlyBadge
+                  id={TEAM_ONLY_ID}
+                  icon={<EyeOffIcon />}
+                  testId="tender-plan-team-only-tag"
+                />
+              }
+              testId="tender-plan-internal-documents"
+            >
+              <Stack gap="lg">
+                <PlanNotesField
+                  plan={node()}
+                  canMutate={canMutate()}
+                  error={errors.notes}
+                  describedBy={TEAM_ONLY_ID}
+                  onChange={save}
+                />
+                <FormSection
+                  title={t('label.documents')}
+                  headingLevel="h3"
+                  description={t('tender.plan.internal-documents-examples')}
+                >
+                  <TenderDocumentsPanel
+                    storeId={page.storeId}
+                    tenderId={page.tenderId}
+                    purpose="INTERNAL"
+                    track={work =>
+                      page.saves.track(documentsSaveKey('INTERNAL'), work)
+                    }
+                    {...internalDocumentsPanel(node().status, canMutate())}
+                    headingsHidden
+                    fullWidth
+                  />
+                </FormSection>
               </Stack>
             </DetailCard>
           </Stack>

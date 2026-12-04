@@ -81,6 +81,14 @@
   max-inline-size: 100%;
 }
 
+/* `titleBadge`: the badge follows the title and wraps under it on a narrow
+   card, rather than squeezing the title. Only a line with a badge wraps, so a
+   step ring never parts from its title. */
+.titleLine[data-badged] {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
+
 /* `step`: the step's number in a ring, as the step tabs draw it (their
    marker's size and type), in the action blue's readable shade, so the number
    clears 4.5:1 in light and dark. */

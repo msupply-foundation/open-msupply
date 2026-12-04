@@ -15,6 +15,7 @@ class FakeNodeBase {
     const siblings = this.parentNode?.childNodes ?? [];
     return siblings[siblings.indexOf(this as unknown as Child) + 1] ?? null;
   }
+  // Solid removes a node this way when a <Show> closes over several nodes.
   remove() {
     this.parentNode?.removeChild(this as unknown as Child);
   }
@@ -85,7 +86,8 @@ export class FakeElement extends FakeNodeBase {
     super();
     this.tagName = tagName;
   }
-  // Solid's spread reads it (a custom element's name has a dash).
+  // Solid's spread reads it (a component spreading its rest, Dynamic, and a
+  // custom element's name, which has a dash).
   get nodeName() {
     return this.tagName.toUpperCase();
   }
@@ -316,8 +318,9 @@ export const fakeDocument = {
   activeElement: null as FakeElement | null,
   // Where a <Portal> with no mount renders.
   body: new FakeElement('body'),
-  // Solid's templates are <template>s; anything else (a portal's wrapper) is
-  // an element.
+  // Solid's templates are <template>s; anything else (a portal's wrapper, or
+  // an element Dynamic renders by name, such as a heading at its rank) is an
+  // element.
   createElement: (tag: string) =>
     tag === 'template'
       ? {

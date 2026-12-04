@@ -257,6 +257,60 @@ describe('DetailCard as a numbered step', () => {
   });
 });
 
+describe('DetailCard title badge', () => {
+  const card = (props: Partial<Parameters<typeof DetailCard>[0]> = {}) =>
+    render(() => (
+      <DetailCard
+        title="Documents for suppliers"
+        titleBadge={<span data-testid="badge">Suppliers see these</span>}
+        {...props}
+      >
+        body
+      </DetailCard>
+    ));
+  const badgeIn = (root: FakeElement) =>
+    all(root, el => el.getAttribute('data-testid') === 'badge');
+
+  it('shows the badge straight after the title, on the title’s line', () => {
+    const root = card();
+    const [badge] = badgeIn(root);
+    const [title] = all(root, el => el.tagName === 'h2');
+    expect(badge?.textContent).toBe('Suppliers see these');
+    const line = badge!.parentNode!;
+    expect(title!.parentNode).toBe(line);
+    // Next element after the title is the badge.
+    const elements = line.childNodes.filter(c => c instanceof FakeElement);
+    expect(elements.indexOf(badge!)).toBe(elements.indexOf(title!) + 1);
+  });
+
+  it('marks the title’s line data-badged, so it can wrap the badge under the title', () => {
+    const [badge] = badgeIn(card());
+    expect(badge!.parentNode!.getAttribute('data-badged')).toBe('');
+  });
+
+  it('leaves the title’s line unmarked without a badge', () => {
+    // Rendered without the prop: mergeProps keeps the earlier value over an
+    // explicit undefined.
+    const root = render(() => (
+      <DetailCard title="Documents for suppliers">body</DetailCard>
+    ));
+    const [title] = all(root, el => el.tagName === 'h2');
+    expect(title!.parentNode!.getAttribute('data-badged')).toBeNull();
+  });
+
+  it('shows no badge when the title is hidden', () => {
+    const root = card({ titleHidden: true });
+    expect(badgeIn(root)).toHaveLength(0);
+    expect(
+      all(root, el => el.getAttribute('data-badged') !== null)
+    ).toHaveLength(0);
+    // The hidden title is still there for screen readers.
+    expect(all(root, el => el.tagName === 'h2')[0]?.textContent).toBe(
+      'Documents for suppliers'
+    );
+  });
+});
+
 describe('DetailCard icon', () => {
   // An icon component that counts how often it is built: a lazy JSX prop read
   // twice (the <Show> test and the insertion) would build it twice

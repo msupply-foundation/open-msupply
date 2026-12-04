@@ -22,6 +22,7 @@ import {
   CatalogueIcon,
   ChevronRightIcon,
   EditIcon,
+  EyeOffIcon,
   PlusCircleIcon,
   TrashIcon,
   UploadIcon,
@@ -457,6 +458,11 @@ export const DetailViewsShowcase = () => (
           the Plan tab's Tender details card). The third card below has one.
         </Lead>
         <Lead>
+          A <code>titleBadge</code> sits on the title's line, straight after it,
+          and wraps under it on a narrow card: a <code>StatusBadge</code> saying
+          who sees the card's contents (the second card below).
+        </Lead>
+        <Lead>
           An <code>icon</code> sits before the title, at its size, in secondary
           text, for cards that stand for a menu's options and carry the same
           icons (the tender Items tab's ways to add items, one card per Add
@@ -480,7 +486,13 @@ export const DetailViewsShowcase = () => (
                   <DetailRow label="Sourcing" value="Competitive" />
                 </DetailSection>
               </DetailCard>
-              <DetailCard surface="panel" title="Internal documents">
+              <DetailCard
+                surface="panel"
+                title="Internal notes and documents"
+                titleBadge={
+                  <StatusBadge label="Your team only" icon={<EyeOffIcon />} />
+                }
+              >
                 <DetailSection>
                   <DetailRow label="Documents" value="None yet" />
                 </DetailSection>

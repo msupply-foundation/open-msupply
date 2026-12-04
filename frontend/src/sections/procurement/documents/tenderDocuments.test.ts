@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { localisedDateTime } from '@/intl';
 import {
   documentRows,
+  panelEmptyText,
   tenderDocumentUploadUrl,
   tenderDocumentUrl,
 } from './tenderDocuments';
@@ -246,5 +247,24 @@ describe('OMS-REG-PRCM-07.16 downloading a document without the "view tenders" a
       ...(row?.previousVersions ?? []).map(v => v.url),
     ])
       expect(url).toMatch(/^\/sync_files\/tender_document\/doc-terms\/v\d$/);
+  });
+});
+
+describe('OMS-REG-PRCM-PLN-03.17 / .18 what an empty documents card says', () => {
+  it('.17 says nothing while it has an upload area: it ends there', () => {
+    expect(panelEmptyText(undefined, true)).toBeNull();
+  });
+
+  it('.18 falls back to the panel default once it has no upload area', () => {
+    expect(panelEmptyText(undefined, false)).toBeUndefined();
+  });
+
+  it("keeps the caller's own line either way", () => {
+    expect(panelEmptyText('No quote documents', true)).toBe(
+      'No quote documents'
+    );
+    expect(panelEmptyText('No quote documents', false)).toBe(
+      'No quote documents'
+    );
   });
 });
