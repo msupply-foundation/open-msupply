@@ -3491,6 +3491,7 @@
   "messages.purchase-order-requested-dates-vary": "ແຖວໃນໃບສັ່ງຊື້ນີ້ມີວັນທີຈັດສົ່ງທີ່ຮ້ອງຂໍແຕກຕ່າງກັນ, ສະນັ້ນການອັບເດດຈາກຊ່ອງນີ້ຈະບໍ່ມີຜົນ. ໃຫ້ແກ້ໄຂແຖວໂດຍກົງ.",
   "messages.reason-for-extra-packs_other": "ເລືອກເຫດຜົນສຳລັບ {{ count }} ແພັກທີ່ເກີນ",
   "messages.reason-for-missing-packs_other": "ເລືອກເຫດຜົນສຳລັບ {{ count }} ແພັກທີ່ຂາດ",
+  "messages.receive-stock-first": "ເພື່ອຈ່າຍ, ໃຫ້ຮັບສະຕ໋ອກເຂົ້າ, ຫຼື ເພີ່ມຈາກ ສະຕ໋ອກ, ກ່ອນ.",
   "messages.received-date-backdating-not-enabled": "ການແກ້ໄຂວັນທີໃນໃບສົ່ງສິນຄ້າຍັງບໍ່ໄດ້ເປີດໃຊ້. ສາມາດປ່ຽນໄດ້ໃນການຕັ້ງຄ່າລວມ.",
   "messages.received-date-exceeds-backdating-limit": "ວັນທີໄດ້ຮັບເກີນຂີດຈຳກັດການລົງວັນທີຍ້ອນຫຼັງສູງສຸດ {{days}} ວັນແລ້ວ",
   "messages.received-date-not-received": "ວັນທີໄດ້ຮັບສາມາດປ່ຽນໄດ້ພຽງເມື່ອໄດ້ຮັບໃບສົ່ງສິນຄ້າແລ້ວ",

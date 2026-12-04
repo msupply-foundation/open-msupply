@@ -3707,6 +3707,7 @@
   "messages.reason-for-extra-packs_other": "دلیلی برای {{ count }} بسته اضافی انتخاب کنید",
   "messages.reason-for-missing-packs_one": "دلیلی برای بسته کم‌شده انتخاب کنید",
   "messages.reason-for-missing-packs_other": "دلیلی برای {{ count }} بسته کم‌شده انتخاب کنید",
+  "messages.receive-stock-first": "برای توزیع آن، ابتدا موجودی را دریافت کنید، یا آن را از بخش «موجودی» اضافه کنید.",
   "messages.received-date-backdating-not-enabled": "ویرایش تاریخ در محموله‌ها فعال نیست. این را می‌توان در تنظیمات عمومی تغییر داد.",
   "messages.received-date-exceeds-backdating-limit": "تاریخ دریافت از حداکثر محدودیت ثبت با تاریخ گذشته یعنی {{days}} روز تجاوز کرده است",
   "messages.received-date-not-received": "تاریخ دریافت فقط پس از دریافت محموله قابل تغییر است",

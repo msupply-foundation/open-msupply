@@ -3707,6 +3707,7 @@
   "messages.reason-for-extra-packs_other": "د {{ count }} اضافي کڅوړو لپاره یو دلیل غوره کړئ",
   "messages.reason-for-missing-packs_one": "د ورک شوي کڅوړې لپاره دلیل غوره کړئ",
   "messages.reason-for-missing-packs_other": "د {{ count }} ورک شوي کڅوړو لپاره یو دلیل غوره کړئ",
+  "messages.receive-stock-first": "د ورکولو لپاره، لومړی ذخیره ترلاسه کړئ، یا یې له 'ذخیره' برخې څخه اضافه کړئ.",
   "messages.received-date-backdating-not-enabled": "د لیږدونو کې د نیټې سمون فعال نه دی. دا د عمومي غوره‌توبونو کې بدلیدلای شي.",
   "messages.received-date-exceeds-backdating-limit": "د ترلاسه کولو نیټه دمخه د {{days}} ورځو د اعظمي تیرې نیټې حد نه اوښتې ده",
   "messages.received-date-not-received": "د ترلاسه کولو نیټه یوازې د لیږد د ترلاسه کولو وروسته بدلیدلای شي",
