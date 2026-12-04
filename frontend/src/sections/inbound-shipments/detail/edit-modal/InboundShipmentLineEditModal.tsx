@@ -105,6 +105,7 @@ import {
   lockedBySignOff,
   restoresLoadedBatch,
 } from './lineAuthorisation';
+import { duplicateOfBatch } from './duplicateBatch';
 import { Num } from '@/ui/elements/typography/Num';
 
 // One line of the linked purchase order — the PO-line picker's options (derived
@@ -238,7 +239,7 @@ export interface InboundShipmentLineEditModalProps {
 // mode loads the item's existing lines. Each open is a fresh mount (keyed
 // Show) so state never leaks between items. "OK & next" advances to the next
 // item on the shipment (edit mode) or resets to add-another (add mode).
-type DraftBatch = {
+export type DraftBatch = {
   id: string;
   isNew: boolean;
   deleted: boolean;
@@ -1024,35 +1025,15 @@ const Body: Component<InboundShipmentLineEditModalProps> = props => {
         if (volume !== undefined) b.volumePerPack = volume;
       })
     );
-  // A duplicate starts with its source's figures, and nothing on it counts as
-  // typed yet: a saved source marks every figure overridden, and a copy of
-  // those flags would leave a transfer's read-only cost at the source's pack
-  // size for good (OMS-REG-REPL-09.46).
+  // A duplicate starts with its source's figures but not its sign-off or what
+  // was shipped (duplicateOfBatch).
   const duplicateBatch = (id: string) => {
     const newId = generateUUID();
     setBatches(
       produce(d => {
         const index = d.findIndex(b => b.id === id);
         if (index < 0) return;
-        const source = d[index];
-        d.splice(index + 1, 0, {
-          ...source,
-          id: newId,
-          isNew: true,
-          // A new batch, so it starts Pending whatever its source holds
-          // (OMS-FUN-ISE-001.13).
-          status: null,
-          savedStatus: null,
-          costOverridden: false,
-          sellOverridden: false,
-          volumeOverridden: false,
-          duplicatedFrom: {
-            packSize: source.packSize,
-            costPricePerPack: source.costPricePerPack,
-            sellPricePerPack: source.sellPricePerPack,
-            volumePerPack: source.volumePerPack,
-          },
-        });
+        d.splice(index + 1, 0, duplicateOfBatch(d[index], newId));
       })
     );
     batchFields.focus(newId);
