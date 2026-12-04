@@ -2790,7 +2790,7 @@
   "tender.details.advertised-date": "Объявлено {{date}}",
   "tender.details.advertising-from": "Объявление с",
   "tender.details.advertising-from-date": "Объявление с {{date}}",
-  "tender.details.closing-date-on-hsh": "Измените эту дату в Health Supply Hub с помощью Extend Closing Date.",
+  "tender.details.closing-date-on-hsh": "Измените дату закрытия в Health Supply Hub с помощью Extend Closing Date.",
   "tender.details.contract-for": "Контракт на {{period}}",
   "tender.details.contract-until": "Контракт до {{date}}",
   "tender.details.due-in-days_few": "{{datetime}} (через {{count}} дня)",

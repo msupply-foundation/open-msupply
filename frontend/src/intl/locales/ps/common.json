@@ -4736,7 +4736,7 @@
   "tender.details.advertised-date": "په {{date}} اعلان شوی",
   "tender.details.advertising-from": "اعلان له",
   "tender.details.advertising-from-date": "له {{date}} څخه اعلان",
-  "tender.details.closing-date-on-hsh": "دا نېټه په Health Supply Hub کې د Extend Closing Date له لارې بدله کړئ.",
+  "tender.details.closing-date-on-hsh": "د بندېدو نېټه په Health Supply Hub کې د Extend Closing Date له لارې بدله کړئ.",
   "tender.details.contract-for": "د {{period}} لپاره تړون",
   "tender.details.contract-until": "تر {{date}} پورې تړون",
   "tender.details.due-in-days_one": "{{datetime}} ({{count}} ورځ وروسته)",

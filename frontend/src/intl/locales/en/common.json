@@ -4660,7 +4660,7 @@
   "tender.date-in-future": "Cannot be in the future",
   "tender.details.advertised-date": "Advertised {{date}}",
   "tender.details.advertising-from-date": "Advertising from {{date}}",
-  "tender.details.closing-date-on-hsh": "Change this date on Health Supply Hub, with Extend Closing Date.",
+  "tender.details.closing-date-on-hsh": "Change the closing date on Health Supply Hub, with Extend Closing Date.",
   "tender.details.contract-for": "Contract for {{period}}",
   "tender.details.contract-until": "Contract until {{date}}",
   "tender.details.due-in-days_one": "{{datetime}} (in {{count}} day)",

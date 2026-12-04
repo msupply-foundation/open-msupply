@@ -4508,7 +4508,7 @@
   "tender.details.advertised-date": "ປະກາດເມື່ອ {{date}}",
   "tender.details.advertising-from": "ປະກາດຕັ້ງແຕ່",
   "tender.details.advertising-from-date": "ປະກາດຕັ້ງແຕ່ {{date}}",
-  "tender.details.closing-date-on-hsh": "ປ່ຽນວັນທີນີ້ໃນ Health Supply Hub ດ້ວຍ Extend Closing Date.",
+  "tender.details.closing-date-on-hsh": "ປ່ຽນວັນປິດໃນ Health Supply Hub ດ້ວຍ Extend Closing Date.",
   "tender.details.contract-for": "ສັນຍາ {{period}}",
   "tender.details.contract-until": "ສັນຍາຈົນຮອດ {{date}}",
   "tender.details.due-in-days_other": "{{datetime}} (ອີກ {{count}} ວັນ)",

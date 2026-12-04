@@ -2178,7 +2178,7 @@
   "tender.details.advertised-date": "Publicado el {{date}}",
   "tender.details.advertising-from": "Publicación desde",
   "tender.details.advertising-from-date": "Publicación desde el {{date}}",
-  "tender.details.closing-date-on-hsh": "Cambia esta fecha en Health Supply Hub, con Extend Closing Date.",
+  "tender.details.closing-date-on-hsh": "Cambia la fecha de cierre en Health Supply Hub, con Extend Closing Date.",
   "tender.details.contract-for": "Contrato por {{period}}",
   "tender.details.contract-until": "Contrato hasta el {{date}}",
   "tender.details.due-in-days_many": "{{datetime}} (en {{count}} días)",

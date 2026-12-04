@@ -590,9 +590,8 @@ describe('OMS-REG-PRCM-HSH-07.7 where an uploaded tender shows its closing date,
     hshUploadedDatetime: '2026-11-20T00:00:00Z',
   };
 
-  it('notes it once the tender is uploaded, until finalised', () => {
+  it('notes it once HSH has published the tender, until finalised', () => {
     for (const status of [
-      'CONFIRMED',
       'ADVERTISED',
       'RESPONSES_RECEIVED',
       'EVALUATION',
@@ -603,6 +602,14 @@ describe('OMS-REG-PRCM-HSH-07.7 where an uploaded tender shows its closing date,
       );
     expect(
       closingDateOnHshNote({ ...uploaded, status: 'FINALISED' })
+    ).toBeUndefined();
+  });
+
+  // Uploaded but still a draft on HSH, which changes no draft's details there,
+  // and whose Extend Closing Date is for published tenders only.
+  it('says nothing at Confirmed, while the tender is a draft on HSH', () => {
+    expect(
+      closingDateOnHshNote({ ...uploaded, status: 'CONFIRMED' })
     ).toBeUndefined();
   });
 
@@ -625,7 +632,7 @@ describe('OMS-REG-PRCM-HSH-07.7 where an uploaded tender shows its closing date,
 
   it("names HSH's Extend Closing Date", () => {
     expect(catalogue['tender.details.closing-date-on-hsh']).toBe(
-      'Change this date on Health Supply Hub, with Extend Closing Date.'
+      'Change the closing date on Health Supply Hub, with Extend Closing Date.'
     );
   });
 });

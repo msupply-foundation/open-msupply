@@ -2630,7 +2630,7 @@
   "tender.details.advertised-date": "تم الإعلان في {{date}}",
   "tender.details.advertising-from": "الإعلان اعتبارًا من",
   "tender.details.advertising-from-date": "الإعلان اعتبارًا من {{date}}",
-  "tender.details.closing-date-on-hsh": "غيّر هذا التاريخ على Health Supply Hub باستخدام Extend Closing Date.",
+  "tender.details.closing-date-on-hsh": "غيّر تاريخ الإغلاق على Health Supply Hub باستخدام Extend Closing Date.",
   "tender.details.contract-for": "عقد لمدة {{period}}",
   "tender.details.contract-until": "عقد حتى {{date}}",
   "tender.details.due-in-days_few": "{{datetime}} (خلال {{count}} أيام)",

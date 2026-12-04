@@ -4736,7 +4736,7 @@
   "tender.details.advertised-date": "اعلان شده در {{date}}",
   "tender.details.advertising-from": "اعلان از",
   "tender.details.advertising-from-date": "اعلان از {{date}}",
-  "tender.details.closing-date-on-hsh": "این تاریخ را در Health Supply Hub با Extend Closing Date تغییر دهید.",
+  "tender.details.closing-date-on-hsh": "تاریخ ختم را در Health Supply Hub با Extend Closing Date تغییر دهید.",
   "tender.details.contract-for": "قرارداد برای {{period}}",
   "tender.details.contract-until": "قرارداد تا {{date}}",
   "tender.details.due-in-days_one": "{{datetime}} ({{count}} روز دیگر)",

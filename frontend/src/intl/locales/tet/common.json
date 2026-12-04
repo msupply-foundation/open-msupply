@@ -981,7 +981,7 @@
   "tender.details.advertised-date": "Anunsiadu iha {{date}}",
   "tender.details.advertising-from": "Anunsia hahú",
   "tender.details.advertising-from-date": "Anunsia hahú {{date}}",
-  "tender.details.closing-date-on-hsh": "Muda data ida-ne'e iha Health Supply Hub, ho Extend Closing Date.",
+  "tender.details.closing-date-on-hsh": "Muda data taka iha Health Supply Hub, ho Extend Closing Date.",
   "tender.details.contract-for": "Kontratu ba {{period}}",
   "tender.details.contract-until": "Kontratu to'o {{date}}",
   "tender.details.due-in-days_one": "{{datetime}} (loron {{count}} tan)",
