@@ -54,18 +54,17 @@ impl OnlyOneRows {
         holders: &[Holder],
         no_row: impl FnOnce(String) -> Vec<RowError>,
     ) -> Vec<RowError> {
+        let given_rows = std::mem::take(&mut self.given);
         if holders.len() <= 1 {
-            self.given.clear();
             return Vec::new();
         }
-        let given_ids: HashSet<&str> = self.given.iter().map(|(_, id)| id.as_str()).collect();
+        let given_ids: HashSet<&str> = given_rows.iter().map(|(_, id)| id.as_str()).collect();
         let (given, saved): (Vec<&Holder>, Vec<&Holder>) = holders
             .iter()
             .partition(|holder| given_ids.contains(holder.id.as_str()));
         if given.is_empty() {
             return no_row(self.sheet_message(flag, &saved));
         }
-        let given_rows = std::mem::take(&mut self.given);
         given_rows
             .into_iter()
             // A later row may have taken the flag back.
@@ -118,7 +117,7 @@ impl OnlyOneRows {
         if saved.is_empty() {
             let both_or_all = if given.len() == 2 { "both" } else { "all" };
             return format!(
-                "{} are {both_or_all} set as {what} in this file, and only one {kind} can be. Set {column} to FALSE on all but one",
+                "{} are {both_or_all} set as {what} in this file, and only one {kind} can be. Set {column} to FALSE for all but one",
                 labels(given)
             );
         }

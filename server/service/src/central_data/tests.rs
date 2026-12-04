@@ -2508,7 +2508,7 @@ async fn a_server_with_no_home_currency_must_be_given_one() {
         (
             2,
             Some("is_home_currency"),
-            "EUR, NZD and USD are all set as the home currency in this file, and only one currency can be. Set is_home_currency to FALSE on all but one"
+            "EUR, NZD and USD are all set as the home currency in this file, and only one currency can be. Set is_home_currency to FALSE for all but one"
         )
     );
     assert_eq!(summary.error_count, 3);
@@ -5283,7 +5283,7 @@ async fn a_master_list_sheet_leaves_at_most_one_default_price_list() {
         master_list_sheet(vec![master_list_row(hiv), master_list_row(clinic)]),
     );
     let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
-    let in_file = "Clinic (inactive) and HIV program are both set as the default price list in this file, and only one master list can be. Set is_default_price_list to FALSE on all but one";
+    let in_file = "Clinic (inactive) and HIV program are both set as the default price list in this file, and only one master list can be. Set is_default_price_list to FALSE for all but one";
     assert_eq!(
         row_errors(&summary),
         vec![
