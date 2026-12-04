@@ -275,9 +275,9 @@ export const StockMovementLineEditModal: Component<
     if (result.kind !== 'success') return false; // global modal showed it
     const response = result.data.batchStockRelocationLine.upsert?.[0]?.response;
     if (response?.__typename === 'UpsertStockRelocationLineError') {
-      // The typed pair (NotEnoughStock / LocationOnHold — contract § lines)
-      // shows its description in place; the client gate makes them rare
-      // (a concurrent change while the dialog is open).
+      // The typed rejection (NotEnoughStock — contract § lines) shows its
+      // description in place; the client gate makes it rare (a concurrent
+      // change while the dialog is open).
       setError(response.error.description);
       return false;
     }
