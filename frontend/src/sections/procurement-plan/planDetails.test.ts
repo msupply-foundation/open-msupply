@@ -31,8 +31,6 @@ import {
   suppliersDocumentsPanel,
   suppliersLockedText,
   TERM_CHOICES,
-  termChoice,
-  termOfChoice,
   updateInput,
   visiblePlanNotice,
   planNotice,
@@ -299,7 +297,7 @@ describe('OMS-REG-PRCM-PLN-01.21, .22, .27 the Edit tender window changes the de
       })
     ).toEqual({ id: 't1', description: { value: 'Gloves 2027' } });
   });
-  it('sends no term with a method change, so the term stays as it is (OMS-REG-PRCM-PLN-01.29)', () => {
+  it('sends no term with a method change, so the server decides it (OMS-REG-PRCM-PLN-01.33, .34)', () => {
     const input = basicsUpdateInput('t1', RFT_TENDER, {
       description: 'Gloves',
       method: 'RFQ',
@@ -353,25 +351,29 @@ describe("OMS-REG-PRCM-PLN-01.14 the tab doesn't show the type", () => {
   });
 });
 
-describe('OMS-REG-PRCM-PLN-01.9-.11, .30 term', () => {
-  it('offers No term first, then the three terms, one at a time (.11)', () => {
+describe('OMS-REG-PRCM-PLN-01.9-.11, .35, .36 term', () => {
+  it('offers the three terms, then No term, one at a time (.11, .36)', () => {
     expect(TERM_CHOICES.map(o => o.value)).toEqual([
-      'NONE',
       'ONE_OFF',
       'CONTRACT_PERIOD',
       'CONTRACT_END_DATE',
+      'NO_TERM',
     ]);
-    expect(TERM_CHOICES[0].label).toBe('tender.plan.term-none');
+    expect(TERM_CHOICES.map(o => o.label)).toEqual([
+      'label.one-off-purchase',
+      'tender.plan.term-contract-period',
+      'tender.plan.term-contract-end-date',
+      'tender.plan.term-none',
+    ]);
+    expect(TERM_CHOICES[3].testId).toBe('tender-plan-term-no-term');
   });
-  it('shows a tender with no term on No term', () => {
-    expect(termChoice(null)).toBe('NONE');
-    expect(termChoice('ONE_OFF')).toBe('ONE_OFF');
-  });
-  it('sends No term as clearing the term; the server clears the period and date with it (.30)', () => {
-    expect(termOfChoice('NONE')).toBeNull();
-    expect(
-      updateInput('t1', { field: 'term', value: termOfChoice('NONE') })
-    ).toEqual({ id: 't1', term: { value: null } });
+  it('sends No term as a term of its own; the server clears the period and date with it (.35)', () => {
+    expect(updateInput('t1', { field: 'term', value: 'NO_TERM' })).toEqual({
+      id: 't1',
+      term: { value: 'NO_TERM' },
+    });
+    expect(showsContractPeriod('NO_TERM')).toBe(false);
+    expect(showsContractEndDate('NO_TERM')).toBe(false);
   });
   it('shows the period only for contract period and the date only for contract end date', () => {
     expect(showsContractPeriod('CONTRACT_PERIOD')).toBe(true);
@@ -450,11 +452,8 @@ describe('OMS-REG-PRCM-PLN-02.16 a field required to confirm is marked as requir
       'advertiseDate',
       'quoteDeadline',
       'incoterm',
+      'term',
     ]);
-  });
-  it("doesn't mark the term: it is optional (OMS-REG-PRCM-PLN-02.22)", () => {
-    expect(isRequiredToConfirm('term')).toBe(false);
-    expect(showsRequiredMark('term', planning, true)).toBe(false);
   });
   it('marks the method for direct contracting too: it is the choice', () => {
     expect(isRequiredToConfirm('method')).toBe(true);
@@ -486,6 +485,19 @@ describe('OMS-REG-PRCM-PLN-02.8, .9, .19 gaps, note and count', () => {
       deadlineOrder: false,
     });
     expect(firstGapField(gaps)).toBe('quoteDeadline');
+  });
+  it('lists Term after the Incoterm while no term is chosen, and puts the cursor in it (OMS-REG-PRCM-PLN-02.29)', () => {
+    expect(
+      planNotice(['CONTRACT_END_DATE', 'TERM', 'INCOTERM']).missing
+    ).toEqual([
+      { field: 'incoterm', label: 'tender.plan.incoterm' },
+      { field: 'term', label: 'label.term' },
+      {
+        field: 'contractEndDate',
+        label: 'tender.plan.term-contract-end-date',
+      },
+    ]);
+    expect(firstGapField(['TERM', 'NO_LINES'])).toBe('term');
   });
   it('words a deadline before the advertisement date as its own sentence, linked to the deadline (.8)', () => {
     expect(planNotice(['RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT'])).toEqual({

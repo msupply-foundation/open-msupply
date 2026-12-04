@@ -28,6 +28,7 @@ import {
   contractPeriodMonths,
   contractPeriodText,
   dateText,
+  termLabel,
 } from '../procurement/frame/tenderDetails';
 import { createCommitDraft } from './createCommitDraft';
 import {
@@ -41,12 +42,10 @@ import {
   showsContractPeriod,
   showsRequiredMark,
   TERM_CHOICES,
-  termChoice,
-  termLabel,
-  termOfChoice,
   type PlanChange,
   type PlanField,
   type TenderPlan,
+  type TenderTerm,
 } from './planDetails';
 import styles from './PlanDetailsCard.module.css';
 
@@ -306,14 +305,16 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
             <RadioGroup
               label={t('label.term')}
               labelInfo={hint('tender.plan.term-choice-hint')}
+              required={marked('term')}
               orientation="horizontal"
               fieldLayout
               options={TERM_CHOICES}
-              value={termChoice(props.plan.term)}
+              value={props.plan.term ?? undefined}
               error={props.errors.term}
+              focusTarget={props.focus.term}
               onChange={choice =>
                 props.onChange(
-                  { field: 'term', value: termOfChoice(choice) },
+                  { field: 'term', value: choice as TenderTerm },
                   false
                 )
               }

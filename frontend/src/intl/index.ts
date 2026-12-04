@@ -46,6 +46,7 @@ export {
   round,
   roundTo,
   parseNumber,
+  toLatinDigits,
   MAX_FRACTION_DIGITS,
 } from './formatNumber';
 export {

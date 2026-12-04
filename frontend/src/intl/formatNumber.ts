@@ -93,7 +93,8 @@ const ARABIC_INDIC = '٠١٢٣٤٥٦٧٨٩';
 // The extended (Eastern) set Dari and Pashto render — a different code block
 // from the Arabic-Indic digits above, so both need converting.
 const EXTENDED_ARABIC_INDIC = '۰۱۲۳۴۵۶۷۸۹';
-const toLatinDigits = (s: string): string =>
+/** Arabic-Indic and extended (Eastern) Arabic digits → Latin; the rest as is */
+export const toLatinDigits = (s: string): string =>
   s
     .replace(/[٠-٩]/g, d => String(ARABIC_INDIC.indexOf(d)))
     .replace(/[۰-۹]/g, d => String(EXTENDED_ARABIC_INDIC.indexOf(d)));

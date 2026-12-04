@@ -179,13 +179,15 @@ export const expiredStockPath = (today: Date): string =>
   } satisfies StockFilter);
 
 /**
- * Expiring soon: today … today + 30d — exactly the `stockCounts`
+ * Expiring soon: today … today + 29d — exactly the `stockCounts`
  * expiring-soon window (the count subtracts expired, which stops at
  * yesterday, so today's expiries are expiring soon; OMS-REG-DB-01.42, D71).
+ * Day 30 belongs to the one-to-three-months slice below, so the two never
+ * overlap (OMS-REG-DB-01.43).
  */
 export const expiringSoonStockPath = (today: Date): string =>
   listPath(stockListPath(), {
-    expiryDate: dateRange(today, addDays(today, DAYS_TILL_EXPIRED)),
+    expiryDate: dateRange(today, addDays(today, DAYS_TILL_EXPIRED - 1)),
   } satisfies StockFilter);
 
 /**

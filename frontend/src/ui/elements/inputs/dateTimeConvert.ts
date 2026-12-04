@@ -9,7 +9,12 @@
  * French UI shows "juil.", whatever the OS is set to.
  */
 
-import { locale, localeDateFormat, monthNames } from '../../../intl';
+import {
+  locale,
+  localeDateFormat,
+  monthNames,
+  toLatinDigits,
+} from '../../../intl';
 import {
   dateToCalendarDate,
   calendarDateToDate,
@@ -150,9 +155,10 @@ export const formatCalendarDate = (
 
 /**
  * Typed date text → ISO `YYYY-MM-DD`, interpreting the day/month/year ORDER
- * from `format`. Lenient about separators (`/ - .`, spaces) and month form
- * (numeric or a localised name). A format with no day token (`MMM yyyy`, a
- * month-only field) reads a month and year as that month's 1st. '' → null
+ * from `format`. Lenient about separators (`/ - .`, spaces), month form
+ * (numeric or a localised name) and digit system (Latin, Arabic-Indic or
+ * extended Arabic). A format with no day token (`MMM yyyy`, a month-only
+ * field) reads a month and year as that month's 1st. '' → null
  * (cleared); anything unparseable or out-of-range → undefined (invalid — the
  * caller keeps the text for a fix).
  */
@@ -160,7 +166,10 @@ export const parseDateInput = (
   text: string,
   format = defaultDateFormat()
 ): string | null | undefined => {
-  const s = text.trim();
+  // A Dari or Pashto keyboard types extended-Arabic digits (`۰۸`), an Arabic
+  // one Arabic-Indic (`٠٨`); both read as the Latin digits they stand for
+  // (#1327).
+  const s = toLatinDigits(text.trim());
   if (!s) return null;
 
   // The order the three components appear in the format.

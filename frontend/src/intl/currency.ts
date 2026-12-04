@@ -57,6 +57,35 @@ export const getCurrencyInfo = (
   };
 };
 
+/** The ISO codes Intl has data for, so money can be shown in each. */
+export const CURRENCY_CODES: string[] = Intl.supportedValuesOf('currency');
+
+const nameCache = new Map<string, Intl.DisplayNames>();
+
+/** The currency's name in the locale, or undefined where Intl has none. */
+export const currencyName = (
+  code: string,
+  inLocale: SupportedLocale = locale()
+): string | undefined => {
+  const { numberLocale } = LOCALE_META[inLocale];
+  let names = nameCache.get(numberLocale);
+  if (!names) {
+    names = new Intl.DisplayNames([numberLocale], { type: 'currency' });
+    nameCache.set(numberLocale, names);
+  }
+  const name = names.of(code);
+  return name && name !== code ? name : undefined;
+};
+
+/** "LAK – Laotian Kip", or just the code when it has no name. */
+export const currencyCodeLabel = (
+  code: string,
+  inLocale: SupportedLocale = locale()
+): string => {
+  const name = currencyName(code, inLocale);
+  return name ? `${code} – ${name}` : code;
+};
+
 /**
  * The active store's home currency (ISO 4217) — what CurrencyField defaults
  * to. Currency is a STORE property, not a language property (a Lao deployment

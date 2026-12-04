@@ -56,6 +56,7 @@ pub enum TenderTerm {
     OneOff,
     ContractPeriod,
     ContractEndDate,
+    NoTerm,
 }
 
 #[derive(Enum, Copy, Clone, PartialEq, Eq, Debug)]
@@ -131,6 +132,7 @@ pub enum TenderConfirmGap {
     Incoterm,
     AdvertisementDate,
     ResponseDeadline,
+    Term,
     ContractPeriodLength,
     ContractEndDate,
     ResponseDeadlineBeforeAdvertisement,

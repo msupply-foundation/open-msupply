@@ -391,7 +391,7 @@ export const uploadSummary = (
       },
       {
         label: t('label.term'),
-        value: termText(tender) || t('tender.plan.term-none'),
+        value: termText(tender) || t('label.not-set'),
         testId: 'tender-upload-term',
       },
     ],
