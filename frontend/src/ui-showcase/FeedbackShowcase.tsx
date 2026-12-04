@@ -26,6 +26,8 @@ import {
   CheckCircleIcon,
   CheckIcon,
   CircleDashedIcon,
+  EyeIcon,
+  EyeOffIcon,
   HelpIcon,
   LockIcon,
   MessageSquareIcon,
@@ -266,6 +268,21 @@ export const FeedbackShowcase = () => {
                 tone only tints the word (the Cook Islands Priority flag). */}
             <StatusBadge label="Priority" tone="info" />
             <StatusBadge label="Disabled" icon={<LockIcon />} />
+          </Row>
+          <Lead>
+            Who sees something, beside a card's title (the tender Plan tab): the
+            neutral tone for what stays with your team, and{' '}
+            <code>tone="external"</code> for what leaves it. It carries no
+            severity, so, unlike the other tones, its label stays in the normal
+            text colour over its tint.
+          </Lead>
+          <Row gap="sm">
+            <StatusBadge label="Your team only" icon={<EyeOffIcon />} />
+            <StatusBadge
+              label="Suppliers see these"
+              tone="external"
+              icon={<EyeIcon />}
+            />
           </Row>
         </DashboardCard>
 

@@ -269,7 +269,7 @@ export const DatesCardView = (props: {
         label: t('tender.sourcing.dates-advertised-from'),
         value: card.advertisedFrom
           ? localisedDateTime(card.advertisedFrom)
-          : t('tender.sourcing.dates-when-uploaded'),
+          : t('tender.sourcing.dates-when-published'),
       },
       {
         label: t('tender.sourcing.dates-quotes-close'),

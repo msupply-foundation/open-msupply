@@ -53,6 +53,13 @@ export interface UploadZoneProps extends PartitionOptions {
   inputTestId?: string;
   /** `data-testid` for the drop target itself — where e2e dispatches a drop. */
   testId?: string;
+  /**
+   * Id of an element that says what the zone takes (a host's sentence of
+   * accepted types and size limit). Set as the Browse button's
+   * `aria-describedby`, since the button is the zone's one keyboard stop, so a
+   * screen reader reads it before a file is picked.
+   */
+  describedBy?: string;
 }
 
 /*
@@ -78,6 +85,7 @@ export const UploadZone = (props: UploadZoneProps): JSX.Element => {
     'class',
     'inputTestId',
     'testId',
+    'describedBy',
   ]);
 
   const [dragging, setDragging] = createSignal(false);
@@ -168,6 +176,7 @@ export const UploadZone = (props: UploadZoneProps): JSX.Element => {
           class={styles.browse}
           disabled={inactive()}
           aria-busy={local.loading || undefined}
+          aria-describedby={local.describedBy}
         >
           {t('button.browse-files')}
         </button>

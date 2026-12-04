@@ -2,8 +2,9 @@
 //! HSH" and "Statuses HSH moves a tender through"). Open mSupply keeps no copy of HSH's state: a
 //! check reads it each time. A check that finds the tender published moves it to Advertised, and
 //! fills each invited supplier's date sent from HSH. HSH owns an uploaded tender's closing date, so
-//! a check saves it as the tender's response deadline. A check that finds an uploaded tender still
-//! a draft on HSH, because publishing it stopped, publishes it, as uploading again would.
+//! a check saves it as the tender's response deadline, on a draft too. An uploaded tender is a
+//! draft on HSH until the user publishes it there, so a check that finds a draft leaves the tender
+//! Confirmed and publishes nothing.
 
 use std::collections::HashMap;
 
@@ -11,7 +12,7 @@ use chrono::{DateTime, FixedOffset, NaiveDateTime, SubsecRound, Utc};
 use repository::{
     ActivityLogType, EqualFilter, NameRowRepository, RepositoryError, TenderRow,
     TenderRowRepository, TenderStatus, TenderSupplierFilter, TenderSupplierRepository,
-    TenderSupplierRow, TenderSupplierRowRepository, TenderWorkflow, TransactionError,
+    TenderSupplierRow, TenderSupplierRowRepository, TransactionError,
 };
 use serde::Serialize;
 
@@ -20,7 +21,6 @@ use super::{
     settings::{get_hsh_settings, is_central_server_connected_to_hsh},
     suppliers::suppliers_by_hsh_id,
     types::{HshOrganisationRef, HshQuoteSummary, HshTenderRequest, HshTenderRequestStatus},
-    upload::{lock_tender_upload, publish_on_hsh},
 };
 use crate::{
     activity_log::activity_log_entry_with_diff,
@@ -87,16 +87,16 @@ struct ClosingDateLog {
 }
 
 /// Checks the uploaded tender on HSH, as the user in the store. `time_zone` is the user's, which
-/// a supplier's date sent is counted in. `can_publish` is whether the user may change the tender
-/// (the "create and edit tenders" ability): only then does the check publish a tender whose
-/// publishing stopped and record what HSH says. Anyone else's check only reads.
+/// a supplier's date sent is counted in. `can_change_tender` is whether the user may change the
+/// tender (the "create and edit tenders" ability): only then does the check record what HSH
+/// says. Anyone else's check only reads. No check publishes the tender on HSH.
 pub async fn check_tender_on_hsh(
     service_provider: &ServiceProvider,
     store_id: &str,
     user_id: &str,
     tender_id: &str,
     time_zone: FixedOffset,
-    can_publish: bool,
+    can_change_tender: bool,
 ) -> Result<HshTenderCheck, CheckTenderOnHshError> {
     let (tender, settings) = {
         let ctx = service_provider.context(store_id.to_string(), user_id.to_string())?;
@@ -122,23 +122,9 @@ pub async fn check_tender_on_hsh(
     let read = async {
         let client = HshClient::new(settings)?;
         let organisation = client.organisation().await?;
-        let Some(mut tender_request) = client.tender_request(&organisation.id, tender_id).await?
-        else {
+        let Some(tender_request) = client.tender_request(&organisation.id, tender_id).await? else {
             return Ok(None);
         };
-        // Uploaded and still a draft: publishing stopped, so finish it, one at a time with uploads
-        if can_publish
-            && tender_request.status == HshTenderRequestStatus::Draft
-            && tender.status == TenderStatus::Confirmed
-        {
-            let _uploading = lock_tender_upload(tender_id).await;
-            tender_request = publish_on_hsh(
-                &client,
-                tender_id,
-                tender.workflow == TenderWorkflow::Governance,
-            )
-            .await?;
-        }
         let summaries = client.quote_summaries(tender_id).await?;
         Ok::<_, HshError>(Some((tender_request, summaries)))
     };
@@ -147,7 +133,7 @@ pub async fn check_tender_on_hsh(
         Ok(None) => HshTenderState::NotFound,
         Ok(Some((tender_request, summaries))) => {
             let ctx = service_provider.context(store_id.to_string(), user_id.to_string())?;
-            if !can_publish {
+            if !can_change_tender {
                 return Ok(HshTenderCheck {
                     state: found_state(
                         &tender_request,
@@ -171,7 +157,7 @@ pub async fn check_tender_on_hsh(
 
 /// Applies what HSH said about the tender: Advertised once HSH has published it, HSH's closing
 /// date as the response deadline, and each invited supplier's date sent from when HSH emailed its
-/// invitation
+/// invitation. A draft on HSH leaves the tender at its status.
 pub fn apply_hsh_check(
     ctx: &ServiceContext,
     store_id: &str,
@@ -187,10 +173,13 @@ pub fn apply_hsh_check(
                 return Err(CheckTenderOnHshError::NotUploaded);
             }
             let repository = TenderRowRepository::new(connection);
-            let published = matches!(
-                tender_request.status,
-                HshTenderRequestStatus::Open | HshTenderRequestStatus::Closed
-            );
+            // Closed counts only once HSH has published it: HSH closes only a tender it has
+            // published, so a Closed request with no publish date wasn't published by anyone.
+            let published = match tender_request.status {
+                HshTenderRequestStatus::Open => true,
+                HshTenderRequestStatus::Closed => tender_request.published_datetime.is_some(),
+                _ => false,
+            };
             let tender = if tender.status == TenderStatus::Confirmed && published {
                 let advertised = TenderRow {
                     status: TenderStatus::Advertised,

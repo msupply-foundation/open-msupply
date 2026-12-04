@@ -4374,18 +4374,6 @@ type HshOrganisationNode {
 	name: String!
 }
 
-type HshPublishFailed implements UploadTenderToHshErrorInterface {
-	description: String!
-	"""
-	Why publishing failed
-	"""
-	kind: HshFailureKind!
-	"""
-	What Health Supply Hub said, in its own words
-	"""
-	hshDescription: String!
-}
-
 type HshQuotesNotClosed implements DownloadTenderQuotesFromHshErrorInterface {
 	description: String!
 	"""
@@ -7580,16 +7568,16 @@ type Mutations {
 	"""
 	deleteTenderQuote(storeId: String!, input: DeleteTenderQuoteInput!): DeleteTenderQuoteResponse!
 	"""
-	Uploads a confirmed tender to Health Supply Hub and publishes it there, so it becomes
-	Advertised. An upload that stopped part way carries on: what HSH already has is left as it
-	is, and one whose publishing stopped is published.
+	Uploads a confirmed tender to Health Supply Hub as a draft, and returns it still
+	Confirmed: the user invites suppliers and publishes it on HSH. An upload that stopped part
+	way carries on: what HSH already has is left as it is.
 	"""
 	uploadTenderToHsh(storeId: String!, input: UploadTenderToHshInput!): UploadTenderToHshResponse!
 	"""
 	Reads where an uploaded tender has got to on Health Supply Hub. Needs only the "view
-	tenders" ability. With the "create and edit tenders" ability it also publishes the tender
-	if its upload stopped before publishing, moves it to Advertised once HSH has published it,
-	and fills each invited supplier's date sent from HSH; anyone else's check only reads.
+	tenders" ability. With the "create and edit tenders" ability it also moves the tender to
+	Advertised once it has been published on HSH, and fills each invited supplier's date sent
+	from HSH; anyone else's check only reads. It never publishes the tender.
 	"""
 	checkTenderOnHsh(		storeId: String!,		input: CheckTenderOnHshInput!,
 		"""

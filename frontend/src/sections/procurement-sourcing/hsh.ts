@@ -10,7 +10,7 @@ import { termText } from '../procurement/frame/tenderDetails';
 import type { Incoterm } from '../procurement-plan/planDetails';
 import type { TenderFrameFragment } from '../procurement/tender.generated';
 import type { PageNotice } from '../procurement/frame/TenderPageContext';
-import type { HshStage, HshUpload } from './routeChoice';
+import type { HshPublication, HshStage, HshUpload } from './routeChoice';
 import {
   deadlinePassed,
   type AdvertisingRoute,
@@ -28,6 +28,8 @@ import type {
 // the tenders prototype words them: who is offered Upload, what stops it and
 // what its answer means, and the stage page shown while no supplier is
 // listed: its heading, its line, its dates and its Download bids hint.
+// Uploading leaves the tender a draft on HSH: the user invites suppliers and
+// publishes it there, and the next check makes it Advertised.
 
 export type HshCheck = Extract<
   CheckTenderOnHshResult['checkTenderOnHsh'],
@@ -101,7 +103,6 @@ type HshRefusalType = Exclude<
   | CheckError['__typename']
   | DownloadError['__typename'],
   | 'HshUploadFailed'
-  | 'HshPublishFailed'
   | 'HshDownloadFailed'
   | 'TenderDocumentFileMissing'
   | 'HshQuotesNotClosed'
@@ -165,15 +166,21 @@ export const hshRefusalText = (
 
 /**
  * Upload to Health Supply Hub, under the stage page's dates: only at
- * Confirmed, on the HSH route, and with the create and edit ability (rules
- * § abilities). An uploaded tender still Confirmed, because publishing it
- * stopped, is offered it again: uploading again publishes it.
+ * Confirmed, on the HSH route, with the create and edit ability (rules
+ * § abilities), and until every part is on HSH. An uploaded tender still
+ * Confirmed is a draft on HSH, which the user publishes there, so it isn't
+ * offered Upload again.
  */
 export const showsUploadAction = (
   status: TenderStatus | undefined,
   route: AdvertisingRoute | undefined,
-  canMutate: boolean
-): boolean => status === 'CONFIRMED' && route === 'HSH' && canMutate;
+  canMutate: boolean,
+  upload: HshUpload
+): boolean =>
+  status === 'CONFIRMED' &&
+  route === 'HSH' &&
+  canMutate &&
+  upload !== 'uploaded';
 
 /** What stops an upload; the server checks each again. */
 export type UploadBlocker =
@@ -182,9 +189,9 @@ export type UploadBlocker =
 /**
  * What stops the upload, in the window's order: the route isn't HSH, the
  * server isn't connected to HSH, and the response deadline has passed. The
- * deadline doesn't stop an upload that has started, whether it stopped part
- * way or only has publishing left: part of the tender may be on HSH, and it
- * can't go back to Planning, so carrying on is the only way on.
+ * deadline doesn't stop an upload that has started and stopped part way:
+ * part of the tender may be on HSH, and it can't go back to Planning, so
+ * carrying on is the only way on.
  */
 export const uploadBlockers = (input: {
   route: AdvertisingRoute | undefined;
@@ -250,16 +257,15 @@ export const partWayText = (
 /**
  * The answer to an upload:
  *
- * - `uploaded`: every part reached HSH and HSH published it.
+ * - `uploaded`: every part reached HSH, where the tender is a draft for the
+ *   user to publish.
  * - `blocked`: the server found what the window checks for (another user
  *   changed something since the window read it).
  * - `failed`: HSH couldn't be reached or refused part of it. What was sent
  *   stays on HSH, and uploading again carries on. One that stopped after the
  *   tender request reached HSH also says what is on HSH and what isn't
  *   (`partWay`, from `partWayText`), under the reason.
- * - `not-published`: every part reached HSH, but publishing failed. Uploading
- *   again, or reopening the Source tab, publishes it.
- * - `already`: someone else uploaded and published it in the meantime.
+ * - `already`: someone else uploaded it in the meantime.
  * - `refused`: anything else, with the reason.
  *
  * Every reason is in the user's language; HSH's own words, or the server's,
@@ -271,7 +277,6 @@ export type UploadOutcome =
   | { kind: 'uploaded' }
   | { kind: 'blocked'; blockers: UploadBlocker[] }
   | { kind: 'failed'; reason: string; partWay?: string; hshWords: string }
-  | { kind: 'not-published'; reason: string; hshWords: string }
   | { kind: 'already' }
   | { kind: 'refused'; message: string; detail?: string }
   | { kind: 'none' };
@@ -297,16 +302,6 @@ export const uploadOutcome = (
         hshWords: error.hshDescription,
       };
     }
-    case 'HshPublishFailed':
-      return {
-        kind: 'not-published',
-        reason: t(
-          error.kind === 'CANNOT_REACH'
-            ? 'tender.sourcing.upload-not-published-unreachable'
-            : 'tender.sourcing.upload-not-published'
-        ),
-        hshWords: error.hshDescription,
-      };
     case 'TenderAlreadyUploadedToHsh':
       return { kind: 'already' };
     case 'TenderDocumentFileMissing':
@@ -334,9 +329,9 @@ export type UploadFact = {
  * The Upload window's two lists, as the tenders prototype lays them out: what
  * is sent (the tender, its items and documents for suppliers, then the values
  * worth checking: method, Incoterm and term) and what suppliers see (when it
- * is advertised, and when bids or quotes close). Uploading publishes it at
- * once, as HSH has no scheduled publishing, so suppliers see it as soon as it
- * is uploaded. A count still loading is blank.
+ * is advertised, and when bids or quotes close). Suppliers see it once the
+ * user publishes it on HSH, whatever its advertisement date, as HSH has no
+ * scheduled publishing. A count still loading is blank.
  */
 export const uploadSummary = (
   tender: Pick<
@@ -403,7 +398,7 @@ export const uploadSummary = (
     seen: [
       {
         label: t('tender.sourcing.dates-advertised-from'),
-        value: t('tender.sourcing.dates-when-uploaded'),
+        value: t('tender.sourcing.dates-when-published'),
         testId: 'tender-upload-advertised-from',
       },
       {
@@ -424,8 +419,8 @@ export const uploadSummary = (
  *   to Health Supply Hub." and the tender is read again. `already` is what
  *   pressing Upload again gets after a reply was lost on the way back: the
  *   first press uploaded it, so it says so too.
- * - `failed` and `not-published`: the window stays, saying why, and the
- *   tender is read again, as part of it, or all of it, may now be on HSH.
+ * - `failed`: the window stays, saying why, and the tender is read again, as
+ *   part of it may now be on HSH.
  * - `none`: no answer reached the window, so it may have uploaded or not.
  *   The window stays, with Upload, and the tender is read again, so the page
  *   shows it uploaded if it was; pressing Upload again finds out, as `already`.
@@ -439,7 +434,6 @@ export const afterUpload = (
     case 'already':
       return { close: true, notice: true, reread: true };
     case 'failed':
-    case 'not-published':
     case 'none':
       return { close: false, notice: false, reread: true };
     default:
@@ -467,15 +461,16 @@ export const uploadResult = (
 };
 
 /**
- * After uploading: says only what changed, "Uploaded to Health Supply Hub.",
- * as the tenders prototype's notices do. The page under it says to invite
- * suppliers there. Shown at the top of the page while the tender is
- * Advertised, which uploading makes it.
+ * After uploading: says only what changed, "Uploaded to Health Supply Hub as
+ * a draft.", as the tenders prototype's notices do. The page under it says
+ * to open it on HSH to invite suppliers and publish it. Shown at the top of
+ * the page while the tender is Confirmed, as uploading leaves it; once it is
+ * published on HSH and a check makes it Advertised, the notice has gone.
  */
 export const uploadedNotice = (): PageNotice => ({
-  headline: t('tender.sourcing.uploaded-to-hsh'),
+  headline: t('tender.sourcing.uploaded-to-hsh-draft'),
   testId: 'tender-source-uploaded-success',
-  atStatus: 'ADVERTISED',
+  atStatus: 'CONFIRMED',
 });
 
 // ── Download bids ───────────────────────────────────────────────────────────
@@ -807,9 +802,9 @@ export const hshClosesOn = (
 
 /**
  * Whether the tab refreshes the page's tender after a check: the check moved
- * it on (to Advertised, once HSH published it), or saved HSH's closing date as
- * its response deadline (hsh rules § checking HSH), which Evaluate and the
- * header follow.
+ * it on (to Advertised, once it was published on HSH; a draft on HSH moves
+ * nothing), or saved HSH's closing date as its response deadline (hsh rules
+ * § checking HSH), which Evaluate and the header follow.
  */
 export const checkChangedTender = (
   check: Pick<HshCheck, 'tender'> | undefined,
@@ -823,6 +818,84 @@ export const checkChangedTender = (
   if (!saved || !shown) return saved !== shown;
   return new Date(saved).getTime() !== new Date(shown).getTime();
 };
+
+/**
+ * What a check read of the tender on HSH, for the stage page: Closed counts
+ * as published only once HSH has published it, as HSH closes only a tender
+ * it has published (hsh rules § statuses).
+ */
+export const hshPublication = (
+  check: Pick<HshCheck, 'state' | 'publishedDatetime'> | undefined
+): HshPublication => {
+  switch (check?.state) {
+    case 'DRAFT':
+      return 'draft';
+    case 'OPEN':
+      return 'published';
+    case 'CLOSED':
+      return check.publishedDatetime ? 'published' : 'unknown';
+    case 'WITHDRAWN':
+    case 'CANCELLED':
+      return 'stopped';
+    default:
+      return 'unknown';
+  }
+};
+
+/** The least time between two checks a return to the tab sends, as each
+ * check is several requests to HSH through the central server. */
+export const RETURN_CHECK_GAP_MS = 30_000;
+
+/**
+ * Whether coming back to the tab checks HSH again: while the tender is a
+ * draft there, as the user publishes it on HSH in another browser tab, so the
+ * page moves on without being reopened. Not while a check is under way, and
+ * not within `RETURN_CHECK_GAP_MS` of the last one.
+ */
+export const checksAgainOnReturn = (
+  stage: HshStage,
+  visibility: DocumentVisibilityState,
+  checking: boolean,
+  sinceLastCheckMs: number = Infinity
+): boolean =>
+  (stage === 'publish' || stage === 'expired') &&
+  visibility === 'visible' &&
+  !checking &&
+  sinceLastCheckMs >= RETURN_CHECK_GAP_MS;
+
+/**
+ * What the tab last knew of the tender on HSH, after a check: a check that
+ * couldn't read it (HSH unreachable, or a state that says nothing) leaves
+ * what an earlier check read.
+ */
+export const knownPublication = (
+  now: HshPublication,
+  before: HshPublication | undefined
+): HshPublication | undefined => (now === 'unknown' ? before : now);
+
+/**
+ * Whether a check found the tender published after an earlier check, while
+ * the tab was open, found it a draft: the page then says so and moves focus
+ * to the stage heading, as the step the user was on has gone. `before` is
+ * what the tab last knew (`knownPublication`), so a check in between that
+ * couldn't reach HSH doesn't hide the change.
+ */
+export const publishedWhileOpen = (
+  now: HshPublication,
+  before: HshPublication | undefined
+): boolean => before === 'draft' && now === 'published';
+
+/**
+ * After a check finds the tender published while the tab was open: says what
+ * changed, "Published on Health Supply Hub.", at the status the check left
+ * the tender at (Advertised, or still Confirmed for a user who can't change
+ * it).
+ */
+export const publishedNotice = (status: TenderStatus): PageNotice => ({
+  headline: t('tender.sourcing.published-on-hsh-notice'),
+  testId: 'tender-source-published-on-hsh',
+  atStatus: status,
+});
 
 // ── What the latest download couldn't load ──────────────────────────────────
 

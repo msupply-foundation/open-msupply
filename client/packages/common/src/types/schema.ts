@@ -4962,15 +4962,6 @@ export type HshOrganisationNode = {
   name: Scalars['String']['output'];
 };
 
-export type HshPublishFailed = UploadTenderToHshErrorInterface & {
-  __typename: 'HshPublishFailed';
-  description: Scalars['String']['output'];
-  /** What Health Supply Hub said, in its own words */
-  hshDescription: Scalars['String']['output'];
-  /** Why publishing failed */
-  kind: HshFailureKind;
-};
-
 export type HshQuotesNotClosed = DownloadTenderQuotesFromHshErrorInterface & {
   __typename: 'HshQuotesNotClosed';
   /** When HSH closes quotes */
@@ -7985,9 +7976,9 @@ export type Mutations = {
   centralServer: CentralServerMutationNode;
   /**
    * Reads where an uploaded tender has got to on Health Supply Hub. Needs only the "view
-   * tenders" ability. With the "create and edit tenders" ability it also publishes the tender
-   * if its upload stopped before publishing, moves it to Advertised once HSH has published it,
-   * and fills each invited supplier's date sent from HSH; anyone else's check only reads.
+   * tenders" ability. With the "create and edit tenders" ability it also moves the tender to
+   * Advertised once it has been published on HSH, and fills each invited supplier's date sent
+   * from HSH; anyone else's check only reads. It never publishes the tender.
    */
   checkTenderOnHsh: CheckTenderOnHshResponse;
   /** Moves a tender in Planning to Confirmed */
@@ -8259,9 +8250,9 @@ export type Mutations = {
   updateVaccination: UpdateVaccinationResponse;
   updateVvmStatusLog: UpdateVvmStatusResponse;
   /**
-   * Uploads a confirmed tender to Health Supply Hub and publishes it there, so it becomes
-   * Advertised. An upload that stopped part way carries on: what HSH already has is left as it
-   * is, and one whose publishing stopped is published.
+   * Uploads a confirmed tender to Health Supply Hub as a draft, and returns it still
+   * Confirmed: the user invites suppliers and publishes it on HSH. An upload that stopped part
+   * way carries on: what HSH already has is left as it is.
    */
   uploadTenderToHsh: UploadTenderToHshResponse;
   upsertPrescriptionRequestLine: UpsertPrescriptionRequestLineResponse;
