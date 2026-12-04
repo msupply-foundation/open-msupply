@@ -219,7 +219,7 @@ mod tests {
         upsert(&connection, &item("a", "PARA")).unwrap();
     }
 
-    // covers: OMS-REG-CDIO-01.215
+    // covers: OMS-REG-CDIO-01.224
 
     #[actix_rt::test]
     async fn only_a_vaccine_can_be_given_doses() {

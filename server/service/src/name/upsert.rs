@@ -249,7 +249,7 @@ mod tests {
         .unwrap();
     }
 
-    // covers: OMS-REG-CDIO-01.214
+    // covers: OMS-REG-CDIO-01.222
 
     #[actix_rt::test]
     async fn a_freight_factor_below_0_1_is_refused_but_a_saved_one_stays_editable() {

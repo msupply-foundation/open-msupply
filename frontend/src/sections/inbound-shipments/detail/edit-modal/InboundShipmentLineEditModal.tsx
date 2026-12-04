@@ -160,7 +160,7 @@ export interface InboundShipmentLineEditModalProps {
   purchaseOrderId?: string;
   /**
    * The donor a new batch starts with — the shipment's default donor, else the
-   * linked purchase order's (spec rules → default donor, OMS-REG-REPL-09.26).
+   * linked purchase order's (spec rules → default donor, OMS-REG-REPL-09.56).
    * The user may still change or clear it before saving.
    */
   defaultDonor?: { id: string; name: string };
@@ -670,7 +670,7 @@ const Body: Component<InboundShipmentLineEditModalProps> = props => {
     setLoadingLines(false);
   };
 
-  // Every new batch starts with the inherited donor (OMS-REG-REPL-09.13/.26)
+  // Every new batch starts with the inherited donor (OMS-REG-REPL-09.13/.56)
   // and the shipment's default campaign (issue #996), shown before save
   // rather than only once the server has applied them.
   const newBatch = (): DraftBatch => ({

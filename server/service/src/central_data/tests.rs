@@ -2150,7 +2150,7 @@ async fn the_home_currency_has_a_rate_of_1_and_stays_active() {
 
 // covers: OMS-REG-CDIO-01.24, .39, .110
 
-// covers: OMS-REG-CDIO-01.213
+// covers: OMS-REG-CDIO-01.221
 #[actix_rt::test]
 async fn a_new_currency_code_must_be_three_capital_letters() {
     let (_, service_provider, dir) = currency_setup("central_data_currency_code_letters").await;
@@ -3634,7 +3634,7 @@ async fn a_saved_item_with_a_pack_size_of_0_can_be_renamed_but_not_given_one() {
     );
 }
 
-// covers: OMS-REG-CDIO-01.87, .215
+// covers: OMS-REG-CDIO-01.87, .224
 
 #[actix_rt::test]
 async fn an_item_row_cant_give_a_pack_size_below_1_or_doses_to_a_non_vaccine() {
@@ -4027,7 +4027,7 @@ async fn a_user_export_searches_usernames_and_filters_by_status() {
     assert_eq!(counts(None, Some(false)).matching, 1);
 }
 
-// covers: OMS-REG-CDIO-01.12, .37, .58, .63, .87, .93, .94, .97, .211
+// covers: OMS-REG-CDIO-01.12, .37, .58, .63, .93, .94, .97, .211, .223
 
 #[actix_rt::test]
 async fn user_rows_add_and_update_by_username_and_hash_passwords() {
@@ -5659,7 +5659,7 @@ async fn name_setup(name: &str) -> (StorageConnection, ServiceProvider, TempDir)
     )
 }
 
-// covers: OMS-REG-CDIO-01.214
+// covers: OMS-REG-CDIO-01.222
 
 #[actix_rt::test]
 async fn a_name_row_cant_give_a_freight_factor_below_0_1() {
