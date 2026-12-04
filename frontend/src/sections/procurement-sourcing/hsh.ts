@@ -852,9 +852,21 @@ export const checksAgainOnReturn = (
   sinceLastCheckMs >= RETURN_CHECK_GAP_MS;
 
 /**
+ * What the tab last knew of the tender on HSH, after a check: a check that
+ * couldn't read it (HSH unreachable, or a state that says nothing) leaves
+ * what an earlier check read.
+ */
+export const knownPublication = (
+  now: HshPublication,
+  before: HshPublication | undefined
+): HshPublication | undefined => (now === 'unknown' ? before : now);
+
+/**
  * Whether a check found the tender published after an earlier check, while
  * the tab was open, found it a draft: the page then says so and moves focus
- * to the stage heading, as the step the user was on has gone.
+ * to the stage heading, as the step the user was on has gone. `before` is
+ * what the tab last knew (`knownPublication`), so a check in between that
+ * couldn't reach HSH doesn't hide the change.
  */
 export const publishedWhileOpen = (
   now: HshPublication,

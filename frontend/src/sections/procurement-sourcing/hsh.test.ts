@@ -16,6 +16,7 @@ import {
   hshUploadProgress,
   isUploadedToHsh,
   publishedNotice,
+  knownPublication,
   publishedWhileOpen,
   RETURN_CHECK_GAP_MS,
   showsUploadAction,
@@ -567,6 +568,20 @@ describe('OMS-REG-PRCM-HSH-04.19 a tender published on HSH while its Source tab 
     expect(publishedWhileOpen('published', 'unknown')).toBe(false);
     expect(publishedWhileOpen('published', undefined)).toBe(false);
     expect(publishedWhileOpen('draft', 'draft')).toBe(false);
+  });
+
+  it('still says so when a check in between could not reach HSH', () => {
+    // draft, then unreachable, then published
+    let known = knownPublication('draft', undefined);
+    known = knownPublication('unknown', known);
+    expect(known).toBe('draft');
+    expect(publishedWhileOpen('published', known)).toBe(true);
+    expect(knownPublication('published', known)).toBe('published');
+  });
+
+  it('remembers nothing until a check reads the tender on HSH', () => {
+    expect(knownPublication('unknown', undefined)).toBeUndefined();
+    expect(publishedWhileOpen('published', undefined)).toBe(false);
   });
 
   it('says "Published on Health Supply Hub." at the status the check left the tender at', () => {

@@ -80,6 +80,7 @@ import {
   stageShowsUploaded,
   stageUploads,
   yourselfLine,
+  type HshPublication,
   type HshUpload,
   type Route,
 } from './routeChoice';
@@ -92,6 +93,7 @@ import {
   checksAgainOnReturn,
   hshPublication,
   publishedNotice,
+  knownPublication,
   publishedWhileOpen,
   downloadHint,
   downloadLabel,
@@ -325,19 +327,20 @@ export const SourceTab: Component = () => {
   // A check that finds the tender published, after an earlier one found it
   // a draft, says so at the top of the page. The step the user was on has
   // gone, so focus moves to the stage heading when it was in that step.
+  // Compared with what the tab last knew, so a check in between that
+  // couldn't reach HSH doesn't hide the change.
+  let knownOnHsh: HshPublication | undefined;
   createEffect(
-    on(
-      onHsh,
-      (now, before) => {
-        if (!publishedWhileOpen(now, before)) return;
-        const movedTo = untrack(() => hshCheck()?.tender.status ?? status());
-        if (movedTo) page.setNotice(publishedNotice(movedTo));
-        if (lastFocused && !lastFocused.isConnected)
-          queueMicrotask(() => stageHeading?.focus());
-        lastFocused = undefined;
-      },
-      { defer: true }
-    )
+    on(onHsh, now => {
+      const before = knownOnHsh;
+      knownOnHsh = knownPublication(now, before);
+      if (!publishedWhileOpen(now, before)) return;
+      const movedTo = untrack(() => hshCheck()?.tender.status ?? status());
+      if (movedTo) page.setNotice(publishedNotice(movedTo));
+      if (lastFocused && !lastFocused.isConnected)
+        queueMicrotask(() => stageHeading?.focus());
+      lastFocused = undefined;
+    })
   );
   createEffect(
     on(hshCheck, check => {
