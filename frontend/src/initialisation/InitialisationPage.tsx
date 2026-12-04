@@ -31,9 +31,11 @@ import {
   type SyncOverview,
 } from '../sections/sync-modal/syncStatus';
 import { syncErrorSummary } from '../sections/sync-modal/syncErrors';
+import { todayCalendarDate } from '../intl/calendarDate';
 import { initialiseStep } from './initialiseRetry';
 import { SyncProgress } from './SyncProgress';
 import { TextField } from '../ui/elements/inputs/TextField';
+import { Combobox } from '../ui/elements/selectors/Combobox';
 import { PasswordField } from '../ui/elements/inputs/PasswordField';
 import { NumberField } from '../ui/elements/inputs/NumberField';
 import { Button } from '../ui/elements/buttons/Button';
@@ -65,8 +67,11 @@ import {
 } from '../ui/layout/Form/formValidation';
 import { SaveServerLogLink } from '../platform/SaveServerLogLink';
 import { ChangeServerAction } from '../ui/layout/ChangeServerAction';
+import { CURRENCY_CODES, currencyCodeLabel } from '../intl/currency';
 import styles from '../ui/styles/LoginInitLayout.module.css';
 import pageStyles from './Initialisation.module.css';
+
+const DEFAULT_HOME_CURRENCY = 'USD';
 
 export const InitialisationPage: Component<{
   onComplete: () => void;
@@ -441,6 +446,7 @@ export const InitialisationPage: Component<{
   >['error'];
   const [standaloneValues, setStandaloneValues] = createSignal({
     storeName: '',
+    homeCurrencyCode: DEFAULT_HOME_CURRENCY,
     username: '',
     password: '',
   });
@@ -477,8 +483,11 @@ export const InitialisationPage: Component<{
     const result = await graphqlFetch(InitialiseAsCentralServer, {
       input: {
         storeName: standaloneValues().storeName.trim(),
+        homeCurrencyCode: standaloneValues().homeCurrencyCode,
         adminUsername: standaloneValues().username.trim(),
         adminPassword: standaloneValues().password,
+        // The user's own date, for the home currency's last-changed date.
+        today: todayCalendarDate(),
       },
     });
     if (disposed) return;
@@ -679,6 +688,25 @@ export const InitialisationPage: Component<{
         error={standaloneFieldErrors().storeName || undefined}
         disabled={standaloneSubmitting()}
       />
+      <Combobox<string>
+        label={t('label.currency')}
+        inputTestId="initialise-home-currency-input"
+        items={CURRENCY_CODES}
+        maxVisibleOptions={Infinity}
+        itemToString={code => currencyCodeLabel(code)}
+        itemToValue={code => code}
+        value={standaloneValues().homeCurrencyCode}
+        // Replace-only: a currency is always picked (.33).
+        clearable={false}
+        onChange={code =>
+          code &&
+          setStandaloneValues(previous => ({
+            ...previous,
+            homeCurrencyCode: code,
+          }))
+        }
+        disabled={standaloneSubmitting()}
+      />
       {/* The two credentials are a titled group, not two more loose fields —
           the library FormSection, so the ruled heading (rather than a gap)
           says where the admin user's part of the form starts and its own
@@ -770,12 +798,12 @@ export const InitialisationPage: Component<{
                     tabs={[
                       {
                         value: 'legacy-sync',
-                        label: t('initialise.legacy-sync'),
+                        label: t('initialise.tab-legacy-sync'),
                         disabled: modeLocked(),
                       },
                       {
                         value: 'standalone',
-                        label: t('initialise.central-standalone'),
+                        label: t('initialise.tab-standalone'),
                         disabled: modeLocked(),
                       },
                     ]}

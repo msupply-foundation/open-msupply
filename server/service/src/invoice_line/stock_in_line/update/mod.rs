@@ -539,7 +539,7 @@ mod test {
         );
     }
 
-    // covers: OMS-REG-DIST-07.60, OMS-REG-REPL-09.53, OMS-REG-REPL-09.54
+    // covers: OMS-REG-DIST-07.60, OMS-REG-REPL-09.55, OMS-REG-REPL-09.54
     #[actix_rt::test]
     async fn an_inactive_items_return_line_can_be_edited_but_not_an_inbound_line() {
         let inactive = ItemRow {

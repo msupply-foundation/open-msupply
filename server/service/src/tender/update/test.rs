@@ -347,12 +347,12 @@ async fn update_tender_months_alone_hold_the_period() {
 }
 
 #[actix_rt::test]
-async fn update_tender_method_leaves_the_term() {
+async fn update_tender_method_and_the_term() {
     let Setup {
         context,
         service,
         repo_connection: connection,
-    } = setup("update_tender_method_leaves_the_term").await;
+    } = setup("update_tender_method_and_the_term").await;
     let store_id = mock_store_a().id;
     seed(
         &connection,
@@ -385,8 +385,38 @@ async fn update_tender_method_leaves_the_term() {
             ..tender_row("direct_no_term", 4, TenderStatus::Planning)
         },
     );
+    seed(
+        &connection,
+        TenderRow {
+            method: Some(TenderMethod::Rft),
+            term: Some(TenderTerm::NoTerm),
+            ..tender_row("rfq_no_term_chosen", 5, TenderStatus::Planning)
+        },
+    );
+    seed(
+        &connection,
+        TenderRow {
+            method: Some(TenderMethod::Rft),
+            term: Some(TenderTerm::NoTerm),
+            ..tender_row("direct_no_term_chosen", 6, TenderStatus::Planning)
+        },
+    );
+    seed(
+        &connection,
+        TenderRow {
+            method: Some(TenderMethod::Rfq),
+            ..tender_row("rft_no_term", 7, TenderStatus::Planning)
+        },
+    );
+    seed(
+        &connection,
+        TenderRow {
+            method: Some(TenderMethod::Rft),
+            ..tender_row("direct_nothing_chosen", 8, TenderStatus::Planning)
+        },
+    );
 
-    // covers: OMS-REG-PRCM-PLN-01.29
+    // covers: OMS-REG-PRCM-PLN-01.33
     let saved = service
         .update_tender(
             &context,
@@ -397,7 +427,67 @@ async fn update_tender_method_leaves_the_term() {
             },
         )
         .unwrap();
+    assert_eq!(saved.term, Some(TenderTerm::OneOff));
+    let saved = service
+        .update_tender(
+            &context,
+            &store_id,
+            UpdateTenderInput {
+                sourcing_type: Some(TenderSourcingType::DirectContracting),
+                ..update("direct_nothing_chosen")
+            },
+        )
+        .unwrap();
+    assert_eq!(saved.term, Some(TenderTerm::OneOff));
+    // Choosing RFT leaves a tender with no term chosen as it is.
+    let saved = service
+        .update_tender(
+            &context,
+            &store_id,
+            UpdateTenderInput {
+                method: set(TenderMethod::Rft),
+                ..update("rft_no_term")
+            },
+        )
+        .unwrap();
     assert_eq!(saved.term, None);
+    // A term given with the change is the one kept.
+    let saved = service
+        .update_tender(
+            &context,
+            &store_id,
+            UpdateTenderInput {
+                sourcing_type: Some(TenderSourcingType::DirectContracting),
+                term: set(TenderTerm::ContractEndDate),
+                ..update("direct_no_term")
+            },
+        )
+        .unwrap();
+    assert_eq!(saved.term, Some(TenderTerm::ContractEndDate));
+
+    // covers: OMS-REG-PRCM-PLN-01.34
+    let saved = service
+        .update_tender(
+            &context,
+            &store_id,
+            UpdateTenderInput {
+                method: set(TenderMethod::Rfq),
+                ..update("rfq_no_term_chosen")
+            },
+        )
+        .unwrap();
+    assert_eq!(saved.term, Some(TenderTerm::NoTerm));
+    let saved = service
+        .update_tender(
+            &context,
+            &store_id,
+            UpdateTenderInput {
+                sourcing_type: Some(TenderSourcingType::DirectContracting),
+                ..update("direct_no_term_chosen")
+            },
+        )
+        .unwrap();
+    assert_eq!(saved.term, Some(TenderTerm::NoTerm));
 
     // covers: OMS-REG-PRCM-PLN-01.25
     let saved = service
@@ -424,31 +514,18 @@ async fn update_tender_method_leaves_the_term() {
     assert_eq!(saved.term, Some(TenderTerm::ContractPeriod));
     assert_eq!(saved.contract_period_months, Some(6));
 
-    // covers: OMS-REG-PRCM-PLN-01.29
+    // covers: OMS-REG-PRCM-PLN-01.35
     let saved = service
         .update_tender(
             &context,
             &store_id,
             UpdateTenderInput {
-                sourcing_type: Some(TenderSourcingType::DirectContracting),
-                ..update("direct_no_term")
-            },
-        )
-        .unwrap();
-    assert_eq!(saved.term, None);
-
-    // covers: OMS-REG-PRCM-PLN-01.30
-    let saved = service
-        .update_tender(
-            &context,
-            &store_id,
-            UpdateTenderInput {
-                term: clear(),
+                term: set(TenderTerm::NoTerm),
                 ..update("direct_with_term")
             },
         )
         .unwrap();
-    assert_eq!(saved.term, None);
+    assert_eq!(saved.term, Some(TenderTerm::NoTerm));
     assert_eq!(saved.contract_period_months, None);
 }
 

@@ -16,7 +16,7 @@
   align-items: start;
 }
 
-/* The description and Notes take the card's full width. */
+/* The description takes the card's full width. */
 .fullRow {
   grid-column: 1 / -1;
 }

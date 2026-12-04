@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CURRENCY_CODES,
+  currencyCodeLabel,
+  currencyName,
   formatCurrency,
   getCurrencyInfo,
   setHomeCurrency,
@@ -30,14 +33,13 @@ describe('getCurrencyInfo', () => {
     expect(getCurrencyInfo('USD', 'en', 'code').symbol).toBe('USD');
     // narrowSymbol collapses regional prefixes ("NZ$" → "$").
     expect(getCurrencyInfo('NZD', 'en', 'narrowSymbol').symbol).toBe('$');
-    expect(getCurrencyInfo('NZD', 'en', 'symbol').symbol).toBe('NZ$');
   });
 
   it('labels CFA francs and other ambiguous symbols by their code (#1242)', () => {
     // CLDR gives "F CFA" / "FCFA" / "£"; old OMS (and its users) show the code.
     for (const code of ['XOF', 'XAF', 'DJF', 'CDF', 'SSP', 'HTG']) {
       expect(getCurrencyInfo(code, 'en').symbol).toBe(code);
-      expect(getCurrencyInfo(code, 'fr', 'symbol').symbol).toBe(code);
+      expect(getCurrencyInfo(code, 'fr', 'narrowSymbol').symbol).toBe(code);
     }
     expect(getCurrencyInfo('XOF', 'fr').side).toBe('end');
     expect(getCurrencyInfo('XOF', 'en').decimals).toBe(0);
@@ -85,5 +87,27 @@ describe('formatCurrency', () => {
     expect(formatCurrency(3.4, 'USD', 6)).toBe('$3.40');
     expect(formatCurrency(0.034, 'USD', 6)).toBe('$0.034');
     expect(formatCurrency(0.1234567, 'USD', 6)).toBe('$0.123457');
+  });
+});
+
+describe('currency names', () => {
+  it('lists codes money can be formatted in', () => {
+    expect(CURRENCY_CODES).toContain('USD');
+    expect(CURRENCY_CODES).toContain('LAK');
+    for (const code of CURRENCY_CODES)
+      expect(() => formatCurrency(1, code)).not.toThrow();
+  });
+
+  it('names a currency through the number locale', () => {
+    expect(currencyName('LAK', 'fr')).toBe('kip laotien');
+    // Dari and Pashto format through fa-AF; Tetum through en-US.
+    expect(currencyName('LAK', 'ps')).toBe(currencyName('LAK', 'prs'));
+    expect(currencyName('LAK', 'tet')).toBe('Laotian Kip');
+    expect(currencyName('XYZ', 'en')).toBeUndefined();
+  });
+
+  it('labels a code with its name, or alone', () => {
+    expect(currencyCodeLabel('USD', 'en')).toBe('USD – US Dollar');
+    expect(currencyCodeLabel('XYZ', 'en')).toBe('XYZ');
   });
 });

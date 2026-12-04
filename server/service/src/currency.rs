@@ -45,6 +45,7 @@ impl CurrencyServiceTrait for CurrencyService {}
 #[derive(Debug, PartialEq)]
 pub enum UpsertCurrencyError {
     CodeRequired,
+    CodeInvalid,
     RateNotPositive,
     HomeRateNotOne,
     HomeCurrencyInactive,
@@ -83,6 +84,11 @@ pub fn upsert_currency_unchecked(
     })
 }
 
+/// Capitals only, so a code has one spelling and `DuplicateCode` sees `lak` clash with `LAK`.
+pub fn is_valid_currency_code(code: &str) -> bool {
+    code.len() == 3 && code.chars().all(|c| c.is_ascii_uppercase())
+}
+
 /// Every rule `currency` breaks. Only what the save brings in counts, so a saved currency that
 /// already breaks one stays editable.
 pub fn currency_errors(
@@ -91,8 +97,11 @@ pub fn currency_errors(
     saved: Option<&CurrencyRow>,
 ) -> Result<Vec<UpsertCurrencyError>, RepositoryError> {
     let mut errors = Vec::new();
-    if currency.code.trim().is_empty() {
+    let code = currency.code.trim();
+    if code.is_empty() {
         errors.push(UpsertCurrencyError::CodeRequired);
+    } else if !is_valid_currency_code(code) && saved.is_none_or(|saved| saved.code.trim() != code) {
+        errors.push(UpsertCurrencyError::CodeInvalid);
     }
     let repo = CurrencyRowRepository::new(connection);
 
@@ -274,7 +283,42 @@ mod tests {
         save(
             &connection,
             &CurrencyRow {
-                code: "EURO".to_string(),
+                code: "GBP".to_string(),
+                ..legacy
+            },
+            today(),
+        )
+        .unwrap();
+    }
+
+    // OMS-REG-CDIO-01.213
+    #[actix_rt::test]
+    async fn a_code_must_be_three_letters() {
+        let (_, connection, _, _) =
+            setup_all("upsert_currency_code_letters", MockDataInserts::none()).await;
+
+        for code in ["EURO", "US$", "U5D", "US", "lak", "Lak"] {
+            assert_eq!(
+                save(&connection, &currency("a", code, false, true), today()),
+                Err(vec![UpsertCurrencyError::CodeInvalid])
+            );
+        }
+        save(&connection, &currency("a", "LAK", false, true), today()).unwrap();
+        // Changing a saved code brings the new one in.
+        assert_eq!(
+            save(&connection, &currency("a", "LAKS", false, true), today()),
+            Err(vec![UpsertCurrencyError::CodeInvalid])
+        );
+
+        // A saved bad code stays editable.
+        let legacy = currency("old", "Dollar", false, true);
+        CurrencyRowRepository::new(&connection)
+            .upsert_one(&legacy)
+            .unwrap();
+        save(
+            &connection,
+            &CurrencyRow {
+                rate: 2.0,
                 ..legacy
             },
             today(),
@@ -359,8 +403,11 @@ mod tests {
             save(&connection, &currency("old", "NZD", false, true), today()),
             duplicate()
         );
-        // Another letter case is another code.
-        save(&connection, &currency("new", "nzd", false, true), today()).unwrap();
+        // Lower case would be another code, so the code rule refuses it.
+        assert_eq!(
+            save(&connection, &currency("new", "nzd", false, true), today()),
+            Err(vec![UpsertCurrencyError::CodeInvalid])
+        );
     }
 
     #[actix_rt::test]

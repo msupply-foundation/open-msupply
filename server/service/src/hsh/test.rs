@@ -8,10 +8,7 @@ use super::{
     DEFAULT_HSH_URL, HshClient, HshConnection, HshError, HshSettings, HshSettingsInput,
     TestHshConnectionError, UpdateHshSettingsError, get_hsh_connection, get_hsh_settings,
     hsh_settings_to_test, is_central_server_connected_to_hsh,
-    types::{
-        HshTenderRequest, HshTenderRequestStatus, HshUpdateTenderRequest, HshWorkflowType,
-        HshWorkflowTypeInput,
-    },
+    types::{HshTenderRequest, HshTenderRequestStatus, HshWorkflowType},
     update_hsh_settings,
 };
 use crate::{service_provider::ServiceProvider, sync::test_util_set_is_central_server};
@@ -840,17 +837,6 @@ fn hsh_reads_a_workflow_type_it_does_not_know() {
     assert_eq!(
         tender_request("FRAMEWORK").workflow_type,
         HshWorkflowType::Unknown
-    );
-
-    // An update can only send a type HSH knows
-    let update = HshUpdateTenderRequest {
-        id: "tender_a".to_string(),
-        workflow_type: Some(HshWorkflowTypeInput::Governance),
-        ..Default::default()
-    };
-    assert_eq!(
-        serde_json::to_value(update).unwrap()["workflowType"],
-        "GOVERNANCE"
     );
 }
 

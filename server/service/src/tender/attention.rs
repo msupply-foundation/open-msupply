@@ -49,6 +49,7 @@ pub fn tender_term_end_date(tender: &TenderRow, time_zone: &FixedOffset) -> Opti
             confirmed_day()?.checked_add_months(Months::new(months))
         }
         TenderTerm::ContractEndDate => tender.contract_end_date,
+        TenderTerm::NoTerm => None,
     }
 }
 
@@ -267,6 +268,11 @@ mod test {
             ..ending_on(date(2026, 1, 1))
         };
         assert_eq!(attention(&no_term), None);
+        let no_term_chosen = TenderRow {
+            term: Some(TenderTerm::NoTerm),
+            ..ending_on(date(2026, 1, 1))
+        };
+        assert_eq!(attention(&no_term_chosen), None);
     }
 
     #[test]

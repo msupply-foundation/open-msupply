@@ -10,6 +10,24 @@
   gap: var(--space-4);
 }
 
+/* The heading and its description: the line sits --space-1 under the
+   heading, much closer than the fields' --space-4, so it reads as the
+   heading's own (as DetailCard's subtitle). */
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.description {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--line-body);
+  font-weight: var(--weight-regular);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
 .heading {
   margin: 0;
   font-weight: var(--weight-semibold);

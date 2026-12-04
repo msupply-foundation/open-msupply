@@ -20,9 +20,9 @@ describe('supported locales', () => {
       const meta = LOCALE_META[locale];
       expect(meta).toBeDefined();
       expect(['ltr', 'rtl']).toContain(meta.dir);
-      // The number locale must be a tag Intl actually accepts — a typo here
-      // throws deep inside formatNumber at runtime instead.
-      expect(() => new Intl.NumberFormat(meta.numberLocale)).not.toThrow();
+      // The CLDR locale must be one bundled in cldr-data/ — cldr.test.ts
+      // checks that — and a tag Intl accepts, for its plural rules.
+      expect(() => new Intl.PluralRules(meta.cldr)).not.toThrow();
     }
   });
 

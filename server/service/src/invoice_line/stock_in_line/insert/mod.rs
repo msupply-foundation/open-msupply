@@ -1332,7 +1332,7 @@ mod test {
         );
     }
 
-    // covers: OMS-REG-DIST-07.60, OMS-REG-REPL-09.53
+    // covers: OMS-REG-DIST-07.60, OMS-REG-REPL-09.55
     #[actix_rt::test]
     async fn an_inactive_item_comes_back_on_a_customer_return_but_not_in_on_a_shipment() {
         let inactive = ItemRow {
