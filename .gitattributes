@@ -1,0 +1,6 @@
+# The server's Content Security Policy allows a page's inline scripts by the SHA-256 of their text
+# as stored on disk (server/server/src/middleware/security_headers.rs), while the browser hashes
+# them with line endings turned into LF. The Windows release runner checks files out with CRLF
+# (Git for Windows' default core.autocrlf=true), so without this the hashes never match there and
+# the scripts are blocked (#2544).
+*.html text eol=lf

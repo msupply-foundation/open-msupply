@@ -29,6 +29,7 @@
     "generate": "cd ../server && cargo run --bin remote_server_cli -- export-graphql-schema && cd ../frontend && pnpm codegen",
     "translate-locale": "node scripts/translate-locale.mjs",
     "test": "vitest run",
+    "test:cldr": "CLDR_CHECK=1 vitest run src/intl/cldr.test.ts",
     "test:codegen": "node --test \"codegen/__tests__/*.test.cjs\"",
     "e2e": "playwright test --config e2e/playwright.config.ts",
     "e2e:local": "bash scripts/e2e/run-e2e.sh",
@@ -43,6 +44,7 @@
   },
   "dependencies": {
     "@capacitor-community/file-opener": "^8.0.1",
+    "@capacitor-community/keep-awake": "^8.0.1",
     "@capacitor/app": "^8.1.1",
     "@capacitor/core": "^8.4.1",
     "@capacitor/filesystem": "^8.1.2",

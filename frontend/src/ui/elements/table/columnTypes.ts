@@ -332,6 +332,15 @@ export type Column<T, K extends string, G extends string = never> = {
 // smaller). Width caps use `maxSize` (delivered as max-width). See
 // docs/CELL_TYPES.md.
 
+// The DataTable's sort options. Without `sortDescFirst: false`, TanStack picks
+// the first-click direction from the top row's value (string → asc, else desc).
+// A column's own `sortDescFirst` still wins.
+export const SORTING_OPTIONS = {
+  manualSorting: true,
+  enableSortingRemoval: false,
+  sortDescFirst: false,
+} as const;
+
 // Map our Column → the TanStack ColumnDef it feeds to createSolidTable,
 // translating the `c` identity into the matching TanStack fields and
 // GUARANTEEING an explicit `id`: • key      → accessorKey: key, id: String(key)

@@ -107,6 +107,18 @@ Settled by the drafts, not yet by a Dari reviewer.
 - **custom server** → _سرور سفارشی_
 - **live (HSH, against a test server)** → _اصلی_
 
+### Terms settled in the v3.5.0-RC backlog drafts (2026-12-02)
+
+| English               | Dari                  | Notes                                                        |
+| --------------------- | --------------------- | ------------------------------------------------------------ |
+| device location (GPS) | موقعیت / موقعیت‌یابی  | _مکان_ stays for a stock location                            |
+| administrator         | مدیر سیستم            |                                                              |
+| manufacturer          | سازنده (pl. سازندگان) |                                                              |
+| link (to a record)    | پیوند                 | catalog 19 to 1 over _لینک_                                  |
+| copy                  | کاپی                  | catalog 13 to 5 over _کپی_                                   |
+| supplier (tenders)    | تمویل‌کننده           | `label.supplier` says _ذخیره گاه واکسین_; see open questions |
+| tender items          | اقلام                 |                                                              |
+
 ## Open questions
 
 - **bid vs quote** (tenders, 2026-11): an RFT's responses are bids and an RFQ's quotes, on screen. Drafts use _آفر داوطلبی_ for bid and the catalog's _آفر_ for quote. Afghan procurement often calls a bid _آفر_ too, so a reviewer should confirm the two read apart.

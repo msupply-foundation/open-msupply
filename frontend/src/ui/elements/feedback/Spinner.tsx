@@ -16,6 +16,18 @@ export interface SpinnerProps {
    */
   sizeRem?: number;
   /**
+   * Diameter, in em of the text around it, in place of `sizeRem`: for a ring
+   * inside a line of text, which follows the text's size (a busy
+   * InlineLinkButton).
+   */
+  sizeEm?: number;
+  /**
+   * A ring beside a control that already says it is busy (`aria-busy`): drawn
+   * only, so hidden from screen readers, with no `role="status"` or label,
+   * which would announce the wait a second time.
+   */
+  decorative?: boolean;
+  /**
    * Centre the spinner in a block that fills its container (for a full-body
    * loading state — e.g. a Suspense fallback). Default false renders just the
    * inline ring.
@@ -28,18 +40,27 @@ export interface SpinnerProps {
 /*
  * A standalone spinning-ring loading indicator — the general-purpose sibling of
  * the Button's in-flight spinner (same ring + keyframes idea, factored out).
- * Colour follows `currentColor`, size is a rem prop, and it carries
- * role=status + an accessible label so a screen reader announces the wait.
+ * Colour follows `currentColor`, size is a rem prop (or an em one inside a
+ * line of text), and it carries role=status + an accessible label so a screen
+ * reader announces the wait — unless `decorative`, where the control beside
+ * it already says it is busy.
  * prefers-reduced-motion slows it rather than stopping (a stopped ring reads as
- * broken). Used centred in the DataTable's initial-load state.
+ * broken). Used centred in the DataTable's initial-load state, and inline in
+ * a busy InlineLinkButton.
  */
 export const Spinner = (props: SpinnerProps): JSX.Element => {
   const ring = (
     <span
       class={styles.spinner}
-      role="status"
-      aria-label={props.label ?? t('loading')}
-      style={{ 'font-size': `${props.sizeRem ?? 2}rem` }}
+      role={props.decorative ? undefined : 'status'}
+      aria-label={props.decorative ? undefined : (props.label ?? t('loading'))}
+      aria-hidden={props.decorative ? 'true' : undefined}
+      style={{
+        'font-size':
+          props.sizeEm === undefined
+            ? `${props.sizeRem ?? 2}rem`
+            : `${props.sizeEm}em`,
+      }}
       data-testid={props.center ? undefined : props['data-testid']}
     />
   );

@@ -75,6 +75,15 @@ export interface DetailCardProps {
    */
   step?: number;
   /**
+   * A small icon before the title, in the secondary text colour, for cards
+   * that stand for the options of a menu with the same icons (the tender
+   * Items tab's ways to add items, one card per Add items option). Secondary
+   * rather than the title's colour (`SectionTitle`) or a tinted chip
+   * (`DashboardCard`), as the tenders prototype draws those cards' icons.
+   * Decoration only (`aria-hidden`): the title names the card. Needs a title.
+   */
+  icon?: JSX.Element;
+  /**
    * What the card still needs, as a short note after the title on its line,
    * in the warning tone: the tender's Review and confirm window marks a step
    * holding a gap "· 1 to fix". Outside the heading, so the heading keeps the
@@ -123,11 +132,27 @@ export interface DetailCardProps {
  * caller owns the data, the actions' handlers, and the body's composition.
  * Lives inside a CardGrid when several are stacked.
  */
+/*
+ * The icon before a shown title. Its own component, so the icon prop is read
+ * (and its element built) only once a title is on screen, and only once: the
+ * resolved `children` serves both the test and the insertion.
+ */
+const TitleIcon = (props: { icon?: JSX.Element }): JSX.Element => {
+  const icon = children(() => props.icon);
+  return (
+    <Show when={icon()}>
+      <span class={styles.icon} aria-hidden="true">
+        {icon()}
+      </span>
+    </Show>
+  );
+};
+
 export const DetailCard = (props: DetailCardProps): JSX.Element => {
   // `actions`, `meta` and `subtitle` are lazy JSX getters read in both the
   // <Show> test and the insertion — resolve once so they aren't instantiated
-  // twice
-  // (kdd/solid-reactivity-pitfalls §3).
+  // twice (kdd/solid-reactivity-pitfalls §3). `icon` is resolved the same way
+  // inside TitleIcon, so it is built only when the title shows.
   const actions = children(() => props.actions);
   const subtitle = children(() => props.subtitle);
   const meta = children(() => props.meta);
@@ -161,6 +186,7 @@ export const DetailCard = (props: DetailCardProps): JSX.Element => {
                           {props.step}
                         </span>
                       </Show>
+                      <TitleIcon icon={props.icon} />
                       <Dynamic
                         component={heading()}
                         class={styles.title}

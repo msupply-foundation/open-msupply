@@ -33,13 +33,6 @@ export type TenderFrameFragment = {
   confirmedBy: {
   username: string;
 } | null;
-  statusHistory: Array<{
-  status: "PLANNING" | "CONFIRMED" | "ADVERTISED" | "RESPONSES_RECEIVED" | "EVALUATION" | "NEGOTIATION_AND_AWARD" | "FINALISED";
-  datetime: string;
-  user: {
-  username: string;
-} | null;
-}>;
 };
 
 export type TenderDocumentVersionFragment = {
@@ -65,7 +58,7 @@ export type TenderFrameResult = {
 };
 
 export const TenderFrame = {
-  query: "query tenderFrame($storeId: String!, $id: String!, $timezoneOffset: Int) {\n  tender(storeId: $storeId, id: $id, timezoneOffset: $timezoneOffset) {\n    __typename\n    ... on TenderNode {\n      ...TenderFrame\n    }\n  }\n}\n\nfragment TenderFrame on TenderNode {\n  id\n  storeId\n  number\n  status\n  sourcingType\n  advertisingRoute\n  description\n  method\n  term\n  contractPeriodYears\n  contractPeriodMonths\n  contractEndDate\n  reference\n  responseDeadlineDatetime\n  plannedAdvertisementDatetime\n  advertisedDatetime\n  finaliseReason\n  finaliseComment\n  finalisedDatetime\n  finaliseReasons\n  hshUploadStartedDatetime\n  hshUploadedDatetime\n  hshUploadedBy {\n    username\n  }\n  hshUrl\n  confirmedDatetime\n  confirmedBy {\n    username\n  }\n  statusHistory {\n    status\n    datetime\n    user {\n      username\n    }\n  }\n}",
+  query: "query tenderFrame($storeId: String!, $id: String!, $timezoneOffset: Int) {\n  tender(storeId: $storeId, id: $id, timezoneOffset: $timezoneOffset) {\n    __typename\n    ... on TenderNode {\n      ...TenderFrame\n    }\n  }\n}\n\nfragment TenderFrame on TenderNode {\n  id\n  storeId\n  number\n  status\n  sourcingType\n  advertisingRoute\n  description\n  method\n  term\n  contractPeriodYears\n  contractPeriodMonths\n  contractEndDate\n  reference\n  responseDeadlineDatetime\n  plannedAdvertisementDatetime\n  advertisedDatetime\n  finaliseReason\n  finaliseComment\n  finalisedDatetime\n  finaliseReasons\n  hshUploadStartedDatetime\n  hshUploadedDatetime\n  hshUploadedBy {\n    username\n  }\n  hshUrl\n  confirmedDatetime\n  confirmedBy {\n    username\n  }\n}",
 } as TypedDocument<TenderFrameResult, TenderFrameVariables>;
 
 export type FinaliseTenderVariables = {

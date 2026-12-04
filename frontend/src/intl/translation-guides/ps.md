@@ -98,6 +98,13 @@ Settled by the drafts, not yet by a Pashto reviewer.
 - **custom server** → _دودیز سرور_
 - **live (HSH, against a test server)** → _اصلي_ (not _ژوندی_)
 
+### Terms settled in the v3.5.0-RC backlog drafts (2026-12-02)
+
+- **device location (GPS)** → _موقعیت_; _ځای_ stays for a storage location
+- **pack (tenders)** → _بسته_, pl. _بستې_, as the tender screens already say (clashes with one of the words for batch: see open questions)
+- **price (tenders)** → _قیمت_ (the evaluation screen's word), not _نرخ_
+- **Open mSupply** stays in Latin script
+
 ## Right-to-left notes
 
 - **Arrows point the reading direction.** The one catalog string that translates `→`

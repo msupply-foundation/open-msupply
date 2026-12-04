@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { equipmentToCsv, type ExportRow } from './equipmentToCsv';
-import { format } from 'date-fns';
 import { parseImportDate } from '@/domain/csvImport';
 import { parseNeedsReplacement } from '../import/importParse';
-import { DATE_FNS_LOADERS, t } from '@/intl';
+import { exportDate, setLocale, t } from '@/intl';
+import { SUPPORTED_LOCALES } from '@/intl/locales';
 
 const row = (over: Partial<ExportRow> = {}): ExportRow =>
   ({
@@ -111,24 +111,29 @@ describe('the fixed columns', () => {
  * exported a register and fed it back got dates dropped as warnings and the
  * replacement flag silently cleared.
  *
- * `exportDate` is date-fns `P` under the app's own locale map, so these are the
- * shapes it actually produces — every one of them, from the map itself rather
- * than a hand-picked few, so a language added later cannot drift out of the
- * pairing unnoticed. Pinned here rather than in the import's own tests, because
- * it is the PAIRING that has to hold, and only this file knows what the export
- * writes. (Today that is `14/09/2026` for most, `14.09.2026` for ru and
- * `2026/09/14` for the Persian stand-in the Dari and Pashto catalogs use.)
+ * `exportDate` is each language's CLDR short date in Latin digits, so these are
+ * the shapes it actually produces — every one of them, from the supported set
+ * rather than a hand-picked few, so a language added later cannot drift out of
+ * the pairing unnoticed. Pinned here rather than in the import's own tests,
+ * because it is the PAIRING that has to hold, and only this file knows what
+ * the export writes. (Today that is `14/09/2026` for most, `14.09.2026` for
+ * ru and `2026/09/14` for Dari and Pashto.)
  */
 describe('what the export writes, the import reads back', () => {
   const day = new Date(2026, 8, 14); // 14 September 2026
 
-  it('every language’s short date', async () => {
-    for (const [language, load] of Object.entries(DATE_FNS_LOADERS)) {
-      const written = format(day, 'P', { locale: await load() });
-      expect(
-        parseImportDate(written),
-        `the import must read "${written}" (${language})`
-      ).toBe('2026-09-14');
+  it('every language’s short date', () => {
+    try {
+      for (const language of SUPPORTED_LOCALES) {
+        setLocale(language);
+        const written = exportDate(day);
+        expect(
+          parseImportDate(written),
+          `the import must read "${written}" (${language})`
+        ).toBe('2026-09-14');
+      }
+    } finally {
+      setLocale('en');
     }
   });
 

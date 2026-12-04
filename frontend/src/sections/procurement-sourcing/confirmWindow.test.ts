@@ -652,8 +652,8 @@ describe('OMS-REG-PRCM-SRC-04.16 the summary’s Source section names the route'
     expect(routeSummary({ route: 'HSH', suppliers: [] })).toBe(
       'heading.health-supply-hub'
     );
-    expect(en['tender.sourcing.summary-hsh']).toBe(
-      'After confirming, upload it to Health Supply Hub and invite suppliers there.'
+    expect(en['tender.sourcing.summary-hsh-publish']).toBe(
+      'After confirming, upload it to Health Supply Hub, then invite suppliers and publish it there.'
     );
     expect(reviewSourceLink('HSH', true)).toBe('tender.sourcing.review-source');
     expect(reviewSourceLink('HSH', false)).toBeUndefined();
