@@ -2150,6 +2150,39 @@ async fn the_home_currency_has_a_rate_of_1_and_stays_active() {
 
 // covers: OMS-REG-CDIO-01.24, .39, .110
 
+// covers: OMS-REG-CDIO-01.213
+#[actix_rt::test]
+async fn a_new_currency_code_must_be_three_capital_letters() {
+    let (_, service_provider, dir) = currency_setup("central_data_currency_code_letters").await;
+    let ctx = service_provider.basic_context().unwrap();
+
+    let path = write_file(
+        dir.path(),
+        currency_sheet(vec![
+            currency_row(["", "Dollar", "2", "FALSE", "", "TRUE"]),
+            // Lower case would let an active `lak` sit beside an active `LAK`.
+            currency_row(["", "lak", "8000", "FALSE", "", "TRUE"]),
+            currency_row(["", "LAK", "8000", "FALSE", "", "TRUE"]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (
+                2,
+                Some("code"),
+                "code must be three capital letters, such as USD"
+            ),
+            (
+                3,
+                Some("code"),
+                "code must be three capital letters, such as USD"
+            ),
+        ]
+    );
+}
+
 #[actix_rt::test]
 async fn a_code_two_active_currencies_share_asks_for_the_id() {
     let (connection, service_provider, dir) =

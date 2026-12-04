@@ -454,6 +454,7 @@ mod tests {
                 standalone_store_name: None,
                 standalone_admin_username: None,
                 standalone_admin_password: None,
+                standalone_home_currency_code: None,
                 workers: None,
                 inactivity_timeout_seconds: crate::settings::DEFAULT_INACTIVITY_TIMEOUT_SECONDS,
                 token_refresh_interval_seconds:
