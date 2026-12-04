@@ -61,6 +61,9 @@ diesel_string_enum! {
         OneOff,
         ContractPeriod,
         ContractEndDate,
+        /// The tender has no term, chosen as such. A tender whose term is empty hasn't had one
+        /// chosen yet.
+        NoTerm,
     }
 }
 

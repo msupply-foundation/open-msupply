@@ -220,6 +220,7 @@ const TENDER_VALUE_KEY: Record<string, Partial<Record<string, LocaleKey>>> = {
     ONE_OFF: 'label.one-off-purchase',
     CONTRACT_PERIOD: 'tender.plan.term-contract-period',
     CONTRACT_END_DATE: 'tender.plan.term-contract-end-date',
+    NO_TERM: 'tender.plan.term-none',
   },
   incoterm: Object.fromEntries(
     INCOTERMS.map(code => [

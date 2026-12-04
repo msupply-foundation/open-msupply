@@ -4,6 +4,7 @@ import {
   localisedDateTime,
   t,
   tPlural,
+  type LocaleKey,
 } from '@/intl';
 import type { TenderFrameFragment } from '../tender.generated';
 import { TENDER_STATUSES } from './tenderStatus';
@@ -13,6 +14,21 @@ import { TENDER_STATUSES } from './tenderStatus';
 // formatted the same way.
 
 type Tender = TenderFrameFragment;
+type TenderTerm = NonNullable<Tender['term']>;
+
+// Each term's own name — the Plan tab's Term radios, and the term wherever
+// it reads as just its name (One-off purchase, No term). The one place a new
+// term value needs a label in sections/; the activity log keeps its own map,
+// since domain/ can't import from here.
+const TERM_LABEL: Record<TenderTerm, LocaleKey> = {
+  ONE_OFF: 'label.one-off-purchase',
+  CONTRACT_PERIOD: 'tender.plan.term-contract-period',
+  CONTRACT_END_DATE: 'tender.plan.term-contract-end-date',
+  NO_TERM: 'tender.plan.term-none',
+};
+
+/** The term's own name: "One-off purchase", "No term"… */
+export const termLabel = (term: TenderTerm): string => t(TERM_LABEL[term]);
 
 /** RFQ, RFT, or Direct contracting for a direct-contracting tender. */
 export const methodText = (
@@ -97,8 +113,8 @@ export const contractPeriodText = (tender: PeriodFields): string => {
 };
 
 /**
- * "One-off purchase", the contract period ("2 years"), or "Until" and the end
- * date. Empty while the tender has no term.
+ * "One-off purchase", the contract period ("2 years"), "Until" and the end
+ * date, or "No term". Empty while no term is chosen yet.
  */
 export const termText = (
   tender: Pick<
@@ -107,16 +123,17 @@ export const termText = (
   >
 ): string => {
   switch (tender.term) {
-    case 'ONE_OFF':
-      return t('label.one-off-purchase');
     case 'CONTRACT_PERIOD':
       return contractPeriodText(tender);
     case 'CONTRACT_END_DATE':
       return tender.contractEndDate
         ? t('label.until-date', { date: localisedDate(tender.contractEndDate) })
         : '';
-    default:
+    case null:
       return '';
+    default:
+      // One-off purchase and No term read as just their name.
+      return termLabel(tender.term);
   }
 };
 
@@ -241,12 +258,12 @@ export const kindTags = (
 /**
  * The term as a tag says it, with no label beside it: "One-off purchase",
  * "Contract for 3 years" or "Contract until 31/12/2027". Empty while the
- * tender has no term.
+ * tender has no term, No term included: a tag saying so would tell nothing.
  */
 export const termTagText = (tender: FactsTender): string => {
   switch (tender.term) {
     case 'ONE_OFF':
-      return t('label.one-off-purchase');
+      return termLabel(tender.term);
     case 'CONTRACT_PERIOD': {
       const period = contractPeriodText(tender);
       return period ? t('tender.details.contract-for', { period }) : '';

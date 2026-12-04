@@ -99,6 +99,11 @@ async fn duplicate_tenders_copies_what_is_bought_and_how() {
         ..tender_row("end_date", 42, TenderStatus::Confirmed)
     };
     repo.upsert_one(&end_date).unwrap();
+    let no_term = TenderRow {
+        term: Some(TenderTerm::NoTerm),
+        ..tender_row("no_term", 40, TenderStatus::Confirmed)
+    };
+    repo.upsert_one(&no_term).unwrap();
 
     let before = Utc::now().naive_utc();
     // covers: OMS-REG-PRCM-OVW-03.17
@@ -106,11 +111,16 @@ async fn duplicate_tenders_copies_what_is_bought_and_how() {
     let results = service.duplicate_tenders(
         &context,
         &store_id,
-        vec!["finalised".to_string(), "end_date".to_string()],
+        vec![
+            "finalised".to_string(),
+            "end_date".to_string(),
+            "no_term".to_string(),
+        ],
     );
-    assert_eq!(results.len(), 2);
+    assert_eq!(results.len(), 3);
     let copy = results[0].result.as_ref().unwrap().clone();
     let end_date_copy = results[1].result.as_ref().unwrap().clone();
+    let no_term_copy = results[2].result.as_ref().unwrap().clone();
     assert_eq!(results[0].input, "finalised");
     assert_ne!(copy.id, end_date_copy.id);
 
@@ -138,6 +148,8 @@ async fn duplicate_tenders_copies_what_is_bought_and_how() {
     // covers: OMS-REG-PRCM-OVW-03.6
     assert_eq!(copy.incoterm, Some(Incoterm::Cip));
     assert_eq!(copy.term, Some(TenderTerm::ContractPeriod));
+    // covers: OMS-REG-PRCM-OVW-03.26
+    assert_eq!(no_term_copy.term, Some(TenderTerm::NoTerm));
     // covers: OMS-REG-PRCM-OVW-03.7
     assert_eq!(copy.advertising_route, Some(TenderAdvertisingRoute::Hsh));
     // covers: OMS-REG-PRCM-OVW-03.25

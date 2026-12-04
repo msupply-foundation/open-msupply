@@ -202,6 +202,7 @@ export const PlanTab: Component = () => {
     incoterm: createFocusTarget(),
     advertiseDate: createFocusTarget(),
     quoteDeadline: createFocusTarget(),
+    term: createFocusTarget(),
     contractPeriod: createFocusTarget(),
     contractEndDate: createFocusTarget(),
   };

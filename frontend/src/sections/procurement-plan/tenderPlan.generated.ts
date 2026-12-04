@@ -16,7 +16,7 @@ export type TenderPlanFieldsFragment = {
   customFields: unknown | null;
   plannedAdvertisementDatetime: string | null;
   responseDeadlineDatetime: string | null;
-  term: "ONE_OFF" | "CONTRACT_PERIOD" | "CONTRACT_END_DATE" | null;
+  term: "ONE_OFF" | "CONTRACT_PERIOD" | "CONTRACT_END_DATE" | "NO_TERM" | null;
   contractPeriodYears: number | null;
   contractPeriodMonths: number | null;
   contractEndDate: string | null;
@@ -25,7 +25,7 @@ export type TenderPlanFieldsFragment = {
   confirmedBy: {
   username: string;
 } | null;
-  confirmGaps: Array<"DESCRIPTION" | "METHOD" | "INCOTERM" | "ADVERTISEMENT_DATE" | "RESPONSE_DEADLINE" | "CONTRACT_PERIOD_LENGTH" | "CONTRACT_END_DATE" | "RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT" | "NO_LINES" | "INCOMPLETE_LINES" | "NO_INVITED_SUPPLIER" | "NO_ADVERTISING_ROUTE">;
+  confirmGaps: Array<"DESCRIPTION" | "METHOD" | "INCOTERM" | "ADVERTISEMENT_DATE" | "RESPONSE_DEADLINE" | "TERM" | "CONTRACT_PERIOD_LENGTH" | "CONTRACT_END_DATE" | "RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT" | "NO_LINES" | "INCOMPLETE_LINES" | "NO_INVITED_SUPPLIER" | "NO_ADVERTISING_ROUTE">;
 };
 
 export type TenderPlanVariables = {
@@ -69,7 +69,7 @@ export type UpdateTenderDetailsVariables = {
     value?: string | null;
   } | null;
     term?: {
-    value?: "ONE_OFF" | "CONTRACT_PERIOD" | "CONTRACT_END_DATE" | null;
+    value?: "ONE_OFF" | "CONTRACT_PERIOD" | "CONTRACT_END_DATE" | "NO_TERM" | null;
   } | null;
     contractPeriodYears?: {
     value?: number | null;
