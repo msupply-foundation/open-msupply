@@ -1,6 +1,7 @@
 use super::{version::Version, Migration, MigrationFragment};
 use crate::StorageConnection;
 
+mod legacy_deletes_on_v7_remote;
 mod requeue_failed_legacy_parent_deletes;
 
 pub(crate) struct V3_03_04;

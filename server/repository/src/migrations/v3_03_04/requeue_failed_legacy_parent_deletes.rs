@@ -1,6 +1,28 @@
+use super::legacy_deletes_on_v7_remote::{
+    is_v7_remote, rewrite_failed_legacy_deletes_as_v7, LegacyDelete,
+};
 use crate::migrations::*;
 
 pub(crate) struct Migrate;
+
+const REQUISITION: LegacyDelete = LegacyDelete {
+    legacy_table: "requisition",
+    table: "requisition",
+    store_id: "SELECT r.store_id FROM requisition r WHERE r.id = sync_buffer.record_id",
+    transfer_store_id: "SELECT s.id FROM requisition r
+        JOIN name_link requisition_name_link ON requisition_name_link.id = r.name_link_id
+        JOIN name_link store_name_link ON store_name_link.name_id = requisition_name_link.name_id
+        JOIN store s ON s.name_link_id = store_name_link.id
+        WHERE r.id = sync_buffer.record_id
+        LIMIT 1",
+};
+
+const INVOICE: LegacyDelete = LegacyDelete {
+    legacy_table: "transact",
+    table: "invoice",
+    store_id: "SELECT i.store_id FROM invoice i WHERE i.id = sync_buffer.record_id",
+    transfer_store_id: "SELECT i.name_store_id FROM invoice i WHERE i.id = sync_buffer.record_id",
+};
 
 impl MigrationFragment for Migrate {
     fn identifier(&self) -> &'static str {
@@ -14,7 +36,19 @@ impl MigrationFragment for Migrate {
     ///
     /// Only a delete that is still the latest buffer row for its record, so a record that
     /// was sent again after its delete failed is left alone.
+    ///
+    /// On a remote site already on v7 the failed deletes of requisitions and invoices are
+    /// rewritten as v7 rows instead, see `rewrite_failed_legacy_deletes_as_v7`. The other
+    /// three tables are left as they are there: the v7 integration on a remote refuses
+    /// purchase orders and purchase order lines, and nothing on a v7 site reads a pending
+    /// legacy row.
     fn migrate(&self, connection: &StorageConnection) -> anyhow::Result<()> {
+        if is_v7_remote(connection)? {
+            rewrite_failed_legacy_deletes_as_v7(connection, &REQUISITION)?;
+            rewrite_failed_legacy_deletes_as_v7(connection, &INVOICE)?;
+            return Ok(());
+        }
+
         sql!(
             connection,
             r#"
@@ -54,12 +88,17 @@ mod test {
         migrations::{v3_03_04::V3_03_04, *},
         test_db::*,
     };
-    use diesel::{prelude::*, sql_query, RunQueryDsl};
+    use diesel::{connection::SimpleConnection, prelude::*, sql_query, RunQueryDsl};
 
     table! {
         sync_buffer (cursor) {
             cursor -> Integer,
             is_integrated -> Bool,
+            table_name -> Text,
+            sync_version -> Text,
+            source_site_id -> Integer,
+            store_id -> Nullable<Text>,
+            transfer_store_id -> Nullable<Text>,
         }
     }
 
@@ -143,5 +182,110 @@ mod test {
         super::Migrate.migrate(&connection).unwrap();
 
         assert_eq!(pending(&connection), vec![1, 2, 3, 4, 5]);
+    }
+
+    /// On a remote site already on v7, the failed legacy deletes of a requisition and an
+    /// invoice become pending v7 rows with the stores of the record; the other tables and
+    /// a record that is no longer here are left as they are.
+    #[actix_rt::test]
+    async fn rewrites_failed_legacy_deletes_as_v7_on_a_v7_remote() {
+        let SetupResult { connection, .. } = setup_test(SetupOption {
+            db_name: "migration_requeue_failed_legacy_parent_deletes_v7_remote",
+            version: Some(V3_03_04.version()),
+            ..Default::default()
+        })
+        .await;
+
+        // This site has `our_store`. The requisition and the invoice belong to
+        // `their_store` on another site, with `our_store` as the other party.
+        connection
+            .lock()
+            .connection()
+            .batch_execute(
+                r#"
+                DELETE FROM key_value_store WHERE id = 'SETTINGS_SYNC_VERSION';
+                INSERT INTO key_value_store (id, value_string) VALUES ('SETTINGS_SYNC_VERSION', 'V7');
+                INSERT INTO key_value_store (id, value_int) VALUES
+                    ('SYNC_PUSH_CURSOR_V7', 10),
+                    ('SETTINGS_SYNC_CENTRAL_SERVER_SITE_ID', 2);
+
+                INSERT INTO name (id, type, is_customer, is_supplier, code, name) VALUES
+                    ('our_name', 'FACILITY', true, true, 'OUR', 'Our store'),
+                    ('their_name', 'FACILITY', true, true, 'THEIR', 'Their store');
+                INSERT INTO name_link (id, name_id) VALUES
+                    ('our_name', 'our_name'),
+                    ('their_name', 'their_name');
+                INSERT INTO store (id, name_link_id, code, site_id) VALUES
+                    ('our_store', 'our_name', 'OUR', 100),
+                    ('their_store', 'their_name', 'THEIR', 200);
+
+                INSERT INTO requisition (id, name_link_id, store_id, requisition_number, type, status, created_datetime, max_months_of_stock, min_months_of_stock) VALUES
+                    ('requisition', 'our_name', 'their_store', 1, 'REQUEST', 'DRAFT', '2026-01-01 00:00:00', 3.0, 1.0);
+                INSERT INTO invoice (id, name_link_id, name_store_id, store_id, invoice_number, type, status, created_datetime, currency_rate, on_hold, is_cancellation, charges_local_currency, charges_foreign_currency) VALUES
+                    ('invoice', 'our_name', 'our_store', 'their_store', 1, 'OUTBOUND_SHIPMENT', 'PICKED', '2026-01-01 00:00:00', 1.0, false, false, 0, 0);
+                "#,
+            )
+            .unwrap();
+
+        let delete = |table_name, id| (table_name, id, "DELETE");
+        insert_row(
+            &connection,
+            1,
+            delete("requisition", "requisition"),
+            "V5_V6",
+            "ERROR",
+        );
+        insert_row(&connection, 2, delete("transact", "invoice"), "V5_V6", "ERROR");
+        // The record is no longer here
+        insert_row(&connection, 3, delete("transact", "gone"), "V5_V6", "ERROR");
+        // Tables the v7 integration on a remote does not take
+        insert_row(&connection, 4, delete("purchase_order", "a"), "V5_V6", "ERROR");
+        insert_row(
+            &connection,
+            5,
+            delete("purchase_order_line", "a"),
+            "V5_V6",
+            "ERROR",
+        );
+        insert_row(
+            &connection,
+            6,
+            delete("vaccine_vial_monitor_status", "a"),
+            "V5_V6",
+            "ERROR",
+        );
+
+        super::Migrate.migrate(&connection).unwrap();
+
+        assert_eq!(pending(&connection), vec![1, 2]);
+
+        let rewritten: Vec<(i32, String, String, i32, Option<String>, Option<String>)> =
+            sync_buffer::table
+                .filter(sync_buffer::is_integrated.eq(false))
+                .select((
+                    sync_buffer::cursor,
+                    sync_buffer::table_name,
+                    sync_buffer::sync_version,
+                    sync_buffer::source_site_id,
+                    sync_buffer::store_id,
+                    sync_buffer::transfer_store_id,
+                ))
+                .order(sync_buffer::cursor)
+                .load(connection.lock().connection())
+                .unwrap();
+        let v7_row = |cursor, table_name: &str| {
+            (
+                cursor,
+                table_name.to_string(),
+                "V7".to_string(),
+                2,
+                Some("their_store".to_string()),
+                Some("our_store".to_string()),
+            )
+        };
+        assert_eq!(
+            rewritten,
+            vec![v7_row(1, "requisition"), v7_row(2, "invoice")]
+        );
     }
 }
