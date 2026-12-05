@@ -355,7 +355,7 @@ mod test {
             .unwrap();
 
         let updated_stockline = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&mock_stock_line_a().id)
+            .find_one_by_id_any_store(&mock_stock_line_a().id)
             .unwrap()
             .unwrap();
 
@@ -395,7 +395,7 @@ mod test {
             .unwrap();
 
         let updated_stockline = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&mock_stock_line_b().id)
+            .find_one_by_id_any_store(&mock_stock_line_b().id)
             .unwrap()
             .unwrap();
 
@@ -415,6 +415,67 @@ mod test {
             updated_stockline.total_number_of_packs,
             mock_stock_line_b().total_number_of_packs - 10.5
         );
+    }
+
+    // OMS-REG-SMV-02.16
+    #[actix_rt::test]
+    async fn insert_inventory_adjustment_addition_keeps_manufacture_details() {
+        use chrono::NaiveDate;
+        use repository::{InvoiceLineRowRepository, mock::mock_name_store_b};
+
+        let (_, connection, connection_manager, _) = setup_all(
+            "insert_inventory_adjustment_addition_keeps_manufacture_details",
+            MockDataInserts::all(),
+        )
+        .await;
+
+        let manufacture_date = NaiveDate::from_ymd_opt(2025, 3, 14);
+        let stock_line = repository::StockLineRow {
+            manufacturer_id: Some(mock_name_store_b().id),
+            manufacture_date,
+            ..mock_stock_line_a()
+        };
+        StockLineRowRepository::new(&connection)
+            .upsert_one(&stock_line)
+            .unwrap();
+
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_a().id, mock_user_account_a().id)
+            .unwrap();
+
+        let created_invoice = service_provider
+            .invoice_service
+            .insert_inventory_adjustment(
+                &context,
+                InsertInventoryAdjustment {
+                    stock_line_id: stock_line.id.clone(),
+                    adjustment: 2.0,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+
+        let updated_stock_line = StockLineRowRepository::new(&connection)
+            .find_one_by_id_any_store(&stock_line.id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            updated_stock_line.manufacturer_id,
+            Some(mock_name_store_b().id)
+        );
+        assert_eq!(updated_stock_line.manufacture_date, manufacture_date);
+        assert_eq!(
+            updated_stock_line.total_number_of_packs,
+            stock_line.total_number_of_packs + 2.0
+        );
+
+        let lines = InvoiceLineRowRepository::new(&connection)
+            .find_many_by_invoice_id(&created_invoice.invoice_row.id)
+            .unwrap();
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].manufacturer_id, Some(mock_name_store_b().id));
+        assert_eq!(lines[0].manufacture_date, manufacture_date);
     }
 
     // Timeline: stock received 10 packs (5 days ago), 8 picked out (2 days ago), current = 2.
@@ -654,7 +715,7 @@ mod test {
     // backdated_datetime + verified_datetime on the resulting invoice.
     #[actix_rt::test]
     async fn insert_inventory_adjustment_backdated_addition_success() {
-        use chrono::{Duration, Utc};
+        use chrono::{Duration, SubsecRound, Utc};
         use repository::{PreferenceRow, PreferenceRowRepository};
 
         let (_, connection, connection_manager, _) = setup_all(
@@ -681,7 +742,7 @@ mod test {
             .unwrap();
         let service = service_provider.invoice_service;
 
-        let three_days_ago = Utc::now() - Duration::days(3);
+        let three_days_ago = Utc::now().trunc_subsecs(6) - Duration::days(3);
 
         let starting_available = mock_stock_line_a().available_number_of_packs;
         let starting_total = mock_stock_line_a().total_number_of_packs;
@@ -701,7 +762,7 @@ mod test {
 
         // Stock line was incremented
         let updated_stockline = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&mock_stock_line_a().id)
+            .find_one_by_id_any_store(&mock_stock_line_a().id)
             .unwrap()
             .unwrap();
         assert_eq!(

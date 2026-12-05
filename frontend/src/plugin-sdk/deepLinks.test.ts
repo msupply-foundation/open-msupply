@@ -9,6 +9,7 @@ import {
   expiringSoonStockPath,
   inboundShipmentListPath,
   internalOrderListPath,
+  itemStockPath,
   lowStockItemsPath,
   outboundShipmentListPath,
   outOfStockItemsPath,
@@ -48,7 +49,7 @@ const wednesday = new Date(2026, 6, 22); // 2026-07-22
 describe('task-list targets', () => {
   // The registry's own spellings (src/nav/navConfig.ts), one builder each, so
   // a plugin tile never hand-encodes a host route (OMS-REG-PLG-04.6/.9;
-  // plugins/cook_islands/ui-surface.md § S2).
+  // private/plugins/cook_islands/ui-surface.md § S2).
   it('names each core list as the navigation registry spells it', () => {
     expect(inboundShipmentListPath()).toBe('replenishment/inbound-shipment');
     expect(outboundShipmentListPath()).toBe('distribution/outbound-shipment');
@@ -61,7 +62,7 @@ describe('task-list targets', () => {
 
   it('addresses one stocktake as the section routes it (:stocktakeId)', () => {
     // The record page behind a count — the Cook Islands count log's row
-    // target (plugins/cook_islands/ui-surface.md § S5). The segment is
+    // target (private/plugins/cook_islands/ui-surface.md § S5). The segment is
     // encoded so an id can never smuggle a separator.
     expect(stocktakeDetailPath('abc123')).toBe('inventory/stocktakes/abc123');
     expect(stocktakeDetailPath('a/b')).toBe('inventory/stocktakes/a%2Fb');
@@ -73,6 +74,22 @@ describe('stock paths', () => {
     expect(stockListPath()).toBe('inventory/stock');
   });
 
+  // spec/items rules — the item page's stock on hand links to the register
+  // filtered to this item; searched by code, as the old UI did (#1790). The
+  // link's own filter replaces the list's default, so expired lines (which
+  // the figure counts) show too.
+  it("one item's stock searches the register by the item's code", () => {
+    expect(filterOf(itemStockPath('PARA500'))).toEqual({
+      search: { like: 'PARA500' },
+    });
+  });
+
+  it("encodes a code's URL-special characters", () => {
+    expect(filterOf(itemStockPath('A&B #1'))).toEqual({
+      search: { like: 'A&B #1' },
+    });
+  });
+
   // OMS-REG-DB-01.41 — expired: expiry before today (#1786).
   it('expired filters expiry < today', () => {
     expect(filterOf(expiredStockPath(wednesday))).toEqual({
@@ -81,15 +98,27 @@ describe('stock paths', () => {
   });
 
   // OMS-REG-DB-01.42, D71 — expiring soon: exactly the count's window,
-  // [today, today + 30d] — a batch expiring today is still usable.
-  it('expiring soon spans today … today + 30 days', () => {
+  // [today, today + 29d] — a batch expiring today is still usable.
+  it('expiring soon spans today … today + 29 days', () => {
     expect(DAYS_TILL_EXPIRED).toBe(30);
     expect(filterOf(expiringSoonStockPath(wednesday))).toEqual({
       expiryDate: {
         afterOrEqualTo: '2026-07-22', // today — not yet expired
-        beforeOrEqualTo: '2026-08-21', // +30d
+        beforeOrEqualTo: '2026-08-20', // +29d — day 30 is one-to-three-months
       },
     });
+  });
+
+  // OMS-REG-DB-01.43 — expiring soon and one-to-three-months don't overlap:
+  // the slice starts the day after the soon window ends.
+  it('one-to-three-months starts the day after expiring soon ends', () => {
+    const soonEnd = filterOf(expiringSoonStockPath(wednesday)).expiryDate as {
+      beforeOrEqualTo: string;
+    };
+    const threeStart = filterOf(expiringNextThreeMonthsStockPath(wednesday))
+      .expiryDate as { afterOrEqualTo: string };
+    expect(soonEnd.beforeOrEqualTo).toBe('2026-08-20');
+    expect(threeStart.afterOrEqualTo).toBe('2026-08-21');
   });
 
   // OMS-REG-DB-01.44 — the fixed 30–89-day slice: the 90th day is excluded.

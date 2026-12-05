@@ -16,8 +16,7 @@ import { ConfirmDialog } from '../feedback/ConfirmDialog';
 import { Spinner } from '../feedback/Spinner';
 import { IconButton } from '../buttons/IconButton';
 import { Text } from '../typography/Text';
-import { UploadZone } from '../inputs/UploadZone';
-import type { FileRejection } from '../inputs/uploadFiles';
+import { DocumentUploadSection } from './DocumentUploadSection';
 import styles from './DocumentUploadPanel.module.css';
 
 /** A record document as shown in the list. Shapes to the generated GraphQL
@@ -39,6 +38,11 @@ export interface DocumentFile {
   uploadedBy?: string | null;
   /** Versioned list: this row's version number (1 = the first upload). */
   version?: number;
+  /** Versioned list: what this version's Uploaded cell reads in place of its
+   * upload date, already translated — a caller's own words for when and how
+   * the version arrived (a returned quote template's "Quotes loaded from this
+   * file _date and time_"). Unset, the cell shows the upload date. */
+  caption?: string;
   /** Versioned list: the earlier versions of this document, newest first,
    * each reachable from the row. */
   previousVersions?: DocumentFile[];
@@ -50,11 +54,11 @@ export interface DocumentUploadPanelProps {
    * */
   onUpload?: (files: File[]) => void;
   onDelete?: (document: DocumentFile) => void;
-  onRejected?: (rejections: FileRejection<File>[]) => void;
   /** Hide the upload zone even when `onUpload` is given (e.g. read-only
    * status). */
   canUpload?: boolean;
-  /** Accept list + per-file size limit, forwarded to the upload zone. */
+  /** Accept list + per-file size limit, forwarded to the upload zone and
+   * named in the dialog that reports a refused file. */
   accept?: string;
   maxSize?: number;
   /**
@@ -64,6 +68,26 @@ export interface DocumentUploadPanelProps {
    * beside them.
    */
   listHeading?: string;
+  /**
+   * The line shown when there are no documents, already translated. Defaults
+   * to "No documents uploaded". `null` shows nothing: an empty panel ends at
+   * its upload area (the tender Plan tab's documents cards).
+   */
+  emptyText?: string | null;
+  /**
+   * Leave out the "Upload documents" and list headings, for a panel whose
+   * surface already says what it holds — a card titled for its documents
+   * (the tender Plan tab). The upload zone's own words and the list's column
+   * headers name the two halves. Off by default: a Documents tab keeps both.
+   */
+  headingsHidden?: boolean;
+  /**
+   * Fill the width of what holds the panel, with no padding of its own,
+   * instead of the default centred 48rem measure — for a panel inside a card,
+   * whose edges and padding already frame it (the tender Plan tab). Off by
+   * default: a Documents tab keeps the centred measure.
+   */
+  fullWidth?: boolean;
   /**
    * Each row is a document with versions rather than a single upload: the
    * list gains Uploaded by and Version columns (reading the rows' version
@@ -94,12 +118,45 @@ const FileTypeIcon = (props: { fileName: string }): JSX.Element => (
 const date = (value: string | null | undefined): string =>
   value ? localisedDate(value) : '';
 
+// A versioned row's Uploaded cell: the caller's caption for the version where
+// it gives one, else the upload date.
+const uploadedText = (document: DocumentFile): string =>
+  document.caption ?? date(document.createdDatetime);
+
 // The column name a cell carries for the narrow layout, where the header row
 // is gone and each value has to say what it is (rendered by CSS from the
 // attribute, so the copy stays translated). Omitted where the cell is blank,
 // so an unrecorded uploader shows nothing rather than a bare label.
 const label = (key: LocaleKey, value: unknown): string | undefined =>
   value === null || value === undefined || value === '' ? undefined : t(key);
+
+/**
+ * The line an empty list shows: the caller's, the default ("No documents
+ * have been uploaded"), or none at all for `emptyText={null}`.
+ */
+export const emptyListText = (
+  emptyText: string | null | undefined
+): string | undefined =>
+  emptyText === null
+    ? undefined
+    : (emptyText ?? t('messages.no-documents-uploaded'));
+
+/**
+ * Whether the list's block shows. It always does with a heading or a row; an
+ * empty, headless list shows only with a line to say so or an open failure to
+ * report, so `emptyText={null}` without headings leaves no gap under the
+ * upload area.
+ */
+export const showsDocumentList = (list: {
+  documentCount: number;
+  emptyText: string | null | undefined;
+  headingsHidden: boolean | undefined;
+  openError: string | undefined;
+}): boolean =>
+  list.documentCount > 0 ||
+  !list.headingsHidden ||
+  emptyListText(list.emptyText) !== undefined ||
+  list.openError !== undefined;
 
 /** The row awaiting its removal confirmation. `earlierVersion` marks one from
  * an unfolded versions list, so the confirm can say which version goes. */
@@ -145,6 +202,16 @@ export const confirmDeleteMessage = (
  * action. Opening is fully determined by the row's url + fileName, so the panel
  * owns that too.
  *
+ * A file the zone refuses (not an accepted type, or over `maxSize`) is
+ * reported by the panel too, in a dialog naming each refused file and what
+ * the zone does take (DocumentUploadSection).
+ *
+ * Inside a surface that already names its documents (a card titled for
+ * them), `headingsHidden` drops the two headings, `fullWidth` lets the panel
+ * fill the card instead of its centred measure, and `emptyText={null}` lets
+ * an empty panel end at its upload area. Each is off by default, so a
+ * Documents tab keeps its headings, measure and empty line.
+ *
  * `versioned` adds the document-versions columns — who uploaded the row's
  * version and when, and the version number — and lets a row unfold its
  * earlier versions beneath it — the same
@@ -169,16 +236,35 @@ export const DocumentUploadPanel = (
     'documents',
     'onUpload',
     'onDelete',
-    'onRejected',
     'canUpload',
     'accept',
     'maxSize',
     'listHeading',
+    'emptyText',
+    'headingsHidden',
+    'fullWidth',
     'versioned',
   ]);
 
   const showUpload = () => local.canUpload !== false && !!local.onUpload;
+  const showHeadings = () => !local.headingsHidden;
+  // Whether any version carries a caption: the Uploaded track then widens.
+  const hasCaption = () =>
+    local.documents.some(
+      document =>
+        document.caption !== undefined ||
+        (document.previousVersions ?? []).some(
+          version => version.caption !== undefined
+        )
+    );
   const [openError, setOpenError] = createSignal<string>();
+  const showList = () =>
+    showsDocumentList({
+      documentCount: local.documents.length,
+      emptyText: local.emptyText,
+      headingsHidden: local.headingsHidden,
+      openError: openError(),
+    });
   // The row whose file is being fetched/handed to the OS — its name shows a
   // small spinner (a large document takes seconds to download on Android),
   // and further opens are ignored until it lands. Cleared unconditionally so
@@ -290,9 +376,9 @@ export const DocumentUploadPanel = (
         </span>
         <span
           class={styles.date}
-          data-label={label('label.uploaded', row.document.createdDatetime)}
+          data-label={label('label.uploaded', uploadedText(row.document))}
         >
-          {date(row.document.createdDatetime)}
+          {uploadedText(row.document)}
         </span>
         <span
           class={styles.version}
@@ -310,27 +396,33 @@ export const DocumentUploadPanel = (
   );
 
   return (
-    <div class={styles.panel} data-versioned={local.versioned || undefined}>
+    <div
+      class={styles.panel}
+      data-versioned={local.versioned || undefined}
+      data-full-width={local.fullWidth || undefined}
+    >
       <Show when={showUpload()}>
         <section>
-          <Text variant="heading" level={3} class={styles.heading}>
-            {t('heading.upload-documents')}
-          </Text>
-          <UploadZone
-            onFiles={files => local.onUpload?.(files)}
-            onRejected={local.onRejected}
+          <DocumentUploadSection
+            headingHidden={local.headingsHidden}
+            onUpload={files => local.onUpload?.(files)}
             accept={local.accept}
             maxSize={local.maxSize}
-            multiple
-            inputTestId="document-upload-input"
           />
         </section>
       </Show>
 
-      <div class={styles.list} data-versioned={local.versioned || undefined}>
-        <Text variant="heading" level={3} class={styles.heading}>
-          {local.listHeading ?? t('heading.uploaded-documents')}
-        </Text>
+      <div
+        class={styles.list}
+        hidden={!showList()}
+        data-versioned={local.versioned || undefined}
+        data-captioned={(local.versioned && hasCaption()) || undefined}
+      >
+        <Show when={showHeadings()}>
+          <Text variant="heading" level={3} class={styles.heading}>
+            {local.listHeading ?? t('heading.uploaded-documents')}
+          </Text>
+        </Show>
         <Show when={openError()}>
           <Alert severity="error" class={styles.openError}>
             {openError()}
@@ -339,7 +431,9 @@ export const DocumentUploadPanel = (
         <Show
           when={local.documents.length > 0}
           fallback={
-            <p class={styles.empty}>{t('messages.no-documents-uploaded')}</p>
+            <Show when={emptyListText(local.emptyText)}>
+              {text => <p class={styles.empty}>{text()}</p>}
+            </Show>
           }
         >
           {/* The header row belongs to the POPULATED list, not the empty one:
@@ -400,10 +494,10 @@ export const DocumentUploadPanel = (
                             class={styles.date}
                             data-label={label(
                               'label.uploaded',
-                              document.createdDatetime
+                              uploadedText(document)
                             )}
                           >
-                            {date(document.createdDatetime)}
+                            {uploadedText(document)}
                           </span>
                           <span
                             class={styles.version}

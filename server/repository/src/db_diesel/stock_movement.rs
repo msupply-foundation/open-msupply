@@ -1,7 +1,7 @@
 use super::StorageConnection;
 
 use crate::{
-    DatetimeFilter, EqualFilter, RepositoryError,
+    DBType, DatetimeFilter, EqualFilter, RepositoryError,
     diesel_macros::{apply_date_time_filter, apply_equal_filter},
 };
 use chrono::NaiveDateTime;
@@ -68,22 +68,7 @@ impl<'a> StockMovementRepository<'a> {
         &self,
         filter: Option<StockMovementFilter>,
     ) -> Result<Vec<StockMovementRow>, RepositoryError> {
-        // Query StockMovement
-        let mut query = stock_movement::table.into_boxed();
-
-        if let Some(f) = filter {
-            let StockMovementFilter {
-                item_id,
-                datetime,
-                store_id,
-                stock_line_id,
-            } = f;
-
-            apply_equal_filter!(query, item_id, stock_movement::item_id);
-            apply_equal_filter!(query, store_id, stock_movement::store_id);
-            apply_equal_filter!(query, stock_line_id, stock_movement::stock_line_id);
-            apply_date_time_filter!(query, datetime, stock_movement::datetime);
-        }
+        let query = create_filtered_query(filter);
 
         // Debug diesel query
         // println!(
@@ -93,6 +78,38 @@ impl<'a> StockMovementRepository<'a> {
 
         Ok(query.load::<StockMovementRow>(self.connection.lock().connection())?)
     }
+
+    /// When the earliest matching movement happened, or None when nothing matches.
+    pub fn earliest_datetime(
+        &self,
+        filter: StockMovementFilter,
+    ) -> Result<Option<NaiveDateTime>, RepositoryError> {
+        Ok(create_filtered_query(Some(filter))
+            .select(diesel::dsl::min(stock_movement::datetime))
+            .first::<Option<NaiveDateTime>>(self.connection.lock().connection())?)
+    }
+}
+
+type BoxedStockMovementQuery = stock_movement::BoxedQuery<'static, DBType>;
+
+fn create_filtered_query(filter: Option<StockMovementFilter>) -> BoxedStockMovementQuery {
+    let mut query = stock_movement::table.into_boxed();
+
+    if let Some(f) = filter {
+        let StockMovementFilter {
+            item_id,
+            datetime,
+            store_id,
+            stock_line_id,
+        } = f;
+
+        apply_equal_filter!(query, item_id, stock_movement::item_id);
+        apply_equal_filter!(query, store_id, stock_movement::store_id);
+        apply_equal_filter!(query, stock_line_id, stock_movement::stock_line_id);
+        apply_date_time_filter!(query, datetime, stock_movement::datetime);
+    }
+
+    query
 }
 
 impl StockMovementFilter {
@@ -373,6 +390,34 @@ mod test {
                     stock_line_id: None,
                 },
             ]
+        );
+
+        // The earliest counted movement, from the same rows.
+        let item_a_in_store = || {
+            StockMovementFilter::new()
+                .store_id(EqualFilter::equal_to(store().id))
+                .item_id(EqualFilter::equal_to(mock_item_a().id))
+        };
+        assert_eq!(
+            stock_movement_repo
+                .earliest_datetime(item_a_in_store())
+                .unwrap(),
+            NaiveDate::from_ymd_opt(2020, 11, 2)
+                .unwrap()
+                .and_hms_opt(0, 0, 0)
+        );
+        assert_eq!(
+            stock_movement_repo
+                .earliest_datetime(
+                    item_a_in_store().datetime(DatetimeFilter::before_or_equal_to(
+                        NaiveDate::from_ymd_opt(2020, 11, 1)
+                            .unwrap()
+                            .and_hms_opt(0, 0, 0)
+                            .unwrap()
+                    ))
+                )
+                .unwrap(),
+            None
         );
 
         // Merge items

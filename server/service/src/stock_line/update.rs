@@ -2,7 +2,7 @@ use super::query::get_stock_line;
 use crate::{
     NullableUpdate, SingleRecordError,
     activity_log::activity_log_entry_with_diff,
-    check_item_variant_exists, check_location_exists, check_location_type_is_valid,
+    check_item_variant_exists, check_location_in_store, check_location_type_is_valid,
     common::{CommonStockLineError, check_stock_line_exists},
     service_provider::ServiceContext,
     validate::{
@@ -117,7 +117,7 @@ fn validate(
         value: Some(location),
     }) = &input.location
     {
-        if !check_location_exists(connection, store_id, &location.clone())? {
+        if !check_location_in_store(connection, store_id, &location.clone())? {
             return Err(LocationDoesNotExist);
         }
 

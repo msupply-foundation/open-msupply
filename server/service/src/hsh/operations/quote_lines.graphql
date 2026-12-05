@@ -1,0 +1,29 @@
+query QuoteLines($organisationId: String!, $quoteIds: [String!]!, $first: Int!, $offset: Int!) {
+  quoteLines(
+    organisationId: $organisationId
+    filter: { quoteId: { equalAny: $quoteIds } }
+    page: { first: $first, offset: $offset }
+  ) {
+    ... on QuoteLineConnector {
+      totalCount
+      nodes {
+        id
+        quoteId
+        tenderRequestLineId
+        itemCode
+        supplierItemId
+        manufacturerId
+        packSize
+        numberOfPacks
+        pricePerPack
+        currency
+        expiryPeriod
+        deliveryLeadTime
+        methodOfDelivery
+        supplierNotes
+        createdDatetime
+        modifiedDatetime
+      }
+    }
+  }
+}

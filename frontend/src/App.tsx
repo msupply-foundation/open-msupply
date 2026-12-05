@@ -9,6 +9,7 @@ import {
   Switch,
 } from 'solid-js';
 import type { Component, JSX } from 'solid-js';
+import { I18nProvider } from '@kobalte/core/i18n';
 import {
   Navigate,
   Route,
@@ -18,7 +19,7 @@ import {
 } from '@solidjs/router';
 import { graphqlFetch } from './api/graphql';
 import { detectLocale, initialiseLocale, isRtl, locale, t } from './intl';
-import { InitialisationStatus } from './api/initialisation.generated';
+import { InitialisationStatusAtStartup } from './api/initialisation.generated';
 import { fetchServerInfo } from './api/serverInfo';
 import { fetchDisplaySettings } from './api/displaySettings';
 import { authUser, checkAuth, startActivityTracking } from './auth/authContext';
@@ -46,6 +47,8 @@ import { stockRoutes } from './sections/stock';
 import { outboundShipmentsRoutes } from './sections/outbound-shipments';
 import { inboundShipmentsRoutes } from './sections/inbound-shipments';
 import { purchaseOrdersRoutes } from './sections/purchase-orders';
+import { procurementRoutes } from './sections/procurement';
+import { procurementOverviewRoutes } from './sections/procurement-overview';
 import { internalOrdersRoutes } from './sections/internal-orders';
 import { requisitionsRoutes } from './sections/requisitions';
 import { rnrFormsRoutes } from './sections/rnr-forms';
@@ -65,6 +68,7 @@ import { manageReportsRoutes } from './sections/manage-reports';
 import { reportsRoutes } from './sections/reports';
 import { settingsRoutes } from './sections/settings';
 import { sitesRoutes } from './sections/sites';
+import { centralDataRoutes } from './sections/central-data';
 import { helpRoutes, helpDocumentsRoutes } from './sections/help';
 import { globalPreferencesRoutes } from './sections/global-preferences';
 import { customFieldsRoutes } from './sections/custom-fields';
@@ -84,6 +88,7 @@ import { StaleBundleModal } from './StaleBundleModal';
 import { ManualScanInput } from './platform/ManualScanInput';
 import { CameraScanOverlay } from './platform/CameraScanOverlay';
 import { startStaleBundleWatch } from './staleBundle';
+import { startKeepingFocusedFieldInView } from './ui/utils/keepFocusedFieldInView';
 import { PluginGate } from './plugins/PluginGate';
 import { LegacyTableImportGate } from './legacyTableImport/LegacyTableImportGate';
 import { pluginPageRoutes } from './plugins/pluginPages';
@@ -119,6 +124,14 @@ const sectionRoutes: Record<string, () => JSX.Element> = {
   'replenishment/r-and-r-forms': rnrFormsRoutes,
   'replenishment/inbound-shipment': inboundShipmentsRoutes,
   'replenishment/purchase-order': purchaseOrdersRoutes,
+  // Procurement is one destination built by two verticals: the tenders list
+  // (procurement/overview) at `/` and a tender's page (procurement) at `/:id`.
+  'replenishment/procurement': () => (
+    <>
+      {procurementOverviewRoutes()}
+      {procurementRoutes()}
+    </>
+  ),
   'catalogue/assets': assetCatalogueRoutes,
   'catalogue/items': itemsRoutes,
   'catalogue/master-lists': masterListsRoutes,
@@ -137,6 +150,7 @@ const sectionRoutes: Record<string, () => JSX.Element> = {
   reports: reportsRoutes,
   settings: settingsRoutes,
   'manage/sites': sitesRoutes,
+  'manage/central-data': centralDataRoutes,
   'manage/global-preferences': globalPreferencesRoutes,
   help: helpRoutes,
   'manage/campaigns': campaignsRoutes,
@@ -218,7 +232,7 @@ export const App: Component = () => {
     // Site branding rides along for the same reason: the login and
     // initialisation screens are themed, so it must land before they render.
     const [status] = await Promise.all([
-      graphqlFetch(InitialisationStatus, {}),
+      graphqlFetch(InitialisationStatusAtStartup, {}),
       fetchServerInfo(),
       fetchDisplaySettings(),
     ]);
@@ -242,9 +256,13 @@ export const App: Component = () => {
     void runStartup();
     const stopTracking = startActivityTracking();
     const stopStaleBundleWatch = startStaleBundleWatch();
+    // The on-screen keyboard shrinking the page must not leave the focused
+    // field under it, however the field got focus (#2593).
+    const stopKeepingFieldInView = startKeepingFocusedFieldInView();
     onCleanup(() => {
       stopTracking();
       stopStaleBundleWatch();
+      stopKeepingFieldInView();
     });
   });
 
@@ -257,7 +275,11 @@ export const App: Component = () => {
   });
 
   return (
-    <>
+    // Kobalte's parts (tabs, menus, selects, comboboxes) take their reading
+    // direction and their search matching from this provider. Without it they
+    // follow the browser's language, so in Arabic, Dari or Pashto on an
+    // English browser their arrow keys run against the page's direction.
+    <I18nProvider locale={locale()}>
       <Switch>
         <Match when={phase() === 'loading'}>
           <div class={styles.page}>
@@ -413,6 +435,6 @@ export const App: Component = () => {
       {/* On top of everything, including other modals. */}
       <UnexpectedErrorModal />
       <StaleBundleModal />
-    </>
+    </I18nProvider>
   );
 };

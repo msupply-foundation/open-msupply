@@ -1,11 +1,9 @@
+use crate::download_name::content_disposition;
 use actix_multipart::form::{MultipartForm, tempfile::TempFile};
 use actix_web::{
     HttpRequest, Responder, ResponseError,
     dev::HttpServiceFactory,
-    http::{
-        StatusCode,
-        header::{ContentDisposition, DispositionParam, DispositionType},
-    },
+    http::{StatusCode, header::DispositionType},
     post, put,
     web::{self, Data, Json},
 };
@@ -131,10 +129,10 @@ async fn download_file(
             .map_err(ToResponseError)?;
 
     let response = file
-        .set_content_disposition(ContentDisposition {
-            disposition: DispositionType::Inline,
-            parameters: vec![DispositionParam::Filename(file_description.name)],
-        })
+        .set_content_disposition(content_disposition(
+            DispositionType::Inline,
+            &file_description.name,
+        ))
         .into_response(&req);
 
     Ok(response)

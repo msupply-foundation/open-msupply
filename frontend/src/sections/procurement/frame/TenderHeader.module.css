@@ -1,0 +1,16 @@
+/* The stage detail, the advertised date and our reference: secondary text.
+   Each moves under the tender's name whole when it doesn't fit beside it, and
+   wraps its own words only where a whole line can't hold it (a phone). */
+.detail {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+/* The method and sourcing tags: one group, so they move under the tender's
+   name together, splitting only where a whole line can't hold them. */
+.tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

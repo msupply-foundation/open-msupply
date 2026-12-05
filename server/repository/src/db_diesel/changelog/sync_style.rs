@@ -96,8 +96,9 @@ impl ChangelogTableName {
                 transport: V5_V6,
                 multi_device_site: true,
             },
+            // Set on central by the central data import; sites only receive it
             ItemStoreJoin => SyncStyle {
-                authoring: vec![Anyone],
+                authoring: vec![CentralForStore],
                 distribution: vec![D::Remote],
                 transport: V5,
                 multi_device_site: false,
@@ -221,6 +222,22 @@ impl ChangelogTableName {
                 distribution: vec![D::Remote],
                 transport: V7_ONLY,
                 multi_device_site: true,
+            },
+            // OMS-native: estimated consumption for a store with no history yet, entered
+            // on central and sent to the store's site so its AMC uses it, over v7 only.
+            ConsumptionEstimate => SyncStyle {
+                authoring: vec![Remote],
+                distribution: vec![D::Remote],
+                transport: V7_ONLY,
+                multi_device_site: false,
+            },
+            // OMS-native: the medicines a store shows as cards on the Simple dispensing
+            // screen (#2188), written at the store's own site, over v7 only.
+            CommonMedicine => SyncStyle {
+                authoring: vec![RemoteOwned],
+                distribution: vec![D::RemoteOwned],
+                transport: V7_ONLY,
+                multi_device_site: false,
             },
             VVMStatusLog => SyncStyle {
                 authoring: vec![RemoteOwned],

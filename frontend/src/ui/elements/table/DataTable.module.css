@@ -101,6 +101,21 @@
   color: var(--text-secondary);
 }
 
+/* The page shown in place of the table while there are no rows (DataTable's
+   emptyPage): it takes the table's room and scrolls on its own. */
+.emptyPage {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+  overflow: auto;
+}
+
+/* Over the empty table's own display (.tableScroll[data-empty] below). */
+.tableArea > .tableScroll[hidden] {
+  display: none;
+}
+
 /* The scroll box is borderless — the frame on .root encloses it, the
    toolbar's hairline sits above it and the footer's hairline below it
    (single seams; unit 10). */
@@ -167,6 +182,13 @@
   flex: 1;
 }
 
+/* Without its illustration (emptyGraphic={false}) the empty state is one line
+   of text, so it needs only a little room, not the full empty state's height. */
+.emptyBody[data-plain] > * {
+  min-block-size: 0;
+  padding-block: var(--space-6);
+}
+
 .table {
   width: 100%;
   border-collapse: collapse;
@@ -174,10 +196,10 @@
   /* Default growth cap for a single-line body cell (issue #432): a column
      auto-sizes to its content up to this, then the cell ellipsises instead of
      growing unbounded and pushing its neighbours off-screen. It's only a
-     ceiling on CONTENT-driven growth — an explicit width (a resize drag, which
-     sets the min-width floor) or a per-column `maxSize` both override it, so
-     columns stay freely draggable wider and a column that opts into a tighter
-     cap (Code, Comment) still wins. */
+     ceiling on CONTENT-driven growth. A width the user set (a resize drag or a
+     double-click, drawn as the header cell's exact width) and a per-column
+     `maxSize` both override it, so a column can be dragged past it and a
+     column with a tighter cap (the Comment icon) keeps that cap. */
   --table-cell-max-grow: 36rem;
 }
 
@@ -248,15 +270,21 @@
 /* Column resize handle (ui-standards § tables .col-resize-handle, unit 11): a
    0.75rem hit target STRADDLING the trailing header edge — it overhangs the
    edge by 0.1875rem so the grab zone spans the column boundary, and z-index
-   lifts it clear of the neighbouring sticky header. Invisible at rest; a
-   centred 0.125rem bar (inset to 60% height, rounded) fades to the action blue
-   on hover AND throughout a resize drag (.resizeHandleActive keeps it lit once
-   the pointer leaves the handle mid-drag — hover alone would drop it). Sticky
-   positioning on .th is the containing block for this absolute child.
+   lifts it clear of the neighbouring sticky header. At rest a faint 1px
+   divider (inset to 60% height) marks where one column ends, so the boundary
+   is findable without hovering — touch has no hover, and an unsortable header
+   has no hover wash either (#1890). It turns into a 0.125rem bar in the action
+   blue on hover AND throughout a resize drag (.resizeHandleActive keeps it lit
+   once the pointer leaves the handle mid-drag — hover alone would drop it).
+   Sticky positioning on .th is the containing block for this absolute child.
    TODO (WCAG 2.5.7, flagged Carl 2026-07-24): drag-resize still has NO
    non-drag alternative — add keyboard arrow-key resize on a focusable handle
    (or a width control) in a later a11y pass. */
 .resizeHandle {
+  /* The resting divider's colour — cleared where a boundary already has a
+     line, or none (the rules below). */
+  --resize-divider: var(--color-divider);
+
   position: absolute;
   inset-block: 0;
   inset-inline-end: -0.1875rem;
@@ -268,6 +296,15 @@
   background: transparent;
 }
 
+/* A finger needs a wider target than a cursor: 1rem, keeping the same
+   quarter-width overhang across the boundary. */
+@media (pointer: coarse) {
+  .resizeHandle {
+    inset-inline-end: -0.25rem;
+    inline-size: var(--space-4);
+  }
+}
+
 .resizeHandle::after {
   content: '';
   position: absolute;
@@ -277,9 +314,9 @@
      inline-size (not a physical left + translateX). */
   inset-inline: 0;
   margin-inline: auto;
-  inline-size: 0.125rem;
+  inline-size: 1px;
   border-radius: 0.125rem;
-  background: transparent;
+  background: var(--resize-divider);
   /* The app-wide fade token (0.15s), auto-zeroed under reduced motion by the
      rule on .root — so no separate reduced-motion block is needed here. */
   transition: background var(--motion-base);
@@ -290,7 +327,29 @@
    focus ring / sort arrow / selection / pins all unified to blue earlier). */
 .resizeHandle:hover::after,
 .resizeHandleActive::after {
+  inline-size: 0.125rem;
   background: var(--secondary-main);
+}
+
+/* A column rule (meta.dividerEnd) already draws this boundary full height; a
+   second, shorter line beside it would read as a double rule. */
+.th[data-divider-end] .resizeHandle {
+  --resize-divider: transparent;
+}
+
+/* During a column drag: the page cover that keeps the pointer off the rows,
+   above everything else on the page (the shell's menus sit at 1100), and the
+   body rows parked out of view so they aren't repainted on every tick
+   (DataTable — #1890). A parked row still takes its place in layout. */
+.resizeOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  cursor: col-resize;
+}
+
+.table > tbody > tr[data-paint-off] {
+  visibility: hidden;
 }
 
 /* The TRAILING column's handle must not overhang the table's right edge. The
@@ -299,8 +358,11 @@
    it inside the scroll box — enough to show a phantom horizontal scrollbar on a
    table that otherwise fits exactly (measured: scrollWidth = clientWidth + 3px,
    independent of column count). The last column has no boundary to straddle, so
-   flush its handle to the edge. */
+   flush its handle to the edge. Nor does it need the resting divider: there is
+   no next column to separate it from. */
 .th:last-child .resizeHandle {
+  --resize-divider: transparent;
+
   inset-inline-end: 0;
 }
 
@@ -316,8 +378,10 @@
   white-space: nowrap;
   /* Single-line cells clip with an ellipsis rather than spilling into their
      neighbours — the counterpart to nowrap. max-width caps content-driven
-     growth (issue #432); the inline min-width (getSize, incl. a resize drag)
-     and any per-column max-width (maxSize) override it. Wrapping columns
+     growth (issue #432). The column's width is set on the header cell (its
+     size as a min-width, and as an exact width once the user has set one) and
+     the body cell fills it regardless; a per-column max-width (maxSize)
+     overrides the cap. Wrapping columns
      (.td[data-wrap]) opt back out below. */
   max-width: var(--table-cell-max-grow);
   overflow: hidden;
@@ -605,6 +669,14 @@ tr[data-row-state='disabled']:not(.rowClickable) {
   overflow-wrap: break-word;
 }
 
+/* A column's description mark (meta.description) — a fixed-size sibling of the
+   text, so a wrapping label never squeezes it out. */
+.thInfo {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin-inline-start: var(--space-1);
+}
+
 /* Header label is a flex row, so align it with justify-content (data-align lives on the
    parent .th). Placed after the base .thLabel to keep specificity ascending. */
 .th[data-align='right'] .thLabel {
@@ -628,8 +700,8 @@ tr[data-row-state='disabled']:not(.rowClickable) {
 }
 
 /* Sort indicator (ui-standards § tables .sort-arrow) — a RESERVED slot on every
-   sortable header: always rendered (empty until sorted) at a fixed width, so
-   toggling a sort never shifts the header text. Action blue, per spec. */
+   sortable header: always rendered (the idle ↕ below until sorted) at a fixed
+   width, so toggling a sort never shifts the header text. Action blue, per spec. */
 .sortIndicator {
   flex-shrink: 0;
   inline-size: var(--space-3);
@@ -656,11 +728,74 @@ tr[data-row-state='disabled']:not(.rowClickable) {
   margin-inline: 0 var(--space-1);
 }
 
+/* Unsorted sortable column: a faint ↕. CSS, not text, so the header's text
+   stays its label; empty alt text keeps it silent. Muted ink still meets 3:1. */
+.th[data-sortable]:not([aria-sort]) .sortIndicator::before {
+  content: '↕' / '';
+  color: var(--text-disabled);
+}
+
 /* A clickable row (list → detail, or detail → edit modal); only when
    onRowClick set. The pointer is the affordance — the hover wash below
    applies to EVERY body row. */
 .rowClickable {
   cursor: pointer;
+}
+
+/* A row's LINK (rowHref; RowLink.tsx, #271): an empty <a> filling each cell —
+   or each card — BEHIND its content, so right-clicking anywhere on the row
+   offers the browser's "Open link in new tab".
+   - The host (`data-row-link`) is its own stacking context, so the link's
+     negative z-index puts it under the content but above the host's own fill
+     (row tints, the pinned cell's opaque surface) rather than beneath it.
+   - The host's pointer events are off and the link's on, so a pointer over the
+     content — text included — falls through to the link.
+   - Controls and anything with its own tooltip take theirs back on: they sit
+     above the link, so a button, checkbox or real link in a cell still works,
+     and a `title` still shows.
+   A pinned cell is already positioned (sticky); re-declaring it relative would
+   unstick it, so only an unpinned cell is made the link's containing block. */
+[data-row-link] {
+  isolation: isolate;
+  pointer-events: none;
+}
+
+.td[data-row-link]:not([data-pinned]),
+.card[data-row-link] {
+  position: relative;
+}
+
+.rowLink {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: auto;
+}
+
+[data-row-link]
+  :is(
+    a[href],
+    button,
+    input,
+    select,
+    textarea,
+    label,
+    summary,
+    [tabindex],
+    [title],
+    [role='button'],
+    [role='checkbox'],
+    [role='switch'],
+    [role='combobox'],
+    [role='link']
+  ) {
+  pointer-events: auto;
+}
+
+/* A card's disclosure stops clicks reaching the row (CardView), so it keeps
+   them from reaching the card's link too. */
+[data-row-link] .cardDisclosure {
+  pointer-events: auto;
 }
 
 /* Row hover wash (ui-standards § tables): every body row, not just
@@ -1439,12 +1574,15 @@ tr[data-accent='error'] > :first-child::before {
 }
 
 /* The filter-bar slot — claims the inline-start and the free width (its chips
-   wrap inside it), leaving the controls their natural width at the end. */
+   wrap inside it), leaving the controls their natural width at the end. Holds
+   the page's filter controls: usually the FilterBar alone, or a free-text
+   SearchField before it, spaced as the toolbar's other controls are. */
 .toolbarFilters {
   display: flex;
   flex: 1;
   min-inline-size: 0;
   align-items: center;
+  gap: var(--space-2);
 }
 
 /* The row count — quiet text at the toolbar's inline end, just before the
@@ -1469,6 +1607,11 @@ tr[data-accent='error'] > :first-child::before {
   align-self: stretch;
   gap: var(--space-1);
   margin-inline-start: auto;
+}
+
+/* Holding its room for the toolbar's actions while the empty page shows. */
+.toolbarControls[data-placeholder] {
+  visibility: hidden;
 }
 
 /* With a count present, IT holds the inline-end margin and the controls simply
@@ -1820,8 +1963,8 @@ tr[data-accent='error'] > :first-child::before {
   display: inline-flex;
 }
 
-/* A message a cell stacks beneath its value ([data-cell-message] — a line
-   error under a count) is dropped from a card's BADGE slot: the badge sits
+/* A message a cell stacks beneath its value (CellMessage, which carries
+   [data-cell-message] — a line error under a count) is dropped from a card's BADGE slot: the badge sits
    beside the card title and never shrinks, so a sentence there would take
    the title's room. A page that puts such a column in the badge carries the
    message in a card-only body field instead (CARD_TABLE_MODEL.md § cellTone).
@@ -1899,6 +2042,7 @@ tr[data-accent='error'] > :first-child::before {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
   gap: var(--space-3) var(--space-4);
+  --on-input-line: 0;
 }
 
 /* Fields inside a panel are usually editable inputs (the modal cards), which
@@ -1981,6 +2125,26 @@ tr[data-accent='error'] > :first-child::before {
    the wrapped row could never shrink to wrap. */
 .cardFields[data-field-widths] > * {
   min-inline-size: 0;
+}
+
+/* A card field group that holds an input box (a modal's batch card) puts its
+   read-only values on the box's line, as FormRow does (LabelledValue reads
+   this; #2598). Same box test as FormRow's; the 0 is in .cardFields above. */
+.cardFields:has(
+  :is(
+    input:not(
+      [type='checkbox'],
+      [type='radio'],
+      [type='hidden'],
+      [type='file']
+    ),
+    select,
+    textarea,
+    [aria-haspopup='listbox'],
+    [aria-haspopup='dialog']
+  ):not(dialog:not([open]) *, [popover]:not(:popover-open) *)
+) {
+  --on-input-line: 1;
 }
 
 /* Sizing per field, in <FormRowItem>'s terms — see CardView's cardFlex for why
@@ -2351,4 +2515,42 @@ tr[data-accent='error'] > :first-child::before {
   .td
   :is([data-field-message='error'], [data-field-message='warning']) {
   min-inline-size: 16rem;
+}
+
+/* A row dragged by a handle in one of its cells (createRowDrag): lifted, as
+   ReorderableList's row in hand is — a shadow and an accent edge at full
+   strength — on an opaque surface, so the rows it passes over don't show
+   through its cells. It paints above the other rows and under the sticky
+   header (z 2): while it drags, the other rows' pinned cells come down from
+   their z 1, which only matters on a horizontal scroll, and nothing scrolls
+   sideways mid-drag. The body carries the grabbing cursor, since it holds the
+   pointer wherever it goes. */
+.table > tbody[data-dragging] {
+  cursor: grabbing;
+}
+
+.table > tbody[data-dragging] > tr > [data-pinned] {
+  z-index: 0;
+}
+
+.table > tbody > tr[data-dragging] {
+  position: relative;
+  z-index: 1;
+  background: var(--surface-raised);
+  outline: 1px solid var(--secondary-main);
+  box-shadow: var(--shadow-3);
+}
+
+/* In card view the row is a full-width band around a rounded card, so the
+   card is what lifts: the band stays clear, and the shadow and accent edge
+   follow the card's own corners. */
+.table > tbody > tr.cardRow[data-dragging] {
+  background: none;
+  outline: none;
+  box-shadow: none;
+}
+
+.cardRow[data-dragging] > .cardCell > .card {
+  border-color: var(--secondary-main);
+  box-shadow: var(--shadow-3);
 }

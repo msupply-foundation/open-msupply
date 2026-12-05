@@ -8,6 +8,7 @@ import {
   DASHBOARD_LEGACY_PATH,
   DISPENSING_LEGACY_PATH,
   navDestinations,
+  navSections,
 } from '../nav/navConfig';
 
 /*
@@ -37,6 +38,7 @@ const SLOT_IDS: Record<SlotId, true> = {
   'internalOrder.sidePanelSection': true,
   'host.warningSuppression': true,
   'prescription.paymentForm': true,
+  'prescription.simpleVisitCharges': true,
   'programEnrolment.form': true,
   'encounter.form': true,
   'patient.form': true,
@@ -196,6 +198,9 @@ export const pathsCollide = (a: string, b: string): boolean =>
 // they cannot drift from App.tsx's routes).
 const HOST_RESERVED_PATHS: readonly string[] = [
   ...navDestinations.map(dest => dest.path).filter(path => path !== ''),
+  // Sections aren't destinations, but a page under one (`inventory/x`) would
+  // be judged by the section's gates instead of its own (navGates).
+  ...navSections.map(section => section.path),
   DASHBOARD_LEGACY_PATH,
   DISPENSING_LEGACY_PATH,
 ];
@@ -481,7 +486,26 @@ export const validateLoadedModule = (
           };
         }
       }
-      if (TRIGGER_SLOTS[slot as SlotId]) {
+      // The visit-charges slot is described, not rendered (sdk-contract § the
+      // visit-charges slot): the host loads, keeps the state and computes,
+      // so those three functions are the contribution; its form is optional.
+      if (slot === 'prescription.simpleVisitCharges') {
+        const missing = ['load', 'initialState', 'evaluate'].find(
+          field => typeof entry[field] !== 'function'
+        );
+        const problem = missing
+          ? `has no ${missing} function`
+          : entry['Component'] !== undefined &&
+              typeof entry['Component'] !== 'function'
+            ? 'has a Component that is not a function'
+            : undefined;
+        if (problem) {
+          return {
+            kind: 'refused',
+            message: `contribution "${slot}/${id}" ${problem}`,
+          };
+        }
+      } else if (TRIGGER_SLOTS[slot as SlotId]) {
         const problem =
           typeof entry['label'] !== 'string' || entry['label'].length === 0
             ? 'has no label key'

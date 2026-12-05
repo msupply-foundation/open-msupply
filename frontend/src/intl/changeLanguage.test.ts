@@ -5,7 +5,10 @@ import { locale, setLocale } from './intl';
 // The asset loads are cache-first network reads, covered in their own tests;
 // stubbed here so a switch only flips the signal and persists.
 vi.mock('./loadDictionary', () => ({ loadDictionary: vi.fn() }));
-vi.mock('./formatDateTime', () => ({ loadDateFnsLocale: vi.fn() }));
+vi.mock('./cldr', async importOriginal => ({
+  ...(await importOriginal<typeof import('./cldr')>()),
+  loadCldrData: vi.fn(),
+}));
 
 const store = new Map<string, string>();
 const chooseFor = (username: string, chosen: string) =>

@@ -12,7 +12,7 @@ use crate::{
 };
 
 use actix_cors::Cors;
-use chrono::{NaiveDateTime, Utc};
+use chrono::{Local, NaiveDateTime, Utc};
 use graphql_core::loader::{LoaderRegistry, get_loaders};
 
 use graphql::{
@@ -40,7 +40,7 @@ use service::{
     service_provider::ServiceProvider,
     session_store::SessionStore,
     settings::{ServerSettings, Settings, is_develop},
-    standalone_central::InitialiseAsCentralServerInput,
+    standalone_central::{InitialiseAsCentralServerInput, seed_standalone_central_records},
     standard_reports::StandardReports,
     subscription::{SubscriptionTrigger, SubscriptionWorker},
     sync::{
@@ -63,6 +63,9 @@ mod changelog_partitions;
 pub mod cold_chain;
 pub mod configuration;
 pub mod cors;
+mod download_name;
+#[cfg(test)]
+mod cross_store_routes;
 pub mod environment;
 mod logging;
 pub mod middleware;
@@ -71,6 +74,7 @@ mod scheduled_tasks;
 mod serve_frontend;
 pub mod static_files;
 pub mod support;
+mod tender_files;
 mod upload_fridge_tag;
 pub use self::logging::*;
 mod custom_translations;
@@ -440,6 +444,12 @@ pub async fn start_server(
                             store_name,
                             admin_username,
                             admin_password,
+                            home_currency_code: settings
+                                .server
+                                .standalone_home_currency_code
+                                .clone(),
+                            // No user here, so the server's date.
+                            today: Local::now().date_naive(),
                         },
                     ) {
                         Ok(()) => {
@@ -469,10 +479,21 @@ pub async fn start_server(
     // central after its first sync — never fires here. Runs after the YAML
     // bootstrap above so a just-initialised standalone central is seeded on the
     // same boot. Idempotent and change-aware, so repeating it costs nothing.
-    if CentralServerConfig::is_standalone_central()
-        && let Err(e) = seed_builtin_custom_fields(&connection)
-    {
-        log::error!("Failed to seed builtin custom fields: {}", format_error(&e));
+    if CentralServerConfig::is_standalone_central() {
+        if let Err(e) = seed_builtin_custom_fields(&connection) {
+            log::error!("Failed to seed builtin custom fields: {}", format_error(&e));
+        }
+        // Also fills in what older centrals lack.
+        if let Err(e) = seed_standalone_central_records(
+            &connection,
+            settings.server.standalone_home_currency_code.as_deref(),
+            Local::now().date_naive(),
+        ) {
+            log::error!(
+                "Failed to seed standalone central records: {}",
+                format_error(&e)
+            );
+        }
     }
 
     StandardReports::load_reports(&connection_manager.connection().unwrap(), false).unwrap();

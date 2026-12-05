@@ -140,9 +140,9 @@ select * from list_master_name_join limit 1
 #### Other
 
 * The following graphql errors are not handled, yet
-  * `InvoiceDoesNotBelongToCurrentStore`
+  * `NotThisStoreInvoice`
   * `StockLineDoesNotBelongToCurrentStore`
-  * `InvoiceDoesNotBelongToCurrentStore`
+  * `NotThisStoreInvoice`
   * `OtherPartyCannotBeThisStoreError`
   * `CannotReverseInvoiceStatus` 
   * `CannotReverseInvoiceStatus` (oops those should be one)

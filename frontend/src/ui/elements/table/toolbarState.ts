@@ -51,3 +51,15 @@ export const refetchIndicatorHome = (
   inputs: ToolbarInputs
 ): 'cluster' | 'floating' =>
   showsToolbarRow(inputs) || inputs.controlsLifted ? 'cluster' : 'floating';
+
+/**
+ * Whether the cluster shows the full-screen toggle. Full screen is a
+ * shell-level mode (it hides the menu and footer), so inside a dialog it
+ * would resize the page behind the dialog, not the table: there it's off
+ * unless the host asks for it (#2768). Elsewhere it's on unless the host
+ * turns it off.
+ */
+export const showsFullScreenToggle = (
+  requested: boolean | undefined,
+  inDialog: boolean
+): boolean => requested ?? !inDialog;

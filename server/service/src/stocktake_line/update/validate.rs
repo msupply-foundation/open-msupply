@@ -1,7 +1,7 @@
 use crate::{
     NullableUpdate,
     campaign::check_campaign_exists_including_deleted,
-    check_location_exists, check_location_type_is_valid, check_vvm_status_exists,
+    check_location_in_store, check_location_type_is_valid, check_vvm_status_exists,
     common::{CommonStockLineError, check_program_exists, check_stock_line_exists},
     preference::{BlindStocktake, Preference, PreferenceError},
     stocktake::{check_stocktake_exist, check_stocktake_not_finalised},
@@ -71,7 +71,7 @@ pub fn validate(
         value: Some(location),
     }) = &input.location
     {
-        if !check_location_exists(connection, store_id, location)? {
+        if !check_location_in_store(connection, store_id, location)? {
             return Err(LocationDoesNotExist);
         }
 

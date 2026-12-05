@@ -1,0 +1,25 @@
+[package]
+name = "graphql_common_medicine"
+version = "0.1.0"
+edition.workspace = true
+
+[lib]
+path = "src/lib.rs"
+doctest = false
+
+[dependencies]
+
+service = { path = "../../service" }
+graphql_core = { path = "../core" }
+graphql_types = { path = "../types" }
+
+async-graphql = { workspace = true }
+
+[dev-dependencies]
+repository = { path = "../../repository" }
+serde_json = { workspace = true }
+actix-rt = { workspace = true }
+assert-json-diff = { workspace = true }
+
+[lints]
+workspace = true

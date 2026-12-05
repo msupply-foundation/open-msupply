@@ -34,7 +34,7 @@ pub struct GenerateCustomerReturnLinesInput {
 
 pub fn generate_customer_return_lines(
     ctx: &ServiceContext,
-    _store_id: &str,
+    store_id: &str,
     GenerateCustomerReturnLinesInput {
         outbound_shipment_line_ids,
         existing_lines_input: include_existing_lines,
@@ -42,12 +42,12 @@ pub fn generate_customer_return_lines(
 ) -> Result<ListResult<CustomerReturnLine>, ListError> {
     let existing_return_lines =
         if let Some(ExistingLinesInput { item_id, return_id }) = include_existing_lines {
-            get_existing_return_lines(ctx, &item_id, &return_id)?
+            get_existing_return_lines(ctx, store_id, &item_id, &return_id)?
         } else {
             vec![]
         };
 
-    let new_return_lines = generate_new_return_lines(ctx, outbound_shipment_line_ids)?;
+    let new_return_lines = generate_new_return_lines(ctx, store_id, outbound_shipment_line_ids)?;
 
     // return existing first, then new lines
     let return_lines: Vec<CustomerReturnLine> = existing_return_lines
@@ -63,6 +63,7 @@ pub fn generate_customer_return_lines(
 
 fn get_existing_return_lines(
     ctx: &ServiceContext,
+    store_id: &str,
     item_id: &str,
     return_id: &str,
 ) -> Result<Vec<CustomerReturnLine>, ListError> {
@@ -71,6 +72,7 @@ fn get_existing_return_lines(
         InvoiceLineFilter::new()
             .invoice_id(EqualFilter::equal_to(return_id.to_string()))
             .invoice_type(InvoiceType::CustomerReturn.equal_to())
+            .store_id(EqualFilter::equal_to(store_id.to_string()))
             .item_id(EqualFilter::equal_to(item_id.to_string())),
     )?;
 
@@ -119,11 +121,16 @@ impl CustomerReturnLine {
 
 fn generate_new_return_lines(
     ctx: &ServiceContext,
+    store_id: &str,
     outbound_shipment_line_ids: Vec<String>,
 ) -> Result<Vec<CustomerReturnLine>, ListError> {
     let invoice_line_repo = InvoiceLineRepository::new(&ctx.connection);
+    // Only lines on the store's own outbound shipments
     let outbound_shipment_lines = invoice_line_repo.query_by_filter(
-        InvoiceLineFilter::new().id(EqualFilter::equal_any(outbound_shipment_line_ids)),
+        InvoiceLineFilter::new()
+            .id(EqualFilter::equal_any(outbound_shipment_line_ids))
+            .invoice_type(InvoiceType::OutboundShipment.equal_to())
+            .store_id(EqualFilter::equal_to(store_id.to_string())),
     )?;
 
     let new_return_lines: Vec<CustomerReturnLine> = outbound_shipment_lines
@@ -151,7 +158,8 @@ mod test {
     use repository::{
         mock::{
             MockDataInserts, mock_customer_return_a, mock_customer_return_a_invoice_line_a,
-            mock_item_a, mock_outbound_shipment_a_invoice_lines,
+            mock_item_a, mock_outbound_shipment_a, mock_outbound_shipment_a_invoice_lines,
+            mock_store_a,
         },
         test_db::setup_all,
     };
@@ -198,7 +206,8 @@ mod test {
         let context = service_provider.basic_context().unwrap();
         let service = service_provider.invoice_service;
 
-        let store_id = "store_a";
+        // The shipment's own store
+        let store_id = &mock_outbound_shipment_a().store_id;
         let outbound_shipment_line_ids = mock_outbound_shipment_a_invoice_lines()
             .iter()
             .map(|outbound_shipment_line| outbound_shipment_line.id.clone())
@@ -239,7 +248,8 @@ mod test {
         let context = service_provider.basic_context().unwrap();
         let service = service_provider.invoice_service;
 
-        let store_id = "store_a";
+        // The return's own store
+        let store_id = &mock_customer_return_a().store_id;
         let outbound_shipment_line_ids = vec![];
         let existing_lines_input = ExistingLinesInput {
             item_id: mock_item_a().id.clone(),
@@ -262,6 +272,75 @@ mod test {
         assert_eq!(
             result.rows[0].note,
             mock_customer_return_a_invoice_line_a().note
+        );
+    }
+
+    #[actix_rt::test]
+    async fn generate_customer_return_lines_other_store() {
+        let (_, _, connection_manager, _) = setup_all(
+            "generate_customer_return_lines_other_store",
+            MockDataInserts::all(),
+        )
+        .await;
+
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider.basic_context().unwrap();
+        let service = service_provider.invoice_service;
+        let generate = |store_id: &str,
+                        outbound_shipment_line_ids: Vec<String>,
+                        existing_lines_input: Option<ExistingLinesInput>| {
+            service
+                .generate_customer_return_lines(
+                    &context,
+                    store_id,
+                    ServiceInput {
+                        outbound_shipment_line_ids,
+                        existing_lines_input,
+                    },
+                )
+                .unwrap()
+                .rows
+        };
+        let outbound_line_ids = || {
+            mock_outbound_shipment_a_invoice_lines()
+                .into_iter()
+                .map(|line| line.id)
+                .collect::<Vec<_>>()
+        };
+        let existing_lines_input = || ExistingLinesInput {
+            item_id: mock_item_a().id,
+            return_id: mock_customer_return_a().id,
+        };
+        // Both the shipment and the return are store B's
+        let store_b = mock_outbound_shipment_a().store_id;
+        assert_eq!(mock_customer_return_a().store_id, store_b);
+        assert_ne!(mock_store_a().id, store_b);
+
+        // From store A, store B's shipment lines and return lines give nothing
+        assert!(generate(&mock_store_a().id, outbound_line_ids(), None).is_empty());
+        assert!(generate(&mock_store_a().id, vec![], Some(existing_lines_input())).is_empty());
+
+        // Only outbound shipment lines are used, not the store's other lines
+        assert!(
+            generate(
+                &store_b,
+                vec![mock_customer_return_a_invoice_line_a().id],
+                None
+            )
+            .is_empty()
+        );
+
+        // Store B still gets its own
+        assert_eq!(
+            generate(&store_b, outbound_line_ids(), None).len(),
+            outbound_line_ids().len()
+        );
+        assert_eq!(
+            generate(&store_b, vec![], Some(existing_lines_input()))
+                .into_iter()
+                .map(|line| line.id)
+                .collect::<Vec<_>>(),
+            vec![mock_customer_return_a_invoice_line_a().id]
         );
     }
 }

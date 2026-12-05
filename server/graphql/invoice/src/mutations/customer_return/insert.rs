@@ -104,7 +104,7 @@ fn map_error(error: ServiceError) -> Result<InsertErrorInterface> {
 
         // Standard Graphql Errors
         ServiceError::OutboundShipmentDoesNotExist
-        | ServiceError::OutboundShipmentDoesNotBelongToCurrentStore
+        | ServiceError::NotThisStoreInvoice
         | ServiceError::OriginalInvoiceNotAnOutboundShipment
         | ServiceError::CannotReturnOutboundShipment
         | ServiceError::InvoiceAlreadyExists

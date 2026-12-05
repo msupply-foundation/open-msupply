@@ -33,6 +33,12 @@
   --secondary-main: #3e7bfa; /* action blue (dialog primary button, info) */
   --secondary-light: #5b8def;
   --secondary-dark: #3568d4;
+  /* The action blue as text and thin marks on a surface (a stepper's ticks,
+     its open step's label and ring, an action link in a sentence): 4.5:1 on
+     --bg-white, --header-bg and --surface-raised in both themes. Light takes
+     -dark (5.1:1 on white); dark takes -light, as dark's -main is 4.3:1 on a
+     raised card (5.7:1 with -light). */
+  --secondary-text: var(--secondary-dark);
 
   --error-main: #e63535;
   --error-bg: #ffcdce;
@@ -57,6 +63,13 @@
   --bg-group-light: #fafafc;
   --bg-group-main: #f2f2f5;
   --bg-group-dark: #e2e2e9;
+  /* The shaded page body that field panels sit on (Page `shaded`), taken from
+     the tenders prototype. Its own value, not a rung of the app-shell ladder
+     below: a new surface, tuned on its own.
+     TO-DO: only the tender page and the Simple dispensing screen use it.
+     Roll it out as every page body's background once stakeholders approve
+     the look (#2172). */
+  --page-body-shade: #f5f5f5;
   --bg-icon: #e5eeff;
   /* Read-only field fill — its only consumers are TextField's two [readonly]
      rules. Same light neutral as --bg-disabled (see the note there): read-only
@@ -227,6 +240,16 @@
      verified hue. */
   --status-finalised: #38a169;
 
+  /* Tag colours (Tag's tint) — what KIND of record it is, beside its status
+     (a tender's method, its sourcing). Their own tokens, never a --status-*
+     one, so a tag never reads as a second status and a status colour can
+     change without moving the tags. A page gives each kind of tag one of
+     these. The two hues match the first tender tags' look; neutral follows
+     the strong border grey. */
+  --tag-violet: #7c5cff;
+  --tag-teal: #1fb6b6;
+  --tag-neutral: var(--outline-main);
+
   /* Feedback severities (Alert). Error is --error-main above. Info is the
      action blue by definition (theme.ts palette.info = #3e7bfa). Warning and
      success are MUI's defaults — the current app's theme doesn't override
@@ -311,8 +334,11 @@
   --radius-button: 1.5rem; /* 24px pill buttons */
 
   /* --- Typography (theme.ts → typography) ----------------------------- */
+  /* 'Phetsarath OT Lao' covers only the Lao block (fonts.css), so Lao text in
+     any language draws in Laos' official font; Lao itself overrides below. */
   --font-sans:
-    'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    'Inter Variable', 'Phetsarath OT Lao', system-ui, -apple-system, 'Segoe UI',
+    Roboto, sans-serif;
   /* Monospace — codes, batches, location IDs & dense identifiers
      (ui-standards › typography). A system stack, no webfont bundled: fixed-
      width glyphs align in columns and disambiguate 0/O and 1/l/I.
@@ -482,6 +508,10 @@
   --measure-form: 58rem; /* ~928px — a comfortable two-column form */
   --measure-prose: 40rem; /* ~640px — single-column reading text */
   --measure-wide: 80rem; /* ~1280px — wide dashboards / dense forms */
+  /* A record's detail tab whose cards set fields three to a row. Padded, it
+     leaves 72rem (~1152px) of content: a tender's Plan tab, as its prototype
+     has it. */
+  --measure-detail: 75rem; /* ~1200px */
   /* The full-bleed sheet's ceiling (Dialog size="full"): the width the
      sheet has on a standard 1512px laptop, so a big monitor gets the same box
      rather than one stretched across the screen. */
@@ -521,6 +551,16 @@
      duration is never the answer — it pins the element to one keyframe. */
   --motion-spin: 700ms; /* indeterminate spinner ring */
   --motion-pulse: 2s; /* sync-progress active-step pulse */
+}
+
+/*
+ * Lao: Phetsarath OT, Laos' official font, is the primary font, Latin letters
+ * and digits included (open-msupply-internal#2597). App.tsx owns <html lang>.
+ */
+:root:lang(lo) {
+  --font-sans:
+    'Phetsarath OT', 'Inter Variable', system-ui, -apple-system, 'Segoe UI',
+    Roboto, sans-serif;
 }
 
 /*
@@ -567,6 +607,7 @@
   --secondary-main: #5b8def;
   --secondary-light: #7ba5f5;
   --secondary-dark: #4a7ce8;
+  --secondary-text: var(--secondary-light);
 
   /* Feedback */
   --error-main: #ff5f5f;
@@ -602,6 +643,9 @@
   --bg-group-light: #1e1e27;
   --bg-group-main: #262631;
   --bg-group-dark: #33333f;
+  /* The prototype's dark shade. It sits above content (#21212b) and below the
+     raised panel on it (#2b2b3a), so the panel still reads lighter. */
+  --page-body-shade: #262631;
   --bg-icon: #24304a;
   --bg-input: #2a2a36;
 
@@ -687,6 +731,12 @@
   --status-cancelled: var(--error-main);
   --status-overdue: var(--error-main);
   --status-finalised: #48c78e;
+
+  /* Tag colours — the same lift as the status hues; neutral tracks the dark
+     border grey (re-declared to satisfy the contract check). */
+  --tag-violet: #9678ff;
+  --tag-teal: #2ecbcb;
+  --tag-neutral: var(--outline-main);
 
   /* Feedback severities — same lift as the rest of the dark palette */
   --info-main: var(--secondary-main);

@@ -42,6 +42,10 @@ const prefs = (overrides: Partial<Preferences> = {}): Preferences => ({
   firstThresholdForExpiringItems: 0,
   secondThresholdForExpiringItems: 0,
   warnWhenMissingRecentStocktake: { enabled: false, maxAge: 0, minItems: 0 },
+  dispensingScreen: 'STANDARD',
+  useUnnamedPatient: false,
+  startWithUnnamedPatient: false,
+  askForPatientType: false,
   ...overrides,
 });
 

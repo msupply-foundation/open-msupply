@@ -86,6 +86,8 @@ impl From<AssetLogFilterInput> for AssetLogFilter {
             user: f.user.map(StringFilter::from),
             reason_id: f.reason_id.map(EqualFilter::from),
             r#type: f.r#type.map(|s| map_filter!(s, AssetLogType::from)),
+            // Set by the service from the store, never by the caller
+            asset_in_store_or_unassigned: None,
         }
     }
 }
