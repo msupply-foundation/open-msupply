@@ -1,7 +1,7 @@
 mod delete;
 pub use self::delete::*;
 
-mod insert;
+pub(crate) mod insert;
 pub use self::insert::*;
 
 mod update;

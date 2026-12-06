@@ -146,8 +146,9 @@ export const PageLayoutShowcase = () => (
           block of prose stays readable on a wide monitor instead of sprawling
           edge to edge. It owns <em>only</em> <code>max-inline-size</code> +
           inline margins — no padding (the Page body owns edge padding), no
-          styling of what's inside. Three caps: <code>prose</code> (40rem),{' '}
-          <code>form</code> (58rem, the default), <code>wide</code> (80rem) —
+          styling of what's inside. Four caps: <code>prose</code> (40rem),{' '}
+          <code>form</code> (58rem, the default), <code>detail</code> (75rem, a
+          detail tab with fields three to a row), <code>wide</code> (80rem) —
           and two alignments: <code>center</code> (default, the reading-column
           convention) or <code>align="start"</code>, hugging the reading start
           edge for tool-like reference pages (every element page here uses it).
@@ -161,6 +162,9 @@ export const PageLayoutShowcase = () => (
           </ContentContainer>
           <ContentContainer size="form">
             <div class={styles.stub}>form · caps at 58rem</div>
+          </ContentContainer>
+          <ContentContainer size="detail">
+            <div class={styles.stub}>detail · caps at 75rem</div>
           </ContentContainer>
           <ContentContainer size="wide">
             <div class={styles.stub}>wide · caps at 80rem</div>

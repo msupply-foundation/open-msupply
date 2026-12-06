@@ -7,7 +7,9 @@ import { isTextEntry } from './isTextEntry';
  * On a tablet the on-screen keyboard comes up as a field takes focus, and the
  * page shrinks to the space above it. That shrink is the Android shell's job,
  * done there for every page any server serves (#2161, #2352): the WebView is
- * resized above the keyboard on every Android version. Chromium then scrolls the
+ * resized above the keyboard on every Android version. In Chrome on Android the
+ * same shrink comes from `interactive-widget=resizes-content` in index.html's
+ * viewport meta; without it the keyboard overlays the page. Chromium then scrolls the
  * field into what is left — but only when the user TAPPED THE FIELD itself.
  * Focus that arrives any other way gets no such help: tapping a Combobox's
  * chevron (the picker focuses its own input, and the keyboard follows), a dialog

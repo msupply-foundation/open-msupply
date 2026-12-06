@@ -15,6 +15,7 @@ use repository::{EqualFilter, PaginationOption};
 use service::{
     activity_log::get_activity_logs,
     auth::{Resource, ResourceAccessRequest},
+    tender::HIGH_RISK_TENDER_LOG_TYPES,
 };
 
 #[derive(Enum, Copy, Clone, PartialEq, Eq)]
@@ -51,6 +52,8 @@ pub struct ActivityLogFilterInput {
     pub user_id: Option<EqualFilterStringInput>,
     pub store_id: Option<EqualFilterStringInput>,
     pub record_id: Option<EqualFilterStringInput>,
+    /// true: only the high-risk events; false: none of them
+    pub is_high_risk: Option<bool>,
 }
 
 #[derive(Union)]
@@ -98,16 +101,46 @@ impl ActivityLogFilterInput {
             user_id,
             store_id,
             record_id,
+            is_high_risk,
         } = self;
 
+        let r#type = r#type.map(|t| map_filter!(t, ActivityLogType::from));
         ActivityLogFilter {
             id: id.map(EqualFilter::from),
-            r#type: r#type.map(|t| map_filter!(t, ActivityLogType::from)),
+            r#type: match is_high_risk {
+                Some(is_high_risk) => Some(high_risk_type_filter(r#type, is_high_risk)),
+                None => r#type,
+            },
             user_id: user_id.map(EqualFilter::from),
             store_id: store_id.map(EqualFilter::from),
             record_id: record_id.map(EqualFilter::from),
         }
     }
+}
+
+/// Narrows the type filter to the high-risk events, or to the rest. Every part of an equal
+/// filter must hold, so the high-risk events are intersected with any `equal_any` given, or
+/// added to any `not_equal_all`.
+fn high_risk_type_filter(
+    filter: Option<EqualFilter<ActivityLogType>>,
+    is_high_risk: bool,
+) -> EqualFilter<ActivityLogType> {
+    let mut filter = filter.unwrap_or_default();
+    let high_risk = HIGH_RISK_TENDER_LOG_TYPES.to_vec();
+    if is_high_risk {
+        filter.equal_any = Some(match filter.equal_any {
+            Some(types) => types
+                .into_iter()
+                .filter(|log_type| high_risk.contains(log_type))
+                .collect(),
+            None => high_risk,
+        });
+    } else {
+        let mut excluded = filter.not_equal_all.unwrap_or_default();
+        excluded.extend(high_risk);
+        filter.not_equal_all = Some(excluded);
+    }
+    filter
 }
 
 impl ActivityLogSortInput {

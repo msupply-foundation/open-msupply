@@ -2,8 +2,7 @@ use diesel::{prelude::*, sql_types::BigInt};
 
 use crate::{
     ChangelogCondition, ChangelogRepository, ChangelogTableName, Description, FilterBuilder,
-    RepositoryError, StorageConnection, SyncRequestFilter,
-    db_diesel::changelog::changelog::changelog_with_links,
+    RepositoryError, StorageConnection, db_diesel::changelog::changelog::changelog_with_links,
 };
 
 /// Highest allocated changelog cursor, read from the sequence so it includes
@@ -85,12 +84,22 @@ pub(crate) fn seed_sync_request_for_table(
     connection: &StorageConnection,
     table_name: ChangelogTableName,
 ) -> anyhow::Result<()> {
+    let pull_filter = ChangelogCondition::table_name::equal(table_name.clone());
+    seed_sync_request(connection, table_name, pull_filter)
+}
+
+/// Seed a `sync_request` that pulls the rows matching `pull_filter`, shown to the user
+/// under `table_name`. See [`seed_sync_request_for_table`] for how the request is run.
+pub(crate) fn seed_sync_request(
+    connection: &StorageConnection,
+    table_name: ChangelogTableName,
+    pull_filter: ChangelogCondition::Inner,
+) -> anyhow::Result<()> {
     use diesel::sql_query;
 
     let description = Description::TableName {
         table_name: table_name.to_string(),
     };
-    let pull_filter = SyncRequestFilter(ChangelogCondition::table_name::equal(table_name));
     let now = chrono::Utc::now().naive_utc();
 
     sql_query(
@@ -102,7 +111,7 @@ pub(crate) fn seed_sync_request_for_table(
     .bind::<diesel::sql_types::Text, _>(util::uuid::uuid())
     .bind::<diesel::sql_types::Text, _>(serde_json::to_string(&description)?)
     .bind::<diesel::sql_types::Nullable<diesel::sql_types::Text>, _>(Some(serde_json::to_string(
-        &pull_filter.0,
+        &pull_filter,
     )?))
     .bind::<diesel::sql_types::Timestamp, _>(now)
     .execute(connection.lock().connection())?;

@@ -1,25 +1,23 @@
 use actix_web::{
     HttpRequest, HttpResponse,
-    http::header,
     web::{self, Data},
 };
-use anyhow::Context;
 use chrono::DateTime;
 use log::error;
-use mime_guess::mime;
 use repository::RepositoryError;
-use service::cold_chain::insert_temperature_breach::InsertTemperatureBreach;
 use service::{
     SingleRecordError,
     auth_data::AuthData,
     cold_chain::{
-        insert_temperature_log::InsertTemperatureLog, update_temperature_log::UpdateTemperatureLog,
+        insert_temperature_breach::InsertTemperatureBreach,
+        insert_temperature_log::{InsertTemperatureLog, InsertTemperatureLogError},
+        update_temperature_log::{UpdateTemperatureLog, UpdateTemperatureLogError},
     },
     service_provider::{ServiceContext, ServiceProvider},
 };
 use util::constants::SYSTEM_USER_ID;
 
-use super::validate_request;
+use super::{UpsertError, get_error, insert_breach_error, upsert_response, validate_request};
 
 #[derive(serde::Deserialize, Debug, Clone)]
 pub struct TemperatureLog {
@@ -52,24 +50,13 @@ pub async fn put_logs(
             .body("Expecting a body with the array of temperature logs");
     };
 
-    let results = match upsert_temperature_logs(service_provider, store_id, logs).await {
-        Ok(response) => response,
+    match upsert_temperature_logs(service_provider, store_id, logs).await {
+        Ok(results) => upsert_response(results),
         Err(error) => {
             error!("Error inserting temperature logs {error:#?}");
-            return HttpResponse::InternalServerError().body(format!("{error:#?}"));
-        }
-    };
-
-    for result in &results {
-        if let Err(e) = result {
-            error!("Error inserting temperature log {e:#?}");
-            return HttpResponse::InternalServerError().body(format!("{e:#?}"));
+            HttpResponse::InternalServerError().body(format!("{error:#?}"))
         }
     }
-
-    HttpResponse::Ok()
-        .append_header(header::ContentType(mime::APPLICATION_JSON))
-        .json(&results)
 }
 
 fn validate_input(logs: &[TemperatureLog]) -> bool {
@@ -87,14 +74,13 @@ async fn upsert_temperature_logs(
     service_provider: Data<ServiceProvider>,
     store_id: String,
     logs: Vec<TemperatureLog>,
-) -> Result<Vec<Result<repository::TemperatureLog, String>>, RepositoryError> {
+) -> Result<Vec<Result<repository::TemperatureLog, UpsertError>>, RepositoryError> {
     let ctx = service_provider.context(store_id, SYSTEM_USER_ID.to_string())?;
     let results = logs
         .into_iter()
         .map(|log| {
-            upsert_temperature_log(&service_provider, &ctx, log.clone()).map_err(|e| {
+            upsert_temperature_log(&service_provider, &ctx, log.clone()).inspect_err(|e| {
                 error!("{e:#?} {log:?}");
-                e.to_string()
             })
         })
         .collect();
@@ -102,19 +88,47 @@ async fn upsert_temperature_logs(
     Ok(results)
 }
 
+fn insert_log_error(error: InsertTemperatureLogError) -> UpsertError {
+    use InsertTemperatureLogError::*;
+    let message = format!("Unable to insert temperature log {error:?}");
+    match error {
+        TemperatureLogAlreadyExists
+        | SensorDoesNotExist
+        | LocationDoesNotExist
+        | TemperatureBreachDoesNotExist => UpsertError::Refused(message),
+        CreatedRecordNotFound | DatabaseError(_) => UpsertError::Failed(message),
+    }
+}
+
+fn update_log_error(error: UpdateTemperatureLogError) -> UpsertError {
+    use UpdateTemperatureLogError::*;
+    let message = format!("Unable to update temperature log {error:?}");
+    match error {
+        TemperatureLogDoesNotExist
+        | TemperatureLogDoesNotBelongToCurrentStore
+        | SensorDoesNotExist
+        | LocationDoesNotExist
+        | TemperatureBreachDoesNotExist
+        | LocationIsOnHold => UpsertError::Refused(message),
+        UpdatedRecordNotFound | DatabaseError(_) => UpsertError::Failed(message),
+    }
+}
+
 fn upsert_temperature_log(
     service_provider: &ServiceProvider,
     ctx: &ServiceContext,
     log: TemperatureLog,
-) -> anyhow::Result<repository::TemperatureLog> {
+) -> Result<repository::TemperatureLog, UpsertError> {
     let id = log.id.clone();
     let service = &service_provider.cold_chain_service;
     let sensor_service = &service_provider.sensor_service;
     let sensor = sensor_service
         .get_sensor(ctx, log.sensor_id.clone())
-        .map_err(|e| anyhow::anyhow!("Unable to get sensor {e:?}"))?;
+        .map_err(|e| get_error("sensor", e))?;
     let datetime = DateTime::from_timestamp(log.unix_timestamp, 0)
-        .context(format!("Unable to parse timestamp {}", log.unix_timestamp))?
+        .ok_or_else(|| {
+            UpsertError::Refused(format!("Unable to parse timestamp {}", log.unix_timestamp))
+        })?
         .naive_utc();
 
     // If we have a temperature log with a breachid, we need to make sure the breach exists first, if it doesn't we create a temporary record so we don't loose data.
@@ -146,14 +160,14 @@ fn upsert_temperature_log(
                 service_provider
                     .cold_chain_service
                     .insert_temperature_breach(ctx, breach)
-                    .map_err(|e| anyhow::anyhow!("Unable to insert temperature breach {e:?}"))?;
+                    .map_err(insert_breach_error)?;
             }
             Err(e) => {
-                return Err(anyhow::anyhow!(
+                return Err(UpsertError::Failed(format!(
                     "Unable to get temperature breach for id '{}'. {:#?}",
                     breach_id.clone(),
                     e
-                ));
+                )));
             }
         }
     };
@@ -170,7 +184,7 @@ fn upsert_temperature_log(
             };
             service
                 .update_temperature_log(ctx, log)
-                .map_err(|e| anyhow::anyhow!("Unable to update temperature log {e:?}"))?
+                .map_err(update_log_error)?
         }
         Err(SingleRecordError::NotFound(_)) => {
             let log = InsertTemperatureLog {
@@ -183,14 +197,14 @@ fn upsert_temperature_log(
             };
             service
                 .insert_temperature_log(ctx, log)
-                .map_err(|e| anyhow::anyhow!("Unable to insert temperature log {e:?}"))?
+                .map_err(insert_log_error)?
         }
         Err(e) => {
-            return Err(anyhow::anyhow!(
+            return Err(UpsertError::Failed(format!(
                 "Unable to get temperature log for id '{}'. {:#?}",
                 id.clone(),
                 e
-            ));
+            )));
         }
     };
 

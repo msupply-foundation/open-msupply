@@ -147,6 +147,16 @@ SidePanel label=… onClose=…                       ← <aside>, sticky header
 </FieldRow>
 ```
 
+## A record's log in the panel
+
+A record whose log is a reference opened now and then, rather than a tab (a tender: [procurement ui-surface S3](../../../../spec/procurement/ui-surface.md)), shows it in the page's side panel. That panel holds no `SidePanelSection`s, so the rules above don't apply to it; this is its pattern instead. Live reference: [`TenderLog`](../../sections/procurement/log/TenderLog.tsx).
+
+- **The content is the shared log, `ActivityLogPanel layout="list"`** — a [`Timeline`](../elements/display/Timeline.tsx) of the entries, newest first, each with when and who, the event and its details. Never a second hand-built list, and never the Log tab's table squeezed into the panel's width.
+- **Its filters sit above the timeline** (`filterable`): a switch for the high-risk entries, worded by the record when it has a name for them (`highRiskWords`), and an Event select. Not the table's filter bar, whose chips don't fit the panel's width.
+- **The list pads itself** (the list layout's own inline and block padding), as a section's content would be padded by `SidePanelSection`.
+- **Kept mounted, parked while closed**, like every panel: pass the content whenever the user can see the log, and its open state as `open`. The panel then slides in and out as others do and keeps its filters; `open` makes the log read the first time it opens and afresh each time after, so nothing is fetched for a panel never opened.
+- **The page owns the boolean with `createSidePanelOpen({ responsive: false })`**: it starts closed at every width, and Alt+M opens it (KB-R2).
+
 ## Known open items
 
 - **Totals row** ("Grand total") is still ad-hoc bold and inconsistent between panels (inbound bolds label + value; outbound only the label). No standard treatment yet — pick one and, if it recurs, promote it (a `SidePanelSubheading`-style total row) rather than re-inlining `<strong>`.

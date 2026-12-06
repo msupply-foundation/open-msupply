@@ -33,10 +33,12 @@ pub enum PrefKey {
     IsGaps,
     DisplayPopulationBasedForecasting,
     GlobalTableConfigs,
+    GlobalTableDefaultConfigs,
     Backdating,
     ReceivePaymentsFromPrescriptions,
     GlobalLogo,
     DecimalPlacesForNumbers,
+    TenderPriceBlindMethods,
     // Edited through updateReport, not listed with the other preferences (#2033)
     ReportStoreTags,
 
@@ -66,6 +68,7 @@ pub enum PrefKey {
     ShowIndicativePriceInRequisitions,
     DoNotPrintPlaceholderLineLabels,
     PromptForBatchAndExpiryOnInboundShipments,
+    CanConfirmOwnTender,
 
     // Dispensing (#2188): global, and a store may have its own value
     DispensingScreen,

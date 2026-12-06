@@ -12,6 +12,14 @@
  *        vertical adds, and only those are compared. A table the code doesn't
  *        have yet is listed as not built, without failing.
  *
+ *        A column the spec has and the code doesn't fails too, except in a
+ *        vertical built on a long-lived feature branch (its README, or an
+ *        ancestor's, says "Work happens on the `feature/x` branch"). There the
+ *        spec is merged ahead of the build, so the column is listed as still to
+ *        build, without failing. A column the code has that the spec doesn't,
+ *        or one whose nullability differs, fails everywhere. A table counts as
+ *        matching the code only when none of its columns is still to build.
+ *
  * A full-stack vertical has no contract.md: the builder designs the API from
  * the rules, and the exported schema records it. One that still has a
  * contract.md fails, so a half-converted vertical can't pass.
@@ -28,6 +36,25 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { scopeOf, specVerticals } from './spec-verticals.mjs';
+
+const WORK_BRANCH = /Work happens on the `([^`]+)` branch/;
+const SHIPPED_BRANCH = /^(develop|main|v[\d.]+-RC)$/;
+
+/**
+ * The long-lived feature branch a vertical is built on: the branch its README,
+ * or its nearest ancestor's, names in "Work happens on the `…` branch". Null
+ * when none names one, or the one named is develop, main or a release branch.
+ */
+export const featureBranchOf = (specDir, name) => {
+  const parts = name.split('/');
+  for (let i = parts.length; i > 0; i--) {
+    const readme = join(specDir, ...parts.slice(0, i), 'README.md');
+    if (!existsSync(readme)) continue;
+    const m = WORK_BRANCH.exec(readFileSync(readme, 'utf8'));
+    if (m) return SHIPPED_BRANCH.test(m[1]) ? null : m[1];
+  }
+  return null;
+};
 
 /** Whether a README opens with the full-stack scope line under its heading. */
 export const isFullStack = readme => scopeOf(readme) === 'full stack';
@@ -171,10 +198,18 @@ export const check = ({ specDir, repositoryDir }) => {
   const verticals = fullStack.map(({ name }) => name);
   const problems = [];
   const notBuilt = [];
+  const columnsToBuild = [];
   const noData = [];
   let tablesChecked = 0;
   if (verticals.length === 0)
-    return { verticals, problems, notBuilt, noData, tablesChecked };
+    return {
+      verticals,
+      problems,
+      notBuilt,
+      columnsToBuild,
+      noData,
+      tablesChecked,
+    };
 
   const code = new Map();
   for (const file of rustFiles(repositoryDir))
@@ -188,6 +223,7 @@ export const check = ({ specDir, repositoryDir }) => {
       problems.push(
         `${vertical}: a full-stack vertical has no contract.md — its tables go in data.md`
       );
+    const aheadAllowed = featureBranchOf(specDir, vertical) !== null;
     const dataPath = join(dir, 'data.md');
     if (!existsSync(dataPath)) {
       noData.push(vertical);
@@ -201,26 +237,37 @@ export const check = ({ specDir, repositoryDir }) => {
         notBuilt.push(`${vertical}: ${table}`);
         continue;
       }
-      tablesChecked++;
+      const before = problems.length + columnsToBuild.length;
       for (const [column, nullable] of columns) {
-        if (!built.has(column))
-          problems.push(
-            `${vertical}: ${table}.${column} is in the spec but not the code (C9)`
-          );
-        else if (built.get(column) !== nullable)
+        if (!built.has(column)) {
+          if (aheadAllowed)
+            columnsToBuild.push(`${vertical}: ${table}.${column}`);
+          else
+            problems.push(
+              `${vertical}: ${table}.${column} is in the spec but not the code (C9)`
+            );
+        } else if (built.get(column) !== nullable)
           problems.push(
             `${vertical}: ${table}.${column} is ${nullable ? 'nullable' : 'not nullable'} in the spec but ${built.get(column) ? 'nullable' : 'not nullable'} in the code (C9)`
           );
       }
-      if (existing) continue;
-      for (const column of built.keys())
-        if (!columns.has(column))
-          problems.push(
-            `${vertical}: ${table}.${column} is in the code but not the spec (C9)`
-          );
+      if (!existing)
+        for (const column of built.keys())
+          if (!columns.has(column))
+            problems.push(
+              `${vertical}: ${table}.${column} is in the code but not the spec (C9)`
+            );
+      if (problems.length + columnsToBuild.length === before) tablesChecked++;
     }
   }
-  return { verticals, problems, notBuilt, noData, tablesChecked };
+  return {
+    verticals,
+    problems,
+    notBuilt,
+    columnsToBuild,
+    noData,
+    tablesChecked,
+  };
 };
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
@@ -229,7 +276,14 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     console.log('full-stack spec skipped — no spec/ in this tree');
     process.exit(0);
   }
-  const { verticals, problems, notBuilt, noData, tablesChecked } = check({
+  const {
+    verticals,
+    problems,
+    notBuilt,
+    columnsToBuild,
+    noData,
+    tablesChecked,
+  } = check({
     specDir: '../spec',
     repositoryDir: '../server/repository/src',
   });
@@ -246,6 +300,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
       : `full-stack spec OK — ${verticals.length} vertical(s), ${tablesChecked} table(s) match the code` +
           (notBuilt.length > 0
             ? `; not built yet: ${notBuilt.join(', ')}`
+            : '') +
+          (columnsToBuild.length > 0
+            ? `; columns still to build: ${columnsToBuild.join(', ')}`
             : '') +
           (noData.length > 0 ? `; no data.md yet: ${noData.join(', ')}` : '')
   );

@@ -23,8 +23,8 @@ export interface DeleteInboundShipmentActionProps {
    */
   removesStock: () => boolean;
   /**
-   * The server would refuse this delete outright — the shipment is Picked or
-   * Verified, its supplier's store is disabled, or the user can't edit it.
+   * Disables Delete: the server refuses it at this status, the supplier's store
+   * is disabled, or the user can't edit the shipment.
    */
   disabled: boolean;
   /** Deleted — the view leaves for the list. */
@@ -32,11 +32,10 @@ export interface DeleteInboundShipmentActionProps {
 }
 
 // Record-level delete from the detail side panel (spec S3 → side panel).
-// Disabled where the shipment itself rules the delete out — Picked, Verified,
-// or a write block (isDeletable; issue #628), the same as outbound's and the
-// old client's. Anywhere else it is SUBMITTED and the server's own reason
-// surfaced rather than pre-screened (validation.md § actions; issue #1134),
-// since the remaining refusals depend on what happened to the stock.
+// Disabled at the statuses the server refuses (isDeletable) and under a write
+// block. Anywhere else it is SUBMITTED and the server's own reason surfaced
+// rather than pre-screened (validation.md § actions; issue #1134), since the
+// remaining refusals depend on what happened to the stock.
 //
 // Past New the delete REVERSES the receipt: the server cascades to the lines
 // and the stock they created, refusing per-line once any of that stock has been

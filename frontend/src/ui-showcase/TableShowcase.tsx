@@ -26,6 +26,9 @@ import { Header } from '../ui/layout/Header/Header';
 import { Breadcrumb } from '../ui/layout/Header/Breadcrumb';
 import { HeaderButtons } from '../ui/layout/Header/HeaderButtons';
 import { Button } from '../ui/elements/buttons/Button';
+import { CheckboxButton } from '../ui/elements/buttons/CheckboxButton';
+import { Text } from '../ui/elements/typography/Text';
+import { Stack } from '../ui/layout/Stack/Stack';
 import { StatusChip } from '../ui/elements/feedback/StatusChip';
 import { TextField } from '../ui/elements/inputs/TextField';
 import {
@@ -61,6 +64,7 @@ import {
 } from '../sections/inbound-shipments/detail/inboundShipmentStatus';
 import { linkedOrderOf } from '../sections/inbound-shipments/linkedOrder';
 import { RecordLink } from '../ui/elements/typography/RecordLink';
+import { SearchField } from '../ui/elements/inputs/SearchField';
 import { createLocalPagination } from '../ui/elements/table/createLocalPagination';
 
 // The List-page demo: the SAME assembly as the real InboundShipmentsList — a
@@ -264,6 +268,9 @@ const TableShowcaseDemo = () => {
     desc: true,
   });
   const [filter, setFilter] = createSignal<InboundListFilter>({});
+  // The free-text search beside the FilterBar (name or number), a separate
+  // control from the filter chips.
+  const [search, setSearch] = createSignal('');
   const [selectedIds, setSelectedIds] = createSignal<string[]>([]);
 
   // The supplier colour swatch is editable inline (spec S1 column 1). No
@@ -316,9 +323,16 @@ const TableShowcaseDemo = () => {
 
   // Stand in for the server: filter, sort the whole dataset, then slice the
   // current page.
-  const filtered = createMemo(() =>
-    DATA.filter(r => matchesFilter(r, filter()))
-  );
+  const filtered = createMemo(() => {
+    const term = search().toLowerCase();
+    return DATA.filter(
+      r =>
+        matchesFilter(r, filter()) &&
+        (!term ||
+          r.otherPartyName.toLowerCase().includes(term) ||
+          String(r.invoiceNumber).includes(term))
+    );
+  });
   const sorted = createMemo(() => {
     const { key, desc } = sort();
     return [...filtered()].sort((a, b) => {
@@ -530,6 +544,13 @@ const TableShowcaseDemo = () => {
     },
   ];
 
+  // The `emptyPage` slot (ui-standards › tables § empty & loading): a list
+  // that has never held a row may show a page explaining how to start in
+  // place of the table, header row included. Tick "Never held a row" to see
+  // it; a search that matches nothing still keeps the headers and the table's
+  // own empty state, which is the case it doesn't cover.
+  const [neverHeldARow, setNeverHeldARow] = createSignal(false);
+
   return (
     <Page
       fillBody
@@ -537,6 +558,12 @@ const TableShowcaseDemo = () => {
         <Header>
           <Breadcrumb crumbs={[{ label: t('inbound-shipment') }]} />
           <HeaderButtons>
+            <CheckboxButton
+              checked={neverHeldARow()}
+              onChange={setNeverHeldARow}
+            >
+              Never held a row
+            </CheckboxButton>
             <Button icon={<PlusCircleIcon />} disabled title="Demo only">
               {t('button.new-shipment')}
             </Button>
@@ -555,16 +582,40 @@ const TableShowcaseDemo = () => {
       <DataTable
         columns={columns()}
         cardGroups={CARD_GROUPS}
-        rows={page.rows()}
+        rows={neverHeldARow() ? [] : page.rows()}
         rowKey={r => r.id}
+        emptyPage={
+          neverHeldARow() ? (
+            <Stack gap="sm">
+              <Text variant="heading" level={2}>
+                Receive your first shipment
+              </Text>
+              <Text>
+                Press New shipment above to add one. It shows here once it's
+                saved.
+              </Text>
+            </Stack>
+          ) : undefined
+        }
         // Filters live in the table's own toolbar (ui-standards § tables →
         // filtering), matching the real page.
         filters={
-          <FilterBar
-            filters={filterFields()}
-            filter={filter()}
-            onChange={onFilterChange}
-          />
+          <>
+            <SearchField
+              label="Search shipments"
+              placeholder="Supplier or number"
+              value={search()}
+              onSearch={value => {
+                setSearch(value);
+                page.reset();
+              }}
+            />
+            <FilterBar
+              filters={filterFields()}
+              filter={filter()}
+              onChange={onFilterChange}
+            />
+          </>
         }
         sort={sort()}
         onSort={onSort}

@@ -31,6 +31,8 @@ export interface KeyboardHostProps {
   onSyncNow: () => void;
   /** Open the sync window (OMS-REG-KBD-01.12/.13) — the palette's `Sync details` row. */
   onSyncOpen: () => void;
+  /** False on a standalone central server, which has no sync — both sync rows leave the palette and the binding does nothing (OMS-REG-FTR-03.28). */
+  syncAvailable: () => boolean;
   /** Ask to confirm, then log out (OMS-REG-KBD-01.11). */
   onLogoutRequest: () => void;
   /** The page breadcrumb's parent link, if any — where KB-X5 goes. */
@@ -76,6 +78,7 @@ export const KeyboardHost = (props: KeyboardHostProps) => {
     // freeze whichever function the shell passed on first render.
     syncNow: () => props.onSyncNow(),
     openSync: () => props.onSyncOpen(),
+    syncAvailable: () => props.syncAvailable(),
     requestLogout: () => props.onLogoutRequest(),
     // KB-X4: exit full screen if engaged, and report it so the tail stops there
     // rather than also navigating.

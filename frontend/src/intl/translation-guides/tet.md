@@ -108,8 +108,15 @@ questions.
 | server                 | servedor                  | 18 of 18                                                                            |
 | common medicines       | ai-moruk komún            | settled 2026-11-26 (Simple screen common medicines editor)                          |
 
+### Terms settled for the Health Supply Hub settings (2026-11-27)
+
+- **integration user** → _ujuáriu integrasaun_
+- **custom server** → _servedor personalizadu_ (_servedor seluk_ may read more naturally: to confirm)
+- **live (HSH, against a test server)** → _ofisiál_ (to confirm)
+
 ## Open questions
 
+- **bid vs quote** (tenders, 2026-11): an RFT's responses are bids and an RFQ's quotes, on screen. Drafts use _oferta_ for bid (as `tender.sourcing.lines-bid`) and _kotasaun_ for quote.
 - **adjustment reason word order**: _razaun ajustamentu_ (`stocktake.line-error.reason-not-provided`,
   Tetum order) vs _Ajustamentu razaun_ (`error.provide-valid-reason`, English order).
 - **Status vs Estatus**: _estatus_ (9, e.g. `label.status`) vs _status_ kept in English (5:

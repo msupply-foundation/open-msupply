@@ -1,11 +1,11 @@
 use repository::{
-    RepositoryError, StockRelocationLineRow, StockRelocationLineRowRepository,
+    RepositoryError, StockRelocationLineRow, StockRelocationLineRowRepository, StockRelocationRow,
     StockRelocationRowRepository, StockRelocationStatus, StorageConnection, TransactionError,
 };
 
 use crate::service_provider::ServiceContext;
 use crate::stock_relocation::validate::{
-    LineMovement, ValidateMovementError, validate_line_movement,
+    CheckedMovement, LineMovement, ValidateMovementError, validate_line_movement,
 };
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -17,11 +17,17 @@ pub struct UpsertStockRelocationLine {
     pub destination_location_id: Option<String>,
 }
 
+/// What [`validate`] found in the store: the line's relocation, and its movement.
+struct Checked {
+    relocation: StockRelocationRow,
+    movement: CheckedMovement,
+}
+
 #[derive(Debug, PartialEq)]
 pub enum UpsertStockRelocationLineError {
     StockRelocationDoesNotExist,
-    NotThisStoreRelocation,
     StockRelocationFinalised,
+    LineBelongsToAnotherRelocation,
     ValidateMovement(ValidateMovementError),
     DatabaseError(RepositoryError),
 }
@@ -33,8 +39,8 @@ pub fn upsert_stock_relocation_line(
 ) -> Result<StockRelocationLineRow, UpsertStockRelocationLineError> {
     ctx.connection
         .transaction_sync(|connection| {
-            let stock_line = validate(connection, store_id, &input)?;
-            let row = generate(input, stock_line);
+            let checked = validate(connection, store_id, &input)?;
+            let row = generate(input, checked);
             StockRelocationLineRowRepository::new(connection).upsert_one(&row)?;
 
             Ok(row)
@@ -42,17 +48,16 @@ pub fn upsert_stock_relocation_line(
         .map_err(|error: TransactionError<UpsertStockRelocationLineError>| error.to_inner_error())
 }
 
-fn generate(
-    input: UpsertStockRelocationLine,
-    stock_line: repository::StockLineRow,
-) -> StockRelocationLineRow {
+/// The relocation and destination come from the records [`validate`] found in the store, not
+/// the input's ids.
+fn generate(input: UpsertStockRelocationLine, checked: Checked) -> StockRelocationLineRow {
     StockRelocationLineRow {
         id: input.id,
-        stock_relocation_id: input.stock_relocation_id,
+        stock_relocation_id: checked.relocation.id,
         stock_line_id: input.stock_line_id,
         destination_stock_line_id: None,
-        source_location_id: stock_line.location_id,
-        destination_location_id: input.destination_location_id,
+        source_location_id: checked.movement.stock_line.stock_line_row.location_id,
+        destination_location_id: checked.movement.destination.map(|location| location.id),
         number_of_packs: input.number_of_packs,
     }
 }
@@ -61,20 +66,25 @@ fn validate(
     connection: &StorageConnection,
     store_id: &str,
     input: &UpsertStockRelocationLine,
-) -> Result<repository::StockLineRow, UpsertStockRelocationLineError> {
+) -> Result<Checked, UpsertStockRelocationLineError> {
     use UpsertStockRelocationLineError::*;
 
-    let sr = StockRelocationRowRepository::new(connection)
-        .find_one_by_id(&input.stock_relocation_id)?
+    let relocation = StockRelocationRowRepository::new(connection)
+        .find_one_by_id(store_id, &input.stock_relocation_id)?
         .ok_or(StockRelocationDoesNotExist)?;
-    if sr.store_id != store_id {
-        return Err(NotThisStoreRelocation);
-    }
-    if sr.status == StockRelocationStatus::Finalised {
+    if relocation.status == StockRelocationStatus::Finalised {
         return Err(StockRelocationFinalised);
     }
 
-    let stock_line = validate_line_movement(
+    // An existing line is only edited in its own relocation, which was checked above
+    if let Some(existing_line) =
+        StockRelocationLineRowRepository::new(connection).find_one_by_id(&input.id)?
+        && existing_line.stock_relocation_id != relocation.id
+    {
+        return Err(LineBelongsToAnotherRelocation);
+    }
+
+    let movement = validate_line_movement(
         connection,
         store_id,
         &LineMovement {
@@ -85,7 +95,10 @@ fn validate(
     )
     .map_err(ValidateMovement)?;
 
-    Ok(stock_line.stock_line_row)
+    Ok(Checked {
+        relocation,
+        movement,
+    })
 }
 
 impl From<RepositoryError> for UpsertStockRelocationLineError {
@@ -97,7 +110,7 @@ impl From<RepositoryError> for UpsertStockRelocationLineError {
 #[cfg(test)]
 mod test {
     use repository::{
-        StockLineRow, StockLineRowRepository,
+        StockLineRow, StockLineRowRepository, StockRelocationRow, StockRelocationRowRepository,
         mock::{MockDataInserts, mock_location_1, mock_location_on_hold},
         test_db::setup_all,
     };
@@ -258,7 +271,104 @@ mod test {
                     destination_location_id: Some(mock_location_1().id),
                 }
             ),
-            Err(UpsertStockRelocationLineError::NotThisStoreRelocation)
+            Err(UpsertStockRelocationLineError::StockRelocationDoesNotExist)
+        );
+    }
+
+    #[actix_rt::test]
+    async fn upsert_line_in_another_relocation() {
+        let (service_provider, ctx) = setup("upsert_line_in_another_relocation").await;
+        let connection = &ctx.connection;
+        StockLineRowRepository::new(connection)
+            .upsert_one(&stock_line("ok_sl", false))
+            .unwrap();
+        let movement_id = new_movement(&service_provider, &ctx);
+        let other_movement_id = new_movement(&service_provider, &ctx);
+
+        // A line on store B's finalised relocation
+        let store_b_stock_line = StockLineRow {
+            store_id: "store_b".to_string(),
+            ..stock_line("store_b_sl", false)
+        };
+        StockLineRowRepository::new(connection)
+            .upsert_one(&store_b_stock_line)
+            .unwrap();
+        let store_b_relocation = StockRelocationRow {
+            id: "store_b_relocation".to_string(),
+            store_id: "store_b".to_string(),
+            status: StockRelocationStatus::Finalised,
+            created_by: "user_account_a".to_string(),
+            ..Default::default()
+        };
+        StockRelocationRowRepository::new(connection)
+            .upsert_one(&store_b_relocation)
+            .unwrap();
+        let store_b_line = StockRelocationLineRow {
+            id: "store_b_line".to_string(),
+            stock_relocation_id: store_b_relocation.id.clone(),
+            stock_line_id: store_b_stock_line.id.clone(),
+            destination_location_id: None,
+            number_of_packs: 2.0,
+            ..Default::default()
+        };
+        StockRelocationLineRowRepository::new(connection)
+            .upsert_one(&store_b_line)
+            .unwrap();
+
+        // A line on this store's other relocation
+        let other_line = upsert_stock_relocation_line(
+            &ctx,
+            "store_a",
+            UpsertStockRelocationLine {
+                id: "other_line".to_string(),
+                stock_relocation_id: other_movement_id.clone(),
+                stock_line_id: "ok_sl".to_string(),
+                number_of_packs: 1.0,
+                destination_location_id: Some(mock_location_1().id),
+            },
+        )
+        .unwrap();
+
+        let upsert_into_movement = |line_id: &str| {
+            upsert_stock_relocation_line(
+                &ctx,
+                "store_a",
+                UpsertStockRelocationLine {
+                    id: line_id.to_string(),
+                    stock_relocation_id: movement_id.clone(),
+                    stock_line_id: "ok_sl".to_string(),
+                    number_of_packs: 3.0,
+                    destination_location_id: Some(mock_location_1().id),
+                },
+            )
+        };
+
+        // Another store's line can't be overwritten or moved in
+        assert_eq!(
+            upsert_into_movement(&store_b_line.id),
+            Err(UpsertStockRelocationLineError::LineBelongsToAnotherRelocation)
+        );
+        // Nor can this store's line move between relocations
+        assert_eq!(
+            upsert_into_movement(&other_line.id),
+            Err(UpsertStockRelocationLineError::LineBelongsToAnotherRelocation)
+        );
+
+        // Both lines are unchanged and nothing was added
+        let line_repo = StockRelocationLineRowRepository::new(connection);
+        assert_eq!(
+            line_repo.find_one_by_id(&store_b_line.id).unwrap(),
+            Some(store_b_line)
+        );
+        assert_eq!(
+            line_repo.find_one_by_id(&other_line.id).unwrap(),
+            Some(other_line)
+        );
+        assert!(
+            line_repo
+                .find_many_by_stock_relocation_id(&movement_id)
+                .unwrap()
+                .is_empty()
         );
     }
 }

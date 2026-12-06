@@ -116,6 +116,12 @@ Settled by the drafts, not yet by a Lao reviewer. Change them here when one does
 | left (quantity left)             | ເຫຼືອ             | not _ຊ້າຍ_ (left-hand side)                                                                    |
 | screen                           | ໜ້າຈໍ             |                                                                                                |
 
+### Terms settled for the Health Supply Hub settings (2026-11-27)
+
+- **integration user** → _ຜູ້ໃຊ້ເຊື່ອມຕໍ່ລະບົບ_ (new, no catalog precedent: to confirm with a Lao reviewer)
+- **custom server** → _ເຊີບເວີກຳນົດເອງ_
+- **live (HSH, against a test server)** → _ທີ່ໃຊ້ງານຈິງ_
+
 ### Terms settled in the 2026-11-27 consistency fixes
 
 Applied across the catalog, pending a Lao reviewer's confirmation. Change them here and in the catalog if one disagrees.
@@ -132,8 +138,20 @@ Applied across the catalog, pending a Lao reviewer's confirmation. Change them h
 | namespace                        | ເນມສະເປດ                    | transliterated, like other computing words                                                                |
 | vendor / product ID (USB device) | ID ຜູ້ຜະລິດ / ID ຜະລິດຕະພັນ | _ສິນຄ້າ_ is a stock product; this is the device's                                                         |
 
+### Terms settled in the v3.5.0-RC backlog drafts (2026-12-02)
+
+| English                | Lao                   | Notes                                                      |
+| ---------------------- | --------------------- | ---------------------------------------------------------- |
+| device location (GPS)  | ຕຳແໜ່ງທີ່ຕັ້ງ         | _ຕຳແໜ່ງ_ alone is a storage location; _ສະຖານທີ່_ is a site |
+| delivery time          | ໄລຍະເວລາຈັດສົ່ງ       | a length of time, as `label.delivery-time-weeks`           |
+| commercially sensitive | ເປັນຄວາມລັບທາງການຄ້າ  |                                                            |
+| requirements           | ຂໍ້ກຳນົດ              |                                                            |
+| supplier identifier    | ເລກອ້າງອີງຂອງຜູ້ສະໜອງ |                                                            |
+| hide                   | ຊ່ອນ                  | catalog 8 to 2 over _ເຊື່ອງ_                               |
+
 ## Open questions
 
+- **bid vs quote** (tenders, 2026-11): an RFT's responses are bids and an RFQ's quotes, on screen. Drafts use _ຂໍ້ສະເໜີປະມູນ_ for bid (to bid: _ຍື່ນປະມູນ_) and _ໃບສະເໜີລາຄາ_ for quote. The catalog had no noun for bid; `tender.sourcing.lines-bid` uses the quote verb.
 - **record: _ລາຍການຂໍ້ມູນ_ (16) vs _ບັນທຶກ_ (3)** for a database record (keys above).
 - **total: _ລວມ_ (25) vs _ຍອດລວມ_ (15).** _ຍອດລວມ_ in headings (`heading.total`), _ລວມ_ inside
   longer labels; not a conflict so much as two uses.

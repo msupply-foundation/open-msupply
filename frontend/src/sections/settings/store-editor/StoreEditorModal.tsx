@@ -364,18 +364,8 @@ export const StoreEditorModal = (props: {
             header's shape, composed here rather than taken from IdentityHeader,
             whose <header> element would sit a SECOND banner landmark inside the
             dialog's own header row. The code's test id stays on the VALUE, the
-            text the e2e contract reads from it. */}
-        <Stack gap="sm">
-          <Text variant="heading" level={2} data-testid="store-editor-name">
-            {facility()?.name ?? ''}
-          </Text>
-          <Text variant="subtitle">
-            {t('label.code')}:{' '}
-            <span data-testid="store-editor-code">
-              {facility()?.code ?? ''}
-            </span>
-          </Text>
-        </Stack>
+            text the e2e contract reads from it. The location actions sit
+            opposite it: the facility's whereabouts are part of its identity. */}
         <StoreGpsBlock
           latitude={coordinate(draft(), LATITUDE_KEY)}
           longitude={coordinate(draft(), LONGITUDE_KEY)}
@@ -393,7 +383,19 @@ export const StoreEditorModal = (props: {
             );
             setPropertiesDirty(true);
           }}
-        />
+        >
+          <Stack gap="sm">
+            <Text variant="heading" level={2} data-testid="store-editor-name">
+              {facility()?.name ?? ''}
+            </Text>
+            <Text variant="subtitle">
+              {t('label.code')}:{' '}
+              <span data-testid="store-editor-code">
+                {facility()?.code ?? ''}
+              </span>
+            </Text>
+          </Stack>
+        </StoreGpsBlock>
 
         <Tabs defaultValue="properties">
           <TabList

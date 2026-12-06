@@ -1,0 +1,6 @@
+/* The Quote template window's preview (spec/procurement/sourcing ui-surface
+   SR6): the section rows above the headings, each label centred across the
+   columns it names, as the template has them. */
+.section {
+  text-align: center;
+}

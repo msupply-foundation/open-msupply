@@ -2,7 +2,7 @@ import { lensToUnits } from '@/domain/allocation';
 import type { SimpleCommonMedicinesResult } from './simpleDispensing.generated';
 import type {
   CommonMedicineItemsResult,
-  UpsertCommonMedicinesVariables,
+  ReplaceCommonMedicinesVariables,
 } from './commonMedicinesEditor.generated';
 import { countLens, shownAmount } from './simpleDispensingLogic';
 
@@ -105,7 +105,7 @@ export const hasRepeats = (rows: readonly EditorRow[]): boolean =>
 export const saveInput = (
   rows: readonly EditorRow[],
   inDoses = false
-): UpsertCommonMedicinesVariables['input'] =>
+): ReplaceCommonMedicinesVariables['input'] =>
   rows.map(row => {
     const lens = countLens(row.item, inDoses);
     return {

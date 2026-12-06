@@ -1,6 +1,7 @@
 import { Show, splitProps, type JSX } from 'solid-js';
 import { ShortcutBadge } from '../keyboard/ShortcutBadge';
 import { ariaKeyshortcuts, type Shortcut } from '../../utils/shortcuts';
+import { callHandler, createDisabledReason } from './DisabledReason';
 import styles from './IconButton.module.css';
 
 export interface IconButtonProps extends Omit<
@@ -47,6 +48,19 @@ export interface IconButtonProps extends Omit<
    * registers the action and the dispatcher runs it (kdd/keyboard-layer).
    */
   shortcut?: Shortcut;
+  /**
+   * Why the button is disabled — the `<Button>` contract (kdd/disabled-reason):
+   * only read while `disabled`; the button stays focusable and a press, tap,
+   * focus or hover shows the reason in a bubble instead of acting. The bubble
+   * stands in for the `label` tooltip while it applies; `label` stays the
+   * accessible name.
+   */
+  disabledReason?: string;
+  /**
+   * Test hook (e2e/TESTIDS.md). The reason bubble takes
+   * `<id>-disabled-reason`.
+   */
+  'data-testid'?: string;
 }
 
 /*
@@ -72,9 +86,32 @@ export const IconButton = (props: IconButtonProps): JSX.Element => {
     'class',
     'type',
     'shortcut',
+    'disabled',
+    'disabledReason',
+    'aria-describedby',
+    'ref',
+    'onClick',
+    'onFocus',
+    'onBlur',
+    'onMouseEnter',
+    'onMouseLeave',
   ]);
+  // Disabled with a reason: aria-disabled, and the reason shown on press,
+  // focus or hover (DisabledReason).
+  const blocked = createDisabledReason(
+    () => (local.disabled ? local.disabledReason || undefined : undefined),
+    () => props['data-testid']
+  );
+  const isBlocked = () => blocked.reason() !== undefined;
   return (
     <button
+      // Applied explicitly: Solid only compiles `ref` specially when it is a
+      // static attribute, so one arriving through `{...rest}` would be lost.
+      ref={el => {
+        blocked.anchor(el);
+        if (typeof local.ref === 'function')
+          (local.ref as (e: HTMLButtonElement) => void)(el);
+      }}
       type={local.type ?? 'button'}
       class={
         local.class ? `${styles.iconButton} ${local.class}` : styles.iconButton
@@ -83,7 +120,42 @@ export const IconButton = (props: IconButtonProps): JSX.Element => {
       data-bordered={local.bordered ? '' : undefined}
       data-size={local.size ?? 'medium'}
       aria-label={local.label}
-      title={local.label}
+      // The reason's bubble stands in for the label tooltip while it
+      // applies, by design.
+      // eslint-disable-next-line no-restricted-syntax
+      title={isBlocked() ? undefined : local.label}
+      disabled={local.disabled && !isBlocked()}
+      aria-disabled={isBlocked() ? 'true' : undefined}
+      aria-describedby={
+        isBlocked()
+          ? [blocked.id, local['aria-describedby']].filter(Boolean).join(' ')
+          : local['aria-describedby']
+      }
+      // Blocked, a press shows the reason and does nothing else.
+      onClick={event => {
+        if (isBlocked()) {
+          event.preventDefault();
+          blocked.show();
+          return;
+        }
+        callHandler(local.onClick, event);
+      }}
+      onFocus={event => {
+        if (isBlocked()) blocked.show();
+        callHandler(local.onFocus, event);
+      }}
+      onBlur={event => {
+        if (isBlocked()) blocked.hide();
+        callHandler(local.onBlur, event);
+      }}
+      onMouseEnter={event => {
+        if (isBlocked()) blocked.show();
+        callHandler(local.onMouseEnter, event);
+      }}
+      onMouseLeave={event => {
+        if (isBlocked()) blocked.hide();
+        callHandler(local.onMouseLeave, event);
+      }}
       // The ARIA grammar, not the platform spelling — the badge renders the
       // human form from the same value (KB-M1, OMS-REG-KBD-01.26).
       aria-keyshortcuts={
@@ -101,6 +173,7 @@ export const IconButton = (props: IconButtonProps): JSX.Element => {
           <ShortcutBadge shortcut={shortcut()} class={styles.shortcutBadge} />
         )}
       </Show>
+      <blocked.Bubble />
     </button>
   );
 };

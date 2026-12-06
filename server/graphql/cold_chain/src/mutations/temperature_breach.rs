@@ -82,8 +82,9 @@ fn map_error(error: ServiceError) -> Result<UpdateResponse> {
 
     let graphql_error = match error {
         ServiceError::TemperatureBreachDoesNotExist => BadUserInput(formatted_error),
-        ServiceError::TemperatureBreachDoesNotBelongToCurrentStore => BadUserInput(formatted_error),
         ServiceError::LocationIsOnHold => BadUserInput(formatted_error),
+        ServiceError::SensorDoesNotExist => BadUserInput(formatted_error),
+        ServiceError::LocationDoesNotExist => BadUserInput(formatted_error),
         ServiceError::UpdatedRecordNotFound => InternalError(formatted_error),
         ServiceError::DatabaseError(_) => InternalError(formatted_error),
         ServiceError::CommentNotProvided => BadUserInput(formatted_error),
@@ -183,22 +184,6 @@ mod test {
             &settings,
             mutation,
             &Some(empty_variables("n/a", "Test")),
-            &expected_message,
-            Some(expected_extensions),
-            Some(service_provider(test_service, &connection_manager))
-        );
-
-        // TemperatureBreachDoesNotBelongToCurrentStore
-        let test_service = TestService(Box::new(|_| {
-            Err(ServiceError::TemperatureBreachDoesNotBelongToCurrentStore)
-        }));
-        let expected_message = "Bad user input";
-        let expected_extensions =
-            json!({"details": "TemperatureBreachDoesNotBelongToCurrentStore"});
-        assert_standard_graphql_error!(
-            &settings,
-            &mutation,
-            &Some(empty_variables(&mock_temperature_breach_1().id, "test")),
             &expected_message,
             Some(expected_extensions),
             Some(service_provider(test_service, &connection_manager))

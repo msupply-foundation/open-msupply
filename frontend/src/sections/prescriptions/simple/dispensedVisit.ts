@@ -132,20 +132,42 @@ export const afterCancelRead = (
 /**
  * The one dispensed visit Export/Print is for (rules › printing a dispensed
  * visit), by its record id: the visit open on the screen, once read
- * (`openedId`); otherwise, with nothing on the list and no edit under way,
- * the visit the screen's message names (`namedId`). Undefined when there is
- * none, so a list not yet dispensed is never printed.
+ * (`openedId`), unless it is the visit being edited (`editingId`), whose
+ * changes aren't saved; otherwise, with nothing on the list and no edit under
+ * way, the visit the screen's message names (`namedId`). Undefined when there
+ * is none, so a list not yet dispensed is never printed.
  */
 export const printableVisit = (screen: {
   viewing: boolean;
   openedId: string | undefined;
-  editing: boolean;
+  editingId: string | undefined;
   listed: number;
   namedId: string | undefined;
 }): string | undefined => {
-  if (screen.viewing) return screen.openedId;
-  if (screen.editing || screen.listed > 0) return undefined;
+  if (screen.viewing)
+    return screen.openedId === screen.editingId ? undefined : screen.openedId;
+  if (screen.editingId !== undefined || screen.listed > 0) return undefined;
   return screen.namedId;
+};
+
+/**
+ * Why Export/Print can't be pressed (rules › printing a dispensed visit):
+ * with the list of an edit showing, or the visit being edited open, the visit
+ * is dispensed but its changes aren't saved, so staff save or discard them
+ * first; otherwise there is no dispensed visit. Another visit opened during
+ * an edit is saved, so it can be printed and this reason doesn't apply.
+ */
+export const cannotPrintReason = (screen: {
+  viewing: boolean;
+  openedId: string | undefined;
+  editingId: string | undefined;
+}): LocaleKey => {
+  const unsaved =
+    screen.editingId !== undefined &&
+    (!screen.viewing || screen.openedId === screen.editingId);
+  return unsaved
+    ? 'messages.print-save-or-discard-first'
+    : 'messages.print-dispensed-visit-only';
 };
 
 /** Only a finished visit can be cancelled, never a cancellation's mirror. */

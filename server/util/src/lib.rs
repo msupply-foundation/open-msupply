@@ -17,6 +17,9 @@ pub use number_operations::*;
 mod date_operations;
 pub use date_operations::*;
 
+mod text_periods;
+pub use text_periods::*;
+
 mod test_helpers;
 
 mod json;

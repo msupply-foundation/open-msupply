@@ -31,6 +31,7 @@ import {
 import { isCentralServer } from '../../api/serverInfo';
 import { hasPermission } from '../../store/storeContext';
 import { SYNC_POLL_INTERVAL_MS } from '../../config';
+import { allowSleep, keepAwake } from '@/platform/keepAwake';
 import {
   durationUnits,
   statusLineKind,
@@ -111,6 +112,18 @@ export const SyncModal: Component<{
       (overview()?.isSyncing ?? false) ||
       overview() === undefined
   );
+
+  // SYNC-03.33–.35: keep the device awake while the modal is open and a run is
+  // syncing. Not busy(), which is also true from the click. A memo, so
+  // progress updates don't release and retake the lock.
+  const keepScreenOn = createMemo(
+    () => props.open && overview()?.isSyncing === true
+  );
+  createEffect(() => {
+    if (!keepScreenOn()) return;
+    void keepAwake();
+    onCleanup(() => void allowSleep());
+  });
 
   // Server-admin only: closes the modal and opens Settings, home of the sync
   // settings.

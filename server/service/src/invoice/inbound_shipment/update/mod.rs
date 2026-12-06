@@ -762,7 +762,7 @@ mod test {
         for lines in invoice_lines.rows {
             if let Some(stock_line_id) = lines.invoice_line_row.stock_line_id.clone() {
                 let stock_line = StockLineRowRepository::new(&connection)
-                    .find_one_by_id(&stock_line_id)
+                    .find_one_by_id_any_store(&stock_line_id)
                     .unwrap()
                     .unwrap();
                 stock_lines_received.push(stock_line.clone());
@@ -808,7 +808,7 @@ mod test {
         for lines in invoice_lines.rows {
             if let Some(stock_line_id) = lines.invoice_line_row.stock_line_id.clone() {
                 let stock_line = StockLineRowRepository::new(&connection)
-                    .find_one_by_id(&stock_line_id)
+                    .find_one_by_id_any_store(&stock_line_id)
                     .unwrap()
                     .unwrap();
                 stock_lines_verified.push(stock_line.clone());
@@ -938,7 +938,7 @@ mod test {
         for lines in invoice_lines.rows {
             let stock_line_id = lines.invoice_line_row.stock_line_id.clone().unwrap();
             let stock_line = StockLineRowRepository::new(&connection)
-                .find_one_by_id(&stock_line_id)
+                .find_one_by_id_any_store(&stock_line_id)
                 .unwrap()
                 .unwrap();
             stock_lines_delivered.push(stock_line.clone());
@@ -980,7 +980,7 @@ mod test {
         for lines in invoice_lines.rows {
             let stock_line_id = lines.invoice_line_row.stock_line_id.clone().unwrap();
             let stock_line = StockLineRowRepository::new(&connection)
-                .find_one_by_id(&stock_line_id)
+                .find_one_by_id_any_store(&stock_line_id)
                 .unwrap()
                 .unwrap();
             stock_lines_verified.push(stock_line.clone());
@@ -1069,7 +1069,7 @@ mod test {
         for lines in invoice_lines.rows.clone() {
             let stock_line_id = lines.invoice_line_row.stock_line_id.clone().unwrap();
             let stock_line = StockLineRowRepository::new(&connection)
-                .find_one_by_id(&stock_line_id)
+                .find_one_by_id_any_store(&stock_line_id)
                 .unwrap()
                 .unwrap();
             assert_eq!(lines.invoice_line_row.stock_line_id, Some(stock_line.id));
@@ -1172,7 +1172,7 @@ mod test {
             .find(|l| l.r#type == ActivityLogType::InvoiceStatusVerified)
             .unwrap();
         let stock_line = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&stock_line_id)
+            .find_one_by_id_any_store(&stock_line_id)
             .unwrap()
             .unwrap();
 
@@ -1737,7 +1737,7 @@ mod test {
             "Passed line should have a stock line"
         );
         let passed_stock = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&passed.stock_line_id.unwrap())
+            .find_one_by_id_any_store(&passed.stock_line_id.unwrap())
             .unwrap()
             .unwrap();
         assert_eq!(passed_stock.total_number_of_packs, 10.0);
@@ -1753,7 +1753,7 @@ mod test {
             "No-status line should have a stock line"
         );
         let no_status_stock = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&no_status.stock_line_id.unwrap())
+            .find_one_by_id_any_store(&no_status.stock_line_id.unwrap())
             .unwrap()
             .unwrap();
         assert_eq!(no_status_stock.total_number_of_packs, 3.0);

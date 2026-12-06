@@ -22,8 +22,9 @@ pub fn add_from_purchase_order(
 
     // The order's exchange rate converts PO-currency prices to the store's currency,
     // and its supplier discount is apportioned to every line it ships
+    // Any store's read: validate already checked the order's store
     let purchase_order = PurchaseOrderRowRepository::new(connection)
-        .find_one_by_id(&purchase_order_id)?
+        .find_one_by_id_any_store(&purchase_order_id)?
         .ok_or(InsertInboundShipmentError::PurchaseOrderDoesNotExist)?;
     let exchange_rate = purchase_order.foreign_exchange_rate;
     let supplier_discount_factor = purchase_order.supplier_discount_factor();

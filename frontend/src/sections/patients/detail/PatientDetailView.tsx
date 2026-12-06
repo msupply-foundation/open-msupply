@@ -325,7 +325,7 @@ const PatientDetailView: Component = () => {
       value: 'new-encounter',
       label: t('button.new-encounter'),
       disabled: !canAddEncounter(),
-      title: t('messages.enrol-before-encounter'),
+      disabledReason: t('messages.enrol-before-encounter'),
     },
     ...(canAddInsurance()
       ? [{ value: 'add-insurance', label: t('button.add-insurance') }]

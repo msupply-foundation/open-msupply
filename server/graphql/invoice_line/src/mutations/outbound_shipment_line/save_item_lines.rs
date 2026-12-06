@@ -121,7 +121,7 @@ fn map_error(error: SaveStockOutItemLinesError) -> Result<InvoiceNode> {
         | LineDeleteError { .. }
         | PlaceholderError(_)
         | PrescribedQuantityError(_)
-        | InvoiceDoesNotBelongToCurrentStore
+        | NotThisStoreInvoice
         | InvoiceNotFound
         | InvoiceNotEditable
         | NotAStockOutInvoice

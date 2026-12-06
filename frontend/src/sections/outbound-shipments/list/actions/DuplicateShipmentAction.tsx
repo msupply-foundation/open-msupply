@@ -100,7 +100,7 @@ export const DuplicateShipmentAction: Component<
         icon={<CopyIcon />}
         data-testid="duplicate-shipment-button"
         disabled={!canMutate()}
-        title={canMutate() ? undefined : t('auth.permission-denied')}
+        disabledReason={t('auth.permission-denied')}
         onClick={openConfirm}
       >
         {t('button.make-a-copy')}

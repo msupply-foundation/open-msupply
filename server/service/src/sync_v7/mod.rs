@@ -1,6 +1,7 @@
 use repository::{KeyValueStoreRepository, StorageConnection, syncv7::GetCurrentSiteIdError};
 
 pub mod api;
+pub(crate) mod catch_up;
 pub mod patient_lookup;
 pub mod serde;
 pub mod sync;

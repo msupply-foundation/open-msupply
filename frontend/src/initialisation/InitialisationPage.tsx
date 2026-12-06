@@ -1,4 +1,12 @@
-import { batch, createSignal, onCleanup, onMount, Show } from 'solid-js';
+import {
+  batch,
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  onMount,
+  Show,
+} from 'solid-js';
 import type { Component } from 'solid-js';
 import { graphqlFetch, type GraphqlResult } from '../api/graphql';
 import {
@@ -41,6 +49,7 @@ import { useIsCompact } from '../ui/utils/createMediaQuery';
 import { FormSection } from '../ui/layout/Form/FormSection';
 import { Tabs, TabList, TabPanel } from '../ui/elements/tabs/Tabs';
 import { isAndroid } from '../platform';
+import { allowSleep, keepAwake } from '@/platform/keepAwake';
 import { AppLogo } from '../ui/branding/AppLogo';
 import { LanguageSelector } from '../ui/layout/AppShell/LanguageSelector';
 import {
@@ -371,6 +380,16 @@ export const InitialisationPage: Component<{
   // (OMS-REG-LGN-03.11).
   const locked = () => submitting() || syncStarted();
   const busy = () => locked() && syncError() == null;
+
+  // OMS-REG-LGN-03.32–.35: keep the device awake while initialisation is
+  // running. Leaving the page (on completion) runs the cleanup, so the device
+  // can sleep.
+  const running = createMemo(() => syncStarted() && syncError() == null);
+  createEffect(() => {
+    if (!running()) return;
+    void keepAwake();
+    onCleanup(() => void allowSleep());
+  });
 
   // Spec (App version, OMS-REG-LGN-03.27–.29): the running build's version on
   // one line at the bottom of the page's left half — a single "Version" while

@@ -88,7 +88,7 @@ Accessibility (C4), from the rendered tree: both tables are real `table`/`row`/`
 
 **Probe residue: none.** The one write — acknowledging `seed-cce-breach-ended-hot` — was reverted by SQL to `unacknowledged = 1, comment = 'probe revert'`, and all three `seed-cce-*` rows diff byte-identical against a pre-probe `.mode insert` snapshot. The temporary `EXCURSION` config and the temporary reading were deleted. Baseline re-verified: 2 sensors, 313 logs, 63 breaches, 62 unacknowledged, 4 breach configs, 0 `EXCURSION` configs, 0 `probe-*` rows; `temperatureNotifications` back to `breaches 62 / excursions 0`.
 
-**C2 gaps** — anchors no automated test exercises against the backend: every server-side refusal (permission-withheld reads, `CommentNotProvided`, `TemperatureBreachDoesNotBelongToCurrentStore`) — none has a client path here; the `.34` real-file import; and the 3-minute poll's re-read (only its interval is asserted).
+**C2 gaps** — anchors no automated test exercises against the backend: every server-side refusal (permission-withheld reads, `CommentNotProvided`, another store's breach, which reads as `TemperatureBreachDoesNotExist`) — none has a client path here; the `.34` real-file import; and the 3-minute poll's re-read (only its interval is asserted).
 
 ## Flags
 

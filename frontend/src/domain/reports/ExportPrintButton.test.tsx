@@ -12,6 +12,7 @@ import { ExportPrintButton } from './ExportPrintButton';
 interface ButtonProps {
   onClick: () => void;
   disabled?: boolean;
+  disabledReason?: string;
   title?: string;
 }
 const buttons: ButtonProps[] = [];
@@ -70,11 +71,14 @@ describe('ExportPrintButton', () => {
     screen.dispose();
   });
 
-  it('is disabled with its reason as the tooltip when there is nothing to print', () => {
+  // OMS-REG-DIS-12.303 — the Button shows the reason on press, tap, focus or
+  // hover (Button.test.tsx); a title was never read on a touch screen (#2854).
+  it('is disabled, saying why, when there is nothing to print', () => {
     const screen = mount();
     screen.setDisabled(true);
     expect(screen.button().disabled).toBe(true);
-    expect(screen.button().title).toBe('Nothing to print');
+    expect(screen.button().disabledReason).toBe('Nothing to print');
+    expect(screen.button().title).not.toBe('Nothing to print');
     screen.dispose();
   });
 

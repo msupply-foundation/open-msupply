@@ -1,0 +1,33 @@
+<style>
+  {% include "style.css" %}
+</style>
+
+{# An unambiguous day month year, e.g. 28 Oct 2026, whatever the reader's date settings #}
+{% macro datetime(value) %}{% if value %}{{ value | date(format="%-d %b %Y", timezone=arguments.timezone | default(value="UTC")) }}{% endif %}{% endmacro datetime %}
+
+{% set report = data.competitionTrends %}
+
+<table class="lines">
+  <thead>
+    <tr>
+      <th>{{ t(k="label.code", f="Code") }}</th>
+      <th class="wide">{{ t(k="label.item-name", f="Item name") }}</th>
+      <th class="number">{{ t(k="report.this-tender", f="This tender") }}</th>
+      {% for earlier in report.earlierTenders -%}
+      <th class="number">{{ earlier.number }} · {{ self::datetime(value=earlier.advertisedDatetime) }}</th>
+      {%- endfor %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in report.rows -%}
+    <tr class="line">
+      <td>{{ row.itemCode }}</td>
+      <td>{{ row.itemName }}</td>
+      <td class="number">{{ row.thisTender }}</td>
+      {% for count in row.earlier -%}
+      <td class="number">{{ count }}</td>
+      {%- endfor %}
+    </tr>
+    {%- endfor %}
+  </tbody>
+</table>

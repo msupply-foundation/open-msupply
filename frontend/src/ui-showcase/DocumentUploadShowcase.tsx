@@ -67,6 +67,11 @@ export const documentUploadMetadata: PageMetadata = {
       title: 'Versioned',
       searchTerms: ['version', 'uploaded by', 'history'],
     },
+    {
+      id: 'document-upload-captioned',
+      title: 'Versioned with captions',
+      searchTerms: ['caption', 'quote template', 'loaded from'],
+    },
   ],
 };
 
@@ -110,6 +115,36 @@ const VERSIONED_DOCUMENTS: DocumentFile[] = [
     version: 1,
     totalBytes: 88 * 1024,
     url: '#',
+  },
+];
+
+// A versioned list whose versions carry the caller's caption in place of the
+// upload date (a supplier's returned quote templates, each version the file
+// its quotes were loaded from).
+const CAPTIONED_DOCUMENTS: DocumentFile[] = [
+  {
+    id: 'template-2',
+    fileName: 'T-104-SUP01 quote template.xlsx',
+    uploadedBy: 'carol',
+    createdDatetime: '2026-09-24T10:42:00',
+    caption: 'Quotes loaded from this file 24/09/2026 10:42',
+    version: 2,
+    totalBytes: 54 * 1024,
+    url: '#',
+    canDelete: false,
+    previousVersions: [
+      {
+        id: 'template-1',
+        fileName: 'T-104-SUP01 quote template.xlsx',
+        uploadedBy: 'bob',
+        createdDatetime: '2026-09-17T15:05:00',
+        caption: 'Quotes loaded from this file 17/09/2026 15:05',
+        version: 1,
+        totalBytes: 52 * 1024,
+        url: '#',
+        canDelete: false,
+      },
+    ],
   },
 ];
 
@@ -200,6 +235,27 @@ export const DocumentUploadShowcase = () => {
               documents={VERSIONED_DOCUMENTS}
               versioned
               onDelete={() => {}}
+            />
+          </div>
+        </DashboardCard>
+
+        <DashboardCard
+          id="document-upload-captioned"
+          title="Versioned with captions — the caller's words for each version"
+        >
+          <Lead>
+            A version may carry a <code>caption</code>, read in place of its
+            upload date in the Uploaded column: here a supplier's returned quote
+            templates, where each version is the file its quotes were loaded
+            from. The Uploaded track widens to hold the caption, and the list
+            stacks a little sooner as a result. A version without one shows its
+            date as before.
+          </Lead>
+          <div class={styles.frame}>
+            <DocumentUploadPanel
+              documents={CAPTIONED_DOCUMENTS}
+              versioned
+              listHeading="Returned quote templates"
             />
           </div>
         </DashboardCard>

@@ -15,6 +15,12 @@ export interface GlobalActionHandlers {
   syncNow: () => void;
   /** Open the sync window (OMS-REG-KBD-01.12/.13 — the screen underneath must not move). */
   openSync: () => void;
+  /**
+   * False on a standalone central server, which has no upstream to sync with:
+   * both sync actions are then disabled — out of the palette, and the binding
+   * inert (OMS-REG-FTR-03.28).
+   */
+  syncAvailable: () => boolean;
   /** Log out, asking to confirm first (OMS-REG-KBD-01.11). */
   requestLogout: () => void;
   /**
@@ -49,14 +55,17 @@ export const createGlobalActions = (handlers: GlobalActionHandlers): void => {
    * detail. Only the first carries a binding — the detail view is a browse, not
    * a reflex.
    */
+  const syncUnavailable = () => !handlers.syncAvailable();
   createAction({
     name: 'sync',
     shortcut: ALT_SHIFT_S,
     run: handlers.syncNow,
+    disabled: syncUnavailable,
   });
   createAction({
     name: 'button.sync-details',
     run: handlers.openSync,
+    disabled: syncUnavailable,
   });
   createAction({
     name: 'logout',

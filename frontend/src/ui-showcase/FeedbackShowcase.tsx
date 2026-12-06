@@ -3,11 +3,13 @@ import { ContentContainer } from '../ui/layout/ContentContainer/ContentContainer
 import { Stack } from '../ui/layout/Stack/Stack';
 import { DashboardCard } from '../ui/elements/dashboard/DashboardCard';
 import { Alert } from '../ui/elements/feedback/Alert';
+import { InlineLinkButton } from '../ui/elements/buttons/InlineLinkButton';
 import { StatusMarker } from '../ui/elements/feedback/StatusMarker';
 import { Badge } from '../ui/elements/feedback/Badge';
 import { StatusBadge } from '../ui/elements/feedback/StatusBadge';
 import { StatusChip } from '../ui/elements/feedback/StatusChip';
 import { StatusMenu } from '../ui/elements/feedback/StatusMenu';
+import { Tag } from '../ui/elements/feedback/Tag';
 import { Popover } from '../ui/elements/feedback/Popover';
 import { Comment } from '../ui/elements/feedback/Comment';
 import { InfoTooltip } from '../ui/elements/feedback/InfoTooltip';
@@ -69,6 +71,8 @@ export const feedbackMetadata: PageMetadata = {
         'expired',
         'near expiry',
         'unallocated',
+        'tag',
+        'kind',
       ],
     },
     {
@@ -83,6 +87,8 @@ export const feedbackMetadata: PageMetadata = {
         'compact',
         'inline',
         'chip',
+        'line',
+        'light',
         'status marker',
         'inline marker',
         'glyph',
@@ -126,6 +132,22 @@ export const FeedbackShowcase = () => {
             <For each={STATUS_CHIPS}>
               {chip => <StatusChip label={chip.label} colour={chip.colour} />}
             </For>
+          </Row>
+        </DashboardCard>
+
+        <DashboardCard title="Tag — what kind of record it is">
+          <Lead>
+            A status chip's pill without the dot, beside a record's status to
+            say what kind of record it is (a tender's method and sourcing), so
+            only the status reads as a status. One <code>--tag-*</code> token
+            per kind, so the kind is learned, and never a{' '}
+            <code>--status-*</code> one; the label keeps the normal text colour.
+          </Lead>
+          <Row gap="sm">
+            <StatusChip label="Advertised" colour="var(--status-allocated)" />
+            <Tag label="RFT" colour="var(--tag-violet)" />
+            <Tag label="Competitive" colour="var(--tag-teal)" />
+            <Tag label="Contract for 3 years" colour="var(--tag-neutral)" />
           </Row>
         </DashboardCard>
 
@@ -290,6 +312,32 @@ export const FeedbackShowcase = () => {
               Verified
             </Alert>
           </Row>
+
+          <Lead>
+            <strong>Line appearance.</strong> <code>appearance="line"</code>{' '}
+            drops the panel: the severity's icon, darkened toward the body
+            text, before body-coloured text, on whatever the page is. For a
+            notice that should not read as a filled banner beside other marks
+            in the same tone — a tender page's "Needed before you confirm" line
+            under a step's amber "!". Words in it that act on the screen are an{' '}
+            <code>InlineLinkButton</code>, underlined in the text colour.
+          </Lead>
+          <Stack gap="sm" class={styles.hugStart}>
+            <Alert severity="warning" appearance="line">
+              Needed before you confirm:{' '}
+              <InlineLinkButton onClick={() => undefined}>
+                Incoterm
+              </InlineLinkButton>
+              ,{' '}
+              <InlineLinkButton onClick={() => undefined}>
+                Bid deadline
+              </InlineLinkButton>
+              .
+            </Alert>
+            <Alert severity="info" appearance="line">
+              Prices are shown in the store's currency.
+            </Alert>
+          </Stack>
 
           <Lead>
             <strong>StatusMarker.</strong> The same severity vocabulary shrunk

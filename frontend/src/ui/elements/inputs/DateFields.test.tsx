@@ -14,9 +14,10 @@ import {
   type FakeElement,
 } from '../../utils/fakeDom';
 
+type TimeValue = { hour?: number; minute?: number };
 const time = vi.hoisted(() => ({
   props: undefined as
-    { value?: { hour?: number; minute?: number } } | undefined,
+    { value?: TimeValue; onChange?: (t: TimeValue | null) => void } | undefined,
 }));
 
 vi.mock('../../icons', () => ({
@@ -99,7 +100,7 @@ const mountDateTime = (
 ) => {
   const onChange = vi.fn();
   const [value, setValue] = createSignal<string | null | undefined>(
-    '2026-07-17T08:30:00.000Z'
+    'value' in props ? props.value : '2026-07-17T08:30:00.000Z'
   );
   const [error, setError] = createSignal<string>();
   const root = createRoot(d => {
@@ -296,5 +297,33 @@ describe('OMS-REG-CAT-04.49 — a date and time clears with a button', () => {
     press(clear()!);
     input().blur();
     expect(onChange).toHaveBeenCalledOnce();
+  });
+});
+
+describe('OMS-REG-CAT-04.50 — a range end with only a date runs to the end of that day', () => {
+  const local = (h: number, m: number, s = 0, ms = 0) =>
+    new Date(2026, 10, 27, h, m, s, ms).toISOString();
+
+  it('a To given only a date sends the last instant of the day and shows 23:59', () => {
+    const { input, onChange } = mountDateTime({ value: null, rangeEnd: true });
+    type(input(), '27/11/2026');
+    input().blur();
+    expect(onChange.mock.calls).toEqual([[local(23, 59, 59, 999)]]);
+    expect(time.props?.value).toEqual({ hour: 23, minute: 59 });
+  });
+
+  it('a To time typed by hand is kept to the end of that minute', () => {
+    const { input, onChange } = mountDateTime({ value: null, rangeEnd: true });
+    type(input(), '27/11/2026');
+    input().blur();
+    time.props?.onChange?.({ hour: 14, minute: 30 });
+    expect(onChange).toHaveBeenLastCalledWith(local(14, 30, 59, 999));
+  });
+
+  it('a From given only a date starts at midnight', () => {
+    const { input, onChange } = mountDateTime({ value: null });
+    type(input(), '27/11/2026');
+    input().blur();
+    expect(onChange.mock.calls).toEqual([[local(0, 0)]]);
   });
 });

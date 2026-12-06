@@ -83,12 +83,12 @@ impl From<RepositoryError> for DeletePrescriptionError {
 #[cfg(test)]
 mod test {
     use repository::{
-        InvoiceRowRepository,
+        InvoiceLineRow, InvoiceLineRowRepository, InvoiceLineType, InvoiceRowRepository,
         mock::{
-            MockDataInserts, mock_inbound_shipment_c, mock_prescription_a,
-            mock_prescription_verified, mock_store_a, mock_store_c,
+            MockData, MockDataInserts, mock_default_service_item, mock_inbound_shipment_c,
+            mock_prescription_a, mock_prescription_verified, mock_store_a, mock_store_c,
         },
-        test_db::setup_all,
+        test_db::{setup_all, setup_all_with_data},
     };
 
     use crate::{
@@ -152,6 +152,57 @@ mod test {
         assert_eq!(
             InvoiceRowRepository::new(&connection)
                 .find_one_by_id(&invoice_id)
+                .unwrap(),
+            None
+        );
+    }
+
+    #[actix_rt::test]
+    async fn delete_prescription_with_service_line() {
+        fn service_line() -> InvoiceLineRow {
+            InvoiceLineRow {
+                id: "prescription_a_service_line".to_string(),
+                invoice_id: mock_prescription_a().id,
+                item_id: mock_default_service_item().id,
+                r#type: InvoiceLineType::Service,
+                total_before_tax: 5.0,
+                total_after_tax: 5.0,
+                ..Default::default()
+            }
+        }
+
+        let (_, connection, connection_manager, _) = setup_all_with_data(
+            "delete_prescription_with_service_line",
+            MockDataInserts::all(),
+            MockData {
+                invoice_lines: vec![service_line()],
+                ..Default::default()
+            },
+        )
+        .await;
+
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_a().id, "".to_string())
+            .unwrap();
+        let service = service_provider.invoice_service;
+
+        service
+            .delete_prescription(&context, mock_prescription_a().id)
+            .unwrap();
+
+        // The service line goes with the prescription, alongside its stock lines
+        let line_repo = InvoiceLineRowRepository::new(&connection);
+        assert_eq!(line_repo.find_one_by_id(&service_line().id).unwrap(), None);
+        assert_eq!(
+            line_repo
+                .find_many_by_invoice_id(&mock_prescription_a().id)
+                .unwrap(),
+            vec![]
+        );
+        assert_eq!(
+            InvoiceRowRepository::new(&connection)
+                .find_one_by_id(&mock_prescription_a().id)
                 .unwrap(),
             None
         );

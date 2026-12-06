@@ -72,10 +72,17 @@ Counts are Spanish renderings in strings whose English contains the term.
 | status                    | estado                         | 41 of 45                       |                                                                  |
 | total                     | total                          | 23 of 23                       |                                                                  |
 | choose / select           | seleccionar                    | 20 of 21                       | vs _escoger_ 1 (`button.choose-file`)                            |
-| common medicines | medicamentos frecuentes |  | settled 2026-11-26 (Simple screen common medicines editor) |
+| common medicines          | medicamentos frecuentes        |                                | settled 2026-11-26 (Simple screen common medicines editor)       |
+
+### Terms settled for the Health Supply Hub settings (2026-11-27)
+
+- **integration user** → _usuario de integración_
+- **custom server** → _servidor personalizado_
+- **live (HSH, against a test server)** → _en producción_
 
 ## Open questions for the PMs
 
+- **bid vs quote** (tenders, 2026-11): an RFT's responses are bids and an RFQ's quotes, on screen. Drafts use _oferta_ for bid and _cotización_ for quote. To confirm with a reviewer.
 - **reason: _razón_ vs _motivo_** (15 vs 6 strings). The stocktake flow uses both:
   `error.provide-valid-reason` and `stocktake.line-error.reason-not-provided` _razón_,
   `error.provide-reason` _motivo_. _Motivo de ajuste_ is the more usual pharmacy term.

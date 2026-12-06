@@ -1,10 +1,16 @@
 use actix_web::{
-    HttpRequest, Result,
+    HttpRequest, HttpResponse, Result,
+    http::header,
     web::{self},
 };
+use log::error;
+use mime_guess::mime;
+use serde::Serialize;
 use service::{
+    SingleRecordError,
     auth::{AuthDeniedKind, AuthError, Resource, ResourceAccessRequest, validate_auth},
     auth_data::AuthData,
+    cold_chain::insert_temperature_breach::InsertTemperatureBreachError,
     service_provider::{ServiceContext, ServiceProvider},
     user_account::UserAccountService,
 };
@@ -52,6 +58,61 @@ fn validate_request(
         .map(|cookie| cookie.value().to_string());
 
     validate_access(service_provider, &service_context, auth_data, token)
+}
+
+/// Why a temperature log or breach sent to the cold chain API wasn't saved.
+#[derive(Debug)]
+enum UpsertError {
+    /// What was sent can't be saved: it refers to a sensor, location or breach this store
+    /// doesn't have (another store's is refused the same way as one that doesn't exist),
+    /// names another store's record, or holds a value that can't be read. The caller's to
+    /// fix, so a 400.
+    Refused(String),
+    /// Anything else (a database error) is the server's, so a 500.
+    Failed(String),
+}
+
+/// A refusal of what was sent (a record it names that isn't there), or a failure, from a
+/// getter.
+fn get_error(what: &str, error: SingleRecordError) -> UpsertError {
+    let message = format!("Unable to get {what} {error:?}");
+    match error {
+        SingleRecordError::NotFound(_) => UpsertError::Refused(message),
+        SingleRecordError::DatabaseError(_) => UpsertError::Failed(message),
+    }
+}
+
+fn insert_breach_error(error: InsertTemperatureBreachError) -> UpsertError {
+    use InsertTemperatureBreachError::*;
+    let message = format!("Unable to insert temperature breach {error:?}");
+    match error {
+        TemperatureBreachAlreadyExists | SensorDoesNotExist | LocationDoesNotExist => {
+            UpsertError::Refused(message)
+        }
+        CreatedRecordNotFound | DatabaseError(_) => UpsertError::Failed(message),
+    }
+}
+
+/// The answer to a batch of upserts: the first refusal or failure, logged, or the results.
+fn upsert_response<T: Serialize>(results: Vec<Result<T, UpsertError>>) -> HttpResponse {
+    let mut saved = Vec::with_capacity(results.len());
+    for result in results {
+        match result {
+            Ok(record) => saved.push(Ok::<T, String>(record)),
+            Err(UpsertError::Refused(message)) => {
+                error!("Refused to save cold chain data {message:#?}");
+                return HttpResponse::BadRequest().body(format!("{message:#?}"));
+            }
+            Err(UpsertError::Failed(message)) => {
+                error!("Error saving cold chain data {message:#?}");
+                return HttpResponse::InternalServerError().body(format!("{message:#?}"));
+            }
+        }
+    }
+
+    HttpResponse::Ok()
+        .append_header(header::ContentType(mime::APPLICATION_JSON))
+        .json(&saved)
 }
 
 /// Validates current user is authenticated and authorized
@@ -156,5 +217,126 @@ mod tests {
             test::call_service(&app, put_sensors()).await.status(),
             StatusCode::UNAUTHORIZED
         );
+    }
+
+    // A log or breach naming another store's sensor or breach is refused as the caller's
+    // mistake (400), not a server failure (500)
+    #[actix_web::test]
+    async fn another_stores_records_are_a_bad_request() {
+        use repository::{
+            KeyType, KeyValueStoreRepository, PermissionType, UserPermissionRow,
+            UserPermissionRowRepository,
+            mock::{
+                mock_sensor_1, mock_sensor_in_another_store, mock_store_a,
+                mock_temperature_breach_2, mock_user_account_a,
+            },
+        };
+        use serde_json::json;
+
+        let (_, connection, connection_manager, _) =
+            setup_all("cold_chain_another_stores_records", MockDataInserts::all()).await;
+        test_util_set_is_initialised(true);
+        // User A signs in to store A, their default store, on store A's site
+        KeyValueStoreRepository::new(&connection)
+            .set_i32(KeyType::SettingsSyncSiteId, Some(mock_store_a().site_id))
+            .unwrap();
+        for permission in [PermissionType::StoreAccess, PermissionType::ColdChainApi] {
+            UserPermissionRowRepository::new(&connection)
+                .upsert_one(&UserPermissionRow {
+                    id: format!("cold_chain_{permission:?}"),
+                    user_id: mock_user_account_a().id,
+                    store_id: Some(mock_store_a().id),
+                    permission,
+                    context_id: None,
+                })
+                .unwrap();
+        }
+        let auth_data = AuthData {
+            session_store: Arc::new(RwLock::new(Default::default())),
+            cookie_suffix: "8000".to_string(),
+            no_ssl: true,
+            debug_no_access_control: false,
+        };
+        let token = auth_data
+            .session_store
+            .write()
+            .unwrap()
+            .create(&mock_user_account_a().id);
+        let app = test::init_service(
+            App::new()
+                .app_data(Data::new(ServiceProvider::new(connection_manager)))
+                .app_data(Data::new(auth_data))
+                .configure(config_cold_chain),
+        )
+        .await;
+        let put = |path: &str, body: serde_json::Value| {
+            test::TestRequest::put()
+                .uri(&format!("/coldchain/v1/{path}"))
+                .insert_header(("Cookie", format!("coldchain={token}")))
+                .set_json(body)
+                .to_request()
+        };
+        let log = |id: &str, sensor_id: String, breach_id: Option<String>| {
+            json!([{
+                "id": id,
+                "temperature": 5.0,
+                "timestamp": 1_700_000_000,
+                "sensorId": sensor_id,
+                "temperatureBreachId": breach_id,
+            }])
+        };
+        let breach = |id: &str, sensor_id: String| {
+            json!([{
+                "id": id,
+                "sensorId": sensor_id,
+                "startTimestamp": 1_700_000_000,
+                "endTimestamp": 1_700_000_600,
+                "thresholdDuration": 0,
+                "thresholdMaximumTemperature": 8.0,
+                "thresholdMinimumTemperature": 2.0,
+                "type": "HOT_CONSECUTIVE",
+            }])
+        };
+
+        for (path, body) in [
+            // Another store's sensor, for a log and for a breach
+            (
+                "temperature-log",
+                log("new_log", mock_sensor_in_another_store().id, None),
+            ),
+            (
+                "temperature-breach",
+                breach("new_breach", mock_sensor_in_another_store().id),
+            ),
+            // Another store's breach, for a log
+            (
+                "temperature-log",
+                log(
+                    "new_log",
+                    mock_sensor_1().id,
+                    Some(mock_temperature_breach_2().id),
+                ),
+            ),
+            // A sensor that doesn't exist
+            (
+                "temperature-log",
+                log("new_log", "invalid".to_string(), None),
+            ),
+        ] {
+            let response = test::call_service(&app, put(path, body.clone())).await;
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{path} {body}");
+        }
+
+        // The store's own sensor is fine
+        for (path, body) in [
+            ("temperature-log", log("new_log", mock_sensor_1().id, None)),
+            (
+                "temperature-breach",
+                breach("new_breach", mock_sensor_1().id),
+            ),
+        ] {
+            let response = test::call_service(&app, put(path, body.clone())).await;
+            assert_eq!(response.status(), StatusCode::OK, "{path} {body}");
+        }
     }
 }

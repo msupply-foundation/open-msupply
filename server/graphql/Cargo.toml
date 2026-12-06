@@ -45,9 +45,11 @@ graphql_clinician = { path = "clinician" }
 graphql_plugin = { path = "plugin" }
 graphql_contact_form = { path = "contact_form" }
 graphql_preference = { path = "preference" }
+graphql_common_medicine = { path = "common_medicine" }
 graphql_vvm = { path = "vvm" }
 graphql_purchase_order = { path = "purchase_order" }
 graphql_purchase_order_line = { path = "purchase_order_line" }
+graphql_tender = { path = "tender" }
 graphql_contact = { path = "contact" }
 graphql_sync_message = { path = "sync_message" }
 graphql_site = { path = "site" }

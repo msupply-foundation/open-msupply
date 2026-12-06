@@ -47,6 +47,9 @@ impl ViewMigrationFragment for ViewMigration {
                 DROP VIEW IF EXISTS vaccine_course_item_view;
                 DROP VIEW IF EXISTS ancillary_item_view;
                 DROP VIEW IF EXISTS changelog_view;
+                DROP VIEW IF EXISTS tender_line_view;
+                DROP VIEW IF EXISTS tender_supplier_view;
+                DROP VIEW IF EXISTS tender_quote_view;
             "#
         )?;
 
@@ -425,6 +428,33 @@ impl ViewMigrationFragment for ViewMigration {
                     changelog
                 LEFT JOIN
                     name_link AS patient_link ON changelog.patient_link_id = patient_link.id;
+
+                CREATE VIEW tender_line_view AS
+                SELECT
+                    tender_line.*,
+                    item_link.item_id as item_id
+                FROM
+                    tender_line
+                JOIN
+                    item_link ON tender_line.item_link_id = item_link.id;
+
+                CREATE VIEW tender_supplier_view AS
+                SELECT
+                    tender_supplier.*,
+                    supplier_link.name_id as supplier_name_id
+                FROM
+                    tender_supplier
+                JOIN
+                    name_link AS supplier_link ON tender_supplier.supplier_name_link_id = supplier_link.id;
+
+                CREATE VIEW tender_quote_view AS
+                SELECT
+                    tender_quote.*,
+                    manufacturer_link.name_id as manufacturer_id
+                FROM
+                    tender_quote
+                LEFT JOIN
+                    name_link AS manufacturer_link ON tender_quote.manufacturer_link_id = manufacturer_link.id;
             "#
         )?;
 

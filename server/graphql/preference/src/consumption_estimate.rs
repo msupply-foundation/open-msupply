@@ -120,6 +120,10 @@ pub fn consumption_estimates(
     let service_provider = ctx.service_provider();
     let service_context = service_provider.context(store_id.clone(), user.user_id)?;
 
+    // `for_store_id` is deliberately not limited to the signed-in store: the page that
+    // edits estimates is a central-data page (the mutations need `EditCentralData`)
+    // that reads any store's estimates to edit them, and the values are planning
+    // settings, not another store's transactions.
     let estimates = get_consumption_estimates(&service_context.connection, &for_store_id)?;
     let preferences = get_store_preferences(&service_context.connection, &for_store_id)?;
     Ok(ConsumptionEstimatesNode {

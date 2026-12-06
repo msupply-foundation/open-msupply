@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  createFocusOpenGate,
   firstMatchKey,
   nextHighlightKey,
   skipsHighlight,
@@ -315,5 +316,62 @@ describe('nextHighlightKey', () => {
         focused: 'a1',
       })
     ).toBeUndefined();
+  });
+});
+
+// Kobalte's open requests as each user action raises them, in order. A focus
+// event runs the input's onFocus (gate.focused) and then asks to open in
+// "focus" mode in the same handler; a click asks the same again.
+describe('createFocusOpenGate (openOnFocus={false})', () => {
+  const nextTask = () => new Promise(resolve => setTimeout(resolve));
+
+  it('refuses the open a focus asks for: initial focus stays closed', () => {
+    const gate = createFocusOpenGate();
+    gate.focused();
+    expect(gate.accepts(true, 'focus')).toBe(false);
+  });
+
+  it('opens on the click that follows a press, after a task boundary', async () => {
+    // A mouse or touch press: pointerdown focuses (refused), pointerup, then
+    // the click arrives as its own input event.
+    const gate = createFocusOpenGate();
+    gate.focused();
+    expect(gate.accepts(true, 'focus')).toBe(false);
+    await nextTask();
+    expect(gate.accepts(true, 'focus')).toBe(true);
+  });
+
+  it('opens on the click that follows a press, in the same task', () => {
+    const gate = createFocusOpenGate();
+    gate.focused();
+    expect(gate.accepts(true, 'focus')).toBe(false);
+    expect(gate.accepts(true, 'focus')).toBe(true);
+  });
+
+  it('opens on a click in a field that is already focused', () => {
+    const gate = createFocusOpenGate();
+    expect(gate.accepts(true, 'focus')).toBe(true);
+  });
+
+  it('a focus that raises no open does not swallow a later click', async () => {
+    const gate = createFocusOpenGate();
+    gate.focused();
+    await nextTask();
+    expect(gate.accepts(true, 'focus')).toBe(true);
+  });
+
+  it('opens on typing, ArrowDown and the chevron, even right after focus', () => {
+    const gate = createFocusOpenGate();
+    gate.focused();
+    expect(gate.accepts(true, 'input')).toBe(true);
+    gate.focused();
+    expect(gate.accepts(true, 'manual')).toBe(true);
+  });
+
+  it('always accepts a close (Escape, a pick, focus leaving)', () => {
+    const gate = createFocusOpenGate();
+    gate.focused();
+    expect(gate.accepts(false, 'focus')).toBe(true);
+    expect(gate.accepts(false, 'manual')).toBe(true);
   });
 });

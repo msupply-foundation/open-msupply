@@ -17,6 +17,9 @@ fragment ActivityLog on ActivityLogNode {
   type
   to
   from
+  # Whether the event is high risk (it depends only on the event); a record's
+  # Log tab marks such rows.
+  isHighRisk
   user {
     username
   }

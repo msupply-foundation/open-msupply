@@ -57,6 +57,7 @@ table! {
         deleted_datetime -> Nullable<Timestamp>,
         hsh_code -> Nullable<Text>,
         hsh_name -> Nullable<Text>,
+        hsh_id -> Nullable<Text>,
         margin -> Nullable<Double>,
         freight_factor -> Nullable<Double>,
         currency_id -> Nullable<Text>,
@@ -204,6 +205,8 @@ pub struct NameRow {
 
     pub hsh_code: Option<String>,
     pub hsh_name: Option<String>,
+    /// The HSH organisation this name is linked to, set in legacy mSupply
+    pub hsh_id: Option<String>,
     pub margin: Option<f64>,
     pub freight_factor: Option<f64>,
     pub currency_id: Option<String>,
@@ -531,6 +534,26 @@ impl<'a> NameRowRepository<'a> {
     pub fn find_many_by_id(&self, ids: &[String]) -> Result<Vec<NameRow>, RepositoryError> {
         let result = name::table
             .filter(name::id.eq_any(ids))
+            .load(self.connection.lock().connection())?;
+        Ok(result)
+    }
+
+    /// The live suppliers linked to any of the given HSH organisations. A supplier merged
+    /// away doesn't count: a merge received from legacy mSupply points its link at the
+    /// supplier it was merged into, and deletes it. A server set up after the merge gets no
+    /// merge message, but gets the supplier with no HSH id, as legacy mSupply marks it deleted.
+    pub fn find_live_suppliers_by_hsh_ids(
+        &self,
+        hsh_ids: &[String],
+    ) -> Result<Vec<NameRow>, RepositoryError> {
+        let result = name::table
+            .inner_join(name_link::table.on(name_link::id.eq(name::id)))
+            .filter(name::hsh_id.eq_any(hsh_ids))
+            .filter(name::is_supplier.eq(true))
+            .filter(name::deleted_datetime.is_null())
+            .filter(name_link::name_id.eq(name::id))
+            .select(name::all_columns)
+            .order(name::id)
             .load(self.connection.lock().connection())?;
         Ok(result)
     }
