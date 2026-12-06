@@ -1,0 +1,14 @@
+{
+  "type": "VerticalLayout",
+  "elements": [
+    {
+      "type": "NameSearch",
+      "scope": "#/properties/supplierId",
+      "label": "T#label.supplier",
+      "options": {
+        "nameType": "supplier",
+        "clearable": true
+      }
+    }
+  ]
+}

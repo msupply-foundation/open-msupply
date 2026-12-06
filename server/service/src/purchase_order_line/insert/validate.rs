@@ -17,20 +17,17 @@ pub fn validate(
     input: &InsertPurchaseOrderLineInput,
     connection: &StorageConnection,
 ) -> Result<ItemRow, InsertPurchaseOrderLineError> {
+    // Any store's: a new line's id mustn't be taken in any store
     if PurchaseOrderLineRowRepository::new(connection)
-        .find_one_by_id(&input.id)?
+        .find_one_by_id_any_store(&input.id)?
         .is_some()
     {
         return Err(InsertPurchaseOrderLineError::PurchaseOrderLineAlreadyExists);
     }
 
     let purchase_order = PurchaseOrderRowRepository::new(connection)
-        .find_one_by_id(&input.purchase_order_id)?
+        .find_one_by_id(store_id, &input.purchase_order_id)?
         .ok_or(InsertPurchaseOrderLineError::PurchaseOrderDoesNotExist)?;
-
-    if purchase_order.store_id != store_id {
-        return Err(InsertPurchaseOrderLineError::IncorrectStoreId);
-    }
 
     if !purchase_order_is_editable(&purchase_order) {
         return Err(InsertPurchaseOrderLineError::CannotEditPurchaseOrder);

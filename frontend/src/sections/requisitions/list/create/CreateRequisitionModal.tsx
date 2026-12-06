@@ -1,5 +1,4 @@
 import {
-  createEffect,
   createMemo,
   createResource,
   createSignal,
@@ -88,7 +87,14 @@ export interface CreateRequisitionModalProps {
 
 export const CreateRequisitionModal: Component<
   CreateRequisitionModalProps
-> = props => {
+> = props => (
+  // Mount-while-open so each opening starts fresh (OMS-FUN-DIS-03.24).
+  <Show when={props.open}>
+    <Body {...props} />
+  </Show>
+);
+
+const Body: Component<CreateRequisitionModalProps> = props => {
   const [tab, setTab] = createSignal('program');
   const activeTab = () => (props.programCapable ? tab() : 'general');
 
@@ -97,30 +103,20 @@ export const CreateRequisitionModal: Component<
   // as the full NameOption — its isStore flag drives the duplicate-order
   // warning banner.
   const [customer, setCustomer] = createSignal<NameOption>();
+  // The General path's pick: its picker keeps showing a pick only when passed
+  // back as `selected`.
+  const [generalCustomer, setGeneralCustomer] = createSignal<NameOption>();
   const [programId, setProgramId] = createSignal<string>();
   const [orderTypeId, setOrderTypeId] = createSignal<string>();
   const [periodId, setPeriodId] = createSignal<string>();
   const [error, setError] = createSignal<string>();
   const [submitting, setSubmitting] = createSignal(false);
 
-  // Fresh modal, fresh state (a reopen must not resurrect a prior cascade).
-  createEffect(() => {
-    if (props.open) {
-      setTab('program');
-      setCustomer();
-      setProgramId();
-      setOrderTypeId();
-      setPeriodId();
-      setError();
-      setSubmitting(false);
-    }
-  });
-
   // The chosen customer's program settings (OMS-FUN-DIS-03.12), fetched per
   // customer pick. Read non-suspending (gated on state) so the open modal
   // never suspends the list screen behind it (kdd/solid-reactivity-pitfalls).
   const [settings] = createResource(
-    () => (props.open ? customer()?.id : undefined),
+    () => customer()?.id,
     async customerNameId => {
       const result = await graphqlFetch(CustomerProgramSettings, {
         storeId: props.storeId,
@@ -169,12 +165,18 @@ export const CreateRequisitionModal: Component<
   // (OMS-FUN-DIS-03.1/.9 — no footer button on this path).
   const onGeneralCustomer = async (picked: NameOption | null) => {
     if (!picked || submitting()) return;
+    setGeneralCustomer(picked);
     setSubmitting(true);
     setError();
     const result = await createGeneralRequisition(props.storeId, picked.id);
     setSubmitting(false);
-    if (result.kind === 'created') props.onCreated(result.id);
-    else if (result.kind === 'error') setError(result.message);
+    if (result.kind === 'created') {
+      props.onCreated(result.id);
+      return;
+    }
+    // Clear the pick so picking the same customer again retries.
+    setGeneralCustomer();
+    if (result.kind === 'error') setError(result.message);
     // 'failed' already surfaced globally.
   };
 
@@ -218,6 +220,7 @@ export const CreateRequisitionModal: Component<
             focusTarget={customerSearch}
             noResultsMessage={t('messages.not-configured')}
             inputTestId="create-general-customer"
+            selected={generalCustomer()}
             onSelect={picked => void onGeneralCustomer(picked)}
           />
         </FieldRow>
@@ -327,7 +330,7 @@ export const CreateRequisitionModal: Component<
     // the dialog (#2592).
     <Tabs value={activeTab()} onValueChange={setTab}>
       <Dialog
-        open={props.open}
+        open
         onClose={props.onClose}
         closeButton
         dismissable={!submitting()}

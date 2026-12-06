@@ -406,7 +406,7 @@ mod test {
             .unwrap();
 
         let stock_line_delivered = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&stock_line_id)
+            .find_one_by_id_any_store(&stock_line_id)
             .unwrap()
             .unwrap();
 
@@ -458,7 +458,7 @@ mod test {
             .unwrap();
 
         let stock_line_verified = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&stock_line_id)
+            .find_one_by_id_any_store(&stock_line_id)
             .unwrap()
             .unwrap();
 
@@ -531,7 +531,7 @@ mod test {
 
         // check stock line was introduced
         let stock_line = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&stock_line_id)
+            .find_one_by_id_any_store(&stock_line_id)
             .unwrap()
             .unwrap();
 

@@ -32,6 +32,7 @@ use graphql_batch_mutations::BatchMutations;
 use graphql_central_data::{CentralDataMutations, CentralDataQueries};
 use graphql_clinician::{ClinicianMutations, ClinicianQueries};
 use graphql_cold_chain::{ColdChainMutations, ColdChainQueries};
+use graphql_common_medicine::{CommonMedicineMutations, CommonMedicineQueries};
 use graphql_contact::ContactQueries;
 use graphql_contact_form::ContactFormMutations;
 use graphql_core::loader::LoaderRegistry;
@@ -56,9 +57,7 @@ use graphql_location::{LocationMutations, LocationQueries};
 use graphql_plugin::{
     CentralPluginMutations, CentralPluginQueries, PluginMutations, PluginQueries,
 };
-use graphql_preference::{
-    CommonMedicineMutations, CommonMedicineQueries, PreferenceMutations, PreferenceQueries,
-};
+use graphql_preference::{PreferenceMutations, PreferenceQueries};
 use graphql_prescription_request::{PrescriptionRequestMutations, PrescriptionRequestQueries};
 use graphql_printer::{PrinterMutations, PrinterQueries};
 use graphql_programs::{ProgramsMutations, ProgramsQueries};
@@ -74,6 +73,10 @@ use graphql_stock_relocation::{StockRelocationMutations, StockRelocationQueries}
 use graphql_stocktake::{StocktakeMutations, StocktakeQueries};
 use graphql_stocktake_line::{StocktakeLineMutations, StocktakeLineQueries};
 use graphql_sync_message::{SyncMessageMutations, SyncMessageQueries};
+use graphql_tender::{
+    TenderMutations, TenderQueries,
+    hsh::{HshCentralMutations, HshCentralQueries},
+};
 use graphql_vaccine_course::{VaccineCourseMutations, VaccineCourseQueries};
 use graphql_vvm::{VVMMutations, VVMQueries};
 
@@ -164,6 +167,10 @@ impl CentralServerMutationNode {
     async fn central_data(&self) -> CentralDataMutations {
         CentralDataMutations
     }
+
+    async fn hsh(&self) -> HshCentralMutations {
+        HshCentralMutations
+    }
 }
 
 #[derive(Default, Clone)]
@@ -188,6 +195,10 @@ impl CentralServerQueryNode {
 
     async fn custom_field(&self) -> CustomFieldConfigQueries {
         CustomFieldConfigQueries
+    }
+
+    async fn hsh(&self) -> HshCentralQueries {
+        HshCentralQueries
     }
 }
 
@@ -253,6 +264,7 @@ pub struct Queries(
     pub CampaignQueries,
     pub PurchaseOrderQueries,
     pub PurchaseOrderLineQueries,
+    pub TenderQueries,
     pub HelpDocumentQueries,
 );
 
@@ -294,6 +306,7 @@ impl Queries {
             CampaignQueries,
             PurchaseOrderQueries,
             PurchaseOrderLineQueries,
+            TenderQueries::default(),
             HelpDocumentQueries,
         )
     }
@@ -328,6 +341,7 @@ pub struct Mutations(
     pub ClinicianMutations,
     pub PurchaseOrderMutations,
     pub PurchaseOrderLineMutations,
+    pub TenderMutations,
     pub SyncMessageMutations,
     pub CommonMedicineMutations,
 );
@@ -362,6 +376,7 @@ impl Mutations {
             ClinicianMutations,
             PurchaseOrderMutations,
             PurchaseOrderLineMutations,
+            TenderMutations::default(),
             SyncMessageMutations,
             CommonMedicineMutations,
         )
@@ -1148,6 +1163,6 @@ mod common_medicine_schema_test {
         let sdl = super::operational_schema_sdl();
 
         assert!(type_block(&sdl, "Queries").contains("commonMedicines("));
-        assert!(type_block(&sdl, "Mutations").contains("upsertCommonMedicines("));
+        assert!(type_block(&sdl, "Mutations").contains("replaceCommonMedicines("));
     }
 }

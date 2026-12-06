@@ -95,9 +95,7 @@ fn map_error(error: DeleteServiceError) -> async_graphql::Error {
     let formatted_error = format!("{error:#?}");
 
     let graphql_error = match error {
-        E::RelocationDoesNotExist | E::NotThisStoreRelocation | E::RelocationAlreadyFinalised => {
-            BadUserInput(formatted_error)
-        }
+        E::RelocationDoesNotExist | E::RelocationAlreadyFinalised => BadUserInput(formatted_error),
         E::DatabaseError(_) => InternalError(formatted_error),
     };
 

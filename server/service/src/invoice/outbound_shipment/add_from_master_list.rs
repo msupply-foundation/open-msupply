@@ -16,7 +16,7 @@ use super::generate_unallocated_invoice_lines;
 #[derive(Debug, PartialEq)]
 pub enum AddToOutboundShipmentFromMasterListError {
     ShipmentDoesNotExist,
-    NotThisStoreShipment,
+    NotThisStoreInvoice,
     CannotEditShipment,
     MasterListNotFoundForThisName,
     NotAnOutboundShipment,
@@ -68,7 +68,7 @@ fn validate(
         .ok_or(OutError::ShipmentDoesNotExist)?;
 
     if invoice_row.store_id != store_id {
-        return Err(OutError::NotThisStoreShipment);
+        return Err(OutError::NotThisStoreInvoice);
     }
     if invoice_row.status == InvoiceStatus::Shipped
         || invoice_row.status == InvoiceStatus::Delivered
@@ -172,7 +172,7 @@ mod test {
                     master_list_id: "n/a".to_string()
                 },
             ),
-            Err(ServiceError::NotThisStoreShipment)
+            Err(ServiceError::NotThisStoreInvoice)
         );
 
         // RecordIsIncorrectType

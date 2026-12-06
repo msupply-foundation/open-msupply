@@ -1,0 +1,84 @@
+# The quotes come from tenderEvaluationLines, which needs the "view suppliers'
+# quotes" permission: printing this report without it is refused, with prices
+# or without. Each quote's figures in the store's currency are the ones the
+# Evaluate tab shows, worked out by the server from the tender's exchange rates.
+# The prices are always read: the Include prices option leaves them out of the
+# printed report, in convert_data.
+query TenderEvaluationReport($dataId: String!, $storeId: String!) {
+  tender(storeId: $storeId, id: $dataId) {
+    ... on TenderNode {
+      id
+      number
+      description
+      responseDeadlineDatetime
+    }
+  }
+  tenderSuppliers(storeId: $storeId, tenderId: $dataId) {
+    ... on TenderSupplierConnector {
+      nodes {
+        id
+        dateResponded
+        counts {
+          quotes
+        }
+      }
+    }
+  }
+  tenderExchangeRates(storeId: $storeId, tenderId: $dataId) {
+    ... on TenderExchangeRatesNode {
+      exchangeRatesConfirmedDatetime
+      nodes {
+        rate
+        rateDate
+        quoteCount
+        currency {
+          code
+        }
+      }
+    }
+  }
+  tenderEvaluationLines(storeId: $storeId, tenderId: $dataId) {
+    ... on TenderEvaluationLinesNode {
+      lines {
+        id
+        lineNumber
+        item {
+          code
+          name
+        }
+        itemName
+        unitName
+        packSize
+        numberOfPacks
+        totalQuantity
+        supplyConditions
+        evaluationNote
+        quotes {
+          id
+          supplierName
+          manufacturerName
+          offeredPackSize
+          offeredNumberOfPacks
+          offeredQuantity
+          shelfLife
+          deliveryTime
+          pricePerPack
+          currencyCode
+          pricePerPackInStoreCurrency
+          totalInStoreCurrency
+          evaluationOutcome
+          isPreferred
+          rank
+          evaluatorComment
+        }
+      }
+    }
+  }
+  currencies(filter: { isActive: true, isHomeCurrency: true }) {
+    ... on CurrencyConnector {
+      nodes {
+        code
+      }
+    }
+  }
+}

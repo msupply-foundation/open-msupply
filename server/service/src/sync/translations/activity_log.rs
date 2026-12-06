@@ -96,6 +96,13 @@ impl SyncTranslation for ActivityLogTranslation {
             changed_from,
         } = activity_log_row;
 
+        // Tenders never leave the central server, and 4D keeps its own tenders
+        if r#type.is_tender() {
+            return Ok(PushTranslateResult::Ignored(
+                "Tender activity logs are not sent to legacy mSupply".to_string(),
+            ));
+        }
+
         let (Some(store_id), Some(record_id), Some(user_id)) = (store_id, record_id, user_id)
         else {
             return Ok(PushTranslateResult::Ignored(
@@ -147,5 +154,48 @@ mod tests {
 
             assert_eq!(translation_result, record.translated_record);
         }
+    }
+
+    #[actix_rt::test]
+    async fn tender_activity_logs_are_not_sent_to_legacy_msupply() {
+        let (_, connection, _, _) = setup_all(
+            "tender_activity_logs_are_not_sent_to_legacy_msupply",
+            MockDataInserts::none(),
+        )
+        .await;
+        let translator = ActivityLogTranslation {};
+        let log = |r#type: ActivityLogType| {
+            Row::ActivityLog(ActivityLogRow {
+                id: "log".to_string(),
+                r#type,
+                user_id: Some("user".to_string()),
+                store_id: Some("store".to_string()),
+                record_id: Some("record".to_string()),
+                ..Default::default()
+            })
+        };
+        let translate = |row: Row| {
+            translator
+                .try_translate_to_upsert_sync_record(&connection, &ChangelogRow::default(), row)
+                .unwrap()
+        };
+
+        for r#type in [
+            ActivityLogType::TenderCreated,
+            ActivityLogType::TenderQuoteChanged,
+            ActivityLogType::TenderDocumentVersionUploaded,
+        ] {
+            assert!(
+                matches!(
+                    translate(log(r#type.clone())),
+                    PushTranslateResult::Ignored(_)
+                ),
+                "{type:?}"
+            );
+        }
+        assert!(matches!(
+            translate(log(ActivityLogType::InvoiceCreated)),
+            PushTranslateResult::PushRecord(_)
+        ));
     }
 }

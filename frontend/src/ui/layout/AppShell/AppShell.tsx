@@ -6,11 +6,7 @@ import {
   type Component,
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
-import {
-  HomeIcon,
-  CentralIcon,
-  type IconProps,
-} from '../../icons';
+import { HomeIcon, CentralIcon, type IconProps } from '../../icons';
 import { useIsNavOverlay, useIsRailWide } from '../../utils/createMediaQuery';
 import { createAction } from '../../utils/keyActions';
 import { MenuBar, type MenuBarState } from './MenuBar';
@@ -227,12 +223,11 @@ export const AppShell = (props: AppShellProps) => {
   // here, outside the Page.
   const [panelOverlay, setPanelOverlay] = createSignal(false);
   const isOverlay = useIsNavOverlay();
+  // No sync cell renders without both (a standalone central server has none).
+  const hasSyncCell = () => !!props.syncStatus && !!props.onSyncNow;
   // The sync cell draws its own red start edge in error, which stands in for
   // the footer divider before it.
-  const syncError = () =>
-    !!props.syncStatus &&
-    !!props.onSyncNow &&
-    props.syncStatus.tone === 'error';
+  const syncError = () => hasSyncCell() && props.syncStatus?.tone === 'error';
 
   // Menu nav model — the app's own navModel by default; a host (the showcase)
   // can supply its own. Overriding `upper` replaces the whole model, so
@@ -353,21 +348,23 @@ export const AppShell = (props: AppShellProps) => {
                     rather than the session, and which role this server plays is
                     the first thing that qualifies what its sync line means. Its
                     divider is dropped while the sync cell is in error, as the
-                    cell's red start bar is the edge then (issue #519). */}
+                    cell's red start bar is the edge then (issue #519), and
+                    when there is no sync cell to divide it from (a standalone
+                    central server). */}
                   <Show when={props.isCentralServer}>
                     <FooterCell
                       icon={CentralIcon}
                       label={t('label.central-server')}
                       testId="footer-central-server"
                     />
-                    <Show when={!syncError()}>
+                    <Show when={hasSyncCell() && !syncError()}>
                       <span class={styles.footerDivider} aria-hidden="true" />
                     </Show>
                   </Show>
                   {/* Sync status, pinned last (issue #9229): the bar's
                     inline-end is where a standing system signal belongs, and
                     it is the one cell that changes on its own. */}
-                  <Show when={props.syncStatus && props.onSyncNow}>
+                  <Show when={hasSyncCell()}>
                     {/* Read through the ACCESSOR, not the narrowed value: the
                         <Show> child runs once per truthiness flip, so a label
                         or tone read outside a tracked position would freeze at

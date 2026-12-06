@@ -79,7 +79,6 @@ fn map_error(error: ServiceError) -> Result<DeletePurchaseOrderErrorInterface> {
             );
         }
         // Standard Graphql Errors
-        ServiceError::NotThisStorePurchaseOrder => BadUserInput(formatted_error),
         ServiceError::DatabaseError(_) => InternalError(formatted_error),
         ServiceError::LineDeleteError { .. } => InternalError(formatted_error),
     };
@@ -89,8 +88,8 @@ fn map_error(error: ServiceError) -> Result<DeletePurchaseOrderErrorInterface> {
 
 #[cfg(test)]
 mod graphql {
+    use graphql_core::assert_graphql_query;
     use graphql_core::test_helpers::setup_graphql_test;
-    use graphql_core::{assert_graphql_query, assert_standard_graphql_error};
 
     use repository::PurchaseOrderRowRepository;
     use repository::mock::{MockDataInserts, mock_purchase_order_a};
@@ -149,19 +148,19 @@ mod graphql {
         );
         assert_graphql_query!(&settings, query, &variables, &expected, None);
 
-        // NotThisStorePurchaseOrder
+        // Store B's order, from store A: not found
         let variables = Some(json!({
           "id": "test_purchase_order_d"
         }));
-        let expected_message = "Bad user input";
-        assert_standard_graphql_error!(
-            &settings,
-            &query,
-            &variables,
-            &expected_message,
-            None,
-            None
+        let expected = json!({
+            "deletePurchaseOrder": {
+              "error": {
+                "__typename": "RecordNotFound"
+              }
+            }
+          }
         );
+        assert_graphql_query!(&settings, query, &variables, &expected, None);
 
         // Test succeeding delete
         let variables = Some(json!({
@@ -177,7 +176,7 @@ mod graphql {
         // test entry has been deleted
         assert_eq!(
             PurchaseOrderRowRepository::new(&connection)
-                .find_one_by_id(&mock_purchase_order_a().id)
+                .find_one_by_id_any_store(&mock_purchase_order_a().id)
                 .unwrap(),
             None
         );

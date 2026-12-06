@@ -1,0 +1,15 @@
+query Me {
+  me {
+    ... on UserAccountNode {
+      id
+      username
+      displayName
+      permissions
+      organisation {
+        id
+        code
+        name
+      }
+    }
+  }
+}

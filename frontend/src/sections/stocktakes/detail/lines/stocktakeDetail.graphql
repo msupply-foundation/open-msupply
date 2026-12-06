@@ -129,7 +129,7 @@ fragment StocktakeLine on StocktakeLineNode {
     name
   }
   # The line's item variant (ungated, spec/stocktakes S4), picked in the line editor from the
-  # item's variants (stocktakeItemVariants). The raw id, not the itemVariant node: an
+  # item's variants (@/domain/itemVariant). The raw id, not the itemVariant node: an
   # auto-created barcode-only variant is kept out of the item's variant list, and the editor
   # never sends the field back unless the user changed it, so such a variant survives a save.
   itemVariantId
@@ -314,9 +314,9 @@ mutation batchStocktakeLines(
 # verifiedBy / stocktakeDate), the on-hold toggle (isLocked), and Finalise (status: FINALISED).
 # One mutation for all of them — success returns the StocktakeInfo fragment, spliced back with no
 # refetch. The FINALISE path can fail with line-level validation: SnapshotCountCurrentCountMismatch
-# carries the mismatched stocktakeLine ids (so the error-summary dialog can offer "filter to the
-# error lines"); StockLinesReducedBelowZero / StocktakeIsLocked / CannotEditStocktake are
-# stocktake-wide messages (the dialog shows the message with no line filter).
+# and StockLinesReducedBelowZero carry the refused lines (so the error-summary dialog can offer
+# "filter to the error lines"); StocktakeIsLocked / CannotEditStocktake are stocktake-wide
+# messages (the dialog shows the message with no line filter).
 mutation updateStocktake($storeId: String!, $input: UpdateStocktakeInput!) {
   updateStocktake(storeId: $storeId, input: $input) {
     __typename
@@ -335,6 +335,34 @@ mutation updateStocktake($storeId: String!, $input: UpdateStocktakeInput!) {
             }
           }
         }
+        # Names stock lines, not stocktake lines: stocktakeLinesByStockLine maps them back.
+        ... on StockLinesReducedBelowZero {
+          errors {
+            stockLine {
+              id
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+# The stocktake lines counting the given stock lines — the lines a finalise refused as
+# StockLinesReducedBelowZero (#2433).
+query stocktakeLinesByStockLine(
+  $storeId: String!
+  $stocktakeId: String!
+  $stockLineIds: [String!]!
+) {
+  stocktakeLines(
+    storeId: $storeId
+    stocktakeId: $stocktakeId
+    filter: { stockLineId: { equalAny: $stockLineIds } }
+  ) {
+    ... on StocktakeLineConnector {
+      nodes {
+        id
       }
     }
   }
@@ -472,35 +500,6 @@ query stockLinesByItem(
         program {
           id
           name
-        }
-      }
-    }
-  }
-}
-
-# The edited item's variants, for the line editor's Item variant field
-# (spec/stocktakes S4). Fetched per item when the editor loads it; an item with
-# none hides the field. Excludes auto-created barcode-only variants (the
-# server's default). Picking one seeds the batch's manufacturer and, from the
-# packaging level matching its pack size, its volume per pack.
-query stocktakeItemVariants($storeId: String!, $itemId: String!) {
-  items(storeId: $storeId, filter: { id: { equalTo: $itemId } }) {
-    ... on ItemConnector {
-      __typename
-      nodes {
-        id
-        variants {
-          id
-          name
-          manufacturer(storeId: $storeId) {
-            id
-            name
-          }
-          packagingVariants {
-            id
-            packSize
-            volumePerUnit
-          }
         }
       }
     }

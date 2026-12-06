@@ -11,6 +11,8 @@
  *   job (blur/Enter).
  * - "Incomplete" text ("-", "1.", "") is accepted as text but commits nothing
  *   (except clearing, which commits undefined immediately).
+ * - An integer field (decimalLimit 0) accepts a typed fraction as text and
+ *   commits it rounded, reporting the entry as adjusted ("1.2" → 1).
  * - All locale awareness comes from getNumberSymbols/parseNumber/formatNumber
  *   in src/intl — the same layer the coming Currency field will use.
  */
@@ -92,10 +94,13 @@ const gateRegex = (
   symbols: NumberSymbols
 ): RegExp => {
   const sign = o.min < 0 ? '-?' : '';
-  const frac =
-    o.decimalLimit > 0
-      ? `(?:${escapeRegex(symbols.decimal)}${DIGIT}{0,${o.decimalLimit}})?`
-      : '';
+  // An integer field still takes a decimal separator and any digits after it,
+  // so the commit rounds and reports the entry. Dropping the separator as a
+  // rejected keystroke read "1.2" as 12 — ten times what was meant
+  // (open-msupply-internal#1169).
+  const frac = `(?:${escapeRegex(symbols.decimal)}${DIGIT}${
+    o.decimalLimit > 0 ? `{0,${o.decimalLimit}}` : '*'
+  })?`;
   return new RegExp(`^${sign}${DIGIT}*${frac}$`);
 };
 
@@ -258,6 +263,23 @@ export const finalizeText = (
     text: displayString(value, o, locale),
     ...(parsed === value ? {} : { adjustedFrom: parsed }),
   };
+};
+
+/**
+ * What an integer field will save a typed fraction as ("1.2" → 1), for the
+ * field to say so while the text still shows the fraction — undefined when
+ * the field takes decimals or the text is whole.
+ */
+export const roundedFraction = (
+  text: string,
+  o: NumberFieldConstraints,
+  locale: SupportedLocale
+): number | undefined => {
+  if (o.decimalLimit > 0) return undefined;
+  const symbols = getNumberSymbols(locale);
+  const parsed = parseNumber(normalize(text, symbols), symbols.decimal);
+  if (Number.isNaN(parsed) || Number.isInteger(parsed)) return undefined;
+  return commitValue(parsed, o);
 };
 
 /** Arrow-key stepping: from the current value (or 0/min when empty). */

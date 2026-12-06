@@ -186,3 +186,34 @@ export const nextHighlightKey = <T>(state: {
   const key = firstMatchKey(state.nodes, state.skip);
   return key === state.focused ? undefined : key;
 };
+
+/**
+ * `openOnFocus={false}`'s rule: which of Kobalte's open requests to accept.
+ *
+ * Kobalte, in its "focus" trigger mode, asks to open from two places: the
+ * input's focus handler and its click handler. Only the first is refused, so a
+ * field focused programmatically or by Tab stays closed while a click or tap
+ * still opens it. Typing ("input" mode), the arrow keys and the chevron
+ * ("manual" mode) and every close are accepted.
+ *
+ * Telling the two "focus" requests apart takes no timing. `focused()` is
+ * called from the input's own onFocus, which Kobalte runs just before raising
+ * its open request in the same handler; that request consumes the mark. A
+ * focus that raises none (the list already open, or nothing to show) has its
+ * mark cleared once the event has been handled, so it can never be taken for a
+ * later click's request.
+ */
+export const createFocusOpenGate = () => {
+  let focusing = false;
+  return {
+    focused: () => {
+      focusing = true;
+      queueMicrotask(() => (focusing = false));
+    },
+    accepts: (open: boolean, mode: string | undefined): boolean => {
+      const fromFocus = focusing;
+      focusing = false;
+      return !(open && mode === 'focus' && fromFocus);
+    },
+  };
+};

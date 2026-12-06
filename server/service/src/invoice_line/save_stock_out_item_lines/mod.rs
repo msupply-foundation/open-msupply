@@ -60,7 +60,7 @@ pub struct SaveStockOutInvoiceLine {
 pub enum SaveStockOutItemLinesError {
     InvoiceNotFound,
     InvalidInvoiceType,
-    InvoiceDoesNotBelongToCurrentStore,
+    NotThisStoreInvoice,
     InvoiceNotEditable,
     NotAStockOutInvoice,
     UpdatedShipmentDoesNotExist,
@@ -213,7 +213,8 @@ fn record_scanned_barcode(
     for mut line in lines {
         // The box's barcode labels its stock, but never replaces one it has
         if let Some(stock_line_id) = &line.stock_line_id {
-            if let Some(mut stock_line) = stock_repo.find_one_by_id(stock_line_id)? {
+            // The line's own stock, on the store's invoice
+            if let Some(mut stock_line) = stock_repo.find_one_by_id_any_store(stock_line_id)? {
                 if stock_line.barcode.is_none() {
                     stock_line.barcode = Some(value.to_string());
                     stock_repo.upsert_one(&stock_line)?;
@@ -300,6 +301,11 @@ mod test {
             MockData {
                 invoices: vec![wrong_store(), verified_shipment()],
                 invoice_lines: vec![wrong_store_shipment_line()],
+                // Moved into mock_outbound_shipment_a's store, for LineInsertError
+                stock_lines: vec![StockLineRow {
+                    store_id: mock_store_b().id,
+                    ..mock_stock_line_vaccine_item_a()
+                }],
                 ..Default::default()
             },
         )
@@ -338,7 +344,7 @@ mod test {
             Err(ServiceError::NotAStockOutInvoice)
         );
 
-        // InvoiceDoesNotBelongToCurrentStore
+        // NotThisStoreInvoice
         assert_eq!(
             service_provider
                 .invoice_line_service
@@ -349,7 +355,7 @@ mod test {
                         ..Default::default()
                     }
                 ),
-            Err(ServiceError::InvoiceDoesNotBelongToCurrentStore)
+            Err(ServiceError::NotThisStoreInvoice)
         );
 
         // InvoiceNotEditable
@@ -405,7 +411,7 @@ mod test {
         fn outbound_to_edit() -> InvoiceRow {
             InvoiceRow {
                 id: "outbound_to_edit".to_string(),
-                store_id: mock_store_b().id,
+                store_id: mock_store_a().id,
                 name_id: mock_name_store_b().id,
                 r#type: InvoiceType::OutboundShipment,
                 status: InvoiceStatus::New,
@@ -445,7 +451,7 @@ mod test {
 
         let service_provider = ServiceProvider::new(connection_manager);
         let context = service_provider
-            .context(mock_store_b().id, mock_user_account_a().id)
+            .context(mock_store_a().id, mock_user_account_a().id)
             .unwrap();
 
         service_provider
@@ -519,7 +525,7 @@ mod test {
         fn outbound() -> InvoiceRow {
             InvoiceRow {
                 id: "outbound_variance".to_string(),
-                store_id: mock_store_b().id,
+                store_id: mock_store_a().id,
                 name_id: mock_name_store_b().id,
                 r#type: InvoiceType::OutboundShipment,
                 status: InvoiceStatus::New,
@@ -539,7 +545,7 @@ mod test {
 
         let service_provider = ServiceProvider::new(connection_manager);
         let context = service_provider
-            .context(mock_store_b().id, mock_user_account_a().id)
+            .context(mock_store_a().id, mock_user_account_a().id)
             .unwrap();
 
         service_provider
@@ -584,7 +590,7 @@ mod test {
         fn outbound() -> InvoiceRow {
             InvoiceRow {
                 id: "outbound_transfer_comment".to_string(),
-                store_id: mock_store_b().id,
+                store_id: mock_store_a().id,
                 name_id: mock_name_store_b().id,
                 r#type: InvoiceType::OutboundShipment,
                 status: InvoiceStatus::New,
@@ -604,7 +610,7 @@ mod test {
 
         let service_provider = ServiceProvider::new(connection_manager);
         let context = service_provider
-            .context(mock_store_b().id, mock_user_account_a().id)
+            .context(mock_store_a().id, mock_user_account_a().id)
             .unwrap();
 
         let save = |lines: Vec<SaveStockOutInvoiceLine>| SaveStockOutItemLines {
@@ -756,7 +762,7 @@ mod test {
         let stock = StockLineRowRepository::new(&connection);
         assert_eq!(
             stock
-                .find_one_by_id(&mock_stock_line_a().id)
+                .find_one_by_id_any_store(&mock_stock_line_a().id)
                 .unwrap()
                 .unwrap()
                 .barcode,
@@ -764,7 +770,7 @@ mod test {
         );
         assert_eq!(
             stock
-                .find_one_by_id("labelled_stock")
+                .find_one_by_id_any_store("labelled_stock")
                 .unwrap()
                 .unwrap()
                 .barcode,

@@ -17,8 +17,9 @@ import {
 export type ExportPrintButtonProps = Omit<SelectReportModalProps, 'onClose'> & {
   /**
    * Nothing to print yet (a screen whose record comes and goes, as the Simple
-   * dispensing screen's does): the trigger is shown, disabled, with
-   * `disabledReason` as its tooltip.
+   * dispensing screen's does): the trigger is shown, disabled, and a press,
+   * tap, focus or hover shows `disabledReason` (the Button contract,
+   * kdd/disabled-reason).
    */
   disabled?: boolean;
   disabledReason?: string;
@@ -47,12 +48,11 @@ export const ExportPrintButton: Component<ExportPrintButtonProps> = props => {
         variant="secondary"
         icon={<PrinterIcon />}
         collapsible="narrow"
-        title={
-          local.disabled && local.disabledReason
-            ? local.disabledReason
-            : t('button.export-or-print')
-        }
+        // Names the icon once it collapses; the reason's bubble stands in for
+        // it while the button is disabled with one.
+        title={t('button.export-or-print')}
         disabled={local.disabled}
+        disabledReason={local.disabledReason}
         data-testid="export-or-print-button"
         onClick={() => setOpen(true)}
       >

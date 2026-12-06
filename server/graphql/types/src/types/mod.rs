@@ -73,6 +73,9 @@ pub use self::permissions::*;
 pub mod preferences;
 pub use self::preferences::*;
 
+pub mod tender_method;
+pub use self::tender_method::*;
+
 pub mod response_requisition_stats;
 pub use self::response_requisition_stats::*;
 

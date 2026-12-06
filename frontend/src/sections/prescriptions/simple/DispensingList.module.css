@@ -562,3 +562,23 @@ button.deleteAction[data-variant] {
   align-items: center;
   gap: var(--space-2);
 }
+
+/* The plugins' charges forms, inset like the total under them. With no
+   plugin it holds nothing and takes no space (rules › charges). */
+.charges {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4) 0;
+}
+
+.charges:empty {
+  display: none;
+}
+
+/* A plugin's reason Dispense can't be pressed yet, under its form. */
+.blocked {
+  margin: 0;
+  color: color-mix(in srgb, var(--warning-main) 40%, var(--text-body));
+  font-size: var(--text-xs);
+}

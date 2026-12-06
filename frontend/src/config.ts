@@ -65,8 +65,7 @@ export const PRINT_LABEL_TEST_URL = '/print/label-test';
 // which a later GraphQL call consumes. Shared, through api/postFiles.ts's
 // `uploadFile`, by the plugin install, the report-bundle install and the
 // central data import, so a change here reaches all three. Session auth only, no
-// permission, and it answers HTTP 500 — not 401 — when not signed in, so a
-// status check must not read 401 as the signed-out signal. The server's form
+// permission, and it answers HTTP 401 when not signed in. The server's form
 // caps the body at 50 MB. Proxied to the backend in dev (see vite.config.ts).
 export const UPLOAD_URL = '/upload';
 
@@ -88,6 +87,19 @@ export const SYNC_POLL_INTERVAL_MS = 2000;
 // the minutely staleness re-evaluation, doubling as its fallback-poll interval
 // while the live channel is down. The modal owns the fast poll while open.
 export const SYNC_INDICATOR_REFRESH_MS = 60_000;
+// The live channel's heartbeat (spec/sync-modal contract § Subscription wire
+// semantics): the client pings the subscription socket on this cadence, and
+// at once when the page becomes visible again, and treats a pong that has not
+// arrived within the timeout as a dead channel. The server only ever pushes,
+// so without the client writing, a socket whose far end has gone — Android
+// drops the embedded server's end of the loopback socket while the device
+// dozes, and the WebView never sees the close — reads as open forever.
+export const SUBSCRIPTION_PING_INTERVAL_MS = 15_000;
+export const SUBSCRIPTION_PONG_TIMEOUT_MS = 10_000;
+// While a manual sync is armed, the status is also polled on this cadence, so
+// a run whose frames never reach the client still releases the Sync-now busy
+// state instead of holding it until the next run.
+export const SYNC_TRIGGER_BACKSTOP_POLL_MS = 10_000;
 // The initialisation screen's silent wait for the central server to prepare a
 // fresh site (spec/startup/rules.md § Initialisation, D99, issue #504): after
 // the user's own submit returns the one transient error, the submit is

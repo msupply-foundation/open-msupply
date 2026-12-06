@@ -1,19 +1,22 @@
 #[cfg(test)]
 mod query {
     use chrono::NaiveDateTime;
+    use repository::{EqualFilter, PaginationOption, Sort};
     use repository::{
         mock::MockDataInserts,
         temperature_log::{TemperatureLogFilter, TemperatureLogSortField},
         test_db::setup_all,
     };
-    use repository::{EqualFilter, PaginationOption, Sort};
 
-    use crate::{service_provider::ServiceProvider, ListError, SingleRecordError};
+    use crate::{ListError, SingleRecordError, service_provider::ServiceProvider};
 
     #[actix_rt::test]
     async fn cold_chain_service_pagination() {
-        let (_, connection, connection_manager, _) =
-            setup_all("test_cold_chain_service_log_pagination", MockDataInserts::all()).await;
+        let (_, connection, connection_manager, _) = setup_all(
+            "test_cold_chain_service_log_pagination",
+            MockDataInserts::all(),
+        )
+        .await;
 
         let service_provider = ServiceProvider::new(connection_manager);
         let service = service_provider.cold_chain_service;
@@ -66,7 +69,10 @@ mod query {
             .get_temperature_logs(
                 &connection,
                 None,
-                Some(TemperatureLogFilter::new().id(EqualFilter::equal_to("temperature_log_1a"))),
+                Some(
+                    TemperatureLogFilter::new()
+                        .id(EqualFilter::equal_to("temperature_log_1a".to_string())),
+                ),
                 None,
             )
             .unwrap();

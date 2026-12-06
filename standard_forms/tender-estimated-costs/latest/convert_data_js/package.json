@@ -1,0 +1,14 @@
+{
+  "name": "tender_estimated_costs_convert_data_js",
+  "version": "1.0.0",
+  "main": "convert_data.js",
+  "scripts": {
+    "build": "webpack"
+  },
+  "private": true,
+  "license": "ISC",
+  "devDependencies": {
+    "webpack": "^5.88.1",
+    "webpack-cli": "^5.0.1"
+  }
+}

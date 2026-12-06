@@ -1,10 +1,13 @@
 import { graphqlFetch, type GraphqlErrorItem } from '@/api/graphql';
 import { t, translateServerError, type LocaleKey } from '@/intl';
 import {
+  StocktakeLinesByStockLine,
   UpdateStocktake,
   type StocktakeInfoFragment,
+  type UpdateStocktakeResult,
   type UpdateStocktakeVariables,
 } from './lines/stocktakeDetail.generated';
+import type { LineErrors } from './lines/stocktakeLineErrors';
 
 // Stocktake-LEVEL edits via the updateStocktake mutation, split by how their
 // errors are handled — because the two callers are genuinely different
@@ -21,10 +24,10 @@ import {
 //
 // - finaliseStocktake — the ACTION with rich, user-facing errors. Finalise is
 // the only update that validates finalise-time invariants and can come back
-// SnapshotCountCurrentCountMismatch carrying the offending line ids
-// (spec/stocktakes/contract.md), which the view surfaces in the error dialog
-// with "show error lines". So it keeps the discriminated error result + message
-// mapping.
+// SnapshotCountCurrentCountMismatch or StockLinesReducedBelowZero carrying the
+// offending lines (spec/stocktakes/contract.md), which the view surfaces in the
+// error dialog with "show error lines". So it keeps the discriminated error
+// result + message mapping.
 //
 // Line-level bulk ops (Delete / Change-location / Reduce-to-0) live in
 // stocktakeLineUpdate.ts — a different mutation (batchStocktake) with its own
@@ -65,16 +68,22 @@ export const saveStocktakeFields = async (
 // --- Finalise — the action with user-facing domain errors
 // ------------------------------------
 
-//  - `saved`  — the stocktake node after finalising.
+// - `saved`  — the stocktake node after finalising.
 // - `error`  — the server rejected finalise (an UpdateStocktakeError).
-// `message` is a friendly, translated string; `lineIds` is the offending
-// stocktake-line ids when the error carries them (the snapshot/current-count
-// mismatch), so the error-summary dialog can offer "filter to just the error
-// lines". - `failed` — a transport / unexpected error; the global error modal
-// has already shown it, so the caller stays silent.
+// `message` is a friendly, translated string; `lineErrors` is the offending
+// stocktake lines, each with its error, when the rejection names them (stock
+// changed, or stock reserved elsewhere), so the error-summary dialog can offer
+// "filter to just the error lines".
+// - `failed` — a transport / unexpected error; the global error modal has
+// already shown it, so the caller stays silent.
 export type StocktakeFinaliseResult =
   | { kind: 'saved'; node: StocktakeInfoFragment }
-  | { kind: 'error'; typename: string; message: string; lineIds: string[] }
+  | {
+      kind: 'error';
+      typename: string;
+      message: string;
+      lineErrors: LineErrors;
+    }
   | { kind: 'failed' };
 
 // The finalise error typenames (UpdateStocktakeErrorInterface implementers) →
@@ -137,7 +146,7 @@ export const finaliseStocktake = async (
       kind: 'error',
       typename: 'GraphqlError',
       message: untypedRejectionMessage(result.errors),
-      lineIds: [],
+      lineErrors: new Map(),
     };
   }
   if (result.kind !== 'success') return { kind: 'failed' };
@@ -147,16 +156,47 @@ export const finaliseStocktake = async (
     return { kind: 'saved', node: response };
   }
 
-  // A typed UpdateStocktakeError. SnapshotCountCurrentCountMismatch carries the
-  // mismatched lines; the other variants are stocktake-wide messages with no
-  // line detail ('lines' absent at runtime).
   const { error } = response;
-  const lineIds =
-    'lines' in error ? error.lines.map(l => l.stocktakeLine.id) : [];
   return {
     kind: 'error',
     typename: error.__typename,
     message: errorMessage(error.__typename, error.description),
-    lineIds,
+    lineErrors: await finaliseLineErrors(storeId, id, error),
   };
+};
+
+type FinaliseError = Extract<
+  UpdateStocktakeResult['updateStocktake'],
+  { __typename: 'UpdateStocktakeError' }
+>['error'];
+
+// The lines a finalise refusal names, each with its line-level error. The
+// other variants are stocktake-wide, with no lines.
+const finaliseLineErrors = async (
+  storeId: string,
+  stocktakeId: string,
+  error: FinaliseError
+): Promise<LineErrors> => {
+  if (error.__typename === 'SnapshotCountCurrentCountMismatch')
+    return new Map(
+      error.lines.map(l => [
+        l.stocktakeLine.id,
+        'SnapshotCountCurrentCountMismatchLine',
+      ])
+    );
+  if (error.__typename !== 'StockLinesReducedBelowZero') return new Map();
+  // The refusal names stock lines; find the stocktake lines counting them
+  // (#2433). A failed lookup leaves the message without line marking.
+  const lookup = await graphqlFetch(StocktakeLinesByStockLine, {
+    storeId,
+    stocktakeId,
+    stockLineIds: error.errors.map(e => e.stockLine.id),
+  });
+  if (lookup.kind !== 'success') return new Map();
+  return new Map(
+    lookup.data.stocktakeLines.nodes.map(line => [
+      line.id,
+      'StockLineReducedBelowZero',
+    ])
+  );
 };

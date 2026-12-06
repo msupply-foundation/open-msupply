@@ -5,7 +5,8 @@ import styles from './StatusBadge.module.css';
 /*
  * Row-status badge — the inline word chip beside a record's name marking a
  * line state (ui-standards § table interaction: "Near expiry", "Expired",
- * "On hold", "Unallocated"…). Hand-rolled: one <span> + CSS, no interaction
+ * "On hold", "Unallocated"…), or a field's state beside its label ("Your
+ * team only", with a lock). Hand-rolled: one <span> + CSS, no interaction
  * contract to buy.
  *
  * Meaning is the LABEL text (WCAG 1.4.1 — never colour alone); the tone only

@@ -132,7 +132,25 @@ impl<'a> TemperatureBreachRowRepository<'a> {
         Ok(())
     }
 
+    /// The store's row with this id. `None` when there's no such row or it's another store's:
+    /// a request can't tell those apart.
     pub fn find_one_by_id(
+        &self,
+        store_id: &str,
+        id: &str,
+    ) -> Result<Option<TemperatureBreachRow>, RepositoryError> {
+        let result = temperature_breach::table
+            .filter(temperature_breach::id.eq(id))
+            .filter(temperature_breach::store_id.eq(store_id))
+            .first(self.connection.lock().connection())
+            .optional()?;
+        Ok(result)
+    }
+
+    /// Reads any store's row. Request code reads within its store with `find_one_by_id`;
+    /// call this directly only from sync, transfer processors, loaders, migrations, or with
+    /// a comment saying why.
+    pub fn find_one_by_id_any_store(
         &self,
         id: &str,
     ) -> Result<Option<TemperatureBreachRow>, RepositoryError> {
@@ -151,7 +169,10 @@ impl<'a> TemperatureBreachRowRepository<'a> {
         Ok(exists)
     }
 
-    pub fn find_many_by_id(
+    /// Reads any store's row. Request code reads within its store with `find_one_by_id`;
+    /// call this directly only from sync, transfer processors, loaders, migrations, or with
+    /// a comment saying why.
+    pub fn find_many_by_id_any_store(
         &self,
         ids: &[String],
     ) -> Result<Vec<TemperatureBreachRow>, RepositoryError> {
@@ -185,7 +206,7 @@ impl Upsert for TemperatureBreachRow {
     // Test only
     fn assert_upserted(&self, con: &StorageConnection) {
         assert_eq!(
-            TemperatureBreachRowRepository::new(con).find_one_by_id(&self.id),
+            TemperatureBreachRowRepository::new(con).find_one_by_id_any_store(&self.id),
             Ok(Some(self.clone()))
         )
     }

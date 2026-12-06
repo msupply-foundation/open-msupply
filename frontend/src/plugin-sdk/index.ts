@@ -130,6 +130,12 @@ export type {
   SaveContext,
   PrescriptionPaymentView,
   PrescriptionPaymentFormProps,
+  SimpleVisitChargesFormProps,
+  SimpleVisitView,
+  VisitCharge,
+  VisitChargesDefinition,
+  VisitChargesEvaluation,
+  VisitChargesStart,
 } from './types';
 
 // ── Slot API — the document form slots ──────────────────────────────────────
@@ -149,6 +155,7 @@ export type {
 // Each slot takes its form through its helper: eager and tiny, since each
 // only returns its argument, and the contribution is read at load.
 export { patientForm, encounterForm, enrolmentForm } from './forms';
+export { visitCharges } from './visitCharges';
 
 // ── Slot API — the patient toolbar trigger slot ─────────────────────────────
 // A button on the patient screen's header: the host draws it from the

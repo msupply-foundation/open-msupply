@@ -472,7 +472,7 @@ mod update {
 
         // Check stock was not adjusted
         let stock_line = StockLineRowRepository::new(&context.connection)
-            .find_one_by_id(&mock_stock_line_vaccine_item_a().id)
+            .find_one_by_id_any_store(&mock_stock_line_vaccine_item_a().id)
             .unwrap()
             .unwrap();
         // Should be unchanged, still 5.0
@@ -580,7 +580,7 @@ mod update {
 
         // Check stock was adjusted
         let stock_line = StockLineRowRepository::new(&context.connection)
-            .find_one_by_id(&mock_stock_line_vaccine_item_a().id)
+            .find_one_by_id_any_store(&mock_stock_line_vaccine_item_a().id)
             .unwrap()
             .unwrap();
         // 5 doses per unit, 2 units per pack. 1 dose given, was 5.0, so 4.9 left
@@ -625,7 +625,7 @@ mod update {
 
         // Check new stock was introduced
         let stock_line = StockLineRowRepository::new(&context.connection)
-            .find_one_by_id(&mock_stock_line_vaccine_item_a().id)
+            .find_one_by_id_any_store(&mock_stock_line_vaccine_item_a().id)
             .unwrap()
             .unwrap();
         // 1 dose was reversed, was 4.9, so 5.0 now
@@ -645,7 +645,7 @@ mod update {
 
         // Check stock was adjusted
         let stock_line = StockLineRowRepository::new(&context.connection)
-            .find_one_by_id(&mock_stock_line_b_vaccine_item_a().id)
+            .find_one_by_id_any_store(&mock_stock_line_b_vaccine_item_a().id)
             .unwrap()
             .unwrap();
         // 2 doses per unit, 20 units per pack. 1 dose given, was 10.0, so 9.975 left
@@ -688,7 +688,7 @@ mod update {
 
         // Check stock was re-introduced
         let stock_line = StockLineRowRepository::new(&context.connection)
-            .find_one_by_id(&mock_stock_line_b_vaccine_item_a().id)
+            .find_one_by_id_any_store(&mock_stock_line_b_vaccine_item_a().id)
             .unwrap()
             .unwrap();
         // 1 dose was reversed, was 9.975, so 10.0 now

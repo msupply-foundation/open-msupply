@@ -36,8 +36,14 @@ import {
 import { amountFigure, amountText, countUnit, countedOf } from './amountText';
 import type { VisitLine } from './dispensedVisit';
 import { StepHeading } from './StepHeading';
-import { whoTheListIsFor } from './listHead';
+import {
+  dispenseDisabled,
+  showsChargesForm,
+  whoTheListIsFor,
+} from './listHead';
 import { CorrectStockAction } from './CorrectStockDialog';
+import type { VisitCharge } from '@/plugin-sdk/types';
+import { chargesTotal } from './visitCharges';
 import styles from './DispensingList.module.css';
 
 /*
@@ -154,13 +160,22 @@ export const DispensingList = (props: {
   visit?: OpenVisit;
   /** A dispensed visit being edited in the list. */
   editing?: EditingVisit;
+  /**
+   * What a plugin charges for the visit (rules › charges): lines under the
+   * medicines, in the total, saved with the visit.
+   */
+  charges: readonly VisitCharge[];
+  /** The plugins' forms that set them, in the foot above the total. */
+  chargesForm?: JSX.Element;
+  /** A plugin's reason Dispense can't be pressed yet. */
+  blocked?: string;
 }) => {
   const priceOfLine = (line: ListLine): number =>
     linePrice(props.cardOf(line.itemId), line.units);
   const total = () => {
     let sum = 0;
     for (const line of props.lines) sum += priceOfLine(line);
-    return sum;
+    return sum + chargesTotal(props.charges);
   };
   const hasLines = () => props.lines.length > 0;
   // Nothing to check yet: the head's band is muted.
@@ -218,9 +233,13 @@ export const DispensingList = (props: {
       class={cls}
       variant={deletes() ? 'danger' : undefined}
       icon={deletes() ? <TrashIcon /> : <CheckCircleIcon />}
-      disabled={
-        (!hasLines() && !props.editing) || !props.canDispense || props.looking
-      }
+      disabled={dispenseDisabled({
+        hasLines: hasLines(),
+        editing: props.editing !== undefined,
+        canDispense: props.canDispense,
+        looking: props.looking,
+        blocked: props.blocked,
+      })}
       loading={props.dispensing}
       data-testid={
         foot && props.editing
@@ -737,12 +756,56 @@ export const DispensingList = (props: {
                       );
                     }}
                   </For>
+                  {/* The visit's charges, under the medicines: no amount,
+                    and the plugin's form, not the list, changes them. */}
+                  <Show when={props.charges.length > 0}>
+                    <tbody data-testid="dispensing-list-charges">
+                      <For each={props.charges}>
+                        {charge => (
+                          <tr
+                            data-testid={`dispensing-list-charge-${charge.itemId}`}
+                          >
+                            <td>
+                              <span class={styles.name}>{charge.name}</span>
+                            </td>
+                            <td />
+                            <td data-numeric data-testid="line-price">
+                              {formatCurrency(charge.price)}
+                            </td>
+                            <td />
+                          </tr>
+                        )}
+                      </For>
+                    </tbody>
+                  </Show>
                 </table>
               </Show>
             </div>
           </Show>
 
           <footer class={styles.foot}>
+            {/* A plugin's charges form, once something is on the list; it
+                reserves no space without one (rules › charges). */}
+            <Show
+              when={showsChargesForm({
+                hasLines: hasLines(),
+                openVisit: props.visit !== undefined,
+              })}
+            >
+              <div class={styles.charges}>
+                {props.chargesForm}
+                <Show when={props.blocked}>
+                  {message => (
+                    <p
+                      class={styles.blocked}
+                      data-testid="dispensing-list-blocked"
+                    >
+                      {message()}
+                    </p>
+                  )}
+                </Show>
+              </div>
+            </Show>
             <Show when={shownTotal() !== undefined}>
               <div class={styles.total}>
                 <span>{t('label.total')}</span>

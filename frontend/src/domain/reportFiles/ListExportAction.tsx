@@ -63,6 +63,18 @@ export interface ListExportActionProps {
    * `t('filename.stocktakes')`).
    */
   listName: string;
+  /** Test-hook prefix for the split button; `export-csv` when absent. */
+  testId?: string;
+  /** Disables the whole control, as while there is nothing to export. */
+  disabled?: boolean;
+  /** The split button's tone; `primary` when absent. */
+  variant?: 'primary' | 'secondary';
+  /**
+   * The two options' labels, when the export isn't simply the list on screen
+   * — the stock list grouped by item still exports one row per batch, and
+   * says so. "Export CSV" / "Export Excel" when absent.
+   */
+  labels?: () => { csv: string; excel: string } | undefined;
 }
 
 type Feedback = 'done' | 'failed';
@@ -85,8 +97,11 @@ export const ListExportAction: Component<ListExportActionProps> = props => {
 
   // An accessor read in JSX, so the labels re-translate on a language switch.
   const options = (): SplitButtonOption[] => [
-    { value: 'csv', label: t('button.export-csv') },
-    { value: 'excel', label: t('button.export-excel') },
+    { value: 'csv', label: props.labels?.()?.csv ?? t('button.export-csv') },
+    {
+      value: 'excel',
+      label: props.labels?.()?.excel ?? t('button.export-excel'),
+    },
   ];
 
   // Hand the blob to the platform (browser download / Android save picker) and
@@ -168,7 +183,9 @@ export const ListExportAction: Component<ListExportActionProps> = props => {
       <SplitButton
         icon={icon()}
         options={options()}
-        testId="export-csv"
+        variant={props.variant}
+        testId={props.testId ?? 'export-csv'}
+        disabled={props.disabled}
         menuLabel={t('button.export')}
         loading={busy()}
         mainLabel={mainLabel()}

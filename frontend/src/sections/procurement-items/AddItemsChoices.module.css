@@ -1,0 +1,119 @@
+/* The empty Items page: it fills the table's room, and its drawn arrow and
+   drop hint are placed against it. A size container, so the arrow follows the
+   page's own width. */
+.page {
+  /* Measured from Add items and set on the element (AddItemsChoices); the
+     arrows show only once it is. */
+  --arrow-tip-end: 0;
+
+  container: add-items / inline-size;
+  position: relative;
+  flex: 1;
+  padding: var(--space-6) var(--space-5);
+  border-radius: 1rem;
+  transition: background-color var(--motion-fast) ease;
+}
+
+/* While a file is dragged over the page: UploadZone's look while a file is
+   over it (a dashed frame in the darker action colour and a light tint), with
+   the drop hint below. An outline rather than UploadZone's border, so the
+   frame takes no room and the arrow, placed against the page, doesn't move. */
+.page[data-file-over] {
+  outline: 2px dashed var(--secondary-dark);
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--secondary-main) 12%, transparent);
+}
+
+/* The heading, the lead line and the cards, at a reading width. */
+.choices {
+  max-inline-size: 72rem;
+  margin-inline: auto;
+  /* Clear of the arrow, which rises from beside the lead line. */
+  padding-block-start: var(--space-6);
+}
+
+.intro {
+  text-align: center;
+}
+
+.lead,
+.text {
+  color: var(--text-secondary);
+}
+
+/* The arrow up to Add items: each drawing ends at its tip, so its inline end
+   sits under the button's middle (--arrow-tip-end, measured from the page's
+   inline end). Mirrored right to left, where the button sits at the other
+   end. Sized at the drawings' own scale (1 unit = 0.0625rem). */
+.arrow {
+  position: absolute;
+  inset-block-start: var(--space-1);
+  inset-inline-end: var(--arrow-tip-end);
+  overflow: visible;
+  color: var(--secondary-main);
+  pointer-events: none;
+}
+
+[dir='rtl'] .arrow {
+  transform: scaleX(-1);
+}
+
+.arrowLine,
+.arrowHead {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.arrowLine {
+  stroke-dasharray: 1 7;
+}
+
+.arrowHead {
+  stroke-linejoin: round;
+}
+
+/* 141 × 120 */
+.arrowLong {
+  inline-size: 8.8125rem;
+  block-size: 7.5rem;
+}
+
+/* 31 × 64 */
+.arrowShort {
+  display: none;
+  inline-size: 1.9375rem;
+  block-size: 4rem;
+}
+
+@container add-items (max-width: 68.75rem) {
+  .arrowLong {
+    display: none;
+  }
+
+  .arrowShort {
+    display: block;
+  }
+}
+
+/* A phone: the toolbar wraps, and the lead line alone says where to look. */
+@media (max-width: 599px) {
+  .arrowShort {
+    display: none;
+  }
+}
+
+.dropHint {
+  position: absolute;
+  inset-block-end: var(--space-5);
+  inset-inline: 0;
+  margin-inline: auto;
+  inline-size: max-content;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--secondary-main);
+  color: var(--primary-contrast);
+  font-weight: var(--weight-semibold);
+  pointer-events: none;
+}

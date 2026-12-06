@@ -234,7 +234,8 @@ pub struct LocationsOfStore<'a> {
 impl KeyedTable for LocationsOfStore<'_> {
     type Record = LocationRow;
     fn find_by_id(&self, id: &str) -> Result<Option<LocationRow>, RepositoryError> {
-        self.repo.find_one_by_id(id)
+        // Any store's, so a row naming another store's location is told so (central data import)
+        self.repo.find_one_by_id_any_store(id)
     }
     fn find_by_key(&self, code: &str) -> Result<Vec<LocationRow>, RepositoryError> {
         self.repo

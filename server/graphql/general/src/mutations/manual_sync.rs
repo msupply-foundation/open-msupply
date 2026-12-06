@@ -6,7 +6,10 @@ use graphql_core::{
 };
 use service::{
     auth::{Resource, ResourceAccessRequest},
-    sync::{maintenance_mode::is_maintenance_mode, sync_status::status::InitialisationStatus},
+    sync::{
+        CentralServerConfig, maintenance_mode::is_maintenance_mode,
+        sync_status::status::InitialisationStatus,
+    },
 };
 
 pub fn manual_sync(ctx: &Context<'_>, with_auth: bool) -> Result<String> {
@@ -19,6 +22,15 @@ pub fn manual_sync(ctx: &Context<'_>, with_auth: bool) -> Result<String> {
                 require_central_standalone: false,
             },
         )?;
+    }
+
+    // A standalone central server has no upstream: its sync driver never runs, so a trigger
+    // would be acknowledged and then never acted on.
+    if CentralServerConfig::is_standalone_central() {
+        return Err(StandardGraphqlError::BadUserInput(
+            "A standalone central server has no upstream server to sync with".to_string(),
+        )
+        .extend());
     }
 
     let service_provider = ctx.service_provider();
@@ -57,4 +69,39 @@ pub fn manual_sync(ctx: &Context<'_>, with_auth: bool) -> Result<String> {
     service_provider.sync_trigger.trigger();
 
     Ok("Sync triggered".to_string())
+}
+
+#[cfg(test)]
+mod test {
+    use graphql_core::{assert_standard_graphql_error, test_helpers::setup_graphql_test};
+    use repository::mock::MockDataInserts;
+    use serde_json::json;
+    use service::sync::CentralServerConfig;
+
+    use crate::{GeneralMutations, GeneralQueries};
+
+    #[actix_rt::test]
+    async fn test_graphql_manual_sync_refused_on_standalone_central() {
+        let (_, _, _, settings) = setup_graphql_test(
+            GeneralQueries,
+            GeneralMutations,
+            "test_graphql_manual_sync_refused_on_standalone_central",
+            MockDataInserts::none(),
+        )
+        .await;
+        // Process-wide state: nextest runs each test in its own process.
+        CentralServerConfig::set_standalone_central();
+
+        let variables: Option<serde_json::Value> = None;
+        assert_standard_graphql_error!(
+            &settings,
+            r#"mutation { manualSync }"#,
+            &variables,
+            "Bad user input",
+            Some(json!({
+                "details": "A standalone central server has no upstream server to sync with"
+            })),
+            None
+        );
+    }
 }

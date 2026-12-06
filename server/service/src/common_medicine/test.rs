@@ -39,7 +39,7 @@ async fn common_medicines_are_kept_per_store_in_order() {
         medicine(&mock_item_b().id, &[10.0, 20.0, 30.0]),
         medicine(&mock_item_a().id, &[]),
     ];
-    upsert_common_medicines(&ctx, &store_a, list.clone()).unwrap();
+    replace_common_medicines(&ctx, &store_a, list.clone()).unwrap();
     assert_eq!(get_common_medicines(&ctx.connection, &store_a), Ok(list));
 
     // Another store's list is its own.
@@ -56,12 +56,12 @@ async fn common_medicines_reject_invalid_lists() {
 
     // The store already has a list, which no refused save may change.
     let saved = vec![medicine(&item_a, &[5.0])];
-    upsert_common_medicines(&ctx, &store_a, saved.clone()).unwrap();
+    replace_common_medicines(&ctx, &store_a, saved.clone()).unwrap();
 
     let is_invalid = |list: Vec<CommonMedicine>| {
         matches!(
-            upsert_common_medicines(&ctx, &store_a, list),
-            Err(UpsertCommonMedicinesError::InvalidValue(_))
+            replace_common_medicines(&ctx, &store_a, list),
+            Err(ReplaceCommonMedicinesError::InvalidValue(_))
         )
     };
 
@@ -109,7 +109,7 @@ async fn common_medicines_follow_an_item_merge() {
     let item_c = mock_item_c().id;
 
     // Store B's list is saved before any merge.
-    upsert_common_medicines(
+    replace_common_medicines(
         &ctx,
         &store_b,
         vec![
@@ -136,7 +136,7 @@ async fn common_medicines_follow_an_item_merge() {
     );
 
     // A list naming the merged-away item is saved as the kept one.
-    upsert_common_medicines(&ctx, &store_a, vec![medicine(&item_a, &[5.0])]).unwrap();
+    replace_common_medicines(&ctx, &store_a, vec![medicine(&item_a, &[5.0])]).unwrap();
     assert_eq!(
         get_common_medicines(&ctx.connection, &store_a),
         Ok(vec![medicine(&item_b, &[5.0])])
@@ -192,14 +192,14 @@ async fn saving_again_changes_only_what_changed() {
     };
 
     let list = vec![medicine(&item_a, &[10.0]), medicine(&item_b, &[20.0])];
-    upsert_common_medicines(&ctx, &store_a, list.clone()).unwrap();
+    replace_common_medicines(&ctx, &store_a, list.clone()).unwrap();
     let first_ids = row_ids();
 
     // The same list again writes nothing.
     let cursor = ChangelogRepository::new(&ctx.connection)
         .max_cursor()
         .unwrap();
-    upsert_common_medicines(&ctx, &store_a, list).unwrap();
+    replace_common_medicines(&ctx, &store_a, list).unwrap();
     assert_eq!(
         ChangelogRepository::new(&ctx.connection).max_cursor(),
         Ok(cursor)
@@ -207,7 +207,7 @@ async fn saving_again_changes_only_what_changed() {
 
     // Reordered, with A's amount changed: the same rows.
     let reordered = vec![medicine(&item_b, &[20.0]), medicine(&item_a, &[5.0])];
-    upsert_common_medicines(&ctx, &store_a, reordered.clone()).unwrap();
+    replace_common_medicines(&ctx, &store_a, reordered.clone()).unwrap();
     assert_eq!(row_ids(), first_ids);
     assert_eq!(
         get_common_medicines(&ctx.connection, &store_a),
@@ -215,14 +215,14 @@ async fn saving_again_changes_only_what_changed() {
     );
 
     // B taken off the list: its row goes, A keeps its own.
-    upsert_common_medicines(&ctx, &store_a, vec![medicine(&item_a, &[5.0])]).unwrap();
+    replace_common_medicines(&ctx, &store_a, vec![medicine(&item_a, &[5.0])]).unwrap();
     assert_eq!(
         row_ids(),
         HashMap::from([(item_a.clone(), first_ids[&item_a].clone())])
     );
 
     // An empty list clears the store's cards.
-    upsert_common_medicines(&ctx, &store_a, vec![]).unwrap();
+    replace_common_medicines(&ctx, &store_a, vec![]).unwrap();
     assert_eq!(get_common_medicines(&ctx.connection, &store_a), Ok(vec![]));
 }
 
@@ -240,12 +240,12 @@ async fn common_medicines_report_a_database_error_as_one() {
         .unwrap();
 
     assert!(matches!(
-        upsert_common_medicines(
+        replace_common_medicines(
             &ctx,
             &mock_store_a().id,
             vec![medicine(&mock_item_a().id, &[10.0])],
         ),
-        Err(UpsertCommonMedicinesError::DatabaseError(_))
+        Err(ReplaceCommonMedicinesError::DatabaseError(_))
     ));
 }
 
@@ -274,7 +274,7 @@ async fn taking_a_medicine_off_the_list_syncs_its_removal() {
     let store_a = mock_store_a().id;
     let item_a = mock_item_a().id;
     let item_b = mock_item_b().id;
-    upsert_common_medicines(
+    replace_common_medicines(
         &ctx,
         &store_a,
         vec![medicine(&item_a, &[10.0]), medicine(&item_b, &[20.0])],
@@ -290,7 +290,7 @@ async fn taking_a_medicine_off_the_list_syncs_its_removal() {
         .max_cursor()
         .unwrap();
 
-    upsert_common_medicines(&ctx, &store_a, vec![medicine(&item_a, &[10.0])]).unwrap();
+    replace_common_medicines(&ctx, &store_a, vec![medicine(&item_a, &[10.0])]).unwrap();
 
     // One change only: B's row deleted, under the store, so it routes to the
     // store's site and central as the upsert did.
@@ -313,7 +313,7 @@ async fn saving_after_a_merge_keeps_one_row_for_the_merged_item() {
     let item_a = mock_item_a().id;
     let item_b = mock_item_b().id;
     let repo = CommonMedicineRowRepository::new(&ctx.connection);
-    upsert_common_medicines(
+    replace_common_medicines(
         &ctx,
         &store_a,
         vec![medicine(&item_a, &[1.0]), medicine(&item_b, &[2.0])],
@@ -336,7 +336,7 @@ async fn saving_after_a_merge_keeps_one_row_for_the_merged_item() {
         .unwrap();
     assert_eq!(repo.find_many_by_store(&store_a).unwrap().len(), 2);
 
-    upsert_common_medicines(&ctx, &store_a, vec![medicine(&item_b, &[3.0])]).unwrap();
+    replace_common_medicines(&ctx, &store_a, vec![medicine(&item_b, &[3.0])]).unwrap();
 
     let rows = repo.find_many_by_store(&store_a).unwrap();
     assert_eq!(rows.len(), 1);

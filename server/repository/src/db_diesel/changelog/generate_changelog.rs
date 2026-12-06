@@ -95,7 +95,6 @@ impl InvoiceRow {
             transfer_store_id: row.name_store_id.clone(),
             patient_id: (row.r#type == InvoiceType::Prescription).then_some(row.name_id.clone()),
             source_site_id: source_site_id.get_id(con)?,
-            ..Default::default()
         })
     }
 }
@@ -193,7 +192,7 @@ impl StockLineRow {
         let row = match row_or_id {
             RowOrId::Row(row) => row,
             RowOrId::Id(row_id) => &StockLineRowRepository::new(con)
-                .find_one_by_id(row_id)?
+                .find_one_by_id_any_store(row_id)?
                 .ok_or(RepositoryError::NotFound)?,
         };
         Ok(ChangeLogInsertRow {
@@ -217,7 +216,7 @@ impl StockRelocationRow {
         let row = match row_or_id {
             RowOrId::Row(row) => row,
             RowOrId::Id(row_id) => &StockRelocationRowRepository::new(con)
-                .find_one_by_id(row_id)?
+                .find_one_by_id_any_store(row_id)?
                 .ok_or(RepositoryError::NotFound)?,
         };
         Ok(ChangeLogInsertRow {
@@ -292,7 +291,7 @@ impl LocationRow {
         let row = match row_or_id {
             RowOrId::Row(row) => row,
             RowOrId::Id(row_id) => &LocationRowRepository::new(con)
-                .find_one_by_id(row_id)?
+                .find_one_by_id_any_store(row_id)?
                 .ok_or(RepositoryError::NotFound)?,
         };
         Ok(ChangeLogInsertRow {
@@ -439,7 +438,7 @@ impl PurchaseOrderRow {
         let row = match row_or_id {
             RowOrId::Row(row) => row,
             RowOrId::Id(row_id) => &PurchaseOrderRowRepository::new(con)
-                .find_one_by_id(row_id)?
+                .find_one_by_id_any_store(row_id)?
                 .ok_or(RepositoryError::NotFound)?,
         };
         Ok(ChangeLogInsertRow {
@@ -658,7 +657,7 @@ impl PurchaseOrderLineRow {
         let row = match row_or_id {
             RowOrId::Row(row) => row,
             RowOrId::Id(row_id) => &PurchaseOrderLineRowRepository::new(con)
-                .find_one_by_id(row_id)?
+                .find_one_by_id_any_store(row_id)?
                 .ok_or(RepositoryError::NotFound)?,
         };
         let purchase_order_changelog = PurchaseOrderRow::generate_changelog(
@@ -1054,7 +1053,7 @@ impl AssetLogRow {
         source_site_id: SourceSiteId,
     ) -> Result<ChangeLogInsertRow, RepositoryError> {
         let store_id = AssetRowRepository::new(con)
-            .find_one_by_id(&self.asset_id)?
+            .find_one_by_id_any_store(&self.asset_id)?
             .and_then(|a| a.store_id);
 
         Ok(ChangeLogInsertRow {
@@ -1083,11 +1082,11 @@ impl AssetInternalLocationRow {
         };
 
         let store_id_location = LocationRowRepository::new(con)
-            .find_one_by_id(&row.location_id)?
+            .find_one_by_id_any_store(&row.location_id)?
             .map(|r| r.store_id);
 
         let store_id_asset = AssetRowRepository::new(con)
-            .find_one_by_id(&row.asset_id)?
+            .find_one_by_id_any_store(&row.asset_id)?
             .and_then(|r| r.store_id);
 
         Ok(ChangeLogInsertRow {

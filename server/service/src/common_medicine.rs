@@ -26,7 +26,7 @@ pub struct CommonMedicine {
 }
 
 #[derive(Debug, Error, PartialEq)]
-pub enum UpsertCommonMedicinesError {
+pub enum ReplaceCommonMedicinesError {
     /// The list breaks a rule; the reason says which
     #[error("Invalid common medicines: {0}")]
     InvalidValue(String),
@@ -34,8 +34,8 @@ pub enum UpsertCommonMedicinesError {
     DatabaseError(#[from] RepositoryError),
 }
 
-impl From<TransactionError<UpsertCommonMedicinesError>> for UpsertCommonMedicinesError {
-    fn from(error: TransactionError<UpsertCommonMedicinesError>) -> Self {
+impl From<TransactionError<ReplaceCommonMedicinesError>> for ReplaceCommonMedicinesError {
+    fn from(error: TransactionError<ReplaceCommonMedicinesError>) -> Self {
         error.to_inner_error()
     }
 }
@@ -80,21 +80,21 @@ pub fn get_common_medicines(
 ///
 /// Where the store's list may be saved (at the store's own site) is checked by
 /// the caller's authorisation, as for the store's other data.
-pub fn upsert_common_medicines(
+pub fn replace_common_medicines(
     ctx: &ServiceContext,
     store_id: &str,
     medicines: Vec<CommonMedicine>,
-) -> Result<(), UpsertCommonMedicinesError> {
+) -> Result<(), ReplaceCommonMedicinesError> {
     ctx.connection
         .transaction_sync(|connection| save(connection, store_id, medicines))
-        .map_err(UpsertCommonMedicinesError::from)
+        .map_err(ReplaceCommonMedicinesError::from)
 }
 
 fn save(
     connection: &StorageConnection,
     store_id: &str,
     medicines: Vec<CommonMedicine>,
-) -> Result<(), UpsertCommonMedicinesError> {
+) -> Result<(), ReplaceCommonMedicinesError> {
     let medicines = checked_common_medicines(connection, medicines)?;
     let repo = CommonMedicineRowRepository::new(connection);
     let existing = repo.find_many_by_store(store_id)?;
@@ -113,7 +113,7 @@ fn save(
             store_id: store_id.to_string(),
             sort_order: place as i32,
             amounts: serde_json::to_string(amounts).map_err(|e| {
-                UpsertCommonMedicinesError::InvalidValue(format!(
+                ReplaceCommonMedicinesError::InvalidValue(format!(
                     "the amounts for item {item_id} can't be saved: {e}"
                 ))
             })?,
@@ -143,8 +143,8 @@ fn save(
 fn checked_common_medicines(
     connection: &StorageConnection,
     medicines: Vec<CommonMedicine>,
-) -> Result<Vec<CommonMedicine>, UpsertCommonMedicinesError> {
-    let invalid = UpsertCommonMedicinesError::InvalidValue;
+) -> Result<Vec<CommonMedicine>, ReplaceCommonMedicinesError> {
+    let invalid = ReplaceCommonMedicinesError::InvalidValue;
     let mut seen = HashSet::new();
 
     for CommonMedicine { item_id, amounts } in &medicines {

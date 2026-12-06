@@ -89,20 +89,16 @@ export const buildRegisterVariables = (args: {
 
 /*
  * The import template's row set is EVERY facility on the server, not the page
- * on screen (.12/.36), fetched in one deliberately unpaginated request —
- * captured as-is: a server with many facilities fetches them all at once, and
- * there is no chunking on the read (contract § importing facility properties).
- * The ceiling matches the settings vertical's equivalent whole-register read.
+ * on screen (.12/.36), and the import matches codes against it. With no `page`
+ * the server returns every row; any `first` caps it, and codes past the cap
+ * fail to match (contract § importing facility properties).
  */
-export const TEMPLATE_PAGE_SIZE = 5000;
-
 export const buildTemplateVariables = (
   storeId: string
 ): FacilitiesVariables => ({
   storeId,
   filter: REGISTER_FILTER,
   sort: [{ key: 'name', desc: false }],
-  page: { first: TEMPLATE_PAGE_SIZE },
 });
 
 /*

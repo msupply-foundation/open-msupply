@@ -32,7 +32,7 @@ import {
 } from '../ui/layout/AppShell/shellContext';
 import { authUser, logout, userDisplayName } from '../auth/authContext';
 import { storeCustomColour } from '../store/storeContext';
-import { isCentralServer } from '../api/serverInfo';
+import { isCentralServer, isCentralStandalone } from '../api/serverInfo';
 import { gateNav, routeAccess } from './navGates';
 import {
   mergeUpperNav,
@@ -275,6 +275,12 @@ export const ShellLayout: Component<RouteSectionProps> = props => {
   // two status frames, and without the armed state a click would produce no
   // visible response at all.
   const syncNow = syncIndicator.syncNow;
+  // A standalone central server has no upstream to sync with, so it gets no
+  // sync cell, no sync modal and no sync actions in the palette
+  // (OMS-REG-FTR-03.27/.28). Keyed on the server's flag rather than on an
+  // empty status: a central switched to standalone after syncing still reports
+  // its last, frozen run.
+  const syncAvailable = () => !isCentralStandalone();
 
   // The store editor (spec/settings § S5, OMS-REG-SET-05.17/.18): the store
   // picker's Edit action opens it on its Properties tab, for every signed-in
@@ -309,9 +315,9 @@ export const ShellLayout: Component<RouteSectionProps> = props => {
            The conventional job for a logo in app chrome, and the reason it is
            not wired to the rail toggle instead. */
         onHome={() => navigate(storeHref(''))}
-        syncStatus={syncIndicator.status()}
+        syncStatus={syncAvailable() ? syncIndicator.status() : undefined}
         syncing={syncIndicator.syncing()}
-        onSyncNow={syncNow}
+        onSyncNow={syncAvailable() ? syncNow : undefined}
         onSyncDetails={openSync}
         storeName={storeName()}
         onStoreClick={() => setStoreSwitchOpen(true)}
@@ -329,6 +335,7 @@ export const ShellLayout: Component<RouteSectionProps> = props => {
         <KeyboardHost
           onSyncNow={syncNow}
           onSyncOpen={openSync}
+          syncAvailable={syncAvailable}
           onLogoutRequest={() => setLogoutConfirmOpen(true)}
           breadcrumbParent={parentCrumb.current}
         />
@@ -370,7 +377,7 @@ export const ShellLayout: Component<RouteSectionProps> = props => {
           </ShellSectionContext.Provider>
         </Show>
       </AppShell>
-      <Show when={syncEverOpened()}>
+      <Show when={syncEverOpened() && syncAvailable()}>
         <SyncModal open={syncOpen()} onClose={() => setSyncOpen(false)} />
       </Show>
       <Show when={storeSwitchOpen()}>

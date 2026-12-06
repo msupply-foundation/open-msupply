@@ -2,7 +2,7 @@ use repository::{InvoiceLineRowRepository, InvoiceRow, InvoiceType, StorageConne
 
 use crate::invoice::{
     InvoiceRowStatusError, check_invoice_exists, check_invoice_is_editable, check_invoice_status,
-    check_invoice_type, check_status_change, check_store,
+    check_invoice_store, check_invoice_type, check_status_change,
     custom_fields::check_invoice_custom_fields_patch,
 };
 use crate::validate::check_other_party_store_is_disabled;
@@ -19,8 +19,8 @@ pub fn validate(
     let return_row =
         check_invoice_exists(&input.supplier_return_id, connection)?.ok_or(ReturnDoesNotExist)?;
 
-    if !check_store(&return_row, store_id) {
-        return Err(ReturnDoesNotBelongToCurrentStore);
+    if !check_invoice_store(&return_row, store_id) {
+        return Err(NotThisStoreInvoice);
     }
     if !check_invoice_is_editable(&return_row) {
         return Err(ReturnIsNotEditable);

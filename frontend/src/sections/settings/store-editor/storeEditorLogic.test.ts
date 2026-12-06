@@ -21,12 +21,10 @@ import {
   type StorePreference,
   canEditAnything,
   coordinate,
-  formatCoordinate,
-  formatDms,
   geolocationErrorKey,
   hasCoordinates,
-  haversineKm,
   isDefinitionEditable,
+  mapUrl,
   parseProperties,
   propertyFields,
   roundCoordinate,
@@ -209,34 +207,38 @@ describe('storeEditorLogic — store editor (spec/settings S5)', () => {
     expect(roundCoordinate(174.7)).toBe(174.7);
   });
 
-  it('renders the decimal value beside its degrees-minutes-seconds form', () => {
-    expect(formatDms(-41.2865, 'latitude')).toBe('S 41° 17\' 11.400"');
-    expect(formatDms(174.7762, 'longitude')).toBe('E 174° 46\' 34.320"');
-    expect(formatDms(0, 'latitude')).toBe('N 0° 0\' 0.000"');
-    expect(formatCoordinate(0, 'longitude')).toBe('0 / E 0° 0\' 0.000"');
+  it('pins the coordinates on a map in a browser tab off Android (SET-05.83)', () => {
+    const url = new URL(mapUrl(-41.2865, 174.7762, false));
+    expect(url.origin).toBe('https://www.openstreetmap.org');
+    // The marker, and the view centred on it.
+    expect(url.searchParams.get('mlat')).toBe('-41.2865');
+    expect(url.searchParams.get('mlon')).toBe('174.7762');
+    expect(url.hash).toBe('#map=17/-41.2865/174.7762');
   });
 
-  it('measures the distance from the device to the recorded coordinates', () => {
-    // Wellington → Auckland, ~493 km great-circle.
-    const distance = haversineKm(
-      { latitude: -41.2865, longitude: 174.7762 },
-      { latitude: -36.8485, longitude: 174.7633 }
+  it("hands the coordinates to the device's maps app on Android (SET-05.83)", () => {
+    // A geo: URI, with a pin (`q`) rather than only a centred view.
+    expect(mapUrl(-41.2865, 174.7762, true)).toBe(
+      'geo:-41.2865,174.7762?q=-41.2865,174.7762'
     );
-    expect(distance).toBeGreaterThan(490);
-    expect(distance).toBeLessThan(497);
-    expect(
-      haversineKm(
-        { latitude: -41.2865, longitude: 174.7762 },
-        { latitude: -41.2865, longitude: 174.7762 }
-      )
-    ).toBe(0);
   });
 
   it('names each geolocation failure by its browser error code', () => {
-    expect(geolocationErrorKey(1)).toBe('error.permission-denied');
-    expect(geolocationErrorKey(2)).toBe('error.position-unavailable');
-    expect(geolocationErrorKey(3)).toBe('error.timeout');
-    expect(geolocationErrorKey(99)).toBe('error.unknown-geolocation-error');
+    expect(geolocationErrorKey(1, true)).toBe(
+      'error.location-permission-denied'
+    );
+    expect(geolocationErrorKey(2, true)).toBe('error.location-unavailable');
+    expect(geolocationErrorKey(3, true)).toBe('error.timeout');
+    expect(geolocationErrorKey(99, true)).toBe(
+      'error.unknown-geolocation-error'
+    );
+  });
+
+  it('names an http connection, not the device, when location is refused over one (OMS-REG-SET-05.82)', () => {
+    expect(geolocationErrorKey(1, false)).toBe('error.location-needs-https');
+    // Only the refusal is the connection's doing.
+    expect(geolocationErrorKey(2, false)).toBe('error.location-unavailable');
+    expect(geolocationErrorKey(3, false)).toBe('error.timeout');
   });
 });
 

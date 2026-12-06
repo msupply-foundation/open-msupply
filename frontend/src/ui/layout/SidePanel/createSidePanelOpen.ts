@@ -41,12 +41,22 @@ export interface SidePanelOpenOptions {
    * choice persists across reloads. Default true; `false` is D90's opt-out.
    */
   responsive?: boolean;
+  /**
+   * While true, this panel's show and hide actions are inert and unlisted,
+   * leaving Alt+M / Alt+Shift+M and the palette entries to the other panel on
+   * the page. For a screen with two panels in one slot, where one takes the
+   * other's place (a tender's log over an Evaluate line page's quote
+   * details): the one out of sight steps aside, so the keys act on the panel
+   * the user can see and the palette lists each entry once. An accessor.
+   */
+  disabled?: () => boolean;
 }
 
 export const createSidePanelOpen = (
   options?: SidePanelOpenOptions
 ): [() => boolean, (open: boolean) => void] => {
   const responsive = options?.responsive ?? true;
+  const steppedAside = () => options?.disabled?.() === true;
 
   let stored: boolean | null = null;
   if (responsive) {
@@ -84,13 +94,13 @@ export const createSidePanelOpen = (
     name: 'cmdk.more-info-open',
     shortcut: ALT_M,
     run: () => setOpen(true),
-    disabled: open,
+    disabled: () => steppedAside() || open(),
   });
   createAction({
     name: 'cmdk.more-info-close',
     shortcut: ALT_SHIFT_M,
     run: () => setOpen(false),
-    disabled: () => !open(),
+    disabled: () => steppedAside() || !open(),
   });
 
   return [open, setOpen];

@@ -8,7 +8,7 @@ use crate::{
     },
     service_provider::ServiceContext,
 };
-use repository::{GenderType, InvoiceStatus, StorageConnection, TransactionError};
+use repository::{GenderType, InvoiceStatus, StorageConnection, TenderMethod, TransactionError};
 
 #[derive(Debug, PartialEq, Clone)]
 pub struct StorePrefUpdate<T> {
@@ -48,10 +48,12 @@ pub struct UpsertPreferences {
     pub is_gaps: Option<bool>,
     pub display_population_based_forecasting: Option<bool>,
     pub global_table_configs: Option<serde_json::Value>,
+    pub global_table_default_configs: Option<serde_json::Value>,
     pub backdating: Option<BackdatingData>,
     pub receive_payments_from_prescriptions: Option<bool>,
     pub global_logo: Option<String>,
     pub decimal_places_for_numbers: Option<i32>,
+    pub tender_price_blind_methods: Option<Vec<TenderMethod>>,
 
     // Store preferences
     pub blind_stocktake: Option<Vec<StorePrefUpdate<bool>>>,
@@ -82,6 +84,7 @@ pub struct UpsertPreferences {
     pub show_indicative_price_in_requisitions: Option<Vec<StorePrefUpdate<bool>>>,
     pub do_not_print_placeholder_line_labels: Option<Vec<StorePrefUpdate<bool>>>,
     pub prompt_for_batch_and_expiry_on_inbound_shipments: Option<Vec<StorePrefUpdate<bool>>>,
+    pub can_confirm_own_tender: Option<Vec<StorePrefUpdate<bool>>>,
 
     // Dispensing (#2188): the global value, and a store's own value (a None
     // value removes it)
@@ -119,10 +122,12 @@ pub fn upsert_preferences(
         is_gaps: is_gaps_input,
         display_population_based_forecasting: display_population_based_forecasting_input,
         global_table_configs: global_table_configs_input,
+        global_table_default_configs: global_table_default_configs_input,
         backdating: backdating_input,
         receive_payments_from_prescriptions: receive_payments_from_prescriptions_input,
         global_logo: global_logo_input,
         decimal_places_for_numbers: decimal_places_for_numbers_input,
+        tender_price_blind_methods: tender_price_blind_methods_input,
 
         // Store preferences
         blind_stocktake: blind_stocktake_input,
@@ -157,6 +162,7 @@ pub fn upsert_preferences(
         do_not_print_placeholder_line_labels: do_not_print_placeholder_line_labels_input,
         prompt_for_batch_and_expiry_on_inbound_shipments:
             prompt_for_batch_and_expiry_on_inbound_shipments_input,
+        can_confirm_own_tender: can_confirm_own_tender_input,
         dispensing_screen: dispensing_screen_input,
         dispensing_screen_store_override: dispensing_screen_store_override_input,
         use_unnamed_patient: use_unnamed_patient_input,
@@ -186,10 +192,12 @@ pub fn upsert_preferences(
         is_gaps,
         display_population_based_forecasting,
         global_table_configs,
+        global_table_default_configs,
         backdating,
         receive_payments_from_prescriptions,
         global_logo,
         decimal_places_for_numbers,
+        tender_price_blind_methods,
 
         // Store preferences
         blind_stocktake,
@@ -217,6 +225,7 @@ pub fn upsert_preferences(
         show_indicative_price_in_requisitions,
         do_not_print_placeholder_line_labels,
         prompt_for_batch_and_expiry_on_inbound_shipments,
+        can_confirm_own_tender,
         dispensing_screen,
         use_unnamed_patient,
         start_with_unnamed_patient,
@@ -304,6 +313,10 @@ pub fn upsert_preferences(
                 global_table_configs.upsert(connection, input, None)?;
             }
 
+            if let Some(input) = global_table_default_configs_input {
+                global_table_default_configs.upsert(connection, input, None)?;
+            }
+
             if let Some(input) = backdating_input {
                 backdating.upsert(connection, input, None)?;
             }
@@ -318,6 +331,10 @@ pub fn upsert_preferences(
 
             if let Some(input) = decimal_places_for_numbers_input {
                 decimal_places_for_numbers.upsert(connection, input, None)?;
+            }
+
+            if let Some(input) = tender_price_blind_methods_input {
+                tender_price_blind_methods.upsert(connection, input, None)?;
             }
 
             // Store preferences, input could be array of store IDs and values - iterate and insert...
@@ -449,6 +466,10 @@ pub fn upsert_preferences(
                 upsert_store_input(connection, prompt_for_batch_and_expiry_on_inbound_shipments, input)?;
             }
 
+            if let Some(input) = can_confirm_own_tender_input {
+                upsert_store_input(connection, can_confirm_own_tender, input)?;
+            }
+
             // Dispensing (#2188)
             if let Some(input) = dispensing_screen_input {
                 dispensing_screen.upsert(connection, input, None)?;
@@ -512,9 +533,12 @@ fn upsert_store_override_input<P: Preference>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::preference::{CustomTranslations, CustomTranslationsV2};
+    use crate::preference::{
+        CustomTranslations, CustomTranslationsV2, GlobalTableConfigs, GlobalTableDefaultConfigs,
+    };
     use crate::service_provider::ServiceProvider;
     use crate::sync::test_util_set_is_central_server;
+    use repository::PreferenceRowRepository;
     use repository::mock::MockDataInserts;
     use repository::test_db::setup_all;
 
@@ -815,5 +839,159 @@ mod tests {
         .unwrap();
         assert_eq!(overriding(PrefKey::DispensingScreen), vec![b.clone()]);
         assert_eq!(overriding(PrefKey::UseUnnamedPatient), vec![a.clone()]);
+    }
+
+    // The React front end saves its shared table layouts to global_table_configs
+    // and the Solid front end to global_table_default_configs. The shapes differ,
+    // so a save from one front end must never change the other's layouts.
+    #[actix_rt::test]
+    async fn upsert_table_default_configs_does_not_touch_table_configs() {
+        let (_, _, connection_manager, _) = setup_all(
+            "upsert_table_default_configs_does_not_touch_table_configs",
+            MockDataInserts::none(),
+        )
+        .await;
+
+        let service_provider = ServiceProvider::new(connection_manager);
+        let ctx = service_provider.basic_context().unwrap();
+        test_util_set_is_central_server(true);
+
+        let react_layouts = serde_json::json!({
+            "stock-list": { "columnPinning": { "left": ["itemCode"] } }
+        });
+        GlobalTableConfigs
+            .upsert(&ctx.connection, react_layouts.clone(), None)
+            .unwrap();
+
+        let solid_layouts = serde_json::json!({
+            "stock-list": { "base": { "columnPinning": { "left": ["item-code"] } } }
+        });
+        upsert_preferences(
+            &ctx,
+            UpsertPreferences {
+                global_table_default_configs: Some(solid_layouts.clone()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        assert_eq!(
+            GlobalTableDefaultConfigs
+                .load(&ctx.connection, None)
+                .unwrap(),
+            solid_layouts
+        );
+        assert_eq!(
+            GlobalTableConfigs.load(&ctx.connection, None).unwrap(),
+            react_layouts
+        );
+    }
+
+    #[actix_rt::test]
+    async fn upsert_table_configs_does_not_touch_table_default_configs() {
+        let (_, _, connection_manager, _) = setup_all(
+            "upsert_table_configs_does_not_touch_table_default_configs",
+            MockDataInserts::none(),
+        )
+        .await;
+
+        let service_provider = ServiceProvider::new(connection_manager);
+        let ctx = service_provider.basic_context().unwrap();
+        test_util_set_is_central_server(true);
+
+        let solid_layouts = serde_json::json!({
+            "stock-list": { "base": { "columnPinning": { "left": ["item-code"] } } }
+        });
+        GlobalTableDefaultConfigs
+            .upsert(&ctx.connection, solid_layouts.clone(), None)
+            .unwrap();
+
+        let react_layouts = serde_json::json!({
+            "stock-list": { "columnPinning": { "left": ["itemCode"] } }
+        });
+        upsert_preferences(
+            &ctx,
+            UpsertPreferences {
+                global_table_configs: Some(react_layouts.clone()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        assert_eq!(
+            GlobalTableConfigs.load(&ctx.connection, None).unwrap(),
+            react_layouts
+        );
+        assert_eq!(
+            GlobalTableDefaultConfigs
+                .load(&ctx.connection, None)
+                .unwrap(),
+            solid_layouts
+        );
+    }
+
+    // The migration fragment that converts global_table_configs writes this
+    // row id directly, so it must match what the preference saves to.
+    #[actix_rt::test]
+    async fn upsert_table_default_configs_writes_global_row() {
+        let (_, _, connection_manager, _) = setup_all(
+            "upsert_table_default_configs_writes_global_row",
+            MockDataInserts::none(),
+        )
+        .await;
+
+        let service_provider = ServiceProvider::new(connection_manager);
+        let ctx = service_provider.basic_context().unwrap();
+        test_util_set_is_central_server(true);
+
+        let layouts = serde_json::json!({ "stock-list": { "base": {} } });
+        upsert_preferences(
+            &ctx,
+            UpsertPreferences {
+                global_table_default_configs: Some(layouts.clone()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        let row = PreferenceRowRepository::new(&ctx.connection)
+            .find_one_by_id("global_table_default_configs_global")
+            .unwrap()
+            .expect("global_table_default_configs_global row");
+        assert_eq!(row.key, "global_table_default_configs");
+        assert_eq!(row.store_id, None);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&row.value).unwrap(),
+            layouts
+        );
+    }
+
+    #[actix_rt::test]
+    async fn upsert_table_default_configs_requires_central_server() {
+        let (_, _, connection_manager, _) = setup_all(
+            "upsert_table_default_configs_requires_central_server",
+            MockDataInserts::none(),
+        )
+        .await;
+
+        let service_provider = ServiceProvider::new(connection_manager);
+        let ctx = service_provider.basic_context().unwrap();
+        test_util_set_is_central_server(false);
+
+        let result = upsert_preferences(
+            &ctx,
+            UpsertPreferences {
+                global_table_default_configs: Some(serde_json::json!({})),
+                ..Default::default()
+            },
+        );
+
+        assert_eq!(result, Err(UpsertPreferenceError::NotACentralServer));
+        assert_eq!(
+            PreferenceRowRepository::new(&ctx.connection)
+                .find_one_by_id("global_table_default_configs_global")
+                .unwrap(),
+            None
+        );
     }
 }

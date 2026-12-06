@@ -1,0 +1,17 @@
+query QuoteUploads($tenderRequestId: String!, $organisationId: String!) {
+  quoteUploadsByTenderRequestId(
+    tenderRequestId: $tenderRequestId
+    organisationId: $organisationId
+  ) {
+    ... on QuoteUploadConnector {
+      totalCount
+      nodes {
+        id
+        quoteId
+        fileName
+        contentType
+        description
+      }
+    }
+  }
+}

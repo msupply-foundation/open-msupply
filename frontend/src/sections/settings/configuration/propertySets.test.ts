@@ -10,6 +10,7 @@ import {
   SUPPLY_LEVEL_KEY,
   supplyLevelsInUse,
 } from './propertySets';
+import { StoreProperties } from './nameProperties.generated';
 
 // OMS-REG-SET-05.15/.16 — the button reads Initialise until the set exists,
 // Re-initialise after: "configured" means any existing property key belongs to
@@ -79,6 +80,12 @@ describe('in-use supply levels and duplicate prevention (SET-05.27)', () => {
         '{}',
       ])
     ).toEqual(['Primary', 'Service Point']);
+  });
+
+  it('reads every store, with no page limit', () => {
+    // A `first` cap leaves values recorded only on stores past it out of the
+    // in-use set, so they could be removed.
+    expect(StoreProperties.query).not.toContain('page');
   });
 
   it('ignores malformed or non-string property blobs', () => {

@@ -2,7 +2,9 @@ use std::collections::{HashMap, HashSet};
 
 use repository::PermissionType;
 
-#[derive(Clone)]
+use super::tender_permission_map::tender_permissions_from_4d;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Permissions {
     CreatePurchaseOrders,
     ViewPurchaseOrders,
@@ -431,6 +433,8 @@ pub fn map_api_permissions(permissions: Vec<bool>) -> Vec<Permissions> {
 pub fn permissions_to_domain(permissions: Vec<Permissions>) -> HashSet<PermissionType> {
     let mut output = HashSet::new();
     for per in permissions {
+        // The tender permissions come from their own table, `TENDER_PERMISSIONS_FROM_4D`.
+        output.extend(tender_permissions_from_4d(&per).iter().cloned());
         match per {
             // admin
             Permissions::AccessServerAdministration => {
@@ -633,7 +637,7 @@ pub fn permissions_to_domain(permissions: Vec<Permissions>) -> HashSet<Permissio
             //
             // Remaining `Permissions` variants are legacy mSupply permissions
             // with no equivalent in open mSupply's `PermissionType` — e.g. they
-            // gate features that don't exist here (builds, tenders, drug
+            // gate features that don't exist here (builds, drug
             // interaction groups, currencies, etc.), are UI-only toggles, or
             // are marked deprecated. Anything unmapped is intentionally
             // ignored rather than granted.

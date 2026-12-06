@@ -7,6 +7,7 @@ import {
   dateFieldViolation,
   dateRangeViolation,
   instantToLocalDate,
+  numberFieldViolation,
   parseArgumentSchema,
   periodSearchWrites,
   scheduleCascadeWrites,
@@ -354,6 +355,9 @@ describe('parseArgumentSchema — numbers, dates, readOnly, required', () => {
       readOnly: true,
       required: false,
       default: undefined,
+      integer: false,
+      minimum: undefined,
+      maximum: undefined,
     });
     const editable = byKey(fields, 'monthsOverstock');
     if (editable.kind !== 'number') throw new Error('expected number');
@@ -646,6 +650,84 @@ const requiredDateRangeSchema = {
     ],
   },
 };
+
+// Laos Expiring items vs cover's months of usage, plus a maximum.
+const boundedNumberSchema = {
+  jsonSchema: {
+    type: 'object',
+    properties: {
+      monthlyConsumptionLookBackPeriod: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 24,
+      },
+      markup: { type: 'number', minimum: 0 },
+      plain: { type: 'number' },
+    },
+    required: ['monthlyConsumptionLookBackPeriod'],
+  },
+  uiSchema: {
+    type: 'VerticalLayout',
+    elements: [
+      {
+        type: 'Control',
+        scope: '#/properties/monthlyConsumptionLookBackPeriod',
+        label: 'AMC lookback period',
+      },
+      { type: 'Control', scope: '#/properties/markup', label: 'Markup' },
+      { type: 'Control', scope: '#/properties/plain', label: 'Plain' },
+    ],
+  },
+};
+
+describe('numberFieldViolation (OMS-REG-RPT-10.47, .48)', () => {
+  const fields = parseArgumentSchema(boundedNumberSchema);
+  const numberField = (key: string) => {
+    const field = byKey(fields, key);
+    if (field.kind !== 'number') throw new Error('expected number');
+    return field;
+  };
+  const months = numberField('monthlyConsumptionLookBackPeriod');
+  const markup = numberField('markup');
+  const plain = numberField('plain');
+
+  it('carries the whole-number type and bounds through the parse', () => {
+    expect(months).toMatchObject({ integer: true, minimum: 1, maximum: 24 });
+    expect(markup).toMatchObject({ integer: false, minimum: 0 });
+    expect(plain).toMatchObject({
+      integer: false,
+      minimum: undefined,
+      maximum: undefined,
+    });
+  });
+
+  it('blocks a fraction where the schema asks for a whole number (OMS-REG-RPT-10.47)', () => {
+    expect(numberFieldViolation(months, 2.5)).toBe('integer');
+  });
+
+  it('allows a fraction in a plain number field', () => {
+    expect(numberFieldViolation(markup, 0.25)).toBeUndefined();
+  });
+
+  it('blocks a value below the minimum or above the maximum (OMS-REG-RPT-10.48)', () => {
+    expect(numberFieldViolation(months, 0)).toBe('min');
+    expect(numberFieldViolation(months, 25)).toBe('max');
+  });
+
+  it('allows the bounds themselves', () => {
+    expect(numberFieldViolation(months, 1)).toBeUndefined();
+    expect(numberFieldViolation(months, 24)).toBeUndefined();
+    expect(numberFieldViolation(markup, 0)).toBeUndefined();
+  });
+
+  it('leaves an empty field to the required check', () => {
+    expect(numberFieldViolation(months, undefined)).toBeUndefined();
+  });
+
+  it('enforces nothing on a number field with no bounds', () => {
+    expect(numberFieldViolation(plain, -3.75)).toBeUndefined();
+  });
+});
 
 describe('dateRangeViolation', () => {
   const range = byKey(
