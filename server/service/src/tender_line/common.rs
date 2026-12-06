@@ -2,8 +2,8 @@ use std::collections::{HashMap, HashSet};
 
 use repository::{
     EqualFilter, Item, ItemFilter, ItemRepository, RepositoryError, StorageConnection,
-    TenderLineFilter, TenderLineRepository, TenderLineRow, TenderLineRowRepository, TenderRow,
-    TenderStatus,
+    TENDER_IDS_PER_STATEMENT, TenderLineFilter, TenderLineRepository, TenderLineRow,
+    TenderLineRowRepository, TenderRow, TenderStatus,
 };
 
 use crate::tender::common::{TenderLookupError, find_store_tender};
@@ -78,9 +78,8 @@ pub(crate) fn items_by_id(
 ) -> Result<HashMap<String, Item>, RepositoryError> {
     let repository = ItemRepository::new(connection);
     let mut items = HashMap::with_capacity(item_ids.len());
-    // A few hundred ids to a query, so a long list stays within the database's limit on a
-    // statement's parameters.
-    for chunk in item_ids.chunks(500) {
+    // A long tender's items are read a batch at a time, as its lines are.
+    for chunk in item_ids.chunks(TENDER_IDS_PER_STATEMENT) {
         let found = repository.query_by_filter(
             ItemFilter::new().id(EqualFilter::equal_any(chunk.to_vec())),
             None,

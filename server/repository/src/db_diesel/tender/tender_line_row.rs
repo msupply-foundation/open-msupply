@@ -1,4 +1,4 @@
-use super::tender_row::tender;
+use super::{TENDER_IDS_PER_STATEMENT, tender_row::tender};
 use crate::{
     RepositoryError, StorageConnection, db_diesel::item_row::item,
     diesel_macros::define_linked_tables,
@@ -63,10 +63,6 @@ pub struct TenderLineRow {
     pub item_id: String,
 }
 
-/// How many ids one statement names, so a long list stays within the database's limit on a
-/// statement's parameters.
-const ID_CHUNK_SIZE: usize = 500;
-
 pub struct TenderLineRowRepository<'a> {
     connection: &'a StorageConnection,
 }
@@ -109,7 +105,7 @@ impl<'a> TenderLineRowRepository<'a> {
         ids: &[String],
     ) -> Result<Vec<TenderLineRow>, RepositoryError> {
         let mut rows = Vec::with_capacity(ids.len());
-        for chunk in ids.chunks(ID_CHUNK_SIZE) {
+        for chunk in ids.chunks(TENDER_IDS_PER_STATEMENT) {
             rows.extend(
                 tender_line::table
                     .filter(tender_line::id.eq_any(chunk))
@@ -156,7 +152,7 @@ impl<'a> TenderLineRowRepository<'a> {
     }
 
     pub fn delete_many(&self, ids: &[String]) -> Result<(), RepositoryError> {
-        for chunk in ids.chunks(ID_CHUNK_SIZE) {
+        for chunk in ids.chunks(TENDER_IDS_PER_STATEMENT) {
             diesel::delete(tender_line_with_links::table)
                 .filter(tender_line_with_links::id.eq_any(chunk))
                 .execute(self.connection.lock().connection())?;
