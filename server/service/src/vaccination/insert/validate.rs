@@ -1,6 +1,6 @@
 use crate::{
     common::{CommonStockLineError, check_stock_line_exists},
-    invoice_line::validate::check_item_exists,
+    invoice_line::validate::check_item_exists_including_inactive,
     name::validate::check_name_exists,
     vaccination::validate::{
         check_clinician_exists, check_encounter_exists, check_item_belongs_to_vaccine_course,
@@ -78,7 +78,7 @@ pub fn validate(
     }
 
     let stock_line = if let Some(item_id) = &input.item_id {
-        if check_item_exists(connection, item_id)?.is_none() {
+        if check_item_exists_including_inactive(connection, item_id)?.is_none() {
             return Err(InsertVaccinationError::ItemDoesNotExist);
         }
 

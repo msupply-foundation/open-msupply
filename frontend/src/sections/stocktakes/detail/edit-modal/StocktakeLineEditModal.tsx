@@ -2253,6 +2253,7 @@ const StocktakeLineEditContent = (
               hideLabel
               storeId={props.storeId}
               includeHiddenWithStock
+              includeInactiveWithStock
               disabled={mode() === 'update'}
               focusTarget={itemSearch}
               value={currentItem()?.id}

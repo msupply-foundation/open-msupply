@@ -8,13 +8,13 @@ import type { GraphqlResult } from '@/api/graphql';
 const state: { next: GraphqlResult<unknown> } = {
   next: { kind: 'unexpectedError' },
 };
-const calls: { variables: unknown; options: unknown }[] = [];
+const calls: { doc: unknown; variables: unknown; options: unknown }[] = [];
 
 vi.mock('@/api/graphql', async () => ({
   // The real error readers: the save classifies what the server sent.
   ...(await vi.importActual<typeof import('@/api/graphql')>('@/api/graphql')),
-  graphqlFetch: (_doc: unknown, variables: unknown, options: unknown) => {
-    calls.push({ variables, options });
+  graphqlFetch: (doc: unknown, variables: unknown, options: unknown) => {
+    calls.push({ doc, variables, options });
     return Promise.resolve(state.next);
   },
 }));
@@ -156,5 +156,15 @@ describe('OMS-REG-DIS-06.44 — a vaccine with zero doses per unit', () => {
     const read = await fetchBatches({ storeId: 'store-gry', itemId: 'dpt' });
     expect(read?.dosesPerUnit).toBe(0);
     expect(read?.batches).toHaveLength(1);
+  });
+});
+
+describe('OMS-REG-DIS-06.80 — a vaccine that is no longer active', () => {
+  it('still lists its batches: the lookup asks for the item whether active or not', async () => {
+    state.next = { kind: 'success', data: { items: { nodes: [] } } };
+    await fetchBatches({ storeId: 'store-gry', itemId: 'dpt' });
+    const { query } = calls[0]?.doc as { query: string };
+    expect(query).toContain('vaccineBatches');
+    expect(query).not.toContain('isActive');
   });
 });

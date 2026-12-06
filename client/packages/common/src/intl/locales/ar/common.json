@@ -1741,6 +1741,8 @@
   "report.expiring": "انتهاء الصلاحية",
   "report.expiring-12-months": "انتهاء الصلاحية بعد 12 شهراً",
   "report.expiring-6-months": "تنتهي صلاحيتها بعد {{num}} أشهر",
+  "report.units-expiring-12-months": "الوحدات التي تنتهي صلاحيتها خلال 12 شهراً",
+  "report.units-expiring-6-months": "الوحدات التي تنتهي صلاحيتها خلال 6 أشهر",
   "report.expiring-in-days": "تنتهي الصلاحية في (أيام)",
   "report.expiry-date": "تاريخ انتهاء الصلاحية",
   "report.extension": "التمديد",

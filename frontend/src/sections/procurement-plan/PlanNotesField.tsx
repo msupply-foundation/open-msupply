@@ -17,10 +17,11 @@ export interface PlanNotesFieldProps {
    */
   describedBy: string;
   /**
-   * Reports a change to save. Always `typed`: the box keeps what was typed
-   * when the save is refused (PlanDetailsCardProps.onChange).
+   * Reports a change to save; resolves to whether it was kept. Always
+   * `typed`: the box keeps what was typed when the save is refused
+   * (PlanDetailsCardProps.onChange, `createCommitDraft`).
    */
-  onChange: (change: PlanChange, typed: boolean) => void;
+  onChange: (change: PlanChange, typed: boolean) => Promise<boolean>;
 }
 
 /**
@@ -28,7 +29,8 @@ export interface PlanNotesFieldProps {
  * ui-surface P1). No line under it: the card's "Your team only" badge says
  * suppliers don't see it, and describes the box (`aria-describedby`, beside a
  * save error's message). An input until the tender is finalised; what is
- * typed is saved when the box is left.
+ * typed is saved when the box is left, and kept in the box when the save is
+ * refused.
  */
 export const PlanNotesField: Component<PlanNotesFieldProps> = props => {
   const notes = createCommitDraft(
