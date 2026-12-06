@@ -4199,6 +4199,10 @@ type HelpDocumentNode {
 
 union HelpDocumentsResponse = HelpDocumentConnector
 
+type HomeCurrencyCodeInvalid implements InitialiseAsCentralServerErrorInterface {
+	description: String!
+}
+
 type HshCannotReach implements UpdateHshSettingsErrorInterface & TestHshConnectionErrorInterface {
 	description: String!
 }
@@ -4656,6 +4660,15 @@ input InitialiseAsCentralServerInputNode {
 	storeName: String!
 	adminUsername: String!
 	adminPassword: String!
+	"""
+	Three letters, or blank for USD.
+	"""
+	homeCurrencyCode: String
+	"""
+	The user's date in their own time zone, for the home currency's last-changed date.
+	Without it, the server's date.
+	"""
+	today: NaiveDate
 }
 
 union InitialiseAsCentralServerResponse = InitialiseAsCentralServerError | StandaloneCentralInitialisedNode
@@ -12515,6 +12528,7 @@ enum TenderConfirmGap {
 	INCOTERM
 	ADVERTISEMENT_DATE
 	RESPONSE_DEADLINE
+	TERM
 	CONTRACT_PERIOD_LENGTH
 	CONTRACT_END_DATE
 	RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT
@@ -13886,6 +13900,7 @@ enum TenderTerm {
 	ONE_OFF
 	CONTRACT_PERIOD
 	CONTRACT_END_DATE
+	NO_TERM
 }
 
 """

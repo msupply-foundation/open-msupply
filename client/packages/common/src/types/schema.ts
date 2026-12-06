@@ -4803,6 +4803,12 @@ export type HelpDocumentNode = {
 
 export type HelpDocumentsResponse = HelpDocumentConnector;
 
+export type HomeCurrencyCodeInvalid =
+  InitialiseAsCentralServerErrorInterface & {
+    __typename: 'HomeCurrencyCodeInvalid';
+    description: Scalars['String']['output'];
+  };
+
 export type HshCannotReach = TestHshConnectionErrorInterface &
   UpdateHshSettingsErrorInterface & {
     __typename: 'HshCannotReach';
@@ -5237,7 +5243,14 @@ export type InitialiseAsCentralServerErrorInterface = {
 export type InitialiseAsCentralServerInputNode = {
   adminPassword: Scalars['String']['input'];
   adminUsername: Scalars['String']['input'];
+  /** Three letters, or blank for USD. */
+  homeCurrencyCode?: InputMaybe<Scalars['String']['input']>;
   storeName: Scalars['String']['input'];
+  /**
+   * The user's date in their own time zone, for the home currency's last-changed date.
+   * Without it, the server's date.
+   */
+  today?: InputMaybe<Scalars['NaiveDate']['input']>;
 };
 
 export type InitialiseAsCentralServerResponse =
@@ -14738,6 +14751,7 @@ export enum TenderConfirmGap {
   NoLines = 'NO_LINES',
   ResponseDeadline = 'RESPONSE_DEADLINE',
   ResponseDeadlineBeforeAdvertisement = 'RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT',
+  Term = 'TERM',
 }
 
 export type TenderConfirmPermissionNode = {
@@ -15881,6 +15895,7 @@ export type TenderSuppliersResponse = NodeError | TenderSupplierConnector;
 export enum TenderTerm {
   ContractEndDate = 'CONTRACT_END_DATE',
   ContractPeriod = 'CONTRACT_PERIOD',
+  NoTerm = 'NO_TERM',
   OneOff = 'ONE_OFF',
 }
 

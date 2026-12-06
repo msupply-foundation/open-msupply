@@ -1,5 +1,7 @@
-import { createUniqueId, For, Show, type JSX } from 'solid-js';
+import { createEffect, createUniqueId, For, Show, type JSX } from 'solid-js';
 import { AlertTriangleIcon } from '../../icons';
+import type { FocusTarget } from '../../utils/createFocusTarget';
+import { radioFocusIndex } from './radioFocus';
 import styles from './RadioGroup.module.css';
 
 export interface RadioOption {
@@ -52,6 +54,12 @@ export interface RadioGroupProps {
   onChange?: (value: string) => void;
   /** Disable the whole group (every option). */
   disabled?: boolean;
+  /**
+   * Puts the cursor in the group on request (ui/utils/createFocusTarget): on
+   * the checked radio, or the first enabled one while nothing is checked — the
+   * radio Tab lands on. Follows the value as it changes. As <Checkbox>.
+   */
+  focusTarget?: FocusTarget;
   /**
    * Error message — presence switches the group to the error state (the
    * unchosen rims go red, each radio `aria-invalid`) and shows the message as
@@ -130,6 +138,16 @@ export const RadioGroup = (props: RadioGroupProps): JSX.Element => {
     for (const input of items.querySelectorAll('input'))
       input.checked = input.value === props.value;
   };
+  // Bind the focus target to the radio Tab would land on, and move it when the
+  // value or the options change: the handle's `ref` takes a new element. The
+  // radios are read in DOM order, which is the options' order once <For> has
+  // rendered them (effects run after it).
+  createEffect(() => {
+    const target = props.focusTarget;
+    const index = radioFocusIndex(props.options, props.value, props.disabled);
+    const input = items.querySelectorAll('input')[index];
+    if (target && input) target.ref(input);
+  });
   return (
     <fieldset
       class={props.class ? `${styles.root} ${props.class}` : styles.root}
