@@ -315,3 +315,17 @@ export const statusDatetime = (
 export const supplierIsStore = (row: {
   otherParty: { store?: { id: string } | null };
 }): boolean => row.otherParty.store != null;
+
+// The side panel's change-currency action is offered only where the store
+// allows a foreign currency and the supplier is external (spec S3 charges →
+// foreign currency). Where it's offered, a missing edit permission is the
+// reason beside it (validation § permission gating); where it isn't, the
+// permission is beside the point, so no reason shows.
+export const changeCurrencyReason = (opts: {
+  foreignCurrencyAllowed: boolean;
+  supplierIsStore: boolean;
+  editReason: string | undefined;
+}): string | undefined =>
+  opts.foreignCurrencyAllowed && !opts.supplierIsStore
+    ? opts.editReason
+    : undefined;

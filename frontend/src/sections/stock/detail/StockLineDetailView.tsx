@@ -135,6 +135,17 @@ const StockLineDetailView: Component = () => {
     { entry?: StockLineVvmLogFragment } | undefined
   >();
 
+  // The Details form's fields and Save need the stock-edit permission, which
+  // the server checks on every save (spec/stock rules § permissions). Without
+  // it the fields are disabled and Save is disabled with this reason beside it
+  // (ui-standards/validation § permission gating). The read-only notice above
+  // the form waits on its wording being settled (#2340).
+  const editReason = () =>
+    hasPermission('STOCK_LINE_MUTATE')
+      ? undefined
+      : t('messages.edit-stock-not-allowed');
+  const readOnly = () => editReason() !== undefined;
+
   // Scanning into the Barcode field (spec/stock S2; barcode-scanning rules §
   // Setting a code on a stock line): a scan fills the code, batch and expiry
   // into the draft, which saves like any other edit. With a hardware scanner
@@ -146,6 +157,7 @@ const StockLineDetailView: Component = () => {
     owner: 'stock-line',
     mode: 'field',
     disabled: () =>
+      readOnly() ||
       saving() ||
       confirmSaveOpen() ||
       leaveGuard.open() ||
@@ -483,6 +495,7 @@ const StockLineDetailView: Component = () => {
                         icon={<SaveIcon />}
                         loading={saving()}
                         disabled={!isDirty() || saving()}
+                        disabledReason={editReason()}
                         data-testid="save-button"
                         onClick={() => setConfirmSaveOpen(true)}
                       >
@@ -579,6 +592,7 @@ const StockLineDetailView: Component = () => {
                           <TextField
                             label={t('label.batch')}
                             data-testid="field-batch"
+                            disabled={readOnly()}
                             value={edit.batch}
                             onInput={e =>
                               setEdit('batch', e.currentTarget.value)
@@ -587,6 +601,7 @@ const StockLineDetailView: Component = () => {
                           <TextField
                             label={t('label.barcode')}
                             data-testid="field-barcode"
+                            disabled={readOnly()}
                             value={edit.barcode}
                             onInput={e =>
                               setEdit('barcode', e.currentTarget.value)
@@ -603,12 +618,14 @@ const StockLineDetailView: Component = () => {
                             <DateField
                               label={t('label.expiry-date')}
                               testId="field-expiry-date"
+                              disabled={readOnly()}
                               value={edit.expiryDate}
                               onChange={v => setEdit('expiryDate', v)}
                             />
                             <DateField
                               label={t('label.manufacture-date')}
                               testId="field-manufacture-date"
+                              disabled={readOnly()}
                               max={todayCalendarDate()}
                               value={edit.manufactureDate}
                               onChange={v => setEdit('manufactureDate', v)}
@@ -632,6 +649,7 @@ const StockLineDetailView: Component = () => {
                             <CurrencyField
                               label={t('label.cost-price')}
                               data-testid="field-cost-price"
+                              disabled={readOnly()}
                               value={edit.costPricePerPack}
                               emptyValue={0}
                               onChange={v =>
@@ -641,6 +659,7 @@ const StockLineDetailView: Component = () => {
                             <CurrencyField
                               label={t('label.sell-price')}
                               data-testid="field-sell-price"
+                              disabled={readOnly()}
                               value={edit.sellPricePerPack}
                               emptyValue={0}
                               onChange={v =>
@@ -656,6 +675,7 @@ const StockLineDetailView: Component = () => {
                           <LocationVolumeSelect
                             label={t('label.location')}
                             inputTestId="field-location"
+                            disabled={readOnly()}
                             locations={locations()}
                             loading={allLocations.loading}
                             value={edit.location?.id}
@@ -696,6 +716,7 @@ const StockLineDetailView: Component = () => {
                             <Checkbox
                               label={t('label.on-hold')}
                               testId="field-on-hold"
+                              disabled={readOnly()}
                               checked={edit.onHold}
                               onChange={v => setEdit('onHold', v)}
                             />
@@ -704,6 +725,7 @@ const StockLineDetailView: Component = () => {
                             <NumberField
                               label={t('label.volume-per-pack')}
                               data-testid="field-volume-per-pack"
+                              disabled={readOnly()}
                               decimalLimit={10}
                               value={edit.volumePerPack}
                               emptyValue={0}
@@ -733,6 +755,7 @@ const StockLineDetailView: Component = () => {
                           <NameSearch
                             label={t('label.manufacturer')}
                             inputTestId="field-manufacturer"
+                            disabled={readOnly()}
                             storeId={params.storeId}
                             role="manufacturer"
                             selected={
@@ -762,6 +785,7 @@ const StockLineDetailView: Component = () => {
                               <NameSearch
                                 label={t('label.donor')}
                                 inputTestId="field-donor"
+                                disabled={readOnly()}
                                 storeId={params.storeId}
                                 role="donor"
                                 selected={
@@ -781,6 +805,7 @@ const StockLineDetailView: Component = () => {
                             </Show>
                             <ProgramSelect
                               inputTestId="field-program"
+                              disabled={readOnly()}
                               storeId={params.storeId}
                               itemIds={[l().itemId]}
                               programId={edit.programId ?? undefined}
@@ -790,6 +815,7 @@ const StockLineDetailView: Component = () => {
                             />
                             <ActivitySelect
                               inputTestId="field-activity"
+                              disabled={readOnly()}
                               campaignId={edit.campaignId ?? undefined}
                               campaign={l().campaign}
                               onChange={c =>

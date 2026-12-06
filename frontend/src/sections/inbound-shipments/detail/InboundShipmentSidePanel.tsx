@@ -25,6 +25,7 @@ import type { UpdateInboundShipmentVariables } from './inboundShipmentDetail.gen
 import type { InboundFieldEdit } from './inboundShipmentEdit';
 import { updateInboundShipment } from './inboundShipmentUpdate';
 import {
+  changeCurrencyReason,
   deleteRemovesStock,
   sourceLinkOf,
   supplierIsStore,
@@ -47,7 +48,10 @@ export interface InboundShipmentSidePanelProps {
    * server still deletes (rules § deletion).
    */
   deleteDisabled: boolean;
-  /** Why the user may not delete — the edit permission they lack. */
+  /**
+   * The edit permission the user lacks: the reason beside Delete and the
+   * change-currency action.
+   */
   editReason?: string | undefined;
   /**
    * Why the user may not copy — a copy is a new plain inbound shipment, so it
@@ -316,6 +320,11 @@ export const InboundShipmentSidePanel: Component<
               icon={<EditIcon />}
               label={t('label.currency')}
               disabled={!canChangeCurrency()}
+              disabledReason={changeCurrencyReason({
+                foreignCurrencyAllowed: props.foreignCurrencyAllowed,
+                supplierIsStore: supplierIsStore(props.node),
+                editReason: props.editReason,
+              })}
               data-testid="change-currency-button"
               onClick={() => setCurrencyOpen(true)}
             />

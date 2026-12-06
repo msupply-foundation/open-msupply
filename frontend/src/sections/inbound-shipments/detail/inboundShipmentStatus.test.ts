@@ -6,6 +6,7 @@ import {
 } from '@/domain/invoice/statusGate';
 import {
   canChangeStatus,
+  changeCurrencyReason,
   hasSourceLink,
   isDeletable,
   isEditable,
@@ -459,5 +460,46 @@ describe('hasSourceLink', () => {
   it('is false for a shipment with no link, however it was created', () => {
     expect(hasSourceLink(false, null)).toBe(false);
     expect(hasSourceLink(false, undefined)).toBe(false);
+  });
+});
+
+describe('changeCurrencyReason (spec S3 charges → foreign currency; validation § permission gating)', () => {
+  const reason = "You don't have permission to edit inbound shipments";
+
+  it('gives the edit reason where the action is offered and the user may not edit', () => {
+    expect(
+      changeCurrencyReason({
+        foreignCurrencyAllowed: true,
+        supplierIsStore: false,
+        editReason: reason,
+      })
+    ).toBe(reason);
+  });
+
+  it('gives no reason when the user may edit', () => {
+    expect(
+      changeCurrencyReason({
+        foreignCurrencyAllowed: true,
+        supplierIsStore: false,
+        editReason: undefined,
+      })
+    ).toBeUndefined();
+  });
+
+  it('gives no reason where the action is not offered, whatever the permission', () => {
+    expect(
+      changeCurrencyReason({
+        foreignCurrencyAllowed: false,
+        supplierIsStore: false,
+        editReason: reason,
+      })
+    ).toBeUndefined();
+    expect(
+      changeCurrencyReason({
+        foreignCurrencyAllowed: true,
+        supplierIsStore: true,
+        editReason: reason,
+      })
+    ).toBeUndefined();
   });
 });
