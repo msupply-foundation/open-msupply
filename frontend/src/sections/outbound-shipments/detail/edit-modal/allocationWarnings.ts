@@ -134,3 +134,13 @@ export const activityMismatch = <
     ? { activity: requestedActivity.name, batches }
     : undefined;
 };
+
+/**
+ * Whether a shortfall becomes the item's placeholder: only while NEW, and never
+ * for an inactive item. Otherwise the shortfall is reported and only what's
+ * available is issued (spec/stock rules › inactive items, OMS-REG-DIST-03.53).
+ */
+export const shortfallTakesPlaceholder = (
+  isNew: boolean,
+  itemIsActive: boolean
+): boolean => isNew && itemIsActive;
