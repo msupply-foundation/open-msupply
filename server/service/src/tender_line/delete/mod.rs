@@ -9,7 +9,7 @@ use crate::{
     InputWithResult,
     activity_log::activity_log_entry,
     service_provider::ServiceContext,
-    tender::common::{TenderLookupError, find_store_tender},
+    tender::common::{TenderLookupError, find_store_tender_for_update},
     tender_line::{
         common::{close_line_number_gaps, items_by_id, lines_editable, shown_item_details},
         log::{TenderLineIdentityLog, TenderLineLog, to_json},
@@ -83,12 +83,14 @@ fn delete_lines(
         .map(|line| (line.id.clone(), line))
         .collect();
 
+    // Each tender is read under its lock, as confirming it reads it, so a delete and a confirm
+    // run one after the other: lines leave a tender only while it is still in Planning.
     let mut tenders: HashMap<String, TenderRow> = HashMap::new();
     for line in lines.values() {
         if tenders.contains_key(&line.tender_id) {
             continue;
         }
-        match find_store_tender(connection, store_id, &line.tender_id) {
+        match find_store_tender_for_update(connection, store_id, &line.tender_id) {
             Ok(tender) => tenders.insert(tender.id.clone(), tender),
             // The store's line always has the store's tender.
             Err(TenderLookupError::DoesNotExist) => None,
@@ -96,7 +98,8 @@ fn delete_lines(
         };
     }
 
-    // An id given twice is deleted once: the second time, its line no longer exists.
+    // An id given twice is deleted once: the second time, its line no longer exists. A line that
+    // can't be deleted gives the same answer each time it is named.
     let mut deleting: Vec<(&TenderLineRow, &TenderRow)> = Vec::new();
     let mut taken: HashSet<&String> = HashSet::new();
     let results: Vec<_> = ids
@@ -104,13 +107,15 @@ fn delete_lines(
         .map(|id| {
             let found = lines
                 .get(id)
-                .and_then(|line| Some((line, tenders.get(&line.tender_id)?)))
-                .filter(|_| taken.insert(id));
+                .and_then(|line| Some((line, tenders.get(&line.tender_id)?)));
             let Some((line, tender)) = found else {
                 return Err(DeleteTenderLineError::TenderLineDoesNotExist);
             };
             if !lines_editable(tender) {
                 return Err(DeleteTenderLineError::TenderNotInPlanning);
+            }
+            if !taken.insert(id) {
+                return Err(DeleteTenderLineError::TenderLineDoesNotExist);
             }
             deleting.push((line, tender));
             Ok(id.clone())
