@@ -98,10 +98,10 @@ describe('currency names', () => {
       expect(() => formatCurrency(1, code)).not.toThrow();
   });
 
-  it('names a currency through the number locale', () => {
+  it('names a currency through the CLDR locale', () => {
     expect(currencyName('LAK', 'fr')).toBe('kip laotien');
-    // Dari and Pashto format through fa-AF; Tetum through en-US.
-    expect(currencyName('LAK', 'ps')).toBe(currencyName('LAK', 'prs'));
+    // Dari formats through fa-AF; Tetum through en-GB.
+    expect(currencyName('LAK', 'prs')).toBe('کیپ لائوس');
     expect(currencyName('LAK', 'tet')).toBe('Laotian Kip');
     expect(currencyName('XYZ', 'en')).toBeUndefined();
   });

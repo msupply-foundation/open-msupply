@@ -364,7 +364,7 @@ mod test {
             .unwrap_err();
         assert_matches!(err, InitialiseAsCentralServerError::AdminPasswordRequired);
 
-        // OMS-REG-LGN-03.33
+        // OMS-REG-LGN-03.37
         for code in ["Dollar", "US$", "U5D", "US"] {
             let err = service
                 .initialise(
@@ -401,7 +401,7 @@ mod test {
             .set_hardware_id("hw-id".to_string())
             .unwrap();
 
-        // OMS-REG-LGN-03.32: blank gives USD.
+        // OMS-REG-LGN-03.36: blank gives USD.
         StandaloneCentralService
             .initialise(
                 &service_provider,
@@ -498,7 +498,7 @@ mod test {
         )
         .await;
         let service_provider = ServiceProvider::new(connection_manager);
-        // OMS-REG-LGN-03.32
+        // OMS-REG-LGN-03.36
         StandaloneCentralService
             .initialise(
                 &service_provider,

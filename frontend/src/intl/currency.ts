@@ -1,6 +1,7 @@
 import { createSignal } from 'solid-js';
 import { formatNumber } from './formatNumber';
-import { cldrData } from './cldr';
+import { cldrData, cldrTag } from './cldr';
+import { locale } from './intl';
 import {
   currencyDecimals,
   currencySymbol,
@@ -67,11 +68,11 @@ export const currencyName = (
   code: string,
   inLocale: SupportedLocale = locale()
 ): string | undefined => {
-  const { numberLocale } = LOCALE_META[inLocale];
-  let names = nameCache.get(numberLocale);
+  const tag = cldrTag(inLocale);
+  let names = nameCache.get(tag);
   if (!names) {
-    names = new Intl.DisplayNames([numberLocale], { type: 'currency' });
-    nameCache.set(numberLocale, names);
+    names = new Intl.DisplayNames([tag], { type: 'currency' });
+    nameCache.set(tag, names);
   }
   const name = names.of(code);
   return name && name !== code ? name : undefined;
