@@ -842,7 +842,7 @@ describe('OMS-REG-PRCM-ITM-06.4 dropping a dragged row above or below another mo
   });
 });
 
-describe('OMS-REG-PRCM-ITM-06.14 Move up and Move down show at once, moving on from where the line shows', () => {
+describe('OMS-REG-PRCM-ITM-06.15 Move up and Move down show at once, moving on from where the line shows', () => {
   it('returns the lines as they came while nothing is moving', () => {
     const lines = linesOf(4);
     expect(linesAsMoved(lines, [])).toBe(lines);
