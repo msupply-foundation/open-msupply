@@ -146,7 +146,7 @@ AND
 
 ## Diagrams
 
-<p><img src="./images/omSupply_sync_remote.drawio.svg" title="omSupply Remote Site Sync" style="width: 100%"/></p>
+<p><img src="images/omSupply_sync_remote.drawio.svg" title="omSupply Remote Site Sync" style="width: 100%"/></p>
 
 ## Central Sync API
 

@@ -38,14 +38,16 @@ docs/
     │       │       └── ...
     │       └── android/
     │           ├── _index.md
-    │           └── images/
+    │           └── omSupply_android_ndk.png   # section: images sit beside _index.md
     ├── server/
     │   ├── _index.md            # source = "code"
     │   └── service/
     │       ├── _index.md
     │       └── sync/
     │           ├── _index.md
-    │           └── images/
+    │           └── synchronisation/
+    │               ├── index.md
+    │               └── images/      # page: images can go in images/
     ├── docker/
     │   └── _index.md
     └── standard_reports/
@@ -130,7 +132,7 @@ To add a new one:
 3. Add Zola front matter with `source = "code"` and the title from the first heading
 4. Write your documentation content in the `_index.md` file
 5. Create a pointer README at the code location
-6. If the content references images, store them in an `images/` directory next to the `_index.md`
+6. If the content references images, store them next to the `_index.md` (see [Images](#images))
 
 The CI check script will flag any README that doesn't have a corresponding `_index.md`, and any `_index.md` with `source = "code"` that has no matching README.
 
@@ -218,7 +220,10 @@ content/standard_reports/
 
 ### Images
 
-Images referenced by a file are stored in an `images/` directory next to the `_index.md` that references them. Image paths in the content use `./images/filename.png`.
+Where an image goes depends on whether the file that references it is a section or a page, because Zola only publishes a section's subfolders when they are pages themselves:
+
+- **Section (`_index.md`)**: keep the image beside the `_index.md` and link it by name, e.g. `![NDK](omSupply_android_ndk.png)`. An image in an `images/` subfolder of a section is not published and will 404.
+- **Page (`index.md`)**: the image can go in an `images/` directory beside the `index.md`, linked as `images/filename.png`.
 
 ## Structure Decisions
 
