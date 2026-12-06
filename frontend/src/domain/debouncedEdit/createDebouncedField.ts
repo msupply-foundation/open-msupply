@@ -37,7 +37,7 @@ import { createSignal, onCleanup, untrack } from 'solid-js';
  * For one typed field. Clicks and picks that save at once with no pause, over
  * many fields or ones that come and go, where one field's save can change
  * another's, or where the screen shows what still waits on the server, use
- * createLatestSaves instead (the tender tabs' fields, #2926).
+ * createLatestSaves instead (the tender page's fields use it).
  */
 
 export interface DebouncedFieldOptions<V> {

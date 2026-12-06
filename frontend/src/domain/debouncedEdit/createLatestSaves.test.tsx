@@ -4,11 +4,11 @@ import { createLatestSaves } from './createLatestSaves';
 import { createSaveQueue } from './createSaveQueue';
 
 /*
- * A tender tab's saves made straight from its fields show the latest choice at
- * once, and the latest choice is what is saved (#2926; spec/procurement
- * ui-surface S1 › saving, OMS-REG-PRCM-10.26, .27). A .tsx suite so it runs in
- * the `solid` vitest project, whose browser resolve conditions make signals
- * track.
+ * Saves made straight from a screen's fields show the latest choice at once,
+ * and the latest choice is what is saved. The tender page uses it
+ * (spec/procurement ui-surface S1 › saving, OMS-REG-PRCM-10.26, .27). A .tsx
+ * suite so it runs in the `solid` vitest project, whose browser resolve
+ * conditions make signals track.
  */
 
 /** A save the test answers by hand. */

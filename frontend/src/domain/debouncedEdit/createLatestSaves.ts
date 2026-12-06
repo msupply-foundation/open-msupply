@@ -4,7 +4,7 @@ import { createSaveQueue, type SaveQueue } from './createSaveQueue';
 /**
  * Changes saved as they are made, straight from a screen's fields and buttons
  * (no Save button), so a field shows the user's latest choice at once and
- * keeps showing it, however slow the server is (#2926):
+ * keeps showing it, however slow the server is:
  *
  * - `save(change)` records the change as its field's latest choice
  *   (`choices`), at once, and queues it. Saves go one at a time, in the order
